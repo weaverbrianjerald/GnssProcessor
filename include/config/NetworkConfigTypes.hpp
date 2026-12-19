@@ -2513,8 +2513,9 @@ namespace GnssProcessor {
         double      sigma_h_m{ 0.0 };   ///< Its birth sigma of the east and north offsets (m), each axis, > 0.
         double      sigma_u_m{ 0.0 };   ///< Its birth sigma of the up offset (m): > 0, or 0 when the network holds up.
         /// The second of the GPS week from which the station is opened (the entry's optional "from_tow",
-        /// 0 to 604800, on the scale of network.inject's "tow").  Below 0 (the field absent): opened from the
-        /// run's first epoch.
+        /// 0 to 604800, on the scale of network.inject's "tow"), in the week of the run's first epoch; a second
+        /// before the run's first epoch in that week opens it from the start.  Below 0 (the field absent): opened
+        /// from the run's first epoch.
         double      from_tow_s{ -1.0 };
     };
 

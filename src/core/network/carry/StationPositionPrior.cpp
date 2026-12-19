@@ -89,16 +89,22 @@ const NetworkStationPositionSigma* stationPositionOwnSigma(const NetworkKnobs& k
     return nullptr;
 }
 
-double stationPositionOpenTimeS(const NetworkStationPositionSigma& e, double now_s) {
-    if (e.from_tow_s < 0.0) return -std::numeric_limits<double>::infinity();
-    return std::floor(now_s / 604800.0) * 604800.0 + e.from_tow_s;
+double stationPositionOpenTimeS(const NetworkKnobs& k, const NetworkStationPositionSigma& e, double now_s) {
+    constexpr double kOpenFromStart = -std::numeric_limits<double>::infinity();
+    if (e.from_tow_s < 0.0) return kOpenFromStart;
+    const bool anchored = k.pos_run_start_s >= 0.0;
+    const double week_s = std::floor((anchored ? k.pos_run_start_s : now_s) / 604800.0) * 604800.0;
+    const double open_s = week_s + e.from_tow_s;
+    // A start time before the run's first epoch in its week: open from the start.
+    if (anchored && open_s < k.pos_run_start_s) return kOpenFromStart;
+    return open_s;
 }
 
 const NetworkStationPositionSigma* stationPositionOpened(const NetworkKnobs& k, const std::string& station,
                                                          double now_s) {
     const NetworkStationPositionSigma* own = stationPositionOwnSigma(k, station);
     if (own == nullptr) return nullptr;
-    return now_s >= stationPositionOpenTimeS(*own, now_s) - kOpenGuardS ? own : nullptr;
+    return now_s >= stationPositionOpenTimeS(k, *own, now_s) - kOpenGuardS ? own : nullptr;
 }
 
 double stationPositionBirthSigma(const NetworkKnobs& k, const std::string& station, int axis, double now_s) {
@@ -111,7 +117,7 @@ double stationPositionOpeningVar(const NetworkKnobs& k, const std::string& stati
                                  double last_seen_s, double now_s) {
     const NetworkStationPositionSigma* own = stationPositionOwnSigma(k, station);
     if (own == nullptr || own->from_tow_s < 0.0) return 0.0;   // open from the first epoch: born open
-    const double t_open = stationPositionOpenTimeS(*own, now_s) - kOpenGuardS;
+    const double t_open = stationPositionOpenTimeS(k, *own, now_s) - kOpenGuardS;
     if (!(last_seen_s < t_open && now_s >= t_open)) return 0.0;
     const double s = axis < 2 ? own->sigma_h_m : own->sigma_u_m;
     return s * s;
@@ -294,7 +300,7 @@ StationPositionPull stationPositionPull(const NetworkKnobs& k, const net::Statio
     } else if (p.reborn) {
         p.since_birth_s = now_s - pc->reborn_s;
     } else if (open != nullptr) {
-        const double t0 = stationPositionOpenTimeS(*open, now_s);
+        const double t0 = stationPositionOpenTimeS(k, *open, now_s);
         if (std::isfinite(t0)) p.since_birth_s = now_s - t0;
     }
     bool all = true;

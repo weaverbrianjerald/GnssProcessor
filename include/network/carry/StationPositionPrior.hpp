@@ -148,16 +148,20 @@ const NetworkStationPositionSigma* stationPositionOwnSigma(const NetworkKnobs& k
 
 /**
  * @brief The time at which a listed station is opened (continuous GPS seconds): its start time
- *        ("from_tow") in the GPS week of @p now_s.
+ *        ("from_tow") in the GPS week of the run's first epoch (@c k.pos_run_start_s).
  *
- * Like network.inject's events, the start time is a second of the week and a run is taken not
- * to span a week rollover.
+ * Like network.inject's events, the start time is a second of the week of the run's first epoch,
+ * read once: the opening time is continuous seconds from there, so a station opened stays open
+ * across the week's roll.  A start time before the run's first epoch in its week opens the
+ * station from the start.  Without the run's first epoch (knobs built without it, as in the unit
+ * tests) the week is that of @p now_s.
+ * @param k     The run's knobs (the run's first epoch).
  * @param e     The station's entry.
  * @param now_s The epoch's time (continuous GPS seconds).
- * @return The opening time (continuous GPS seconds); minus infinity without a start time (the
- *         station is open from the run's first epoch).
+ * @return The opening time (continuous GPS seconds); minus infinity without a start time or with
+ *         one before the run's first epoch (the station is open from the run's first epoch).
  */
-double stationPositionOpenTimeS(const NetworkStationPositionSigma& e, double now_s);
+double stationPositionOpenTimeS(const NetworkKnobs& k, const NetworkStationPositionSigma& e, double now_s);
 
 /**
  * @brief A listed station's entry when it is open at @p now_s: listed without a start time, or

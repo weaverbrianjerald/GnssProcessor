@@ -457,6 +457,10 @@ namespace GnssProcessor {
         /// sigmas, each out of the frame condition's set (stationPositionOwnSigma reads it).  Empty: every
         /// station at @ref pos_sigma_h_m and @ref pos_sigma_u_m.
         std::vector<NetworkStationPositionSigma> pos_sigma_by_station{};
+        /// The run's first epoch (continuous GPS seconds; the setup's processing window start) with the prior on:
+        /// the week every entry's "from_tow" is a second of (stationPositionOpenTimeS).  Below 0 (a context built
+        /// without it, as in the unit tests): the week of the epoch read.
+        double pos_run_start_s{ -1.0 };
         /// The carried slant-iono columns join the F3 block: @ref iono_blk and @ref pl_blk_on.
         /// Read by networkPassB_ and networkLocalCarryHarvest.
         bool iono_blk_on{};
@@ -1307,9 +1311,11 @@ namespace GnssProcessor {
         ///                resolved against their prerequisites here, not copied).
         /// @param nc      The network section of the configuration (trace switches and the
         ///                scalar settings read directly from it).
+        /// @param run_start_s The run's first epoch (continuous GPS seconds; below 0: not known), the anchor of
+        ///                the station position prior's start times (@ref pos_run_start_s).
         /// @return The knob set for the run, by value; held as the const @c knobs member of
         ///         the run context.
-        static NetworkKnobs snapshot(const GnssConfig& config_, const NetworkConfig& nc);
+        static NetworkKnobs snapshot(const GnssConfig& config_, const NetworkConfig& nc, double run_start_s = -1.0);
     };
 
     /**
@@ -2714,8 +2720,10 @@ namespace GnssProcessor {
         /// @param config The loaded configuration (read to resolve the knobs and the registry).
         /// @param nc     The network section of the configuration (knob inputs and the
         ///               estimability census budget).
-        NetworkRunContext(const GnssConfig& config, const NetworkConfig& nc)
-            : knobs(NetworkKnobs::snapshot(config, nc)),
+        /// @param run_start_s The run's first epoch (continuous GPS seconds; the setup's processing window start;
+        ///               below 0: not known), read into the knobs (NetworkKnobs::pos_run_start_s).
+        NetworkRunContext(const GnssConfig& config, const NetworkConfig& nc, double run_start_s = -1.0)
+            : knobs(NetworkKnobs::snapshot(config, nc, run_start_s)),
               params(NetworkParamRegistry::build(knobs, config)),
               param_inventory(networkRxIfbRule(config)) {
             // The estimability census latch is a counter, so it is seeded here (the one

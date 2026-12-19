@@ -257,7 +257,7 @@ int Application::runNetwork() {
     // The network run context.  ctx.knobs holds the const config snapshots
     // (NetworkKnobs::snapshot); ctx.carry holds the cross-epoch run state;
     // ctx.counters holds the service counters and anchors.
-    NetworkRunContext ctx(config_, nc);
+    NetworkRunContext ctx(config_, nc, setup.window_t0_s);
     // The station names the entity tables convert name keys through.
     {
         net::StationNames& roster = ctx.entities.names;   // written
