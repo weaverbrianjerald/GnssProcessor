@@ -2731,6 +2731,8 @@ namespace GnssProcessor {
             jval<bool>(json, "network.parallel_iono_traces", "parallel_iono_traces", false);
         network_config_->parallel_coupling_prepare =
             jval<bool>(json, "network.parallel_coupling_prepare", "parallel_coupling_prepare", false);
+        network_config_->parallel_ring_fix_readings =
+            jval<bool>(json, "network.parallel_ring_fix_readings", "parallel_ring_fix_readings", false);
         network_config_->sbasis_values_first =
             jval<bool>(json, "network.sbasis_values_first", "sbasis_values_first", false);
         network_config_->parallel_carry =
@@ -15186,6 +15188,11 @@ namespace GnssProcessor {
                       network_config_->parallel_carry_harvest ? "on" : "off",
                       network_config_->parallel_iono_traces ? "on" : "off",
                       network_config_->parallel_coupling_prepare ? "on" : "off");
+        }
+        if (network_config_->parallel_ring_fix_readings) {
+            log->info("Network (PES): parallel ring-fix readings ARMED (every station's chord rows, reconstruction "
+                      "and chord floats computed ahead, each into its own slot, read in station order; "
+                      "byte-identical to the serial loop; active only with the per-station parallel path)");
         }
         if (network_config_->sbasis_values_first) {
             log->info("Network (PES): S-basis completion on eigenvalues first ARMED (byte-identical: "

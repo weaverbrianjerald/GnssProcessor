@@ -2726,6 +2726,7 @@ namespace GnssProcessor {
         bool parallel_iono_traces{ false };       ///< Form the iono diagnostics' per-station trace rows (slant ionosphere, ZWD, gradients, receiver states: back-substitution, conditional variances, formatting) in parallel, each station into its own buffer; the buffers are written in station order.
         bool sbasis_values_first{ false };        ///< The S-basis completion decides on the eigenvalues alone and computes eigenvectors only on an epoch whose near-null count exceeds the declared dimension; the rank gate then reads those eigenvalues instead of decomposing the same matrix again.
         bool parallel_carry_harvest{ false };     ///< Compute the carry harvest's kernels (the handover ledger's variances, every carried column's border regression and coupling row) in parallel ahead of its serial walk, which reads them in its own order and keeps every write.
+        bool parallel_ring_fix_readings{ false }; ///< Compute every station's chord readings for the ring fix's decision (its chord rows, its reconstruction, its chord floats and their 2x2 conditional covariances) in parallel, each into its own slot, ahead of the readings loop, which reads the slots in station order and keeps every write (the chord-float record, the counters, the decisions' readings).
         // Thread the dense per-block linear algebra of the invariant carry across all
         // cores.  @ref parallel_seam parallelizes the carry only over the few
         // (const,signal) blocks (byte-identical) and leaves each block's O(K²–K³) dense

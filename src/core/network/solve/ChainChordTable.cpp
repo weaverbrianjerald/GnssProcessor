@@ -90,26 +90,23 @@ bool chainLatticeChordInteger(const arcgraph::CycleLattice& lattice, const Chain
     return true;
 }
 
-bool chainChordFloats(const NetworkEstimator& est, std::size_t est_idx, const Eigen::VectorXd& x_s,
-                      const NetworkEstimator::Datum& shared_datum, const ChainAmbColumns& cols,
-                      std::vector<ChainChordRow>& rows, std::vector<char>& ok,
-                      Eigen::VectorXd* xr_out) {
-    ok.assign(rows.size(), 0);
-    Eigen::VectorXd xr;
-    std::vector<std::pair<std::size_t, Eigen::Index>> reqs;
-    std::vector<std::vector<int>> blocks;
+namespace {
+
+/// The kernel requests of a station's chord rows: band 1 then band 2 of every row, one 2x2 block per row.
+void chordRequests(std::size_t est_idx, const ChainAmbColumns& cols, const std::vector<ChainChordRow>& rows,
+                   std::vector<std::pair<std::size_t, Eigen::Index>>& reqs, std::vector<std::vector<int>>& blocks) {
     for (const ChainChordRow& r : rows) {
         const int k = static_cast<int>(reqs.size());
         reqs.emplace_back(est_idx, cols.at({r.sat, r.sig1}).first);
         reqs.emplace_back(est_idx, cols.at({r.sat, r.sig2}).first);
         blocks.push_back({k, k + 1});
     }
-    std::vector<Eigen::MatrixXd> covs;
-    try {
-        xr = est.reconstructStation(est_idx, x_s);
-        covs = est.blockConditionalCovariances(reqs, shared_datum, blocks);
-    } catch (...) { return false; }
-    if (covs.size() != rows.size()) return false;
+}
+
+/// The rows' floats and covariances in cycles from the reconstruction and the 2x2 blocks; a row is flagged
+/// in @p ok when both wavelengths are known, both columns lie inside the reconstruction and its block is 2x2.
+void chordFill(const Eigen::VectorXd& xr, const std::vector<Eigen::MatrixXd>& covs, const ChainAmbColumns& cols,
+               std::vector<ChainChordRow>& rows, std::vector<char>& ok) {
     for (std::size_t r_i = 0; r_i < rows.size(); ++r_i) {
         ChainChordRow& r = rows[r_i];
         const auto& c1 = cols.at({r.sat, r.sig1});
@@ -125,8 +122,82 @@ bool chainChordFloats(const NetworkEstimator& est, std::size_t est_idx, const Ei
         r.q22 = C(1, 1) / (l2 * l2);
         ok[r_i] = 1;
     }
+}
+
+/// One station's slot of @ref chainChordStationsAhead: the readings loop's computation for station @p i.
+void chainChordStationAhead(const ChainChordAheadInputs& in, std::size_t i, ChainChordStationAhead& out) noexcept {
+    try {
+        out.cols = chainAmbColumns(in.asm_res[i]);
+        out.rows = chainStationChordRows(static_cast<int>(i), in.stations[i].name, out.cols, in.tree_arcs,
+                                         in.chain_signals, in.extra);
+        if (out.rows.empty()) return;
+        out.ok = chainChordFloatsOnFrame(in.kernel, in.frame, static_cast<std::size_t>(in.est_index_of[i]), in.x_s,
+                                         out.cols, out.rows, out.filled, &out.xr, &out.kernel_calls);
+    } catch (...) {
+        out.error = std::current_exception();
+    }
+}
+
+}  // namespace
+
+bool chainChordFloats(const NetworkEstimator& est, std::size_t est_idx, const Eigen::VectorXd& x_s,
+                      const NetworkEstimator::Datum& shared_datum, const ChainAmbColumns& cols,
+                      std::vector<ChainChordRow>& rows, std::vector<char>& ok,
+                      Eigen::VectorXd* xr_out) {
+    ok.assign(rows.size(), 0);
+    Eigen::VectorXd xr;
+    std::vector<std::pair<std::size_t, Eigen::Index>> reqs;
+    std::vector<std::vector<int>> blocks;
+    chordRequests(est_idx, cols, rows, reqs, blocks);
+    std::vector<Eigen::MatrixXd> covs;
+    try {
+        xr = est.reconstructStation(est_idx, x_s);
+        covs = est.blockConditionalCovariances(reqs, shared_datum, blocks);
+    } catch (...) { return false; }
+    if (covs.size() != rows.size()) return false;
+    chordFill(xr, covs, cols, rows, ok);
     if (xr_out != nullptr) *xr_out = std::move(xr);
     return true;
+}
+
+bool chainChordFloatsOnFrame(const NetworkNormalEquations& kernel, const Eigen::MatrixXd& frame, std::size_t est_idx,
+                             const Eigen::VectorXd& x_s, const ChainAmbColumns& cols,
+                             std::vector<ChainChordRow>& rows, std::vector<char>& ok,
+                             Eigen::VectorXd* xr_out, int* kernel_calls) {
+    ok.assign(rows.size(), 0);
+    Eigen::VectorXd xr;
+    std::vector<std::pair<std::size_t, Eigen::Index>> reqs;
+    std::vector<std::vector<int>> blocks;
+    chordRequests(est_idx, cols, rows, reqs, blocks);
+    std::vector<Eigen::MatrixXd> covs;
+    int calls = 0;
+    try {
+        ++calls;
+        xr = kernel.reconstructStation(est_idx, x_s);
+        ++calls;
+        covs = kernel.blockConditionalCovariances(reqs, frame, blocks);
+    } catch (...) {
+        if (kernel_calls != nullptr) *kernel_calls = calls;
+        return false;
+    }
+    if (kernel_calls != nullptr) *kernel_calls = calls;
+    if (covs.size() != rows.size()) return false;
+    chordFill(xr, covs, cols, rows, ok);
+    if (xr_out != nullptr) *xr_out = std::move(xr);
+    return true;
+}
+
+void chainChordStationsAhead(const ChainChordAheadInputs& in, int n_threads,
+                             std::vector<ChainChordStationAhead>& slots) {
+    const std::size_t n = std::min({in.stations.size(), in.asm_res.size(), in.est_index_of.size()});
+    slots.clear();
+    slots.resize(n);
+    #pragma omp parallel for schedule(dynamic) num_threads(n_threads > 1 ? n_threads : 1)
+    for (long long k = 0; k < static_cast<long long>(n); ++k) {
+        const std::size_t i = static_cast<std::size_t>(k);
+        if (in.est_index_of[i] < 0) continue;
+        chainChordStationAhead(in, i, slots[i]);
+    }
 }
 
 } // namespace GnssProcessor

@@ -8,6 +8,7 @@
 #include "network/emit/LinkIono.hpp"   // the link-ionosphere wire's integer flag (card NIW)
 
 #include "common/GnssIdentity.hpp"            // constellationKey, systemOfSat
+#include "config/GnssConfig.hpp"              // getNetworkConfig (network.parallel_ring_fix_readings)
 #include "network/ar/ArcGraph.hpp"            // arcgraph::Dsu, CycleTerm, CycleLattice
 #include "network/ar/RingFixHold.hpp"           // networkRingFixTraceResumeEdges (the suspensions' second edges)
 #include "network/ar/RingFixWindow.hpp"         // ringFixSignNarrowLane, ringFixWindowResolution (the sign release)
@@ -468,6 +469,15 @@ RingFixRowKeys& ringFixRowKeysOf(std::unordered_map<std::string, RingFixRowKeys>
     return keys.emplace(scratch, std::move(k)).first->second;
 }
 
+/// True when the readings loop takes every station's chord readings computed ahead in parallel: the key
+/// network.parallel_ring_fix_readings, with the per-station parallel path active (more than one thread) and
+/// Eigen pinned to one thread for the epoch.
+/// @param run The run (its configuration and setup).
+bool ringFixReadingsParallel(const NetworkRun& run) {
+    return run.config.getNetworkConfig().parallel_ring_fix_readings && run.setup.parallel_on
+           && run.setup.n_threads > 1 && Eigen::nbThreads() == 1;
+}
+
 }  // namespace
 
 RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const NetworkEpoch& ep,
@@ -492,6 +502,8 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
     const auto& rings = chain.rings;
     const std::set<net::ArcTuple>& latched = chain.latched;
     const std::vector<std::vector<PppObservation>>& modeled = ep.pass_a.modeled;   // the elevations (sign release)
+    const bool readings_ahead = ringFixReadingsParallel(run);   // network.parallel_ring_fix_readings, active
+    const int n_threads = run.setup.n_threads;
     // ---- End of the bindings ----
     RingFixDecideReadings out;
     std::vector<RingFixDecideObs>& links = out.links;
@@ -499,6 +511,18 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
     // Each station's chord floats are recorded for the chain frame's chord table of this epoch, which asks the
     // same of the same estimator after the solve (network/ar/RingFix.hpp, RingFixChordFloats).
     ringFixChordFloatsOpen(rf.chord_floats, t.week, t.tow);
+    const ChainConfiguredPairs* extra_pairs = rf.form_configured_pairs ? &rf.configured_pairs : nullptr;
+    // network.parallel_ring_fix_readings: every station's chord rows, reconstruction and chord floats computed
+    // ahead in parallel, each into its own slot, on the kernel and a datum frame built once; the loop below
+    // reads the slots in station order and keeps every write (the record, the counters, the readings).
+    const NetworkNormalEquations& kernel = est.normals();
+    std::vector<ChainChordStationAhead> ahead;
+    if (readings_ahead) {
+        Eigen::MatrixXd frame_scratch;
+        const ChainChordAheadInputs in{kernel, est.datumFrameShared(plan.shared_datum, frame_scratch), x_s, stations,
+                                       asm_res, est_index_of, tree_arcs, chain_signals, extra_pairs};
+        chainChordStationsAhead(in, n_threads, ahead);
+    }
     // The keys of each chord triple, built once in the epoch (at its first row) and read by every station.
     std::unordered_map<std::string, RingFixRowKeys> row_keys;
     std::string row_key_text;
@@ -507,14 +531,31 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
         const int ii = static_cast<int>(i);
         const std::string station_vertex = chainVertexKey(ii);
         const StationAssembly& R = asm_res[i];
-        const ChainAmbColumns cols = chainAmbColumns(R);
-        std::vector<ChainChordRow> rows = chainStationChordRows(ii, stations[i].name, cols, tree_arcs, chain_signals,
-                                                                rf.form_configured_pairs ? &rf.configured_pairs : nullptr);
-        if (rows.empty()) continue;
+        ChainAmbColumns cols;
+        std::vector<ChainChordRow> rows;
         std::vector<char> filled;
         Eigen::VectorXd xr;
-        const bool station_ok = chainChordFloats(est, static_cast<std::size_t>(est_index_of[i]), x_s,
-                                                 plan.shared_datum, cols, rows, filled, &xr);
+        bool station_ok = false;
+        if (readings_ahead) {
+            ChainChordStationAhead& a = ahead[i];
+            ++rf.counters.readings_ahead_stations;
+            // The kernel calls in the section timers' count; the region's wall stays in the block's net.
+            if (kernel.perfTiming())
+                for (int c = 0; c < a.kernel_calls; ++c) kernel.accumulateCovConsumer(0.0);
+            if (a.error) std::rethrow_exception(a.error);
+            cols = std::move(a.cols);
+            rows = std::move(a.rows);
+            if (rows.empty()) continue;
+            filled = std::move(a.filled);
+            xr = std::move(a.xr);
+            station_ok = a.ok;
+        } else {
+            cols = chainAmbColumns(R);
+            rows = chainStationChordRows(ii, stations[i].name, cols, tree_arcs, chain_signals, extra_pairs);
+            if (rows.empty()) continue;
+            station_ok = chainChordFloats(est, static_cast<std::size_t>(est_index_of[i]), x_s, plan.shared_datum,
+                                          cols, rows, filled, &xr);
+        }
         ringFixChordFloatsRecord(rf.chord_floats, ii, static_cast<std::size_t>(est_index_of[i]), rows, station_ok,
                                  filled);
         Eigen::VectorXd resid;
