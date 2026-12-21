@@ -285,6 +285,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngineEstimate.cpp
     src/core/realtime/RealTimeEngineNetworkAtmosphere.cpp
     src/core/realtime/RealTimeEngineDetachedHold.cpp
+    src/core/realtime/RealTimeEngineAmbLevel.cpp
     src/core/realtime/RealTimeEngineInit.cpp
     src/core/realtime/RealTimeEngineIngest.cpp
     src/core/realtime/RealTimeEngineStateSnap.cpp
