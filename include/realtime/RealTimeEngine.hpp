@@ -1760,6 +1760,20 @@ private:
     // satellites RealTimeEngineUnrecorded.cpp, the gross rows RealTimeEngineGrossRows.cpp) ---
     void dropBroadcastGrade(RtEpochContext& ctx); ///< Drop broadcast-grade sats from the precise solution.
     void dropUnrecorded(RtEpochContext& ctx);     ///< Leave out sats without their stream records (processing.ssr_drop_unrecorded, ssr_drop_unrecorded_phase_bias).
+    /// Called by dropUnrecorded: the third carriers without a phase-bias record leave their satellite on the primary
+    /// two bands (processing.ssr_drop_unrecorded_third_signal).
+    void dropThirdSignalsWithoutBias_(RtEpochContext& ctx);
+    /// Called by dropUnrecorded: a third-signal phase whose bias is unsettled leaves the update, its code stays
+    /// (estimation.ambiguity_resolution.band5_unsettled_response); an event at both edges.
+    void dropUnsettledThirdSignals_(RtEpochContext& ctx);
+    /// Called by dropUnrecorded: a phase on any band whose bias is unsettled leaves the update, its code stays
+    /// (processing.ssr_unsettled_phase_out); an event at both edges.
+    void dropUnsettledPhases_(RtEpochContext& ctx);
+    /// Each satellite of the epoch's set with the stream record it lacks, if any, under the armed rules of
+    /// dropUnrecorded.
+    std::vector<UnrecordedSatGate::SatState> unrecordedSatStates_(const RtEpochContext& ctx) const;
+    /// Set the flip and discontinuity memories of each satellite that dropUnrecorded readmits to its returned records.
+    void noteReadmittedSatellites_(const RtEpochContext& ctx, const std::vector<UnrecordedSatGate::Event>& events);
     /**
      * @brief Leave out every satellite whose stamped broadcast record the ephemeris store does not hold, on a
      *        network wire whose clock refers to it (@c SsrCorrectionStore::stampedClockWire, S line "brdc:<nav>" or
