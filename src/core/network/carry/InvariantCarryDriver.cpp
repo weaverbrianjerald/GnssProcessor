@@ -7,6 +7,7 @@
 #include "network/carry/InvariantCarryDriver.hpp"
 
 #include "network/ar/ArcGraph.hpp"   // Dsu, singleTreeOf, fundamentalCycle, chordRestriction
+#include "network/driver/ScopedAccum.hpp"
 #include "products/StateText.hpp"    // splitCsv, parseD, parseI
 
 #include <fmt/format.h>
@@ -34,22 +35,6 @@
 namespace GnssProcessor {
 
 namespace {
-
-/// RAII wall-clock accumulator, the same as NetworkNormalEquations' ScopedAccum: adds the
-/// elapsed ms to @p acc on scope exit when @p on is set.  No clock reads when off. (INC-C0)
-struct ScopedAccum {
-    bool on;
-    double* acc;
-    std::chrono::steady_clock::time_point t0;
-    ScopedAccum(bool on_, double* acc_) : on(on_), acc(acc_) {
-        if (on) t0 = std::chrono::steady_clock::now();
-    }
-    ~ScopedAccum() {
-        if (on)
-            *acc += std::chrono::duration<double, std::milli>(
-                        std::chrono::steady_clock::now() - t0).count();
-    }
-};
 
 /// The W row of one new chord as the fold reads it: the coefficient of each old chord in the
 /// chord's fundamental cycle (arcgraph::chordRestriction), in old-chord order, as doubles.
