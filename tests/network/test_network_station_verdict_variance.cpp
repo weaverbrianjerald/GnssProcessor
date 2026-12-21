@@ -81,6 +81,7 @@ void armV(nlohmann::json& j) {
 constexpr double kWeek = 2444.0;
 constexpr double kTow0 = 261060.0;
 constexpr double kWindowS = R::kNetVarWindowS;
+constexpr double kEpochS = 300.0;   // under the verdict's start guard: a longer step is a network-wide gap, a new start
 
 /// A read window of @p index with the given ratios.
 StationNetVarWindow windowOf(int index, double ratio_phase, double ratio_code, bool read = true) {
@@ -92,12 +93,13 @@ StationNetVarWindow windowOf(int index, double ratio_phase, double ratio_code, b
     return w;
 }
 
-/// A run of five stations with rule V armed, one epoch per window of the network variance ratio: each epoch feeds
-/// every station's post-fit rows into its window, as networkPostfitSigma0 does, then runs the verdict.
+/// A run of five stations with rule V armed, stepped by windows of the network variance ratio, an epoch each 300 s:
+/// each epoch feeds every station's post-fit rows into its window, as networkPostfitSigma0 does (none of a station out,
+/// whose data are withheld), then runs the verdict.
 struct VRun {
     GnssConfig cfg;
     std::unique_ptr<NetworkTestRun> fx;
-    int epoch = 0;
+    int window = 0;
 
     explicit VRun(const std::string& tag) {
         if (!loadRefWith(armV, cfg, tag)) throw std::runtime_error("rule V's posture did not load");
@@ -108,23 +110,29 @@ struct VRun {
         }
     }
 
-    double nowS() const { return kWeek * 604800.0 + kTow0 + kWindowS * epoch; }
+    double nowS() const { return kWeek * 604800.0 + kTow0 + kWindowS * window; }
 
-    /// One epoch: each station in @p in has 10 code and 10 phase rows of w v^2 = 1, times the factors of
-    /// @p factor_of(station) (phase, code).
+    /// One window: at each of its epochs each station in @p in has 10 code and 10 phase rows of w v^2 = 1, times the
+    /// factors of @p factor_of(station) (phase, code).  Its first epoch closes the window before it.
     void step(const std::vector<int>& in, const std::function<std::pair<double, double>(int)>& factor_of) {
         StationVerdictCounters& c = fx->ctx().counters;
         const int n = static_cast<int>(fx->setup().stations.size());
-        for (const int s : in) {
-            const auto [fp, fc] = factor_of(s);
-            stationVerdictNetVarianceEpoch(c, s, n, nowS(), 10.0 * fc, 10, 10.0 * fp, 10);
+        for (double at = 0.0; at < kWindowS; at += kEpochS) {
+            for (const int s : in) {
+                const net::StationVerdictRecord* r =
+                    net::get(fx->ctx().entities.stations, StationId{s}, &net::StationState::verdict);
+                if (r != nullptr && r->state == S::Out) continue;
+                const auto [fp, fc] = factor_of(s);
+                stationVerdictNetVarianceEpoch(c, s, n, nowS() + at, 10.0 * fc, 10, 10.0 * fp, 10);
+            }
+            SyncedEpoch se;
+            se.time.week = static_cast<int>(kWeek);
+            se.time.tow = kTow0 + kWindowS * window + at;
+            NetworkEpoch ep(se);
+            networkStationVerdict(fx->run(), ep);
         }
-        SyncedEpoch se;
-        se.time.week = static_cast<int>(kWeek);
-        se.time.tow = kTow0 + kWindowS * epoch;
-        NetworkEpoch ep(se);
-        networkStationVerdict(fx->run(), ep);
-        ++epoch;
+        ++window;
+        EXPECT_EQ(c.sv_restarts, 0) << "no epoch of the fixture is a network-wide gap";
     }
 
     const net::StationVerdictRecord& rec(int s) {
@@ -198,12 +206,12 @@ TEST(StationVerdictVarianceWindow, OneBarAloneOrAWindowNotFollowingTheLastStarts
 TEST(StationVerdictVarianceEpochs, AStationEightTimesNoisierGoesOutAtTheCloseOfItsSecondNoisyWindow) {
     VRun v("eight");
     // Windows 0 to 3: every station's reference.  Windows 4 and 5 quiet.  DDDD noisy from window 6.
-    for (int k = 0; k < 6; ++k) v.step(kAll, quiet);   // closes windows 0 to 4 (the sixth epoch closes window 4)
+    for (int k = 0; k < 6; ++k) v.step(kAll, quiet);   // closes windows 0 to 4 (the sixth step closes window 4)
     EXPECT_EQ(v.fx->ctx().counters.sv_v_read, 5) << "window 4 of each of the five stations";
     auto noisy = [](int s) { return s == 3 ? std::make_pair(8.0, 8.0) : std::make_pair(1.0, 1.0); };
     v.step(kAll, noisy);   // its rows open window 6; window 5 (quiet) closes
     EXPECT_EQ(v.rec(3).v_over, 0);
-    v.step(kAll, noisy);   // closes window 6: DDDD's first noisy window
+    v.step(kAll, noisy);   // closes window 6, DDDD's first noisy window, and fills window 7
     ASSERT_EQ(v.rec(3).state, S::In);
     EXPECT_EQ(v.rec(3).v_over, 1);
     v.step(kAll, noisy);   // closes window 7: the second in a row
@@ -212,7 +220,8 @@ TEST(StationVerdictVarianceEpochs, AStationEightTimesNoisierGoesOutAtTheCloseOfI
     EXPECT_EQ(v.fx->ctx().counters.sv_v_out, 1);
     EXPECT_EQ(v.fx->ctx().counters.sv_v_both, 2);
     for (const int s : {0, 1, 2, 4}) EXPECT_EQ(v.rec(s).state, S::In) << s;
-    // Out: its open window (its rows of window 8, from before the out edge) is dropped.
+    // Out at the first epoch of window 8: its open window (that epoch's rows, from before the out edge) is dropped.
+    EXPECT_EQ(v.rec(3).out_s, kWeek * 604800.0 + kTow0 + 8.0 * kWindowS);
     EXPECT_EQ(v.fx->ctx().counters.sv_nv[3].window, -1);
     EXPECT_EQ(v.fx->ctx().counters.sv_v_dropped, 1);
 }
@@ -223,6 +232,7 @@ TEST(StationVerdictVarianceEpochs, ThePhaseAloneNamesNobody) {
     for (int k = 0; k < 5; ++k) v.step(kAll, quiet);
     for (int k = 0; k < 6; ++k) v.step(kAll, phase_only);
     EXPECT_EQ(v.rec(3).state, S::In);
+    EXPECT_DOUBLE_EQ(v.fx->ctx().counters.sv_nv[3].max_phase, 20.0) << "read, and far over the phase bar";
     EXPECT_EQ(v.fx->ctx().counters.sv_v_out, 0);
     EXPECT_EQ(v.fx->ctx().counters.sv_v_both, 0);
 }
@@ -239,7 +249,7 @@ TEST(StationVerdictVarianceEpochs, NamedAgainAfterAReturnAtTheHeldCoordinateItSt
     stationVerdictReturned(r, v.nowS());
     r.returned_held = true;
     // Back, as noisy as before: its windows are read against its own reference again.
-    v.step(kAll, noisy);   // its first window back opens (the window before it was dropped)
+    v.step(kAll, noisy);   // its first window back opens (the window before its out edge was dropped)
     v.step(kAll, noisy);   // closes it: the first noisy window back
     ASSERT_EQ(v.rec(3).state, S::In);
     v.step(kAll, noisy);   // closes the second
@@ -267,6 +277,7 @@ TEST(StationVerdictVarianceEpochs, AnAdoptionStartsTheStationsReferenceAgain) {
     // Eight times noisier than before the adoption, but its new reference is the noisier station: nothing named.
     auto noisy = [](int s) { return s == 3 ? std::make_pair(8.0, 8.0) : std::make_pair(1.0, 1.0); };
     for (int k = 0; k < 8; ++k) v.step(kAll, noisy);
+    EXPECT_GT(c.sv_nv[3].windows_read, 1) << "read against the new reference";
     EXPECT_EQ(v.rec(3).state, S::In);
     EXPECT_EQ(c.sv_v_out, 0);
 }
