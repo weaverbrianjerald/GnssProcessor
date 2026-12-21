@@ -224,12 +224,24 @@ std::string stationReturnedOffsetText(const Eigen::Vector3d& offset_enu, const E
     return "beyond a floor but within its stated sigmas, not adopted";
 }
 
-bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s) {
-    return rec.out_s >= 0.0 && now_s - rec.out_s - rec.gap_s >= StationUserRule::kSettleLimitS;
+bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s, bool from_user_start) {
+    const double from_s = from_user_start ? rec.way.proof_s : rec.out_s;
+    return from_s >= 0.0 && now_s - from_s - rec.gap_s >= StationUserRule::kSettleLimitS;
 }
 
 bool stationPlantedBackDue(const net::StationVerdictRecord& rec, double now_s) {
     return rec.planted && rec.planted_back_s >= 0.0 && now_s >= rec.planted_back_s - 0.5;
+}
+
+bool stationPlantedBackWaits(const net::StationVerdictRecord& rec, double now_s) {
+    return rec.planted && rec.planted_back_s >= 0.0 && !stationPlantedBackDue(rec, now_s);
+}
+
+void stationPlantedBackStartProof(net::StationVerdictRecord& rec, double now_s) {
+    rec.planted = false;
+    rec.planted_back_s = -1.0;
+    rec.gap_s = now_s - rec.out_s;   // the settle limit counts from here: the time out by the operator's word is no proof
+    rec.way.proof_s = -1.0;
 }
 
 void networkStationUsersArm(NetworkRun& run, LogManager& log_manager) {
@@ -274,29 +286,22 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         NetStation& sta = stations[i];
         // A network-wide gap is not the station-user's time: its settle limit does not count it.
         if (restart) rec.gap_s += gap;
-        // A planted return time ("STATION@out@back", an operator's out-and-back): back at the held coordinate at that
-        // epoch, without a station-user, cold; the position prior is born again at the station's own birth sigma.
+        // A planted return time ("STATION@out@back", an operator's out-and-back): the station is out by the operator's
+        // word until then, with no station-user to return it and no settle limit to end it; then its proof starts.
+        if (stationPlantedBackWaits(rec, now_s)) continue;
         if (stationPlantedBackDue(rec, now_s)) {
             ++c.sv_planted_backs;
-            for (std::size_t a = 0; a < 3; ++a)
-                rec.return_sigma_enu[a] = stationPositionBirthSigma(ctx.knobs, sta.name, static_cast<int>(a), now_s);
-            c.sv_report.push_back(fmt::format("BACK {} at tow {:.1f} at its held coordinate: its planted return time, "
-                                              "{:.1f} s after the out edge, cold, without a station-user",
-                                              sta.name, tow, now_s - rec.out_s));
+            c.sv_report.push_back(fmt::format("BACK {} at tow {:.1f}: its planted return time, {:.1f} s after the out "
+                                              "edge; its proof starts", sta.name, tow, now_s - rec.out_s));
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_back", "", sta.name, now_s - rec.out_s, std::nullopt,
-                                 "recouple",
-                                 fmt::format("out_since={:.1f};planted_back={:.1f};sigma={:.4f};{:.4f};{:.4f}",
-                                             stationVerdictTowOf(rec.out_s), stationVerdictTowOf(rec.planted_back_s),
-                                             rec.return_sigma_enu[0],
-                                             rec.return_sigma_enu[1], rec.return_sigma_enu[2]));
-            stationVerdictReturned(rec, now_s);
-            rec.returned_held = true;   // a return at the held coordinate: named again by rule K, it stays out
-            user_set.users.erase(si);
-            continue;
+                                 "prove",
+                                 fmt::format("out_since={:.1f};planted_back={:.1f}", stationVerdictTowOf(rec.out_s),
+                                             stationVerdictTowOf(rec.planted_back_s)));
+            stationPlantedBackStartProof(rec, now_s);
         }
-        // The settle limit, counted from the out edge.
-        if (stationUserSettleLimitReached(rec, now_s)) {
+        // The settle limit, counted from the out edge (with the way back armed, from the station-user's start).
+        if (stationUserSettleLimitReached(rec, now_s, ctx.knobs.station_way_back)) {
             rec.final_out = net::StationVerdictFinal::Unsettled;
             ++c.sv_unsettled;
             const auto u = user_set.users.find(si);
@@ -308,9 +313,12 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             if (proof != nullptr && (proof->fail & kStationUserBarVariance) != 0u && n > 0) ++c.sv_unsettled_variance;
             user_set.users.erase(si);
             c.sv_report.push_back(fmt::format("UNSETTLED {} at tow {:.1f}: its station-user had not settled {:g} s after "
-                                              "the out edge ({} epoch(s) with a solution; failing at the last: {}; "
-                                              "variance code {:.3f} phase {:.3f}); out to the end of the run",
-                                              sta.name, tow, R::kSettleLimitS, n, reason, vc, vp));
+                                              "{} ({} epoch(s) with a solution; failing at the last: {}; "
+                                              "variance code {:.3f} phase {:.3f}); {}",
+                                              sta.name, tow, R::kSettleLimitS,
+                                              ctx.knobs.station_way_back ? "its start" : "the out edge", n, reason, vc,
+                                              vp, ctx.knobs.station_way_back ? "out until its retry"
+                                                                             : "out to the end of the run"));
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_unsettled", "", sta.name, now_s - rec.out_s,
                                  R::kSettleLimitS, "stay_out",
@@ -324,6 +332,10 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         if (!slot) {
             slot = makeStationUser(run, sta, now_s);
             ++c.sv_users_started;
+            if (ctx.knobs.station_way_back) {
+                rec.way.proof_s = now_s;   // its settle limit's clock: a proof started again has its full limit
+                rec.gap_s = 0.0;
+            }
             if (!slot->engine) ++c.sv_user_init_failed;
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_user_started", "", sta.name, std::nullopt, std::nullopt,
@@ -373,6 +385,18 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
         const double minutes = (now_s - u.start_s) / 60.0;
         const StationUserMove move = stationUserMoveOf(off, sig);
+        // A coordinate the operator gave for this proof (network.station_verdict_commands): the data's word on it.
+        std::string on_operator;
+        if (rec.way.operator_check) {
+            on_operator = move.adopt     ? ";operator=contradicted"
+                          : move.up_only ? ";operator=up_only"
+                                         : ";operator=agreed";
+            c.sv_report.push_back(fmt::format("OPERATOR'S COORDINATE {} at tow {:.1f}: {}", sta.name, tow,
+                                              move.adopt     ? "contradicted, the learned position adopted"
+                                              : move.up_only ? "held, an up-only offset not adopted"
+                                                             : "agreed within the floors"));
+            rec.way.operator_check = false;
+        }
         if (move.adopt) {
             const Eigen::Vector3d old_ecef = sta.ecef;
             // The learned position becomes the held one: the move is taken against the held coordinate as it stands
@@ -406,10 +430,10 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                  R::kFloorHM, "recouple",
                                  fmt::format("old={:.4f},{:.4f},{:.4f};new={:.4f},{:.4f},{:.4f};enu={:.4f},{:.4f},{:.4f};"
                                              "sigma={:.4f},{:.4f},{:.4f};count={};minutes={:.1f};var_code={:.4f};"
-                                             "var_phase={:.4f}",
+                                             "var_phase={:.4f}{}",
                                              old_ecef.x(), old_ecef.y(), old_ecef.z(), sta.ecef.x(), sta.ecef.y(),
                                              sta.ecef.z(), off.x(), off.y(), off.z(), sig.x(), sig.y(), sig.z(),
-                                             rec.adoptions, minutes, u.proof.var_code, u.proof.var_phase));
+                                             rec.adoptions, minutes, u.proof.var_code, u.proof.var_phase, on_operator));
         } else {
             ++c.sv_returned_held;
             rec.returned_held = true;
@@ -422,9 +446,9 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_returned", "", sta.name, std::hypot(off.x(), off.y()),
                                  R::kFloorHM, "recouple",
                                  fmt::format("at=held;enu={:.4f},{:.4f},{:.4f};sigma={:.4f},{:.4f},{:.4f};minutes={:.1f};"
-                                             "out_since={:.1f};var_code={:.4f};var_phase={:.4f}", off.x(), off.y(),
+                                             "out_since={:.1f};var_code={:.4f};var_phase={:.4f}{}", off.x(), off.y(),
                                              off.z(), sig.x(), sig.y(), sig.z(), minutes, stationVerdictTowOf(rec.out_s),
-                                             u.proof.var_code, u.proof.var_phase));
+                                             u.proof.var_code, u.proof.var_phase, on_operator));
             // An up-only offset beyond the vertical floor is not adopted (the station-user's up is its weak
             // component); it is reported for whoever keeps the station list (an antenna's height or its
             // calibration, or the station-user's own bias there).
@@ -492,8 +516,8 @@ int networkStationReturnRunEnd(const NetworkRunEndView& v) {
                 StationUserRule::kVarCodeMax, StationUserRule::kVarPhaseMax, c.sv_var_code_rows, c.sv_var_phase_rows,
                 c.sv_var_blocked_epochs, c.sv_unsettled_variance);
     if (c.sv_planted_backs > 0)
-        v.log->info("Network (station verdict, the return): {} station(s) brought back at a planted return time "
-                    "(\"STATION@out@back\"): at the held coordinate, cold, without a station-user.",
+        v.log->info("Network (station verdict, the return): {} proof(s) started at a planted return time "
+                    "(\"STATION@out@back\"); before it the station has no station-user and no settle limit.",
                     c.sv_planted_backs);
     const std::filesystem::path& file = v.setup.station_users.csv_path;
     std::ofstream os(file);

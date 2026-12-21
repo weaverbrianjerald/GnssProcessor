@@ -364,4 +364,20 @@ void networkRingFixReopenCarry(NetworkRun& run, const NetworkEpoch& ep, const Ri
  */
 long long networkRingFixForgetStation(NetworkRun& run, const GnssTime& t, int station, const std::optional<System>& only);
 
+/**
+ * @brief The earthquake response opened a station: its holds decided since the event are released
+ *        (@ref ringFixReleaseStationSince, cause @c opening), each link's carried entries re-opened as for every other
+ *        release cause (@ref networkRingFixReopenCarry), with a RINGFIX @c release event each.
+ *
+ * Called at the decision, after the epoch's solve and the ring fix's decision, so the release takes effect from the
+ * next epoch.  A no-op without the ring fix.
+ *
+ * @param run     The run. Written: the ring fix's links and release counters, the carried entries, the traces.
+ * @param ep      The epoch (its time and clock).
+ * @param station The station's roster index.
+ * @param since_s The event's epoch (continuous GPS seconds).
+ * @return The held links released.
+ */
+long long networkRingFixReleaseStationSince(NetworkRun& run, const NetworkEpoch& ep, int station, double since_s);
+
 } // namespace GnssProcessor

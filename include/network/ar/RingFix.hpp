@@ -162,9 +162,10 @@ enum class RingFixRelease : std::uint8_t {
     Chain,    ///< The link became a tree link, lies on a cut release's moved side, or its component's root changed.
     Monitor,  ///< The post-fit ionosphere-free phase residual above its bound at consecutive epochs.
     Resume,   ///< Its own (station, satellite) resumed after a tracking break, shifted or unmeasured (network.ring_fix.resume_response).
+    Opening,  ///< Decided at its station since the event of the station's opening by the earthquake response (network.station_open_response).
 };
 /// Number of release causes.
-inline constexpr std::size_t kRingFixReleaseCount = 6;
+inline constexpr std::size_t kRingFixReleaseCount = 7;
 
 /// Which trigger set a held link's monitor trip.  Both release through cause Monitor; network.ring_fix.sign_release
 /// adds the second and splits the monitor's releases by it.
@@ -1880,6 +1881,21 @@ struct RingFixForgottenLink {
  */
 std::vector<RingFixForgottenLink> ringFixForgetStation(NetworkRingFix& rf, int station,
                                                        const std::optional<System>& only);
+
+/**
+ * @brief Release every held link of a station decided at or after a time: the earthquake response's rule for the
+ *        holds fixed since an event at a station it opens (network/qc/StationOpen.hpp).
+ *
+ * Each such link is un-held as by the release step (@ref ringFixUnholdLink, kind Release) and counted under cause
+ * @c Opening.  A link decided before @p since_s keeps its hold; a suspended link is not held and is left.
+ *
+ * @param rf      The run state (links and the release counters written).
+ * @param station The station's roster index.
+ * @param since_s The event's epoch (continuous GPS seconds).
+ * @param now_s   The epoch (continuous GPS seconds).
+ * @return The links released, in the table's order.
+ */
+std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int station, double since_s, double now_s);
 
 // ---- The response to a tracking break of the link's own (network.ring_fix.resume_response) ----
 

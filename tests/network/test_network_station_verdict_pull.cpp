@@ -124,7 +124,7 @@ struct PRun {
 
     /// One epoch with station s's carried east offset east_of(s) (north and up at 0, every axis harvested at this
     /// epoch); with @p fraction_of, each station also has 10 ring-fix rows, of them fraction_of(s) refused for
-    /// fraction.
+    /// fraction and the others held.
     void step(const std::function<double(int)>& east_of, const std::function<int(int)>& fraction_of = nullptr) {
         for (int s = 0; s < 5; ++s) {
             net::StationPositionCarry& pc = net::put(fx->ctx().entities.stations, StationId{s}, &net::StationState::pos);
@@ -139,7 +139,7 @@ struct PRun {
         StationVerdictCounters& c = fx->ctx().counters;
         if (fraction_of)
             for (int s = 0; s < 5; ++s)
-                for (int k = 0; k < 10; ++k) stationVerdictTallyLink(c, s, k < fraction_of(s));
+                for (int k = 0; k < 10; ++k) stationVerdictTallyLink(c, s, k < fraction_of(s), k >= fraction_of(s));
         SyncedEpoch se;
         se.time.week = static_cast<int>(kWeek);
         se.time.tow = kTow0 + 30.0 * epoch;
@@ -333,7 +333,7 @@ TEST(StationVerdictPullEpochs, RuleKNamingAfterAnAdoptionIsProvedAgain) {
     // DDDD stands out in rule K (6 of 10 rows refused for fraction) and never in the pull (2 mm): out after its first
     // six windows of rows, adopted two windows later; rule K names it again after the return.
     const auto off = [](int) { return 0.002; };
-    const auto frac = [](int s) { return s == 3 ? 6 : 1; };
+    const auto frac = [](int s) { return s == 3 ? 6 : 0; };
     // A station's verdict record is made at its first epoch: step before reading it.
     do {
         p.step(off, frac);
@@ -375,15 +375,16 @@ TEST(StationVerdictPullEpochs, NamedAfterAReturnAtTheHeldCoordinateItIsMovingAnd
 
 TEST(StationVerdictPullEpochs, NamedByRuleKAndThePullAtOneCloseItHasOneOutEdge) {
     PRun p("both", armKP);
-    // Rule K reads a station after six windows of rows: DDDD stands out in both rules from the start, so both name
+    // Rule K reads a station after six windows of rows, in a network fit to be read (the others refused for no
+    // fraction): DDDD stands out in both rules from the start, so both name
     // it at the close of window 6.  Under the pull alone it would be out at the close of window 1: keep its offset
     // under the bar until window 5.
     for (int win = 0; win < 7; ++win)
         for (int e = 0; e < kEpochsPerWindow; ++e)
             p.step([win](int s) { return s == 3 ? (win >= 5 ? 0.06 : 0.0) : 0.002; },
-                   [](int s) { return s == 3 ? 6 : 1; });
+                   [](int s) { return s == 3 ? 6 : 0; });
     ASSERT_EQ(p.rec(3).state, S::In);
-    p.step(ddddOff, [](int s) { return s == 3 ? 6 : 1; });
+    p.step(ddddOff, [](int s) { return s == 3 ? 6 : 0; });
     const StationVerdictCounters& c = p.fx->ctx().counters;
     EXPECT_EQ(p.rec(3).state, S::Out);
     EXPECT_EQ(p.rec(3).out_edges, 1);

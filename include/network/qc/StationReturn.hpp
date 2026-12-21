@@ -48,6 +48,10 @@
  * - @c sta_unsettled: not settled @ref StationUserRule::kSettleLimitS after the out edge; the station
  *   stays out to the end of the run.  The event names the bars that failed at the last epoch with a
  *   solution and the variance ratios there (@ref stationUserBarsText).
+ * - @c sta_back: the return time of a station planted out with one ("STATION@out@back" of
+ *   @c network.station_verdict_plant).  Until then it is out by the operator's word: no station-user, so no
+ *   return, and no settle limit (@ref stationPlantedBackWaits); from then on it is under proof as any station
+ *   out, with its full settle limit (@ref stationPlantedBackStartProof).
  * Measure only: @c sta_user_window at each closed window, with the window's own ratios, the ratios
  * over the last complete windows and the bars that failed.
  *
@@ -68,7 +72,8 @@
  * end to @c station_adopted.csv beside the products.
  *
  * The station-users are run state, not snapshot state: a proof under way starts again after a warm
- * resume.  Default off: build 1 of the verdict (a station out stays out) to the byte.
+ * resume.  With @c network.station_verdict_retry a station out for good is proven again after a wait
+ * (network/qc/StationWayBack.hpp).  Default off: build 1 of the verdict (a station out stays out) to the byte.
  */
 
 #include <Eigen/Dense>
@@ -239,11 +244,14 @@ std::string stationReturnedOffsetText(const Eigen::Vector3d& offset_enu, const E
  * @brief Whether a station out under proof has reached the settle limit: @ref StationUserRule::kSettleLimitS after
  *        its out edge, both in continuous GPS seconds, so that the limit holds across the week's roll, less the
  *        network-wide gaps since the out edge (@c gap_s: each a start for the verdict, not the station-user's time).
- * @param rec   The station's verdict record (its out edge).
- * @param now_s The epoch (continuous GPS seconds).
+ *        With the way back armed (network.station_verdict_retry) the limit counts from the station-user's start
+ *        instead: a retry's, or a proof started again after a warm resume; no limit before one has started.
+ * @param rec             The station's verdict record (its out edge, its station-user's start).
+ * @param now_s           The epoch (continuous GPS seconds).
+ * @param from_user_start Count from the station-user's start (the way back armed).
  * @return True at and after the limit.
  */
-bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s);
+bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s, bool from_user_start = false);
 
 /**
  * @brief Whether a planted verdict's return time has come ("STATION@out@back"), half a second early counting.
@@ -252,6 +260,24 @@ bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double 
  * @return True when the station was planted out with a return time and the epoch is at it or after it.
  */
 bool stationPlantedBackDue(const net::StationVerdictRecord& rec, double now_s);
+
+/**
+ * @brief Whether a station out waits for its planted return time ("STATION@out@back"): it is out by the operator's
+ *        word, so it has no station-user, cannot return through a proof and has no settle limit until that time.
+ * @param rec   The station's verdict record.
+ * @param now_s The epoch (continuous GPS seconds).
+ * @return True before the return time of a station planted out with one.
+ */
+bool stationPlantedBackWaits(const net::StationVerdictRecord& rec, double now_s);
+
+/**
+ * @brief The planted return time has come: the station is under proof from here, as any station out (the return's step
+ *        starts its station-user at the first epoch with data), its settle limit counted from this epoch.
+ * @param rec   The station's verdict record (written: the plant and its return time cleared, the time out so far not
+ *              counted by the settle limit).
+ * @param now_s The epoch (continuous GPS seconds).
+ */
+void stationPlantedBackStartProof(net::StationVerdictRecord& rec, double now_s);
 
 /// One station's still user while it is out.
 struct StationUser {

@@ -8,10 +8,10 @@
  *     return time equal to the out time, one of 604,800 s or more, an empty one, or one without
  *     network.station_verdict_return is refused;
  *   - the out edge keeps the return time, the return clears it;
- *   - the return seam: before the return time the station stays out; at it the station is back at its held
- *     coordinate without a station-user, its cold entry pending, the re-birth sigma the station's own birth sigma
- *     (opened from a start time here), counted once; a plant without a return time is not brought back;
- *   - the cold entry the next epoch drops the station's carried states and re-births its position at that sigma.
+ *   - the return seam: before the return time the station is out by the operator's word: no station-user though its
+ *     data arrive, no return, no settle limit; at it the proof starts, as any return's, with the full settle limit
+ *     from there, counted once; a plant without a return time never starts one by itself;
+ *   - a warm resume: the station memory keeps the station out, its return time read from the plants again.
  */
 
 #include <gtest/gtest.h>
@@ -21,7 +21,6 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "math/TimeUtils.hpp"
-#include "network/carry/StationPositionPrior.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
 #include "network/driver/RunTypes.hpp"
@@ -30,6 +29,7 @@
 #include "network/qc/StationVerdict.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
+#include "network/state/StationMemory.hpp"
 #include "rinex/MultiRinexSync.hpp"
 
 #include "../support/NetworkTestRun.hpp"
@@ -83,6 +83,14 @@ NetworkEpoch& epochAt(NetworkTestRun& fx, double tow) {
     return e;
 }
 
+/// Two stations, AAAA and BBBB.
+void twoStations(NetworkTestRun& fx) {
+    for (const char* name : {"AAAA", "BBBB"}) {
+        fx.setup().stations.emplace_back();
+        fx.setup().stations.back().name = name;
+    }
+}
+
 /// Station 1 out on a planted verdict at kOut, with @p back as its return time.
 net::StationVerdictRecord& plantOut(NetworkTestRun& fx, double back) {
     net::StationVerdictRecord& r = net::put(fx.ctx().entities.stations, StationId{1}, &net::StationState::verdict);
@@ -129,67 +137,85 @@ TEST(StationVerdictBack, TheOutEdgeKeepsTheReturnTimeAndTheReturnClearsIt) {
     EXPECT_TRUE(r.return_pending);
 }
 
-TEST(StationVerdictBack, AtItsReturnTimeTheStationIsBackColdAtItsOwnBirthSigma) {
+TEST(StationVerdictBack, OutByTheOperatorsWordItHasNoStationUserAndCannotReturnBeforeItsTime) {
     GnssConfig cfg;
-    ASSERT_TRUE(loadRefWith([](nlohmann::json& j) {
-        verdictWith({"S48000SIM@266580@266610"})(j);
-        j["network"]["station_position_prior"] = true;
-        j["network"]["station_position_sigma_h_m"] = 0.001;
-        j["network"]["station_position_sigma_u_m"] = 0.002;
-        j["network"]["station_position_frame"] = "rate_nnt";
-        j["network"]["station_position_sigma_by_station"] =
-            nlohmann::json::array({{{"station", "S48000SIM"}, {"sigma_h_m", 0.20}, {"sigma_u_m", 0.20},
-                                    {"from_tow", kOut}}});   // the list checks the roster: a station of the file
-    }, cfg, "back"));
+    ASSERT_TRUE(loadRefWith(verdictWith({"BBBB@266580@284580"}), cfg, "waits"));   // back five hours later
     NetworkTestRun fx(cfg);
-    for (const char* name : {"S05000SIM", "S48000SIM"}) {
-        fx.setup().stations.emplace_back();
-        fx.setup().stations.back().name = name;
-    }
-    (void)net::put(fx.ctx().entities.stations, StationId{1}, &net::StationState::zwd);   // one carried state
-    plantOut(fx, kBack);
-    const StationVerdictWithheld withheld;   // no withheld data: no station-user could start
-    // Before the return time: still out.
-    networkStationReturn(fx.run(), epochAt(fx, kOut), withheld);
+    twoStations(fx);
+    const double back = kOut + 18000.0;
+    plantOut(fx, back);
+    // Its data arrive at every epoch, as they do for a healthy station out: a station-user would settle within the
+    // hour and return it (the first failure), and past the settle limit at three hours it would be final and its
+    // return time never read (the second).
+    StationVerdictWithheld withheld;
+    withheld["BBBB"] = std::vector<RinexObservation>(1);
     const net::StationVerdictRecord* r = net::get(fx.ctx().entities.stations, StationId{1}, &net::StationState::verdict);
     ASSERT_NE(r, nullptr);
-    EXPECT_EQ(r->state, net::StationVerdictState::Out);
-    EXPECT_FALSE(r->return_pending);
-    EXPECT_EQ(fx.ctx().counters.sv_planted_backs, 0);
-    // At it: back at the held coordinate, cold entry pending, the station's own birth sigma kept for the re-birth.
-    networkStationReturn(fx.run(), epochAt(fx, kBack), withheld);
-    r = net::get(fx.ctx().entities.stations, StationId{1}, &net::StationState::verdict);
-    EXPECT_EQ(r->state, net::StationVerdictState::In);
-    EXPECT_TRUE(r->return_pending);
-    EXPECT_EQ(r->adoptions, 0);
-    EXPECT_EQ(fx.ctx().counters.sv_planted_backs, 1);
-    EXPECT_EQ(fx.ctx().counters.sv_settled, 0);
-    EXPECT_EQ(fx.ctx().counters.sv_users_started, 0);
-    for (std::size_t a = 0; a < 3; ++a) EXPECT_EQ(r->return_sigma_enu[a], 0.20) << a;
-    // The next epoch: the cold entry drops the carried states and re-births the position at that sigma.
-    networkStationVerdictColdReturn(fx.run(), epochAt(fx, kBack + 30.0));
-    EXPECT_EQ(fx.ctx().counters.sv_cold_returns, 1);
-    EXPECT_GE(fx.ctx().counters.sv_cold_carries, 1);
-    EXPECT_EQ(fx.ctx().counters.n_pos_rebirths, 1);
-    const net::StationPositionCarry* pc = net::get(fx.ctx().entities.stations, StationId{1}, &net::StationState::pos);
-    ASSERT_NE(pc, nullptr);
-    for (std::size_t a = 0; a < 3; ++a) {
-        EXPECT_FALSE(pc->enu[a]) << a;
-        EXPECT_EQ(pc->reborn_sigma[a], 0.20) << a;
+    for (double t = kOut + 30.0; t < back - 1.0; t += 300.0) {
+        networkStationReturn(fx.run(), epochAt(fx, t), withheld);
+        ASSERT_EQ(r->state, net::StationVerdictState::Out) << t;
+        ASSERT_EQ(r->final_out, net::StationVerdictFinal::None) << t;
+        ASSERT_TRUE(r->planted) << t;
     }
-    // Back once: a later epoch does nothing more.
-    networkStationReturn(fx.run(), epochAt(fx, kBack + 60.0), withheld);
+    EXPECT_TRUE(fx.setup().station_users.users.empty());
+    EXPECT_EQ(fx.ctx().counters.sv_users_started, 0);
+    EXPECT_EQ(fx.ctx().counters.sv_unsettled, 0);
+    EXPECT_EQ(fx.ctx().counters.sv_planted_backs, 0);
+}
+
+TEST(StationVerdictBack, AtItsReturnTimeItsProofStartsWithItsFullSettleLimit) {
+    GnssConfig cfg;
+    ASSERT_TRUE(loadRefWith(verdictWith({"BBBB@266580@284580"}), cfg, "proof"));
+    NetworkTestRun fx(cfg);
+    twoStations(fx);
+    const double back = kOut + 18000.0;
+    plantOut(fx, back);
+    const StationVerdictWithheld none;   // no data: the proof waits for them, as any return does
+    const net::StationVerdictRecord* r = net::get(fx.ctx().entities.stations, StationId{1}, &net::StationState::verdict);
+    ASSERT_NE(r, nullptr);
+    networkStationReturn(fx.run(), epochAt(fx, back), none);
+    EXPECT_EQ(r->state, net::StationVerdictState::Out) << "not in without its proof";
+    EXPECT_FALSE(r->return_pending);
+    EXPECT_EQ(r->final_out, net::StationVerdictFinal::None);
+    EXPECT_FALSE(r->planted);
+    EXPECT_EQ(r->planted_back_s, -1.0);
+    EXPECT_EQ(r->out_s, kWeek * 604800.0 + kOut);
     EXPECT_EQ(fx.ctx().counters.sv_planted_backs, 1);
+    // Three hours from the return time, not from the out edge.
+    networkStationReturn(fx.run(), epochAt(fx, back + StationUserRule::kSettleLimitS - 30.0), none);
+    EXPECT_EQ(r->final_out, net::StationVerdictFinal::None);
+    networkStationReturn(fx.run(), epochAt(fx, back + StationUserRule::kSettleLimitS), none);
+    EXPECT_EQ(r->final_out, net::StationVerdictFinal::Unsettled);
+    EXPECT_EQ(fx.ctx().counters.sv_unsettled, 1);
+    EXPECT_EQ(fx.ctx().counters.sv_planted_backs, 1) << "its proof starts once";
+}
+
+TEST(StationVerdictBack, AWarmResumeReadsTheReturnTimeFromThePlantsAgain) {
+    GnssConfig cfg;
+    ASSERT_TRUE(loadRefWith(verdictWith({"AAAA@266580", "BBBB@266580@284580"}), cfg, "resume"));
+    NetworkTestRun writer(cfg), reader(cfg);
+    twoStations(writer);
+    twoStations(reader);
+    plantOut(writer, kOut + 18000.0);
+    net::StationVerdictRecord& a = net::put(writer.ctx().entities.stations, StationId{0}, &net::StationState::verdict);
+    a = *net::get(writer.ctx().entities.stations, StationId{1}, &net::StationState::verdict);
+    a.planted_back_s = -1.0;   // AAAA: planted out with no return time
+    long long n = 0;
+    reader.ctx().carry.resume.station_memory = networkStationMemoryWrite(writer.run(), n);
+    networkStationMemoryRestore(reader.run());
+    ASSERT_EQ(reader.ctx().counters.station_memory_verdicts_restored, 2);
+    const net::StationTable& rows = reader.ctx().entities.stations;
+    EXPECT_TRUE(net::get(rows, StationId{1}, &net::StationState::verdict)->planted);
+    EXPECT_EQ(net::get(rows, StationId{1}, &net::StationState::verdict)->planted_back_s,
+              kWeek * 604800.0 + kOut + 18000.0);
+    EXPECT_EQ(net::get(rows, StationId{0}, &net::StationState::verdict)->planted_back_s, -1.0);
 }
 
 TEST(StationVerdictBack, APlantWithoutAReturnTimeIsNotBroughtBack) {
     GnssConfig cfg;
     ASSERT_TRUE(loadRefWith(verdictWith({"BBBB@266580"}), cfg, "noback"));
     NetworkTestRun fx(cfg);
-    for (const char* name : {"AAAA", "BBBB"}) {
-        fx.setup().stations.emplace_back();
-        fx.setup().stations.back().name = name;
-    }
+    twoStations(fx);
     plantOut(fx, -1.0);
     const StationVerdictWithheld withheld;
     for (double t = kBack; t < kBack + 600.0; t += 30.0) networkStationReturn(fx.run(), epochAt(fx, t), withheld);

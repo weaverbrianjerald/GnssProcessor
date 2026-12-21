@@ -56,7 +56,8 @@ POINTED_HPPS = [ROOT / "include" / "config" / "UserZwdPriorConfig.hpp",
                 ROOT / "include" / "config" / "BandIdentityConfig.hpp",
                 ROOT / "include" / "config" / "UserCarryConfig.hpp",
                 ROOT / "include" / "config" / "PaceConfig.hpp",
-                ROOT / "include" / "config" / "StationOpenConfig.hpp"]
+                ROOT / "include" / "config" / "StationOpenConfig.hpp",
+                ROOT / "include" / "config" / "StationWayBackConfig.hpp"]
 LOG_MANAGER_HPP = ROOT / "include" / "logging" / "LogManager.hpp"
 OUT_INC = ROOT / "tests" / "support" / "ConfigDumpGenerated.inc"
 

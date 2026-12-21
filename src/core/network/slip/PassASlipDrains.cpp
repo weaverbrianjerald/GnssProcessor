@@ -404,13 +404,33 @@ void passAInjectedFreeStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                                      relevel_ptr ? &relevel_pend : nullptr);
 }
 
-int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bool carry_warm,
-                          std::set<std::pair<int, std::string>>& carry_slipped_ambs, RelevelEpochState* relevel,
-                          std::map<net::ArcTuple, RelevelPend>* relevel_pend) {
-    std::vector<std::string> keys;
+bool passAArcBornSince(const LocalCarry& lc, double event_s) {
+    return std::max(lc.birth_s, lc.relevel_s) >= event_s - 1e-6;
+}
+
+std::vector<std::string> passAStationOpenArcsSince(int i, const StationParams& params, const net::ArcTable& arc_rows,
+                                                   double event_s) {
+    std::vector<std::string> out;
     for (const auto& [arc, slot] : params.amb) {
         (void)slot;
-        keys.push_back(net::ambKey(arc));
+        const LocalCarry* lc = net::getArc(arc_rows, net::ArcTuple{i, net::satKey(arc.sat), net::signalKey(arc.signal)},
+                                           &net::ArcState::amb);
+        if (lc != nullptr && passAArcBornSince(*lc, event_s)) out.push_back(net::ambKey(arc));
+    }
+    return out;
+}
+
+int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bool carry_warm,
+                          std::set<std::pair<int, std::string>>& carry_slipped_ambs, RelevelEpochState* relevel,
+                          std::map<net::ArcTuple, RelevelPend>* relevel_pend, const std::vector<std::string>* only) {
+    std::vector<std::string> keys;
+    if (only != nullptr) {
+        keys = *only;
+    } else {
+        for (const auto& [arc, slot] : params.amb) {
+            (void)slot;
+            keys.push_back(net::ambKey(arc));
+        }
     }
     for (const std::string& amb_key : keys) {
         if (carry_invariant) carry_slipped_ambs.insert({i, amb_key});
@@ -421,9 +441,15 @@ int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bo
             relevel->free_cause[{i, amb_key}] |= RelevelEpochState::kCauseStationOpen;
         }
     }
-    if (carry_warm && relevel_pend != nullptr && !keys.empty())
-        for (auto it = relevel_pend->begin(); it != relevel_pend->end();)
-            it = std::get<0>(it->first) == i ? relevel_pend->erase(it) : std::next(it);
+    if (carry_warm && relevel_pend != nullptr && !keys.empty()) {
+        std::set<std::string> sats;   // with a list, the satellites of the arcs latched ("G05" of "G05_L1C")
+        if (only != nullptr)
+            for (const std::string& k : keys) sats.insert(k.substr(0, k.find('_')));
+        for (auto it = relevel_pend->begin(); it != relevel_pend->end();) {
+            const bool mine = std::get<0>(it->first) == i && (only == nullptr || sats.count(std::get<1>(it->first)) > 0);
+            it = mine ? relevel_pend->erase(it) : std::next(it);
+        }
+    }
     return static_cast<int>(keys.size());
 }
 
@@ -443,28 +469,45 @@ void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel
     const double now_s = v.pl_now_s;
     const bool carry_warm = v.carry_warm;
     const bool carry_invariant = v.carry_invariant;
+    const net::ArcTable& arc_rows = v.arc_rows;   // the arcs' births (the rule for arcs born since the event)
     // ---- End of the bindings ----
     StationOpenCounters& c = ctx.carry.station_open.counters;
     const int n = std::min(n_sta_total, static_cast<int>(stations.size()));
     for (int i = 0; i < n; ++i) {
         net::StationPositionCarry* pc = net::get(sta_rows, StationId{i}, &net::StationState::pos);
-        if (pc == nullptr || !pc->opening || !pc->opening->restart || now_s < pc->opening->open_s) continue;
+        if (pc == nullptr || !pc->opening || now_s < pc->opening->open_s) continue;
+        net::StationPositionOpening& o = *pc->opening;
+        if (!o.restart && !o.since_event) continue;
         const std::size_t ui = static_cast<std::size_t>(i);
         if (ui >= present.size() || !present[ui]) continue;   // waits for its next record
-        pc->opening->restart = false;
+        const bool since = !o.restart;
+        o.restart = false;
+        o.since_event = false;
         const bool pinned = i < i_lo;   // the legacy pivot station: its ambiguities are gauge-pinned
+        const std::vector<std::string> born =
+            since && !pinned ? passAStationOpenArcsSince(i, stations[ui].params, arc_rows, o.event_s)
+                             : std::vector<std::string>{};
+        const int of = static_cast<int>(stations[ui].params.amb.size());
         const int arcs = pinned ? 0
                                 : passAStationOpenLatch(i, stations[ui].params, carry_invariant, carry_warm,
                                                         carry_slipped_ambs, relevel_ptr,
-                                                        relevel_ptr != nullptr ? &relevel_pend : nullptr);
+                                                        relevel_ptr != nullptr ? &relevel_pend : nullptr,
+                                                        since ? &born : nullptr);
         const bool latched = carry_warm && relevel_ptr != nullptr;
         if (latched) qc_cnt.relevel_free_marked += arcs;
-        ++c.restarts;
-        c.restart_arcs += arcs;
+        if (since) {
+            c.since_arcs += arcs;
+        } else {
+            ++c.restarts;
+            c.restart_arcs += arcs;
+        }
         traces.emitEvent(se.time, "STATION_OPEN", "pos_restart", "", stations[ui].name, static_cast<double>(arcs),
                          std::nullopt, "free_epoch",
-                         fmt::format("route=C;cause=station_open;arcs={};latch={};funnel={};pivot={}", arcs,
-                                     latched ? "free_ambs" : "none", carry_invariant ? 1 : 0, pinned ? 1 : 0));
+                         fmt::format("route={};cause=station_open;arcs={};latch={};funnel={};pivot={}", o.route, arcs,
+                                     latched ? "free_ambs" : "none", carry_invariant ? 1 : 0, pinned ? 1 : 0)
+                             + (since ? fmt::format(";form=since_event;of={};event_tow={:.1f}", of,
+                                                    std::fmod(o.event_s, 604800.0))
+                                      : std::string()));
     }
 }
 
