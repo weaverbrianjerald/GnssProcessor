@@ -316,3 +316,18 @@ restart meets the defect; the live rehearsals stalled the producer for 3 and 10 
 **Proposed, for the managing session's word (nothing written).** The release reads the link's last processed epoch: a held link not seen for more
 than the horizon is released before the solve, cause gap, whether or not epochs were processed meanwhile. One key, default off; the
 simulator's cut arm with the key off and on is the test of point 3.
+
+## 2026-12-21: the week roll, on the same engine (section 4 of the proofs' forecast)
+
+Recorded here because it was forecast and run with these proofs and has no card of its own. A two-system network of 2026 days 143 to
+144, 480 epochs, two hours on each side of the end of GPS week 2419; test folder `D:/GnssProcessorSupport/gates/week_roll_2026-12-18`, runs in
+`D:/GnssProcessorSupport/runs_wroll2`; six users (CEDU, HARB, KOKB, QUIN, STPM, WTZZ), 420 epochs each. As forecast:
+
+- **The engine.** Users of the control network on m1218r47 against m1218r44c: every row of the user trace equal
+  (`proofs/GRADE_roll_C47.txt`).
+- **The station work armed** (the verdict with its return, rule K at two windows, the pull, the position prior; `GRADE_roll_K_net.txt`)
+  against the control network without it: 480 of 480 epochs emitted in both; no station out, returned, adopted or planted; held share of
+  the hour after the roll 89.46 against 89.32 %; events at the roll epoch 393 against 388, sigma0 0.333 against 0.331. That burst is the
+  product's day boundary, not the roll: a midnight without a week roll has 535 events and 0.37.
+- **Its users** against the control network's (`GRADE_roll_K47.txt`): from the roll on the 3D median changes by -0.70 to +0.48 mm
+  (limit 3), the positions differ by at most 3.2 mm, and the number of fixed epochs is the same at all six.
