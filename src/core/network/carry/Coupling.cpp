@@ -223,13 +223,14 @@ ContributionKind localBlockColKind(const LocalBlockCol& c) {
 
 void CouplingRowBuilder::buildCplRow(Eigen::Index col, double x_lin_val,
                                      const LocalCarry& lc, double var_eff,
-                                     double gap, const SatId& sat, const SignalId& signal) {
+                                     double gap, const SatId& sat, const SignalId& signal,
+                                     RowVarParts* parts) {
     // Scalar path.  The loop body lives in scalarRowIngredients so that the
     // F3 block path shares it; the operations and their order are those of the
     // former inline sequence, so the scalar path is byte-identical to it.
     PendCplRow row;
     double sigma2 = 0.0;
-    if (!scalarRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2)) return;
+    if (!scalarRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2, nullptr, parts)) return;
     row.w = 1.0 / sigma2;
     row.tag = RowTag{ContributionKind::CouplingScalar, sat, signal};
     crows.push_back(std::move(row));
@@ -238,7 +239,7 @@ void CouplingRowBuilder::buildCplRow(Eigen::Index col, double x_lin_val,
 bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val,
                                               const LocalCarry& lc, double var_eff,
                                               double gap, PendCplRow& row, double& sigma2,
-                                              CouplingExactRow* xr_keep) {
+                                              CouplingExactRow* xr_keep, RowVarParts* parts) {
     // A row harvested at the stash the dense block belongs to takes the exact
     // route; any other row (harvested earlier, so its regression is on an older border
     // than P describes) keeps the time-update route below, counted.  Off: cxu is null and
@@ -247,7 +248,7 @@ bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val
         if (!cxu->ok) {
             ++R.cxu.rows_unfactored;
         } else if (std::abs(lc.last_seen_s - cxu->stash_s) <= 1e-6) {
-            return exactRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2, xr_keep);
+            return exactRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2, xr_keep, parts);
         } else {
             ++R.cxu.rows_stale;
         }
@@ -331,9 +332,11 @@ bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val
     // Off the exact route the history columns are not this row's
     // generation, so its history terms are marginalized at their harvest variance.
     if (shx) sharedHistoryRowTerms(*shx, lc, nullptr, dep_var, R.cxu);
-    sigma2 = var_eff + dep_var + tu_var;
+    const RowVarParts vp{dep_var, tu_var, 0.0, false};
+    sigma2 = rowVarSigma2(var_eff, vp);
     if (!(sigma2 > 0.0) || !std::isfinite(rhs)) return false;  // skip: σ² ≤ 0 or non-finite RHS
     row.y = rhs;
+    if (parts) *parts = vp;
     return true;
 }
 
@@ -414,7 +417,7 @@ struct ExactRowScratch {
 bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
                                              const LocalCarry& lc, double var_eff,
                                              double gap, PendCplRow& row, double& sigma2,
-                                             CouplingExactRow* xr_keep) {
+                                             CouplingExactRow* xr_keep, RowVarParts* parts) {
     const CouplingExactEpoch& xe = *cxu;
     CouplingExactCounters& X = R.cxu;
     row.local_col = col;
@@ -599,9 +602,11 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     for (const auto& [c, m] : sums)
         if (m != 0.0) row.shared.emplace_back(c, m);
     X.terms_emitted += static_cast<long long>(row.shared.size());
-    sigma2 = var_eff + dep_var + tu_var + xr.var_add;
+    const RowVarParts vp{dep_var, tu_var, xr.var_add, true};
+    sigma2 = rowVarSigma2(var_eff, vp);
     if (!(sigma2 > 0.0) || !std::isfinite(rhs)) return false;
     row.y = rhs;
+    if (parts) *parts = vp;
     if (xr_keep) *xr_keep = std::move(xr);   // the pair term reads it in the block
     return true;
 }
@@ -643,7 +648,13 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
     //     stay per row, on Σ's diagonal, as on the scalar path.  A column refused by
     //     the scalar screen is dropped from the block and counted.
     // xr: the row's exact-route result, kept only for the pair term (ok false otherwise).
-    struct Ing { PendCplRow row; double sigma2{0.0}; const LocalBlockCol* c{nullptr}; CouplingExactRow xr; };
+    struct Ing {
+        PendCplRow row;
+        double sigma2{0.0};
+        const LocalBlockCol* c{nullptr};
+        CouplingExactRow xr;
+        RowVarParts parts;   ///< The parts of sigma2 besides the column's variance (kept for the position columns).
+    };
     const bool wsx = cxu_cross && cxu != nullptr && cxu->ok;
     std::vector<Ing> ing;
     ing.reserve(cols.size());
@@ -651,7 +662,7 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
         Ing g;
         g.c = &c;
         if (!scalarRowIngredients(c.col, c.x_lin, *c.lc, c.var_eff, c.gap, g.row, g.sigma2,
-                                  wsx ? &g.xr : nullptr)) {
+                                  wsx ? &g.xr : nullptr, c.is_rx_pos ? &g.parts : nullptr)) {
             ++R.pl_blk_col_refused;
             if (c.is_pc) R.pc_refused.push_back(c.col);   // the injector backstops it
             if (c.is_rx_cb) R.rxcb_refused.push_back(c.col);   // not a fold
@@ -819,6 +830,10 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
         row.tag = blk.rows[static_cast<std::size_t>(k)].tag;   // the primary column's
         crows.push_back(std::move(row));
     }
+    // The position columns' variance parts, for an opening in the in-epoch re-solve (the rows of a block
+    // that was not positive definite are not kept: their fallback records its own).
+    for (const Ing& g : ing)
+        if (g.c->is_rx_pos) R.pos_var_parts.emplace_back(g.c->col, g.parts);
     R.pl_blk = std::move(blk);
     ++R.pl_blk_blocks;
     R.pl_blk_rows += n;
@@ -1573,10 +1588,12 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
                 } else {
                     ++R.pl_blk_pos_not_folded;
                     const std::size_t n0 = cb.crows.size();
-                    cb.buildCplRow(pp.col, pp.x_lin, *pp.lc, pp.var_eff, pp.gap, SatId{}, SignalId{});
+                    RowVarParts parts;
+                    cb.buildCplRow(pp.col, pp.x_lin, *pp.lc, pp.var_eff, pp.gap, SatId{}, SignalId{}, &parts);
                     if (cb.crows.size() > n0) {
                         R.pl_pos_folded[axis] = true;
                         ++R.pos_fallback_rows;
+                        R.pos_var_parts.emplace_back(pp.col, parts);
                     }
                 }
             }

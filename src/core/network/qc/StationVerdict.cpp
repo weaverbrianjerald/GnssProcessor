@@ -7,6 +7,7 @@
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "math/TimeUtils.hpp"   // TimeUtils::continuousGpsSeconds (the verdict's clock)
 #include "network/carry/StationPositionPrior.hpp"   // stationPositionPullOf (the pull)
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"   // NetworkEpoch
@@ -14,6 +15,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/Congruence.hpp"  // CongruenceHit
+#include "network/qc/StationOpen.hpp"  // stationOpenShields (the earthquake response's shield)
 #include "network/qc/StationReturn.hpp"  // StationUserRule (the return's limit on out edges)
 #include "network/runend/RunEnd.hpp"
 #include "network/solve/SolveGlue.hpp"  // NetworkPostFitHandoff
@@ -60,6 +62,17 @@ double plantedBackTow(const std::vector<std::string>& plants, const std::string&
     return -1.0;
 }
 
+}  // namespace
+
+double stationVerdictPlantedBackS(double out_s, double back_tow) {
+    if (back_tow < 0.0 || out_s < 0.0) return -1.0;
+    const double out_tow = stationVerdictTowOf(out_s);
+    const double ahead = back_tow >= out_tow ? back_tow - out_tow : back_tow + 604800.0 - out_tow;
+    return out_s + ahead;
+}
+
+namespace {
+
 /// The median of @p v (the mean of the two middle values for an even count); 0 for none.
 double medianOf(std::vector<double> v) {
     if (v.empty()) return 0.0;
@@ -95,15 +108,25 @@ void writeOutEdge(StationVerdictCounters& c, NetworkRunTraces& traces, const Gns
     }
 }
 
-/// The out edge of a window rule (rule K or the pull): the station out by the verdict's out edge.  Named by the pull
-/// after a return (adopted or at its held coordinate), a moving station: out to the end of the run, with no second
-/// proof.  Named by rule K after a return at its held coordinate: out to the end of the run.
+/// An out edge the earthquake response's shield withheld (network/qc/StationOpen.hpp): its event.
+void outWithheld(NetworkRunTraces& traces, const GnssTime& time, bool topo, const std::string& name, const char* rule,
+                 double value, double bar) {
+    if (topo)
+        traces.emitEvent(time, "TOPOLOGY", "sta_out_withheld", "", name, value, bar, "keep",
+                         fmt::format("rule={};cause=station_open", rule));
+}
+
+/// The out edge of a window rule (rule K, the pull or rule V, named @p rule in the report): the station out by the
+/// verdict's out edge.  Named by the pull after a return (adopted or at its held coordinate), a moving station: out to
+/// the end of the run, with no second proof.  Named by rule K or rule V after a return at its held coordinate: out to
+/// the end of the run.
 void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const GnssTime& time, bool topo,
-                   net::StationVerdictRecord& rec, const std::string& name, bool by_pull, const std::string& how,
-                   double value, double bar) {
+                   net::StationVerdictRecord& rec, const std::string& name, bool by_pull, const char* rule,
+                   const std::string& how, double value, double bar) {
     rec.state = net::StationVerdictState::Out;
-    rec.out_tow = time.tow;
+    rec.out_s = TimeUtils::continuousGpsSeconds(time);
     rec.out_t = 0.0;
+    rec.gap_s = 0.0;
     rec.planted = false;
     rec.p_over = 0;
     ++rec.out_edges;
@@ -126,9 +149,8 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
                                          rec.adoptions));
         return;
     }
-    // Named by rule K after a return at its held coordinate: the proof found no move, yet the fault is back.
+    // Named by rule K or rule V after a return at its held coordinate: the proof found no move, yet the fault is back.
     if (rec.returned_held) {
-        const char* rule = by_pull ? "the pull" : "rule K";
         rec.final_out = net::StationVerdictFinal::NamedAgain;
         ++c.sv_named_again;
         c.sv_report.push_back(fmt::format("NAMED AGAIN {} at tow {:.1f} by {}: named after its return at its held "
@@ -148,10 +170,13 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
 ///                  (network.station_verdict_fraction_windows; 1: one window names).
 /// @param pull_now This epoch's pull by station index (negative: not read); empty with the pull off.
 /// @param enu_now  The carried offsets at those pulls (east, north, up; m).
+/// @param shielded The stations the earthquake response shields this epoch (empty: none): read as any other, a naming
+///                 does not take them out (withheld and counted).
 void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, bool k_on, int k_windows, bool p_on,
                       const std::vector<double>& pull_now, const std::vector<std::array<double, 3>>& enu_now,
-                      net::StationTable& sta_rows, const std::vector<NetStation>& stations, NetworkRunTraces& traces,
-                      const GnssTime& time, bool topo) {
+                      const std::vector<bool>& shielded, net::StationTable& sta_rows,
+                      const std::vector<NetStation>& stations, NetworkRunTraces& traces, const GnssTime& time,
+                      bool topo) {
     using R = StationVerdictRule;
     using S = net::StationVerdictState;
     using F = net::StationVerdictFinal;
@@ -218,13 +243,17 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
                 rec.p_over = passed ? 0 : pr.over;
                 rec.p_window_max = -1.0;
             }
+            const bool shield = i < shielded.size() && shielded[i];
             if (k_named) {
                 rec.k_over = 0;
                 if (rec.state == S::Out || rec.final_out != F::None) {
                     ++c.sv_k_named_not_in;   // out by rule F at this epoch: its edge is written already
+                } else if (shield) {
+                    ++c.sv_open_withheld_k;
+                    outWithheld(traces, time, topo, name, "K", r.signal, R::kFractionBar);
                 } else {
                     ++c.sv_k_out;
-                    windowRuleOut(c, traces, time, topo, rec, name, /*by_pull=*/false,
+                    windowRuleOut(c, traces, time, topo, rec, name, /*by_pull=*/false, "rule K",
                                   fmt::format("rule K: share {:.4f} refused for fraction less the median {:.4f} = "
                                               "{:.4f} (at or over {:g}) in the window from tow {:.1f}, its window {} "
                                               "of rows in a row{}", r.share, r.share - r.signal, r.signal,
@@ -238,9 +267,13 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
             if (pr.named) {
                 if (rec.state == S::Out || rec.final_out != F::None) {
                     ++c.sv_p_named_not_in;   // out by rule F at this epoch or by rule K at this close
+                } else if (shield) {
+                    ++c.sv_open_withheld_p;
+                    rec.p_over = 0;   // its windows in a row start again, as at an out edge
+                    outWithheld(traces, time, topo, name, "pull", p_max, R::kPullBar);
                 } else {
                     ++c.sv_p_out;
-                    windowRuleOut(c, traces, time, topo, rec, name, /*by_pull=*/true,
+                    windowRuleOut(c, traces, time, topo, rec, name, /*by_pull=*/true, "the pull",
                                   fmt::format("the pull: carried position offset over its birth sigma {:.2f} (at or "
                                               "over {:g}) in the window from tow {:.1f}, its window {} in a row at "
                                               "or over beyond the floors of moved ({:g} m horizontal or {:g} m up); "
@@ -275,7 +308,106 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
     }
 }
 
+/// Rule V at one epoch (network.station_verdict_variance): each window the network variance ratio closed at this epoch
+/// (networkPostfitSigma0, which runs before the verdict) read for its station; a station named and still in, or
+/// suspect, taken out by the verdict's out edge.  Then a station out has its open window dropped (rows from before
+/// its out edge are never read) and its count started again.
+/// @param shielded The stations the earthquake response shields this epoch (empty: none).
+void varianceRuleEpoch(StationVerdictCounters& c, const std::vector<bool>& shielded, net::StationTable& sta_rows,
+                       const std::vector<NetStation>& stations, NetworkRunTraces& traces, const GnssTime& time,
+                       bool topo) {
+    using R = StationVerdictRule;
+    using S = net::StationVerdictState;
+    using F = net::StationVerdictFinal;
+    for (std::size_t i = 0; i < stations.size() && i < c.sv_nv.size(); ++i) {
+        StationNetVar& s = c.sv_nv[i];
+        net::StationVerdictRecord& rec = net::put(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::verdict);
+        const std::string& name = stations[i].name;
+        if (s.closed_now) {
+            s.closed_now = false;
+            const StationNetVarWindow& w = s.closed;
+            const StationVarianceReading r = stationVerdictVarianceClose(rec, w, time.tow);
+            if (r.read) ++c.sv_v_read;
+            if (r.both) ++c.sv_v_both;
+            if (r.named) {
+                const double start_tow = std::fmod(c.sv_nv_t0 + static_cast<double>(w.window) * R::kNetVarWindowS,
+                                                   604800.0);
+                if (rec.state == S::Out || rec.final_out != F::None) {
+                    ++c.sv_v_named_not_in;   // out by rule F, rule K or the pull at this epoch
+                } else if (i < shielded.size() && shielded[i]) {
+                    ++c.sv_open_withheld_v;
+                    outWithheld(traces, time, topo, name, "V", r.signal, 1.0);
+                } else {
+                    ++c.sv_v_out;
+                    windowRuleOut(c, traces, time, topo, rec, name, /*by_pull=*/false, "rule V",
+                                  fmt::format("rule V: phase ratio {:.2f} and code ratio {:.2f} over the station's "
+                                              "reference (at or over {:g} and {:g}) in the window from tow {:.1f}, its "
+                                              "window {} in a row at both", w.ratio_phase, w.ratio_code,
+                                              R::kVarPhaseBar, R::kVarCodeBar, start_tow, r.over),
+                                  r.signal, 1.0);
+                }
+            }
+        }
+        if (rec.state == S::Out || rec.final_out != F::None) {
+            if (s.window >= 0) {
+                s.window = -1;
+                s.code_z2 = s.phase_z2 = 0.0;
+                s.code_n = s.phase_n = 0;
+                ++c.sv_v_dropped;
+            }
+            rec.v_over = 0;
+            rec.v_last_window = -1;
+        }
+    }
+}
+
 }  // namespace
+
+StationVarianceReading stationVerdictVarianceClose(net::StationVerdictRecord& rec, const StationNetVarWindow& w,
+                                                   double now_tow) {
+    using R = StationVerdictRule;
+    StationVarianceReading r;
+    r.read = w.read;
+    if (!r.read) {
+        rec.v_over = 0;
+        rec.v_last_window = -1;
+        return r;
+    }
+    r.signal = std::min(w.ratio_phase / R::kVarPhaseBar, w.ratio_code / R::kVarCodeBar);
+    if (rec.v_max_tow < 0.0 || r.signal > rec.v_max_signal) {
+        rec.v_max_signal = r.signal;
+        rec.v_max_tow = now_tow;
+    }
+    r.both = w.ratio_phase >= R::kVarPhaseBar && w.ratio_code >= R::kVarCodeBar;
+    if (!r.both) {
+        rec.v_over = 0;
+        rec.v_last_window = -1;
+        return r;
+    }
+    rec.v_over = rec.v_last_window >= 0 && w.window == rec.v_last_window + 1 ? rec.v_over + 1 : 1;
+    rec.v_last_window = w.window;
+    r.over = rec.v_over;
+    r.named = rec.v_over >= R::kVarWindows;
+    if (r.named) {
+        rec.v_over = 0;
+        rec.v_last_window = -1;
+    }
+    return r;
+}
+
+void stationVerdictVarianceRestartReference(StationVerdictCounters& c, net::StationVerdictRecord& rec, int station) {
+    rec.v_over = 0;
+    rec.v_last_window = -1;
+    ++c.sv_v_ref_restarts;
+    if (station < 0 || static_cast<std::size_t>(station) >= c.sv_nv.size()) return;
+    StationNetVar& s = c.sv_nv[static_cast<std::size_t>(station)];
+    s.base_code.clear();
+    s.base_phase.clear();
+    s.window = -1;
+    s.code_z2 = s.phase_z2 = 0.0;
+    s.code_n = s.phase_n = 0;
+    s.closed_now = false;
+}
 
 StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const StationVerdictInput& in) {
     using S = net::StationVerdictState;
@@ -283,21 +415,22 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
     StationVerdictEdges e;
     if (r.state == S::Out) return e;   // the return edge is the station-user's (network/qc/StationReturn.cpp)
     if (in.swept) {
-        if (r.first_swept_tow < 0.0) r.first_swept_tow = in.tow;
+        if (r.first_swept_s < 0.0) r.first_swept_s = in.now_s;
         if (in.calibrated) r.calibrated = true;
     }
     if (in.planted) {
         r.state = S::Out;
-        r.out_tow = in.tow;
+        r.out_s = in.now_s;
         r.out_t = 0.0;
+        r.gap_s = 0.0;
         r.planted = true;
-        r.planted_back_tow = in.planted_back_tow;
+        r.planted_back_s = in.planted_back_s;
         ++r.out_edges;
         e.out = true;
         return e;
     }
     // The guard: nothing is read before the screen is calibrated for the station, nor in its first sweeps.
-    const bool readable = r.calibrated && r.first_swept_tow >= 0.0 && in.tow >= r.first_swept_tow + R::kStationGuardS;
+    const bool readable = r.calibrated && r.first_swept_s >= 0.0 && in.now_s >= r.first_swept_s + R::kStationGuardS;
     const bool named = in.prominence && *in.prominence > R::kSuspectProminence;
     const bool over_t = in.swept && in.calibrated && in.t > R::kOutT;
     if (!readable) {
@@ -305,7 +438,7 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
         return e;
     }
     // The clearing first: a naming at this epoch opens a new episode rather than extending a stale one.
-    if (r.state == S::Suspect && in.tow - r.last_named_tow >= R::kClearQuietS) {
+    if (r.state == S::Suspect && in.now_s - r.last_named_s >= R::kClearQuietS) {
         r.state = S::In;
         r.chronic_reported = false;
         e.cleared = true;
@@ -314,36 +447,70 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
         e.named = true;
         if (r.state != S::Suspect) {
             r.state = S::Suspect;
-            r.suspect_since_tow = in.tow;
+            r.suspect_since_s = in.now_s;
             e.suspect = true;
         }
-        r.last_named_tow = in.tow;
+        r.last_named_s = in.now_s;
         r.last_prominence = *in.prominence;
-        if (!r.chronic_reported && in.tow - r.suspect_since_tow > R::kChronicS) {
+        if (!r.chronic_reported && in.now_s - r.suspect_since_s > R::kChronicS) {
             r.chronic_reported = true;
             e.chronic = true;
         }
     }
+    if (r.state == S::Suspect && over_t && in.out_withheld) {
+        e.out_withheld = true;   // the earthquake response's shield: the station stays suspect
+        return e;
+    }
     if (r.state == S::Suspect && over_t) {
         r.state = S::Out;
-        r.out_tow = in.tow;
+        r.out_s = in.now_s;
         r.out_t = in.t;
+        r.gap_s = 0.0;
         ++r.out_edges;
         e.out = true;
     }
     return e;
 }
 
+bool stationVerdictRestart(net::StationVerdictRecord& r) {
+    if (r.state == net::StationVerdictState::Out) return false;   // out stays out; its station-user goes on
+    const bool was_suspect = r.state == net::StationVerdictState::Suspect;
+    r.state = net::StationVerdictState::In;
+    r.first_swept_s = -1.0;   // rule F's guard runs anew from the station's first sweep after the gap
+    r.suspect_since_s = -1.0;
+    r.last_named_s = -1.0;
+    r.chronic_reported = false;
+    r.k_rows = 0;
+    r.k_fraction = 0;
+    r.k_present = 0;
+    r.k_over = 0;
+    r.p_window_max = -1.0;
+    r.p_over = 0;
+    r.v_over = 0;
+    r.v_last_window = -1;
+    return was_suspect;
+}
+
+void stationVerdictNetVarianceRestart(StationVerdictCounters& c) {
+    for (StationNetVar& s : c.sv_nv) {
+        if (s.window >= 0 && (s.code_n > 0 || s.phase_n > 0)) ++c.sv_restart_nv_dropped;
+        s.window = -1;
+        s.code_z2 = s.phase_z2 = 0.0;
+        s.code_n = s.phase_n = 0;
+        s.closed_now = false;
+    }
+}
+
 void stationVerdictReturned(net::StationVerdictRecord& r, double now_s) {
     r.state = net::StationVerdictState::In;
     r.return_pending = true;
     r.returned_s = now_s;
-    r.first_swept_tow = -1.0;   // the guard starts again from the station's first sweep back
-    r.suspect_since_tow = -1.0;
-    r.last_named_tow = -1.0;
+    r.first_swept_s = -1.0;   // the guard starts again from the station's first sweep back
+    r.suspect_since_s = -1.0;
+    r.last_named_s = -1.0;
     r.chronic_reported = false;
     r.planted = false;
-    r.planted_back_tow = -1.0;
+    r.planted_back_s = -1.0;
 }
 
 std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vector<long long>& rows,
@@ -441,7 +608,11 @@ std::optional<StationNetVarWindow> stationVerdictNetVarianceEpoch(StationVerdict
     const int w = static_cast<int>(std::floor((now_s - c.sv_nv_t0) / StationVerdictRule::kNetVarWindowS));
     std::optional<StationNetVarWindow> closed;
     if (w != s.window) {
-        if (s.window >= 0 && (s.code_n > 0 || s.phase_n > 0)) closed = closeNetVarWindow(c, s);
+        if (s.window >= 0 && (s.code_n > 0 || s.phase_n > 0)) {
+            closed = closeNetVarWindow(c, s);
+            s.closed = *closed;   // rule V reads it at this epoch (network.station_verdict_variance)
+            s.closed_now = true;
+        }
         s.window = w;
         s.code_z2 = s.phase_z2 = 0.0;
         s.code_n = s.phase_n = 0;
@@ -468,17 +639,72 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- End of the bindings ----
     StationVerdictCounters& c = ctx.counters;
     const double tow = se.time.tow;
+    const double now_s = TimeUtils::continuousGpsSeconds(se.time);   // the verdict's clock
     const bool topo = nc.trace_topology;
     if (c.sv_first_tow < 0.0) c.sv_first_tow = tow;
+    const double gap = stationVerdictGapS(c, now_s);   // since the last epoch the verdict read
+    c.sv_last_s = now_s;
+    // A network-wide gap is a start for the verdict: every station re-couples at once when the network's epochs
+    // resume, which is not a station fault.  Each station not out starts as at the run's first epoch, with the windows
+    // of rule K and the pull; a station out stays out (its settle limit does not count the gap: networkStationReturn).
+    if (stationVerdictRestartDue(gap)) {
+        long long cleared = 0, out_kept = 0;
+        for (std::size_t i = 0; i < stations.size(); ++i) {
+            if (net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::verdict) == nullptr) continue;
+            net::StationVerdictRecord& rec = net::put(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::verdict);
+            if (rec.state == net::StationVerdictState::Out) {
+                ++out_kept;
+                continue;
+            }
+            const double since_s = rec.suspect_since_s, last_s = rec.last_named_s;
+            if (!stationVerdictRestart(rec)) continue;
+            ++cleared;
+            if (topo)
+                traces.emitEvent(se.time, "TOPOLOGY", "sta_cleared", "", stations[i].name, std::nullopt, std::nullopt,
+                                 "recouple",
+                                 fmt::format("suspect_since={:.1f};last_named={:.1f};cause=verdict_restart",
+                                             stationVerdictTowOf(since_s), stationVerdictTowOf(last_s)));
+        }
+        ctx.carry.verdict_windows = StationVerdictWindows{};   // rule K's and the pull's windows start at this epoch
+        ++c.sv_restarts;
+        c.sv_restart_max_gap_s = std::max(c.sv_restart_max_gap_s, gap);
+        c.sv_restart_cleared += cleared;
+        c.sv_restart_out_kept += out_kept;
+        c.sv_report.push_back(fmt::format("RESTART at tow {:.1f}: the network's epochs resumed after {:.0f} s; every "
+                                          "station's evidence starts again ({} suspect cleared, {} out kept out)",
+                                          tow, gap, cleared, out_kept));
+        if (topo)
+            traces.emitEvent(se.time, "TOPOLOGY", "verdict_restart", "", "", gap, StationVerdictRule::kStationGuardS,
+                             "restart", fmt::format("gap_s={:.0f};suspect_cleared={};out_kept={}", gap, cleared,
+                                                    out_kept));
+    }
     const std::map<int, double> prom_of(prominence.begin(), prominence.end());
     std::map<int, const CongruenceHit*> hit_of;
     for (const CongruenceHit& h : cg_hits)
         if (h.station >= 0 && !h.null_geom) hit_of[h.station] = &h;
+    // The earthquake response's shield: a station whose opening by the response stands, or ended less than an hour
+    // ago, is read as any other, rule F's suspect state and its bar included, but no rule takes it out: each out edge
+    // is withheld and counted (network/qc/StationOpen.hpp).  An operator's plant goes through and closes the
+    // opening.  An out station is not shielded (its data are withheld).
+    std::vector<bool> shielded;
+    if (ctx.knobs.station_open) {
+        shielded.assign(stations.size(), false);
+        for (std::size_t i = 0; i < stations.size(); ++i) {
+            const int si = static_cast<int>(i);
+            const net::StationPositionCarry* pc = net::get(sta_rows, StationId{si}, &net::StationState::pos);
+            net::StationVerdictRecord* rec = &net::put(sta_rows, StationId{si}, &net::StationState::verdict);
+            shielded[i] = rec->state != net::StationVerdictState::Out && stationOpenShields(ctx.knobs, pc, pl_now_s);
+            if (shielded[i] && !rec->open_shielded) ++c.sv_open_shield_starts;
+            rec->open_shielded = shielded[i];
+        }
+    }
     for (std::size_t i = 0; i < stations.size(); ++i) {
         const int si = static_cast<int>(i);
         const std::string& name = stations[i].name;
+        const bool shield = i < shielded.size() && shielded[i];
+        if (shield) ++c.sv_open_shielded;
         StationVerdictInput in;
-        in.tow = tow;
+        in.now_s = now_s;
         if (const auto p = prom_of.find(si); p != prom_of.end()) in.prominence = p->second;
         if (const auto h = hit_of.find(si); h != hit_of.end()) {
             in.swept = true;
@@ -486,17 +712,29 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
             in.t = h->second->t;
         }
         in.planted = plantedAt(nc.station_verdict_plant, name, tow);
-        if (in.planted) in.planted_back_tow = plantedBackTow(nc.station_verdict_plant, name, tow);
+        in.out_withheld = shield;
+        if (in.planted)
+            in.planted_back_s = stationVerdictPlantedBackS(now_s, plantedBackTow(nc.station_verdict_plant, name, tow));
         net::StationVerdictRecord& rec = net::put(sta_rows, StationId{si}, &net::StationState::verdict);
         const StationVerdictEdges e = stationVerdictStep(rec, in);
         if (e.guarded) ++c.sv_guarded;
+        if (e.out_withheld) {
+            ++c.sv_open_withheld_f;
+            outWithheld(traces, se.time, topo, name, "F", in.t, StationVerdictRule::kOutT);
+        }
+        if (e.out && rec.planted && shield) {
+            // The operator's out outranks the shield: the station is out, its opening closed.
+            ++c.sv_open_plant_closed;
+            stationOpenCloseByPlant(run, se.time, si, pl_now_s);
+        }
         if (e.named) ++c.sv_namings;
         if (e.cleared) {
             ++c.sv_cleared;
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_cleared", "", name, std::nullopt, std::nullopt, "recouple",
-                                 fmt::format("suspect_since={:.1f};last_named={:.1f}", rec.suspect_since_tow,
-                                             rec.last_named_tow));
+                                 fmt::format("suspect_since={:.1f};last_named={:.1f}",
+                                             stationVerdictTowOf(rec.suspect_since_s),
+                                             stationVerdictTowOf(rec.last_named_s)));
         }
         if (e.suspect) {
             ++c.sv_suspect_episodes;
@@ -508,10 +746,10 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
         if (e.chronic) {
             ++c.sv_chronic;
             if (topo)
-                traces.emitEvent(se.time, "TOPOLOGY", "sta_chronic", "", name, tow - rec.suspect_since_tow,
+                traces.emitEvent(se.time, "TOPOLOGY", "sta_chronic", "", name, now_s - rec.suspect_since_s,
                                  StationVerdictRule::kChronicS, "report",
-                                 fmt::format("suspect_since={:.1f};prominence={:.1f}", rec.suspect_since_tow,
-                                             rec.last_prominence));
+                                 fmt::format("suspect_since={:.1f};prominence={:.1f}",
+                                             stationVerdictTowOf(rec.suspect_since_s), rec.last_prominence));
         }
         if (e.out) {
             if (rec.planted) ++c.sv_out_planted;
@@ -520,7 +758,7 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
                 ? std::string("planted")
                 : fmt::format("rule: t={:.2f} (over {:g}), prominence {:.1f} (over {:g}), suspect since {:.1f}", rec.out_t,
                               StationVerdictRule::kOutT, rec.last_prominence, StationVerdictRule::kSuspectProminence,
-                              rec.suspect_since_tow);
+                              stationVerdictTowOf(rec.suspect_since_s));
             writeOutEdge(c, traces, se.time, topo, ctx.knobs.station_verdict_return, rec, name, how,
                          rec.planted ? std::optional<double>() : std::optional<double>(rec.out_t),
                          rec.planted ? std::optional<double>() : std::optional<double>(StationVerdictRule::kOutT));
@@ -552,8 +790,9 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     }
     if (ctx.knobs.station_verdict_fraction || p_on)
         windowRulesEpoch(c, ctx.carry.verdict_windows, ctx.knobs.station_verdict_fraction,
-                         ctx.knobs.station_verdict_fraction_windows, p_on, pull_now, enu_now,
+                         ctx.knobs.station_verdict_fraction_windows, p_on, pull_now, enu_now, shielded,
                          sta_rows, stations, traces, se.time, topo);
+    if (ctx.knobs.station_verdict_variance) varianceRuleEpoch(c, shielded, sta_rows, stations, traces, se.time, topo);
 }
 
 const SyncedEpoch& networkStationVerdictWithhold(NetworkRun& run, const SyncedEpoch& se_in, SyncedEpoch& scratch,
@@ -618,6 +857,13 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                 ctx.knobs.station_verdict_return
                     ? "The return is armed (network.station_verdict_return): its line follows."
                     : "THE RETURN EDGE IS NOT BUILT: a station out stays out to the end of the run.");
+    if (ctx.knobs.station_open)
+        v.log->info("Network (station verdict, the earthquake response's shield): {} station-epoch(s) shielded while "
+                    "the response's opening of the station stood or in the hour after it ended, in {} shield(s), "
+                    "read as any other; out edges withheld: rule F {}, rule K {}, the pull {}, rule V {}; {} planted "
+                    "out edge(s) through a shield (the opening closed).",
+                    c.sv_open_shielded, c.sv_open_shield_starts, c.sv_open_withheld_f, c.sv_open_withheld_k,
+                    c.sv_open_withheld_p, c.sv_open_withheld_v, c.sv_open_plant_closed);
     if (ctx.knobs.station_verdict_fraction) {
         // Rule K: its windows, its readings, its edges, and the stations with the largest signals read.
         std::vector<std::pair<double, std::size_t>> by_signal;
@@ -702,6 +948,39 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     StationVerdictRule::kNetVarWindowS, StationVerdictRule::kNetVarBaseWindows, c.sv_nv_windows,
                     c.sv_nv_over, StationVerdictRule::kNetVarPhaseBar, top(by_phase), top(by_code));
     }
+    if (ctx.knobs.station_verdict_variance) {
+        // Rule V: its readings, its edges, and the stations with the largest readings.
+        std::vector<std::pair<double, std::size_t>> by_signal;
+        for (std::size_t i = 0; i < v.setup.stations.size(); ++i) {
+            const net::StationVerdictRecord* rec =
+                net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::verdict);
+            if (rec != nullptr && rec->v_max_tow >= 0.0) by_signal.emplace_back(rec->v_max_signal, i);
+        }
+        std::sort(by_signal.begin(), by_signal.end(),
+                  [](const auto& a, const auto& b) { return a.first > b.first || (a.first == b.first && a.second < b.second); });
+        std::string top;
+        for (std::size_t k = 0; k < by_signal.size() && k < 6; ++k)
+            top += fmt::format("{}{} {:.2f}", k ? ", " : "", v.setup.stations[by_signal[k].second].name,
+                               by_signal[k].first);
+        v.log->info("Network (station verdict, rule V): ARMED (network.station_verdict_variance).  {} station-window(s) "
+                    "of the network variance ratio read against a reference, {} at or over both bars (phase {:g} and "
+                    "code {:g}); {} named ({} windows in a row): {} out edge(s), {} of a station already out; {} open "
+                    "window(s) of a station out dropped; {} reference(s) started again at an adoption.  Largest "
+                    "readings (min of phase / {:g} and code / {:g}): {}.  The window open at the run's end is not "
+                    "read.  0 windows read is inert wiring (no post-fit rows).",
+                    c.sv_v_read, c.sv_v_both, StationVerdictRule::kVarPhaseBar, StationVerdictRule::kVarCodeBar,
+                    c.sv_v_out + c.sv_v_named_not_in, StationVerdictRule::kVarWindows, c.sv_v_out,
+                    c.sv_v_named_not_in, c.sv_v_dropped, c.sv_v_ref_restarts, StationVerdictRule::kVarPhaseBar,
+                    StationVerdictRule::kVarCodeBar, top.empty() ? std::string("none") : top);
+    }
+    // Only with a start: a run without such a gap keeps its log.
+    if (c.sv_restarts > 0)
+        v.log->info("Network (station verdict, the start at a network-wide gap): {} start(s), the network's epochs "
+                    "resuming after more than {:g} s (the longest gap {:.0f} s); {} suspect station(s) cleared, {} "
+                    "station(s) out kept out (their settle limits do not count the gap), {} open window(s) of the "
+                    "network variance ratio dropped.",
+                    c.sv_restarts, StationVerdictRule::kStationGuardS, c.sv_restart_max_gap_s, c.sv_restart_cleared,
+                c.sv_restart_out_kept, c.sv_restart_nv_dropped);
     for (const std::string& line : c.sv_report) v.log->info("Network (station verdict): {}", line);
     return 0;
 }

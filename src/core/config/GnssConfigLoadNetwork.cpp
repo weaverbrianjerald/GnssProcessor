@@ -50,6 +50,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "config/BandIdentityConfig.hpp"
 #include "config/PaceConfig.hpp"
+#include "config/StationOpenConfig.hpp"
 #include "config/UserZwdPriorConfig.hpp"
 #include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
@@ -636,6 +637,34 @@ namespace GnssProcessor {
         return p;
     }
 
+    // The earthquake response (network.station_open_*); the refusals are listed in config/StationOpenConfig.hpp, the
+    // interlocks are checked by the network section, after the keys they read.
+    std::shared_ptr<const NetworkStationOpenConfig> loadNetworkStationOpenConfig(const nlohmann::json& json) {
+        auto p = std::make_shared<NetworkStationOpenConfig>();
+        p->response = jval<bool>(json, "network.station_open_response", "station_open_response", false);
+        p->group_min = jval<int>(json, "network.station_open_group_min", "station_open_group_min", 3);
+        p->prominence_bar =
+            jval<double>(json, "network.station_open_prominence_bar", "station_open_prominence_bar", 10.0);
+        p->screen_bar = jval<double>(json, "network.station_open_screen_bar", "station_open_screen_bar", 10.0);
+        p->route_b_epochs =
+            jval<int>(json, "network.station_open_route_b_epochs", "station_open_route_b_epochs", 3);
+        p->sigma_h_m = jval<double>(json, "network.station_open_sigma_h_m", "station_open_sigma_h_m", 0.20);
+        p->sigma_u_m = jval<double>(json, "network.station_open_sigma_u_m", "station_open_sigma_u_m", 0.20);
+        p->frame_floor = jval<double>(json, "network.station_open_frame_floor", "station_open_frame_floor", 0.5);
+        const auto need = [](bool ok, const std::string& what) {
+            if (!ok) throw std::runtime_error("network.station_open_" + what);
+        };
+        need(p->group_min >= 2, "group_min must be 2 or more (a station alone is the station verdict's)");
+        need(std::isfinite(p->prominence_bar) && p->prominence_bar > 0.0, "prominence_bar must be above 0");
+        need(std::isfinite(p->screen_bar) && p->screen_bar > 0.0, "screen_bar must be above 0");
+        need(p->route_b_epochs >= 1, "route_b_epochs must be 1 or more (route A's epoch is the first)");
+        need(std::isfinite(p->sigma_h_m) && p->sigma_h_m > 0.0, "sigma_h_m must be above 0 (m)");
+        need(std::isfinite(p->sigma_u_m) && p->sigma_u_m >= 0.0, "sigma_u_m must be 0 or above (m)");
+        need(std::isfinite(p->frame_floor) && p->frame_floor > 0.0 && p->frame_floor < 1.0,
+             "frame_floor must be in (0, 1)");
+        return p;
+    }
+
     // =================================================================
     //  Section: network  (PPP_RTK_Network producer)
     // =================================================================
@@ -700,6 +729,14 @@ namespace GnssProcessor {
             throw std::runtime_error("network.station_verdict_return requires "
                                      "network.closed_loop.consume_network_products: the station out is proven as a "
                                      "user of the network's own products, on the built-in user's form.");
+        // Rule V reads the post-fit rows networkPostfitSigma0 forms, which it forms only with a post-fit trace: read
+        // here, after every trace key's parse.
+        if (network_config_->station_verdict_variance
+            && !(network_config_->trace_postfit_sigma0 || network_config_->trace_postfit_keyed
+                 || network_config_->trace_postfit_rows))
+            throw std::runtime_error("network.station_verdict_variance requires network.trace_postfit_sigma0, "
+                                     "network.trace_postfit_keyed or network.trace_postfit_rows: rule V reads the "
+                                     "post-fit rows, which are formed only with one of them.");
         validateNetworkUserLayoutFlags_();
         // The event harness loads last, so its cross-knob warnings read final values
         // (a check beside a knob's own parse would read the code defaults of knobs
@@ -810,6 +847,22 @@ namespace GnssProcessor {
         // smoothed hold's refusals above: most of the knobs they read are parsed after the
         // fold's own knobs (loadNetworkProducerAr_).
         validateNetworkFixedCycles_(log);
+
+        // The union schedule (network.epoch_schedule) builds epochs without the clock datum station.  The
+        // legacy single-pivot datum models that station first and skips an epoch it lacks ("sync_skip"); the
+        // prioritized datum and the eq34 chain (which implies it, NetworkKnobs) treat it as an ordinary station.
+        // Here, at the end of the section, both values are final.
+        if (network_config_->epoch_schedule == NetworkEpochSchedule::Union) {
+            if (!network_phase_datum_prioritized_ && !network_phase_datum_eq34_)
+                throw std::runtime_error("network.epoch_schedule union requires network.phase_datum_eq34 or "
+                                         "network.phase_datum_prioritized: the legacy single-pivot datum skips "
+                                         "every epoch without the clock datum station, which are the epochs the "
+                                         "union adds");
+            if (network_config_->streaming.enable)
+                log->warn("Network: network.epoch_schedule union is inert under network.streaming: the live "
+                          "aligner schedules by its own rule (network.streaming.require_datum_station, "
+                          "network.streaming.min_stations).");
+        }
 
         // Feed interlock for network.carry_coupling_reinit_sources.  It sits
         // here, at the end of the section, rather than beside the knob's own parse:
@@ -1748,6 +1801,23 @@ namespace GnssProcessor {
             jval<std::string>(json, "network.clock_datum_satellite", "clock_datum_satellite", std::string{});
         network_config_->epoch_sync_tolerance_s =
             jval<double>(json, "network.epoch_sync_tolerance_s", "epoch_sync_tolerance_s", 0.01);
+        // The file source's schedule (network/driver/EpochSchedule.hpp).  Its refusal without the chain or the
+        // prioritized datum is at the end of loadNetworkSection_, where both are final.
+        {
+            const std::string s = jval<std::string>(json, "network.epoch_schedule", "epoch_schedule",
+                                                    std::string{"datum_station"});
+            if (s == "datum_station")
+                network_config_->epoch_schedule = NetworkEpochSchedule::DatumStation;
+            else if (s == "union")
+                network_config_->epoch_schedule = NetworkEpochSchedule::Union;
+            else
+                throw std::runtime_error("network.epoch_schedule '" + s + "' is not one of datum_station|union");
+        }
+        network_config_->epoch_schedule_min_stations =
+            jval<int>(json, "network.epoch_schedule_min_stations", "epoch_schedule_min_stations", 2);
+        if (network_config_->epoch_schedule_min_stations < 1)
+            throw std::runtime_error("network.epoch_schedule_min_stations must be at least 1 (a grid epoch needs a "
+                                     "station that holds it)");
 
         return true;
     }
@@ -2661,6 +2731,8 @@ namespace GnssProcessor {
             jval<bool>(json, "network.parallel_iono_traces", "parallel_iono_traces", false);
         network_config_->parallel_coupling_prepare =
             jval<bool>(json, "network.parallel_coupling_prepare", "parallel_coupling_prepare", false);
+        network_config_->parallel_ring_fix_readings =
+            jval<bool>(json, "network.parallel_ring_fix_readings", "parallel_ring_fix_readings", false);
         network_config_->sbasis_values_first =
             jval<bool>(json, "network.sbasis_values_first", "sbasis_values_first", false);
         network_config_->parallel_carry =
@@ -9021,7 +9093,7 @@ namespace GnssProcessor {
                         try {
                             std::size_t used = 0;
                             out = std::stod(e.substr(b, end - b), &used);
-                            return used == end - b && std::isfinite(out) && out >= 0.0;
+                            return used == end - b && std::isfinite(out) && out >= 0.0 && out < 604800.0;
                         } catch (const std::exception&) {
                             return false;
                         }
@@ -9030,12 +9102,14 @@ namespace GnssProcessor {
                     double back = -1.0;
                     bool ok = at != std::string::npos && at > 0
                               && towOf(at + 1, at2 == std::string::npos ? e.size() : at2, tow);
-                    if (ok && at2 != std::string::npos) ok = towOf(at2 + 1, e.size(), back) && back > tow;
+                    // A return time under the out time is in the next week (the week's roll between them).
+                    if (ok && at2 != std::string::npos) ok = towOf(at2 + 1, e.size(), back) && back != tow;
                     if (!ok)
                         throw std::runtime_error(fmt::format("network.station_verdict_plant entry '{}' is not "
                                                              "\"STATION@tow\" or \"STATION@out@back\" (a station "
-                                                             "name, '@', a time of week in seconds, and for a return "
-                                                             "'@' and a later time of week).", v.dump()));
+                                                             "name, '@', a time of week in seconds under 604800, and "
+                                                             "for a return '@' and another time of week, the next "
+                                                             "week's when under the first).", v.dump()));
                     if (back >= 0.0) ++n_back;
                     vnc.station_verdict_plant.push_back(e);
                 }
@@ -9112,6 +9186,47 @@ namespace GnssProcessor {
                           "horizontal or 4 cm up), in two windows of 10 minutes in a row goes out; not read "
                           "in a station's first hour after its position's re-birth; named after a return (adopted or "
                           "at its held coordinate), it is a moving station: out to the end, with no second proof.");
+            }
+            vnc.station_verdict_variance =
+                jval<bool>(json, "network.station_verdict_variance", "station_verdict_variance", false);
+            if (vnc.station_verdict_variance) {
+                if (!vnc.station_verdict || !vnc.station_verdict_return)
+                    throw std::runtime_error("network.station_verdict_variance requires network.station_verdict and "
+                                             "network.station_verdict_return: its response is the verdict's out edge "
+                                             "and the return's proof.");
+                log->info("Network: network.station_verdict_variance ON (rule V): a station whose post-fit phase and "
+                          "code rows in the network (the mean of w v^2 over 30 minutes) are at or over 4 and 5 times "
+                          "the median of its own first four windows, in two windows in a row, goes out; named again "
+                          "after a return at its held coordinate, it stays out to the end; its reference starts again "
+                          "after an adoption.");
+            }
+            // The earthquake response (network/qc/StationOpen.hpp): it opens positions the prior carries, re-solves in
+            // the in-epoch step and reads the congruence screen, so it is refused without any of the three.
+            vnc.station_open = loadNetworkStationOpenConfig(json);
+            if (vnc.station_open->armed()) {
+                const NetworkStationOpenConfig& so = *vnc.station_open;
+                if (!vnc.station_position_prior || !network_raim_within_epoch_ || !vnc.congruence_screen)
+                    throw std::runtime_error("network.station_open_response requires network.station_position_prior, "
+                                             "network.raim_within_epoch and network.congruence_screen: it opens the "
+                                             "positions the prior carries, solves route A's epoch again in the in-epoch "
+                                             "step and reads the screen for routes B and C.");
+                if ((so.sigma_u_m > 0.0) != (vnc.station_position_sigma_u_m > 0.0))
+                    throw std::runtime_error("network.station_open_sigma_u_m must be above 0 when "
+                                             "network.station_position_sigma_u_m is, and 0 when it is 0 (up is carried "
+                                             "or held for every station alike).");
+                log->info("Network: network.station_open_response ON (the earthquake response): {} or more stations at "
+                          "RAIM's prominence of {:g} in one epoch are opened to {:g} m (up {:g} m) and the epoch solved "
+                          "again (route A); the screen run at that epoch and the next {} names more at {:g} (route B, "
+                          "from the next epoch); {} or more named by one regular sweep at {:g} are opened from the "
+                          "next epoch, every arc of the station then into the free-epoch latch (route C), a member "
+                          "of that group counted only with its offset over 2 cm across and the others at the bar "
+                          "opened with it, not restarted; a station in its first 600 s neither counts nor opens; at "
+                          "least {:g} of the frame's "
+                          "stations stay in it; an opened station rejoins on the 30-minute stability test, or is "
+                          "closed after 2 hours; while open and for the hour after, the station verdict reads it "
+                          "but takes it out on no rule (a plant does, and closes the opening).",
+                          so.group_min, so.prominence_bar, so.sigma_h_m, so.sigma_u_m, so.route_b_epochs - 1,
+                          so.screen_bar, so.group_min, so.screen_bar, so.frame_floor);
             }
         }
 
@@ -15073,6 +15188,11 @@ namespace GnssProcessor {
                       network_config_->parallel_carry_harvest ? "on" : "off",
                       network_config_->parallel_iono_traces ? "on" : "off",
                       network_config_->parallel_coupling_prepare ? "on" : "off");
+        }
+        if (network_config_->parallel_ring_fix_readings) {
+            log->info("Network (PES): parallel ring-fix readings ARMED (every station's chord rows, reconstruction "
+                      "and chord floats computed ahead, each into its own slot, read in station order; "
+                      "byte-identical to the serial loop; active only with the per-station parallel path)");
         }
         if (network_config_->sbasis_values_first) {
             log->info("Network (PES): S-basis completion on eigenvalues first ARMED (byte-identical: "

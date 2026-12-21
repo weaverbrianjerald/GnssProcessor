@@ -2560,7 +2560,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     ep.released.insert(result.release_satellites.begin(), result.release_satellites.end());
 
     ep.branch_check = wlBranchActive();
-    if (ep.branch_check || config_.wl_admit_rounding_test || wlNewcomerActive()) pruneWlBranchRuns_(ep.tow);
+    if (ep.branch_check || config_.wl_admit_rounding_test || wlNewcomerActive()) pruneWlBranchRuns_(ep.now_s);
     stepReceiverScale_(ep, pairs, observations);
 
     // S3 and S4, pair by pair: the pair's wide lane, then whether it is a narrow-lane candidate.
@@ -3381,6 +3381,7 @@ void AmbiguityResolver::groupSatellitePairs_(const std::vector<DdPair>& pairs,
                                              WlcEpoch& ep) const {
     ep.log       = log_manager_.getLogger("ambiguity_resolver");
     ep.tow       = observations.empty() ? 0.0 : observations.front().time.tow;
+    ep.now_s     = observations.empty() ? 0.0 : TimeUtils::continuousGpsSeconds(observations.front().time);
     ep.log_lines = !observations.empty();
 
     // Build satellite -> observation map for system/frequency lookup

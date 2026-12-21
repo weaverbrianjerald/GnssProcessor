@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1666 dump statements.
+// 656 public const getters without arguments; 1679 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1000,6 +1000,8 @@ add("getNetworkConfig.inject.enable", cfg.getNetworkConfig().inject.enable);
 add("getNetworkConfig.clock_datum_station", cfg.getNetworkConfig().clock_datum_station);
 add("getNetworkConfig.clock_datum_satellite", cfg.getNetworkConfig().clock_datum_satellite);
 add("getNetworkConfig.epoch_sync_tolerance_s", cfg.getNetworkConfig().epoch_sync_tolerance_s);
+add("getNetworkConfig.epoch_schedule", cfg.getNetworkConfig().epoch_schedule);
+add("getNetworkConfig.epoch_schedule_min_stations", cfg.getNetworkConfig().epoch_schedule_min_stations);
 add("getNetworkConfig.closed_loop.enable", cfg.getNetworkConfig().closed_loop.enable);
 add("getNetworkConfig.closed_loop.station.name", cfg.getNetworkConfig().closed_loop.station.name);
 add("getNetworkConfig.closed_loop.station.rinex_path", cfg.getNetworkConfig().closed_loop.station.rinex_path);
@@ -1338,6 +1340,7 @@ add("getNetworkConfig.parallel_coupling_prepare", cfg.getNetworkConfig().paralle
 add("getNetworkConfig.parallel_iono_traces", cfg.getNetworkConfig().parallel_iono_traces);
 add("getNetworkConfig.sbasis_values_first", cfg.getNetworkConfig().sbasis_values_first);
 add("getNetworkConfig.parallel_carry_harvest", cfg.getNetworkConfig().parallel_carry_harvest);
+add("getNetworkConfig.parallel_ring_fix_readings", cfg.getNetworkConfig().parallel_ring_fix_readings);
 add("getNetworkConfig.parallel_carry", cfg.getNetworkConfig().parallel_carry);
 add("getNetworkConfig.trace_stations", cfg.getNetworkConfig().trace_stations);
 add("getNetworkConfig.trace_ionosphere", cfg.getNetworkConfig().trace_ionosphere);
@@ -1560,6 +1563,18 @@ add("getNetworkConfig.station_verdict_return", cfg.getNetworkConfig().station_ve
 add("getNetworkConfig.station_verdict_fraction", cfg.getNetworkConfig().station_verdict_fraction);
 add("getNetworkConfig.station_verdict_fraction_windows", cfg.getNetworkConfig().station_verdict_fraction_windows);
 add("getNetworkConfig.station_verdict_pull", cfg.getNetworkConfig().station_verdict_pull);
+add("getNetworkConfig.station_verdict_variance", cfg.getNetworkConfig().station_verdict_variance);
+add("getNetworkConfig.station_open.set", cfg.getNetworkConfig().station_open != nullptr);
+if (cfg.getNetworkConfig().station_open != nullptr) {
+    add("getNetworkConfig.station_open.response", (*cfg.getNetworkConfig().station_open).response);
+    add("getNetworkConfig.station_open.group_min", (*cfg.getNetworkConfig().station_open).group_min);
+    add("getNetworkConfig.station_open.prominence_bar", (*cfg.getNetworkConfig().station_open).prominence_bar);
+    add("getNetworkConfig.station_open.screen_bar", (*cfg.getNetworkConfig().station_open).screen_bar);
+    add("getNetworkConfig.station_open.route_b_epochs", (*cfg.getNetworkConfig().station_open).route_b_epochs);
+    add("getNetworkConfig.station_open.sigma_h_m", (*cfg.getNetworkConfig().station_open).sigma_h_m);
+    add("getNetworkConfig.station_open.sigma_u_m", (*cfg.getNetworkConfig().station_open).sigma_u_m);
+    add("getNetworkConfig.station_open.frame_floor", (*cfg.getNetworkConfig().station_open).frame_floor);
+}
 add("getNetworkConfig.band_identity.set", cfg.getNetworkConfig().band_identity != nullptr);
 if (cfg.getNetworkConfig().band_identity != nullptr) {
     add("getNetworkConfig.band_identity.trace", (*cfg.getNetworkConfig().band_identity).trace);

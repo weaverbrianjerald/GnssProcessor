@@ -175,6 +175,27 @@ TEST(NetworkStreamAlignerTest, DatumGateAndDatumTimeTag) {
     EXPECT_EQ(a.counters().epochs_dispatched, 1u);
 }
 
+// With the datum gate off (network.streaming.require_datum_station false), an epoch without the
+// datum station dispatches at its first arrival's tag; an epoch with it still takes the datum's tag.
+TEST(NetworkStreamAlignerTest, WithoutTheDatumGateAnEpochWithoutTheDatumDispatches) {
+    NetworkStreamAligner a(alignerCfg(0.2, 1, /*require_datum=*/false, "AAAA"), 3);
+    const auto t0 = steady::now();
+    a.add("OSLO", GnssTime{ 2312, 100.004 }, oneObs("G01", 2312, 100.004), t0);
+    a.add("BONN", GnssTime{ 2312, 100.0 },   oneObs("G01", 2312, 100.0),   t0 + ms(20));
+    auto first = a.collectReady(t0 + ms(250));
+    ASSERT_EQ(first.size(), 1u);
+    EXPECT_DOUBLE_EQ(first[0].time.tow, 100.004);   // the first arrival's tag
+    EXPECT_EQ(first[0].by_station.count("AAAA"), 0u);
+    EXPECT_EQ(a.counters().dropped_no_datum, 0u);
+
+    a.add("OSLO", GnssTime{ 2312, 101.004 }, oneObs("G01", 2312, 101.004), t0 + ms(300));
+    a.add("AAAA", GnssTime{ 2312, 101.0 },   oneObs("G01", 2312, 101.0),   t0 + ms(320));
+    auto second = a.collectReady(t0 + ms(600));
+    ASSERT_EQ(second.size(), 1u);
+    EXPECT_DOUBLE_EQ(second[0].time.tow, 101.0);
+    EXPECT_EQ(a.counters().epochs_dispatched, 2u);
+}
+
 // A batch for an already-dispatched epoch is dropped late, never retro-merged.
 TEST(NetworkStreamAlignerTest, LateArrivalDropped) {
     NetworkStreamAligner a(alignerCfg(0.2), 2);

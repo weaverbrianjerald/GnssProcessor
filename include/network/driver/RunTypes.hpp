@@ -654,6 +654,27 @@ struct CplRowRaw {
     RowTag tag{};
 };
 
+/// The parts of a coupling row's variance besides its column's own carried variance: the
+/// variance of the departed terms (marginalized), of the time update, and on the exact route the
+/// exact update's addend.  The row's variance is @ref rowVarSigma2 of the column's variance and
+/// these parts, the one sum the scalar route, the exact route and a re-whiten after an opening
+/// share (the same additions in the same order, so a recomputed variance is equal to the bit).
+struct RowVarParts {
+    double dep{0.0};     ///< Sum of M^2 P_prev over the departed (marginalized) terms (m^2).
+    double tu{0.0};      ///< Sum of M^2 kappa q dt over the present terms on the time update (m^2).
+    double add{0.0};     ///< The exact update's addend (m^2); read only when @ref exact.
+    bool   exact{false}; ///< The row took the exact route (the addend is part of the sum).
+};
+
+/// The variance of a coupling row: @p var_eff plus the parts, added left to right as the
+/// scalar route (var_eff + dep + tu) and the exact route (var_eff + dep + tu + add) add them.
+/// @param var_eff The column's own carried variance (var + q dt, an opening's step, the VCE factor).
+/// @param p       The row's other parts.
+/// @return The row's variance (m^2), the diagonal of the block's covariance.
+inline double rowVarSigma2(double var_eff, const RowVarParts& p) {
+    return p.exact ? var_eff + p.dep + p.tu + p.add : var_eff + p.dep + p.tu;
+}
+
 /// One station's jointly whitened phase-leveling carry block (F3,
 /// network.phase_leveling_local_block, SPEC_amb_iono_split_overcount): the
 /// pre-whitening ingredients, retained per station so that the block can be whitened
@@ -1046,7 +1067,7 @@ struct RelevelEpochState {
     /// MW step marks twice).  The T4 bits name the RAIM erase causes (the injected-free
     /// drain also tags kCauseT4Attrib); the RAIM path itself never touches
     /// @c free_ambs (§7.6, confound (1)).
-    enum : std::uint8_t {
+    enum : std::uint16_t {
         kCauseMw        = 1,   ///< MW wide-lane integer-jump drain.
         kCauseLli       = 2,   ///< Receiver LLI loss-of-lock drain.
         kCauseIfTd      = 4,   ///< IF-phase time-difference pool drain.
@@ -1055,6 +1076,7 @@ struct RelevelEpochState {
         kCauseWindup    = 32,  ///< Wind-up accumulator restart response (§10.4).
         kCauseGap       = 64,  ///< Gap re-entry response (§G3-W1): the arc came back across a tracking break that, by the raw level or the receiver's LLI, it did not survive.
         kCauseGfJump    = 128, ///< Arc-scoped geometry-free jump trigger (network/slip/GfArcJump.hpp): the arc's GF step departed from its last clean step.
+        kCauseStationOpen = 256, ///< The earthquake response's route C (network/qc/StationOpen.hpp): every arc of a station opened for a late group, restarted as a detected slip is.
     };
     /// (station idx, amb key) marked pending-reseed by a detector this epoch.  The
     /// inject site skips these, which gives each marked arc its free epoch.
@@ -1062,7 +1084,7 @@ struct RelevelEpochState {
     /// Cause tag parallel to @c free_ambs (§7.6(c); the same one-epoch lifetime).
     /// Read downstream by the classifiers of a freeing (for example the second-phase
     /// census, the float vehicle and the signal roster).
-    std::map<std::pair<int, std::string>, std::uint8_t> free_cause;
+    std::map<std::pair<int, std::string>, std::uint16_t> free_cause;
     /// Deferred MW candidates for the IF-TD-driver delta bridge.
     std::vector<MwBridgeCand> mw_cands;
     /// Arcs whose carry was delta-bridged this epoch (station, sat, signal), for the
@@ -1676,6 +1698,12 @@ struct StationAssembly {
     long long pos_return_rows{0};        ///< Of those, rows of axes back from a gap (not pushed into the block).
     long long pos_return_capped{0};      ///< Of those, rows whose variance was capped at the birth sigma squared.
     long long pos_fallback_rows{0};      ///< Position columns folded by the scalar coupling row after a block that was not positive definite.
+    /// The variance parts of each position column's coupling row (the block's or the scalar fallback's),
+    /// by A_r column: what an opening in the in-epoch re-solve needs to recompute the row's variance
+    /// with the opening's step (network/carry/StationPositionPrior.hpp, stationPositionOpenEdit).
+    std::vector<std::pair<Eigen::Index, RowVarParts>> pos_var_parts;
+    /// Per axis, the row of A_s / A_r holding the axis's backstop, return or birth row (-1: none).
+    std::array<Eigen::Index, 3> pos_prior_row{{-1, -1, -1}};
     int pl_cb_datum_rows{0};   ///< Zero-mean DCB prior rows folded this station-epoch (RXCB-DATUM; summed serially).
     /// The receiver geometry-free datum's records, one per DCB column (network.rx_gf_datum
     /// birth_prior or hard; empty under prior_refold).  Summed serially by networkRxGfDatumTally.

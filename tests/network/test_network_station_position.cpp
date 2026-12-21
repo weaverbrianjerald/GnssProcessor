@@ -1176,7 +1176,7 @@ TEST(StationPositionOpenFrom, TheNetworksSigmasUntilTheStartAndTheOwnFromIt) {
         EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 2, nowOf(tow)), kOwnU) << tow;
     }
     EXPECT_EQ(stationPositionBirthSigma(k, "AAAA", 0, nowOf(t_open)), kSigH);   // an unlisted station
-    EXPECT_NEAR(stationPositionOpenTimeS(k.pos_sigma_by_station[0], nowOf(kTow0)), nowOf(t_open), 1e-9);
+    EXPECT_NEAR(stationPositionOpenTimeS(k, k.pos_sigma_by_station[0], nowOf(kTow0)), nowOf(t_open), 1e-9);
 }
 
 TEST(StationPositionOpenFrom, TheOpeningStepIsTakenOnceWhenTheStartFallsInTheGap) {
@@ -1288,4 +1288,51 @@ TEST(StationPositionOpenFrom, TheStationIsInTheFrameSetUntilItsStartAndOutFromIt
     EXPECT_NE(out_l.counters().pos_open_events[0].find("CCCC"), std::string::npos);
     out_l.harvest(t_open + kEpochS, {a2, b2, c_large});
     EXPECT_EQ(out_l.counters().n_pos_open_axes, 3);
+}
+
+namespace {
+
+/// The knobs of a configuration with @p entries in the list, the run's first epoch at @p run_start_s.
+NetworkKnobs openFromKnobsAt(const std::string& tag, const std::string& entries, double run_start_s) {
+    GnssConfig cfg;
+    EXPECT_TRUE(loadInto(tag, networkConfig(onPosture() + ownSigmaKey(entries)), cfg));
+    return NetworkKnobs::snapshot(cfg, cfg.getNetworkConfig(), run_start_s);
+}
+
+}  // namespace
+
+TEST(StationPositionOpenWeekRoll, TheStartTimeIsASecondOfTheRunsFirstWeekAndStaysOpenAcrossTheRoll) {
+    // The run starts on the week's last day (day 6, 21:00) and runs across the roll; BBBB opens at 22:00.
+    const double start_tow = 6.0 * 86400.0 + 21.0 * 3600.0;
+    const double t_open = start_tow + 3600.0;
+    const NetworkKnobs k = openFromKnobsAt("open_roll", openFromEntry("BBBB", "0.20", "0.30", std::to_string(t_open)),
+                                           nowOf(start_tow));
+    EXPECT_NEAR(stationPositionOpenTimeS(k, k.pos_sigma_by_station[0], nowOf(start_tow)), nowOf(t_open), 1e-9);
+    EXPECT_EQ(stationPositionOpened(k, "BBBB", nowOf(start_tow)), nullptr);
+    EXPECT_NE(stationPositionOpened(k, "BBBB", nowOf(t_open)), nullptr);
+    // After the roll: the same opening time, still open (the week of the epoch would put it a week later).
+    const double after_roll = TimeUtils::continuousGpsSeconds(GnssTime{kWeek + 1, 1800.0});
+    EXPECT_NEAR(stationPositionOpenTimeS(k, k.pos_sigma_by_station[0], after_roll), nowOf(t_open), 1e-9);
+    EXPECT_NE(stationPositionOpened(k, "BBBB", after_roll), nullptr);
+    EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 0, after_roll), kOwnH);
+    EXPECT_EQ(stationPositionOpeningVar(k, "BBBB", 0, nowOf(t_open + kEpochS), after_roll), 0.0)
+        << "the opening step is taken once, not again after the roll";
+}
+
+TEST(StationPositionOpenWeekRoll, AStartTimeBeforeTheRunsFirstEpochOpensTheStationFromTheStart) {
+    // BBBB's start time is an hour before the run's first epoch in its week: open from the start, no opening step.
+    const NetworkKnobs k = openFromKnobsAt("open_before",
+                                           openFromEntry("BBBB", "0.20", "0.30", std::to_string(kTow0 - 3600.0)),
+                                           nowOf(kTow0));
+    EXPECT_EQ(stationPositionOpenTimeS(k, k.pos_sigma_by_station[0], nowOf(kTow0)),
+              -std::numeric_limits<double>::infinity());
+    EXPECT_NE(stationPositionOpened(k, "BBBB", nowOf(kTow0)), nullptr);
+    EXPECT_EQ(stationPositionBirthSigma(k, "BBBB", 0, nowOf(kTow0)), kOwnH);
+    EXPECT_EQ(stationPositionOpeningVar(k, "BBBB", 0, nowOf(kTow0), nowOf(kTow0 + kEpochS)), 0.0);
+    // A start time after the run's first epoch is not changed by the anchor.
+    const NetworkKnobs later = openFromKnobsAt("open_after",
+                                               openFromEntry("BBBB", "0.20", "0.30", std::to_string(kTow0 + 60.0)),
+                                               nowOf(kTow0));
+    EXPECT_NEAR(stationPositionOpenTimeS(later, later.pos_sigma_by_station[0], nowOf(kTow0)), nowOf(kTow0 + 60.0),
+                1e-9);
 }

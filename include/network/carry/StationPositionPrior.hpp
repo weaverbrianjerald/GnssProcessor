@@ -85,6 +85,8 @@ struct NetworkStationPositionSigma;   // config/NetworkConfigTypes.hpp
 struct NetworkRunEndView;        // network/runend/RunEnd.hpp
 namespace net { struct StationPositionCarry; }   // network/state/Entities.hpp
 struct StationAssembly;          // network/driver/RunTypes.hpp
+struct LocalCarry;               // network/driver/RunTypes.hpp
+struct PlBlockRaw;               // network/driver/RunTypes.hpp
 struct StationBuild;             // network/assembly/StationBuild.hpp
 struct StationCarryFrame;        // network/assembly/StationBuild.hpp
 struct HarvestBorder;            // network/carry/LocalCarryHarvest.hpp
@@ -146,16 +148,20 @@ const NetworkStationPositionSigma* stationPositionOwnSigma(const NetworkKnobs& k
 
 /**
  * @brief The time at which a listed station is opened (continuous GPS seconds): its start time
- *        ("from_tow") in the GPS week of @p now_s.
+ *        ("from_tow") in the GPS week of the run's first epoch (@c k.pos_run_start_s).
  *
- * Like network.inject's events, the start time is a second of the week and a run is taken not
- * to span a week rollover.
+ * Like network.inject's events, the start time is a second of the week of the run's first epoch,
+ * read once: the opening time is continuous seconds from there, so a station opened stays open
+ * across the week's roll.  A start time before the run's first epoch in its week opens the
+ * station from the start.  Without the run's first epoch (knobs built without it, as in the unit
+ * tests) the week is that of @p now_s.
+ * @param k     The run's knobs (the run's first epoch).
  * @param e     The station's entry.
  * @param now_s The epoch's time (continuous GPS seconds).
- * @return The opening time (continuous GPS seconds); minus infinity without a start time (the
- *         station is open from the run's first epoch).
+ * @return The opening time (continuous GPS seconds); minus infinity without a start time or with
+ *         one before the run's first epoch (the station is open from the run's first epoch).
  */
-double stationPositionOpenTimeS(const NetworkStationPositionSigma& e, double now_s);
+double stationPositionOpenTimeS(const NetworkKnobs& k, const NetworkStationPositionSigma& e, double now_s);
 
 /**
  * @brief A listed station's entry when it is open at @p now_s: listed without a start time, or
@@ -193,6 +199,111 @@ double stationPositionBirthSigma(const NetworkKnobs& k, const std::string& stati
  */
 double stationPositionOpeningVar(const NetworkKnobs& k, const std::string& station, int axis,
                                  double last_seen_s, double now_s);
+
+/**
+ * @brief Whether a station is open at @p now_s: listed and reached (@ref stationPositionOpened), or opened by
+ *        the earthquake response with its opening standing (net::StationPositionOpening::standsAt).
+ * @param k       The run's knobs.
+ * @param pc      The station's carried positions (nullptr: none, so no opening by the response).
+ * @param station The station's name.
+ * @param now_s   The epoch's time (continuous GPS seconds).
+ * @return True when open.
+ */
+bool stationPositionIsOpen(const NetworkKnobs& k, const net::StationPositionCarry* pc, const std::string& station,
+                           double now_s);
+
+/**
+ * @brief The birth sigma of one axis at one station (m), with the earthquake response's opening: the
+ *        station's own when it is listed and open, else the opening's while it stands, else the network's.
+ * @param k       The run's knobs.
+ * @param pc      The station's carried positions (nullptr: none).
+ * @param station The station's name.
+ * @param axis    0 east, 1 north, 2 up.
+ * @param now_s   The epoch's time (continuous GPS seconds).
+ * @return The sigma (m).
+ */
+double stationPositionBirthSigma(const NetworkKnobs& k, const net::StationPositionCarry* pc,
+                                 const std::string& station, int axis, double now_s);
+
+/**
+ * @brief The variance an opening adds to one carried axis (m^2), with the earthquake response's: the listed
+ *        opening's (@ref stationPositionOpeningVar without the record) plus the record's, the opening's sigma
+ *        squared when its time falls after the carry's last harvest and is reached at @p now_s.  Taken once:
+ *        the next harvest stamps the carry at or after the opening's time.
+ * @param k           The run's knobs.
+ * @param pc          The station's carried positions (nullptr: none).
+ * @param station     The station's name.
+ * @param axis        0 east, 1 north, 2 up.
+ * @param last_seen_s The carry's last harvest (continuous GPS seconds).
+ * @param now_s       The epoch's time (continuous GPS seconds).
+ * @return The added variance (m^2).
+ */
+double stationPositionOpeningVar(const NetworkKnobs& k, const net::StationPositionCarry* pc,
+                                 const std::string& station, int axis, double last_seen_s, double now_s);
+
+/**
+ * @brief The prior variance of one carried axis at this epoch (m^2): its carried variance, the random walk
+ *        over the gap since its harvest, and an opening's step.  The one expression of the block's column,
+ *        the backstop row and the in-epoch re-solve after an opening.
+ * @param k       The run's knobs.
+ * @param pc      The station's carried positions (the opening's record is read here).
+ * @param station The station's name.
+ * @param axis    0 east, 1 north, 2 up.
+ * @param ent     The axis's carry.
+ * @param now_s   The epoch's time (continuous GPS seconds).
+ * @return var + q * gap + the opening's step (m^2).
+ */
+double stationPositionVarEff(const NetworkKnobs& k, const net::StationPositionCarry* pc, const std::string& station,
+                             int axis, const LocalCarry& ent, double now_s);
+
+/// One axis's row of the position prior outside the block: its form, weight and right-hand side.
+struct StationPositionPriorRow {
+    /// The form: the carry kept at its variance (backstop), back from a gap (return, its variance capped at
+    /// the birth sigma squared when larger), or born at 0 (birth).
+    enum class Form : std::uint8_t { Backstop, Return, ReturnCapped, Birth } form{Form::Birth};
+    double w{0.0};   ///< The row's weight (1/m^2).
+    double y{0.0};   ///< Its right-hand side (m): the carried offset, or 0 at a birth.
+};
+
+/**
+ * @brief One axis's row of the position prior outside the block (the build step networkStationPositionRows
+ *        and the in-epoch re-solve after an opening read the same function).
+ * @param k              The run's knobs.
+ * @param pc             The station's carried positions (nullptr: none).
+ * @param station        The station's name.
+ * @param axis           0 east, 1 north, 2 up.
+ * @param now_s          The epoch's time (continuous GPS seconds).
+ * @param last_harvest_s The network's last harvest of a position (@ref stationPositionLastHarvestS).
+ * @return The row.
+ */
+StationPositionPriorRow stationPositionPriorRow(const NetworkKnobs& k, const net::StationPositionCarry* pc,
+                                                const std::string& station, int axis, double now_s,
+                                                double last_harvest_s);
+
+/**
+ * @brief The edit of one station's rows that an opening in the in-epoch re-solve makes (the earthquake response's
+ *        route A): the rows the build step would have made had the opening been written before the build.
+ *
+ * Only the variances move.  A block row of a position column takes the variance @ref stationPositionVarEff with
+ * the opening, plus the row's other parts as the build kept them (StationAssembly::pos_var_parts; rowVarSigma2), on
+ * the block's diagonal: @p blk is then the block to whiten again.  A scalar coupling row of a position column (the
+ * fallback of a block that was not positive definite) takes the weight 1/that variance, and an axis's backstop,
+ * return or birth row the weight of @ref stationPositionPriorRow with the opening.  The same additions in the same
+ * order as the build's, so the edited rows equal a build with the opening to the bit.
+ * @param k              The run's knobs.
+ * @param pc_open        The station's carried positions with the opening's record set.
+ * @param station        The station's name.
+ * @param R              The station's assembly (its block, rows and records; read).
+ * @param now_s          The epoch's time (continuous GPS seconds).
+ * @param last_harvest_s The network's last harvest of a position.
+ * @param[out] blk        Set to the station's block with the opening's variances when @p blk_edited.
+ * @param[out] blk_edited A block row was edited (@p blk is then to be whitened again).
+ * @param[in,out] w       The station's row weights (a copy of R.w): the scalar and prior rows edited in place.
+ * @return The rows edited (block rows and weights).
+ */
+int stationPositionOpenEdit(const NetworkKnobs& k, const net::StationPositionCarry& pc_open, const std::string& station,
+                            const StationAssembly& R, double now_s, double last_harvest_s, PlBlockRaw& blk,
+                            bool& blk_edited, Eigen::VectorXd& w);
 
 /**
  * @brief The birth sigma of one axis at one station, with its re-birth (m): the station-user's

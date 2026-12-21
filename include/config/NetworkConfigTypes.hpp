@@ -24,6 +24,7 @@ namespace GnssProcessor {
     struct UserCarryConfig;      // config/UserCarryConfig.hpp (network.closed_loop.cadence, carry.*)
     struct NetworkBandIdentityConfig;   // config/BandIdentityConfig.hpp (network.band_identity.*)
     struct NetworkPaceConfig;   // config/PaceConfig.hpp (network.pace.*)
+    struct NetworkStationOpenConfig;   // config/StationOpenConfig.hpp (network.station_open_*)
 
     /**
      * @brief Closed-loop integer-recovery harness configuration (held-out consumer).
@@ -2512,8 +2513,9 @@ namespace GnssProcessor {
         double      sigma_h_m{ 0.0 };   ///< Its birth sigma of the east and north offsets (m), each axis, > 0.
         double      sigma_u_m{ 0.0 };   ///< Its birth sigma of the up offset (m): > 0, or 0 when the network holds up.
         /// The second of the GPS week from which the station is opened (the entry's optional "from_tow",
-        /// 0 to 604800, on the scale of network.inject's "tow").  Below 0 (the field absent): opened from the
-        /// run's first epoch.
+        /// 0 to 604800, on the scale of network.inject's "tow"), in the week of the run's first epoch; a second
+        /// before the run's first epoch in that week opens it from the start.  Below 0 (the field absent): opened
+        /// from the run's first epoch.
         double      from_tow_s{ -1.0 };
     };
 
@@ -2541,12 +2543,31 @@ namespace GnssProcessor {
         double level{ 1.0e-6 };
     };
 
+    /**
+     * @brief Which epochs the network's file source schedules (@c network.epoch_schedule;
+     *        network/driver/EpochSchedule.hpp, rinex/MultiRinexSync.hpp @c SyncSchedule).
+     */
+    enum class NetworkEpochSchedule {
+        DatumStation, ///< (default) the clock datum station's epochs: an epoch its file lacks is not scheduled, whatever the other stations hold; the schedule before the key, byte-identical.
+        Union         ///< The datum station's epochs, built as before, and the grid epochs it lacks that at least epoch_schedule_min_stations producer stations hold.
+    };
+
     struct NetworkConfig {
         std::vector<StationConfig> stations;  ///< Peer stations (>=2); each needs a known ECEF (held fixed).
         NetworkInjectConfig inject;           ///< Event-harness fault injector (network.inject.*; absent => off, byte-identical; docs/record/SPEC_event_harness.md).
         std::string clock_datum_station;      ///< Pivot receiver whose clock defines network time ("" => first station).
         std::string clock_datum_satellite;    ///< Optional reference satellite pinned for the clock gauge ("" => auto: highest-elevation tracked, per constellation).
         double epoch_sync_tolerance_s{ 0.01 };///< Max time-tag difference when matching epochs across stations.
+        /// @c network.epoch_schedule (@ref NetworkEpochSchedule): the file source's schedule.  Default
+        /// @c DatumStation, the schedule before the key.  @c Union needs the eq34 chain or the prioritized
+        /// phase datum (the loader refuses it otherwise: the legacy single-pivot datum skips an epoch without
+        /// the datum station); under @c network.streaming it is inert (the live aligner's own rule is
+        /// @c network.streaming.require_datum_station).
+        NetworkEpochSchedule epoch_schedule{ NetworkEpochSchedule::DatumStation };
+        /// @c network.epoch_schedule_min_stations: the union schedule's floor, the producer stations a grid epoch
+        /// without the clock datum station needs to be scheduled (default 2, the streaming front end's floor);
+        /// at least 1.  Read only under @c Union.
+        int epoch_schedule_min_stations{ 2 };
         ClosedLoopConfig closed_loop;         ///< Optional closed-loop integer-recovery harness (held-out consumer).
         NetworkArConfig  ambiguity_resolution;///< Producer-side integer fixing (default off: float product).
         NetworkRingFixConfig ring_fix;        ///< Integer fixing ring by ring on the eq34 chain (network.ring_fix.*; default off).
@@ -2705,6 +2726,7 @@ namespace GnssProcessor {
         bool parallel_iono_traces{ false };       ///< Form the iono diagnostics' per-station trace rows (slant ionosphere, ZWD, gradients, receiver states: back-substitution, conditional variances, formatting) in parallel, each station into its own buffer; the buffers are written in station order.
         bool sbasis_values_first{ false };        ///< The S-basis completion decides on the eigenvalues alone and computes eigenvectors only on an epoch whose near-null count exceeds the declared dimension; the rank gate then reads those eigenvalues instead of decomposing the same matrix again.
         bool parallel_carry_harvest{ false };     ///< Compute the carry harvest's kernels (the handover ledger's variances, every carried column's border regression and coupling row) in parallel ahead of its serial walk, which reads them in its own order and keeps every write.
+        bool parallel_ring_fix_readings{ false }; ///< Compute every station's chord readings for the ring fix's decision (its chord rows, its reconstruction, its chord floats and their 2x2 conditional covariances) in parallel, each into its own slot, ahead of the readings loop, which reads the slots in station order and keeps every write (the chord-float record, the counters, the decisions' readings).
         // Thread the dense per-block linear algebra of the invariant carry across all
         // cores.  @ref parallel_seam parallelizes the carry only over the few
         // (const,signal) blocks (byte-identical) and leaves each block's O(K²–K³) dense
@@ -4365,10 +4387,14 @@ namespace GnssProcessor {
          *        of week (its observations withheld from the next epoch), counted apart from
          *        the verdicts the rules give; it returns as any out station does (a settled
          *        station-user, with @ref station_verdict_return).  An entry
-         *        "STATION@out@back" also brings it back at the epoch of the second time, at
+         *        "STATION@out@back" also brings it back at the epoch of the second time (the
+         *        next week's when it is under the first: the week's roll between them), at
          *        its held coordinate, cold, without a station-user (an out-and-back); it
          *        requires @ref station_verdict_return (the loader fails without it).  Inert
-         *        without @ref station_verdict.  Default empty.
+         *        without @ref station_verdict.  A test instrument: its times are times of week, so
+         *        in a run longer than a week an entry names the same time in every week, and a
+         *        warm resume keeps a planted station out but not its return time (the station
+         *        memory does not carry it).  Default empty.
          */
         std::vector<std::string> station_verdict_plant;
         /**
@@ -4440,6 +4466,29 @@ namespace GnssProcessor {
          * (the loader fails without them).  Default off: the verdict, its return and rule K to the byte.
          */
         bool station_verdict_pull{ false };
+        /**
+         * @brief The verdict's rule of the station's own noise, rule V (@c network.station_verdict_variance): a
+         *        station whose post-fit rows in the network grew noisier than its own start goes out (the managing
+         *        session's ruling of 2026-12-18 after the 24-hour field day).
+         *
+         * It reads the network variance ratio the verdict measures: each station's post-fit rows (the rows
+         * networkPostfitSigma0 forms), as the mean of w v^2 over a window of 30 minutes, code and phase apart,
+         * against the median of the station's own first four windows.  A window with the phase ratio at 4 or more
+         * and the code ratio at 5 or more, the second of two such windows in a row, takes the station out at the
+         * epoch that closes it, by the verdict's own out edge (the return's proof follows).  Named again after a
+         * return at its held coordinate, the station stays out to the end.  The station's reference starts again
+         * after an adoption (its first four windows after it).  Named at the desk: the smallest fault factor the
+         * bars name over two windows is 6.4 on the simulator's tenfold-noise case, and the 2026 field days stay a
+         * factor 2.1 to 3.0 below them (a 24-hour day included).  Requires @c network.station_verdict,
+         * @c network.station_verdict_return and a post-fit trace (@c network.trace_postfit_sigma0,
+         * @c network.trace_postfit_keyed or @c network.trace_postfit_rows: the rows are formed only with one of
+         * them); the loader fails without them.  Default off: the verdict to the byte.
+         */
+        bool station_verdict_variance{ false };
+        /// The earthquake response (@c network.station_open_*; the fields and their defaults are in
+        /// config/StationOpenConfig.hpp, held apart so that a change to them does not recompile every reader of this
+        /// header).  Null outside the network mode; off by default: nothing is opened, byte-identical.
+        std::shared_ptr<const NetworkStationOpenConfig> station_open;
         /// The check of a station's band identity at the network's input (@c network.band_identity.*; the fields
         /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not
         /// recompile every reader of this header).  Null outside the network mode: the check is off.

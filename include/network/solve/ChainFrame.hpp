@@ -308,7 +308,7 @@ struct ChainEdgeObs {
     long long       cert_int{0};                     ///< The certified integer (cycles).
     bool            conflict{false};                 ///< The pair and the lattice disagree.
     bool            returning{false};                ///< The child was absent at the last observed epoch and seen before.
-    std::uint8_t    slip_cause{0};                   ///< Free-epoch cause bits of the arc (TreeEdgeSlip).
+    std::uint16_t   slip_cause{0};                   ///< Free-epoch cause bits of the arc (TreeEdgeSlip).
 };
 
 /// What the root row did with one root handover of a component on a band.
@@ -437,7 +437,7 @@ struct ChainDeseatObs {
     std::string  parent;        ///< Vertex key of the old parent.
     double       lambda_m{0.0}; ///< The band's carrier wavelength (0: no integer target).
     double       prev_target_m{std::numeric_limits<double>::quiet_NaN()};  ///< The arc's target at the last election (NaN: none).
-    std::uint8_t cause{0};      ///< Free-epoch cause bits of the arc on this band (0: the latch names it on the family's other band only).
+    std::uint16_t cause{0};     ///< Free-epoch cause bits of the arc on this band (0: the latch names it on the family's other band only).
     bool         band_latched{true};   ///< The latch names the arc on this band (else the family's tree moved it for the other band's slip).
     std::string  new_parent;    ///< Vertex key of the old child's parent at this election ("": a root, or no vertex).
     bool         released{false};      ///< An event row released the moved side the old child lies in.
@@ -575,7 +575,7 @@ struct ChainEpochClass {
  */
 ChainEpochClass chainClassifyEpoch(const ChainEpochObs& obs, const ChainFrameMemory& mem,
                                    const std::set<std::pair<int, std::string>>& free_ambs,
-                                   const std::map<std::pair<int, std::string>, std::uint8_t>& free_cause,
+                                   const std::map<std::pair<int, std::string>, std::uint16_t>& free_cause,
                                    ChainFrameCounters& cnt);
 
 /**

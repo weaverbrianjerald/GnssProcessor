@@ -852,9 +852,9 @@ const char* wlBranchReasonWord(WlBranchReason reason);
 
 /// The run of one satellite pair over which the phase has been decisive for one integer.
 struct WlBranchRun {
-    long   integer{ 0 };      ///< The wide-lane integer the phase is decisive for.
-    double began_tow{ 0.0 };  ///< Epoch time the current run began [s].
-    double last_tow{ 0.0 };   ///< Epoch time of the last decisive evaluation [s].
+    long   integer{ 0 };    ///< The wide-lane integer the phase is decisive for.
+    double began_s{ 0.0 };  ///< Epoch the current run began [s, continuous GPS seconds].
+    double last_s{ 0.0 };   ///< Epoch of the last decisive evaluation [s, continuous GPS seconds].
 };
 
 /// The outcome of one @ref stepWlBranchPersistence.
@@ -872,19 +872,20 @@ struct WlBranchPersistStep {
  * phase is not decisive the entry is erased.  When it is decisive for @p integer the run
  * continues if the stored entry holds the same integer and the time since its last
  * decisive evaluation lies in [0, max(@p persist_s, 1 s)], otherwise it restarts at
- * @p tow (a negative time since the last evaluation, as at a week rollover, restarts it
- * too).  The step is ripe when the run has lasted @p persist_s; 0 is ripe at once.
+ * @p now_s (a time that runs back restarts it too).  The clock is continuous GPS seconds,
+ * so a run continues across the week's roll.  The step is ripe when the run has lasted
+ * @p persist_s; 0 is ripe at once.
  *
  * @param entry     The pair's stored run, or none.
  * @param decisive  True when the phase is decisive for an integer this epoch.
  * @param integer   That integer (used only when @p decisive).
- * @param tow       Epoch time [s].
+ * @param now_s     The epoch [s, continuous GPS seconds].
  * @param persist_s Persistence time [s], >= 0.
  * @return The updated entry or its erasure, whether it is ripe, and the run length.
  */
 WlBranchPersistStep stepWlBranchPersistence(const std::optional<WlBranchRun>& entry,
                                             bool decisive, long integer,
-                                            double tow, double persist_s);
+                                            double now_s, double persist_s);
 
 /// The run counters of the wide-lane decision (@ref AmbiguityResolverConfig::wl_branch_check).
 struct WlBranchCounters {
@@ -1816,7 +1817,8 @@ private:
      * @param fw        Float wide lane of the pair (@ref floatWidelane_).
      * @param x         Filter state.
      * @param P         Filter covariance.
-     * @param tow       Epoch time of week, for the log line and the persistence [s].
+     * @param tow       Epoch time of week, for the log lines [s].
+     * @param now_s     The epoch, the persistence's clock [s, continuous GPS seconds].
      * @param[in,out] epoch  The epoch's code-admitted pairs and persisted contradictions.
      * @param[out] dd_wl     The chosen DD wide-lane integer (set when admitted).
      * @param[out] by_rule   Whether the pair is admitted without the rounding form too, by the rule in force or by the
@@ -1827,7 +1829,7 @@ private:
                                double lam1, double lam2, double f1, double f2,
                                const FloatWidelane& fw,
                                const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
-                               double tow, WlBranchEpoch& epoch, int& dd_wl, bool& by_rule);
+                               double tow, double now_s, WlBranchEpoch& epoch, int& dd_wl, bool& by_rule);
 
     /// One extra signal of a satellite pair on its way to a fix
     /// (@ref AmbiguityResolverConfig::extra_signals).
@@ -1865,13 +1867,13 @@ private:
     /**
      * @brief Drop the persistence runs of the wide-lane decision that can no longer continue.
      *
-     * Erases the entries of @c wl_branch_runs_ whose last decisive epoch is older than
-     * @c 10 * max(wl_branch_persist_s, 30 s) or lies after @p tow (a week rollover), so the
-     * map holds only the pairs in play.
+     * Erases the entries of @c wl_branch_runs_ (and of the code runs, the settle runs and the
+     * rounding lanes) whose last epoch is older than @c 10 * max(wl_branch_persist_s, 30 s) or
+     * lies after @p now_s (time that runs back), so the maps hold only the pairs in play.
      *
-     * @param tow Epoch time of week [s].
+     * @param now_s The epoch [s, continuous GPS seconds].
      */
-    void pruneWlBranchRuns_(double tow);
+    void pruneWlBranchRuns_(double now_s);
 
     /// The rounding form's verdict for one pair at one epoch (@ref roundingVerdict_).
     struct RoundingVerdict {
@@ -1898,11 +1900,12 @@ private:
      * @param p_hi The satellite pair on the higher frequency.
      * @param p_lo The same pair on the lower frequency.
      * @param fw   Its float wide lane and stated sigma [cycles], both finite.
-     * @param cap  The fixed rule's verdict for the same float.
-     * @param tow  Epoch time of week [s].
+     * @param cap   The fixed rule's verdict for the same float.
+     * @param now_s The epoch [s, continuous GPS seconds].
      * @return The verdict.
      */
-    RoundingVerdict roundingVerdict_(const DdPair& p_hi, const DdPair& p_lo, const FloatWidelane& fw, bool cap, double tow);
+    RoundingVerdict roundingVerdict_(const DdPair& p_hi, const DdPair& p_lo, const FloatWidelane& fw, bool cap,
+                                     double now_s);
 
     /**
      * @brief Count what the rounding form and the rule beside it made of one wide lane
@@ -1930,11 +1933,11 @@ private:
      * @param p_hi    The satellite pair on the higher frequency.
      * @param p_lo    The same pair on the lower frequency.
      * @param fw      Its float wide lane and stated sigma [cycles], both finite.
-     * @param tow     Epoch time of week [s].
+     * @param now_s   The epoch [s, continuous GPS seconds].
      * @return The test, no refusal without a measure; none for a held pair.
      */
     std::optional<WlSettleTest> wideLaneSettled_(const std::string& run_key, const DdPair& p_hi, const DdPair& p_lo,
-                                                 const FloatWidelane& fw, double tow);
+                                                 const FloatWidelane& fw, double now_s);
 
     /// The continuity generations of a pair's four arcs: sat_i and sat_ref on the higher signal, then on the lower.
     std::array<uint64_t, 4> arcGenerations_(const DdPair& p_hi, const DdPair& p_lo) const;
@@ -1946,9 +1949,9 @@ private:
      * @param p_hi  The satellite pair on the higher frequency.
      * @param p_lo  The same pair on the lower frequency.
      * @param dd_wl The integer it was let in with.
-     * @param tow   Epoch time of week [s].
+     * @param now_s The epoch [s, continuous GPS seconds].
      */
-    void noteRoundingLane_(const DdPair& p_hi, const DdPair& p_lo, int dd_wl, double tow);
+    void noteRoundingLane_(const DdPair& p_hi, const DdPair& p_lo, int dd_wl, double now_s);
 
     /**
      * @brief Count the remembered epochs of a lane when the phase has settled on another integer (measure only).
@@ -1958,9 +1961,9 @@ private:
      * @param p_hi   The satellite pair on the higher frequency.
      * @param p_lo   The same pair on the lower frequency.
      * @param phase  The integer the phase has been decisive for over the persistence time, if any.
-     * @param tow    Epoch time of week [s].
+     * @param now_s  The epoch [s, continuous GPS seconds].
      */
-    void checkRoundingLane_(const DdPair& p_hi, const DdPair& p_lo, std::optional<long> phase, double tow);
+    void checkRoundingLane_(const DdPair& p_hi, const DdPair& p_lo, std::optional<long> phase, double now_s);
 
     /**
      * @brief The wide-lane rule of a signal pair under wl_rounding_scope phase_decidable, with this test counted.
@@ -2118,7 +2121,7 @@ private:
     /// The last floats of one pair's wide lane (the settle test of the rounding form).
     struct WlSettleRun {
         std::array<uint64_t, 4>   generations{};     ///< Of sat_i and sat_ref on sig_hi, then on sig_lo.
-        double                    last_tow{ 0.0 };   ///< Time of week of the newest float [s].
+        double                    last_s{ 0.0 };     ///< Epoch of the newest float [s, continuous GPS seconds].
         std::deque<WlFloatSample> floats;            ///< Oldest first, at most kPairSettleWindowCalls.
         WlSettleTest              test;              ///< The answer for the newest float.
     };
@@ -2130,7 +2133,7 @@ private:
         int                     dd_wl{ 0 };        ///< The integer it was let in with.
         long long               epochs{ 0 };       ///< At how many epochs.
         std::array<uint64_t, 4> generations{};     ///< Of its arcs then (@ref arcGenerations_).
-        double                  last_tow{ 0.0 };   ///< Time of week at which the pair was last decided [s].
+        double                  last_s{ 0.0 };     ///< Epoch at which the pair was last decided [s, continuous GPS seconds].
     };
     /// Per pair "sat_i|sat_ref|sig_hi|sig_lo" (wl_rounding_adds with wl_branch_check only).
     std::map<std::string, RoundingLane> rounding_lanes_;
@@ -2390,6 +2393,7 @@ private:
     struct WlcEpoch {
         std::shared_ptr<spdlog::logger> log;   ///< The ambiguity_resolver logger, fetched once by S1.
         double tow{ 0.0 };           ///< Epoch time of week [s]; 0 without observations.
+        double now_s{ 0.0 };         ///< The same epoch in continuous GPS seconds: the wide-lane memory's clock.
         bool   log_lines{ false };   ///< Observations are present: the per-pair info lines are written.
         std::vector<WlcGroup> groups;               ///< S1: the satellite pairs, in key order.
         std::set<std::string> released;             ///< S2: satellites that sit out this epoch's search.

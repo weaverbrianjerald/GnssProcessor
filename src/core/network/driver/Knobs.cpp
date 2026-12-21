@@ -16,13 +16,14 @@
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "config/StationOpenConfig.hpp"   // the earthquake response's keys
 #include "network/carry/CarryVce.hpp"       // NetworkCarryVce::parseComponents (the prior-residual families)
 
 #include <algorithm>
 
 namespace GnssProcessor {
 
-NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConfig& nc) {
+NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConfig& nc, double run_start_s) {
     NetworkKnobs k;
     k.q_clock = config_.getProcessNoise().sat_clock;
     k.q_pb = config_.getProcessNoise().sat_phase_bias;
@@ -196,6 +197,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.pos_q_u       = k.pos_prior_on ? nc.station_position_q_u_m2_s : 0.0;
     k.pos_frame_nnt = k.pos_prior_on && nc.station_position_frame == "rate_nnt";
     if (k.pos_prior_on) k.pos_sigma_by_station = nc.station_position_sigma_by_station;
+    k.pos_run_start_s = k.pos_prior_on ? run_start_s : -1.0;   // the week of the entries' start times
     k.iono_blk_on     = k.iono_blk && k.pl_blk_on;
     k.rxclk_blk_on    = k.rxclk_blk && k.pl_blk_on;
     k.rxcb_blk_on     = k.rxcb_blk && k.pl_blk_on && k.rx_cb_on;
@@ -211,6 +213,21 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.station_verdict_fraction = config_.getNetworkConfig().station_verdict_fraction;
     k.station_verdict_fraction_windows = config_.getNetworkConfig().station_verdict_fraction_windows;
     k.station_verdict_pull = config_.getNetworkConfig().station_verdict_pull;
+    k.station_verdict_variance = config_.getNetworkConfig().station_verdict_variance;
+    {
+        // The earthquake response opens positions the prior carries (the loader refuses it without the prior).
+        const auto& so = config_.getNetworkConfig().station_open;
+        k.station_open = so && so->armed() && k.pos_prior_on;
+        if (k.station_open) {
+            k.open_group_min   = so->group_min;
+            k.open_prom_bar    = so->prominence_bar;
+            k.open_screen_bar  = so->screen_bar;
+            k.open_b_epochs    = so->route_b_epochs;
+            k.open_sigma_h_m   = so->sigma_h_m;
+            k.open_sigma_u_m   = so->sigma_u_m;
+            k.open_frame_floor = so->frame_floor;
+        }
+    }
     k.rx_cb_q = config_.networkRxCbCarryQ();
     k.rx_ebd_q = config_.networkRxExtraBandDelayQ();
     k.carry_vce = config_.networkCarryVce();

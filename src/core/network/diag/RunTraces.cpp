@@ -1861,6 +1861,9 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                << "\"clock_datum_station\":\"" << jesc(nc.clock_datum_station) << "\","
                << "\"clock_datum_satellite\":\"" << jesc(nc.clock_datum_satellite) << "\","
                << fmt::format("\"epoch_sync_tolerance_s\":{},", nc.epoch_sync_tolerance_s)
+               << "\"epoch_schedule\":\""
+               << (nc.epoch_schedule == NetworkEpochSchedule::Union ? "union" : "datum_station") << "\","
+               << "\"epoch_schedule_min_stations\":" << nc.epoch_schedule_min_stations << ','
                << "\"product_output_path\":\"" << jesc(nc.product_output_path) << "\","
                << "\"product_flush_per_epoch\":" << (nc.product_flush_per_epoch ? "true" : "false") << ','
                << "\"parallel_stations\":" << (nc.parallel_stations ? "true" : "false") << ','

@@ -542,7 +542,7 @@ ArCycleInput arCycleInputOf(const NetworkRunContext& ctx, const ArFamilySpec& fa
                     const auto fc = relevel.free_cause.find(keys.amb);
                     readings->emplace(arc, ArArcReading{step.edge, step.change,
                                                         fc == relevel.free_cause.end()
-                                                            ? std::uint8_t{0} : fc->second});
+                                                            ? std::uint16_t{0} : fc->second});
                 }
                 arcgraph::ArcRow& row =
                     dense[static_cast<std::size_t>(ks->second) * n_sta + static_cast<std::size_t>(station_slot[i])];

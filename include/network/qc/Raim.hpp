@@ -59,11 +59,13 @@
 #include "network/solve/Estimator.hpp"      // NetworkEstimator + NetworkEstimator::Datum
 #include "network/qc/PriorResidual.hpp"  // NetworkPriorResidual, the data-side feed of the global σ̂0
 #include "network/driver/RunTypes.hpp"       // NetStation / StationAssembly
+#include "filter/BaardaReliability.hpp"       // kBaardaRedundancyFloor (raimStandardizeRow)
 #include "rinex/MultiRinexSync.hpp"         // MultiRinexSync::SyncedEpoch
 
 #include <Eigen/Core>
 
 #include <array>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <memory>
@@ -426,6 +428,51 @@ struct NetworkPostFitHandoff;   // network/solve/SolveGlue.hpp
  * after this pass, so the epoch's data side is complete when the column is written.
  */
 void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitHandoff& handoff);
+
+/**
+ * @brief The standardization of one pool row's post-fit residual, in the pool's units: @p r = |v| sqrt(w)
+ *        divided by sqrt(r_i) under the Baarda normalization and by the phase scale.
+ *
+ * One rule for the post-fit pool (@ref networkPostFitRaim) and the station prominence of the in-epoch step
+ * (@ref networkRaimStationProminence), so that the two give the same number on the same residuals.
+ * @param[in,out] r   In: |v| sqrt(w).  Out: the standardized residual.
+ * @param redun       @c network.raim_redundancy_normalize is on.
+ * @param has_ri      The row's redundancy is known.
+ * @param ri          The row's redundancy (read only with @p redun and @p has_ri).
+ * @param vcf_unit    The phase scale (1: the a priori model).
+ * @return False when the row is uncheckable (the normalization on and r_i at or under the floor): the row
+ *         enters neither the pool nor a cell.
+ */
+inline bool raimStandardizeRow(double& r, bool redun, bool has_ri, double ri, double vcf_unit) {
+    if (redun && has_ri) {
+        if (ri <= kBaardaRedundancyFloor) return false;
+        r /= std::sqrt(ri);
+    }
+    if (vcf_unit != 1.0) r /= vcf_unit;
+    return true;
+}
+
+/**
+ * @brief RAIM's station prominence on a solve of this epoch: the robust prominence of each station's row
+ *        effect in the median polish of the (station x satellite) table of standardized post-fit phase
+ *        residuals, the number the post-fit pass hands the station verdict (@c handoff.station_prominence).
+ *
+ * The same walk as the post-fit pass's first pass without its riders: each station in the solve (the pivot
+ * skipped unless @c network.phase_datum_prioritized), each ambiguity column of its pool (@c qc_amb, else
+ * @c pl_amb), each row the pool's admission rule admits, standardized by @ref raimStandardizeRow; a cell is the
+ * largest over a satellite's signals.  Reads only: no counter, trace or state is written.  Called by the
+ * earthquake response (route A, network/qc/StationOpen.hpp) on the first solve of the epoch, before the
+ * post-fit pass has run.
+ * @param run          The run (the estimator, the knobs, the stations, the phase scale).
+ * @param ep           The epoch (the stations' assemblies).
+ * @param est_index_of Each station's slot in the solve (-1: not in it).
+ * @param x_s          The shared solution.
+ * @param shared_datum The shared datum (the Baarda redundancy's input).
+ * @return Station index to prominence, for every station with a cell.
+ */
+std::map<int, double> networkRaimStationProminence(NetworkRun& run, const NetworkEpoch& ep,
+                                                   const std::vector<int>& est_index_of, const Eigen::VectorXd& x_s,
+                                                   const NetworkEstimator::Datum& shared_datum);
 
 /**
  * @brief Record one isolated-arc scan of the refloat maturity gate: the run-scope tally, the

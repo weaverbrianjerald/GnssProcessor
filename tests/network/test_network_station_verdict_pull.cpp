@@ -247,7 +247,7 @@ TEST(StationVerdictPullEpochs, AStationAtSixSigmasGoesOutAtTheCloseOfItsSecondWi
     p.step(ddddOff);   // the first epoch of window 2 closes window 1, DDDD's second at 6
     const StationVerdictCounters& c = p.fx->ctx().counters;
     EXPECT_EQ(p.rec(3).state, S::Out);
-    EXPECT_EQ(p.rec(3).out_tow, kTow0 + 30.0 * 2 * kEpochsPerWindow);
+    EXPECT_EQ(p.rec(3).out_s, kWeek * 604800.0 + kTow0 + 30.0 * 2 * kEpochsPerWindow);
     EXPECT_EQ(p.rec(3).out_edges, 1);
     EXPECT_EQ(p.rec(3).final_out, F::None);
     EXPECT_EQ(c.sv_p_out, 1);
@@ -315,7 +315,7 @@ TEST(StationVerdictPullEpochs, ItsFirstHourAfterAReturnIsNotReadThenItsNamingIsF
     }
     p.step(ddddOff);
     EXPECT_EQ(p.rec(3).state, S::Out);
-    EXPECT_EQ(p.rec(3).out_tow - (kTow0 + 30.0 * back), 30.0 * (120 + 2 * kEpochsPerWindow));
+    EXPECT_EQ(p.rec(3).out_s - (kWeek * 604800.0 + kTow0 + 30.0 * back), 30.0 * (120 + 2 * kEpochsPerWindow));
     EXPECT_EQ(p.rec(3).out_edges, 2);
     // Named by the pull after an adoption: a moving station, out to the end with no second proof.
     EXPECT_EQ(p.rec(3).final_out, F::Unstable);

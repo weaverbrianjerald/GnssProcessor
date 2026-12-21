@@ -84,6 +84,7 @@
 #include "network/carry/Inject.hpp"
 #include "network/qc/StationVerdict.hpp"   // networkStationVerdict, networkStationVerdictWithhold
 #include "network/qc/StationReturn.hpp"    // networkStationReturn, networkStationVerdictColdReturn
+#include "network/qc/StationOpen.hpp"      // networkStationOpenAfterSolve
 #include "network/carry/PhaseBiasDrift.hpp"   // networkPhaseBiasDriftEpoch
 #include "network/assembly/CanonicalPairAdmission.hpp" // canonical-pair admission seam
 #include "network/assembly/SecondBandAdmission.hpp"    // second-band admission seam
@@ -637,6 +638,8 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // The measure-only instruments of this spine point (network/driver/EpochObservers.hpp).
     networkObserveEpoch(run, ep, NetworkObserverSlot::FrameDiag, ep.events);
     networkSubEnd(run, SB_FRAMEDIAG);
+    // The earthquake response after the solve: routes B and C on this epoch's screen, the rejoin's stability test.
+    networkStationOpenAfterSolve(run, ep);
     // The station-users of the stations out, on this epoch's products; a settled one returns from the next epoch.
     networkStationReturn(run, ep, verdict_withheld);
     networkStationVerdict(run, ep);   // RAIM's naming and the congruence sweep of this epoch; acts from the next

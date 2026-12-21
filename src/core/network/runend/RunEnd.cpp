@@ -29,6 +29,7 @@
 #include "network/runend/RunTimingRunEnd.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/runend/SolveStationsRunEnd.hpp"
+#include "network/driver/EpochSchedule.hpp"   // networkEpochScheduleRunEnd
 #include "network/assembly/SignalRoster.hpp"
 #include "network/ar/AmbFloat.hpp"
 #include "network/diag/AmbStateTrace.hpp"
@@ -53,6 +54,7 @@
 #include "network/qc/ClockQc.hpp"
 #include "network/qc/Congruence.hpp"
 #include "network/qc/StationVerdict.hpp"
+#include "network/qc/StationOpen.hpp"
 #include "network/qc/StationReturn.hpp"
 #include "network/assembly/Contributions.hpp"
 #include "network/carry/Coupling.hpp"
@@ -131,6 +133,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/emit/LinkIono.cpp", networkLinkIonoRunEnd},
     {"stations in the solve and the addStation PD rejections",
      "network/runend/SolveStationsRunEnd.cpp", networkSolveStationsRunEnd},
+    {"the epoch schedule: the union's epochs, those without the clock datum station, their spans and returns",
+     "network/driver/EpochSchedule.cpp", networkEpochScheduleRunEnd},
     {"the observability rank gate and the datum-direction ratio",
      "network/solve/RankGate.cpp", networkRankGateRunEnd},
     {"S-basis completion (SBC)",
@@ -167,6 +171,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/qc/StationVerdict.cpp", networkStationVerdictRunEnd},
     {"the station verdict's return: station-users, settled, adopted, returned, unsettled, unstable, cold entries",
      "network/qc/StationReturn.cpp", networkStationReturnRunEnd},
+    {"the earthquake response: groups, openings by route, refusals, re-solves, restarts, rejoins, the prominence check",
+     "network/qc/StationOpen.cpp", networkStationOpenRunEnd},
     {"the prefit tier: census, fuse, seed births, topology, recorder, attribution",
      "network/qc/PrefitCensus.cpp", networkPrefitCensusRunEnd},
     {"the product-referenced admission of measurements",

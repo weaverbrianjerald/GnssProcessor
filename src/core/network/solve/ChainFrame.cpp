@@ -344,7 +344,7 @@ GroupChange groupChange(const ChainFrameMemory& mem, const std::string& g,
 /// Classify one edge into its table row (the header's rules, in precedence order).
 void classifyEdge(ChainEdgeObs& e, const ChainFrameMemory& mem, const GroupChange& change,
                   const std::set<std::pair<int, std::string>>& free_ambs,
-                  const std::map<std::pair<int, std::string>, std::uint8_t>& free_cause) {
+                  const std::map<std::pair<int, std::string>, std::uint16_t>& free_cause) {
     const std::pair<int, std::string> amb{e.station, StateKeys::makeAmbiguityKey(e.sat, e.signal)};
     const auto fc = free_cause.find(amb);
     const bool slipped = free_ambs.count(amb) != 0;
@@ -433,7 +433,7 @@ std::string edgeDetail(const ChainEdgeObs& e) {
 
 ChainEpochClass chainClassifyEpoch(const ChainEpochObs& obs, const ChainFrameMemory& mem,
                                    const std::set<std::pair<int, std::string>>& free_ambs,
-                                   const std::map<std::pair<int, std::string>, std::uint8_t>& free_cause,
+                                   const std::map<std::pair<int, std::string>, std::uint16_t>& free_cause,
                                    ChainFrameCounters& cnt) {
     ChainEpochClass out;
     out.edges = obs.edges;

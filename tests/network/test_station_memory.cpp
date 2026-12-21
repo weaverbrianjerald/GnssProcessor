@@ -722,22 +722,22 @@ TEST(StationMemoryRestore, TheStationVerdictStatesRoundTripExactly) {
     net::NetworkEntities& we = writer.fx->ctx().entities;
     net::StationVerdictRecord v;
     v.state = net::StationVerdictState::Out;
-    v.first_swept_tow = 261060.0;
+    v.first_swept_s = 261060.0;
     v.calibrated = true;
-    v.suspect_since_tow = 266580.0;
-    v.last_named_tow = 266580.0;
+    v.suspect_since_s = 266580.0;
+    v.last_named_s = 266580.0;
     v.last_prominence = 70.21;
     v.chronic_reported = false;
-    v.out_tow = 266760.0;
+    v.out_s = 266760.0;
     v.out_t = 23.456789;
     v.planted = false;
     net::put(we.stations, StationId{1}, &net::StationState::verdict) = v;
     net::StationVerdictRecord s;
     s.state = net::StationVerdictState::Suspect;
-    s.first_swept_tow = 261060.0;
+    s.first_swept_s = 261060.0;
     s.calibrated = true;
-    s.suspect_since_tow = 270000.5;
-    s.last_named_tow = 273600.0;
+    s.suspect_since_s = 270000.5;
+    s.last_named_s = 273600.0;
     s.last_prominence = 41.0;
     s.chronic_reported = true;
     net::put(we.stations, StationId{0}, &net::StationState::verdict) = s;
@@ -753,19 +753,19 @@ TEST(StationMemoryRestore, TheStationVerdictStatesRoundTripExactly) {
     const net::StationVerdictRecord* rv = net::get(le.stations, StationId{0}, &net::StationState::verdict);   // BBBB
     ASSERT_NE(rv, nullptr);
     EXPECT_EQ(rv->state, v.state);
-    EXPECT_EQ(rv->first_swept_tow, v.first_swept_tow);
+    EXPECT_EQ(rv->first_swept_s, v.first_swept_s);
     EXPECT_EQ(rv->calibrated, v.calibrated);
-    EXPECT_EQ(rv->suspect_since_tow, v.suspect_since_tow);
-    EXPECT_EQ(rv->last_named_tow, v.last_named_tow);
+    EXPECT_EQ(rv->suspect_since_s, v.suspect_since_s);
+    EXPECT_EQ(rv->last_named_s, v.last_named_s);
     EXPECT_EQ(rv->last_prominence, v.last_prominence);
     EXPECT_EQ(rv->chronic_reported, v.chronic_reported);
-    EXPECT_EQ(rv->out_tow, v.out_tow);
+    EXPECT_EQ(rv->out_s, v.out_s);
     EXPECT_EQ(rv->out_t, v.out_t);
     EXPECT_EQ(rv->planted, v.planted);
     const net::StationVerdictRecord* rs = net::get(le.stations, StationId{1}, &net::StationState::verdict);   // AAAA
     ASSERT_NE(rs, nullptr);
     EXPECT_EQ(rs->state, s.state);
-    EXPECT_EQ(rs->suspect_since_tow, s.suspect_since_tow);
-    EXPECT_EQ(rs->last_named_tow, s.last_named_tow);
+    EXPECT_EQ(rs->suspect_since_s, s.suspect_since_s);
+    EXPECT_EQ(rs->last_named_s, s.last_named_s);
     EXPECT_EQ(rs->chronic_reported, s.chronic_reported);
 }

@@ -171,6 +171,7 @@ add_library(gnss_core STATIC
     src/core/network/driver/ApplicationNetworkEpoch.cpp
     src/core/network/driver/Run.cpp
     src/core/network/driver/EpochAdmission.cpp
+    src/core/network/driver/EpochSchedule.cpp
     src/core/network/driver/ApplicationNetworkSetup.cpp
     src/core/app/ApplicationConsumerReplay.cpp
     src/core/app/ClosedLoopUser.cpp
@@ -367,6 +368,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/Congruence.cpp
     src/core/network/qc/StationVerdict.cpp
     src/core/network/qc/StationReturn.cpp
+    src/core/network/qc/StationOpen.cpp
     src/core/network/qc/CongruenceSetup.cpp
     src/core/network/qc/PriorResidual.cpp
     src/core/network/emit/SolPrep.cpp
@@ -589,11 +591,21 @@ if(MSVC)
     # tests/network/test_network_station_position_return.cpp includes the same headers and the injector's.
     set_source_files_properties(tests/network/test_network_station_position_return.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_station_open_response.cpp includes the same headers.
+    set_source_files_properties(tests/network/test_station_open_response.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
     # tests/network/test_network_station_verdict_back.cpp includes the run fixture and the same run headers.
     set_source_files_properties(tests/network/test_network_station_verdict_back.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
     # tests/network/test_network_station_position_pull.cpp includes the run fixture and the same run headers.
     set_source_files_properties(tests/network/test_network_station_position_pull.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_ncq_leveling_response.cpp (65,044 sections before) and
+    # tests/network/test_coupling_long_horizon.cpp (64,746) sat at the Debug section limit through the run fixture
+    # and the run-context headers; the earthquake response's state and the latch's 16-bit cause tag (about 300 to
+    # 500 sections a unit) tipped the first over (C1128) and bring the second within a few hundred of it.
+    set_source_files_properties(tests/network/test_ncq_leveling_response.cpp
+        tests/network/test_coupling_long_horizon.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
 endif()
 target_link_libraries(gnss_core PUBLIC Eigen3::Eigen spdlog::spdlog netCDF::netcdf CURL::libcurl ZLIB::ZLIB)
@@ -796,6 +808,7 @@ add_executable(gnss_tests
     tests/test_antenna_coverage_index_identity.cpp
     tests/test_gpt3_parse_row_identity.cpp
     tests/test_rinex3_blank_prn.cpp
+    tests/test_rinex3_event_record_skip.cpp
     tests/test_rinex3_phase_shift.cpp
     tests/test_rinex_header_seed_window.cpp
     tests/network/test_network_normal_equations.cpp
@@ -894,6 +907,7 @@ add_executable(gnss_tests
     tests/network/test_network_station_position.cpp
     tests/network/test_network_station_position_return.cpp
     tests/network/test_network_station_verdict_back.cpp
+    tests/network/test_network_station_verdict_week_roll.cpp
     tests/network/test_network_station_position_pull.cpp
     tests/network/test_clock_anchor_slip_clk.cpp
     tests/network/test_clock_anchor_clock_share.cpp
@@ -998,6 +1012,7 @@ add_executable(gnss_tests
     tests/test_tcp_client_silence.cpp
     tests/test_ntrip_credentials.cpp
     tests/network/test_network_streaming.cpp
+    tests/network/test_network_epoch_schedule.cpp
     tests/test_rtcm_logger_lifetime.cpp
     tests/test_safe_logger.cpp
     tests/test_trace_logger_state.cpp
@@ -1043,6 +1058,7 @@ add_executable(gnss_tests
     tests/test_post_fit_event_log.cpp
     tests/test_postfit_screen_trace.cpp
     tests/test_ar_wl_branch_reasons.cpp
+    tests/test_ar_wl_week_roll.cpp
     tests/test_ar_wl_arc_success_rate.cpp
     tests/test_ar_extra_signals.cpp
     tests/test_ar_hold_release.cpp
@@ -1176,6 +1192,7 @@ add_executable(gnss_tests
     tests/network/test_network_rhs_attrib.cpp
     tests/network/test_network_rhs_attrib_refill.cpp
     tests/network/test_network_chord_float_reuse.cpp
+    tests/network/test_ring_fix_readings_ahead.cpp
     tests/network/test_network_chain_trace_row_text.cpp
     tests/test_rhs_attrib_columns.cpp
     tests/test_rhs_attrib_local.cpp
@@ -1266,6 +1283,9 @@ add_executable(gnss_tests
     tests/network/test_network_station_return_variance.cpp
     tests/network/test_network_station_verdict_fraction.cpp
     tests/network/test_network_station_verdict_pull.cpp
+    tests/network/test_network_station_verdict_restart.cpp
+    tests/network/test_network_station_verdict_variance.cpp
+    tests/network/test_station_open_response.cpp
     tests/network/test_station_memory.cpp
     tests/network/test_snapshot_fingerprint_pins.cpp
     tests/network/test_phase_family.cpp

@@ -372,7 +372,11 @@ void networkRedundancyCensus(NetworkRun& run, const NetworkEpoch& nep, EpochEven
                        && ctx.carry.rhs_attrib_done < std::max(1, nc.rhs_attrib_n_ep)
                        && se.time.tow >= nc.rhs_attrib_tow - 0.25)
                    || !rhs_trip_pending.empty();
-    const bool sweep_all = censusSweepsThisEpoch(ep, stride, trip);
+    // The earthquake response's route B (network.station_open_response, network/qc/StationOpen.hpp): at route A's
+    // epoch and the next ones the screen runs in full on demand, so a moved station beyond route A's group is named.
+    const bool open_b = ctx.knobs.station_open
+                        && ctx.carry.station_open.screenOnDemand(static_cast<long long>(counters.n_loop_epochs));
+    const bool sweep_all = censusSweepsThisEpoch(ep, stride, trip || open_b);
 
     std::set<std::size_t> sweep_set;
     if (sweep_all) {

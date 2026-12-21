@@ -124,6 +124,7 @@
 #include "network/solve/PhaseDatum.hpp"                      // PhaseDatumCounters
 #include "network/solve/AnchorLevelHold.hpp"                 // AnchorLevelHoldCounters
 #include "network/driver/EpochAdmission.hpp"                 // EpochAdmissionCounters
+#include "network/driver/EpochSchedule.hpp"                  // EpochScheduleCounters
 #include "network/solve/SbasisCompletion.hpp"                // SbasisCompletionCounters
 #include "network/diag/FrameDiag.hpp"                        // FrameDiagCounters
 #include "network/qc/RedundancyCensus.hpp"                   // RedundancyCensusCounters
@@ -135,6 +136,7 @@
 #include "network/qc/ClockQc.hpp"                            // ClockQcCounters
 #include "network/diag/ShDevVtec.hpp"                        // ShDevVtecCounters
 #include "network/qc/PostFitSlip.hpp"         // PostFitSlipState (NetworkCarryState::postfit_slip)
+#include "network/qc/StationOpen.hpp"         // StationOpenState (NetworkCarryState::station_open)
 #include "network/qc/PostFitCode.hpp"         // PostFitCodeState (NetworkCarryState::postfit_code)
 #include "config/NetworkConfigTypes.hpp"
 
@@ -456,6 +458,10 @@ namespace GnssProcessor {
         /// sigmas, each out of the frame condition's set (stationPositionOwnSigma reads it).  Empty: every
         /// station at @ref pos_sigma_h_m and @ref pos_sigma_u_m.
         std::vector<NetworkStationPositionSigma> pos_sigma_by_station{};
+        /// The run's first epoch (continuous GPS seconds; the setup's processing window start) with the prior on:
+        /// the week every entry's "from_tow" is a second of (stationPositionOpenTimeS).  Below 0 (a context built
+        /// without it, as in the unit tests): the week of the epoch read.
+        double pos_run_start_s{ -1.0 };
         /// The carried slant-iono columns join the F3 block: @ref iono_blk and @ref pl_blk_on.
         /// Read by networkPassB_ and networkLocalCarryHarvest.
         bool iono_blk_on{};
@@ -487,6 +493,17 @@ namespace GnssProcessor {
         bool station_verdict_fraction{};   ///< Rule K: a station whose fraction-refusal share stands out from the network's goes out (network.station_verdict_fraction).
         int  station_verdict_fraction_windows{1};   ///< Rule K: read windows in a row at or over the bar that name a station (network.station_verdict_fraction_windows).
         bool station_verdict_pull{};   ///< The pull: a station whose carried position offset stands far outside its prior goes out (network.station_verdict_pull).
+        bool station_verdict_variance{};   ///< Rule V: a station whose post-fit rows grew noisier than its own start goes out (network.station_verdict_variance).
+        /// The earthquake response (network.station_open_response, config/StationOpenConfig.hpp) with the position
+        /// prior on: a group of stations that moved together is opened (network/qc/StationOpen.hpp).
+        bool station_open{};
+        int    open_group_min{3};       ///< network.station_open_group_min: the stations a group needs.
+        double open_prom_bar{10.0};     ///< network.station_open_prominence_bar: route A's bar on RAIM's prominence.
+        double open_screen_bar{10.0};   ///< network.station_open_screen_bar: routes B and C's bar on the screen's statistic.
+        int    open_b_epochs{3};        ///< network.station_open_route_b_epochs: route B's on-demand epochs, route A's first.
+        double open_sigma_h_m{0.20};    ///< network.station_open_sigma_h_m: the opened east and north sigma (m).
+        double open_sigma_u_m{0.20};    ///< network.station_open_sigma_u_m: the opened up sigma (m).
+        double open_frame_floor{0.5};   ///< network.station_open_frame_floor: the share of the frame's stations kept in it.
         double rx_cb_q{};   ///< rx-CB carry RW process noise (m²/s).
         double rx_ebd_q{};  ///< Its receiver IFB (extra-band delay) columns' own (m²/s; network.rx_extra_band_delay_q); 0: rx_cb_q.
         double zwd_q{};   ///< network.zwd_carry_q: ZWD carry random-walk process noise (m^2/s)
@@ -1295,9 +1312,11 @@ namespace GnssProcessor {
         ///                resolved against their prerequisites here, not copied).
         /// @param nc      The network section of the configuration (trace switches and the
         ///                scalar settings read directly from it).
+        /// @param run_start_s The run's first epoch (continuous GPS seconds; below 0: not known), the anchor of
+        ///                the station position prior's start times (@ref pos_run_start_s).
         /// @return The knob set for the run, by value; held as the const @c knobs member of
         ///         the run context.
-        static NetworkKnobs snapshot(const GnssConfig& config_, const NetworkConfig& nc);
+        static NetworkKnobs snapshot(const GnssConfig& config_, const NetworkConfig& nc, double run_start_s = -1.0);
     };
 
     /**
@@ -1850,6 +1869,10 @@ namespace GnssProcessor {
         /// network/qc/StationVerdict.hpp): their origin and the open one.  Unused with both keys off.  Not
         /// snapshotted: a resumed leg starts its windows at its first epoch.
         StationVerdictWindows verdict_windows;
+        /// The earthquake response (network.station_open_response, network/qc/StationOpen.hpp): route B's window,
+        /// route A's group and reading, the run counters.  Unused with the key off.  Not snapshotted: a resumed leg
+        /// starts with no window open (the openings themselves are in the stations' position records).
+        StationOpenState station_open;
         // zwd_carry: moved to net::StationState::zwd (network/state/Entities.hpp).
         /// Seam-scoped ZWD re-seed window (network.zwd_seam_reseed): emitted epochs
         /// remaining in the post-resume inject window.  Armed by networkTryWarmResume when
@@ -2564,6 +2587,7 @@ namespace GnssProcessor {
     ///   PhaseDatumCounters                 network/solve/PhaseDatum.hpp
     ///   AnchorLevelHoldCounters            network/solve/AnchorLevelHold.hpp
     ///   EpochAdmissionCounters             network/driver/EpochAdmission.hpp
+    ///   EpochScheduleCounters              network/driver/EpochSchedule.hpp
     ///   SbasisCompletionCounters           network/solve/SbasisCompletion.hpp
     ///   FrameDiagCounters                  network/diag/FrameDiag.hpp
     ///   WithinEpochCulpritsCounters        network/qc/WithinEpochCulprits.hpp
@@ -2659,6 +2683,7 @@ namespace GnssProcessor {
           PhaseDatumCounters,
           AnchorLevelHoldCounters,
           EpochAdmissionCounters,
+          EpochScheduleCounters,
           SbasisCompletionCounters,
           FrameDiagCounters,
           WithinEpochCulpritsCounters,
@@ -2698,8 +2723,10 @@ namespace GnssProcessor {
         /// @param config The loaded configuration (read to resolve the knobs and the registry).
         /// @param nc     The network section of the configuration (knob inputs and the
         ///               estimability census budget).
-        NetworkRunContext(const GnssConfig& config, const NetworkConfig& nc)
-            : knobs(NetworkKnobs::snapshot(config, nc)),
+        /// @param run_start_s The run's first epoch (continuous GPS seconds; the setup's processing window start;
+        ///               below 0: not known), read into the knobs (NetworkKnobs::pos_run_start_s).
+        NetworkRunContext(const GnssConfig& config, const NetworkConfig& nc, double run_start_s = -1.0)
+            : knobs(NetworkKnobs::snapshot(config, nc, run_start_s)),
               params(NetworkParamRegistry::build(knobs, config)),
               param_inventory(networkRxIfbRule(config)) {
             // The estimability census latch is a counter, so it is seeded here (the one

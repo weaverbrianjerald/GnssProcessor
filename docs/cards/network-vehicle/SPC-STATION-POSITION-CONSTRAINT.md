@@ -5,14 +5,14 @@
 - **id:** SPC
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-17 on the author's order of that day (after the station verdict: "the tight stochastic constraint on the station positions"). Step 1 carries each station's east, north and up offset from its published coordinate in the station's block, born at 0 under a stated sigma, with a random walk and a no-net-translation rate condition over the stations. Default off. Before it, test 7 on the pin: the 2024 reference file's nine coordinates over 2 cm replaced by the IGS mean (the author's "Yes, replace them"). Step 2 (rounds 42 and 42b): a station opened through a sigma of its own, from the first epoch or from a start time. Step 3 (2026-12-18, section 14): the re-coupling edges, the position's return from a gap and its re-birth at the verdict's return, built (section 14), and their proofs read as forecast (section 16). The verdict's plant takes a return time (section 15), and the pull, the carried offset over its birth sigma, is a value the verdict reads (section 16); both go with round 44.
+- **summary:** Pre-registered 2026-12-17 on the author's order of that day (after the station verdict: "the tight stochastic constraint on the station positions"). Step 1 carries each station's east, north and up offset from its published coordinate in the station's block, born at 0 under a stated sigma, with a random walk and a no-net-translation rate condition over the stations. Default off. Before it, test 7 on the pin: the 2024 reference file's nine coordinates over 2 cm replaced by the IGS mean (the author's "Yes, replace them"). Step 2 (rounds 42 and 42b): a station opened through a sigma of its own, from the first epoch or from a start time. Step 3 (2026-12-18, section 14): the re-coupling edges, the position's return from a gap and its re-birth at the verdict's return, built (section 14), and their proofs read as forecast (section 16). The verdict's plant takes a return time (section 15), and the pull, the carried offset over its birth sigma, is a value the verdict reads (section 16); both go with round 44. Step 4 (round 46, section 17): the earthquake response, a group of three or more moved stations opened by itself, built and proven, default off; round 46b ordered.
 - **dates in the text:** 2026-12-17, 2026-12-18
-- **knobs / posture:** new, default off: `network.station_position_prior`, `network.station_position_sigma_h_m`, `network.station_position_sigma_u_m`, `network.station_position_q_h_m2_s`, `network.station_position_q_u_m2_s`, `network.station_position_frame`, `network.station_position_sigma_by_station` (round 42; its optional `from_tow` since round 42b). The proofs of the re-coupling edge (built at ca7ebd6, section 14) read as forecast (section 16): the field-blocking item of section 12 is met, and whether the key is field-runnable is the managing session's call. No reference file armed (arming is the author's). The coordinate change of test 7 is in the 2024 reference file (`golden_field_refound`, `golden_field_gps_refound`), commit adc2972.
-- **code:** branch `net/station-position-2026-12-17` (step 1 at 2521e88, int c7bd836 merged as cd7177d, first compile d1743bd; round 42, the sigma per station, d69360c, int 4fba2bc merged as a298def; round 42b, the opening at a start time, e65b66b; round 43 merged as 468b029; the re-coupling edges ca7ebd6, engine m1218spr; the plant's return time 943734e and the pull d3f5a6b, for round 44), worktree `D:/GnssProcessorSupport/worktrees/station_position`. The coordinates: branch `cfg/coords-2024-igs-2026-12-17` at adc2972, merged into int as 4bb9ef5.
+- **knobs / posture:** new, default off: `network.station_position_prior`, `network.station_position_sigma_h_m`, `network.station_position_sigma_u_m`, `network.station_position_q_h_m2_s`, `network.station_position_q_u_m2_s`, `network.station_position_frame`, `network.station_position_sigma_by_station` (round 42; its optional `from_tow` since round 42b); `network.station_open_response` and its seven values (round 46, section 17). The proofs of the re-coupling edge (built at ca7ebd6, section 14) read as forecast (section 16): the field-blocking item of section 12 is met, and whether the key is field-runnable is the managing session's call. No reference file armed (arming is the author's). The coordinate change of test 7 is in the 2024 reference file (`golden_field_refound`, `golden_field_gps_refound`), commit adc2972.
+- **code:** branch `net/station-position-2026-12-17` (step 1 at 2521e88, int c7bd836 merged as cd7177d, first compile d1743bd; round 42, the sigma per station, d69360c, int 4fba2bc merged as a298def; round 42b, the opening at a start time, e65b66b; round 43 merged as 468b029; the re-coupling edges ca7ebd6, engine m1218spr; the plant's return time 943734e and the pull d3f5a6b, for round 44; the earthquake response, branch `net/earthquake-response-2026-12-18` at a51387b, engine m1218r46, merged into round 47 at 305cdc6), worktree `D:/GnssProcessorSupport/worktrees/station_position`. The coordinates: branch `cfg/coords-2024-igs-2026-12-17` at adc2972, merged into int as 4bb9ef5.
 - **run dirs:** `D:/GnssProcessorSupport/runs_t7/` (test 7), `D:/GnssProcessorSupport/runs_spp/` (round 41's simulator tests and the opened cases of rounds 42 and 42b), `D:/GnssProcessorSupport/runs_spc146/` (2026 day 146), `D:/GnssProcessorSupport/runs_rq/` (the regional earthquake and its responses RQ5 to RQ7), `D:/GnssProcessorSupport/runs_spr/` (the proofs of the re-coupling edge).
-- **source:** the design `D:/GnssProcessorSupport/gates/station_position_2026-12-17/POSITION_PRIOR_SPEC.md` (sections 1 to 11); test 7's record `.../t7/RECORD.md`; round 41's build record `.../r41/ENGINE_m1217r41.json` and tests `.../ROUND41_TESTS.md`; the pinned baseline of the same planted errors, round22-prep's `D:/GnssProcessorSupport/gates/station_faults_2026-12-17/sfp/SFP_RESULTS.md`; rounds 42 and 42b in the same gate folder: `ROUND42_OPEN.md`, `DESK_B_TRIGGER.md`, `ROUND42_DAY146.md`, `ROUND42B_ORACLE.md`, `ROUND42B_DESK.md`, `ADOPTION_EDGE_NOTES.md`, `RQ_EARTHQUAKE.md`, `spr/SPR_PROOFS.md`, `RQ5_RESPONSES.md`.
+- **source:** the design `D:/GnssProcessorSupport/gates/station_position_2026-12-17/POSITION_PRIOR_SPEC.md` (sections 1 to 11); test 7's record `.../t7/RECORD.md`; round 41's build record `.../r41/ENGINE_m1217r41.json` and tests `.../ROUND41_TESTS.md`; the pinned baseline of the same planted errors, round22-prep's `D:/GnssProcessorSupport/gates/station_faults_2026-12-17/sfp/SFP_RESULTS.md`; rounds 42 and 42b in the same gate folder: `ROUND42_OPEN.md`, `DESK_B_TRIGGER.md`, `ROUND42_DAY146.md`, `ROUND42B_ORACLE.md`, `ROUND42B_DESK.md`, `ADOPTION_EDGE_NOTES.md`, `RQ_EARTHQUAKE.md`, `spr/SPR_PROOFS.md`, `RQ5_RESPONSES.md`, `EARTHQUAKE_RESPONSE_SPEC.md`; round 46 in `D:/GnssProcessorSupport/gates/earthquake_r46/` (`R46_PROOFS.md`).
 
-**Outcome.** Open. The re-coupling edge is built (section 14) and its proofs read as forecast (section 16): a station with a wrong coordinate, taken out and adopted, is born again about its new coordinate with no wrong hold after its return and its users as with no fault, and a return from a gap enters at most at its birth sigma. A station that keeps moving after its adoption is not followed by the tight prior; the managing session's ruling is that the prior's pull names it, and the pull is built for the verdict to read. Step 1 is byte-identical when off, and with every coordinate right a 1 mm prior costs nothing. A station opened from the first epoch learns its error on the simulator, but on day 146 one locked a wrong position at its first holds, and an adoption can take an antenna misfit for a height (LCK4). A regional earthquake opened three minutes after the move is not learned (section 13); its responses are in section 15 and their results follow.
+**Outcome.** Open. The re-coupling edge is built (section 14) and its proofs read as forecast (section 16): a station with a wrong coordinate, taken out and adopted, is born again about its new coordinate with no wrong hold after its return and its users as with no fault, and a return from a gap enters at most at its birth sigma. A station that keeps moving after its adoption is not followed by the tight prior; the managing session's ruling is that the prior's pull names it, and the pull is built for the verdict to read. Step 1 is byte-identical when off, and with every coordinate right a 1 mm prior costs nothing. A station opened from the first epoch learns its error on the simulator, but on day 146 one locked a wrong position at its first holds, and an adoption can take an antenna misfit for a height (LCK4). A regional earthquake opened three minutes after the move is not learned (section 13); its responses are in section 15 and their results follow. The earthquake response (section 17) opens the simulator's earthquake with nothing listed by hand, 0 wrong integers and all 19 opened stations within the bar, and is silent on quiet data; on day 146 a station opened one epoch late keeps its move in its restarted arcs, and route C's restarted stations end outside the bar (round 46b).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -482,3 +482,62 @@ in 31 suites pass, among them StationPositionPull (6) and StationVerdictBack (4)
 05a0c23; the whole Debug suite 6,789 cases in 1,000 suites, 6,682 passed, 107 skipped, 0 failed;
 `gnss_simulator_selftest` 99 of 99; engine m1218spr (sha256[:16] 6ae0fa8016f68568); the equality with every key off
 against m1218r43 read by round22-prep.
+
+## 17. Results, 2026-12-18 17:55: the earthquake response built and proven (round 46)
+
+**What is built** (branch `net/earthquake-response-2026-12-18`, 4a81ef4 to a51387b, merged into round 47 at 305cdc6;
+design `D:/GnssProcessorSupport/gates/station_position_2026-12-17/EARTHQUAKE_RESPONSE_SPEC.md`, sections 1 to 22).
+The key `network.station_open_response` (default off) with `station_open_group_min` 3,
+`station_open_prominence_bar` 10, `station_open_screen_bar` 10, `station_open_route_b_epochs` 3,
+`station_open_sigma_h_m` and `station_open_sigma_u_m` 0.20 and `station_open_frame_floor` 0.5, each with its ledger row.
+A group of three or more stations that moved together is opened under the position prior, with nothing listed by hand:
+
+- Route A, at the move's epoch: three or more stations at RAIM's station prominence of 10 are opened and the epoch is
+  solved again. Integers kept.
+- Route B, at route A's epoch and the next two: the congruence screen in full, any further station at its statistic of
+  10 opened from the next epoch. Integers kept.
+- Route C, at a later regular sweep: three or more stations at 10 with the horizontal offset over 2 cm are opened from
+  the next epoch and every arc of theirs enters PASS A's free-epoch latch (cause station_open). Any other station at 10
+  in that sweep is opened with them, its integers kept. What it gives up: a regional move that is up only, under 2 cm
+  across, never makes a late group. A sudden one is route A's at its epoch, a slow one the pull's.
+- Guards: a station in its first 600 s neither counts nor opens, half of the frame's stations stay in it, an open
+  station is not opened again, an opening lasts 2 hours at most. An opened station rejoins the frame when its estimate
+  stays within its sigma at 6 window ends of 5 minutes in a row. The verdict's out edges on an opened station are
+  withheld and counted (the shield). Rule F's suspect state and its bar on the chain's roles go on. A plant through a
+  shield takes the station out and closes the opening. Every clock is in continuous seconds.
+- The opening across a warm restart: the position record is ColdStart, so a restart drops an opening still in force
+  (round 48, with the position state). Field-blocking for a restarted service, field-inert for the six-hour runs.
+
+**Quiet data at the desk** (`gates/earthquake_r46/DESK_FLOORS_r46.md`): route C's group under its final rule 0 in 24
+day-postures of the eight quiet days (the third largest offset at most 0.54 of the 2 cm floor). Route A: no epoch with
+three stations at 10 in 16 day-runs, two at once at 6 epochs, so three at once will occur now and then on quiet data.
+
+**The engine and its checks.** m1218r46 (sha256[:16] 1d3bb76da8a448d5) from a51387b. With every new key off it equals
+m1218r44c on 44 runs, 4,533,793 log lines compared, 0 differ. The Debug suite 6,870 cases in 1,025 suites, 6,763
+passed, 107 skipped, 0 failed; `gnss_simulator_selftest` 99 of 99.
+
+**The proofs** (record `D:/GnssProcessorSupport/gates/earthquake_r46/R46_PROOFS.md`, forecasts 14:35 to 15:41, results
+17:55; runs `D:/GnssProcessorSupport/runs_rq`, every one exit 0; integers by the simulator's truth audit and, on day
+146, free of frames against D146r):
+
+| proof | wrong held link-epochs | opened stations within 1 cm and 2 cm at the end | users inside, settled (cm) |
+|---|---|---|---|
+| the earthquake, R46a and R46v (bar RQ9a: 0, 18 of 19, 2.49) | 0, users 0 of 93,102 | 19 of 19, no still one | 2.22 |
+| at 0.35, R46p35 (nothing opened: 1,456 and 5.40) | 0 | 0 of 6 (route C) | 3.21 |
+| at 0.25, R46p25 (nothing opened: 1,192 and 4.44) | 0 | 3 of 6, S43 kept 0.93 and 1.80 cm | 2.57 |
+| three still stations planted open, R46cf | 0 (control 0) | not moved: up to 3.2 cm up while open | 2.12 (control 2.14) |
+| day 146, R46dv (D146o by hand 0, D146n 1,622) | 774 at LEIJ00DEU | 7 of 8, LEIJ 15.7 cm off | median change +0.01 |
+
+One station jumping (e7, e8), the control and day 146 without the move: no event of the response, products and traces
+equal to the key off, the only differences the key's log lines and one manifest row naming the latch cause. A false
+route A costs no wrong integer and at most 0.06 cm at any user (R46cf). The three misses: route B opens LEIJ from the
+epoch after the move, when the slip test has restarted 20 of its 32 arcs at the move and they have taken it in.
+Route C's restarted stations end outside the bar (5 of 12 openings closed by the limit unsettled, the settled ones
+taken out by the pull after the shield's hour and adopted). The shield withheld 23 and 24 outs (forecast 0 to 10) and
+kept LEIJ in from 03:50 to 05:50.
+
+**The managing session's ruling** (after these results): round 46 accepted for the integration branch, default off,
+no arming asked. Round 46b: at an opening by any route, the station's arcs born at or after the event's epoch are born
+again at the opening's epoch and its holds fixed since that epoch released (older arcs keep their integers), route C
+built in both forms (`restart`, `since_event`) for the data to pick, the shield one hour from the opening's start, the
+2-hour limit kept.

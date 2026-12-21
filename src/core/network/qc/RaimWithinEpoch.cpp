@@ -28,6 +28,9 @@
 #include "network/qc/CrossSectionTest.hpp"   // kCrossSectionColdNu (the flag's run-end line)
 #include "network/qc/PostFitCode.hpp"    // the post-fit code test (network.raim_postfit_code)
 #include "network/qc/GrossLos.hpp"       // the gross line-of-sight screen's declaring epoch (network.gross_los_tested_edges)
+#include "network/qc/StationOpen.hpp"    // the earthquake response's route A (network.station_open_response)
+#include "network/carry/StationPositionPrior.hpp"   // stationPositionOpenEdit (route A's rows)
+#include "network/state/Entities.hpp"    // the station's position record (route A's opening)
 #include "network/ar/RingFix.hpp"        // NetworkRingFix (the post-fit flag reads which links are held)
 #include "network/solve/ChainChordTable.hpp"   // chainWavelengthM (the projection's wavelengths)
 #include "network/qc/Relevel.hpp"
@@ -414,6 +417,45 @@ static void weAssess(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& 
     }
 }
 
+/// The earthquake response's route A at one station of a replay: when the station is opened in this re-solve
+/// (ws.we_culprits.pos_open), its position rows as an opening from this epoch makes them (the build's own functions
+/// with the opening's record set, stationPositionOpenEdit).
+/// @param run           The run (the knobs, the station table; the response's counters are written).
+/// @param ep            The epoch (its clock).
+/// @param ws            The workspace (the stations opened in this re-solve).
+/// @param i             The station index.
+/// @param w_in          The station's row weights as the re-add would take them.
+/// @param[out] blk      The block with the opening's variances, when @p blk_edited.
+/// @param[out] blk_edited A block row was edited.
+/// @param[out] w_out    The weights with the opening's scalar and prior rows edited.
+/// @return True when the station is opened in this re-solve and a row was edited.
+static bool weStationOpenEdit(NetworkRun& run, const NetworkEpoch& ep, const EpochWorkspace& ws, std::size_t i,
+                              const Eigen::VectorXd& w_in, PlBlockRaw& blk, bool& blk_edited, Eigen::VectorXd& w_out) {
+    // ---- From the run and the epoch ----
+    NetworkRunContext& ctx = run.ctx;
+    const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
+    const auto& stations = run.setup.stations;
+    const double now_s = ep.clock.pl_now_s;
+    // ---- End of the bindings ----
+    blk_edited = false;
+    const auto oi = ws.we_culprits.pos_open.find(static_cast<int>(i));
+    if (oi == ws.we_culprits.pos_open.end()) return false;
+    const net::StationPositionCarry* pc =
+        net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::pos);
+    if (pc == nullptr) return false;
+    net::StationPositionCarry pc_open = *pc;
+    net::StationPositionOpening rec;
+    rec.open_s = now_s;
+    rec.sigma_h_m = oi->second[0];
+    rec.sigma_u_m = oi->second[1];
+    pc_open.opening = rec;
+    w_out = w_in;
+    const int n = stationPositionOpenEdit(ctx.knobs, pc_open, stations[i].name, asm_res[i], now_s,
+                                          stationPositionLastHarvestS(ctx), blk, blk_edited, w_out);
+    ctx.carry.station_open.counters.a_rows_edited += n;
+    return n > 0;
+}
+
 /// Re-adds one station to the fresh arrowhead of a replay: its WE-CI
 /// code-row de-weight, its refloated columns withheld from the coupling rows and the carry
 /// prior, the PRM count of the withheld carried arcs.
@@ -523,6 +565,13 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
             if (carried) ++we_free_replay;
         }
     }
+    // The earthquake response's route A: an opened station's position rows at the opening's variances (on copies;
+    // the station's block, when edited, is whitened again below with any refloated columns marginalized).
+    PlBlockRaw open_blk;
+    bool open_blk_edited = false;
+    Eigen::VectorXd open_w;
+    const bool pos_edit = !ws.we_culprits.pos_open.empty()
+                          && weStationOpenEdit(run, ep, ws, i, *wr, open_blk, open_blk_edited, open_w);
     // Under the conditional carry, a refloated ambiguity's carry is a coupling
     // row inside A_s/A_r (not a carry_cols diagonal prior), so withholding it
     // means zeroing that row before re-adding the block: the coupling-row
@@ -530,9 +579,13 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
     // ambiguity keeps its full-weight data rows, so its local block stays PD.
     // The edit is made on a copy, so the primary R (and any later replay) is
     // unchanged.
-    if (carry_cpl_cond && !refloat_cols.empty() && R.cpl_row_start >= 0) {
+    const bool rf_edit = carry_cpl_cond && !refloat_cols.empty() && R.cpl_row_start >= 0;
+    if (rf_edit || pos_edit) {
         Eigen::MatrixXd As = R.A_s, Ar = R.A_r;
-        Eigen::VectorXd rw = *wr, ry = R.y;
+        Eigen::VectorXd rw = pos_edit ? open_w : *wr, ry = R.y;
+        const std::set<Eigen::Index> no_skip;
+        const std::set<Eigen::Index>& skip_cols = rf_edit ? refloat_cols : no_skip;
+        const PlBlockRaw& blk_in = open_blk_edited ? open_blk : R.pl_blk;
         // Local leveling block (F3, network.phase_leveling_local_block): the
         // whitening mixes the block's rows (each output row is a row of L⁻¹ over
         // all block columns), so a refloated column cannot be withheld by zeroing
@@ -545,12 +598,13 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
         // anyway.  Both outcomes are counted: this is invariant #7's re-coupling
         // edge for the block.  An empty pl_blk (knob off or no block) leaves the
         // rows untouched (byte-identical).
-        if (!R.pl_blk.rows.empty()) {
-            bool hit = false;
-            for (const CplRowRaw& br : R.pl_blk.rows)
-                if (refloat_cols.count(br.local_col)) { hit = true; break; }
-            const Eigen::Index b0 = R.cpl_row_start + R.pl_blk.row0;
-            const Eigen::Index nb = static_cast<Eigen::Index>(R.pl_blk.rows.size());
+        if (!blk_in.rows.empty()) {
+            bool hit = open_blk_edited;
+            if (rf_edit && !hit)
+                for (const CplRowRaw& br : blk_in.rows)
+                    if (refloat_cols.count(br.local_col)) { hit = true; break; }
+            const Eigen::Index b0 = R.cpl_row_start + blk_in.row0;
+            const Eigen::Index nb = static_cast<Eigen::Index>(blk_in.rows.size());
             if (hit && b0 >= 0 && b0 + nb <= As.rows()) {
                 for (Eigen::Index k = 0; k < nb; ++k) {
                     As.row(b0 + k).setZero(); Ar.row(b0 + k).setZero();
@@ -559,7 +613,7 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
                 Eigen::MatrixXd Hr, Hs;
                 Eigen::VectorXd z;
                 std::vector<Eigen::Index> kept;
-                if (whitenLocalBlock(R.pl_blk, refloat_cols, R.A_r.cols(),
+                if (whitenLocalBlock(blk_in, skip_cols, R.A_r.cols(),
                                      R.A_s.cols(), Hr, Hs, z, kept)) {
                     for (std::size_t k = 0; k < kept.size(); ++k) {
                         const Eigen::Index slot = b0 + kept[k];
@@ -569,30 +623,35 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
                         rw(slot) = 1.0;
                         ry(slot) = z(kk);
                     }
-                    ++ctx.counters.n_pl_blk_refloat_rewhiten;
+                    if (rf_edit) ++ctx.counters.n_pl_blk_refloat_rewhiten;
+                    if (open_blk_edited) ++ctx.carry.station_open.counters.a_rewhiten;
                 } else {
-                    ++ctx.counters.n_pl_blk_refloat_fail;
+                    if (rf_edit) ++ctx.counters.n_pl_blk_refloat_fail;
+                    if (open_blk_edited) ++ctx.carry.station_open.counters.a_rewhiten_fail;
                 }
             }
         }
-        for (std::size_t rr = 0; rr < R.cpl_row_local_cols.size(); ++rr)
-            if (refloat_cols.count(R.cpl_row_local_cols[rr])) {
-                const Eigen::Index row =
-                    R.cpl_row_start + static_cast<Eigen::Index>(rr);
-                As.row(row).setZero(); Ar.row(row).setZero();
-                rw(row) = 0.0; ry(row) = 0.0;
-            }
-        // The post-fit slip flag's dispatched links: their ring-fix hold rows are withheld too, so the re-solve floats
-        // the link instead of pinning it at the integer the slip broke (the hold is released in the same epoch).
-        const auto hri = ws.we_culprits.hold_release.find(static_cast<int>(i));
-        if (hri != ws.we_culprits.hold_release.end())
-            for (Eigen::Index row = 0; row < Ar.rows(); ++row) {
-                const RowTag& tg = rowTagAt(R, row);
-                if (tg.kind != ContributionKind::PriorAmbiguityRingHold || !tg.sat.valid()
-                    || !hri->second.count(tg.sat.str())) continue;
-                As.row(row).setZero(); Ar.row(row).setZero();
-                rw(row) = 0.0; ry(row) = 0.0;
-            }
+        if (rf_edit) {
+            for (std::size_t rr = 0; rr < R.cpl_row_local_cols.size(); ++rr)
+                if (refloat_cols.count(R.cpl_row_local_cols[rr])) {
+                    const Eigen::Index row =
+                        R.cpl_row_start + static_cast<Eigen::Index>(rr);
+                    As.row(row).setZero(); Ar.row(row).setZero();
+                    rw(row) = 0.0; ry(row) = 0.0;
+                }
+            // The post-fit slip flag's dispatched links: their ring-fix hold rows are withheld too, so the re-solve
+            // floats the link instead of pinning it at the integer the slip broke (the hold is released in the same
+            // epoch).
+            const auto hri = ws.we_culprits.hold_release.find(static_cast<int>(i));
+            if (hri != ws.we_culprits.hold_release.end())
+                for (Eigen::Index row = 0; row < Ar.rows(); ++row) {
+                    const RowTag& tg = rowTagAt(R, row);
+                    if (tg.kind != ContributionKind::PriorAmbiguityRingHold || !tg.sat.valid()
+                        || !hri->second.count(tg.sat.str())) continue;
+                    As.row(row).setZero(); Ar.row(row).setZero();
+                    rw(row) = 0.0; ry(row) = 0.0;
+                }
+        }
         est_index_of[i] = static_cast<int>(est.addStation(As, Ar, rw, ry, station_prior));
     } else {
         est_index_of[i] = static_cast<int>(
@@ -1630,6 +1689,59 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
                 }
             }
         }
+        // --- The earthquake response's route A (network.station_open_response; network/qc/StationOpen.hpp) ---
+        // RAIM's station prominence on this solve: a group of held stations at the bar (three or more) has its
+        // positions opened and the epoch is re-solved once, so the emission, the carry posterior and the harvest read
+        // a solve in which the moved stations' positions took the move.  After the gross line-of-sight class (its
+        // code rows out of this solve) and before the post-fit slip flag (a moved station's phase residuals would
+        // flag its links as slips).  The opening stays in every later re-solve of the epoch (ws.we_culprits.pos_open).
+        if (ctx.knobs.station_open && !we_restore_failed) {
+            StationOpenState& sos = ctx.carry.station_open;
+            const std::map<int, double> prom =
+                networkRaimStationProminence(run, ep, est_index_of, x_s, datum.plan.shared_datum);
+            sos.a_prom = prom;
+            sos.a_prom_ep = static_cast<long long>(ctx.counters.n_loop_epochs);
+            sos.a_prom_x = x_s;
+            const StationOpenDecision d = networkStationOpenRouteA(run, ep, prom);
+            if (d.group && !d.open.empty() && n_adapt >= max_adapt_eff) {
+                ++sos.counters.a_budget_left;
+            } else if (d.group && !d.open.empty()) {
+                const std::set<std::string>                landed_sats     = drop_sats;
+                const std::set<int>                        landed_stations = drop_stations;
+                const std::map<int, std::set<std::string>> landed_arcs     = drop_arcs;
+                const std::set<std::string>                landed_dw       = dw_code_sats;
+                const std::string                          landed_detail   = adapt_detail;
+                const std::map<int, std::array<double, 2>> landed_open     = ws.we_culprits.pos_open;
+                const std::size_t landed_ci_sta_excl = ctx.counters.we_ci_sta_excl;
+                const std::size_t landed_ci_sat_dw   = ctx.counters.we_ci_sat_dw;
+                for (const int s : d.open) {
+                    ws.we_culprits.pos_open[s] = {ctx.knobs.open_sigma_h_m, ctx.knobs.open_sigma_u_m};
+                    adapt_detail += fmt::format("{}open:{}", adapt_detail.empty() ? "" : ",", stations[s].name);
+                }
+                Eigen::VectorXd x_try;
+                bool landed = true;
+                we_adapt_attempted = true;
+                try { x_try = resolve_dropping(); }
+                catch (const std::exception& ex) {
+                    ws.we_culprits.pos_open = landed_open;   // the undo re-solves with the positions held
+                    ++sos.counters.a_failed;
+                    weUndo(run, ep, datum, ws, est_index_of, dd_build, st, we, x_s, ex, n_adapt,
+                           landed_sats, landed_stations, landed_arcs, landed_dw, landed_detail,
+                           landed_ci_sta_excl, landed_ci_sat_dw, sigma0, trig, adapt_detail,
+                           we_restore_failed, we_restore_what);
+                    landed = false;
+                }
+                if (landed) {
+                    x_s = x_try;
+                    ++n_adapt;
+                    ++sos.counters.a_resolves;
+                    assess(x_s, sigma0, sat_eff, sta_eff, arc_eff);
+                    networkStationOpenRouteALanded(run, ep, d, prom);
+                }
+            } else if (d.group) {
+                networkStationOpenRouteALanded(run, ep, d, prom);   // every station at the bar refused: the events
+            }
+        }
         // --- The post-fit slip flag (network.raim_postfit_slip; network/qc/PostFitSlip.hpp) -------
         // A response class of its own after the sigma0 classes: detection (each link's post-fit step against the
         // same epoch's other links, Student's t from the cross-section), identification (the worst link beyond the
@@ -1711,6 +1823,14 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
                 markHeld(samples);
             }
             postFitSlipCommit(pfs, samples, t_s);
+        }
+        // Route A's reading stands for the post-fit pass's comparison only when the epoch's solve is still the
+        // one it read.
+        if (ctx.knobs.station_open) {
+            StationOpenState& sos = ctx.carry.station_open;
+            sos.a_prom_final = sos.a_prom_ep == static_cast<long long>(ctx.counters.n_loop_epochs)
+                               && sos.a_prom_x.size() == x_s.size() && sos.a_prom_x == x_s;
+            sos.a_prom_x.resize(0);
         }
         weSettle(run, ep, ws, st, we, handoff, x_s, we_clk_first, sigma0, sigma0_first, trig, adapt_detail,
                  we_restore_failed, solve_ev);

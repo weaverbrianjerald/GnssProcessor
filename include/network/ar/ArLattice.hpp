@@ -132,7 +132,7 @@ inline constexpr std::size_t kArLatticeReleaseCount = static_cast<std::size_t>(A
 inline constexpr std::size_t kArLatticeVerdictCount = 4;
 
 /// The number of free-epoch latch cause bits (@c RelevelEpochState::kCause*).
-inline constexpr int kArLatticeFreeCauseBits = 8;
+inline constexpr int kArLatticeFreeCauseBits = 9;
 
 /// What one release acts on (set by the step that asks for it: the evidence releases arcs, a
 /// contradiction and the fold's refusals the arcs of a cycle, the re-validation either, a seam
@@ -180,7 +180,7 @@ struct ArLatticeReleaseEvent {
     ArLatticeScope   scope{ArLatticeScope::Arc};         ///< What it acts on.
     ArcId            arc{};             ///< Arc scope: the band-arc.
     unsigned         change{0};         ///< Arc scope, from the search's reading: the @ref ArcLifeField bits that changed (0 when vanished or first seen).
-    std::uint8_t     free_cause{0};     ///< Arc scope: the free-epoch latch's cause bits for the arc (0 unless freed).
+    std::uint16_t    free_cause{0};     ///< Arc scope: the free-epoch latch's cause bits for the arc (0 unless freed).
     arcgraph::Cycle  cycle;             ///< Cycle scope: the cycle whose arcs are released.
     ArDdIdentity     dd{};              ///< Cycle scope: the cycle's DD identity.
     long long        offered{0};        ///< Contradiction: the integer the fix offered.

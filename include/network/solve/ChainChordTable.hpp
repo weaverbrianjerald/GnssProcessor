@@ -11,13 +11,14 @@
  */
 
 #include "network/solve/ChainFrame.hpp"   // ChainChordRow, ChainChordCycle
-#include "network/solve/Estimator.hpp"    // NetworkEstimator (Datum)
+#include "network/solve/Estimator.hpp"    // NetworkEstimator (Datum), NetworkNormalEquations
 
 #include <tuple>
 
 #include <Eigen/Dense>
 
 #include <cstddef>
+#include <exception>
 #include <map>
 #include <set>
 #include <string>
@@ -27,6 +28,7 @@
 namespace GnssProcessor {
 
 struct StationAssembly;   // network/driver/RunTypes.hpp
+struct NetStation;        // network/driver/RunTypes.hpp
 
 /// A station's ambiguity columns this epoch: (satellite, signal) -> (A_r column, linearization point).
 using ChainAmbColumns = std::map<std::pair<std::string, std::string>, std::pair<Eigen::Index, double>>;
@@ -124,5 +126,75 @@ bool chainChordFloats(const NetworkEstimator& est, std::size_t est_idx, const Ei
                       const NetworkEstimator::Datum& shared_datum, const ChainAmbColumns& cols,
                       std::vector<ChainChordRow>& rows, std::vector<char>& ok,
                       Eigen::VectorXd* xr_out = nullptr);
+
+/**
+ * @brief @ref chainChordFloats on the solved kernel and a datum frame built once, for threads that read the
+ *        kernel side by side.
+ *
+ * The same arithmetic as @ref chainChordFloats, bit for bit: the estimator's two calls are the kernel's
+ * @c reconstructStation and its @c blockConditionalCovariances on the frame the estimator would build
+ * (@c NetworkEstimator::datumFrameShared of the same datum).  The difference is the estimator's covariance
+ * timer, which is not thread-safe: this call reads no clock and reports instead how many kernel calls it made,
+ * for the caller to count in its own thread.
+ *
+ * @param kernel       The solved kernel (@c NetworkEstimator::normals).
+ * @param frame        The datum-as-known frame of the shared covariance (@c NetworkEstimator::datumFrameShared).
+ * @param est_idx      The station's index in the kernel.
+ * @param x_s          The shared solution.
+ * @param cols         The station's ambiguity columns; every row's (sat, sig1) and (sat, sig2) must be in it.
+ * @param rows         [in/out] Rows with sat, sig1 and sig2 set; the floats and covariances are written.
+ * @param[out] ok      One flag per row: the row was filled.
+ * @param[out] xr_out  Optional: the station's reconstruction.
+ * @param[out] kernel_calls Optional: the kernel calls made (0 to 2; the covariance consumers @ref chainChordFloats
+ *                     counts through the estimator's timer).
+ * @return As @ref chainChordFloats.
+ */
+bool chainChordFloatsOnFrame(const NetworkNormalEquations& kernel, const Eigen::MatrixXd& frame, std::size_t est_idx,
+                             const Eigen::VectorXd& x_s, const ChainAmbColumns& cols,
+                             std::vector<ChainChordRow>& rows, std::vector<char>& ok,
+                             Eigen::VectorXd* xr_out = nullptr, int* kernel_calls = nullptr);
+
+/// One station's chord readings computed ahead of a serial reader: what the ring fix's readings loop computes
+/// for the station before it records and decides (@ref chainChordStationsAhead).
+struct ChainChordStationAhead {
+    ChainAmbColumns            cols;             ///< @ref chainAmbColumns of the station's block.
+    std::vector<ChainChordRow> rows;             ///< @ref chainStationChordRows, floats written where filled.
+    std::vector<char>          filled;           ///< The per-row fill flags (empty when @c rows is empty).
+    Eigen::VectorXd            xr;               ///< The station's reconstruction (empty when not computed).
+    bool                       ok{false};        ///< The chord floats' return value (false when @c rows is empty).
+    int                        kernel_calls{0};  ///< Kernel calls made: the covariance consumers to count.
+    std::exception_ptr         error;            ///< An exception the computation threw, for the reader to rethrow.
+};
+
+/// What every station's chord readings read: the solved kernel and its datum frame, the epoch's stations and
+/// blocks, and the chain's tree, signals and configured pairs.  Every member is read only.
+struct ChainChordAheadInputs {
+    const NetworkNormalEquations&                              kernel;         ///< The solved kernel.
+    const Eigen::MatrixXd&                                     frame;          ///< Its datum-as-known frame.
+    const Eigen::VectorXd&                                     x_s;            ///< The shared solution.
+    const std::vector<NetStation>&                             stations;       ///< The roster (names).
+    const std::vector<StationAssembly>&                        asm_res;        ///< The stations' blocks.
+    const std::vector<int>&                                    est_index_of;   ///< Kernel index by station; -1 out.
+    const std::set<std::tuple<int, std::string, std::string>>& tree_arcs;      ///< The chain's tree arcs.
+    const std::set<std::string>&                               chain_signals;  ///< The chain's signals.
+    const ChainConfiguredPairs*                                extra;          ///< Configured pairs, or null.
+};
+
+/**
+ * @brief Every station's chord readings, each into its own slot, over @p n_threads threads.
+ *
+ * For each station i below the shortest of the roster, the blocks and the kernel indices, with a kernel index:
+ * its ambiguity columns, its chord rows, and (rows not empty) @ref chainChordFloatsOnFrame with its
+ * reconstruction; a station without a kernel index keeps an empty slot.  Each iteration writes only its own
+ * slot, so the slots are the same at any thread count and equal what the serial loop computes for the station;
+ * an exception is kept in the slot's @c error.  Eigen is expected pinned to one thread (the caller's arming
+ * condition).
+ *
+ * @param in        The inputs.
+ * @param n_threads Threads for the station loop (1: in the calling thread).
+ * @param[out] slots One slot per station (resized).
+ */
+void chainChordStationsAhead(const ChainChordAheadInputs& in, int n_threads,
+                             std::vector<ChainChordStationAhead>& slots);
 
 } // namespace GnssProcessor
