@@ -23,25 +23,7 @@ void pairCorrections(const IonoFileSettings& st, const NetworkIonoEpoch& links, 
     const std::string& b = st.stations[1];
     std::vector<std::size_t> cand;
     std::vector<double> d;
-    for (const std::size_t i : idx) {
-        const NetworkIonoLink* la = networkIonoLinkOf(links, a, sats[i].sat);
-        const NetworkIonoLink* lb = networkIonoLinkOf(links, b, sats[i].sat);
-        if (!la || !lb) {
-            out[i].cause = IonoFileCause::Missing;
-        } else if (la->elevation_deg < st.min_elev_deg || lb->elevation_deg < st.min_elev_deg) {
-            out[i].cause = IonoFileCause::LowElevation;
-        } else if (!la->integer || !lb->integer) {
-            out[i].cause = IonoFileCause::NotInteger;
-        } else {
-            out[i].elevation_net_deg = 0.5 * (la->elevation_deg + lb->elevation_deg);
-            cand.push_back(i);
-            d.push_back(la->iono_m - lb->iono_m);
-        }
-    }
-    if (cand.size() < kIonoMinPairSatellites) {
-        for (const std::size_t i : cand) out[i].cause = IonoFileCause::TooFew;
-        return;
-    }
+    if (!ionoPairDifferences(st, links, idx, sats, cand, d, out)) return;
     const double m = RobustStats::median(d);
     for (std::size_t k = 0; k < cand.size(); ++k) {
         IonoFileCorrection& c = out[cand[k]];
@@ -208,6 +190,33 @@ IonoFileOffsets ionoFileOffsets(const std::array<double, 3>& user_ecef,
         out[name] = { d.dot(east) / 1000.0, d.dot(north) / 1000.0 };
     }
     return out;
+}
+
+bool ionoPairDifferences(const IonoFileSettings& st, const NetworkIonoEpoch& links, const std::vector<std::size_t>& idx,
+                         const std::vector<IonoFileUserSat>& sats, std::vector<std::size_t>& cand,
+                         std::vector<double>& d, std::vector<IonoFileCorrection>& out) {
+    const std::string& a = st.stations[0];
+    const std::string& b = st.stations[1];
+    for (const std::size_t i : idx) {
+        const NetworkIonoLink* la = networkIonoLinkOf(links, a, sats[i].sat);
+        const NetworkIonoLink* lb = networkIonoLinkOf(links, b, sats[i].sat);
+        if (!la || !lb) {
+            out[i].cause = IonoFileCause::Missing;
+        } else if (la->elevation_deg < st.min_elev_deg || lb->elevation_deg < st.min_elev_deg) {
+            out[i].cause = IonoFileCause::LowElevation;
+        } else if (!la->integer || !lb->integer) {
+            out[i].cause = IonoFileCause::NotInteger;
+        } else {
+            out[i].elevation_net_deg = 0.5 * (la->elevation_deg + lb->elevation_deg);
+            cand.push_back(i);
+            d.push_back(la->iono_m - lb->iono_m);
+        }
+    }
+    if (cand.size() < kIonoMinPairSatellites) {
+        for (const std::size_t i : cand) out[i].cause = IonoFileCause::TooFew;
+        return false;
+    }
+    return true;
 }
 
 std::vector<IonoFileCorrection> ionoFileCorrections(const IonoFileSettings& settings, const NetworkIonoEpoch* links,

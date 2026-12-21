@@ -182,6 +182,22 @@ IonoFileOffsets ionoFileOffsets(const std::array<double, 3>& user_ecef,
                                 const std::map<std::string, std::array<double, 3>>& receivers);
 
 /**
+ * @brief The two receivers' slant differences that both pair forms start from: one per satellite of @p idx seen by both
+ *        receivers of @p st above the elevation cut with integers.
+ * @param st    The settings (two stations).
+ * @param links The network epoch's links.
+ * @param idx   One constellation's satellites, as indices into @p sats.
+ * @param sats  The satellites the user offers.
+ * @param cand  Written: the satellites with a difference.
+ * @param d     Written: their differences, first receiver minus second (m).
+ * @param out   Written: the cause of each satellite without one, and each candidate's mean elevation at the receivers.
+ * @return False with fewer than @ref kIonoMinPairSatellites of them; their cause is then TooFew.
+ */
+bool ionoPairDifferences(const IonoFileSettings& st, const NetworkIonoEpoch& links, const std::vector<std::size_t>& idx,
+                         const std::vector<IonoFileUserSat>& sats, std::vector<std::size_t>& cand,
+                         std::vector<double>& d, std::vector<IonoFileCorrection>& out);
+
+/**
  * @brief This epoch's corrections, one per offered satellite (a pure function of its inputs).
  * @param settings  Combination, receivers and sigma table.
  * @param links  The network epoch's links (nullptr when the network run has no epoch here).

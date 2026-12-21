@@ -218,25 +218,7 @@ void pairSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, co
     const std::string& b = st.stations[1];
     std::vector<std::size_t> cand;
     std::vector<double> d;
-    for (const std::size_t i : idx) {
-        const NetworkIonoLink* la = networkIonoLinkOf(links, a, sats[i].sat);
-        const NetworkIonoLink* lb = networkIonoLinkOf(links, b, sats[i].sat);
-        if (!la || !lb) {
-            out[i].cause = IonoFileCause::Missing;
-        } else if (la->elevation_deg < st.min_elev_deg || lb->elevation_deg < st.min_elev_deg) {
-            out[i].cause = IonoFileCause::LowElevation;
-        } else if (!la->integer || !lb->integer) {
-            out[i].cause = IonoFileCause::NotInteger;
-        } else {
-            out[i].elevation_net_deg = 0.5 * (la->elevation_deg + lb->elevation_deg);
-            cand.push_back(i);
-            d.push_back(la->iono_m - lb->iono_m);
-        }
-    }
-    if (cand.size() < kIonoMinPairSatellites) {
-        for (const std::size_t i : cand) out[i].cause = IonoFileCause::TooFew;
-        return;
-    }
+    if (!ionoPairDifferences(st, links, idx, sats, cand, d, out)) return;
     const double m = RobustStats::median(d);
     std::vector<double> aligned(d.size());
     for (std::size_t k = 0; k < d.size(); ++k) aligned[k] = d[k] - m;
