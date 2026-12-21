@@ -12,7 +12,7 @@
   days; round 44b adds the end of a moving station, rule K's counting windows as a key and the pull's floor of
   "moved". The eight-day table, the proof the arming question will be read on, is registered here.
 - **dates in the text:** 2026-12-18 (rounds 44 and 44b, the eight-day table registered), 2026-12-21 (round 47's
-  proofs; round 48 written)
+  proofs; round 48 written, with rule K's start and the planted return)
 - **knobs / posture:** new, default off: `network.station_verdict_fraction` (rule K), `network.station_verdict_pull`
   (the pull), `network.station_verdict_fraction_windows` (rule K's counting windows, default 1). Rule S (measure only,
   card SVD section 11.4) is deleted. No reference file armed (arming is the author's).
@@ -443,3 +443,72 @@ three as forecast; no other station named, no wrong integer at another station.
 - **Two events share a name:** `sta_returned` is written by the verdict's return (`out_since=`) and by the station
   entry code's return from a rank refusal (`refused_at=`). `out_edges.py` and `e24_cost.py` now tell them apart; the
   fates given above and in the earlier tables checked (day 153, `runs_e8` days 154 and 155) do not change.
+
+## 2026-12-21: rule K's start and the planted out-and-back station (round 48, written, not built)
+
+Both ordered by the managing session after the section above. Branch `qc/verdict-way-back-2026-12-21`. No key is new:
+the first is part of `network.station_verdict_fraction`, the second of `network.station_verdict_plant`.
+
+**Rule K reads once the network is fit to be read.** One rule for every start, the run's first epoch and the end of a
+network-wide gap alike. The ordered wording was: the six windows are counted from the first window whose median share is
+0. Read literally it changes nothing: in a start's first window no link can be decided, every row waits, and the median
+share is 0 there on every bed. Fit is therefore two conditions on one window: the median station has no row refused for
+fraction, and it holds at least half of its rows (median share held 0 to 0.29 in a start's first window, 0.70 to 0.89 in
+the first fit window, on every bed read). Two forms of the wait were read at the desk:
+
+- **H:** a station's six windows with rows are counted from the first fit window.
+- **M:** the six windows are counted as before, and a window is read only after a fit one.
+
+Rule K at two windows in a row, from the ring-fix traces of finished runs (first order: the rows of a station out are
+missing, and what a naming changes afterwards is not in it):
+
+| bed | as built in round 47 | H | M |
+| --- | --- | --- | --- |
+| eight six-hour field days, no verdict | SGOC 146 05:20, MAJU 147 04:20, COCO 153 03:50 | the same | the same |
+| days 146, 147, 153 with the verdict and the position prior | MAJU 147 04:20 | the same | the same |
+| day 147, 24 h | MAJU 04:20, COCO 10:20 | the same | the same |
+| day 153, 24 h, union schedule | WARK, CUSV, GUAM | the same | the same |
+| day 153, 24 h, five gaps | 20 names | HKSL 21:56 | REYK 12:06, HKSL 21:56 |
+| GPS-only days 146, 147 | LCK4 146 01:20, SGOC 146, GUAM 147 01:40, MAJU 147 | SGOC 146, MAJU 147 | SGOC 146, GUAM 147 01:40, MAJU 147 |
+| simulator case c2 (a coordinate wrong by a decimetre, a true fault) | S48 02:31 | S48 03:01 | S48 02:31 |
+
+The first fit window closes 50 to 60 minutes after the start on the eight days, at 01:41 on the simulator (70 minutes
+from its first epoch) and at 01:00 to 01:20 with GPS alone.
+
+**The price is time in which rule K reads nothing.** On day 153 with its five gaps (129 windows; station-windows with
+rows 5,916):
+
+| | as built in round 47 | H | M |
+| --- | --- | --- | --- |
+| station-windows not read | 1,464 | 2,524 | 2,067 |
+| first window read after each start (00:00, 07:16, 09:16, 10:46, 12:31, 13:16) | 01:00, 08:16, none, 11:46, none, 14:16 | 01:40, none, none, none, none, 16:36 | 01:00, none, none, 11:46, none, 15:46 |
+
+Under H rule K reads nothing from 07:16 to 16:36, under M nothing from 07:16 to 11:46 and from 12:31 to 15:46. On a day
+without a gap M costs nothing (355 station-windows not read, as before) and H 40 minutes at the start (571). Rules F
+and V and the pull read on in every form. In case c2 the 30 minutes of H are 279 more wrong held link-epochs at S48
+(71 before 02:31, 350 before 03:01, in the run where nothing takes the station out).
+
+M is what is written; H is one constant away (`StationVerdictRule::kFitWindowsBefore`, 1 for M, 6 for H). The choice was
+put to the managing session before any build.
+
+**The blind time is telemetry.** Event `verdict_k_reads` once after each start, at the close of the first window rule K
+reads: the start, the fit window, the window read, the stations read and the seconds between. The run-end report splits
+the station-windows not read into a station's own first six and those past them with the network not fit, and gives the
+windows and minutes in which no station was read, the times it began to read, and the starts that ended before it did.
+
+**The planted out-and-back station** ("STATION@out@back"). Two failures of the plant as built in round 44: a station
+planted out was under proof like any other, so its station-user could settle and return it before its planted time; and
+when that proof had not settled after three hours the station was final, and the planted time was never read. Now a
+station is out by the operator's word until its return time: no station-user, no settle limit. At that time its proof
+starts (event `sta_back`, action `prove`), and it returns through it like any other, with its three hours counted from
+there. The return at once, cold, at the station's own birth sigma is gone with it: every return goes through the proof.
+Card [SPC](../network-vehicle/SPC-STATION-POSITION-CONSTRAINT.md) section 15 built that return for its case RQ6b, which
+has not been run; under this rule RQ6b cannot be, as the station would be out for the length of a proof. A plant without
+a return time is unchanged. A warm resume keeps the station out and reads its return time from the key again (it was
+lost before). Not covered: without `network.station_verdict_retry` the settle limit of a proof already started counts
+from the out edge after a warm resume, so a proof under way at the snapshot can end early.
+
+**Unit cases, none run yet.** `test_network_station_verdict_fraction.cpp` (the fit of one window; nobody named while
+the network is not fit, however far a station stands out; the counters and the report), `..._restart.cpp` (the same rule
+after a gap; a start that ends unread), `..._back.cpp` (no station-user before the time though data arrive; the proof
+starts at it with its full limit; the resume).

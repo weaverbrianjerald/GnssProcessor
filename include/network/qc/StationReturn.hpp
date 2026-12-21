@@ -48,6 +48,10 @@
  * - @c sta_unsettled: not settled @ref StationUserRule::kSettleLimitS after the out edge; the station
  *   stays out to the end of the run.  The event names the bars that failed at the last epoch with a
  *   solution and the variance ratios there (@ref stationUserBarsText).
+ * - @c sta_back: the return time of a station planted out with one ("STATION@out@back" of
+ *   @c network.station_verdict_plant).  Until then it is out by the operator's word: no station-user, so no
+ *   return, and no settle limit (@ref stationPlantedBackWaits); from then on it is under proof as any station
+ *   out, with its full settle limit (@ref stationPlantedBackStartProof).
  * Measure only: @c sta_user_window at each closed window, with the window's own ratios, the ratios
  * over the last complete windows and the bars that failed.
  *
@@ -256,6 +260,24 @@ bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double 
  * @return True when the station was planted out with a return time and the epoch is at it or after it.
  */
 bool stationPlantedBackDue(const net::StationVerdictRecord& rec, double now_s);
+
+/**
+ * @brief Whether a station out waits for its planted return time ("STATION@out@back"): it is out by the operator's
+ *        word, so it has no station-user, cannot return through a proof and has no settle limit until that time.
+ * @param rec   The station's verdict record.
+ * @param now_s The epoch (continuous GPS seconds).
+ * @return True before the return time of a station planted out with one.
+ */
+bool stationPlantedBackWaits(const net::StationVerdictRecord& rec, double now_s);
+
+/**
+ * @brief The planted return time has come: the station is under proof from here, as any station out (the return's step
+ *        starts its station-user at the first epoch with data), its settle limit counted from this epoch.
+ * @param rec   The station's verdict record (written: the plant and its return time cleared, the time out so far not
+ *              counted by the settle limit).
+ * @param now_s The epoch (continuous GPS seconds).
+ */
+void stationPlantedBackStartProof(net::StationVerdictRecord& rec, double now_s);
 
 /// One station's still user while it is out.
 struct StationUser {

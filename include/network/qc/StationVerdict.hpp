@@ -39,8 +39,14 @@
  * the station out at the epoch that closes the window (the same out edge as the congruence screen's).  A
  * window is read only after the station has had rows in each of the
  * @ref StationVerdictRule::kFractionFirstWindows windows before it: its first hour in the run, after an entry
- * and after a return is not read.  With @c network.station_verdict_fraction_windows above 1, the signal must be
- * at or over the bar in that many read windows in a row (1, the default: one window names).  The numbers, read at the desk on existing runs: on the simulator one
+ * and after a return is not read.  Nor is any station read before the network itself is fit to be read
+ * (@ref stationVerdictNetworkFit): from the run's first epoch, and again from the end of a network-wide gap, a window
+ * is read only after an earlier one in which the median station had no row refused for fraction and at least half of
+ * its rows held.  While the network converges the shares spread, and healthy stations stand 0.3 over the median (2026
+ * day 153, five network-wide gaps: 17 out edges by this rule in 24 hours without the condition).  The epoch it begins
+ * to read is an event (@c verdict_k_reads), and the windows it did not read are in the run-end report.  With
+ * @c network.station_verdict_fraction_windows above 1, the signal must be at or over the bar in that many read windows
+ * in a row (1, the default: one window names).  The numbers, read at the desk on existing runs: on the simulator one
  * station 5 cm off is named 10 to 20 minutes after its first hour and 50 cm in 1 to 3 hours, with no false
  * name in 710 right stations after the first hour; on the 2026 field networks 7 of 429 station-days are
  * named.
@@ -132,6 +138,8 @@ struct StationVerdictRule {
     static constexpr double kChronicS = 3600.0;         ///< A suspect episode this long is reported once (s).
     static constexpr double kFractionWindowS = 600.0;   ///< Rule K: window length (s), from the verdict's first epoch.
     static constexpr int    kFractionFirstWindows = 6;  ///< Rule K: windows with rows a station must have had, in a row, before one is read (its first hour).
+    static constexpr double kFitHeldShare = 0.5;        ///< Rule K: the network is fit to be read when the median share refused for fraction is 0 and the median station holds at least this share of its rows (a start's first window: 0 to 0.29, no link can be decided yet; the first fit window: 0.70 to 0.89).
+    static constexpr int    kFitWindowsBefore = 1;      ///< Rule K: a window is read this many windows or more after the first in which the network was fit.
     static constexpr double kFractionBar = 0.3;         ///< Rule K: the share less the window's median at or over which the station is named (no false name in 710 right simulator stations after the first hour).
     static constexpr double kPullBar = 5.0;             ///< The pull: a window's largest pull at or over which the window counts, with the offset at that pull beyond the return's floors of "moved" (0 false names in 355 right simulator stations).
     static constexpr int    kPullWindows = 2;           ///< The pull: windows in a row at or over the bar that name the station.
@@ -149,6 +157,16 @@ struct StationVerdictRule {
 struct StationVerdictWindows {
     double t0_s = -1.0;   ///< The origin: the verdict's first epoch (continuous GPS seconds; -1: none yet).
     long long open = -1;  ///< The open window's index (-1: none yet).
+    // Rule K's start, the same at the run's first epoch and after a network-wide gap (stationVerdictNetworkFit).
+    long long k_fit = -1;         ///< The first window in which the network was fit to be read (-1: none yet).
+    long long k_first_read = -1;  ///< The first window in which rule K read a station (-1: none yet).
+};
+
+/// Whether the network was fit for rule K to read, over one closed window.
+struct StationNetworkFit {
+    double share = 0.0;   ///< The median share of rows refused for fraction, over the stations with rows.
+    double held = 0.0;    ///< The median share of rows held (or decided), over the same stations.
+    bool   fit = false;   ///< @c share is 0 and @c held at or over @ref StationVerdictRule::kFitHeldShare.
 };
 
 /// One station's reading of rule K in a closed window.
@@ -156,7 +174,7 @@ struct StationFractionReading {
     bool   present = false;   ///< It had ring-fix rows in the window.
     double share = 0.0;       ///< Its share of them refused for fraction (present only).
     double signal = 0.0;      ///< That share less the window's median share (present only).
-    bool   read = false;      ///< Present, and present in each of the kFractionFirstWindows windows before.
+    bool   read = false;      ///< Present, present in each of the kFractionFirstWindows windows before, and the network fit before.
     bool   named = false;     ///< Read, and the signal at or over @ref StationVerdictRule::kFractionBar.
 };
 
@@ -226,7 +244,7 @@ struct StationVerdictCounters {
     long long sv_chronic = 0;              ///< Suspect episodes reported for lasting over an hour.
     long long sv_out = 0;                  ///< suspect -> out edges by the rule.
     long long sv_out_planted = 0;          ///< Stations taken out by a planted verdict.
-    long long sv_planted_backs = 0;        ///< Stations brought back at a planted return time ("STATION@out@back").
+    long long sv_planted_backs = 0;        ///< Proofs started at a planted return time ("STATION@out@back").
     long long sv_withheld_station_epochs = 0;  ///< Station-epochs whose observations the withhold removed.
     long long sv_withheld_records = 0;     ///< Observation records it removed.
     long long sv_root_barred = 0;          ///< Component elections whose datum receiver was chosen with a barred station passed over.
@@ -236,9 +254,14 @@ struct StationVerdictCounters {
     // Rule K (network.station_verdict_fraction).
     std::vector<long long> sv_k_epoch_rows;       ///< This epoch's ring-fix rows by station index (written by the ring fix's trace, emptied by the verdict).
     std::vector<long long> sv_k_epoch_fraction;   ///< Of them, refused for fraction.
+    std::vector<long long> sv_k_epoch_held;       ///< Of them, held or decided.
     long long sv_windows = 0;              ///< Windows of rule K and the pull closed.
     long long sv_k_read = 0;               ///< Station-windows read.
-    long long sv_k_not_read = 0;           ///< Station-windows with rows not read (a station's first windows of rows).
+    long long sv_k_not_read = 0;           ///< Station-windows with rows not read (a station's first windows of rows, or the network not fit yet).
+    long long sv_k_not_fit = 0;            ///< Of them, those of a station past its first windows: the network alone was not fit yet.
+    long long sv_k_blind_windows = 0;      ///< Closed windows in which no station was read.
+    long long sv_k_begins = 0;             ///< Times it began to read, once after each start (events verdict_k_reads).
+    long long sv_k_starts_unread = 0;      ///< Starts that a network-wide gap ended before it had begun to read.
     long long sv_k_out = 0;                ///< Out edges by rule K.
     long long sv_k_named_not_in = 0;       ///< Namings of a station already out (by rule F at the same epoch; an out station has no rows).
     // The pull (network.station_verdict_pull).
@@ -321,6 +344,16 @@ inline double stationVerdictTowOf(double s) { return s < 0.0 ? s : std::fmod(s, 
  */
 double stationVerdictPlantedBackS(double out_s, double back_tow);
 
+/**
+ * @brief The return time the plants give a station they took out at @p out_s ("STATION@out@back"), at the out edge and
+ *        again when a warm resume puts the station back out (the station memory holds the out edge, not this time).
+ * @param plants @c network.station_verdict_plant.
+ * @param name   The station.
+ * @param out_s  Its out edge (continuous GPS seconds).
+ * @return The return's continuous GPS seconds; -1 when no plant of that time gives one.
+ */
+double stationVerdictPlantedBackOf(const std::vector<std::string>& plants, const std::string& name, double out_s);
+
 /// One station's evidence at one epoch.
 struct StationVerdictInput {
     double                now_s = 0.0;        ///< The epoch (continuous GPS seconds, TimeUtils::continuousGpsSeconds).
@@ -397,15 +430,32 @@ void stationVerdictReturned(net::StationVerdictRecord& rec, double now_s);
  * @brief Rule K over one closed window: each station's share of ring-fix rows refused for fraction, less the
  *        median share over the stations with rows (the mean of the two middle ones for an even count), read
  *        when the station had rows in each of the @ref StationVerdictRule::kFractionFirstWindows windows
- *        before, named at or over @ref StationVerdictRule::kFractionBar.
+ *        before and the network was fit in an earlier window, named at or over
+ *        @ref StationVerdictRule::kFractionBar.
  * @param rows           Ring-fix rows in the window, by station index.
  * @param fraction       Of them, refused for fraction (same size).
  * @param present_before Windows with rows, in a row, before this one, by station index (same size).
+ * @param fit_before     The network was fit (@ref stationVerdictNetworkFit) in a window at least
+ *                       @ref StationVerdictRule::kFitWindowsBefore before this one, since the verdict's last start.
  * @return One reading per station index.
  */
 std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vector<long long>& rows,
                                                                  const std::vector<long long>& fraction,
-                                                                 const std::vector<int>& present_before);
+                                                                 const std::vector<int>& present_before,
+                                                                 bool fit_before);
+
+/**
+ * @brief Whether the network was fit for rule K to read over one closed window: the median station (over those with
+ *        rows) had no row refused for fraction, and held at least @ref StationVerdictRule::kFitHeldShare of its rows.
+ *        The second half is needed because a start's first window has no row refused for fraction either: no link can
+ *        be decided in it.
+ * @param rows     Ring-fix rows in the window, by station index.
+ * @param fraction Of them, refused for fraction (same size).
+ * @param held     Of them, held or decided (same size).
+ * @return The two medians and the answer (not fit with no rows).
+ */
+StationNetworkFit stationVerdictNetworkFit(const std::vector<long long>& rows, const std::vector<long long>& fraction,
+                                           const std::vector<long long>& held);
 
 /**
  * @brief The pull over one closed window for one station.
@@ -443,12 +493,13 @@ StationVarianceReading stationVerdictVarianceClose(net::StationVerdictRecord& re
 void stationVerdictVarianceRestartReference(StationVerdictCounters& c, net::StationVerdictRecord& rec, int station);
 
 /**
- * @brief Rule K's tally of one ring-fix row of this epoch (any system): a row, refused for fraction or not.
+ * @brief Rule K's tally of one ring-fix row of this epoch (any system): a row, refused for fraction, held or neither.
  * @param c        The counters (written: the epoch's tally).
  * @param station  The row's station (roster index; a negative one is not counted).
  * @param fraction The row is refused for fraction.
+ * @param held     The row is held or decided.
  */
-void stationVerdictTallyLink(StationVerdictCounters& c, int station, bool fraction);
+void stationVerdictTallyLink(StationVerdictCounters& c, int station, bool fraction, bool held);
 
 /**
  * @brief The network variance ratio's step for one station at one epoch (measure only): adds the station's

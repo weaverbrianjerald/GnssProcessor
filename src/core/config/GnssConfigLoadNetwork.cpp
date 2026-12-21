@@ -9164,8 +9164,8 @@ namespace GnssProcessor {
                                          "station back, which requires network.station_verdict_return.");
             if (n_back > 0)
                 log->info("Network: {} planted verdict(s) carry a return time (\"STATION@out@back\"): the station is "
-                          "out from the epoch after the first time and back at its held coordinate at the second, "
-                          "cold, without a station-user.", n_back);
+                          "out from the epoch after the first time, with no station-user, and its proof starts at "
+                          "the second.", n_back);
             vnc.station_verdict_fraction =
                 jval<bool>(json, "network.station_verdict_fraction", "station_verdict_fraction", false);
             if (vnc.station_verdict_fraction) {
@@ -9175,8 +9175,9 @@ namespace GnssProcessor {
                                              "and the return's proof.");
                 log->info("Network: network.station_verdict_fraction ON (rule K): a station whose share of ring-fix "
                           "rows refused for fraction is 0.3 or more over the network's median share in one window of "
-                          "10 minutes, read after its first hour of rows, goes out; named again after a return at its "
-                          "held coordinate, it stays out to the end.");
+                          "10 minutes, read after its first hour of rows and once the network is fit to be read (the "
+                          "median station with no row refused for fraction and half of its rows held), goes out; named "
+                          "again after a return at its held coordinate, it stays out to the end.");
             }
             vnc.station_verdict_fraction_windows = jval<int>(json, "network.station_verdict_fraction_windows",
                                                              "station_verdict_fraction_windows", 1);

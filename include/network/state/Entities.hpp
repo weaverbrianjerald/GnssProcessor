@@ -830,9 +830,9 @@ struct StationVerdictRecord {
     double out_s{-1.0};              ///< The epoch the station went out.
     double out_t{0.0};               ///< The congruence t that confirmed it (0 when planted).
     bool   planted{false};           ///< It went out on a planted verdict.
-    /// That planted verdict's return time (-1 none): "STATION@out@back" brings the station back at its held
-    /// coordinate at that epoch, cold, without a station-user.  A back time of week under the out time of week is in
-    /// the next week.  Not in the snapshot.
+    /// That planted verdict's return time (-1 none): with "STATION@out@back" the station is out by the operator's word
+    /// until that epoch, with no station-user and no settle limit; its proof starts there.  A back time of week under
+    /// the out time of week is in the next week.  Not in the snapshot: a warm resume reads it from the plants again.
     double planted_back_s{-1.0};
     /// The network-wide gaps since the out edge (s): each a start for the verdict (stationVerdictRestartDue), not
     /// counted by the settle limit.  Not in the snapshot.
@@ -860,6 +860,7 @@ struct StationVerdictRecord {
     // Rule K (network.station_verdict_fraction); untouched with it off.  Not in the snapshot.
     long long k_rows{0};             ///< Its ring-fix rows in the open window.
     long long k_fraction{0};         ///< Of them, refused for fraction.
+    long long k_held{0};             ///< Of them, held or decided.
     int    k_present{0};             ///< Windows with rows, in a row, before the open one.
     int    k_over{0};                ///< Read windows in a row at or over the bar (network.station_verdict_fraction_windows).
     double k_max_signal{0.0};        ///< The largest signal read (0 before one is read).

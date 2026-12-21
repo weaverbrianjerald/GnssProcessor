@@ -16,6 +16,7 @@
 #include "network/driver/Run.hpp"
 #include "network/driver/RunTypes.hpp"   // moveStationHeldCoordinate
 #include "network/qc/GrossLos.hpp"
+#include "network/qc/StationVerdict.hpp"   // stationVerdictPlantedBackOf
 #include "network/slip/GfArcJump.hpp"
 #include "network/state/Entities.hpp"
 #include "network/slip/RawObservables.hpp"
@@ -739,7 +740,12 @@ void networkStationMemoryRestore(NetworkRun& run) {
                 if (first_unknown.empty()) first_unknown = name;
                 continue;
             }
-            net::put(entities.stations, StationId{it->second}, &net::StationState::verdict) = r;
+            net::StationVerdictRecord& rec = net::put(entities.stations, StationId{it->second}, &net::StationState::verdict);
+            rec = r;
+            // A planted station's return time is the configuration's, not the memory's.
+            if (rec.planted && rec.state == net::StationVerdictState::Out)
+                rec.planted_back_s = stationVerdictPlantedBackOf(config.getNetworkConfig().station_verdict_plant, name,
+                                                                 rec.out_s);
             ++n_sv;
         }
     }

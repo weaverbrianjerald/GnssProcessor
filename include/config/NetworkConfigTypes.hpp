@@ -4388,14 +4388,15 @@ namespace GnssProcessor {
          *        of week (its observations withheld from the next epoch), counted apart from
          *        the verdicts the rules give; it returns as any out station does (a settled
          *        station-user, with @ref station_verdict_return).  An entry
-         *        "STATION@out@back" also brings it back at the epoch of the second time (the
-         *        next week's when it is under the first: the week's roll between them), at
-         *        its held coordinate, cold, without a station-user (an out-and-back); it
-         *        requires @ref station_verdict_return (the loader fails without it).  Inert
+         *        "STATION@out@back" keeps it out by the operator's word until the epoch of the
+         *        second time (the next week's when it is under the first: the week's roll
+         *        between them), with no station-user and no settle limit; from that epoch it
+         *        returns through its proof as any out station does.  It requires
+         *        @ref station_verdict_return (the loader fails without it).  Inert
          *        without @ref station_verdict.  A test instrument: its times are times of week, so
-         *        in a run longer than a week an entry names the same time in every week, and a
-         *        warm resume keeps a planted station out but not its return time (the station
-         *        memory does not carry it).  Default empty.
+         *        in a run longer than a week an entry names the same time in every week.  A
+         *        warm resume keeps a planted station out, its return time read from this list
+         *        again.  Default empty.
          */
         std::vector<std::string> station_verdict_plant;
         /**
@@ -4425,7 +4426,10 @@ namespace GnssProcessor {
          * the verdict's own out edge: its observations are withheld, its station-user proves it, and it
          * returns adopted or at its held coordinate.  A window is read only after the station has had rows in
          * each of the 6 windows before it (its first hour in the run, after an entry and after a return is
-         * not read).  Named again after a return at its held coordinate (no adoption), a station stays out
+         * not read), and after a window in which the network itself was fit to be read: the median station
+         * with no row refused for fraction and half of its rows held.  That start is the same at the run's
+         * first epoch and after a network-wide gap; the event @c verdict_k_reads says when the rule begins to
+         * read and the run-end report how long it did not.  Named again after a return at its held coordinate (no adoption), a station stays out
          * to the end.  An adoption with no horizontal move and a vertical one over 1 cm is counted as
          * antenna-like (measure only).  Requires @c network.station_verdict and
          * @c network.station_verdict_return (the loader fails without them).  Default off: the verdict and

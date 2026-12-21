@@ -233,6 +233,17 @@ bool stationPlantedBackDue(const net::StationVerdictRecord& rec, double now_s) {
     return rec.planted && rec.planted_back_s >= 0.0 && now_s >= rec.planted_back_s - 0.5;
 }
 
+bool stationPlantedBackWaits(const net::StationVerdictRecord& rec, double now_s) {
+    return rec.planted && rec.planted_back_s >= 0.0 && !stationPlantedBackDue(rec, now_s);
+}
+
+void stationPlantedBackStartProof(net::StationVerdictRecord& rec, double now_s) {
+    rec.planted = false;
+    rec.planted_back_s = -1.0;
+    rec.gap_s = now_s - rec.out_s;   // the settle limit counts from here: the time out by the operator's word is no proof
+    rec.way.proof_s = -1.0;
+}
+
 void networkStationUsersArm(NetworkRun& run, LogManager& log_manager) {
     if (!run.ctx.knobs.station_verdict_return) return;
     StationUserSet& users = run.setup.station_users;
@@ -275,26 +286,19 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         NetStation& sta = stations[i];
         // A network-wide gap is not the station-user's time: its settle limit does not count it.
         if (restart) rec.gap_s += gap;
-        // A planted return time ("STATION@out@back", an operator's out-and-back): back at the held coordinate at that
-        // epoch, without a station-user, cold; the position prior is born again at the station's own birth sigma.
+        // A planted return time ("STATION@out@back", an operator's out-and-back): the station is out by the operator's
+        // word until then, with no station-user to return it and no settle limit to end it; then its proof starts.
+        if (stationPlantedBackWaits(rec, now_s)) continue;
         if (stationPlantedBackDue(rec, now_s)) {
             ++c.sv_planted_backs;
-            for (std::size_t a = 0; a < 3; ++a)
-                rec.return_sigma_enu[a] = stationPositionBirthSigma(ctx.knobs, sta.name, static_cast<int>(a), now_s);
-            c.sv_report.push_back(fmt::format("BACK {} at tow {:.1f} at its held coordinate: its planted return time, "
-                                              "{:.1f} s after the out edge, cold, without a station-user",
-                                              sta.name, tow, now_s - rec.out_s));
+            c.sv_report.push_back(fmt::format("BACK {} at tow {:.1f}: its planted return time, {:.1f} s after the out "
+                                              "edge; its proof starts", sta.name, tow, now_s - rec.out_s));
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_back", "", sta.name, now_s - rec.out_s, std::nullopt,
-                                 "recouple",
-                                 fmt::format("out_since={:.1f};planted_back={:.1f};sigma={:.4f};{:.4f};{:.4f}",
-                                             stationVerdictTowOf(rec.out_s), stationVerdictTowOf(rec.planted_back_s),
-                                             rec.return_sigma_enu[0],
-                                             rec.return_sigma_enu[1], rec.return_sigma_enu[2]));
-            stationVerdictReturned(rec, now_s);
-            rec.returned_held = true;   // a return at the held coordinate: named again by rule K, it stays out
-            user_set.users.erase(si);
-            continue;
+                                 "prove",
+                                 fmt::format("out_since={:.1f};planted_back={:.1f}", stationVerdictTowOf(rec.out_s),
+                                             stationVerdictTowOf(rec.planted_back_s)));
+            stationPlantedBackStartProof(rec, now_s);
         }
         // The settle limit, counted from the out edge (with the way back armed, from the station-user's start).
         if (stationUserSettleLimitReached(rec, now_s, ctx.knobs.station_way_back)) {
@@ -512,8 +516,8 @@ int networkStationReturnRunEnd(const NetworkRunEndView& v) {
                 StationUserRule::kVarCodeMax, StationUserRule::kVarPhaseMax, c.sv_var_code_rows, c.sv_var_phase_rows,
                 c.sv_var_blocked_epochs, c.sv_unsettled_variance);
     if (c.sv_planted_backs > 0)
-        v.log->info("Network (station verdict, the return): {} station(s) brought back at a planted return time "
-                    "(\"STATION@out@back\"): at the held coordinate, cold, without a station-user.",
+        v.log->info("Network (station verdict, the return): {} proof(s) started at a planted return time "
+                    "(\"STATION@out@back\"); before it the station has no station-user and no settle limit.",
                     c.sv_planted_backs);
     const std::filesystem::path& file = v.setup.station_users.csv_path;
     std::ofstream os(file);
