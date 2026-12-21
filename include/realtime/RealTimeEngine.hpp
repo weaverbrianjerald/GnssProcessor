@@ -1803,6 +1803,27 @@ private:
      *            @c current_time are read.
      */
     void testGrossRows_(RtEpochContext& ctx);
+    /// What the gross-row test's response and trace need of a satellite besides its inputs.
+    struct GrossRowSatFacts {
+        std::size_t obs_index{ 0 };   ///< Index into the epoch's modelled set.
+        std::string bands;            ///< "1:+12.345;2:+10.111" (code prefits by band, m).
+        bool        was_reference{ false };
+    };
+    /// The position covariance after a prediction of @p dt seconds, as the update of this epoch will form it.
+    Eigen::Matrix3d predictedPositionCovariance_(double dt) const;
+    /// The gross-row test's inputs, one entry per satellite of a CDMA constellation, with @p facts parallel to them.
+    std::vector<gross_row::SatInput> grossRowInputs_(const RtEpochContext& ctx,
+                                                     std::vector<GrossRowSatFacts>& facts) const;
+    /// The gross-row test's response in act mode; returns the action taken on each entry of @p in.
+    std::vector<std::string> respondToGrossRows_(const std::vector<gross_row::SatInput>& in,
+                                                 const std::vector<GrossRowSatFacts>& facts,
+                                                 const gross_row::EpochVerdict& verdict,
+                                                 std::vector<PppObservation>& modeled_obs,
+                                                 std::set<std::size_t>& erase_whole);
+    /// The gross-row test's rows of @c logs/gross_row_test.csv; opens the file at the first call.
+    void writeGrossRowTrace_(const GnssTime& current_time, const std::vector<gross_row::SatInput>& in,
+                             const std::vector<GrossRowSatFacts>& facts, const gross_row::EpochVerdict& verdict,
+                             const std::set<std::string>& abstaining, const std::vector<std::string>& action);
     /**
      * @brief The solvable floor's teardown: every ambiguity and ionosphere state is pruned, as the
      *        model prunes a satellite out of view, with the bookkeeping that names them (the
