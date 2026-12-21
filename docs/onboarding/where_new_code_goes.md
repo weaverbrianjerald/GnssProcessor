@@ -86,7 +86,9 @@ persistent value is already a `RealTimeEngine` member, so no `NetworkRunContext`
 equivalent is needed) opening with an alias preamble reconstructing the driver's
 local names. Cross-seam per-epoch values travel in `RtEpochContext`, which owns
 nothing that outlives the epoch: **a value that must survive to the next epoch
-is a member, and putting it in the context silently cold-starts it every epoch.**
+is a member, and putting it in the context silently cold-starts it every epoch.** The run
+state of one feature is one struct in that feature's header, held as one member (as
+`GfJumpUserState` in `realtime/GfJumpUser.hpp`), never a row of loose members.
 
 Gate: `scripts/rt_seam_gate.ps1` + `scripts/rt_seam_compare.py` (4-arm same-build
 byte-identity A/B, all PASS at the 2026-08-01 cut). The cut's verbatim verifier,
