@@ -1810,9 +1810,7 @@ private:
 
     // --- Slip detection / repair (RealTimeEngineSlipQc.cpp) ---------------
     /// MW / TurboEdit / soft-LLI-bridge cycle-slip detection and repair, run
-    /// after the KF predict and before the measurement update.  The largest
-    /// single seam; about two thirds of it is reachable only with
-    /// @c estimation.cycle_slip.turbo_edit armed.
+    /// after the KF predict and before the measurement update.
     void detectAndRepairSlips(RtEpochContext& ctx);
     /// What the TurboEdit step decided at one epoch, read by the default resets.  Empty with the step off.
     struct TurboEditEpoch {
@@ -1837,7 +1835,8 @@ private:
     /// Whether @p sat is the between-satellite reference of its constellation; false when undifferenced.
     bool isBssdPivot_(const std::string& sat) const;
     /**
-     * @brief The TurboEdit joint MW+GF repair and the soft-LLI bridge's resolution, called by detectAndRepairSlips.
+     * @brief The TurboEdit joint MW+GF repair and the soft-LLI bridge's resolution, called by detectAndRepairSlips
+     *        (RealTimeEngineTurboEdit.cpp).
      *
      * Returns at once without the resolver (@c estimation.cycle_slip.turbo_edit off).
      *
