@@ -470,7 +470,7 @@ missing, and what a naming changes afterwards is not in it):
 | day 153, 24 h, union schedule | WARK, CUSV, GUAM | the same | the same |
 | day 153, 24 h, five gaps | 20 names | HKSL 21:56 | REYK 12:06, HKSL 21:56 |
 | GPS-only days 146, 147 | LCK4 146 01:20, SGOC 146, GUAM 147 01:40, MAJU 147 | SGOC 146, MAJU 147 | SGOC 146, GUAM 147 01:40, MAJU 147 |
-| simulator case c2 (a coordinate wrong by a decimetre, a true fault) | S48 02:31 | S48 03:01 | S48 02:31 |
+| simulator case c2 (a 1 ms step on S48's codes, a true fault) | S48 02:31 | S48 03:01 | S48 02:31 |
 
 The first fit window closes 50 to 60 minutes after the start on the eight days, at 01:41 on the simulator (70 minutes
 from its first epoch) and at 01:00 to 01:20 with GPS alone.
@@ -512,3 +512,7 @@ from the out edge after a warm resume, so a proof under way at the snapshot can 
 the network is not fit, however far a station stands out; the counters and the report), `..._restart.cpp` (the same rule
 after a gap; a start that ends unread), `..._back.cpp` (no station-user before the time though data arrive; the proof
 starts at it with its full limit; the resume).
+
+**Correction to the section above, 2026-12-21.** Case c2 is described there as a coordinate wrong by a decimetre. It is
+a 1 ms step on every code of S48 from 02:00, the phase untouched (`network.inject`, kind `code_step`, 299,792.458 m), as
+card SVD defines it. The numbers of that table are c2's and stand.
