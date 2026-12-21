@@ -404,6 +404,35 @@ private:
         int streak{ 0 };         ///< Consecutive passing epochs while returning.
     };
 
+    // --- decide, step by step ---
+    /// The innovation test's result per correction.
+    struct InnovationTest {
+        std::vector<bool>   ok;      ///< The correction passes (true when it was not tested).
+        std::vector<double> innov;   ///< Its innovation (m).
+        std::vector<double> bound;   ///< The bound it was compared with (m).
+    };
+    /// The scale of a correction in the test, and its critical factor, by the configured sigma form.
+    double testScale_(const IonoFileCorrection& c) const;
+    double testK_(const IonoFileCorrection& c) const;   ///< @copydoc testScale_
+    /// Each constellation's pivot of this epoch; a change is counted as a hand-over.
+    std::map<char, std::string> trackPivots_(const std::map<std::string, IonoFileUserState>& state,
+                                             IonoFileDecision& dec);
+    /// The innovation test over the non-pivot satellites with a correction and a state.
+    InnovationTest testInnovations_(const std::vector<IonoFileCorrection>& corr,
+                                    const std::map<std::string, IonoFileUserState>& state) const;
+    /// Advance each offered satellite's use, and release the active satellites that are no longer offered.
+    void stepUses_(const std::vector<IonoFileCorrection>& corr, const std::map<std::string, IonoFileUserState>& state,
+                   const InnovationTest& test, IonoFileDecision& dec);
+    /// The per-satellite results for the trace, and the count of the applied corrections beyond 2 and 3 sigma.
+    void recordResults_(const std::vector<IonoFileCorrection>& corr,
+                        const std::map<std::string, IonoFileUserState>& state, const InnovationTest& test,
+                        IonoFileDecision& dec);
+    /// The row sets, one per constellation with enough active satellites, before the error model.
+    std::vector<IonoFileRows> formRows_(const std::vector<IonoFileCorrection>& corr,
+                                        const std::map<std::string, IonoFileUserState>& state,
+                                        const std::map<std::string, double>& elevation,
+                                        const std::map<char, std::string>& pivot_now, IonoFileDecision& dec);
+
     IonoFileSettings settings_;                ///< Settings.
     std::map<std::string, SatUse> use_;        ///< Satellite -> its use.
     std::map<char, IonoFileCounters> counters_;///< Constellation -> counters.
