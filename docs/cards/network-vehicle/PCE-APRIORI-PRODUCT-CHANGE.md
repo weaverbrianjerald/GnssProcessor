@@ -38,9 +38,9 @@
 
 **Outcome.** Open, not built. The guarded clock anchor (0.09 cm per 30 s) treats a change of a priori product as no
 change: at CODE's midnight per-satellite clock steps of 1 to 10 cm stay on the wire unmarked and differenced users
-take them in one epoch (up to 6 cm vertical). Two midnights, one without a week roll, agree. The design frees each
-anchored clock for that epoch; the broadcast record switch is mended already. The IF time-difference detector is the
-second site: false reference resets at a predicted orbit's handover, false slips at a midnight step near its floor.
+take them in one epoch (up to 6 cm vertical); two midnights agree. The design frees each anchored clock for that
+epoch. The IF time-difference detector is the second site: it reads a satellite's clock step as a slip. The desk read
+(section 9) proposes taking out the satellite's pooled median at every epoch.
 
 ## 0. The rule
 
@@ -220,3 +220,67 @@ read 2026-12-18 22:04; the page's section 4). The same burst, so the cause is th
   second epochs against a published URA of 1.07 m (3.6 times), the one birth of the day whose URA understates its
   move (the day's births: GPS median 0.33 m, Galileo 0.28 m, at a median of 0.39 and 0.38 times their URA). Not read
   further.
+
+## 9. Site 2's design line and the read that chooses its scope (2026-12-21 08:24)
+
+**The design line** (the managing session, 2026-12-21; it replaces section 7's "Proposed"): the per-station flag is
+taken on the time difference less the satellite's pooled median over the stations that track it. A slip belongs to
+one station and one satellite; a step common to the pool is the satellite's or the product's. Built with section 3's
+response, default off. Open until this read: applied always, or only at a declared change of product.
+
+**The read.** The pooled test is replayed from the kept traces (`network_if_slip.csv`) with each station's own scale
+memory. The replay of today's test gives the trace's flags value for value on all 22 runs (0 differ). Two forms are
+then put in its place: the satellite's median alone (the design line), and the station and satellite fit the engine
+already has (`network.cycle_slip.if_phase_td_sat_centre`, card BRD, default off). "Evidence" is the satellite's own:
+its geometry-free phase moves by more than 4 cm in the epoch, or its lost-lock bit is set.
+
+| runs | flags today | satellite median: gone, new | engine's fit: gone (with evidence), new |
+|---|---|---|---|
+| eight days, GPS + Galileo (`runs_rr17/_rap_GE9_*`) | 694 | 5, 7 | 39 (18), 27 |
+| eight days, GPS only (`_rap_BA9_*`) | 538 | 5, 6 | 34 (18), 25 |
+| simulator, both networks (no slip in the truth) | 0 | 0, 0 | 0, 0 |
+| midnight 143/144 (`_rap_WR_C_n143r_4`) | 92 | 2, 0 | 1 (1), 0 |
+| midnight 144/145 (`_rap_WN_C_n144r_4`) | 65 | 5, 0 | 5 (0), 2 |
+| day 316, broadcast clocks, 24 h, Oregon (`runs_lap/_rap_LP6_n316_24`) | 2,039 | 798, 12 | 812 (12), 15 |
+
+- **At the midnight** E12's five false flags go (what is left of them: 0.0 to 4.7 cm against 10.9) and nothing else does.
+- **On precise clocks the satellite median changes nothing that matters.** The satellites' medians stay within
+  0.4 cm at ordinary epochs; every flag that comes or goes lies between 0.90 and 1.17 times its own bar, before and after.
+- **On broadcast clocks the step is not a matter of product changes.** The flags that go lie at 42 epochs of the
+  day, up to all 45 stations at once (635 of them G05, 75 G12, 45 G01; 9 to 18 cm in 30 s). 1 of the 798 has a slip's
+  evidence. The clock event rule keeps 615 of them already (it asks for three quarters of the stations to flag); 183
+  are refloats of today's network. LAa, the same day on the final orbit: 756, of which 598 kept, 158 refloats.
+- **The engine's own fit loses real steps.** It also takes out a station's common part, and the reference gate does
+  not always answer in its place: REYK00ISL, day 155 at 01:34:30, six satellites move by -220 cm together, all six are
+  flagged today, no reference reset stands at that epoch, and under the fit none is flagged. With few satellites its
+  station part lands on the wrong one (HKSL00HKG, day 154 at 02:39:30: G06 and G19 go, G21 is flagged instead).
+
+**Is a true slip lost.** The simulator holds no slip, so slips of integer size were put on the kept values, on one, two
+and three stations at once, by the number of stations that track the satellite (`out/e12_pool_size.txt`). Slips of
+21 cm and more on one station: all seen from 3 stations up. On two stations at once: from 5 up (4 stations: half are
+lost). On three at once: from 7 up. The (1,1) slip (10.7 cm) equals the bar itself: today 50 % are seen, with the median
+42 % (12 stations: 45 %).
+
+**The reference gate needs the same step.** A reference satellite's own clock step resets it at every station that
+holds it. At the two midnights the clocks alone put -11.7 cm (GUAM00GUM, E12), +6.0 cm (BOGT00COL, E12) and +4.8 cm
+(MRC100USA, E19) on gates with a floor of 5.4 cm; the 24 resets of the eight days have a clock part of at most 0.3 cm and
+stand (17 of them with a slip's evidence). On day 316 there are 1,503 resets (1,499 refloats), 1,405 of them in groups of 5 or more
+stations with the same reference in the same epoch. In a regional network the reference is nobody's other satellite,
+so it has no pooled median: there its clock part is the median of the gate's step over the stations that share it.
+
+**Proposed, for the ruling:**
+
+1. **Always, not only at a declared change.** On precise clocks the two are alike outside the midnight; on broadcast
+   clocks only "always" reaches the steps, and it needs no list of product changes.
+2. **The satellite median alone, not the engine's fit**, as a second form of the existing key (its thresholds, trace
+   column and counters serve as they are).
+3. **At least 5 stations for a median.** Fewer (0.4 % of the values on the global network) stay on today's test and are
+   counted; they are not left untested (this corrects section 7's last sentence on the point).
+4. **The reference gate** re-tested with its step less the clocks' part: the median of the station's satellites less the
+   reference's own, or, where the reference has none, the median step of the 5 or more stations that share it.
+
+**Not shown here:** the gate's own step is not in the trace (the detector takes it out of the station's values), so
+"kept" is not proven for the resets; and nothing is said about held links or users. Both need the built key: this
+midnight (0 flags of E12, its six links held), the eight days, and day 316 on broadcast clocks, where card LAP lists
+the slip test on a real clock jump as open. Scripts: `gates/week_roll_2026-12-18/e12_centre_read.py`,
+`e12_pool_size.py`; numbers in `out/e12_*.txt` and `.csv`.
