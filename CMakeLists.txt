@@ -280,6 +280,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngineGfJump.cpp
     src/core/realtime/RealTimeEngineWindUpRestart.cpp
     src/core/realtime/RealTimeEngineSsrBreaks.cpp
+    src/core/realtime/RealTimeEngineKeepHolds.cpp
     src/core/realtime/RealTimeEngineEstimate.cpp
     src/core/realtime/RealTimeEngineInit.cpp
     src/core/realtime/RealTimeEngineIngest.cpp
