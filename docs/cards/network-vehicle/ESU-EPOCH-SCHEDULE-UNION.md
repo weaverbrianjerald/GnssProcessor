@@ -9,27 +9,31 @@
   that station lacks is never processed, whatever the other stations hold. On 2026 day 153 (`_rap_E24_k2_n153_24`)
   that removed 370 of 2,880 epochs in five network-wide gaps, while 70 of the day's 72 station files had data.
   The key `network.epoch_schedule` (`datum_station`, the default and today's schedule; `union`) schedules the grid
-  epochs the producer stations hold. Built default off (round 47); the proofs follow the integration build.
-- **dates:** 2026-12-18 (the desk page, the build, the plain suite, this card).
+  epochs the producer stations hold. Built default off (round 47, in int at 28a1a7f). Proofs on m1218r47: identical where
+  the datum station has every epoch; through its gaps the network keeps its integers. The epochs it withheld on day 153 come
+  from a station's rank test, not from the schedule; that fix waits for a ruling.
+- **dates:** 2026-12-18 (the desk page, the build, the plain suite, this card, the pre-check); 2026-12-21 (the proofs, the
+  withheld epochs, the stop of the whole network).
 - **knobs / posture:** new, default off: `network.epoch_schedule` (ledger UNVALIDATED),
   `network.epoch_schedule_min_stations` (default 2, ledger PARAM). Armed in no reference file.
 - **code:** branch `net/epoch-schedule-2026-12-18` at 00c11dc (from int 38b8336), merged into the integration round
-  `round/r47-2026-12-18` (31a55b9). `rinex/MultiRinexSync` (the union path, `SyncSchedule`, `SyncScheduleReport`),
+  `round/r47-2026-12-18` (31a55b9), in `int/2026-12-01` at 28a1a7f. `rinex/MultiRinexSync` (the union path, `SyncSchedule`, `SyncScheduleReport`),
   `network/driver/EpochSchedule` (the run-start line, the observer, the counters, the run-end report), the loader in
   `config/GnssConfigLoadNetwork.cpp`, the wiring in `network/driver/ApplicationNetworkSetup.cpp` and
   `network/diag/RunTraces.cpp`.
 - **run dirs (read only):** `D:/GnssProcessorSupport/runs_r44/_rap_E24_k2_n153_24` (the defect);
-  `D:/GnssProcessorSupport/runs_dso` (the pre-check on m1218r44c); the proofs' folders are named in their results.
+  `D:/GnssProcessorSupport/runs_dso` (the pre-check on m1218r44c); `D:/GnssProcessorSupport/runs_es` (the proofs and the
+  withheld epochs).
 - **source:** the managing session's order after `D:/GnssProcessorSupport/gates/station_verdict_r44/RULE_V_DESK.md`
   section 7.1; the desk page `D:/GnssProcessorSupport/gates/epoch_schedule_2026-12-18/EPOCH_SCHEDULE.md` (sections
   1 to 7) and its folder (scripts, tables, the build record `build/README.md`); the managing session's rulings of
   2026-12-18 (the build, the three deviations accepted, this card).
 
-**Outcome.** Open, built default off, not yet proven. The network's epochs come from the clock datum station's file,
-so a gap in that file is a gap of the whole network: on 2026 day 153 five gaps of MBAR00UGA removed 3.1 hours, and
-at each end every station resumed every arc at once. The union schedule adds the grid epochs the producer stations
-hold and builds every epoch the datum station has exactly as today. No six-hour bed of record reaches a gap.
-Proofs: four networks key on against off, two absences.
+**Outcome.** Open, default off, proven but for one ruling. The epochs come from the clock datum station's file, so its gaps stop the
+whole network. With `union`, four networks without a gap are identical; through three gaps of day 153 the held rows rise
+from 122,386 to 344,019, and all 12 users are fixed at the first epoch after the second and third gap. The 20 to 22 epochs
+withheld there come from the rank test, which admits VOIM00MDG on rounding, not from the schedule. Found in today's
+posture: held integers pass a stop of the whole network over 900 s.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -125,3 +129,190 @@ Proofs: four networks key on against off, two absences.
   after 06:14, any day-long run on those days) until the key is armed, and for a streamed producer with
   `network.streaming.require_datum_station` on (its default): a silent datum station stops it for as long as it is
   silent. The streaming gate is not in this card's build.
+
+## 2026-12-18: the pre-check (section 3, proof 4)
+
+Engine m1218r44c, one hour from 02:00:00, the clock datum station out against a generic station out, against the networks and
+users of record (`runs_rr17`); 7 networks, 12 users; grade `D:/GnssProcessorSupport/gates/epoch_schedule_2026-12-18/precheck/out/GRADE_precheck.txt`.
+
+- No epoch lost in any arm; the root handovers pinned; the rest of the network within 0.07 point of the generic station's held share;
+  truth audit 0 wrong in all four simulator arms; the day 146 users within 0.7 mm.
+- One difference, at the GPS-only simulator's built-in user: its hour-3 median is 108.0 mm with S30000SIM out, 32.2 mm with S59000SIM
+  out and 31.9 mm in the control. It is a flip of an hourly median: the user is over 10 cm at 63, 58 and 59 of that hour's 120 epochs, first
+  fixes at 03:31:30 (ratio 4.18) against 03:29:30 (ratio 4.21), and the three agree within 1 to 2 mm afterwards.
+- Ruling of the managing session: the schedule is kept; in its proofs this user is read by the time of its first fix, not by the
+  hourly median.
+
+## 2026-12-21: the proofs on m1218r47 (section 3, proofs 1 to 3)
+
+Engine `gnss_processor_m1218r47.exe`, sha256[:16] b8ceba27e615d0b5 (4a46963; round 47 in int at 28a1a7f, whose later commits change tests only).
+Forecasts, graders and grades: `D:/GnssProcessorSupport/gates/epoch_schedule_2026-12-18/proofs/`; runs in `D:/GnssProcessorSupport/runs_es`.
+
+**Proof 1, every key off: accepted.** 44 runs against `runs_r45eq`: products, traces and log lines equal; one file differs, the run
+manifest of the one network among them, which now names the two keys with their defaults (`gates/merge_1218r47/r47_check_a.log`; the
+forecast of 0 had overlooked that the manifest names every key the loader reads).
+
+**Proof 2, key on where the datum station has every epoch: 4 pairs, 0 different.** BA8N day 146, GE9 day 146, GE9 day 153 from 00:00 to
+06:00, GE9 on the simulator; products and all 40 or 41 traces equal to the byte but for the timing columns of three files; 720 epochs
+emitted in each, 0 without the datum station.
+
+**Proof 3 (i), day 153 from 06:00 to 12:00**, 720 epochs, three gaps of MBAR00UGA (06:15 to 07:16, 09:00 to 09:16, 10:00 to 10:46):
+
+| | off | on |
+|---|---|---|
+| epochs processed, emitted (two systems) | 474, 474 | 720, 700 (20 withheld from 06:33:00 to 06:44:30) |
+| epochs processed, emitted (GPS-only) | 474, 474 | 720, 698 (22 withheld, the same span) |
+| held rows (two systems; GPS-only) | 122,386; 53,213 | 344,019; 165,191 |
+| largest fall of the other stations' held share between two 10-minute bins, points (two systems; GPS-only) | 64; 76 | 1.8; 4.3 |
+| links released in the 10 minutes after each gap (two systems) | 202, 70, 35 | 4, 4, 4 |
+| stations whose arcs resume at each gap's end (two systems) | 0, 1, 8 inside the gap limit, every other arc born again | MBAR00UGA alone |
+| built-in user, 3D median of hours 07 to 11, mm (two systems) | 606, 26, 461, 678, 163 | 24, 16, 21, 14, 10 |
+| the same, GPS-only | 1392, 630, 1523, 715, 359 | 830, 27, 30, 16, 23 |
+
+As forecast but for two lines. 720 of 720 epochs emitted was forecast with the key on: the withheld epochs have the next section. A
+handover of the GPS-only chain's root at 06:15:00 was forecast: a chain started at 06:00 never has MBAR00UGA as its root (0 handovers); the
+24 h run makes that handover, pinned.
+
+Six replay users (CEDU, HARB, KOKB, QUIN, STPM, WTZZ) from 07:00 on each network, 600 epochs; the key-off users run through the gaps on the
+filter's prediction:
+
+| 3D median of the hour, range over the six (mm) | 08 | 09 | 10 | 11 |
+|---|---|---|---|---|
+| two systems, off | 14 to 32 | 70 to 464 | 6 to 35 | 15 to 311 |
+| two systems, on | 8 to 18 | 7 to 21 | 5 to 15 | 7 to 20 |
+| GPS-only, off | 29 to 803 | 322 to 691 | 131 to 401 | 228 to 536 |
+| GPS-only, on | 10 to 68 | 8 to 28 | 9 to 19 | 8 to 23 |
+
+With the key on all 12 are fixed at the first epoch after the second and the third gap (09:16:00, 10:46:00; 0.3 to 2.6 cm). With it off
+the two-system users need 30 to 53 minutes (WTZZ after the third gap: not again before 12:00), and of the GPS-only users one is fixed
+again before 12:00 (HARB, 11:43:30). The key-on median is the smaller at all 12 in hour 09; at three two-system users it is 0.3 to 5.7 mm the
+larger in hour 10. A first set of these users is void: a replay counts `network.start_offset_hours` from the wire's first epoch, and it
+had been written from midnight, so they started an hour after the wire's end (`withheld/check_replay_window.py` now checks this).
+
+**Proof 3 (ii), the simulator with an hour cut from S30000SIM's file** (02:00:00 to 02:59:30; the fixture untouched):
+
+| | off | on | the injector's outage of the same hour |
+|---|---|---|---|
+| epochs emitted | 600 | 720 | 720 |
+| held rows, of them wrong (two systems) | 290,547, 2,791 | 404,003, 0 | 404,003, 0 |
+| held rows, of them wrong (GPS-only) | 152,849, 13 | 214,434, 0 | 214,434, 0 |
+| built-in user, first fix after 03:00:00 (two systems; GPS-only) | 03:43:00; 04:30:30 | 03:00:00; 03:31:30 | 03:00:00; 03:31:30 |
+
+On, as forecast: the two ways to take the station out agree in the number of held rows, in the held share by 10 minutes and in the built-in
+user's hourly medians. Off, the forecast of 0 wrong rows is not met; the last section below has the cause.
+
+## 2026-12-21: the epochs withheld on day 153 from 06:33:00 to 06:44:30 are a station's rank test, not the schedule
+
+ring-fix-tree's 24 h run of day 153 under `union` (`runs_r47p/_rap_E24u_n153_24`, m1218r47) processed 2,880 of 2,880 epochs and withheld
+22. The 6 h proof arms reproduce it from a start at 06:00 without the station-work keys: 20 withheld on two systems
+(`runs_es/_rap_ESon_GE9_n153_0612`), 22 on GPS alone (`_rap_ESon_BA9_n153_0612`).
+
+**Cause.** VOIM00MDG returns at 06:30:00 after 13,770 s with five or six GPS satellites on L1 alone and no Galileo, until its file ends
+at 06:44:30. With a free slant ionosphere and one band, its receiver clock is a free direction: a clock shift is taken up by the
+ionospheres and the ambiguities (null direction CLK -0.73, ZWD +0.63, AMB, IONO). `network.station_single_band_park` (card SEN, armed) takes
+the receiver phase bias out of the block, which leaves this one direction, and the station meets the rank test of the local block
+(smallest pivot at least 1e-12 of the median pivot). The pivot it is judged on is rounding error beside a weight of 1e10: -4.7e-9, -1.7e-9,
+-1.2e-8, +2.4e-9, -1.7e-9 at 06:30:00 to 06:32:00 (refused, five epochs). At 06:32:30 the rounding falls above the bar and the station is
+admitted, with a clock sigma of 56 km (105 km in the 24 h run). From 06:33:00 the block carried from that epoch puts information on the
+common GPS clock level (`ddi_breach` CLK|G, 1.0e-3 against a cutoff of 1.2e-5): the gate finds one free direction where two are declared
+and withholds. Not traced: through which carried row the rounding reaches the clock level.
+
+**Tests** (06:00 to 07:15, forecasts written first, all three as forecast; `gates/epoch_schedule_2026-12-18/withheld/GRADE_nets.txt`):
+
+| arm | change | emitted | VOIM00MDG |
+|---|---|---|---|
+| `ESon_GE9_n153_0612` | none | 130 of 150 | in at 06:32:30 |
+| `WH_out` | VOIM out, 06:30:00 to 06:44:30 (injector) | 150 of 150, no breach | out |
+| `WH_anchor` | clock datum station WTZR00DEU, present at every epoch; schedule key off | 130 of 150, the same 20 epochs | the same pivots to the last printed digit, in at 06:32:30 |
+| `WH_nopark` | `station_single_band_park` off | 150 of 150, no breach | refused at all 30 epochs |
+
+The absence of MBAR00UGA has no part: the same epochs are withheld with a datum station that is there. Nor has the handover of the
+chain's root. The 24 h run hands its GPS root over at 06:15:00 (2 handovers, one a signal, pinned at the new root's carried receiver
+phase bias, 64 satellite edges kept in the old root's frame; the time read from the rings in `network_ring_fix.csv`, the Galileo root
+stays). `WH_day` (the same 24 h network with VOIM out, to 07:30) makes the same handover and emits 900 of 900 epochs, with the built-in
+user fixed throughout; the 6 h arms make no handover (roots CAS100ATA for GPS and CUSV00THA for Galileo before and after) and withhold 20.
+`union` only made the network process the epochs in which VOIM is back; on `datum_station` they are skipped with MBAR00UGA's gap.
+
+**Cost at the users** (six receivers, two systems, moving users, started at 05:00 on the settled 24 h network and followed to 07:30;
+`GRADE_users_abc.txt`):
+
+| wire | integers from 06:33:00 | largest 3D error, by receiver | epochs over 10 cm |
+|---|---|---|---|
+| (a) the 24 h run, 22 withheld | lost at the first missing epoch in all six; fixed again 06:53:00 to 07:10:00 | 0.46 to 1.71 m | 16 to 33 |
+| (b) the same network with VOIM out, 0 withheld | kept (first fix by 06:33:30) | 0.026 to 0.070 m | 0 |
+| (c) wire (b) with the same 22 epochs cut out | as (a) | 0.46 to 1.70 m | 16 to 33 |
+
+(a) and (c) agree to about a centimetre in the largest error and at the same epoch of the first fix: the cost is the missing epochs, not the
+epochs emitted with VOIM in the solve. At the first epoch without corrections (`ssr_max_age_s` 20) the user drops every satellite, and the
+position's stated sigma goes from under 5 cm to 95 m (its process noise over 30 s). The epochs were recoverable without loss: the
+network's built-in user keeps its integers at all 121 epochs from 06:29:30 to 07:29:30 with VOIM out, largest error 2.8 cm. By the response
+doctrine the withhold is an adaptation failure.
+
+**One missing epoch costs as much as 22** (`GRADE_lengths.txt`, `GRADE_queue.txt`; the wire of `WH_day` with epochs cut from 06:33:00
+on; the forecast that one or two would be survived was wrong):
+
+| hole | user as in the reference files | with `network.closed_loop.epoch_wait_s` 90 |
+|---|---|---|
+| 1 epoch | all six lose every integer; fixed again after 8.0 to 28.0 min, first epoch back 0.21 to 1.93 m | five fixed at the first epoch back (06:33:30), STPM at 06:34:00 (06:33:30 without a hole); within 5 mm of the unbroken run |
+| 2, 4, 10 epochs | the same: 9 to 34, 9.5 to 32.5, 10 to 26 min | not run |
+| the 22 withheld | 8 to 25 min after 06:45:00 | the same as for one epoch; within 8 mm of the unbroken run, 1.2 mm in the last ten minutes |
+
+The step is the user's own rule. With `processing.ssr_max_age_s` 20 (armed 2026-12-17) no record is young enough 30 s after the last one, so
+`network.closed_loop.drop_unrecorded` leaves every satellite out and prunes every ambiguity, ionosphere and held pair. The ledger row of
+`ssr_max_age_s` names this cost as not measured. At the earlier limit of 30 the one missing epoch is run on records 30 s old, 1 mm from the
+unbroken run (`WHu_o01`); that is no way back, since 20 took the excursions at a datum change from 40 to 1. The waiting queue (card U1S2: a
+missing network epoch is skipped, the first complete one runs over the gap) keeps both. The network's built-in user loses its integers
+by another step: it is not called at a withheld epoch, its wind-up accumulator restarts past 300 s and
+`windup_restart_refloat` re-floats both systems (06:40:30, after 480 s).
+
+The queue does not replace the schedule. The proofs' 24 users of day 153 with the queue on (`ESoffu3_*`, `ESonu3_*`,
+`proofs/GRADE_users_queue.txt`): on `datum_station` no user keeps its integers through a gap of MBAR00UGA (16, 46 and 61 minutes, longer than
+the network's own `phase_leveling_max_gap_s` 900), and the first fix after each comes within 2 minutes of the time without the queue (QUIN after
+the second gap excepted: 11:31:00 against 09:57:00); on `union` nothing changes.
+
+**How rare.** 568 kept network runs, 59.5 million rows of receiver states: outside VOIM00MDG in these runs the largest stated sigma of any
+clock, inter-system bias or code bias is 17.2 m; none is above 100 m (`scan_all_kinds.txt`). The withhold occurs in no other kept run.
+
+**Proposed fix, for the managing session's word (nothing written).** The pin-aware median scale lowered the bar below the rounding of the
+factorization it judges. The test gains a second bound, in the block's own scale: a pivot under n x eps x (largest pivot) is rounding
+and the station is refused, as it is today when the draw falls the other way. Here the floor is 14 x 2.2e-16 x 1e10 = 3.1e-5, a sigma of
+about 180 m: 76 times the largest rounding pivot seen in these arms (4.1e-7), and 109 times below the weakest state of the 568 runs
+(17.2 m, 3.4e-3). A block without a 1e10 weight keeps today's bar. The refusal and the later return are the events that exist
+(`sta_refused`, `sta_returned`). One key, default off, with a count of the stations the floor would refuse while it is off, so an equality set shows
+its reach.
+
+**A smaller finding.** The run-end count of the single-band park goes on after the station has left (660 parked
+station-epochs in a run where VOIM has 30): the held keys are not cleared when the station has no epoch.
+
+## 2026-12-21: held integers pass a stop of the whole network (found in the key-off arms)
+
+Scripts and grades: `proofs/es_wrong_branch.py`, `es_wrong_tree.py`, `es_wrong_cycle.py`, `GRADE_sim_wrong_*.txt`. Today's posture, not the key.
+
+1. **Shown.** The ring fix releases a held link absent for more than 900 s, but counts the absence from the first processed epoch at which
+   the link is missing (`RingFix.cpp`, `ringFixReleaseStep`, `absent_since_s`). When the whole network stops there is no such epoch: at the
+   return the link is present, is held in that epoch's solve, and is released (refloat) one epoch later. Held at the first epoch back and
+   one epoch later:
+
+   | stop | two systems | GPS-only |
+   |---|---|---|
+   | simulator, 3,630 s, back at 03:00:00 | 338, 0 | 169, 0 |
+   | day 153, 990 s, back at 09:16:00 | 336, 0 | 233, 0 |
+   | day 153, 2,790 s, back at 10:46:00 | 285, 1 | 132, 0 |
+
+2. **Shown.** Some of these integers are wrong at that epoch: 54 of the 338, 13 of the 169. The wind-up accumulator restarts after 300 s,
+   which moves an arc's integer by a whole turn where its wind-up has passed a half cycle meanwhile (161 of 871 arcs of the simulator). Around
+   the link's cycle these steps add to zero for 283 of the 284 two-system links the truth audit marks right at 03:00:00, and to one turn
+   for all 54 it marks wrong. That 103 of the 124 links marked wrong over the run carry the key-on run's integers does not make them right:
+   the key-on run's accumulators never restarted. The 13 GPS-only rows are all at 03:00:00.
+3. **Not shown, likely: the stale epoch pulls later decisions.** The float of three links of S14000SIM comes back within 0.01 to 0.23 cycle of the
+   stale integer (stated sigma 0.21 to 0.22 one minute after the release) and stays there; E11 is decided at it at 03:15:00, E18 and E36
+   at 03:20:00. The tree then takes the E11 link as an edge; at 03:20:30, 03:35:00 and 03:46:30 every Galileo link marked wrong crosses the
+   edge S14000SIM to E10 and no right one does, and from 03:47:00, with that edge replaced, none is wrong. A run that releases the stale
+   holds before the solve would show it; none has been made.
+
+**Reach.** `union` removes the stop where only the datum station's file has a gap. Any other stop of the whole network over 900 s without a
+restart meets the defect; the live rehearsals stalled the producer for 3 and 10 minutes only (`gates/live_rehearsal/EVENTS10_RESULTS.md`).
+
+**Proposed, for the managing session's word (nothing written).** The release reads the link's last processed epoch: a held link not seen for more
+than the horizon is released before the solve, cause gap, whether or not epochs were processed meanwhile. One key, default off; the
+simulator's cut arm with the key off and on is the test of point 3.
