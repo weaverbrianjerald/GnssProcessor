@@ -55,7 +55,10 @@
  * @ref decideMarkKeep.
  */
 
+#include <array>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace GnssProcessor {
@@ -252,6 +255,19 @@ struct MarkKeepCounters {
     double    max_residual_cyc{0.0};   ///< Largest residual of a kept satellite (cycles).
     long long holds_at_keep{0};        ///< Held pairs of the integer search just before each keep, summed.
     long long released_in_window{0};   ///< Holds that left within kMarkKeepWindowEpochs after a keep.
+};
+
+/// Run state of the reaction; touched only when it is armed.
+struct MarkKeepState {
+    MarkKeepCounters counters{};                 ///< Run-end counters.
+    std::map<std::string, int>  last_pb_ctr;     ///< "sat|signal" -> last phase discontinuity counter seen.
+    std::map<std::string, bool> last_flag;       ///< "sat|signal" -> integer flag at the last epoch seen.
+    /// "sat|signal" -> the last two corrections (product time s, keepTestCorrectionM), newest first.
+    std::map<std::string, std::array<std::pair<double, double>, 2>> hist;
+    std::map<std::string, int> hist_n;           ///< "sat|signal" -> records in hist (0 to 2).
+    std::map<std::string, int> hist_rec;         ///< "sat|signal" -> the broadcast record hist is read in (-1: none).
+    int  window_left{ 0 };                       ///< Epochs left in the re-validation window.
+    bool inert_logged{ false };                  ///< The inert notice was logged.
 };
 
 } // namespace GnssProcessor

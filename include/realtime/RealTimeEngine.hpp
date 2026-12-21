@@ -965,7 +965,7 @@ public:
      *        key off.
      * @return Const reference to the live counters.
      */
-    const MarkKeepCounters& markKeepCounters() const { return smk_counters_; }
+    const MarkKeepCounters& markKeepCounters() const { return mark_keep_.counters; }
     /// One INFO line with the keep-reaction counters; silent unless armed.
     /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
     void logMarkKeepSummary(const char* tag) const;
@@ -2411,15 +2411,7 @@ private:
     DatumHoldState datum_hold_;
 
     // --- Keep reaction to a single-satellite mark (card SMK); touched only when armed ---
-    MarkKeepCounters smk_counters_{};                 ///< Run-end counters.
-    std::map<std::string, int>  smk_last_pb_ctr_;     ///< "sat|signal" -> last phase discontinuity counter seen.
-    std::map<std::string, bool> smk_last_flag_;       ///< "sat|signal" -> integer flag at the last epoch seen.
-    /// "sat|signal" -> the last two corrections (product time s, keepTestCorrectionM), newest first.
-    std::map<std::string, std::array<std::pair<double, double>, 2>> smk_hist_;
-    std::map<std::string, int> smk_hist_n_;           ///< "sat|signal" -> records in smk_hist_ (0 to 2).
-    std::map<std::string, int> smk_hist_rec_;         ///< "sat|signal" -> the broadcast record smk_hist_ is read in (-1: none).
-    int  smk_window_left_{ 0 };                       ///< Epochs left in the re-validation window.
-    bool smk_inert_logged_{ false };                  ///< The inert notice was logged.
+    MarkKeepState mark_keep_;
 
     // --- The float kept through a satellite's unsettled time; touched only when armed ---
     UnsettledFloatCounters usf_counters_{};           ///< Run-end counters.

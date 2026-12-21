@@ -262,17 +262,17 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
     const auto& ssr = ssrStore();
 
     // Re-coupling edge: the integer search of the previous epoch, inside the window.
-    if (smk_window_left_ > 0) {
-        if (last_ar_ran_) smk_counters_.released_in_window += last_ar_result_.held_left;
-        --smk_window_left_;
+    if (mark_keep_.window_left > 0) {
+        if (last_ar_ran_) mark_keep_.counters.released_in_window += last_ar_result_.held_left;
+        --mark_keep_.window_left;
     }
     if (!config_.enableBetweenSatelliteSd() || config_.ssrPhaseBiasStepTranslate()
         || config_.ssrPhaseBiasDiscCarry()) {
-        if (!smk_inert_logged_)
+        if (!mark_keep_.inert_logged)
             log->warn("{}network.closed_loop.mark_keep_unstepped is armed on a user that is "
                       "undifferenced or carries / translates phase-bias steps itself: inert.",
                       epoch_prefix);
-        smk_inert_logged_ = true;
+        mark_keep_.inert_logged = true;
         return;
     }
 
@@ -300,24 +300,24 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
             s.constellation = obs.satellite.empty() ? 'G' : obs.satellite[0];
             s.signal        = code;
             s.wavelength_m  = utils.getWavelength(obs.system, code, obs.satellite);
-            const auto last_ctr = smk_last_pb_ctr_.find(key);
-            s.marked = last_ctr != smk_last_pb_ctr_.end() && last_ctr->second != pb->discontinuity_counter;
-            smk_last_pb_ctr_[key] = pb->discontinuity_counter;
-            const auto last_flag = smk_last_flag_.find(key);
-            s.settled = pb->signal_integer && last_flag != smk_last_flag_.end() && last_flag->second;
-            smk_last_flag_[key] = pb->signal_integer;
+            const auto last_ctr = mark_keep_.last_pb_ctr.find(key);
+            s.marked = last_ctr != mark_keep_.last_pb_ctr.end() && last_ctr->second != pb->discontinuity_counter;
+            mark_keep_.last_pb_ctr[key] = pb->discontinuity_counter;
+            const auto last_flag = mark_keep_.last_flag.find(key);
+            s.settled = pb->signal_integer && last_flag != mark_keep_.last_flag.end() && last_flag->second;
+            mark_keep_.last_flag[key] = pb->signal_integer;
             if (const auto var = obs.variances.find(code); var != obs.variances.end() && var->second > 0.0)
                 s.phase_sigma_m = std::sqrt(var->second);   // the row's sigma, read by the ionosphere-free form only
             const double value = keepTestCorrectionM(oc->c0, pb->bias_m, form);
             // The history is read in the broadcast record of this epoch's correction (a no-op without a stamp).
-            if (const auto hk = smk_hist_.find(key); hk != smk_hist_.end())
-                rebaseStepHistory_(obs.satellite, hk->second, smk_hist_n_[key], smk_hist_rec_[key],
+            if (const auto hk = mark_keep_.hist.find(key); hk != mark_keep_.hist.end())
+                rebaseStepHistory_(obs.satellite, hk->second, mark_keep_.hist_n[key], mark_keep_.hist_rec[key],
                                    ownClockStamp(oc->iode, oc->clock_iode), keepTestClockCoefficient(form));
             else
-                smk_hist_rec_[key] = ownClockStamp(oc->iode, oc->clock_iode);
-            const auto h = smk_hist_.find(key);
-            const auto n = smk_hist_n_.find(key);
-            if (h != smk_hist_.end() && n != smk_hist_n_.end() && n->second >= 2) {
+                mark_keep_.hist_rec[key] = ownClockStamp(oc->iode, oc->clock_iode);
+            const auto h = mark_keep_.hist.find(key);
+            const auto n = mark_keep_.hist_n.find(key);
+            if (h != mark_keep_.hist.end() && n != mark_keep_.hist_n.end() && n->second >= 2) {
                 const double dt1 = t_s - h->second[0].first;
                 const double dt2 = h->second[0].first - h->second[1].first;
                 if (dt1 > 0.0 && std::abs(dt1 - dt2) < 1e-3) {
@@ -332,8 +332,8 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
     }
     // The histories advance once per product epoch (a repeated product epoch is not a step).
     for (const auto& u : updates) {
-        auto& h = smk_hist_[u.key];
-        int& n = smk_hist_n_[u.key];
+        auto& h = mark_keep_.hist[u.key];
+        int& n = mark_keep_.hist_n[u.key];
         if (n > 0 && h[0].first == u.t_s) continue;
         h[1] = h[0];
         h[0] = { u.t_s, u.value_m };
@@ -347,19 +347,19 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
                               : "the unsettled float, else to the phase-bias reset";
     const auto verdicts = form == KeepTestForm::AppliedIonoFree ? decideMarkKeepIonoFree(samples)
                                                                 : decideMarkKeep(samples);
-    ++smk_counters_.epochs_marked;
+    ++mark_keep_.counters.epochs_marked;
     bool any_kept = false;
     for (const auto& v : verdicts) {
         if (!v.keep) {
-            ++smk_counters_.sats_refused;
+            ++mark_keep_.counters.sats_refused;
             switch (v.why) {
-                case MarkKeepRefusal::DatumWide:     ++smk_counters_.refused_datum_wide; break;
-                case MarkKeepRefusal::Unsettled:     ++smk_counters_.refused_unsettled;  break;
-                case MarkKeepRefusal::NoHistory:     ++smk_counters_.refused_no_history; break;
-                case MarkKeepRefusal::NoScale:       ++smk_counters_.refused_no_scale;   break;
-                case MarkKeepRefusal::NoPower:       ++smk_counters_.refused_no_power;   break;
-                case MarkKeepRefusal::OverBound:     ++smk_counters_.refused_over_bound; break;
-                case MarkKeepRefusal::WideLane:      ++smk_counters_.refused_wide_lane;  break;
+                case MarkKeepRefusal::DatumWide:     ++mark_keep_.counters.refused_datum_wide; break;
+                case MarkKeepRefusal::Unsettled:     ++mark_keep_.counters.refused_unsettled;  break;
+                case MarkKeepRefusal::NoHistory:     ++mark_keep_.counters.refused_no_history; break;
+                case MarkKeepRefusal::NoScale:       ++mark_keep_.counters.refused_no_scale;   break;
+                case MarkKeepRefusal::NoPower:       ++mark_keep_.counters.refused_no_power;   break;
+                case MarkKeepRefusal::OverBound:     ++mark_keep_.counters.refused_over_bound; break;
+                case MarkKeepRefusal::WideLane:      ++mark_keep_.counters.refused_wide_lane;  break;
                 case MarkKeepRefusal::None:          break;
             }
             if (v.iono_free)
@@ -374,9 +374,9 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
             continue;
         }
         any_kept = true;
-        ++smk_counters_.sats_kept;
-        if (v.under_floor) ++smk_counters_.kept_under_floor;
-        smk_counters_.max_residual_cyc = std::max(smk_counters_.max_residual_cyc, v.residual_cyc);
+        ++mark_keep_.counters.sats_kept;
+        if (v.under_floor) ++mark_keep_.counters.kept_under_floor;
+        mark_keep_.counters.max_residual_cyc = std::max(mark_keep_.counters.max_residual_cyc, v.residual_cyc);
         for (const auto& [code, ctr] : marks_of[v.sat]) {
             state_manager_->noteSsrDiscontinuity(v.sat + "|" + code, ctr);   // consumed: no reset
             noteConsumerSatEvent_(v.sat + "|" + code, "mark_kept");          // consumer satellite trace (no-op unarmed)
@@ -393,14 +393,14 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
                       v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref);
     }
     if (any_kept) {
-        if (last_ar_ran_) smk_counters_.holds_at_keep += last_ar_result_.n_held_pairs;
-        smk_window_left_ = kMarkKeepWindowEpochs;
+        if (last_ar_ran_) mark_keep_.counters.holds_at_keep += last_ar_result_.n_held_pairs;
+        mark_keep_.window_left = kMarkKeepWindowEpochs;
     }
 }
 
 void RealTimeEngine::logMarkKeepSummary(const char* tag) const {
     if (!config_.ssrMarkKeepUnstepped()) return;   // key off: never printed (byte-identical)
-    const auto& c = smk_counters_;
+    const auto& c = mark_keep_.counters;
     log_manager_.getLogger("rt_engine")->info(
         "Single-satellite mark keep ({}): epochs with a mark {}; satellites kept {} / refused {} "
         "(datum_wide {} / unsettled {} / no_history {} / no_scale {} / no_power {} / over_bound {}); "
