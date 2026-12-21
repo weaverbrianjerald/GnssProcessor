@@ -1308,6 +1308,58 @@ private:
     std::set<std::string> pv_prev_below_min_;  ///< "const|signal" groups below the minimum at the previous emission.
     PhaseVisibleCounters pv_counters_{};       ///< See phaseVisibleCounters().
     PhaseVisibleEdges    pv_edges_{};          ///< See phaseVisibleEdges().
+
+    // --- One emission (emitToStore), stage by stage ---
+    /// What the pre-passes of one emission hand to its records.
+    struct Emission {
+        const NetworkSolutionEpoch& sol;
+        SsrCorrectionStore&         store;
+        const FiledDiscCounters*    filed;      ///< The file's counters (file readers only), else null.
+        double                      epoch_s;    ///< The epoch's product time (s).
+        std::map<std::string, std::set<std::string>> cur_code_satset{};   ///< "const|signal" -> sats
+        std::map<std::string, std::vector<char>>     cur_band_tuple{};    ///< "sat" -> sorted distinct band digits
+        std::set<std::string> changed_channels{};                         ///< "const|signal" whose satellite set changed
+        std::set<char> clock_set_changed{};                               ///< Constellations whose clock set changed
+        std::map<char, std::set<std::string>> cur_clock_satset{};         ///< Constellation -> sats with a clock
+        std::map<std::string, PhaseVisibleVerdict> pv_verdict{};          ///< "sat|signal" -> verdict
+        std::set<std::string> pv_voters{};                                ///< Keys voting this emission
+        std::set<std::string> pv_below_min{};                             ///< "const|signal" groups below the minimum
+        std::map<std::string, bool> sc_verdict{};                         ///< "sat|signal" -> declared (classified keys only)
+        std::set<std::string> cg_stepped{};                               ///< "sat|signal" keys stepped at this emission
+        std::map<std::string, double> cg_level{};                         ///< "<family>|sat" -> level this emission
+        std::map<std::string, std::pair<double, double>> cg_e_now{};      ///< "<family>|sat" -> (E_1, E_2)
+        /// "sat|signal" -> (the family, whether the step is the settling one)
+        std::map<std::string, std::pair<const std::string*, bool>> us_step{};
+    };
+    /// Whether @p key was last emitted further back than the staleness horizon; false with the horizon off.
+    bool staleKey_(const std::map<std::string, double>& last_seen, const std::string& key, double epoch_s) const;
+    /// Whether a constellation's datum was force-bumped this emission.
+    bool constForced_(char cst) const;
+    /// Whether a satellite was marked on @p chan for this emission; counts the mark-scope census.
+    bool satForced_(const std::string& sat, DiscChannel chan);
+    /// Whether a constellation's datum change forces this satellite's code- or phase-bias channel.
+    bool datumForcedBias_(char cst, const std::string& sat) const;
+    /// The code channels whose satellite set changed, and each satellite's band tuple.
+    void findCodeSetChanges_(Emission& e);
+    /// The constellations whose clock set changed (network.clock_disc_on_set_change).
+    void findClockSetChanges_(Emission& e);
+    /// The purity check of a scoped datum change (network.datum_change_mark_scope).
+    void checkDatumScopePurity_(const Emission& e);
+    /// The phase-visible step test over the whole epoch (network.disc_phase_visible).
+    void testPhaseVisibleSteps_(Emission& e);
+    /// The step-class test over the whole epoch (network.disc_step_class_pairs).
+    void testStepClasses_(Emission& e);
+    /// Whether the continuity guard is armed (network.ring_fix.continuity_guard_cyc).
+    bool continuityGuardOn_() const { return cg_thr_cyc_ > 0.0; }
+    /// The continuity guard's levels of this emission.
+    void formGuardLevels_(Emission& e);
+    /// The unsettled steps of this emission (network.ring_fix.unsettled_steps).
+    void markUnsettledSteps_(Emission& e);
+    void emitClock_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);       ///< One clock record.
+    void emitCodeBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);    ///< One code-bias record.
+    void emitPhaseBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);   ///< One phase-bias record.
+    /// Drop the forced bumps that landed at this emission; the others stay pending.
+    void consumeForcedBumps_(const NetworkSolutionEpoch& sol);
 };
 
 } // namespace GnssProcessor

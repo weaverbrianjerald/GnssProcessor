@@ -416,60 +416,36 @@ void NetworkProductEmitter::rebaseRecordStep_(const std::string& sat, double ste
     record_rebase_max_abs_m_ = std::max(record_rebase_max_abs_m_, std::abs(step_m));
 }
 
-void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
-                                        SsrCorrectionStore& store,
-                                        const FiledDiscCounters* filed) {
-    // The disagreements of the file's counters with this emitter's own rules, for this emission only.
-    filed_disagreements_.clear();
+// Product-time stamp of this epoch and the per-channel staleness probe (RTA-11).
+// On the phase and code channels, a key whose last emit is further back than the
+// horizon skips the value-jump test (and, for code, the structural triggers) and
+// its baseline is overwritten with the new value: a return after a long absence
+// is not treated as a fault.  A forced datum change still steps the counter on
+// such a return, on all three channels; the clock channel does not check
+// staleness at all.  Product time only (deterministic under replay); the maps
+// are populated only when the horizon is armed, so the OFF path is byte-identical.
+bool NetworkProductEmitter::staleKey_(const std::map<std::string, double>& last_seen, const std::string& key,
+                                      double epoch_s) const {
+    if (staleness_horizon_s_ <= 0.0) return false;
+    const auto it = last_seen.find(key);
+    return it != last_seen.end() && (epoch_s - it->second) > staleness_horizon_s_;
+}
 
-    // A broadcast record change moved a satellite's emitted clock while the level a user reads (the stamped
-    // record's clock plus the correction) did not move: every stored clock baseline of the satellite is
-    // re-based by the step first, so the continuity tests below compare that level across the switch and
-    // declare only what remains.  On the precise a priori no record is stamped and nothing here runs.
-    for (const auto& s : sol.sats)
-        if (!s.sat.empty() && s.has_clock && s.record_step_m != 0.0) rebaseRecordStep_(s.sat, s.record_step_m);
-
-    // Publish the solution-generation id on the store's epoch surface so an
-    // in-process consumer can detect a producer restart: a change of a present id is
-    // a global datum break (RTA-3).  When the producer does not stamp one (0), the
-    // store field stays absent and the consumer never reacts (byte-identical).
-    if (sol.generation_id != 0) store.setGenerationId(sol.generation_id);
-
-    // The declared code-level steps (the C and B records' lvl= tokens),
-    // accumulated per satellite for a consumer that answers them.  Absent on an unarmed
-    // wire, so the store is untouched.
-    for (const auto& s : sol.sats)
-        if (!s.sat.empty() && (s.level_step_m != 0.0 || !s.cb_level_step_m.empty()))
-            store.addDeclaredLevelSteps(s.sat, s.level_step_m, s.cb_level_step_m);
-
-    // Product-time stamp of this epoch and the per-channel staleness probe (RTA-11).
-    // On the phase and code channels, a key whose last emit is further back than the
-    // horizon skips the value-jump test (and, for code, the structural triggers) and
-    // its baseline is overwritten with the new value: a return after a long absence
-    // is not treated as a fault.  A forced datum change still steps the counter on
-    // such a return, on all three channels; the clock channel does not check
-    // staleness at all.  Product time only (deterministic under replay); the maps
-    // are populated only when the horizon is armed, so the OFF path is byte-identical.
-    const double epoch_s = sol.epoch_time.week * 604800.0 + sol.epoch_time.tow;
-    auto staleKey = [&](const std::map<std::string, double>& last_seen,
-                        const std::string& key) {
-        if (staleness_horizon_s_ <= 0.0) return false;
-        const auto it = last_seen.find(key);
-        return it != last_seen.end() && (epoch_s - it->second) > staleness_horizon_s_;
-    };
-
-    // --- Code-bias discontinuity pre-pass (H1) ----------------------------
-    // Build this epoch's per-(constellation, signal) satellite set and each
-    // satellite's distinct-band tuple from the emitted solution alone, so replay
-    // reproduces the datum re-reference detection with nothing extra serialized.
-    // The emitted code_bias_m keys are the producer's registered (sat, signal)
-    // shared columns, the same set that the per-(const, signal) sum-to-zero and the
-    // per-sat IF pin are built over, so a change of set or band tuple here is a
-    // datum re-reference.  The constellation key is the RINEX letter of the
-    // satellite's constellation (letterOfSat(sat)), the key of the
-    // producer's sum-to-zero rows.
-    std::map<std::string, std::set<std::string>> cur_code_satset;  // "const|signal" -> sats
-    std::map<std::string, std::vector<char>>     cur_band_tuple;   // "sat" -> sorted distinct band digits
+// --- Code-bias discontinuity pre-pass (H1) ----------------------------
+// Build this epoch's per-(constellation, signal) satellite set and each
+// satellite's distinct-band tuple from the emitted solution alone, so replay
+// reproduces the datum re-reference detection with nothing extra serialized.
+// The emitted code_bias_m keys are the producer's registered (sat, signal)
+// shared columns, the same set that the per-(const, signal) sum-to-zero and the
+// per-sat IF pin are built over, so a change of set or band tuple here is a
+// datum re-reference.  The constellation key is the RINEX letter of the
+// satellite's constellation (letterOfSat(sat)), the key of the
+// producer's sum-to-zero rows.
+void NetworkProductEmitter::findCodeSetChanges_(Emission& e) {
+    const NetworkSolutionEpoch& sol = e.sol;
+    auto& cur_code_satset  = e.cur_code_satset;    // written
+    auto& cur_band_tuple   = e.cur_band_tuple;     // written
+    auto& changed_channels = e.changed_channels;   // written
     for (const auto& s : sol.sats) {
         if (s.code_bias_m.empty() || s.sat.empty()) continue;
         const System sys = systemOfSat(s.sat);
@@ -485,7 +461,6 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
     }
     // Channels whose satellite set changed since the previous emit.  First-sighting
     // channels (absent from prev) are excluded: there is no step yet.
-    std::set<std::string> changed_channels;
     for (const auto& [chan, sats] : cur_code_satset) {
         const auto it = prev_code_satset_.find(chan);
         if (it != prev_code_satset_.end() && it->second != sats)
@@ -495,802 +470,821 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
     // counted here and left out of the code-counter rule below.
     if (code_disc_skip_set_change_)
         code_set_changes_seen_ += static_cast<long long>(changed_channels.size());
+}
 
-    // --- Clock set-change pre-pass (sum-to-zero datum signalling) ---------
-    // Under Σδtˢ=0 the clock gauge is re-imposed on each epoch's satellite set,
-    // so a membership change redistributes the departing/arriving common-mode
-    // onto every survivor.  That is a datum re-reference the pivot channel does not
-    // signal, since there is no pivot.  Derived from the emitted epoch like the code
-    // set trigger, so replay reproduces the counters with no new serialization.
-    // First-sighting constellations (absent from prev) are excluded: no consumer
-    // holds their old datum yet.  State is tracked only when the toggle is armed,
-    // so the OFF path is byte-identical, including the serialized emitter section.
-    std::set<char> clock_set_changed;
-    std::map<char, std::set<std::string>> cur_clock_satset;
-    if (clock_disc_on_set_change_) {
-        for (const auto& s : sol.sats)
-            if (s.has_clock && !s.sat.empty())
-                cur_clock_satset[letterOfSat(s.sat)].insert(s.sat);
-        for (const auto& [cst, sats] : cur_clock_satset) {
-            const auto it = prev_clock_satset_.find(cst);
-            if (it != prev_clock_satset_.end() && it->second != sats)
-                clock_set_changed.insert(cst);
-        }
+// --- Clock set-change pre-pass (sum-to-zero datum signalling) ---------
+// Under Σδtˢ=0 the clock gauge is re-imposed on each epoch's satellite set,
+// so a membership change redistributes the departing/arriving common-mode
+// onto every survivor.  That is a datum re-reference the pivot channel does not
+// signal, since there is no pivot.  Derived from the emitted epoch like the code
+// set trigger, so replay reproduces the counters with no new serialization.
+// First-sighting constellations (absent from prev) are excluded: no consumer
+// holds their old datum yet.  State is tracked only when the toggle is armed,
+// so the OFF path is byte-identical, including the serialized emitter section.
+void NetworkProductEmitter::findClockSetChanges_(Emission& e) {
+    if (!clock_disc_on_set_change_) return;
+    const NetworkSolutionEpoch& sol = e.sol;
+    auto& clock_set_changed = e.clock_set_changed;   // written
+    auto& cur_clock_satset  = e.cur_clock_satset;    // written
+    for (const auto& s : sol.sats)
+        if (s.has_clock && !s.sat.empty())
+            cur_clock_satset[letterOfSat(s.sat)].insert(s.sat);
+    for (const auto& [cst, sats] : cur_clock_satset) {
+        const auto it = prev_clock_satset_.find(cst);
+        if (it != prev_clock_satset_.end() && it->second != sats)
+            clock_set_changed.insert(cst);
     }
+}
 
-    // Per-emit scratch for the mark-scope census.  Both stay empty or zero
-    // under the legacy satellite scope, so that path allocates nothing.
-    mark_scope_events_.clear();
-    mark_channel_tally_ = MarkChannelTally{};
+// Whether a constellation's datum was force-bumped this emit (A2 per-
+// constellation scoping).  markDatumChange with an empty set sets
+// force_all_bump_, which bumps every constellation (the pre-A2 global bump); a
+// scoped call bumps only the named constellations.
+bool NetworkProductEmitter::constForced_(char cst) const {
+    return force_all_bump_ || forced_bump_consts_.count(cst) != 0;
+}
 
-    // Whether a constellation's datum was force-bumped this emit (A2 per-
-    // constellation scoping).  markDatumChange with an empty set sets
-    // force_all_bump_, which bumps every constellation (the pre-A2 global bump); a
-    // scoped call bumps only the named constellations.
-    auto constForced = [&](char cst) {
-        return force_all_bump_ || forced_bump_consts_.count(cst) != 0;
-    };
-    // Whether a specific satellite was retro-bumped this emit (B1
-    // markSatDiscontinuity): a post-emit QC tier flagged its corrections as
-    // contaminated last epoch, so its phase, code and clock counters step now, for
-    // that satellite only.  Under the per-channel scope the mark applies
-    // only to the channels the marking site named; an unnamed channel is suppressed,
-    // counted, and gets a MARK_SCOPE event row (the decoupling identity of
-    // invariant #7).  The channel's own jump test still runs as the backstop: a phase
-    // bias that re-realizes under a clock-only mark is still declared by the
-    // `value_jump` branch below.  Under the legacy scope the mask is not consulted and this is
-    // the plain set lookup.
-    auto satForced = [&](const std::string& sat, DiscChannel chan) {
-        if (forced_bump_sats_.count(sat) == 0) return false;
-        if (!disc_mark_scope_channel_) {
-            // Clock scope of a datum change: a mark on a satellite of a scoped
-            // constellation that the purity check kept clock-only bumps the channels
-            // it names (the handover's clock-anchor decouple names the clock alone).
-            if (!sat.empty() && dms_scoped_consts_.count(letterOfSat(sat)) != 0
-                && dms_refused_sats_.count(sat) == 0) {
-                const auto it = forced_bump_chan_.find(sat);
-                const unsigned mask = (it == forced_bump_chan_.end()) ? kDiscChanAll : it->second;
-                return (mask & chan) != 0u;
-            }
-            return true;
+// Whether a specific satellite was retro-bumped this emit (B1
+// markSatDiscontinuity): a post-emit QC tier flagged its corrections as
+// contaminated last epoch, so its phase, code and clock counters step now, for
+// that satellite only.  Under the per-channel scope the mark applies
+// only to the channels the marking site named; an unnamed channel is suppressed,
+// counted, and gets a MARK_SCOPE event row (the decoupling identity of
+// invariant #7).  The channel's own jump test still runs as the backstop: a phase
+// bias that re-realizes under a clock-only mark is still declared by the
+// `value_jump` branch below.  Under the legacy scope the mask is not consulted and this is
+// the plain set lookup.
+bool NetworkProductEmitter::satForced_(const std::string& sat, DiscChannel chan) {
+    if (forced_bump_sats_.count(sat) == 0) return false;
+    if (!disc_mark_scope_channel_) {
+        // Clock scope of a datum change: a mark on a satellite of a scoped
+        // constellation that the purity check kept clock-only bumps the channels
+        // it names (the handover's clock-anchor decouple names the clock alone).
+        if (!sat.empty() && dms_scoped_consts_.count(letterOfSat(sat)) != 0
+            && dms_refused_sats_.count(sat) == 0) {
+            const auto it = forced_bump_chan_.find(sat);
+            const unsigned mask = (it == forced_bump_chan_.end()) ? kDiscChanAll : it->second;
+            return (mask & chan) != 0u;
         }
-        const auto it = forced_bump_chan_.find(sat);
-        const unsigned mask = (it == forced_bump_chan_.end()) ? kDiscChanAll : it->second;
-        if (mask & chan) {
-            switch (chan) {
-                case kDiscChanClock:     ++mark_channel_tally_.clk; break;
-                case kDiscChanCodeBias:  ++mark_channel_tally_.cb;  break;
-                case kDiscChanPhaseBias: ++mark_channel_tally_.pb;  break;
-                default: break;
-            }
-            return true;
+        return true;
+    }
+    const auto it = forced_bump_chan_.find(sat);
+    const unsigned mask = (it == forced_bump_chan_.end()) ? kDiscChanAll : it->second;
+    if (mask & chan) {
+        switch (chan) {
+            case kDiscChanClock:     ++mark_channel_tally_.clk; break;
+            case kDiscChanCodeBias:  ++mark_channel_tally_.cb;  break;
+            case kDiscChanPhaseBias: ++mark_channel_tally_.pb;  break;
+            default: break;
         }
-        // One row per (satellite, suppressed channel) per emit, not per signal:
-        // the code and phase channels are visited once per signal.  The vector holds
-        // at most 3 × (marked satellites) entries, so the linear scan is cheap.
-        const bool already =
-            std::any_of(mark_scope_events_.begin(), mark_scope_events_.end(),
-                        [&](const MarkScopeEvent& e) {
-                            return e.suppressed == chan && e.sat == sat;
-                        });
-        if (!already) mark_scope_events_.push_back(MarkScopeEvent{ sat, mask, chan });
-        return false;
-    };
+        return true;
+    }
+    // One row per (satellite, suppressed channel) per emit, not per signal:
+    // the code and phase channels are visited once per signal.  The vector holds
+    // at most 3 × (marked satellites) entries, so the linear scan is cheap.
+    const bool already =
+        std::any_of(mark_scope_events_.begin(), mark_scope_events_.end(),
+                    [&](const MarkScopeEvent& e) {
+                        return e.suppressed == chan && e.sat == sat;
+                    });
+    if (!already) mark_scope_events_.push_back(MarkScopeEvent{ sat, mask, chan });
+    return false;
+}
 
-    // --- Clock scope of a datum change: the purity check (network.datum_change_mark_scope) ---
-    // Card DHH section 3.  A scoped datum change of a constellation steps only its clock
-    // counters, except for a satellite whose drift-corrected clock step departs from the
-    // constellation median by more than kDatumScopeCommonBoundM, or that has no two
-    // consecutive earlier records, or whose constellation has fewer than
-    // kDatumScopeMinSats satellites with a history: those keep every channel.  Off,
-    // nothing runs.
+// --- Clock scope of a datum change: the purity check (network.datum_change_mark_scope) ---
+// Card DHH section 3.  A scoped datum change of a constellation steps only its clock
+// counters, except for a satellite whose drift-corrected clock step departs from the
+// constellation median by more than kDatumScopeCommonBoundM, or that has no two
+// consecutive earlier records, or whose constellation has fewer than
+// kDatumScopeMinSats satellites with a history: those keep every channel.  Off,
+// nothing runs.
+void NetworkProductEmitter::checkDatumScopePurity_(const Emission& e) {
     dms_scoped_consts_.clear();
     dms_refused_sats_.clear();
     datum_scope_events_.clear();
-    if (datum_mark_clock_scope_ && emit_clock_disc_ && !force_all_bump_) {
-        std::map<char, std::vector<std::pair<std::string, double>>> steps;   // cst -> (sat, d2)
-        std::map<char, std::vector<std::string>>                    nohist;  // cst -> sats
-        for (const auto& s : sol.sats) {
-            if (s.sat.empty() || !s.has_clock) continue;
-            const char cst = letterOfSat(s.sat);
-            if (forced_bump_consts_.count(cst) == 0) continue;
-            const auto h = dms_clock_hist_.find(s.sat);
-            const auto n = dms_clock_hist_n_.find(s.sat);
-            const bool two = h != dms_clock_hist_.end() && n != dms_clock_hist_n_.end() && n->second >= 2;
-            const double dt1 = two ? epoch_s - h->second[0].first : 0.0;
-            const double dt2 = two ? h->second[0].first - h->second[1].first : 0.0;
-            if (two && dt1 > 0.0 && std::abs(dt1 - dt2) < 1e-3) {
-                const double d2 = (s.clock_c0_m - h->second[0].second)
-                                - (h->second[0].second - h->second[1].second);
-                steps[cst].emplace_back(s.sat, d2);
+    if (!(datum_mark_clock_scope_ && emit_clock_disc_ && !force_all_bump_)) return;
+    const NetworkSolutionEpoch& sol = e.sol;
+    const double epoch_s = e.epoch_s;
+    std::map<char, std::vector<std::pair<std::string, double>>> steps;   // cst -> (sat, d2)
+    std::map<char, std::vector<std::string>>                    nohist;  // cst -> sats
+    for (const auto& s : sol.sats) {
+        if (s.sat.empty() || !s.has_clock) continue;
+        const char cst = letterOfSat(s.sat);
+        if (forced_bump_consts_.count(cst) == 0) continue;
+        const auto h = dms_clock_hist_.find(s.sat);
+        const auto n = dms_clock_hist_n_.find(s.sat);
+        const bool two = h != dms_clock_hist_.end() && n != dms_clock_hist_n_.end() && n->second >= 2;
+        const double dt1 = two ? epoch_s - h->second[0].first : 0.0;
+        const double dt2 = two ? h->second[0].first - h->second[1].first : 0.0;
+        if (two && dt1 > 0.0 && std::abs(dt1 - dt2) < 1e-3) {
+            const double d2 = (s.clock_c0_m - h->second[0].second)
+                            - (h->second[0].second - h->second[1].second);
+            steps[cst].emplace_back(s.sat, d2);
+        } else {
+            nohist[cst].push_back(s.sat);
+        }
+    }
+    std::set<char> csts;
+    for (const auto& kv : steps)  csts.insert(kv.first);
+    for (const auto& kv : nohist) csts.insert(kv.first);
+    for (char cst : csts) {
+        dms_scoped_consts_.insert(cst);
+        const auto& st = steps[cst];
+        const bool few = static_cast<int>(st.size()) < kDatumScopeMinSats;
+        double med = 0.0;
+        if (!st.empty()) {
+            std::vector<double> v;
+            v.reserve(st.size());
+            for (const auto& kv : st) v.push_back(kv.second);
+            std::sort(v.begin(), v.end());
+            med = (v.size() % 2) ? v[v.size() / 2] : 0.5 * (v[v.size() / 2 - 1] + v[v.size() / 2]);
+        }
+        for (const auto& [sat, d2] : st) {
+            DatumScopeEvent ev;
+            ev.constellation = cst;
+            ev.sat           = sat;
+            ev.residual_m    = std::abs(d2 - med);
+            ev.clock_only    = !few && ev.residual_m <= kDatumScopeCommonBoundM;
+            ev.why = few ? DatumScopeRefusal::FewSatellites : DatumScopeRefusal::OverBound;
+            if (!ev.clock_only) dms_refused_sats_.insert(sat);
+            datum_scope_events_.push_back(ev);
+        }
+        for (const auto& sat : nohist[cst]) {
+            DatumScopeEvent ev;
+            ev.constellation = cst;
+            ev.sat           = sat;
+            ev.why           = DatumScopeRefusal::NoHistory;
+            dms_refused_sats_.insert(sat);
+            datum_scope_events_.push_back(ev);
+        }
+    }
+}
+
+// Whether a constellation datum change forces a satellite code- or phase-bias
+// channel: always without the clock scope; under it, only for a satellite the purity
+// check kept on every channel.  The clock channel keeps constForced_.
+bool NetworkProductEmitter::datumForcedBias_(char cst, const std::string& sat) const {
+    if (!constForced_(cst)) return false;
+    if (dms_scoped_consts_.count(cst) == 0) return true;
+    return dms_refused_sats_.count(sat) != 0;
+}
+
+// --- Phase-visible step test pre-pass (network.disc_phase_visible) -----------
+// The test needs every satellite of a (constellation, signal) before it can decide
+// any of them (the median), so it runs over the whole epoch here, ahead of the
+// per-satellite loop that stamps the counters, and the loop looks each key's
+// verdict up.  Each key's change of its clock less phase bias is read against its
+// baseline: its last emission with a clock (products/PhaseVisibleStepTest.hpp).
+// Not tested, with the edge counted: a key without a clock now or at its previous
+// emission (the legacy test applies to it below), a first record (seeded), a
+// return past the staleness horizon (re-seeded, as the legacy test does) and a key
+// under a forced mark (declared by the mark).  Off (0), nothing here runs and the
+// legacy test below is unchanged.
+void NetworkProductEmitter::testPhaseVisibleSteps_(Emission& e) {
+    if (disc_pv_min_sats_ <= 0) return;
+    const NetworkSolutionEpoch& sol = e.sol;
+    auto& pv_verdict   = e.pv_verdict;     // written
+    auto& pv_voters    = e.pv_voters;      // written
+    auto& pv_below_min = e.pv_below_min;   // written
+    std::vector<PhaseVisibleKey> pv_keys;
+    std::vector<std::string>     pv_names;
+    for (const auto& s : sol.sats) {
+        if (s.sat.empty() || s.phase_bias.empty()) continue;
+        const char cst = letterOfSat(s.sat);
+        // The read-only twin of constForced_/satForced_ on the phase channel (no tally,
+        // no census): a key under a forced mark is declared by it and does not vote.
+        const bool forced = (pendingMarkChannels(s.sat) & kDiscChanPhaseBias) != 0u;
+        for (const auto& [signal, npb] : s.phase_bias) {
+            const std::string key = s.sat + "|" + signal;
+            if (!s.has_clock) { ++pv_edges_.no_clock; continue; }
+            PhaseVisibleKey k;
+            k.sat           = s.sat;
+            k.signal        = signal;
+            k.constellation = cst;
+            k.bar_m         = discThresholdM(s.sat, signal);
+            const auto base = last_pv_.find(key);
+            if (base == last_pv_.end()) {
+                // No baseline: a first record, or the previous emission had no clock.
+                if (last_phase_bias_.count(key) != 0) ++pv_edges_.no_clock;
+                else                                  ++pv_edges_.first_records;
+            } else if (staleKey_(phase_last_seen_s_, key, e.epoch_s)) {
+                ++pv_edges_.returns_stale;
+            } else if (forced) {
+                ++pv_edges_.forced;
             } else {
-                nohist[cst].push_back(s.sat);
+                k.tested   = true;
+                k.change_m = (s.clock_c0_m - npb.bias_m) - base->second.cmp_m;
+                k.votes    = have_prev_emit_ && base->second.epoch_s == prev_emit_epoch_s_;
+                if (!k.votes) ++pv_edges_.returns_fresh;
             }
-        }
-        std::set<char> csts;
-        for (const auto& kv : steps)  csts.insert(kv.first);
-        for (const auto& kv : nohist) csts.insert(kv.first);
-        for (char cst : csts) {
-            dms_scoped_consts_.insert(cst);
-            const auto& st = steps[cst];
-            const bool few = static_cast<int>(st.size()) < kDatumScopeMinSats;
-            double med = 0.0;
-            if (!st.empty()) {
-                std::vector<double> v;
-                v.reserve(st.size());
-                for (const auto& e : st) v.push_back(e.second);
-                std::sort(v.begin(), v.end());
-                med = (v.size() % 2) ? v[v.size() / 2] : 0.5 * (v[v.size() / 2 - 1] + v[v.size() / 2]);
-            }
-            for (const auto& [sat, d2] : st) {
-                DatumScopeEvent e;
-                e.constellation = cst;
-                e.sat           = sat;
-                e.residual_m    = std::abs(d2 - med);
-                e.clock_only    = !few && e.residual_m <= kDatumScopeCommonBoundM;
-                e.why = few ? DatumScopeRefusal::FewSatellites : DatumScopeRefusal::OverBound;
-                if (!e.clock_only) dms_refused_sats_.insert(sat);
-                datum_scope_events_.push_back(e);
-            }
-            for (const auto& sat : nohist[cst]) {
-                DatumScopeEvent e;
-                e.constellation = cst;
-                e.sat           = sat;
-                e.why           = DatumScopeRefusal::NoHistory;
-                dms_refused_sats_.insert(sat);
-                datum_scope_events_.push_back(e);
-            }
+            pv_keys.push_back(k);
+            pv_names.push_back(key);
         }
     }
-    // Whether a constellation datum change forces a satellite code- or phase-bias
-    // channel: always without the clock scope; under it, only for a satellite the purity
-    // check kept on every channel.  The clock channel keeps constForced.
-    auto datumForcedBias = [&](char cst, const std::string& sat) {
-        if (!constForced(cst)) return false;
-        if (dms_scoped_consts_.count(cst) == 0) return true;
-        return dms_refused_sats_.count(sat) != 0;
-    };
+    const std::vector<PhaseVisibleVerdict> verdicts =
+        decidePhaseVisibleSteps(pv_keys, disc_pv_min_sats_, &pv_counters_);
+    for (std::size_t i = 0; i < pv_keys.size(); ++i) {
+        pv_verdict[pv_names[i]] = verdicts[i];
+        if (pv_keys[i].votes) pv_voters.insert(pv_names[i]);
+        if (verdicts[i].tested && !verdicts[i].median_basis)
+            pv_below_min.insert(std::string(1, pv_keys[i].constellation) + "|" + pv_keys[i].signal);
+    }
+    for (const auto& k : pv_voters)
+        if (pv_prev_voters_.count(k) == 0) ++pv_edges_.vote_entries;
+    for (const auto& k : pv_prev_voters_)
+        if (pv_voters.count(k) == 0) ++pv_edges_.vote_exits;
+    for (const auto& g : pv_below_min)
+        if (pv_prev_below_min_.count(g) == 0) ++pv_edges_.below_min_entries;
+    for (const auto& g : pv_prev_below_min_)
+        if (pv_below_min.count(g) == 0) ++pv_edges_.below_min_exits;
+}
 
-    // --- Phase-visible step test pre-pass (network.disc_phase_visible) -----------
-    // The test needs every satellite of a (constellation, signal) before it can decide
-    // any of them (the median), so it runs over the whole epoch here, ahead of the
-    // per-satellite loop that stamps the counters, and the loop looks each key's
-    // verdict up.  Each key's change of its clock less phase bias is read against its
-    // baseline: its last emission with a clock (products/PhaseVisibleStepTest.hpp).
-    // Not tested, with the edge counted: a key without a clock now or at its previous
-    // emission (the legacy test applies to it below), a first record (seeded), a
-    // return past the staleness horizon (re-seeded, as the legacy test does) and a key
-    // under a forced mark (declared by the mark).  Off (0), nothing here runs and the
-    // legacy test below is unchanged.
-    std::map<std::string, PhaseVisibleVerdict> pv_verdict;   // "sat|signal" -> verdict
-    std::set<std::string> pv_voters;                          // keys voting this emission
-    std::set<std::string> pv_below_min;                       // "const|signal" groups below the minimum
-    if (disc_pv_min_sats_ > 0) {
-        std::vector<PhaseVisibleKey> pv_keys;
-        std::vector<std::string>     pv_names;
+// --- Step-class test pre-pass (network.disc_step_class_pairs) -------------------------
+// Each family's satellites are classified on the levels E_1, E_2 of
+// products/PhaseStepClassTest.hpp against their previous emission, which must be the
+// stream's previous emission and at most 45 s earlier.  A classified key is declared when
+// its band stepped by a whole or fraction step and is not declared otherwise (the value
+// test does not apply to it); an unclassified key keeps the value test.  Off (no family),
+// nothing here runs.
+void NetworkProductEmitter::testStepClasses_(Emission& e) {
+    if (sc_families_.empty()) return;
+    const NetworkSolutionEpoch& sol = e.sol;
+    const double epoch_s = e.epoch_s;
+    auto& sc_verdict = e.sc_verdict;   // written
+    const bool consecutive = sc_have_prev_ && epoch_s - sc_prev_epoch_s_ <= 45.0;
+    std::map<std::string, StepClassBaseline> next_base;
+    for (std::size_t fi = 0; fi < sc_families_.size(); ++fi) {
+        const StepClassFamily& fam = sc_families_[fi];
+        std::vector<StepClassSat> in;
         for (const auto& s : sol.sats) {
-            if (s.sat.empty() || s.phase_bias.empty()) continue;
-            const char cst = letterOfSat(s.sat);
-            // The read-only twin of constForced/satForced on the phase channel (no tally,
-            // no census): a key under a forced mark is declared by it and does not vote.
-            const bool forced = (pendingMarkChannels(s.sat) & kDiscChanPhaseBias) != 0u;
-            for (const auto& [signal, npb] : s.phase_bias) {
-                const std::string key = s.sat + "|" + signal;
-                if (!s.has_clock) { ++pv_edges_.no_clock; continue; }
-                PhaseVisibleKey k;
-                k.sat           = s.sat;
-                k.signal        = signal;
-                k.constellation = cst;
-                k.bar_m         = discThresholdM(s.sat, signal);
-                const auto base = last_pv_.find(key);
-                if (base == last_pv_.end()) {
-                    // No baseline: a first record, or the previous emission had no clock.
-                    if (last_phase_bias_.count(key) != 0) ++pv_edges_.no_clock;
-                    else                                  ++pv_edges_.first_records;
-                } else if (staleKey(phase_last_seen_s_, key)) {
-                    ++pv_edges_.returns_stale;
-                } else if (forced) {
-                    ++pv_edges_.forced;
-                } else {
-                    k.tested   = true;
-                    k.change_m = (s.clock_c0_m - npb.bias_m) - base->second.cmp_m;
-                    k.votes    = have_prev_emit_ && base->second.epoch_s == prev_emit_epoch_s_;
-                    if (!k.votes) ++pv_edges_.returns_fresh;
-                }
-                pv_keys.push_back(k);
-                pv_names.push_back(key);
+            if (s.sat.empty() || !s.has_clock || letterOfSat(s.sat) != fam.constellation) continue;
+            const auto p1 = s.phase_bias.find(fam.p1);
+            const auto p2 = s.phase_bias.find(fam.p2);
+            const auto b1 = s.code_bias_m.find(fam.c1);
+            const auto b2 = s.code_bias_m.find(fam.c2);
+            if (p1 == s.phase_bias.end() || p2 == s.phase_bias.end() || b1 == s.code_bias_m.end()
+                || b2 == s.code_bias_m.end())
+                continue;
+            double e1 = 0.0, e2 = 0.0;
+            stepClassLevels(s.clock_c0_m, p1->second.bias_m, p2->second.bias_m, b1->second, b2->second,
+                            fam.f1_hz, fam.f2_hz, e1, e2);
+            const std::string bkey = std::to_string(fi) + "|" + s.sat;
+            StepClassSat x;
+            x.sat = s.sat;
+            const auto base = last_sc_.find(bkey);
+            if (consecutive && base != last_sc_.end() && base->second.epoch_s == sc_prev_epoch_s_) {
+                x.tested = true;
+                x.d1_cyc = e1 - base->second.e1;
+                x.d2_cyc = e2 - base->second.e2;
             }
+            in.push_back(x);
+            next_base[bkey] = StepClassBaseline{ e1, e2, epoch_s };
         }
-        const std::vector<PhaseVisibleVerdict> verdicts =
-            decidePhaseVisibleSteps(pv_keys, disc_pv_min_sats_, &pv_counters_);
-        for (std::size_t i = 0; i < pv_keys.size(); ++i) {
-            pv_verdict[pv_names[i]] = verdicts[i];
-            if (pv_keys[i].votes) pv_voters.insert(pv_names[i]);
-            if (verdicts[i].tested && !verdicts[i].median_basis)
-                pv_below_min.insert(std::string(1, pv_keys[i].constellation) + "|" + pv_keys[i].signal);
+        const std::vector<StepClassVerdict> verdicts =
+            classifyStepClasses(in, fam.f1_hz, fam.f2_hz, sc_tol_cyc_, kStepClassMinSats, &sc_counters_);
+        for (std::size_t i = 0; i < in.size(); ++i) {
+            if (verdicts[i].cls == StepClass::Untested) continue;
+            bool& d1 = sc_verdict[in[i].sat + "|" + fam.p1];
+            bool& d2 = sc_verdict[in[i].sat + "|" + fam.p2];
+            d1 = d1 || verdicts[i].step1;
+            d2 = d2 || verdicts[i].step2;
         }
-        for (const auto& k : pv_voters)
-            if (pv_prev_voters_.count(k) == 0) ++pv_edges_.vote_entries;
-        for (const auto& k : pv_prev_voters_)
-            if (pv_voters.count(k) == 0) ++pv_edges_.vote_exits;
-        for (const auto& g : pv_below_min)
-            if (pv_prev_below_min_.count(g) == 0) ++pv_edges_.below_min_entries;
-        for (const auto& g : pv_prev_below_min_)
-            if (pv_below_min.count(g) == 0) ++pv_edges_.below_min_exits;
     }
+    last_sc_         = std::move(next_base);
+    sc_have_prev_    = true;
+    sc_prev_epoch_s_ = epoch_s;
+}
 
-    // --- Step-class test pre-pass (network.disc_step_class_pairs) -------------------------
-    // Each family's satellites are classified on the levels E_1, E_2 of
-    // products/PhaseStepClassTest.hpp against their previous emission, which must be the
-    // stream's previous emission and at most 45 s earlier.  A classified key is declared when
-    // its band stepped by a whole or fraction step and is not declared otherwise (the value
-    // test does not apply to it); an unclassified key keeps the value test.  Off (no family),
-    // nothing here runs.
-    std::map<std::string, bool> sc_verdict;   // "sat|signal" -> declared (classified keys only)
-    if (!sc_families_.empty()) {
-        const bool consecutive = sc_have_prev_ && epoch_s - sc_prev_epoch_s_ <= 45.0;
-        std::map<std::string, StepClassBaseline> next_base;
-        for (std::size_t fi = 0; fi < sc_families_.size(); ++fi) {
-            const StepClassFamily& fam = sc_families_[fi];
-            std::vector<StepClassSat> in;
-            for (const auto& s : sol.sats) {
-                if (s.sat.empty() || !s.has_clock || letterOfSat(s.sat) != fam.constellation) continue;
-                const auto p1 = s.phase_bias.find(fam.p1);
-                const auto p2 = s.phase_bias.find(fam.p2);
-                const auto b1 = s.code_bias_m.find(fam.c1);
-                const auto b2 = s.code_bias_m.find(fam.c2);
-                if (p1 == s.phase_bias.end() || p2 == s.phase_bias.end() || b1 == s.code_bias_m.end()
-                    || b2 == s.code_bias_m.end())
-                    continue;
-                double e1 = 0.0, e2 = 0.0;
-                stepClassLevels(s.clock_c0_m, p1->second.bias_m, p2->second.bias_m, b1->second, b2->second,
-                                fam.f1_hz, fam.f2_hz, e1, e2);
-                const std::string bkey = std::to_string(fi) + "|" + s.sat;
-                StepClassSat x;
-                x.sat = s.sat;
-                const auto base = last_sc_.find(bkey);
-                if (consecutive && base != last_sc_.end() && base->second.epoch_s == sc_prev_epoch_s_) {
-                    x.tested = true;
-                    x.d1_cyc = e1 - base->second.e1;
-                    x.d2_cyc = e2 - base->second.e2;
-                }
-                in.push_back(x);
-                next_base[bkey] = StepClassBaseline{ e1, e2, epoch_s };
-            }
-            const std::vector<StepClassVerdict> verdicts =
-                classifyStepClasses(in, fam.f1_hz, fam.f2_hz, sc_tol_cyc_, kStepClassMinSats, &sc_counters_);
-            for (std::size_t i = 0; i < in.size(); ++i) {
-                if (verdicts[i].cls == StepClass::Untested) continue;
-                bool& d1 = sc_verdict[in[i].sat + "|" + fam.p1];
-                bool& d2 = sc_verdict[in[i].sat + "|" + fam.p2];
-                d1 = d1 || verdicts[i].step1;
-                d2 = d2 || verdicts[i].step2;
-            }
-        }
-        last_sc_         = std::move(next_base);
-        sc_have_prev_    = true;
-        sc_prev_epoch_s_ = epoch_s;
-    }
-
-    // --- The continuity guard (network.ring_fix.continuity_guard_cyc), its pre-pass -------------------------------
-    // A key the guard lowered at an earlier emission is lowered at this one while its hold lasts; the unsettled steps
-    // below then see it as not flagged.  The pre-pass forms each family satellite's level (narrow-lane cycles, less
-    // the family's running datum) for the run test after the phase records.  Off (threshold 0), nothing here runs.
-    const bool cg_on = cg_thr_cyc_ > 0.0;
-    const auto cgLowered = [this](const std::string& key) { return continuityGuardLowered_(key); };
-    std::set<std::string> cg_stepped;                                // "sat|signal" keys stepped at this emission
-    std::map<std::string, double> cg_level;                          // "<family>|sat" -> level this emission
-    std::map<std::string, std::pair<double, double>> cg_e_now;       // "<family>|sat" -> (E_1, E_2)
+// --- The continuity guard (network.ring_fix.continuity_guard_cyc), its pre-pass -------------------------------
+// A key the guard lowered at an earlier emission is lowered at this one while its hold lasts; the unsettled steps
+// below then see it as not flagged.  The pre-pass forms each family satellite's level (narrow-lane cycles, less
+// the family's running datum) for the run test after the phase records.  Off (threshold 0), nothing here runs.
+void NetworkProductEmitter::formGuardLevels_(Emission& e) {
     cg_lowered_last_.clear();
-    if (cg_on) {
-        constexpr double kC = Constants::SPEED_OF_LIGHT;
-        for (const UnsettledFamily& f : us_families_) {
-            const std::string c1 = "C" + f.p1.substr(1), c2 = "C" + f.p2.substr(1);
-            double l1 = 0.0, l2 = 0.0;
-            std::map<std::string, std::pair<double, double>> e_now;
-            for (const auto& s : sol.sats) {
-                if (s.sat.empty() || letterOfSat(s.sat) != f.constellation || !s.has_clock) continue;
-                const auto a  = s.phase_bias.find(f.p1);
-                const auto b  = s.phase_bias.find(f.p2);
-                const auto ca = s.code_bias_m.find(c1);
-                const auto cb = s.code_bias_m.find(c2);
-                if (a == s.phase_bias.end() || b == s.phase_bias.end() || ca == s.code_bias_m.end()
-                    || cb == s.code_bias_m.end())
-                    continue;
-                if (l1 <= 0.0) {
-                    l1 = nominalWavelengthM(classifySignalForSat(s.sat, f.p1).band);
-                    l2 = nominalWavelengthM(classifySignalForSat(s.sat, f.p2).band);
-                }
-                if (!(l1 > 0.0 && l2 > 0.0)) continue;
-                const double gam = (l2 / l1) * (l2 / l1);   // (f1 / f2)^2
-                const double x   = (ca->second - cb->second) / (gam - 1.0);
-                e_now[s.sat] = { (s.clock_c0_m - a->second.bias_m + x) / l1,
-                                 (s.clock_c0_m - b->second.bias_m + gam * x) / l2 };
+    if (!continuityGuardOn_()) return;
+    const NetworkSolutionEpoch& sol = e.sol;
+    auto& cg_level = e.cg_level;   // written
+    auto& cg_e_now = e.cg_e_now;   // written
+    constexpr double kC = Constants::SPEED_OF_LIGHT;
+    for (const UnsettledFamily& f : us_families_) {
+        const std::string c1 = "C" + f.p1.substr(1), c2 = "C" + f.p2.substr(1);
+        double l1 = 0.0, l2 = 0.0;
+        std::map<std::string, std::pair<double, double>> e_now;
+        for (const auto& s : sol.sats) {
+            if (s.sat.empty() || letterOfSat(s.sat) != f.constellation || !s.has_clock) continue;
+            const auto a  = s.phase_bias.find(f.p1);
+            const auto b  = s.phase_bias.find(f.p2);
+            const auto ca = s.code_bias_m.find(c1);
+            const auto cb = s.code_bias_m.find(c2);
+            if (a == s.phase_bias.end() || b == s.phase_bias.end() || ca == s.code_bias_m.end()
+                || cb == s.code_bias_m.end())
+                continue;
+            if (l1 <= 0.0) {
+                l1 = nominalWavelengthM(classifySignalForSat(s.sat, f.p1).band);
+                l2 = nominalWavelengthM(classifySignalForSat(s.sat, f.p2).band);
             }
-            if (e_now.empty()) continue;
-            // The family's datum: the running sum of the median epoch-to-epoch step over the satellites at both
-            // emissions (4 or more), as stream_seg_drift.py forms it from the stream.
-            std::vector<double> d1, d2;
-            for (const auto& [sat, e] : e_now) {
-                const auto p = cg_prev_e_.find(f.name + "|" + sat);
-                if (p == cg_prev_e_.end()) continue;
-                d1.push_back(e.first - p->second.first);
-                d2.push_back(e.second - p->second.second);
-            }
-            auto& dat = cg_datum_[f.name];
-            if (d1.size() >= 4) {
-                const auto median = [](std::vector<double> v) {
-                    const std::size_t m = v.size() / 2;
-                    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(m), v.end());
-                    const double hi = v[m];
-                    if (v.size() % 2 == 1) return hi;
-                    return 0.5 * (hi + *std::max_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(m)));
-                };
-                dat.first  += median(d1);
-                dat.second += median(d2);
-            }
-            const double f1 = kC / l1, f2 = kC / l2;
-            for (const auto& [sat, e] : e_now) {
-                const std::string k = f.name + "|" + sat;
-                cg_level[k] = (f1 * (e.first - dat.first) - f2 * (e.second - dat.second)) / (f1 - f2);
-                cg_e_now[k] = e;
-            }
+            if (!(l1 > 0.0 && l2 > 0.0)) continue;
+            const double gam = (l2 / l1) * (l2 / l1);   // (f1 / f2)^2
+            const double x   = (ca->second - cb->second) / (gam - 1.0);
+            e_now[s.sat] = { (s.clock_c0_m - a->second.bias_m + x) / l1,
+                             (s.clock_c0_m - b->second.bias_m + gam * x) / l2 };
+        }
+        if (e_now.empty()) continue;
+        // The family's datum: the running sum of the median epoch-to-epoch step over the satellites at both
+        // emissions (4 or more), as stream_seg_drift.py forms it from the stream.
+        std::vector<double> d1, d2;
+        for (const auto& [sat, lv] : e_now) {
+            const auto p = cg_prev_e_.find(f.name + "|" + sat);
+            if (p == cg_prev_e_.end()) continue;
+            d1.push_back(lv.first - p->second.first);
+            d2.push_back(lv.second - p->second.second);
+        }
+        auto& dat = cg_datum_[f.name];
+        if (d1.size() >= 4) {
+            const auto median = [](std::vector<double> v) {
+                const std::size_t m = v.size() / 2;
+                std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(m), v.end());
+                const double hi = v[m];
+                if (v.size() % 2 == 1) return hi;
+                return 0.5 * (hi + *std::max_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(m)));
+            };
+            dat.first  += median(d1);
+            dat.second += median(d2);
+        }
+        const double f1 = kC / l1, f2 = kC / l2;
+        for (const auto& [sat, lv] : e_now) {
+            const std::string k = f.name + "|" + sat;
+            cg_level[k] = (f1 * (lv.first - dat.first) - f2 * (lv.second - dat.second)) / (f1 - f2);
+            cg_e_now[k] = lv;
         }
     }
+}
 
-    // --- The unsettled steps (network.ring_fix.unsettled_steps) -----------------------------------------------
-    // Per family and satellite, from the flags on this emission's P records: "sat|signal" -> (the family, whether
-    // the step is the settling one).  Off (no family), nothing here runs.
-    std::map<std::string, std::pair<const std::string*, bool>> us_step;
-    if (!us_families_.empty()) {
+// --- The unsettled steps (network.ring_fix.unsettled_steps) -----------------------------------------------
+// Per family and satellite, from the flags on this emission's P records: "sat|signal" -> (the family, whether
+// the step is the settling one).  Off (no family), nothing here runs.
+void NetworkProductEmitter::markUnsettledSteps_(Emission& e) {
+    if (us_families_.empty()) return;
+    const NetworkSolutionEpoch& sol = e.sol;
+    auto& us_step = e.us_step;   // written
+    for (const auto& s : sol.sats) {
+        if (s.sat.empty()) continue;
+        for (const UnsettledFamily& f : us_families_) {
+            if (letterOfSat(s.sat) != f.constellation) continue;
+            const auto a = s.phase_bias.find(f.p1);
+            const auto b = s.phase_bias.find(f.p2);
+            if (a == s.phase_bias.end() && b == s.phase_bias.end()) continue;   // the family is not emitted
+            const bool both = a != s.phase_bias.end() && b != s.phase_bias.end() && a->second.signal_integer
+                              && b->second.signal_integer && !continuityGuardLowered_(s.sat + "|" + f.p1)
+                              && !continuityGuardLowered_(s.sat + "|" + f.p2);   // a key the continuity guard holds lowered
+            const std::string k = f.name + "|" + s.sat;
+            const auto prev = us_prev_both_.find(k);
+            // An unknown previous state (after a warm resume, which does not carry it) counts as not settled;
+            // at a first sighting the key has no baseline, so a cold start is unchanged.
+            const bool settling = both && (prev == us_prev_both_.end() || !prev->second);
+            if (!both || settling) {
+                if (a != s.phase_bias.end()) us_step[s.sat + "|" + f.p1] = { &f.name, settling };
+                if (b != s.phase_bias.end()) us_step[s.sat + "|" + f.p2] = { &f.name, settling };
+            }
+            us_prev_both_[k] = both;
+        }
+        // A deciding cascade's third signal, a family of one: it steps while its record is not flagged settled,
+        // and once more when the flag rises (network.ring_fix.cascade; empty: nothing here).
+        for (const UnsettledThird& t : us_thirds_) {
+            if (letterOfSat(s.sat) != t.constellation) continue;
+            const auto a = s.phase_bias.find(t.signal);
+            if (a == s.phase_bias.end()) continue;   // not emitted
+            const bool flagged = a->second.signal_integer && !continuityGuardLowered_(s.sat + "|" + t.signal);
+            const std::string k = t.name + "|" + s.sat;
+            const auto prev = us_prev_both_.find(k);
+            const bool settling = flagged && (prev == us_prev_both_.end() || !prev->second);
+            if (!flagged || settling) us_step[s.sat + "|" + t.signal] = { &t.name, settling };
+            us_prev_both_[k] = flagged;
+        }
+    }
+    // The signals of no held family (network.ring_fix.unsettled_steps_unheld): never settled, so they step at
+    // every emission, filled copies included.
+    if (us_unheld_) {
         for (const auto& s : sol.sats) {
             if (s.sat.empty()) continue;
-            for (const UnsettledFamily& f : us_families_) {
-                if (letterOfSat(s.sat) != f.constellation) continue;
-                const auto a = s.phase_bias.find(f.p1);
-                const auto b = s.phase_bias.find(f.p2);
-                if (a == s.phase_bias.end() && b == s.phase_bias.end()) continue;   // the family is not emitted
-                const bool both = a != s.phase_bias.end() && b != s.phase_bias.end() && a->second.signal_integer
-                                  && b->second.signal_integer && !cgLowered(s.sat + "|" + f.p1)
-                                  && !cgLowered(s.sat + "|" + f.p2);   // a key the continuity guard holds lowered
-                const std::string k = f.name + "|" + s.sat;
-                const auto prev = us_prev_both_.find(k);
-                // An unknown previous state (after a warm resume, which does not carry it) counts as not settled;
-                // at a first sighting the key has no baseline, so a cold start is unchanged.
-                const bool settling = both && (prev == us_prev_both_.end() || !prev->second);
-                if (!both || settling) {
-                    if (a != s.phase_bias.end()) us_step[s.sat + "|" + f.p1] = { &f.name, settling };
-                    if (b != s.phase_bias.end()) us_step[s.sat + "|" + f.p2] = { &f.name, settling };
-                }
-                us_prev_both_[k] = both;
-            }
-            // A deciding cascade's third signal, a family of one: it steps while its record is not flagged settled,
-            // and once more when the flag rises (network.ring_fix.cascade; empty: nothing here).
-            for (const UnsettledThird& t : us_thirds_) {
-                if (letterOfSat(s.sat) != t.constellation) continue;
-                const auto a = s.phase_bias.find(t.signal);
-                if (a == s.phase_bias.end()) continue;   // not emitted
-                const bool flagged = a->second.signal_integer && !cgLowered(s.sat + "|" + t.signal);
-                const std::string k = t.name + "|" + s.sat;
-                const auto prev = us_prev_both_.find(k);
-                const bool settling = flagged && (prev == us_prev_both_.end() || !prev->second);
-                if (!flagged || settling) us_step[s.sat + "|" + t.signal] = { &t.name, settling };
-                us_prev_both_[k] = flagged;
-            }
-        }
-        // The signals of no held family (network.ring_fix.unsettled_steps_unheld): never settled, so they step at
-        // every emission, filled copies included.
-        if (us_unheld_) {
-            for (const auto& s : sol.sats) {
-                if (s.sat.empty()) continue;
-                const char c = letterOfSat(s.sat);
-                for (const auto& [sig, pb] : s.phase_bias) {
-                    (void)pb;
-                    bool held = false;
-                    for (const UnsettledFamily& f : us_families_)
-                        held = held || (f.constellation == c && (f.p1 == sig || f.p2 == sig));
-                    for (const UnsettledThird& t : us_thirds_)
-                        held = held || (t.constellation == c && t.signal == sig);
-                    if (held) continue;
-                    auto it = us_unheld_names_.find(c);
-                    if (it == us_unheld_names_.end())
-                        it = us_unheld_names_.emplace(c, std::string(1, c) + ":no held family").first;
-                    us_step[s.sat + "|" + sig] = { &it->second, false };
-                }
+            const char c = letterOfSat(s.sat);
+            for (const auto& [sig, pb] : s.phase_bias) {
+                (void)pb;
+                bool held = false;
+                for (const UnsettledFamily& f : us_families_)
+                    held = held || (f.constellation == c && (f.p1 == sig || f.p2 == sig));
+                for (const UnsettledThird& t : us_thirds_)
+                    held = held || (t.constellation == c && t.signal == sig);
+                if (held) continue;
+                auto it = us_unheld_names_.find(c);
+                if (it == us_unheld_names_.end())
+                    it = us_unheld_names_.emplace(c, std::string(1, c) + ":no held family").first;
+                us_step[s.sat + "|" + sig] = { &it->second, false };
             }
         }
     }
+}
 
-    for (const auto& s : sol.sats) {
-        SsrHeader header;
-        header.epoch_time  = sol.epoch_time;
-        header.iod_ssr     = sol.iod_ssr;
-        header.provider_id = sol.provider_id;
-        header.solution_id = sol.solution_id;
-        header.system      = systemOfSat(s.sat);
-        const char cst     = rinexLetter(header.system);   // key of the per-constellation maps
+/// The clock record of one satellite, its counter and its URA.
+void NetworkProductEmitter::emitClock_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header) {
+    if (!s.has_clock) return;
+    const NetworkSolutionEpoch& sol = e.sol;
+    SsrCorrectionStore& store = e.store;
+    const FiledDiscCounters* filed = e.filed;
+    const double epoch_s = e.epoch_s;
+    const char cst = rinexLetter(header.system);   // key of the per-constellation maps
+    const auto& clock_set_changed = e.clock_set_changed;
 
-        if (s.has_clock) {
-            SsrClockCorrection rec;
-            rec.sat           = s.sat;
-            rec.c0            = s.clock_c0_m;
-            rec.c1            = s.clock_c1_m_s;   // two-state clock-model drift (B3b); 0 with clock_model off (zero-order hold)
-            rec.c2            = 0.0;
-            rec.received_time = sol.epoch_time;
-            rec.epoch_time    = sol.epoch_time;
-            rec.iod_ssr       = sol.iod_ssr;
-            // Carry the per-sat broadcast-anchor IODE and the RTS-orbit echo values
-            // from the solution into the wire struct, so the live closed loop and
-            // file replay stamp the store identically (RTF-2 plumbing).  In
-            // sp3 mode all three hold the "unstamped" sentinel (-1 / -1 / {0,0});
-            // brdc_rts mode populates them.  getOrbitClock's clock gate is
-            // therefore byte-identical in sp3 mode (a standalone clock's clock_iode
-            // inherits the paired orbit anchor).
-            rec.iode          = s.clock_iode;
-            rec.orbit_iod_ssr = s.orbit_iod_ssr;
-            rec.orbit_epoch   = s.orbit_epoch;
-            // Carry the per-sat combined code-correction σ and the code/phase
-            // correlation into the store record, so the live closed loop and file
-            // replay stamp them identically (M4, contract v2).  Both stay 0
-            // (unstamped) unless network.emit_combined_sigma populated them, so the
-            // store is otherwise byte-identical.
-            rec.combined_code_sigma_m = s.sigcc_m;
-            rec.code_phase_corr       = s.rho;
-            // The wander token as the wire carries it (a replay); the producer stamps it after this emission
-            // (stampWanderTerm).  0 without the token, so the store is otherwise byte-identical.
-            rec.wander_m              = s.wander_m;
+    SsrClockCorrection rec;
+    rec.sat           = s.sat;
+    rec.c0            = s.clock_c0_m;
+    rec.c1            = s.clock_c1_m_s;   // two-state clock-model drift (B3b); 0 with clock_model off (zero-order hold)
+    rec.c2            = 0.0;
+    rec.received_time = sol.epoch_time;
+    rec.epoch_time    = sol.epoch_time;
+    rec.iod_ssr       = sol.iod_ssr;
+    // Carry the per-sat broadcast-anchor IODE and the RTS-orbit echo values
+    // from the solution into the wire struct, so the live closed loop and
+    // file replay stamp the store identically (RTF-2 plumbing).  In
+    // sp3 mode all three hold the "unstamped" sentinel (-1 / -1 / {0,0});
+    // brdc_rts mode populates them.  getOrbitClock's clock gate is
+    // therefore byte-identical in sp3 mode (a standalone clock's clock_iode
+    // inherits the paired orbit anchor).
+    rec.iode          = s.clock_iode;
+    rec.orbit_iod_ssr = s.orbit_iod_ssr;
+    rec.orbit_epoch   = s.orbit_epoch;
+    // Carry the per-sat combined code-correction σ and the code/phase
+    // correlation into the store record, so the live closed loop and file
+    // replay stamp them identically (M4, contract v2).  Both stay 0
+    // (unstamped) unless network.emit_combined_sigma populated them, so the
+    // store is otherwise byte-identical.
+    rec.combined_code_sigma_m = s.sigcc_m;
+    rec.code_phase_corr       = s.rho;
+    // The wander token as the wire carries it (a replay); the producer stamps it after this emission
+    // (stampWanderTerm).  0 without the token, so the store is otherwise byte-identical.
+    rec.wander_m              = s.wander_m;
 
-            // Clock discontinuity bookkeeping (A2): step the counter on a datum
-            // change scoped to this satellite's constellation (a clock-pivot
-            // handover), on a B1 satellite mark, or on a clock-set change.  A first
-            // sighting only records the satellite (counter stays 0), so the
-            // consumer's noteSsrDiscontinuity reacts only to changes.  Gated on
-            // emit_clock_disc_, so a pre-A2 store is byte-identical
-            // (rec.disc_counter stays 0).
-            if (emit_clock_disc_) {
-                int&       cctr        = clock_disc_counter_[s.sat];  // value-inits to 0
-                const bool seen_before = seen_clock_sats_.count(s.sat) != 0;
-                // The clock counter has only datum-change triggers (no magnitude
-                // jump test), and it does not check staleness (RTA-11): a clock
-                // datum move (a pivot handover or re-declaration, or under the
-                // sum-to-zero datum a constellation clock-set change,
-                // clock_disc_on_set_change) steps it even when the satellite returns
-                // beyond the staleness horizon, because a consumer that kept its
-                // state across the gap needs the reset.  staleKey exists only to
-                // suppress a spurious jump test on the phase and code channels.
-                if (seen_before && !s.sat.empty()
-                    && (constForced(cst) || satForced(s.sat, kDiscChanClock)
-                        || clock_set_changed.count(cst) != 0)) ++cctr;
-                seen_clock_sats_.insert(s.sat);
-                if (staleness_horizon_s_ > 0.0) clock_last_seen_s_[s.sat] = epoch_s;
-                // A file reader takes the file's counter after the rules above have run (see takeFiledCounter_).
-                if (filed)
-                    if (const auto f = filed->clock.find(s.sat); f != filed->clock.end())
-                        takeFiledCounter_(FiledDisagreementClass::Clock, s.sat, f->second, cctr);
-                rec.disc_counter = cctr;
-            } else if (filed) {
-                // The file carries a clock counter this emitter does not stamp: it is kept as the
-                // emitter's counter only, as the earlier counter installation did.
-                if (const auto f = filed->clock.find(s.sat); f != filed->clock.end())
-                    takeFiledCounter_(FiledDisagreementClass::Clock, s.sat, f->second, clock_disc_counter_[s.sat]);
-            }
-
-            store.pushClock(rec, header);
-            // The stamped record of this clock, for the next emission's record change (brdc_rts), and the
-            // record changes that came without a step (the continuity tests read them without a re-base).
-            if (rec.iode >= 0 && !s.sat.empty()) {
-                const auto li = last_clock_iode_.find(s.sat);
-                if (li != last_clock_iode_.end() && li->second != rec.iode && s.record_step_m == 0.0)
-                    ++record_changes_unstepped_;
-                last_clock_iode_[s.sat] = rec.iode;
-            }
-            // Purity check history (clock scope of a datum change only): newest first.
-            if (datum_mark_clock_scope_ && !s.sat.empty()) {
-                auto& hist = dms_clock_hist_[s.sat];
-                hist[1] = hist[0];
-                hist[0] = { epoch_s, s.clock_c0_m };
-                int& nh = dms_clock_hist_n_[s.sat];
-                nh = std::min(nh + 1, 2);
-            }
-
-            // Per-satellite URA quality channel (B1): EWMA(σ̂0) × formal clock σ,
-            // computed by the driver.  Pushed only when the producer populated it
-            // (emit_ura on); absent otherwise, so the store is byte-identical.
-            if (s.has_ura) {
-                SsrUra ura;
-                ura.sat           = s.sat;
-                ura.ura_m         = s.clock_ura_m;
-                ura.received_time = sol.epoch_time;
-                ura.iod_ssr       = sol.iod_ssr;
-                store.pushUra(ura, header);
-            }
-        }
-
-        if (!s.code_bias_m.empty()) {
-            SsrCodeBias rec;
-            rec.sat           = s.sat;
-            rec.received_time = sol.epoch_time;
-            rec.iod_ssr       = sol.iod_ssr;
-
-            // The per-satellite ionosphere-free pin re-references when this
-            // satellite's distinct-band set changes (a band drops, or it falls
-            // to a single distinct frequency and takes the all-ones gauge), even
-            // without a (const,signal) membership change; all its code biases step.
-            const auto bt_it = prev_band_tuple_.find(s.sat);
-            const bool sat_band_changed =
-                (bt_it != prev_band_tuple_.end() && cur_band_tuple[s.sat] != bt_it->second);
-
-            for (const auto& [signal, bias] : s.code_bias_m) {
-                const std::string key  = s.sat + "|" + signal;
-                const std::string chan = std::string(1, cst) + "|" + signal;
-
-                // Step on a forced (clock-pivot) datum change, a per-(const,
-                // signal) sum-to-zero set re-reference, this satellite's IF-pin
-                // band-set change, or the opt-in value jump.  A first sighting
-                // records the bias and leaves the counter at 0; the consumer's
-                // noteSsrDiscontinuity reacts only to changes, so a steady counter
-                // never triggers.
-                int&       ctr           = code_disc_counter_[key];  // value-inits to 0 on first sight
-                const auto cb_last_it    = last_code_bias_.find(key);
-                const bool have_baseline = (cb_last_it != last_code_bias_.end());
-                const bool fresh         = have_baseline && !staleKey(code_last_seen_s_, key);
-                const bool forced        = (!s.sat.empty() && datumForcedBias(cst, s.sat))
-                                           || satForced(s.sat, kDiscChanCodeBias);  // per-sat retro-bump on the code channel (B1)
-                // Opt-in magnitude test (network.code_bias_disc_jump_test): the phase
-                // jump test applied to code.  It catches value wander under weak
-                // separation, which the structural triggers cannot see (they detect
-                // gauge re-references, not the estimate drifting).  A stale baseline
-                // suppresses it, as on the phase side.
-                // Return plan R-A: a free column's declared follow step (the
-                // B-record lvl= token) is removed first, as the C-record step is for the
-                // phase biases.  Absent on an unarmed wire, so the test is the earlier
-                // difference bit for bit.
-                bool value_jump = false;
-                if (code_bias_jump_test_ && have_baseline) {
-                    const double bar   = discThresholdM(s.sat, signal);
-                    const double raw_d = bias - cb_last_it->second;
-                    const auto   lv    = s.cb_level_step_m.find(signal);
-                    if (lv == s.cb_level_step_m.end()) {
-                        value_jump = std::abs(raw_d) > bar;
-                    } else {
-                        value_jump = std::abs(raw_d - lv->second) > bar;
-                        if (!value_jump && std::abs(raw_d) > bar) ++clv_cb_jump_excluded_;
-                    }
-                }
-                // A forced datum change steps the counter even on a beyond-horizon
-                // return, since the consumer may still hold old-datum state (RTA-11).
-                // The structural re-reference triggers (per-(const,signal)
-                // sum-to-zero channel change, IF-pin band-set change) and the opt-in
-                // value-jump test are suppressed on a stale baseline, as the phase
-                // jump test is, because they compare against stale state.
-                // Under network.code_disc_skip_set_change the channel set change is no trigger
-                // (the time-linked datum moves no target at a rise or set); the emission it alone
-                // would have stepped is counted instead.
-                const bool set_changed = changed_channels.count(chan) != 0;
-                const bool set_trigger = set_changed && !code_disc_skip_set_change_;
-                if (code_disc_skip_set_change_ && have_baseline && fresh && set_changed && !forced
-                    && !sat_band_changed && !value_jump)
-                    ++code_set_steps_not_declared_;
-                if (have_baseline && (forced
-                        || (fresh && (set_trigger || sat_band_changed || value_jump)))) {
-                    ++ctr;
-                }
-                last_code_bias_[key]        = bias;
-                if (staleness_horizon_s_ > 0.0) code_last_seen_s_[key] = epoch_s;
-                rec.bias_per_signal[signal] = bias;
-                rec.disc_per_signal[signal] = ctr;
-            }
-            // A phase-family member's code-bias record (the codes-shared form, network.phase_family_codes) repeats its
-            // identity's counter after every rule above, as a member's phase-bias record does.
-            if (!pf_member_of_.empty() && !s.sat.empty())
-                for (auto& [signal, ctr_m] : rec.disc_per_signal) {
-                    const auto m = pf_member_of_.find({s.sat[0], signal});
-                    if (m == pf_member_of_.end()) continue;
-                    const auto id = rec.disc_per_signal.find(m->second);
-                    if (id == rec.disc_per_signal.end()) continue;
-                    ctr_m = id->second;
-                    code_disc_counter_[s.sat + "|" + signal] = id->second;
-                }
-            // A file reader takes the file's counters after every rule above (see takeFiledCounter_).
-            if (filed)
-                for (auto& [signal, ctr_r] : rec.disc_per_signal) {
-                    const std::string key = s.sat + "|" + signal;
-                    const auto f = filed->code.find(key);
-                    if (f == filed->code.end()) continue;
-                    int& own = code_disc_counter_[key];
-                    takeFiledCounter_(FiledDisagreementClass::Code, key, f->second, own);
-                    ctr_r = own;
-                }
-            store.pushCodeBias(rec, header);
-        }
-
-        if (!s.phase_bias.empty()) {
-            SsrPhaseBias rec;
-            rec.sat           = s.sat;
-            rec.received_time = sol.epoch_time;
-            rec.iod_ssr       = sol.iod_ssr;
-            for (const auto& [signal, npb] : s.phase_bias) {
-                const std::string key = s.sat + "|" + signal;
-
-                // Discontinuity bookkeeping (stream state the estimator does not
-                // know): step on a jump beyond the threshold or on a forced datum
-                // change.  A first sighting records the bias and leaves the counter
-                // at 0; the consumer's noteSsrDiscontinuity reacts only to changes,
-                // so a steady counter never triggers a reset.
-                int& ctr = disc_counter_[key];   // value-inits to 0 on first sight
-                const auto last_it       = last_phase_bias_.find(key);
-                const bool have_baseline = (last_it != last_phase_bias_.end());
-                const bool fresh         = have_baseline && !staleKey(phase_last_seen_s_, key);
-                const bool forced        = (!s.sat.empty() && datumForcedBias(cst, s.sat))
-                                           || satForced(s.sat, kDiscChanPhaseBias); // per-sat retro-bump on the phase channel (B1)
-                // A forced datum change (clock-pivot handover or global
-                // re-declaration) steps the counter even on a beyond-horizon return,
-                // because a consumer with an unbroken carrier arc across the gap still
-                // needs the reset (RTA-11).  The jump test is suppressed on a stale
-                // baseline: a comparison against an hours-old value would produce a
-                // spurious bump when the satellite reappears.
-                bool value_jump = false;
-                if (fresh) {
-                    // The satellite's declared level step (the C-record lvl= token) is
-                    // removed first: the clock record moved by the same amount, so the
-                    // phase side did not step.  It is 0 on an unarmed wire,
-                    // so the difference is then bit-identical to the earlier one.
-                    const double raw_d = (npb.bias_m - last_it->second) - s.level_step_m;
-                    const double bar   = discThresholdM(s.sat, signal);
-                    const bool   raw_over = std::abs(raw_d) > bar;
-                    if (s.level_step_m != 0.0 && !raw_over
-                        && std::abs(npb.bias_m - last_it->second) > bar)
-                        ++clv_jump_excluded_;
-                    value_jump = raw_over;
-                    // Under the phase-visible step test a tested key is declared on what a
-                    // user of between-satellite differences sees, in place of the phase
-                    // bias alone; the legacy verdict is kept for the counters only.  A key
-                    // the test did not take (no clock) keeps the legacy verdict above.
-                    if (disc_pv_min_sats_ > 0) {
-                        const auto pv = pv_verdict.find(key);
-                        if (pv != pv_verdict.end() && pv->second.tested) {
-                            if (raw_over) ++pv_edges_.legacy_would_step;
-                            if (pv->second.step && !raw_over) ++pv_edges_.stepped_not_legacy;
-                            value_jump = pv->second.step;
-                        }
-                    }
-                    // Under the step-class declaration a classified key is declared by its
-                    // class alone (a whole or fraction step of its band).
-                    if (!sc_verdict.empty()) {
-                        const auto sc = sc_verdict.find(key);
-                        if (sc != sc_verdict.end()) {
-                            if (value_jump && !sc->second) ++sc_value_only_;
-                            if (sc->second && !value_jump) ++sc_class_only_;
-                            value_jump = sc->second;
-                            if (sc->second && !forced) ++sc_keys_stepped_;
-                        }
-                    }
-                }
-                // The step declaration's release increment: the chain freed this key's level (a mark
-                // consumed by the first emission that carries the key).
-                const bool released = !sc_release_pending_.empty() && sc_release_pending_.erase(key) != 0;
-                if (released) {
-                    if (!have_baseline) ++sc_release_no_baseline_;
-                    else {
-                        ++sc_release_landed_;
-                        if (!forced && !value_jump) ++sc_release_only_;
-                    }
-                }
-                // The unsettled steps: a key of a held family whose two signals are not both flagged, or that
-                // settles at this emission.
-                const auto us = us_step.find(key);
-                const bool unsettled = us != us_step.end();
-                if (unsettled && have_baseline) {
-                    auto& n = us_counts_[*us->second.first];
-                    ++(us->second.second ? n.second : n.first);
-                }
-                if (have_baseline && (forced || value_jump || released || unsettled)) {
-                    ++ctr;
-                    if (cg_on) cg_stepped.insert(key);   // a step of any rule ends the guard's run
-                }
-                last_phase_bias_[key] = npb.bias_m;
-                if (staleness_horizon_s_ > 0.0) phase_last_seen_s_[key] = epoch_s;
-                // The phase-visible baseline: the key's clock less phase bias at this
-                // emission, dropped when the satellite has no clock (the next emission
-                // then takes the legacy test).
-                if (disc_pv_min_sats_ > 0) {
-                    if (s.has_clock) last_pv_[key] = PvBaseline{ s.clock_c0_m - npb.bias_m, epoch_s };
-                    else             last_pv_.erase(key);
-                }
-
-                SsrPhaseBiasEntry entry;
-                entry.bias_m                = npb.bias_m;
-                entry.signal_integer        = npb.signal_integer;
-                if (cgLowered(key)) {   // the continuity guard holds this key's flag lowered
-                    if (entry.signal_integer) {
-                        ++cg_lowered_keys_;
-                        cg_lowered_last_.insert(key);
-                    }
-                    entry.signal_integer = false;
-                }
-                entry.wide_lane_integer     = npb.wide_lane_integer;
-                entry.discontinuity_counter = ctr;
-                entry.sigma_m               = npb.sigma_m;   // 0 unless emit_phase_bias_sigma populated it (gauge-exact); the P record carries it as sigma= (B1b)
-                entry.combined_sigma_m      = npb.sigc_m;     // combined phase-correction σ (clock + phase bias); 0 unless emit_combined_sigma populated it (M4)
-                // Hold generation, passed through from the emitted epoch.
-                // 0 unless networkPbHold held this key; with the knob off every entry
-                // reads 0 and the consumer takes its earlier path (byte-identical).
-                // The hold runs before this function, so the value-jump test above
-                // has screened the held value, which is what the consumer receives:
-                // the declaration and the payload agree.
-                entry.hold_generation       = npb.hold_generation;
-                rec.bias_per_signal[signal] = entry;
-            }
-            if (cg_on) continuityGuardRun_(s, rec, cg_level, cg_stepped);
-            // A phase-family member repeats its identity's counter and flag (setPhaseFamilyMembers), after every rule
-            // above has stepped or lowered the identity at this emission.
-            if (!pf_member_of_.empty() && !s.sat.empty())
-                for (auto& [signal, entry] : rec.bias_per_signal) {
-                    const auto m = pf_member_of_.find({s.sat[0], signal});
-                    if (m == pf_member_of_.end()) continue;
-                    const auto id = rec.bias_per_signal.find(m->second);
-                    if (id == rec.bias_per_signal.end()) continue;
-                    entry.discontinuity_counter = id->second.discontinuity_counter;
-                    entry.signal_integer        = id->second.signal_integer;
-                    const std::string mkey = s.sat + "|" + signal;
-                    disc_counter_[mkey] = id->second.discontinuity_counter;
-                    if (cg_lowered_last_.count(s.sat + "|" + m->second) != 0) cg_lowered_last_.insert(mkey);
-                    else                                                     cg_lowered_last_.erase(mkey);
-                }
-            // A file reader takes the file's counters after every rule above, the guard and the member copy included
-            // (see takeFiledCounter_).  The class of a disagreement is read from the record's flag and the key's flag
-            // at its previous emission.
-            if (filed)
-                for (auto& [signal, entry] : rec.bias_per_signal) {
-                    const std::string key = s.sat + "|" + signal;
-                    const auto f = filed->phase.find(key);
-                    if (f == filed->phase.end()) continue;
-                    int& own = disc_counter_[key];
-                    const auto prev = filed_prev_flag_.find(key);
-                    const bool rose = entry.signal_integer && prev != filed_prev_flag_.end() && !prev->second;
-                    const FiledDisagreementClass cls =
-                        f->second < own        ? FiledDisagreementClass::PhaseReplayAhead
-                        : !entry.signal_integer ? FiledDisagreementClass::PhaseFlagDown
-                        : rose                  ? FiledDisagreementClass::PhaseFlagRise
-                                                : FiledDisagreementClass::PhaseFlagUp;
-                    takeFiledCounter_(cls, key, f->second, own);
-                    entry.discontinuity_counter = own;
-                    filed_prev_flag_[key]       = entry.signal_integer;
-                }
-            store.pushPhaseBias(rec, header);
-        }
-    }
-    // The continuity guard's hold counts emissions; the levels of this emission are the next one's baselines.
-    if (cg_on) {
-        for (auto it = cg_hold_left_.begin(); it != cg_hold_left_.end();)
-            it = (--it->second > 0) ? std::next(it) : cg_hold_left_.erase(it);
-        cg_prev_e_ = std::move(cg_e_now);   // replaced, not merged: a datum step compares consecutive emissions only
+    // Clock discontinuity bookkeeping (A2): step the counter on a datum
+    // change scoped to this satellite's constellation (a clock-pivot
+    // handover), on a B1 satellite mark, or on a clock-set change.  A first
+    // sighting only records the satellite (counter stays 0), so the
+    // consumer's noteSsrDiscontinuity reacts only to changes.  Gated on
+    // emit_clock_disc_, so a pre-A2 store is byte-identical
+    // (rec.disc_counter stays 0).
+    if (emit_clock_disc_) {
+        int&       cctr        = clock_disc_counter_[s.sat];  // value-inits to 0
+        const bool seen_before = seen_clock_sats_.count(s.sat) != 0;
+        // The clock counter has only datum-change triggers (no magnitude
+        // jump test), and it does not check staleness (RTA-11): a clock
+        // datum move (a pivot handover or re-declaration, or under the
+        // sum-to-zero datum a constellation clock-set change,
+        // clock_disc_on_set_change) steps it even when the satellite returns
+        // beyond the staleness horizon, because a consumer that kept its
+        // state across the gap needs the reset.  staleKey_ exists only to
+        // suppress a spurious jump test on the phase and code channels.
+        if (seen_before && !s.sat.empty()
+            && (constForced_(cst) || satForced_(s.sat, kDiscChanClock)
+                || clock_set_changed.count(cst) != 0)) ++cctr;
+        seen_clock_sats_.insert(s.sat);
+        if (staleness_horizon_s_ > 0.0) clock_last_seen_s_[s.sat] = epoch_s;
+        // A file reader takes the file's counter after the rules above have run (see takeFiledCounter_).
+        if (filed)
+            if (const auto f = filed->clock.find(s.sat); f != filed->clock.end())
+                takeFiledCounter_(FiledDisagreementClass::Clock, s.sat, f->second, cctr);
+        rec.disc_counter = cctr;
+    } else if (filed) {
+        // The file carries a clock counter this emitter does not stamp: it is kept as the
+        // emitter's counter only, as the earlier counter installation did.
+        if (const auto f = filed->clock.find(s.sat); f != filed->clock.end())
+            takeFiledCounter_(FiledDisagreementClass::Clock, s.sat, f->second, clock_disc_counter_[s.sat]);
     }
 
-    // Replace (never merge) the previous-epoch code-bias trackers with this epoch's:
-    // a channel or satellite that disappears and returns is then a first sighting
-    // both live and in a fresh replay process, so the counters reproduce
-    // deterministically.
-    prev_code_satset_ = std::move(cur_code_satset);
-    prev_band_tuple_  = std::move(cur_band_tuple);
-    if (clock_disc_on_set_change_) prev_clock_satset_ = std::move(cur_clock_satset);
+    store.pushClock(rec, header);
+    // The stamped record of this clock, for the next emission's record change (brdc_rts), and the
+    // record changes that came without a step (the continuity tests read them without a re-base).
+    if (rec.iode >= 0 && !s.sat.empty()) {
+        const auto li = last_clock_iode_.find(s.sat);
+        if (li != last_clock_iode_.end() && li->second != rec.iode && s.record_step_m == 0.0)
+            ++record_changes_unstepped_;
+        last_clock_iode_[s.sat] = rec.iode;
+    }
+    // Purity check history (clock scope of a datum change only): newest first.
+    if (datum_mark_clock_scope_ && !s.sat.empty()) {
+        auto& hist = dms_clock_hist_[s.sat];
+        hist[1] = hist[0];
+        hist[0] = { epoch_s, s.clock_c0_m };
+        int& nh = dms_clock_hist_n_[s.sat];
+        nh = std::min(nh + 1, 2);
+    }
 
-    // Forced-bump consumption (RT0-5 seam; as in P0-1, the emitter's stream state
-    // describes the last emitted product).  A constellation's forced datum bump is
-    // consumed only if at least one of its satellites was in this epoch's emission.
-    // A constellation with no satellites here (removed by the runaway quarantine,
-    // or all set below the horizon) keeps the flag pending, so the bump lands at
-    // the first emit where it reappears.  Consuming it now would lose the
-    // discontinuity signal: none of the constellation's (sat,signal) keys were
-    // processed above, so no counter stepped, and on its return the consumer would
-    // combine new-datum values with old-datum ambiguity state without notice.
-    //
-    // This is replay-deterministic: the pending state is a function of the emitted
-    // epoch sequence and the markDatumChange calls, and the product file reproduces
-    // both.  The E-line datum_consts are recorded on the trigger epoch (even for a
-    // constellation pruned from that epoch) and the replayed epochs are the same
-    // pruned epochs, so a fresh replay emitter defers and lands the bump on the same
-    // epochs.  When every flagged constellation is present, everything clears here.
+    // Per-satellite URA quality channel (B1): EWMA(σ̂0) × formal clock σ,
+    // computed by the driver.  Pushed only when the producer populated it
+    // (emit_ura on); absent otherwise, so the store is byte-identical.
+    if (s.has_ura) {
+        SsrUra ura;
+        ura.sat           = s.sat;
+        ura.ura_m         = s.clock_ura_m;
+        ura.received_time = sol.epoch_time;
+        ura.iod_ssr       = sol.iod_ssr;
+        store.pushUra(ura, header);
+    }
+}
+
+/// The code-bias record of one satellite and its counters.
+void NetworkProductEmitter::emitCodeBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header) {
+    if (s.code_bias_m.empty()) return;
+    const NetworkSolutionEpoch& sol = e.sol;
+    SsrCorrectionStore& store = e.store;
+    const FiledDiscCounters* filed = e.filed;
+    const double epoch_s = e.epoch_s;
+    const char cst = rinexLetter(header.system);   // key of the per-constellation maps
+    auto& cur_band_tuple = e.cur_band_tuple;
+    const auto& changed_channels = e.changed_channels;
+
+    SsrCodeBias rec;
+    rec.sat           = s.sat;
+    rec.received_time = sol.epoch_time;
+    rec.iod_ssr       = sol.iod_ssr;
+
+    // The per-satellite ionosphere-free pin re-references when this
+    // satellite's distinct-band set changes (a band drops, or it falls
+    // to a single distinct frequency and takes the all-ones gauge), even
+    // without a (const,signal) membership change; all its code biases step.
+    const auto bt_it = prev_band_tuple_.find(s.sat);
+    const bool sat_band_changed =
+        (bt_it != prev_band_tuple_.end() && cur_band_tuple[s.sat] != bt_it->second);
+
+    for (const auto& [signal, bias] : s.code_bias_m) {
+        const std::string key  = s.sat + "|" + signal;
+        const std::string chan = std::string(1, cst) + "|" + signal;
+
+        // Step on a forced (clock-pivot) datum change, a per-(const,
+        // signal) sum-to-zero set re-reference, this satellite's IF-pin
+        // band-set change, or the opt-in value jump.  A first sighting
+        // records the bias and leaves the counter at 0; the consumer's
+        // noteSsrDiscontinuity reacts only to changes, so a steady counter
+        // never triggers.
+        int&       ctr           = code_disc_counter_[key];  // value-inits to 0 on first sight
+        const auto cb_last_it    = last_code_bias_.find(key);
+        const bool have_baseline = (cb_last_it != last_code_bias_.end());
+        const bool fresh         = have_baseline && !staleKey_(code_last_seen_s_, key, epoch_s);
+        const bool forced        = (!s.sat.empty() && datumForcedBias_(cst, s.sat))
+                                   || satForced_(s.sat, kDiscChanCodeBias);  // per-sat retro-bump on the code channel (B1)
+        // Opt-in magnitude test (network.code_bias_disc_jump_test): the phase
+        // jump test applied to code.  It catches value wander under weak
+        // separation, which the structural triggers cannot see (they detect
+        // gauge re-references, not the estimate drifting).  A stale baseline
+        // suppresses it, as on the phase side.
+        // Return plan R-A: a free column's declared follow step (the
+        // B-record lvl= token) is removed first, as the C-record step is for the
+        // phase biases.  Absent on an unarmed wire, so the test is the earlier
+        // difference bit for bit.
+        bool value_jump = false;
+        if (code_bias_jump_test_ && have_baseline) {
+            const double bar   = discThresholdM(s.sat, signal);
+            const double raw_d = bias - cb_last_it->second;
+            const auto   lv    = s.cb_level_step_m.find(signal);
+            if (lv == s.cb_level_step_m.end()) {
+                value_jump = std::abs(raw_d) > bar;
+            } else {
+                value_jump = std::abs(raw_d - lv->second) > bar;
+                if (!value_jump && std::abs(raw_d) > bar) ++clv_cb_jump_excluded_;
+            }
+        }
+        // A forced datum change steps the counter even on a beyond-horizon
+        // return, since the consumer may still hold old-datum state (RTA-11).
+        // The structural re-reference triggers (per-(const,signal)
+        // sum-to-zero channel change, IF-pin band-set change) and the opt-in
+        // value-jump test are suppressed on a stale baseline, as the phase
+        // jump test is, because they compare against stale state.
+        // Under network.code_disc_skip_set_change the channel set change is no trigger
+        // (the time-linked datum moves no target at a rise or set); the emission it alone
+        // would have stepped is counted instead.
+        const bool set_changed = changed_channels.count(chan) != 0;
+        const bool set_trigger = set_changed && !code_disc_skip_set_change_;
+        if (code_disc_skip_set_change_ && have_baseline && fresh && set_changed && !forced
+            && !sat_band_changed && !value_jump)
+            ++code_set_steps_not_declared_;
+        if (have_baseline && (forced
+                || (fresh && (set_trigger || sat_band_changed || value_jump)))) {
+            ++ctr;
+        }
+        last_code_bias_[key]        = bias;
+        if (staleness_horizon_s_ > 0.0) code_last_seen_s_[key] = epoch_s;
+        rec.bias_per_signal[signal] = bias;
+        rec.disc_per_signal[signal] = ctr;
+    }
+    // A phase-family member's code-bias record (the codes-shared form, network.phase_family_codes) repeats its
+    // identity's counter after every rule above, as a member's phase-bias record does.
+    if (!pf_member_of_.empty() && !s.sat.empty())
+        for (auto& [signal, ctr_m] : rec.disc_per_signal) {
+            const auto m = pf_member_of_.find({s.sat[0], signal});
+            if (m == pf_member_of_.end()) continue;
+            const auto id = rec.disc_per_signal.find(m->second);
+            if (id == rec.disc_per_signal.end()) continue;
+            ctr_m = id->second;
+            code_disc_counter_[s.sat + "|" + signal] = id->second;
+        }
+    // A file reader takes the file's counters after every rule above (see takeFiledCounter_).
+    if (filed)
+        for (auto& [signal, ctr_r] : rec.disc_per_signal) {
+            const std::string key = s.sat + "|" + signal;
+            const auto f = filed->code.find(key);
+            if (f == filed->code.end()) continue;
+            int& own = code_disc_counter_[key];
+            takeFiledCounter_(FiledDisagreementClass::Code, key, f->second, own);
+            ctr_r = own;
+        }
+    store.pushCodeBias(rec, header);
+}
+
+/// The phase-bias record of one satellite, its counters and its settled flags.
+void NetworkProductEmitter::emitPhaseBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header) {
+    if (s.phase_bias.empty()) return;
+    const NetworkSolutionEpoch& sol = e.sol;
+    SsrCorrectionStore& store = e.store;
+    const FiledDiscCounters* filed = e.filed;
+    const double epoch_s = e.epoch_s;
+    const char cst = rinexLetter(header.system);   // key of the per-constellation maps
+    const bool cg_on = continuityGuardOn_();
+    const auto& pv_verdict = e.pv_verdict;
+    const auto& sc_verdict = e.sc_verdict;
+    const auto& us_step    = e.us_step;
+    const auto& cg_level   = e.cg_level;
+    auto& cg_stepped       = e.cg_stepped;   // written
+
+    SsrPhaseBias rec;
+    rec.sat           = s.sat;
+    rec.received_time = sol.epoch_time;
+    rec.iod_ssr       = sol.iod_ssr;
+    for (const auto& [signal, npb] : s.phase_bias) {
+        const std::string key = s.sat + "|" + signal;
+
+        // Discontinuity bookkeeping (stream state the estimator does not
+        // know): step on a jump beyond the threshold or on a forced datum
+        // change.  A first sighting records the bias and leaves the counter
+        // at 0; the consumer's noteSsrDiscontinuity reacts only to changes,
+        // so a steady counter never triggers a reset.
+        int& ctr = disc_counter_[key];   // value-inits to 0 on first sight
+        const auto last_it       = last_phase_bias_.find(key);
+        const bool have_baseline = (last_it != last_phase_bias_.end());
+        const bool fresh         = have_baseline && !staleKey_(phase_last_seen_s_, key, epoch_s);
+        const bool forced        = (!s.sat.empty() && datumForcedBias_(cst, s.sat))
+                                   || satForced_(s.sat, kDiscChanPhaseBias); // per-sat retro-bump on the phase channel (B1)
+        // A forced datum change (clock-pivot handover or global
+        // re-declaration) steps the counter even on a beyond-horizon return,
+        // because a consumer with an unbroken carrier arc across the gap still
+        // needs the reset (RTA-11).  The jump test is suppressed on a stale
+        // baseline: a comparison against an hours-old value would produce a
+        // spurious bump when the satellite reappears.
+        bool value_jump = false;
+        if (fresh) {
+            // The satellite's declared level step (the C-record lvl= token) is
+            // removed first: the clock record moved by the same amount, so the
+            // phase side did not step.  It is 0 on an unarmed wire,
+            // so the difference is then bit-identical to the earlier one.
+            const double raw_d = (npb.bias_m - last_it->second) - s.level_step_m;
+            const double bar   = discThresholdM(s.sat, signal);
+            const bool   raw_over = std::abs(raw_d) > bar;
+            if (s.level_step_m != 0.0 && !raw_over
+                && std::abs(npb.bias_m - last_it->second) > bar)
+                ++clv_jump_excluded_;
+            value_jump = raw_over;
+            // Under the phase-visible step test a tested key is declared on what a
+            // user of between-satellite differences sees, in place of the phase
+            // bias alone; the legacy verdict is kept for the counters only.  A key
+            // the test did not take (no clock) keeps the legacy verdict above.
+            if (disc_pv_min_sats_ > 0) {
+                const auto pv = pv_verdict.find(key);
+                if (pv != pv_verdict.end() && pv->second.tested) {
+                    if (raw_over) ++pv_edges_.legacy_would_step;
+                    if (pv->second.step && !raw_over) ++pv_edges_.stepped_not_legacy;
+                    value_jump = pv->second.step;
+                }
+            }
+            // Under the step-class declaration a classified key is declared by its
+            // class alone (a whole or fraction step of its band).
+            if (!sc_verdict.empty()) {
+                const auto sc = sc_verdict.find(key);
+                if (sc != sc_verdict.end()) {
+                    if (value_jump && !sc->second) ++sc_value_only_;
+                    if (sc->second && !value_jump) ++sc_class_only_;
+                    value_jump = sc->second;
+                    if (sc->second && !forced) ++sc_keys_stepped_;
+                }
+            }
+        }
+        // The step declaration's release increment: the chain freed this key's level (a mark
+        // consumed by the first emission that carries the key).
+        const bool released = !sc_release_pending_.empty() && sc_release_pending_.erase(key) != 0;
+        if (released) {
+            if (!have_baseline) ++sc_release_no_baseline_;
+            else {
+                ++sc_release_landed_;
+                if (!forced && !value_jump) ++sc_release_only_;
+            }
+        }
+        // The unsettled steps: a key of a held family whose two signals are not both flagged, or that
+        // settles at this emission.
+        const auto us = us_step.find(key);
+        const bool unsettled = us != us_step.end();
+        if (unsettled && have_baseline) {
+            auto& n = us_counts_[*us->second.first];
+            ++(us->second.second ? n.second : n.first);
+        }
+        if (have_baseline && (forced || value_jump || released || unsettled)) {
+            ++ctr;
+            if (cg_on) cg_stepped.insert(key);   // a step of any rule ends the guard's run
+        }
+        last_phase_bias_[key] = npb.bias_m;
+        if (staleness_horizon_s_ > 0.0) phase_last_seen_s_[key] = epoch_s;
+        // The phase-visible baseline: the key's clock less phase bias at this
+        // emission, dropped when the satellite has no clock (the next emission
+        // then takes the legacy test).
+        if (disc_pv_min_sats_ > 0) {
+            if (s.has_clock) last_pv_[key] = PvBaseline{ s.clock_c0_m - npb.bias_m, epoch_s };
+            else             last_pv_.erase(key);
+        }
+
+        SsrPhaseBiasEntry entry;
+        entry.bias_m                = npb.bias_m;
+        entry.signal_integer        = npb.signal_integer;
+        if (continuityGuardLowered_(key)) {   // the continuity guard holds this key's flag lowered
+            if (entry.signal_integer) {
+                ++cg_lowered_keys_;
+                cg_lowered_last_.insert(key);
+            }
+            entry.signal_integer = false;
+        }
+        entry.wide_lane_integer     = npb.wide_lane_integer;
+        entry.discontinuity_counter = ctr;
+        entry.sigma_m               = npb.sigma_m;   // 0 unless emit_phase_bias_sigma populated it (gauge-exact); the P record carries it as sigma= (B1b)
+        entry.combined_sigma_m      = npb.sigc_m;     // combined phase-correction σ (clock + phase bias); 0 unless emit_combined_sigma populated it (M4)
+        // Hold generation, passed through from the emitted epoch.
+        // 0 unless networkPbHold held this key; with the knob off every entry
+        // reads 0 and the consumer takes its earlier path (byte-identical).
+        // The hold runs before this function, so the value-jump test above
+        // has screened the held value, which is what the consumer receives:
+        // the declaration and the payload agree.
+        entry.hold_generation       = npb.hold_generation;
+        rec.bias_per_signal[signal] = entry;
+    }
+    if (cg_on) continuityGuardRun_(s, rec, cg_level, cg_stepped);
+    // A phase-family member repeats its identity's counter and flag (setPhaseFamilyMembers), after every rule
+    // above has stepped or lowered the identity at this emission.
+    if (!pf_member_of_.empty() && !s.sat.empty())
+        for (auto& [signal, entry] : rec.bias_per_signal) {
+            const auto m = pf_member_of_.find({s.sat[0], signal});
+            if (m == pf_member_of_.end()) continue;
+            const auto id = rec.bias_per_signal.find(m->second);
+            if (id == rec.bias_per_signal.end()) continue;
+            entry.discontinuity_counter = id->second.discontinuity_counter;
+            entry.signal_integer        = id->second.signal_integer;
+            const std::string mkey = s.sat + "|" + signal;
+            disc_counter_[mkey] = id->second.discontinuity_counter;
+            if (cg_lowered_last_.count(s.sat + "|" + m->second) != 0) cg_lowered_last_.insert(mkey);
+            else                                                     cg_lowered_last_.erase(mkey);
+        }
+    // A file reader takes the file's counters after every rule above, the guard and the member copy included
+    // (see takeFiledCounter_).  The class of a disagreement is read from the record's flag and the key's flag
+    // at its previous emission.
+    if (filed)
+        for (auto& [signal, entry] : rec.bias_per_signal) {
+            const std::string key = s.sat + "|" + signal;
+            const auto f = filed->phase.find(key);
+            if (f == filed->phase.end()) continue;
+            int& own = disc_counter_[key];
+            const auto prev = filed_prev_flag_.find(key);
+            const bool rose = entry.signal_integer && prev != filed_prev_flag_.end() && !prev->second;
+            const FiledDisagreementClass cls =
+                f->second < own        ? FiledDisagreementClass::PhaseReplayAhead
+                : !entry.signal_integer ? FiledDisagreementClass::PhaseFlagDown
+                : rose                  ? FiledDisagreementClass::PhaseFlagRise
+                                        : FiledDisagreementClass::PhaseFlagUp;
+            takeFiledCounter_(cls, key, f->second, own);
+            entry.discontinuity_counter = own;
+            filed_prev_flag_[key]       = entry.signal_integer;
+        }
+    store.pushPhaseBias(rec, header);
+}
+
+// Forced-bump consumption (RT0-5 seam; as in P0-1, the emitter's stream state
+// describes the last emitted product).  A constellation's forced datum bump is
+// consumed only if at least one of its satellites was in this epoch's emission.
+// A constellation with no satellites here (removed by the runaway quarantine,
+// or all set below the horizon) keeps the flag pending, so the bump lands at
+// the first emit where it reappears.  Consuming it now would lose the
+// discontinuity signal: none of the constellation's (sat,signal) keys were
+// processed above, so no counter stepped, and on its return the consumer would
+// combine new-datum values with old-datum ambiguity state without notice.
+//
+// This is replay-deterministic: the pending state is a function of the emitted
+// epoch sequence and the markDatumChange calls, and the product file reproduces
+// both.  The E-line datum_consts are recorded on the trigger epoch (even for a
+// constellation pruned from that epoch) and the replayed epochs are the same
+// pruned epochs, so a fresh replay emitter defers and lands the bump on the same
+// epochs.  When every flagged constellation is present, everything clears here.
+void NetworkProductEmitter::consumeForcedBumps_(const NetworkSolutionEpoch& sol) {
     std::set<char> present_consts;
     for (const auto& s : sol.sats)
         if (!s.sat.empty()) present_consts.insert(letterOfSat(s.sat));
@@ -1324,14 +1318,86 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
     // re-marks the same satellites.
     forced_bump_sats_.clear();
     forced_bump_chan_.clear();   // the mask map is kept in step with the set
+}
+
+void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
+                                        SsrCorrectionStore& store,
+                                        const FiledDiscCounters* filed) {
+    // The disagreements of the file's counters with this emitter's own rules, for this emission only.
+    filed_disagreements_.clear();
+
+    // A broadcast record change moved a satellite's emitted clock while the level a user reads (the stamped
+    // record's clock plus the correction) did not move: every stored clock baseline of the satellite is
+    // re-based by the step first, so the continuity tests below compare that level across the switch and
+    // declare only what remains.  On the precise a priori no record is stamped and nothing here runs.
+    for (const auto& s : sol.sats)
+        if (!s.sat.empty() && s.has_clock && s.record_step_m != 0.0) rebaseRecordStep_(s.sat, s.record_step_m);
+
+    // Publish the solution-generation id on the store's epoch surface so an
+    // in-process consumer can detect a producer restart: a change of a present id is
+    // a global datum break (RTA-3).  When the producer does not stamp one (0), the
+    // store field stays absent and the consumer never reacts (byte-identical).
+    if (sol.generation_id != 0) store.setGenerationId(sol.generation_id);
+
+    // The declared code-level steps (the C and B records' lvl= tokens),
+    // accumulated per satellite for a consumer that answers them.  Absent on an unarmed
+    // wire, so the store is untouched.
+    for (const auto& s : sol.sats)
+        if (!s.sat.empty() && (s.level_step_m != 0.0 || !s.cb_level_step_m.empty()))
+            store.addDeclaredLevelSteps(s.sat, s.level_step_m, s.cb_level_step_m);
+
+    Emission e{ sol, store, filed, sol.epoch_time.week * 604800.0 + sol.epoch_time.tow };
+
+    // The pre-passes: what each needs of the whole epoch before any satellite's record is written.
+    findCodeSetChanges_(e);
+    findClockSetChanges_(e);
+    // Per-emit scratch for the mark-scope census.  Both stay empty or zero
+    // under the legacy satellite scope, so that path allocates nothing.
+    mark_scope_events_.clear();
+    mark_channel_tally_ = MarkChannelTally{};
+
+    checkDatumScopePurity_(e);
+    testPhaseVisibleSteps_(e);
+    testStepClasses_(e);
+    formGuardLevels_(e);
+    markUnsettledSteps_(e);
+
+    for (const auto& s : sol.sats) {
+        SsrHeader header;
+        header.epoch_time  = sol.epoch_time;
+        header.iod_ssr     = sol.iod_ssr;
+        header.provider_id = sol.provider_id;
+        header.solution_id = sol.solution_id;
+        header.system      = systemOfSat(s.sat);
+
+        emitClock_(e, s, header);
+        emitCodeBias_(e, s, header);
+        emitPhaseBias_(e, s, header);
+    }
+    // The continuity guard's hold counts emissions; the levels of this emission are the next one's baselines.
+    if (continuityGuardOn_()) {
+        for (auto it = cg_hold_left_.begin(); it != cg_hold_left_.end();)
+            it = (--it->second > 0) ? std::next(it) : cg_hold_left_.erase(it);
+        cg_prev_e_ = std::move(e.cg_e_now);   // replaced, not merged: a datum step compares consecutive emissions only
+    }
+
+    // Replace (never merge) the previous-epoch code-bias trackers with this epoch's:
+    // a channel or satellite that disappears and returns is then a first sighting
+    // both live and in a fresh replay process, so the counters reproduce
+    // deterministically.
+    prev_code_satset_ = std::move(e.cur_code_satset);
+    prev_band_tuple_  = std::move(e.cur_band_tuple);
+    if (clock_disc_on_set_change_) prev_clock_satset_ = std::move(e.cur_clock_satset);
+
+    consumeForcedBumps_(sol);
 
     // The phase-visible test's notion of "consecutive": this emission is the previous
     // one for the next, and its voters and below-minimum groups are the edges' baseline.
     if (disc_pv_min_sats_ > 0) {
         have_prev_emit_    = true;
-        prev_emit_epoch_s_ = epoch_s;
-        pv_prev_voters_    = std::move(pv_voters);
-        pv_prev_below_min_ = std::move(pv_below_min);
+        prev_emit_epoch_s_ = e.epoch_s;
+        pv_prev_voters_    = std::move(e.pv_voters);
+        pv_prev_below_min_ = std::move(e.pv_below_min);
     }
 }
 
