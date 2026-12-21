@@ -543,7 +543,8 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
         // The history is read in the broadcast record of this epoch's correction (a no-op without a
         // stamp); the clock enters the pair at (a1 + a2) times its sign in the row.
         if (const auto hk = unsettled_float_.hist.find(obs.satellite); hk != unsettled_float_.hist.end())
-            rebaseStepHistory_(obs.satellite, hk->second, unsettled_float_.hist_n[obs.satellite], unsettled_float_.hist_rec[obs.satellite],
+            rebaseStepHistory_(obs.satellite, hk->second, unsettled_float_.hist_n[obs.satellite],
+                               unsettled_float_.hist_rec[obs.satellite],
                                ownClockStamp(oc->iode, oc->clock_iode), (p.a1 + p.a2) * kSatClockPartial);
         else
             unsettled_float_.hist_rec[obs.satellite] = ownClockStamp(oc->iode, oc->clock_iode);
@@ -647,7 +648,8 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
             noteConsumerSatEvent_(v.sat + "|" + code, refloat ? "unsettled_keep" : "unsettled_settle");
         }
         unsettled_float_.counters.q_sum_m2 += v.q_m2;
-        unsettled_float_.counters.max_abs_step_kept_m = std::max(unsettled_float_.counters.max_abs_step_kept_m, std::abs(v.step_m));
+        unsettled_float_.counters.max_abs_step_kept_m =
+            std::max(unsettled_float_.counters.max_abs_step_kept_m, std::abs(v.step_m));
         if (refloat) {
             ++unsettled_float_.counters.epochs_kept;
             auto it = unsettled_float_.age.find(v.sat);

@@ -319,7 +319,7 @@ void RealTimeEngine::threeCarrierRespond_(RtEpochContext& ctx, const std::map<st
                 if (!o.sig[b].empty()) ctx.tc_hold_rows.insert(sat + "_" + o.sig[b]);
         } else if (std::string(edge) != "tc_spike") {
             const int n = reset_all(sat, o, from);
-            if (o.d_flag && three_carrier_.arcs.count(sat)) {           // an immediate reset closes a hold opened this epoch
+            if (o.d_flag && three_carrier_.arcs.count(sat)) {   // an immediate reset closes a hold opened this epoch
                 ThreeCarrierArc& arc = three_carrier_.arcs[sat];
                 if (arc.held) { arc.held = false; arc.skip_next = false; ++C.holds_overtaken; }
             }

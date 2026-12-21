@@ -565,7 +565,8 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
             } else if (refusal != CarryRefusal::None) {
                 carry_.refused = true;
                 ++carry_.counters.refused_seconds;
-                ++(refusal == CarryRefusal::Sigma0 ? carry_.counters.refused_by_sigma0 : carry_.counters.refused_by_rows);
+                ++(refusal == CarryRefusal::Sigma0 ? carry_.counters.refused_by_sigma0
+                                                   : carry_.counters.refused_by_rows);
                 row.source = "refused";
                 row.marks = refusal == CarryRefusal::Sigma0 ? "refused|refuse_entry:sigma0" : "refused|refuse_entry:rows";
                 row.n_used = sol.n_used;

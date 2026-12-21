@@ -189,7 +189,8 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
     if (gfu_armed) gfJumpTest_(ctx, gfu_link);
     // The satellites' other phases, which its response asks (estimation.cycle_slip.gf_jump_witness).
     if (GfJumpWitness::armed(config_.getCycleSlipConfig()))
-        gf_jump_.witness.advance(modeled_obs, epoch_now_s, dt, ctx.gap_detected, config_.getCycleSlipConfig().lli_slip_mask);
+        gf_jump_.witness.advance(modeled_obs, epoch_now_s, dt, ctx.gap_detected,
+                                  config_.getCycleSlipConfig().lli_slip_mask);
 
     // --- Gap-hold registration (pre-pass) ---
     // A phase signal that dropped out this epoch (no observation, no LLI)
