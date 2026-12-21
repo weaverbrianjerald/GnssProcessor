@@ -1,0 +1,180 @@
+# MNR: the monoliths that grew since the network reorganization, split at identical behaviour
+
+**STATUS**
+
+- **id:** MNR
+- **topic:** tooling
+- **status:** open
+- **summary:** Pre-registered 2026-12-21 on the author's order of that day (refactor any new monolith sections), relayed by the managing session: the files and functions under `src/core/` and `include/` that grew large or came to mix several concerns since the reorganization of the network producer ended (`bb9a352`) are measured, ranked and split along the seams of `docs/onboarding/where_new_code_goes.md`. No key, no default, no log or trace text and no number changes.
+- **dates:** 2026-12-21 (survey; pre-registered)
+- **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
+- **code:** branch `refactor/monoliths-2026-12-21` from `round/r47-2026-12-18` at `4a46963`, worktree `D:/GnssProcessorSupport/worktrees/monolith_refactor`.
+- **run dirs:** scripts, tables and logs in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`.
+- **source:** the managing session's order of 2026-12-21; the organization directive of 2026-10-08 in `CLAUDE.md` (section "Conventions").
+
+**Outcome.** Survey done 2026-12-21, no code moved yet. `src/core/` grew by 31 % since the reorganization while the functions of 300 lines or more went from 83 to 90: the new monoliths are few. First in rank is `networkSetup_` (1,565 to 1,893 lines, 17 setup stages in one body), then four files of the real-time engine that each hold several concepts, the live user, the product emitter's store step and the built-in user's driver. The files with an active writer (station verdict, earthquake response, ring fix, network loader) are listed and wait.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 0. Rules of this work
+
+- One commit, one idea. A move carries the code over unchanged; a cut or a rename is a commit of its own after it.
+- A behaviour change is out of scope: where a merge of two copies would move a number, both copies stay and the case is listed.
+- Proof per batch: the moved text compared byte for byte with the base commit, the epoch lint, the run-state check, the configuration dump check, the whole Debug unit suite, the simulator self test, then the same-build equality of the reference arms on a Release build.
+
+## 1. How it was measured
+
+| name here | commit | meaning |
+|---|---|---|
+| nom | `bb9a352` (2026-11-02) | end of the network reorganization (the docs record after the merge of its last step) |
+| main | `88d58a2` (2026-12-05) | `main` |
+| now | `4a46963` | newest code |
+
+`measure.py` reads each commit with `git archive` and counts lines per file and per function (from the line of the
+definition to its closing brace, comments included). Tables: `size_files.csv`, `size_funcs.csv`, ranked in `rank.txt`
+(files of 1,500 lines or grown by 400; functions of 150) and `rank2.txt` (functions of 120 grown by 50, by growth).
+`clones.py` / `clones.txt`: equal runs of nine statements or more in two places, and equal helper names. The function
+finder is textual, not a compiler: a function's length can be off by a line or two, and a renamed or moved function
+shows as new (`nom` 0).
+
+| | nom | main | now |
+|---|---|---|---|
+| lines `src/core/` | 189,840 | 223,125 | 249,069 |
+| lines `include/` | 119,565 | 146,993 | 164,823 |
+| functions | 5,264 | 6,497 | 7,714 |
+| functions of 150 lines or more | 221 | 235 | 255 |
+| functions of 300 lines or more | 83 | 86 | 90 |
+
+The code grew by 34 %, the number of functions by 47 %, the functions of 300 lines or more by 8 %. Most new code came in
+short functions. The new monoliths are few and are named below; the larger part of the long functions is older than the
+reorganization (section 6) and is not this work.
+
+## 2. The ranked table (files with no active writer found)
+
+Lines are nom / main / now. "Seam" is the place by `docs/onboarding/where_new_code_goes.md` or the nearest existing pattern.
+Risk: low = a move of whole functions; medium = a long function cut into named steps that share many locals;
+high = the order of side effects or the lifetime of objects matters.
+
+| # | file, function (line) | lines nom / main / now | concerns mixed | belongs to | proposed split | risk |
+|---|---|---|---|---|---|---|
+| 1 | `network/driver/ApplicationNetworkSetup.cpp`, `Application::networkSetup_` (193) | function 1,565 / 1,754 / **1,893**; file 1,804 / 1,995 / 2,159 | 17 setup stages in one body: roster and closed-loop flags; epoch schedule; phase-family renames; parse, load, window; broadcast health; product cache, navigation staging, feed rule, precise-product refusal; broadcast clock a priori; ionosphere and code-bias datum inputs; signal coverage gate; station build (marker to ARP, model arming, antenna match, detectors); families as armed; roster table; parallelism; product emitter; S-basis contract; closed-loop consumer | the setup rule: a builder in the file of the subsystem that consumes what it builds, called once, never inline | keep `networkSetup_` as the ordered list of stages; each stage a function with its inputs and outputs in the signature; commits stage by stage. First the stages with few shared locals (roster table, parallelism, families as armed, consumer-only notes, health door), then product cache / broadcast clock, station build (a function per station), coverage gate, emitter plus contract, consumer. The four run-end reports at the file's end go to a report file | **high**: `NetworkSetupResult` member order is normative (references into the roster, the sync and the store); two phase-family refusals throw and others return 1; log order must not move |
+| 2 | `realtime/RealTimeEngineSlipQc.cpp`, `detectAndRepairSlips` (42), `threeCarrierTest_` (478), `gfJumpTest_` (869) | file 299 / 299 / **1,247**; functions 271 / 271 / 335, 0 / 0 / 186, 0 / 0 / 160 | the main slip step, the shared reset response, the three-carrier test, the geometry-free jump test, the pair-step test, the wind-up restart and its ledger | consumer slip seam, one file per detector, as `RealTimeEngineCodeBiasGap.cpp` and `RealTimeEngineCarry.cpp` already are | moves: `RealTimeEngineThreeCarrier.cpp`, `RealTimeEngineGfJump.cpp` (with the pair step), `RealTimeEngineWindUpRestart.cpp`; then the TurboEdit block of `detectAndRepairSlips` (about 150 lines) becomes a named private step | low for the moves, medium for the cut |
+| 3 | `app/ApplicationRealtime.cpp`, `runClosedLoopLive` (854), `runRealTime` (348) | file 762 / 763 / **1,124**; functions 0 / 0 / 269, 427 / 427 / 505 | the live streaming user, the tail-following user of the network's product files, the contract check, the pace, epoch assembly from two input forms | an application entry point per file, as `ApplicationConsumerReplay.cpp` | move `runClosedLoopLive` to its own file; cut it by its phases (wait for the head, open, one block, one epoch, summary); then the contract lambdas and the product source of `runRealTime` into named functions | low for the move, medium for the cuts |
+| 4 | `realtime/RealTimeEngineSsrBreaks.cpp`, `keepUnsettledFloat_` (618), `keepUnsteppedMarks_` (439), `reactToDatumChange_` (245) | file 1,191 / 1,504 / **1,902**; functions 0 / 0 / 240, 0 / 114 / 143, 0 / 117 / 143 | the reactions to a moved datum, the tests that keep holds through a datum change or a mark, the phase-bias step family (reset, carry, translate) | the breaks seam keeps the reactions and their order; the tests and the phase-bias family are concepts of their own | moves: `RealTimeEngineKeepHolds.cpp` (three functions and their helpers), `RealTimeEnginePhaseBiasStep.cpp` (`resetOnPhaseBiasDisc`, `carryOnPhaseBiasDisc_`, `translatePhaseBiasStep_`); then the block written twice there (28 lines, 1044 and 1168) becomes one helper | low for the moves; the call order in the driver is not touched |
+| 5 | `realtime/RealTimeEngineEstimate.cpp` | file 583 / 861 / **1,515** (no function over 150) | update and AR step, the network's ionosphere and wet-delay constraints, the detached hold, the AR quality and colour summaries, the ambiguity level check | estimate seam keeps the step's order; constraints, detached hold and level check are concepts | moves: `RealTimeEngineNetworkAtmosphere.cpp`, `RealTimeEngineDetachedHold.cpp`, `RealTimeEngineAmbLevel.cpp` | low |
+| 6 | `realtime/RealTimeEnginePrepare.cpp`, `dropUnrecorded` (175), `testGrossRows_` (608) | file 138 / 479 / **859**; functions 0 / 232 / 232, 0 / 0 / 232 | conditioning steps next to two tests with state, counters and logs of their own | `UnrecordedSatGate.cpp` and `GrossRowTest.cpp` hold the arithmetic; the engine side belongs in one file each | moves: `RealTimeEngineUnrecorded.cpp`, `RealTimeEngineGrossRows.cpp`; then both functions cut into collect, decide, act, report | low, then medium |
+| 7 | `products/NetworkProductEmitter.cpp`, `NetworkProductEmitter::emitToStore` (443) | function 405 / 889 / **918**; file 867 / 1,570 / 1,678 | eight declared pre-passes (age, code set change, clock set change, datum scope, phase step visibility, step class, continuity, unsettled steps) and one per-satellite loop of about 360 lines | the emitter; the pre-passes already have names in the comments | each pre-pass a private function returning its set; then the per-satellite loop's clock, code and phase records into three functions | medium: the passes share sets; the order of the discontinuity counters is output |
+| 8 | `network/slip/GfArcJump.cpp`, `networkSlipDrainGfArcJump` (546) | function 94 / 337 / 337; file 359 / 876 / 974 | step of the arcs, terms of the hybrid test, decision and answer, log | PASS A drain stage | three `static` steps with a plain struct between them | medium |
+| 9 | `app/ClosedLoopUser.cpp`, `closedLoopUserOpen` (225), `closedLoopUserEnd` (841), `processOne` (601) | file 0 / 0 / **996**; functions 264, 154, 122 | configuration checks, contract, construction, epoch processing, grading, summary text | application user driver | `closedLoopUserOpen` into header, products, engine, traces; the end report into its own file | medium |
+| 10 | `products/StationInfoFile.cpp`, `fillStation` (118) | file 708 / 708 / **1,238**; function 0 / 0 / 166 | reading the station file, and resolving coordinates and the antenna reference point | products | move the coordinate half (from line 921) to `products/StationCoordinates.cpp`; cut `fillStation` by record kind | low |
+| 11 | `network/carry/Inject.cpp`, `networkInjectEpoch` (611), `networkInjectArm` (424) | 308 / 332 / 426, 101 / 108 / 186 | one branch per injected event kind | carry; one function per kind | the branches become functions called from a short switch | medium; the injector is the instrument of the other sessions' events, so better between two campaigns |
+| 12 | `realtime/NetworkIonoConstraint.cpp`, `decide` (401), `anchorPivot_` (643); `realtime/NetworkIonoSameEpoch.cpp`, `planeSameEpoch` (68) | file 0 / 581 / 972; functions 0 / 184 / 204, 0 / 45 / 128, 0 / 119 / 153 | choice of rows, pivot, plane fit; pair corrections written twice (18 lines, `NetworkIonoConstraint.cpp:30` and `NetworkIonoSameEpoch.cpp:226`) | realtime atmosphere supply | one owner for the pair corrections; `decide` into candidates, pivot, verdict | medium |
+| 13 | `include/realtime/RealTimeEngine.hpp` | 1,381 / 1,873 / **2,693** | every feature's counters, latches and settings as members of one class | one header per feature's state, as `realtime/UnrecordedSatGate.hpp` | after 2 to 6: the counters of one feature into one struct in that feature's header; the member order of filters and stores is not touched | medium; about twelve engine tests include it |
+| 14 | `filter/AmbiguityResolver.cpp`, `searchAndAccept_` (2839), `resolveCore_` (673), `applyMwWlConstraintsNlWl_` (4034), `resolveWlOnly` (3637) | file 2,898 / 4,394 / **4,728**; functions 0 / 0 / 507, 0 / 521 / 528, 562 / 562 / 562, 347 / 347 / 347; header 798 / 2,150 / **3,042** | five fixing paths in one file: single-difference core, wide-lane first, wide-lane only, narrow-lane with wide-lane, double difference; search, acceptance tests, logs and write back in one function | filter; `AmbiguityResolverWideLane.cpp` shows the pattern | moves by path into `AmbiguityResolver<Path>.cpp`; then `searchAndAccept_` into search, acceptance battery, partial set, write back | low for the moves, high for the cut; **asks the managing session first** (section 7) |
+| 15 | `network/qc/RaimWithinEpoch.cpp`, `networkWithinEpochAdapt` (1210) | function 363 / 528 / **661**; file 1,642 / 1,981 / 2,183 | the loop of re-solves, the choice of the answer, the counters, the log; one block written twice (10 lines, 1523 and 1808) | RAIM within epoch | loop body into choose, apply, re-solve, judge | high: runs inside the solve and re-solves it; **asks first** |
+
+Smaller, in the same files' commits or left: `rinex/MultiRinexSync.cpp` `synchronizeUnion` (148, new, changed in round 47),
+`filter/KalmanPostFitQc.cpp` `resetInnovationNamedSatellite_` (0 / 51 / 140), `realtime/RealTimeEngineCodeBiasGap.cpp`
+`revalidateCodeBiasGaps_` (0 / 125 / 148), `config/GnssConfigLoad.cpp` `loadArFixingGateForms_` (0 / 96 / 331).
+
+Large but already in order, no work proposed: `network/solve/ChainDatum.cpp` (4,047 lines, longest function 89),
+`network/state/WarmResume.cpp` (staged functions), `realtime/RealTimeEngineCarry.cpp`, `network/solve/ChainFrame.cpp`.
+
+## 3. The files that must stay thin
+
+| file | lines nom / main / now | state |
+|---|---|---|
+| `network/driver/ApplicationNetworkEpoch.cpp` | 617 / 634 / 676 (`networkProcessEpoch_` 465 / 479 / 515) | still a list of seam calls; the growth is new calls and their placement comments. Inline: the epoch clock values, one RAIM arming condition at the call, one comparison of emitted counts. **Has an active writer.** |
+| `network/driver/ApplicationNetwork.cpp` | 354 / 363 / 384 (`runNetwork` 156 / 160 / 176) | thin. Inline: the station-name table, the pace loop of the live rehearsal, the save and restore of the linear-algebra thread count. The pace loop belongs beside `realtime/PaceClock` |
+| `network/driver/ApplicationNetworkSetup.cpp` | 1,804 / 1,995 / 2,159 | **not thin**: rank 1 |
+| `network/solve/SolveGlue.cpp` | 455 / 456 / 456 | thin |
+| `network/runend/Teardown.cpp` | 68 / 68 / 68 | thin |
+| `realtime/RealTimeEngine.cpp` | 730 / 749 / 872 (`processEpoch` 194 / 200 / 235) | an ordered list. Inline: per-epoch clears of the readouts, the run-length anchor, the predict block, more than twenty covariance audit calls. The clears and the predict block could be two private steps |
+| `app/Application.cpp` | 567 / 584 / 605 | thin |
+
+## 4. The same rule in two places
+
+| rule | places | proposal |
+|---|---|---|
+| median | nine files, in **two conventions**: the upper middle element (`RingFixPostfit.cpp`, `PostFitCode.cpp`, `Vcf.cpp`, the last 0.0 on an empty list) and the mean of the two middle ones (`RingFixWindow.cpp`, `StationVerdict.cpp`, `DatumHold.cpp`, `NetworkIonoSameEpoch.cpp`, `MarkKeep.cpp`, `NetworkIonoConstraint.cpp`). `network/qc/RobustStats.hpp` already owns both (`medianCopy`, `medianMidMean`) | each file calls the owner **of its own convention**, so no number moves. Whether two conventions are wanted is a question of behaviour, not of this work |
+| incomplete beta function (Student t, F) | `math/StudentT.cpp`, `filter/FixingGateForms.cpp`, `realtime/MarkKeep.cpp` | **left as they are**: compared line by line, the three stop at different tolerances (3e-14 against 1e-15) and different iteration limits (300, 299, 500), and one orders its operations differently. One owner would be a change of behaviour; the managing session decides whether it is wanted |
+| incomplete gamma function | `InnovationIdentification.cpp`, `FixedCycles.cpp` | one owner only if a line-by-line comparison finds them equal; else left and listed |
+| split of a CSV line; atomic write | `products/NetworkStateSnapshot.cpp` and `realtime/RtStateSnapshot.cpp` (38 and 15 equal statements), two more line splitters | one helper in `common/` |
+| speed of light as a literal | about ten places and `RealTimeEngineSlipQc.cpp` | `Constants::SPEED_OF_LIGHT`, the same double |
+| the built-in user's construction | `networkSetup_` (1972 to 2082) and `closedLoopUserOpen`, whose comment says it is identical | one builder, after rank 1 and 9, if a line-by-line comparison finds them equal |
+| the S-basis contract check | `runRealTime` (two lambdas) and `closedLoopUserCheckContract` | one owner for the comparison; the texts differ and stay as they are |
+| small helpers | `continuousSeconds`, `gnssTimeOf`, `wrapPi`, `observedPhase`, the class `Stopwatch`: two copies each; about eleven list joiners | one owner each where the body is equal |
+
+## 5. Files with an active writer: surveyed, not edited
+
+| file, function (line) | lines nom / main / now | what a later refactor would do | writer found |
+|---|---|---|---|
+| `config/GnssConfigLoadNetwork.cpp` | 12,983 / 14,874 / **16,154**; `loadNetworkCarries_` (5526) 1,204 / 1,374 / 1,508, `validateNetworkCarryPosture_` (13519) 1,049 / 1,170 / 1,185 and others near 1,000 | one source file per section (carries, QC tiers, observability, emission, validation), then the loaders per key family. Also shortens the build: one key recompiles the whole 16,000 lines today | every round |
+| `config/NetworkConfigTypes.hpp` (0 / 4,126 / 4,846), `config/GnssConfig.hpp` (9,109 / 11,456 / 12,107) | | key families into their own headers, as `StationOpenConfig.hpp` | every round |
+| `network/state/Entities.hpp` (1,875 / 2,625 / 2,825), `network/state/RunContext.hpp` (2,788 / 3,069 / 3,168) | | counters of one subsystem into its own header | verdict, round 46b |
+| `network/qc/StationVerdict.cpp`: `networkStationVerdict` (627) 170, `networkStationVerdictRunEnd` (827) 160, `windowRulesEpoch` (175) 135 | file 0 / 0 / 988 | the rules, the withhold and the run-end report in three files | `qc/verdict-way-back-2026-12-21`, `net/earthquake-response-46b-2026-12-18` |
+| `network/qc/StationReturn.cpp`: `networkStationReturn` (243) | 0 / 0 / 205 | read, test, adopt, log | the same |
+| `network/state/StationMemory.cpp`: `networkStationMemoryRestore` (340) | 0 / 310 / **402** | one reader per record kind and a table of kinds; every new record kind grows this function today | the same |
+| `network/qc/StationOpen.cpp`: `networkStationOpenAfterSolve` (307); `network/carry/StationPositionPrior.cpp`: `networkHarvestRxPosition` (507) | 0 / 0 / 132; 0 / 0 / 155 | short; one cut each | round 46b |
+| `network/ar/RingFixSeams.cpp`: `networkRingFixRunEnd` (745) | 0 / 395 / **413** | a table of report lines per subject, in a report file | round 46b |
+| `network/ar/RingFix.cpp`: `ringFixDecideStep` (597); `network/ar/RingFixDecide.cpp`: `networkRingFixDecideCascades` (914), `networkRingFixDecideReadings` (483) | 0 / 285 / 285; 0 / 283 / 285; 0 / 166 / 206 | the decide step by its stages; each cascade a function | round 46b; the serial split has a stage left in this file |
+| `network/driver/ApplicationNetworkEpoch.cpp`, `network/runend/RunEnd.*` | section 3 | none needed | verdict |
+
+## 6. Long functions older than the reorganization (listed only)
+
+`networkSolPrep` 1,300 / 1,322 / 1,370; `networkPostFitRaim` 1,238 / 1,314 / 1,323; `networkEmitStore` 807 / 890 / 911;
+`networkGrossLosScreen` 711 / 824 / 812; `networkSlipIfTdDriver` 676 / 797 / 817; `networkElectPhaseAnchors`,
+`buildCodeBiasDatumRows`, `NetworkRunTraces::openAll`, `RinexParser::parse`, `networkMeasurementAdmission`,
+`loadEstimationSection_` 816 / 991 / 1,109, `loadProcessingSection_` 915 / 994 / 1,031. They grew little and are not new
+monoliths. Each is a piece of work of its own, after this one, if ordered.
+
+## 7. Questions to the managing session
+
+1. **`filter/AmbiguityResolver.cpp`, `.hpp`, `AmbiguityResolverWideLane.cpp`** (rank 14) changed in round 47. No unmerged
+   branch with further work on them was found. Free?
+2. **`network/qc/RaimWithinEpoch.cpp`** (rank 15) changed in round 47. Free, and wanted now, or after the round's arming question?
+3. **`network/ar/RingFixDecide.cpp`**: is a stage of the serial split still to be written there? Until answered it counts as taken.
+4. **`network/carry/Inject.cpp`** (rank 11): is another session adding an event kind? Until answered it waits.
+5. Of the other files changed between `38b8336` and `4a46963`, this plan edits only `ApplicationNetworkSetup.cpp` (the epoch
+   schedule's lines, already in the base commit). `MultiRinexSync`, `RinexParser`, `EpochSchedule`, `ChainFrame`, `ChainDatum`,
+   `RedundancyCensus`, `Raim`, `Coupling`, `Responses`, `ProducerAr`, `AmbFloat` are left alone.
+6. The review branch for `main` (`fix/ppp-week-roll-and-event-records-2026-12-18`) touches none of the files of ranks 1 to 13.
+
+## 8. The order
+
+One commit per step, a move never with a cut; every batch ends with the suite, the self test and the lints, then a Release for
+the same-build equality.
+
+| batch | content | why here |
+|---|---|---|
+| 0 | this card, its list entry, the survey as its body | before the first code commit |
+| A | ranks 2, 4, 5, 6: the real-time engine's **moves** only (ten new files, function bodies unchanged) | the lowest risk and the largest gain for a reader; no signature changes; free files |
+| B | rank 1, the stages of `networkSetup_` with few shared locals; then the others one by one | the largest single function that is new growth, needs the most care, so with a suite of its own |
+| C | rank 3 and rank 10: moves of the live user and of the station coordinates | low risk |
+| D | the shared helpers of section 4 whose bodies are equal | small commits, each file keeps its convention |
+| E | the cuts of ranks 2, 3, 6, 7, 8, 9, 12 | each function on its own commit |
+| F | rank 13, then ranks 14 and 15 and 11 when free | after the files around them are quiet |
+| G | section 5 | on the managing session's word, best right after a round is merged and before the next one is cut |
+
+The task's order would put `networkSetup_` first by size. Batch A goes before it because it proves the method (branch, suite,
+equality) on moves that cannot change behaviour.
+
+Checks per move: `git diff --color-moved=dimmed-zebra` shows only moved lines and new file heads; the static helpers a file
+needs move with it or gain one owner; comments that name a moved file are updated in the same commit
+(`tests/test_amb_level_check.cpp`, `tests/test_pb_step_translate.cpp`, `tests/test_if_phase_ref_gate_defaults.cpp`,
+`tests/test_station_info_fast_scan.cpp`, `docs/onboarding/where_new_code_goes.md`, `docs/onboarding/02_code_tour.md`). These tests
+name the files in comments only; none was found reading its source text. The `CLAUDE.md` rows that name a file whose content
+moved are proposed in the package, not edited. `scripts/rt_seam_gate.ps1` is the engine's own four-arm check and is
+offered to whoever runs the equality.
+
+What the 44-run equality must cover for batch A and C: arms with the three-carrier test, the geometry-free jump test, the keep
+tests, the gross-row test and the unsettled float **on**, and one live or replayed user. A default-off path that no arm
+drives is proven only by the unit suite, and the package will say which.
+
+## 9. Not verified at the survey
+
+No build and no test had run on this branch when the survey was written. The list of active writers comes from unmerged branches and dirty worktrees
+as of 08:15 on 2026-12-21; a session that has written nothing yet would not show. The equality of the duplicated blocks was
+read from the statement comparison, not compiled; only the beta functions were compared line by line.
