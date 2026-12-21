@@ -1265,7 +1265,7 @@ public:
 
     /// @brief The counters of the user's geometry-free jump test (tests, reports).
     /// @return The test's run counters.
-    const GfJumpUserCounters& gfJumpCounters() const { return gfu_counters_; }
+    const GfJumpUserCounters& gfJumpCounters() const { return gf_jump_.counters; }
 
     /**
      * @brief The run-end line of the user's pair-step test (estimation.cycle_slip.pair_step_cyc).  Silent unless armed;
@@ -2694,16 +2694,8 @@ private:
     CrossSectionSmallPool tc_small_pool_;
     ThreeCarrierCounters tc_counters_;
     long long tc_epoch_idx_{ 0 };
-    /// The user's geometry-free jump test (card GFU): satellite -> arc state (the network's type); the small
-    /// cross-section pools of its two terms' cold form; its run counters and processed-epoch index; its resets.
-    /// Untouched with estimation.cycle_slip.gf_jump_m off.
-    std::map<std::string, GfArcJumpArc> gfu_arcs_;
-    CrossSectionSmallPool gfu_pool_[kGfJumpUserTerms];
-    GfJumpUserCounters gfu_counters_;
-    long long gfu_epoch_idx_{ 0 };
-    SlipResetWatch gfu_resets_;
-    /// What the satellite's other phases say to a flag.  Untouched with estimation.cycle_slip.gf_jump_witness off.
-    GfJumpWitness gfu_witness_;
+    /// The user's geometry-free jump test.  Untouched with estimation.cycle_slip.gf_jump_m off.
+    GfJumpUserState gf_jump_;
     /// The user's pair-step test: the test, and its resets.  Untouched with estimation.cycle_slip.pair_step_cyc at 0.
     PairStepDetector pair_steps_;
     SlipResetWatch pair_step_resets_;

@@ -60,12 +60,12 @@ struct GfJumpWitnessTestAccess {
         std::map<std::string, GfJumpUserLinkEpoch> gf;
         e.gfJumpTest_(ctx, gf);
         if (GfJumpWitness::armed(e.config_.getCycleSlipConfig()))
-            e.gfu_witness_.advance(obs, TimeUtils::continuousGpsSeconds(time), 30.0, false, 3);
+            e.gf_jump_.witness.advance(obs, TimeUtils::continuousGpsSeconds(time), 30.0, false, 3);
         return e.gfJumpRespond_(ctx, gf, {});
     }
-    static long long flags(const RealTimeEngine& e) { return e.gfu_counters_.flags; }
-    static const GfJumpWitness& witness(const RealTimeEngine& e) { return e.gfu_witness_; }
-    static SlipResetCounts resets(const RealTimeEngine& e) { return e.gfu_resets_.counts(); }
+    static long long flags(const RealTimeEngine& e) { return e.gf_jump_.counters.flags; }
+    static const GfJumpWitness& witness(const RealTimeEngine& e) { return e.gf_jump_.witness; }
+    static SlipResetCounts resets(const RealTimeEngine& e) { return e.gf_jump_.resets.counts(); }
 };
 
 namespace {
