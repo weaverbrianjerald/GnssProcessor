@@ -12,6 +12,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <memory>
+#include <string>
 
 namespace GnssProcessor {
 
@@ -27,6 +28,10 @@ namespace GnssProcessor {
         bool retry{ false };
         /// @c network.station_verdict_retry_s (default 86400, one day): the first wait (s).  At least 600.
         double retry_s{ 86400.0 };
+        /// @c network.station_verdict_commands (default empty: none): the file of the operator's commands, read while
+        /// the network runs (network/qc/StationCommands.hpp).  Needs @c network.station_verdict_retry.  The file may
+        /// be absent at the start.
+        std::string commands;
 
         /// @return True when the way back is armed.
         bool armed() const { return retry; }
@@ -35,7 +40,7 @@ namespace GnssProcessor {
     /**
      * @brief Parse the way back's keys (@c network.station_verdict_retry*).
      *
-     * Refused (thrown): a wait under 600 s.  The interlock with the verdict's return is checked by the caller, which
+     * Refused (thrown): a wait under 600 s; a command file without the retry.  The interlock with the verdict's return is checked by the caller, which
      * has it loaded.
      *
      * @param json The whole configuration.

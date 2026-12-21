@@ -788,12 +788,13 @@ enum class StationVerdictState : std::uint8_t {
 };
 
 /// Why a station out stays out to the end of the run (network.station_verdict_return), or, with the way back armed
-/// (network.station_verdict_retry), until its next retry.
+/// (network.station_verdict_retry), until its next retry (by the operator: until the operator's return).
 enum class StationVerdictFinal : std::uint8_t {
     None = 0,        ///< Not final: a station out returns after its proof.
     Unsettled = 1,   ///< Its station-user had not settled 3 hours after the out edge.
     Unstable = 2,    ///< Out for the third time in the run, or named by the pull after a return (a moving station, network.station_verdict_pull).
     NamedAgain = 3,  ///< Named by rule K or rule V after a return at its held coordinate; with the way back armed also out by any rule within a day of a retry's return.
+    Operator = 4,    ///< Out by the operator's command (network.station_verdict_commands): no proof, no retry.
 };
 
 /// The way back of a station the verdict holds out for good (network.station_verdict_retry,
@@ -806,6 +807,8 @@ struct StationWayBack {
     bool   trying{false};        ///< In a retry: its proof, or its return less than a day ago.
     std::array<double, 3> out_history_s{-1.0, -1.0, -1.0};   ///< Its last three out edges, the newest last (-1: none).
     double proof_s{-1.0};        ///< Its station-user's start: the settle limit counts from it (-1: none started).
+    bool   operator_coord{false};   ///< Its held coordinate was given by the operator (network.station_verdict_commands).
+    bool   operator_check{false};   ///< The proof under way tests that coordinate: its settle says whether the data agree.
 };
 
 /// One station's verdict (network.station_verdict).  Written by networkStationVerdict after the FrameDiag

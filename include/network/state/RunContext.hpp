@@ -79,6 +79,7 @@
 #include "network/solve/StationEntry.hpp"   // StationEntryCounters
 #include "network/qc/StationVerdict.hpp"    // StationVerdictCounters
 #include "network/qc/StationWayBack.hpp"    // StationWayBackCounters
+#include "network/qc/StationCommands.hpp"   // StationCommandState (NetworkCarryState::station_commands)
 #include "network/solve/ClockAnchor.hpp"                     // ClockAnchorCounters
 #include "network/solve/ClockDatum.hpp"                      // ClockDatumCounters
 #include "network/state/StateSnapshotCounters.hpp"           // StateSnapshotCounters
@@ -497,6 +498,7 @@ namespace GnssProcessor {
         bool station_verdict_variance{};   ///< Rule V: a station whose post-fit rows grew noisier than its own start goes out (network.station_verdict_variance).
         bool   station_way_back{};           ///< The way back: a station out for good is proven again after a wait (network.station_verdict_retry).
         double way_back_retry_s{86400.0};    ///< Its first wait (s; network.station_verdict_retry_s).
+        std::filesystem::path station_command_path;   ///< The operator's command file (network.station_verdict_commands; empty: none).
         /// The earthquake response (network.station_open_response, config/StationOpenConfig.hpp) with the position
         /// prior on: a group of stations that moved together is opened (network/qc/StationOpen.hpp).
         bool station_open{};
@@ -1876,6 +1878,10 @@ namespace GnssProcessor {
         /// route A's group and reading, the run counters.  Unused with the key off.  Not snapshotted: a resumed leg
         /// starts with no window open (the openings themselves are in the stations' position records).
         StationOpenState station_open;
+        /// The operator's commands (network.station_verdict_commands, network/qc/StationCommands.hpp): the last one
+        /// applied, those read and waiting, the run's tallies.  Unused with no file.  The last applied number
+        /// crosses a warm resume in the station memory; the file is read again.
+        StationCommandState station_commands;
         // zwd_carry: moved to net::StationState::zwd (network/state/Entities.hpp).
         /// Seam-scoped ZWD re-seed window (network.zwd_seam_reseed): emitted epochs
         /// remaining in the post-resume inject window.  Armed by networkTryWarmResume when

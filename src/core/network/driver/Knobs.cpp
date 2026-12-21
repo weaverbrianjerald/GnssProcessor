@@ -218,6 +218,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     if (const auto& wb = config_.getNetworkConfig().station_way_back; wb && wb->armed()) {
         k.station_way_back = true;
         k.way_back_retry_s = wb->retry_s;
+        k.station_command_path = wb->commands;
     }
     {
         // The earthquake response opens positions the prior carries (the loader refuses it without the prior).

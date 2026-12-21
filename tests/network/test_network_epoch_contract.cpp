@@ -114,6 +114,7 @@
 #include "network/qc/StationVerdict.hpp"
 #include "network/qc/StationReturn.hpp"
 #include "network/qc/StationWayBack.hpp"
+#include "network/qc/StationCommands.hpp"
 #include "network/qc/StationOpen.hpp"
 
 #include <gtest/gtest.h>
@@ -274,6 +275,8 @@ using SigStationVerdict = void (*)(NetworkRun&, const NetworkEpoch&);   // direc
 static_assert(std::is_same_v<decltype(static_cast<SigStationVerdict>(&networkStationVerdict)), SigStationVerdict>);
 using SigStationReturn = void (*)(NetworkRun&, const NetworkEpoch&, const StationVerdictWithheld&);   // direct: kept withheld; writes the stations' verdict, held coordinates, station-users, counters, events
 static_assert(std::is_same_v<decltype(static_cast<SigStationReturn>(&networkStationReturn)), SigStationReturn>);
+using SigStationCommands = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' verdict, held coordinates, station-users, the commands' state, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationCommands>(&networkStationCommands)), SigStationCommands>);
 using SigStationWayBackOpen = void (*)(NetworkRun&, const NetworkEpoch&, const StationVerdictWithheld&);   // direct: kept withheld; writes the stations' verdict (a retry), counters, events
 static_assert(std::is_same_v<decltype(static_cast<SigStationWayBackOpen>(&networkStationWayBackOpen)), SigStationWayBackOpen>);
 using SigStationWayBackClose = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' verdict (the waits), counters, events

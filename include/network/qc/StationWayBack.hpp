@@ -109,7 +109,7 @@ StationWayBackEdge stationWayBackEpochEnd(net::StationVerdictRecord& rec, double
 /**
  * @brief A final reason in words.
  * @param f The reason.
- * @return "none", "unsettled", "unstable" or "named_again".
+ * @return "none", "unsettled", "unstable", "named_again" or "operator".
  */
 const char* stationVerdictFinalText(net::StationVerdictFinal f);
 

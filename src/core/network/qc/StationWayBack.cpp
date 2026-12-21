@@ -32,6 +32,7 @@ const char* stationVerdictFinalText(net::StationVerdictFinal f) {
         case net::StationVerdictFinal::Unsettled: return "unsettled";
         case net::StationVerdictFinal::Unstable: return "unstable";
         case net::StationVerdictFinal::NamedAgain: return "named_again";
+        case net::StationVerdictFinal::Operator: return "operator";
     }
     return "none";
 }
@@ -75,13 +76,15 @@ StationWayBackEdge stationWayBackEpochEnd(net::StationVerdictRecord& rec, double
     if (rec.out_s == now_s) {
         // An out edge of this epoch, whatever wrote it.
         rec.way.proof_s = -1.0;
-        std::rotate(rec.way.out_history_s.begin(), rec.way.out_history_s.begin() + 1, rec.way.out_history_s.end());
-        rec.way.out_history_s.back() = now_s;
-        // Out again inside its first day back: the retry failed, with no second proof.  An operator's plant says
-        // nothing about the station.
-        if (rec.way.trying && rec.final_out == F::None && !rec.planted) rec.final_out = F::NamedAgain;
+        // An operator's plant or command says nothing about the station: not in its history, no failed retry.
+        if (!rec.planted) {
+            std::rotate(rec.way.out_history_s.begin(), rec.way.out_history_s.begin() + 1, rec.way.out_history_s.end());
+            rec.way.out_history_s.back() = now_s;
+            // Out again inside its first day back: the retry failed, with no second proof.
+            if (rec.way.trying && rec.final_out == F::None) rec.final_out = F::NamedAgain;
+        }
     }
-    if (rec.final_out == F::None || rec.way.final_s >= 0.0) return e;
+    if (rec.final_out == F::None || rec.final_out == F::Operator || rec.way.final_s >= 0.0) return e;
     e.newly_final = true;
     rec.way.final_s = now_s;
     e.retry_failed = rec.way.trying;
@@ -204,24 +207,27 @@ int networkStationWayBackRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
     if (!ctx.knobs.station_way_back) return 0;
     const StationWayBackCounters& c = ctx.counters;
-    std::string waiting, abandoned;
+    std::string waiting, abandoned, by_operator;
     for (std::size_t i = 0; i < v.setup.stations.size(); ++i) {
         const net::StationVerdictRecord* rec =
             net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::verdict);
         if (rec == nullptr || rec->state != net::StationVerdictState::Out
             || rec->final_out == net::StationVerdictFinal::None)
             continue;
-        std::string& list = rec->way.next_retry_s >= 0.0 ? waiting : abandoned;
+        std::string& list = rec->final_out == net::StationVerdictFinal::Operator ? by_operator
+                            : rec->way.next_retry_s >= 0.0                        ? waiting
+                                                                                  : abandoned;
         list += (list.empty() ? "" : " ") + v.setup.stations[i].name;
     }
     v.log->info("Network (station verdict, the way back): ARMED (network.station_verdict_retry), the first wait {:g} s. "
                 "{} final edge(s) read; {} retr(y/ies) started, {} failed, {} station-epoch(s) of a retry due without "
                 "data; {} station(s) proven after {:g} s in; {} abandoned after {} failed retries in a row.  At the "
-                "end: waiting for a retry: {}; abandoned: {}.  0 final edges with stations unsettled, unstable or "
+                "end: waiting for a retry: {}; abandoned: {}; out by the operator: {}.  0 final edges with stations unsettled, unstable or "
                 "named again above is inert wiring.",
                 ctx.knobs.way_back_retry_s, c.wb_finals, c.wb_retries, c.wb_failed, c.wb_waiting, c.wb_proven,
                 StationWayBackRule::kProvenS, c.wb_abandoned, StationWayBackRule::kMaxFailed,
-                waiting.empty() ? "none" : waiting, abandoned.empty() ? "none" : abandoned);
+                waiting.empty() ? "none" : waiting, abandoned.empty() ? "none" : abandoned,
+                by_operator.empty() ? "none" : by_operator);
     for (const std::string& line : c.wb_report) v.log->info("Network (station verdict, the way back): {}", line);
     return 0;
 }

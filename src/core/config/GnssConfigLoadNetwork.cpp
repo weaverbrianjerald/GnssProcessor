@@ -647,6 +647,10 @@ namespace GnssProcessor {
         if (!std::isfinite(p->retry_s) || p->retry_s < 600.0)
             throw std::runtime_error("network.station_verdict_retry_s must be 600 or more (s): the wait before a "
                                      "station out for good is proven again.");
+        p->commands = jval<std::string>(json, "network.station_verdict_commands", "station_verdict_commands", "");
+        if (!p->commands.empty() && !p->retry)
+            throw std::runtime_error("network.station_verdict_commands requires network.station_verdict_retry: a "
+                                     "command's return is a proof as a retry is.");
         return p;
     }
 
@@ -9224,6 +9228,9 @@ namespace GnssProcessor {
                           "{:g} s, then after twice that at each failed retry; after the third it is reported and "
                           "stays out; a station in for a day after its return starts over; the settle limit counts "
                           "from the station-user's start.", vnc.station_way_back->retry_s);
+                if (!vnc.station_way_back->commands.empty())
+                    log->info("Network: network.station_verdict_commands '{}': the operator's out and return commands, "
+                              "read while the network runs.", vnc.station_way_back->commands);
             }
             // The earthquake response (network/qc/StationOpen.hpp): it opens positions the prior carries, re-solves in
             // the in-epoch step and reads the congruence screen, so it is refused without any of the three.
