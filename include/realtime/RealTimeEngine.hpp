@@ -1814,6 +1814,54 @@ private:
     /// single seam; about two thirds of it is reachable only with
     /// @c estimation.cycle_slip.turbo_edit armed.
     void detectAndRepairSlips(RtEpochContext& ctx);
+    /// What the TurboEdit step decided at one epoch, read by the default resets.  Empty with the step off.
+    struct TurboEditEpoch {
+        /// Satellites whose soft-LLI-held ambiguities the bridge integer-repaired this epoch
+        /// (snapshot + dN·λ).  Both the repairs and the default resets skip them.
+        std::set<std::string> soft_lli_repaired;
+        /// Satellites the step handled; the default resets skip their pair slips.
+        std::set<std::string> handled_sats;
+        /// MW-only code-domain events (GF positively stable): per-satellite phase
+        /// signals the resolver adjudicated clean.  The default resets
+        /// skip a non-LLI MW mandate when the mandate's own signal (the amb_key
+        /// suffix) is adjudicated clean.  The test is per mandate signal, the same
+        /// rule as the post-processing CycleSlipManager, so a mandate on a pair
+        /// outside the GF solve (arc in warm-up, per-signal dropout) still resets
+        /// its unadjudicated signal.
+        std::map<std::string, std::set<std::string>> code_clean_signals;
+        /// Satellites with a WL-settle deferral pending (bridged adjudication
+        /// waiting on the post-restart MW mean): mandates suppressed, holds
+        /// kept alive.
+        std::set<std::string> pending_sats;
+    };
+    /// Whether @p sat is the between-satellite reference of its constellation; false when undifferenced.
+    bool isBssdPivot_(const std::string& sat) const;
+    /**
+     * @brief The TurboEdit joint MW+GF repair and the soft-LLI bridge's resolution, called by detectAndRepairSlips.
+     *
+     * Returns at once without the resolver (@c estimation.cycle_slip.turbo_edit off).
+     *
+     * @param ctx          Epoch context (read).
+     * @param slip_results The MW detector's mandates of the epoch.
+     * @param epoch_now_s  The epoch's continuous GPS time (s).
+     * @param out          What the step decided.
+     */
+    void turboEditStep_(const RtEpochContext& ctx, const std::vector<MwSlipResult>& slip_results,
+                        double epoch_now_s, TurboEditEpoch& out);
+    /**
+     * @brief The default ambiguity reset of every mandate that the TurboEdit step did not handle.
+     *
+     * @param ctx          Epoch context (read).
+     * @param slip_results The MW detector's mandates of the epoch.
+     * @param epoch_now_s  The epoch's continuous GPS time (s).
+     * @param te           What the TurboEdit step decided.
+     * @param tc_link      The three-carrier test's results, by satellite (empty with that test off).
+     * @param tc_mw_sats   Out: the satellites of that test which an MW mandate resets.
+     */
+    void resetMandatedSlips_(const RtEpochContext& ctx, const std::vector<MwSlipResult>& slip_results,
+                             double epoch_now_s, const TurboEditEpoch& te,
+                             const std::map<std::string, ThreeCarrierLinkEpoch>& tc_link,
+                             std::set<std::string>& tc_mw_sats);
 
     // --- SSR datum-break reactions (RealTimeEngineSsrBreaks.cpp; the tests that keep a phase
     // RealTimeEngineKeepHolds.cpp, the phase-bias reactions RealTimeEnginePhaseBiasStep.cpp) ---
