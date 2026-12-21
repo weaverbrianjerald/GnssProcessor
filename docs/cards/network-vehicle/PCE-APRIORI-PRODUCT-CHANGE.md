@@ -16,8 +16,10 @@
   2026-12-18 on the managing session's orders after the desk page
   `D:/GnssProcessorSupport/gates/week_roll_2026-12-18/MIDNIGHT_STEP.md`. Not built.
 - **dates:** 2026-12-18 (pre-registration: the two sites, the bars, the design, the proofs, the triage, the open
-  rows; the null, 2026 day 144 into 145, which shows the same burst without a week roll).
-- **code:** not built. The fold and its two edges would sit in `network/solve/ClockAnchor` (the guarded temporal
+  rows; the null, 2026 day 144 into 145, which shows the same burst without a week roll); 2026-12-21 (sections 9 to
+  11: the reads that chose the form, and the design as ruled).
+- **code:** not built; the build follows section 11 (branch `clock/satellite-step-2026-12-21`). As first planned: the
+  fold and its two edges would sit in `network/solve/ClockAnchor` (the guarded temporal
   anchor of the satellite clocks); the product each clock sample comes from in the clock index of
   `corrections/GnssCorrections` (`interpolateClock`); the broadcast record switch is already mended in
   `BrdcClockApriori::stampWire` (the offset table). Site 2: the IF time-difference detector
@@ -39,9 +41,10 @@
 **Outcome.** Open, not built. The guarded clock anchor (0.09 cm per 30 s) treats a change of a priori product as no
 change: at CODE's midnight per-satellite clock steps of 1 to 10 cm stay on the wire unmarked and differenced users
 take them in one epoch (up to 6 cm vertical); two midnights agree. The IF time-difference detector reads a satellite's
-clock step as a slip: on broadcast clocks 183 false refloats a day in one regional network. Ruled (section 9): the
-detector takes the satellite's pooled step out at every epoch. Section 10: the same pooled step finds the midnight's
-satellites by itself, so the clock anchor can be released by it.
+clock step as a slip: on broadcast clocks 183 false refloats a day in one regional network. Ruled 2026-12-21 (section
+11): the satellite's part of the engine's own station and satellite fit is taken out of the slip test at every epoch, and a
+part beyond the larger of 2 cm and 4 times the satellite's ordinary step releases its clock anchor, marked. The declared
+change of product is not built.
 
 ## 0. The rule
 
@@ -115,6 +118,9 @@ read 2026-12-18 22:04; the page's section 4). The same burst, so the cause is th
 - The wire's mark (`emit_clock_disc`) is fed only by those two: 0 marks at 00:00:00 and +30 s.
 
 ## 3. The design: a change of product is an event at both edges
+
+> **Superseded 2026-12-21 by section 11.** The declared change of product below was considered and is not built: the
+> network's own phase names the satellites that step, at the midnights and at no broadcast record switch (section 10).
 
 - **Decoupling edge.** At the epoch where a satellite's a priori clock is read from a different product than at the
   epoch before (section 4), that satellite's anchored clock prior is not folded: the clock is free in that epoch, as
@@ -396,3 +402,63 @@ only. A user's one answer to that mark is to reopen its offset between systems (
 In the live posture the anchor is off (card LAP, day 316), so there the release has nothing to act on and only the slip
 test's half matters. Scripts: `gates/week_roll_2026-12-18/e12_joint_step.py` (the readings), `e12_column_read.py` (the slip
 test), `e12_release_col.py` (the count); numbers in `out/e12_joint_step.txt`, `out/e12_column_*.txt`, `out/rel_col_*.txt`.
+
+## 11. The design as ruled (2026-12-21)
+
+The managing session ruled on section 10's three questions: yes to each. This section replaces section 3's form and
+section 9's design line as the text the build follows.
+
+**1. One reading of a satellite's step.** Per epoch and signal pair, the engine's station and satellite fit (five sweeps of a
+median polish over the satellites with 5 or more stations). A satellite's step is its own part of the fit. A satellite
+that is only ever a station's reference is read as minus the median station part of the 5 or more stations that share it.
+The fit is computed once per epoch; the slip test and the anchor's release read the same numbers.
+
+**2. The slip test** (the second value of `network.cycle_slip.if_phase_td_sat_centre`, `satellite`). At every epoch each
+value loses its satellite's part and gets its reference satellite's part back; the station's part is never taken out,
+because it may be that station's own slip. At a station whose reference gate has fired and moved the chain, the
+reference's step is out of the values already, and what comes back instead is the median part of the station's
+satellites. A value of a satellite without a part, and a reference's own value, stay as they are today. The gate's reset is
+re-tested with the reference's own part.
+
+The present value, `true`, keeps its meaning (it takes the station's part out as well) and stays off: it swallows a
+slip of a station's reference satellite that the gate does not catch. At REYK00ISL on 2026 day 155, 01:34:30, it
+removes six flags that are real (section 9).
+
+**3. The release of the clock anchor** (`network.clock_anchor_step_release`, default off). A satellite whose step about its
+constellation's median is beyond the larger of 2 cm (`_floor_m`) and 4 times (`_k`) its own ordinary step is released. The
+ordinary step is 1.4826 times the median size of its last 60 steps, read once there are 10. The release is today's path
+and no second one: the satellite goes into `slip.sat_clock_step`, its anchor folds loose in the same epoch and for 4 epochs in
+band, and the edge writes the clock mark.
+
+**Considered and not built: the declared change of product** (section 3). The data name the event by themselves: at both
+midnights the pooled step fires in that one epoch and in no other, on the satellites that stepped, and at 844 broadcast record
+switches it fires no more often than elsewhere. A declaration would also free the noisy GPS clocks for a step they do not
+have in the phase (G05: -16.9 cm in the file's extrapolation, -1.5 cm in the stations' phase).
+
+**Stated limits.**
+
+- A step under 2 cm stays on the wire and fades as today.
+- A satellite with fewer than 5 readings is not covered.
+- A step common to a constellation is invisible to the fit. The differenced user of the reference posture does not see it
+  either. An undifferenced user of two systems sees its offset between them move: 19.4 and 4.5 cm at the two midnights.
+
+**Triage:** as section 6 for the release (field-inert for the six-hour reference runs, field-blocking for a run across a
+product boundary with the anchor on). For the slip test, field-blocking for the live posture on broadcast clocks (183 false
+refloats a day in one regional network, section 9).
+
+**Proofs, written before the build** (they replace proofs 1 and 2 of section 5):
+
+1. **The two midnights, both keys off against on.** Released satellites: 11 and 20, at 00:00:00 only (section 10's list).
+   Clock marks equal to the satellites released. The fraction of the step taken at the epoch near 1 (0.06 and 0.19 off).
+   Block-Baarda rows at the second midnight below 359 and at the first below 254. E12: 0 flags at the second midnight, its six
+   links held, so at most 5 of the epoch's 11 link releases left. Six users: their error at the epoch and over the next hour, with what the
+   mark costs them (their offset between systems reopened) read apart. Wrong holds 0.
+2. **Day 316 on broadcast clocks, the slip test alone** (the anchor is off there): the 183 refloats of section 9 gone; new
+   flags as in section 10's table (18 for LP6); held share and users against the twin.
+3. **Eight days and the simulator, both keys on:** no release; the flags that differ are the 4 gone and 4 new ones per
+   system set, named; a day without one is identical in products and traces but for the new counters.
+4. **Both keys off:** equal to the engine before the build in every file.
+5. **Unit cases:** a common step becomes the satellite's part and flags nowhere; a slip at one station flags as today; an
+   uncaught step of a station's reference stays in that station's values; a reference that no station tracks otherwise is read
+   from the stations sharing it; a chain the gate has moved is not corrected twice; the release bar from the floor and from
+   the satellite's own history; fewer than 5 readings do nothing.
