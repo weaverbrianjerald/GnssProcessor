@@ -444,21 +444,21 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
     const auto& ssr = ssrStore();
 
     // Re-coupling edge: the integer search of the previous epoch, inside the window after a settle.
-    if (usf_window_left_ > 0) {
+    if (unsettled_float_.window_left > 0) {
         if (last_ar_ran_) {
-            ++usf_counters_.searched_in_window;
-            usf_counters_.held_in_window     += last_ar_result_.n_held_pairs;
-            usf_counters_.released_in_window += last_ar_result_.held_left;
+            ++unsettled_float_.counters.searched_in_window;
+            unsettled_float_.counters.held_in_window     += last_ar_result_.n_held_pairs;
+            unsettled_float_.counters.released_in_window += last_ar_result_.held_left;
         }
-        --usf_window_left_;
+        --unsettled_float_.window_left;
     }
     if (const char* why = unsettledFloatInertReason(config_.enableBetweenSatelliteSd(),
                                                     config_.networkRequireSignalIntegerForAr(),
                                                     config_.ssrPhaseBiasStepTranslate(),
                                                     config_.ssrPhaseBiasDiscCarry())) {
-        if (!usf_inert_logged_)
+        if (!unsettled_float_.inert_logged)
             log->warn("{}network.closed_loop.unsettled_float is armed but inert: {}.", epoch_prefix, why);
-        usf_inert_logged_ = true;
+        unsettled_float_.inert_logged = true;
         return;
     }
 
@@ -526,15 +526,15 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
         s.constellation = obs.satellite.empty() ? 'G' : obs.satellite[0];
         for (const auto& g : sigs) {
             const std::string key = obs.satellite + "|" + g.code;
-            const auto last = usf_last_ctr_.find(key);
-            if (last != usf_last_ctr_.end() && last->second != g.ctr) s.stepped = true;
-            usf_last_ctr_[key] = g.ctr;
+            const auto last = unsettled_float_.last_ctr.find(key);
+            if (last != unsettled_float_.last_ctr.end() && last->second != g.ctr) s.stepped = true;
+            unsettled_float_.last_ctr[key] = g.ctr;
             p.counters.emplace_back(g.code, g.ctr);
         }
         s.flagged_now = sigs[0].flag && sigs[1].flag;
-        const auto lf = usf_last_flag_.find(obs.satellite);
-        s.flagged_before = lf != usf_last_flag_.end() && lf->second;
-        usf_last_flag_[obs.satellite] = s.flagged_now;
+        const auto lf = unsettled_float_.last_flag.find(obs.satellite);
+        s.flagged_before = lf != unsettled_float_.last_flag.end() && lf->second;
+        unsettled_float_.last_flag[obs.satellite] = s.flagged_now;
 
         // The applied ionosphere-free correction (b_IF - c0), and its drift-corrected step.
         const double value = p.a1 * appliedCorrectionM(oc->c0, sigs[0].bias_m)
@@ -542,14 +542,14 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
         const double t_s = oc->epoch_time.week * 604800.0 + oc->epoch_time.tow;
         // The history is read in the broadcast record of this epoch's correction (a no-op without a
         // stamp); the clock enters the pair at (a1 + a2) times its sign in the row.
-        if (const auto hk = usf_hist_.find(obs.satellite); hk != usf_hist_.end())
-            rebaseStepHistory_(obs.satellite, hk->second, usf_hist_n_[obs.satellite], usf_hist_rec_[obs.satellite],
+        if (const auto hk = unsettled_float_.hist.find(obs.satellite); hk != unsettled_float_.hist.end())
+            rebaseStepHistory_(obs.satellite, hk->second, unsettled_float_.hist_n[obs.satellite], unsettled_float_.hist_rec[obs.satellite],
                                ownClockStamp(oc->iode, oc->clock_iode), (p.a1 + p.a2) * kSatClockPartial);
         else
-            usf_hist_rec_[obs.satellite] = ownClockStamp(oc->iode, oc->clock_iode);
-        const auto h = usf_hist_.find(obs.satellite);
-        const auto n = usf_hist_n_.find(obs.satellite);
-        if (h != usf_hist_.end() && n != usf_hist_n_.end() && n->second >= 2) {
+            unsettled_float_.hist_rec[obs.satellite] = ownClockStamp(oc->iode, oc->clock_iode);
+        const auto h = unsettled_float_.hist.find(obs.satellite);
+        const auto n = unsettled_float_.hist_n.find(obs.satellite);
+        if (h != unsettled_float_.hist.end() && n != unsettled_float_.hist_n.end() && n->second >= 2) {
             const double dt1 = t_s - h->second[0].first;
             const double dt2 = h->second[0].first - h->second[1].first;
             if (dt1 > 0.0 && std::abs(dt1 - dt2) < 1e-3) {
@@ -579,20 +579,20 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
     }
     // The histories advance once per product epoch (a repeated product epoch is not a step).
     for (const auto& u : updates) {
-        auto& h = usf_hist_[u.sat];
-        int& n = usf_hist_n_[u.sat];
+        auto& h = unsettled_float_.hist[u.sat];
+        int& n = unsettled_float_.hist_n[u.sat];
         if (n > 0 && h[0].first == u.t_s) continue;
         h[1] = h[0];
         h[0] = { u.t_s, u.value_m };
         n = std::min(n + 1, 2);
     }
     // A kept satellite that left view before settling.
-    for (auto it = usf_age_.begin(); it != usf_age_.end();) {
+    for (auto it = unsettled_float_.age.begin(); it != unsettled_float_.age.end();) {
         if (!seen.count(it->first)) {
-            ++usf_counters_.lost_unsettled;
+            ++unsettled_float_.counters.lost_unsettled;
             log->info("{}Unsettled float: {} left view before settling (kept float age {} epochs)", epoch_prefix,
                       it->first, it->second);
-            it = usf_age_.erase(it);
+            it = unsettled_float_.age.erase(it);
         } else {
             ++it;
         }
@@ -605,21 +605,21 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
         const Pair& p = pairs.at(v.sat);
         const char cons = v.sat.empty() ? 'G' : v.sat[0];
         if (!v.referenced) {
-            ++usf_counters_.no_reference;
-            if (unsettledFloatLacksReference(samples, cons) && !usf_no_reference_logged_) {
+            ++unsettled_float_.counters.no_reference;
+            if (unsettledFloatLacksReference(samples, cons) && !unsettled_float_.no_reference_logged) {
                 log->info("{}Unsettled float: fewer than {} settled satellites of {} to reference the step; "
                           "the step is used unreferenced (counted as no_reference)",
                           epoch_prefix, kUnsettledMinRefSats, cons);
-                usf_no_reference_logged_ = true;
+                unsettled_float_.no_reference_logged = true;
             }
         }
         const bool keep = v.action == UnsettledFloatAction::Keep || v.action == UnsettledFloatAction::Settle;
         if (!keep) {
             switch (v.action) {
-                case UnsettledFloatAction::ResetOverBound: ++usf_counters_.reset_over_bound; break;
-                case UnsettledFloatAction::ResetNoHistory: ++usf_counters_.reset_no_history; break;
-                case UnsettledFloatAction::ResetReference: ++usf_counters_.reset_reference;  break;
-                case UnsettledFloatAction::ResetHeld:      ++usf_counters_.reset_held;       break;
+                case UnsettledFloatAction::ResetOverBound: ++unsettled_float_.counters.reset_over_bound; break;
+                case UnsettledFloatAction::ResetNoHistory: ++unsettled_float_.counters.reset_no_history; break;
+                case UnsettledFloatAction::ResetReference: ++unsettled_float_.counters.reset_reference;  break;
+                case UnsettledFloatAction::ResetHeld:      ++unsettled_float_.counters.reset_held;       break;
                 default: break;
             }
             for (const auto& [code, ctr] : p.counters)
@@ -631,7 +631,7 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
             else if (v.action == UnsettledFloatAction::ResetHeld)
                 log->info("{}Unsettled float: {} reset (an ambiguity of the pair is held): left to the phase-bias "
                           "reset", epoch_prefix, v.sat);
-            usf_age_.erase(v.sat);   // the reset path re-floats it; a later keep enters anew
+            unsettled_float_.age.erase(v.sat);   // the reset path re-floats it; a later keep enters anew
             continue;
         }
         const int i1 = state_manager_->getAmbiguityIndex(StateKeys::makeAmbiguityKey(v.sat, p.code1));
@@ -646,14 +646,14 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
             if (refloat) state_manager_->noteAmbiguityDiscontinuity(StateKeys::makeAmbiguityKey(v.sat, code));
             noteConsumerSatEvent_(v.sat + "|" + code, refloat ? "unsettled_keep" : "unsettled_settle");
         }
-        usf_counters_.q_sum_m2 += v.q_m2;
-        usf_counters_.max_abs_step_kept_m = std::max(usf_counters_.max_abs_step_kept_m, std::abs(v.step_m));
+        unsettled_float_.counters.q_sum_m2 += v.q_m2;
+        unsettled_float_.counters.max_abs_step_kept_m = std::max(unsettled_float_.counters.max_abs_step_kept_m, std::abs(v.step_m));
         if (refloat) {
-            ++usf_counters_.epochs_kept;
-            auto it = usf_age_.find(v.sat);
-            if (it == usf_age_.end()) {
-                ++usf_counters_.entered;
-                usf_age_[v.sat] = 1;
+            ++unsettled_float_.counters.epochs_kept;
+            auto it = unsettled_float_.age.find(v.sat);
+            if (it == unsettled_float_.age.end()) {
+                ++unsettled_float_.counters.entered;
+                unsettled_float_.age[v.sat] = 1;
                 log->info("{}Unsettled float: {} enters (pair {}/{}, step {:.1f} mm, bound {:.1f} mm, {})",
                           epoch_prefix, v.sat, p.code1, p.code2, v.step_m * 1e3, v.bound_m * 1e3,
                           unsettledFloatModeName(mode));
@@ -661,14 +661,14 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
                 ++it->second;
             }
         } else {
-            const auto it = usf_age_.find(v.sat);
-            const long long age = it == usf_age_.end() ? 0 : it->second;
-            ++usf_counters_.settled;
-            usf_counters_.age_at_settle_sum += age;
-            usf_counters_.age_at_settle_max = std::max(usf_counters_.age_at_settle_max, age);
+            const auto it = unsettled_float_.age.find(v.sat);
+            const long long age = it == unsettled_float_.age.end() ? 0 : it->second;
+            ++unsettled_float_.counters.settled;
+            unsettled_float_.counters.age_at_settle_sum += age;
+            unsettled_float_.counters.age_at_settle_max = std::max(unsettled_float_.counters.age_at_settle_max, age);
             log->info("{}Unsettled float: {} settles, kept float age {} epochs", epoch_prefix, v.sat, age);
-            if (it != usf_age_.end()) usf_age_.erase(it);
-            usf_window_left_ = kUnsettledWindowEpochs;
+            if (it != unsettled_float_.age.end()) unsettled_float_.age.erase(it);
+            unsettled_float_.window_left = kUnsettledWindowEpochs;
         }
     }
     if (p_dirty) state_manager_->setCovariance(P);
@@ -676,7 +676,7 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
 
 void RealTimeEngine::logUnsettledFloatSummary(const char* tag) const {
     if (config_.getNetworkConfig().closed_loop.unsettled_float == "off") return;   // key off: never printed
-    const auto& c = usf_counters_;
+    const auto& c = unsettled_float_.counters;
     log_manager_.getLogger("rt_engine")->info(
         "Unsettled float ({}, {}): entered {}; kept {} epochs; settled {} (age at settle mean {:.1f}, max {} "
         "epochs); resets over bound {} / no history {} / reference {} / held {}; no reference {}; "

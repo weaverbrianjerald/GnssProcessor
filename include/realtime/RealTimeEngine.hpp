@@ -974,7 +974,7 @@ public:
      *        zero, and never printed, with the key off.
      * @return Const reference to the live counters.
      */
-    const UnsettledFloatCounters& unsettledFloatCounters() const { return usf_counters_; }
+    const UnsettledFloatCounters& unsettledFloatCounters() const { return unsettled_float_.counters; }
     /// One INFO line with the unsettled-float counters; silent with the key off.
     /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
     void logUnsettledFloatSummary(const char* tag) const;
@@ -2414,13 +2414,9 @@ private:
     MarkKeepState mark_keep_;
 
     // --- The float kept through a satellite's unsettled time; touched only when armed ---
-    UnsettledFloatCounters usf_counters_{};           ///< Run-end counters.
-    std::map<std::string, int>  usf_last_ctr_;        ///< "sat|signal" -> last phase discontinuity counter seen.
-    std::map<std::string, bool> usf_last_flag_;       ///< sat -> both integer flags up at the last epoch seen.
-    /// sat -> the last two applied ionosphere-free corrections (product time s, value m), newest first.
-    std::map<std::string, std::array<std::pair<double, double>, 2>> usf_hist_;
-    std::map<std::string, int> usf_hist_n_;           ///< sat -> records in usf_hist_ (0 to 2).
-    std::map<std::string, int> usf_hist_rec_;         ///< sat -> the broadcast record usf_hist_ is read in (-1: none).
+    UnsettledFloatState unsettled_float_;
+
+    // --- The step-test histories of the three reactions above, across a change of broadcast record ---
     /// Step-test histories re-expressed in a new broadcast record (realtime/UserReadClock.hpp), and
     /// record changes whose step was not known (left as they were); logged at run end when nonzero.
     long long rec_hist_rebased_{ 0 };
@@ -2429,10 +2425,6 @@ private:
     /// and counts the outcome.  A no-op on a correction without a record stamp of its own.
     void rebaseStepHistory_(const std::string& sat, std::array<std::pair<double, double>, 2>& hist, int n,
                             int& hist_record, int record, double clock_coeff);
-    std::map<std::string, long long> usf_age_;        ///< sat -> epochs kept in the current unsettled state.
-    int  usf_window_left_{ 0 };                       ///< Epochs left in the window after a settle.
-    bool usf_inert_logged_{ false };                  ///< The inert notice was logged.
-    bool usf_no_reference_logged_{ false };           ///< The first no-reference notice was logged.
 
     // --- Per-satellite consumer readout (network.trace_consumer_sat) ---
     /// Armed by @ref setConsumerSatTrace.  Gates both the tail harvest and the

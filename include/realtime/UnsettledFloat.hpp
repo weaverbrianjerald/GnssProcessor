@@ -34,6 +34,8 @@
 
 #include <Eigen/Dense>
 
+#include <array>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -270,6 +272,21 @@ struct UnsettledFloatCounters {
     long long searched_in_window{0}; ///< Searches in the window after a settle.
     long long held_in_window{0};     ///< Held pairs reported by those searches, summed.
     long long released_in_window{0}; ///< Holds that left within the window.
+};
+
+/// Run state of the response; touched only when it is armed.
+struct UnsettledFloatState {
+    UnsettledFloatCounters counters{};           ///< Run-end counters.
+    std::map<std::string, int>  last_ctr;        ///< "sat|signal" -> last phase discontinuity counter seen.
+    std::map<std::string, bool> last_flag;       ///< sat -> both integer flags up at the last epoch seen.
+    /// sat -> the last two applied ionosphere-free corrections (product time s, value m), newest first.
+    std::map<std::string, std::array<std::pair<double, double>, 2>> hist;
+    std::map<std::string, int> hist_n;           ///< sat -> records in hist (0 to 2).
+    std::map<std::string, int> hist_rec;         ///< sat -> the broadcast record hist is read in (-1: none).
+    std::map<std::string, long long> age;        ///< sat -> epochs kept in the current unsettled state.
+    int  window_left{ 0 };                       ///< Epochs left in the window after a settle.
+    bool inert_logged{ false };                  ///< The inert notice was logged.
+    bool no_reference_logged{ false };           ///< The first no-reference notice was logged.
 };
 
 } // namespace GnssProcessor
