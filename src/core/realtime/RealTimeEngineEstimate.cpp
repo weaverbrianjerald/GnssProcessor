@@ -478,17 +478,17 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (config_.getArBand5UnsettledResponse())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Unsettled third-signal phase: left out on {} satellite-epochs; {} entries, {} returns "
-            "(band5_unsettled_response)", tag, band5_unsettled_sat_epochs_, band5_unsettled_entered_,
-            band5_unsettled_left_);
+            "(band5_unsettled_response)", tag, signal_rules_.band5_unsettled_sat_epochs, signal_rules_.band5_unsettled_entered,
+            signal_rules_.band5_unsettled_left);
     if (config_.ssrUnsettledPhaseOut())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Unsettled-phase rule: {} phase rows left out; {} signals left, {} returned "
-            "(processing.ssr_unsettled_phase_out)", tag, unsettled_phase_rows_, unsettled_phase_entered_,
-            unsettled_phase_left_);
+            "(processing.ssr_unsettled_phase_out)", tag, signal_rules_.unsettled_phase_rows, signal_rules_.unsettled_phase_entered,
+            signal_rules_.unsettled_phase_left);
     if (config_.ssrDropUnrecordedThirdSignal())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Third-signal rule: {} observables removed for a missing phase-bias record, on {} satellite-epochs "
-            "(processing.ssr_drop_unrecorded_third_signal)", tag, third_signal_removed_, third_signal_sat_epochs_);
+            "(processing.ssr_drop_unrecorded_third_signal)", tag, signal_rules_.third_signal_removed, signal_rules_.third_signal_sat_epochs);
 }
 
 // The phase-colour column's per-satellite run statistics (documented in RealTimeEngine.hpp).

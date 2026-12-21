@@ -227,4 +227,22 @@ private:
     Counters              counters_;     ///< Run counters.
 };
 
+/// Run state of the rules that leave out single signals (RealTimeEngine::dropUnrecorded): the previous epoch's sets give
+/// the edges, the counts are for the run-end lines.
+struct SignalRuleState {
+    // A third signal without its phase-bias record (processing.ssr_drop_unrecorded_third_signal).
+    long long third_signal_removed{ 0 };                  ///< Its observables removed.
+    long long third_signal_sat_epochs{ 0 };               ///< The satellite-epochs they belonged to.
+    // A third signal whose phase bias is unsettled (band5_unsettled_response).
+    std::set<std::string> band5_unsettled_prev;           ///< The satellites left out at the previous epoch.
+    long long band5_unsettled_sat_epochs{ 0 };            ///< Satellite-epochs left out.
+    long long band5_unsettled_entered{ 0 };               ///< Satellites that entered the rule.
+    long long band5_unsettled_left{ 0 };                  ///< Satellites that left it.
+    // A phase signal whose bias is unsettled (processing.ssr_unsettled_phase_out).
+    std::set<std::string> unsettled_phase_prev;           ///< The keys "sat|signal" left out at the previous epoch.
+    long long unsettled_phase_rows{ 0 };                  ///< Observables left out.
+    long long unsettled_phase_entered{ 0 };               ///< Keys that entered the rule.
+    long long unsettled_phase_left{ 0 };                  ///< Keys that left it.
+};
+
 } // namespace GnssProcessor

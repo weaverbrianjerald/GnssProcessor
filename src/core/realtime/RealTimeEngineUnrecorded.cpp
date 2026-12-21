@@ -95,8 +95,8 @@ void RealTimeEngine::dropThirdSignalsWithoutBias_(RtEpochContext& ctx) {
             if (!has) lacking.insert(code[1]);
         }
         if (lacking.empty()) continue;
-        ++third_signal_sat_epochs_;
-        for (const char band : lacking) third_signal_removed_ += eraseBandObservables(obs, band);
+        ++signal_rules_.third_signal_sat_epochs;
+        for (const char band : lacking) signal_rules_.third_signal_removed += eraseBandObservables(obs, band);
     }
 }
 
@@ -127,21 +127,21 @@ void RealTimeEngine::dropUnsettledThirdSignals_(RtEpochContext& ctx) {
                 && isThirdSignal(kv.first, systemName(obs.system), config_.getArPrimaryBands()))
                 codes.push_back(kv.first);
         for (const auto& c : codes) eraseObservable(obs, c);
-        ++band5_unsettled_sat_epochs_;
+        ++signal_rules_.band5_unsettled_sat_epochs;
     }
     for (const auto& s : unsettled)
-        if (!band5_unsettled_prev_.count(s)) {
-            ++band5_unsettled_entered_;
+        if (!signal_rules_.band5_unsettled_prev.count(s)) {
+            ++signal_rules_.band5_unsettled_entered;
             ulog->info("{}Third-signal phase of {} left out: its phase bias is unsettled (band5_unsettled_response)",
                        ctx.epoch_prefix, s);
         }
-    for (const auto& s : band5_unsettled_prev_)
+    for (const auto& s : signal_rules_.band5_unsettled_prev)
         if (!unsettled.count(s) && carriers_now.count(s)) {   // settled, not set or lost
-            ++band5_unsettled_left_;
+            ++signal_rules_.band5_unsettled_left;
             ulog->info("{}Third-signal phase of {} re-enters with a fresh ambiguity: its phase bias is settled",
                        ctx.epoch_prefix, s);
         }
-    band5_unsettled_prev_ = unsettled;
+    signal_rules_.band5_unsettled_prev = unsettled;
 }
 
 /// An unsettled phase bias on any band: the phase leaves the update, its code stays (ssr_unsettled_phase_out).
@@ -163,20 +163,20 @@ void RealTimeEngine::dropUnsettledPhases_(RtEpochContext& ctx) {
         std::vector<std::string> codes;
         for (const auto& kv : obs.modeled)
             if (keys.count(obs.satellite + "|" + kv.first)) codes.push_back(kv.first);
-        for (const auto& c : codes) unsettled_phase_rows_ += eraseObservable(obs, c) ? 1 : 0;
+        for (const auto& c : codes) signal_rules_.unsettled_phase_rows += eraseObservable(obs, c) ? 1 : 0;
     }
     auto plog = log_manager_.getLogger("rt_engine");
     for (const auto& k : keys)
-        if (!unsettled_phase_prev_.count(k)) {
-            ++unsettled_phase_entered_;
+        if (!signal_rules_.unsettled_phase_prev.count(k)) {
+            ++signal_rules_.unsettled_phase_entered;
             plog->debug("{}Phase {} left out: its bias is unsettled (ssr_unsettled_phase_out)", ctx.epoch_prefix, k);
         }
-    for (const auto& k : unsettled_phase_prev_)
+    for (const auto& k : signal_rules_.unsettled_phase_prev)
         if (!keys.count(k) && present.count(k)) {
-            ++unsettled_phase_left_;
+            ++signal_rules_.unsettled_phase_left;
             plog->debug("{}Phase {} returns with a fresh ambiguity: its bias is settled", ctx.epoch_prefix, k);
         }
-    unsettled_phase_prev_ = keys;
+    signal_rules_.unsettled_phase_prev = keys;
 }
 
 /// Each satellite of the epoch's set with the stream record it lacks, if any, under the armed rules.
