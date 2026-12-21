@@ -350,6 +350,22 @@ void networkRingFixReopenCarry(NetworkRun& run, const NetworkEpoch& ep, const Ri
                                const std::string& sig, double stamp);
 
 /**
+ * @brief Releases one held cascade link: its state, its third signal's carried entry (re-opened against its stamp),
+ *        its counter by cause and its RINGFIX @c cascade_release row.
+ *
+ * Called by the hold epoch's cascade stage for each of its causes and by the stop of the whole network
+ * (@ref networkRingFixNetworkStop, cause @c resume).
+ *
+ * @param run   The run. Written: the cascade link and its counters, its carried entry, run.traces. Read: the station names.
+ * @param ep    The epoch: ep.se.time, ep.clock.pl_now_s.
+ * @param id    The cascade link (station, satellite, reference, third signal), held.
+ * @param c     Its cascade.
+ * @param cause The cause named in the counter and the row.
+ */
+void networkRingFixReleaseCascadeLink(NetworkRun& run, const NetworkEpoch& ep, const RingFixLinkId& id,
+                                      const RingFixCascade& c, const std::string& cause);
+
+/**
  * @brief A parked station's links are forgotten (@ref ringFixForgetStation), with a RINGFIX @c release row of cause
  *        @c gap and @c park=1 for each held one.  Nothing without the ring fix.
  *

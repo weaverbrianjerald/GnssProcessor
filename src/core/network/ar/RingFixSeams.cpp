@@ -390,6 +390,12 @@ void ringFixArmResume(NetworkRingFix& rf, const NetworkConfig& nc, const std::sh
                   "other integers, the decision window of {:.0f} s without re-validation, a slip, a chain event or a new "
                   "break give the integers up (cause resume); a clean measured resumption keeps the hold.",
                   kRingFixResumeLevel, rf.persist_epochs, rf.window_s);
+    rf.network_stop_s = nc.ring_fix.network_stop_s;
+    if (rf.network_stop_s > 0.0)
+        log->warn("Network (ring fix): STOP OF THE WHOLE NETWORK: at the first epoch more than {:g} s after the last one "
+                  "every held link takes an unmeasured resumption and the resume response ({}), before the election; the "
+                  "held cascade links are released with them and no former tree edge is held at its old target.",
+                  rf.network_stop_s, ringFixResumeResponseName(rf.resume_response));
 }
 
 /// The tree-edge test (network.ring_fix.tree_edge_test), named at run start when on.  "cut" acts through the chain's
@@ -844,6 +850,8 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   ringFixResumeResponseName(rf.resume_response), C.resume_kept_clean, tail, C.resume_fresh,
                   C.resume_links.text(linkText));
     }
+    if (rf.network_stop_s > 0.0)
+        log->warn("Network (ring fix, stop of the whole network): {}", ringFixStopRunEndText(rf.network_stop_s, rf.stop));
     if (rf.tree_edge_mode != RingFixTreeEdgeMode::Off) {
         const RingFixTreeEdgeTest& T = rf.tree_edge;
         long long standing = 0;

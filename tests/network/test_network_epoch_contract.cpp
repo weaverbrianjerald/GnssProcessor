@@ -28,6 +28,7 @@
 #include "network/ar/RingFixHold.hpp"     // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"   // the windowed residual monitor
 #include "network/ar/RingFixLock.hpp"     // the lock alarm
+#include "network/ar/RingFixStop.hpp"     // the stop of the whole network
 #include "network/ar/RingFixTreeEdge.hpp" // the tree-edge test (card TET)
 #include "app/Application.hpp"
 #include "network/driver/Epoch.hpp"
@@ -415,6 +416,11 @@ static_assert(std::is_same_v<decltype(static_cast<SigHvResumeFirstEpochRetire>(&
 using SigElectChainDatum = void (*)(NetworkRun&, const NetworkEpoch&, const PhaseDatumCandidates&,
                                     const AnchorHygiene&, EpochPassA&, EpochEvents&);   // writes pass_a, events
 static_assert(std::is_same_v<decltype(static_cast<SigElectChainDatum>(&networkElectChainDatum)), SigElectChainDatum>);
+using SigRingFixNetworkStop = void (*)(NetworkRun&, const NetworkEpoch&);   // before the election: network.ring_fix.network_stop_s
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixNetworkStop>(&networkRingFixNetworkStop)), SigRingFixNetworkStop>);
+using SigRingFixReleaseCascadeLink = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixLinkId&, const RingFixCascade&,
+                                              const std::string&);   // one held cascade link, by cause
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixReleaseCascadeLink>(&networkRingFixReleaseCascadeLink)), SigRingFixReleaseCascadeLink>);
 using SigRingFixHoldEpoch = void (*)(NetworkRun&, const NetworkEpoch&);   // the hold epoch's stages, in order
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldEpoch>(&networkRingFixHoldEpoch)), SigRingFixHoldEpoch>);
 using SigRingFixHoldTruth = void (*)(NetworkRun&, const NetworkEpoch&);

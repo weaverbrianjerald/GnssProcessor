@@ -413,6 +413,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixHold.cpp
     src/core/network/ar/RingFixWindow.cpp
     src/core/network/ar/RingFixLock.cpp
+    src/core/network/ar/RingFixStop.cpp
     src/core/network/ar/RingFixTreeEdge.cpp
     src/core/network/ar/RingFixDecide.cpp
     src/core/network/ar/RingFixPostfit.cpp
@@ -1299,6 +1300,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_frac_bound.cpp
     tests/network/test_ring_fix_window.cpp
     tests/network/test_network_ring_fix_lock.cpp
+    tests/network/test_network_ring_fix_stop.cpp
     tests/network/test_ring_fix_tree_edge.cpp
     tests/network/test_ring_fix_time_keys.cpp
     tests/network/test_held_first_by_life.cpp

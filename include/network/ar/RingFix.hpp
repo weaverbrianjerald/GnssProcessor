@@ -52,6 +52,7 @@
 #include "network/driver/TimeWindows.hpp"  // the time windows of the rule (kNetworkTimeWindows)
 #include "network/qc/CrossSectionTest.hpp"   // CrossSectionPool (the post-fit monitor's tail estimates)
 #include "network/ar/RingFixLock.hpp"      // RingFixLockAlarm (the lock alarm's state)
+#include "network/ar/RingFixStop.hpp"      // RingFixStopState (the stops of the whole network)
 
 #include <spdlog/spdlog.h>
 
@@ -1580,6 +1581,9 @@ struct NetworkRingFix {
     // The re-attachment of untied satellites (network.ring_fix.reattach).
     /// The response to a tracking break of a held link's own (station, satellite) (network.ring_fix.resume_response).
     RingFixResumeResponse resume_response{RingFixResumeResponse::Off};
+    /// A time without an epoch longer than this is a tracking gap for every held link (network.ring_fix.network_stop_s; s; 0: off).
+    double      network_stop_s{0.0};
+    RingFixStopState stop;                  ///< The stage's clock and counters (network/ar/RingFixStop.hpp; empty with it off).
     bool        reattach{false};            ///< The re-attachment is armed (network.ring_fix.reattach).
     /// (family, satellite) -> when the satellite became unsettled and untied (continuous GPS seconds).
     std::map<std::pair<std::string, std::string>, double> untied_since_s;

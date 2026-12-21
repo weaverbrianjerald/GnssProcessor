@@ -365,6 +365,7 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // withholds prune the states an election could otherwise pin.
     networkStationEntryCold(run, ep);   // a refused station's chain memory and carries; inert when off
     networkStationVerdictColdReturn(run, ep);   // a station the verdict returned: its cold entry; inert when off
+    networkRingFixNetworkStop(run, ep);   // every held integer after a stop of the whole network; inert when off
     networkPhaseAnchorEpoch(run, ep, ep.pass_a, ep.events);
 
     networkReceiverPhaseBiasAllocation(run, ep);   // eq34 receiver phase-bias allocation; inert when eq34 is off
