@@ -359,3 +359,32 @@ The gap is measured from the verdict's own last epoch, so an epoch whose solve w
 A warm resume is not such a gap: the verdict's first epoch after it has no previous one. Unit cases:
 `tests/network/test_network_station_verdict_restart.cpp`. Proof after round 47's build: the 24-hour day again
 (forecast in the managing session's request: 0 to 2 out edges).
+
+## 2026-12-21: the way back of a station out for good (round 48, written, not built)
+
+Design `gates/station_verdict_r44/WAY_BACK_DESIGN.md` (accepted by the managing session on 2026-12-18), build plan and
+forecasts `gates/station_verdict_r44/R48_PLAN.md`. Branch `qc/verdict-way-back-2026-12-21` from round 47's tip
+4a46963: b157344 (the retry) and f5b52ea (the operator's commands). Every key default off, ledger rows UNVALIDATED.
+
+The verdict's return gives a station out one proof. A station that does not settle, that is named again after its
+return, that goes out for the third time or that the pull names after a return is out to the end of the run, and a
+service that does not end never reaches that end.
+
+- **The retry** (`network.station_verdict_retry`, first wait `network.station_verdict_retry_s`, 86,400 s): a final edge
+  sets a wait; after it, at the station's first epoch with data, the return's proof runs again under its own bars. A
+  failed retry (not settled, or out again by any rule within a day of the return) doubles the wait. After the third in
+  a row the station is reported once (`sta_abandoned`) and stays out. A station in for a day after a return starts over
+  (`sta_proven`). The out edges that make a station unstable are those of the last 7 days, not of the run. The settle
+  limit counts from the station-user's start, not from the out edge.
+- **The operator's commands** (`network.station_verdict_commands`, a file read while the network runs):
+  `number,out,STATION` takes a station out until the operator's return, with no proof and no retry;
+  `number,return,STATION[,x,y,z]` starts a proof, never a return at once, after setting the held coordinate when one is
+  given. A move the data contradict is adopted at the learned position and said (`operator=contradicted`). An optional
+  `at=<GPS seconds>` applies a command at a set time, so a run on stored data repeats.
+- **A warm resume**: the waits, the failed retries, the last out edges, the last command and a coordinate the operator
+  gave cross it in the station memory. A proof under way starts again with its full limit. The windows of rule K, the
+  pull and rule V start again at the resume; the run says so once (`verdict_windows_restarted`).
+
+The step runs around the verdict's own: before the return's step (the retries due, the stations proven) and after the
+verdict's (this epoch's final edges, whatever wrote them). The verdict and the return keep every edge they own.
+Unit cases: `tests/network/test_network_station_way_back.cpp`, `tests/network/test_network_station_commands.cpp`.
