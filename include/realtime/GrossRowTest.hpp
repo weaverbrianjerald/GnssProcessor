@@ -87,6 +87,7 @@
 #include "common/GnssTypes.hpp"
 
 #include <cstddef>
+#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
@@ -281,6 +282,14 @@ public:
 
 private:
     std::set<std::string> open_;
+};
+
+/// Run state of the test at the user.
+struct GrossRowState {
+    GrossRowEpisodes episodes;   ///< The exclusion episodes, over the run.
+    GrossRowCounters counters;   ///< Run counters.
+    std::ofstream trace;         ///< The trace, opened at its first row.
+    bool trace_tried{ false };   ///< The trace's open was attempted (once per run).
 };
 
 }  // namespace gross_row

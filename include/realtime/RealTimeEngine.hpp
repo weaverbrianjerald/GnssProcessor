@@ -1176,7 +1176,7 @@ public:
      *
      * @return Const reference to the live counters.
      */
-    const gross_row::GrossRowCounters& grossRowCounters() const { return gross_row_counters_; }
+    const gross_row::GrossRowCounters& grossRowCounters() const { return gross_rows_.counters; }
 
     /**
      * @brief One INFO line with the counters of the code-bias gap response
@@ -2684,10 +2684,7 @@ private:
     /// The pre-update gross-error test: the exclusion episodes (run state, so the edges and the
     /// closure are per run; not part of the RT snapshot), the run counters and the lazily opened
     /// trace.  Untouched with processing.gross_row_test off.
-    gross_row::GrossRowEpisodes gross_row_episodes_;
-    gross_row::GrossRowCounters gross_row_counters_;
-    std::ofstream gross_row_trace_;
-    bool gross_row_trace_tried_{ false };   ///< The trace's open was attempted (once per run).
+    gross_row::GrossRowState gross_rows_;
     /// The user's three-carrier test.  Untouched with estimation.cycle_slip.three_carrier_m off.
     ThreeCarrierUserState three_carrier_;
     /// The user's geometry-free jump test.  Untouched with estimation.cycle_slip.gf_jump_m off.

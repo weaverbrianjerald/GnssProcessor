@@ -189,7 +189,7 @@ std::vector<std::string> RealTimeEngine::respondToGrossRows_(const std::vector<g
                                                              const gross_row::EpochVerdict& verdict,
                                                              std::vector<PppObservation>& modeled_obs,
                                                              std::set<std::size_t>& erase_whole) {
-    auto& c = gross_row_counters_;
+    auto& c = gross_rows_.counters;
     std::vector<std::string> action(in.size(), "none");
     if (parseGrossRowMode(config_.getGrossRowTest()) != GrossRowMode::Act) return action;
     for (std::size_t i = 0; i < in.size(); ++i) {
@@ -225,24 +225,24 @@ void RealTimeEngine::writeGrossRowTrace_(const GnssTime& current_time, const std
                                          const gross_row::EpochVerdict& verdict, const std::set<std::string>& abstaining,
                                          const std::vector<std::string>& action) {
     auto log = log_manager_.getLogger("rt_engine");
-    if (!gross_row_trace_tried_) {
-        gross_row_trace_tried_ = true;
+    if (!gross_rows_.trace_tried) {
+        gross_rows_.trace_tried = true;
         std::error_code ec;
         const std::filesystem::path log_dir{ "logs" };
         std::filesystem::create_directories(log_dir, ec);
-        gross_row_trace_.open(log_dir / "gross_row_test.csv");
-        if (gross_row_trace_)
-            gross_row_trace_ << "week,tow,sat,sys,elev_deg,n_bands,bands_u_m,has_amb,has_iono,was_ref,geom_sd_m,"
+        gross_rows_.trace.open(log_dir / "gross_row_test.csv");
+        if (gross_rows_.trace)
+            gross_rows_.trace << "week,tow,sat,sys,elev_deg,n_bands,bands_u_m,has_amb,has_iono,was_ref,geom_sd_m,"
                                 "tested,range_m,centre_m,sigma_m,robust_m,T,resid_dof,resid_chi2,resid_crit,over,"
                                 "declared,abstained,phase_tested,phase_d_m,phase_scale_m,phase_T,phase_over,action\n";
         else
             log->warn("Real-time engine: failed to open the gross-row trace {}",
                       (log_dir / "gross_row_test.csv").string());
     }
-    if (gross_row_trace_) {
+    if (gross_rows_.trace) {
         for (std::size_t i = 0; i < in.size(); ++i) {
             const auto& v = verdict.sats[i];
-            gross_row_trace_ << fmt::format(
+            gross_rows_.trace << fmt::format(
                 "{},{:.3f},{},{},{:.2f},{},{},{},{},{},{:.3f},{},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{},{:.4f},{:.4f},"
                 "{},{},{},{},{:.4f},{:.4f},{:.4f},{},{}\n",
                 current_time.week, current_time.tow, v.sat, grossRowSysLetter(v.sys), in[i].elev_deg, v.n_bands,
@@ -292,7 +292,7 @@ void RealTimeEngine::testGrossRows_(RtEpochContext& ctx) {
     const gross_row::EpochVerdict verdict = gross_row::evaluateGrossRows(in);
 
     // Counters.
-    auto& c = gross_row_counters_;
+    auto& c = gross_rows_.counters;
     ++c.epochs;
     std::set<System> abstaining_sys;
     for (const auto& cv : verdict.cons) {
@@ -328,7 +328,7 @@ void RealTimeEngine::testGrossRows_(RtEpochContext& ctx) {
     writeGrossRowTrace_(current_time, in, facts, verdict, abstaining, action);
 
     // The episode edges.
-    const auto events = gross_row_episodes_.step(present, declared, abstaining, c);
+    const auto events = gross_rows_.episodes.step(present, declared, abstaining, c);
     logGrossRowEvents(events, in, verdict, action, epoch_prefix, log);
 
     if (!erase_whole.empty()) {
@@ -342,7 +342,7 @@ void RealTimeEngine::testGrossRows_(RtEpochContext& ctx) {
 
 void RealTimeEngine::logGrossRowTestSummary(const char* tag) const {
     if (parseGrossRowMode(config_.getGrossRowTest()) == GrossRowMode::Off) return;   // key off: never printed
-    const auto& c = gross_row_counters_;
+    const auto& c = gross_rows_.counters;
     auto log = log_manager_.getLogger("rt_engine");
     log->info("[RT] Consumer gross-row test ({}, mode '{}', alpha {:g}, max fraction {:.2f}): epochs {} / "
               "satellite-epochs tested {} (single-band {}) -> over the range bar {}, over the residual bar {} "
@@ -354,8 +354,8 @@ void RealTimeEngine::logGrossRowTestSummary(const char* tag) const {
     log->info("[RT] Consumer gross-row test ({}): phase half (measured only) satellite-epochs {} -> over {}, "
               "abstained {}; episodes {} -> returned {} (by abstention {}) / lost {} / still out {}; closure {}",
               tag, c.phase_sat_epochs, c.phase_over, c.phase_abstained, c.opened, c.returned,
-              c.returned_by_abstention, c.lost, gross_row_episodes_.open(),
-              gross_row_episodes_.closureHolds(c) ? "HOLDS" : "BROKEN");
+              c.returned_by_abstention, c.lost, gross_rows_.episodes.open(),
+              gross_rows_.episodes.closureHolds(c) ? "HOLDS" : "BROKEN");
 }
 
 }  // namespace GnssProcessor
