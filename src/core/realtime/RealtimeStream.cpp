@@ -52,4 +52,47 @@ std::unique_ptr<RealtimeStream> openPrimary(const RealTimeConfig& rt,
     return nullptr;
 }
 
+std::unique_ptr<RealtimeStream> openAuxRtcmStream(
+    const char* label, const RealTimeConfig::Corrections& cc, const std::filesystem::path& netrc_path,
+    LogManager& lm) {
+    auto log = lm.getLogger("main_log");
+    if (cc.input_type == "file") {
+        log->info("Realtime {}: file replay from {}", label, cc.input_path);
+        auto s = RealtimeStream::openFile(label, cc.input_path);
+        if (!s) log->error("Failed to open {} RTCM file: {}", label, cc.input_path);
+        return s;
+    }
+    if (cc.input_type == "ntrip") {
+        NtripConfig cfg;
+        cfg.host              = cc.ntrip_host;
+        cfg.port              = cc.ntrip_port;
+        cfg.mountpoint        = cc.ntrip_mountpoint;
+        cfg.username          = cc.ntrip_user;
+        cfg.password          = cc.ntrip_password;
+        cfg.netrc_path        = netrc_path;
+        cfg.nmea_gga          = cc.nmea_gga;
+        cfg.reconnect_delay_s = cc.reconnect_delay_s;
+        cfg.use_tls           = cc.ntrip_use_tls;
+        cfg.tls_insecure      = cc.ntrip_tls_insecure;
+        log->info("Realtime {}: NTRIP {}://{}:{}/{}", label,
+                  cfg.use_tls ? "https" : "http", cfg.host, cfg.port, cfg.mountpoint);
+        auto s = RealtimeStream::openNtrip(label, cfg, lm);
+        if (!s) log->error("Failed to start {} NTRIP client", label);
+        return s;
+    }
+    if (cc.input_type == "tcp") {
+        TcpConfig cfg;
+        cfg.host              = cc.tcp_host;
+        cfg.port              = cc.tcp_port;
+        cfg.reconnect_delay_s = cc.reconnect_delay_s;
+        cfg.silent_timeout_s  = cc.tcp_silent_timeout_s;
+        log->info("Realtime {}: TCP {}:{}", label, cfg.host, cfg.port);
+        auto s = RealtimeStream::openTcp(label, cfg, lm);
+        if (!s) log->error("Failed to start {} TCP client", label);
+        return s;
+    }
+    log->error("Unsupported {} input_type: '{}'", label, cc.input_type);
+    return nullptr;
+}
+
 } // namespace GnssProcessor
