@@ -7,11 +7,11 @@
 #include "network/carry/InvariantCarryDriver.hpp"
 
 #include "network/ar/ArcGraph.hpp"   // Dsu, singleTreeOf, fundamentalCycle, chordRestriction
+#include "products/StateText.hpp"    // splitCsv, parseD, parseI
 
 #include <fmt/format.h>
 
 #include <algorithm>
-#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -61,31 +61,13 @@ Eigen::VectorXd wRowOf(const std::map<ArcKey, int>& cycle, const std::vector<Arc
     return w;
 }
 
-// --- Carry-blob (de)serialization helpers (RTB-7).  Self-contained: the snapshot
-//     layer stores the CARRY..CEND blob verbatim, as it does the emitter blob. ---
-std::vector<std::string> splitCsv(const std::string& line) {
-    std::vector<std::string> out;
-    std::size_t start = 0;
-    while (true) {
-        const std::size_t pos = line.find(',', start);
-        if (pos == std::string::npos) { out.push_back(line.substr(start)); break; }
-        out.push_back(line.substr(start, pos - start));
-        start = pos + 1;
-    }
-    return out;
-}
-bool parseLL(const std::string& s, long long& v) {
-    if (s.empty()) return false;
-    errno = 0; char* end = nullptr;
-    v = std::strtoll(s.c_str(), &end, 10);
-    return end == s.c_str() + s.size() && errno != ERANGE;
-}
-bool parseDbl(const std::string& s, double& v) {
-    if (s.empty()) return false;
-    errno = 0; char* end = nullptr;
-    v = std::strtod(s.c_str(), &end);
-    return end == s.c_str() + s.size() && errno != ERANGE;
-}
+// --- The carry blob's text (products/StateText.hpp).  The snapshot layer stores the CARRY..CEND
+//     blob verbatim, as it does the emitter blob. ---
+using state_text::parseD;
+using state_text::parseI;
+using state_text::splitCsv;
+
+/// The line without the carriage return of a file written with CRLF.
 std::string chomp(std::string line) {
     if (!line.empty() && line.back() == '\r') line.pop_back();
     return line;
@@ -273,8 +255,8 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
         }
         if (line.rfind("S,", 0) == 0) {             // optional, either header (RE-1)
             const std::vector<std::string> sf = splitCsv(line);
-            if (sf.size() != 3 || !parseDbl(sf[1], seed_sigma0_sq)
-                || !parseDbl(sf[2], seed_rows))
+            if (sf.size() != 3 || !parseD(sf[1], seed_sigma0_sq)
+                || !parseD(sf[2], seed_rows))
                 return fail("malformed S (sigma0) line: '" + line + "'");
             saw_seed_line = true;
             continue;
@@ -284,9 +266,9 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
         if (f.size() != 9 || f[0] != "B") return fail("expected B header, got: '" + line + "'");
         long long grp = 0, pr = 0, zdim = 0, nch = 0, nvert = 0, narc = 0;
         double l1 = 0, l2 = 0;
-        if (!parseLL(f[1], grp) || !parseLL(f[2], pr) || !parseDbl(f[3], l1)
-            || !parseDbl(f[4], l2) || !parseLL(f[5], zdim) || !parseLL(f[6], nch)
-            || !parseLL(f[7], nvert) || !parseLL(f[8], narc) || zdim < 0)
+        if (!parseI(f[1], grp) || !parseI(f[2], pr) || !parseD(f[3], l1)
+            || !parseD(f[4], l2) || !parseI(f[5], zdim) || !parseI(f[6], nch)
+            || !parseI(f[7], nvert) || !parseI(f[8], narc) || zdim < 0)
             return fail("malformed B header: '" + line + "'");
         // A non-zero pair flag marks a WL-3 lane pair block (joint 2K storage), which only
         // the retired lane carry wrote.  It cannot be read as a per-band block (nothing here
@@ -304,7 +286,7 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
             return fail("carry: malformed Z row");
         b.z.resize(zdim);
         for (long long i = 0; i < zdim; ++i)
-            if (!parseDbl(zf[static_cast<std::size_t>(i + 1)], b.z(i)))
+            if (!parseD(zf[static_cast<std::size_t>(i + 1)], b.z(i)))
                 return fail("carry: bad Z value");
         // Optional ZL row: the writer's linearization DD, Σ c·x_lin.  One line of lookahead:
         // read the next line once and hand it to the Pᶻ parse below if it is not a ZL row.
@@ -319,7 +301,7 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
                     return fail("carry: malformed ZL row");
                 b.zl.resize(zdim);
                 for (long long i = 0; i < zdim; ++i)
-                    if (!parseDbl(lf[static_cast<std::size_t>(i + 1)], b.zl(i)))
+                    if (!parseD(lf[static_cast<std::size_t>(i + 1)], b.zl(i)))
                         return fail("carry: bad ZL value");
                 ++n_lin_blocks;
             } else {
@@ -341,7 +323,7 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
                 if (static_cast<long long>(pf.size()) != zdim + 1)
                     return fail("carry: malformed PD row");
                 for (long long c = 0; c < zdim; ++c)
-                    if (!parseDbl(pf[static_cast<std::size_t>(c + 1)], b.Pz(c, c)))
+                    if (!parseD(pf[static_cast<std::size_t>(c + 1)], b.Pz(c, c)))
                         return fail("carry: bad PD value");
                 ++n_diag_blocks;
             } else {
@@ -354,7 +336,7 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
                         || static_cast<long long>(pf.size()) != zdim + 1)
                         return fail("carry: malformed P row");
                     for (long long c = 0; c < zdim; ++c)
-                        if (!parseDbl(pf[static_cast<std::size_t>(c + 1)], b.Pz(r, c)))
+                        if (!parseD(pf[static_cast<std::size_t>(c + 1)], b.Pz(r, c)))
                             return fail("carry: bad P value");
                 }
             }
@@ -382,8 +364,8 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
                 return false;
             for (long long i = 0; i < npair; ++i) {
                 long long u = 0, v = 0;
-                if (!parseLL(ff[static_cast<std::size_t>(2 * i + 1)], u)
-                    || !parseLL(ff[static_cast<std::size_t>(2 * i + 2)], v))
+                if (!parseI(ff[static_cast<std::size_t>(2 * i + 1)], u)
+                    || !parseI(ff[static_cast<std::size_t>(2 * i + 2)], v))
                     return false;
                 const ArcKey k(static_cast<int>(u), static_cast<int>(v));
                 if (vec) vec->push_back(k);
@@ -399,7 +381,7 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
             return fail("carry: malformed X row");
         for (long long i = 0; i < nvert; ++i) {
             long long v = 0;
-            if (!parseLL(xf[static_cast<std::size_t>(i + 1)], v)) return fail("carry: bad X value");
+            if (!parseI(xf[static_cast<std::size_t>(i + 1)], v)) return fail("carry: bad X value");
             b.vertices.insert(static_cast<int>(v));
         }
         if (!readPairs('A', narc, nullptr, &b.arcs)) return fail("carry: malformed A row");

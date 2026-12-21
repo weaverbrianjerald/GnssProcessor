@@ -4,8 +4,9 @@
  */
 
 #include "products/NetworkProductEmitter.hpp"
-#include "common/Constants.hpp"
 #include "products/SsrCorrectionStore.hpp"
+#include "products/StateText.hpp"
+#include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
 #include "common/GnssTypes.hpp"
 #include "common/SignalBand.hpp"
@@ -23,32 +24,6 @@
 
 namespace GnssProcessor {
 namespace {
-
-/// Split a serialized-state line on ','.  Keys in the emitter state ("sat",
-/// "sat|signal", "const|signal") and its numeric fields never contain commas.
-std::vector<std::string> splitStateLine(const std::string& line) {
-    std::vector<std::string> out;
-    std::size_t start = 0;
-    while (true) {
-        const std::size_t pos = line.find(',', start);
-        if (pos == std::string::npos) {
-            out.push_back(line.substr(start));
-            break;
-        }
-        out.push_back(line.substr(start, pos - start));
-        start = pos + 1;
-    }
-    return out;
-}
-
-/// Strict full-consumption double parse (round-trips fmt's shortest form).
-bool parseStateD(const std::string& s, double& v) {
-    if (s.empty()) return false;
-    errno = 0;
-    char* end = nullptr;
-    v = std::strtod(s.c_str(), &end);
-    return end == s.c_str() + s.size() && errno != ERANGE;
-}
 
 /// Strict full-consumption int parse.
 bool parseStateI(const std::string& s, int& v) {
@@ -1481,7 +1456,7 @@ bool NetworkProductEmitter::restoreState(std::istream& is) {
     if (!std::getline(is, line)) return false;
     if (!line.empty() && line.back() == '\r') line.pop_back();
     {
-        const std::vector<std::string> h = splitStateLine(line);
+        const std::vector<std::string> h = state_text::splitCsv(line);
         // v1 = the three legacy parameters (both optional channels implicitly off);
         // v2 appends the code-bias jump-test and clock set-change flags; v3 appends
         // the fractional-cycle threshold to v2.
@@ -1492,11 +1467,11 @@ bool NetworkProductEmitter::restoreState(std::istream& is) {
         if (!v1 && !v2 && !v3 && !v4) return false;
         double thr = 0.0, stale = 0.0, frac = 0.0;
         int clk = 0, cbj = 0, cks = 0, pvmin = 0;
-        if (!parseStateD(h[2], thr) || !parseStateI(h[3], clk) || !parseStateD(h[4], stale))
+        if (!state_text::parseD(h[2], thr) || !parseStateI(h[3], clk) || !state_text::parseD(h[4], stale))
             return false;
         if ((v2 || v3 || v4) && (!parseStateI(h[5], cbj) || !parseStateI(h[6], cks)))
             return false;
-        if ((v3 || v4) && !parseStateD(h[7], frac))
+        if ((v3 || v4) && !state_text::parseD(h[7], frac))
             return false;
         if (v4 && !parseStateI(h[8], pvmin))
             return false;
@@ -1533,7 +1508,7 @@ bool NetworkProductEmitter::restoreState(std::istream& is) {
     while (std::getline(is, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line == "EEND") { saw_end = true; break; }
-        const std::vector<std::string> f = splitStateLine(line);
+        const std::vector<std::string> f = state_text::splitCsv(line);
         if (f.empty()) return false;
         const std::string& tag = f[0];
         int    iv = 0;
@@ -1542,7 +1517,7 @@ bool NetworkProductEmitter::restoreState(std::istream& is) {
             if (f.size() != 3 || !parseStateI(f[2], iv)) return false;
             (tag == "ep" ? st_disc : tag == "ecc" ? st_clock_disc : st_code_disc)[f[1]] = iv;
         } else if (tag == "epb" || tag == "ecb") {
-            if (f.size() != 3 || !parseStateD(f[2], dv)) return false;
+            if (f.size() != 3 || !state_text::parseD(f[2], dv)) return false;
             (tag == "epb" ? st_last_pb : st_last_cb)[f[1]] = dv;
         } else if (tag == "ecs") {
             if (f.size() != 2) return false;
@@ -1579,7 +1554,7 @@ bool NetworkProductEmitter::restoreState(std::istream& is) {
             }
             if (sats.empty()) return false;   // an eks line always carries ≥1 sat
         } else if (tag == "elp" || tag == "elc" || tag == "elk") {
-            if (f.size() != 3 || !parseStateD(f[2], dv)) return false;
+            if (f.size() != 3 || !state_text::parseD(f[2], dv)) return false;
             (tag == "elp" ? st_seen_p : tag == "elc" ? st_seen_c : st_seen_k)[f[1]] = dv;
         } else if (tag == "efa") {
             if (f.size() != 2 || !parseStateI(f[1], iv) || (iv != 0 && iv != 1)) return false;
@@ -1602,11 +1577,11 @@ bool NetworkProductEmitter::restoreState(std::istream& is) {
             }
         } else if (tag == "epv") {
             double ep = 0.0;
-            if (f.size() != 4 || !parseStateD(f[2], dv) || !parseStateD(f[3], ep)) return false;
+            if (f.size() != 4 || !state_text::parseD(f[2], dv) || !state_text::parseD(f[3], ep)) return false;
             st_pv[f[1]] = PvBaseline{ dv, ep };
         } else if (tag == "epe") {
             if (f.size() != 3 || !parseStateI(f[1], iv) || (iv != 0 && iv != 1)
-                || !parseStateD(f[2], dv))
+                || !state_text::parseD(f[2], dv))
                 return false;
             st_have_prev  = (iv == 1);
             st_prev_epoch = dv;
