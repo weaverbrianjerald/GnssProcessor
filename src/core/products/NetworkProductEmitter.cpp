@@ -4,6 +4,7 @@
  */
 
 #include "products/NetworkProductEmitter.hpp"
+#include "common/Constants.hpp"
 #include "products/SsrCorrectionStore.hpp"
 #include "common/GnssIdentity.hpp"
 #include "common/GnssTypes.hpp"
@@ -407,7 +408,7 @@ void NetworkProductEmitter::takeFiledCounter_(FiledDisagreementClass cls, const 
 }
 
 void NetworkProductEmitter::rebaseRecordStep_(const std::string& sat, double step_m) {
-    constexpr double kC = 299792458.0;
+    constexpr double kC = Constants::SPEED_OF_LIGHT;
     // The step-class levels E_b = (C - P_b + x) / lambda_b: the clock enters each band over its wavelength.
     for (std::size_t fi = 0; fi < sc_families_.size(); ++fi) {
         const StepClassFamily& fam = sc_families_[fi];
@@ -807,7 +808,7 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
     std::map<std::string, std::pair<double, double>> cg_e_now;       // "<family>|sat" -> (E_1, E_2)
     cg_lowered_last_.clear();
     if (cg_on) {
-        constexpr double kC = 299792458.0;
+        constexpr double kC = Constants::SPEED_OF_LIGHT;
         for (const UnsettledFamily& f : us_families_) {
             const std::string c1 = "C" + f.p1.substr(1), c2 = "C" + f.p2.substr(1);
             double l1 = 0.0, l2 = 0.0;

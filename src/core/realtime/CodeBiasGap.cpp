@@ -4,6 +4,7 @@
  */
 
 #include "realtime/CodeBiasGap.hpp"
+#include "common/Constants.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -173,7 +174,7 @@ std::map<std::string, double> CodeBiasGap::medianRemoved(const std::map<std::str
 double CodeBiasGap::correctedMelbourneWubbena(double f1, double f2, double phi1_m, double phi2_m,
                                               double p1_m, double p2_m, double pb1_m, double pb2_m,
                                               double cb1_m, double cb2_m) {
-    constexpr double kC = 299792458.0;
+    constexpr double kC = Constants::SPEED_OF_LIGHT;
     const double l1 = kC / f1;
     const double l2 = kC / f2;
     const double lw = kC / (f1 - f2);

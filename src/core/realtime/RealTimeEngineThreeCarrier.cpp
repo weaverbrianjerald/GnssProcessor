@@ -9,6 +9,7 @@
 
 #include "realtime/RealTimeEngine.hpp"
 
+#include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "math/StudentT.hpp"
@@ -110,7 +111,7 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
         int lli[3] = {0, 0, 0};
         for (int b = 0; b < 3; ++b) {
             const auto it = obs.raw_observed.find(sig[b]);
-            const double lam = 299792458.0 / tcUserFreq(sig[b]);
+            const double lam = Constants::SPEED_OF_LIGHT / tcUserFreq(sig[b]);
             if (it == obs.raw_observed.end() || !std::isfinite(it->second) || !(lam > 0.0)) { ok = false; break; }
             ph[b] = it->second * lam;
             const auto li = obs.lli_flags.find(sig[b]);
