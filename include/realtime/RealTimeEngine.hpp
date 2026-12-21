@@ -1910,6 +1910,19 @@ private:
     void reactToGenerationChange(RtEpochContext& ctx);  ///< Generation-id change → global datum break (RTA-3).
     void logProducerStatus(RtEpochContext& ctx);        ///< Producer heartbeat → one-shot transition log (RTA-10).
     void resetOnPhaseBiasDisc(RtEpochContext& ctx);     ///< Phase-bias discontinuity / freshness flip → ambiguity reset.
+    /// What the wire says of one phase bias at this epoch, as the carry and the translation both read it.
+    struct PhaseBiasOnWire {
+        bool   bump;            ///< The disc counter changed (never for a key the hold claimed).
+        bool   applied_now;     ///< The measurement model applies a bias this epoch.
+        double applied_now_m;   ///< The value it applies (m); 0 when it applies none.
+        bool   flip;            ///< It applied one at the last epoch and none now, or the reverse (age gate on).
+    };
+    /// Read it; the disc counter's memory advances here.
+    PhaseBiasOnWire readPhaseBiasOnWire_(const PppObservation& obs, const std::string& code, const std::string& key,
+                                         bool claimed);
+    /// The flip census and its ARC row, as on the reset path; the suppression verdict is not used.
+    void notePhaseBiasFlip_(const PppObservation& obs, const std::string& code, const std::string& key,
+                            bool applied_now);
     /// Carry twin of resetOnPhaseBiasDisc: with
     /// processing.ssr_phase_bias_disc_carry armed, resetOnPhaseBiasDisc runs this
     /// instead of its reset body.  A declared step (disc-counter change) or an A5
