@@ -171,6 +171,7 @@ add_library(gnss_core STATIC
     src/core/app/ApplicationBaseline.cpp
     src/core/app/ApplicationRealtime.cpp
     src/core/app/StopRequest.cpp
+    src/core/app/ApplicationClosedLoopLive.cpp
     src/core/network/driver/ApplicationNetwork.cpp
     src/core/network/driver/ApplicationNetworkEpoch.cpp
     src/core/network/driver/Run.cpp
