@@ -6,7 +6,7 @@
 - **topic:** tooling
 - **status:** open
 - **summary:** Pre-registered 2026-12-21 on the author's order of that day (refactor any new monolith sections), relayed by the managing session: the files and functions under `src/core/` and `include/` that grew large or came to mix several concerns since the reorganization of the network producer ended (`bb9a352`) are measured, ranked and split along the seams of `docs/onboarding/where_new_code_goes.md`. No key, no default, no log or trace text and no number changes.
-- **dates:** 2026-12-21 (survey; pre-registered); 2026-12-21 (batch A committed with its move proofs)
+- **dates:** 2026-12-21 (survey; pre-registered); 2026-12-21 (batch A committed with its move proofs); 2026-12-21 (rulings on the run-time proof and on batches B to F)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
 - **code:** branch `refactor/monoliths-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/monolith_refactor_b`: batch A on `4a46963` (`3eb9ac2` to `569f48c`), then `int/2026-12-01` at `28a1a7f` merged in (`f04150b`). Batches B to F written early on `refactor/monoliths-d-2026-12-21` (`336c236`, old base, not compiled).
 - **run dirs:** scripts, tables and logs in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`.
@@ -252,3 +252,41 @@ in), not compiled, not tested and without a move proof. Four of their commits to
 `075f1a8` (comments in `app/Application.hpp` and `corrections/GnssCorrections.hpp`), `4e63450` (comments in
 `app/Application.hpp`), `d48ec5c` and `02ab5ec` (`network/slip/GfArcJump.cpp`, the geometry-free arc drain that waits for
 round 46b).
+
+## 2026-12-21 (afternoon): the managing session's rulings on batch A's run-time proof and on batches B to F
+
+**The real-time gate.** On batch A's Release the gate runs its three SBF arms alone (`-Arms sbf,sbf_bssd,sbf_te`). The arm
+`cl` is not run: it reads 2024 day 129, and the evaluation standard allows no new run on that day, a byte comparison
+included. Its replacement for this card is the 44-run equality on 2026 days, which reaches the moved datum-change keep with
+satellites kept in 9 runs (`coverage44.txt` in the gates folder). A 2026 `cl` configuration (a copy of a 2026 reference arm)
+is an open item for the next session to propose; `config/_rtseam_cl.json` is unchanged.
+
+**The key-on arms K1 to K5** are approved as listed. Their reference set runs on `m1218r47`
+(`gnss_processor_m1218r47_eq.exe`, sha256[:16] b8ceba27e615d0b5) in `D:/GnssProcessorSupport/runs_r47on`, one ticket at
+priority 9, and is kept for every later batch. Each folder holds its `arm.json` and `arm_diff.txt`, the keys that differ
+from its base row (the named keys and the product path into its own folder); the maker is `karms/make_k_arms.py` in the
+gates folder. The three paths no 2026 row can drive (the three-carrier test, the phase-bias hold reaction, the
+unrecorded-satellite drop with the third-signal rule) are named in every package as resting on the unit suite and the move
+proof only.
+
+**Batches B to F** (`refactor/monoliths-d-2026-12-21`, 55 commits) are taken over batch by batch, not redone. The branch is
+rebuilt on batch A's tip after batch A is merged into the integration branch, one batch at a time, each its own package. Left
+out and deferred:
+
+| commit | reason |
+|---|---|
+| `075f1a8`, `4e63450` | comments in `app/Application.hpp` and `corrections/GnssCorrections.hpp`, files of the review branch for `main` |
+| `d48ec5c`, `02ab5ec` | `network/slip/GfArcJump.cpp`, whose geometry-free arc drain waits for round 46b |
+| `b4084b3` | it changes the order of two steps of the live user (the error line written before the stop handler is removed): a change of behaviour that needs its own decision |
+| `cd75cdc`, `5334e53` | dependent: without `d48ec5c` the emitter's stage cut conflicts on its lines in `NetworkProductEmitter.cpp`, and `5334e53` moves what `cd75cdc` made |
+
+The other 48 commits apply to `8744ecf` without a conflict when the seven are left out (a replay without a branch,
+`proofD/replay.txt`; not compiled). The move proof was run on all 55 (`proofD/<commit>.txt`, with comments and without):
+twelve are moves (seven pass; `757cb64` and `5334e53` pass with their banners set aside; `04812d0`, `08806ae` and `b7fe38e`
+move functions out of a file's anonymous namespace or `static` into a header, with bodies equal, which the tool's scope rule
+reports as a failure), five change comments and includes only, two docs only, one wraps long lines, and 35 cut a function,
+give one owner to a helper or gather run state into a struct. A cut cannot pass a character-equal proof: its proof is the
+suite, the 44-run equality, the three SBF arms and K1 to K5, and each package says so. Three groups of moves move functions
+that a cut created (`1e98f35` to `2994166` after `c2cce33` and `04812d0`; `757cb64` after `75f3408`; `5334e53` after
+`cd75cdc`): those moves follow their cut. The list of files with a writer is checked against the integration branch before
+each batch.
