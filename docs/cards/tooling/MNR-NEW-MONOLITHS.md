@@ -6,13 +6,13 @@
 - **topic:** tooling
 - **status:** open
 - **summary:** Pre-registered 2026-12-21 on the author's order of that day (refactor any new monolith sections), relayed by the managing session: the files and functions under `src/core/` and `include/` that grew large or came to mix several concerns since the reorganization of the network producer ended (`bb9a352`) are measured, ranked and split along the seams of `docs/onboarding/where_new_code_goes.md`. No key, no default, no log or trace text and no number changes.
-- **dates:** 2026-12-21 (survey; pre-registered)
+- **dates:** 2026-12-21 (survey; pre-registered); 2026-12-21 (batch A committed with its move proofs)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
-- **code:** branch `refactor/monoliths-2026-12-21` from `round/r47-2026-12-18` at `4a46963`, worktree `D:/GnssProcessorSupport/worktrees/monolith_refactor`.
+- **code:** branch `refactor/monoliths-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/monolith_refactor_b`: batch A on `4a46963` (`3eb9ac2` to `569f48c`), then `int/2026-12-01` at `28a1a7f` merged in (`f04150b`). Batches B to F written early on `refactor/monoliths-d-2026-12-21` (`336c236`, old base, not compiled).
 - **run dirs:** scripts, tables and logs in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`.
 - **source:** the managing session's order of 2026-12-21; the organization directive of 2026-10-08 in `CLAUDE.md` (section "Conventions").
 
-**Outcome.** Survey done 2026-12-21, no code moved yet. `src/core/` grew by 31 % since the reorganization while the functions of 300 lines or more went from 83 to 90: the new monoliths are few. First in rank is `networkSetup_` (1,565 to 1,893 lines, 17 setup stages in one body), then four files of the real-time engine that each hold several concepts, the live user, the product emitter's store step and the built-in user's driver. The files with an active writer (station verdict, earthquake response, ring fix, network loader) are listed and wait.
+**Outcome.** Survey done 2026-12-21. `src/core/` grew by 31 % since the reorganization while the functions of 300 lines or more went from 83 to 90: the new monoliths are few. First in rank is `networkSetup_` (1,565 to 1,893 lines, 17 setup stages in one body), then four files of the real-time engine that each hold several concepts, the live user, the product emitter's store step and the built-in user's driver. The files with an active writer are listed and wait. Batch A (the real-time engine, moves only: 67 functions into ten new files) is committed with a mechanical proof per commit; it is not yet compiled, tested or compared at run time.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -178,3 +178,77 @@ drives is proven only by the unit suite, and the package will say which.
 No build and no test had run on this branch when the survey was written. The list of active writers comes from unmerged branches and dirty worktrees
 as of 08:15 on 2026-12-21; a session that has written nothing yet would not show. The equality of the duplicated blocks was
 read from the statement comparison, not compiled; only the beta functions were compared line by line.
+
+## 2026-12-21 (afternoon): batch A, the real-time engine's moves
+
+**Base and branch.** Thirteen commits on `4a46963` (round 47's sources): `3eb9ac2` this card, then ten moves, one commit for
+the banners and includes of the four files moved from, one for the comments and onboarding pages that name a moved file.
+The integration branch at `28a1a7f` (round 47 merged; against `4a46963` it changes two test files only) is merged in as
+`f04150b`, without a conflict. The four lints pass at `f04150b`: `nom_epoch_lint.py`, `nom_n4_verify.py --whole`,
+`tests/support/gen_config_dump.py --check`, `docs_record.py verify`.
+
+| commit | moved into | functions moved, all equal |
+|---|---|---:|
+| `1ded110` | `RealTimeEngineThreeCarrier.cpp` | 6 |
+| `27ea30b` | `RealTimeEngineGfJump.cpp` (the geometry-free jump test, its witness and the pair step) | 16 |
+| `c4e3df7` | `RealTimeEngineWindUpRestart.cpp` | 3 |
+| `37ee73c` | `RealTimeEngineKeepHolds.cpp` (datum-change keep, mark keep, unsettled float) | 7 |
+| `f2d0739` | `RealTimeEnginePhaseBiasStep.cpp` | 9 |
+| `81149a5` | `RealTimeEngineNetworkAtmosphere.cpp` | 6 |
+| `0918e78` | `RealTimeEngineDetachedHold.cpp` | 11 |
+| `d8c8f96` | `RealTimeEngineAmbLevel.cpp` | 3 |
+| `a49f4e8` | `RealTimeEngineUnrecorded.cpp` | 3 |
+| `2d9d98b` | `RealTimeEngineGrossRows.cpp` | 3 |
+| `70ee9bf` | banners and includes of the four files moved from | 0 (comments and includes only) |
+| `569f48c` | comments, `docs/onboarding/where_new_code_goes.md`, `docs/onboarding/02_code_tour.md` | 0 (comments only) |
+
+Lines: `RealTimeEngineSlipQc.cpp` 1,247 to 378, `RealTimeEngineSsrBreaks.cpp` 1,902 to 739, `RealTimeEngineEstimate.cpp`
+1,515 to 622, `RealTimeEnginePrepare.cpp` 859 to 229.
+
+**The move proof** (`move_proof.py` in the gates folder, one output per commit in `proofA/<commit>.txt`, list
+`proofA/summary.txt`). For each commit it reads every changed file before and after and checks three things: every function
+body is found again character for character apart from indentation, with nothing left out or doubled; every non-blank line
+gone from one place is found in another, so a move loses no line, and the new lines are printed in full (for a move: the new
+file's head and its namespace lines only); the code without comments and `#include` lines gains and loses nothing. The two
+commits that change comments only are compared with comments set aside (`--comments`). All twelve commits after the card pass. The
+tool fails on each of five faults put into a moved file by `move_proof_selftest.py` (one character of code, one character of
+a comment, a dropped line, two lines swapped, a function doubled) and passes the undoctored commit (`proofA/selftest.txt`).
+The commit bodies predate the tool and do not name the proof; this section does.
+
+**What proves it at run time** (`RT_PROOF_PLAN.md` in the gates folder).
+- The real-time gate's arm `cl` reads 2024 day 129 and waits for the managing session's ruling on a 2026 replacement; it is
+  the only one of the four that reaches the producer's datum moves at the user. The three SBF arms read a capture of
+  2026-06-05 (day 156), PPP without corrections; their inputs are on disk and they last ran on 2026-10-31.
+- The 44-run equality set (`runs_r47eq`) drives with events the datum-change keep (9 runs), the mark keep (17), the gross-row
+  test (44 tested, 1 declared), the geometry-free jump test (40 with flags) and the pair step (10 with flags); it never
+  prints the unsettled float, the three-carrier test, the witness, the wind-up restart response, the level check, the
+  phase-bias step paths, the file ionosphere, the wet-delay seed, the regional wire or the detached hold.
+- Five key-on user arms (K1 to K5, copies of 2026 rows with only the named keys on) are proposed and not queued.
+- Proven by the unit suite and the move proof only, as no existing 2026 row can drive them with a key alone: the
+  three-carrier test (no row takes GPS L5 phase), the phase-bias hold reaction (no 2026 product with the hold), the
+  unrecorded-satellite drop and the third-signal rule.
+
+**Not done in batch A.** No compile, no unit suite, no self test, no Release, no real-time gate, no equality. The Debug build
+and the suite are queued behind the other workers' tickets; the Release and the 44-run equality are the next session's
+first step.
+
+**The managing session's answers of 2026-12-21 to section 7.** (1) `AmbiguityResolver.cpp`, `.hpp`,
+`AmbiguityResolverWideLane.cpp`: free, batch F as planned. (2) `RaimWithinEpoch.cpp`: a late batch, pure moves only, after
+round 46b is merged, on a new word. (3) `RingFixDecide.cpp`: not free; round 48 edits it; stage S4 of the serial split is
+sequenced, not being written. (4) `carry/Inject.cpp`: free, with a check before the start. Files of rounds 46b and 48, of
+card PCE (the network's time-difference slip test, the satellite clock step path of the clock anchor) and of the review
+branch for `main` wait; the list is in `STATE_FOR_NEXT_WEEK.md` in the gates folder.
+
+**Duplications left on purpose** (the managing session agreed; not to be united without a line-by-line comparison):
+- the incomplete beta function in `math/StudentT.cpp`, `filter/FixingGateForms.cpp` and `realtime/MarkKeep.cpp`: different
+  tolerances (3e-14 against 1e-15), iteration limits (300, 299, 500) and order of operations, so a shared one moves digits;
+- the nine medians in two conventions (the upper middle element; the mean of the two middle ones), each file keeping its own;
+- the incomplete gamma function of `InnovationIdentification.cpp` and `FixedCycles.cpp`; `continuousSeconds`,
+  `gnssTimeOf`, `wrapPi`, `observedPhase` (two copies each) and the list joiners: not compared line by line in batch A.
+
+**Batches B to F** were written on 2026-12-21 before the managing session's word that batch B is not started in this session.
+They stay on their own branch, `refactor/monoliths-d-2026-12-21` at `336c236` (on `4a46963`, the integration branch not merged
+in), not compiled, not tested and without a move proof. Four of their commits touch files that are not this card's yet:
+`075f1a8` (comments in `app/Application.hpp` and `corrections/GnssCorrections.hpp`), `4e63450` (comments in
+`app/Application.hpp`), `d48ec5c` and `02ab5ec` (`network/slip/GfArcJump.cpp`, the geometry-free arc drain that waits for
+round 46b).
