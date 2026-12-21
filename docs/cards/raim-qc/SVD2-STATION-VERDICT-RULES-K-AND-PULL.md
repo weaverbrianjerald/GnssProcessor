@@ -452,15 +452,17 @@ the first is part of `network.station_verdict_fraction`, the second of `network.
 **Rule K reads once the network is fit to be read.** One rule for every start, the run's first epoch and the end of a
 network-wide gap alike. The ordered wording was: the six windows are counted from the first window whose median share is
 0. Read literally it changes nothing: in a start's first window no link can be decided, every row waits, and the median
-share is 0 there on every bed. Fit is therefore two conditions on one window: the median station has no row refused for
-fraction, and it holds at least half of its rows (median share held 0 to 0.29 in a start's first window, 0.70 to 0.89 in
-the first fit window, on every bed read). Two forms of the wait were read at the desk:
+share is 0 there on every bed. **Definition (the managing session's ruling, 2026-12-21): the network is fit in a window
+when the median share of ring-fix rows refused for fraction is 0 and the median station holds at least half of its
+rows.** The bar of a half stands in a wide margin: the median share held is 0.00 to 0.29 in a start's first window and
+0.70 to 0.89 in the first fit window, on every bed read. Two forms of the wait were read at the desk beside the rule as
+built:
 
 - **H:** a station's six windows with rows are counted from the first fit window.
 - **M:** the six windows are counted as before, and a window is read only after a fit one.
 
-Rule K at two windows in a row, from the ring-fix traces of finished runs (first order: the rows of a station out are
-missing, and what a naming changes afterwards is not in it):
+Rule K at two windows in a row, from the ring-fix traces of finished runs. **This is a first-order desk reading until the
+runs of round 48's build:** the rows of a station out are missing, and what a naming changes afterwards is not in it.
 
 | bed | as built in round 47 | H | M |
 | --- | --- | --- | --- |
@@ -488,8 +490,13 @@ without a gap M costs nothing (355 station-windows not read, as before) and H 40
 and V and the pull read on in every form. In case c2 the 30 minutes of H are 279 more wrong held link-epochs at S48
 (71 before 02:31, 350 before 03:01, in the run where nothing takes the station out).
 
-M is what is written; H is one constant away (`StationVerdictRule::kFitWindowsBefore`, 1 for M, 6 for H). The choice was
-put to the managing session before any build.
+**M is ruled (the managing session, 2026-12-21) and is what is written.** A real fault named on time outweighs one false
+name on a day whose five network stops the union schedule removes. H is one constant away
+(`StationVerdictRule::kFitWindowsBefore`, 1 for M, 6 for H).
+
+**The runs that settle it** (forecasts in `gates/station_verdict_r44/R48_PLAN.md` section 10): day 153 with its five gaps
+again (REYK 12:06 and HKSL 21:56), case c2 in the armed posture (S48 02:31), and the eight days and day 147 for 24 hours
+(unchanged).
 
 **The blind time is telemetry.** Event `verdict_k_reads` once after each start, at the close of the first window rule K
 reads: the start, the fit window, the window read, the stations read and the seconds between. The run-end report splits
