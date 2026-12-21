@@ -6,7 +6,7 @@
 - **topic:** tooling
 - **status:** open
 - **summary:** Pre-registered 2026-12-21 on the author's order of that day (refactor any new monolith sections), relayed by the managing session: the files and functions under `src/core/` and `include/` that grew large or came to mix several concerns since the reorganization of the network producer ended (`bb9a352`) are measured, ranked and split along the seams of `docs/onboarding/where_new_code_goes.md`. No key, no default, no log or trace text and no number changes.
-- **dates:** 2026-12-21 (survey; pre-registered); 2026-12-21 (batch A committed with its move proofs); 2026-12-21 (rulings on the run-time proof and on batches B to F)
+- **dates:** 2026-12-21 (survey; pre-registered); 2026-12-21 (batch A committed with its move proofs); 2026-12-21 (rulings on the run-time proof and on batches B to F); 2026-12-21 (batch A's Debug build and unit suite: 0 failed)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
 - **code:** branch `refactor/monoliths-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/monolith_refactor_b`: batch A on `4a46963` (`3eb9ac2` to `569f48c`), then `int/2026-12-01` at `28a1a7f` merged in (`f04150b`). Batches B to F written early on `refactor/monoliths-d-2026-12-21` (`336c236`, old base, not compiled).
 - **run dirs:** scripts, tables and logs in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`.
@@ -290,3 +290,20 @@ suite, the 44-run equality, the three SBF arms and K1 to K5, and each package sa
 that a cut created (`1e98f35` to `2994166` after `c2cce33` and `04812d0`; `757cb64` after `75f3408`; `5334e53` after
 `cd75cdc`): those moves follow their cut. The list of files with a writer is checked against the integration branch before
 each batch.
+
+## 2026-12-21 (afternoon): batch A's Debug build and unit suite
+
+On `4f41490` (batch A merged with `int/2026-12-01` at `28a1a7f`), through the run gate, judged by the logs:
+
+| check | result | record |
+|---|---|---|
+| Debug build of every target | ran to its last link step; no `FAILED:` line, no compiler error | `batchA/debug.out` |
+| compile of the 14 source files batch A added or changed, alone | passed | `batchA/plain.out` |
+| unit suite `gnss_tests`, four shards | 6,919 cases in 1,042 suites: 6,812 passed, 107 skipped, 0 failed (the same number of cases as the integration branch's suite of round 47) | `batchA/suite/summary.txt` |
+| `gnss_simulator_selftest` | 99 of 99 passed | `batchA/selftest.out` |
+
+Paths are under `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`. A first attempt of the build was stopped
+by mistake: the build wrapper returns 1 under Windows PowerShell when `vswhere` writes to stderr, and the first script read
+that exit code; its log shows no error. The second attempt reads the log instead. Both Debug trees were removed after the
+suite. The Release build, the three SBF arms, K1 to K5 against their reference set and the 44-run equality are the next
+session's first step.
