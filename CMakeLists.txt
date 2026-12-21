@@ -170,6 +170,7 @@ add_library(gnss_core STATIC
     src/core/app/PppRunEnd.cpp
     src/core/app/ApplicationBaseline.cpp
     src/core/app/ApplicationRealtime.cpp
+    src/core/app/StopRequest.cpp
     src/core/network/driver/ApplicationNetwork.cpp
     src/core/network/driver/ApplicationNetworkEpoch.cpp
     src/core/network/driver/Run.cpp
@@ -686,6 +687,7 @@ set(GNSS_UNITY_EXCLUDE
     # BEGIN unity exclusions
     # windows.h (directly, or through curl/curl.h or winsock2.h): its macros leak
     src/core/app/ApplicationRealtime.cpp
+    src/core/app/StopRequest.cpp
     src/core/realtime/TcpClient.cpp
     src/core/common/CurlGlobalGuard.cpp
     src/core/products/DataDownloader.cpp
