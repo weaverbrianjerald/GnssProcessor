@@ -7,6 +7,7 @@
 #include <Eigen/Dense>
 #include <fmt/format.h>
 
+#include "math/RobustStats.hpp"
 #include "math/StudentT.hpp"
 
 namespace GnssProcessor {
@@ -14,15 +15,6 @@ namespace {
 
 constexpr int kMinPlaneReceivers = 4;     ///< Receivers a plane needs (three unknowns plus one check).
 constexpr double kHalfPi = 1.5707963267948966;   ///< Variance factor of a median of n values: pi / (2 n).
-
-double median(std::vector<double> v) {
-    const std::size_t n = v.size();
-    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(n / 2), v.end());
-    const double hi = v[n / 2];
-    if (n % 2 == 1) return hi;
-    const double lo = *std::max_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(n / 2));
-    return 0.5 * (lo + hi);
-}
 
 /// Corrections of one constellation from two receivers at the site.
 void pairCorrections(const IonoFileSettings& st, const NetworkIonoEpoch& links, const std::vector<std::size_t>& idx,
@@ -50,7 +42,7 @@ void pairCorrections(const IonoFileSettings& st, const NetworkIonoEpoch& links, 
         for (const std::size_t i : cand) out[i].cause = IonoFileCause::TooFew;
         return;
     }
-    const double m = median(d);
+    const double m = RobustStats::median(d);
     for (std::size_t k = 0; k < cand.size(); ++k) {
         IonoFileCorrection& c = out[cand[k]];
         if (std::abs(d[k] - m) > st.test_k * c.sigma_m) {
@@ -454,8 +446,8 @@ IonoFileDecision NetworkIonoConstraint::decide(const std::vector<IonoFileCorrect
                 u_c = u;
                 var_c = var;
             }
-            const double m = median(u_c);
-            const double var_centre = kHalfPi / static_cast<double>(u_c.size()) * median(var_c);
+            const double m = RobustStats::median(u_c);
+            const double var_centre = kHalfPi / static_cast<double>(u_c.size()) * RobustStats::median(var_c);
             for (std::size_t j = 0; j < idx.size(); ++j) {
                 const std::size_t i = idx[j];
                 innov[i] = u[j] - m;
