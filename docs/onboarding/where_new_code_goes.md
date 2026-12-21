@@ -54,8 +54,8 @@ its concern:
   the other uncertified. A rule that leaves satellites or rows out before the model builds its rows gets a file of
   its own, as `RealTimeEngineUnrecorded.cpp` and `RealTimeEngineGrossRows.cpp`.
 - **New slip detection / repair** → its call and its place in the order in `RealTimeEngineSlipQc.cpp`; the test
-  itself in a file of its own, as `RealTimeEngineThreeCarrier.cpp` and `RealTimeEngineGfJump.cpp` (which also holds
-  the reset two tests share). A restart of the wind-up accumulator is answered in `RealTimeEngineWindUpRestart.cpp`.
+  itself in a file of its own, as `RealTimeEngineTurboEdit.cpp`, `RealTimeEngineThreeCarrier.cpp` and
+  `RealTimeEngineGfJump.cpp` (which also holds the reset two tests share). A restart of the wind-up accumulator is answered in `RealTimeEngineWindUpRestart.cpp`.
 - **New "the producer moved its datum" reaction** → `RealTimeEngineSsrBreaks.cpp`.
   Order is load-bearing: `reactToGenerationChange` applies the union globally and
   must precede the per-signal handlers. A test that keeps a satellite's phase through a counter step goes to

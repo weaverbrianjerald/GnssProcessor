@@ -373,7 +373,7 @@ new code goes:
 | 5 | `RealTimeEngineSsrDiag.cpp` | Observability of the correction stream |
 | 6 | `RealTimeEnginePrepare.cpp` | Conditioning of the measurement set before the predict (broadcast-grade drop, WLS clock seed, BSSD re-gauge); a satellite without its stream records in `RealTimeEngineUnrecorded.cpp`, the gross-row test in `RealTimeEngineGrossRows.cpp` |
 | 7 | `RealTimeEngine.cpp` (the driver) | `KalmanFilter::predict()` or `predictAided()` |
-| 8 | `RealTimeEngineSlipQc.cpp` | Cycle slips; the tests it calls are in `RealTimeEngineThreeCarrier.cpp` and `RealTimeEngineGfJump.cpp`, the response to a wind-up restart in `RealTimeEngineWindUpRestart.cpp` |
+| 8 | `RealTimeEngineSlipQc.cpp` | Cycle slips; the TurboEdit repair is in `RealTimeEngineTurboEdit.cpp`, the other tests it calls in `RealTimeEngineThreeCarrier.cpp` and `RealTimeEngineGfJump.cpp`, the response to a wind-up restart in `RealTimeEngineWindUpRestart.cpp` |
 | 9 | `RealTimeEngineSsrBreaks.cpp` | Reaction to jumps or resets of the correction provider; the tests that keep a satellite's phase are in `RealTimeEngineKeepHolds.cpp`, the phase-bias reactions in `RealTimeEnginePhaseBiasStep.cpp` |
 | 10 | `RealTimeEngineEstimate.cpp` | Kalman update loop, constraints, ambiguity resolution, traces; the network's ionosphere and wet delay in `RealTimeEngineNetworkAtmosphere.cpp`, the detached hold in `RealTimeEngineDetachedHold.cpp`, the ambiguity level check in `RealTimeEngineAmbLevel.cpp` |
 | 11 | `RealTimeEngineSsrDiag.cpp` | The per-satellite consumer readout |
