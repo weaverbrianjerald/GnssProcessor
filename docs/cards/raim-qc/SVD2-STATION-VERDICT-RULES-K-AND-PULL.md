@@ -647,3 +647,18 @@ neither the schedule's nor the verdict's: VOIM00MDG came back at 06:30:00 with G
 `network.station_single_band_park` on, a pivot of rounding size let its free clock pass the rank test at 06:32:30. With the
 station out, or the key off, all 150 epochs of round22-prep's short runs are emitted
 (`gates/epoch_schedule_2026-12-18/withheld`, card ESU).
+
+## 2026-12-21: day 153 under the union schedule with form M (W4u)
+
+Run `D:/GnssProcessorSupport/runs_r48p/_rap_W4u` (engine m1221r48; round 47's `E24u_n153_24` with only the output path
+changed), forecast in `gates/station_verdict_r44/R48_PLAN.md` section 11 before the run. Every point as forecast, exit 0:
+
+- one start; `verdict_k_reads` once, at 01:10;
+- three out edges, all by rule K: WARK00NZL 07:50 (back at its held coordinate 08:40, 49.5 minutes), CUSV00THA 09:10
+  (unsettled 12:10: hold, sigma, steady, integers), GUAM00GUM 23:10 (share 0.341, out at the end);
+- the products byte-equal to `E24u`'s, with the same 22 withheld epochs, 06:33:00 to 06:44:30 (VOIM00MDG, section
+  "round 48's proofs", the correction);
+- the built-in user from hour 2: horizontal RMS 0.77 cm, up RMS 2.91 cm, no epoch over 10 cm (W4, the same day with
+  its five gaps: 10.25 cm, 7.91 cm, 166 epochs).
+
+KIT3, BOGT, CAS1 and HKSL, W4's false names, are not named when the day has no network-wide gap. GUAM is named in both.
