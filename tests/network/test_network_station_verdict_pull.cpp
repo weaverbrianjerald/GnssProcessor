@@ -375,15 +375,16 @@ TEST(StationVerdictPullEpochs, NamedAfterAReturnAtTheHeldCoordinateItIsMovingAnd
 
 TEST(StationVerdictPullEpochs, NamedByRuleKAndThePullAtOneCloseItHasOneOutEdge) {
     PRun p("both", armKP);
-    // Rule K reads a station after six windows of rows: DDDD stands out in both rules from the start, so both name
+    // Rule K reads a station after six windows of rows, in a network fit to be read (the others refused for no
+    // fraction): DDDD stands out in both rules from the start, so both name
     // it at the close of window 6.  Under the pull alone it would be out at the close of window 1: keep its offset
     // under the bar until window 5.
     for (int win = 0; win < 7; ++win)
         for (int e = 0; e < kEpochsPerWindow; ++e)
             p.step([win](int s) { return s == 3 ? (win >= 5 ? 0.06 : 0.0) : 0.002; },
-                   [](int s) { return s == 3 ? 6 : 1; });
+                   [](int s) { return s == 3 ? 6 : 0; });
     ASSERT_EQ(p.rec(3).state, S::In);
-    p.step(ddddOff, [](int s) { return s == 3 ? 6 : 1; });
+    p.step(ddddOff, [](int s) { return s == 3 ? 6 : 0; });
     const StationVerdictCounters& c = p.fx->ctx().counters;
     EXPECT_EQ(p.rec(3).state, S::Out);
     EXPECT_EQ(p.rec(3).out_edges, 1);
