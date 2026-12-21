@@ -165,9 +165,12 @@ TEST(Rinex3EventRecordSkipTest, EpochsAfterTheRecordKeepTheirOwnValues) {
     EXPECT_NEAR(std::get<3>(mid[4]), 20002000.0, 1e-3);
     EXPECT_EQ(std::get<0>(mid[5]), "G07");
     EXPECT_NEAR(std::get<4>(mid[5]), 80010000.0, 1e-3);
-    // The epochs are 30 s apart, the record between the first two takes no epoch of its own.
-    EXPECT_NEAR(std::get<2>(mid[2]) - std::get<2>(mid[0]), 30.0, 1e-6);
-    EXPECT_NEAR(std::get<2>(mid[4]) - std::get<2>(mid[2]), 30.0, 1e-6);
+    // The epochs are 30 s apart, the record between the first two takes no epoch of its own.  The default calendar
+    // conversion (processing.exact_epoch_time off) goes through a Julian date whose last-bit spacing is 40.2
+    // microseconds, so each time of week carries up to 20 microseconds of rounding, with or without an event record.
+    constexpr double kJulianDateStep_s = 5e-5;
+    EXPECT_NEAR(std::get<2>(mid[2]) - std::get<2>(mid[0]), 30.0, kJulianDateStep_s);
+    EXPECT_NEAR(std::get<2>(mid[4]) - std::get<2>(mid[2]), 30.0, kJulianDateStep_s);
 }
 
 // (b) the same record closing the file
