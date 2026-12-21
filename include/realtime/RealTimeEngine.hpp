@@ -2463,30 +2463,10 @@ private:
     std::shared_ptr<const UserCarryConfig> carry_cfg_;
     /// The observation epochs since the last one handed to the filter, with their pending flags ("network_epochs").
     ObsEpochBuffer cadence_buffer_;
-    /// The carry's anchors, newest first: one, or five with carry.trace_spans.  Members, not epoch context: an
-    /// anchor lives across the seconds of its span.
-    std::deque<CarryAnchor> carry_anchors_;
-    /// The run-end counters of the cadence and the carry.
-    CarryCounters carry_counters_;
-    /// The continuity test's memory across seconds: each satellite's last sighting and geometry-free phase, its last
-    /// break (an anchor at t_n starts alive only the satellites without a break after t_n), its last elevation,
-    /// the spacing of the seconds.
-    CarryContinuity carry_cont_;
-    /// The cadence is past outage_after_s since its last anchor (an edge counter on both sides).
-    bool carry_in_outage_{ false };
-    /// The whole-solve test refused a second since the last anchor: every second until the next update is refused
-    /// (an edge counter on both sides).
-    bool carry_refused_{ false };
-    /// The last row written gave a position (an update or a carried second).
-    bool carry_last_had_position_{ false };
-    /// At a change of anchor: a copy of the old anchor, kept until the first position from the new one, whose
-    /// carry of that second gives the output's step (run-end only; continuity breaks still reach it).
-    std::optional<CarryAnchor> carry_step_old_;
+    UserCarryState carry_;
     /// The every_epoch guard: the previous epoch's time and whether its one warning has gone out.
     double cadence_guard_prev_s_{ -1.0 };
     bool cadence_guard_warned_{ false };
-    /// closed_loop_carry.csv and closed_loop_carry_spans.csv ("network_epochs" only).
-    std::ofstream carry_trace_, carry_span_trace_;
     /// The producer's H heartbeats of those records (the withheld epochs): not owned; null otherwise.
     const std::vector<NetworkProducerStatus>* regional_statuses_{ nullptr };
     /// The wire sources' fill, events and the user's counts of them (card RGW); null unless a wire source is armed.
