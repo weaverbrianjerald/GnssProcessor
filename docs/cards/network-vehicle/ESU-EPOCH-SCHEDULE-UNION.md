@@ -331,3 +331,30 @@ Recorded here because it was forecast and run with these proofs and has no card 
   product's day boundary, not the roll: a midnight without a week roll has 535 events and 0.37.
 - **Its users** against the control network's (`GRADE_roll_K47.txt`): from the roll on the 3D median changes by -0.70 to +0.48 mm
   (limit 3), the positions differ by at most 3.2 mm, and the number of fixed epochs is the same at all six.
+
+## 2026-12-21: the mechanism of the stop, read before any code (the managing session's ruling)
+
+Read at 28a1a7f and in the event files of the four key-off arms of section "held integers pass a stop of the whole network".
+
+1. The response to a tracking break (`network.ring_fix.resume_response`, armed as release) acts on the slip layer's resumption records. A
+   record needs at least one missed PROCESSED epoch (`RawObservables.cpp`, step 5: `epoch_idx - prev.epoch_idx - 1`). A stop of the whole
+   network processes no epoch, the index goes on by one, and no record is written: the response has nothing to read.
+2. The wind-up restart is measured in seconds and is seen: 720 restarts of 3,630 s at 03:00:00 on the simulator. Its response (refloat and
+   latch, which would release the hold as a slip) stands down past 900 s, "beyond_carry", because the carried ambiguity ends with the gap
+   (`SlipQc.cpp`, `networkSlipDrainWindupRestart`).
+3. The carried ambiguity does end, but in PASS B, after the release step. The hold is not part of the carry, so the integers enter that
+   epoch's solve; one epoch later the release step misses the carry and releases them (cause refloat: 338, 169, 336, 232, 284 and 132
+   links in the arms).
+4. The ring fix's own gap limit (900 s) counts from the first processed epoch without the link, so it never starts.
+5. Hence the length: a stop of 300 to 900 s is answered in its own epoch by the wind-up response, one over 900 s by nothing. A stop of
+   that middle length has not been run; this line is read from the code.
+
+**The live rehearsals did not stop the network.** The two stalls held back the producer's output; its product has all 444 epochs and
+equals the unpaced control's (`gates/live_rehearsal/EVENTS10_RESULTS.md`, sections 1 and 2). They passed because no data were missing, not
+because they were short. The sentence under "Reach" above that names them as shorter stops is wrong in that point: no run of record but the
+key-off arms of this card and the day-long runs of days 153 and 154 has a stop of the whole network.
+
+**The form, confirmed.** The missing piece is the record, not the response. A stop of the whole network longer than a length in seconds (one key,
+default off) is a tracking gap for every held link: each gets the reading "not measured" and goes through `resume_response`, in the first
+epoch back, before the solve. Not measured, whatever the level comparison says: a wind-up restart moves both bands alike, which neither the
+geometry-free nor the wide-lane level sees.
