@@ -3480,6 +3480,20 @@ namespace GnssProcessor {
                       "eigen-decomposition per REJECTED block only; the rejection and the "
                       "station drop are unchanged (measure-only, solve byte-identical).");
         }
+        // The floor of the station rank test against rounding.  Solve-affecting where a block
+        // lies below it (the station is refused for the epoch); off computes nothing.
+        network_config_->station_pd_rank_floor =
+            jval<double>(json, "network.station_pd_rank_floor", "station_pd_rank_floor", 0.0);
+        {
+            const double f = network_config_->station_pd_rank_floor;
+            if (!(f == 0.0 || (f > 0.0 && f <= 1000.0)))
+                throw std::runtime_error("network.station_pd_rank_floor must be 0 (off) or in (0, 1000].");
+            if (f > 0.0)
+                log->info("Network: network.station_pd_rank_floor {:g} ON: a station block whose "
+                          "smallest LDLT pivot lies below {:g} times the rounding the "
+                          "factorization can carry into it is refused like any rejected block "
+                          "(the same drop, events and return).  Off computes nothing.", f, f);
+        }
         // Per-satellite readout of the closed-loop consumer.  Trace-only,
         // measure-only (the harvest reads state the consumer's epoch has already
         // committed) and fingerprint-safe.  The closed-loop sink check is not here:

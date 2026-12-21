@@ -1811,6 +1811,8 @@ void networkEstimatorConfigure(NetworkRun& run, const NetworkEngineSpec& engine_
     // instead of a pivot magnitude.  Measure-only; it runs only on an already-rejected
     // block.
     est.setStationPdNullTrace(config_.getNetworkConfig().trace_station_pd_null);
+    // The floor of the same test against rounding (0 = off: nothing computed).
+    est.setStationPdRankFloor(config_.getNetworkConfig().station_pd_rank_floor);
     // PD-safe DD fold, kernel half: product-form posterior read-back,
     // equilibrated scale-relative factorization, counted eigenvalue-clamp repair.  Set
     // once here (it survives est.reset(), like the timers).  Off ⇒ byte-identical; the

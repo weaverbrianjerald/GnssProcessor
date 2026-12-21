@@ -74,6 +74,7 @@
 #include <cmath>      // std::isfinite (the carry-aware readback's refuse-never-clamp screen)
 #include <cstddef>
 #include <exception>  // std::exception_ptr (a formed station's failure, rethrown at its commit)
+#include <limits>     // the pivot-rounding ratio's infinite and NaN defaults
 #include <memory>     // std::shared_ptr (the detached fold's opaque factor)
 #include <utility>
 #include <vector>
@@ -1824,7 +1825,58 @@ public:
         double        ev_max{0.0};       ///< largest eigenvalue (the block's spectral scale)
         int           n_eig_below{0};    ///< \#eigenvalues with |λ| < 1e-12 * ev_max (the multiplicity of the null)
         Eigen::VectorXd null_vec;        ///< unit eigenvector of ev_min, in local column order
+        /// The rank-test floor refused the block (@ref setStationPdRankFloor), not the pivot test.
+        /// Written on every positive-definiteness rejection, whether or not the null trace is armed.
+        bool          by_floor{false};
+        double        floor_ratio{0.0};  ///< that refusal's smallest pivot over its rounding (@ref PivotRounding)
+        Eigen::Index  floor_col{-1};     ///< the local column that pivot stands in
     };
+
+    /**
+     * @brief The smallest ratio, over the pivots of an LDLᵀ factor, of a pivot to the
+     *        rounding the factorization can carry into it.
+     *
+     * For pivot @f$d_k@f$ the direction whose information it is is
+     * @f$v = P^T L^{-T} e_k@f$ (@f$v_k = 1@f$ in the pivot order), @f$d_k = v^T N v@f$, and
+     * the rounding of that quadratic form in floating point is bounded by
+     * @f$n\,\varepsilon\,(\sum_i |v_i|\sqrt{N_{ii}})^2@f$.  The ratio of the two is the
+     * pivot measured in its own rounding: a pivot of a block that is singular in exact
+     * arithmetic is rounding and stays below 1; a pivot that carries information stands
+     * orders of magnitude above.
+     */
+    struct PivotRounding {
+        double       ratio{std::numeric_limits<double>::infinity()};  ///< smallest ratio (infinite for an empty block)
+        Eigen::Index column{-1};   ///< the local column (original order) that pivot stands in
+        double       pivot{0.0};   ///< that pivot
+    };
+
+    /**
+     * @brief Compute @ref PivotRounding for a factor of @p N.
+     * @param ldlt The LDLᵀ factor of @p N (Eigen's diagonal pivoting).
+     * @param N    The matrix that was factorized (its diagonal scales the rounding).
+     * @return The smallest ratio over the pivots, its column and its pivot.  A pivot whose
+     *         rounding bound is zero (a zero column) has ratio 0 unless it is positive.
+     */
+    static PivotRounding pivotRounding(const Eigen::LDLT<Eigen::MatrixXd>& ldlt,
+                                       const Eigen::MatrixXd& N);
+
+    /**
+     * @brief Arm the floor of the station rank test against rounding
+     *        (@c network.station_pd_rank_floor).
+     *
+     * On, @ref addStation also refuses a local block whose @ref pivotRounding ratio lies below
+     * @p floor: the refusal throws like a failed pivot test, writes @ref StationPdFailure with
+     * @c by_floor set, and leaves nothing committed.  Off (0, the default), nothing is computed
+     * and the test is byte-identical.  Configuration level: set once before the epoch loop; it
+     * survives @ref reset.
+     * @param floor The smallest admitted ratio; 0 for off.
+     */
+    void setStationPdRankFloor(double floor) { station_pd_rank_floor_ = floor; }
+
+    /// @brief The @ref PivotRounding ratio of an admitted station's local block.
+    /// @param station Index returned by @ref addStation; must be below @ref numStations.
+    /// @return The ratio, or NaN when the floor was off at the add or the block is empty.
+    double stationPivotRoundingRatio(std::size_t station) const;
 
     /**
      * @brief Arm the null-direction read on a PD rejection in @ref addStation
@@ -1858,6 +1910,7 @@ private:
         Eigen::VectorXd u_r;                   ///< local RHS (n_r)
         Eigen::LDLT<Eigen::MatrixXd> Nrr_ldlt; ///< cached LDLᵀ factor of N_rr
         Eigen::Index n_local{0};               ///< local dimension
+        double pivot_rounding_ratio{std::numeric_limits<double>::quiet_NaN()};  ///< @ref PivotRounding ratio (floor armed only)
     };
 
     /// The body of @ref addStation.  @p N_ss_dense is the station's dense @f$N_{ss}@f$, or null
@@ -2057,6 +2110,7 @@ private:
     bool station_pd_median_scale_{false};   ///< pin-aware addStation PD test (median-|pivot| reference scale); survives reset()
     bool station_pd_null_trace_{false};     ///< eigen-read the rejected local block's null direction (RF-PD); survives reset()
     StationPdFailure last_pd_failure_;      ///< the last PD rejection's spectral record (RF-PD; see @ref lastStationPdFailure)
+    double station_pd_rank_floor_{0.0};     ///< the rank test's floor against rounding (0 = off); survives reset()
     bool perf_timing_{false};               ///< section timers armed (D0; survives reset(); set once by the driver)
     mutable SectionTimers timers_;          ///< wall-clock accumulators (D0; mutable: the const covariance/solve paths accumulate too)
 };
