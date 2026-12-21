@@ -11,7 +11,8 @@
   prior's carried offset over its birth sigma). Round 44 proved them on eleven networks and the users of two field
   days; round 44b adds the end of a moving station, rule K's counting windows as a key and the pull's floor of
   "moved". The eight-day table, the proof the arming question will be read on, is registered here.
-- **dates in the text:** 2026-12-18 (rounds 44 and 44b, the eight-day table registered)
+- **dates in the text:** 2026-12-18 (rounds 44 and 44b, the eight-day table registered), 2026-12-21 (round 47's
+  proofs; round 48 written)
 - **knobs / posture:** new, default off: `network.station_verdict_fraction` (rule K), `network.station_verdict_pull`
   (the pull), `network.station_verdict_fraction_windows` (rule K's counting windows, default 1). Rule S (measure only,
   card SVD section 11.4) is deleted. No reference file armed (arming is the author's).
@@ -22,7 +23,7 @@
   floor), 5205884 (a test fix). Engines `gnss_processor_m1218r44.exe` (acab121, sha256[:16] 742d0037afbd1a52) and
   `gnss_processor_m1218r44b.exe` (5205884, sha256[:16] 4665df4285f86c9e).
 - **run dirs:** `D:/GnssProcessorSupport/runs_r44/` (rounds 44 and 44b), `D:/GnssProcessorSupport/runs_e8/` (the
-  eight-day table, not yet run).
+  eight-day table, not yet run), `D:/GnssProcessorSupport/runs_r47p/` (round 47's proofs).
 - **source:** the managing session's orders of 2026-12-18 (round 44's design and proofs; the ruling on M3 of round 44;
   the counting windows after the users of 2026 day 146; the pull's floor after the eight-day desk; the control of the
   eight-day table). Gate folder `D:/GnssProcessorSupport/gates/station_verdict_r44/` (`R44_PLAN.md` holds every
@@ -388,3 +389,57 @@ service that does not end never reaches that end.
 The step runs around the verdict's own: before the return's step (the retries due, the stations proven) and after the
 verdict's (this epoch's final edges, whatever wrote them). The verdict and the return keep every edge they own.
 Unit cases: `tests/network/test_network_station_way_back.cpp`, `tests/network/test_network_station_commands.cpp`.
+
+## 2026-12-21: round 47's proofs (rule V, and the start at a network-wide gap)
+
+Engine `gnss_processor_m1218r47.exe` (sha256[:16] b8ceba27e615d0b5, the sources at 4a46963). Runs
+`D:/GnssProcessorSupport/runs_r47p/`, every run exit 0. The forecasts were written before the runs
+(`gates/station_verdict_r44/R47_REBASE_NOTES.md`); graders `r47p_grade.py`, `e24_cost.py`, `e24_user.py`.
+
+**The simulator (6 hours, S48 with ten times its noise in case d, a coordinate wrong by a decimetre in case c2).** All
+three as forecast; no other station named, no wrong integer at another station.
+
+| run | rules | S48 out | wrong held link-epochs at S48 | after |
+| --- | --- | --- | --- | --- |
+| `V_d` | V | 03:31:00, rule V (phase 8.75, code 19.10 times its reference, second window in a row) | 0 (511 without rule V) | out at the run's end; for 55 epochs the return's variance test was the only bar it failed |
+| `V_c2` | V, K at one window | 02:21:00, rule K; rule V names nothing | 16, all before the out edge | unsettled at 05:21:00; products byte-equal to round 44's run |
+| `V_c2p` | V, K at two windows, the pull, the position prior | 02:31:00, rule K; rule V names nothing | 76, all before the out edge | unsettled at 05:31:00 |
+
+**2026 day 153, 24 hours, 54 stations.** One engine and one posture for the second and third columns; the first is round
+44c's run, before the start was built. Held rows and the user's errors are over the epochs all three share (2,504 and
+2,510); the user is the built-in WTZZ00DEU, from hour 2.
+
+| | without the start | with the start | with the start, `network.epoch_schedule` union |
+| --- | --- | --- | --- |
+| epochs processed | 2,510 | 2,510 | 2,880 (2,858 emitted, 22 withheld) |
+| out edges | 15 | **18** (forecast 5 to 10) | 3 (forecast 0 to 4) |
+| within the 10-minute guard of a gap's end | 8 | 0 | no gap |
+| station-hours out | 155.1 | 122.7 | 16.5 |
+| ring-fix rows held | 1,131,291 | 1,141,835 | 1,426,955 |
+| user, horizontal and up RMS | 10.0, 8.4 cm | 10.3, 9.0 cm | 0.8, 2.9 cm |
+
+- **The start does what it was built for and is not enough.** The eight out edges at a gap's end are gone. All 18 that
+  remain fall after the guard has run out, and 16 of them 80 to 150 minutes after a gap, as soon as rule K reads again
+  (six windows with rows, two windows in a row). Nine of the 18 edges ended in a return at the held
+  coordinate.
+- **Why rule K names them.** Its six-window wait stands for a network that has converged. At the run's first epoch the
+  median share of rows refused for fraction is 0 within 50 minutes. After the 62-minute gap it is still 0.13 to 0.17 at
+  110 minutes, when the next gap comes; after the last gap it reaches 0 only at 150 minutes. While the median is above
+  0 the shares spread, and healthy stations pass it by 0.3.
+- **A cure read at the desk, not built.** After a gap, rule K's six windows are counted from the first window whose
+  median share is 0. On this run's trace: 1 name (HKSL00HKG 21:56) against 20 for the rule as built (the engine named
+  17, since a station out has no rows). The count stays 1 for a median bar from 0 to 0.05 and is 3 at 0.10. The price:
+  rule K reads 77 of the 129 windows, not 98, and none from 07:16 to 16:46, through the five gaps (rule F, rule V and
+  the pull read on). First order, and one day only.
+- **With the union schedule the start never fires** and the day has 3 out edges, all rule K's: WARK00NZL 07:50 (4 of its
+  11 satellites refused; back at its held coordinate at 08:40, most likely a false name), CUSV00THA 09:10 (its phase
+  variance 21 times its own reference, unsettled at 12:10) and GUAM00GUM 23:10 (out at the run's end).
+- **Not the verdict's, found in the union run:** VOIM00MDG was refused for rank at 06:30:00 and returned at 06:32:30
+  with its receiver phase bias column parked; from 06:33:00 the observability gate withheld 22 epochs ("observed 1,
+  declared 2"), and the user was 0.73 m off at 06:40:30 and under 0.10 m from 06:53:30. No station was out by the
+  verdict. The shared epochs of the table do not contain this span (the other two runs were stopped at that hour); over all its
+  epochs from hour 2 the union run's user has 2.1 cm horizontal and 3.2 cm up RMS, 19 epochs over 10 cm.
+  Handed to card ESU's owner.
+- **Two events share a name:** `sta_returned` is written by the verdict's return (`out_since=`) and by the station
+  entry code's return from a rank refusal (`refused_at=`). `out_edges.py` and `e24_cost.py` now tell them apart; the
+  fates given above and in the earlier tables checked (day 153, `runs_e8` days 154 and 155) do not change.
