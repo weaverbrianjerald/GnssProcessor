@@ -24,6 +24,7 @@
 #include "math/TimeUtils.hpp"           // continuousGpsSeconds (the MW re-flag's epoch clock)
 #include "network/qc/RobustStats.hpp"   // medianPolish2Way (the IF-TD two-way centring)
 #include "network/slip/IfSlipTraceRow.hpp"   // ifSlipTraceRowAppend (network_if_slip.csv)
+#include "network/slip/SatelliteStep.hpp"    // satelliteStepTakenOut (the satellites' own steps)
 #include "network/state/StationParams.hpp"   // the station's parameter set: the ambiguities the drains free
 #include "rinex/MultiRinexSync.hpp"     // SyncedEpoch (se.time in log/event rows)
 
@@ -1337,10 +1338,14 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                     if (!s.is_ref) centre_sta_sats[{ s.sta, pair }].push_back(s.sat);
                     lambda = std::max(lambda, s.lambda);
                 }
-                IfTdSatCentre fit = ifTdSatCentreFit(cin, sat_centre->min_stations);
+                const SatelliteStepFit* own =
+                    sat_centre->steps ? &sat_centre->steps->pair.at(pair) : nullptr;
+                IfTdSatCentre fit =
+                    own ? own->fit : ifTdSatCentreFit(cin, sat_centre->min_stations);
                 for (std::size_t k = 0; k < samples.size(); ++k) {
                     samples[k].dd_raw = samples[k].dd;
-                    samples[k].dd     = ifTdSatCentred(fit, cin[k]);
+                    samples[k].dd     = own ? satelliteStepTakenOut(*own, cin[k])
+                                            : ifTdSatCentred(fit, cin[k]);
                 }
                 std::nth_element(raw.begin(), raw.begin() + raw.size() / 2, raw.end());
                 centre_raw_med[pair] = raw.empty() ? 0.0 : raw[raw.size() / 2];

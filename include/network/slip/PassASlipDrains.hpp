@@ -13,6 +13,7 @@
  */
 
 #include "network/slip/PassASlipScan.hpp"
+#include "network/slip/SatelliteStep.hpp"
 
 #include <optional>
 #include <utility>
@@ -71,6 +72,33 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                     const CommonBandEpoch* common_band_ptr,
                     IfTdSatClockSink* sat_clock_ptr,
                     IfTdSatCentreSink* sat_centre_ptr = nullptr);
+
+/**
+ * @brief Reads each satellite's own between-epoch step from the IF-TD pools, once per epoch: the common-band
+ *        preview, the IF-TD driver and the clock anchor's release take the same numbers.
+ *
+ * Gate: @c network.cycle_slip.if_phase_td_sat_centre is @c "satellite", or @c network.clock_anchor_step_release
+ * is armed.  Sited before the common-band verdict, whose preview reads it.
+ *
+ * @param v The PASS A view of the epoch (the detectors' published jumps are read).
+ * @return The fits by signal pair; empty when nothing reads them.
+ */
+SatelliteStepEpoch passASatelliteStepStage(const PassAView& v);
+
+/**
+ * @brief The release of the satellite clock anchor on a step of the satellite's clock
+ *        (@c network.clock_anchor_step_release).
+ *
+ * A satellite whose step is beyond its bar (@ref satelliteStepTest) goes into the epoch's
+ * @c sat_clock_step, which the fold and the anchor's guard read; a step the pooled clock event rule has
+ * already written there stays.  After the IF-TD driver on purpose: the driver keeps a reference reset of a
+ * satellite it finds in that map, and this release must not change what the driver decides.  Writes the
+ * satellites' step histories, a @c clock_step_release event row each and the run-end counters.
+ *
+ * @param v     The PASS A view of the epoch.
+ * @param steps The epoch's fits (@ref passASatelliteStepStage).
+ */
+void passAClockStepReleaseStage(const PassAView& v, const SatelliteStepEpoch& steps);
 
 /**
  * @brief Arc-scoped GF jump trigger, then the AR search's suspect-corner stamps for every

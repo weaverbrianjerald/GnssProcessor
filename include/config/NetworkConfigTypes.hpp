@@ -768,6 +768,13 @@ namespace GnssProcessor {
      * With all three masters off, the producer is byte-identical.
      */
     struct SlipQcConfig {
+        /// What the pooled IF-TD slip test takes out of its values
+        /// (@c network.cycle_slip.if_phase_td_sat_centre; see @ref if_phase_td_sat_centre).
+        enum class IfTdCentre {
+            None,                 ///< (default, @c false) one network median per signal pair.
+            StationAndSatellite,  ///< @c true: the station's and the satellite's part of the station x satellite fit.
+            Satellite             ///< @c "satellite": the satellite's part only, with its reference satellite's put back.
+        };
         // --- Hardened IF-TD reference-satellite gate --------------
         bool   ref_gate{ false };            ///< Master arm (network.cycle_slip.if_phase_td_ref_gate).
         /// Run the reference arm on the additional gradient chains of
@@ -1135,14 +1142,22 @@ namespace GnssProcessor {
          * is within the gate's physical floor, refloated otherwise.  The common-band scope's
          * flag preview centres the same way.
          *
+         * The value above is @c true.  It takes the station's part out as well, and with it a slip
+         * of the station's reference satellite that the reference gate did not catch.  The value
+         * @c "satellite" (card PCE) does not: a value loses its satellite's part and gets its
+         * reference satellite's part back, so what remains is the station's.  It reads the
+         * satellites with 5 or more stations and the ones that are only ever a reference
+         * (network/slip/SatelliteStep.hpp), and re-tests a reset the same way.
+         *
          * Solve-affecting (it decides which arcs refloat); default off (every branch is the
          * pre-knob one, byte-identical).  Not fingerprinted: no carried state changes meaning.
          * Inert without @c network.cycle_slip.if_phase_td.
          */
-        bool   if_phase_td_sat_centre{ false };
+        IfTdCentre if_phase_td_sat_centre{ IfTdCentre::None };
         /// Fewest non-reference samples a satellite needs for its column to be fitted
         /// (@c network.cycle_slip.if_phase_td_sat_centre_min_stations; at least 3).  A thinner
-        /// satellite keeps the station centring only.
+        /// satellite keeps the station centring only.  Read by the value @c true; the value
+        /// @c "satellite" uses 5.
         int    if_phase_td_sat_centre_min_stations{ 4 };
 
         // --- Oracle slip response, simulation only (the level-preserving ceiling) ---
@@ -2953,6 +2968,22 @@ namespace GnssProcessor {
         /// without it).  The blocks are resolved once at setup (network/solve/ClockAnchorQClass).  Fingerprinted
         /// when non-empty.  Empty (default): one rate for every satellite, byte-identical.
         std::vector<NetworkClockQClass> clock_anchor_q_classes{};
+        /// @c network.clock_anchor_step_release: release a satellite's clock anchor at the epoch the network's phase
+        /// shows its clock step (card PCE, section 11).  The step is the satellite's own part of the IF-TD pool's
+        /// station x satellite fit about its constellation's median (network/slip/SatelliteStep.hpp); beyond the
+        /// larger of @ref clock_anchor_step_release_floor_m and @ref clock_anchor_step_release_k times the satellite's
+        /// own ordinary step the satellite enters @c EpochEvents::Slip::sat_clock_step, and the anchor answers as it
+        /// answers a pooled clock event: it folds loose in that epoch and the edge writes the clock mark.  The usual
+        /// cause is a change of the a priori clock product at midnight.  Needs network.clock_temporal_anchor and
+        /// network.cycle_slip.if_phase_td (refused without them).  Not seen: a step under the bar, a satellite with
+        /// fewer than 5 readings, a step common to a constellation.  Changes the solve on a release only; not
+        /// fingerprinted.  Default off: nothing is read, byte-identical.
+        bool   clock_anchor_step_release{false};
+        /// @c network.clock_anchor_step_release_floor_m: smallest step that is released (m); above 0.
+        double clock_anchor_step_release_floor_m{0.02};
+        /// @c network.clock_anchor_step_release_k: the bar in ordinary steps of the satellite (1.4826 times the median
+        /// size of its last 60, read once there are 10; the floor alone before); above 0.
+        double clock_anchor_step_release_k{4.0};
         /// @c network.zwd_birth_prior_sigma_m: the error of the wet-delay climatology for the whole network at
         /// once (m), e.g. 0.05.  When above 0, a station whose wet delay folds no carried value at an epoch (its
         /// first epochs, an erased carry, a gap past network.phase_leveling_max_gap_s) gets one row on its wet

@@ -35,6 +35,7 @@
 #include "network/state/StationParams.hpp"   // the station's parameter set: its live bands
 #include "network/diag/RunTraces.hpp"
 #include "slip/IfPhaseSlipDetector.hpp"
+#include "network/slip/SatelliteStep.hpp"
 #include "network/slip/SlipQc.hpp"
 
 #include <fmt/format.h>
@@ -306,7 +307,8 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                                    const std::shared_ptr<spdlog::logger>& log,
                                    const std::map<std::string, std::string>* anchor_incumbent,
                                    CommonBandEpoch& out,
-                                   const std::map<std::pair<int, std::string>, ThreeCarrierLinkEpoch>* three_carrier) {
+                                   const std::map<std::pair<int, std::string>, ThreeCarrierLinkEpoch>* three_carrier,
+                                   const SatelliteStepEpoch* satellite_steps) {
     (void)log;
     out.clear();
     out.armed = config_.networkCycleSlipCommonBandScope();
@@ -369,8 +371,15 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
         // Two-way centring (network.cycle_slip.if_phase_td_sat_centre): the driver pools
         // each sample's centred value, so the preview centres the same samples with the
         // same fit before pooling.  Off, no sample is touched.
+        // The epoch's own fit serves both when the key is "satellite".
         const SlipQcConfig& sq_cfg = config_.getNetworkConfig().slip_qc;
-        if (sq_cfg.if_phase_td_sat_centre) {
+        if (satellite_steps) {
+            for (auto& [pair, samples] : by_pair) {
+                const SatelliteStepFit& own = satellite_steps->pair.at(pair);
+                for (auto& s : samples)
+                    s.dd = satelliteStepTakenOut(own, { s.sta, s.sat, s.dd, s.is_ref });
+            }
+        } else if (sq_cfg.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::StationAndSatellite) {
             for (auto& [pair, samples] : by_pair) {
                 std::vector<IfTdCentreSample> cin;
                 cin.reserve(samples.size());
