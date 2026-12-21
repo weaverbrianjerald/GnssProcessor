@@ -1340,17 +1340,19 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
             if (ringFixStateInteger(tr.state)) link_iono.ring_integer.emplace(tr.id.station, tr.id.sat);
     }
     // Rule K of the station verdict (network.station_verdict_fraction): every row this trace writes, by station, and
-    // those refused for fraction (the trace's state "refused" with cause "fraction"); tallied whether or not the trace
-    // is open, and read by the verdict at the same epoch.
+    // those refused for fraction (the trace's state "refused" with cause "fraction") and those held or decided; tallied
+    // whether or not the trace is open, and read by the verdict at the same epoch.
     if (fraction_on) {
         for (const RingFixDecideObs& o : links) {
             const RingFixEvent* ev = eventOf(o.id);
             const bool fraction = !held_before.at(o.id) && ev != nullptr && ev->kind != RingFixEvent::Kind::Hold
                                   && ev->refuse == RingFixRefuse::Fraction;
-            stationVerdictTallyLink(verdict_tally, o.id.station, fraction);
+            stationVerdictTallyLink(verdict_tally, o.id.station, fraction,
+                                    ringFixStateInteger(ringFixLinkState(held_before.at(o.id), ev)));
         }
         for (const RingFixCascadeTraceRow& tr : cascade_trace)
-            stationVerdictTallyLink(verdict_tally, tr.id.station, tr.state == "refused" && tr.cause == "fraction");
+            stationVerdictTallyLink(verdict_tally, tr.id.station, tr.state == "refused" && tr.cause == "fraction",
+                                    ringFixStateInteger(tr.state));
     }
     if (!traces.ring_fix_trace.is_open()) return;
     // The trace's row buffer: kept across rows and epochs so a row allocates nothing once it has grown, and

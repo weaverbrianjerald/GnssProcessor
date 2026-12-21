@@ -96,11 +96,12 @@ struct GapRun {
         }
     }
 
-    /// One epoch at @p tow: each station has 10 ring-fix rows, of them @p fraction_of(station) refused for fraction.
+    /// One epoch at @p tow: each station has 10 ring-fix rows, of them @p fraction_of(station) refused for fraction,
+    /// the others held.
     void step(double tow, const std::function<int(int)>& fraction_of) {
         StationVerdictCounters& c = fx->ctx().counters;
         for (int s = 0; s < 5; ++s)
-            for (int k = 0; k < 10; ++k) stationVerdictTallyLink(c, s, k < fraction_of(s));
+            for (int k = 0; k < 10; ++k) stationVerdictTallyLink(c, s, k < fraction_of(s), k >= fraction_of(s));
         SyncedEpoch se;
         se.time.week = static_cast<int>(kWeek);
         se.time.tow = tow;
@@ -114,8 +115,9 @@ struct GapRun {
     }
 };
 
-int quiet(int) { return 1; }
-int ddddStandsOut(int s) { return s == 3 ? 6 : 1; }
+int quiet(int) { return 0; }
+int ddddStandsOut(int s) { return s == 3 ? 6 : 0; }
+int ddddInAConvergingNetwork(int s) { return s == 3 ? 6 : 1; }
 
 }  // namespace
 
@@ -224,6 +226,43 @@ TEST(StationVerdictRestartEpochs, RuleKCountsItsFirstWindowsOfRowsAnewFromTheGap
     g.step(tow, ddddStandsOut);   // closes the seventh, the first read (one window in a row names it)
     EXPECT_EQ(g.rec(3).state, S::Out);
     EXPECT_EQ(g.fx->ctx().counters.sv_restarts, 1);
+}
+
+TEST(StationVerdictRestartEpochs, AfterAGapRuleKWaitsForTheNetworkToBeFitAgainByTheSameRule) {
+    GapRun g("rule_k_fit");
+    const StationVerdictCounters& c = g.fx->ctx().counters;
+    double tow = kTow0;
+    for (int k = 0; k < 8; ++k, tow += R::kFractionWindowS) g.step(tow, quiet);
+    ASSERT_EQ(c.sv_k_begins, 1) << "the run's own start";
+    tow += 900.0 - R::kFractionWindowS;   // the gap: a start
+    // Ten windows of a converging network: DDDD stands out in each and is not named, its first six windows long past.
+    for (int k = 0; k < 10; ++k, tow += R::kFractionWindowS) {
+        g.step(tow, ddddInAConvergingNetwork);
+        ASSERT_EQ(g.rec(3).state, S::In) << "window " << k << " after the gap";
+    }
+    EXPECT_EQ(c.sv_restarts, 1);
+    EXPECT_EQ(g.fx->ctx().carry.verdict_windows.k_fit, -1);
+    // The first fit window (10), those the rule waits for, then the first read one and the epoch that closes it.
+    for (int k = 0; k <= R::kFitWindowsBefore; ++k, tow += R::kFractionWindowS) {
+        g.step(tow, ddddStandsOut);
+        ASSERT_EQ(g.rec(3).state, S::In) << k;
+    }
+    g.step(tow, ddddStandsOut);
+    EXPECT_EQ(g.rec(3).state, S::Out);
+    EXPECT_EQ(c.sv_k_begins, 2) << "once after each start";
+    EXPECT_EQ(c.sv_k_starts_unread, 0);
+}
+
+TEST(StationVerdictRestartEpochs, AStartThatEndsBeforeRuleKBeganToReadIsCounted) {
+    GapRun g("rule_k_unread");
+    double tow = kTow0;
+    for (int k = 0; k < 4; ++k, tow += R::kFractionWindowS) g.step(tow, quiet);
+    tow += 900.0 - R::kFractionWindowS;
+    for (int k = 0; k < 4; ++k, tow += R::kFractionWindowS) g.step(tow, quiet);
+    const StationVerdictCounters& c = g.fx->ctx().counters;
+    EXPECT_EQ(c.sv_restarts, 1);
+    EXPECT_EQ(c.sv_k_begins, 0);
+    EXPECT_EQ(c.sv_k_starts_unread, 1);
 }
 
 TEST(StationVerdictRestartVariance, OpenWindowsAreDroppedTheReferencesKept) {

@@ -787,12 +787,28 @@ enum class StationVerdictState : std::uint8_t {
     Out = 2,       ///< Confirmed (or planted): its observations withheld until its return (or to the end of the run).
 };
 
-/// Why a station out stays out to the end of the run (network.station_verdict_return).
+/// Why a station out stays out to the end of the run (network.station_verdict_return), or, with the way back armed
+/// (network.station_verdict_retry), until its next retry (by the operator: until the operator's return).
 enum class StationVerdictFinal : std::uint8_t {
     None = 0,        ///< Not final: a station out returns after its proof.
     Unsettled = 1,   ///< Its station-user had not settled 3 hours after the out edge.
     Unstable = 2,    ///< Out for the third time in the run, or named by the pull after a return (a moving station, network.station_verdict_pull).
-    NamedAgain = 3,  ///< Named by rule K after a return at its held coordinate (network.station_verdict_fraction).
+    NamedAgain = 3,  ///< Named by rule K or rule V after a return at its held coordinate; with the way back armed also out by any rule within a day of a retry's return.
+    Operator = 4,    ///< Out by the operator's command (network.station_verdict_commands): no proof, no retry.
+};
+
+/// The way back of a station the verdict holds out for good (network.station_verdict_retry,
+/// network/qc/StationWayBack.hpp).  Written by its two steps and, @c proof_s, by the return; untouched with it off.
+/// In the snapshot but for @c proof_s (a proof starts again after a warm resume).  Clocks in continuous GPS seconds.
+struct StationWayBack {
+    double final_s{-1.0};        ///< The final edge being waited on (-1: not final, or not read yet).
+    double next_retry_s{-1.0};   ///< When it is proven again (-1: no retry set, as when abandoned).
+    int    failed{0};            ///< Failed retries in a row.
+    bool   trying{false};        ///< In a retry: its proof, or its return less than a day ago.
+    std::array<double, 3> out_history_s{-1.0, -1.0, -1.0};   ///< Its last three out edges, the newest last (-1: none).
+    double proof_s{-1.0};        ///< Its station-user's start: the settle limit counts from it (-1: none started).
+    bool   operator_coord{false};   ///< Its held coordinate was given by the operator (network.station_verdict_commands).
+    bool   operator_check{false};   ///< The proof under way tests that coordinate: its settle says whether the data agree.
 };
 
 /// One station's verdict (network.station_verdict).  Written by networkStationVerdict after the FrameDiag
@@ -814,15 +830,15 @@ struct StationVerdictRecord {
     double out_s{-1.0};              ///< The epoch the station went out.
     double out_t{0.0};               ///< The congruence t that confirmed it (0 when planted).
     bool   planted{false};           ///< It went out on a planted verdict.
-    /// That planted verdict's return time (-1 none): "STATION@out@back" brings the station back at its held
-    /// coordinate at that epoch, cold, without a station-user.  A back time of week under the out time of week is in
-    /// the next week.  Not in the snapshot.
+    /// That planted verdict's return time (-1 none): with "STATION@out@back" the station is out by the operator's word
+    /// until that epoch, with no station-user and no settle limit; its proof starts there.  A back time of week under
+    /// the out time of week is in the next week.  Not in the snapshot: a warm resume reads it from the plants again.
     double planted_back_s{-1.0};
     /// The network-wide gaps since the out edge (s): each a start for the verdict (stationVerdictRestartDue), not
     /// counted by the settle limit.  Not in the snapshot.
     double gap_s{0.0};
     // The return (network.station_verdict_return); untouched with it off.
-    int    out_edges{0};             ///< Out edges in the run (by the rule or planted).
+    int    out_edges{0};             ///< Out edges in the run (by the rule or planted); with the way back armed, in the last 7 days.
     int    adoptions{0};             ///< Times its held coordinate was replaced by a settled position.
     StationVerdictFinal final_out{StationVerdictFinal::None};   ///< Out to the end of the run, and why.
     bool   return_pending{false};    ///< Returned at the last epoch: the cold drop runs at this one.
@@ -844,6 +860,7 @@ struct StationVerdictRecord {
     // Rule K (network.station_verdict_fraction); untouched with it off.  Not in the snapshot.
     long long k_rows{0};             ///< Its ring-fix rows in the open window.
     long long k_fraction{0};         ///< Of them, refused for fraction.
+    long long k_held{0};             ///< Of them, held or decided.
     int    k_present{0};             ///< Windows with rows, in a row, before the open one.
     int    k_over{0};                ///< Read windows in a row at or over the bar (network.station_verdict_fraction_windows).
     double k_max_signal{0.0};        ///< The largest signal read (0 before one is read).
@@ -859,6 +876,7 @@ struct StationVerdictRecord {
     int    v_last_window{-1};        ///< The last such window's index (-1: none): the next counts on only if it follows.
     double v_max_signal{0.0};        ///< The largest reading of a read window, min(phase ratio / 4, code ratio / 5).
     double v_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
+    StationWayBack way;              ///< The way back from a final edge (network.station_verdict_retry).
 };
 
 /// A station's entry bookkeeping (network.station_local_null_pin, network.station_entry_cold):

@@ -84,6 +84,8 @@
 #include "network/carry/Inject.hpp"
 #include "network/qc/StationVerdict.hpp"   // networkStationVerdict, networkStationVerdictWithhold
 #include "network/qc/StationReturn.hpp"    // networkStationReturn, networkStationVerdictColdReturn
+#include "network/qc/StationWayBack.hpp"   // networkStationWayBackOpen, networkStationWayBackClose
+#include "network/qc/StationCommands.hpp"  // networkStationCommands
 #include "network/qc/StationOpen.hpp"      // networkStationOpenAfterSolve
 #include "network/carry/PhaseBiasDrift.hpp"   // networkPhaseBiasDriftEpoch
 #include "network/assembly/CanonicalPairAdmission.hpp" // canonical-pair admission seam
@@ -640,9 +642,12 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     networkSubEnd(run, SB_FRAMEDIAG);
     // The earthquake response after the solve: routes B and C on this epoch's screen, the rejoin's stability test.
     networkStationOpenAfterSolve(run, ep);
+    networkStationCommands(run, ep);   // the operator's out and return commands
+    networkStationWayBackOpen(run, ep, verdict_withheld);   // a station out for good: its retry, when due
     // The station-users of the stations out, on this epoch's products; a settled one returns from the next epoch.
     networkStationReturn(run, ep, verdict_withheld);
     networkStationVerdict(run, ep);   // RAIM's naming and the congruence sweep of this epoch; acts from the next
+    networkStationWayBackClose(run, ep);   // this epoch's final edges, from the two steps above: the next wait
     networkSubBegin(run, SB_STASH_STATUS); // carry re-stash + VCE fold + epoch-status QC
     networkStashStatus(run, ep, ep.events);
     // Smoothed hold: the clones re-harvested on the stash just written, and the clones of

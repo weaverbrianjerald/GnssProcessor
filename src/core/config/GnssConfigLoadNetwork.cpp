@@ -51,6 +51,7 @@
 #include "config/BandIdentityConfig.hpp"
 #include "config/PaceConfig.hpp"
 #include "config/StationOpenConfig.hpp"
+#include "config/StationWayBackConfig.hpp"
 #include "config/UserZwdPriorConfig.hpp"
 #include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
@@ -634,6 +635,22 @@ namespace GnssProcessor {
         need((p->stall_at_gps_s > 0.0) == (p->stall_s > 0.0),
              "stall_at_gps_s and stall_s go together (a stall needs both)");
         need(!streaming, "the streaming epoch source (network.streaming.enable) paces itself; not with the pace");
+        return p;
+    }
+
+    // The way back of a station out for good (network.station_verdict_retry*); the interlock with the verdict's return
+    // is checked by the network section, after that key's parse.
+    std::shared_ptr<const NetworkStationWayBackConfig> loadNetworkStationWayBackConfig(const nlohmann::json& json) {
+        auto p = std::make_shared<NetworkStationWayBackConfig>();
+        p->retry = jval<bool>(json, "network.station_verdict_retry", "station_verdict_retry", false);
+        p->retry_s = jval<double>(json, "network.station_verdict_retry_s", "station_verdict_retry_s", 86400.0);
+        if (!std::isfinite(p->retry_s) || p->retry_s < 600.0)
+            throw std::runtime_error("network.station_verdict_retry_s must be 600 or more (s): the wait before a "
+                                     "station out for good is proven again.");
+        p->commands = jval<std::string>(json, "network.station_verdict_commands", "station_verdict_commands", "");
+        if (!p->commands.empty() && !p->retry)
+            throw std::runtime_error("network.station_verdict_commands requires network.station_verdict_retry: a "
+                                     "command's return is a proof as a retry is.");
         return p;
     }
 
@@ -9152,8 +9169,8 @@ namespace GnssProcessor {
                                          "station back, which requires network.station_verdict_return.");
             if (n_back > 0)
                 log->info("Network: {} planted verdict(s) carry a return time (\"STATION@out@back\"): the station is "
-                          "out from the epoch after the first time and back at its held coordinate at the second, "
-                          "cold, without a station-user.", n_back);
+                          "out from the epoch after the first time, with no station-user, and its proof starts at "
+                          "the second.", n_back);
             vnc.station_verdict_fraction =
                 jval<bool>(json, "network.station_verdict_fraction", "station_verdict_fraction", false);
             if (vnc.station_verdict_fraction) {
@@ -9163,8 +9180,9 @@ namespace GnssProcessor {
                                              "and the return's proof.");
                 log->info("Network: network.station_verdict_fraction ON (rule K): a station whose share of ring-fix "
                           "rows refused for fraction is 0.3 or more over the network's median share in one window of "
-                          "10 minutes, read after its first hour of rows, goes out; named again after a return at its "
-                          "held coordinate, it stays out to the end.");
+                          "10 minutes, read after its first hour of rows and once the network is fit to be read (the "
+                          "median station with no row refused for fraction and half of its rows held), goes out; named "
+                          "again after a return at its held coordinate, it stays out to the end.");
             }
             vnc.station_verdict_fraction_windows = jval<int>(json, "network.station_verdict_fraction_windows",
                                                              "station_verdict_fraction_windows", 1);
@@ -9204,6 +9222,21 @@ namespace GnssProcessor {
                           "the median of its own first four windows, in two windows in a row, goes out; named again "
                           "after a return at its held coordinate, it stays out to the end; its reference starts again "
                           "after an adoption.");
+            }
+            // The way back (network/qc/StationWayBack.hpp): it proves a final station again by the return's own proof.
+            vnc.station_way_back = loadNetworkStationWayBackConfig(json);
+            if (vnc.station_way_back->armed()) {
+                if (!vnc.station_verdict || !vnc.station_verdict_return)
+                    throw std::runtime_error("network.station_verdict_retry requires network.station_verdict and "
+                                             "network.station_verdict_return: a retry is the return's proof again.");
+                log->info("Network: network.station_verdict_retry ON (the way back): a station out for good (not "
+                          "settled, named again, out a third time within 7 days, or moving) is proven again after "
+                          "{:g} s, then after twice that at each failed retry; after the third it is reported and "
+                          "stays out; a station in for a day after its return starts over; the settle limit counts "
+                          "from the station-user's start.", vnc.station_way_back->retry_s);
+                if (!vnc.station_way_back->commands.empty())
+                    log->info("Network: network.station_verdict_commands '{}': the operator's out and return commands, "
+                              "read while the network runs.", vnc.station_way_back->commands);
             }
             // The earthquake response (network/qc/StationOpen.hpp): it opens positions the prior carries, re-solves in
             // the in-epoch step and reads the congruence screen, so it is refused without any of the three.

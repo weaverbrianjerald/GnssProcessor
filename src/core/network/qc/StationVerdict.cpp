@@ -71,6 +71,11 @@ double stationVerdictPlantedBackS(double out_s, double back_tow) {
     return out_s + ahead;
 }
 
+double stationVerdictPlantedBackOf(const std::vector<std::string>& plants, const std::string& name, double out_s) {
+    if (out_s < 0.0) return -1.0;
+    return stationVerdictPlantedBackS(out_s, plantedBackTow(plants, name, stationVerdictTowOf(out_s)));
+}
+
 namespace {
 
 /// The median of @p v (the mean of the two middle values for an even count); 0 for none.
@@ -185,7 +190,7 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
     const long long w = static_cast<long long>(std::floor((now_s - win.t0_s) / R::kFractionWindowS + 1e-9));
     const std::size_t n = stations.size();
     if (win.open >= 0 && w > win.open) {
-        std::vector<long long> rows(n, 0), fraction(n, 0);
+        std::vector<long long> rows(n, 0), fraction(n, 0), held(n, 0);
         std::vector<int> before(n, 0);
         for (std::size_t i = 0; i < n; ++i) {
             const net::StationVerdictRecord* rec =
@@ -193,14 +198,42 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
             if (rec == nullptr) continue;
             rows[i] = rec->k_rows;
             fraction[i] = rec->k_fraction;
+            held[i] = rec->k_held;
             before[i] = rec->k_present;
         }
+        const bool fit_before = win.k_fit >= 0 && win.open - win.k_fit >= R::kFitWindowsBefore;
         const std::vector<StationFractionReading> rd =
-            k_on ? stationVerdictFractionWindow(rows, fraction, before) : std::vector<StationFractionReading>(n);
+            k_on ? stationVerdictFractionWindow(rows, fraction, before, fit_before)
+                 : std::vector<StationFractionReading>(n);
         ++c.sv_windows;
         // Windows the network passed whole (no epoch in them) had no rows anywhere: every stretch starts again.
         const bool passed = w > win.open + 1;
-        const double start_tow = std::fmod(win.t0_s + static_cast<double>(win.open) * R::kFractionWindowS, 604800.0);
+        const auto windowTow = [&win](long long k) {   // the time of week window k starts at
+            return std::fmod(win.t0_s + static_cast<double>(k) * R::kFractionWindowS, 604800.0);
+        };
+        const double start_tow = windowTow(win.open);
+        if (k_on) {
+            // Rule K's start: the first window it reads after the run's first epoch or a network-wide gap is said once,
+            // the windows it reads no station in are counted; then this window's own fitness, for the windows after it.
+            const long long n_read = std::count_if(rd.begin(), rd.end(), [](const auto& r) { return r.read; });
+            if (n_read == 0) {
+                ++c.sv_k_blind_windows;
+            } else if (win.k_first_read < 0) {
+                win.k_first_read = win.open;
+                ++c.sv_k_begins;
+                const double blind_s = static_cast<double>(win.open) * R::kFractionWindowS;
+                c.sv_report.push_back(fmt::format("RULE K READS from the window at tow {:.1f} ({} station(s)), {:.0f} "
+                                                  "min after the start at tow {:.1f}; the network fit from the window "
+                                                  "at tow {:.1f}", start_tow, n_read, blind_s / 60.0, windowTow(0),
+                                                  windowTow(win.k_fit)));
+                if (topo)
+                    traces.emitEvent(time, "TOPOLOGY", "verdict_k_reads", "", "", blind_s, std::nullopt, "read",
+                                     fmt::format("start={:.1f};fit_window={:.1f};first_window={:.1f};stations={}",
+                                                 windowTow(0), windowTow(win.k_fit), start_tow, n_read));
+            }
+            if (win.k_fit < 0 && stationVerdictNetworkFit(rows, fraction, held).fit) win.k_fit = win.open;
+            if (passed) win.k_fit = win.k_first_read = -1;
+        }
         for (std::size_t i = 0; i < n; ++i) {
             net::StationVerdictRecord& rec = net::put(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::verdict);
             const std::string& name = stations[i].name;
@@ -211,8 +244,12 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
             if (k_on) {
                 rec.k_rows = 0;
                 rec.k_fraction = 0;
+                rec.k_held = 0;
                 rec.k_present = r.present && !passed ? rec.k_present + 1 : 0;
-                if (r.present && !r.read) ++c.sv_k_not_read;
+                if (r.present && !r.read) {
+                    ++c.sv_k_not_read;
+                    if (before[i] >= R::kFractionFirstWindows) ++c.sv_k_not_fit;
+                }
                 if (r.read) {
                     ++c.sv_k_read;
                     if (rec.k_max_tow < 0.0 || r.signal > rec.k_max_signal) {
@@ -292,9 +329,11 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
             net::StationVerdictRecord& rec = net::put(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::verdict);
             rec.k_rows += c.sv_k_epoch_rows[i];
             rec.k_fraction += c.sv_k_epoch_fraction[i];
+            rec.k_held += c.sv_k_epoch_held[i];
         }
         std::fill(c.sv_k_epoch_rows.begin(), c.sv_k_epoch_rows.end(), 0);
         std::fill(c.sv_k_epoch_fraction.begin(), c.sv_k_epoch_fraction.end(), 0);
+        std::fill(c.sv_k_epoch_held.begin(), c.sv_k_epoch_held.end(), 0);
     }
     if (p_on) {
         for (std::size_t i = 0; i < pull_now.size() && i < n; ++i) {
@@ -482,6 +521,7 @@ bool stationVerdictRestart(net::StationVerdictRecord& r) {
     r.chronic_reported = false;
     r.k_rows = 0;
     r.k_fraction = 0;
+    r.k_held = 0;
     r.k_present = 0;
     r.k_over = 0;
     r.p_window_max = -1.0;
@@ -515,7 +555,8 @@ void stationVerdictReturned(net::StationVerdictRecord& r, double now_s) {
 
 std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vector<long long>& rows,
                                                                  const std::vector<long long>& fraction,
-                                                                 const std::vector<int>& present_before) {
+                                                                 const std::vector<int>& present_before,
+                                                                 bool fit_before) {
     using R = StationVerdictRule;
     std::vector<StationFractionReading> out(rows.size());
     std::vector<double> shares;
@@ -530,10 +571,27 @@ std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vect
         StationFractionReading& r = out[i];
         if (!r.present) continue;
         r.signal = r.share - med;
-        r.read = i < present_before.size() && present_before[i] >= R::kFractionFirstWindows;
+        r.read = fit_before && i < present_before.size() && present_before[i] >= R::kFractionFirstWindows;
         r.named = r.read && r.signal >= R::kFractionBar;
     }
     return out;
+}
+
+StationNetworkFit stationVerdictNetworkFit(const std::vector<long long>& rows, const std::vector<long long>& fraction,
+                                           const std::vector<long long>& held) {
+    std::vector<double> refused_share, held_share;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (rows[i] <= 0) continue;
+        const double n = static_cast<double>(rows[i]);
+        refused_share.push_back(static_cast<double>(i < fraction.size() ? fraction[i] : 0) / n);
+        held_share.push_back(static_cast<double>(i < held.size() ? held[i] : 0) / n);
+    }
+    StationNetworkFit f;
+    if (refused_share.empty()) return f;
+    f.share = medianOf(refused_share);
+    f.held = medianOf(held_share);
+    f.fit = f.share == 0.0 && f.held >= StationVerdictRule::kFitHeldShare;
+    return f;
 }
 
 StationPullReading stationVerdictPullClose(int over_before, double window_max, const std::array<double, 3>& offset_enu) {
@@ -549,15 +607,17 @@ StationPullReading stationVerdictPullClose(int over_before, double window_max, c
     return r;
 }
 
-void stationVerdictTallyLink(StationVerdictCounters& c, int station, bool fraction) {
+void stationVerdictTallyLink(StationVerdictCounters& c, int station, bool fraction, bool held) {
     if (station < 0) return;
     const std::size_t i = static_cast<std::size_t>(station);
     if (c.sv_k_epoch_rows.size() <= i) {
         c.sv_k_epoch_rows.resize(i + 1, 0);
         c.sv_k_epoch_fraction.resize(i + 1, 0);
+        c.sv_k_epoch_held.resize(i + 1, 0);
     }
     ++c.sv_k_epoch_rows[i];
     if (fraction) ++c.sv_k_epoch_fraction[i];
+    if (held) ++c.sv_k_epoch_held[i];
 }
 
 namespace {
@@ -642,6 +702,15 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     const double now_s = TimeUtils::continuousGpsSeconds(se.time);   // the verdict's clock
     const bool topo = nc.trace_topology;
     if (c.sv_first_tow < 0.0) c.sv_first_tow = tow;
+    // The first epoch after a warm resume that put the verdict's states back: the windows of rule K, the pull and rule V
+    // are run state, so their evidence starts again here and the first windows are not read.  Said once and counted.
+    if (c.sv_last_s < 0.0 && ctx.counters.station_memory_verdicts_restored > 0) {
+        c.sv_resumed = true;
+        if (topo)
+            traces.emitEvent(se.time, "TOPOLOGY", "verdict_windows_restarted", "", "",
+                             static_cast<double>(ctx.counters.station_memory_verdicts_restored), std::nullopt, "restart",
+                             "a warm resume: the windows of rule K, the pull and rule V start again");
+    }
     const double gap = stationVerdictGapS(c, now_s);   // since the last epoch the verdict read
     c.sv_last_s = now_s;
     // A network-wide gap is a start for the verdict: every station re-couples at once when the network's epochs
@@ -665,6 +734,8 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
                                  fmt::format("suspect_since={:.1f};last_named={:.1f};cause=verdict_restart",
                                              stationVerdictTowOf(since_s), stationVerdictTowOf(last_s)));
         }
+        const StationVerdictWindows& ended = ctx.carry.verdict_windows;
+        if (ctx.knobs.station_verdict_fraction && ended.t0_s >= 0.0 && ended.k_first_read < 0) ++c.sv_k_starts_unread;
         ctx.carry.verdict_windows = StationVerdictWindows{};   // rule K's and the pull's windows start at this epoch
         ++c.sv_restarts;
         c.sv_restart_max_gap_s = std::max(c.sv_restart_max_gap_s, gap);
@@ -714,7 +785,7 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
         in.planted = plantedAt(nc.station_verdict_plant, name, tow);
         in.out_withheld = shield;
         if (in.planted)
-            in.planted_back_s = stationVerdictPlantedBackS(now_s, plantedBackTow(nc.station_verdict_plant, name, tow));
+            in.planted_back_s = stationVerdictPlantedBackOf(nc.station_verdict_plant, name, now_s);
         net::StationVerdictRecord& rec = net::put(sta_rows, StationId{si}, &net::StationState::verdict);
         const StationVerdictEdges e = stationVerdictStep(rec, in);
         if (e.guarded) ++c.sv_guarded;
@@ -888,17 +959,25 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                                by_signal[k].first);
         const StationVerdictWindows& win = ctx.carry.verdict_windows;
         v.log->info("Network (station verdict, rule K): ARMED (network.station_verdict_fraction).  {} window(s) of {:g} s "
-                    "closed from tow {:.1f}; {} station-window(s) read, {} with rows not read (a station's first {} windows of rows in "
-                    "a row); {} named at or over {:g} (a share refused for fraction over the window's median share): {} "
+                    "closed from tow {:.1f}; {} station-window(s) read, {} with rows not read: {} in a station's first {} "
+                    "windows of rows in a row, {} past them with the network not fit yet (no earlier window with a median "
+                    "share of 0 and half of the median station's rows held); {} named at or over {:g} (a share refused for fraction over the window's median share): {} "
                     "out edge(s), {} of a station already out; {} station(s) out to the end, named again by rule K "
                     "after a return at the held coordinate; {} return(s) antenna-like (an up-only offset, "
                     "not adopted).  Largest signals read: {}.  The window open at the run's end is not "
                     "read.  0 windows read is inert wiring (no ring fix rows).",
                     c.sv_windows, StationVerdictRule::kFractionWindowS,
                     win.t0_s < 0.0 ? -1.0 : std::fmod(win.t0_s, 604800.0), c.sv_k_read, c.sv_k_not_read,
-                    StationVerdictRule::kFractionFirstWindows, c.sv_k_out + c.sv_k_named_not_in,
+                    c.sv_k_not_read - c.sv_k_not_fit, StationVerdictRule::kFractionFirstWindows, c.sv_k_not_fit, c.sv_k_out + c.sv_k_named_not_in,
                     StationVerdictRule::kFractionBar, c.sv_k_out, c.sv_k_named_not_in, c.sv_named_again,
                     c.sv_antenna_like, top.empty() ? std::string("none") : top);
+        v.log->info("Network (station verdict, rule K): no station was read in {} of the {} window(s) closed ({:.0f} "
+                    "minutes); it began to read {} time(s) (events verdict_k_reads), {} start(s) ended before it did"
+                    "{}.  Rule F, rule V and the pull do not wait for it.",
+                    c.sv_k_blind_windows, c.sv_windows,
+                    static_cast<double>(c.sv_k_blind_windows) * StationVerdictRule::kFractionWindowS / 60.0,
+                    c.sv_k_begins, c.sv_k_starts_unread,
+                    win.t0_s >= 0.0 && win.k_first_read < 0 ? ", and at the run's end it still waited" : "");
         if (ctx.knobs.station_verdict_fraction_windows != 1)
             v.log->info("Network (station verdict, rule K): a station is named at or over the bar in {} read windows "
                         "in a row (network.station_verdict_fraction_windows).",
@@ -981,6 +1060,12 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     c.sv_v_named_not_in, c.sv_v_dropped, c.sv_v_ref_restarts, StationVerdictRule::kVarPhaseBar,
                     StationVerdictRule::kVarCodeBar, top.empty() ? std::string("none") : top);
     }
+    // Only after a warm resume: the evidence the seam cost.
+    if (c.sv_resumed)
+        v.log->info("Network (station verdict, the warm resume): {} station state(s) put back; the windows of rule K, "
+                    "the pull and rule V started again at the resume (event verdict_windows_restarted): {} "
+                    "station-window(s) of rule K with rows not read while its first {} windows count anew.",
+                    ctx.counters.station_memory_verdicts_restored, c.sv_k_not_read, StationVerdictRule::kFractionFirstWindows);
     // Only with a start: a run without such a gap keeps its log.
     if (c.sv_restarts > 0)
         v.log->info("Network (station verdict, the start at a network-wide gap): {} start(s), the network's epochs "

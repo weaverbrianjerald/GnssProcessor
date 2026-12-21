@@ -11,7 +11,9 @@
   prior's carried offset over its birth sigma). Round 44 proved them on eleven networks and the users of two field
   days; round 44b adds the end of a moving station, rule K's counting windows as a key and the pull's floor of
   "moved". The eight-day table, the proof the arming question will be read on, is registered here.
-- **dates in the text:** 2026-12-18 (rounds 44 and 44b, the eight-day table registered)
+- **dates in the text:** 2026-12-18 (rounds 44 and 44b, the eight-day table registered), 2026-12-21 (round 47's
+  proofs; round 48 written, with rule K's start and the planted return; round 48's proofs, engine m1221r48, branch
+  `qc/verdict-way-back-2026-12-21`)
 - **knobs / posture:** new, default off: `network.station_verdict_fraction` (rule K), `network.station_verdict_pull`
   (the pull), `network.station_verdict_fraction_windows` (rule K's counting windows, default 1). Rule S (measure only,
   card SVD section 11.4) is deleted. No reference file armed (arming is the author's).
@@ -22,7 +24,8 @@
   floor), 5205884 (a test fix). Engines `gnss_processor_m1218r44.exe` (acab121, sha256[:16] 742d0037afbd1a52) and
   `gnss_processor_m1218r44b.exe` (5205884, sha256[:16] 4665df4285f86c9e).
 - **run dirs:** `D:/GnssProcessorSupport/runs_r44/` (rounds 44 and 44b), `D:/GnssProcessorSupport/runs_e8/` (the
-  eight-day table, not yet run).
+  eight-day table, not yet run), `D:/GnssProcessorSupport/runs_r47p/` (round 47's proofs),
+  `D:/GnssProcessorSupport/runs_r48p/` (round 48's proofs).
 - **source:** the managing session's orders of 2026-12-18 (round 44's design and proofs; the ruling on M3 of round 44;
   the counting windows after the users of 2026 day 146; the pull's floor after the eight-day desk; the control of the
   eight-day table). Gate folder `D:/GnssProcessorSupport/gates/station_verdict_r44/` (`R44_PLAN.md` holds every
@@ -359,3 +362,288 @@ The gap is measured from the verdict's own last epoch, so an epoch whose solve w
 A warm resume is not such a gap: the verdict's first epoch after it has no previous one. Unit cases:
 `tests/network/test_network_station_verdict_restart.cpp`. Proof after round 47's build: the 24-hour day again
 (forecast in the managing session's request: 0 to 2 out edges).
+
+## 2026-12-21: the way back of a station out for good (round 48, written, not built)
+
+Design `gates/station_verdict_r44/WAY_BACK_DESIGN.md` (accepted by the managing session on 2026-12-18), build plan and
+forecasts `gates/station_verdict_r44/R48_PLAN.md`. Branch `qc/verdict-way-back-2026-12-21` from round 47's tip
+4a46963: b157344 (the retry) and f5b52ea (the operator's commands). Every key default off, ledger rows UNVALIDATED.
+
+The verdict's return gives a station out one proof. A station that does not settle, that is named again after its
+return, that goes out for the third time or that the pull names after a return is out to the end of the run, and a
+service that does not end never reaches that end.
+
+- **The retry** (`network.station_verdict_retry`, first wait `network.station_verdict_retry_s`, 86,400 s): a final edge
+  sets a wait; after it, at the station's first epoch with data, the return's proof runs again under its own bars. A
+  failed retry (not settled, or out again by any rule within a day of the return) doubles the wait. After the third in
+  a row the station is reported once (`sta_abandoned`) and stays out. A station in for a day after a return starts over
+  (`sta_proven`). The out edges that make a station unstable are those of the last 7 days, not of the run. The settle
+  limit counts from the station-user's start, not from the out edge.
+- **The operator's commands** (`network.station_verdict_commands`, a file read while the network runs):
+  `number,out,STATION` takes a station out until the operator's return, with no proof and no retry;
+  `number,return,STATION[,x,y,z]` starts a proof, never a return at once, after setting the held coordinate when one is
+  given. A move the data contradict is adopted at the learned position and said (`operator=contradicted`). An optional
+  `at=<GPS seconds>` applies a command at a set time, so a run on stored data repeats.
+- **A warm resume**: the waits, the failed retries, the last out edges, the last command and a coordinate the operator
+  gave cross it in the station memory. A proof under way starts again with its full limit. The windows of rule K, the
+  pull and rule V start again at the resume; the run says so once (`verdict_windows_restarted`).
+
+The step runs around the verdict's own: before the return's step (the retries due, the stations proven) and after the
+verdict's (this epoch's final edges, whatever wrote them). The verdict and the return keep every edge they own.
+Unit cases: `tests/network/test_network_station_way_back.cpp`, `tests/network/test_network_station_commands.cpp`.
+
+## 2026-12-21: round 47's proofs (rule V, and the start at a network-wide gap)
+
+Engine `gnss_processor_m1218r47.exe` (sha256[:16] b8ceba27e615d0b5, the sources at 4a46963). Runs
+`D:/GnssProcessorSupport/runs_r47p/`, every run exit 0. The forecasts were written before the runs
+(`gates/station_verdict_r44/R47_REBASE_NOTES.md`); graders `r47p_grade.py`, `e24_cost.py`, `e24_user.py`.
+
+**The simulator (6 hours, S48 with ten times its noise in case d, a coordinate wrong by a decimetre in case c2).** All
+three as forecast; no other station named, no wrong integer at another station.
+
+| run | rules | S48 out | wrong held link-epochs at S48 | after |
+| --- | --- | --- | --- | --- |
+| `V_d` | V | 03:31:00, rule V (phase 8.75, code 19.10 times its reference, second window in a row) | 0 (511 without rule V) | out at the run's end; for 55 epochs the return's variance test was the only bar it failed |
+| `V_c2` | V, K at one window | 02:21:00, rule K; rule V names nothing | 16, all before the out edge | unsettled at 05:21:00; products byte-equal to round 44's run |
+| `V_c2p` | V, K at two windows, the pull, the position prior | 02:31:00, rule K; rule V names nothing | 76, all before the out edge | unsettled at 05:31:00 |
+
+**2026 day 153, 24 hours, 54 stations.** One engine and one posture for the second and third columns; the first is round
+44c's run, before the start was built. Held rows and the user's errors are over the epochs all three share (2,504 and
+2,510); the user is the built-in WTZZ00DEU, from hour 2.
+
+| | without the start | with the start | with the start, `network.epoch_schedule` union |
+| --- | --- | --- | --- |
+| epochs processed | 2,510 | 2,510 | 2,880 (2,858 emitted, 22 withheld) |
+| out edges | 15 | **18** (forecast 5 to 10) | 3 (forecast 0 to 4) |
+| within the 10-minute guard of a gap's end | 8 | 0 | no gap |
+| station-hours out | 155.1 | 122.7 | 16.5 |
+| ring-fix rows held | 1,131,291 | 1,141,835 | 1,426,955 |
+| user, horizontal and up RMS | 10.0, 8.4 cm | 10.3, 9.0 cm | 0.8, 2.9 cm |
+
+- **The start does what it was built for and is not enough.** The eight out edges at a gap's end are gone. All 18 that
+  remain fall after the guard has run out, and 16 of them 80 to 150 minutes after a gap, as soon as rule K reads again
+  (six windows with rows, two windows in a row). Nine of the 18 edges ended in a return at the held
+  coordinate.
+- **Why rule K names them.** Its six-window wait stands for a network that has converged. At the run's first epoch the
+  median share of rows refused for fraction is 0 within 50 minutes. After the 62-minute gap it is still 0.13 to 0.17 at
+  110 minutes, when the next gap comes; after the last gap it reaches 0 only at 150 minutes. While the median is above
+  0 the shares spread, and healthy stations pass it by 0.3.
+- **A cure read at the desk, not built.** After a gap, rule K's six windows are counted from the first window whose
+  median share is 0. On this run's trace: 1 name (HKSL00HKG 21:56) against 20 for the rule as built (the engine named
+  17, since a station out has no rows). The count stays 1 for a median bar from 0 to 0.05 and is 3 at 0.10. The price:
+  rule K reads 77 of the 129 windows, not 98, and none from 07:16 to 16:46, through the five gaps (rule F, rule V and
+  the pull read on). First order, and one day only.
+- **With the union schedule the start never fires** and the day has 3 out edges, all rule K's: WARK00NZL 07:50 (4 of its
+  11 satellites refused; back at its held coordinate at 08:40, most likely a false name), CUSV00THA 09:10 (its phase
+  variance 21 times its own reference, unsettled at 12:10) and GUAM00GUM 23:10 (out at the run's end).
+- **Not the verdict's, found in the union run:** VOIM00MDG was refused for rank at 06:30:00 and returned at 06:32:30
+  with its receiver phase bias column parked; from 06:33:00 the observability gate withheld 22 epochs ("observed 1,
+  declared 2"), and the user was 0.73 m off at 06:40:30 and under 0.10 m from 06:53:30. No station was out by the
+  verdict. The shared epochs of the table do not contain this span (the other two runs were stopped at that hour); over all its
+  epochs from hour 2 the union run's user has 2.1 cm horizontal and 3.2 cm up RMS, 19 epochs over 10 cm.
+  Handed to card ESU's owner.
+- **Two events share a name:** `sta_returned` is written by the verdict's return (`out_since=`) and by the station
+  entry code's return from a rank refusal (`refused_at=`). `out_edges.py` and `e24_cost.py` now tell them apart; the
+  fates given above and in the earlier tables checked (day 153, `runs_e8` days 154 and 155) do not change.
+
+## 2026-12-21: rule K's start and the planted out-and-back station (round 48, written, not built)
+
+Both ordered by the managing session after the section above. Branch `qc/verdict-way-back-2026-12-21`. No key is new:
+the first is part of `network.station_verdict_fraction`, the second of `network.station_verdict_plant`.
+
+**Rule K reads once the network is fit to be read.** One rule for every start, the run's first epoch and the end of a
+network-wide gap alike. The ordered wording was: the six windows are counted from the first window whose median share is
+0. Read literally it changes nothing: in a start's first window no link can be decided, every row waits, and the median
+share is 0 there on every bed. **Definition (the managing session's ruling, 2026-12-21): the network is fit in a window
+when the median share of ring-fix rows refused for fraction is 0 and the median station holds at least half of its
+rows.** The bar of a half stands in a wide margin: the median share held is 0.00 to 0.29 in a start's first window and
+0.70 to 0.89 in the first fit window, on every bed read. Two forms of the wait were read at the desk beside the rule as
+built:
+
+- **H:** a station's six windows with rows are counted from the first fit window.
+- **M:** the six windows are counted as before, and a window is read only after a fit one.
+
+Rule K at two windows in a row, from the ring-fix traces of finished runs. **This is a first-order desk reading until the
+runs of round 48's build:** the rows of a station out are missing, and what a naming changes afterwards is not in it.
+
+| bed | as built in round 47 | H | M |
+| --- | --- | --- | --- |
+| eight six-hour field days, no verdict | SGOC 146 05:20, MAJU 147 04:20, COCO 153 03:50 | the same | the same |
+| days 146, 147, 153 with the verdict and the position prior | MAJU 147 04:20 | the same | the same |
+| day 147, 24 h | MAJU 04:20, COCO 10:20 | the same | the same |
+| day 153, 24 h, union schedule | WARK, CUSV, GUAM | the same | the same |
+| day 153, 24 h, five gaps | 20 names | HKSL 21:56 | REYK 12:06, HKSL 21:56 |
+| GPS-only days 146, 147 | LCK4 146 01:20, SGOC 146, GUAM 147 01:40, MAJU 147 | SGOC 146, MAJU 147 | SGOC 146, GUAM 147 01:40, MAJU 147 |
+| simulator case c2 (a 1 ms step on S48's codes, a true fault) | S48 02:31 | S48 03:01 | S48 02:31 |
+
+The first fit window closes 50 to 60 minutes after the start on the eight days, at 01:41 on the simulator (70 minutes
+from its first epoch) and at 01:00 to 01:20 with GPS alone.
+
+**The price is time in which rule K reads nothing.** On day 153 with its five gaps (129 windows; station-windows with
+rows 5,916):
+
+| | as built in round 47 | H | M |
+| --- | --- | --- | --- |
+| station-windows not read | 1,464 | 2,524 | 2,067 |
+| first window read after each start (00:00, 07:16, 09:16, 10:46, 12:31, 13:16) | 01:00, 08:16, none, 11:46, none, 14:16 | 01:40, none, none, none, none, 16:36 | 01:00, none, none, 11:46, none, 15:46 |
+
+Under H rule K reads nothing from 07:16 to 16:36, under M nothing from 07:16 to 11:46 and from 12:31 to 15:46. On a day
+without a gap M costs nothing (355 station-windows not read, as before) and H 40 minutes at the start (571). Rules F
+and V and the pull read on in every form. In case c2 the 30 minutes of H are 279 more wrong held link-epochs at S48
+(71 before 02:31, 350 before 03:01, in the run where nothing takes the station out).
+
+**M is ruled (the managing session, 2026-12-21) and is what is written.** A real fault named on time outweighs one false
+name on a day whose five network stops the union schedule removes. H is one constant away
+(`StationVerdictRule::kFitWindowsBefore`, 1 for M, 6 for H).
+
+**The runs that settle it** (forecasts in `gates/station_verdict_r44/R48_PLAN.md` section 10): day 153 with its five gaps
+again (REYK 12:06 and HKSL 21:56), case c2 in the armed posture (S48 02:31), and the eight days and day 147 for 24 hours
+(unchanged).
+
+**The blind time is telemetry.** Event `verdict_k_reads` once after each start, at the close of the first window rule K
+reads: the start, the fit window, the window read, the stations read and the seconds between. The run-end report splits
+the station-windows not read into a station's own first six and those past them with the network not fit, and gives the
+windows and minutes in which no station was read, the times it began to read, and the starts that ended before it did.
+
+**The planted out-and-back station** ("STATION@out@back"). Two failures of the plant as built in round 44: a station
+planted out was under proof like any other, so its station-user could settle and return it before its planted time; and
+when that proof had not settled after three hours the station was final, and the planted time was never read. Now a
+station is out by the operator's word until its return time: no station-user, no settle limit. At that time its proof
+starts (event `sta_back`, action `prove`), and it returns through it like any other, with its three hours counted from
+there. The return at once, cold, at the station's own birth sigma is gone with it: every return goes through the proof.
+Card [SPC](../network-vehicle/SPC-STATION-POSITION-CONSTRAINT.md) section 15 built that return for its case RQ6b, which
+has not been run; under this rule RQ6b cannot be, as the station would be out for the length of a proof. A plant without
+a return time is unchanged. A warm resume keeps the station out and reads its return time from the key again (it was
+lost before). Not covered: without `network.station_verdict_retry` the settle limit of a proof already started counts
+from the out edge after a warm resume, so a proof under way at the snapshot can end early.
+
+**Unit cases, none run yet.** `test_network_station_verdict_fraction.cpp` (the fit of one window; nobody named while
+the network is not fit, however far a station stands out; the counters and the report), `..._restart.cpp` (the same rule
+after a gap; a start that ends unread), `..._back.cpp` (no station-user before the time though data arrive; the proof
+starts at it with its full limit; the resume).
+
+**Correction to the section above, 2026-12-21.** Case c2 is described there as a coordinate wrong by a decimetre. It is
+a 1 ms step on every code of S48 from 02:00, the phase untouched (`network.inject`, kind `code_step`, 299,792.458 m), as
+card SVD defines it. The numbers of that table are c2's and stand.
+
+## 2026-12-21: round 48's proofs (engine m1221r48)
+
+Engine `gnss_processor_m1221r48.exe` (sha256[:16] ed0ed36dd85e00e1, the sources at f37d91d; 8ad35c0 merges round 47 as
+landed and differs from it by one test file). 410 of 410 filtered unit cases pass, those of the section above among
+them. Runs `D:/GnssProcessorSupport/runs_r48p/`; forecasts `gates/station_verdict_r44/R48_PLAN.md` sections 9 and 10,
+written before the engine; graders `r48p_grade.py`, `truth_resume.py`, `w3_windup.py`, `return_table.py`. Every run
+exit 0, the two resumed legs apart (below).
+
+| run | forecast | result |
+| --- | --- | --- |
+| C2, case c2 again | S48 out 02:31:00 by rule K, unsettled 05:31:00, the products byte-equal to `V_c2p` | as forecast |
+| days 143 to 146, 154, 155 (6 h) | no out edge, the products byte-equal to the runs of m1218r44b | as forecast; rule K reads from 01:10 on each day |
+| day 147 for 24 hours | MAJU 04:20, COCO 10:20; the products byte-equal to `E24_k2_n147_24` (m1218r44c) | as forecast: MAJU back at its held coordinate 05:51, COCO unsettled 13:20 |
+| W1: S48 at ten times its noise 02:00 to 06:40, the retry's first wait 7,200 s | final 06:31:30, retry 08:31:30, back 09:30 to 10:45 | final 06:31:30, retry 08:31:30, back at its held coordinate 10:33:00 |
+| W1off: the same without the way back | final 06:31:00, out to the end | as forecast; the products byte-equal to W1's through 10:33:00 |
+| W3a: stopped after 07:30:00, in the wait, and resumed | the retry at 08:31:30 to the epoch; the windows restarted once | as forecast; back at 10:33:00, as W1 |
+| W3b: stopped after 09:01:30, in the retry's proof, and resumed | the proof again at 09:02:00, back 30 to 60 min after W1 | again at 09:02:30, back at 11:05:30, 32.5 min after W1 |
+| W2: the first wait 3,600 s, the noise to the end | retries 07:31:30, 12:31:30, 19:31:30, each failing 3 h later; abandoned 22:31:30 | as forecast to the epoch (waits 1, 2 and 4 hours); `sta_abandoned` at 22:31:30 |
+| W5a: the operator's return at 06:45:00 with the held coordinate | settled, `operator=agreed` | as forecast, back at 08:32:30 |
+| W5b: the same with a coordinate 5 cm east | settled, `operator=contradicted`, adopted within 1 cm of the truth | as forecast: adopted 08:32:30 at 0.01 cm east, 0.13 cm north, 0.78 cm up of the truth |
+| W5c: the same with a coordinate 8 cm up | settled, `operator=up_only` | as forecast: back at 08:32:30 at the operator's coordinate, the up-only offset (-7.2 cm) not adopted (round 44c), so the station stays 8 cm high |
+| W6: S05 planted out 02:00:00, its return time 04:00:00 | no station-user before 04:00:00; back 04:30 to 05:15 | no station-user before 04:00:00, `sta_back` and the proof at 04:00:00; **back at 06:09:00, 54 minutes past the forecast** (below) |
+
+**Day 153 for 24 hours with its five gaps, form M (W4): the forecast missed, the rule's purpose met.** Against `E24r`
+(round 47, the start as built), over the 2,504 epochs both runs share:
+
+| | `E24r` | W4 |
+| --- | --- | --- |
+| `verdict_k_reads` | (not in round 47) | 2 (01:10, 14:26; forecast 3) |
+| out edges | 18 (17 by rule K) | 5, all by rule K (forecast 2 to 6; rule K 1 to 4) |
+| station-hours out | 122.7 | 5.7 |
+| ring-fix rows held | 1,141,835 | 1,290,174 (+13 %) |
+| the built-in user from hour 2: horizontal, up RMS; epochs over 10 cm | 10.30, 8.95 cm; 351 | 10.25, 7.91 cm; 166 (forecast 9 to 11 cm) |
+
+- **Four false names.** KIT300UZB 14:36, BOGT00COL 14:56, CAS100ATA 15:16 and HKSL00HKG 21:56 came back at their held
+  coordinates after 90, 45, 66 and 74 minutes, within 1.3 cm of them: rule K's false names on the worst observed day, 4
+  in 24 hours, against none on the eight quiet days at two windows (section "the eight-day table"). The first comes 80
+  minutes after the last gap; none within an hour of a gap, the miss that would have stopped the round.
+- **GUAM00GUM at 22:56, share 0.303 against the bar 0.3, out at the run's end**, also one of the three names under the
+  union schedule in round 47 (23:10). Its share is not at the bar all day: 0.05 or less from 13:00 to 22:00, then 0.04 at
+  22:10 rising to 0.31 to 0.36 at 22:40 to 23:10, in both runs. No change of the bar.
+- **Why the forecast missed.** The desk read form M on `E24r`'s trace, on which the stations rule K had taken out slowed
+  the network after the last gap: fit at 15:46. With them in, the network is fit at 14:16 and rule K reads from 14:26.
+  On W4's own trace the desk tool (`k_blind.py`, `k_start_desk.py`) and the engine agree window for window. **The
+  lesson:** a desk reading of a rule that changes which stations are in the network is read on a trace made with the
+  rule, or it is stated as a bound. On W4's trace form H names HKSL and GUAM only, but KIT3, BOGT and CAS1 are out in
+  the windows H would read first, so that count is a lower bound. Form M stands (the managing session, 2026-12-21).
+- **Not known yet: the same day under the union schedule with form M** (W4u, `R48_PLAN.md` section 11, forecast written
+  before the run: the three out edges of `E24u`, the products byte-equal to its own).
+
+**Integers against the truth: none wrong after a return**, in W1, W2, W5a, W5b, W5c and W6 by the engine's audit and
+`truth_resume.py`, and in the resumed legs W3a and W3b by `truth_resume.py` (below). C2's 76 wrong held link-epochs
+are S48's, all before its out edge, as in `V_c2p`.
+
+**The resumed legs' exit code and audit are not theirs.** Each leg begins one epoch later than planned (07:31:00 and
+09:02:30): the arms' start offset, not the engine. Both end with exit code 1 because the injected noise is armed
+at 02:00, before the leg begins, and the injector reports that it never fired. Their audit counts 137,568 (W3a) and
+111,351 (W3b) held link-epochs at the other stations as wrong: the wind-up accumulators restart at the resume and the
+audit reads the held integers in the wrong frame (card [WRS](../harness/WRS-WARM-RESUME-REFERENCE.md), mechanism 1).
+`truth_resume.py` reads them in the right one: the held integer less the fixture's, plus the turns between the run's own
+accumulated wind-up (`network_windup_arcs.csv`) and the fixture's, must be a station shift plus a satellite shift. Every
+300 s, both bands: W3a 77,420 and W3b 54,502 link-integers, 0 against the truth; W1 174,806 and W6 80,062, 0. The check
+sees a wrong hold: on C2 it finds S48's before the out edge.
+
+**S48 in W3b: a turn of wind-up, not a wrong integer.** After its return three satellites' integers differ from W1's by
+one cycle on both bands beyond the station's common shift. That is a turn of wind-up or one wrong narrow lane, and
+millimetre residuals do not tell the two apart. The accumulated wind-up does
+(cycles, at 11:55:00; G18 at 11:25:00, when both runs held it):
+
+| link at S48 | W3b | W1 | difference | integers, W3b less W1 (L1, L2 or L5) | truth |
+| --- | --- | --- | --- | --- | --- |
+| E02 | 0.1443 | -0.8557 | 1.0000 | -1, -1 | 0.1443 |
+| G01 | 0.1382 | -0.8618 | 1.0000 | 21, -100 | -0.8618 |
+| G18 (11:25:00) | 0.4779 | -0.5221 | 1.0000 | 21, -100 | -0.5221 |
+| the other GPS links (5) | | | 0.0000 | 22, -99 | |
+| the other Galileo links (3) | | | 0.0000 | 0, 0 | |
+
+A returned station's accumulators start at its return, 10:33:30 in W1 and 11:06:00 in W3b, each at the principal value of
+that epoch; the three links had turned past half a cycle between the two. It is card WRS's frame, at one station.
+
+**The proof's length and its limit.** W6's forecast repeated an old error: the stated up sigma's bar (1.0 cm) sets the
+proof's length, as card SVD section 11.2 and section 4 above already say. New is the table over every proof on record
+(163 ends in the runs on disk at 12:00 and round 48's, reruns merged). Minutes from the station-user's start to
+the return, of the 180 allowed, over the epochs with data (a file gap does not count):
+
+| bed | back after (min) | not settled (the bars failing at the limit) |
+| --- | --- | --- |
+| 2026 day 146 | MAC1 45, SOLO 60, WTZR 62, SOLO 65, PARK 65.5, LCK4 68, POVE 70, LMMF 75, GUAM 79.5, GCGO 82, COCO 83, GAMB 95, REYK 100, GAMB 105 | none |
+| 2026 day 147 | MAJU 90.5 | COCO 179.5 (steady, integers) |
+| 2026 day 153 | BOGT 45, WARK 49.5, CAS1 59.5, CUSV 60, FFMJ 62.5, SEYG 65.5, CAS1 66, COCO 70, CAS1 71.5, HKSL 74, KRGG 90, KIT3 90, HKSL 90.5, LCK4 100.5, MAJU 109, NYA2 115, REYK 120, GCGO 127, SEYG 138 | BOGT 117.5 (sigma, steady); KRGG 117.5 (sigma, steady, integers); KIT3 117.5 (hold, sigma, integers); SOLO 117.5 (steady); LMMF 117.5 (hold, sigma, steady, integers); HKSL 117.5 (sigma); ULAB 147.5 (hold, integers); DARW 147.5 (sigma, steady); GOPE 148.5 (hold, sigma, steady, integers); GOP6 148.5 (hold, sigma, steady, integers); CUSV 179.5 (hold, sigma, steady, integers); BOGT 181.5 (sigma, steady); DARW 181.5 (hold, sigma, steady, integers); COCO 181.5 (sigma, steady, integers); GUAM 181.5 (integers); SGOC 181.5 (steady); ULAB 181.5 (steady) |
+| 2026 day 154 | WARK 53.5 | none |
+| 2026 day 155 | LCK4 66 | none |
+| simulator, one to four stations out | S480 107.5, S480 111, S350 113.5, S480 114, S530 114.5, S480 115, S480 118, S480 119, S050 120, S050 121, S480 121.5, S050 129, S480 131.5, S400 133, S480 140, S130 141, S480 149, S480 175 | S480 179.5 (hold, sigma, steady, integers); S480 179.5 (variance); S480 180 (variance); S480 180 (hold, steady, integers) |
+| simulator, 19 out at once (RQ7) | S140 103, S300 130, S410 132.5, S590 140, S500 143.5, S220 148, S580 152.5, S370 158, S510 159, S560 165, S430 167.5, S400 170.5, S530 172 | S190 179.5 (sigma); S270 179.5 (sigma); S320 179.5 (sigma); S350 179.5 (sigma); S450 179.5 (sigma); S480 179.5 (steady) |
+
+- **On observed days no return used more than 150 of the 180 minutes** (median 71.5, largest 138, SEYG on day 153).
+  **One failed on the up sigma alone:** HKSL on day 153 in `E24_k2_n153_24`, on an engine that still counted a file gap
+  against the limit; it had 117.5 minutes of data. With the gaps left out (round 47) every proof that ended unsettled on
+  an observed day failed another bar as well or instead.
+- **On the simulator one to four stations out need 107.5 to 175 minutes, 1 over 150.** With 19 stations out at one epoch
+  (card [SPC](../network-vehicle/SPC-STATION-POSITION-CONSTRAINT.md), RQ7) it is worse: 13 came back after 103 to 172 minutes, 7 of them over 150, and 5 of the 6 that did not failed on the up sigma alone at 180.
+- 52 of the 69 returns end at a stated up sigma of 0.95 to 1.00 cm: they return at the epoch the bar is met.
+
+**Proposed for a ruling, not built:** the bar stays; at the limit, a proof whose only failing bar is the up sigma goes on
+for at most 60 minutes more, once. It would have changed the 5 of RQ7 and no observed proof run with the gaps left out.
+Not known: where their sigma stood at 180 minutes (the event does not carry it; `network.trace_station_return` does), so
+whether 60 minutes are enough. One run of RQ7 with that trace answers it.
+
+**The unit cases of the section above** ran with the build: 410 of 410 filtered cases, after one fixture of the pull's
+file was corrected (its healthy stations each had a row refused for fraction, so the network was never fit and rule K
+named nobody; f37d91d). Round 48's whole Debug suite runs with the integration round (round 49, round22-prep).
+
+**Open, from W5c:** an operator's coordinate wrong in its up only is kept, as round 44c rules for any up-only offset: the
+station returns 8 cm high and stays there. The integers held at S48 afterwards are right (to 09:30:30, the run's end).
+Whether the operator's word should give way to a settled up offset is for a ruling.
+
+**Correction to round 47's section.** The 22 withheld epochs of day 153 under the union schedule are explained, and are
+neither the schedule's nor the verdict's: VOIM00MDG came back at 06:30:00 with GPS on L1 alone, and with
+`network.station_single_band_park` on, a pivot of rounding size let its free clock pass the rank test at 06:32:30. With the
+station out, or the key off, all 150 epochs of round22-prep's short runs are emitted
+(`gates/epoch_schedule_2026-12-18/withheld`, card ESU).

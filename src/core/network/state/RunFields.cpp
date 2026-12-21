@@ -46,6 +46,7 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.postfit_code", "postfit_code", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.verdict_windows", "verdict_windows", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.station_open", "station_open", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.station_commands", "station_commands", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     // The members of the ring fix's state (network/ar/RingFix.hpp, NetworkRingFix), one row each: the pointer above
     // is reset at every run start, and what each member is between epochs is declared here.
     // Its settings, read from the configuration (and the audit and truth files) once at setup.
