@@ -11,9 +11,10 @@
   The key `network.epoch_schedule` (`datum_station`, the default and today's schedule; `union`) schedules the grid
   epochs the producer stations hold. Built default off (round 47, in int at 28a1a7f). Proofs on m1218r47: identical where
   the datum station has every epoch; through its gaps the network keeps its integers. The epochs it withheld on day 153 come
-  from a station's rank test, not from the schedule; that fix waits for a ruling.
+  from a station's rank test, not from the schedule; the floor of that test is written default off on its own branch
+  (not built), its value from a desk table. A stop of the whole network is answered by a key of the ring fix (not built).
 - **dates:** 2026-12-18 (the desk page, the build, the plain suite, this card, the pre-check); 2026-12-21 (the proofs, the
-  withheld epochs, the stop of the whole network).
+  withheld epochs, the stop of the whole network, the floor of the rank test).
 - **knobs / posture:** new, default off: `network.epoch_schedule` (ledger UNVALIDATED),
   `network.epoch_schedule_min_stations` (default 2, ledger PARAM). Armed in no reference file.
 - **code:** branch `net/epoch-schedule-2026-12-18` at 00c11dc (from int 38b8336), merged into the integration round
@@ -358,3 +359,39 @@ key-off arms of this card and the day-long runs of days 153 and 154 has a stop o
 default off) is a tracking gap for every held link: each gets the reading "not measured" and goes through `resume_response`, in the first
 epoch back, before the solve. Not measured, whatever the level comparison says: a wind-up restart moves both bands alike, which neither the
 geometry-free nor the wide-lane level sees.
+
+## 2026-12-21: the floor of the rank test, from a desk table made before any build (the managing session's order)
+
+The form proposed above (a pivot under n x eps x the largest pivot) is wrong, and so is its margin. The "109 times below the weakest
+state of the 568 runs" counted receiver clocks, inter-system and code biases only. An ambiguity or slant ionosphere stated at 64 to
+116 m (the gross line-of-sight deweight with its carry erased) has a pivot of 7.5e-5 to 1.2e-4, under that floor (1.6e-4 to 2.2e-4):
+CEBR00ESP day 143, CUSV00THA days 145 to 147 and 154, PARK00AUS day 146, KIT300UZB day 153, LCS200USA Oregon day 316, ratio down to
+0.42. The pivot's share of its own diagonal fails too, once the pivot order is Eigen's (the next pivot is the largest original diagonal
+of the columns left): VOIM00MDG's admitted block at 06:32:30 has share 1.18e-10.
+
+**The form written: each pivot against the rounding the factorization can carry into it**, d_k / (n eps (sum_i |v_i| sqrt(N_ii))^2),
+v = L^-T e_k, the smallest over the block's pivots. Singular blocks lie below 1, blocks with information far above:
+
+| side | blocks | statistic |
+|---|---|---|
+| singular, synthetic | 18,000 shaped like a station; 2,000 dense random, weights over eight decades | at most 0.043; at most 0.163 |
+| VOIM00MDG admitted at 06:32:30 (exported block) | 1 | 0.033 |
+| VOIM00MDG refused, 06:30:00 to 06:32:00 (pivots of the events) | 5 | 2.4e-4 to 1.7e-3 in size |
+| admitted blocks, exported (cold and settled epochs, KIT300UZB's deweighted E21, POVE00BRA) | 318 | at least 5.18e4 |
+| model of the data rows, every admitted station-epoch: the eight field days (6 h), the simulator, day 153 (24 h), Oregon days 316 and 318 (24 h), two systems and GPS-only | about 1.1 million | at least 4.06e4 |
+
+The model lies within a factor 0.059 to 9.3e4 of the exported blocks' statistic, so the weakest admitted station-epoch stands at
+about 2.4e3 or more. Suggested value 10: 60 times the largest singular block, 300 times VOIM00MDG's admitted block, 240 times below the
+model's weakest admitted block after its factor. The 284 blocks refused on record (7 stations, |pivot| at most 4.1e-7) stay refused.
+Table, forecasts (five of six held; the model does not reproduce the cold epoch's matrix to 1e-3) and scripts:
+`D:/GnssProcessorSupport/gates/rank_floor_2026-12-21/README.md`.
+
+**Code, not built.** Branch `net/rank-floor-2026-12-21` at 2544293 (from 28a1a7f): `network.station_pd_rank_floor` (0 off; (0, 1000]),
+ledger UNVALIDATED. A block that passes the pivot test and lies below the floor is refused like any rejected block: the same drop,
+`sta_refused` and `sta_returned`; `sta_pd_dropped` adds `floor_ratio` and `floor_col`; while armed, a count of the floor's refusals and
+the smallest ratio of an admitted block at the run end. It joins card PCE's code in the round after rounds 46b and 48. Proof when built
+(forecast): the day 153 arm from 06:12 with the key 10 refuses VOIM00MDG at every epoch from 06:30:00 and emits every epoch; every
+other station-epoch is admitted as without the key; the 44-run equality with the key off: 0 different.
+
+**Not traced: how the rounding of VOIM00MDG's admitted block reaches the common GPS clock level.** With the floor the trigger is gone;
+the trace is worth one traced arm only if the floor's proof shows the hold-back survives.
