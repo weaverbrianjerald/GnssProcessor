@@ -279,6 +279,7 @@ add_library(gnss_core STATIC
     src/core/realtime/NtripCredentials.cpp
     src/core/realtime/TcpClient.cpp
     src/core/realtime/RtcmStreamReader.cpp
+    src/core/realtime/RealtimeStream.cpp
     src/core/network/driver/StreamAligner.cpp
     src/core/network/driver/StreamFrontEnd.cpp
     src/core/network/driver/Pace.cpp
