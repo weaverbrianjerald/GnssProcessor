@@ -38,9 +38,10 @@
 
 **Outcome.** Open, not built. The guarded clock anchor (0.09 cm per 30 s) treats a change of a priori product as no
 change: at CODE's midnight per-satellite clock steps of 1 to 10 cm stay on the wire unmarked and differenced users
-take them in one epoch (up to 6 cm vertical); two midnights agree. The design frees each anchored clock for that
-epoch. The IF time-difference detector is the second site: it reads a satellite's clock step as a slip. The desk read
-(section 9) proposes taking out the satellite's pooled median at every epoch.
+take them in one epoch (up to 6 cm vertical); two midnights agree. The IF time-difference detector reads a satellite's
+clock step as a slip: on broadcast clocks 183 false refloats a day in one regional network. Ruled (section 9): the
+detector takes the satellite's pooled step out at every epoch. Section 10: the same pooled step finds the midnight's
+satellites by itself, so the clock anchor can be released by it.
 
 ## 0. The rule
 
@@ -223,6 +224,10 @@ read 2026-12-18 22:04; the page's section 4). The same burst, so the cause is th
 
 ## 9. Site 2's design line and the read that chooses its scope (2026-12-21 08:24)
 
+**The finding: a cost of the live posture nobody had measured.** On 2026 day 316 on broadcast clocks (Oregon, 45
+stations, 24 h), 798 of the 2,039 slip flags are the satellite's own common step, not a slip of any station. 615 of them
+are kept by the clock event rule; 183 are real refloats today, at 42 epochs of which none is a change of product.
+
 **The design line** (the managing session, 2026-12-21; it replaces section 7's "Proposed"): the per-station flag is
 taken on the time difference less the satellite's pooled median over the stations that track it. A slip belongs to
 one station and one satellite; a step common to the pool is the satellite's or the product's. Built with section 3's
@@ -279,8 +284,115 @@ so it has no pooled median: there its clock part is the median of the gate's ste
 4. **The reference gate** re-tested with its step less the clocks' part: the median of the station's satellites less the
    reference's own, or, where the reference has none, the median step of the 5 or more stations that share it.
 
+**Ruling (the managing session, 2026-12-21):** always, in the satellite-median form, as a second value of
+`network.cycle_slip.if_phase_td_sat_centre`; the key's present form, which also takes a station part, stays as it is and
+off (REYK00ISL's -220 cm on six satellites is why; the key's ledger note says so with the build). Least pool 5; below
+it today's test stands and is counted. The reference gate is re-tested with the same step, the regional case included.
+Default off. The cost is stated: the (1,1) slip is seen in 42 % of the trials against 50 % today.
+
 **Not shown here:** the gate's own step is not in the trace (the detector takes it out of the station's values), so
 "kept" is not proven for the resets; and nothing is said about held links or users. Both need the built key: this
 midnight (0 flags of E12, its six links held), the eight days, and day 316 on broadcast clocks, where card LAP lists
 the slip test on a real clock jump as open. Scripts: `gates/week_roll_2026-12-18/e12_centre_read.py`,
 `e12_pool_size.py`; numbers in `out/e12_*.txt` and `.csv`.
+
+## 10. The satellite's pooled step as the clock anchor's release (desk count, 2026-12-21 08:47)
+
+**The question** (the managing session, 2026-12-21): the pooled step of a satellite is its clock step as the network's
+phase sees it. Can it release the clock anchor by itself, so that no declared change of product is needed? Counted on
+the kept traces of section 9: eight days (`_rap_GE9_*`, `_rap_BA9_*`), the simulator, the two midnights, day 316.
+
+**1. How the step is read decides the answer.** At a midnight the stations' reference satellites step too, and a
+satellite's plain median carries a mix of those steps. Four readings against the clock file's own step at the second
+midnight (28 Galileo satellites; "ordinary" is the largest reading at the other epochs of the two midnight runs and of
+days 145 and 153, every fourth epoch of the latter two except for the last row, which has them all):
+
+| reading | error, median and largest | ordinary, largest |
+|---|---|---|
+| the satellite's median | 1.87 and 5.01 cm | 1.50 cm |
+| the same, the references' steps put back in 3 passes | 1.06 and 3.00 cm | 2.15 cm |
+| least squares with the known references | 0.21 and 1.32 cm | 1.25 cm |
+| **the satellite part of the engine's own station and satellite fit** | **0.24 and 0.80 cm** | **1.67 cm** |
+
+At the first midnight the plain median is off by 0.70 cm (median) and 4.04 cm (largest), the fit by 0.60 and 1.76 cm.
+The fit is already computed under the key, five sweeps an epoch, and already published (`slip.sat_centre_col`).
+Section 9's objection was to the fit's station part, which swallowed REYK00ISL's step. **The form that follows: take the
+satellite's own part and its reference's out of a value, never the station's.** Replayed as the slip test:
+
+| runs | flags today | satellite median: gone, new | satellite part of the fit: gone, new |
+|---|---|---|---|
+| eight days, GPS + Galileo | 694 | 5, 7 | 4, 4 |
+| eight days, GPS only | 538 | 5, 6 | 4, 4 |
+| simulator, both networks | 0 | 0, 0 | 0, 0 |
+| midnight 143/144; 144/145 | 92; 65 | 2, 0; 5, 0 | 1, 0; 5, 0 |
+| day 316, LP6; LAa | 2,039; 2,000 | 798, 12; 756, 11 | 798, 18; 756, 16 |
+
+REYK00ISL's six flags and HKSL00HKG's stay. Every synthetic slip of 21 cm and more is seen as today, on one station and on
+two at once, from 3 stations up; the (1,1) slip in 42 % against 43 % at 12 stations or more, 22 % against 34 % at 5 (41
+trials).
+
+**2. The count** (steps about the constellation's median; fired satellite-epochs at a floor of 1 cm, then of 2 cm):
+
+| runs | satellite-epochs | k 3, 4, 5 on the stations' scatter | k 3, 4, 5 on the step's own standard error |
+|---|---|---|---|
+| eight days, GPS + Galileo, sum | 348,864 | 15, 10, 8; 0, 0, 0 | 97, 97, 95; 0, 0, 0 |
+| eight days, GPS only, sum | 182,485 | 5, 2, 2; 0, 0, 0 | 42, 42, 41; 0, 0, 0 |
+| simulator, GPS + Galileo | 40,099 | 1, 0, 0; 0, 0, 0 | 1, 1, 1; 0, 0, 0 |
+| midnight 143/144, at 00:00:00 (4 h) | 59 | 10, 9, 8 at 2 cm | 11, 11, 11 at 2 cm |
+| midnight 144/145, at 00:00:00 (4 h) | 59 | 19, 19, 17 at 2 cm | 20, 20, 20 at 2 cm |
+| the midnight runs' other epochs | 57,728 | 0 at 2 cm | 0 at 2 cm |
+| day 316, LP6 | 46,596 | 3,219, 2,990, 2,751 at 2 cm | 3,377 at 2 cm, any k |
+
+- **At 2 cm it is rare: it never fires on the eight days** (the largest step is 1.67 cm, G02 on day 145) nor on the
+  simulator, and at both midnights it fires in the one epoch and in no other. The floor decides, not k: a step's own standard
+  error is about 0.2 cm. The stations' scatter is the worse scale, because it grows at the midnight itself: it misses E23, E36
+  and G03.
+- **Which satellites.** 143/144: E04, E11, E12, E15, E16, E19, E23, E28, E34, E36, G11. 144/145: E03, E05 to E08, E10 to
+  E12, E15, E19, E21, E23, E25 to E27, E29, E36, G03, G09, G25. E12 reads +9.9 cm against the file's +9.7, E28 +6.1
+  against +6.7. What stays under the bar reads at most 1.8 and 1.9 cm (median 0.6 and 0.8).
+- **The GPS clocks show why reading beats declaring.** The file's step is an extrapolation, and for a noisy clock it is
+  the clock's own walk: G05 steps by -16.9 cm in the file's extrapolation and by -1.5 cm in the phase of its stations.
+- **On broadcast clocks a fixed floor is not an event.** It fires in 2,037 of the 2,879 epochs, 3,179 of its 3,377 times
+  on the 12 Block IIR satellites: their clocks walk 2 to 4 cm in 30 s against the broadcast line. It holds 41 of section
+  9's 42 epochs, among everything else. **The bar therefore needs the satellite's own ordinary step as well:** 4 times the
+  robust size of its last 60 steps. Then LP6 has 134 at 120 epochs (0.3 % of its satellite-epochs; 7 of the 42), LAa 105
+  at 93, and every number of the eight days, the simulator and the midnights at 2 cm stays as it is.
+- **It does not fire at a broadcast upload:** at LAa's 844 record switches 23 fires against 23.6 expected from each
+  satellite's own rate (floor alone), 2 against 0.8 (with the own step).
+
+**3. What the declared change would still cover.**
+
+- **Steps under 2 cm** (48 and 39 satellites at the midnights): they stay on the wire and fade as today.
+- **Satellites with fewer than 5 readings** (the station's reference gives none): 3 of 62 at each midnight (E31 +5.2,
+  E13 +3.5 and E18 +2.3 cm by the file, G18 under 1 cm). They stay tied, and the users who see them take the step.
+- **A step common to a whole constellation**: neither form should answer it. The fit cannot see it (it is the same for
+  a satellite and its reference). At the midnights it was -7.8 and +11.3 cm (GPS) and +11.7 and +6.8 cm (Galileo);
+  the correction did not follow (at most 0.17 cm at the first), so the stations' receiver clocks took it. It is a datum
+  move of the product: a user differenced within a constellation does not see it; an undifferenced user of two systems sees its offset between them move by 19.4 and 4.5 cm. What the level does
+  when every satellite of a constellation is freed at once is not known; the pooled form does not do it (at most 17 of 28).
+  Nothing on the wire says the move today; the release's clock mark (paragraph 4) reopens that offset at the user.
+
+So the declared form is not needed for the release. No case was found that it alone would mend, beyond steps under 2 cm
+and satellites with fewer than 5 readings.
+
+**4. The release exists already.** A satellite in `slip.sat_clock_step` folds loose in the same epoch, before the solve
+(`clockAnchorFoldDecide`), and is anchored again after 4 epochs in band (`clock_anchor_recouple_epochs`). Two things differ
+from section 3: the clock stays loose for 4 epochs instead of 1, and the edge writes the clock mark, on the clock channel
+only. A user's one answer to that mark is to reopen its offset between systems (`clock_disc_isb_reinflate_std`); no ambiguity is touched.
+
+**Proposed, for the ruling on the build's form:**
+
+1. **One owner.** The satellite part of the fit, least 5 stations. A reference that is no station's other satellite (the
+   regional case) is read as minus the median station part of the 5 or more stations that share it.
+2. **The slip test** takes out the satellite's part and its reference's, at every epoch; the reference gate likewise. This
+   replaces the plain median of the ruling in section 9: nearly the same flags, and it holds where the references step too.
+3. **The release, under a key of its own,** default off: |step| over the larger of 2 cm and 4 times the satellite's own
+   ordinary step puts it in `slip.sat_clock_step`; the rest is today's path, mark included.
+4. **Proof 1 of section 5 changes:** the marks at a midnight equal the satellites released (it asked for 0), and the users
+   at the midnight are graded with them.
+5. **The declared change is not built.**
+
+**Not shown here:** what the network and its users do with the release. That needs the build and the two midnight runs.
+In the live posture the anchor is off (card LAP, day 316), so there the release has nothing to act on and only the slip
+test's half matters. Scripts: `gates/week_roll_2026-12-18/e12_joint_step.py` (the readings), `e12_column_read.py` (the slip
+test), `e12_release_col.py` (the count); numbers in `out/e12_joint_step.txt`, `out/e12_column_*.txt`, `out/rel_col_*.txt`.
