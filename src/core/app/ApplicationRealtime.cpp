@@ -14,47 +14,34 @@
  * client stopped), when the engine's maximum duration is reached, or on a stop
  * request (Ctrl+C).
  *
- * Also Application::runClosedLoopLive: the live user of a network-mode file
- * (network.closed_loop.live), which is the replay's user (app/ClosedLoopUser.hpp)
- * on the primary SBF stream and the product file as the producer writes it.
+ * The live user of a network-mode file (network.closed_loop.live) is in
+ * ApplicationClosedLoopLive.cpp; the byte sources both use are in
+ * realtime/RealtimeStream.hpp, their stop request in app/StopRequest.hpp.
  */
 
 #include "app/Application.hpp"
 #include "app/StopRequest.hpp"
-#include "math/TimeUtils.hpp"
-#include "products/ProductCache.hpp"
-#include "math/Coordinates.hpp"
-#include "products/ProductResolver.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "products/LiveEphemerisStore.hpp"   // the wire's stamped broadcast records (A records)
 #include "products/NetworkProductIO.hpp"
 #include "products/SsrCorrectionStore.hpp"
-#include "realtime/NtripClient.hpp"
-#include "realtime/TcpClient.hpp"
+#include "realtime/PaceClock.hpp"     // the shared clock of a live rehearsal (network.pace.*)
+#include "realtime/PacedFrames.hpp"   // the SBF file's blocks passed on at the clock
+#include "realtime/RealTimeEngine.hpp"
 #include "realtime/RealtimeStream.hpp"
 #include "realtime/RtcmStreamReader.hpp"
 #include "sbf/SbfStreamReader.hpp"
-#include "filter/AmbiguityResolver.hpp"
-#include "rinex/MultiRinexSync.hpp"
-#include "model/ModelGeometry.hpp"
-#include "products/ProductCache.hpp"
-#include "slip/MwSlipDetector.hpp"
-#include "config/NetworkConfigTypes.hpp"
-#include "realtime/PaceClock.hpp"     // the shared clock of a live rehearsal (network.pace.*)
-#include "realtime/PacedFrames.hpp"   // the SBF file's blocks passed on at the clock
-#include "app/ClosedLoopUser.hpp"     // the live user of a network-mode file (network.closed_loop.live)
-#include "products/LiveEphemerisStore.hpp"   // the wire's stamped broadcast records (A records)
-#include "common/PppUtils.hpp"        // system names (the admission by processing.active_systems)
-#include "realtime/ObsEpochAssembly.hpp"   // the SBF blocks (RTCM messages) of one epoch joined
-#include "realtime/RtcmLiveInput.hpp"      // the live user's lock times and station messages of an RTCM stream
-#include <algorithm>
-#include <set>
+
+#include <fmt/format.h>
+
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <memory>
+#include <string>
 #include <thread>
 #include <vector>
-#include <fmt/format.h>
 
 namespace GnssProcessor {
 
