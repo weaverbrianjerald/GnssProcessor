@@ -1978,6 +1978,19 @@ private:
     /// network.require_signal_integer_for_ar, or one with the phase-bias carry or step translation
     /// armed logs once that it is inert.
     void keepUnsettledFloat_(RtEpochContext& ctx);
+    // Its steps.
+    struct UnsettledEpoch;   ///< The epoch's values they share (RealTimeEngineKeepHolds.cpp).
+    /// The state covariance, read at the epoch's first need of it.
+    void loadUnsettledCovariance_(UnsettledEpoch& e) const;
+    /// One sample per satellite pair; the counters', flags' and histories' records advance here.
+    void sampleUnsettledPairs_(const RtEpochContext& ctx, UnsettledEpoch& e);
+    /// This epoch's corrections into the histories, and the kept satellites that left view.
+    void advanceUnsettledHistories_(const UnsettledEpoch& e, const std::string& epoch_prefix);
+    /// A pair the decision resets: counted and logged, left to the phase-bias reset path.
+    void resetUnsettledPair_(const UnsettledFloatVerdict& v, const std::vector<std::pair<std::string, int>>& counters,
+                             const std::string& epoch_prefix);
+    /// A pair whose float is kept, or settles: the covariance edit, the consumed counters and the two edges.
+    void keepUnsettledPair_(const UnsettledFloatVerdict& v, UnsettledEpoch& e, const std::string& epoch_prefix);
     /// Reaction to a held phase bias, which resetOnPhaseBiasDisc runs
     /// ahead of all three reactions above.  It keys on the data, not on a
     /// consumer knob: a consumer cannot know the producer armed
