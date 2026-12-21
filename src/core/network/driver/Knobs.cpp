@@ -226,6 +226,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
             k.open_sigma_h_m   = so->sigma_h_m;
             k.open_sigma_u_m   = so->sigma_u_m;
             k.open_frame_floor = so->frame_floor;
+            k.open_c_since_event = so->route_c_since_event;
         }
     }
     k.rx_cb_q = config_.networkRxCbCarryQ();

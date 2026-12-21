@@ -651,6 +651,9 @@ namespace GnssProcessor {
         p->sigma_h_m = jval<double>(json, "network.station_open_sigma_h_m", "station_open_sigma_h_m", 0.20);
         p->sigma_u_m = jval<double>(json, "network.station_open_sigma_u_m", "station_open_sigma_u_m", 0.20);
         p->frame_floor = jval<double>(json, "network.station_open_frame_floor", "station_open_frame_floor", 0.5);
+        const std::string c_form =
+            jval<std::string>(json, "network.station_open_route_c_form", "station_open_route_c_form", "restart");
+        p->route_c_since_event = c_form == "since_event";
         const auto need = [](bool ok, const std::string& what) {
             if (!ok) throw std::runtime_error("network.station_open_" + what);
         };
@@ -662,6 +665,8 @@ namespace GnssProcessor {
         need(std::isfinite(p->sigma_u_m) && p->sigma_u_m >= 0.0, "sigma_u_m must be 0 or above (m)");
         need(std::isfinite(p->frame_floor) && p->frame_floor > 0.0 && p->frame_floor < 1.0,
              "frame_floor must be in (0, 1)");
+        need(c_form == "restart" || c_form == "since_event",
+             "route_c_form must be \"restart\" or \"since_event\" (got \"" + c_form + "\")");
         return p;
     }
 

@@ -717,18 +717,20 @@ TEST(StationOpenLimit, TheGuardTheLimitAndTheShieldCountAcrossTheWeekRoll) {
     EXPECT_EQ(warm.cold, 0);
     EXPECT_EQ(warm.held_at_bar, 3);
     EXPECT_TRUE(warm.group);
-    // The shield: the opening closed at Sunday 00:00:00 shields its station to 01:00:00.
+    // The shield: an hour from the opening's start, whatever its state.  The opening of Saturday 22:00:00 shielded
+    // its station to 23:00:00, its close at the limit adds nothing.
     const NetworkKnobs& k = b.fx->ctx().knobs;
-    EXPECT_TRUE(stationOpenShields(k, b.pos(0), TimeUtils::continuousGpsSeconds(GnssTime{kWeek + 1, 3570.0})));
-    EXPECT_FALSE(stationOpenShields(k, b.pos(0), TimeUtils::continuousGpsSeconds(GnssTime{kWeek + 1, 3600.0})));
-    // One that ended Saturday 23:40:00 shields to Sunday 00:40:00.
+    EXPECT_TRUE(stationOpenShields(k, b.pos(0), TimeUtils::continuousGpsSeconds(GnssTime{kWeek, 601170.0})));
+    EXPECT_FALSE(stationOpenShields(k, b.pos(0), TimeUtils::continuousGpsSeconds(GnssTime{kWeek, 601200.0})));
+    EXPECT_FALSE(stationOpenShields(k, b.pos(0), TimeUtils::continuousGpsSeconds(GnssTime{kWeek + 1, 30.0})));
+    // One opened Saturday 23:40:00 shields to Sunday 00:40:00, across the roll.
     b.pos(1)->opening = rec;
-    b.pos(1)->opening->joined_s = TimeUtils::continuousGpsSeconds(GnssTime{kWeek, 603600.0});
+    b.pos(1)->opening->open_s = TimeUtils::continuousGpsSeconds(GnssTime{kWeek, 603600.0});
     EXPECT_TRUE(stationOpenShields(k, b.pos(1), TimeUtils::continuousGpsSeconds(GnssTime{kWeek + 1, 2370.0})));
     EXPECT_FALSE(stationOpenShields(k, b.pos(1), TimeUtils::continuousGpsSeconds(GnssTime{kWeek + 1, 2400.0})));
 }
 
-TEST(StationOpenShield, TheVerdictLeavesAnOpenedStationAloneForItsOpeningAndAnHour) {
+TEST(StationOpenShield, TheVerdictLeavesAnOpenedStationAloneForAnHourFromItsStart) {
     OpenBench b("shield", responseOn);
     b.carries();
     const NetworkKnobs& k = b.fx->ctx().knobs;
@@ -740,10 +742,21 @@ TEST(StationOpenShield, TheVerdictLeavesAnOpenedStationAloneForItsOpeningAndAnHo
     rec.sigma_u_m = kOpenU;
     b.pos(0)->opening = rec;
     EXPECT_TRUE(stationOpenShields(k, b.pos(0), b.now_s));
-    EXPECT_TRUE(stationOpenShields(k, b.pos(0), b.now_s + 5400.0));
-    b.pos(0)->opening->joined_s = b.now_s + 6000.0;
-    EXPECT_TRUE(stationOpenShields(k, b.pos(0), b.now_s + 6000.0 + 3570.0));
-    EXPECT_FALSE(stationOpenShields(k, b.pos(0), b.now_s + 6000.0 + 3600.0));
+    EXPECT_TRUE(stationOpenShields(k, b.pos(0), b.now_s + 3570.0));
+    EXPECT_TRUE(stationOpenShields(k, b.pos(0), b.now_s + 3600.0));    // 3,599.999 s from the opening's start
+    EXPECT_FALSE(stationOpenShields(k, b.pos(0), b.now_s + 3630.0));
+    EXPECT_FALSE(stationOpenShields(k, b.pos(0), b.now_s + 5400.0));   // the opening stands: no shield
+    // Whatever its state: a rejoin inside the hour does not end the shield, nor lengthen it.
+    b.pos(0)->opening->joined_s = b.now_s + 2400.0;
+    EXPECT_TRUE(stationOpenShields(k, b.pos(0), b.now_s + 3000.0));
+    EXPECT_FALSE(stationOpenShields(k, b.pos(0), b.now_s + 3630.0));
+    // Closed by the limit, the same.
+    b.pos(0)->opening->joined_s = -1.0;
+    b.pos(0)->opening->closed_by_limit = true;
+    EXPECT_TRUE(stationOpenShields(k, b.pos(0), b.now_s + 3570.0));
+    // Closed by a plant: none.
+    b.pos(0)->opening->closed_by_plant = true;
+    EXPECT_FALSE(stationOpenShields(k, b.pos(0), b.now_s + 60.0));
     // An opening written for a later epoch shields nothing yet.
     b.pos(1)->opening = rec;
     b.pos(1)->opening->open_s = b.now_s + 600.0;
@@ -833,12 +846,12 @@ TEST(StationOpenShield, AShieldedSuspectStationStaysSuspectItsShieldCountedOnce)
     networkStationVerdict(b.fx->run(), b.fx->ep());
     EXPECT_EQ(c.sv_open_shield_starts, 1);
     EXPECT_EQ(c.sv_open_shielded, 2);
-    // The opening ends at this epoch; an hour later the shield is gone.
+    // The opening ends at this epoch; the shield goes on to an hour from the opening's start, then is gone.
     b.pos(0)->opening->joined_s = b.now_s;
-    b.epoch(kTow0 + kEpochS + 3570.0);
+    b.epoch(kTow0 + 3570.0);
     networkStationVerdict(b.fx->run(), b.fx->ep());
     EXPECT_EQ(c.sv_open_shielded, 3);
-    b.epoch(kTow0 + kEpochS + 3600.0);
+    b.epoch(kTow0 + 3600.0);
     networkStationVerdict(b.fx->run(), b.fx->ep());
     EXPECT_EQ(c.sv_open_shielded, 3);
     EXPECT_FALSE(net::get(sta, StationId{0}, &net::StationState::verdict)->open_shielded);
@@ -865,8 +878,10 @@ TEST(StationOpenShield, ThePlantOutranksTheShieldAndClosesTheOpening) {
     EXPECT_EQ(b.fx->ctx().carry.station_open.counters.closed_plant, 1);
     EXPECT_FALSE(stationOpenShields(b.fx->ctx().knobs, b.pos(0), b.now_s));
     EXPECT_FALSE(stationOpenShields(b.fx->ctx().knobs, b.pos(0), b.now_s + 600.0));
+    EXPECT_EQ(b.fx->ctx().carry.station_open.counters.closed_verdict, 0);
+    EXPECT_FALSE(o.closed_by_verdict);
     // A second plant's close finds nothing standing.
-    EXPECT_FALSE(stationOpenCloseByPlant(b.fx->run(), b.fx->ep().se.time, 0, b.now_s));
+    EXPECT_FALSE(stationOpenCloseByVerdict(b.fx->run(), b.fx->ep().se.time, 0, b.now_s, /*planted=*/true));
     EXPECT_EQ(b.fx->ctx().carry.station_open.counters.closed_plant, 1);
 }
 
@@ -963,6 +978,131 @@ TEST(StationOpenScreen, RouteCCountsPastTheHorizontalFloorAndOpensTheRestKept) {
     EXPECT_EQ(db.open, (std::vector<int>{2, 9, 0, 1, 8}));
 }
 
+namespace {
+
+/// Station AAAA suspect, past its guard, named by RAIM and over rule F's t at this epoch.
+void ruleFAtAAAA(OpenBench& b) {
+    net::StationVerdictRecord& v0 = net::put(b.fx->ctx().entities.stations, StationId{0}, &net::StationState::verdict);
+    v0.state = net::StationVerdictState::Suspect;
+    v0.calibrated = true;
+    v0.first_swept_s = b.now_s - 3600.0;
+    v0.suspect_since_s = b.now_s - 600.0;
+    v0.last_named_s = b.now_s - 30.0;
+    NetworkEpoch& e = b.fx->ep();
+    e.solve.handoff.station_prominence = {{0, 55.0}};
+    e.events.census.cg_hits = {hitOf(0, 6.5, {0.05, 0.0, 0.0})};
+}
+
+/// The bench's three stations in the frame set: CCCC carried like BBBB (carries() leaves it out, and with two in the
+/// frame its floor lets one station open), every first carried position an hour back (past the response's guard).
+void pastTheGuard(OpenBench& b) {
+    for (int a = 0; a < 3; ++a) b.put(2, a, carriedAxis(0.001, 1e-6, b.now_s - kEpochS, nullptr, -1));
+    for (int i = 0; i < 3; ++i)
+        net::put(b.fx->ctx().entities.stations, StationId{i}, &net::StationState::pos).first_s = b.now_s - 3600.0;
+}
+
+}  // namespace
+
+TEST(StationOpenShield, AfterTheHourARulesOutClosesTheOpeningCauseVerdict) {
+    // Inside the hour: rule F's out is withheld, the station stays suspect, the opening stands.
+    OpenBench in_hour("close_in_hour", verdictOn({}));
+    in_hour.carries();
+    openAAAA(in_hour, in_hour.now_s - 3570.0);
+    ruleFAtAAAA(in_hour);
+    networkStationVerdict(in_hour.fx->run(), in_hour.fx->ep());
+    EXPECT_EQ(in_hour.fx->ctx().counters.sv_open_withheld_f, 1);
+    EXPECT_TRUE(net::get(in_hour.fx->ctx().entities.stations, StationId{0}, &net::StationState::verdict)->state
+                == net::StationVerdictState::Suspect);
+    EXPECT_LT(in_hour.pos(0)->opening->joined_s, 0.0);
+    EXPECT_EQ(in_hour.fx->ctx().carry.station_open.counters.closed_verdict, 0);
+    // An hour from the opening's start: the verdict acts as on any other station, the out closes the opening.
+    OpenBench b("close_after_hour", verdictOn({}));
+    b.carries();
+    openAAAA(b, b.now_s - 3600.0);
+    ruleFAtAAAA(b);
+    networkStationVerdict(b.fx->run(), b.fx->ep());
+    const net::StationVerdictRecord* r0 = net::get(b.fx->ctx().entities.stations, StationId{0},
+                                                   &net::StationState::verdict);
+    EXPECT_TRUE(r0->state == net::StationVerdictState::Out);
+    EXPECT_FALSE(r0->planted);
+    EXPECT_EQ(b.fx->ctx().counters.sv_open_withheld_f, 0);
+    const net::StationPositionOpening& o = *b.pos(0)->opening;
+    EXPECT_EQ(o.joined_s, b.now_s);
+    EXPECT_TRUE(o.closed_by_verdict);
+    EXPECT_FALSE(o.closed_by_plant);
+    EXPECT_FALSE(o.closed_by_limit);
+    EXPECT_EQ(o.joined_enu[0], 0.011);   // about the offsets carried at the close
+    const StationOpenCounters& c = b.fx->ctx().carry.station_open.counters;
+    EXPECT_EQ(c.closed_verdict, 1);
+    EXPECT_EQ(c.closed_plant, 0);
+    EXPECT_EQ(b.fx->ctx().counters.sv_open_plant_closed, 0);
+    // Closed: in the frame set again, and the verdict's close finds nothing standing after it.
+    EXPECT_FALSE(stationPositionIsOpen(b.fx->ctx().knobs, b.pos(0), "AAAA", b.now_s));
+    EXPECT_FALSE(stationOpenCloseByVerdict(b.fx->run(), b.fx->ep().se.time, 0, b.now_s, false));
+    EXPECT_EQ(c.closed_verdict, 1);
+}
+
+TEST(StationOpenSinceSeam, RouteCsFormAndRouteBsEventReachTheOpening) {
+    const auto routeC = [](const std::string& form) {
+        return [form](nlohmann::json& j) {
+            responseOn(j);
+            j["network"]["station_open_group_min"] = 2;
+            j["network"]["station_open_frame_floor"] = 0.1;
+            if (!form.empty()) j["network"]["station_open_route_c_form"] = form;
+        };
+    };
+    for (const std::string form : {"", "since_event"}) {
+        const bool since = form == "since_event";
+        OpenBench b("since_c" + form, routeC(form));
+        b.carries();
+        pastTheGuard(b);
+        b.pos(0)->screen_under_s = b.now_s - 300.0;   // the last regular sweep read AAAA under the bar
+        b.fx->ep().events.census.cg_hits = {hitOf(0, 20.0, {0.05, 0.0, 0.0}), hitOf(1, 15.0, {0.0, 0.03, 0.0}),
+                                            hitOf(2, 4.0, {0.0, 0.0, 0.0})};
+        networkStationOpenAfterSolve(b.fx->run(), b.fx->ep());
+        const StationOpenCounters& c = b.fx->ctx().carry.station_open.counters;
+        ASSERT_TRUE(b.pos(0)->opening.has_value()) << form;
+        ASSERT_TRUE(b.pos(1)->opening.has_value()) << form;
+        EXPECT_FALSE(b.pos(2)->opening.has_value()) << form;
+        for (int i = 0; i < 2; ++i) {
+            const net::StationPositionOpening& o = *b.pos(i)->opening;
+            EXPECT_EQ(o.route, 'C');
+            EXPECT_EQ(o.restart, !since) << form << i;
+            EXPECT_EQ(o.since_event, since) << form << i;
+        }
+        // AAAA's event: just after its last sweep under the bar.  BBBB's, never read under it: 300 s back.
+        EXPECT_DOUBLE_EQ(b.pos(0)->opening->event_s, b.now_s - 300.0 + 1e-3);
+        EXPECT_EQ(b.pos(1)->opening->event_s, b.now_s - 300.0);
+        EXPECT_EQ(b.pos(2)->screen_under_s, b.now_s);   // read under the bar at this sweep
+        EXPECT_EQ(b.pos(0)->screen_under_s, b.now_s - 300.0);   // at the bar: unchanged
+        EXPECT_EQ(c.opened_c, since ? 0 : 2);
+        EXPECT_EQ(c.opened_c_since, since ? 2 : 0);
+        EXPECT_EQ(c.since_openings, since ? 2 : 0);
+        EXPECT_EQ(c.since_holds, 0);
+        EXPECT_EQ(c.refused_floor, 0);
+    }
+    // Route B: the event is route A's epoch, whatever the form; the rule is unconditional.
+    OpenBench b("since_b", responseOn);
+    b.carries();
+    pastTheGuard(b);
+    StationOpenDecision a;
+    a.open = {0};
+    a.held_at_bar = 3;
+    networkStationOpenRouteALanded(b.fx->run(), b.fx->ep(), a, {{0, 25.0}});
+    StationOpenState& sos = b.fx->ctx().carry.station_open;
+    const double a_epoch = b.now_s;
+    EXPECT_EQ(sos.a_event_s, a_epoch);
+    EXPECT_EQ(b.pos(0)->opening->event_s, -1.0);   // route A: nothing to do
+    EXPECT_FALSE(b.pos(0)->opening->since_event);
+    b.fx->ep().events.census.cg_hits = {hitOf(1, 12.0, {0.0, 0.0, 0.004})};   // the statistic alone
+    networkStationOpenAfterSolve(b.fx->run(), b.fx->ep());
+    ASSERT_TRUE(b.pos(1)->opening.has_value());
+    EXPECT_EQ(b.pos(1)->opening->route, 'B');
+    EXPECT_TRUE(b.pos(1)->opening->since_event);
+    EXPECT_FALSE(b.pos(1)->opening->restart);
+    EXPECT_EQ(b.pos(1)->opening->event_s, a_epoch);
+    EXPECT_EQ(sos.counters.since_openings, 1);
+}
 
 TEST(StationOpenShield, OffOrPlantedShieldsNothing) {
     OpenBench off("shield_off", [](nlohmann::json&) {});
@@ -995,6 +1135,7 @@ TEST(StationOpenLoader, DefaultsAreOffAtTheStatedValues) {
     EXPECT_EQ(so->sigma_h_m, 0.20);
     EXPECT_EQ(so->sigma_u_m, 0.20);
     EXPECT_EQ(so->frame_floor, 0.5);
+    EXPECT_FALSE(so->route_c_since_event);   // "restart"
     EXPECT_FALSE(NetworkKnobs::snapshot(cfg, cfg.getNetworkConfig()).station_open);
 }
 
@@ -1006,6 +1147,7 @@ TEST(StationOpenLoader, OnTheKnobsFollow) {
         j["network"]["station_open_screen_bar"] = 12.5;
         j["network"]["station_open_route_b_epochs"] = 2;
         j["network"]["station_open_sigma_h_m"] = 0.5;
+        j["network"]["station_open_route_c_form"] = "since_event";
     }, cfg, "l1_on"));
     const NetworkKnobs k = NetworkKnobs::snapshot(cfg, cfg.getNetworkConfig());
     EXPECT_TRUE(k.station_open);
@@ -1016,6 +1158,7 @@ TEST(StationOpenLoader, OnTheKnobsFollow) {
     EXPECT_EQ(k.open_sigma_h_m, 0.5);
     EXPECT_EQ(k.open_sigma_u_m, 0.20);
     EXPECT_EQ(k.open_frame_floor, 0.5);
+    EXPECT_TRUE(k.open_c_since_event);
 }
 
 TEST(StationOpenLoader, RefusedWithoutItsParts) {
@@ -1052,10 +1195,12 @@ TEST(StationOpenLoader, RefusedValues) {
     EXPECT_TRUE(refused("l3_floor1", "station_open_frame_floor", 1.0));
     EXPECT_TRUE(refused("l3_sigh0", "station_open_sigma_h_m", 0.0));
     EXPECT_TRUE(refused("l3_sigu0", "station_open_sigma_u_m", 0.0));   // up is carried by the prior of these cases
+    EXPECT_TRUE(refused("l3_form", "station_open_route_c_form", "both"));
     GnssConfig ok;
     EXPECT_TRUE(loadOpen([](nlohmann::json& j) {
         responseOn(j);
         j["network"]["station_open_group_min"] = 2;
         j["network"]["station_open_route_b_epochs"] = 1;
+        j["network"]["station_open_route_c_form"] = "restart";
     }, ok, "l3_ok"));
 }

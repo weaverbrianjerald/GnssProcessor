@@ -541,3 +541,9 @@ no arming asked. Round 46b: at an opening by any route, the station's arcs born 
 again at the opening's epoch and its holds fixed since that epoch released (older arcs keep their integers), route C
 built in both forms (`restart`, `since_event`) for the data to pick, the shield one hour from the opening's start, the
 2-hour limit kept.
+
+## 2026-12-21: continued in card SPC2
+
+Round 46b and after (arcs born since the event, route C's form, the shield's hour, the proofs with the data moved, the
+desk reading of the slip test's step and the fourth route ruled in principle) continue in card
+[SPC2](SPC2-EARTHQUAKE-RESPONSE-46B.md), as this file approaches the 60 KB bar.

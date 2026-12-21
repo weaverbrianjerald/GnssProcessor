@@ -8,7 +8,8 @@
  * they share with the rest of the network.  Three routes (network/qc/StationOpen.hpp): A, a group at RAIM's station
  * prominence in the epoch that sees it, opened and the epoch solved again; B, the congruence screen run on demand at
  * route A's epoch and the next two, a station beyond A's set opened from the next epoch; C, a group named by the
- * screen's regular sweep, opened and its arcs restarted through the free-epoch latch.  Held in its own header, behind a pointer in
+ * screen's regular sweep, opened and its arcs restarted through the free-epoch latch (or, in the form
+ * @c since_event, only those born since the event).  Held in its own header, behind a pointer in
  * @c NetworkConfig, so that a change to these keys recompiles the loader, the response and its tests, not every
  * reader of the network section.
  */
@@ -50,6 +51,11 @@ namespace GnssProcessor {
         /// @c network.station_open_frame_floor (default 0.5): the share of the stations holding the coordinate
         /// frame that stays in it.  Beyond it the most prominent are opened and the rest refused.  In (0, 1).
         double frame_floor{ 0.5 };
+        /// @c network.station_open_route_c_form (default "restart"): what route C does to the arcs of its group's
+        /// members past the horizontal floor.  "restart": every arc enters the free-epoch latch at the opening's
+        /// first epoch.  "since_event": only the arcs born since the event's epoch do, as at every other opening
+        /// by routes B and C (network/qc/StationOpen.hpp).  Any other value refused.
+        bool route_c_since_event{ false };
 
         /// @return True when the response is armed.
         bool armed() const { return response; }
@@ -59,7 +65,7 @@ namespace GnssProcessor {
      * @brief Parse the earthquake response's keys (@c network.station_open_*).
      *
      * Refused (thrown): a group under 2, a bar not above 0, route B's epochs under 1, an opened sigma not above 0
-     * (up: below 0), a frame floor outside (0, 1).  The interlocks with the position prior, the in-epoch re-solve and
+     * (up: below 0), a frame floor outside (0, 1), a route C form other than "restart" and "since_event".  The interlocks with the position prior, the in-epoch re-solve and
      * the congruence screen are checked by the caller, which has them loaded.
      *
      * @param json The whole configuration.

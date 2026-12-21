@@ -1286,6 +1286,7 @@ add_executable(gnss_tests
     tests/network/test_network_station_verdict_restart.cpp
     tests/network/test_network_station_verdict_variance.cpp
     tests/network/test_station_open_response.cpp
+    tests/network/test_station_open_since_event.cpp
     tests/network/test_station_memory.cpp
     tests/network/test_snapshot_fingerprint_pins.cpp
     tests/network/test_phase_family.cpp

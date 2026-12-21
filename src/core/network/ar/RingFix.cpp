@@ -48,6 +48,7 @@ const char* ringFixReleaseName(RingFixRelease c) {
         case RingFixRelease::Chain:   return "chain";
         case RingFixRelease::Monitor: return "monitor";
         case RingFixRelease::Resume:  return "resume";
+        case RingFixRelease::Opening: return "opening";
     }
     return "?";
 }
@@ -1100,6 +1101,17 @@ std::vector<RingFixForgottenLink> ringFixForgetStation(NetworkRingFix& rf, int s
             released.push_back({id, L});
         }
         it = rf.links.erase(it);
+    }
+    return released;
+}
+
+std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int station, double since_s, double now_s) {
+    std::vector<RingFixLinkId> released;
+    for (auto& [id, L] : rf.links) {
+        if (id.station != station || !L.held || L.decided_s < since_s - 1e-6) continue;
+        ringFixUnholdLink(L, now_s, RingFixUnholdKind::Release);
+        ++rf.counters.released[static_cast<std::size_t>(RingFixRelease::Opening)];
+        released.push_back(id);
     }
     return released;
 }

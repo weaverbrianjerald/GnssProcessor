@@ -768,6 +768,8 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         // The resume cause (last) is named only with network.ring_fix.resume_response on: off, the line is unchanged.
         if (static_cast<RingFixRelease>(k) == RingFixRelease::Resume && rf.resume_response == RingFixResumeResponse::Off)
             continue;
+        // The earthquake response's cause (network.station_open_response) is named only when it released a hold.
+        if (static_cast<RingFixRelease>(k) == RingFixRelease::Opening && C.released[k] == 0) continue;
         released += fmt::format("{}{} {}", k ? ", " : "", ringFixReleaseName(static_cast<RingFixRelease>(k)),
                                 C.released[k]);
     }
