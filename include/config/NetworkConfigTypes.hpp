@@ -25,6 +25,7 @@ namespace GnssProcessor {
     struct NetworkBandIdentityConfig;   // config/BandIdentityConfig.hpp (network.band_identity.*)
     struct NetworkPaceConfig;   // config/PaceConfig.hpp (network.pace.*)
     struct NetworkStationOpenConfig;   // config/StationOpenConfig.hpp (network.station_open_*)
+    struct NetworkStationWayBackConfig;   // config/StationWayBackConfig.hpp (network.station_verdict_retry*)
 
     /**
      * @brief Closed-loop integer-recovery harness configuration (held-out consumer).
@@ -4489,6 +4490,10 @@ namespace GnssProcessor {
         /// config/StationOpenConfig.hpp, held apart so that a change to them does not recompile every reader of this
         /// header).  Null outside the network mode; off by default: nothing is opened, byte-identical.
         std::shared_ptr<const NetworkStationOpenConfig> station_open;
+        /// The way back of a station the verdict holds out for good (@c network.station_verdict_retry*; the fields
+        /// and their defaults are in config/StationWayBackConfig.hpp).  Null outside the network mode; off by
+        /// default: a final station stays out to the end of the run, byte-identical.
+        std::shared_ptr<const NetworkStationWayBackConfig> station_way_back;
         /// The check of a station's band identity at the network's input (@c network.band_identity.*; the fields
         /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not
         /// recompile every reader of this header).  Null outside the network mode: the check is off.

@@ -68,7 +68,8 @@
  * end to @c station_adopted.csv beside the products.
  *
  * The station-users are run state, not snapshot state: a proof under way starts again after a warm
- * resume.  Default off: build 1 of the verdict (a station out stays out) to the byte.
+ * resume.  With @c network.station_verdict_retry a station out for good is proven again after a wait
+ * (network/qc/StationWayBack.hpp).  Default off: build 1 of the verdict (a station out stays out) to the byte.
  */
 
 #include <Eigen/Dense>
@@ -239,11 +240,14 @@ std::string stationReturnedOffsetText(const Eigen::Vector3d& offset_enu, const E
  * @brief Whether a station out under proof has reached the settle limit: @ref StationUserRule::kSettleLimitS after
  *        its out edge, both in continuous GPS seconds, so that the limit holds across the week's roll, less the
  *        network-wide gaps since the out edge (@c gap_s: each a start for the verdict, not the station-user's time).
- * @param rec   The station's verdict record (its out edge).
- * @param now_s The epoch (continuous GPS seconds).
+ *        With the way back armed (network.station_verdict_retry) the limit counts from the station-user's start
+ *        instead: a retry's, or a proof started again after a warm resume; no limit before one has started.
+ * @param rec             The station's verdict record (its out edge, its station-user's start).
+ * @param now_s           The epoch (continuous GPS seconds).
+ * @param from_user_start Count from the station-user's start (the way back armed).
  * @return True at and after the limit.
  */
-bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s);
+bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s, bool from_user_start = false);
 
 /**
  * @brief Whether a planted verdict's return time has come ("STATION@out@back"), half a second early counting.

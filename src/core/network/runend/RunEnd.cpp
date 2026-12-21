@@ -56,6 +56,7 @@
 #include "network/qc/StationVerdict.hpp"
 #include "network/qc/StationOpen.hpp"
 #include "network/qc/StationReturn.hpp"
+#include "network/qc/StationWayBack.hpp"
 #include "network/assembly/Contributions.hpp"
 #include "network/carry/Coupling.hpp"
 #include "network/carry/CouplingExact.hpp"
@@ -171,6 +172,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/qc/StationVerdict.cpp", networkStationVerdictRunEnd},
     {"the station verdict's return: station-users, settled, adopted, returned, unsettled, unstable, cold entries",
      "network/qc/StationReturn.cpp", networkStationReturnRunEnd},
+    {"the way back of a station out for good: final edges, waits, retries, proven and abandoned stations",
+     "network/qc/StationWayBack.cpp", networkStationWayBackRunEnd},
     {"the earthquake response: groups, openings by route, refusals, re-solves, restarts, rejoins, the prominence check",
      "network/qc/StationOpen.cpp", networkStationOpenRunEnd},
     {"the prefit tier: census, fuse, seed births, topology, recorder, attribution",

@@ -1550,6 +1550,8 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkStationVerdict", "network/qc/StationVerdict.cpp", "stations"},
     {"networkCouplingAbsentUpdate", "network/carry/CouplingAbsent.cpp", "stations"},
     {"networkStationReturn", "network/qc/StationReturn.cpp", "stations"},
+    {"networkStationWayBackOpen", "network/qc/StationWayBack.cpp", "stations"},
+    {"networkStationWayBackClose", "network/qc/StationWayBack.cpp", "stations"},
     {"networkStationVerdictColdReturn", "network/qc/StationReturn.cpp", "all"},
     {"networkStationOpenAfterSolve", "network/qc/StationOpen.cpp", "stations"},
     {"passAStationOpenRestartStage", "network/slip/PassASlipDrains.cpp", "stations"},

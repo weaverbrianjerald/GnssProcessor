@@ -368,6 +368,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/Congruence.cpp
     src/core/network/qc/StationVerdict.cpp
     src/core/network/qc/StationReturn.cpp
+    src/core/network/qc/StationWayBack.cpp
     src/core/network/qc/StationOpen.cpp
     src/core/network/qc/CongruenceSetup.cpp
     src/core/network/qc/PriorResidual.cpp
@@ -1285,6 +1286,7 @@ add_executable(gnss_tests
     tests/network/test_network_station_verdict_pull.cpp
     tests/network/test_network_station_verdict_restart.cpp
     tests/network/test_network_station_verdict_variance.cpp
+    tests/network/test_network_station_way_back.cpp
     tests/network/test_station_open_response.cpp
     tests/network/test_station_memory.cpp
     tests/network/test_snapshot_fingerprint_pins.cpp

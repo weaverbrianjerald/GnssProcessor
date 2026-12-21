@@ -257,6 +257,7 @@ struct StationVerdictCounters {
     long long sv_v_ref_restarts = 0;       ///< References started again at an adoption.
     // The verdict's start at a network-wide gap (stationVerdictRestartDue).
     double    sv_last_s = -1.0;            ///< The last epoch the verdict read (continuous GPS seconds; -1: none, as after a warm resume).
+    bool      sv_resumed = false;          ///< The verdict's states were put back by a warm resume: its windows started again there.
     long long sv_restarts = 0;             ///< Epochs at which the network's epochs resumed after a gap longer than the guard.
     double    sv_restart_max_gap_s = 0.0;  ///< The longest of those gaps (s).
     long long sv_restart_cleared = 0;      ///< Suspect stations cleared at them.

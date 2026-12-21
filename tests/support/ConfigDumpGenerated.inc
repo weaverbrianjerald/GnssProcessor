@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1679 dump statements.
+// 656 public const getters without arguments; 1682 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1574,6 +1574,11 @@ if (cfg.getNetworkConfig().station_open != nullptr) {
     add("getNetworkConfig.station_open.sigma_h_m", (*cfg.getNetworkConfig().station_open).sigma_h_m);
     add("getNetworkConfig.station_open.sigma_u_m", (*cfg.getNetworkConfig().station_open).sigma_u_m);
     add("getNetworkConfig.station_open.frame_floor", (*cfg.getNetworkConfig().station_open).frame_floor);
+}
+add("getNetworkConfig.station_way_back.set", cfg.getNetworkConfig().station_way_back != nullptr);
+if (cfg.getNetworkConfig().station_way_back != nullptr) {
+    add("getNetworkConfig.station_way_back.retry", (*cfg.getNetworkConfig().station_way_back).retry);
+    add("getNetworkConfig.station_way_back.retry_s", (*cfg.getNetworkConfig().station_way_back).retry_s);
 }
 add("getNetworkConfig.band_identity.set", cfg.getNetworkConfig().band_identity != nullptr);
 if (cfg.getNetworkConfig().band_identity != nullptr) {

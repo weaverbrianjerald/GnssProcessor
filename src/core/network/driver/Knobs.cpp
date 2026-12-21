@@ -17,6 +17,7 @@
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "config/StationOpenConfig.hpp"   // the earthquake response's keys
+#include "config/StationWayBackConfig.hpp"   // the way back's keys
 #include "network/carry/CarryVce.hpp"       // NetworkCarryVce::parseComponents (the prior-residual families)
 
 #include <algorithm>
@@ -214,6 +215,10 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.station_verdict_fraction_windows = config_.getNetworkConfig().station_verdict_fraction_windows;
     k.station_verdict_pull = config_.getNetworkConfig().station_verdict_pull;
     k.station_verdict_variance = config_.getNetworkConfig().station_verdict_variance;
+    if (const auto& wb = config_.getNetworkConfig().station_way_back; wb && wb->armed()) {
+        k.station_way_back = true;
+        k.way_back_retry_s = wb->retry_s;
+    }
     {
         // The earthquake response opens positions the prior carries (the loader refuses it without the prior).
         const auto& so = config_.getNetworkConfig().station_open;

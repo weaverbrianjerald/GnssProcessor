@@ -224,8 +224,9 @@ std::string stationReturnedOffsetText(const Eigen::Vector3d& offset_enu, const E
     return "beyond a floor but within its stated sigmas, not adopted";
 }
 
-bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s) {
-    return rec.out_s >= 0.0 && now_s - rec.out_s - rec.gap_s >= StationUserRule::kSettleLimitS;
+bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s, bool from_user_start) {
+    const double from_s = from_user_start ? rec.way.proof_s : rec.out_s;
+    return from_s >= 0.0 && now_s - from_s - rec.gap_s >= StationUserRule::kSettleLimitS;
 }
 
 bool stationPlantedBackDue(const net::StationVerdictRecord& rec, double now_s) {
@@ -295,8 +296,8 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             user_set.users.erase(si);
             continue;
         }
-        // The settle limit, counted from the out edge.
-        if (stationUserSettleLimitReached(rec, now_s)) {
+        // The settle limit, counted from the out edge (with the way back armed, from the station-user's start).
+        if (stationUserSettleLimitReached(rec, now_s, ctx.knobs.station_way_back)) {
             rec.final_out = net::StationVerdictFinal::Unsettled;
             ++c.sv_unsettled;
             const auto u = user_set.users.find(si);
@@ -308,9 +309,12 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             if (proof != nullptr && (proof->fail & kStationUserBarVariance) != 0u && n > 0) ++c.sv_unsettled_variance;
             user_set.users.erase(si);
             c.sv_report.push_back(fmt::format("UNSETTLED {} at tow {:.1f}: its station-user had not settled {:g} s after "
-                                              "the out edge ({} epoch(s) with a solution; failing at the last: {}; "
-                                              "variance code {:.3f} phase {:.3f}); out to the end of the run",
-                                              sta.name, tow, R::kSettleLimitS, n, reason, vc, vp));
+                                              "{} ({} epoch(s) with a solution; failing at the last: {}; "
+                                              "variance code {:.3f} phase {:.3f}); {}",
+                                              sta.name, tow, R::kSettleLimitS,
+                                              ctx.knobs.station_way_back ? "its start" : "the out edge", n, reason, vc,
+                                              vp, ctx.knobs.station_way_back ? "out until its retry"
+                                                                             : "out to the end of the run"));
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_unsettled", "", sta.name, now_s - rec.out_s,
                                  R::kSettleLimitS, "stay_out",
@@ -324,6 +328,10 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         if (!slot) {
             slot = makeStationUser(run, sta, now_s);
             ++c.sv_users_started;
+            if (ctx.knobs.station_way_back) {
+                rec.way.proof_s = now_s;   // its settle limit's clock: a proof started again has its full limit
+                rec.gap_s = 0.0;
+            }
             if (!slot->engine) ++c.sv_user_init_failed;
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_user_started", "", sta.name, std::nullopt, std::nullopt,

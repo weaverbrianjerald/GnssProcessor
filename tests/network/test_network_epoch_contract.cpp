@@ -113,6 +113,7 @@
 #include "network/carry/CouplingAbsent.hpp"
 #include "network/qc/StationVerdict.hpp"
 #include "network/qc/StationReturn.hpp"
+#include "network/qc/StationWayBack.hpp"
 #include "network/qc/StationOpen.hpp"
 
 #include <gtest/gtest.h>
@@ -273,6 +274,10 @@ using SigStationVerdict = void (*)(NetworkRun&, const NetworkEpoch&);   // direc
 static_assert(std::is_same_v<decltype(static_cast<SigStationVerdict>(&networkStationVerdict)), SigStationVerdict>);
 using SigStationReturn = void (*)(NetworkRun&, const NetworkEpoch&, const StationVerdictWithheld&);   // direct: kept withheld; writes the stations' verdict, held coordinates, station-users, counters, events
 static_assert(std::is_same_v<decltype(static_cast<SigStationReturn>(&networkStationReturn)), SigStationReturn>);
+using SigStationWayBackOpen = void (*)(NetworkRun&, const NetworkEpoch&, const StationVerdictWithheld&);   // direct: kept withheld; writes the stations' verdict (a retry), counters, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationWayBackOpen>(&networkStationWayBackOpen)), SigStationWayBackOpen>);
+using SigStationWayBackClose = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' verdict (the waits), counters, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationWayBackClose>(&networkStationWayBackClose)), SigStationWayBackClose>);
 using SigStationVerdictColdReturn = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the entity tables (a returned station's cold entry), counters
 static_assert(std::is_same_v<decltype(static_cast<SigStationVerdictColdReturn>(&networkStationVerdictColdReturn)), SigStationVerdictColdReturn>);
 using SigStationOpenAfterSolve = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' position records (openings, rejoins), the response's state, counters, events

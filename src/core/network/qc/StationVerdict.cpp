@@ -642,6 +642,15 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     const double now_s = TimeUtils::continuousGpsSeconds(se.time);   // the verdict's clock
     const bool topo = nc.trace_topology;
     if (c.sv_first_tow < 0.0) c.sv_first_tow = tow;
+    // The first epoch after a warm resume that put the verdict's states back: the windows of rule K, the pull and rule V
+    // are run state, so their evidence starts again here and the first windows are not read.  Said once and counted.
+    if (c.sv_last_s < 0.0 && ctx.counters.station_memory_verdicts_restored > 0) {
+        c.sv_resumed = true;
+        if (topo)
+            traces.emitEvent(se.time, "TOPOLOGY", "verdict_windows_restarted", "", "",
+                             static_cast<double>(ctx.counters.station_memory_verdicts_restored), std::nullopt, "restart",
+                             "a warm resume: the windows of rule K, the pull and rule V start again");
+    }
     const double gap = stationVerdictGapS(c, now_s);   // since the last epoch the verdict read
     c.sv_last_s = now_s;
     // A network-wide gap is a start for the verdict: every station re-couples at once when the network's epochs
@@ -973,6 +982,12 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     c.sv_v_named_not_in, c.sv_v_dropped, c.sv_v_ref_restarts, StationVerdictRule::kVarPhaseBar,
                     StationVerdictRule::kVarCodeBar, top.empty() ? std::string("none") : top);
     }
+    // Only after a warm resume: the evidence the seam cost.
+    if (c.sv_resumed)
+        v.log->info("Network (station verdict, the warm resume): {} station state(s) put back; the windows of rule K, "
+                    "the pull and rule V started again at the resume (event verdict_windows_restarted): {} "
+                    "station-window(s) of rule K with rows not read while its first {} windows count anew.",
+                    ctx.counters.station_memory_verdicts_restored, c.sv_k_not_read, StationVerdictRule::kFractionFirstWindows);
     // Only with a start: a run without such a gap keeps its log.
     if (c.sv_restarts > 0)
         v.log->info("Network (station verdict, the start at a network-wide gap): {} start(s), the network's epochs "
