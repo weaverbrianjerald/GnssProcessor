@@ -993,8 +993,10 @@ void ruleFAtAAAA(OpenBench& b) {
     e.events.census.cg_hits = {hitOf(0, 6.5, {0.05, 0.0, 0.0})};
 }
 
-/// Every station's first carried position an hour back (past the response's guard).
+/// The bench's three stations in the frame set: CCCC carried like BBBB (carries() leaves it out, and with two in the
+/// frame its floor lets one station open), every first carried position an hour back (past the response's guard).
 void pastTheGuard(OpenBench& b) {
+    for (int a = 0; a < 3; ++a) b.put(2, a, carriedAxis(0.001, 1e-6, b.now_s - kEpochS, nullptr, -1));
     for (int i = 0; i < 3; ++i)
         net::put(b.fx->ctx().entities.stations, StationId{i}, &net::StationState::pos).first_s = b.now_s - 3600.0;
 }
@@ -1077,6 +1079,7 @@ TEST(StationOpenSinceSeam, RouteCsFormAndRouteBsEventReachTheOpening) {
         EXPECT_EQ(c.opened_c_since, since ? 2 : 0);
         EXPECT_EQ(c.since_openings, since ? 2 : 0);
         EXPECT_EQ(c.since_holds, 0);
+        EXPECT_EQ(c.refused_floor, 0);
     }
     // Route B: the event is route A's epoch, whatever the form; the rule is unconditional.
     OpenBench b("since_b", responseOn);
