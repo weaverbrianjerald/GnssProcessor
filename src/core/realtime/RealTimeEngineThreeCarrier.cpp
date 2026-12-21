@@ -85,11 +85,11 @@ struct TcUserStep {
 void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string, ThreeCarrierLinkEpoch>& out) {
     const int m = config_.getCycleSlipConfig().three_carrier_m;
     const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
-    ThreeCarrierCounters& C = tc_counters_;
-    ++tc_epoch_idx_;
+    ThreeCarrierCounters& C = three_carrier_.counters;
+    ++three_carrier_.epoch_idx;
     if (ctx.gap_detected) {
-        for (auto& [sat, arc] : tc_arcs_) { (void)sat; arc.own.clear(); arc.held = false; arc.last_epoch = -1; }
-        tc_small_pool_.epochs.clear();
+        for (auto& [sat, arc] : three_carrier_.arcs) { (void)sat; arc.own.clear(); arc.held = false; arc.last_epoch = -1; }
+        three_carrier_.small_pool.epochs.clear();
     }
 
     // (1) D and its step for every three-band GPS satellite (the phases the user models, read raw in cycles).
@@ -126,9 +126,9 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
         st.out.lli12 = ((lli[0] | lli[1]) & 1) != 0;
         st.out.lli5  = (lli[2] & 1) != 0;
         st.d_m = threeCarrierCombination(ph[0], ph[1], ph[2], tcUserFreq(sig[0]), tcUserFreq(sig[1]), tcUserFreq(sig[2]));
-        ThreeCarrierArc& arc = tc_arcs_[obs.satellite];
+        ThreeCarrierArc& arc = three_carrier_.arcs[obs.satellite];
         st.arc = &arc;
-        st.adjacent = arc.last_epoch >= 0 && arc.last_epoch == tc_epoch_idx_ - 1 && arc.sig1 == sig[0]
+        st.adjacent = arc.last_epoch >= 0 && arc.last_epoch == three_carrier_.epoch_idx - 1 && arc.sig1 == sig[0]
                    && arc.sig2 == sig[1] && arc.sig5 == sig[2] && !st.out.lli12 && !st.out.lli5;
         if (st.adjacent) {
             st.out.y = st.d_m - arc.d_m;
@@ -146,7 +146,7 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
         if (std::isfinite(y[k])) gfArcJumpLooCentreScale(y, k, S[k].med, S[k].s_cs);
     // (2) The tests, before any arc state changes.  Warm: the arc's own variance about the others' median.  Cold:
     // the small cross-section in rounds; the pool's epoch holds the candidates' steps, and a flagged step leaves it.
-    const long long prev = tc_epoch_idx_ - 1;
+    const long long prev = three_carrier_.epoch_idx - 1;
     CrossSectionSmallEpoch now;
     for (TcUserStep& st : S) {
         const ThreeCarrierArc& arc = *st.arc;
@@ -167,8 +167,8 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
         st.flag = StudentT::twoSidedTail(st.z, st.nu) < kThreeCarrierAlpha;
         if (st.flag) now.x.back() = kTcUserNaN;
     }
-    crossSectionSmallPush(tc_small_pool_, std::move(now));
-    std::vector<double>& pooled = tc_small_pool_.epochs.back().x;    // indexed as S
+    crossSectionSmallPush(three_carrier_.small_pool, std::move(now));
+    std::vector<double>& pooled = three_carrier_.small_pool.epochs.back().x;    // indexed as S
     std::vector<std::size_t> cold;
     for (std::size_t k = 0; k < S.size(); ++k)
         if (S[k].candidate && !S[k].warm) cold.push_back(k);
@@ -176,7 +176,7 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
         std::size_t worst = cold.size();
         for (std::size_t i = 0; i < cold.size(); ++i) {
             TcUserStep& st = S[cold[i]];
-            const CrossSectionSmallTest r = crossSectionSmallTest(tc_small_pool_, st.sat, kThreeCarrierAlpha);
+            const CrossSectionSmallTest r = crossSectionSmallTest(three_carrier_.small_pool, st.sat, kThreeCarrierAlpha);
             st.tested = r.formed;
             st.flag = false;
             if (!r.formed) continue;
@@ -201,7 +201,7 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
         seen.insert(st.sat);
         const bool spike_return = arc.skip_next;
         arc.skip_next = false;
-        if (arc.held && arc.held_epoch == tc_epoch_idx_ - 1) {
+        if (arc.held && arc.held_epoch == three_carrier_.epoch_idx - 1) {
             arc.held = false;
             if (st.adjacent && std::isfinite(st.med) && arc.held_scale > 0.0) {
                 const double v2 = (st.d_m - arc.held_d_before) - (arc.held_centre + st.med);
@@ -229,7 +229,7 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
                     ++(o.warm ? C.tests_warm : C.tests_cold);
                     if (st.z > C.max_abs_z || C.max_abs_z_id.empty()) {
                         C.max_abs_z = st.z;
-                        C.max_abs_z_id = st.sat + "@" + std::to_string(tc_epoch_idx_);
+                        C.max_abs_z_id = st.sat + "@" + std::to_string(three_carrier_.epoch_idx);
                     }
                     if (!o.d_flag) {
                         arc.own.push_back(st.v * st.v);
@@ -237,7 +237,7 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
                     } else {
                         ++C.flags;
                         arc.held          = true;
-                        arc.held_epoch    = tc_epoch_idx_;
+                        arc.held_epoch    = three_carrier_.epoch_idx;
                         arc.held_d_before = arc.d_m;
                         arc.held_centre   = st.centre;
                         arc.held_scale    = st.scale;
@@ -247,7 +247,7 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
                 }
             }
         }
-        arc.last_epoch = tc_epoch_idx_;
+        arc.last_epoch = three_carrier_.epoch_idx;
         arc.sig1 = o.sig[0];
         arc.sig2 = o.sig[1];
         arc.sig5 = o.sig[2];
@@ -255,8 +255,8 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
         out[st.sat] = o;
     }
     // (4) A held satellite with no row this epoch: unresolved.
-    for (auto& [sat, arc] : tc_arcs_)
-        if (arc.held && arc.held_epoch == tc_epoch_idx_ - 1 && !seen.count(sat)) {
+    for (auto& [sat, arc] : three_carrier_.arcs)
+        if (arc.held && arc.held_epoch == three_carrier_.epoch_idx - 1 && !seen.count(sat)) {
             arc.held = false;
             arc.skip_next = false;
             ThreeCarrierLinkEpoch o;
@@ -273,7 +273,7 @@ void RealTimeEngine::threeCarrierRespond_(RtEpochContext& ctx, const std::map<st
                                           const std::set<std::string>& mw_sats) {
     auto log = log_manager_.getLogger("rt_engine");
     const double reset_std = config_.getAmbiguityStd();
-    ThreeCarrierCounters& C = tc_counters_;
+    ThreeCarrierCounters& C = three_carrier_.counters;
     auto reset_all = [&](const std::string& sat, const ThreeCarrierLinkEpoch& o, int from) {
         int n = 0;
         for (int b = from; b < 3; ++b) {
@@ -319,8 +319,8 @@ void RealTimeEngine::threeCarrierRespond_(RtEpochContext& ctx, const std::map<st
                 if (!o.sig[b].empty()) ctx.tc_hold_rows.insert(sat + "_" + o.sig[b]);
         } else if (std::string(edge) != "tc_spike") {
             const int n = reset_all(sat, o, from);
-            if (o.d_flag && tc_arcs_.count(sat)) {           // an immediate reset closes a hold opened this epoch
-                ThreeCarrierArc& arc = tc_arcs_[sat];
+            if (o.d_flag && three_carrier_.arcs.count(sat)) {           // an immediate reset closes a hold opened this epoch
+                ThreeCarrierArc& arc = three_carrier_.arcs[sat];
                 if (arc.held) { arc.held = false; arc.skip_next = false; ++C.holds_overtaken; }
             }
             (void)n;
@@ -336,14 +336,14 @@ void RealTimeEngine::addThreeCarrierHoldExclusions_(const RtEpochContext& ctx, s
     if (ctx.tc_hold_rows.empty()) return;
     const std::set<std::string>& pivots = state_manager_->getFrozenPivotSatellites();
     for (const std::string& key : ctx.tc_hold_rows) {
-        if (pivots.count(key.substr(0, key.find('_')))) { ++tc_counters_.responses_pivot; continue; }
+        if (pivots.count(key.substr(0, key.find('_')))) { ++three_carrier_.counters.responses_pivot; continue; }
         excluded.insert(key);
     }
 }
 
 void RealTimeEngine::logThreeCarrierSummary(const char* tag) const {
     if (config_.getCycleSlipConfig().three_carrier_m <= 0) return;   // silent unless armed (byte-identical)
-    const ThreeCarrierCounters& C = tc_counters_;
+    const ThreeCarrierCounters& C = three_carrier_.counters;
     const auto& R = C.responses;
     std::string by_sig;
     for (const auto& [sig, n] : C.code_outlier_by_signal)

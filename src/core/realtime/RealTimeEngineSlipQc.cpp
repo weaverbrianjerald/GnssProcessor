@@ -104,8 +104,8 @@ void RealTimeEngine::resetMandatedSlips_(const RtEpochContext& ctx, const std::v
             const auto tit = tc_link.find(sat);
             if (tc_waveoff && tit != tc_link.end() && tit->second.tested && !tit->second.d_flag && !tit->second.step_resolved
                 && !tit->second.lli12 && !tit->second.lli5) {
-                ++tc_counters_.code_outliers;
-                ++tc_counters_.code_outlier_by_signal[sr.sig1 + "_" + sr.sig2];
+                ++three_carrier_.counters.code_outliers;
+                ++three_carrier_.counters.code_outlier_by_signal[sr.sig1 + "_" + sr.sig2];
                 log->info("{}Three-carrier: MW mandate {} ({}/{}) is a code outlier (phase test quiet, p {:.2e}); "
                           "phase kept", epoch_prefix, sr.amb_key, sr.sig1, sr.sig2, tit->second.p);
                 noteConsumerSatEvent_(sat + "|" + sr.sig1, "tc_code_outlier");

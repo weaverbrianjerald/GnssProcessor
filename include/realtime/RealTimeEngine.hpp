@@ -55,6 +55,7 @@
 #include "network/qc/CrossSectionTest.hpp"     // The small cross-section pool of the three-carrier test's cold form
 #include "network/slip/GfArcJump.hpp"          // The geometry-free jump test's arc state (one owner with the network)
 #include "realtime/GfJumpUser.hpp"             // The user's geometry-free jump test: per-satellite result and counters
+#include "realtime/ThreeCarrierUser.hpp"       // The user's three-carrier test: its run state
 #include "slip/GfJumpWitness.hpp"              // What the satellite's other phases say to a geometry-free flag
 #include "slip/PairStepDetector.hpp"           // The user's step test on two phases of one frequency
 #include "slip/SlipResetWatch.hpp"             // What a slip test's resets met
@@ -1251,7 +1252,7 @@ public:
 
     /// @brief The counters of the user's three-carrier slip test (tests, reports).
     /// @return The test's run counters.
-    const ThreeCarrierCounters& threeCarrierCounters() const { return tc_counters_; }
+    const ThreeCarrierCounters& threeCarrierCounters() const { return three_carrier_.counters; }
 
     /**
      * @brief One INFO line with the counters of the user's two-carrier geometry-free jump test
@@ -2687,13 +2688,8 @@ private:
     gross_row::GrossRowCounters gross_row_counters_;
     std::ofstream gross_row_trace_;
     bool gross_row_trace_tried_{ false };   ///< The trace's open was attempted (once per run).
-    /// The user's three-carrier test: satellite -> arc state; its run counters; its processed-epoch index; the
-    /// small cross-section pool of its cold form (the last epochs' tested and passed steps, satellite by satellite).
-    /// Untouched with estimation.cycle_slip.three_carrier_m off.
-    std::map<std::string, ThreeCarrierArc> tc_arcs_;
-    CrossSectionSmallPool tc_small_pool_;
-    ThreeCarrierCounters tc_counters_;
-    long long tc_epoch_idx_{ 0 };
+    /// The user's three-carrier test.  Untouched with estimation.cycle_slip.three_carrier_m off.
+    ThreeCarrierUserState three_carrier_;
     /// The user's geometry-free jump test.  Untouched with estimation.cycle_slip.gf_jump_m off.
     GfJumpUserState gf_jump_;
     /// The user's pair-step test: the test, and its resets.  Untouched with estimation.cycle_slip.pair_step_cyc at 0.
