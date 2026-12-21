@@ -80,7 +80,7 @@
  * abstains), and is lost when it leaves the epoch's set while out.  Closure (run end): opened =
  * returned + lost + still out.
  *
- * The engine side (RealTimeEngine::testGrossRows_, RealTimeEnginePrepare.cpp) builds the inputs,
+ * The engine side (RealTimeEngine::testGrossRows_, RealTimeEngineGrossRows.cpp) builds the inputs,
  * writes the trace and applies the response; this header holds no engine type.
  */
 

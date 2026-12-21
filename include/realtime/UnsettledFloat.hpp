@@ -25,7 +25,7 @@
  * level it was fixed to is no longer tied.
  *
  * This file holds the decision and the covariance edit, as plain value functions tested without
- * an engine.  The engine seam (@c RealTimeEngine::keepUnsettledFloat_, RealTimeEngineSsrBreaks.cpp)
+ * an engine.  The engine seam (@c RealTimeEngine::keepUnsettledFloat_, RealTimeEngineKeepHolds.cpp)
  * gathers one @ref UnsettledFloatSample per observed satellite, calls @ref decideUnsettledFloat,
  * edits the covariance of a kept pair with @ref unsettledFloatCovarianceEdit and consumes its
  * counter steps, so the phase-bias reset leaves it alone; a pair the decision resets is left to the

@@ -74,7 +74,7 @@ namespace GnssProcessor {
 //
 // Mode.  `act` refloats both of the satellite's ambiguities through the existing
 // first-sighting/reset path (the same StateManager::resetAmbiguity call, at the
-// same ambiguity_std, that the reset_disc path in RealTimeEngineSsrBreaks.cpp
+// same ambiguity_std, that the reset_disc path in RealTimeEnginePhaseBiasStep.cpp
 // uses).  `observe` writes nothing; it only counts and emits the
 // AMB_LEVEL rows.
 //

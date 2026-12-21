@@ -22,7 +22,7 @@
  * ambiguity at every satellite rise.
  *
  * The decision is kept separate from the engine seam
- * (@c RealTimeEngine::reactToPbHold_, RealTimeEngineSsrBreaks.cpp), as in the declared-step carry
+ * (@c RealTimeEngine::reactToPbHold_, RealTimeEnginePhaseBiasStep.cpp), as in the declared-step carry
  * and the step-translate ledger: the seam computes the inputs, calls @c react, and performs the reset
  * and the logging, so every branch is unit-testable without a live engine.  The
  * ledger modifies only its own memory and counters.

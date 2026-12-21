@@ -13,7 +13,7 @@
  * the step cancels in every between-satellite difference and the receiver clock absorbs it.
  *
  * This file holds the decision only, as a plain value function, so it is tested without an
- * engine.  The engine seam (@c RealTimeEngine::reactToDatumChange_, RealTimeEngineSsrBreaks.cpp)
+ * engine.  The engine seam (@c RealTimeEngine::reactToDatumChange_, RealTimeEngineKeepHolds.cpp)
  * gathers one @ref DatumHoldSample per (satellite, phase signal) of the stepped satellites,
  * calls @ref decideDatumHold and resets the ambiguities of a satellite the decision refuses.
  *

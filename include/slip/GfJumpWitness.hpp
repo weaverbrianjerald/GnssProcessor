@@ -34,7 +34,7 @@
  *  - without L1W, half a cycle on L1C: 27.1 mm, at the bound, so the noise decides.
  *
  * The witness owns the readings and their counts.  The response is the engine's: @c RealTimeEngine::gfJumpRespond_,
- * src/core/realtime/RealTimeEngineSlipQc.cpp.
+ * src/core/realtime/RealTimeEngineGfJump.cpp.
  */
 
 #include "common/PppObservation.hpp"

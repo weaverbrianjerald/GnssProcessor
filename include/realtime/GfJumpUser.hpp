@@ -18,7 +18,7 @@
  * decision is the network's: the union-bound p-value of the joint statistic T over the integer pairs nearest no slip
  * (@ref GnssProcessor::gfArcJumpHybridPValue), a flag at p < @ref GnssProcessor::kGfArcJumpHybridAlpha with T > 0.
  *
- * The engine's stages live in src/core/realtime/RealTimeEngineSlipQc.cpp (@c gfJumpTest_, @c gfJumpRespond_); the
+ * The engine's stages live in src/core/realtime/RealTimeEngineGfJump.cpp (@c gfJumpTest_, @c gfJumpRespond_); the
  * arc state is the network's @ref GnssProcessor::GfArcJumpArc.
  */
 
