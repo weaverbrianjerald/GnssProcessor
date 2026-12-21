@@ -68,16 +68,16 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
     const auto& ssr = ssrStore();
 
     // Re-coupling edge: the integer search of the previous epoch, inside the window.
-    if (dhh_window_left_ > 0) {
-        if (last_ar_ran_) dhh_counters_.released_in_window += last_ar_result_.held_left;
-        if (--dhh_window_left_ == 0 && last_ar_ran_)
-            dhh_counters_.held_at_window_end += last_ar_result_.n_held_pairs;
+    if (datum_hold_.window_left > 0) {
+        if (last_ar_ran_) datum_hold_.counters.released_in_window += last_ar_result_.held_left;
+        if (--datum_hold_.window_left == 0 && last_ar_ran_)
+            datum_hold_.counters.held_at_window_end += last_ar_result_.n_held_pairs;
     }
     if (!config_.enableBetweenSatelliteSd()) {
-        if (!dhh_inert_logged_)
+        if (!datum_hold_.inert_logged)
             log->warn("{}network.closed_loop.datum_change_keep_holds is armed on an undifferenced "
                       "user: inert (the check rests on between-satellite differences).", epoch_prefix);
-        dhh_inert_logged_ = true;
+        datum_hold_.inert_logged = true;
         return;
     }
 
@@ -95,9 +95,9 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
         const auto clk_ctr = ssr.getClockDiscontinuity(obs.satellite);
         if (!oc || !clk_ctr) continue;
         const double t_s = oc->epoch_time.week * 604800.0 + oc->epoch_time.tow;
-        const auto last_clk = dhh_last_clk_ctr_.find(obs.satellite);
-        const bool clk_stepped = last_clk != dhh_last_clk_ctr_.end() && last_clk->second != *clk_ctr;
-        dhh_last_clk_ctr_[obs.satellite] = *clk_ctr;
+        const auto last_clk = datum_hold_.last_clk_ctr.find(obs.satellite);
+        const bool clk_stepped = last_clk != datum_hold_.last_clk_ctr.end() && last_clk->second != *clk_ctr;
+        datum_hold_.last_clk_ctr[obs.satellite] = *clk_ctr;
         bool pb_stepped = false;
         std::vector<std::pair<std::string, double>> corr;   // signal -> its correction (keepTestCorrectionM)
         for (const auto& kv : obs.modeled) {
@@ -106,29 +106,29 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
             const auto pb = ssr.getPhaseBias(obs.satellite, code);
             if (!pb) continue;
             const std::string key = obs.satellite + "|" + code;
-            const auto last_pb = dhh_last_pb_ctr_.find(key);
-            if (last_pb != dhh_last_pb_ctr_.end() && last_pb->second != pb->discontinuity_counter)
+            const auto last_pb = datum_hold_.last_pb_ctr.find(key);
+            if (last_pb != datum_hold_.last_pb_ctr.end() && last_pb->second != pb->discontinuity_counter)
                 pb_stepped = true;
-            dhh_last_pb_ctr_[key] = pb->discontinuity_counter;
+            datum_hold_.last_pb_ctr[key] = pb->discontinuity_counter;
             corr.emplace_back(code, keepTestCorrectionM(oc->c0, pb->bias_m, form));
         }
         // The history is read in the broadcast record of this epoch's correction (a no-op without a stamp).
         const int record = ownClockStamp(oc->iode, oc->clock_iode);
         for (const auto& [code, value] : corr) {
             const std::string key = obs.satellite + "|" + code;
-            if (const auto hk = dhh_hist_.find(key); hk != dhh_hist_.end())
-                rebaseStepHistory_(obs.satellite, hk->second, dhh_hist_n_[key], dhh_hist_rec_[key], record,
+            if (const auto hk = datum_hold_.hist.find(key); hk != datum_hold_.hist.end())
+                rebaseStepHistory_(obs.satellite, hk->second, datum_hold_.hist_n[key], datum_hold_.hist_rec[key], record,
                                    keepTestClockCoefficient(form));
             else
-                dhh_hist_rec_[key] = record;
+                datum_hold_.hist_rec[key] = record;
             if (clk_stepped && !pb_stepped) {
                 DatumHoldSample s;
                 s.sat           = obs.satellite;
                 s.constellation = obs.satellite.empty() ? 'G' : obs.satellite[0];
                 s.signal        = code;
-                const auto h = dhh_hist_.find(key);
-                const auto n = dhh_hist_n_.find(key);
-                if (h != dhh_hist_.end() && n != dhh_hist_n_.end() && n->second >= 2) {
+                const auto h = datum_hold_.hist.find(key);
+                const auto n = datum_hold_.hist_n.find(key);
+                if (h != datum_hold_.hist.end() && n != datum_hold_.hist_n.end() && n->second >= 2) {
                     const double dt1 = t_s - h->second[0].first;
                     const double dt2 = h->second[0].first - h->second[1].first;
                     if (dt1 > 0.0 && std::abs(dt1 - dt2) < 1e-3) {
@@ -155,8 +155,8 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
     }
     // The histories advance once per product epoch (a repeated product epoch is not a step).
     for (const auto& u : updates) {
-        auto& h = dhh_hist_[u.key];
-        int& n = dhh_hist_n_[u.key];
+        auto& h = datum_hold_.hist[u.key];
+        int& n = datum_hold_.hist_n[u.key];
         if (n > 0 && h[0].first == u.t_s) continue;
         h[1] = h[0];
         h[0] = { u.t_s, u.value_m };
@@ -166,24 +166,24 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
 
     // Decoupling edge: keep or refuse each satellite.
     const auto verdicts = decideDatumHold(samples);
-    ++dhh_counters_.changes_met;
-    if (last_ar_ran_) dhh_counters_.holds_at_change += last_ar_result_.n_held_pairs;
-    dhh_window_left_ = kDatumHoldWindowEpochs;
+    ++datum_hold_.counters.changes_met;
+    if (last_ar_ran_) datum_hold_.counters.holds_at_change += last_ar_result_.n_held_pairs;
+    datum_hold_.window_left = kDatumHoldWindowEpochs;
     const double reset_std = config_.getAmbiguityStd();
     std::size_t kept = 0;
     for (const auto& v : verdicts) {
         if (v.keep) {
             ++kept;
-            ++dhh_counters_.sats_kept;
-            dhh_counters_.max_residual_m = std::max(dhh_counters_.max_residual_m, v.residual_m);
+            ++datum_hold_.counters.sats_kept;
+            datum_hold_.counters.max_residual_m = std::max(datum_hold_.counters.max_residual_m, v.residual_m);
             continue;
         }
-        ++dhh_counters_.sats_refused;
+        ++datum_hold_.counters.sats_refused;
         switch (v.why) {
-            case DatumHoldRefusal::NoHistory:     ++dhh_counters_.refused_no_history; break;
-            case DatumHoldRefusal::OverBound:     ++dhh_counters_.refused_over_bound; break;
-            case DatumHoldRefusal::FewSatellites: ++dhh_counters_.refused_few;        break;
-            case DatumHoldRefusal::DriftOverLine: ++dhh_counters_.refused_drift_over_line; break;
+            case DatumHoldRefusal::NoHistory:     ++datum_hold_.counters.refused_no_history; break;
+            case DatumHoldRefusal::OverBound:     ++datum_hold_.counters.refused_over_bound; break;
+            case DatumHoldRefusal::FewSatellites: ++datum_hold_.counters.refused_few;        break;
+            case DatumHoldRefusal::DriftOverLine: ++datum_hold_.counters.refused_drift_over_line; break;
             case DatumHoldRefusal::None:          break;
         }
         for (const auto& code : codes_of[v.sat]) {
@@ -224,7 +224,7 @@ void RealTimeEngine::rebaseStepHistory_(const std::string& sat, std::array<std::
 
 void RealTimeEngine::logDatumHoldSummary(const char* tag) const {
     if (!config_.ssrDatumChangeKeepHolds()) return;   // key off: never printed (byte-identical)
-    const auto& c = dhh_counters_;
+    const auto& c = datum_hold_.counters;
     log_manager_.getLogger("rt_engine")->info(
         "Datum-change keep-holds ({}): changes met {}; satellites kept {} / refused {} "
         "(no_history {} / over_bound {} / few_satellites {}), drift_over_line {}; max residual kept {:.4f} m; "

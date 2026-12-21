@@ -35,7 +35,10 @@
  * before, under its own name (drift_over_line).
  */
 
+#include <array>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace GnssProcessor {
@@ -149,6 +152,19 @@ struct DatumHoldCounters {
     long long holds_at_change{0};      ///< Held pairs of the integer search just before each change, summed.
     long long released_in_window{0};   ///< Holds that left within kDatumHoldWindowEpochs after a change.
     long long held_at_window_end{0};   ///< Held pairs at the end of each window, summed.
+};
+
+/// Run state of the reaction; touched only when it is armed.
+struct DatumHoldState {
+    DatumHoldCounters counters{};                ///< Run-end counters.
+    std::map<std::string, int> last_clk_ctr;     ///< "sat" -> last clock discontinuity counter seen.
+    std::map<std::string, int> last_pb_ctr;      ///< "sat|signal" -> last phase discontinuity counter seen.
+    /// "sat|signal" -> the last two corrections (product time s, keepTestCorrectionM), newest first.
+    std::map<std::string, std::array<std::pair<double, double>, 2>> hist;
+    std::map<std::string, int> hist_n;           ///< "sat|signal" -> records in hist (0 to 2).
+    std::map<std::string, int> hist_rec;         ///< "sat|signal" -> the broadcast record hist is read in (-1: none).
+    int  window_left{ 0 };                       ///< Epochs left in the re-validation window.
+    bool inert_logged{ false };                  ///< The undifferenced-user notice was logged.
 };
 
 } // namespace GnssProcessor

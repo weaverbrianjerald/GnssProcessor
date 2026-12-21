@@ -951,7 +951,7 @@ public:
      *        with the key off.
      * @return Const reference to the live counters.
      */
-    const DatumHoldCounters& datumHoldCounters() const { return dhh_counters_; }
+    const DatumHoldCounters& datumHoldCounters() const { return datum_hold_.counters; }
 
     // --- Keep reaction to a single-satellite mark without a product step (card SMK) ---
     /**
@@ -2408,15 +2408,7 @@ private:
     std::vector<HeldReleaseOpen> held_releases_open_;   ///< Releases whose return is not yet classified.
 
     // --- Keep-holds reaction to a datum change (card DHH); touched only when armed ---
-    DatumHoldCounters dhh_counters_{};                ///< Run-end counters.
-    std::map<std::string, int> dhh_last_clk_ctr_;     ///< "sat" -> last clock discontinuity counter seen.
-    std::map<std::string, int> dhh_last_pb_ctr_;      ///< "sat|signal" -> last phase discontinuity counter seen.
-    /// "sat|signal" -> the last two corrections (product time s, keepTestCorrectionM), newest first.
-    std::map<std::string, std::array<std::pair<double, double>, 2>> dhh_hist_;
-    std::map<std::string, int> dhh_hist_n_;           ///< "sat|signal" -> records in dhh_hist_ (0 to 2).
-    std::map<std::string, int> dhh_hist_rec_;         ///< "sat|signal" -> the broadcast record dhh_hist_ is read in (-1: none).
-    int  dhh_window_left_{ 0 };                       ///< Epochs left in the re-validation window.
-    bool dhh_inert_logged_{ false };                  ///< The undifferenced-user notice was logged.
+    DatumHoldState datum_hold_;
 
     // --- Keep reaction to a single-satellite mark (card SMK); touched only when armed ---
     MarkKeepCounters smk_counters_{};                 ///< Run-end counters.
