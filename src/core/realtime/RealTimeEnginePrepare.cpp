@@ -3,7 +3,8 @@
  * @brief Measurement-set conditioning seams for RealTimeEngine::processEpoch.
  *
  * Steps that reshape the epoch's observation set or the filter's starting
- * point after computeModels and before the KF predict.
+ * point after computeModels and before the KF predict.  Two of them have files of their own: a satellite without its
+ * stream records (RealTimeEngineUnrecorded.cpp) and the gross-row test (RealTimeEngineGrossRows.cpp).
  *
  * seedClockFromWls and regaugeBssd are mutually exclusive by construction:
  * the seed requires hasClock(), the re-gauge requires !hasClock() (and BSSD
@@ -13,23 +14,22 @@
  */
 
 #include "realtime/RealTimeEngine.hpp"
+
 #include "common/GnssIdentity.hpp"
+#include "common/SignalBand.hpp"
 #include "math/TimeUtils.hpp"
 #include "math/WlsEstimator.hpp"
-#include "products/SsrCorrectionStore.hpp"   // getOrbitClock, getPhaseBias (the unrecorded-satellite rule)
 #include "products/LiveEphemerisStore.hpp"   // the stamped-record rule's held test
-#include "realtime/ThirdSignal.hpp"
-#include "filter/StateKeySchema.hpp"      // makeAmbiguityKey (the gross-row test's phase half)
-#include "measurement/ObservationEquation.hpp"   // kSatBiasSign (the gross-row test's prefits)
+#include "products/SsrCorrectionStore.hpp"
+
+#include <Eigen/Dense>
 #include <fmt/format.h>
+
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
-#include <fstream>
-#include <optional>
+#include <cstddef>
 #include <set>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace GnssProcessor {

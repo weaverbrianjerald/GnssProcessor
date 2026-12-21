@@ -2,11 +2,12 @@
  * @file RealTimeEngineSsrBreaks.cpp
  * @brief SSR datum-break reactions for RealTimeEngine::processEpoch.
  *
- * Five relocated handlers react when the network producer moves its datum
- * (reactToGenerationChange, logProducerStatus, resetOnPhaseBiasDisc,
- * reinflateOnCodeBiasDisc, reinflateOnClockDisc); the file also holds the
- * declared-roster consumer and the hold, carry and translate variants that
- * resetOnPhaseBiasDisc dispatches.  The broadcast-baseline jump response
+ * The reactions to a change of the producer's datum: the solution generation (reactToGenerationChange), the
+ * producer's status (logProducerStatus), the code biases (reinflateOnCodeBiasDisc), the clocks
+ * (reinflateOnClockDisc) and the declared level steps (reactToDeclaredLevelSteps_), with the declared-roster
+ * consumer.  Two groups that the driver calls between them have files of their own: the tests that keep a
+ * satellite's phase (RealTimeEngineKeepHolds.cpp) and the phase-bias reactions (RealTimeEnginePhaseBiasStep.cpp).
+ * The broadcast-baseline jump response
  * (reactToEphemerisJumps_) sits here too: it answers a change of the broadcast
  * record under the SSR rather than a step of the SSR itself.
  *
@@ -14,31 +15,31 @@
  * finer-grained reactions globally (a producer restart re-realizes every
  * bias and level at once, with disc counters re-seeded to 0), so it must
  * run before the per-signal handlers, which would otherwise see 0->0 as "no
- * change".  All five are no-ops without SSR content, so live RTCM streams
+ * change".  All are no-ops without SSR content, so live RTCM streams
  * stay byte-identical.
  */
 
 #include "realtime/RealTimeEngine.hpp"
-#include "realtime/AppliedCorrection.hpp"  // what a phase row applies of clock and bias
-#include "realtime/UserReadClock.hpp"      // the step tests' histories across a broadcast record change
-#include "products/LiveEphemerisStore.hpp" // the user's broadcast records
-#include "config/NetworkConfigTypes.hpp"   // network.closed_loop.unsettled_float and keep_test_form
-#include "common/GnssIdentity.hpp"
-#include "math/TimeUtils.hpp"
-#include "common/PppUtils.hpp"
-#include "measurement/StateInitializer.hpp"
-#include "products/SsrCorrectionStore.hpp"
+
 #include "common/Constants.hpp"           // the L1 reference frequency
+#include "common/GnssIdentity.hpp"
 #include "common/SignalBand.hpp"          // a phase signal's carrier
+#include "config/NetworkConfigTypes.hpp"
 #include "filter/StateKeySchema.hpp"      // the ambiguity keys
+#include "math/TimeUtils.hpp"
+#include "measurement/StateInitializer.hpp"
+#include "products/LiveEphemerisStore.hpp" // the user's broadcast records
+#include "products/SsrCorrectionStore.hpp"
+
 #include <Eigen/Dense>
+#include <fmt/format.h>
+
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <fmt/format.h>
 #include <set>
 #include <string>
-#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace GnssProcessor {

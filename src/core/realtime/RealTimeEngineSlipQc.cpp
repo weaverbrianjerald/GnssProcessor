@@ -1,30 +1,32 @@
 /**
  * @file RealTimeEngineSlipQc.cpp
- * @brief Cycle-slip detection and repair for RealTimeEngine::processEpoch.
+ * @brief Cycle-slip detection and repair for RealTimeEngine::processEpoch: the main step.
  *
- * The largest single seam.  Roughly two thirds of it is reachable only with
+ * detectAndRepairSlips owns the order of the slip tests.  Roughly two thirds of it is reachable only with
  * estimation.cycle_slip.turbo_edit armed (the TurboEdit joint MW+GF repair
  * and the soft-LLI gap bridge); the remainder is the MW mandate path that
  * every real-time run takes.
+ *
+ * The other tests it calls have a file each: the three-carrier test (RealTimeEngineThreeCarrier.cpp), the
+ * geometry-free jump and the pair step (RealTimeEngineGfJump.cpp).  The response to a wind-up restart, which the
+ * driver calls next, is RealTimeEngineWindUpRestart.cpp.
  */
 
 #include "realtime/RealTimeEngine.hpp"
+
 #include "common/GnssIdentity.hpp"
+#include "common/SignalBand.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "math/TimeUtils.hpp"
-#include "common/PppUtils.hpp"
-#include "network/slip/ThreeCarrier.hpp"      // the combination, the arc state and the counters (one owner)
-#include "network/slip/GfArcJump.hpp"         // gfArcJumpLooCentreScale (the warm form's centre)
-#include "network/qc/CrossSectionTest.hpp"    // the small cross-section (the cold form)
-#include "math/StudentT.hpp"
-#include "realtime/GfJumpUser.hpp"        // the geometry-free jump test's result and counters
+#include "network/slip/ThreeCarrier.hpp"  // the three-carrier test's result
+#include "realtime/GfJumpUser.hpp"        // the geometry-free jump test's result
 #include "slip/GfJumpWitness.hpp"         // what the other phases say to a geometry-free flag
 #include "slip/PairStepDetector.hpp"      // the step test on two phases of one frequency
-#include "slip/SlipResetWatch.hpp"        // what a slip test's resets met
-#include "realtime/WindUpRestartResponse.hpp"   // the ambiguities a wind-up restart re-floats
+
+#include <Eigen/Dense>
+
 #include <algorithm>
 #include <cmath>
-#include <deque>
 #include <limits>
 #include <map>
 #include <set>

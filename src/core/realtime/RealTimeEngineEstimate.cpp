@@ -2,33 +2,41 @@
  * @file RealTimeEngineEstimate.cpp
  * @brief Estimation tail for RealTimeEngine::processEpoch.
  *
- * Measurement update, the two pseudo-observation constraints, ambiguity
+ * Measurement update, the soft a-priori wet delay, ambiguity
  * resolution and the trace sweep.
  *
- * The constraints sit after the update and before AR on purpose: both
+ * The constraints sit after the update and before AR on purpose: they
  * shrink the covariance the resolver reads (applyPseudoObservation updates
- * state AND covariance, which is what lets height recover — a value-only
- * clamp would not).
+ * state AND covariance, which is what lets height recover; a value-only
+ * clamp would not).  Those fed by the network are RealTimeEngineNetworkAtmosphere.cpp.
+ *
+ * Around the resolver: the detached hold (RealTimeEngineDetachedHold.cpp) and, after the traces, the
+ * re-validation of the float ambiguities (RealTimeEngineAmbLevel.cpp).
  */
 
 #include "realtime/RealTimeEngine.hpp"
-#include "common/GnssIdentity.hpp"
+
 #include "app/EpochUpdateSupport.hpp"
+#include "common/GnssIdentity.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "math/TimeUtils.hpp"
 #include "products/SsrCorrectionStore.hpp"
-#include "realtime/ThirdSignal.hpp"           // unsettledThirdSignalSatellites
-#include "common/Constants.hpp"         // SPEED_OF_LIGHT
-#include "common/PppUtils.hpp"          // carrier wavelengths
-#include "filter/StateKeySchema.hpp"    // makeAmbiguityKey
-#include "config/NetworkConfigTypes.hpp"
-#include "realtime/NetworkZwdPrior.hpp"   // the user's wet-delay seed (network.closed_loop.zwd_prior)
-#include "realtime/NetworkRegionalWire.hpp"   // the regional wire's events and the station events (card RGW)
+#include "realtime/NetworkZwdPrior.hpp"   // the wet-delay seed's run-end line
+#include "realtime/ThirdSignal.hpp"       // unsettledThirdSignalSatellites
+
+#include <Eigen/Dense>
+#include <fmt/format.h>
+
 #include <algorithm>
 #include <cmath>
-#include <iterator>
+#include <cstddef>
 #include <limits>
+#include <map>
+#include <optional>
 #include <set>
-#include <fmt/format.h>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace GnssProcessor {
 
