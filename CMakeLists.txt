@@ -267,6 +267,8 @@ add_library(gnss_core STATIC
     src/core/products/SsrCorrectionStore.cpp
     src/core/products/SignalDeclaration.cpp
     src/core/products/NetworkProductEmitter.cpp
+    src/core/products/NetworkProductEmitterPrepass.cpp
+    src/core/products/NetworkProductEmitterState.cpp
     src/core/products/PhaseVisibleStepTest.cpp
     src/core/products/PhaseStepClassTest.cpp
     src/core/products/WanderTerm.cpp

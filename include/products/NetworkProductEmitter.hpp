@@ -1309,7 +1309,7 @@ private:
     PhaseVisibleCounters pv_counters_{};       ///< See phaseVisibleCounters().
     PhaseVisibleEdges    pv_edges_{};          ///< See phaseVisibleEdges().
 
-    // --- One emission (emitToStore), stage by stage ---
+    // --- One emission (emitToStore), stage by stage; the pre-passes are in NetworkProductEmitterPrepass.cpp ---
     /// What the pre-passes of one emission hand to its records.
     struct Emission {
         const NetworkSolutionEpoch& sol;
