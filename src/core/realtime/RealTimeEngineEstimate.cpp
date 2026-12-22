@@ -418,8 +418,8 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
                            ppp_model_->getGeometry().oceanTideSource());
     if (config_.getPhaseScaleMeasure())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, float_phase_scale_.runEndLine());
-    if (iono_file_)   // silent unless network.closed_loop.iono_file
-        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, iono_file_constraint_.runEndLine());
+    if (iono_supply_.file)   // silent unless network.closed_loop.iono_file
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, iono_supply_.constraint.runEndLine());
     if (zwd_prior_)   // silent unless network.closed_loop.zwd_prior "seed"
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, zwd_prior_->runEndLine());
     logRegionalWireRunEnd_(tag);   // silent unless the plane or the seed is armed (card RGW)

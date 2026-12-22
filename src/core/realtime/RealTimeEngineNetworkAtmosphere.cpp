@@ -51,17 +51,17 @@ void RealTimeEngine::applyNetworkZwdPrior_(RtEpochContext& ctx) {
     if (ti >= static_cast<std::size_t>(x.size())) return;
     const double sd = std::sqrt(std::max(0.0, state_manager_->getStateVariance(static_cast<int>(ti))));
     const double tow_s = TimeUtils::continuousGpsSeconds(ctx.current_time);
-    if (std::isnan(regional_seed_first_s_)) regional_seed_first_s_ = tow_s;   // the station events' span (card RGW)
-    regional_seed_last_s_ = tow_s;
+    if (std::isnan(regional_.seed_first_s)) regional_.seed_first_s = tow_s;   // the station events' span (card RGW)
+    regional_.seed_last_s = tow_s;
     const int no_epoch_before = zwd_prior_->counters().no_epoch;
     const ZwdSeedDecision d = zwd_prior_->decide(tow_s, sd, config_.getInitialStd().troposphere);
-    if (regional_wire_ && regional_wire_->fill.zwd != nullptr && zwd_prior_->counters().no_epoch > no_epoch_before) {
-        const RegionalWireEvents& ev = regional_wire_->fill.events;
+    if (regional_.wire && regional_.wire->fill.zwd != nullptr && zwd_prior_->counters().no_epoch > no_epoch_before) {
+        const RegionalWireEvents& ev = regional_.wire->fill.events;
         if (ev.pair_ended && tow_s >= ev.pair_ended_s - 0.5) {
-            ++regional_wire_->counts.seed_after_end;   // the pair ended (card RGW): not a missing network epoch
+            ++regional_.wire->counts.seed_after_end;   // the pair ended (card RGW): not a missing network epoch
         } else {
-            ++regional_wire_->counts.seed_missing;   // a missing network epoch on the wire: withheld, or not in it
-            if (ev.withheldAt(tow_s)) ++regional_wire_->counts.seed_missing_withheld;
+            ++regional_.wire->counts.seed_missing;   // a missing network epoch on the wire: withheld, or not in it
+            if (ev.withheldAt(tow_s)) ++regional_.wire->counts.seed_missing_withheld;
         }
     }
     if (!d.apply) return;
@@ -96,10 +96,10 @@ void RealTimeEngine::applyNetworkZwdPrior_(RtEpochContext& ctx) {
  * @param dec          This epoch's decision (its active satellites).
  */
 void RealTimeEngine::countRegionalPlaneEpoch_(double gps_seconds, bool has_epoch, const IonoFileDecision& dec) {
-    if (std::isnan(regional_plane_first_s_)) regional_plane_first_s_ = gps_seconds;   // the station events' span
-    regional_plane_last_s_ = gps_seconds;
-    if (!regional_wire_ || regional_wire_->fill.iono == nullptr) return;   // the counts below: the wire only
-    RegionalWireUser& wire = *regional_wire_;
+    if (std::isnan(regional_.plane_first_s)) regional_.plane_first_s = gps_seconds;   // the station events' span
+    regional_.plane_last_s = gps_seconds;
+    if (!regional_.wire || regional_.wire->fill.iono == nullptr) return;   // the counts below: the wire only
+    RegionalWireUser& wire = *regional_.wire;
     if (!has_epoch) {
         if (wire.fill.events.pair_ended && gps_seconds >= wire.fill.events.pair_ended_s - 0.5) {
             ++wire.counts.plane_after_end;   // the pair ended (card RGW): not a missing network epoch
@@ -111,8 +111,8 @@ void RealTimeEngine::countRegionalPlaneEpoch_(double gps_seconds, bool has_epoch
     std::set<std::string> active;
     for (const auto& r : dec.sats)
         if (r.active) active.insert(r.sat);
-    regionalCountReanchor(wire.fill.events, gps_seconds, regional_plane_active_, active, wire.counts);
-    regional_plane_active_ = std::move(active);
+    regionalCountReanchor(wire.fill.events, gps_seconds, regional_.plane_active, active, wire.counts);
+    regional_.plane_active = std::move(active);
 }
 
 /**
@@ -122,20 +122,21 @@ void RealTimeEngine::countRegionalPlaneEpoch_(double gps_seconds, bool has_epoch
  */
 void RealTimeEngine::logRegionalWireRunEnd_(const char* tag) const {
     auto log = log_manager_.getLogger("rt_engine");
-    if (regional_wire_)
+    if (regional_.wire)
         log->info("[{}] {}", tag,
-                  regionalWireRunEndLine(regional_wire_->fill.events, regional_wire_->counts,
-                                         regional_wire_->fill.iono != nullptr, regional_wire_->fill.zwd != nullptr));
-    if (regional_wire_ && regional_wire_->growing)   // card RGW version 2
-        log->info("[{}] {}", tag, regionalGrowingRunEndLine(regional_wire_->fill));
+                  regionalWireRunEndLine(regional_.wire->fill.events, regional_.wire->counts,
+                                         regional_.wire->fill.iono != nullptr, regional_.wire->fill.zwd != nullptr));
+    if (regional_.wire && regional_.wire->growing)   // card RGW version 2
+        log->info("[{}] {}", tag, regionalGrowingRunEndLine(regional_.wire->fill));
     const auto presence_between = [](const auto& epochs, const auto& names_of) {
         std::vector<std::vector<std::string>> presence;
         presence.reserve(epochs.size());
         for (const auto& [t, values] : epochs) presence.push_back(names_of(*values));
         return presence;
     };
-    if (iono_file_ && !std::isnan(regional_plane_first_s_)) {
-        const auto epochs = iono_file_->epochsBetween(regional_plane_first_s_, regional_plane_last_s_ + 1.0);   // [first, last]
+    if (iono_supply_.file && !std::isnan(regional_.plane_first_s)) {
+        const auto epochs =
+            iono_supply_.file->epochsBetween(regional_.plane_first_s, regional_.plane_last_s + 1.0);   // [first, last]
         const auto presence = presence_between(epochs, [](const NetworkIonoEpoch& e) {
             std::vector<std::string> names;
             for (const auto& [station, sats] : e) names.push_back(station);
@@ -145,9 +146,9 @@ void RealTimeEngine::logRegionalWireRunEnd_(const char* tag) const {
                   regionalStationEventsLine("plane", regionalStationEvents(config_.getNetworkConfig().closed_loop
                                                                                .iono_file_stations, presence)));
     }
-    if (zwd_prior_ && !std::isnan(regional_seed_first_s_)) {
+    if (zwd_prior_ && !std::isnan(regional_.seed_first_s)) {
         const NetworkZwdFile& table = zwd_prior_->file();
-        const auto epochs = table.epochsBetween(regional_seed_first_s_, regional_seed_last_s_ + 0.1);   // [first, last]
+        const auto epochs = table.epochsBetween(regional_.seed_first_s, regional_.seed_last_s + 0.1);   // [first, last]
         const auto presence = presence_between(epochs, [&table](const std::vector<NetworkZwdValue>& values) {
             std::vector<std::string> names;
             for (const auto& v : values) names.push_back(table.stations()[v.station].name);
@@ -250,7 +251,7 @@ void RealTimeEngine::applyNetworkIonoPrior(RtEpochContext& ctx) {
  * key (the reader exists only when it is on) and on an applied update.
  */
 void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
-    if (!iono_file_ || !ctx.update_applied || !kalman_filter_ || !state_manager_) return;
+    if (!iono_supply_.file || !ctx.update_applied || !kalman_filter_ || !state_manager_) return;
     const GnssTime& current_time = ctx.current_time;
     const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
 
@@ -289,11 +290,11 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
     }
 
     const double gps_seconds = TimeUtils::continuousGpsSeconds(current_time);
-    const NetworkIonoEpoch* links = iono_file_->epochAt(gps_seconds);
-    iono_file_constraint_.primeRowError(*iono_file_, gps_seconds, iono_file_offsets_);   // error_state, once
+    const NetworkIonoEpoch* links = iono_supply_.file->epochAt(gps_seconds);
+    iono_supply_.constraint.primeRowError(*iono_supply_.file, gps_seconds, iono_supply_.offsets);   // error_state, once
     const std::vector<IonoFileCorrection> corr =
-        iono_file_constraint_.corrections(links, sats, iono_file_offsets_, gps_seconds);
-    const IonoFileDecision dec = iono_file_constraint_.decide(corr, state, elevation);
+        iono_supply_.constraint.corrections(links, sats, iono_supply_.offsets, gps_seconds);
+    const IonoFileDecision dec = iono_supply_.constraint.decide(corr, state, elevation);
     countRegionalPlaneEpoch_(gps_seconds, links != nullptr, dec);   // measure only (card RGW)
     const bool apply = !config_.getNetworkConfig().closed_loop.iono_file_measure_only;
     writeIonoFileTrace_(current_time, corr, state, elevation, dec, apply);
@@ -305,7 +306,7 @@ void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
 
     // error_state: the corrections' error states follow the passes (birth at a start, pruned at an end,
     // propagated over the step before the rows); births and prunes move the indices, so they are read again.
-    const bool error_state = iono_file_constraint_.settings().error_state;
+    const bool error_state = iono_supply_.constraint.settings().error_state;
     std::map<std::string, Eigen::Index> error_column;
     Eigen::VectorXd x_rows = x;
     if (error_state) {
@@ -365,7 +366,7 @@ void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<Io
                                          const std::map<std::string, IonoFileUserState>& state,
                                          const std::map<std::string, double>& elevation,
                                          const IonoFileDecision& dec, bool applied) {
-    if (!iono_file_trace_) return;
+    if (!iono_supply_.trace) return;
     std::map<char, std::string> reference;
     for (const auto& rows : dec.rows) reference[rows.constellation] = rows.reference;
     std::map<std::string, const IonoFileSatResult*> result;
@@ -379,30 +380,31 @@ void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<Io
         const auto rs = result.find(c.sat);
         const IonoFileSatResult* r = rs == result.end() ? nullptr : rs->second;
         const auto ref = reference.find(c.sat[0]);
-        iono_file_trace_ << fmt::format("{},{:.3f},{},{:.2f},{:.2f},{},{},{:.5f},{:.5f},{:.3e},{:.4f},{:.5f},{:.5f},{},{},{},{}",
-                                        t.week, t.tow, c.sat, el == elevation.end() ? 0.0 : el->second,
-                                        c.elevation_net_deg, c.valid ? 1 : 0,
-                                        c.valid ? "" : ionoFileCauseName(c.cause), c.value_m,
-                                        st == state.end() ? 0.0 : st->second.x_m,
-                                        st == state.end() ? 0.0 : st->second.var_m2, c.sigma_m,
-                                        r ? r->innov_m : 0.0, r ? r->bound_m : 0.0, r && r->tested ? 1 : 0,
-                                        r && r->active ? 1 : 0, ref == reference.end() ? "" : ref->second,
-                                        applied ? 1 : 0);
-        if (iono_file_constraint_.settings().sigma_form == IonoFileSigmaForm::Epoch)
-            iono_file_trace_ << fmt::format(",{:.6f},{:.4f},{:.4f},{:.6f},{:.6f},{},{},{}", c.scale_m, c.nu, c.t_crit,
-                                            c.spread_m, c.leverage_u, c.n_sites, c.inside ? 1 : 0, c.reference);
-        if (iono_file_constraint_.settings().error_state) {
+        iono_supply_.trace << fmt::format("{},{:.3f},{},{:.2f},{:.2f},{},{},{:.5f},{:.5f},{:.3e},{:.4f},{:.5f},{:.5f},"
+                                          "{},{},{},{}",
+                                          t.week, t.tow, c.sat, el == elevation.end() ? 0.0 : el->second,
+                                          c.elevation_net_deg, c.valid ? 1 : 0,
+                                          c.valid ? "" : ionoFileCauseName(c.cause), c.value_m,
+                                          st == state.end() ? 0.0 : st->second.x_m,
+                                          st == state.end() ? 0.0 : st->second.var_m2, c.sigma_m,
+                                          r ? r->innov_m : 0.0, r ? r->bound_m : 0.0, r && r->tested ? 1 : 0,
+                                          r && r->active ? 1 : 0, ref == reference.end() ? "" : ref->second,
+                                          applied ? 1 : 0);
+        if (iono_supply_.constraint.settings().sigma_form == IonoFileSigmaForm::Epoch)
+            iono_supply_.trace << fmt::format(",{:.6f},{:.4f},{:.4f},{:.6f},{:.6f},{},{},{}", c.scale_m, c.nu, c.t_crit,
+                                              c.spread_m, c.leverage_u, c.n_sites, c.inside ? 1 : 0, c.reference);
+        if (iono_supply_.constraint.settings().error_state) {
             const auto stp = steps.find(c.sat);
             const IonoRowErrorStep* st = stp == steps.end() ? nullptr : stp->second;
-            const auto tau = iono_file_constraint_.rowError().tau(c.sat[0]);
-            iono_file_trace_ << fmt::format(",{:.3f},{},{},{},{:.9f},{:.6e},{:.6f},{}", tau ? *tau : 0.0,
-                                            st ? 1 : 0, st ? st->k : -1, st ? static_cast<int>(st->start) : -1,
-                                            st ? st->phi : 0.0, st ? st->q_m2 : 0.0, st ? st->sbar_m : 0.0,
-                                            st && st->apply ? 1 : 0);
+            const auto tau = iono_supply_.constraint.rowError().tau(c.sat[0]);
+            iono_supply_.trace << fmt::format(",{:.3f},{},{},{},{:.9f},{:.6e},{:.6f},{}", tau ? *tau : 0.0,
+                                              st ? 1 : 0, st ? st->k : -1, st ? static_cast<int>(st->start) : -1,
+                                              st ? st->phi : 0.0, st ? st->q_m2 : 0.0, st ? st->sbar_m : 0.0,
+                                              st && st->apply ? 1 : 0);
         }
-        if (iono_file_constraint_.settings().local)
-            iono_file_trace_ << fmt::format(",{},{:.6f},{:.6f}", c.local ? 1 : 0, c.local_delta_m, c.sigma_plane_m);
-        iono_file_trace_ << '\n';
+        if (iono_supply_.constraint.settings().local)
+            iono_supply_.trace << fmt::format(",{},{:.6f},{:.6f}", c.local ? 1 : 0, c.local_delta_m, c.sigma_plane_m);
+        iono_supply_.trace << '\n';
     }
 }
 

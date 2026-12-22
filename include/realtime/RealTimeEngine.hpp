@@ -77,6 +77,7 @@
 #include "realtime/EpochCadence.hpp"         // Measured epoch spacing, source of the default data-gap threshold
 #include "realtime/FloatPhaseScale.hpp"      // The receiver's own phase factor on float satellites' phase rows
 #include "realtime/NetworkIonoConstraint.hpp" // The network's slant ionosphere read from a network run's traces (iono_file)
+#include "realtime/NetworkRegionalWire.hpp"   // The regional pair from the wire, the wet-delay seed (cards NIW, RGW)
 #include <Eigen/Dense>
 #include <chrono>
 #include <filesystem>
@@ -95,9 +96,7 @@
 namespace GnssProcessor {
 
 struct NetworkProductRecord;   // products/NetworkProductIO.hpp (the wire source's records, card NIW)
-struct RegionalWireUser;       // realtime/NetworkRegionalWire.hpp (the regional pair from the records, card RGW)
 class SbfParser;               // sbf/SbfParser.hpp (one decoded SBF block)
-class NetworkZwdPrior;         // realtime/NetworkZwdPrior.hpp (the user's wet-delay seed, network.closed_loop.zwd_prior)
 struct TurboEditEpoch;         // realtime/TurboEditEpoch.hpp (what the TurboEdit step decided at one epoch)
 
 /// One RTCM frame decoded for the live user (@ref RealTimeEngine::decodeRtcmFrame).
@@ -709,8 +708,8 @@ public:
      */
     void setRegionalWireRecords(const std::vector<NetworkProductRecord>* records,
                                 const std::vector<NetworkProducerStatus>* statuses) {
-        regional_records_ = records;
-        regional_statuses_ = statuses;
+        regional_.records = records;
+        regional_.statuses = statuses;
     }
 
     /**
@@ -1792,14 +1791,11 @@ private:
     FloatPhaseScale float_phase_scale_;
     /// The factors applied to the satellites' phase rows this epoch (float_phase_scale; empty otherwise).
     std::map<std::string, double> float_phase_scale_map_;
-    /// The network run's slant ionosphere and integer flags (network.closed_loop.iono_file); null when off.
-    std::unique_ptr<NetworkIonoFile> iono_file_;
+    IonoFileSupplyState iono_supply_;   ///< The network's slant ionosphere (network.closed_loop.iono_file).
+    RegionalWireState regional_;        ///< The regional pair: the wire's records and fill, the user's spans.
     /// The wet-delay seed's table, seeded flag and counters (network.closed_loop.zwd_prior "seed"); null when off.
     /// A member, not epoch context: the seeded flag must survive from epoch to epoch.
     std::unique_ptr<NetworkZwdPrior> zwd_prior_;
-    /// The product records of the wire sources (network.closed_loop.iono_source and zwd_prior_source "wire", cards
-    /// NIW, RGW): not owned, set by setRegionalWireRecords before initialize; null otherwise.
-    const std::vector<NetworkProductRecord>* regional_records_{ nullptr };
     /// The cadence and carry settings (network.closed_loop.cadence, carry.*); null before initialize.
     std::shared_ptr<const UserCarryConfig> carry_cfg_;
     /// The observation epochs since the last one handed to the filter, with their pending flags ("network_epochs").
@@ -1808,23 +1804,6 @@ private:
     /// The every_epoch guard: the previous epoch's time and whether its one warning has gone out.
     double cadence_guard_prev_s_{ -1.0 };
     bool cadence_guard_warned_{ false };
-    /// The producer's H heartbeats of those records (the withheld epochs): not owned; null otherwise.
-    const std::vector<NetworkProducerStatus>* regional_statuses_{ nullptr };
-    /// The wire sources' fill, events and the user's counts of them (card RGW); null unless a wire source is armed.
-    std::unique_ptr<RegionalWireUser> regional_wire_;
-    /// The satellites whose plane correction was active at the previous plane epoch (the re-anchor counter).
-    std::set<std::string> regional_plane_active_;
-    /// The user's span of plane and seed epochs, continuous GPS seconds (the station events; NaN before the first).
-    double regional_plane_first_s_{ std::numeric_limits<double>::quiet_NaN() };
-    double regional_plane_last_s_{ std::numeric_limits<double>::quiet_NaN() };
-    double regional_seed_first_s_{ std::numeric_limits<double>::quiet_NaN() };
-    double regional_seed_last_s_{ std::numeric_limits<double>::quiet_NaN() };
-    /// The file corrections' per-satellite events and counters (network.closed_loop.iono_file).
-    NetworkIonoConstraint iono_file_constraint_;
-    /// East and north offsets of the file's receivers from the consumer's a priori position (plane).
-    IonoFileOffsets iono_file_offsets_;
-    /// The per-satellite trace of the file corrections (logs/iono_file_trace.csv; open only with the key on).
-    std::ofstream iono_file_trace_;
     /// The age of every output row in a live rehearsal (logs/output_age.csv; armed by the live path only).
     OutputAgeTrace output_age_;
     /// What the wire declares about its integer frame (@ref setWireChainContext).
