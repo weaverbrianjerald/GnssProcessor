@@ -16,6 +16,7 @@
   position stream (section 7), a recorder of the stations' data, the satellites that rise after a warm seam, the GS18
   replay; also the seam mark's rule for one satellite and an exact restore (section 9), a live a priori.
   Also proven: the broadcast records on the wire (section 10, arms R and W on m1217r38).
+  Open since 2026-12-22: closing the console window probably cuts a live run short (section 11).
 - **source:** the managing session's orders of 2026-12-17: the rehearsal (`LIVE_REHEARSAL_SPEC.md`), the epoch-close
   mend, the RTCM desk (`RTCM_LIVE_DESK.md`) and this card; gate folder `D:/GnssProcessorSupport/gates/live_rehearsal`.
 
@@ -497,3 +498,28 @@ the SBF file's satellite order, so no file is byte-equal. The table uses the mea
 Reading: the wire carries the navigation file's records exactly, and a live user on them holds the replay's integers.
 Not attributed: the hold timing at three of seven starts, either to the SBF input or to the records' arrival. Arm S
 (the receiver's own records, after the pause) separates the two.
+
+## 11. 2026-12-22: open, the closing of the console window
+
+Found by the independent check of the refactor's batches C and D (card [MNR2](../tooling/MNR2-BATCHES-C-ON.md)). It is older than both
+batches, no batch changes it, and no code is changed here.
+
+**What the code says.** The stop handler (`src/core/app/StopRequest.cpp`) treats the closing of the window, a logoff and a shutdown like a
+first Ctrl+C: it stores the stop flag and returns TRUE. Its comment gives the purpose: the run ends in its own order and the end of the
+traces is not lost.
+
+**What a trial showed.** A script with a handler of the same rule ran on a pseudo console; the engine itself was not tried. The process was
+gone 9 ms after the close. Its main thread, which looked at the flag every 1 ms, never saw it set. Microsoft's page on `HandlerRoutine`
+says the same: when a handler returns TRUE for a close, the system terminates the process. The main loop therefore does not come to its
+orderly end.
+
+| point | state |
+|---|---|
+| runs concerned | both streaming runs, `runRealTime` and `runClosedLoopLive` |
+| what is probably lost | what the trace files and logs still hold in memory, the last epoch and the run-end lines; not measured on the engine |
+| Ctrl+C and Ctrl+Break | not concerned: the process goes on when the handler returns TRUE |
+| logoff and shutdown | the same branch of the handler; not tried. By the same page only services receive these two signals, so a run in a window ends without them |
+| a remedy to weigh | for a close, the handler returns only after the main loop has ended; the page gives it 5 s (`SPI_GETHUNGAPPTIMEOUT`) |
+| its proof | a live run from a file, ended by closing its window, whose traces and run-end lines are complete |
+
+**Until then** a live run is ended with Ctrl+C. The point waits for the return to real time (section 9).

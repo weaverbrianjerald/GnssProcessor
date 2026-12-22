@@ -7,7 +7,8 @@
 - **status:** open
 - **summary:** Continuation of card [MNR](MNR-NEW-MONOLITHS.md) at the 60 KB bar, from batch C on: the live user, the stop request, the
   byte sources and the station coordinates in files of their own (C); one owner for equal helpers (D); the long functions by steps
-  (E); the run state of eight engine features as structs (F). No key, no default, no printed text and no number changes. The rules,
+  (E); the run state of eight engine features as structs (F). No key and no default changes, and no printed text or number but for
+  two corner cases of batch E (its section). The rules,
   the survey and the ranking stay in card MNR.
 - **dates:** 2026-12-21 (batches C and D: code, proofs, syntax check), 2026-12-22 (batches E and F: the same; C and D built in round 50c)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
@@ -23,7 +24,7 @@
 **Outcome.** Batch C is committed with its proofs and was built in round 50c: `ApplicationRealtime.cpp` goes from 1,124 to 554 lines and
 `StationInfoFile.cpp` from 1,238 to 913, and four concepts stand in files of their own. Batch D is committed with its proofs and was
 built in round 50c: 24 copies of helpers and ten literals go, and their users name one owner. Both enter the integration branch after batch B,
-in round 50c. Batch E is committed with its proofs and is not built: eleven long functions are spines of named steps, the longest from
+in round 50c. Batch E is committed with its proofs and is not built: twelve long functions are spines of named steps, the longest from
 918 lines to 80, and four more share a helper. It enters after round 50c. Batch F is committed with
 its proofs and is not built: 59 members of the engine stand in eight structs, each in its feature's header.
 
@@ -112,6 +113,23 @@ The syntax check of each commit by itself and the three lints after each pass (`
 built, not linked, not run.** None of the 47 equality runs reads or writes a state file; the unit suite does, in thirty test files. A
 short pair of runs, one that writes a state and one that starts from it, is prepared (`setup_arms/make_arms.py`, `state`).
 
+## 2026-12-22: batches B, C and D at run time (round 50c)
+
+Built in round 50c. Engine `gnss_processor_m1221r50c.exe` (sha256[:16] 5d2307984133e08d), a unity Release of the round's tip `75c9a70`,
+against round 50b's engine (c6816564b4b96742).
+
+| read | result | record |
+|---|---|---|
+| the round's equality, 47 runs | 0 differ, no line added | `gates/merge_r50c/check.log` |
+| the three SBF arms | equal | `gates/merge_r50c/check_sbf.txt` |
+| 15 setup arms (batch B) | 0 differ | `setup_arms/check_r50c.txt` |
+| a network that writes its state, and one that starts from it (batch D) | 0 of 2 differ; the state files equal line for line but for the time of writing; 278 carries restored | `state_live/check.txt` |
+| the live user at COVL, three hours (batch C) | equal, 360 epochs | the same file |
+
+The last two rows fill gaps: no equality run of a round touches a state file, and no planned arm enters `runClosedLoopLive`. The managing
+session ordered them for this round, and they are noted for the equality set of a later one. The round's Debug suite had not been read when
+this was written.
+
 ## 2026-12-22: batch E, the long functions by steps
 
 Branch d's `75f3408` to `695aca4`, laid on batch D after round 50b was merged into `int` (`4e04914`). `b4084b3` is left out: it changes
@@ -152,12 +170,22 @@ for finite input. Two differences remain:
 - `f24a08e`: for a sample of even size that holds a NaN the median is another value than before. Neither value means anything. No file or
   run is known to hold one, but neither the writer nor the reader of an `L` record refuses it (`NetworkProductIO.cpp`, `parseDoubleField`
   takes "nan").
-- Four steps fetch the logger again. It shows only where a log file cannot be created: one more error line for each fetch.
+- Four steps fetch the logger again. It shows only where a log file cannot be created, and in unit tests that never initialize the log
+  manager: one more error line for each fetch.
 
-All other findings concerned words and are repaired. Found beside the batch, not changed: under
+All other findings concerned words. They are repaired, but for 17 places that name a file or a function the code has left, in files that
+other branches change too (`batchE/pointers_after_50c.py`, `pointers_last_headers.py`), and one line of `CLAUDE.md`. Found beside the
+batch, not changed: under
 `network.datum_change_mark_scope: clock` the probe `pendingMarkChannels` answers "every channel" also for a satellite whose biases the
 emission leaves undeclared. Its readers, the phase-visible test and the phase-bias hold, are off in every reference file that arms the
 clock scope.
+
+**Added on the managing session's ruling of 2026-12-22: the live user by steps** (`87bdb2e`, `b4084b3` cut again).
+`runClosedLoopLive` goes from 269 lines to 170. The wait for the product file's first record, an SBF block, an RTCM message and the run-end
+lines are functions now (seven, the longest 25 lines), and the receiver side is one struct. The wait hands back the seconds it waited; the
+caller removes the stop handler, writes the error line and returns 1, in the order they had. 112 of 178 statements are in the same order,
+the other 66 were read (`batchE/expand/87bdb2e.txt`). The commit compiles by itself (`batchE/live_syntax.txt`). Two independent readers, one
+for the stream and one for the ways out, compared both texts and found no change of behaviour (`batchE/review/check_live.json`).
 
 Each commit up to `3c1a01e` compiles by itself without the precompiled header (`batchE/syntax_each.txt`, `tip_syntax.txt`); the last two
 change words and line breaks and were compiled with batch F (`tip_compile.txt`). The three lints pass at the tip (`tip_lints.txt`). **Not built, not linked, not run.**
