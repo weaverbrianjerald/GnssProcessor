@@ -28,7 +28,8 @@ cm too high is named by the pull after 3 h 48 min and cycles (run `_rap_W5c24`).
 stations with a right coordinate lie above it (LCK4 apart), the one wrong height on record does. An operator's
 coordinate past it is refused until the operator confirms it; a station's own is only reported. With 19 stations out at
 once, five proofs missed the up sigma's bar at 180 minutes by 0.01 to 0.11 cm and needed 0.5 to 22 minutes more: 3,600 s
-is proposed for the extension.
+is proposed for the extension. A 10 degree mask for the station-user is not built: on 30 observed proofs it settles
+sooner by 8 minutes in the median, no worse in place, and loses one healthy station at its limit.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -253,3 +254,47 @@ Ordered as an item of its own: the 33 observed proofs of the desk table (30 at 2
 LCK4; 2026 days 146, 147, 153, 154 and 155) replayed at both masks, 66 still users on the engine of record. Forecast and
 decision rule, written before the runs: `MASK_FORECAST.md` in the gate folder. The simulator's replays did not read the
 proof's variance ratios; these do.
+
+**Read, 2026-12-21** (68 runs, exit 0; `mask_grade.py`, `mask_bars.py`, `mask_why.py`, `mask_proofs.csv`). The check
+first: the network's own settle minute lies within the 15 degree replay's bounds at 33 of 33, the up offset within 0.14 cm.
+
+| the 30 healthy proofs | 15 degrees | 10 degrees | forecast at 10 |
+| --- | --- | --- | --- |
+| minutes to settle, median (all 33) | 73.5 | 63.0 | 50 (42 to 60) |
+| paired change, median | | -8.0 (95 %: -17.0 to -4.2) | -22 (-12 to -30) |
+| paired change, mean | | -4.1 (95 %: -14.8 to +7.9) | |
+| sooner, same, later | | 22, 5, 3 | 29 of 33 sooner; 25 of 33 found |
+| up error, RMS and largest | 1.75 and 3.80 cm | 1.52 and 3.49 cm | 1.9 cm |
+| RMS(10) - RMS(15), up | | 95 %: -0.57 to +0.10 cm | |
+| horizontal error, RMS and largest | 0.79 and 1.99 cm | 0.75 and 1.46 cm | 0.9 cm |
+| held back by the variance ratios alone | 0 | 0 | 1 |
+| unsettled at the 180 minutes | 0 | 1 (HKSL) | 0 |
+
+(The null of 1.77 cm in the desk table is the network's own events; 1.75 is their replays' with the same truth.)
+
+**LCK400IND, apart**: 67.5 to 55.0, 100.0 to 77.5 and 65.0 to 60.0 minutes on days 146, 153 and 155; up -6.7 to -3.9, -3.8 to
+-3.2 and -9.0 to -6.2 cm. It rises with the lower mask in all three, by 2.1 cm on average, where the healthy heights change
+by 1.16 cm RMS with no common sign (mean -0.15, largest 3.07 cm). A bias that depends on the elevation (antenna or site)
+does that and a wrong coordinate does not; three proofs are few, and at both masks the station stays 3 to 9 cm low.
+
+**What the lower mask does.** The stated up sigma reaches its bar sooner at 29 of 30, by 17 minutes in the median. The
+settle gains less because another bar is then the last one: the up sigma is the last bar (ties counted) at 15 of 30 proofs
+at 15 degrees and at 9 of 30 at 10; the steady and integer bars take its place. Two proofs of day 153 lose about two hours:
+
+- **HKSL** (start 225,990): the integers are held from minute 61 at 15 degrees and from minute 173 at 10. The search has
+  the same candidates at both masks; at 10 degrees its pair-fraction gate refuses it for about 100 minutes. It settles at
+  202.5 minutes, past the limit of 180: in the network it would be `sta_unsettled`.
+- **MAJU** (start 206,190): two pairs held for 45 minutes, the rest at minute 140 with a step of 4 cm, then a
+  network-wide gap. It settles at 274 minutes, of which 164.5 count, inside its limit.
+
+**Decision: no key, nothing built.** Of the three conditions fixed before the runs, *sooner* holds in the median (sign test
+p 8e-5; the mean does not exclude no change), *scatter not worse* holds for the height and the horizontal, *nothing lost*
+fails at one of 30. The first two are the managing session's order; the third was added in the forecast. It stands: a
+healthy station held out by its own proof is the cost this card's extension is meant to remove. For the crowded case, the
+extension covers the five late proofs of RQ7 without touching any proof that settles today. What could reopen the row: a
+lower mask for the stated sigma with the integer search left at 15 degrees, which needs its own run.
+
+### Syntax check
+
+The sources changed since the code commit, and those that include them, compile as Release: 7 of 7
+(`out_r50v_syntax4.txt`, among them `StationEntry.cpp` with the new name). Not built, no unit case run.
