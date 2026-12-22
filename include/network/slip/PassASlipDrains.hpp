@@ -70,13 +70,16 @@ std::map<net::ArcTuple, RelevelPend> passAMwRefloatStage(const PassAView& v, boo
  *                      @c network.cycle_slip.if_phase_td_sat_centre is armed.
  * @param station_moves The stations' own moves (@ref passAStationMoveSettleStage), non-null only when
  *                      @c network.station_open_move is armed.
+ * @param satellite_steps The satellites' own steps (@ref passASatelliteStepStage), taken out of what the jump test's
+ *                      joint and hybrid forms read; nullptr leaves them in.
  */
 void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                     std::map<net::ArcTuple, RelevelPend>& relevel_pend,
                     const CommonBandEpoch* common_band_ptr,
                     IfTdSatClockSink* sat_clock_ptr,
                     IfTdSatCentreSink* sat_centre_ptr = nullptr,
-                    const StationMoveEpoch* station_moves = nullptr);
+                    const StationMoveEpoch* station_moves = nullptr,
+                    const SatelliteStepEpoch* satellite_steps = nullptr);
 
 /**
  * @brief Reads every station's own displacement since the epoch before from the slip test's values
@@ -109,10 +112,10 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
 
 /**
  * @brief Reads each satellite's own between-epoch step from the IF-TD pools, once per epoch: the common-band
- *        preview, the IF-TD driver and the clock anchor's release take the same numbers.
+ *        preview, the IF-TD driver, the jump test and the clock anchor's release take the same numbers.
  *
- * Gate: @c network.cycle_slip.if_phase_td_sat_centre is @c "satellite", or @c network.clock_anchor_step_release
- * is armed.  Sited before the common-band verdict, whose preview reads it.
+ * Gate: @c network.cycle_slip.if_phase_td_sat_centre is @c "satellite", or @c network.clock_anchor_step_release or the
+ * jump test's joint or hybrid form is armed.  Sited before the common-band verdict, whose preview reads it.
  *
  * @param v        The PASS A view of the epoch (the detectors' published jumps are read).
  * @param left_out Stations not read: the ones that moved (@ref passAStationMoveReadStage).

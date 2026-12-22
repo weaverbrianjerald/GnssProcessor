@@ -29,6 +29,8 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <map>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -97,28 +99,35 @@ double gfArcJumpMadScale(const std::vector<double>& v) {
 
 namespace {
 
-/// The (GF, MW, IF) steps (m) of every slip (n1, n2) != (0, 0) of the joint form's integer set, GPS L1/L2.
-/// The same frequencies as the raw observables (the network's GPS pair); built once.
-const std::vector<std::array<double, 5>>& gfArcJumpJointGrid() {
-    static const std::vector<std::array<double, 5>> grid = [] {
-        constexpr double c = Constants::SPEED_OF_LIGHT, f1 = 1575.42e6, f2 = 1227.60e6;
-        const double l1 = c / f1, l2 = c / f2, lwl = c / (f1 - f2);
-        const double g1 = f1 * f1 / (f1 * f1 - f2 * f2), g2 = f2 * f2 / (f1 * f1 - f2 * f2);
-        std::vector<std::array<double, 5>> g;
-        for (int n2 = -kGfArcJumpJointMaxCycles; n2 <= kGfArcJumpJointMaxCycles; ++n2)
-            for (int n1 = -kGfArcJumpJointMaxCycles; n1 <= kGfArcJumpJointMaxCycles; ++n1) {
-                if (n1 == 0 && n2 == 0) continue;
-                g.push_back({n1 * l1 - n2 * l2, lwl * (n1 - n2), g1 * l1 * n1 - g2 * l2 * n2,
-                             static_cast<double>(n1), static_cast<double>(n2)});
-            }
-        return g;
-    }();
-    return grid;
+/// The slip steps of one pair of carriers (GfSlipSteps::rows); none for carriers that form no pair.
+GfSlipSteps gfBuildSlipSteps(double f1, double f2) {
+    GfSlipSteps out{f1, f2, {}};
+    if (!(f1 > 0.0) || !(f2 > 0.0) || f1 == f2 || !std::isfinite(f1) || !std::isfinite(f2)) return out;
+    constexpr double c = Constants::SPEED_OF_LIGHT;
+    const double l1 = c / f1, l2 = c / f2, lwl = c / (f1 - f2);
+    const double g1 = f1 * f1 / (f1 * f1 - f2 * f2), g2 = f2 * f2 / (f1 * f1 - f2 * f2);
+    for (int n2 = -kGfArcJumpJointMaxCycles; n2 <= kGfArcJumpJointMaxCycles; ++n2)
+        for (int n1 = -kGfArcJumpJointMaxCycles; n1 <= kGfArcJumpJointMaxCycles; ++n1) {
+            if (n1 == 0 && n2 == 0) continue;
+            out.rows.push_back({n1 * l1 - n2 * l2, lwl * (n1 - n2), g1 * l1 * n1 - g2 * l2 * n2,
+                                static_cast<double>(n1), static_cast<double>(n2)});
+        }
+    return out;
 }
 
 }  // namespace
 
-double gfArcJumpJointStat(const double y[3], const double s[3], int* best_n1, int* best_n2) {
+const GfSlipSteps& gfSlipSteps(double f1_hz, double f2_hz) {
+    static std::mutex guard;
+    static std::map<std::pair<double, double>, GfSlipSteps> tables;   // a map: an entry never moves
+    const std::lock_guard<std::mutex> lock(guard);
+    const auto key = std::make_pair(f1_hz, f2_hz);
+    const auto it  = tables.find(key);
+    if (it != tables.end()) return it->second;
+    return tables.emplace(key, gfBuildSlipSteps(f1_hz, f2_hz)).first->second;
+}
+
+double gfArcJumpJointStat(const GfSlipSteps& steps, const double y[3], const double s[3], int* best_n1, int* best_n2) {
     double w[3];
     int n_terms = 0;
     double h0 = 0.0;
@@ -130,10 +139,10 @@ double gfArcJumpJointStat(const double y[3], const double s[3], int* best_n1, in
             h0 += w[k] * y[k] * y[k];
         }
     }
-    if (n_terms == 0) return std::numeric_limits<double>::quiet_NaN();
+    if (n_terms == 0 || steps.rows.empty()) return std::numeric_limits<double>::quiet_NaN();
     double best = std::numeric_limits<double>::infinity();
     int b1 = 0, b2 = 0;
-    for (const auto& g : gfArcJumpJointGrid()) {
+    for (const auto& g : steps.rows) {
         double r = 0.0;
         for (int k = 0; k < 3; ++k)
             if (w[k] > 0.0) {
@@ -171,7 +180,8 @@ double gfHybOneSided(double x, double nu, double log_norm) {
 
 }  // namespace
 
-double gfArcJumpHybridPValue(const double y[3], const double s[3], const double nu[3], double* t_out) {
+double gfArcJumpHybridPValue(const GfSlipSteps& steps, const double y[3], const double s[3], const double nu[3],
+                             double* t_out) {
     const double kNaN = std::numeric_limits<double>::quiet_NaN();
     double w[3];
     bool use[3];
@@ -182,11 +192,11 @@ double gfArcJumpHybridPValue(const double y[3], const double s[3], const double 
         n_terms += use[k] ? 1 : 0;
     }
     if (t_out) *t_out = kNaN;
-    if (n_terms == 0) return kNaN;
-    const double T = gfArcJumpJointStat(y, s);
+    if (n_terms == 0 || steps.rows.empty()) return kNaN;
+    const double T = gfArcJumpJointStat(steps, y, s);
     if (t_out) *t_out = T;
     // The kGfArcJumpHybridNear pairs nearest no slip, by d^2 = Delta' W Delta.
-    const auto& grid = gfArcJumpJointGrid();
+    const auto& grid = steps.rows;
     std::vector<std::pair<double, std::size_t>> d2(grid.size());
     for (std::size_t g = 0; g < grid.size(); ++g) {
         double a = 0.0;
@@ -252,16 +262,17 @@ double gfExactLower(double x, double nu, double log_norm) { return gfExactUpper(
 
 }  // namespace
 
-double gfArcJumpExactPValue(const double y[3], const double s[3], const double nu[3], double* t_out) {
-    const double union_p = gfArcJumpHybridPValue(y, s, nu, t_out);
+double gfArcJumpExactPValue(const GfSlipSteps& steps, const double y[3], const double s[3], const double nu[3],
+                            double* t_out) {
+    const double union_p = gfArcJumpHybridPValue(steps, y, s, nu, t_out);
     if (!(std::isfinite(union_p) && union_p < kGfArcJumpExactGate)) return union_p;
     bool use[3];
     for (int k = 0; k < 3; ++k)
         use[k] = std::isfinite(s[k]) && s[k] > 0.0 && std::isfinite(y[k]) && std::isfinite(nu[k]);
     if (use[2]) return union_p;   // the ionosphere-free term: the union bound (the exact law covers two terms)
-    const double T = gfArcJumpJointStat(y, s);
+    const double T = gfArcJumpJointStat(steps, y, s);
     // The pairs nearest no slip in the standardized space: a_q = Delta_q / s, c_q = |a_q|^2.
-    const auto& grid = gfArcJumpJointGrid();
+    const auto& grid = steps.rows;
     std::vector<std::array<double, 3>> pairs(grid.size());   // a0, a1, c
     for (std::size_t g = 0; g < grid.size(); ++g) {
         const double a0 = use[0] ? grid[g][0] / s[0] : 0.0;
@@ -696,8 +707,10 @@ void gfHybridDecide(SlipQcChannel& qc, GfStationStep& S, const std::vector<GfHyb
             }
         }
         d.has_if[k] = std::isfinite(y[2]) && std::isfinite(sc[2]) && sc[2] > 0.0;
-        d.p[k]  = gfArcJumpHybridPValue(y, sc, nu, &d.t[k]);
-        if (std::isfinite(d.t[k])) gfArcJumpJointStat(y, sc, &d.pair[k].first, &d.pair[k].second);
+        const RawSlipObs&  row   = *stepped[k].first;
+        const GfSlipSteps& slips = gfSlipSteps(row.f1_hz, row.f2_hz);
+        d.p[k]  = gfArcJumpHybridPValue(slips, y, sc, nu, &d.t[k]);
+        if (std::isfinite(d.t[k])) gfArcJumpJointStat(slips, y, sc, &d.pair[k].first, &d.pair[k].second);
         d.present[k] = v.flagged ? 1 : 0;
         // A slip is declared only where a slip explains the step better than no slip (T > 0, the likelihood
         // ratio's decision point) and no slip is rejected at alpha: a step no integer pair fits is not a slip.
@@ -757,7 +770,7 @@ void gfJointDecide(SlipQcChannel& qc, int i, GfStationStep& S, GfJointDecisions&
             sc[2] = itf->second.second;
         }
         d.has_if[k] = std::isfinite(y[2]) && std::isfinite(sc[2]) && sc[2] > 0.0;
-        d.t[k]  = gfArcJumpJointStat(y, sc, &d.pair[k].first, &d.pair[k].second);
+        d.t[k]  = gfArcJumpJointStat(gfSlipSteps(row.f1_hz, row.f2_hz), y, sc, &d.pair[k].first, &d.pair[k].second);
         d.present[k] = v.flagged ? 1 : 0;
         const bool flag = std::isfinite(d.t[k]) && d.t[k] > p.joint_bar;
         gfArcJumpSettle(*S.arcs[k], v, flag, p);

@@ -2,7 +2,7 @@
 /**
  * @file SatelliteStep.hpp
  * @brief Each satellite's own between-epoch step as the network's phase sees it, read once per epoch and used by the
- *        IF-TD slip test, its common-band preview and the satellite clock anchor's release.
+ *        IF-TD slip test, its common-band preview, the geometry-free jump test and the satellite clock anchor's release.
  *
  * ## What is read
  *
@@ -17,11 +17,13 @@
  * ever a station's reference has no sample of its own; it is read as minus the median station part of the stations
  * that share it, when there are at least that many.
  *
- * ## Its two uses
+ * ## Its three uses
  *
  *   - **The slip test** (@c network.cycle_slip.if_phase_td_sat_centre, value @c satellite): a value loses its satellite's
  *     part and gets its reference satellite's part back.  The station's part is NOT taken out: it can be that station's
  *     own slip of its reference, which the @c true form of the key swallows.
+ *   - **The jump test's ionosphere-free reading** (@c network.cycle_slip.gf_arc_jump_hybrid_m and @c gf_arc_jump_joint_bar,
+ *     network/slip/GfArcJump.hpp): the same value, whatever the slip test itself pools.
  *   - **The release of the clock anchor** (@c network.clock_anchor_step_release): a satellite whose step about its
  *     constellation's median is beyond the larger of a floor and a multiple of its own ordinary step goes into
  *     @c EpochEvents::Slip::sat_clock_step, the event the anchor already answers.

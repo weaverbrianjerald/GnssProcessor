@@ -1098,7 +1098,8 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            std::map<std::pair<int, std::string>, double>* if_td_ratio,
                            std::map<std::tuple<int, std::string, std::string>,
                                     std::pair<double, double>>* if_td_sample,
-                           const StationMoveEpoch* station_moves) {
+                           const StationMoveEpoch* station_moves,
+                           const SatelliteStepEpoch* jump_steps) {
     // Alias block (INC-6 migration mechanic).
     const auto& sta_if_resets   = pa.sta_if_resets;
     auto&       if_slip_trace   = traces.if_slip_trace;
@@ -1285,10 +1286,11 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
         // flag; always false with the re-seed off).
         // `dd_raw` is set only under the two-way centring and the stations' moves, which
         // replace `dd`; the trace row reads it there.  `on_move`: `dd` is what the
-        // station's move left.
+        // station's move left.  `jump_m`: what the jump test reads, set only while
+        // `if_td_sample` asks for it.
         struct PairSample { int sta; std::string sat, sig1, sig2; double dd, el, lambda;
                             bool is_ref; std::string state_key; bool after_reseed;
-                            double dd_raw{ 0.0 }; bool on_move{ false }; };
+                            double dd_raw{ 0.0 }; bool on_move{ false }; double jump_m{ 0.0 }; };
         std::map<std::string, std::vector<PairSample>> by_pair;
         for (int i = i_lo; i < n_sta_total; ++i) {
             if (!present[i] || !stations[i].if_slip) continue;
@@ -1460,6 +1462,21 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
             const double s_pool = pstat.s_pool;
             if (static_cast<int>(samples.size()) < min_pool) ++n_sparse;
 
+            // The jump test's reading: the value without the own steps of its two satellites, less the median of the
+            // pool so read.  A satellite's clock step reaches every station alike and is a slip at none of them; a
+            // slip of one station stays in it whole.
+            if (if_td_sample) {
+                const SatelliteStepFit* own_steps = jump_steps && !sat_centre ? &jump_steps->pair.at(pair) : nullptr;
+                std::vector<double> value;
+                value.reserve(samples.size());
+                for (const auto& s : samples)
+                    value.push_back(own_steps && !s.on_move
+                                        ? satelliteStepTakenOut(*own_steps, { s.sta, s.sat, s.dd, s.is_ref })
+                                        : s.dd);
+                const double centre = own_steps ? ifTdPoolStats(value, pool_el, pool_ref).med : med;
+                for (std::size_t k = 0; k < samples.size(); ++k) samples[k].jump_m = value[k] - centre;
+            }
+
             // Satellite clock event rule.  A satellite clock step reaches the double
             // difference of the satellite at every station where it is not the chain's
             // reference, with one magnitude, so a satellite flagged at most of its stations
@@ -1553,7 +1570,7 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                         ratio = std::max(ratio, abs_dev / thr);
                     }
                     if (if_td_sample && !sp->is_ref)
-                        (*if_td_sample)[{sp->sta, sp->sat, pair}] = {sp->dd - med, s_eff * emap};
+                        (*if_td_sample)[{sp->sta, sp->sat, pair}] = {sp->jump_m, s_eff * emap};
                     if (sat_centre && !sp->is_ref && !sp->on_move) {
                         // The same threshold against the one-way centre of the raw values.
                         const bool raw_flag =
