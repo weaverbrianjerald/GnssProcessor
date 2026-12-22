@@ -65,7 +65,7 @@
 #include "network/ar/RingFix.hpp"      // NetworkRingFix (integer fixing ring by ring)
 #include "network/ar/RingFixScreen.hpp"   // RingFixScreenCounters
 #include "network/solve/Sbasis.hpp"     // NetworkSbasis::Plan (lifecycle-fn params)
-#include "network/assembly/BiasAdmission.hpp" // latched W6 code-bias admission census, ctx.admission (CB-ADM)
+#include "network/assembly/BiasAdmission.hpp" // code-bias admission census (network.cb_admission), ctx.admission
 #include "network/carry/Inject.hpp"        // NetworkInjectState: the event-harness fault schedule and ledger
 #include "network/assembly/CanonicalPairAdmission.hpp" // canonical-pair admission state and counters
 #include "network/assembly/SecondBandAdmission.hpp"    // SecondBandAdmissionCounters
@@ -861,7 +861,7 @@ namespace GnssProcessor {
         bool lvlauth_on{};
         int  lvlauth_min_n{};      ///< network.level_authority_min_n: minimum CS-GF sample count for a line of sight to enter the census
         int  lvlauth_min_los{};    ///< network.level_authority_min_los: minimum qualifying lines of sight for a station to enter the fleet median
-        bool lvlauth_los_dump{};   ///< Dump the census's own per-LOS pierce points.
+        bool lvlauth_los_dump{};   ///< network.level_authority_los_dump: dump the census's own per-LOS pierce points.
         bool clk_mon_on{};            ///< network.clock_monitor: flag a satellite whose clock or one-epoch jump exceeds its bound and reinitialize its carried shared state
         double clk_mon_abs{};         ///< network.clock_monitor_abs_max_m: de-meaned clock magnitude (m) above which the carried clock is refloated
         double clk_mon_jump{};        ///< network.clock_monitor_jump_max_m: one-epoch clock jump (m) above which the carried clock is refloated
@@ -2496,7 +2496,7 @@ namespace GnssProcessor {
         std::map<std::string, long long> dg_event_last;  ///< "kind|identity" -> processed-epoch index of its last DATUMGRAPH event (per-identity rate limit).
         /// `predicted only` identities already reported in the current era.  Cleared on a
         /// datum re-reference (the same boundary at which SBC re-seeds its continuity
-        /// targets), so the KP-load-bearing roster is reported once per identity per era
+        /// targets), so a direction that only the code-bias prior (cb_kaula_prior) holds is reported once per era
         /// rather than once per run, which would make its stability across the day
         /// (spec §6.4) unreadable.
         std::set<std::string> dg_pred_only_era;
@@ -2530,7 +2530,7 @@ namespace GnssProcessor {
         double marker_arp_max_h       = 0.0; ///< largest antenna height eccentricity |H| on the roster, signed (m; 0 when none)
         std::string marker_arp_max_h_station;   ///< the station that @ref marker_arp_max_h belongs to (empty when none)
 
-        // The measurable cost of the deliberate CB-ADM granularity seam.  The phase co-gate
+        // The measurable cost of the code-bias admission's deliberate granularity seam.  The phase co-gate
         // lives at state allocation and keys off the run-latched census-admitted set, while
         // the code column follows per-epoch >=2-station coverage; per-epoch phase-state
         // allocation churn was rejected, because it would thrash eq34, the carry and the
@@ -2805,7 +2805,7 @@ namespace GnssProcessor {
         /// @ref carry into its table.
         net::NetworkEntities   entities;
         NetworkServiceCounters counters;   ///< the run-scope counters, one base per subsystem that writes them
-        NetworkBiasAdmission   admission;   ///< latched census result of CB-ADM (active=false: the legacy path)
+        NetworkBiasAdmission   admission;   ///< latched code-bias admission census (active=false: the legacy path)
         /// Event-harness scripted-fault schedule and ledger (network/carry/Inject.hpp).
         /// Kept outside the warm-resume fingerprint and the snapshot on purpose: a leg
         /// resumes a converged state and then applies its own schedule, and two legs off one
