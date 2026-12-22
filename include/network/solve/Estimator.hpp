@@ -532,6 +532,12 @@ public:
     /// @param on true to fill the spectral record on each station PD rejection; false for none.
     void setStationPdNullTrace(bool on) { neq_.setStationPdNullTrace(on); }
 
+    /// @brief Passthrough for the floor of the station rank test against rounding
+    /// (@ref NetworkNormalEquations::setStationPdRankFloor; @c network.station_pd_rank_floor).
+    /// Configuration-level: set once before the epoch loop; survives @ref beginEpoch / @ref reset.
+    /// @param floor The smallest admitted ratio of a pivot to the rounding it can carry; 0 for off.
+    void setStationPdRankFloor(double floor) { neq_.setStationPdRankFloor(floor); }
+
     /**
      * @brief Solve the shared satellite parameters under the explicit @p datum.
      *

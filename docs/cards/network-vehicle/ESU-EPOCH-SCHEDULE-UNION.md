@@ -11,12 +11,14 @@
   The key `network.epoch_schedule` (`datum_station`, the default and today's schedule; `union`) schedules the grid
   epochs the producer stations hold. Built default off (round 47, in int at 28a1a7f). Proofs on m1218r47: identical where
   the datum station has every epoch; through its gaps the network keeps its integers. The epochs it withheld on day 153 come
-  from a station's rank test, not from the schedule; the floor of that test is written default off on its own branch
-  (not built), its value from a desk table. A stop of the whole network is answered by a key of the ring fix (not built).
+  from a station's rank test, not from the schedule; the floor of that test (`network.station_pd_rank_floor` 10) removes them, every
+  forecast met. The answer to a stop of the whole network (`network.ring_fix.network_stop_s` 300) does its part and leaves the network worse
+  after the stop: off, no candidate. Both built default off in round 50.
 - **dates:** 2026-12-18 (the desk page, the build, the plain suite, this card, the pre-check); 2026-12-21 (the proofs, the
-  withheld epochs, the stop of the whole network, the floor of the rank test).
+  withheld epochs, the stop of the whole network, the floor of the rank test, the proofs of the floor and of the stop on m1221r50).
 - **knobs / posture:** new, default off: `network.epoch_schedule` (ledger UNVALIDATED),
-  `network.epoch_schedule_min_stations` (default 2, ledger PARAM). Armed in no reference file.
+  `network.epoch_schedule_min_stations` (default 2, ledger PARAM), `network.station_pd_rank_floor` and
+  `network.ring_fix.network_stop_s` (both 0, ledger UNVALIDATED). Armed in no reference file.
 - **code:** branch `net/epoch-schedule-2026-12-18` at 00c11dc (from int 38b8336), merged into the integration round
   `round/r47-2026-12-18` (31a55b9), in `int/2026-12-01` at 28a1a7f. `rinex/MultiRinexSync` (the union path, `SyncSchedule`, `SyncScheduleReport`),
   `network/driver/EpochSchedule` (the run-start line, the observer, the counters, the run-end report), the loader in
@@ -30,11 +32,11 @@
   1 to 7) and its folder (scripts, tables, the build record `build/README.md`); the managing session's rulings of
   2026-12-18 (the build, the three deviations accepted, this card).
 
-**Outcome.** Open, default off, proven but for one ruling. The epochs come from the clock datum station's file, so its gaps stop the
-whole network. With `union`, four networks without a gap are identical; through three gaps of day 153 the held rows rise
-from 122,386 to 344,019, and all 12 users are fixed at the first epoch after the second and third gap. The 20 to 22 epochs
-withheld there come from the rank test, which admits VOIM00MDG on rounding, not from the schedule. Found in today's
-posture: held integers pass a stop of the whole network over 900 s.
+**Outcome.** Open, three keys, default off. The epochs come from the clock datum station's file, so its gaps stop the whole network;
+with `union` three gaps of day 153 no longer cost the integers (held rows 122,386 to 344,019). The 20 to 22 epochs still withheld came from a rank
+test that admitted VOIM00MDG on rounding; with the floor every epoch is emitted, as if the station were absent. Held integers pass a stop of the whole network
+over 900 s. The key that releases them was run and is worse: 1,534 wrong held link-epochs against 13 on the GPS-only simulator, because a
+station's zenith delay after a start from code is worse than its stated sigma.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -395,3 +397,77 @@ other station-epoch is admitted as without the key; the 44-run equality with the
 
 **Not traced: how the rounding of VOIM00MDG's admitted block reaches the common GPS clock level.** With the floor the trigger is gone;
 the trace is worth one traced arm only if the floor's proof shows the hold-back survives.
+
+## 2026-12-21: the proofs of the rank test's floor (round 50, engine m1221r50)
+
+Code merged as built on its branch (2544293) into `round/r50-2026-12-21`. Value 10. Forecast before any run:
+`D:/GnssProcessorSupport/gates/merge_r50/FORECAST_r50.md`, section 1; grades `grade_F0.txt` to `grade_F3.txt`, `grade_F3u.txt` in the same folder.
+
+| arm (2026 day 153) | forecast | result |
+|---|---|---|
+| F0: two systems, 06:00 to 12:00, schedule from the datum station (never sees VOIM00MDG) | the floor silent, products identical | met: 0 refusals, 0 of 474 epochs differ, smallest admitted ratio 4.26e4 (CPVG00CPV) |
+| F1: two systems, 06:00 to 12:00, `union` | VOIM00MDG refused at its 30 epochs, withheld epochs 20 to 0 | met: 30 of 30 (5 without the floor), 720 of 720 epochs emitted, products equal before 06:32:30, smallest admitted ratio 4.26e4; built-in user first fixed 07:08:00 against 07:19:30 |
+| F2: GPS-only, the same | withheld 22 to 0 | met: 30 of 30, 720 of 720, smallest admitted ratio 8.08e4 |
+| F3: two systems, 00:00 to 07:30, `union` | withheld 22 to 0, 900 of 900 emitted, smallest admitted ratio above 1,000 | met: 30 of 30, 900 of 900, 6.69e4 (NYA200NOR) |
+| F3's six users, 05:00 to 07:30 | as on the wire with the station taken out by hand: largest 3D from 06:33 0.026 to 0.070 m, 0 epochs over 10 cm | met: every user trace byte-identical to that wire's; on the wire with the 22 epochs withheld 0.46 to 1.71 m and 16 to 33 epochs over 10 cm |
+
+- **With the floor the network behaves as if the station were absent.** F3's products are identical in every epoch to those of the run
+  in which VOIM00MDG was taken out by an injected outage (`runs_es/_rap_WH_day_GE9_n153`).
+- The floor itself refused 4, 4 and 2 station-epochs (F1, F2, F3), all of VOIM00MDG; the pivot test refused the others. No other station
+  was refused in any arm. The weakest admitted block stands at 4.26e4, 4,000 times above the floor.
+- **The hold-back is gone with its trigger,** so the trace named at the end of the section above is not needed for the floor.
+- Every key off: the round's equality (47 runs) is clean, `gates/merge_r50/check.log`.
+- **Not run with the key on:** the eight field days (the desk table covers their station-epochs, no engine run does) and a regional network.
+
+## 2026-12-21: the proofs of the network stop (round 50, engine m1221r50): the key does its part and the result is worse
+
+`network.ring_fix.network_stop_s` 300, merged from its branch (9d4f106). Forecast: `FORECAST_r50.md`, sections 2 and 2a. Grades `grade_S1.txt` to
+`grade_S5.txt`, `grade_S5u.txt`; the desk reading `READ_network_stop.md` and its tables `ns/`, all in `D:/GnssProcessorSupport/gates/merge_r50/`.
+
+| arm | quantity | key off | key on |
+|---|---|---|---|
+| S2: simulator, GPS-only, one stop of 3,630 s | held at the first epoch back, of them wrong | 169, 13 | 0, 0 |
+| | wrong held link-epochs, wrong decisions | 13, 0 | 1,534, 24 |
+| | share held from 03:00:00 | 78.52 % | 63.86 % |
+| | built-in user, 3D median of hours 3 and 4 | 1,044, 230 mm | 1,395, 576 mm |
+| S1: simulator, two systems, the same stop | held at the first epoch back, of them wrong | 338, 54 | 0, 0 |
+| | wrong held link-epochs, wrong decisions | 2,791, 50 | 17,457, 85 |
+| | share held from 03:00:00 | 78.05 % | 64.78 % |
+| | built-in user, hours 3 and 4 | 618, 41 mm | 910, 272 mm |
+| S5: 2026 day 153, two systems, stops of 3,690, 990 and 2,790 s | links answered | none | 0, 467, 204 |
+| | share held from 09:16:00 | 43.20 % | 21.09 % |
+| | built-in user, hours 4, 5 and 6 | 461, 678, 163 mm | 677, 514, 449 mm |
+| S3, S4: no stop (2026 day 146; simulator) | products and traces | | identical but for the key's two log lines |
+
+**The forecast failed.** It expected 0 wrong held link-epochs in S1 and S2 (named uncertain for S1, called firm for S2) and S5's share within
+10 points. What held: every stop answered once, 0 links held at each first epoch back, no difference before a stop, S3 and S4 silent.
+S5's six users: after the stop that ends at 09:16:00 all fix again between 09:49 and 09:57 with the key off, and none before the next stop at
+09:59:30 with it on.
+
+**The reading.**
+
+1. The counts overstate how many integers are wrong. The audit reads each link, and each decision, along the chain, so one wrong integer
+   counts at every link behind it. By closed cycles S2's 24 wrong decisions are one error of one cycle below one station, S05000SIM; S1's 85 are
+   11 displaced parts at three stations; the 50 of S1 with the key off are two errors, 49 of them one cycle at S14000SIM. The key is worse
+   by this count too: after 03:00:00 at most 3 wrong links at one epoch in S2 against 0, and 6 Galileo and 8 GPS in S1 against 1 and 1.
+2. The release leaves no hold, pin or flag that stands behind a first wrong decision. The loops of the first wrong decisions carry the same pins in
+   the key-off run, which holds those links right.
+3. It makes a start from code. There the zenith delay of the station at the root of each displaced part stood 5 to 14 of its stated sigmas
+   off (S05000SIM; S30000SIM and S31000SIM in S1, and S14000SIM with the key off), and the decision trusted the sigma. That is a coincidence seen four times,
+   not a proof: S26000SIM stood at 6.3 sigma and displaced nothing, and no run was made with the delay corrected.
+4. One state is still carried with the key on: the satellite phase-bias priors of the 7 (S2) and 11 (S1) satellites on kept tree edges, beside
+   satellite clocks that start again from code. Two of the seven are on S05000SIM's tree edges. Whether they or the start from code make
+   the sigmas too small is not settled; the same simulator day started cold at 03:00:00 would separate the two.
+5. The 13 wrong integers of S2 with the key off are whole cycles of wind-up that changed over the stop, each on its own link or on one tree edge of
+   its path.
+
+**Limit of the audit.** It starts an arc's whole cycles of wind-up again after 300 s without data, the engine after 900 s. For this stop both did, and
+the truth rebuilt from the simulator's files agrees on every held link after it. For a stop of 300 to 900 s the audit is not proven.
+
+**Status (the managing session's ruling, 2026-12-21).** The key stays in the engine, off, and is no candidate for arming.
+
+**Open rows, not built.**
+
+- The wind-up carried through the stop from the geometry, which would remove the cause of the wrong integers held over it.
+- The held integers suspended at the stop and tested against the float before they are used again.
+- The stated sigma of a station's zenith delay after a start from code: a card of its own (user side), with the causal run.
