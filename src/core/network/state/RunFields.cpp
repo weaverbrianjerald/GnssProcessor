@@ -107,6 +107,7 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.lock_alarm", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.link_iono_screen", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.link_iono_screen_false_per_day", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.link_iono_screen_refuse_at_zero", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.sign_release", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.sign_min_frac", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.postfit_monitor", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},

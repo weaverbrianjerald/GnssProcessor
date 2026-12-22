@@ -2281,6 +2281,8 @@ namespace GnssProcessor {
             if (!(std::isfinite(rf.link_iono_screen_false_per_day) && rf.link_iono_screen_false_per_day > 0.0))
                 throw std::runtime_error("network.ring_fix.link_iono_screen_false_per_day must be above 0 (refusals a day "
                                          "over the network).");
+            rf.link_iono_screen_refuse_at_zero = jval<bool>(json, "network.ring_fix.link_iono_screen_refuse_at_zero",
+                                                            "network_ring_fix_link_iono_screen_refuse_at_zero", false);
             rf.sign_release = jval<bool>(json, "network.ring_fix.sign_release", "network_ring_fix_sign_release", false);
             rf.postfit_monitor = jval<bool>(json, "network.ring_fix.postfit_monitor", "network_ring_fix_postfit_monitor",
                                             false);
