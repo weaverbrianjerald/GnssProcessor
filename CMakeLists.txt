@@ -260,6 +260,7 @@ add_library(gnss_core STATIC
     src/core/products/ProductResolver.cpp
     src/core/products/PathResolver.cpp
     src/core/products/StationInfoFile.cpp
+    src/core/products/StationCoordinates.cpp
     src/core/products/SsrCorrectionStore.cpp
     src/core/products/SignalDeclaration.cpp
     src/core/products/NetworkProductEmitter.cpp
