@@ -413,6 +413,7 @@ struct AmbFloatCounters {
     long long n_amb_drop_relevel_free = 0;  ///< …of which from the detectors' latched free-epoch set (the level vehicle skips one inject instead).
     long long n_amb_drop_jump_cover   = 0;  ///< …of those, drops whose variance was set by the band's phase-minus-code step between adjacent epochs (network.amb_float_drop_jump_k).
     double    max_amb_drop_jump_cover_m = 0.0;  ///< The largest such covering sigma (m).
+    long long n_amb_drop_jump_by_signal = 0;  ///< …of those, drops whose step was measured on the signal alone (network.amb_float_drop_jump_by_signal).
     long long n_amb_drop_gap_cover    = 0;  ///< …drops at a return after a gap whose variance was set by the gap cover (network.amb_float_drop_gap_cover).
     double    max_amb_drop_gap_cover_m  = 0.0;  ///< The largest such covering sigma (m).
     long long n_amb_drop_gap_breaks   = 0;  ///< Latched drops at a return after a gap with a measured break (covered or not), the gap cover's population.

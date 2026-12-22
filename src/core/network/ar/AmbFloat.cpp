@@ -266,6 +266,7 @@ void networkAmbFloatApplyDrops(
                 counters.max_amb_drop_gap_cover_m = std::max(counters.max_amb_drop_gap_cover_m, std::sqrt(cover_m2));
             } else {
                 ++counters.n_amb_drop_jump_cover;
+                if (brk->by_signal) ++counters.n_amb_drop_jump_by_signal;
                 counters.max_amb_drop_jump_cover_m = std::max(counters.max_amb_drop_jump_cover_m, std::sqrt(cover_m2));
             }
         }
@@ -554,6 +555,10 @@ int networkAmbVehicleRunEnd(const NetworkRunEndView& v) {
                   "took their variance from the band's phase-minus-code step (largest sigma {:.2f} m).",
                   ctx.knobs.amb_drop_jump_k, ctx.counters.n_amb_drop_jump_cover,
                   ctx.counters.max_amb_drop_jump_cover_m);
+    if (ctx.knobs.amb_drop_jump_by_signal)
+        log->info("Network (step of a signal alone, network.amb_float_drop_jump_by_signal): {} of those drop(s) took the "
+                  "step of a signal whose partner had changed or was missing.",
+                  ctx.counters.n_amb_drop_jump_by_signal);
     if (ctx.knobs.amb_drop_declared_var > 0.0)
         log->info("Network (drop floor on declared breaks, network.amb_float_drop_declared_var_m2 {:.1f}): {} latched "
                   "drop(s) declared by a slip detector or a gap return; {} took their variance from the floor.",

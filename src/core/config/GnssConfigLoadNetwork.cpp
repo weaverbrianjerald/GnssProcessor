@@ -5733,6 +5733,16 @@ namespace GnssProcessor {
             log->warn("Network: network.amb_float_drop_jump_k {:.2f}: the drop of a slip-latched arc takes at least "
                       "({:.2f} x the band's phase-minus-code step)^2 as its variance.",
                       network_config_->amb_float_drop_jump_k, network_config_->amb_float_drop_jump_k);
+        // The same step for a signal whose partner changed between the epochs, or that stands alone.
+        network_config_->amb_float_drop_jump_by_signal = jval<bool>(json, "network.amb_float_drop_jump_by_signal",
+                                                                    "amb_float_drop_jump_by_signal", false);
+        if (network_config_->amb_float_drop_jump_by_signal) {
+            if (!(network_config_->amb_float_drop_jump_k > 0.0))
+                throw std::runtime_error("network.amb_float_drop_jump_by_signal requires "
+                                         "network.amb_float_drop_jump_k above 0: it measures the step that key covers.");
+            log->warn("Network: network.amb_float_drop_jump_by_signal ON: a signal reported at two epochs in a row has "
+                      "its own phase-minus-code step, also when its partner changed or is missing.");
+        }
         // A band latched at its return after a gap: its drop covers the band's step across the gap, or frees a
         // return the gap instrument declares shifted.  "off" (default) is the drop as before.
         {

@@ -81,8 +81,8 @@ using TrackerLatchLookup =
  * needs the others: when a receiver loses lock on the semi-codeless L1/L2 phases
  * while the civil L5 keeps tracking, the satellite's row survives the dropout,
  * built on different signals, so the row-level tier sees no gap.  Filled only when
- * @c SlipQcParams::gap_reentry_per_signal is armed; with it off, nothing is
- * allocated or read.
+ * a reader is armed (@c SlipQcParams::gap_reentry_per_signal, the three-carrier test or
+ * @c SlipQcParams::band_step_by_signal); with none, nothing is allocated or read.
  */
 struct RawSigObs {
     std::string sig;        ///< Phase signal name ("L1C", "L5Q").
@@ -380,6 +380,19 @@ struct RawSlipHistory {
 };
 
 /**
+ * @brief The phase-minus-code step of one signal between two epochs in a row, measured on the signal alone.
+ *
+ * The pair of a @ref RawSlipObs gives a step only when both epochs hold the same two signals.  This is the step of a
+ * signal it leaves out: its partner changed, is missing, or the signal is not one of the pair.
+ */
+struct SignalStep {
+    int         station{-1};     ///< App station index.
+    std::string satellite;       ///< Satellite id.
+    std::string signal;          ///< The phase signal ("L1C").
+    double      step_m{0.0};     ///< Phase minus code, this epoch less the one before (m, signed).
+};
+
+/**
  * @brief This epoch's raw observables and verdicts, as the drains and the run TU
  *        read them.  Cleared every epoch by @ref reset; nothing carries over.
  */
@@ -402,6 +415,10 @@ struct RawSlipEpoch {
     /// construction: a satellite that produced a row-level resumption this epoch
     /// contributes nothing here, so no break is counted twice.
     std::vector<SigResumption> sig_resumptions;
+    /// The steps the rows' pairs cannot give: signals reported at this epoch and the one before it whose row changed its
+    /// pair, held one band, or carries them outside the pair.  Disjoint from the pairs' steps.  Filled only when
+    /// @c SlipQcParams::band_step_by_signal is on.
+    std::vector<SignalStep> signal_steps;
     /// (station index, satellite) pairs whose raw level stepped this epoch: the
     /// cheap membership test the D5 attribution site needs.
     std::set<std::pair<int, std::string>> stepped;
@@ -438,6 +455,7 @@ struct RawSlipEpoch {
         lli_frac.assign(n_sta, 0.0);
         resumptions.clear();
         sig_resumptions.clear();
+        signal_steps.clear();
         stepped.clear();
         gf_jump_flagged.clear();
         three_carrier.clear();
@@ -507,6 +525,10 @@ struct SlipQcParams {
     /// list), and by the epoch driver's arc-resumption bridge census.
     /// @return True when @c gap_instrument or @c gap_reentry is set; false when neither is.
     bool collectsResumptions() const { return gap_instrument || gap_reentry; }
+
+    /// Measure the step of a signal whose partner changed or is missing (network.amb_float_drop_jump_by_signal): fills
+    /// @ref RawSlipEpoch::signal_steps from the rows' per-signal lists.  Off by default; it arms no pass of its own.
+    bool   band_step_by_signal{false};
 
     // --- Per-signal gap re-entry (network.cycle_slip.gap_reentry_per_signal) ---
     /// Rider of @c gap_reentry: key the re-entry on the signal as well as on the
@@ -1256,7 +1278,10 @@ std::pair<double, double> rawSlipBandJumps(const RawSlipObs& r, const RawSlipVer
  * @brief Records the phase-minus-code step of each band of every row with a measured step between adjacent
  *        epochs (@ref rawSlipBandJumps) as a BandBreakKind::Adjacent break, keyed (station index,
  *        "<satellite>_<signal>") like the free-epoch latch.
- * @param ep  The epoch's raw rows and verdicts.
+ *
+ * A row whose pair changed gives no step by its pair.  The steps of its signals, when they were measured one by one
+ * (@ref RawSlipEpoch::signal_steps), are recorded as breaks marked @c by_signal.
+ * @param ep  The epoch's raw rows, verdicts and single-signal steps.
  * @param out The breaks (written; existing keys overwritten).
  */
 void networkRawSlipBandJumps(const RawSlipEpoch& ep, std::map<std::pair<int, std::string>, BandBreak>& out);

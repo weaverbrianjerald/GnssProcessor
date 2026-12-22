@@ -337,6 +337,9 @@ void networkRawSlipBandJumps(const RawSlipEpoch& ep, std::map<std::pair<int, std
             if (r.dual)
                 out[{static_cast<int>(i), r.satellite + "_" + r.sig2}] = BandBreak{j2, BandBreakKind::Adjacent, false};
         }
+    for (const SignalStep& s : ep.signal_steps)
+        out[{s.station, s.satellite + "_" + s.signal}] =
+            BandBreak{std::abs(s.step_m), BandBreakKind::Adjacent, false, /*by_signal=*/true};
 }
 
 void networkGapBandBreaks(const RawSlipEpoch& ep, std::map<std::pair<int, std::string>, BandBreak>& out) {
@@ -394,6 +397,20 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
                 v.d_gf_code = r.gf_code_m - pit->second.obs.gf_code_m;
                 mw_abs.push_back(std::abs(v.d_mw));
                 gf_abs.push_back(std::abs(v.d_gf));
+            }
+            // The pair gives a step only when both epochs hold the same two signals.  Every other signal reported at
+            // both has a step of its own.
+            if (p.band_step_by_signal && pit != h.prev.end() && pit->second.epoch_idx == epoch_idx - 1) {
+                const bool by_pair = v.measured && !v.pair_changed;
+                for (const RawSigObs& s : r.sigs) {
+                    if (by_pair && (s.sig == r.sig1 || s.sig == r.sig2)) continue;
+                    for (const RawSigObs& q : pit->second.obs.sigs)
+                        if (q.sig == s.sig) {
+                            ep.signal_steps.push_back({i, r.satellite, s.sig,
+                                                       (s.phase_m - s.code_m) - (q.phase_m - q.code_m)});
+                            break;
+                        }
+                }
             }
             vmap[r.satellite] = v;
         }

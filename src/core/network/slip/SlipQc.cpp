@@ -3341,6 +3341,7 @@ void networkSlipQcConfigure(NetworkRun& run) {
     const NetworkConfig& nc = run.nc;
     std::vector<NetStation>& stations = run.setup.stations;
     SlipQcChannel& slip_qc = run.engines.slip_qc;
+    const NetworkKnobs& knobs = run.ctx.knobs;
     // ---- End of the bindings ----
     // Slip-QC hardening channel: knobs +
     // per-station cross-epoch state + this epoch's raw evidence + run-end
@@ -3376,6 +3377,8 @@ void networkSlipQcConfigure(NetworkRun& run) {
     // signal of a line of sight frees its co-resumed siblings.  It reads the
     // rider's list and arms nothing of its own.
     sp.gap_reentry_coresumed_share = sq.gap_reentry_coresumed_share;
+    // The step of a signal whose partner changed or is missing, for the float vehicle's drop of a latched arc.
+    sp.band_step_by_signal     = knobs.amb_drop_jump_by_signal;
     // The arc-level tracker takes its per-band signal from the model, so the
     // tracker, the carried ambiguity key and the gap re-entry response's
     // lookup name the same signal.  Read at the compute pass only.

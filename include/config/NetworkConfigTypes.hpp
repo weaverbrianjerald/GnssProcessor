@@ -3240,6 +3240,14 @@ namespace GnssProcessor {
         /// birth variance, which the epoch's solve would spread into the line of sight's ionosphere, the other
         /// band and the receiver's states.  0 (default): the drop as before.  Read only on the float vehicle.
         double amb_float_drop_jump_k{ 0.0 };
+        /// @c network.amb_float_drop_jump_by_signal: the step of @ref amb_float_drop_jump_k is also measured for a signal
+        /// whose partner changed between the two epochs, or that stands alone.  The pair of the raw row gives a step
+        /// only when both epochs hold the same two signals; with this, every signal reported at both epochs has its
+        /// own phase-minus-code step.  Without it, a receiver that loses its second band and falls back on another
+        /// hides a slip of the first band, and the drop leaves a prior at the pre-slip level with the birth variance.
+        /// False (default): the pair's steps alone.  Read only with @ref amb_float_drop_jump_k above 0, which the
+        /// loader requires.
+        bool amb_float_drop_jump_by_signal{ false };
         /// @c network.amb_float_drop_gap_cover ("off" | "step" | "free"): the drop of a band latched at its return
         /// after a tracking gap covers the band's measured step across the gap ("step", scaled by
         /// @ref amb_float_drop_jump_k, which must then be positive) or frees a band whose return the gap

@@ -748,9 +748,10 @@ void passARawObservables(const PassAView& v) {
                 return l;
             };
         networkComputeRawObservables(modeled, present, n_sta_total, *qc.utils, qc.epoch,
-                                     // The per-signal list: the gap re-entry's per-signal tier and the
-                                     // three-carrier test read it.
-                                     qc.params.gap_reentry_per_signal || qc.params.three_carrier.armed(),
+                                     // The per-signal list: the gap re-entry's per-signal tier, the
+                                     // three-carrier test and the single-signal steps read it.
+                                     qc.params.gap_reentry_per_signal || qc.params.three_carrier.armed()
+                                         || qc.params.band_step_by_signal,
                                      // The tracker's band signal from the latch,
                                      // with the mismatch cell counted in both
                                      // knob states (which is why the counters sink is

@@ -31,6 +31,7 @@ struct BandBreak {
     double        step_m{0.0};                    ///< |phase - code| change of the band across the break (m).
     BandBreakKind kind{BandBreakKind::Adjacent};  ///< Where it was measured.
     bool          declared_shift{false};          ///< The gap instrument declared the return shifted (Gap only).
+    bool          by_signal{false};               ///< Measured on the signal alone: its partner changed or is missing (Adjacent only).
 };
 
 }  // namespace GnssProcessor
