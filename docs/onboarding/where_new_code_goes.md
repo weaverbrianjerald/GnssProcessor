@@ -51,13 +51,22 @@ its concern:
 - **New measurement-set conditioning** (drop/seed/re-gauge, pre-predict) →
   `RealTimeEnginePrepare.cpp`. Note `seedClockFromWls` and `regaugeBssd` are
   mutually exclusive (`hasClock()` vs not), a matrix that arms only one leaves
-  the other uncertified.
-- **New slip detection / repair** → `RealTimeEngineSlipQc.cpp`.
+  the other uncertified. A rule that leaves satellites or rows out before the model builds its rows gets a file of
+  its own, as `RealTimeEngineUnrecorded.cpp` and `RealTimeEngineGrossRows.cpp`.
+- **New slip detection / repair** → its call and its place in the order in `RealTimeEngineSlipQc.cpp`; the test
+  itself in a file of its own, as `RealTimeEngineThreeCarrier.cpp` and `RealTimeEngineGfJump.cpp` (which also holds
+  the reset two tests share). A restart of the wind-up accumulator is answered in `RealTimeEngineWindUpRestart.cpp`.
 - **New "the producer moved its datum" reaction** → `RealTimeEngineSsrBreaks.cpp`.
   Order is load-bearing: `reactToGenerationChange` applies the union globally and
-  must precede the per-signal handlers.
+  must precede the per-signal handlers. A test that keeps a satellite's phase through a counter step goes to
+  `RealTimeEngineKeepHolds.cpp`, a reaction to a phase-bias step or hold to `RealTimeEnginePhaseBiasStep.cpp`.
 - **New update / constraint / AR / trace step** → `RealTimeEngineEstimate.cpp`.
-  Pseudo-observation constraints belong after the update and before AR.
+  Pseudo-observation constraints belong after the update and before AR; those fed by the network are in
+  `RealTimeEngineNetworkAtmosphere.cpp`. The detached hold is `RealTimeEngineDetachedHold.cpp`, the re-validation of
+  the float ambiguities `RealTimeEngineAmbLevel.cpp`.
+- **New run-end summary of the user's side** → its function in the file of its subject, its call in
+  `logUserRunEndReport` (`RealTimeEngineRunEnd.cpp`), the one list of the replay, the live user and the network's
+  built-in user. A plain real-time run ends in `RealTimeEngine::flush()`, which keeps a list of its own.
 - **New pre-update row screen or exclusion** (a test of the epoch's innovations against
   the predicted state that holds rows out of the update) → `RealTimeEngineScreen.cpp`
   (the engine side: S from the predicted covariance, exclusion keys, re-float, events,

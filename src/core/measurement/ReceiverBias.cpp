@@ -162,7 +162,7 @@ ReceiverBiasResolver::resolveReceiverBias(const std::string& obs_signal,
             // Resolve k from the model's seeded PppUtils (RINEX header / live
             // broadcast), not from this class's own unseeded instance, whose
             // getGlonassChannel would fall back to the stale default table.
-            const int k = ppp_model_->getGlonassChannel(satellite);
+            const int k = ppp_model_->pppUtils().getGlonassChannel(satellite);
             if (k < -7 || k > 6) return result;      // unknown slot -> no IFB column
             if (k == 0) return result;               // central channel = held datum
             RxCbKey key;

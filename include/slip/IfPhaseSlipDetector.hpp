@@ -351,6 +351,15 @@ namespace GnssProcessor {
         const std::set<std::string>& getLastRefRebased() const { return last_ref_rebased_; }
 
         /**
+         * @brief The chains (@ref IfJumpInfo::state_key) whose reference satellite changed at the last detect() call.
+         *
+         * The previous gradients of such a chain are moved onto the new reference by the median of
+         * their changes, so its published double differences have lost an unknown common part.
+         * Cleared at the start of every detect() call.
+         */
+        const std::set<std::string>& getLastRefChanged() const { return last_ref_changed_; }
+
+        /**
          * @brief Evaluate every distinct pair of a satellite's phase bands (§14.10).
          *
          * Off (default), the detector forms one pair per satellite from its
@@ -801,6 +810,8 @@ namespace GnssProcessor {
         std::map<std::string, double> last_ref_fire_median_m_;
         /// Reference reset keys whose chain the last detect() call re-based (@ref getLastRefRebased).
         std::set<std::string> last_ref_rebased_;
+        /// Chains whose reference changed at the last detect() call (@ref getLastRefChanged).
+        std::set<std::string> last_ref_changed_;
 
         /** @brief Per-satellite data collected during observation grouping. */
         struct SatData {

@@ -9,13 +9,21 @@
  * share with the rest of the network (clocks, wet delays, integers) unless their positions are let go in the epoch
  * that sees the move.  A move of one station is the station verdict's (network/qc/StationVerdict.hpp): it is taken
  * out and returned.  What marks an earthquake is a group, three or more stations (@c network.station_open_group_min)
- * in one epoch or one sweep.  Three routes open a station:
+ * in one epoch or one sweep.  Three routes open a station, and a fourth with @c network.station_open_move:
  *
  * | route | when | what is done | held integers |
  * |---|---|---|---|
  * | A | a group at RAIM's station prominence (@ref networkRaimStationProminence) of @c prominence_bar or more on the epoch's solve | opened, the epoch solved again in the in-epoch step | kept |
  * | B | route A opened a group: the congruence screen, run in full at route A's epoch and the next @c route_b_epochs - 1, names a station beyond A's group at @c screen_bar or more | opened from the next epoch | kept |
  * | C | outside route B's epochs, one sweep of the screen names a group at @c screen_bar or more, each member's horizontal offset past 2 cm | opened from the next epoch; at that epoch every arc of the station enters PASS A's free-epoch latch under its own cause (@c RelevelEpochState::kCauseStationOpen), the response a detected slip gets; a station of the same sweep at the bar under the horizontal floor is opened with them, its arcs not restarted | restarted (the members), kept (the rest) |
+ *
+ * Route D (@c network.station_open_move, off by default; @ref networkStationOpenRouteD) opens a station whose
+ * displacement since the epoch before the slip test's values show (network/slip/StationMove.hpp).  It acts in PASS A,
+ * before any arc is restarted: the opening is written at the epoch's time, so the epoch's own carry takes the variance
+ * step, and every integer is kept.  Its reading is of one station's own phase and names the displacement, so one station
+ * alone suffices, a station whose opening stands is opened again when it reads another move, and a station the verdict
+ * has out is left to it.  Its stations count toward route
+ * A's group at the same epoch, and @c network.station_open_group_min of them open route B's window as route A does.
  *
  * A group counts the stations at the bar whose positions are held and that are past their first 600 s: an open
  * station is not counted again, and a station in its first 600 s is not counted (its prominence on entry says
@@ -78,6 +86,9 @@ struct NetworkRun;          // network/driver/Run.hpp
 struct NetworkEpoch;        // network/driver/Epoch.hpp
 struct NetworkRunEndView;   // network/runend/RunEnd.hpp
 struct NetworkKnobs;        // network/state/RunContext.hpp
+struct NetworkRunContext;   // network/state/RunContext.hpp
+struct NetworkRunTraces;    // network/diag/RunTraces.hpp
+struct NetStation;          // network/driver/RunTypes.hpp
 namespace net { struct StationPositionCarry; }   // network/state/Entities.hpp
 struct CongruenceHit;       // network/qc/Congruence.hpp
 struct GnssTime;            // common/GnssTypes.hpp
@@ -87,9 +98,10 @@ enum class StationOpenRefusal : std::uint8_t {
     Guard,        ///< In its first 600 s (from its first carried position or its last re-birth).
     FrameFloor,   ///< Opening it would leave fewer than the floor's share of the frame's stations in the frame.
     AlreadyOpen,  ///< Its opening stands (by the response or by configuration).
+    StationOut,   ///< Route D: the station verdict has the station out.
 };
 
-/// @return The refusal's name for events and the run end ("guard", "frame_floor", "already_open").
+/// @return The refusal's name for events and the run end ("guard", "frame_floor", "already_open", "station_out").
 const char* stationOpenRefusalName(StationOpenRefusal r);
 
 /// One station read by a route: its statistic and what the guards need to know.
@@ -195,6 +207,21 @@ struct StationOpenCounters {
     long long since_openings{0};    ///< Openings that took the rule for arcs born since the event (routes B and C).
     long long since_arcs{0};        ///< Their arcs born since the event, latched at the opening's first epoch (cause station_open).
     long long since_holds{0};       ///< Holds at their stations decided since the event, released at the decision.
+    long long d_epochs{0};          ///< Epochs route D read the stations' moves on (the slip test's values).
+    double    d_expected{0.0};      ///< False openings their levels allow for (@c network.station_open_move_false_per_day).
+    long long d_station_epochs{0};  ///< Their station-epochs.
+    long long d_read{0};            ///< Of those, read as a move of the station.
+    long long d_read_steps_out{0};  ///< ... of them, on the values without the satellites' own steps.
+    /// Station-epochs with 3 or more arcs over their bars that no move explains, by cause.
+    std::map<std::string, long long> d_unexplained;
+    std::map<std::string, long long> d_refused;   ///< Moves read and not taken, by cause.
+    long long opened_d{0};          ///< Stations opened by route D.
+    long long opened_d_again{0};    ///< ... of them, while an opening stood.
+    long long d_groups{0};          ///< Epochs with enough stations read as moved to open route B's window.
+    long long d_arcs_kept{0};       ///< Arcs at opened stations over their bars by the move alone: not restarted.
+    long long d_arcs_slipped{0};    ///< Arcs at opened stations over their bars after the move is taken out.
+    long long d_refs_kept{0};       ///< References the detector's gate fired on that the move explains: not reset.
+    long long d_refs_slipped{0};    ///< References that slipped on top of a move: reset.
     long long prom_checks{0};       ///< Epochs whose route A reading was compared with the post-fit pass's (no re-solve).
     long long prom_mismatch{0};     ///< Of those, epochs where a station's two prominences differ.
     double    prom_max_diff{0.0};   ///< The largest difference seen (0 expected).
@@ -213,6 +240,8 @@ struct StationOpenState {
     double    a_event_s{-1.0};
     Eigen::VectorXd a_prom_x;    ///< The shared solution route A read (kept within the in-epoch step only).
     bool      a_prom_final{false};   ///< The epoch's final solve is the one route A read.
+    long long d_ep{-1};          ///< The last loop epoch route D opened a station at (-1: none).
+    int       d_opened{0};       ///< The stations it opened there.
     StationOpenCounters counters;
 
     /// @return True when the screen is run in full on demand at loop epoch @p loop_ep (route B's window).
@@ -244,6 +273,24 @@ StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch
  */
 void networkStationOpenRouteALanded(NetworkRun& run, const NetworkEpoch& ep, const StationOpenDecision& d,
                                     const std::map<int, double>& prominence);
+
+/**
+ * @brief Route D: the stations the slip test's values show to have moved since the epoch before are opened at this
+ *        epoch, their integers kept (@c network.station_open_move).
+ *
+ * Called in PASS A, before any arc is restarted.  The guards are route A's (a station's first 600 s, the frame floor);
+ * a standing opening is replaced by the new one, and a station the verdict has out is refused.
+ * @param ctx      The run context (the station table, the response's state and counters: written).
+ * @param stations The roster.
+ * @param traces   The event trace (@c pos_open, route D).
+ * @param time     The epoch's time (the event's).
+ * @param now_s    The epoch (continuous GPS seconds).
+ * @param moved    Station index -> the statistic of its move.
+ * @return The decision: the stations opened, and every other one of @p moved refused with its cause.
+ */
+StationOpenDecision networkStationOpenRouteD(NetworkRunContext& ctx, const std::vector<NetStation>& stations,
+                                             NetworkRunTraces& traces, const GnssTime& time, double now_s,
+                                             const std::map<int, double>& moved);
 
 /// The farthest back route C dates an event (s): the regular sweep's spacing.
 inline constexpr double kStationOpenEventBackS = 300.0;

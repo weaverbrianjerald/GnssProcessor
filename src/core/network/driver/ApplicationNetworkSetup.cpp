@@ -1115,8 +1115,8 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
         // is the invariant-#1 exposure that blocks arming accumulated mode on a
         // leveling lineage.
         if (config_.traceWindUpCensus())
-            st.model->enableWindUpCensus(config_.phaseWindUpMaxGapS(),
-                                         config_.networkPhaseLevelingMaxGapS());
+            st.model->antenna().enableWindUpCensus(config_.phaseWindUpMaxGapS(),
+                                                   config_.networkPhaseLevelingMaxGapS());
         // Network coverage gate: restrict this station's model to the codes that
         // enough of the whole network tracks (empty allowlist ⇒ no-op, admit all).
         if (!signal_allowlist.empty()) st.model->setSignalAllowlist(signal_allowlist);
@@ -1152,7 +1152,7 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
         // correction would actually be applied.
         const auto& mc = config_.getModelCorrections();
         const bool rx_corr_on = (mc.enable_receiver_pco || mc.enable_receiver_pcv);
-        if (rx_corr_on && !st.model->hasReceiverAntennaMatch()) {
+        if (rx_corr_on && !st.model->antenna().hasReceiverAntennaMatch()) {
             std::string rx_ant = parser->getReceiverAntennaType();
             const auto last = rx_ant.find_last_not_of(" \t\r\n");
             rx_ant = (last == std::string::npos) ? std::string{} : rx_ant.substr(0, last + 1);
@@ -1188,7 +1188,7 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             // per station, so the substitution is visible outside the per-observation
             // trace.
             std::string detail;
-            if (st.model->receiverAntennaViaRadomeFallback(&detail)) {
+            if (st.model->antenna().receiverAntennaViaRadomeFallback(&detail)) {
                 log->warn("Network: station '{}' receiver antenna {}", cfg.name, detail);
                 radome_fallback_stations.push_back(cfg.name);
             }
@@ -1223,7 +1223,7 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                     std::string key;
                     // The band's phase with attribute C, "L<b>C".
                     const std::string sig = SignalId{sys, b, 'C'}.obsCode(ObsType::Phase);
-                    const std::string route = st.model->receiverAtxFrequencySource(sig, sys, &key);
+                    const std::string route = st.model->antenna().receiverAtxFrequencySource(sig, sys, &key);
                     band_txt += fmt::format("{}band {} {}{}", band_txt.empty() ? "" : ", ", b,
                                             route, key.empty() ? std::string() : " (" + key + ")");
                     if (route == "none") worst = "none";

@@ -99,7 +99,7 @@ void birthSlantIonosphere(const StationRowContext& c, StationParams& set,
                           const RequiredLocal& need) {
     const ObsInput seed_input = residualSeedObsInput(c);
     const auto has_entry = [&](const std::string& satellite, const std::string& signal) {
-        return c.model.hasBiasEntry(satellite, signal);
+        return c.model.getCorrections().hasBiasEntry(satellite, signal);
     };
     for (const PppObservation& obs : observations) {
         const std::optional<SatId> sat = canonicalSat(obs.satellite);

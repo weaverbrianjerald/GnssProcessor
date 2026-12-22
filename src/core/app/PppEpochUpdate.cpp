@@ -704,8 +704,8 @@ void Application::dropAtxGatedWlEntries_(const std::string& epoch_prefix,
             const System sys = systemOfSat(sat);
             bool drop = false;
             if (gate_strict) {
-                const bool a1 = ppp_model_->hasFullAtxCoverage(sat, sig1, sys);
-                const bool a2 = ppp_model_->hasFullAtxCoverage(sat, sig2, sys);
+                const bool a1 = ppp_model_->antenna().hasFullAtxCoverage(sat, sig1, sys);
+                const bool a2 = ppp_model_->antenna().hasFullAtxCoverage(sat, sig2, sys);
                 if (!a1 || !a2) { drop = true; ++n_dropped_strict; }
             }
             if (!drop && gate_substituted) {

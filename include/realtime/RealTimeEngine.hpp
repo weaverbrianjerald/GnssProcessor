@@ -366,6 +366,18 @@ public:
     void flush();
 
     /**
+     * @brief The run-end report of a user of the network's products: every summary of this engine that such a user
+     *        writes, in one order, to the @c rt_engine log.
+     *
+     * For the replay, the live user and the network's built-in user, which never call @ref flush.  Each summary is
+     * silent unless its key is on or its event was counted, so a run with a key off keeps its log.  A new
+     * summary of the user's side is one line of this function.
+     *
+     * @param tag Where the lines come from (for example "closed loop", "end of replay").
+     */
+    void logUserRunEndReport(const char* tag);
+
+    /**
      * @brief Arm the age trace of a live rehearsal (@c logs/output_age.csv): every position put out from now on
      *        gets a row with its kind and its age on the shared clock.  Called by the live path only, when
      *        @c network.pace.* is armed; the producer's built-in user and the replay never write it.
@@ -1464,8 +1476,10 @@ private:
     // @c RealTimeEngineSsrDiag.cpp; measurement-set conditioning →
     // @c RealTimeEnginePrepare.cpp; slip/repair → @c RealTimeEngineSlipQc.cpp;
     // SSR datum-break reactions → @c RealTimeEngineSsrBreaks.cpp; update /
-    // constraint / AR / trace → @c RealTimeEngineEstimate.cpp.  New @c .cpp
-    // seams need a manual @c CMakeLists.txt entry (no globbing).
+    // constraint / AR / trace → @c RealTimeEngineEstimate.cpp.  A test or a rule
+    // with counters and a run-end line of its own gets a file of its own
+    // (@c RealTimeEngine<Concern>.cpp), called from the seam that owns its order.
+    // New @c .cpp seams need a manual @c CMakeLists.txt entry (no globbing).
 
     /**
      * @brief Per-epoch working set threaded through the @c processEpoch seams.
@@ -1569,7 +1583,7 @@ private:
     /// No-op unless armed.
     void noteConsumerSatEvent_(const std::string& key, const char* action);
 
-    // --- Ambiguity level re-validation (RealTimeEngineEstimate.cpp) --
+    // --- Ambiguity level re-validation (RealTimeEngineAmbLevel.cpp) --
     /// Re-validate every dual-frequency satellite's float ambiguities against
     /// their own windowed code level and, in act mode
     /// (@c processing.amb_level_check_mode), refloat the ones the code refuses.
@@ -1643,7 +1657,7 @@ private:
      */
     void addCodeBiasGapExclusions_(std::set<std::string>& excluded);
 
-    // --- Three-carrier slip test at the user (RealTimeEngineSlipQc.cpp; card L5T2) ---------
+    // --- Three-carrier slip test at the user (RealTimeEngineThreeCarrier.cpp; card L5T2) ---
     /**
      * @brief The test stage: every GPS satellite with phase on bands 1, 2 and 5: D, its step, its test against the
      *        receiver's other three-band satellites, the resolution of the previous epoch's holds.
@@ -1652,7 +1666,7 @@ private:
      */
     void threeCarrierTest_(RtEpochContext& ctx, std::map<std::string, ThreeCarrierLinkEpoch>& out);
     /**
-     * @brief The response stage (the user's rule; RealTimeEngineSlipQc.cpp): resets, holds and events.
+     * @brief The response stage (the user's rule; RealTimeEngineThreeCarrier.cpp): resets, holds and events.
      * @param ctx       The epoch context (its held rows are written).
      * @param tc        The test stage's results.
      * @param mw_sats   Satellites with an MW mandate this epoch that was not a code outlier.
@@ -1667,7 +1681,7 @@ private:
      */
     void addThreeCarrierHoldExclusions_(const RtEpochContext& ctx, std::set<std::string>& excluded);
     /**
-     * @brief The geometry-free jump test's test stage (card GFU; RealTimeEngineSlipQc.cpp): every GPS satellite
+     * @brief The geometry-free jump test's test stage (card GFU; RealTimeEngineGfJump.cpp): every GPS satellite
      *        with phase on L1 and L2: its geometry-free step against the arc's last clean step and its
      *        Melbourne-Wubbena step, each in its own variance or the receiver's small cross-section, and the joint
      *        decision.  Writes only the test's own arc state, pools and counters.
@@ -1696,7 +1710,7 @@ private:
     void gfJumpLateResets_(const RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
                            const std::set<std::string>& mw_sats, std::set<std::string>& reset_sats);
     /**
-     * @brief The pair-step test and its response (RealTimeEngineSlipQc.cpp): where the difference of two phases of one
+     * @brief The pair-step test and its response (RealTimeEngineGfJump.cpp): where the difference of two phases of one
      *        frequency steps, the satellite's taken phases are reset, as the geometry-free jump test resets them.
      *        Every satellite is tested before the first reset.
      * @param ctx        The epoch context (modeled observations, the epoch time, the gap flag).
@@ -1704,7 +1718,7 @@ private:
      */
     void testPairSteps_(const RtEpochContext& ctx, const std::set<std::string>& reset_sats);
     /**
-     * @brief The response to a restart of the wind-up accumulator (RealTimeEngineSlipQc.cpp): every ambiguity of a
+     * @brief The response to a restart of the wind-up accumulator (RealTimeEngineWindUpRestart.cpp): every ambiguity of a
      *        restarted satellite is reset, every ambiguity of a restarted reference satellite's system
      *        (@ref windUpRestartTargets); one line per restart with the satellite named, one consumer-trace event per
      *        ambiguity, and the ledger cleared.  Runs after the slip tests and before the network's step reactions.
@@ -1742,7 +1756,8 @@ private:
     /// Write this epoch's gap events to the log and the consumer satellite trace, then clear them.
     void flushCodeBiasGapEvents_();
 
-    // --- Measurement-set conditioning (RealTimeEnginePrepare.cpp) ---------
+    // --- Measurement-set conditioning (RealTimeEnginePrepare.cpp; the unrecorded
+    // satellites RealTimeEngineUnrecorded.cpp, the gross rows RealTimeEngineGrossRows.cpp) ---
     void dropBroadcastGrade(RtEpochContext& ctx); ///< Drop broadcast-grade sats from the precise solution.
     void dropUnrecorded(RtEpochContext& ctx);     ///< Leave out sats without their stream records (processing.ssr_drop_unrecorded, ssr_drop_unrecorded_phase_bias).
     /**
@@ -1800,7 +1815,8 @@ private:
     /// @c estimation.cycle_slip.turbo_edit armed.
     void detectAndRepairSlips(RtEpochContext& ctx);
 
-    // --- SSR datum-break reactions (RealTimeEngineSsrBreaks.cpp) ----------
+    // --- SSR datum-break reactions (RealTimeEngineSsrBreaks.cpp; the tests that keep a phase
+    // RealTimeEngineKeepHolds.cpp, the phase-bias reactions RealTimeEnginePhaseBiasStep.cpp) ---
     // Five handlers for a producer that re-realizes its datum.  processEpoch
     // calls them in declaration order; the phase-bias variants declared between
     // them are dispatched from resetOnPhaseBiasDisc.  reactToGenerationChange runs
@@ -2039,7 +2055,8 @@ private:
                             const char* domain, bool was_fresh, bool now_fresh,
                             bool on_wire, const GnssTime& t);
 
-    // --- Estimation tail (RealTimeEngineEstimate.cpp) ---------------------
+    // --- Estimation tail (RealTimeEngineEstimate.cpp; the network's atmosphere
+    // RealTimeEngineNetworkAtmosphere.cpp, the detached hold RealTimeEngineDetachedHold.cpp) ---
     void runMeasurementUpdate(RtEpochContext& ctx);     ///< KF update with the outlier / pivot-handover rebuild loop.
     void applyFloatPhaseScale_(RtEpochContext& ctx);    ///< The receiver's own phase factor on float satellites' phase rows (float_phase_scale).
     void observeFloatPhaseScale_(RtEpochContext& ctx);  ///< Feeds the committed update's post-fit rows to the phase-factor estimator.

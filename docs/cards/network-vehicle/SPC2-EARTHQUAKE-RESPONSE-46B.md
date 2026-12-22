@@ -12,14 +12,16 @@
   and an out edge on an opened station closes the opening (cause `verdict`). The proofs move the data
   (`antenna_move`), as an earthquake does. Default off, no reference file armed.
 - **dates in the text:** 2026-12-21 (the build, its checks and the proofs with the data moved; the desk reading of the
-  slip test's step; round 49's twelve-hour run with the station verdict and its two controls, section 7)
+  slip test's step; round 49's twelve-hour run with the station verdict and its two controls, section 7; the fourth route's
+  code, section 8; its decision by one rate, section 9)
 - **knobs / posture:** new, default off: `network.station_open_route_c_form` (`restart` default, or `since_event`). The
-  keys of round 46 (card SPC section 17) unchanged, `network.station_open_response` default off. No reference file armed
-  (arming is the author's).
+  keys of round 46 (card SPC section 17) unchanged, `network.station_open_response` default off. Section 8, new, default off:
+  `network.station_open_move`. Section 9: `network.station_open_move_false_per_day` (0.0288), read only with it. No
+  reference file armed (arming is the author's).
 - **code:** branch `net/earthquake-response-46b-2026-12-18`, worktree `D:/GnssProcessorSupport/worktrees/eq_46b`:
   e9bdd74 (the code), fd26df2 (round 47's tip 2e652f1 merged), e4e123a (one test bench corrected), d571785
   (`int/2026-12-01` at 28a1a7f merged, no file changes). Engine `gnss_processor_m1221r46b.exe` (e4e123a, sha256[:16]
-  03cb207d0c4adc02).
+  03cb207d0c4adc02). Sections 8 and 9: branch `net/slip-reads-move-2026-12-21` (f2ffbb9), no engine yet.
 - **run dirs:** `D:/GnssProcessorSupport/runs_rq/` (`_rap_RQ_{Ma,M35r,M35s,M25r,M25s,MLr,MLs,Ba,Bcf,Bdv,Be7on,Be8on,
   Bcon,Bdron,TMa}_*_6` and the users `_rap_RQG{S,L}_Ma_*`), the null of the desk reading read on
   `D:/GnssProcessorSupport/runs_rr17/_rap_{GE9,BA9}_*_6`; section 7: `D:/GnssProcessorSupport/runs_r49i/`
@@ -33,7 +35,8 @@
 18 of 19 stations, 16 inside the bar, but the largest mover (S48, 50 cm) is never opened and the network holds 4,500
 wrong link-epochs: the IF-TD slip test restarts its arcs at the move before any route reads it. Route C's form chosen:
 `since_event`. Day 146's LEIJ, missed in round 46, is inside the bar with 0 integers different. A desk fit of the slip
-test's steps reads every move at its epoch (section 4). The ruled fourth route is next week's. With the
+test's steps reads every move at its epoch (section 4). The fourth route is built, default off, not yet run (section 8); it decides by one accepted
+rate of false openings, no bar learned from days (section 9). With the
 station verdict on, 111 of 9,325 wrong link-epochs stay over 12 hours, all at S48 before its out (section 7).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
@@ -208,3 +211,99 @@ station at the move's epoch.
 **Not examined.** With the way back armed the verdict closes a proof one epoch later than without it: S48's `sta_unsettled`
 stands at 05:31:30 with 360 epochs in I2 and at 05:31:00 with 359 epochs in X2 and C2. Products and traces are unaffected (paragraph
 1). The cause has not been read.
+
+## 8. 2026-12-21: the fourth route built, the slip test reads a station's move (default off)
+
+The route ruled in section 5. Desk pages: `.../earthquake_r46/desk_move/` (`DESK_EVERY_EPOCH.md`, `RULE_SLIP_MOVE.md` with a
+dated addendum, `DESK_BAR_FORM.md`); forecasts of the proofs: `.../earthquake_r46/FORECAST_r50b.md`. No engine has run it.
+
+**1. What it does.** Key `network.station_open_move`, default off, with `network.station_open_response`. At every epoch and
+station the IF-TD test's values are fitted by one displacement of the antenna and one offset a chain. A station whose values
+the displacement explains is opened at that epoch as route D, with every arc and every integer kept, and its arcs are tested on
+what the displacement leaves. An arc that slipped as well is still a slip. One station is enough. A position still held is
+never left with its arcs kept: when the opening is refused (the first 600 s, the frame floor, the verdict's out), today's
+response stands, counted by cause. A second move opens the station again. Three or more route D stations at one epoch open
+route B's window for the smaller movers. Events `station_move`, `station_move_refused`, `arcs_unexplained` and `pos_open` with
+`route=D`; the trace token `on_move`; a run-end line.
+
+**2. Every epoch read, not only those with three flagged arcs.** At 1.05 million quiet station-epochs the statistic's largest
+value is 41 on eight observed days and 52 on broadcast clocks. The nine moved stations that fire the test read 678 to 10,371. The
+rule of its first form calls none of the quiet networks and 22 of the 28 recorded moves, all that fire the test among them.
+
+**3. Before the satellites' own steps.** Card PCE's correction of the same test (its section 12) takes a move that neighbours
+share for satellite steps. The moves are therefore read first, on the values as they are; the stations that show one are left
+out of the satellites' reading; the other stations are read again with the satellites' steps out. In the planted regional cases
+this order calls 495 of 539 moved station-epochs at 50 cm. Card PCE's two keys are not put to the author for arming before
+this piece is in an engine and proven (the managing session's order, 2026-12-21).
+
+**4. The decision's bars are a first form.** They stand in one function and in no key, and are to be replaced by a level (a
+probability) in the residuals' own scale. The desk page recommends one level, 1e-5 an epoch over all stations.
+
+**5. Known limits.** (a) A move under about 4 cm is not opened at one station alone. (b) When every satellite steps by several
+centimetres at the move's epoch, 8 of the 14 larger moves of Ma are missed and keep today's response. (c) In a regional
+network where many stations move and some stay under the bar, the satellites' parts are read partly from moved stations, and
+stations that stood still can be opened. An opened position has no process noise, so a slow slip after the event is not
+followed.
+
+**6. The 482 wrong link-epochs at Ma's seven still stations are not wrong integers of those stations.** All are satellite G12.
+At 05:37:00 the phase chain hangs G12 on S48 in place of S43, through S48's link to G28, which is itself wrong. The G12
+integers of the seven stations do not change at that epoch. In every closed cycle of held links that leaves S48 out (75,943
+read from 05:37:00) the integers close; of the cycles through S48 1,634 of 1,724 do not. The truth audit reads each link along
+the chain, so one wrong integer in the chain counts at every link behind it. Of the 2,368 wrong link-epochs at stations other
+than S48, 2,362 are explained this way; the other six (S35, G23, 06:12:30 to 06:15:00) are in no closed cycle. This agrees with
+section 7, where S48's out removes all of them. Files: `.../earthquake_r46/slip_move_r50b/out_still_*.txt`.
+
+**7. State.** Branch `net/slip-reads-move-2026-12-21`: 1d3695f (the code, its key and its unit suite
+`tests/network/test_station_move.cpp`), 5777419 (round 50's tip b465d60 merged). Compiled for errors only, 20 files, none; not
+linked, and the suite has not run. Both are integration round 50b's.
+
+## 9. 2026-12-21, evening: the fourth route decides by one rate (default off)
+
+The first form's bars of section 8 (item 4) are replaced, on the managing session's ruling. Desk page with every number:
+`.../earthquake_r46/desk_move/DESK_BAR_FORM.md` and its addendum. No engine has run it.
+
+**1. The rule.** At a station the displacement's sum of squares over 3, divided by the variance of what the same fit leaves
+at that epoch, is read against F with 3 and the fit's degrees of freedom. It is read with no, one and two rows left out, and
+each reading pays for its choice of rows. Over the epoch's stations the probabilities go through the step-up of Benjamini and
+Hochberg. No bar in centimetres, no quantile of past days and no least number of rows remains; the fit must be solvable and
+leave one row.
+
+**2. The one number is a rate.** `network.station_open_move_false_per_day`, default 0.0288: the false openings a day accepted
+over the whole network, one in 35 days. The epoch's level is its share by time, 1e-5 at 30 s and 3.3e-7 at 1 s. Successive
+epochs of 1 s are not independent, so the rate at 1 s is nominal until it is measured. With
+`network.cycle_slip.if_phase_td_sat_centre` "satellite" the stations are read twice and the two readings share the level. The
+run-end line prints the false openings allowed for beside the openings made.
+
+**3. On the recorded epochs.** 0 openings in 20,377 quiet epochs (1.05 million station-epochs, 0.2 expected); 24 of the 28
+recorded moves (Ma 16 of 20, day 146 8 of 8), no still station.
+
+**4. What it can open.** One station moved, all its network's stations with four arcs or more counted:
+
+| moved across | GPS and Galileo | Oregon, broadcast clocks | GPS only |
+|---|---|---|---|
+| 5 cm | 77 % | 21 to 23 % | 1 % |
+| 11 cm | 99 % | 68 % | 11 % |
+| 24 cm | 100 % | 86 to 87 % | 35 to 39 % |
+| 50 cm | 100 % | 91 to 92 % | 63 to 64 % |
+
+A move that is not opened keeps today's response: its arcs over their bars (10.7 cm and more) are restarted as slips. The
+reference posture has two systems on precise clocks and is served. The figures of 13.5 cm (Oregon) and 23.8 cm (GPS only) for
+80 % in the first version of the desk page count only stations with five degrees of freedom and more, 93 and 42 % of them.
+
+**5. The second reading changes the Oregon figure.** With the satellites' parts out as well, 80 % of the stations with five
+arcs and more are opened from about 10 cm in place of 18, under the slip test's own bar; no still station is opened. It takes
+`if_phase_td_sat_centre` "satellite" (card PCE's key). It changes nothing on GPS only or on two systems with precise clocks.
+
+**6. The next step, not built.** A second scale: the epoch's common one, from the variances every station's fit leaves, beside
+the station's own at a looser level. It lends its degrees of freedom to stations with few arcs. Over all stations it opens 87
+to 88 % at 24 cm on GPS only (a2: 35 to 39) and 84 to 85 % at 11 cm on Oregon (68). It needs a second level, and its rate runs
+above nominal: 2 openings on the quiet sets where 0.2 are expected.
+
+**7. Kept on record, not built.** The shared displacement of the satellites' parts as a test of its own tells a move that a
+region shares from clock steps, from about 10 cm, but adds little once the raw values are read first. The change of the wet
+delay as a further unknown does not remove the quiet tail and costs power. The residuals' own global test is printed in the
+event (`global_p`) and refuses nothing. **Limit:** when a third or more of a region moves in the epoch in which every satellite
+steps by about 5 cm, no form read here answers right (4,121 of 4,474 moved station-epochs opened, and 1,908 of 9,000 still ones).
+
+**8. State.** f2ffbb9, on the branch of section 8. Compiled for errors only, 14 files, none; not linked, and the suite has not
+run. The proofs' forecasts with the clean single step and the shaking station read apart: `.../FORECAST_r50b.md`, section 8.

@@ -51,7 +51,7 @@ script or by hand, and `src\main.cpp`'s comment that points at the README is sti
 
 ## T3: Warn when a constellation is silently dropped
 
-**Problem.** In `PppModel.cpp`, the canonical-signal selection loop skips a constellation
+**Problem.** In `PppModelCanonicalSignals.cpp`, the canonical-signal selection loop skips a constellation
 that has no entry in `processing.signal_priorities`:
 `auto pit = signal_priorities_.find(cons); if (pit == signal_priorities_.end()) continue;`
 No message is logged. A config that lists GLONASS or BeiDou in `active_systems` but not

@@ -342,7 +342,7 @@ void networkStationEntryTrack(NetworkRun& run, const NetworkEpoch& ep,
             c.sen_out_epochs_sum += e.out_epochs;
             c.sen_out_epochs_max = std::max(c.sen_out_epochs_max, e.out_epochs);
             if (topo)
-                traces.emitEvent(se.time, "TOPOLOGY", "sta_returned", "", name,
+                traces.emitEvent(se.time, "TOPOLOGY", "sta_entry_returned", "", name,
                                  static_cast<double>(e.out_epochs), std::nullopt, "recouple",
                                  fmt::format("epochs_out={};refused_at={:.1f};family={};"
                                              "first_entry={};cold={}",

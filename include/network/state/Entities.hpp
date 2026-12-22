@@ -800,6 +800,7 @@ enum class StationVerdictFinal : std::uint8_t {
     Unstable = 2,    ///< Out for the third time in the run, or named by the pull after a return (a moving station, network.station_verdict_pull).
     NamedAgain = 3,  ///< Named by rule K or rule V after a return at its held coordinate; with the way back armed also out by any rule within a day of a retry's return.
     Operator = 4,    ///< Out by the operator's command (network.station_verdict_commands): no proof, no retry.
+    OperatorRefused = 5,   ///< The operator's coordinate refused by the up check (network.station_verdict_up_check): no retry, until the operator confirms it or gives another.
 };
 
 /// The way back of a station the verdict holds out for good (network.station_verdict_retry,
@@ -945,9 +946,9 @@ struct StationPositionOpening {
     /// opening's first epoch (network/slip/PassASlipDrains.hpp, passAStationOpenRestartStage); cleared when done.
     /// Not set with @c restart, which latches every arc.
     bool   since_event{false};
-    char   route{'A'};        ///< The route that opened it: 'A', 'B' or 'C'.
-    int    group{0};          ///< The group's size (routes A and C); 0 for route B.
-    double stat{0.0};         ///< RAIM's prominence (route A) or the screen's statistic (routes B and C).
+    char   route{'A'};        ///< The route that opened it: 'A', 'B', 'C' or 'D'.
+    int    group{0};          ///< The group's size (routes A, C and D); 0 for route B.
+    double stat{0.0};         ///< RAIM's prominence (route A), the screen's statistic (routes B and C) or the move's (route D).
     int    count{0};          ///< Openings of the station in the run.
     /// The rejoin test: the end of the window being filled (continuous GPS seconds; -1: none yet).
     double window_end_s{-1.0};

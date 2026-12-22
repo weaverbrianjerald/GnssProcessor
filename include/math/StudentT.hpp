@@ -6,7 +6,7 @@
  *
  * The tail is the regularized incomplete beta function, P(|T| > x) = I_{nu/(nu+x^2)}(nu/2, 1/2), evaluated by its
  * continued fraction; quantiles are found by bisection. Degrees of freedom above kStudentTNormalNu stand for the
- * normal distribution.
+ * normal distribution. The logarithm of the incomplete beta function is public for the tails of other distributions.
  */
 
 namespace GnssProcessor {
@@ -16,6 +16,17 @@ namespace StudentT {
 inline constexpr double kStudentTNormalNu = 1.0e6;
 /// The smallest degrees of freedom the ratio estimate returns (the Cauchy distribution).
 inline constexpr double kStudentTMinNu = 1.0;
+
+/**
+ * @brief The natural logarithm of the regularized incomplete beta function I_x(a, b): finite where the function itself
+ *        is under the smallest double. The upper tail of F with n1 and n2 degrees of freedom at f is
+ *        I_{n2 / (n2 + n1 f)}(n2 / 2, n1 / 2).
+ * @param a First parameter (> 0).
+ * @param b Second parameter (> 0).
+ * @param x The argument; at or under 0 the result is minus infinity, at or over 1 it is 0.
+ * @return ln I_x(a, b), at most 0.
+ */
+double logIncompleteBeta(double a, double b, double x);
 
 /**
  * @brief The two-sided tail probability P(|T| > x) of Student's t with @p nu degrees of freedom.
