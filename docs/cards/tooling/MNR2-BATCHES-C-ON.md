@@ -8,7 +8,7 @@
 - **summary:** Continuation of card [MNR](MNR-NEW-MONOLITHS.md) at the 60 KB bar, from batch C on: the live user, the stop request, the
   byte sources and the station coordinates in files of their own (C); one owner for equal helpers (D); the long functions by steps
   (E); the run state of eight engine features as structs (F). No key and no default changes, and no printed text or number but for
-  two corner cases of batch E (its section). The rules,
+  two corner cases of batches E and F (section "batch E"). The rules,
   the survey and the ranking stay in card MNR.
 - **dates:** 2026-12-21 (batches C and D: code, proofs, syntax check), 2026-12-22 (batches E and F: the same; C and D built in round 50c)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
@@ -127,8 +127,9 @@ against round 50b's engine (c6816564b4b96742).
 | a network that writes its state, and one that starts from it (batch D) | 0 of 2 differ; the state files equal line for line but for the time of writing; 278 carries restored | `state_live/check.txt` |
 | the live user at COVL, three hours (batch C) | equal, 360 epochs | the same file |
 
-The last two rows fill gaps: no equality run of a round touches a state file, and no planned arm enters `runClosedLoopLive`. The managing
-session ordered them for this round, and they are noted for the equality set of a later one. The round's Debug suite had not been read when
+The last two rows fill gaps: no equality run of a round touches a state file, and no planned arm enters `runClosedLoopLive`. Batch C's
+section is wrong on the second point: the SBF arms reach the byte sources, not the live user, and `cl26` is a replay user and reaches
+neither. The managing session ordered both runs for this round, and the equality set of round 50d holds them. The round's Debug suite had not been read when
 this was written.
 
 ## 2026-12-22: batch E, the long functions by steps
@@ -153,7 +154,7 @@ calls by one.
 | `c4e93e8` | `closedLoopUserOpen`, `processOne`, `closedLoopUserEnd` | 264, 148; 122, 73; 133, 58 | 8 (61) | 253 of 258 |
 | `49c5e95`, `1a9d3af` | the onboarding page's rows; two pages of the mathematical report on the network's setup (no formula changed, the PDFs are not rebuilt) | | | |
 | `2954179` | sixteen files name the setup's new files (the free part of `075f1a8`) | | | |
-| `5eb3744`, `6e3442f` | the words that the independent check found untrue or loose; comments and documents only | | | |
+| `5eb3744`, `6e3442f`, `ac73a1d` | the words that the independent checks found untrue or loose; comments and documents only (the workbook's PDF is not rebuilt) | | | |
 | `3c1a01e`, `c41b62d` | the witness rule's helper is named after what it returns, `gfFlagStands`; twelve lines wrapped at 120 columns | | | |
 
 **The proof** (`batchE/expand_any.py`, printouts in `batchE/expand/`). Every helper is put back in the place of its call, its parameters
@@ -186,10 +187,12 @@ clock scope.
 lines are functions now (seven, the longest 25 lines), and the receiver side is one struct. The wait hands back the seconds it waited; the
 caller removes the stop handler, writes the error line and returns 1, in the order they had. 112 of 178 statements are in the same order,
 the other 66 were read (`batchE/expand/87bdb2e.txt`). The commit compiles by itself (`batchE/live_syntax.txt`). Two independent readers, one
-for the stream and one for the ways out, compared both texts and found no change of behaviour (`batchE/review/check_live.json`).
+for the stream and one for the ways out, compared both texts and found no change of behaviour. A third ran the old and the new function in
+900 model situations with a small interpreter of its own: 0 of 1,800 runs differ in any call, line, wait or destruction. Of 543 faults it
+planted as a control, 387 changed the events, 113 did not run, and it read the other 43 (`batchE/review/check_live.json`).
 
-Each commit up to `3c1a01e` compiles by itself without the precompiled header (`batchE/syntax_each.txt`, `tip_syntax.txt`); the last two
-change words and line breaks and were compiled with batch F (`tip_compile.txt`). The three lints pass at the tip (`tip_lints.txt`). **Not built, not linked, not run.**
+Each commit up to `3c1a01e` compiles by itself without the precompiled header (`batchE/syntax_each.txt`, `tip_syntax.txt`);
+`6e3442f`, `c41b62d` and `ac73a1d` change words and line breaks only. The three lints pass at `c41b62d` (`tip_lints.txt`). **Not built, not linked, not run.**
 
 ## 2026-12-22: batch F, the run state of a feature is one struct
 
@@ -205,7 +208,7 @@ Branch d's `85ff7a5` to `336c236`, laid on batch E.
 | `b763a5d` | `GrossRowState`, `GrossRowTest.hpp` | 4 |
 | `d2b7724` | `UserCarryState`, `PhaseCarry.hpp` | 9 |
 | `de2380c` | `SignalRuleState`, `UnrecordedSatGate.hpp` | 10 |
-| `fee4903`, `1914948`, `3de9172`, `c8a14ca` | wrapped lines (two commits); the onboarding page; the headers' banners and field comments made exact | |
+| `fee4903`, `1914948`, `3de9172`, `c8a14ca`, `4755c19` | wrapped lines (two commits); the onboarding page; the headers' banners and field comments made exact (two) | |
 | `e405876` | a cut: `keepUnsettledFloat_` by steps (samples, histories, the kept pair, the reset pair) | |
 
 **The proof of the structs** (`batchF/rename_proof.py`, `rename_proof.txt`). The list of renames is read from the headers: each field has the
@@ -222,14 +225,15 @@ as in batch E. The findings were words and are repaired.
 Each commit that changes code compiles by itself without the precompiled header (`batchE/tip_syntax.txt`). At the tip `1914948` all 92 sources
 that changed in batches E and F, or include one of nine changed headers directly, compile (`batchE/tip_compile.txt`), and so do the seven
 further tests that include `NetworkIonoConstraint.hpp`, which gained a function (`tip_compile_more.txt`). `NetworkProductEmitter.hpp`
-changed in its private part only; its other users were not compiled. The three lints pass (`tip_lints.txt`). On round 50c's tip the merge is clean and the unity scan sets no further source aside. **Not built, not linked, not run.** The members' places in the class change, so the objects cannot be equal; runs are the proof at
+changed in its private part only; its other users were not compiled. The three lints pass at the same commit (`tip_lints.txt`). On round 50c's tip the merge is clean and the unity scan sets no further source aside. **Not built, not linked, not run.** The members' places in the class change, so the objects cannot be equal; runs are the proof at
 run time.
 
 **Arms for the round that takes batches E and F** (`user_arms/`, forecast in `FORECAST.md` there). The planned runs of a round do not reach
 the three signal rules, four outcomes of the unsettled float, the TurboEdit loops, the user's three-carrier test, the 1 s carry, the pair
 form of the file ionosphere, the live run with a product file, the arc-jump drain's joint, hybrid and witness forms, and three tests of the
 emitter. Thirteen short arms do. On round 50c's engine each ends as forecast and prints what it is for, and the
-nine user and live arms are equal when they run twice (`check_reach.txt`, `check_ctl.txt`). The round's own engine is to differ in none of the thirteen.
+nine user and live arms are equal when they run twice (`check_reach.txt`, `check_ctl.txt`). A fourteenth, a live user on an RTCM stream, was
+added for `87bdb2e`, whose RTCM half no other run enters. The round's own engine is to differ in none of them.
 
 **What comes next for `RealTimeEngine.hpp`:** a design page, `batchF/DESIGN_engine_header.md`. 2,748 lines at `e405876`, 1,868 of them comment; five
 steps with their gains; one choice for the maintainer.
