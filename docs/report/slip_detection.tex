@@ -129,9 +129,9 @@ pivot-handover hints, per-satellite quality scoring) through a typed
 down-cast (\texttt{asMelbourneWubbena}), which keeps the base interface
 small.
 
-The network does not use this registry for any detector.  The
-\texttt{buildStation} lambda of \texttt{Application::networkSetup\_}
-(\texttt{src/core/network/driver/ApplicationNetworkSetup.cpp}) constructs
+The network does not use this registry for any detector.  The setup's
+function \texttt{buildStationSlipDetectors}
+(\texttt{src/core/network/driver/SetupStations.cpp}) constructs
 each station's set directly from a \emph{parallel} config block,
 \texttt{network.cycle\_slip.\{mw\_detect, turbo\_edit, if\_phase\_td\}}.
 These keys are distinct from their \texttt{estimation.cycle\_slip}
@@ -483,8 +483,7 @@ toggle \texttt{estimation.enable\_if\_slip\_detector} has no effect.  The
 network estimator holds every station position \emph{fixed}, so the gate
 is always satisfied, and the detector is armed there.
 
-On the network path (the \texttt{buildStation} lambda of
-\texttt{Application::networkSetup\_}, gated on
+On the network path (\texttt{buildStationSlipDetectors}, gated on
 \texttt{network.cycle\_slip.if\_phase\_td}) an
 \texttt{IfPhaseSlipDetector} is instantiated per \emph{non-pivot}
 station.  The pivot's ambiguities are fixed by the gauge, so on the legacy
