@@ -146,6 +146,7 @@
 #include <tuple>
 #include <vector>
 #include "network/driver/SetupResult.hpp"
+#include "network/driver/SetupStages.hpp"   // the stages with a file of their own
 #include "network/driver/EpochSchedule.hpp"   // networkEpochScheduleLine
 
 // The run-end reports at the end of this file:
@@ -190,17 +191,6 @@ int Application::networkValidateInputs_() {
     return 0;
 }
 
-// What every stage of the setup reads: the configuration, the application's managers and the log.  gim is the one
-// member a stage writes (networkSetupIonoAndCodeBias).
-struct NetworkSetupEnv {
-    const GnssConfig&                     config;
-    LogManager&                           log_manager;
-    ProductParser&                        product_parser;
-    const std::filesystem::path&          log_dir;
-    std::unique_ptr<GlobalIonosphereMap>& gim;
-    std::shared_ptr<spdlog::logger>       log;
-};
-
 // Joins names into a comma-separated list for the summary lines.
 static std::string joinNames(const std::vector<std::string>& v) {
     std::string s;
@@ -209,7 +199,7 @@ static std::string joinNames(const std::vector<std::string>& v) {
 }
 
 // The sync roster: the clock-datum station is the reference, the others are its rovers.
-static int networkSetupRoster(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupRoster(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const std::shared_ptr<spdlog::logger>& log = env.log;
     const NetworkConfig& nc = env.config.getNetworkConfig();
 
@@ -240,7 +230,7 @@ static int networkSetupRoster(const NetworkSetupEnv& env, NetworkSetupResult& se
 }
 
 // Whether the built-in user runs (it joins the sync roster) and which a priori orbits and clocks the run takes.
-static int networkSetupUserAndApriori(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupUserAndApriori(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
     const NetworkConfig& nc = env.config.getNetworkConfig();
@@ -280,7 +270,7 @@ static int networkSetupUserAndApriori(const NetworkSetupEnv& env, NetworkSetupRe
 }
 
 // The multi-station reader and its epoch schedule (network.epoch_schedule).
-static int networkSetupSync(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupSync(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     LogManager& log_manager_ = env.log_manager;
     ProductParser* const product_parser_ = &env.product_parser;
@@ -306,7 +296,7 @@ static int networkSetupSync(const NetworkSetupEnv& env, NetworkSetupResult& setu
 }
 
 // The code renames of the phase families, set on the producer stations' parsers before the load.
-static int networkSetupPhaseFamilyIntake(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupPhaseFamilyIntake(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
     const NetworkConfig& nc = env.config.getNetworkConfig();
@@ -358,7 +348,7 @@ static int networkSetupPhaseFamilyIntake(const NetworkSetupEnv& env, NetworkSetu
 }
 
 // The parse window, the parse and the epoch alignment.
-static int networkSetupLoadAndSync(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupLoadAndSync(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
     const NetworkConfig& nc = env.config.getNetworkConfig();
@@ -411,7 +401,7 @@ static int networkSetupLoadAndSync(const NetworkSetupEnv& env, NetworkSetupResul
 }
 
 // The one admission rule of the constellations: processing.active_systems.
-static int networkSetupAdmitSystems(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupAdmitSystems(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
     MultiRinexSync& sync = *setup.sync;
@@ -442,7 +432,7 @@ static int networkSetupAdmitSystems(const NetworkSetupEnv& env, NetworkSetupResu
 }
 
 // The processing window, from the synced epochs.
-static int networkSetupWindow(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupWindow(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
     MultiRinexSync& sync = *setup.sync;
@@ -468,7 +458,7 @@ static int networkSetupWindow(const NetworkSetupEnv& env, NetworkSetupResult& se
 }
 
 // The broadcast satellite health and its door (network.sat_health).
-static int networkSetupSatHealth(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupSatHealth(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
     MultiRinexSync& sync = *setup.sync;
@@ -566,7 +556,7 @@ static int networkSetupSatHealth(const NetworkSetupEnv& env, NetworkSetupResult&
 }
 
 // The product cache and, under brdc_rts, the staged broadcast records.
-static int networkSetupAprioriProducts(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupAprioriProducts(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     LogManager& log_manager_ = env.log_manager;
     ProductParser* const product_parser_ = &env.product_parser;
@@ -707,7 +697,7 @@ static int networkSetupAprioriProducts(const NetworkSetupEnv& env, NetworkSetupR
 }
 
 // The native broadcast clock a priori (network.apriori_source sp3_brdc_clock).
-static int networkSetupBroadcastClock(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupBroadcastClock(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
     auto& product_cache = ProductCache::getInstance();
@@ -777,7 +767,7 @@ static int networkSetupBroadcastClock(const NetworkSetupEnv& env, NetworkSetupRe
 }
 
 // What fixes the ionosphere and code-bias datum: the SH field, the broadcast group delays or the GIM.
-static int networkSetupIonoAndCodeBias(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupIonoAndCodeBias(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     LogManager& log_manager_ = env.log_manager;
     std::unique_ptr<GlobalIonosphereMap>& gim_ = env.gim;   // written
@@ -982,7 +972,7 @@ static int networkSetupIonoAndCodeBias(const NetworkSetupEnv& env, NetworkSetupR
 }
 
 // Names the filter options that set only the built-in user's layout.
-static int networkSetupUserLayoutNotes(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupUserLayoutNotes(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
 
@@ -1126,7 +1116,7 @@ static void networkSetupSignalCoverage(const NetworkSetupEnv& env, const Network
 }
 
 // The stations: each one's parameters, model, row inputs and slip detectors, then what the roster was found to be.
-static int networkSetupStations(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupStations(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     LogManager& log_manager_ = env.log_manager;
     ProductParser* const product_parser_ = &env.product_parser;
@@ -1611,7 +1601,7 @@ static int networkSetupStations(const NetworkSetupEnv& env, NetworkSetupResult& 
 }
 
 // The phase families as armed: who tracks the identity, the member or (refused) both.
-static int networkSetupPhaseFamiliesAsArmed(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupPhaseFamiliesAsArmed(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
     MultiRinexSync& sync = *setup.sync;
@@ -1696,7 +1686,7 @@ static int networkSetupPhaseFamiliesAsArmed(const NetworkSetupEnv& env, NetworkS
 }
 
 // The station roster's table for the viewers (network.trace_stations).
-static int networkSetupStationRosterTrace(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupStationRosterTrace(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const std::filesystem::path& log_dir_ = env.log_dir;
     const std::shared_ptr<spdlog::logger>& log = env.log;
     const NetworkConfig& nc = env.config.getNetworkConfig();
@@ -1815,7 +1805,7 @@ static int networkSetupParallelism(const NetworkSetupEnv& env, NetworkSetupResul
 }
 
 // The owned correction store's emitter and its marks.
-static int networkSetupEmitter(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupEmitter(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
     const NetworkConfig& nc = env.config.getNetworkConfig();
@@ -1925,7 +1915,7 @@ static int networkSetupEmitter(const NetworkSetupEnv& env, NetworkSetupResult& s
 }
 
 // The product file and the S-basis contract its head states.
-static int networkSetupProductFile(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupProductFile(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::filesystem::path& log_dir_ = env.log_dir;
     const std::shared_ptr<spdlog::logger>& log = env.log;
@@ -2154,7 +2144,7 @@ static int networkSetupProductFile(const NetworkSetupEnv& env, NetworkSetupResul
 }
 
 // The built-in user: the held-out station's real-time engine, fed from the owned store.
-static int networkSetupClosedLoopUser(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+int networkSetupClosedLoopUser(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     LogManager& log_manager_ = env.log_manager;
     const std::shared_ptr<spdlog::logger>& log = env.log;
@@ -2281,7 +2271,6 @@ static int networkSetupClosedLoopUser(const NetworkSetupEnv& env, NetworkSetupRe
 
 // The stages of the setup, in the order they run.  A stage that fails logs the error and returns 1, which ends the
 // setup and the run.
-using NetworkSetupStage = int (*)(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 static constexpr NetworkSetupStage kNetworkSetupStages[] = {
     networkSetupRoster,
     networkSetupUserAndApriori,
