@@ -520,3 +520,7 @@ equality follow round 50b's merge, on the managing session's word; the batch the
 stage. The four runs print 29 of the 99 messages in the six files (`log_reach.txt`). They print none of the broadcast a priori
 (`brdc_rts`, `sp3_brdc_clock`), of the network's own ionosphere field, of the external map, of the coverage gates and of the
 satellite health, and no refusal. For these the comparisons above are the only proof, unless short arms are added.
+
+## 2026-12-21: continued in card MNR2
+
+Batches C to F and the two large headers continue in card [MNR2](MNR2-BATCHES-C-ON.md): this file is close to the 60 KB bar.
