@@ -3354,6 +3354,10 @@ void networkSlipQcConfigure(NetworkRun& run) {
     const auto& sq = nc.slip_qc;
     auto& sp = slip_qc.params;
     sp.lli_bits            = lossOfLockBits(config_.getCycleSlipConfig().lli_slip_mask);
+    if (sp.lli_bits == 0)
+        run.log->warn("Network (slip-QC): estimation.cycle_slip.lli_slip_mask {} holds neither bit 0 (lock lost) nor "
+                      "bit 1 (half cycle open): no loss-of-lock digit counts in the network's slip scan.",
+                      config_.getCycleSlipConfig().lli_slip_mask);
     sp.lli_corroborate     = sq.lli_corroborate;
     sp.chatter_frac_hi     = sq.lli_chatter_frac_hi;
     sp.chatter_frac_lo     = sq.lli_chatter_frac_lo;

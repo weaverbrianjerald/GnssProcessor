@@ -89,7 +89,7 @@ struct RawSigObs {
     std::string sig;        ///< Phase signal name ("L1C", "L5Q").
     double      phase_m{0.0}; ///< Phase in metres (cycles × the satellite-aware wavelength).
     double      code_m{0.0};  ///< The matching code observable "C"+tail (m).
-    int         lli{0};       ///< RINEX LLI byte for @ref sig (bit 0 = loss of lock).
+    int         lli{0};       ///< RINEX loss-of-lock digit of @ref sig, as written (read by @c lossOfLock).
 };
 
 /**
@@ -123,8 +123,8 @@ struct RawSlipObs {
     double lam1_m{0.0};
     double l1_c1_m{0.0};          ///< sig1 phase-minus-code (m); always meaningful.
     double lambda_wl_m{0.0};      ///< Wide-lane wavelength |1/(1/λ1 − 1/λ2)| (m); 0 when !dual.
-    int    lli1{0};               ///< RINEX LLI byte for sig1 (bit 0 = loss of lock).
-    int    lli2{0};               ///< RINEX LLI byte for sig2 (0 when !dual).
+    int    lli1{0};               ///< RINEX loss-of-lock digit of sig1, as written.
+    int    lli2{0};               ///< RINEX loss-of-lock digit of sig2 (0 when !dual).
     std::string code1;            ///< The code paired with sig1 (its own: C1X for a family phase read in as L1C). Not traced.
     std::string code2;            ///< The code paired with sig2; empty when !dual.  Not traced.
     /// Every phase signal with a matching code and a resolvable wavelength, in the
@@ -235,7 +235,7 @@ struct GapResumption {
     bool        shifted{false};   ///< |ΔMW| or |ΔGF| across the break exceeded the empirical gate.
     double      d_mw{0.0};        ///< MW level change across the break (m).
     double      d_gf{0.0};        ///< GF level change across the break (m).
-    /// RINEX LLI byte for @ref sig1 on the return epoch (bit 0 = loss of lock).
+    /// RINEX loss-of-lock digit of @ref sig1 on the return epoch, as written.
     ///
     /// The receiver's own verdict about the break, and the only evidence the slip verdict
     /// reads when @ref measurable is false (no dual-band level on both sides to difference;

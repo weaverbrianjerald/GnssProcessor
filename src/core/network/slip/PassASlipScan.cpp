@@ -317,7 +317,7 @@ void passAMwEvidence(const PassAView& v, int i, NetStation& st,
     }
     for (const auto& obs : modeled[i])
         for (const auto& [code, lli] : obs.lli_flags)
-            if (obsTypeOf(code) == ObsType::Phase && lossOfLock(lli, v.qc.params.lli_bits))
+            if (obsTypeOf(code) == ObsType::Phase && lossOfLock(lli, lockLostNowBits(v.qc.params.lli_bits)))
                 cbev[obs.satellite].lli_signals.insert(code);
 }
 

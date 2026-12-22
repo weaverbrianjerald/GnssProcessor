@@ -305,6 +305,19 @@ TEST(LedgerReentryTest, ShiftedRowVerdictFreesTheLedgerArc) {
     EXPECT_FALSE(h.freed(kSig2));
 }
 
+// A row verdict reads the returning signal's own digit by the scan's bits: lock lost (1) and an open half cycle (2)
+// free the arc, the mark of BOC tracking or anti-spoofing (4) alone does not.
+TEST(LedgerReentryTest, ARowVerdictReadsTheLossOfLockDigit) {
+    for (const int digit : {0, 1, 2, 4, 5, 6}) {
+        Harness h;
+        const ArcLedger::Key arc = K(0, kSat, kSig1);
+        h.openGap(3, 2, { arc });
+        h.addRowResumption(/*measurable=*/true, /*shifted=*/false, /*lli1=*/digit, /*lli2=*/0);
+        h.run();
+        EXPECT_EQ(h.freed(kSig1), (digit & 3) != 0) << digit;
+    }
+}
+
 // Negative control on the same bed: the raw tier saw the return and classified it
 // clean, so the arc is bridged by design and counted separately from the arcs no
 // tier examined.  Keeping the two apart is the purpose of the split.

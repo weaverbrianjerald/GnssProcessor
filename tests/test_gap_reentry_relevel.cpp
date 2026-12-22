@@ -29,7 +29,7 @@
  *
  * ## Negative controls
  *
- * Four of the thirteen cases assert that nothing happens: the knob off, a clean
+ * Four of the cases assert that nothing happens: the knob off, a clean
  * measured return, an unmeasurable return with the conservative sub-knob off, and a
  * return with no carry (or an expired one) to protect.  Freeing an arc re-levels it
  * from one epoch of code, which is the re-coupling edge of invariant #1 (the

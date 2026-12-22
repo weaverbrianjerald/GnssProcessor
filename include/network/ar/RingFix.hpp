@@ -2006,7 +2006,7 @@ std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int st
  * @return The class, with the geometry-free change, the gap and whether the record that set it reports a loss of lock.
  */
 RingFixResumeReading ringFixResumeClassOf(const RingFixLinkId& id, const std::vector<GapResumption>& rows,
-                                          const std::vector<SigResumption>& sigs, int lli_bits = 0x3);
+                                          const std::vector<SigResumption>& sigs, int lli_bits);
 
 /// One edge of a response to a tracking break, for its event row and counters.
 struct RingFixResumeEdge {

@@ -5,14 +5,14 @@
 - **id:** LLN
 - **topic:** slip
 - **status:** open
-- **summary:** Pre-registered 2026-12-22. The network's slip scan read bit 0 of a loss-of-lock digit, but any digit at a return after a tracking gap. Some receivers write digit 4 (BOC tracking) at every Galileo E1 epoch, so every Galileo return there was judged slipped. One function reads the digit at every place now, by the bits 0 and 1 of `estimation.cycle_slip.lli_slip_mask`. A mend without a key (the author, 2026-12-22: "Yes, no switch"): no run of the record moves.
+- **summary:** Pre-registered 2026-12-22. The network's slip scan read bit 0 of a loss-of-lock digit, but any digit at a return after a tracking gap. Digit 4 is no loss of lock: some receivers write it at every Galileo E1 epoch (BOC tracking), and RINEX 2.11 files carry it on GPS L2 (anti-spoofing), so every such return was judged slipped. One function reads the digit at every place now, by the bits 0 and 1 of `estimation.cycle_slip.lli_slip_mask`. A mend without a key (the author, 2026-12-22: "Yes, no switch"): no product of the eighteen networks of the record moves. Kept networks of Oregon stations do (section "the review before the merge").
 - **dates:** 2026-12-22
 - **knobs / posture:** no key of its own. Read: `estimation.cycle_slip.lli_slip_mask` (3 in the reference files; 7 in the frozen and BeiDou lineages, whose bit 2 the network leaves out) and `network.cycle_slip.gap_reentry_relevel_lli`.
 - **code:** branch `net/loss-of-lock-one-reading-2026-12-22` from `int/2026-12-01` (`515f052`): `include/network/slip/LossOfLock.hpp` and its callers; unit cases `tests/network/test_loss_of_lock_digit.cpp`, `tests/test_gap_reentry_relevel.cpp`, `tests/test_gap_reentry_coresumed.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_alr`; counts `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/comments_against_code/` (`lli_digits.py`, `slip_cases.py`).
 - **source:** the reading of the network folders' comments against the code (card [MNR2](../tooling/MNR2-BATCHES-C-ON.md)); the managing session's order of 2026-12-22.
 
-**Outcome.** Pre-registered; no run yet. By counts on kept runs no product of the record moves: in its eighteen networks no return was freed by such a digit alone; nine rows of `network_events.csv` lose the word `lli` from their cause. On 2024 day 129 one return was freed by it (HKSL00HKG E04, a level step of 0.038 m against a bar of 0.117 m). The mend matters at receivers that write the digit and lose Galileo E1 often.
+**Outcome.** Pre-registered; no run yet. By counts on kept runs no product of the record moves: in its eighteen networks no return was freed by such a digit alone; nine rows of `network_events.csv` lose the word `lli` from their cause. In kept networks of Oregon stations 25 ambiguities were freed by it alone, on 2026 days 311, 315 and 316, all on GPS L2; on 2024 day 129 one was (HKSL00HKG E04, a level step of 0.038 m against a bar of 0.117 m).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -62,3 +62,19 @@ The nine are all at HKSL00HKG. Digits in the raw rows of five of the two-system 
    day 143, 6 h, GPS with Galileo, equal but for the word `lli` in the cause of the four returns at HKSL00HKG.
 3. **The case.** 2024 day 129, 1 h: the return of HKSL00HKG E04 at second 262530 is bridged, and nothing differs before
    it.
+
+## 2026-12-22 (afternoon): the review before the merge
+
+A reviewer tried to break the mend. In the code it does what it says: every decision on a digit in the two network folders goes through the one function, with the configured bits, on the
+station's data of the epoch, in the batch, the streamed and the live network. What it brought, and what was done:
+
+- **Kept runs of 2026 move, through GPS L2 and not Galileo E1.** Seventeen of the 45 Oregon stations have RINEX 2.11 files, in which bit 2 says that the receiver works under anti-spoofing; digit 4 stands on
+  L2 there at 3,544 to 32,079 satellite epochs a station on day 316. At returns after a gap it was the only cause of 14 freed ambiguities on day 315, 9 on day 316 and 2 on day 311 (none on days
+  313, 314 and 317 to 319). Example: `runs_wl1/_rap_WL_n315_24`, second 317520: RSBG00USA misses one epoch, and seven satellites come back with a level change of 0.008 to 0.039 m and are freed on both bands.
+  **A new Oregon run is not compared with a kept one across this commit.** The case is natural there, so the planted outage is not the only proof.
+- **An open half cycle is a state, not an event.** Bit 1 stands at every epoch until the half cycle is resolved. As evidence of the common-band scope it would have held back another detector's free of the
+  satellite's other bands for that long. The scope takes bit 0 alone, as before the mend (`lockLostNowBits`). At the drain bit 1 frees its own signal, which is new with this mend; no file read so far holds a digit with bit 1.
+- **The source search missed one of the sixteen places** (`lli_of_sig != 0`). It finds it now.
+- New unit cases: the drain and the row verdict with digits 1 to 6; the ring fix's record has no default for the bits any more; a mask without bits 0 and 1 is named in a warning at the start, because no digit
+  counts then.
+- Left as it is, named in the header of `LossOfLock.hpp`: the integer slip repair (`network.cycle_slip.turbo_edit`, off in every reference file) takes any digit for a loss of lock.

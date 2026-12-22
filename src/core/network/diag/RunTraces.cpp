@@ -423,8 +423,8 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
             // every epoch, computed directly from raw_observed (phase in cycles, code in
             // metres), whether or not any detector is armed.  mw_m, gf_m and l1_c1_m are
             // absolute (a WL slip steps mw_m by λ_WL ≈ 0.86 m per cycle; an L1/L2 slip
-            // steps gf_m); lli1/lli2 are the RINEX loss-of-lock flags for sig1/sig2
-            // (bit 0 = slip).  Differencing adjacent epochs offline gives the slip
+            // steps gf_m); lli1/lli2 are the RINEX loss-of-lock digits of sig1/sig2 as
+            // written (LossOfLock.hpp).  Differencing adjacent epochs offline gives the slip
             // signature.  The pivot station is included (diagnostic).
             slip_raw_trace << "week,tow,station,sat,sig1,sig2,elev_deg,"
                               "mw_m,gf_m,l1_c1_m,lli1,lli2\n";

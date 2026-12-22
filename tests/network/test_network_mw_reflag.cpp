@@ -119,6 +119,7 @@ struct Slip {
     double d1_cyc;
     double d2_cyc;
     std::set<std::string> lli;
+    int digit{ 1 };   ///< The loss-of-lock digit on those bands.
 };
 
 /// One bed run: when G03 rises, its slips, the epochs at which another drain (an IF-TD
@@ -174,7 +175,7 @@ PppObservation obsAt(std::size_t i, int k, const Scenario& sc) {
             l1 += sl.d1_cyc;
             l2 += sl.d2_cyc;
             if (k == sl.epoch)
-                for (const auto& band : sl.lli) o.lli_flags[band] = 1;
+                for (const auto& band : sl.lli) o.lli_flags[band] = sl.digit;
         }
         if (const auto it = sc.g03_mw_extra_m.find(k); it != sc.g03_mw_extra_m.end())
             code -= it->second;
@@ -434,6 +435,23 @@ TEST(NetworkMwReflag, OneBandLliOnAYoungArcFreesTheFlaggedBandOnce) {
 }
 
 // Both bands flagged and moved, on a young arc: armed, the MW flag frees nothing.
+// The drain reads the digit by the slip scan's bits: lock lost (1) and an open half cycle (2) free the flagged band,
+// the mark of BOC tracking or anti-spoofing (4) alone does not.  No slip here, so the detector stays silent.
+TEST(NetworkMwReflag, TheDrainFreesOnALostLockOrAnOpenHalfCycleOnly) {
+    for (const int digit : { 1, 2, 3, 4, 5 }) {
+        Scenario sc;
+        sc.g03_first = 120;
+        sc.slips     = { Slip{ 128, 0.0, 0.0, { "L2W" }, digit } };
+        sc.n_epochs  = 134;
+        ReflagBed bed(false, sc);
+        ASSERT_TRUE(bed.loaded);
+        bed.run();
+        EXPECT_TRUE(bed.flags.empty()) << digit;
+        EXPECT_EQ(bed.freed("L2W"), (digit & 3) != 0 ? Epochs{ 128 } : Epochs{}) << digit;
+        EXPECT_EQ(bed.freed("L1C"), Epochs{}) << digit;
+    }
+}
+
 TEST(NetworkMwReflag, BothBandLliOnAYoungArcFreesTheArcOnce) {
     Scenario sc;
     sc.g03_first = 120;

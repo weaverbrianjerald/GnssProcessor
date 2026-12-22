@@ -42,6 +42,11 @@ TEST(LossOfLockDigit, BitByBitForEveryMask) {
     // Digits joined over the signals of a pair: one of them is enough.
     EXPECT_TRUE(lossOfLock(4 | 1, lossOfLockBits(3)));
     EXPECT_FALSE(lossOfLock(4 | 0, lossOfLockBits(3)));
+    // An event at this epoch is bit 0 alone, where it counts at all.
+    for (int digit = 0; digit <= 7; ++digit) {
+        EXPECT_EQ(lossOfLock(digit, lockLostNowBits(lossOfLockBits(3))), (digit & 1) != 0) << digit;
+        EXPECT_FALSE(lossOfLock(digit, lockLostNowBits(lossOfLockBits(2)))) << digit;
+    }
 }
 
 TEST(LossOfLockDigit, TheScanTakesTheConfiguredMask) {
@@ -61,10 +66,11 @@ TEST(LossOfLockDigit, TheScanTakesTheConfiguredMask) {
 TEST(LossOfLockDigit, NoPlaceOfTheNetworkReadsTheDigitByItself) {
     // A test of a digit's bits, or of a digit against 0, outside the one function: `lli & 1`, `g.lli2 != 0`.  In a
     // source that names the flags' map, a test of bit 0 under any other name as well: `flag & 0x01`.
-    const std::regex own_test(R"((\blli[12]?\b|->lli\b|\.lli\b)\s*(\)\s*)*(&\s*(0x)?[0-9]|[!=]=\s*0\b))");
+    const std::regex own_test(R"((\blli(_of_sig|[12])?\b|->lli\b|\.lli\b)\s*(\)\s*)*(&\s*(0x)?[0-9]|[!=]=\s*0\b))");
     ASSERT_TRUE(std::regex_search("if (lli & 1)", own_test));
     ASSERT_TRUE(std::regex_search("(g.lli1 != 0 || g.lli2 != 0)", own_test));
     ASSERT_TRUE(std::regex_search("((o[0]->lli | o[2]->lli) & 1) != 0", own_test));
+    ASSERT_TRUE(std::regex_search("v.lli = qc.gap_reentry_lli && lli_of_sig != 0;", own_test));
     ASSERT_FALSE(std::regex_search("lossOfLock(g.lli1 | g.lli2, bits)", own_test));
     ASSERT_FALSE(std::regex_search("o.lli_flags[code] |= 0x1;", own_test));
     const std::regex bit_zero(R"([^&|]&\s*(0x0*)?1u?\b)");
