@@ -1242,6 +1242,7 @@ add_executable(gnss_tests
     tests/network/test_station_open_response.cpp
     tests/network/test_station_open_since_event.cpp
     tests/network/test_station_memory.cpp
+    tests/network/test_station_signal_lines.cpp
     tests/network/test_snapshot_fingerprint_pins.cpp
     tests/network/test_phase_family.cpp
     tests/network/test_ring_fix_nn_monitor.cpp
