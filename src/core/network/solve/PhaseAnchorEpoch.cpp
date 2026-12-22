@@ -388,27 +388,18 @@ void networkPhaseAnchorEpoch(NetworkRun& run, const NetworkEpoch& ep, EpochPassA
             }
             // Anchor-slip handover readback, with identities on both edges: the retired
             // incumbent is the row's station; the successor and the branch are in the
-            // detail. A cold outcome is a gauge re-realization, and the row says so. A
-            // directive whose ban left no successor leaves the family unpinned for the
-            // epoch and writes no row: it has touched no family, so it counts as inert.
+            // detail. A cold outcome is a gauge re-realization, and the row says so.
+            // A family that was not re-hosted has no identities to report and no row; the run-end
+            // line tells one without a successor from one the election passed over.
             for (const auto& d : ctx.inject.anchor_now_slip) {
-                if (d.n_families == 0) {
-                    // The election passed the family over (coverage-gated, bridged or
-                    // pruned), or the ban left it no candidate. There are no identities
-                    // to report. It is counted so the run-end readout can separate it
-                    // from a handover that happened.
-                    ++ctx.counters.n_anc_slip_inert;
-                    continue;
-                }
-                const char* branch = d.n_no_successor > 0 ? "none"
-                                   : (d.n_cold_fallback > 0 ? "cold" : "continuous");
-                if (d.n_no_successor > 0) {
-                    ++ctx.counters.n_anc_slip_no_successor;   // not re-hosted
-                } else {
-                    ++ctx.counters.n_anc_slip_handed;
-                    if (d.n_cold_fallback > 0) ++ctx.counters.n_anc_slip_cold;
-                    else                       ++ctx.counters.n_anc_slip_continuous;
-                }
+                const AnchorSlipOutcome outcome = anchorSlipOutcome(d);
+                if (outcome == AnchorSlipOutcome::Inert)       { ++ctx.counters.n_anc_slip_inert;        continue; }
+                if (outcome == AnchorSlipOutcome::NoSuccessor) { ++ctx.counters.n_anc_slip_no_successor; continue; }
+                const bool cold = outcome == AnchorSlipOutcome::Cold;
+                const char* branch = cold ? "cold" : "continuous";
+                ++ctx.counters.n_anc_slip_handed;
+                if (cold) ++ctx.counters.n_anc_slip_cold;
+                else      ++ctx.counters.n_anc_slip_continuous;
                 emitEvent("PHASE_ANCHOR", "anchor_slip_handover",
                           StateKeys::makeAmbiguityKey(d.sat, d.signal),
                           d.retired.empty() ? std::string("-") : d.retired.front(),
@@ -538,7 +529,7 @@ void networkPhaseAnchorEpoch(NetworkRun& run, const NetworkEpoch& ep, EpochPassA
                 // With every handover declared and the basis held, the network-wide erase
                 // is not needed: the carries are not stale, they are expressed against a
                 // datum whose move the consumer has been told about. The erase counter is
-                // therefore expected to read 0 on an armed arm. The erase stays in the code
+                // therefore expected to read 0 without the cold release below. The erase stays in the code
                 // so the off path and every other datum realization keep it unchanged.
                 //
                 // Cold release (network.phase_datum_held_cold_release): that premise holds

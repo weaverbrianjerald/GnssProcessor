@@ -274,7 +274,7 @@ namespace GnssProcessor {
     /// dropped, the changed life-stamp fields (`change_bits`, the ArcLifeField bits: 1
     /// adm_generation, 2 adm_run_start, 4 has_carry, 8 birth_ep, 16 dropped_ep, 32 relevel_s,
     /// 64 flag_ep) and the free-epoch latch's cause bits (`free_cause`: 1 MW, 2 LLI, 4 IF-TD,
-    /// 8 T4 attribution, 16 T3 consensus, 32 wind-up, 64 gap re-entry, 128 GF jump).  A cycle
+    /// 8 a test event's free, 32 wind-up, 64 gap re-entry, 128 GF jump, 256 earthquake).  A cycle
     /// release (event `release_cycle`) names the DD whose arcs were released, its cause
     /// (contradiction with `value` and `implied`, revalidation, acceptance, degenerate), the rows
     /// that held any of its arcs and the rows dropped; a seam gap (event `release_all`) the rows

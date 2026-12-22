@@ -209,9 +209,9 @@ void networkChannelAllRunEnd(const NetworkRunContext& ctx, const GnssConfig& con
               "WHOLESALE: one channel's verdict reaches every channel of the cell.  The "
               "eight pair sites the audit named select BANDS, not channels, and are "
               "unchanged.  ACTIONS taken on an extra channel are counted separately: "
-              "the row-level gap re-entry tier reached {} of them"
-              ", and the per-tier slip census of the second-phase line above covers "
-              "the rest.",
+              "the row-level gap re-entry tier reached {} of them, and the slip census "
+              "of the second-phase line above counts every one in the free-epoch latch "
+              "(RAIM's refloats are in neither).",
               C.xchan_phase_cells, C.xchan_cells_total, C.xchan_code_cells,
               gap_extra_channel);
     log->info("Network (INTER-SIGNAL STATES): {} station-epoch(s) "

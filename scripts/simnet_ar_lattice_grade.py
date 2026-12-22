@@ -69,7 +69,7 @@ FCF_CAUSES = ("replay", "gross", "contradiction", "revalidation", "acceptance", 
 STAMP_FIELDS = ("adm_generation", "adm_run_start", "has_carry", "birth_ep", "dropped_ep",
                 "relevel_s", "flag_ep")
 FREE_CAUSES = ("mw", "lli", "if_td", "t4_attrib", "t3_consensus", "windup", "gap_reentry",
-               "gf_jump")
+               "gf_jump", "station_open")
 
 
 def rows_of(path):
@@ -84,9 +84,9 @@ def rows_of(path):
 
 
 def bits(value, names):
-    """The names of the set bits of an integer column (empty string: none)."""
+    """The names of the set bits of an integer column (empty string: none); a bit without a name is "bit<k>"."""
     v = int(value) if value else 0
-    return [n for k, n in enumerate(names) if v & (1 << k)]
+    return [names[k] if k < len(names) else f"bit{k}" for k in range(v.bit_length()) if v & (1 << k)]
 
 
 class Truth:

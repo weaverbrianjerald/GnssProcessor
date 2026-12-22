@@ -78,16 +78,18 @@ struct PhaseAnchorEpochCounters {
     /// re-hosted.  continuous / cold: the successor pinned at its own carried value_abs,
     /// or pinned at 0 because no usable ledger entry survived the variance gates; a cold
     /// outcome is a gauge re-realization and is never folded into the continuous total.
-    /// no_successor: reads 0 (a directive whose ban left no candidate is counted as inert).
-    /// inert: the directive re-hosted no family: the election passed its key over (gated, bridged or
-    /// pruned column), or the ban left no candidate and the family went unpinned for the epoch.
+    /// no_successor: the ban left the family no candidate (the freed anchor was its only tracker),
+    /// and it went unpinned for the epoch.
+    /// inert: the election passed the directive's key over (gated, bridged or pruned column), or a
+    /// scripted handover of the same family took its place (test schedules only).
     /// Armed with staged = 0 on a run whose detectors fired does not prove a quiet network; it is
-    /// the first thing to check.  staged > 0 with handed and inert both 0 is dead wiring.
+    /// the first thing to check.  staged > 0 with handed and no_successor both 0 is dead wiring: every
+    /// directive was passed over.  handed, no_successor and inert add up to staged.
     long long n_anc_slip_staged = 0, n_anc_slip_handed = 0,   ///< staged directives the election re-hosted
               n_anc_slip_continuous = 0,   ///< handed families whose successor was pinned at its own carried value_abs
               n_anc_slip_cold = 0,   ///< handed families whose successor was pinned at 0 (no usable ledger entry survived the variance gates)
-              n_anc_slip_no_successor = 0,   ///< reads 0: a directive whose ban left no candidate counts in n_anc_slip_inert
-              n_anc_slip_inert = 0,   ///< directives that re-hosted no family (key passed over by the election, or no candidate left)
+              n_anc_slip_no_successor = 0,   ///< directives whose ban left the family no candidate
+              n_anc_slip_inert = 0,   ///< directives whose key the election passed over
               n_anc_slip_epochs = 0;   ///< epochs on which at least one directive was staged
     /// Split-referenced satellite census, run at every anchor election whether or not
     /// network.cycle_slip.common_band_scope is on: how many satellites have >= 2 anchored

@@ -521,7 +521,7 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
             // The LLI-only path takes the receiver's bits directly.  It
             // changes only the sibling drains, since the LLI drain already frees
             // exactly the flagged bands.  Both rules receive anchors_sat, so the
-            // anchor clause applies on either path; the always-on
+            // anchor clause applies on either path; the anchor election's
             // split-referenced-satellite census reads what co-location costs.
             const CommonBandVerdict v =
                 lli_only ? networkCommonBandLliVerdict(live, ev, anchors_sat)
@@ -636,7 +636,16 @@ int networkCommonBandScopeRunEnd(const NetworkRunEndView& v) {
     // number: under the all-band union every live band of a fired arc would have been
     // freed.
     const auto& C = ctx.counters;
-    const double ep = static_cast<double>(std::max<long long>(C.n_cb_split_epochs, 1));
+    // The split-referenced satellites are counted at each anchor election.  Under the eq34 chain
+    // and the legacy pivot datum none runs, and a mean of zero over no epoch would read as a
+    // result, so the line says that nothing was counted.
+    std::string split = "split-referenced satellites not counted, no anchor election ran";
+    if (C.n_cb_split_epochs > 0) {
+        const double ep = static_cast<double>(C.n_cb_split_epochs);
+        split = fmt::format("split-referenced satellites mean {:.1f} / max {} of {:.1f} anchored",
+                            static_cast<double>(C.n_cb_split_sats_sum) / ep, C.n_cb_split_sats_max,
+                            static_cast<double>(C.n_cb_split_multi_sum) / ep);
+    }
     // Refusals of the reference-arc clause, with the per-chain breakdown
     // inline: each refusal costs one dead zone per chain whose reference the arc
     // is, so the total alone cannot say which chains bore the cost.
@@ -648,9 +657,7 @@ int networkCommonBandScopeRunEnd(const NetworkRunEndView& v) {
               "co-locate {}), IF-TD vetoes {}, ref-arc refusals {}{}, "
               "immature pairs {}, LLI shadows {}, "
               "LLI-epoch verdicts {} ({} narrowed, {} anchor co-locate), "
-              "weak silences {}; "
-              "split-referenced satellites mean {:.1f} / max {} of {:.1f} anchored "
-              "[knob {}{}].",
+              "weak silences {}; {} [knob {}{}].",
               C.n_cb_verdicts, C.n_cb_narrowed, C.n_cb_bands_kept,
               C.n_cb_all_no_exoneration + C.n_cb_all_inconsistent
                   + C.n_cb_anchor_colocate,
@@ -662,10 +669,7 @@ int networkCommonBandScopeRunEnd(const NetworkRunEndView& v) {
               C.n_cb_immature_pairs, C.n_cb_lli_shadow,
               C.n_cb_lli_verdicts, C.n_cb_lli_narrowed,
               C.n_cb_lli_anchor_colocate,
-              C.n_cb_weak_silence,
-              static_cast<double>(C.n_cb_split_sats_sum) / ep,
-              C.n_cb_split_sats_max,
-              static_cast<double>(C.n_cb_split_multi_sum) / ep,
+              C.n_cb_weak_silence, split,
               config_.networkCycleSlipCommonBandScope() ? "on" : "off",
               config_.networkCycleSlipCommonBandScope()
                   ? std::string{}

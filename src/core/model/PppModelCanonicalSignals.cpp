@@ -131,7 +131,16 @@ namespace GnssProcessor {
         return CanonicalSignalRule::Count;
     }
 
-    void PppModel::decideConstellationCanonicals(const std::vector<RinexObservation>& observations) {
+    void PppModel::decideConstellationCanonicals(const std::vector<RinexObservation>& observations,
+                                                 std::vector<std::string>* signal_notes) {
+        // A line of the decision for the main log.  The network models its stations in
+        // parallel, where a line would stand in the threads' order and without a time, so it
+        // takes the lines and logs them after its loop.
+        const auto note = [&](const std::string& line) {
+            if (signal_notes) signal_notes->push_back(line);
+            else log_manager_.getLogger("main_log")->info("{}", line);
+        };
+
         // Group observations by constellation so per-constellation tallies
         // only consider that constellation's satellites.
         std::map<std::string, std::vector<const RinexObservation*>> by_cons;
@@ -304,13 +313,13 @@ namespace GnssProcessor {
                 canon_audit_entries_  += n_seen;
                 canon_audit_disagree_ += n_diff;
                 constellation_canonical_audit_pending_.erase(cons);
-                log_manager_.getLogger("main_log")->info(
+                note(fmt::format(
                     "Canonical signals audited for {} station '{}' ({} sats this "
                     "epoch): {} of {} restored entr{} would have been decided "
                     "DIFFERENTLY here{}{} | this epoch's tally: {}",
                     cons, canonical_trace_label_.empty() ? "-" : canonical_trace_label_,
                     sat_obs_list.size(), n_diff, n_seen, n_seen == 1 ? "y" : "ies",
-                    n_diff > 0 ? " — " : "", disagreements, summary);
+                    n_diff > 0 ? " — " : "", disagreements, summary));
                 continue;
             }
 
@@ -331,20 +340,20 @@ namespace GnssProcessor {
             // The same decision on main_log, which every run writes; the ppp_model
             // log is empty (0 bytes) in every run, so the line above is not seen.
             // Trace-class: products are byte-identical (RS-8, §21.16).
-            log_manager_.getLogger("main_log")->info(
+            note(fmt::format(
                 "Canonical signals decided for {} station '{}' ({} sats this epoch): {}",
                 cons, canonical_trace_label_.empty() ? "-" : canonical_trace_label_,
-                sat_obs_list.size(), summary);
+                sat_obs_list.size(), summary));
             // A latch that the declaration moved is logged on the same logger as the
             // decision, so an armed run can be read from the trace as well as from
             // the counters.  Silent when the declaration changed nothing, so an
             // inert arm adds no bytes.
             if (!declared_note.empty())
-                log_manager_.getLogger("main_log")->info(
+                note(fmt::format(
                     "Canonical latch FOLLOWS the producer's declared roster for {} station "
                     "'{}' (network.closed_loop.roster_latch): {}",
                     cons, canonical_trace_label_.empty() ? "-" : canonical_trace_label_,
-                    declared_note);
+                    declared_note));
 
             // One line per station and constellation naming the latch and its
             // runner-up with both counts, under either rule, so a run states which
@@ -369,7 +378,7 @@ namespace GnssProcessor {
             // stays byte-identical, and a run that turned the clause off says so on
             // the line that states the latch, which is where an arm of the code
             // half is read.
-            log_manager_.getLogger("main_log")->info(
+            note(fmt::format(
                 "Canonical latch for {} station '{}' (rule={}{}{}, min_coverage={:.2f}, "
                 "{} sats this epoch): {}",
                 cons, canonical_trace_label_.empty() ? "-" : canonical_trace_label_,
@@ -382,16 +391,16 @@ namespace GnssProcessor {
                     ? std::string()
                     : std::string(", code_follows_phase=false"),
                 config_.canonicalSignalMinCoverage(), sat_obs_list.size(),
-                latch_detail.empty() ? std::string("(none)") : latch_detail);
+                latch_detail.empty() ? std::string("(none)") : latch_detail));
             // Why each code cell latched what it did under the bias-coverage rule: per
             // band, every code candidate's satellites with a stream code bias against
             // those tracking it.  One line per station and constellation, only armed.
             if (bias_rule)
-                log_manager_.getLogger("main_log")->info(
+                note(fmt::format(
                     "Canonical latch counted on the stream's code biases for {} station '{}' "
                     "(network.closed_loop.code_latch_bias_coverage): {}",
                     cons, canonical_trace_label_.empty() ? "-" : canonical_trace_label_,
-                    bias_note);
+                    bias_note));
         }
     }
 

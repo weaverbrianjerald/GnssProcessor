@@ -59,6 +59,8 @@
 #include "network/diag/DdFrac.hpp"
 #include "network/carry/DdPriorBuild.hpp"
 #include "network/emit/EmitStore.hpp"
+#include "network/emit/LinkIono.hpp"
+#include "network/solve/StationEntry.hpp"
 #include "network/ar/FixedCycles.hpp"
 #include "network/diag/FrameDiag.hpp"
 #include "network/qc/GrossLos.hpp"
@@ -210,6 +212,10 @@ using SigPbHoldCloneUpdate = void (*)(NetworkRun&, const NetworkEpoch&);   // W3
 static_assert(std::is_same_v<decltype(static_cast<SigPbHoldCloneUpdate>(&networkPbHoldCloneUpdate)), SigPbHoldCloneUpdate>);
 using SigEmitStore = void (*)(NetworkRun&, const NetworkEpoch&, NetworkSolutionEpoch&);   // W3 direct
 static_assert(std::is_same_v<decltype(static_cast<SigEmitStore>(&networkEmitStore)), SigEmitStore>);
+using SigEmitLinkIono = void (*)(NetworkRun&, const NetworkEpoch&);
+static_assert(std::is_same_v<decltype(static_cast<SigEmitLinkIono>(&networkEmitLinkIono)), SigEmitLinkIono>);
+using SigStationEntryCold = void (*)(NetworkRun&, const NetworkEpoch&);
+static_assert(std::is_same_v<decltype(static_cast<SigStationEntryCold>(&networkStationEntryCold)), SigStationEntryCold>);
 using SigIonoDiag = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 direct
 static_assert(std::is_same_v<decltype(static_cast<SigIonoDiag>(&networkIonoDiag)), SigIonoDiag>);
 using SigDdFrac = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 direct
