@@ -9,10 +9,12 @@
 
 namespace GnssProcessor {
 
-/// Set by the handler, read by the poll loops; a run clears it before it installs the handler.
+/// True when the run is to end: set by the handler, and by runRealTime when the network's product file declares an a priori
+/// that the live path cannot follow.  Read by the poll loops; a run clears it before it installs the handler.
 extern std::atomic<bool> g_stop_requested;
 
-/// Install the handler that sets @c g_stop_requested: Ctrl+C, Ctrl+Break and console close, or SIGINT and SIGTERM.
+/// Install the handler that sets @c g_stop_requested: Ctrl+C, Ctrl+Break, console close, logoff and shutdown, or SIGINT
+/// and SIGTERM.
 void installStopHandler();
 
 /// Remove the handler that @c installStopHandler installed.
