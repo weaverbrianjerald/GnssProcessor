@@ -5,6 +5,7 @@
 
 #include "products/StationInfoFile.hpp"
 #include "products/StationInfoScanProbe.hpp"
+#include "products/TextTrim.hpp"
 #include "math/Coordinates.hpp"
 
 #include <fmt/format.h>
@@ -69,14 +70,6 @@ namespace {
                 if (e.is_number()) out.push_back(e.get<double>());
         }
         return out;
-    }
-
-    /// Trim ASCII whitespace, keeping case (for equipment TYPE / serial compares).
-    std::string trimCopy(const std::string& s) {
-        const auto b = s.find_first_not_of(" \t\r\n");
-        if (b == std::string::npos) return {};
-        const auto e = s.find_last_not_of(" \t\r\n");
-        return s.substr(b, e - b + 1);
     }
 
     /// Trim ASCII whitespace and upper-case (for case-insensitive key matching).
