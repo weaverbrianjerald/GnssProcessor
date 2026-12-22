@@ -11,12 +11,29 @@
  *   2. the links' floats and their joint covariance are formed.  A link's own float says nothing there, since the wet
  *      delays start afresh, but given all the other held integers it is known to a fraction of a cycle;
  *   3. each alternative "this arc is off by whole cycles" is tested against "nothing is wrong"
- *      (@ref ringFixStopJointTest), the worst one above the level's bound is removed, and the test repeats without it;
+ *      (@ref ringFixStopJointTest), the worst one above the level's bound is named, and the test repeats without it;
  *   4. the epoch is solved again with the rows of the accepted links, and that solution is the epoch's.
  *
  * An alternative is an arc, not a link: a slip on a chord moves that chord's own loop, a slip on a tree edge moves every
- * loop that runs through the edge.  Removing a tree edge's alternative releases the held links whose loops run through it;
- * the edge stays, as part of the frame.
+ * loop that runs through the edge.  A named chord is the link itself, and it is released.  A named tree edge leaves the tree
+ * alone and its links stay: they still hold each other, and only the edge's own integer is in doubt, whose pin is a choice of
+ * frame.  (Releasing every link through it costs up to 37 right links for one edge named just above the bound.)
+ *
+ * The two edges of that event:
+ *   - at the test, the edge's pins are loosened to @ref kRingFixStopPinSigmaM for the rest of the epoch, so that the held links
+ *     place the vertices the edge had attached, and a request (NetworkRingFix::tree_edge, its cuts) asks the next election to
+ *     take the edge's seat on both bands;
+ *   - the next election hangs the edge's child on another arc, a held link first.  The arc then is an ordinary link without a
+ *     carried entry: it is not held at its old target, and it is held again only through the ring fix's own gate.
+ *
+ * When the edge cannot be unseated, the held links through it are released, and each way is an event with a counter:
+ *   - at the test, an edge that is in the loops of one band alone: a request unseats the edges of a pair family, on both bands.
+ *     The edge stays and every accepted link through it is released (the event's action @c links_released).  The links released
+ *     may be the ones that were to take another named edge's place, so the edges named with it are answered the same way;
+ *   - at the next election, no other route to its child, as when the links through it have set or slipped since: the chain's slip
+ *     row keeps the edge in place and releases it, and the cut releases every held link across it (the answer @c in_place).
+ * Without @c network.ring_fix.held_first the child may hang on a link that is not held; the chain's rehost row then releases the
+ * links across it as well.
  *
  * The test needs the wind-up walked through the stop (network/slip/StopReturn.hpp; the loader refuses the key without
  * it): restarted accumulators put whole cycles on dozens of arcs at once, which no test of this kind can sort out.
@@ -35,13 +52,19 @@
  *
  * Events: RINGFIX @c stop_test (one per test: the links, the accepted, the released, the unproven, those still waiting),
  * RINGFIX @c stop_test_released (one per released link: the statistic, its bound and the arc) beside the release's own row
- * (cause resume); the counters are in RingFixStopState and on the stop's run-end line.
+ * (cause resume); RINGFIX @c stop_edge_named (one per named tree edge: the statistic, its bound, the pair, @c unseat or
+ * @c links_released), @c stop_edge_unseated (the election's answer: @c deseated, @c in_place or @c gone), @c stop_edge_returned
+ * (the arc seen again as an ordinary link) and @c stop_edge_decided (held again through the ring fix's gate, at the old integers or
+ * others, or taken back into the tree by a later election).  The counters are in RingFixStopState and on the stop's run-end line.
  */
 
 #include "network/driver/RunTypes.hpp"   // EpochAction, EpochWorkspace
 
 #include <Eigen/Core>
 
+#include <cstdint>
+#include <string>
+#include <tuple>
 #include <vector>
 
 namespace GnssProcessor {
@@ -50,9 +73,14 @@ struct NetworkRun;
 struct NetworkEpoch;
 struct EpochDdBuild;   // network/driver/Epoch.hpp
 struct SolveDatum;     // network/solve/SolveGlue.hpp
+enum class RingFixTreeEdgeCutOutcome : std::uint8_t;   // network/ar/RingFix.hpp
 
 /// An arc is proven when one cycle on both of its bands is found with at least this probability.
 inline constexpr double kRingFixStopProvenPower = 0.8;
+
+/// The sigma a named tree edge's pins are loosened to for the rest of the epoch (m).  Not taken away: a station attached by the
+/// edge alone would lose its positive definite block, whose receiver phase biases the pins fix.
+inline constexpr double kRingFixStopPinSigmaM = 10.0;
 
 /// One term of a link's loop on one band: the arc it runs through and its integer coefficient.
 struct RingFixStopTerm {
@@ -69,25 +97,27 @@ struct RingFixStopTestInput {
     double          sigma_scale{1.0};     ///< The factor on the formal sigmas (network.ring_fix.sigma_scale).
     double          level{1e-3};          ///< The level of each test.
     int             n_arcs{0};            ///< The number of arcs.
+    std::vector<int> own_link;            ///< Per arc, the link whose own arc it is; -1 (and past the end): a tree edge.
     std::vector<RingFixStopTerm> terms;   ///< Every loop's terms.
 };
 
-/// One alternative found and removed.
-struct RingFixStopRemoval {
-    int              arc{-1};    ///< The arc.
-    double           T{0.0};     ///< Its statistic at the round it was removed.
-    int              dof{0};     ///< Its degrees of freedom (the bands the arc is in).
-    std::vector<int> links;      ///< The links removed with it.
+/// One arc the test named.
+struct RingFixStopNamed {
+    int    arc{-1};          ///< The arc.
+    double T{0.0};           ///< Its statistic at the round it was named.
+    int    dof{0};           ///< Its degrees of freedom (the bands the arc is in).
+    int    link{-1};         ///< The link whose own arc it is, released; -1: a tree edge.
+    int    links_through{0}; ///< A tree edge: the accepted links whose loops run through it (never none).
 };
 
 /// What the joint test decided.
 struct RingFixStopTestResult {
     bool                            valid{false};       ///< False when the covariance is not positive definite: nothing decided.
-    std::vector<char>               kept;               ///< Per link: 1 accepted, 0 removed.
-    std::vector<RingFixStopRemoval> removed;            ///< The removals, in order.
+    std::vector<char>               kept;               ///< Per link: 1 accepted, 0 released.
+    std::vector<RingFixStopNamed>   named;              ///< The arcs named, in order.
     double                          max_T_kept{0.0};    ///< The largest statistic left when the test ended.
     /// Per arc, the probability that one cycle on both of its bands is found at the level, on the accepted links (-1 for
-    /// an arc in none of their loops).
+    /// a named arc and one in none of their loops).
     std::vector<double>             power;
 };
 
@@ -109,16 +139,21 @@ double ringFixStopLogTail(double T, int dof);
 double ringFixStopPower(double level, int dof, double lambda);
 
 /**
- * @brief The joint test of held integers against single-arc alternatives, with the worst removed until none is left.
+ * @brief The joint test of held integers against single-arc alternatives, the worst named until none is above the level.
  *
  * With P the inverse of the scaled covariance and C an arc's columns (its coefficient in each loop, one column per band),
  * the statistic of the arc is (C' P w)' (C' P C)^-1 (C' P w): chi-square with one degree of freedom per band when nothing
- * is wrong.  The arc of the smallest tail probability under the level is removed with every link whose loop runs through
- * it, and the remaining links are tested again on their own covariance.  Two arcs in the same loops have the same
- * statistic; the one of the lower index is named.
+ * is wrong.  The arc of the smallest tail probability under the level is named, its shift becomes an unknown (P loses the
+ * arc's columns), and the remaining arcs are tested again.  A link's own arc releases that link and no other; a tree edge
+ * releases none.  Two arcs in the same loops have the same statistic: a link's own arc is named before a tree edge, else the
+ * one of the lower index.
+ *
+ * A named tree edge always keeps an accepted link through it, and the named edges stay independent of each other on the accepted
+ * links: an arc whose columns the arcs named before it have used up carries no information and is not named.  So the links left
+ * can take the places of all of them.
  *
  * @param in The links' misfits, covariance and loops.
- * @return The accepted links, the removals and the power left.
+ * @return The accepted links, the arcs named and the power left.
  */
 RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in);
 
@@ -129,10 +164,12 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in);
  * integers.  Gate: the ring fix's state, @c network.ring_fix.network_stop_test_level above 0 and a link waiting.
  *
  * @param run          The run. Written: the estimator (rebuilt by the replays), the ring fix's links, waiting set and
- *                     counters, the released links' carried entries, run.traces (events). Read: the stations.
+ *                     counters, the released links' carried entries, the named tree edges with their requests to the next
+ *                     election, run.traces (events). Read: the stations.
  * @param ep           The epoch: se, clock, assembly (asm_res), the chain's record.
  * @param datum        The clock datum (read: plan).
- * @param ws           [in/out] The replay's capture (read) and the hold rows left out (written: the released links').
+ * @param ws           [in/out] The replay's capture (read) and the hold rows left out and the pins loosened (written: the released
+ *                     links', the leaving tree edges').
  * @param est_index_of [in/out] The station-slot map, rebuilt by each replay.
  * @param dd_build     [in/out] The DD carry build, rewritten by each replay.
  * @param x_s          [in/out] The shared solution, replaced by the final replay's.
@@ -140,5 +177,18 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in);
  */
 EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& datum, EpochWorkspace& ws,
                                    std::vector<int>& est_index_of, EpochDdBuild& dd_build, Eigen::VectorXd& x_s);
+
+/**
+ * @brief The election's answer to a request of the stop test: the named tree edge unseated, kept in place or already gone.
+ *
+ * Called by the hold epoch's stage that reads the cuts' outcomes (networkRingFixHoldTreeEdgeCuts), in the epoch of the election.
+ *
+ * @param run     The run. Written: the named edges' record, the counters, run.traces (the RINGFIX stop_edge_unseated event).
+ * @param ep      The epoch: se, clock, the chain's record (the child's new parent).
+ * @param edge    The edge: (station, satellite, band-1 signal).
+ * @param outcome What the election did.
+ */
+void networkRingFixStopEdgeAnswered(NetworkRun& run, const NetworkEpoch& ep, const std::tuple<int, std::string, std::string>& edge,
+                                    RingFixTreeEdgeCutOutcome outcome);
 
 }  // namespace GnssProcessor

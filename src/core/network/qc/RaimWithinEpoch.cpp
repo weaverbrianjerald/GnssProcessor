@@ -32,6 +32,7 @@
 #include "network/carry/StationPositionPrior.hpp"   // stationPositionOpenEdit (route A's rows)
 #include "network/state/Entities.hpp"    // the station's position record (route A's opening)
 #include "network/ar/RingFix.hpp"        // NetworkRingFix (the post-fit flag reads which links are held)
+#include "network/ar/RingFixStopTest.hpp"   // kRingFixStopPinSigmaM
 #include "network/solve/ChainChordTable.hpp"   // chainWavelengthM (the projection's wavelengths)
 #include "network/qc/Relevel.hpp"
 #include "network/qc/RhsAttrib.hpp"   // flight-recorder trip latch and inline A4 dump (INC-5)
@@ -526,6 +527,16 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
     if (cli != ws.we_culprits.code_los.end() && !cli->second.empty()) {
         networkWeCodeLeaveOut(R, cli->second, w_ci);
         if (w_ci.size() > 0) wr = &w_ci;
+    }
+    // The pins of the tree edges the test after a stop of the network named (network/ar/RingFixStopTest.hpp): loosened, so
+    // that the held links place what the edge had attached.
+    for (Eigen::Index row = 0; !ws.pins_loosened.empty() && row < R.w.size(); ++row) {
+        const RowTag& tag = rowTagAt(R, row);
+        if (tag.kind != ContributionKind::AmbiguityPin || !tag.sat.valid()
+            || ws.pins_loosened.count({static_cast<int>(i), net::satKey(tag.sat), net::signalKey(tag.signal)}) == 0) continue;
+        if (w_ci.size() == 0) w_ci = R.w;
+        w_ci(row) = 1.0 / (kRingFixStopPinSigmaM * kRingFixStopPinSigmaM);
+        wr = &w_ci;
     }
     // A_r columns of this station's ambiguities to refloat (withhold their prior).
     // A satellite culprit refloats its ambiguities at every station tracking it: a

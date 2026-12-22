@@ -2423,6 +2423,9 @@ struct EpochWorkspace {
     /// of the held integers after a stop of the network (network/ar/RingFixStopTest.hpp), read by every replay of the
     /// epoch from then on (networkReplayEpoch and the within-epoch tier's own).  Empty at every other epoch.
     std::set<std::tuple<int, std::string, std::string>> hold_rows_out;
+    /// The tree edges whose pins are loosened for the rest of this epoch, by the same identity, written and read as
+    /// @ref hold_rows_out: the edges the same test named and the next election unseats.
+    std::set<std::tuple<int, std::string, std::string>> pins_loosened;
 };
 
 /**

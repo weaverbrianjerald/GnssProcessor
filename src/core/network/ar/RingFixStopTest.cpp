@@ -76,61 +76,76 @@ double ringFixStopPower(double level, int dof, double lambda) {
 
 namespace {
 
-/// One arc's statistic on the links still in the test.
+/// One arc's statistic.
 struct ArcStatistic {
-    double T{0.0};
-    int    dof{0};
+    double       T{0.0};
+    int          dof{0};
+    Eigen::Index band{0};   ///< One degree of freedom: the band whose column carries it.
 };
 
-/// An arc's columns against the links still in the test: its two projections C'Pw and the 2 x 2 block C'PC (11, 12, 22; a
-/// band the arc is not in has a zero column).
+/// An arc's columns against the links: its two projections C'Pw and the 2 x 2 block C'PC (11, 12, 22; a band the arc is not
+/// in has a zero column).
 struct ArcProjection {
     std::array<double, 2> g{0.0, 0.0};
     std::array<double, 3> M{0.0, 0.0, 0.0};
 };
 
-/// The projection of one arc.  @p row_of gives a link's first row, -1 when it has left the test.
-ArcProjection arcProjection(const std::vector<RingFixStopTerm>& terms, const std::vector<int>& row_of,
-                            const Eigen::MatrixXd& P, const Eigen::VectorXd& Pw) {
+ArcProjection arcProjection(const std::vector<RingFixStopTerm>& terms, const Eigen::MatrixXd& P, const Eigen::VectorXd& Pw) {
     ArcProjection out;
     for (const RingFixStopTerm& t : terms) {
-        const int r = row_of[static_cast<std::size_t>(t.link)];
-        if (r < 0) continue;
-        out.g[static_cast<std::size_t>(t.band)] += t.coeff * Pw(r + t.band);
-        for (const RingFixStopTerm& u : terms) {
-            const int s = row_of[static_cast<std::size_t>(u.link)];
-            if (s < 0 || t.band > u.band) continue;
-            out.M[static_cast<std::size_t>(t.band + u.band)] +=
-                static_cast<double>(t.coeff) * u.coeff * P(r + t.band, s + u.band);
-        }
+        out.g[static_cast<std::size_t>(t.band)] += t.coeff * Pw(2 * t.link + t.band);
+        for (const RingFixStopTerm& u : terms)
+            if (t.band <= u.band)
+                out.M[static_cast<std::size_t>(t.band + u.band)] +=
+                    static_cast<double>(t.coeff) * u.coeff * P(2 * t.link + t.band, 2 * u.link + u.band);
     }
     return out;
 }
 
-/// The arc's statistic.  Two proportional columns count as one.
-ArcStatistic arcStatistic(const ArcProjection& p) {
-    constexpr double kProportional = 1e-9;
+/// The arc's statistic.  Two proportional columns count as one, and a column the arcs named so far have used up as none:
+/// what is left of its information, against @p at_start, is rounding.
+ArcStatistic arcStatistic(const ArcProjection& p, const ArcProjection& at_start) {
+    constexpr double kNothingLeft = 1e-9;
     ArcStatistic out;
     const std::array<double, 2>& g = p.g;
-    const double m11 = p.M[0], m12 = p.M[1], m22 = p.M[2];
+    const double m11 = p.M[0] > kNothingLeft * at_start.M[0] ? p.M[0] : 0.0;
+    const double m22 = p.M[2] > kNothingLeft * at_start.M[2] ? p.M[2] : 0.0;
+    const double m12 = p.M[1];
     const double det = m11 * m22 - m12 * m12;
-    if (m11 > 0.0 && m22 > 0.0 && det > kProportional * m11 * m22) {
+    if (m11 > 0.0 && m22 > 0.0 && det > kNothingLeft * m11 * m22) {
         out.dof = 2;
         out.T = (m22 * g[0] * g[0] - 2.0 * m12 * g[0] * g[1] + m11 * g[1] * g[1]) / det;
     } else if (m11 > 0.0 || m22 > 0.0) {
         const std::size_t b = m11 > 0.0 ? 0 : 1;
         out.dof = 1;
+        out.band = static_cast<Eigen::Index>(b);
         out.T = g[b] * g[b] / (b == 0 ? m11 : m22);
     }
     return out;
 }
 
-/// The inverse of the block of @p P^-1 that stays when the rows @p out leave (P is the inverse covariance of all rows).
-Eigen::MatrixXd withoutRows(const Eigen::MatrixXd& P, const std::vector<Eigen::Index>& in,
-                            const std::vector<Eigen::Index>& out) {
-    const Eigen::MatrixXd Pio = P(in, out), Poo = P(out, out);
-    Eigen::MatrixXd R = P(in, in) - Pio * Poo.llt().solve(Pio.transpose());
-    return 0.5 * (R + R.transpose());
+/// The arc's shift made an unknown: its columns leave the inverse covariance @p P and the weighted misfit @p Pw.
+void projectOut(const std::vector<RingFixStopTerm>& terms, const ArcStatistic& st, Eigen::MatrixXd& P, Eigen::VectorXd& Pw) {
+    Eigen::MatrixXd C = Eigen::MatrixXd::Zero(P.rows(), 2);
+    for (const RingFixStopTerm& t : terms) C(2 * t.link + t.band, t.band) += t.coeff;
+    if (st.dof == 1) C = C.col(st.band).eval();   // one band, or two proportional columns
+    const Eigen::MatrixXd PC = P * C;
+    const Eigen::LDLT<Eigen::MatrixXd> S((C.transpose() * PC).eval());
+    Pw -= PC * S.solve(C.transpose() * Pw);
+    P -= PC * S.solve(PC.transpose());
+    P = (0.5 * (P + P.transpose())).eval();
+}
+
+/// The accepted links whose loops run through each named tree edge.  Never none: an arc is named only while its columns, less
+/// those of the arcs named before it, carry information, so the edges' columns stay independent on the accepted links.
+void countLinksThrough(const std::vector<std::vector<RingFixStopTerm>>& of_arc, RingFixStopTestResult& r) {
+    for (RingFixStopNamed& e : r.named) {
+        if (e.link >= 0) continue;
+        std::set<int> through;
+        for (const RingFixStopTerm& t : of_arc[static_cast<std::size_t>(e.arc)])
+            if (r.kept[static_cast<std::size_t>(t.link)] != 0) through.insert(t.link);
+        e.links_through = static_cast<int>(through.size());
+    }
 }
 
 }  // namespace
@@ -139,8 +154,9 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in) {
     RingFixStopTestResult out;
     const Eigen::Index n = in.w.size();
     const int m = static_cast<int>(n / 2);
+    const std::size_t n_arcs = static_cast<std::size_t>(std::max(in.n_arcs, 0));
     out.kept.assign(static_cast<std::size_t>(m), 1);
-    out.power.assign(static_cast<std::size_t>(std::max(in.n_arcs, 0)), -1.0);
+    out.power.assign(n_arcs, -1.0);
     if (n == 0 || n % 2 != 0 || in.Q.rows() != n || in.Q.cols() != n || !in.Q.allFinite() || !in.w.allFinite()) return out;
     const Eigen::MatrixXd Q = 0.5 * in.sigma_scale * in.sigma_scale * (in.Q + in.Q.transpose());
     const Eigen::LLT<Eigen::MatrixXd> llt(Q);
@@ -148,66 +164,61 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in) {
     out.valid = true;
     const double log_level = std::log(in.level);
 
-    std::vector<std::vector<RingFixStopTerm>> of_arc(static_cast<std::size_t>(std::max(in.n_arcs, 0)));
+    std::vector<std::vector<RingFixStopTerm>> of_arc(n_arcs);
     for (const RingFixStopTerm& t : in.terms)
         if (t.arc >= 0 && t.arc < in.n_arcs && t.link >= 0 && t.link < m && (t.band == 0 || t.band == 1) && t.coeff != 0)
             of_arc[static_cast<std::size_t>(t.arc)].push_back(t);
+    const auto ownLink = [&in, m](std::size_t a) {
+        const int j = a < in.own_link.size() ? in.own_link[a] : -1;
+        return j < m ? j : -1;
+    };
+    // The links' own arcs first, so that a tie names the link and not the tree edge.
+    std::vector<std::size_t> order;
+    for (const bool own : {true, false})
+        for (std::size_t a = 0; a < n_arcs; ++a)
+            if ((ownLink(a) >= 0) == own) order.push_back(a);
 
-    std::vector<int> links(static_cast<std::size_t>(m));   // the links still in the test; row 2 k, 2 k + 1 of P is links[k]
-    for (int j = 0; j < m; ++j) links[static_cast<std::size_t>(j)] = j;
     Eigen::MatrixXd P = llt.solve(Eigen::MatrixXd::Identity(n, n));
     P = (0.5 * (P + P.transpose())).eval();
-    Eigen::VectorXd w = in.w;
-    while (!links.empty()) {
-        std::vector<int> row_of(static_cast<std::size_t>(m), -1);
-        for (std::size_t k = 0; k < links.size(); ++k) row_of[static_cast<std::size_t>(links[k])] = static_cast<int>(2 * k);
-        const Eigen::VectorXd Pw = P * w;
-        // The arc of the smallest tail probability.
-        int worst = -1;
+    Eigen::VectorXd Pw = P * in.w;
+    std::vector<ArcProjection> at_start(n_arcs);
+    for (std::size_t a = 0; a < n_arcs; ++a) at_start[a] = arcProjection(of_arc[a], P, Pw);
+    std::vector<char> named(n_arcs, 0);
+    for (std::size_t round = 0; round <= n_arcs; ++round) {
+        constexpr double kTie = 1e-9;   // relative: two arcs in the same loops differ by rounding alone
+        int worst = -1;                 // the arc of the smallest tail probability
         ArcStatistic worst_stat;
         double worst_log = 0.0;
         out.max_T_kept = 0.0;
         std::fill(out.power.begin(), out.power.end(), -1.0);
-        for (int a = 0; a < in.n_arcs; ++a) {
-            const ArcProjection p = arcProjection(of_arc[static_cast<std::size_t>(a)], row_of, P, Pw);
-            const ArcStatistic st = arcStatistic(p);
+        for (const std::size_t a : order) {
+            if (named[a] != 0) continue;
+            const ArcProjection p = arcProjection(of_arc[a], P, Pw);
+            const ArcStatistic st = arcStatistic(p, at_start[a]);
             if (st.dof == 0) continue;
             // One cycle on both bands: the columns' sum.
-            out.power[static_cast<std::size_t>(a)] =
-                ringFixStopPower(in.level, st.dof, p.M[0] + 2.0 * p.M[1] + p.M[2]);
+            out.power[a] = ringFixStopPower(in.level, st.dof, p.M[0] + 2.0 * p.M[1] + p.M[2]);
             out.max_T_kept = std::max(out.max_T_kept, st.T);
             const double lp = ringFixStopLogTail(st.T, st.dof);
-            if (worst < 0 || lp < worst_log) { worst = a; worst_stat = st; worst_log = lp; }
+            if (worst < 0 || lp < worst_log - kTie * std::abs(worst_log)) {
+                worst = static_cast<int>(a);
+                worst_stat = st;
+                worst_log = lp;
+            }
         }
         if (worst < 0 || !(worst_log < log_level)) break;
-        RingFixStopRemoval rem;
-        rem.arc = worst;
-        rem.T = worst_stat.T;
-        rem.dof = worst_stat.dof;
-        for (const RingFixStopTerm& t : of_arc[static_cast<std::size_t>(worst)])
-            if (out.kept[static_cast<std::size_t>(t.link)] != 0) {
-                out.kept[static_cast<std::size_t>(t.link)] = 0;
-                rem.links.push_back(t.link);
-            }
-        std::sort(rem.links.begin(), rem.links.end());
-        out.removed.push_back(std::move(rem));
-        // The remaining links on their own covariance.
-        std::vector<Eigen::Index> in_rows, out_rows;
-        std::vector<int> left;
-        for (std::size_t k = 0; k < links.size(); ++k) {
-            const bool stays = out.kept[static_cast<std::size_t>(links[k])] != 0;
-            for (Eigen::Index b = 0; b < 2; ++b) (stays ? in_rows : out_rows).push_back(static_cast<Eigen::Index>(2 * k) + b);
-            if (stays) left.push_back(links[k]);
-        }
-        const Eigen::VectorXd w_left = w(in_rows);
-        P = withoutRows(P, in_rows, out_rows);
-        w = w_left;
-        links = std::move(left);
-        if (links.empty()) {
-            out.max_T_kept = 0.0;
-            std::fill(out.power.begin(), out.power.end(), -1.0);
-        }
+        const std::size_t a = static_cast<std::size_t>(worst);
+        RingFixStopNamed e;
+        e.arc = worst;
+        e.T = worst_stat.T;
+        e.dof = worst_stat.dof;
+        e.link = ownLink(a);
+        if (e.link >= 0) out.kept[static_cast<std::size_t>(e.link)] = 0;
+        named[a] = 1;
+        out.named.push_back(e);
+        projectOut(of_arc[a], worst_stat, P, Pw);
     }
+    countLinksThrough(of_arc, out);
     return out;
 }
 
@@ -232,6 +243,8 @@ struct StopLinks {
     std::vector<RingFixLinkId>               ids;     ///< The waiting links whose two rows are in this epoch's system.
     std::vector<RingFixStopTerm>             terms;   ///< Their loops.
     std::vector<std::pair<int, std::string>> arcs;    ///< The arcs of the loops, by first appearance.
+    std::vector<std::array<std::string, 2>>  signals; ///< Per arc, its signal in the loops of either band ("" in none).
+    std::vector<int>                         own_link; ///< Per arc, the link whose own arc it is (-1: a tree edge).
     std::map<RingFixLinkId, std::pair<int, std::string>> broken;   ///< Links released untested: the ended arc in their loop.
 };
 
@@ -271,9 +284,13 @@ StopLinks linksUnderTest(const NetworkRingFix& rf, const ChainEpochObs* chain, c
         want[{id.station, id.sat, id.sig2}] = {static_cast<int>(j), 1};
     }
     std::map<std::pair<int, std::string>, int> arc_of;
-    const auto arcIndex = [&](int station, const std::string& sat) {
+    const auto arcIndex = [&](int station, const std::string& sat, const std::string& signal, int band) {
         const auto [it, fresh] = arc_of.try_emplace({station, sat}, static_cast<int>(out.arcs.size()));
-        if (fresh) out.arcs.emplace_back(station, sat);
+        if (fresh) {
+            out.arcs.emplace_back(station, sat);
+            out.signals.emplace_back();
+        }
+        out.signals[static_cast<std::size_t>(it->second)][static_cast<std::size_t>(band)] = signal;
         return it->second;
     };
     std::set<std::pair<int, int>> looped;
@@ -282,11 +299,18 @@ StopLinks linksUnderTest(const NetworkRingFix& rf, const ChainEpochObs* chain, c
             const auto it = want.find({c.station, c.sat, c.signal});
             if (it == want.end() || !looped.insert(it->second).second) continue;
             for (const arcgraph::CycleTerm& t : c.cycle.terms)
-                out.terms.push_back({it->second.first, it->second.second, arcIndex(t.arc.station.index, t.arc.sat.str()), t.coeff});
+                out.terms.push_back({it->second.first, it->second.second,
+                                     arcIndex(t.arc.station.index, t.arc.sat.str(), net::signalKey(t.arc.signal), it->second.second),
+                                     t.coeff});
         }
     for (const auto& [arc, lb] : want)
         if (looped.count(lb) == 0)
-            out.terms.push_back({lb.first, lb.second, arcIndex(std::get<0>(arc), std::get<1>(arc)), 1});
+            out.terms.push_back({lb.first, lb.second, arcIndex(std::get<0>(arc), std::get<1>(arc), std::get<2>(arc), lb.second), 1});
+    out.own_link.assign(out.arcs.size(), -1);
+    for (std::size_t j = 0; j < out.ids.size(); ++j) {
+        const auto it = arc_of.find({out.ids[j].station, out.ids[j].sat});
+        if (it != arc_of.end()) out.own_link[static_cast<std::size_t>(it->second)] = static_cast<int>(j);
+    }
     return out;
 }
 
@@ -335,6 +359,61 @@ bool jointFloats(const NetworkRingFix& rf, const NetworkEstimator& est, const Ne
     return true;
 }
 
+/// A tree edge's pins on its two signals, in cycles; none when a pin is missing or not a whole number.
+std::optional<std::pair<long long, long long>> pinnedIntegers(const ChainEpochObs* chain, int station, const std::string& sat,
+                                                              const std::array<std::string, 2>& signals) {
+    std::array<std::optional<double>, 2> k;
+    if (chain != nullptr)
+        for (const ChainEdgeObs& e : chain->edges)
+            for (std::size_t b = 0; b < 2; ++b)
+                if (e.station == station && e.sat == sat && e.signal == signals[b] && e.lambda_m > 0.0)
+                    k[b] = e.target_m / e.lambda_m;
+    if (!k[0] || !k[1]) return std::nullopt;
+    for (const std::optional<double>& x : k)
+        if (std::abs(*x - std::round(*x)) > 1e-6) return std::nullopt;
+    return std::make_pair(std::llround(*k[0]), std::llround(*k[1]));
+}
+
+/// The re-coupling edge of the named tree edges the election unseated: each arc's return as an ordinary link, and how its story
+/// ends (held again through the ring fix's gate, or a tree edge again by a later election).  Reads the chain's record and the
+/// links; writes the edges' record, the counters and the events.
+void followUnseatedEdges(NetworkRun& run, const NetworkEpoch& ep) {
+    // ---- From the run and the epoch ----
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the named edges' record, the counters
+    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX stop_edge_returned and stop_edge_decided events
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const GnssTime& t = ep.se.time;
+    const double now_s = ep.clock.pl_now_s;
+    const ChainEpochObs* chain = ep.events.phase_datum.chain.get();
+    // ---- End of the bindings ----
+    if (chain == nullptr || !chain->armed) return;
+    std::set<ArcSignal> tree, chords;
+    for (const ChainEdgeObs& e : chain->edges) tree.insert({e.station, e.sat, e.signal});
+    for (const ChainChordCycle& c : chain->chords) chords.insert({c.station, c.sat, c.signal});
+    for (auto it = rf.stop_edges.begin(); it != rf.stop_edges.end();) {
+        const auto& [station, sat, sig1] = it->first;
+        RingFixStopEdge& E = it->second;
+        if (E.outcome != RingFixTreeEdgeCutOutcome::Deseated) { ++it; continue; }   // not yet answered
+        const std::string name = ringFixStationName(stations, station);
+        const std::string since = fmt::format("sig1={} sig2={} after_s={:.0f}", sig1, E.sig2, now_s - E.unseated_s);
+        if (!E.returned && chords.count(it->first) != 0) {
+            E.returned = true;
+            ++rf.stop.edges_returned;
+            traces.emitEvent(t, "RINGFIX", "stop_edge_returned", sat, name, std::nullopt, std::nullopt, "link", since);
+        }
+        const auto L = rf.links.find(RingFixLinkId{station, sat, sig1, E.sig2});
+        const bool decided = L != rf.links.end() && L->second.held && L->second.decided_s > E.unseated_s;
+        if (!decided && tree.count(it->first) == 0) { ++it; continue; }
+        const bool same = decided && E.have_pins && L->second.n1 == E.n1 && L->second.n2 == E.n2;
+        ++(!decided ? rf.stop.edges_tree_again : same ? rf.stop.edges_decided_same : rf.stop.edges_decided_other);
+        traces.emitEvent(t, "RINGFIX", "stop_edge_decided", sat, name, std::nullopt, std::nullopt,
+                         !decided ? "tree_again" : same ? "same_integers" : "other_integers",
+                         since + (decided ? fmt::format(" n1={} n2={}", L->second.n1, L->second.n2) : std::string())
+                             + (E.have_pins ? fmt::format(" pins={}/{}", E.n1, E.n2) : std::string(" pins=none")));
+        it = rf.stop_edges.erase(it);
+    }
+}
+
 /// The hold rows of some links, by (station, satellite, signal).
 void leaveOut(EpochWorkspace& ws, const std::vector<RingFixLinkId>& ids) {
     for (const RingFixLinkId& id : ids) {
@@ -345,21 +424,62 @@ void leaveOut(EpochWorkspace& ws, const std::vector<RingFixLinkId>& ids) {
 
 }  // namespace
 
+void networkRingFixStopEdgeAnswered(NetworkRun& run, const NetworkEpoch& ep, const std::tuple<int, std::string, std::string>& edge,
+                                    RingFixTreeEdgeCutOutcome outcome) {
+    if (!run.ctx.carry.ring_fix) return;   // the gate, before the bindings read the ring fix's state
+    // ---- From the run and the epoch ----
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the named edges' record, the counters
+    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX stop_edge_unseated event
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const std::shared_ptr<spdlog::logger>& log = run.log;
+    const GnssTime& t = ep.se.time;
+    const double now_s = ep.clock.pl_now_s;
+    const ChainEpochObs* chain = ep.events.phase_datum.chain.get();
+    // ---- End of the bindings ----
+    const auto it = rf.stop_edges.find(edge);
+    if (it == rf.stop_edges.end()) return;
+    const auto& [station, sat, sig1] = edge;
+    RingFixStopEdge& E = it->second;
+    E.outcome = outcome;
+    E.unseated_s = now_s;
+    std::string where;   // the old child's new parent, or how many links the release in place reaches
+    if (chain != nullptr) {
+        for (const ChainDeseatObs& d : chain->deseats)
+            if (d.station == station && d.sat == sat && d.signal == sig1) where = " child=" + d.child + " new_parent=" + d.new_parent;
+        for (const ChainReleaseObs& r : chain->releases)
+            if (r.station == station && r.sat == sat && r.signal == sig1)
+                where = fmt::format(" moved_sats={} moved_stations={}", r.sats.size(), r.stations.size());
+    }
+    ++(outcome == RingFixTreeEdgeCutOutcome::Deseated  ? rf.stop.edges_unseated
+       : outcome == RingFixTreeEdgeCutOutcome::InPlace ? rf.stop.edges_in_place
+                                                       : rf.stop.edges_gone);
+    traces.emitEvent(t, "RINGFIX", "stop_edge_unseated", sat, ringFixStationName(stations, station), E.T, E.bound,
+                     ringFixTreeEdgeCutOutcomeName(outcome),
+                     fmt::format("sig1={} sig2={} named_s={:.0f}{}", sig1, E.sig2, now_s - E.named_s, where));
+    if (outcome == RingFixTreeEdgeCutOutcome::InPlace)
+        log->warn("Network (ring fix): TOW {:.1f} the tree edge {}-{} the stop test named could not be unseated: no other route to "
+                  "its child, so the chain keeps it in place and releases the held links across it.",
+                  t.tow, ringFixStationName(stations, station), sat);
+    if (outcome != RingFixTreeEdgeCutOutcome::Deseated) rf.stop_edges.erase(it);   // nothing to follow
+}
+
 EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& datum, EpochWorkspace& ws,
                                    std::vector<int>& est_index_of, EpochDdBuild& dd_build, Eigen::VectorXd& x_s) {
     if (!run.ctx.carry.ring_fix || !(run.ctx.carry.ring_fix->network_stop_test_level > 0.0)) return EpochAction::Proceed;   // the gate
     // ---- From the run and the epoch ----
-    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the links, the waiting set, the counters
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the links, the waiting set, the counters, the named edges and their requests
     NetworkEstimator& est = run.engines.est;        // written: rebuilt by the replays
     NetworkRunTraces& traces = run.traces;          // written: the RINGFIX events
     const StopReturnState& walk = run.ctx.carry.stop_return;
     const std::vector<NetStation>& stations = run.setup.stations;
     const std::shared_ptr<spdlog::logger>& log = run.log;
     const GnssTime& t = ep.se.time;
+    const double now_s = ep.clock.pl_now_s;
     const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
     const ChainEpochObs* chain = ep.events.phase_datum.chain.get();
     // ---- End of the bindings ----
     RingFixStopState& S = rf.stop;
+    if (!rf.stop_edges.empty()) followUnseatedEdges(run, ep);
     // At the first epoch solved after the stop every held link waits, those the hold step took over from the last tree
     // among them.  The latch closes when this stage is done with the epoch; a skipped epoch leaves it open.
     const bool first_back = S.first_test_open;
@@ -392,6 +512,7 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     in.level = rf.network_stop_test_level;
     in.terms = under.terms;
     in.n_arcs = static_cast<int>(under.arcs.size());
+    in.own_link = under.own_link;
     std::string why;
     RingFixStopTestResult res;
     if (networkReplayEpoch(run, ep, datum, ws, est_index_of, dd_build, x_s, why)
@@ -400,15 +521,41 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         if (!res.valid && !under.ids.empty()) why = "the joint covariance is not positive definite";
     }
     const bool tested = res.valid || under.ids.empty();
+    // A named tree edge leaves the tree when the election can unseat it, which takes an edge of a pair family on both bands.
+    // One that is in the loops of a single band stays, and every accepted link through it is released; those may be the links
+    // that were to take the places of the other named edges, so with such an edge named none of them leaves.
+    const auto onBothBands = [&under](const RingFixStopNamed& e) {
+        const std::array<std::string, 2>& s = under.signals[static_cast<std::size_t>(e.arc)];
+        return !s[0].empty() && !s[1].empty();
+    };
+    const bool can_leave = std::all_of(res.named.begin(), res.named.end(),
+                                       [&](const RingFixStopNamed& e) { return e.link >= 0 || onBothBands(e); });
+    const auto leaves = [can_leave](const RingFixStopNamed& e) { return e.link < 0 && can_leave; };
+    std::vector<std::pair<std::size_t, const RingFixStopNamed*>> released_by;   // (link, the arc that released it)
+    for (const RingFixStopNamed& e : res.named) {
+        if (e.link >= 0) released_by.emplace_back(static_cast<std::size_t>(e.link), &e);
+        if (e.link >= 0 || leaves(e)) continue;
+        for (const RingFixStopTerm& term : under.terms) {
+            char& kept = res.kept[static_cast<std::size_t>(term.link)];
+            if (term.arc != e.arc || kept == 0) continue;
+            kept = 0;
+            released_by.emplace_back(static_cast<std::size_t>(term.link), &e);
+        }
+    }
     std::vector<RingFixLinkId> rejected;
     if (res.valid)
         for (std::size_t j = 0; j < under.ids.size(); ++j)
             if (res.kept[j] == 0) rejected.push_back(under.ids[j]);
 
-    // ---- Taken back: the epoch solved with the accepted links' rows (all of them when nothing was tested) ----
+    // ---- Taken back: the epoch solved with the accepted links' rows (all of them when nothing was tested), and with the
+    //      leaving edges' pins loosened, so that those links place what the edges had attached ----
     ws.hold_rows_out.clear();
     leaveOut(ws, broken);
     leaveOut(ws, rejected);
+    for (const RingFixStopNamed& e : res.named)
+        if (leaves(e))
+            for (const std::string& signal : under.signals[static_cast<std::size_t>(e.arc)])
+                ws.pins_loosened.insert({under.arcs[static_cast<std::size_t>(e.arc)].first, under.arcs[static_cast<std::size_t>(e.arc)].second, signal});
     std::string why_not_solved;
     if (!networkReplayEpoch(run, ep, datum, ws, est_index_of, dd_build, x_s, why_not_solved)) {
         ++S.not_solved;
@@ -445,11 +592,43 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
                          verdict,
                          fmt::format("sig1={} sig2={} n1={} n2={} {}", id.sig1, id.sig2, L.n1, L.n2, detail));
     };
-    for (const RingFixStopRemoval& r : res.removed)
-        for (int j : r.links)
-            releaseEvent(under.ids[static_cast<std::size_t>(j)], r.T, fcyc::chi2Quantile(r.dof, 1.0 - in.level), "test",
-                         fmt::format("arc={} dof={} links_with_it={}", arcName(under.arcs[static_cast<std::size_t>(r.arc)]),
-                                     r.dof, r.links.size()));
+    for (const auto& [link, e] : released_by)
+        releaseEvent(under.ids[link], e->T, fcyc::chi2Quantile(e->dof, 1.0 - in.level), "test",
+                     fmt::format("arc={} dof={}", arcName(under.arcs[static_cast<std::size_t>(e->arc)]), e->dof));
+    long long edges = 0, refused = 0;
+    for (const RingFixStopNamed& e : res.named) {
+        const double bound = fcyc::chi2Quantile(e.dof, 1.0 - in.level);
+        const std::pair<int, std::string>& arc = under.arcs[static_cast<std::size_t>(e.arc)];
+        if (e.link >= 0) continue;
+        // A tree edge: the decoupling edge of its event.  The request is read by the next election.
+        ++edges;
+        const std::array<std::string, 2>& s = under.signals[static_cast<std::size_t>(e.arc)];
+        const std::optional<std::pair<long long, long long>> pins = pinnedIntegers(chain, arc.first, arc.second, s);
+        const bool leaving = leaves(e);
+        if (leaving) {
+            const std::tuple<int, std::string, std::string> key{arc.first, arc.second, s[0]};
+            RingFixTreeEdgeCut cut;
+            cut.group = ringFixGroupOf(arc.second, s[0]);
+            cut.sig2 = s[1];
+            cut.request_s = now_s;
+            cut.stop_test = true;
+            rf.tree_edge.requests[key] = cut;
+            RingFixStopEdge E;
+            E.sig2 = s[1];
+            E.T = e.T;
+            E.bound = bound;
+            E.named_s = now_s;
+            E.have_pins = pins.has_value();
+            if (pins) std::tie(E.n1, E.n2) = *pins;
+            rf.stop_edges[key] = E;
+        } else {
+            ++refused;
+        }
+        traces.emitEvent(t, "RINGFIX", "stop_edge_named", arc.second, ringFixStationName(stations, arc.first), e.T, bound,
+                         leaving ? "unseat" : "links_released",
+                         fmt::format("sig1={} sig2={} dof={} links_through={} pins={}", s[0], s[1], e.dof, e.links_through,
+                                     pins ? fmt::format("{}/{}", pins->first, pins->second) : std::string("none")));
+    }
     for (const auto& [id, arc] : under.broken)
         releaseEvent(id, std::nullopt, std::nullopt, "arc_ended", fmt::format("arc={}", arcName(arc)));
     networkRingFixStopRelease(run, ep, broken, RingFixResumeClass::Unmeasured);
@@ -459,7 +638,8 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     if (tested) {
         S.accepted += accepted;
         S.released += n_out;
-        S.arcs_named += static_cast<long long>(res.removed.size());
+        S.edges_named += edges;
+        S.edges_refused += refused;
         S.unproven_links += unproven_links;
         S.unproven_edges += unproven_edges;
     } else {
@@ -468,14 +648,16 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     traces.emitEvent(t, "RINGFIX", "stop_test", std::string(), std::string(),
                      res.valid ? std::optional<double>(res.max_T_kept) : std::nullopt, -2.0 * std::log(in.level),
                      tested ? "tested" : "not_tested",
-                     fmt::format("links={} accepted={} released={} arcs={} loops_ended={} unproven_links={} unproven_edges={} "
-                                 "waiting={}{}", n, accepted, n_out, res.removed.size(), broken.size(), unproven_links,
-                                 unproven_edges, rf.stop_pending.size(), tested ? std::string() : " why=" + why));
+                     fmt::format("links={} accepted={} released={} edges_named={} edges_refused={} loops_ended={} "
+                                 "unproven_links={} unproven_edges={} waiting={}{}", n, accepted, n_out, edges, refused,
+                                 broken.size(), unproven_links, unproven_edges, rf.stop_pending.size(),
+                                 tested ? std::string() : " why=" + why));
     if (tested)
         log->warn("Network (ring fix): TOW {:.1f} {} held link(s) tested together after the stop at the level {:g}: {} "
-                  "accepted, {} released with {} arc(s), {} more released with a loop through an ended arc; one cycle would "
-                  "have been missed too often on {} accepted link(s) and {} tree edge(s); {} link(s) wait to be seen again.",
-                  t.tow, n, in.level, accepted, n_out, res.removed.size(), broken.size(), unproven_links, unproven_edges,
+                  "accepted, {} released, {} more released with a loop through an ended arc; {} tree edge(s) named, {} of them "
+                  "kept with their links released; one cycle would have been missed too often on {} accepted link(s) and {} "
+                  "tree edge(s); {} link(s) wait to be seen again.",
+                  t.tow, n, in.level, accepted, n_out, broken.size(), edges, refused, unproven_links, unproven_edges,
                   rf.stop_pending.size());
     else
         log->error("Network (ring fix): TOW {:.1f} {} held link(s) kept through the stop WITHOUT a test ({}).", t.tow, n, why);

@@ -5,6 +5,7 @@
  */
 
 #include "network/ar/RingFixHold.hpp"
+#include "network/ar/RingFixStopTest.hpp"   // networkRingFixStopEdgeAnswered
 
 #include "config/GnssConfig.hpp"                // getCodeElevationPower (the release floor's mapping)
 #include "common/GnssIdentity.hpp"              // SatId, SignalId, ArcId (the plant's crossing count)
@@ -522,6 +523,11 @@ void networkRingFixHoldTreeEdgeCuts(NetworkRun& run, const NetworkEpoch& ep, con
                     : deseated   ? RingFixTreeEdgeCutOutcome::Deseated
                                  : RingFixTreeEdgeCutOutcome::Gone;
         req.cut_s = now_s;
+        if (req.stop_test) {   // the stop test's request: its own counters and events, nothing re-opened and nothing barred
+            const bool still_seated = facts.tree.count(edge) != 0;
+            networkRingFixStopEdgeAnswered(run, ep, edge, in_place || still_seated ? RingFixTreeEdgeCutOutcome::InPlace : req.outcome);
+            continue;
+        }
         ++(in_place ? T.in_place : deseated ? T.deseated : T.gone);
         const int hour = rf.t0_s >= 0.0 ? static_cast<int>(std::floor((now_s - rf.t0_s) / 3600.0)) : 0;
         ++T.cuts_by_hour[req.group][hour];
@@ -717,6 +723,9 @@ void networkRingFixHoldInherit(NetworkRun& run, const NetworkEpoch& ep, const Ri
             // A link the tree-edge test cut in this epoch: its old targets are the integers the cut refuses.
             const auto cut = rf.tree_edge.cut.find({sta, sat, s1});
             if (cut != rf.tree_edge.cut.end() && cut->second.cut_s == now_s) continue;
+            // A tree edge the stop test named and this election unseated returns as an ordinary link, not at its old pins.
+            const auto unseated = rf.stop_edges.find({sta, sat, s1});
+            if (unseated != rf.stop_edges.end() && unseated->second.unseated_s == now_s) continue;
             const double k1 = sigs.at(s1), k2 = sigs.at(s2);
             if (std::abs(k1 - std::round(k1)) > 1e-6 || std::abs(k2 - std::round(k2)) > 1e-6) continue;
             RingFixInheritCand c;

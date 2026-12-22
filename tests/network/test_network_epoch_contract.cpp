@@ -439,6 +439,9 @@ static_assert(std::is_same_v<decltype(static_cast<SigRingFixStopRelease>(&networ
 using SigRingFixStopTest = EpochAction (*)(NetworkRun&, const NetworkEpoch&, const SolveDatum&, EpochWorkspace&,
                                            std::vector<int>&, EpochDdBuild&, Eigen::VectorXd&);
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixStopTest>(&networkRingFixStopTest)), SigRingFixStopTest>);
+using SigRingFixStopEdgeAnswered = void (*)(NetworkRun&, const NetworkEpoch&, const std::tuple<int, std::string, std::string>&,
+                                            RingFixTreeEdgeCutOutcome);   // the election's answer, from the hold epoch
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixStopEdgeAnswered>(&networkRingFixStopEdgeAnswered)), SigRingFixStopEdgeAnswered>);
 using SigReplayEpoch = bool (*)(NetworkRun&, const NetworkEpoch&, const SolveDatum&, EpochWorkspace&, std::vector<int>&,
                                 EpochDdBuild&, Eigen::VectorXd&, std::string&);
 static_assert(std::is_same_v<decltype(static_cast<SigReplayEpoch>(&networkReplayEpoch)), SigReplayEpoch>);

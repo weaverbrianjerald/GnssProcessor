@@ -503,13 +503,19 @@ Every link held before the stop was right in both runs. Counted as distinct inte
   simulator's truth goes on for the same time. On paper the wrong links at the first epoch back become 0 in both beds.
 - `network.ring_fix.network_stop_test_level` (`network/ar/RingFixStopTest`): the second answer to a stop longer than `network_stop_s`. The held integers of
   the arcs walked through are kept, the epoch is solved without their rows, each arc in their loops is tested for whole cycles on the joint covariance of the
-  floats, the rejected ones leave with every link whose loop runs through them, and the epoch is solved again with the rest. In that epoch no
+  floats, a named link is released, a named tree edge is unseated while its links stay, and the epoch is solved again with the rest. In that epoch no
   carried satellite phase bias is folded. After a stop above 900 s no carried ambiguity from before it is folded (the float vehicle otherwise folds it at its birth variance
   about its old value) and the slip detectors start anew. The accepted links keep their integers past the first epoch.
 
 **What the test can see** (a linear model of the runs' own networks at the level 0.001; `joint_test_desk.txt`). One cycle on one band is found in 292 of 300 draws
 (S2) and 291 of 300 (S1); one on both bands in 221 and 255. With nothing wrong 0.05 and 0.03 links are released per stop. The model is sharper than the engine by 1.26.
 An arc on which one cycle on both bands would be missed more than one time in five is counted as unproven, held, and left to the residual monitors.
+
+**What it would throw away, and the remedy for a tree edge** (`false_release.txt`, eight observed days, 112 stops made to end at ordinary epochs, about 606 links held). When a named tree
+edge released every link whose loop runs through it, 2.13 links were lost per stop, up to 37 at one, seven eighths of them through 11 edges named just above the bound. The links through an edge
+still hold each other and its pin is a choice of frame, so the edge now leaves alone: 0.29 per stop, 3 at most, with the planted one-cycle slips found alike (531 of 560 on both bands of a link, 533
+against 534 of an edge). At the test its pins are loosened to 10 m; the next election unseats it through the slip row's de-seat path; it returns as an ordinary link through the ring fix's gate. Where it
+cannot be unseated the links through it are released, at the test for an edge of one band alone, at the election when no other route reaches its child.
 
 **The test does not replace the walk.** On restarted accumulators it would remove 2.3 wrong and 2.9 right arcs in S2, 10.0 and 8.9 in S1. The loader refuses the
 level without the walk.
@@ -518,7 +524,8 @@ level without the walk.
 rows, so it would take every kept integer out. With the kept integers no station is loose at the first epoch back (stated zenith sigma 0.051 m at most in S2, 0.024 in S1, linear model;
 0.70 and 0.57 m in the median without them). A stop after which few integers are accepted is not covered by this.
 
-**Events at both edges** (standing invariant 7): WINDUP `stop_walk` and `stop_arc_ended`; RINGFIX `network_stop` (verdict `test`), `stop_test` and `stop_test_released`;
+**Events at both edges** (standing invariant 7): WINDUP `stop_walk` and `stop_arc_ended`; RINGFIX `network_stop` (verdict `test`), `stop_test`, `stop_test_released`, `stop_edge_named`,
+`stop_edge_unseated`, `stop_edge_returned` and `stop_edge_decided`;
 two run-end lines.
 
 **State.** Written with a unit suite of its own (`tests/network/test_network_stop_return.cpp`, `tests/network/test_ring_fix_stop_test.cpp`), compiled for errors only. Not

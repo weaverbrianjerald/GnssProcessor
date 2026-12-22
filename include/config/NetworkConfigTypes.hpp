@@ -2335,12 +2335,12 @@ namespace GnssProcessor {
         /// @c network.ring_fix.network_stop_test_level: the second answer to such a stop, in place of the resume response
         /// (network/ar/RingFixStopTest.hpp): the held integers are kept, suspended at the first epoch back and tested together
         /// on their joint covariance in that epoch's solve.  One arc at a time is tested at this level (a chi-square of one
-        /// degree of freedom per band); the links whose loops run through a rejected arc are released, the accepted ones are
-        /// in the epoch's solution.  The carried satellite phase biases are left out of that epoch, and after a stop longer
+        /// degree of freedom per band): a named link is released, a named tree edge gives up its pins and is unseated by the next
+        /// election while its links stay, and the accepted links are in the epoch's solution.  The carried satellite phase biases are left out of that epoch, and after a stop longer
         /// than the leveling carry's horizon the ionosphere-free slip detectors start anew (their difference would span the
         /// stop).  Needs @c network_stop_s, @c network.stop_windup_walk (accumulators that restart together put whole cycles
-        /// on dozens of arcs, which the test cannot sort out) and @c network.raim_within_epoch (its capture is what the epoch
-        /// is solved again from).  In (0, 0.1]; 0 (default): off, byte-identical.  Events, counters and a run-end line.
+        /// on dozens of arcs, which the test cannot sort out), @c network.raim_within_epoch (its capture is what the epoch
+        /// is solved again from) and the chain's slip row, which unseats the edge.  In (0, 0.1]; 0 (default): off, byte-identical.  Events, counters and a run-end line.
         double network_stop_test_level{ 0.0 };
         /// @c network.ring_fix.window_monitor: the windowed residual monitor of held links, measure only (card NRF
         /// section 132): on every held link the scaled sums in the robust scale of the other links of its class over

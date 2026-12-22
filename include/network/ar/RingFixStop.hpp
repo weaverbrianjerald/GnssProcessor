@@ -77,7 +77,15 @@ struct RingFixStopState {
     long long accepted{0};          ///< Links the test accepted.
     long long released{0};          ///< Links the test released.
     long long loops_ended{0};       ///< Links released before it: their loop runs through an arc that ended.
-    long long arcs_named{0};        ///< Arcs the test named as wrong.
+    long long edges_named{0};       ///< Tree edges the test named.
+    long long edges_refused{0};     ///< ...kept at the test with their links released (an edge of one band alone was among them).
+    long long edges_unseated{0};    ///< ...unseated by the next election.
+    long long edges_in_place{0};    ///< ...kept in place by it (no other route), the held links across them released.
+    long long edges_gone{0};        ///< ...no tree edge any more at that election.
+    long long edges_returned{0};    ///< Unseated edges seen again as an ordinary link.
+    long long edges_decided_same{0};   ///< ...held again through the ring fix's gate at the integers of their old pins.
+    long long edges_decided_other{0};  ///< ...at other integers.
+    long long edges_tree_again{0};  ///< ...taken back into the tree by a later election before that.
     long long unproven_links{0};    ///< Accepted links on whose arc one cycle on both bands would have been missed too often.
     long long unproven_edges{0};    ///< Tree edges likewise.
     long long untested{0};          ///< Links kept without a test (the solve without their rows could not be formed).

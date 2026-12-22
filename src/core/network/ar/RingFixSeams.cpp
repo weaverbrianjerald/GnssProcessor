@@ -400,8 +400,9 @@ void ringFixArmResume(NetworkRingFix& rf, const NetworkConfig& nc, const std::sh
     if (rf.network_stop_test_level > 0.0)
         log->warn("Network (ring fix): JOINT TEST AFTER A STOP: in place of that response the held integers of the arcs the "
                   "wind-up was walked through are kept, suspended at the first epoch back and tested together on their joint "
-                  "covariance, one arc at a time at the level {:g}; the accepted ones are in that epoch's solution, the "
-                  "others are released.", rf.network_stop_test_level);
+                  "covariance, one arc at a time at the level {:g}; the accepted ones are in that epoch's solution, a named "
+                  "link is released, and a named tree edge is unseated by the next election while its links stay.",
+                  rf.network_stop_test_level);
 }
 
 /// The tree-edge test (network.ring_fix.tree_edge_test), named at run start when on.  "cut" acts through the chain's

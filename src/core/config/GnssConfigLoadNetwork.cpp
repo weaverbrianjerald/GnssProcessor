@@ -12808,6 +12808,10 @@ namespace GnssProcessor {
                 throw std::runtime_error(
                     "network.ring_fix.enable needs network.phase_datum_eq34 (the rings are read from the "
                     "chain's record, which the election writes).");
+            if (network_config_->ring_fix.network_stop_test_level > 0.0 && !networkPhaseDatumEq34EventRowArmed("slip"))
+                throw std::runtime_error(
+                    "network.ring_fix.network_stop_test_level needs the chain's slip row (\"slip\" in "
+                    "network.phase_datum_eq34_event_rows): a tree edge the test names is unseated by that row.");
             const std::string& af = network_config_->ring_fix.audit_frame_file;
             if (!af.empty() && !std::filesystem::exists(af))
                 throw std::runtime_error("network.ring_fix.audit_frame_file ('" + af + "') does not exist.");
