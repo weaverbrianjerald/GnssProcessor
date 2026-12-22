@@ -662,3 +662,9 @@ changed), forecast in `gates/station_verdict_r44/R48_PLAN.md` section 11 before 
   its five gaps: 10.25 cm, 7.91 cm, 166 epochs).
 
 KIT3, BOGT, CAS1 and HKSL, W4's false names, are not named when the day has no network-wide gap. GUAM is named in both.
+
+## 2026-12-21: continued in card SVD3
+
+Round 50b and after (the up check at a station's return, the proof that goes on once) continue in card
+[SVD3](SVD3-STATION-VERDICT-UP-AT-RETURN.md), as this file approaches the 60 KB bar. It also corrects a sentence above:
+`network.trace_station_return` does not carry the station-user's sigma.
