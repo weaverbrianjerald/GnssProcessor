@@ -694,8 +694,8 @@ namespace GnssProcessor {
          * the variance is the one the reset set.  (e)
          * model_corrections.ambiguity_std_substituted_atx when
          * loosen_amb_q_for_substituted_atx is on and the signal's ATX was
-         * substituted, else GnssConfig::getAmbiguityStd(), 1000 m with no JSON key
-         *.  (f) GLONASS under BSSD; a signal without applied
+         * substituted, else GnssConfig::getAmbiguityStd() (filter.initial_std.ambiguity,
+         * 1000 m by default).  (f) GLONASS under BSSD; a signal without applied
          * phase-bias coverage; an iono-free pair also without receiver ATX.
          * (g) The key from StateInitializer::resolveReceiverBias (DCB, IFB, ISC,
          * or GLONASS per-slot IFB; the GLONASS network keeps per-slot keys only).

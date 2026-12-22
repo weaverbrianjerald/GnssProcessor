@@ -144,7 +144,7 @@ namespace GnssProcessor {
         bool code_only{ false };              ///< Debug toggle: skip phase DD updates (filter uses only code DDs, no ambiguity states).
         bool use_doppler{ false };            ///< Include Doppler ('D') observables when forming DDs.  Only the loader reads this flag (it parses and logs it); the baseline row builder does not consult it.  The baseline filter has no velocity state, so Doppler DDs are not consumed.
         bool signal_aliasing{ true };         ///< Pair signals across receivers at the band level when tracking attributes differ (e.g. rover C2W against reference C2C, both GPS L2).  When false, only exact RINEX-3 code matches form DD rows (the strict behavior).  On by default because mixed-receiver networks are common and the strict path drops usable measurements without a warning.  The satellite-DCB residual on cross-attribute code rows is small (typically < 1 m); on phase rows the float ambiguity absorbs it.  DCB harmonization for ambiguity fixing is planned (phase 2), not implemented.
-        bool use_iono_free{ false };          ///< Use the dual-frequency ionosphere-free combination instead of per-band uncombined DDs.  On long baselines (> 10–20 km) the ionosphere does not cancel between receivers; the IF combination removes the first-order term at the cost of about 3× code noise and a non-integer ambiguity (float only: AR is excluded for IF rows).  On short baselines IF is unnecessary and noisier than uncombined processing; the toggle exists for testing and teaching.  Per satellite pair and observable type, the row builder takes the two highest-frequency bands available at both rover and reference and combines them into one IF row.  Satellite pairs with fewer than two shared bands are dropped in IF mode.
+        bool use_iono_free{ false };          ///< Use the dual-frequency ionosphere-free combination instead of per-band uncombined DDs.  On long baselines (> 10–20 km) the ionosphere does not cancel between receivers; the IF combination removes the first-order term at the cost of about 3× code noise and a non-integer ambiguity (float only: AR is excluded for IF rows).  On short baselines IF is unnecessary and noisier than uncombined processing; the toggle exists for testing and teaching.  Per satellite pair and observable type, of the bands available at both rover and reference the row builder combines the two whose combination amplifies the noise least into one IF row.  Satellite pairs with fewer than two shared bands, or with no two under a noise factor of 10, are dropped in IF mode.
         bool enable_pivot_handover{ true };   ///< When the per-constellation sticky pivot changes (the incumbent left the shared-satellite set), apply an S-transformation that re-references the existing DD ambiguities to the new pivot instead of erasing and re-seeding them.  This preserves integer cycle information across the change; without it, each pivot handover produces a position discontinuity while the re-seeded float ambiguities absorb the rover's geometry residual again.  The transform is x_new = T·x_old, P_new = T·P_old·Tᵀ, with T the standard DD S-transform from DDs against the old pivot to DDs against the new one.  Default true; false restores the reset-on-handover behavior for testing or comparison.
         bool estimate_differential_tropo{ false };  ///< Estimate a single differential zenith wet delay (Δzwd ≡ ZWD_rov − ZWD_ref) as a state, mapped to slant via the wet mapping function.  PppModel applies only the Saastamoinen ZHD a-priori; the wet delay is otherwise unmodeled, and on short baselines (< ~10 km) it cancels in BRSD because both stations see nearly identical wet path delays.  On longer baselines (especially with altitude differences) Δzwd can reach several centimeters, and the residual leaks into vertical position and float ambiguities.  Set true with use_iono_free for the typical long-baseline configuration.  Per phase DD row the H column entry is (mf_w_rov_i − mf_w_rov_p); this short-baseline approximation assumes the mapping functions match between rover and reference.  Single state (one Δzwd, one process-noise channel); not adequate for > 100 km baselines, where rover and reference mapping functions diverge.
         double differential_tropo_init_std_m{ 0.1 };  ///< Initial standard deviation of the differential ZWD state (m).  Default covers ~1 cm/10 km horizontal × 30 km plus modest altitude-difference contribution.  Used only when @c estimate_differential_tropo is true.
@@ -2301,18 +2301,18 @@ namespace GnssProcessor {
     /**
      * @brief Selects how GNSS and INS measurements are fused.
      *
-     * - LooseCoupled: GNSS position/velocity solutions update INS states
-     *   as pseudo-measurements.  The existing MeasurementModel operates
-     *   independently and IMU only drives the prediction step.
-     * - TightCoupled: Raw GNSS code/phase/Doppler observations update the
-     *   full INS+GNSS error-state vector directly.  The MeasurementModel
-     *   Jacobian is extended with attitude-error partials so that GNSS
-     *   measurements constrain attitude, sensor biases and ambiguities
-     *   simultaneously.
+     * Both modes update one filter with the same raw GNSS rows; no mode feeds a GNSS
+     * position or velocity solution into the INS.
+     * - LooseCoupled: the IMU drives the prediction step only.  Attitude and sensor biases
+     *   are corrected through their covariance with position and velocity.
+     * - TightCoupled: the Doppler rows also carry partials on the attitude error and the
+     *   accelerometer bias.  Without Doppler observations (processing.rinex_types without
+     *   'D') there is no such row, and the mode is the same as LooseCoupled.
+     *
      */
     enum class ImuCouplingMode {
-        LooseCoupled,   ///< IMU prediction + GNSS solution update.
-        TightCoupled    ///< IMU prediction + raw GNSS observation update.
+        LooseCoupled,   ///< IMU prediction, raw GNSS rows without partials on the IMU's states.
+        TightCoupled    ///< The same, with partials on attitude and accelerometer bias on the Doppler rows.
     };
 
     /**
@@ -2366,7 +2366,7 @@ namespace GnssProcessor {
      */
     struct ModelCorrections {
         // --- Atmosphere ---
-        bool enable_troposphere{ true };               ///< Saastamoinen ZHD + GMF dry mapping (slant hydrostatic delay).
+        bool enable_troposphere{ true };               ///< Saastamoinen ZHD and its hydrostatic mapping, Niell's or VMF3 (receiver.troposphere_mapping_function).
         bool enable_klobuchar_ionosphere{ false };     ///< Klobuchar ionospheric delay model (single-frequency fallback only).  IF combinations and DD short-baselines cancel ionosphere geometrically; PPP-RTK uncombined estimates per-satellite slant iono states.  In all three of those configs the Klobuchar model is a no-op, but constructing the @c Ionosphere instance still pays for an extra @c Model::Geometry load and the Klobuchar coefficient parse.  Default off; intended only for single-frequency PPP runs that need an a-priori ionosphere.
         bool enable_higher_order_ionosphere{ false };  ///< Apply second-order (B·cos(θ)·STEC/f³) and third-order (η·STEC²/f⁴) ionospheric delays as a per-signal observation-level correction, evaluated at the GIM-derived IPP using a centered tilted dipole geomagnetic field.  Requires a loaded IONEX GIM as the absolute-STEC source; the engine auto-loads the GIM when this flag is on even if @c estimation.ionosphere_weighting.enabled is false.  No-op when no GIM resolves (warning logged at startup).  Magnitudes: I₂ ~1–2 cm at L1 during high TEC, I₃ ~mm; the IF combination only partially cancels these, so the largest visible benefit is in standard PPP (IF).  For PPP-RTK uncombined and short-baseline DD the higher-order term mostly cancels in the SD / DD differencing, so this flag is closer to a consistency knob than a bias remover.  Default off.
 

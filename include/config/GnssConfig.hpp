@@ -550,13 +550,13 @@ namespace GnssProcessor {
         /**
          * @brief Whether satellites in Earth's umbral shadow should be excluded.
          *
-         * During eclipse seasons GNSS satellites perform block-specific
-         * midnight / noon-turn yaw manoeuvres that this codebase does not
-         * model (no yaw-input data is available to it).  With this flag
-         * enabled, @c ModelGeometry::computeSatelliteGeometry rejects any
-         * satellite whose ECEF position falls inside the cylindrical
-         * Earth–Sun shadow, surfaced as @c DropReason::Eclipsing in the
-         * satellite-status trace.
+         * In the Earth's shadow a satellite leaves the nominal yaw by a law
+         * of its block.  With this flag enabled the model's geometry rejects a
+         * satellite whose ECEF position falls inside the cylindrical Earth–Sun
+         * shadow, surfaced as @c DropReason::Eclipsing in the satellite-status
+         * trace: every one, or, with @c processing.enable_eclipse_attitude,
+         * those whose block has no shadow law or is left out near beta 0
+         * (@c Geometry::eclipseExclusionApplies).
          *
          * Configured via @c processing.exclude_eclipsing_satellites.
          * Default false to preserve legacy behavior.

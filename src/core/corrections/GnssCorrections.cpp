@@ -1876,7 +1876,7 @@ namespace GnssProcessor {
         bias_signals_.clear();
         size_t skipped_zero_code = 0;
         size_t skipped_glonass_code = 0;
-        // Code bias entries that are not applied, and so are left out of the index:
+        // Code bias entries that are no coverage, so left out of the index (getBiasCorrection still returns them):
         //
         // 1. Zero-valued entries.  Some MGEX products ship placeholder
         //    C2I/C6I entries for BeiDou with bias=0.0 (every satellite, every

@@ -875,10 +875,10 @@ namespace GnssProcessor {
 
             // --- Eclipse exclusion (seed) ---
             // Drop satellites in Earth's umbral shadow when
-            // processing.exclude_eclipsing_satellites is on.  Yaw attitude
-            // during eclipse and post-shadow recovery is block-specific and
-            // not modelled here; without yaw input the antenna PCO/PCV and
-            // phase wind-up are unreliable for these satellites.  The shadow
+            // processing.exclude_eclipsing_satellites is on.  The yaw in the
+            // shadow follows a law of the block; where none is in force
+            // (eclipseExclusionApplies) the antenna PCO/PCV and the phase
+            // wind-up are unreliable and the satellite is dropped.  The shadow
             // test is sensitive to sat_pos only at the sub-metre level, so
             // the seed-pass position suffices: the refinement shifts sat_pos
             // by about 100 μm, which cannot change the eclipse state.
