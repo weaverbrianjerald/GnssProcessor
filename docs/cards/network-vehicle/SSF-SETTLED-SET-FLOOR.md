@@ -12,7 +12,7 @@
   and the three others, tied to each other, lost the mark with it for 46 minutes. The card counts how often this
   happens on the kept runs, reads what the users lose, and states what would falsify the floor as the cause. Desk only,
   no code.
-- **dates:** 2026-12-21 (pre-registration, before any count).
+- **dates:** 2026-12-21 (pre-registration, before any count, commit 5d87316; results of the same day in section 8).
 - **code (read only):** `ringFixLargestSettledSet` (`src/core/network/ar/RingFix.cpp`), its caller
   `networkRingFixDecideSettled` (`src/core/network/ar/RingFixDecide.cpp`), the constant in
   `include/network/ar/RingFix.hpp`, the steps of an unmarked satellite in `products/NetworkProductEmitter`.
@@ -20,7 +20,11 @@
   tables in the same folder.
 - **source:** the managing session's orders of 2026-12-21; the integration session's reading of card PCE, section 13.
 
-**Outcome.** Open: pre-registered, nothing counted yet.
+**Outcome.** Open. The four has no recorded reason. On the networks of record it never acts. On Oregon it takes the mark from
+all of Galileo in 4 of 25 runs of day 316 and 5 of 8 of day 318, for 8 to 56 minutes, never from GPS. In every such spell
+three satellites stayed tied to each other for nearly the whole time. A user cannot hold Galileo until the mark returns: a fixed
+user keeps its GPS integers and stays near 2 cm; a user that starts inside the spell waits 49 to 110 minutes against 6.5 to 15. The floor
+explains the missing Galileo holds, not the whole delay. The replay test of section 9 decides that; it is not run.
 
 ## 1. Where the four comes from
 
@@ -110,3 +114,121 @@ delay belongs to the hour.
 Whether the floor should be 3, 2 or a test of another kind. A smaller floor marks smaller pieces at the start of a network,
 where section 58 saw the largest set change its identity, so any new value is to be read at the start as well. No code
 and no key is written here.
+
+## 8. Results (2026-12-21)
+
+Tables in the gate folder: `count_record.txt`, `count_oregon.txt`, `summary.txt`, `users_316_03.txt`, `users_hours_316.txt`,
+`users_hours_318.txt`, `users_318_inflight.txt`. The recomputed marks equal the product's at every epoch of every run read
+(107 rows of run and constellation, none differs), so the floor, the lead and the wait explain every loss of marks counted here.
+
+### 8.1 How often
+
+After a constellation's first mark; `exposed` is a view of four satellites or fewer.
+
+| networks | rows | exposed | exposed and one or more unheld | rows that lose every mark | epochs lost, per row |
+|---|---|---|---|---|---|
+| of record, Galileo | 9 | 0 | 0 | 0 | |
+| of record, GPS | 18 | 0 | 0 | 0 | |
+| Oregon day 316, Galileo | 25 | 725 of 70,546 (1.03 %) | 93, in 4 rows | 4 | 16, 93, 98, 112 |
+| Oregon day 318, Galileo | 8 | 64 of 22,583 (0.28 %) | 40, in 5 rows | 5 | 74, 74, 74, 74, 93 |
+| Oregon both days, GPS | 47 | 0 | 0 | 0 | |
+
+The smallest view is 24 satellites for Galileo and 30 for GPS on the networks of record, 4 and 6 on Oregon. Several of the 25 rows of
+day 316 are repeats of one configuration, so the shares of rows are no probabilities. The sky gives each day one exposed window:
+02:59:30 to 03:13:30 on day 316, 04:53:00 to 04:56:30 on day 318.
+
+### 8.2 The spells
+
+| network | spell | tied | unheld |
+|---|---|---|---|
+| PCE_LP6, day 316 | 02:59:30 to 03:45:30 | E23 E31 E33 | E26, then E16 and E12 as they rise |
+| LAPa, day 316 | 02:59:30 to 03:48:00 | E23 E26 E33 | E31, then E16 and E12 |
+| LAs, day 316 | 02:49:30 to 03:45:00 | three at most epochs, one for 3 minutes | E31 and others |
+| LAr, day 316 | 02:59:30 to 03:07:00 | E26 E31 E33 | E23 |
+| LAm, LE8, LN8, LP8, LV8, day 318 | 04:53:00 to 05:29:30 | E02 E34 E36 | E30, then E15 and E27 |
+| LP8, day 318, a second one | 07:27:00 to 07:36:30 | E15 E27 E34 | E05 E09 E30 |
+
+- **The exposed window is short, the spell is long.** The view is back at five after 4 to 15 minutes. The set reaches four only
+  when the next rising satellite is held: 26 to 30 minutes after it enters the tree (E16, E15). Then come the five minutes of the wait.
+- **The second spell of LP8 starts with six satellites in view and three unheld.** Few satellites are not the only way in.
+- **The unheld satellite differs between networks of the same day** (E26, E31, E23), so the event is not one satellite's fault.
+- **Broadcast clocks are not needed.** LAPa runs on precise clocks, without the clock tie.
+
+### 8.3 What a floor of three would have marked
+
+Same rule, lead and wait, recomputed: marks at every epoch of the spells of PCE_LP6, LAPa, LAr and all five networks of day 318, and at 96 of 112
+of LAs. Elsewhere the number of marked satellites changes at 9 epochs of all rows. At the start of a run the first mark comes up to 12.5
+minutes earlier (median 0.5 to 4.8 by group), in one row 0.5 later. This is a desk reading of the marks alone: whether those satellites' integers are
+right is not read, and the network's own use of the settled set (re-attachment) could change with it.
+
+### 8.4 What users lose: already fixed when the spell starts
+
+Day 318, network LAm, seven users that started at 03:00. Five were fixed; P381 and TDLS had not fixed in the 113 minutes before.
+
+- All Galileo satellites leave the held set at the first epoch of the spell, at every user that held any. They return 1.5 to
+  4.5 minutes after the mark does; CABL, which held none before the spell, gains its first after 13.5.
+- The GPS integers stay: every one of the five keeps a hold through all 74 epochs.
+- 3D error, median of the five: 1.0 cm in the half hour before, 1.6 in the spell, 1.4 in the half hour after. The same five on OGE, which has no
+  spell: 0.9, 1.2, 1.4.
+- One epoch, 05:05:00, stands out at three users: COND 12.5 cm, UKIA 11.8, MCSO 9.0. The first two are the only held epochs over
+  10 cm of that row's 49 starts (`gates/live_apriori_2026-12-17/LIVE_APRIORI_SPEC_2.md`, section 12.15). They fall in the spell; what moves that one epoch is not read.
+
+### 8.5 What users lose: starting inside the spell
+
+Day 316, start 03:00, seven users, minutes to the first lasting hold (median; users that never hold in three hours).
+
+| network | spell | 03:00 | the six other starts |
+|---|---|---|---|
+| LP6 | none | 15.0 (0) | 7.5 to 13.0 (0) |
+| LAm, LAa, LN6, LV6 | none | 8.0 each (0) | 7.5 to 11.0 (0) |
+| OGE | none | 6.5 (0) | 7.0 to 10.5 (0) |
+| PCE_LP6 | 46 min | 49.0 (1) | 8.0 to 10.5 (0) |
+| LAPa | 49 min | 110.0 (3) | 7.0 to 10.5 (0) |
+| OGP, GPS only | no Galileo | 28.0 (0) | 26.0 to 85.0 (0) |
+
+LAs and LAr are left out: their users are late at most other starts (LAs) or hardly ever fix (LAr), so their networks have a fault of their own.
+
+- **No Galileo hold before the mark returns:** none of the 14 users of PCE_LP6 and LAPa. The first come 1.5 minutes after it
+  (COND, MCSO, OAKR of PCE_LP6). Without a spell the first Galileo hold comes with the first hold of all.
+- **GPS alone carries three of the 14** (COND 32.0, MCSO 32.5, OAKR 40.0 minutes).
+- **The delay outlasts the spell.** Four of the 14 never hold (TDLS on both, P381 and UKIA of LAPa), and P381 of PCE_LP6 holds
+  after 146 minutes. At TDLS and P381 of PCE_LP6 the refused pairs named after the return are mostly GPS pairs (G12, G13, G25 against G11; G21 against
+  G13).
+- **They do worse than users with no Galileo at all** (row OGca on network OGP: 28.0 minutes, none without a hold). That comparison crosses
+  networks (OGP is GPS only, on precise clocks with the clock tie), so it is a sign, not a proof, that more is lost than Galileo's integers.
+
+### 8.6 The forecast
+
+| forecast | result |
+|---|---|
+| tied set of 3 until E16 is held, last ten epochs the wait | met |
+| record: never acts, view 20 and 25 or more | met |
+| Galileo exposed 1 to 5 % on day 316, 0 to 5 % on 318 | met, at the low end (1.03 and 0.28 %) |
+| GPS exposed never | met |
+| day 316: a third or fewer of the other runs, 20 to 60 minutes | met in number (3 of 24); LAr's 8 minutes are shorter |
+| day 318: a third or fewer of the runs | **not met: 5 of 8** |
+| start inside a spell: later, GPS alone until the return | met for PCE_LP6 and LAPa |
+| fixed user: keeps GPS, moves under 1 cm (median) | met (0.6 cm); the single epoch of 9 to 12.5 cm was not foreseen |
+
+## 9. Is the floor the cause
+
+- **Of the lost mark: yes.** Falsifiers (a) and (b) of section 6 did not occur.
+- **Of the missing Galileo holds: yes.** The user's gate reads the mark, and all 14 users wait for it.
+- **Of the whole delay: not shown.** Two readings stand against it: six of 14 users first hold an hour or more after the return or never, and
+  GPS-only users do better. Falsifier (d) points the same way for two sites: P381 and TDLS also never hold from 03:00 on day 318, where no
+  spell stands at their start.
+
+What could add to the delay is the phase counter that steps at every unmarked emission: a user starts its Galileo ambiguities again every
+30 seconds, where a GPS-only user has none. The replay test of section 6 (c) is therefore widened to separate the two. Copies of the
+PCE_LP6 product, changed from 02:59:30 to 03:45:30 only, for E23, E31 and E33:
+
+1. unchanged (must reproduce the 49.0 minutes);
+2. counters held still, marks left down;
+3. counters held still, marks up.
+
+Reading: if copy 3 brings the median to 20 minutes or less, the floor is the cause of the delay. If copy 2 already does most of it, the
+restart is what costs, not the missing mark. If copy 3 stays above 35 minutes, the floor is not the cause and the delay lies in
+the GPS side of that product. Cost: 21 user runs, no build, no network run. Not run here: the order is desk only.
+
+A value other than four is not proposed before that test. If the test names the floor, the next step is a key for the
+number, default four, read on both Oregon days and on the first hour of the networks of record.
