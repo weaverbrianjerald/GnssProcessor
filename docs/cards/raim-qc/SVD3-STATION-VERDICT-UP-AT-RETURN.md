@@ -12,7 +12,8 @@
   goes on once. Both are in `int/2026-12-01` since round 50b (4e04914), default off; the six proofs on that round's engine are
   read and nothing in them counts against the package. The ninth and tenth parts hold two readings beyond the package: the
   first run of card SVD2's retry on a 2026 day, and whether the proof's stated sigma is honest. The eleventh part adds a
-  third key: a station whose three retries failed is tried again without end.
+  third key: a station whose three retries failed is tried again without end. The fourteenth and fifteenth parts state the
+  levels of two bars: the up check's 5 cm, and rule V of card SVD2.
 - **dates in the text:** 2026-12-21 (the two rulings, the desk table, the two forecasts; second part: the rulings on
   the desk table, the code, the two runs; third part: the orders on report 02; sixth part: the six proofs, and the
   simulated earthquake with all of list A)
@@ -37,6 +38,8 @@ is proposed for the extension. A 10 degree mask for the station-user is not buil
 sooner by 8 minutes in the median, no worse in place, and loses one healthy station at its limit. The retry with a
 wait of two hours brought a station out by a false alarm back after 6.4 hours instead of 14.8 (day 153); its arming is
 before the author. The tries without end are built, default off, and came out as forecast in three simulator days.
+Written as a test, the up check's 5 cm is a level of 1 %, and none of the 30 observed proofs changes. Rule V names nobody in
+626 station-days without a fault: under 0.48 % a station-day.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -531,3 +534,40 @@ No new run. Pages `gates/station_verdict_r44/SIGMA_OF_THE_PROOF.md` (section 4) 
 - **Not affected.** The reference files, which save and resume no state; and a run that resumes without the stations' memory, which never reads it.
 
 The same holds for every key of the station verdict that puts a mark there: the verdict, its return, rule K, the pull and rule V.
+
+## 2026-12-22, fourteenth part: the up check as a test
+
+No run and no build. Tool `gates/station_verdict_r44/up_form.py`, page `UP_AT_RETURN_DESK.md`, section 5. The question: the bar is a fixed 5 cm (section 1); what is it as a test in the quantity's own stated noise, and does that change any proof?
+
+**The form.** T = d² / (s² + u² + c²): d the proof's height less the coordinate's, s the proof's stated sigma, u the coordinate's own (0.2 cm for the network's held ones), c the constant part the stated sigma lacks. Estimated as in the tenth part, from the 30 observed proofs whose coordinate is right, c is **1.49 cm (95 %: 1.02 to 2.12)**; across it was 0.55 cm an axis. Since
+c comes from 30 proofs, the root of T is Student's t with 30 degrees of freedom. The settle rule ends a proof at a stated 0.79 to 1.00 cm, so the bound is nearly one number.
+
+| level | bound at a stated 1.00 cm | healthy observed over it | LCK4 | simulator, one fault | simulator, earthquake | finds a height wrong by 8 cm |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 % | 4.97 cm | 0 of 30 | 2 of 3 | 0 of 10 | 3 of 34 | 95 % |
+| 0.5 % | 5.5 cm | 0 of 30 | 2 of 3 | 0 of 10 | 2 of 34 | 92 % |
+| 0.1 % | 6.6 cm | 0 of 30 | 2 of 3 | 0 of 10 | 0 of 34 | 78 % |
+| the fixed 5 cm | | 0 of 30 | 2 of 3 | 0 of 10 | 3 of 34 | |
+
+- **The fixed 5 cm is the test at a level of 1 %.** No proof of the 77 on record changes sides at 1 %; at 0.5 % one does, from the simulated earthquake.
+- **What the form adds** is the coordinate's own sigma. The fixed bar refuses a right operator's height good to 2 cm in 7 % of cases, one good to 3 cm in 16 %; the test's bound at 1 % is 7.4 and 9.6 cm there. The operator's command carries no sigma today.
+- **What no level cures:** LCK4 is 6.5 cm low in the mean of three proofs, the station's own part; at the eight other stations proven twice none shows. After an earthquake of 20 stations the network has shifted (RMS 2.88 cm), which c does not hold.
+- **How sure c is:** its limits put the 1 % bound at 4.0 and 6.5 cm, and it comes from the proofs it is applied to.
+
+## 2026-12-22, fifteenth part: the level of rule V
+
+No run and no build. Tool `gates/station_verdict_r44/v_level.py`, page `RULE_V_DESK.md`, section 8. The key's own card, SVD2, is full, so its results go here. The question: rule V (`network.station_verdict_variance`) compares a station's noise with its own first two hours and names it at 4 times the phase and 5 times the code, two half hours in a row. It states no level. How often does a quiet station pass?
+
+Read: the eight mornings on the files armed on 2026-12-22 (`runs_rB/_rap_GE11_*`), hours 6 to 24 of 2026 days 147 and 153 (card SVD2, round 44), and as another network two Oregon days (`runs_lap`, 2026 days 316 and 318). No fault is planted in any.
+
+| | mornings | long days | Oregon |
+| --- | --- | --- | --- |
+| station-windows, pairs in a row | 2,996, 2,567 | 3,280, 3,026 | 3,870, 3,780 |
+| one window over both bars | 1 (CUSV00THA 145, 05:30) | 1 (YKRO00CIV 147, 22:00) | 0 |
+| two in a row over both: named | 0 | 0 | 0 |
+
+- **By count:** 0 of 9,373 pairs, under 0.032 % (95 %) if each counted for itself; by station-days, the safer unit, 0 of 626, under 0.48 %: less than one false naming in four days for a network of 54 stations. The closest is KIT300UZB on day 154 at 04:00, short of the bars by a factor of 2.18.
+- **The likely value** is 0.001 to 0.003 % a pair, one or two false namings a month in 54 stations: one window passes both bars in 0.020 % of cases (2 of 10,146), and the next one then passes too in about one case of ten (6 of 43 at 0.40 of the bars, 1 of 21 at 0.45, 0 of 13 at half and above).
+- **Not from the ratios' own scatter.** It is narrow (robust sigma 0.23 to 0.32 of ln phase, 0.14 to 0.17 of ln code) and would say "never"; the windows that pass are bursts.
+- **Both bars are needed:** the phase bar alone, twice in a row, would have named 16 station-days, the code bar alone two.
+- **What it finds:** the planted tenfold noise passes both bars by a factor of 2.10 in its weakest pair; a fivefold fault is not named.
