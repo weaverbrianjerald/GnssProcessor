@@ -4096,6 +4096,36 @@ namespace GnssProcessor {
          */
         bool trace_station_pd_null{ false };
         /**
+         * @brief The floor of the station rank test against rounding
+         *        (@c network.station_pd_rank_floor).
+         *
+         * @c NetworkNormalEquations::addStation refuses a station whose local block has a
+         * pivot that is not positive or lies below 1e-12 of the reference pivot.  A block
+         * that is singular in exact arithmetic still factorizes in floating point, and its
+         * null pivot is then rounding: its sign and size are chance, so the block is refused
+         * at some epochs and admitted at others (VOIM00MDG, day 153 06:30:00: refused five
+         * epochs, admitted at the sixth with a pivot 30 times below the rounding it can
+         * carry, after which its integer decisions went wrong).
+         *
+         * The floor compares each pivot @f$d_k@f$ of the block's LDLᵀ with the rounding the
+         * factorization can carry into it, @f$n\,\varepsilon\,(\sum_i |v_i|\sqrt{N_{ii}})^2@f$,
+         * where @f$v = L^{-T} e_k@f$ is the direction whose information the pivot is.  A block
+         * whose smallest ratio lies below this value is refused like any other rejected block
+         * (the same drop, the same events and the same return).  The desk table of
+         * 2026-12-21: singular synthetic blocks give at most 0.16 (dense random rows, weights
+         * over eight decades; 0.043 for blocks shaped like a station), VOIM00MDG's admitted
+         * block 0.033; 319 real blocks of five exported epochs at least 5.2e4, and the model of
+         * the data rows over every admitted station-epoch of the eight field days, the
+         * simulator and four Oregon days at least 4.1e4 (the model lies within a factor 17 of
+         * the exported blocks, so at least about 2.4e3).  Suggested value 10, near the
+         * geometric middle: 60 times the largest singular block, 240 times below the weakest
+         * admitted block by the model.
+         *
+         * Range 0 (off) or (0, 1000].  Off: nothing is computed, byte-identical.  On: one
+         * triangular inverse of the local block per station-epoch.
+         */
+        double station_pd_rank_floor{ 0.0 };
+        /**
          * @brief Per-satellite readout of the closed-loop consumer
          *        (@c network.trace_consumer_sat) to @c logs/closed_loop_sat_trace.csv
          *

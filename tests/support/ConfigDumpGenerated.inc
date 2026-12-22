@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1687 dump statements.
+// 656 public const getters without arguments; 1688 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1546,6 +1546,7 @@ add("getNetworkConfig.trace_postfit_keyed", cfg.getNetworkConfig().trace_postfit
 add("getNetworkConfig.trace_postfit_rows", cfg.getNetworkConfig().trace_postfit_rows);
 add("getNetworkConfig.trace_station_block", cfg.getNetworkConfig().trace_station_block);
 add("getNetworkConfig.trace_station_pd_null", cfg.getNetworkConfig().trace_station_pd_null);
+add("getNetworkConfig.station_pd_rank_floor", cfg.getNetworkConfig().station_pd_rank_floor);
 add("getNetworkConfig.trace_consumer_sat", cfg.getNetworkConfig().trace_consumer_sat);
 add("getNetworkConfig.disc_mark_scope", cfg.getNetworkConfig().disc_mark_scope);
 add("getNetworkConfig.datum_change_mark_scope", cfg.getNetworkConfig().datum_change_mark_scope);

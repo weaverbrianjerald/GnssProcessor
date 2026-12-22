@@ -1282,6 +1282,7 @@ add_executable(gnss_tests
     tests/network/test_chain_memory.cpp
     tests/network/test_resume_station_memory_gate.cpp
     tests/network/test_station_entry.cpp
+    tests/network/test_station_pd_rank_floor.cpp
     tests/network/test_network_station_verdict.cpp
     tests/network/test_network_station_return.cpp
     tests/network/test_network_station_return_variance.cpp
