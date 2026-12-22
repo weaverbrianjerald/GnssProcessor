@@ -11,7 +11,8 @@
   marginalize each departed term alone. All 36 returns in the 32 field networks of `runs_rr17` come back wider (ZWD
   sigma x1.1 to x23, median x2.7), against a control of the present stations at the same epochs (at most x1.94). Two
   keys, both default off: `network.coupling_absent_update` (the fix) and `network.trace_station_return` (its
-  measure-only counter, readable with the fix off).
+  measure-only counter, readable with the fix off). The update is armed since 2026-12-21 in the 14 reference files (last
+  heading); the counter is not.
 - **dates:** 2026-12-18 (pre-registration: spec, forecast, unit cases, gate; the build on
   `net/station-return-absent-2026-12-18` from `int/2026-12-01` at `05a0c23`, after round 43; the equality, the
   simulator fixtures, the 40 field networks and their 680 users on m1218sra, with the addendum to section 4; in the
@@ -30,7 +31,8 @@
   BUILD, default off, on a branch from the int tip AFTER round 43 is merged"); the station-return desk page of the same
   day; standing invariant 7 (a returning station is a re-coupling edge).
 
-**Outcome.** Built and gated, not armed. With the fix a returning station's wet delay comes back at the forecast
+**Outcome.** Built and gated; the update armed 2026-12-21 in the 14 reference files of the integer-fixing posture (GPS and Galileo, and GPS-only).
+With the fix a returning station's wet delay comes back at the forecast
 width: the 36 field returns at a median x1.10 (x2.66 without), 0.998 to 1.042 of the forecast once it counts the
 wet-delay slip latch (addendum, 2026-12-18), and the simulator's at x1.09 (x3.11 without). Held integers are
 frame-free equal in every network and user; the simulator's truth audit finds 0 wrong. Clock, inter-system bias and
@@ -521,3 +523,26 @@ No.
     arc, 5.4 cm in GF on GPS L1/L2 and 6.4 cm on Galileo E1/E5a; or a whole-cycle step common to every arc.
   - The simulator's truth audit reads the first. In the field the only witnesses are the ring fix's sign release on the
     held links and the post-fit phase.
+
+## 2026-12-21, 19:30: the absent update armed in the reference files
+
+**Armed.** `network.coupling_absent_update` = true in the 14 reference files of the integer-fixing posture (GPS and Galileo, and GPS-only); not in
+the frozen and BeiDou lineages. By the author's words, "Yes, arm list A" (2026-12-21, 19:17, relayed by the managing session), in answer to
+`D:/GnssProcessorSupport/gates/arming_A_1221/FOR_THE_AUTHOR_ARMING_A.md`.
+
+**Verified by** `D:/GnssProcessorSupport/gates/arming_A_1221/A_network.md` (runs `D:/GnssProcessorSupport/runs_sra`), in the networks without
+BOR100POL, as today's reference files:
+
+| proof | result |
+|---|---|
+| 18 returns on five 2026 days | the returning wet delay's stated error 1.10 times wider at the median, against 2.7 without it |
+| the simulator, two fixtures | 1.09 and 1.10 against 3.11 and 2.62 |
+| held integers | none differs |
+| 340 receiver starts | median change 0, the worst 2.5 mm in one hour |
+
+**Left open.** With BOR100POL still in the network, day 146 held 0.8 % fewer integers and one receiver fixed 34.5 min later; the cause was not
+found. No GPS-only simulator run exists. **To do:** the one rerun of the record (`A_rerun.md` in the same folder), where the update runs beside the
+station verdict for the first time.
+
+The proof that nothing else moved: `D:/GnssProcessorSupport/gates/arming_A_1221/commit/scope_A.txt` (14 reference files changed by
+list A's keys alone; the frozen, BeiDou and retired files byte-equal). Branch `arm/list-A-2026-12-21`. No code changes, no loader default moves.
