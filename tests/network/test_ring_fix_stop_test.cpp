@@ -291,6 +291,12 @@ constexpr double kStopS = 3630.0;
 const std::string kSats[2] = {"G05", "G07"};
 const std::string kSigs[2] = {"L1C", "L2W"};
 constexpr double kLambda[2] = {kL1, kL2};
+/// The float ambiguity vehicle and what the loader asks for with it; without these lines the run has the level vehicle.
+const std::string kFloatVehicle =
+    "    \"phase_leveling\": true,\n"
+    "    \"shared_carry_full_cov\": true,\n"
+    "    \"carry_conditional_coupling\": true,\n"
+    "    \"ambiguity_vehicle\": \"float_kf\",\n";
 
 RingFixLinkId link(int station, const std::string& sat) { return {station, sat, "L1C", "L2W"}; }
 ArcId arcId(int station, const std::string& sat, const std::string& sig) {
@@ -305,10 +311,10 @@ struct TestRun {
     std::unique_ptr<NetworkTestRun> fx;
     double                          t0_s{0.0};
 
-    explicit TestRun(const std::string& tag, double level = kLevel, bool within_epoch = true)
+    explicit TestRun(const std::string& tag, double level = kLevel, bool within_epoch = true, const std::string& keys = "")
         : loaded(TestSupport::loadNetworkConfigCapturing(
               "rfstoptest_" + tag, std::string("    \"trace_events\": true,\n")
-                                       + (within_epoch ? "    \"raim_within_epoch\": true,\n" : ""))) {
+                                       + (within_epoch ? "    \"raim_within_epoch\": true,\n" : "") + keys)) {
         EXPECT_TRUE(loaded.ok) << loaded.text;
         const auto log =
             std::make_shared<spdlog::logger>("rfstoptest_" + tag, std::make_shared<spdlog::sinks::null_sink_mt>());
@@ -398,7 +404,12 @@ struct TestRun {
 // The links whose arc was walked through wait, still held, with their entries re-opened; the one whose arc ended is
 // released.  Tree targets go with the ended arcs alone.  No carried phase bias is folded in this epoch.
 TEST(RingFixStopSuspend, TheLivingArcsWaitAndTheEndedOnesAreReleased) {
-    TestRun r("suspend");
+    TestRun r("suspend", kLevel, true, kFloatVehicle);   // the float vehicle keeps an entry it re-opens
+    ASSERT_TRUE(r.fx->ctx().knobs.amb_float_kf);
+    const net::ArcTuple g07{2, "G07", "L1C"};
+    LocalCarry* before = net::getArc(r.fx->ctx().entities.arcs, g07, &net::ArcState::amb);
+    ASSERT_NE(before, nullptr);
+    before->var = 1e-4;                      // converged before the stop
     r.walked(kStopS, {{1, "G07"}, {0, "G07"}});
     r.rf().prev_targets[{0, "G05", "L1C"}] = 3.0;
     r.rf().prev_targets[{0, "G07", "L1C"}] = 4.0;
@@ -415,8 +426,7 @@ TEST(RingFixStopSuspend, TheLivingArcsWaitAndTheEndedOnesAreReleased) {
     EXPECT_TRUE(r.held(1, "G05"));
     EXPECT_TRUE(waits(r.rf(), {link(1, "G05"), link(2, "G05"), link(2, "G07")}));
     EXPECT_TRUE(r.rf().links.at(link(2, "G07")).rebase_stamps);
-    const LocalCarry* lc =
-        net::getArc(r.fx->ctx().entities.arcs, net::ArcTuple{2, "G07", "L1C"}, &net::ArcState::amb);
+    const LocalCarry* lc = net::getArc(r.fx->ctx().entities.arcs, g07, &net::ArcState::amb);
     ASSERT_NE(lc, nullptr);
     EXPECT_GE(lc->var, kRingFixReleaseFloorM2);
     EXPECT_EQ(r.rf().prev_targets.size(), 1u);
@@ -431,6 +441,14 @@ TEST(RingFixStopSuspend, TheLivingArcsWaitAndTheEndedOnesAreReleased) {
     EXPECT_EQ(r.rf().counters.resume_released[static_cast<std::size_t>(RingFixResumeClass::Unmeasured)], 1);
     EXPECT_EQ(r.events({",network_stop,", ",test,", "links=1", "suspended=3 phase_biases=1"}), 1);
     EXPECT_EQ(r.events({",release,", ",resume,", "class=unmeasured"}), 1);
+
+    // On the level vehicle the entry is dropped instead, and the link waits all the same.
+    TestRun level("suspend_level");
+    ASSERT_FALSE(level.fx->ctx().knobs.amb_float_kf);
+    level.walked(kStopS, {});
+    networkRingFixNetworkStop(level.fx->run(), level.epoch(kStopS, kStopS));
+    EXPECT_EQ(net::getArc(level.fx->ctx().entities.arcs, g07, &net::ArcState::amb), nullptr);
+    EXPECT_EQ(level.rf().stop_pending.count(link(2, "G07")), 1u);
 }
 
 // The entries an arc carried from before the stop are not folded after it; one harvested since is, and none is held back
