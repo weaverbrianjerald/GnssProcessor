@@ -81,7 +81,7 @@ private:
 /**
  * @brief Stage 3: elects the clock datum (HLT-aware, sticky), folds the constraint-realized
  *        clock rows and decides the pivot-handover verdict.
- * @param run   The run: the estimator is folded; ctx counters (hlt_*) are written.
+ * @param run   The run: estimator folded; ctx (hlt_*, piv_*, elected_pivot), setup.pivot_coverage and traces written.
  * @param ep    The epoch, read: se, columns (registered_clock_sats).
  * @param datum [out] The plan, datum_changed and changed_consts (SolveDatum).
  * @return SkipEpoch when the election throws (exit DatumFailed), else Proceed.
@@ -93,7 +93,7 @@ struct ClockDatumCounters {
     // Broadcast health on the network path.  All zero unless network.sat_health.
     long long hlt_unhealthy_registered = 0; ///< (sat,epoch) registered clock satellites the broadcast flags unhealthy (processed in "pivot" mode, absent in "exclude")
     long long hlt_pivot_skips = 0;          ///< (constellation,epoch) pivot picks that passed over an unhealthy satellite
-    long long hlt_pivot_fallbacks = 0;      ///< (constellation,epoch) with no healthy registered satellite, where the lexical first stood
+    long long hlt_pivot_fallbacks = 0;      ///< (constellation,epoch) with no healthy registered satellite: the pick was made among all
     // The coverage election on the network path.  All zero unless network.pivot_election.
     long long piv_ranked = 0;               ///< (constellation,epoch) picks a fresh election by the coverage rule made
     long long piv_rank_failures = 0;        ///< (constellation,epoch) elections where no candidate could be ranked and the first candidate stood

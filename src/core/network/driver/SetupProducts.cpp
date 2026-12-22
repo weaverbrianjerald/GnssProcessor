@@ -48,12 +48,12 @@ static int stageBroadcastRecords(const NetworkSetupEnv& env, NetworkSetupResult&
     auto& product_cache = ProductCache::getInstance();
     // Staged broadcast nav records for the progressive
     // LiveEphemerisStore insertion in the epoch loop (brdc_rts only; empty
-    // otherwise).  A record's availability is its toc on the GPS-continuous scale
-    // (a BDS toc is native BDT and is shifted to the GPS scale, as
-    // LiveEphemerisStore does for toe).  The staging sort here and the epoch-loop
-    // feed both call navAvailabilityGpsSeconds, one inline function in
-    // network/driver/SetupResult.hpp, so their orders cannot drift apart.
-    // (replay parity; INC-5)
+    // otherwise).  A record's availability is its toc or, under network.brdc_feed transmission,
+    // its transmission time plus the switch delay, on the GPS-continuous scale (a BDS toc is
+    // native BDT and is shifted to the GPS scale, as LiveEphemerisStore does for toe).  The
+    // staging sort (BrdcRecordFeed::stage, below) and the epoch-loop feed
+    // (navAvailabilityGpsSeconds) both read brdcFeedGpsSeconds (products/BrdcRecordFeed.hpp), so
+    // their orders cannot drift apart.  (replay parity)
     auto& brdc_nav_staged = setup.brdc_nav_staged;
 
     // The a-priori is broadcast ephemeris, not SP3/CLK.  The RINEX navigation file
@@ -83,12 +83,12 @@ static int stageBroadcastRecords(const NetworkSetupEnv& env, NetworkSetupResult&
     // then reject every satellite and the producer would degenerate to
     // n_present = 0.  The records are therefore staged, sorted by availability, and
     // fed to the store as the epoch loop advances, so the store's current/previous
-    // evolve as they would on a live nav stream.  Availability is the GPS-scale toc:
-    // the file carries no receipt stamp (RinexNavParser sets received_time = {0,0}),
-    // and toc is the closest file-derivable stand-in for "a live receiver holds this
-    // record".  Live GPS broadcasts a data set from about toe − 2 h, so the toc proxy
-    // is conservative by up to one fit half-window: records roll in slightly later
-    // than live, never early.  (replay parity)
+    // evolve as they would on a live nav stream.  Under the default rule availability is the
+    // GPS-scale toc: the file carries no receipt stamp (RinexNavParser sets received_time = {0,0}).
+    // The toc is a rough stand-in for "a live receiver holds this record": a GPS record rolls in
+    // about two hours later than live, a Galileo record about eleven minutes earlier, because it is
+    // transmitted after its toc (products/BrdcRecordFeed.hpp).  The transmission rule below uses
+    // the transmission time the file carries.  (replay parity)
     std::vector<BroadcastEphemeris> nav = RinexNavParser::parse(nav_path.string());
     std::map<char, std::set<std::string>> nav_by_const;
     for (const auto& e : nav)
@@ -194,11 +194,11 @@ int networkSetupBroadcastClock(const NetworkSetupEnv& env, NetworkSetupResult& s
     const std::shared_ptr<spdlog::logger>& log = env.log;
     auto& product_cache = ProductCache::getInstance();
 
-    // Broadcast clock a priori (network.apriori_source sp3_brdc_clock): SP3 orbits (required by the branch
-    // above) and the broadcast clock of the navigation file, with no CLK product.  A loaded
+    // Broadcast clock a priori (network.apriori_source sp3_brdc_clock): SP3 orbits (required by
+    // networkSetupAprioriProducts) and the broadcast clock of the navigation file, with no CLK product.  A loaded
     // CLK would shadow the broadcast clock silently (interpolateClock takes precedence in
-    // getSatelliteClockCorrection), so it is refused, as brdc_rts refuses one.  The selector
-    // is built here for every GPS satellite of the file, from 00:00 of the observation day
+    // getSatelliteClockCorrection), so it is refused, as brdc_rts refuses one.  The selector is built here for every
+    // GPS satellite of the file, and every Galileo one when Galileo is active, from 00:00 of the observation day
     // (a fixed origin: the level is an ignition draw, and a run-start origin would change
     // every satellite's level by its first step), so a warm resume recomputes the same
     // table.  GPS and Galileo: Galileo's I/NAV and F/NAV records carry different clock
@@ -410,9 +410,9 @@ static int loadIonosphereMap(const NetworkSetupEnv& env, bool brdc_rts) {
 
     // A second guard: the external-GIM code-bias path is post-processing-only
     // (a GIM is a daily product, unavailable to the self-sufficient brdc_rts service).
-    // The load-time validation rejects brdc_rts + estimate_sat_code_bias +
-    // !estimate_iono_sh as a hard error, so reaching this branch in brdc_rts means that
-    // check was bypassed; refuse rather than load a GIM the service cannot have.
+    // The load-time validation accepts brdc_rts + estimate_sat_code_bias + !estimate_iono_sh only with
+    // w6_iono_constraint none and the bias pinned at the broadcast group delay, which does not come here, so reaching
+    // this branch in brdc_rts means that check was bypassed; refuse rather than load a GIM the service cannot have.
     if (brdc_rts) {
         log->error("Network (brdc_rts): reached the external-GIM code-bias path, which is "
                    "post-processing-only. Set network.estimate_iono_sh = true to co-estimate "
@@ -450,10 +450,10 @@ int networkSetupIonoAndCodeBias(const NetworkSetupEnv& env, NetworkSetupResult& 
     //   - network.estimate_iono_sh: the network co-estimates its own SH-VTEC field
     //     and loads no GIM.
     //   - network.estimate_sat_code_bias with network.w6_iono_constraint = none
-    //     (self-contained posture): no ionosphere constraint; the sum-to-zero rows
-    //     carry the code-bias datum.
+    //     (self-contained posture): no ionosphere constraint; the code-bias datum is each satellite's pins
+    //     (ionosphere-free; geometry-free by network.sat_gf_datum) and a sum-to-zero row per channel they leave open.
     //   - network.estimate_sat_code_bias otherwise (legacy W6): the IONEX GIM is
-    //     loaded and networkAppendGimIonoRows_ folds a common-mode-free
+    //     loaded and networkAppendGimIonoRows folds a common-mode-free
     //     pseudo-observation per station, so a missing GIM is a hard error.
     // The external GIM and the SH field are therefore never both applied.
     if (config_.estimateNetworkIonoSh()) {
@@ -462,12 +462,12 @@ int networkSetupIonoAndCodeBias(const NetworkSetupEnv& env, NetworkSetupResult& 
                && config_.getNetworkConfig().w6_iono_constraint
                       == NetworkW6IonoConstraint::None) {
         // The self-contained code-bias datum (network.w6_iono_constraint = none).
-        // It leaves each satellite's geometry-free bias free and lets the
-        // per-(constellation, signal) sum-to-zero rows realize the IGS convention, which
-        // makes the posture reachable under processing.frequency_mode = dual.
+        // Each satellite's geometry-free bias is left to network.sat_gf_datum: free (none, the default), with the
+        // per-(constellation, signal) sum-to-zero rows realizing the IGS convention, or pinned per satellite at zero
+        // or at the broadcast group delay latched below.  Reachable under processing.frequency_mode = dual.
         //
         // No GIM is loaded and no error is raised.  `gim_` stays null, so
-        // networkAppendGimIonoRows_ returns immediately and the per-LOS slant ionosphere
+        // networkAppendGimIonoRows returns immediately and the per-LOS slant ionosphere
         // floats on its own; the loader has already forced
         // estimation.ionosphere_weighting off, so no ionosphere constraint is left armed.
         log->info("Network (W6/no-constraint, RF-0b): NO ionosphere constraint and NO external "

@@ -263,9 +263,9 @@ int networkSbasisCompletionRunEnd(const NetworkRunEndView& v) {
 
     // SBC (network.sbasis_complete) run-end telemetry.  An armed completion that never
     // fired on a multi-constellation run means either that the deficiency it targets
-    // never occurred (fine) or that the block is miswired.  The observed-count envelope in
-    // the datum graph gate line above separates the two: a max above the declared
-    // dimension with n_sbc_epochs == 0 is the miswire.
+    // never occurred (fine) or that the block is miswired.  The observed-count envelope (in the
+    // warning below, and in the gate's own line when its tolerance is not the default) separates
+    // the two: a max above the declared dimension with n_sbc_epochs == 0 is the miswire.
     // Refusals are counted per cause because each needs a different fix.
     if (!ctx.knobs.sbasis_complete_on) return 0;
     if (v.config.getNetworkConfig().sbasis_values_first)

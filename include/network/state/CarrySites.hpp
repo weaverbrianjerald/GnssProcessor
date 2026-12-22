@@ -27,11 +27,11 @@
  * walk with its own site set and a visitor that applies its shift; the walk counts what
  * each visitor moved per site, and the run-end table states it.
  *
- * Phase 2 changes no number: every mechanism keeps the set of references it moved
+ * The table changed no number when it was made: every mechanism keeps the set of references it moved
  * before, written as its site set plus declared exemptions.  The exemptions are the
  * gaps the hand lists left, now named, and a site added to the carried state is added
- * here or the unit test that scans the carry state's declaration fails.  Phase 3b step 2
- * closes the owed gaps behind one default-off knob, @c network.carry_rebase_complete:
+ * here or the unit test that scans the carry state's declaration fails.  One default-off knob,
+ * @c network.carry_rebase_complete, closes the owed gaps:
  * with it, each mechanism's walk also moves the sites its row exempts as owed
  * (@ref GnssProcessor::carryMechanismOwedSites "carryMechanismOwedSites"); the by-design exemptions and the phase hold's held
  * value stay where they are.
@@ -203,8 +203,8 @@ CarryMechanismSite carryMechanismSite(CarryMechanism m, CarrySite s);
 std::uint32_t carryMechanismSites(CarryMechanism m);
 
 /**
- * @brief The mask of the sites @p m exempts as owed: the gaps of the hand-written lists
- *, which @c network.carry_rebase_complete moves.
+ * @brief The mask of the sites @p m exempts as owed: the gaps of the hand-written lists, which
+ *        @c network.carry_rebase_complete moves.
  *
  * A site is owed when its exemption's reason is one of the owed reasons (a gap of the hand
  * list this table replaced).  Never in the set: a site
@@ -335,7 +335,7 @@ void carrySiteHeld(const NetworkCarryState& carry, const net::NetworkEntities& e
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the carried references per site (PRM 2).
+ * @brief Run-end report: the carried references per site.
  *
  * The carried references of the border per site and mechanism, with
  * the `param_sites` manifest record.

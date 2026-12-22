@@ -7,8 +7,8 @@
  * (include/network/state/RunContext.hpp) and directly by unit tests.  Many assignments
  * combine knobs assigned above them, so the order of the lines matters.
  *
- * The run context's other functions are in sibling files; each declaration names its
- * file, and the map of the files is in include/network/state/RunContext.hpp.
+ * The run context's other functions are in src/core/network/state/ and network/carry/; each
+ * declaration names its file, and include/network/state/RunContext.hpp lists the files.
  */
 
 #include "network/state/RunContext.hpp"
@@ -141,7 +141,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.resume_coupling_restore = config_.networkResumeCouplingRestore();  // coupling rows
     k.resume_datum_restore   = config_.networkResumeDatumRestore();      // datum tree
     k.resume_emit_restore    = config_.networkResumeEmitRestore();       // emit engines
-    k.resume_hold_restore    = config_.networkResumeHoldRestore();       // the phase-bias hold (CRS2)
+    k.resume_hold_restore    = config_.networkResumeHoldRestore();       // the phase-bias hold
     k.resume_chain_restore   = config_.networkResumeChainRestore();      // the chain memory section
     k.resume_station_memory_restore = config_.networkResumeStationMemoryRestore();   // the station memory section
     k.resume_park_restore    = config_.networkResumeParkRestore();       // the parked carries (DP lines)
@@ -406,17 +406,17 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     // that requirement is relaxed.
     k.raim_ci_on = k.raim_on && k.carry_invariant && config_.networkRaimCarryInvariant();
     // Gross line-of-sight screen.  Resolved
-    // once here so the driver, the assembly, the seam and the teardown read one bool.  It
-    // has no interlock: the screen owns its residual walk and its state, so it runs with no
-    // other tier armed, which matters because every other post-fit tier is phase-only.
+    // once here so the driver, the assembly, the seam and the teardown read one bool.  It has no interlock: the
+    // screen owns its residual walk and its state, so it runs with no other tier armed, which matters because the
+    // RAIM pools admit no code row (network.raim_we_code_iono and raim_postfit_code test them within the epoch).
     k.gl_on      = config_.getNetworkConfig().gross_los_screen;
     k.gl_deweight = k.gl_on ? config_.getNetworkConfig().gross_los_deweight : 1.0;
     // Satellite stand-down, gated on gl_on here so every downstream site
     // reads one bool.  The satellite rule sets the scope of the gross-LOS rule (it tallies
     // the same over-bar verdicts), so it has no meaning without the screen.
     k.gl2_on = k.gl_on && config_.getNetworkConfig().gross_los_sat_standdown;
-    // The four sub-rules, each gated on the screen for the same reason as the satellite
-    // stand-down.
+    // The sub-rules, each gated on the screen for the same reason as the satellite
+    // stand-down (the emit edges through the emit exclusion).
     k.gl_min_rows_available = k.gl_on
         && config_.getNetworkConfig().gross_los_min_rows_rule
                == NetworkGrossLosMinRowsRule::Available;
@@ -429,7 +429,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     // keep the faulted level the cold response erases).  Not fingerprinted, like the
     // screen's other knobs.
     k.gl_cold_bound_m  = (k.gl_on && !k.gl_bound) ? config_.networkGrossLosColdBoundM() : 0.0;
-    // The prior channel (card RPC): the carried-prior rows tested on their own channel.
+    // The prior channel: the carried-prior rows tested on their own channel.
     // ANDed with raim_on (the loader already guarantees it and raim_attribution).
     k.raim_prior_channel = k.raim_on && config_.networkRaimPriorChannel();
     // The RAIM pools restricted to observation phase rows: by their own key, or by the prior
@@ -468,9 +468,9 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.trace_pb_prehold  = nc.trace_pb_prehold;
     k.trace_windup_arcs = nc.trace_windup_arcs;
     k.phase_datum_prioritized = config_.networkPhaseDatumPrioritized() || k.phase_datum_eq34;
-    // Resolved once for the run: the datum-station slip path exists only under
-    // the legacy pivot datum.  Every no-pivot datum already runs the slip loops from
-    // i_lo = 0, so station 0 has ordinary coverage there.
+    // Resolved once for the run: the datum-station slip path exists only under the legacy pivot datum.  A
+    // no-pivot datum runs the slip loops from i_lo = 0, and station 0 has detectors of its own there: always under
+    // the prioritized datum, under the eq34 chain only with network.cycle_slip.unpinned_station_detectors.
     k.datum_station_detect = config_.networkCycleSlipDatumStationDetect()
                              && !k.phase_datum_prioritized;
     // eq34 reattach hygiene.  The loader already disarms every increment outside an
@@ -509,7 +509,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
         // applies only where an anchor pin exists to hand over.  `!phase_datum_eq34`
         // narrows it further: the chain datum owns its pin-target policy (pin-round /
         // seed-round), and the two would compete for the same target.  The loader already
-        // disarms all three cases; this is the same second guard as the block above, so a
+        // disarms both cases; this is the same second guard as the block above, so a
         // hand-built NetworkConfig in a test cannot arm it on the wrong election.
         k.pd_handover_continuous = anchored && !k.phase_datum_eq34
                                    && config_.networkPhaseDatumHandoverContinuous();
@@ -523,7 +523,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
         // hygiene.
         k.pa_carry_reref = anchored && !k.phase_datum_eq34
                            && config_.networkPhaseAnchorCarryReref();
-        // The anchor-level hold (card ALD): a row beside the anchor election's pins, so it
+        // The anchor-level hold: a row beside the anchor election's pins, so it
         // exists only where that election runs.  The loader refuses it elsewhere; this is
         // the same second guard as the handover knob above.
         k.pd_anchor_level_hold = anchored && !k.phase_datum_eq34
@@ -651,8 +651,8 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     // BlockFormal LOS block census.  The master is gated on a live host here rather than
     // relying on the loader's error, so a hand-built NetworkConfig (tests) cannot arm a
     // sweep behind a redundancy census that never runs.  The host predicate is the
-    // census's own two-term expression, repeated as every other consumer repeats it;
-    // there is no `network.redundancy_census` bool to read.
+    // census's own, redun_census_on, resolved above from its two arming keys; there is no
+    // `network.redundancy_census` key to read.
     {
         k.bb_on     = nc.block_baarda && k.redun_census_on;
         k.bb_corrob = k.bb_on && nc.block_baarda_corroborate;

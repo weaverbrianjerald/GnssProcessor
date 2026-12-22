@@ -86,7 +86,7 @@ namespace GnssProcessor {
 // BDS weak-but-real family layer sits at about 1.7e-10 of λmax, about 3 decades
 // deeper, with a measured six-decade gap down to the declared gauges.
 
-/// The budgeted spectrum of the system the gate is about to judge (Doxygen at the declaration).
+/// The budgeted spectrum of the reduced system before the S-basis completion's rows (Doxygen at the declaration).
 void networkEstimabilityDump(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& datum) {
     // ---- From the run, the epoch and the solve's values ----
     NetworkRunContext& ctx = run.ctx;
@@ -266,7 +266,7 @@ EpochAction networkRankGate(NetworkRun& run, const NetworkEpoch& ep, const Solve
         // ineffective heal can be told from a working one.  Gated on healed_n > 0 so
         // a heal that threw mid-fold cannot emit rows claiming anchored columns when
         // no prior was installed; the re-gate throw (healed_n > 0, recovered false)
-        // still emits its rows.  No-op unless network.trace_events.
+        // still emits its rows.  No-op with network.trace_events and network.trace_live_record off.
         if (healed_n > 0) {
             for (const auto& h : heal_events)
                 emitEvent("GATE", "phase_heal", h.sat, "", h.ev, h.span,

@@ -11,14 +11,14 @@
  *      fast-forward (network.start_offset_hours).  It precedes the event injector, so a
  *      fast-forwarded epoch cannot consume an event, and the signal roster.
  *   2. networkAdmitEpoch, after the epoch is built and the signal roster has advanced
- *      ctx.arc_ledger: the one-epoch clears (the RHS attribution arm, the trip hand-off, the
- *      datum-graph spectrum), the staged broadcast feeds, then the max-duration stop
+ *      ctx.arc_ledger: the arm of the RHS attribution's recorder, the clear of the
+ *      datum-graph spectrum, the staged broadcast feeds, then the max-duration stop
  *      (processing.max_duration_s), the decimation skip (T2e) and the processed-epoch count.
- * A single function would have to own the injector, the canonical-pair screen, the epoch's
+ * A single function would have to own the injector, the record-level admissions, the epoch's
  * construction and the roster, whose order against both gates is load-bearing.
  *
- * Both bodies are the frozen driver text (main 7141240), moved by scripts/nom_ep2_cut.py and
- * checked by scripts/nom_ep2_verify.py.
+ * Both bodies were cut from the driver's text of main 7141240 by scripts/nom_ep2_cut.py and have
+ * changed since (scripts/nom_ep2_verify.py checks the commit of the cut only).
  */
 
 namespace GnssProcessor {
@@ -54,14 +54,14 @@ EpochAdmission networkFastForward(NetworkRun& run, const SyncedEpoch& se_raw);
  * @brief The per-epoch admission: the epoch top's one-epoch clears and feeds, the max-duration
  *        stop, the decimation skip and the processed-epoch count.
  *
- * In order: arms the estimator's shared-information recorder for the RHS attribution; clears
- * the trip hand-off and, under the datum-graph census, its spectral hand-off; feeds the staged
+ * In order: arms the estimator's shared-information recorder for the RHS attribution; under the
+ * datum-graph census, clears its spectral hand-off; feeds the staged
  * broadcast navigation records this epoch has reached (brdc_rts) and the native broadcast clock
  * a priori; returns Stop once processing.max_duration_s of data has elapsed; returns
  * Skip for an epoch decimation removes; else counts the epoch and returns Process.
  *
- * @param run The run: writes the estimator's recorder arm, ctx.carry (rhs_trip_pending,
- *            dg_spec), the broadcast store and cursor (setup), ctx.counters (the max-duration
+ * @param run The run: writes the estimator's recorder arm, ctx.carry (dg_spec),
+ *            the broadcast store and cursor (setup), ctx.counters (the max-duration
  *            anchor, decim_counter, n_loop_epochs); logs the stop.
  * @param ep  The epoch, read only (its time tag).
  * @return Process, Skip or Stop (see EpochAdmission).
