@@ -9273,6 +9273,9 @@ namespace GnssProcessor {
                     vnc.station_verdict_plant.push_back(e);
                 }
             }
+            // The earthquake response's settings, whose accepted rate is the level of rule F's noise test; what the
+            // response itself needs is checked below, after the keys it reads.
+            vnc.station_open = loadNetworkStationOpenConfig(json);
             if (vnc.station_verdict) {
                 if (!(network_raim_ && network_raim_attribution_ && vnc.congruence_screen))
                     throw std::runtime_error(
@@ -9280,11 +9283,14 @@ namespace GnssProcessor {
                         "network.congruence_screen: the verdict reads RAIM's station attribution and the "
                         "congruence screen's statistic, and with either instrument off it could name no station.");
                 log->info("Network: network.station_verdict ON: a station RAIM's attribution names with a "
-                          "prominence over 40 is SUSPECT (barred as datum receiver and satellite host from the "
-                          "next epoch, its data kept), and OUT when the congruence screen gives it t over 4 while "
+                          "prominence over 40, its phase residuals larger than their own stated noise allows, is "
+                          "SUSPECT (barred as datum receiver and satellite host from the next epoch, its data kept), "
+                          "and OUT when the congruence screen gives it t over 4 while "
                           "suspect (its data withheld from the next epoch to the end of the run: the return edge "
-                          "is not built); cleared after 30 minutes without a naming.  {} planted verdict(s).",
-                          vnc.station_verdict_plant.size());
+                          "is not built); cleared after 30 minutes without a naming.  The noise test's level: {:g} "
+                          "false naming(s) a day over the network (network.station_open_move_false_per_day, read "
+                          "with the earthquake response on or off).  {} planted verdict(s).",
+                          vnc.station_open->move_false_per_day, vnc.station_verdict_plant.size());
             } else if (!vnc.station_verdict_plant.empty()) {
                 log->warn("Network: network.station_verdict_plant holds {} entr(y/ies) but network.station_verdict "
                           "is off: inert.", vnc.station_verdict_plant.size());
@@ -9400,7 +9406,6 @@ namespace GnssProcessor {
             }
             // The earthquake response (network/qc/StationOpen.hpp): it opens positions the prior carries, re-solves in
             // the in-epoch step and reads the congruence screen, so it is refused without any of the three.
-            vnc.station_open = loadNetworkStationOpenConfig(json);
             if (vnc.station_open->armed()) {
                 const NetworkStationOpenConfig& so = *vnc.station_open;
                 if (!vnc.station_position_prior || !network_raim_within_epoch_ || !vnc.congruence_screen)

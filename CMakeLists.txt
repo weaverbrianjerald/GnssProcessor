@@ -1239,6 +1239,7 @@ add_executable(gnss_tests
     tests/network/test_network_station_verdict_fraction.cpp
     tests/network/test_network_station_verdict_pull.cpp
     tests/network/test_network_station_verdict_restart.cpp
+    tests/network/test_network_station_verdict_misfit.cpp
     tests/network/test_network_station_verdict_variance.cpp
     tests/network/test_network_station_way_back.cpp
     tests/network/test_network_station_commands.cpp
