@@ -13,7 +13,8 @@
   (`antenna_move`), as an earthquake does. Default off, no reference file armed.
 - **dates in the text:** 2026-12-21 (the build, its checks and the proofs with the data moved; the desk reading of the
   slip test's step; round 49's twelve-hour run with the station verdict and its two controls, section 7; the fourth route's
-  code, section 8; its decision by one rate, section 9)
+  code, section 8; its decision by one rate, section 9; the reference of a chain the gate moved,
+  section 10)
 - **knobs / posture:** new, default off: `network.station_open_route_c_form` (`restart` default, or `since_event`). The
   keys of round 46 (card SPC section 17) unchanged, `network.station_open_response` default off. Section 8, new, default off:
   `network.station_open_move`. Section 9: `network.station_open_move_false_per_day` (0.0288), read only with it. No
@@ -21,7 +22,8 @@
 - **code:** branch `net/earthquake-response-46b-2026-12-18`, worktree `D:/GnssProcessorSupport/worktrees/eq_46b`:
   e9bdd74 (the code), fd26df2 (round 47's tip 2e652f1 merged), e4e123a (one test bench corrected), d571785
   (`int/2026-12-01` at 28a1a7f merged, no file changes). Engine `gnss_processor_m1221r46b.exe` (e4e123a, sha256[:16]
-  03cb207d0c4adc02). Sections 8 and 9: branch `net/slip-reads-move-2026-12-21` (f2ffbb9), no engine yet.
+  03cb207d0c4adc02). Sections 8 and 9: branch `net/slip-reads-move-2026-12-21` (f2ffbb9), no engine yet;
+  section 10 on the same branch, above it.
 - **run dirs:** `D:/GnssProcessorSupport/runs_rq/` (`_rap_RQ_{Ma,M35r,M35s,M25r,M25s,MLr,MLs,Ba,Bcf,Bdv,Be7on,Be8on,
   Bcon,Bdron,TMa}_*_6` and the users `_rap_RQG{S,L}_Ma_*`), the null of the desk reading read on
   `D:/GnssProcessorSupport/runs_rr17/_rap_{GE9,BA9}_*_6`; section 7: `D:/GnssProcessorSupport/runs_r49i/`
@@ -307,3 +309,36 @@ steps by about 5 cm, no form read here answers right (4,121 of 4,474 moved stati
 
 **8. State.** f2ffbb9, on the branch of section 8. Compiled for errors only, 14 files, none; not linked, and the suite has not
 run. The proofs' forecasts with the clean single step and the shaking station read apart: `.../FORECAST_r50b.md`, section 8.
+
+## 10. 2026-12-21, night: the reference of a chain the gate has moved is tested with the satellites' steps out (default off)
+
+**1. What the unit suite found.** Its first run failed one case, a station's move together with a satellite's clock step.
+The case built its detectors with the old reference gate; the network's set-up arms the hardened one, with which the case
+comes out right when recomputed. Behind it was a gap. Where the hardened gate reads a move as one common step it takes the
+step out of the chain. With the satellites' steps out of the values as well, the fit left that chain's offset free, did
+not test its reference, and the reference kept the gate's reset although it had not slipped.
+
+**2. When.** Only with `network.station_open_move` on and `network.cycle_slip.if_phase_td_sat_centre` "satellite", which
+no reference file sets. On the suite's sky the hardened gate moves a chain at 3 % of the directions of a move of 11 cm and
+at 10 to 11 % of those of 20 cm and more. The cost was one satellite's integers at the station that moved; no slip was
+missed.
+
+**3. The rule.** What the gate took out goes back into the move's reading less the satellites' steps in it. That is known
+where the reference's own step was read, and its reference is then tested like any other: kept when the move explains the
+gate's step, restarted when it slipped as well. Where it was not read the offset stays free and the reference keeps its
+reset.
+
+**4. The five stations are a count, and not this rule's.** The rule asks whether the satellites' reading holds the
+reference; that reading takes a satellite from five stations on. A median's precision sets no such number: with it the
+offset's scale is 1.21 times the reference's own at five stations, 1.26 at four, 1.31 at three. Its protection against a
+station's own slip does: five is the fewest at which slips of the same satellite at two stations, of either sign, do not
+move the part; at four they move it by the slip.
+
+**5. Recomputed outside the engine**, the suite's network, a move of a metre toward the GPS reference while that
+satellite's clock steps by 20 cm (`.../earthquake_r46/slip_move_r50b/suite_case/`): as built the reference restarts; with
+the rule nothing restarts, and with a slip of the reference of one to three cycles of either sign on top it alone
+restarts. Without the clock's step, and with four other stations that track the satellite, it keeps its reset; with five
+it is tested and kept.
+
+**6. State.** Compiled for errors only; the cases have not been run. The reading of Oregon with the satellites' steps out
+is judged only on an engine that holds this change.

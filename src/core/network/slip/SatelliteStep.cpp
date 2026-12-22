@@ -99,6 +99,14 @@ double satelliteStepTakenOut(const SatelliteStepFit& f, const IfTdCentreSample& 
     return bit == f.put_back.end() ? s.dd : s.dd - pit->second + bit->second;
 }
 
+std::optional<double> satelliteStepGateBack(const SatelliteStepFit& f, const IfTdCentreSample& ref, double gate_m) {
+    const auto bit = f.put_back.find(ifTdSatCentreRow(ref));
+    if (bit == f.put_back.end()) return gate_m;
+    const auto pit = f.fit.col.find(ref.sat);
+    if (pit == f.fit.col.end()) return std::nullopt;
+    return gate_m - bit->second + pit->second;   // the chain got its satellites' median part back; its reference's is due
+}
+
 SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
                                       const std::vector<bool>& present, int i_lo, int n_sta_total,
                                       bool all_pairs, const std::set<int>& left_out) {
