@@ -424,6 +424,35 @@ TEST(LinkIonoScreenDecision, AWrongPairIsRefusedAndARightOneIsTaken) {
     EXPECT_EQ(d.rf.links.at(d.links[i].id).n1, 0);
 }
 
+TEST(LinkIonoScreenDecision, ARefusalStartsTheWindowTestsRunsAgain) {
+    // The wide lane's window test (network.ring_fix.wl_window_test) counts the epochs in a row at which the other
+    // tests passed, and those at which it passed with them.  Both runs stand beside the persistence count.
+    Planted p = plant(6, 4, 8, 90.0, 0.010, kE5a);
+    const std::size_t i = indexOf(p, 9, 3);
+    Decision d = decisionOf(p, {i});
+    d.rf.persist_epochs = 12;   // the windows need ten epochs
+    d.rf.wl_window.mode = RingFixWlWindowMode::Count;
+    d.rf.wl_window.min_log_odds = std::log(1000.0);
+    Planted off = p;
+    off.at(9, 3).iono_m -= linkIonoPairMove(kL1, kE5a, kL1, 3.0, 4.0);
+    d.links[i].f1 = 3.02;
+    d.links[i].f2 = 4.02;
+    d.links[i].wl_epoch.ok = true;   // every epoch's own lane is the float's
+    d.links[i].wl_epoch.lane = -1.0;
+    d.links[i].wl_epoch.weight = 2.6;
+    const RingFixLink& L = d.rf.links.at(d.links[i].id);
+    for (int k = 0; k < 12; ++k) {
+        d.open(off);
+        const std::vector<RingFixEvent> ev = ringFixDecideStep(d.rf, d.links, 10000.0 + 30.0 * k, nullptr, &d.epoch);
+        ASSERT_EQ(ev.size(), 1u);
+        EXPECT_EQ(ev[0].refuse, k < 11 ? RingFixRefuse::Persist : RingFixRefuse::Neighbours);
+        EXPECT_EQ(L.wl_due_run, k < 11 ? k + 1 : 0) << k;
+        EXPECT_EQ(L.wl_pass_run, k < 9 || k == 11 ? 0 : k - 8) << k;
+    }
+    EXPECT_EQ(L.streak, 0);
+    EXPECT_EQ(L.wl_sums.n, 12);   // the arc goes on, and its sums with it
+}
+
 TEST(LinkIonoScreenDecision, TheCandidateIsReadAtThePairItWouldTake) {
     // A float 0.17 cycle off on band 1 carries 4 cm of ionosphere; at its pair the link lies on the surface.
     Planted p = plant(6, 4, 8, 90.0, 0.002, kE5a);

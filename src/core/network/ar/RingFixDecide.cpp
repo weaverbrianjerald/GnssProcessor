@@ -106,6 +106,39 @@ std::optional<double> phaseResidual(const StationAssembly& R, const Eigen::Vecto
     return std::nullopt;
 }
 
+/// The post-fit residual (m) and the weight (1/m^2) of a station's data code rows, by satellite.
+struct StationCodeRows {
+    std::map<std::pair<std::string, std::string>, std::pair<double, double>> by_code;   ///< By code name.
+    std::map<std::pair<std::string, char>, std::pair<double, double>>        by_band;   ///< By band digit, the first row.
+};
+
+/// The code rows of one station's assembly from its post-fit residuals (observed minus computed).
+StationCodeRows stationCodeRows(const StationAssembly& R, const Eigen::VectorXd& resid) {
+    StationCodeRows out;
+    for (Eigen::Index row = 0; row < resid.size(); ++row) {
+        const RowTag& tag = rowTagAt(R, row);
+        const double w = row < R.w.size() ? R.w(row) : 1.0;
+        if (rowClassOfKind(tag.kind, w) != NetRowClass::ObsCode || !tag.sat.valid()) continue;
+        const std::string code = rowObservationCode(tag);
+        if (code.size() < 2) continue;
+        const std::string sat = tag.sat.str();
+        out.by_code.emplace(std::make_pair(sat, code), std::make_pair(resid(row), w));
+        out.by_band.emplace(std::make_pair(sat, code[1]), std::make_pair(resid(row), w));
+    }
+    return out;
+}
+
+/// The code row behind a phase signal: the code tracked with it ("L1C" -> "C1C"), else the first of its band.
+std::optional<std::pair<double, double>> codeRowOf(const StationCodeRows& rows, const std::string& sat,
+                                                   const std::string& phase) {
+    if (phase.size() < 2) return std::nullopt;
+    const auto exact = rows.by_code.find({sat, "C" + phase.substr(1)});
+    if (exact != rows.by_code.end()) return exact->second;
+    const auto band = rows.by_band.find({sat, phase[1]});
+    if (band != rows.by_band.end()) return band->second;
+    return std::nullopt;
+}
+
 const char* auditName(RingFixAudit a) {
     switch (a) {
         case RingFixAudit::Right:    return "right";
@@ -564,6 +597,8 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
         // The near-null guard's code rows (network.ring_fix.nn_guard): (satellite, band digit) -> post-fit O - C (m).
         std::map<std::pair<std::string, char>, double> code_resid;
         bool code_formed = false;
+        // The window test's code rows (network.ring_fix.wl_window_test), formed at the station's first link that asks.
+        std::optional<StationCodeRows> window_codes;
         for (std::size_t r_i = 0; r_i < rows.size(); ++r_i) {
             const ChainChordRow& r = rows[r_i];
             RingFixRowKeys& k = ringFixRowKeysOf(row_keys, row_key_text, r, rf, chain);
@@ -682,6 +717,22 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
                     }
                 }
             }
+            // The window test (network.ring_fix.wl_window_test): the wide lane this epoch's two codes give a link by
+            // themselves, for every link with a float that is not held.
+            if (rf.wl_window.mode != RingFixWlWindowMode::Off && o.have_float
+                && (held_it == rf.links.end() || !held_it->second.held) && R.A_s.cols() == x_s.size()
+                && xr.size() == R.A_r.cols()) {
+                if (!resid_formed) {
+                    resid = R.y - R.A_s * x_s - R.A_r * xr;   // post-fit O - C
+                    resid_formed = true;
+                }
+                if (!window_codes) window_codes = stationCodeRows(R, resid);
+                const auto c1 = codeRowOf(*window_codes, r.sat, r.sig1);
+                const auto c2 = codeRowOf(*window_codes, r.sat, r.sig2);
+                if (c1 && c2)
+                    o.wl_epoch = ringFixWlEpoch(o.f1, o.f2, o.lambda1, o.lambda2, c1->first, c1->second, c2->first,
+                                                c2->second);
+            }
             links.push_back(o);
         }
     }
@@ -765,6 +816,12 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
     networkRingFixTraceResumeEdges(run, ep, resume_edges);
     networkRingFixScreenAct(run, ep, screen, events);
     for (const RingFixEvent& ev : events) {
+        if (ev.wl_due)   // network.ring_fix.wl_window_test: a decision due by the other tests starts to wait
+            traces.emitEvent(t, "RINGFIX", "wl_window_wait", ev.id.sat, ringFixStationName(stations, ev.id.station),
+                             ev.wl_window.log_odds, rf.wl_window.min_log_odds, "wait",
+                             fmt::format("sig1={} sig2={} n1={} n2={} wl={} sigma_wl={:.3f} wl_window={} wl_epochs={}",
+                                         ev.id.sig1, ev.id.sig2, ev.gate.n1, ev.gate.n2, ev.gate.wl, ev.gate.sigma_wl,
+                                         ringFixWlVerdictText(ev.wl_window), ev.wl_window.epochs));
         if (ev.kind != RingFixEvent::Kind::Hold) continue;
         const std::string name = ringFixStationName(stations, ev.id.station);
         const RingFixAudit a = rf.audit.empty() ? RingFixAudit::Unlisted
@@ -802,6 +859,16 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
                                     ? fmt::format(" gate=odds log_odds_if={:.2f} log_odds_wl={:.2f}",
                                                   ev.gate.log_odds_if, ev.gate.log_odds_wl)
                                     : std::string())
+                             + (rf.wl_window.mode == RingFixWlWindowMode::Off || ev.oracle
+                                    ? std::string()
+                                    : fmt::format(" wl_window={} wl_epochs={}{}", ringFixWlVerdictText(ev.wl_window),
+                                                  ev.wl_window.epochs,
+                                                  rf.wl_window.mode == RingFixWlWindowMode::Count
+                                                      ? (ev.wl_ready ? " wl_ready=1" : " wl_ready=0")
+                                                      : ev.wl_waited_s < 0.0
+                                                          ? std::string()
+                                                          : fmt::format(" wl_waited={:.0f} wl_lane={}", ev.wl_waited_s,
+                                                                        ev.wl_other_lane ? "other" : "same")))
                              + truth_tok
                              + (ev.after_sign == RingFixAfterSign::None ? std::string()
                                 : ev.after_sign == RingFixAfterSign::Same ? std::string(" after_sign=same")
