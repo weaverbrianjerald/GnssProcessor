@@ -9,13 +9,14 @@
   byte sources and the station coordinates in files of their own (C); one owner for equal helpers (D); the long functions by steps
   (E); the run state of eight engine features as structs (F). No key, no default, no printed text and no number changes. The rules,
   the survey and the ranking stay in card MNR.
-- **dates:** 2026-12-21 (batches C and D: code, proofs, syntax check), 2026-12-22 (batch E: the same; C and D built in round 50c)
+- **dates:** 2026-12-21 (batches C and D: code, proofs, syntax check), 2026-12-22 (batches E and F: the same; C and D built in round 50c)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
 - **code (batch C):** branch `refactor/live-user-files-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/refactor_cd`, cut from
   batch B's tip `36dde83`.
 - **code (batch D):** branch `refactor/shared-helpers-2026-12-21`, the same worktree, on batch C.
 - **code (batch E):** branch `refactor/long-functions-2026-12-21`, the same worktree, on batch D with `int` `4e04914` merged in.
-- **run dirs:** none yet. Scripts, tables and logs: `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/batchCD/`.
+- **code (batch F):** branch `refactor/run-state-structs-2026-12-21`, the same worktree, on batch E.
+- **run dirs:** `D:/GnssProcessorSupport/runs_userEF_r50c` (thirteen arms for the round that takes batches E and F). Scripts, tables and logs: `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/batchCD/`.
 - **source:** the managing session's orders of 2026-12-21 on batches B to F (card MNR, "the managing session's rulings"), and its
   order of the same evening on batches C and D.
 
@@ -23,7 +24,8 @@
 `StationInfoFile.cpp` from 1,238 to 913, and four concepts stand in files of their own. Batch D is committed with its proofs and was
 built in round 50c: 24 copies of helpers and ten literals go, and their users name one owner. Both enter the integration branch after batch B,
 in round 50c. Batch E is committed with its proofs and is not built: eleven long functions are spines of named steps, the longest from
-918 lines to 80, and four more share a helper. It enters after round 50c.
+918 lines to 80, and four more share a helper. It enters after round 50c. Batch F is committed with
+its proofs and is not built: 59 members of the engine stand in eight structs, each in its feature's header.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -159,3 +161,44 @@ clock scope.
 
 Each commit up to `3c1a01e` compiles by itself without the precompiled header (`batchE/syntax_each.txt`, `tip_syntax.txt`); the last two
 change words and line breaks and were compiled with batch F (`tip_compile.txt`). The three lints pass at the tip (`tip_lints.txt`). **Not built, not linked, not run.**
+
+## 2026-12-22: batch F, the run state of a feature is one struct
+
+Branch d's `85ff7a5` to `336c236`, laid on batch E.
+
+| commit | struct, in the feature's header | members gathered |
+|---|---|---|
+| `da6ca0e` | `DatumHoldState`, `DatumHold.hpp` | 8 |
+| `f4959a4` | `MarkKeepState`, `MarkKeep.hpp` | 8 |
+| `c168dd9` | `UnsettledFloatState`, `UnsettledFloat.hpp` | 10 |
+| `7e6b4b6` | `GfJumpUserState`, `GfJumpUser.hpp` | 6 |
+| `f1e8f28` | `ThreeCarrierUserState`, new `ThreeCarrierUser.hpp` | 4 |
+| `b763a5d` | `GrossRowState`, `GrossRowTest.hpp` | 4 |
+| `d2b7724` | `UserCarryState`, `PhaseCarry.hpp` | 9 |
+| `de2380c` | `SignalRuleState`, `UnrecordedSatGate.hpp` | 10 |
+| `fee4903`, `1914948`, `3de9172`, `c8a14ca` | wrapped lines (two commits); the onboarding page; the headers' banners and field comments made exact | |
+| `e405876` | a cut: `keepUnsettledFloat_` by steps (samples, histories, the kept pair, the reset pair) | |
+
+**The proof of the structs** (`batchF/rename_proof.py`, `rename_proof.txt`). The list of renames is read from the headers: each field has the
+type, the order and the start value of the member it replaces. With the renames applied, every source and test is equal to the new one
+token for token, and no old name is left in code or tests. The control (`rename_control.txt`) plants 72 faults, 72 are reported.
+`e405876` was proven as batch E's cuts (`batchF/expand_e405876.txt`): 141 of 202 statements in the same order, the other 61 read.
+
+**The independent check** (three agents, `batchF/review/`). One read the structs, one the cut, one challenged both with scripts of its own:
+320 renamed uses, none left over; the eight sources and three tests equal in code and comments; all eight pieces of the cut equal; no
+source gains a header that could redirect a call. No change of behaviour. The logger is fetched again in three steps, with the same effect
+as in batch E. The findings were words and are repaired.
+
+Each commit that changes code compiles by itself without the precompiled header (`batchE/tip_syntax.txt`). At the tip `1914948` all 92 sources
+that changed in batches E and F, or include one of nine changed headers, compile (`batchE/tip_compile.txt`; two further headers changed in
+their private part only), and the three lints pass (`tip_lints.txt`). On round 50c's tip the merge is clean and the unity scan sets no further source aside. **Not built, not linked, not run.** The members' places in the class change, so the objects cannot be equal; runs are the proof at
+run time.
+
+**Arms for the round that takes batches E and F** (`user_arms/`, forecast in `FORECAST.md` there). The planned runs of a round do not reach
+the three signal rules, four outcomes of the unsettled float, the TurboEdit loops, the user's three-carrier test, the 1 s carry, the pair
+form of the file ionosphere, the live run with a product file, the arc-jump drain's joint, hybrid and witness forms, and three tests of the
+emitter. Thirteen short arms do; what each has reached is in `FORECAST.md`. Nine of them ran twice on round 50c's engine: 0
+differ. The round's own engine is to differ in none of the thirteen.
+
+**What comes next for `RealTimeEngine.hpp`:** a design page, `batchF/DESIGN_engine_header.md`. 2,749 lines, 1,868 of them comment; five
+steps with their gains; one choice for the maintainer.
