@@ -118,6 +118,7 @@ NetworkRunTraces::NetworkRunTraces(std::filesystem::path log_dir)
       level_innov_trace_path(log_dir_ / "network_level_innov.csv"),
       level_innov_win_trace_path(log_dir_ / "network_level_innov_win.csv"),
       phase_visible_trace_path(log_dir_ / "network_phase_visible.csv"),
+      covariance_identity_trace_path(log_dir_ / "network_covariance_identity.csv"),
       brdc_offset_trace_path(log_dir_ / "network_brdc_offset.csv"),
       phase_frame_trace_path(log_dir_ / "network_phase_frame.csv"),
       pb_hold_clone_trace_path(log_dir_ / "network_pb_hold_clone.csv"),
@@ -651,6 +652,15 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         else
             log->warn("Network: failed to open phase-visible trace {}",
                       phase_visible_trace_path.string());
+    }
+    if (config_.getNetworkConfig().trace_covariance_identity) {
+        // The covariance identity's ratios, one row per station and compared epoch.
+        covariance_identity_trace.open(covariance_identity_trace_path);
+        if (covariance_identity_trace)
+            covariance_identity_trace << kCovarianceIdentityHeader;
+        else
+            log->warn("Network (covariance identity): failed to open trace {}",
+                      covariance_identity_trace_path.string());
     }
     if (config_.networkAprioriBrdcClock()) {
         // The native broadcast clock a priori's wire stamp; the header
@@ -2787,6 +2797,7 @@ void NetworkRunTraces::closeAll() {
     if (pf_rows_trace.is_open()) pf_rows_trace.close();
     if (level_bound_trace.is_open()) level_bound_trace.close();
     if (level_innov_trace.is_open()) level_innov_trace.close();
+    if (covariance_identity_trace.is_open()) covariance_identity_trace.close();
     if (anchor_guard_trace.is_open()) anchor_guard_trace.close();
     if (level_innov_win_trace.is_open()) level_innov_win_trace.close();
     // Same reason: added after INC-4, and the station-block audit is the graded

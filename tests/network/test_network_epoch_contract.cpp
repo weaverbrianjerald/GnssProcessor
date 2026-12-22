@@ -79,6 +79,7 @@
 #include "network/slip/OraclePin.hpp"
 #include "network/assembly/ParamInventory.hpp"
 #include "network/emit/PbHoldClone.hpp"
+#include "network/diag/CovarianceIdentity.hpp"
 #include "network/diag/PhaseVisibleDiag.hpp"
 #include "network/qc/PrefitCensus.hpp"
 #include "network/ar/ProducerAr.hpp"
@@ -344,6 +345,7 @@ static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&network
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkParamInventoryNoteSatellites)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkLevelAuthorityCensus)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkPhaseVisibleMonitor)), NetworkEpochObserver>);
+static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkCovarianceIdentity)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkLedgerEmitFold)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkSecondPhaseEpochTail)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkChannelAllEpoch)), NetworkEpochObserver>);

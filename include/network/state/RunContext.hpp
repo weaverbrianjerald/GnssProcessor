@@ -121,6 +121,7 @@
 #include "network/emit/BrdcWire.hpp"                         // BrdcWireCounters
 #include "network/emit/PhaseFrameHold.hpp"                   // PhaseFrameHoldCounters
 #include "network/diag/PhaseVisibleDiag.hpp"                 // PhaseVisibleDiagCounters
+#include "network/diag/CovarianceIdentityCounters.hpp"       // CovarianceIdentityCounters
 #include "network/assembly/SecondCodeScope.hpp"              // SecondCodeScopeCounters
 #include "network/carry/PhaseBiasDrift.hpp"                  // PhaseBiasDriftCounters
 #include "network/assembly/SecondPhaseScope.hpp"             // SecondPhaseScopeCounters
@@ -337,6 +338,9 @@ namespace GnssProcessor {
         /// network.trace_station_return: the returning station's rows by route (an event per
         /// return, a run-end line); measure-only.
         bool trace_station_return{};
+        /// network.trace_covariance_identity: the engine's wet-delay variance against one honest
+        /// step from the last epoch's joint covariance (network/diag/CovarianceIdentity.hpp); measure-only.
+        bool trace_cov_identity{};
         /// network.clock_pivot_frame_q: the carried clocks' process noise in the
         /// pivot frame (network/carry/PivotFrameQ.hpp).
         bool pfq_on{};
@@ -2605,6 +2609,7 @@ namespace GnssProcessor {
     ///   ClockLevelCounters                 network/solve/ClockLevel.hpp
     ///   BrdcWireCounters                   network/emit/BrdcWire.hpp
     ///   PhaseVisibleDiagCounters           network/diag/PhaseVisibleDiag.hpp
+    ///   CovarianceIdentityCounters         network/diag/CovarianceIdentityCounters.hpp
     ///   SecondCodeScopeCounters            network/assembly/SecondCodeScope.hpp
     ///   PhaseBiasDriftCounters             network/carry/PhaseBiasDrift.hpp
     ///   SecondPhaseScopeCounters           network/assembly/SecondPhaseScope.hpp
@@ -2704,6 +2709,7 @@ namespace GnssProcessor {
           BrdcWireCounters,
           PhaseFrameHoldCounters,
           PhaseVisibleDiagCounters,
+          CovarianceIdentityCounters,
           SecondCodeScopeCounters,
           PhaseBiasDriftCounters,
           SecondPhaseScopeCounters,

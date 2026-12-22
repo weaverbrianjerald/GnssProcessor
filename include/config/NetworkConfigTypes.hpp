@@ -3304,6 +3304,19 @@ namespace GnssProcessor {
          * off: byte-identical.
          */
         bool trace_station_return{ false };
+        /**
+         * @brief The covariance identity check, measure-only (@c network.trace_covariance_identity).
+         *
+         * What enters an epoch as prior must carry the joint covariance the last epoch left, plus the
+         * stated noise.  Every kept epoch the check forms, beside the engine's normals, the normals of
+         * one honest step from the last epoch's own posterior on the same data, and writes for every
+         * station the ratio of the engine's wet-delay variance to the honest one (1 is honest, below 1 the
+         * step invented information): @c network_covariance_identity.csv, an event for the lowest
+         * ratios and run-end lines (network/diag/CovarianceIdentity.hpp).  Requires
+         * @c network.carry_coupling_exact_update and the station's whitened block; refused with the clock
+         * clone, whose border columns it does not read.  Default off: byte-identical.
+         */
+        bool trace_covariance_identity{ false };
         /// Estimate a north and an east troposphere gradient per station
         /// (network.estimate_tropo_gradients): two local columns of every station's block,
         /// born at 0 and estimated afresh every epoch (uncarried), with the partials
