@@ -1020,6 +1020,7 @@ namespace GnssProcessor {
             publishChainJumps(chain, cs, delta_grad, first_pair_chain, pos_gated);
 
             storeChainGradients(chain, cs, reset_keys);
+            cs.prev_s = epoch_stamp_s_;
 
             // Store receiver position for geometry correction on next epoch.
             if (receiver_position.norm() > 1e-6) {
@@ -1090,7 +1091,6 @@ namespace GnssProcessor {
         // re-seed marks described the gradients being replaced, so they go too.
         cs.prev_grad.clear();
         cs.reseeded.clear();
-        cs.prev_s = epoch_stamp_s_;
         for (const auto& [sat, g] : grad_phi_if) {
             bool was_reset = false;
             for (const auto& key : reset_keys)
