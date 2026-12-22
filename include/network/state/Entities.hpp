@@ -208,7 +208,7 @@ struct ChannelState {
     /// it is cleared and rebuilt from the solved shared vector at the D2 harvest (kept
     /// epochs only, so a departed satellite is dropped and its return re-seeds that satellite
     /// alone).  Snapshotted only under network.state_snapshot_datum_capture and restored only
-    /// under network.resume_datum_restore (RS-3); otherwise a warm resume re-seeds, with a
+    /// under network.resume_datum_restore; otherwise a warm resume re-seeds, with a
     /// signal.  Key: the signal of "<constellation>|<signal>".  Was
     /// @c NetworkCarryState::code_bias_prev_.  Record CBP.
     std::optional<std::map<std::string, double>> code_bias_prev;
@@ -445,14 +445,14 @@ struct SatelliteState {
     /// return (disc bump), not a first appearance.  Accumulates for the process.  Was
     /// @c NetworkCarryState::code_bias_sat_seen_.  Record CBS.
     bool code_bias_seen{false};
-    /// Stood down (GL-2, section 24.19): the per-LOS declarations are refused and the
+    /// Stood down as a whole (SPEC_event_harness §24.19): the per-LOS declarations are refused and the
     /// satellite routes to the consensus-fault response.  Empty unless knobs.gl2_on; one
     /// epoch of evidence, re-earned.  Was @c NetworkCarryState::gl2_sat_down.  ColdStart.
     bool gl2_down{false};
-    /// TOW at which the stand-down edge fired, for the release event's detail (GL-2).
+    /// TOW at which the stand-down edge fired, for the release event's detail.
     /// Was @c NetworkCarryState::gl2_sat_since.  ColdStart.
     std::optional<double> gl2_since;
-    /// To prune from the next emission (GL-2), drained by @c networkSolPrep; rebuilt every
+    /// To prune from the next emission, drained by @c networkSolPrep; rebuilt every
     /// screened epoch.  Empty when network.gross_los_sat_wire_withhold is off.  Was
     /// @c NetworkCarryState::gl2_wire_pending.  Pending.
     bool wire_prune_pending{false};
@@ -562,7 +562,7 @@ struct SatSignalState {
     /// The open INC-2 bridge of the key (absent: no bridge).
     /// Was @c NetworkCarryState::pin_bridge.  ColdStart.
     std::optional<PinBridge> pin_bridge;
-    /// The held S-basis ledger (RF-2 item 1): ambiguity key -> the frozen datum
+    /// The held S-basis ledger: ambiguity key -> the frozen datum
     /// (@ref PhaseBasisEntry).  Written once per anchor tenure by the election and read
     /// by it on every later epoch of that tenure, so the pinned value is a constant
     /// rather than something re-derived from a moving carry.  Empty on every run
@@ -635,7 +635,7 @@ struct SatSignalState {
     std::optional<std::string> eq34_tree_root;
 };
 
-/// The station-level dispositions (RF-3b B4, @c network.gross_los_station_tier),
+/// The station-level dispositions (@c network.gross_los_station_tier),
 /// keyed by station.  @c gross means every one of that station's code rows
 /// folds at the deweight; @c sats is the satellite set the last screened epoch saw,
 /// which @ref networkGrossLosPublishScales turns into per-satellite scales (the
@@ -1055,15 +1055,15 @@ struct StationState {
     /// empty and unread on a cold start.
     /// Was @c NetworkCarryState::adm_resume_seen.  ColdStart.
     bool adm_resume_seen{false};
-    /// The snapshot's RL rows for the RS-9 restore (§21.18): station roster index ->
+    /// The snapshot's RL rows for network.resume_rxcb_lin_restore: station roster index ->
     /// (CB state key -> the writer's @c x_lin, metres).  Stashed by
-    /// @c networkTryWarmResume beside the RS-6 RC restore and consumed once, by
+    /// @c networkTryWarmResume beside the restore of the RC rows and consumed once, by
     /// @c networkApplyRxCbLinRestore, which installs each station's map on its own
     /// parameter set before the first epoch.  Empty on every other run.
     /// CB state key -> the writer's @c x_lin (m).  Was
     /// @c NetworkCarryState::rxcb_lin_restore.  ResumeSeeded.
     std::optional<std::map<std::string, double>> rxcb_lin_restore;
-    /// Snapshot: exempt (RS-8 §21.16); a resume-response staging buffer, filled by
+    /// Snapshot: exempt (SPEC_event_harness §21.16); a resume-response staging buffer, filled by
     /// networkTryWarmResume and drained by networkRestoreCanonicalSignals in the same
     /// process.  The parsed CN rows, keyed by station roster index, wait here for the
     /// driver to hand them to the station models (networkTryWarmResume has no
@@ -1081,7 +1081,7 @@ struct StationState {
     /// re-placed from the satellite rows).  ColdStart.
     std::optional<long long> cg_event_last;
     /// Ambiguity key ("sat_signal") -> the loop epoch of that arc's last screen flag: a slip
-    /// response, a T4 / T3 refloat, or a gross-LOS declaration (RF-2 items 3 and 4), read by
+    /// response, a T4 / T3 refloat, or a gross-LOS declaration, read by
     /// the held basis's quiet-window gate.  Written only when the held basis is armed.  The
     /// old key (station index, ambiguity key) keeps its string below the station (O4).  Was
     /// @c NetworkCarryState::amb_flag_ep (step N4f1, re-placed from the arc rows).  ColdStart.
@@ -1189,7 +1189,7 @@ struct LosState {
     /// rate limit).  Was @c NetworkCarryState::bb_event_last ("station\x1fsat", the station
     /// by NAME, O3; step N4e2, re-placed from the satellite rows).  ColdStart.
     std::optional<long long> bb_event_last;
-    /// The held in-block per-LOS iono carry, the held twin of @ref iono_blk (RF-3b B2).  Was
+    /// The held in-block per-LOS iono carry, the held twin of @ref iono_blk.  Was
     /// @c NetworkCarryState::gl_hold_iono_blk.  ColdStart.
     std::optional<LocalCarry> gl_hold_iono_blk;
     /// The CS-GF level-authority recursion of the line of sight

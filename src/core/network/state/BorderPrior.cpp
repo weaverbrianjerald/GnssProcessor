@@ -809,7 +809,7 @@ void d2FoldLeftovers(D2FoldEpoch& d, const D2DenseSet& set) {
     auto& leftovers = set.leftovers;
 
     // First post-resume fold (§18.12, invariant #7): unless the dense border was
-    // restored from the snapshot's QK/QP records (RS-7, see networkTryWarmResume),
+    // restored from the snapshot's QK/QP records (see networkTryWarmResume),
     // every carried key misses prev_carry_cov.row here and folds through the legacy
     // diagonal path while the restored coupling rows are already conditional.  That
     // asymmetry lasts one epoch; the census measures its size instead of assuming
