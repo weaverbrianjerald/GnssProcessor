@@ -10,7 +10,8 @@
   coordinate by more than 5 cm is reported with both heights, and an operator's coordinate it contradicts is refused
   until the operator confirms it. The extension: a proof that reaches its 180 minutes failing on the up sigma alone
   goes on once. Both are in `int/2026-12-01` since round 50b (4e04914), default off; the six proofs on that round's engine are
-  read and nothing in them counts against the package.
+  read and nothing in them counts against the package. The ninth and tenth parts hold two readings beyond the package: the
+  first run of card SVD2's retry on a 2026 day, and whether the proof's stated sigma is honest.
 - **dates in the text:** 2026-12-21 (the two rulings, the desk table, the two forecasts; second part: the rulings on
   the desk table, the code, the two runs; third part: the orders on report 02; sixth part: the six proofs, and the
   simulated earthquake with all of list A)
@@ -32,7 +33,9 @@ stations with a right coordinate lie above it (LCK4 apart), the one wrong height
 coordinate past it is refused until the operator confirms it; a station's own is only reported. With 19 stations out at
 once, five proofs missed the up sigma's bar at 180 minutes by 0.01 to 0.11 cm and needed 0.5 to 22 minutes more: 3,600 s
 is proposed for the extension. A 10 degree mask for the station-user is not built: on 30 observed proofs it settles
-sooner by 8 minutes in the median, no worse in place, and loses one healthy station at its limit.
+sooner by 8 minutes in the median, no worse in place, and loses one healthy station at its limit. The retry with a
+wait of two hours brought a station out by a false alarm back after 6.4 hours instead of 14.8 (day 153); its arming is
+before the author.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -444,3 +447,41 @@ Page: `D:/GnssProcessorSupport/gates/station_verdict_r44/RULE_K_AFTER_STOPS.md`.
   when they were named, so the rule would be blind to them. Binomial and hypergeometric tests on links fail, since refusals within a healthy station are correlated on observed days (1.6 times the binomial's variance; 1.0 on the simulator). A
   beta-binomial fitted to that gives the trade that a higher bar on the share gives.
 - **Proposed, not tested:** the bar stays; the price of a false name falls by a retry with a wait of hours, and by a test in the proof on the horizontal offset (chi-square, 2 degrees of freedom), once the stated sigma is checked.
+
+## 2026-12-22, ninth part: the retry's first run on a 2026 day
+
+The pair of the seventh part's run: `D:/GnssProcessorSupport/runs_rA/_rap_P24r_n153_24` is `_rap_P24_n153_24` with `network.station_verdict_retry` true and
+`network.station_verdict_retry_s` 7,200, on engine m1222r50d (7d47f39e620c72e4). Forecast frozen before the run: `gates/retry_day153_1222/FORECAST.md`. Every point came out as forecast.
+
+| | without the retry | with it | forecast |
+|---|---|---|---|
+| CUSV00THA | out 09:10:00, unsettled 12:10:00, out 14.82 h | out 09:10:00, unsettled 12:10:30, retry 14:10:30, back 15:31:00 at its held coordinate, out 6.35 h | back 14:55 to 16:15, 5.8 to 7.1 h |
+| its second proof | | settled after 80.5 minutes, 5.6 mm east, 0.9 north, -4.7 up | at its held coordinate |
+| named again | | no: refused share 0.12 at most to the day's end | no (80 %) |
+| WARK00NZL, GUAM00GUM | 07:50:00 to 08:40:00; out 23:10:00 | the same | the same; 22:50 to 23:20 |
+| products | | equal to the byte until 15:31:00, on two engines | equal until the return |
+| held integers free of frames | | 0 of 1,604,309 link-epochs different (all systems, off the tree); 0 of 1,009,491 (Galileo, tree included) | 0 |
+| held links an epoch after the return | 573 | 583, CUSV 9.7 of them | more by 8 to 13 |
+| built-in receiver after the return, median 3D | 3.17 cm | 3.18 cm | within 2 mm |
+
+Receivers nearest to the named stations, started at 16:00 and 20:00 for three hours on both runs' products, settled 3D error with the retry less without: WUH200CHN -3.1 and -0.9 mm, CIBG00IDN +0.5 and +0.5, CHTI00NZL 0.0 and -0.1,
+POHN00FSM -0.4 and +0.1. The first lasting hold is the same at seven of the eight starts and half a minute sooner at one.
+
+**What it does not show.** One station on one day says that the retry works, not how often it is needed. With a first wait of two hours three failed retries end 23 hours after the first final edge (2 + 3, 4 + 3, 8 + 3 hours); the station is then abandoned until an
+operator acts. For a service of weeks that is early; going on once a day is not built. The page with the question: `gates/retry_day153_1222/FOR_THE_AUTHOR_RETRY.md`.
+
+## 2026-12-22, tenth part: is the proof's stated sigma honest?
+
+Page: `D:/GnssProcessorSupport/gates/station_verdict_r44/SIGMA_OF_THE_PROOF.md`. No new run. The horizontal error of the settled proofs on disk against their stated sigma, as a variance ratio (chi-square, 2 degrees of freedom a proof).
+
+| settled proofs | independent | error across, median (largest) | variance ratio (95 %) |
+|---|---|---|---|
+| simulator, network undisturbed | 10 | 3.0 mm (3.6) | 0.89 (0.52 to 1.86) |
+| 2026 days 146, 147, 153 to 155 | 31 | 5.9 mm (19.9) | 9.4 (6.8 to 13.8) |
+| simulator, 20 stations moved at once | 67, from 10 runs | 14.6 mm (42.9) | 40 |
+
+- **Honest on the simulator, three times too small on observed days.** What is missing there is a constant part of 5.5 mm an axis (95 %: 4.5 to 6.7), which explains the errors better than a factor does. After many stations have moved the network itself has shifted, and no sigma of the station can say so.
+- **The rule of "moved" stays.** With the constant part the test at a level of 0.5 % has its bound at 2 cm across, the floor the code has.
+- **More time does not improve the answer across.** In the 33 observed proofs run again as receivers (`runs_msk`) the constant part is 5.4 mm at minute 50 and 5.1 at minute 60, while the stated sigma goes on falling.
+- **An earlier return is possible, not proven.** Asked once when the integers have been held for 30 minutes (minute 44 in the median), "would a move of 2 cm leave the station this close with 5 % or less" returns 22 of 26 healthy stations a median of 26 minutes sooner and none of the 7 with a planted wrong
+  coordinate (offsets read 16.7 to 60.5 mm). The constant part comes from the same proofs, so it needs others. It would not have helped CUSV on day 153, whose receiver held no integers. Not built.
