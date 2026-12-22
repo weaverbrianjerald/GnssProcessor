@@ -35,7 +35,7 @@
  *   resumeSharedCarry          always: D rows, then V C J K L Z
  *   resumeParkedCarry          network.resume_park_restore: DP rows (after the live carries)
  *   resumeZwdSeam              network.zwd_seam_reseed
- *   resumeFrame                network.resume_frame_restore: PA PT, clock anchor, handover ledger, CLK-R frame
+ *   resumeFrame                network.resume_frame_restore: PA PT, clock anchor, handover ledger, held clock frame
  *   resumeDatum                network.resume_datum_restore: EQD EQP EQS EQT EQE EQR, CBP CBS CBI
  *   resumeEmitLayer            network.resume_emit_restore
  *   resumeHold                 network.resume_hold_restore: PH PHM PHC PHF
@@ -561,7 +561,7 @@ void resumeFrame(const ResumeSeam& in) {
     // realization-frame bookkeeping that the v1 snapshot omitted
     // (per-(sat, signal) phase-anchor incumbents and R2 sticky pin targets,
     // the Q3 clock-anchor per-satellite state with its t_last, so the stale
-    // test runs on the true gap, and the CLK-R held frame) reconnects to
+    // test runs on the true gap, and the emitted clock's held frame) reconnects to
     // the solve before the first election, clock fold and emit.  Without it
     // the election runs without incumbents for every family, marks them
     // all, erases every restored leveling carry, marginalizes their D2 PB

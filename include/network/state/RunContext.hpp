@@ -571,7 +571,7 @@ namespace GnssProcessor {
         bool zwd_capture{};
         /// network.resume_frame_restore (SPEC_synthetic_minimum_network §18.10): at a warm
         /// resume, restore the serialized frame state (phase-anchor incumbents and sticky
-        /// pin targets, the Q3 clock-anchor per-sat state, the CLK-R held frame), so the
+        /// pin targets, the Q3 clock-anchor per-sat state, the emitted clock's held frame), so the
         /// first post-resume election, fold and emit continue the pre-seam realization
         /// instead of re-pinning at cold seeds.  Not fingerprinted (forward-only resume
         /// response policy).  Off = byte-identical resume (the rows are parsed into maps
@@ -956,7 +956,7 @@ namespace GnssProcessor {
         /// per-constellation satellite-clock gauge direction out of the folded clock prior,
         /// so the anchor constrains only the estimable between-satellite differences and
         /// leaves the common mode to the datum.  Without it the carry does part of the
-        /// gauge's work, which shows as a reduced drained Σ|μ| at CLK-R.
+        /// gauge's work, which shows as a reduced drained Σ|μ| at the clock emission re-base.
         bool   cta_gauge_free{};
         bool   cta_resolve{};        ///< network.clock_anchor_resolve: adapt and emit; withdraw the tripped prior and re-solve the epoch before emission
         bool   cta_defer_coupled{};  ///< network.clock_anchor_defer_coupled && cta_resolve: a tripped clock whose own column the exact coupling rows reference is not withdrawn or re-solved in the trip epoch (it folds LOOSE from the next).  Acts only on a trip.
@@ -1122,13 +1122,13 @@ namespace GnssProcessor {
         int    pin_bridge_max_ep{};   ///< Maximum consecutive folds of one bridge (INC-2).
         double fresh_pin_scale{};     ///< Maximum sigma multiplier on a fresh-host datum pin; 1.0 = off (INC-3).
         int    fresh_pin_ramp_ep{};   ///< Ramp length in epochs; 0 = off (INC-3).
-        // --- S-basis completion, SBC (network.sbasis_complete) ---
+        // --- S-basis completion (network.sbasis_complete) ---
         // Resolved once so the pb_level_prev harvest gate and the solve-glue block read the
         // same predicate.  The completion reuses the harvest the INC-2 bridge added: under
         // carry_invariant the shared PhaseBias carry is not in prev_carry, so the
         // completion's continuity targets need the same alternate source as the bridge.
-        bool   sbasis_complete_on{};  ///< SBC armed: constrain realized extra null directions instead of withholding.
-        int    sbasis_complete_max{}; ///< SBC per-epoch direction cap (beyond it: refuse and withhold); ≤0 = uncapped.
+        bool   sbasis_complete_on{};  ///< armed: constrain realized extra null directions instead of withholding.
+        int    sbasis_complete_max{}; ///< per-epoch direction cap (beyond it: refuse and withhold); ≤0 = uncapped.
         // --- flicker/gap signal integrity ---
         // All resolved against the master arm: the loader has already disarmed every
         // action when `census` is off, and `sig_integrity_on` is the one predicate every
@@ -1661,7 +1661,7 @@ namespace GnssProcessor {
         // pb_level_prev: moved to net::SatSignalState::pb_level_prev (network/state/Entities.hpp).
         // PinBridge: moved to net::PinBridge (network/state/Entities.hpp).
         // pin_bridge: moved to net::SatSignalState::pin_bridge (network/state/Entities.hpp).
-        // Engage/release identity of the S-basis completion (SBC, network.sbasis_complete):
+        // Engage/release identity of the S-basis completion (network.sbasis_complete):
         // the satellites participating (|eigenvector component| >=
         // NetworkSbasis::kSbasisAttrSpan) in a direction constrained last epoch.  Under
         // standing invariant #7 the constraint is a decoupling at its engage edge and a
@@ -2495,7 +2495,7 @@ namespace GnssProcessor {
         NetDatumGraphSpectral dg_spec;   ///< one-epoch hand-off: this epoch's near-null spectrum, written by the solve glue, read by the datum-graph census, cleared at the top of every epoch
         std::map<std::string, long long> dg_event_last;  ///< "kind|identity" -> processed-epoch index of its last DATUMGRAPH event (per-identity rate limit).
         /// `predicted only` identities already reported in the current era.  Cleared on a
-        /// datum re-reference (the same boundary at which SBC re-seeds its continuity
+        /// datum re-reference (the same boundary at which the S-basis completion re-seeds its continuity
         /// targets), so a direction that only the code-bias prior (cb_kaula_prior) holds is reported once per era
         /// rather than once per run, which would make its stability across the day
         /// (spec §6.4) unreadable.
