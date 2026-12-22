@@ -37,12 +37,12 @@
  * clock whose restless steps have become its ordinary ones is left alone: held clocks bear a pivot that goes
  * and comes back; what they do not bear is a step that stays.
  *
- * **Any other satellite.**  A large step moves its carried value and every reference to its clock, and lets the
- * clock go (@c EpochEvents::Slip::sat_clock_step) as a step the slip layer names does today: the moved value is
- * where the solve starts, not what it is held to, so an error of the reading does not stay.  At a change of pivot
- * the incoming satellite's step is therefore in the level every clock is re-expressed by; with
- * network.handover_stransform_dense the outgoing pivot joins the carried clocks at its moved value (the diagonal
- * form does not carry it at all).
+ * **Any other satellite that the slip layer names** (@c EpochEvents::Slip::sat_clock_step: the pooled clock event
+ * rule, or network.clock_anchor_step_release, which names every large step).  Its clock is let go for the step
+ * anyhow; now the carried value and every reference to the clock move by it first, so the solve starts from where
+ * the clock is.  At a change of pivot the incoming satellite's named step is therefore in the level every clock
+ * is re-expressed by; with network.handover_stransform_dense the outgoing pivot joins the carried clocks at its
+ * moved value (the diagonal form does not carry it at all).
  *
  * **The users.**  A clock that steps does so in their phases too, and a change of the a priori product cancels in
  * what they apply, so neither breaks an ambiguity.  The emitter would read such a move as a step of the
@@ -53,10 +53,11 @@
  * The steps are applied in the carry before the epoch's rows are built, so an epoch that ends early keeps
  * them, and the next reading runs from that epoch.
  *
- * What it does not cover: a step under the floor or of a satellite read by fewer than five stations, one in a
- * satellite's first ten epochs or while the satellite itself is away, one common to a constellation, and a slow
- * drift of the pivot against its a priori.  What it cannot tell from a clock is a move that all the network's
- * stations share, unless their own moves are read first (network.station_open_move).
+ * What it does not cover: another satellite's step that nothing names, a step under the floor or of a satellite
+ * read by fewer than five stations, one in a satellite's first ten epochs or while the satellite itself is away,
+ * one common to a constellation, and a slow drift of the pivot against its a priori.  What it cannot tell from a
+ * clock is a move that all the network's stations share, unless their own moves are read first
+ * (network.station_open_move).
  */
 
 #include "network/solve/Sbasis.hpp"     // NetworkSbasis::Plan

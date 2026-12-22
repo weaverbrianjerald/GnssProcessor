@@ -133,9 +133,8 @@ SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<in
  *
  * With @c network.clock_anchor_step_move every step read also goes into the epoch's @c sat_step_seen, with
  * whether it is large for its clock (against at least @ref kSatelliteStepMinHistory earlier steps) and
- * whether its stations bear it out (@ref kSatelliteStepShare).  One that is and that they do goes into
- * @c sat_clock_step too, so its clock is let go at the value the step moved it to; without the release no
- * event row and no counter is written here.
+ * whether its stations bear it out (@ref kSatelliteStepShare); without the release nothing else is written
+ * then but the histories.
  *
  * @param v     The PASS A view of the epoch.
  * @param steps The epoch's fits (@ref passASatelliteStepStage).

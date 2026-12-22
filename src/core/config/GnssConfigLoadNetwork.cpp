@@ -11257,8 +11257,9 @@ namespace GnssProcessor {
             }
             log->info("Network (clock anchor): network.clock_anchor_step_move ON.  A satellite clock step beyond "
                       "the larger of {:.3f} m and {:.2f} times the satellite's own ordinary step moves the value its "
-                      "clock is kept at, a clock pivot's pinned value included, which nothing else answers; a pivot "
-                      "is followed from there until its clock has settled, any other clock is let go.  A move that "
+                      "clock is kept at: a clock pivot's pinned value, which nothing else answers and which follows its "
+                      "clock from there until that has settled, and the carried value of another satellite whose step "
+                      "the slip layer names and which is let go for it.  A move that "
                       "all stations of the network share reads like such steps unless network.station_open_move reads "
                       "it first.  Nothing changes before a large step; not fingerprinted.",
                       network_config_->clock_anchor_step_release_floor_m,

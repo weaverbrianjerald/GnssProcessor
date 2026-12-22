@@ -535,7 +535,7 @@ struct ClockAnchorCounters {
     long long cta_step_move_pivot = 0;   ///< ...the moves of their pinned values
     long long cta_step_move_unread = 0;  ///< ...the epochs in which the step of a followed or named pivot was not read (fewer than five stations)
     long long cta_step_move_ordinary = 0; ///< named steps of a pivot that are no larger than its ordinary ones: left alone
-    long long cta_step_move_carried = 0; ///< large steps applied to the carried value of another satellite
+    long long cta_step_move_carried = 0; ///< named large steps applied to the carried value of another satellite
     long long cta_step_move_none = 0;    ///< ...of a satellite whose clock nothing carried yet: nothing to move
     long long cta_step_move_split = 0;   ///< steps that fewer than three quarters of the satellite's stations bear out, not applied: stations that moved together
     double    cta_step_move_max_m = 0.0; ///< ...and the largest step applied (m)

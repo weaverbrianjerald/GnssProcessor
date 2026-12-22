@@ -160,9 +160,12 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
         }
     }
 
-    // --- Any other satellite: a large step moves its carried value (the fold lets the clock go besides).
-    for (const auto& [sat, seen] : sat_step_seen) {
-        if (is_pivot.count(sat) > 0) continue;
+    // --- Any other satellite the slip layer names: its large step moves its carried value (the fold lets the clock go).
+    for (const auto& [sat, named] : sat_clock_step) {
+        (void)named;   // the size read by all its stations counts, not the pool's
+        const auto it = sat_step_seen.find(sat);
+        if (is_pivot.count(sat) > 0 || it == sat_step_seen.end()) continue;
+        const EpochEvents::Slip::SatelliteStepSeen& seen = it->second;
         if (seen.split) leaveSplit(sat, seen.step_m);
         if (!seen.large) continue;
         const long long refs = moveClock(ctx.carry, entities, sat, seen.step_m);

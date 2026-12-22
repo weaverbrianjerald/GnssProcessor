@@ -17,8 +17,9 @@
  *   - a pivot that has taken no large step is not touched, whatever the slip layer names; a satellite that
  *     takes over starts unfollowed, and so does the first one when the role comes back to it; two
  *     constellations are followed apart;
- *   - another satellite's large step moves its carried value and lets the clock go; one that is named but not
- *     large lets it go only; a satellite whose clock is not kept yet is counted and nothing is created for it;
+ *   - another satellite's large step moves its carried value when the slip layer names it, by the reading and not by
+ *     the pool's size, and the clock is let go; one that is named but not large lets it go only, one that is large and
+ *     not named does nothing; a satellite whose clock is not kept yet is counted and nothing is created for it;
  *   - a step that its stations do not bear out moves no clock;
  *   - with the key off, and without a step, nothing moves;
  *   - each move writes an event row, and the emission is told how far each clock was moved since its last one;
@@ -149,12 +150,12 @@ std::shared_ptr<spdlog::logger> quietLog() {
     return std::make_shared<spdlog::logger>("clock_step_move_test", sink);
 }
 
-/// One satellite's step in an epoch, as the slip scan reads it.  A large one its stations bear out is a clock event.
+/// One satellite's step in an epoch, as the slip scan reads it.
 struct Step {
     double                m{0.0};           ///< The step in the sense of the range.
     bool                  large{true};      ///< Beyond this clock's own bar.
     bool                  split{false};     ///< Not borne out by its stations.
-    std::optional<double> named{};          ///< The pooled clock event rule names it, with this size.
+    std::optional<double> named{};          ///< A rule of the slip layer names it, with this size.
 };
 
 /// GPS with the pivot G01 pinned at 0 and G02 to G04 carried and held since the epoch before; five stations.  A
@@ -218,10 +219,8 @@ struct Bed {
         NetworkEpoch& e = fx.newEpoch(tag);
         e.clock = EpochClock{30.0, now(), true};
         for (const auto& [sat, s] : steps) {
-            const bool large = s.large && !s.split;
-            e.events.slip.sat_step_seen[sat] = {s.m, large, s.split};
+            e.events.slip.sat_step_seen[sat] = {s.m, s.large && !s.split, s.split};
             if (s.named) e.events.slip.sat_clock_step[sat] = *s.named;
-            else if (large) e.events.slip.sat_clock_step[sat] = s.m;
         }
         clockAnchorBeginEpoch(fx.ctx());
         networkClockStepMove(fx.run(), e);
@@ -266,6 +265,8 @@ struct Bed {
 
 /// An ordinary step, which the pooled rule may name all the same.
 Step small(double m, std::optional<double> named = {}) { return {m, false, false, named}; }
+/// A large step that the slip layer names.
+Step event(double m) { return {m, true, false, m}; }
 
 }  // namespace
 
@@ -395,11 +396,11 @@ TEST(ClockStepMove, TwoConstellationsAreFollowedApart) {
     EXPECT_EQ(b.counters().cta_step_move_followed, 2);
 }
 
-/// Another satellite: a large step moves its carried value by the reading, not by the size the pooled rule names, and lets
-/// the clock go.  One that is named and not large for it lets it go only.
+/// Another satellite: a large step that is named moves its carried value, by the reading and not by the pool's size, and
+/// the clock is let go.  One that is named and not large for it lets it go only; one that nothing names is left (G04).
 TEST(ClockStepMove, AStepOfACarriedClockMovesItsCarriedValueAndLetsItGo) {
     Bed b("carried", kKey);
-    b.begin({{"G02", {0.5, true, false, 0.47}}, {"G03", small(0.15, 0.15)}, {"G04", small(0.01)}, {"G31", {2.0}}});
+    b.begin({{"G02", {0.5, true, false, 0.47}}, {"G03", small(0.15, 0.15)}, {"G04", {0.05}}, {"G31", event(2.0)}});
     EXPECT_DOUBLE_EQ(b.value("G02"), 0.5);
     EXPECT_DOUBLE_EQ(b.value("G03"), -0.5);
     EXPECT_DOUBLE_EQ(b.value("G04"), 2.0);
@@ -418,7 +419,7 @@ TEST(ClockStepMove, AStepOfACarriedClockMovesItsCarriedValueAndLetsItGo) {
 TEST(ClockStepMove, AMovedClockIsLetGoWithoutAMark) {
     for (const bool large : {true, false}) {
         Bed b(large ? "mark_moved" : "mark_named", kKey);
-        const NetworkEpoch& e = b.begin({{"G02", large ? Step{0.5} : small(0.15, 0.15)}});
+        const NetworkEpoch& e = b.begin({{"G02", large ? event(0.5) : small(0.15, 0.15)}});
         b.solve(e, {0.0, large ? 0.5 : 0.85, -0.5, 2.0});
         EXPECT_EQ(b.counters().cta_trip_slip_clk, 1) << large;
         EXPECT_FALSE(b.fx.ctx().carry.clk_anchor.sat.at("G02").anchored) << large;
@@ -436,8 +437,8 @@ TEST(ClockStepMove, TheEmissionIsToldHowFarEachClockWasMoved) {
         for (const auto& s : networkSolPrep(b.fx.run(), e, e.events).sol.sats) m[s.sat] = s.record_step_m;
         return m;
     };
-    b.begin({{"G01", {1.25}}, {"G02", {0.5}}});   // not emitted
-    EXPECT_EQ(moved(b.begin({{"G02", {0.25}}})),
+    b.begin({{"G01", {1.25}}, {"G02", event(0.5)}});   // not emitted
+    EXPECT_EQ(moved(b.begin({{"G02", event(0.25)}})),
               (std::map<std::string, double>{{"G01", -1.25}, {"G02", -0.75}, {"G03", 0.0}, {"G04", 0.0}}));
     EXPECT_EQ(moved(b.begin({})), (std::map<std::string, double>{{"G01", 0.0}, {"G02", 0.0}, {"G03", 0.0}, {"G04", 0.0}}));
 }
@@ -517,7 +518,7 @@ TEST(ClockStepMove, TheStationRowsSayTheSameThroughAStepOfThePivot) {
 TEST(ClockStepMove, AStepItsStationsDoNotBearOutMovesNoClock) {
     Bed b("split", kKey);
     const Step shared_move{0.30, true, /*split=*/true};
-    b.begin({{"G01", shared_move}, {"G02", shared_move}, {"G03", {0.30, true, /*split=*/true, 0.30}}});
+    b.begin({{"G01", shared_move}, {"G02", shared_move}, {"G03", {0.30, true, /*split=*/true, 0.30}}});   // G03 is named
     EXPECT_DOUBLE_EQ(b.pinnedAt(), 0.0);
     EXPECT_FALSE(b.follows("G01"));
     for (const auto& [sat, v] : b.carried) EXPECT_DOUBLE_EQ(b.value(sat), v) << sat;
@@ -526,7 +527,7 @@ TEST(ClockStepMove, AStepItsStationsDoNotBearOutMovesNoClock) {
     b.begin({{"G01", {0.50}}});
     b.begin({{"G01", shared_move}});
     EXPECT_DOUBLE_EQ(b.pinnedAt(), -0.50) << "a followed pivot too";
-    EXPECT_EQ(b.counters().cta_step_move_split, 4);
+    EXPECT_EQ(b.counters().cta_step_move_split, 3);
 }
 
 /// One event row a move, a step left out and the end of a following.
@@ -534,7 +535,7 @@ TEST(ClockStepMove, EachAnswerWritesItsEventRow) {
     Bed b("rows", kKey);
     const fs::path p = gnss_test::tempDir() / "clock_step_move_events.csv";
     b.fx.traces().events_trace.open(p);
-    b.begin({{"G01", {0.50}}, {"G02", {0.25}}, {"G03", {0.30, true, /*split=*/true}}, {"G31", {2.0}}});
+    b.begin({{"G01", {0.50}}, {"G02", event(0.25)}, {"G03", {0.30, true, /*split=*/true, 0.30}}, {"G31", event(2.0)}});
     for (int k = 0; k < 10; ++k) b.begin({{"G01", small(0.0)}});
     b.fx.traces().events_trace.close();
     std::ifstream f(p);
@@ -628,7 +629,7 @@ TEST(ClockStepMove, AChangeOfPivotCarriesTheStepsOfBothPivots) {
     for (const double outgoing : {0.0, -0.25}) {
         Bed b("handover", kKey);
         b.pin("G01", outgoing);
-        NetworkEpoch& e = b.begin({{"G02", {3.0}}});   // G02's clock is at 1.0 - 3.0 = -2.0 now
+        NetworkEpoch& e = b.begin({{"G02", event(3.0)}});   // G02's clock is at 1.0 - 3.0 = -2.0 now
         NetworkSbasis::Plan p;
         p.clock_pivot = {{"G", "G02"}};
         networkHandoverStransform(b.fx.ctx(), b.L.cfg, quietLog(), b.fx.traces(), b.tag, p, /*datum_changed=*/true,

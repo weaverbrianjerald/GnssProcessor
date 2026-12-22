@@ -284,7 +284,6 @@ void passAClockStepReleaseStage(const PassAView& v, const SatelliteStepEpoch& st
             const bool beyond = ordinary_known && r.release;
             const bool shared = s.share >= kSatelliteStepShare;
             slip_ev.sat_step_seen[sat] = {s.step_m, beyond && shared, beyond && !shared};
-            if (beyond && shared) slip_ev.sat_clock_step.emplace(sat, s.step_m);
         }
         if (!nc.clock_anchor_step_release) continue;
         ++cnt.clock_step_read;

@@ -3036,9 +3036,10 @@ namespace GnssProcessor {
         /// @c network.clock_anchor_step_move: apply the satellite clock steps the phase measures to the clock itself
         /// (network/solve/ClockStepMove.hpp).  A step beyond the larger of @ref clock_anchor_step_release_floor_m and
         /// @ref clock_anchor_step_release_k times the satellite's own ordinary step, borne out by three quarters of its
-        /// stations, moves the value its clock is kept at: the pinned value of a clock pivot, the carried value of any
-        /// other satellite, whose clock is then let go.  A pivot's value follows its clock from there on, the small
-        /// steps included, until ten epochs have passed without a large step.  The emitter reads across the moves
+        /// stations, moves the value its clock is kept at: the pinned value of a clock pivot, and the carried value of
+        /// another satellite whose step the slip layer names (the pooled clock event rule, or @ref
+        /// clock_anchor_step_release) and which is let go for it.  A pivot's value follows its clock from there on, the
+        /// small steps included, until ten epochs have passed without a large step.  The emitter reads across the moves
         /// (@c NetworkSatSolution::record_step_m).  Without the key nothing answers a step of a
         /// pivot: its clock is pinned, the others are held against it, and the step ends in the pivot's own links, from
         /// about a decimetre on as a whole cycle on both bands.  It closes that gap at every epoch, the epochs of a
@@ -3047,7 +3048,7 @@ namespace GnssProcessor {
         /// network.clock_temporal_anchor, network.carry_coupling_exact_update and network.cycle_slip.if_phase_td with
         /// one of its if_phase_td_reseed_on_flag, if_phase_td_sat_clock_event and if_phase_td_sat_centre; refused
         /// without them, with network.state_snapshot_path, whose records have no place for a moved pivot, and with
-        /// five keys under which a step would be answered twice, half or not at all: network.clock_model,
+        /// the keys under which a step would be answered twice, half or not at all: network.clock_model,
         /// network.apriori_source brdc_rts, network.apriori_clock_track, network.handover_stransform_before_rows and
         /// network.emit_pb_hold.  A move that all stations of the network share reads like such steps unless
         /// network.station_open_move reads it first.  Changes nothing before a large step; not fingerprinted.

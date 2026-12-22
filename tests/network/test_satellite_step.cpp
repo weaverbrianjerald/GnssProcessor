@@ -18,7 +18,7 @@
  *   - the release bar: the floor, the satellite's own ordinary step, and the history it is read from;
  *   - the release stage: the epoch's map, its event row and counters, the first writer kept, off reads nothing;
  *   - with network.clock_anchor_step_move alone it hands every step on, with whether it is large for its clock and borne
- *     out by its stations; one that is both is a clock event, without a row or a counter of the release;
+ *     out by its stations, and releases nothing;
  *   - the loader: the three values of the slip-test key, the defaults, and what is refused.
  * The driver with this form on real detectors, and the readings that are applied to the clocks, are in
  * test_network_iftd_sat_centre.cpp.
@@ -421,9 +421,8 @@ TEST(SatelliteStepRelease, AStepBeyondTheBarIsTheAnchorsClockEvent) {
     EXPECT_EQ(sizes->size(), 13u);
 }
 
-/// Read for the clocks themselves (network/solve/ClockStepMove.hpp): every step with its verdict, a large one as the clock
-/// event that lets a held clock go.  A step is large only against an ordinary step that is known, and what is large for a
-/// quiet clock is not for a noisy one.
+/// Read for the clocks themselves (network/solve/ClockStepMove.hpp): every step with its verdict, no release.  A step is
+/// large only against an ordinary step that is known, and what is large for a quiet clock is not for a noisy one.
 TEST(SatelliteStepRelease, TheStepMoveKeyHandsEveryStepOnWithItsVerdict) {
     Stage s("move", std::string("    \"carry_conditional_coupling\": true,\n"
                                 "    \"carry_coupling_time_update\": true,\n"
@@ -434,7 +433,6 @@ TEST(SatelliteStepRelease, TheStepMoveKeyHandsEveryStepOnWithItsVerdict) {
     s.epoch({ { "G04", 0.12 } });
     ASSERT_EQ(s.events.slip.sat_step_seen.count("G04"), 1u);
     EXPECT_FALSE(s.events.slip.sat_step_seen.at("G04").large) << "nothing is known of this clock yet";
-    EXPECT_TRUE(s.events.slip.sat_clock_step.empty());
     for (int k = 0; k < 12; ++k) s.epoch({ { "G06", (k % 2) ? 0.10 : -0.10 } });   // G06 jitters
     s.epoch({ { "G04", 0.12 }, { "G06", 0.12 } });
     const auto& seen = s.events.slip.sat_step_seen;
@@ -444,9 +442,6 @@ TEST(SatelliteStepRelease, TheStepMoveKeyHandsEveryStepOnWithItsVerdict) {
     EXPECT_FALSE(seen.at("G06").large) << "no more than this clock does anyway";
     EXPECT_FALSE(seen.at("G05").large);
     EXPECT_FALSE(seen.at("G04").split);
-    ASSERT_EQ(s.events.slip.sat_clock_step.size(), 1u);
-    EXPECT_NEAR(s.events.slip.sat_clock_step.at("G04"), 0.12, kTol);
-    s.events.slip.sat_clock_step.clear();
     std::map<std::pair<int, std::string>, double> moved;   // six of ten stations move together
     for (int i = 4; i < 10; ++i) moved[{ i, "G04" }] = 0.12;
     s.epoch({}, moved);
@@ -454,7 +449,7 @@ TEST(SatelliteStepRelease, TheStepMoveKeyHandsEveryStepOnWithItsVerdict) {
     EXPECT_FALSE(seen.at("G04").large);
     EXPECT_TRUE(seen.at("G04").split);
     EXPECT_FALSE(seen.at("G05").split);
-    EXPECT_TRUE(s.events.slip.sat_clock_step.empty()) << "stations that moved together are no clock event";
+    EXPECT_TRUE(s.events.slip.sat_clock_step.empty()) << "nothing is released";
     EXPECT_EQ(s.eventRows(), 0);
     EXPECT_EQ(s.qc.counters.clock_step_released + s.qc.counters.clock_step_read, 0);
 }
