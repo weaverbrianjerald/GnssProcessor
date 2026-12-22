@@ -71,6 +71,9 @@ void RealTimeEngine::dropBroadcastGrade(RtEpochContext& ctx) {
  * satellites (or, with no record held at all, the correction on a zero clock).  It is erased from the epoch before
  * the slip detectors and the update, so its absence is handled as any other (its states pruned by the update, new
  * at its return).  A satellite without a clock record is not this rule's (processing.ssr_drop_unrecorded is).
+ *
+ * Inert unless the clock store declares the wire.  The decisions, edges and counters are @c StampedRecordGate's
+ * (realtime/StampedRecordGate.hpp); this seam asks the stores, erases the satellites left out and logs each edge.
  */
 void RealTimeEngine::dropUnheldStamped(RtEpochContext& ctx) {
     const SsrCorrectionStore& clock_store =

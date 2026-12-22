@@ -469,6 +469,13 @@ void RealTimeEngine::noteOutput(OutputKind kind, double epoch_s, double anchor_s
     if (output_age_.clock.armed()) outputAgeNote(output_age_, kind, epoch_s, anchor_s, paceWallNow());
 }
 
+/// @brief Re-attempt the held obs↔SSR-sync epoch after the SSR stream advances.
+///
+/// Called after an SSR push in @c feedRtcmFrame and from
+/// @c notifyProductsAdvanced.  Moves @c held_obs_ back through
+/// @c processEpoch with the sync gate re-evaluated: if the freshest SSR now
+/// covers the held epoch it is processed, otherwise it is re-held.  No-op
+/// when nothing is held (the common case and all non-sync runs).
 void RealTimeEngine::drainHeldObs() {
     if (held_obs_.empty()) return;
     // Move out before re-submitting: processEpoch may re-hold (re-assign held_obs_)
@@ -772,6 +779,13 @@ void RealTimeEngine::setSsrStore(const SsrCorrectionStore* store,
     if (meas_model_) meas_model_->setSsrStore(consume_bias  ? store : nullptr);
 }
 
+/// @brief Log the one-line SSR bias attribute-mismatch summary (RTA-13).
+///
+/// Reads @c ssrStore().biasAttributeMismatchCounts() and logs one INFO line
+/// with per-domain totals + the top offending (sat|signal|domain) keys.
+/// Silent when no mismatch was ever counted (every clean run).  Called
+/// periodically from @c processEpoch (every 300 processed epochs) and once
+/// from @c flush() (end-of-run).
 void RealTimeEngine::logBiasAttrMismatchSummary(const char* tag) {
     const auto counts = ssrStore().biasAttributeMismatchCounts();
     if (counts.empty()) return;   // clean run: never logs (byte-identical)
@@ -797,6 +811,15 @@ void RealTimeEngine::logBiasAttrMismatchSummary(const char* tag) {
         top.size() > kMaxListed ? ", ..." : "");
 }
 
+/// @brief Log the one-line orbit/clock coherence-echo mismatch summary.
+///
+/// Reads @c orbitEchoMismatchCounts() from the clock-routed store
+/// (@c clock_store_override_, else the singleton), where GnssCorrections
+/// tallies them, and logs one INFO line with the total + the top offending
+/// (sat|reason) keys (reason ∈ noorbit / iod / skew) and whether the
+/// withhold budget is armed.  Silent when no mismatch was ever counted
+/// (every clean run).  Called from the same two hooks as the RTA-13 summary:
+/// periodically from @c processEpoch and once from @c flush() (end-of-run).
 void RealTimeEngine::logOrbitEchoMismatchSummary(const char* tag) {
     // Read the clock-routed store: GnssCorrections tallies the echo mismatches
     // there (the engine-level ssrStore() is bias-routed and stays empty under a

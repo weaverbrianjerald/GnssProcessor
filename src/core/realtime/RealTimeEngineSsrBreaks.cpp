@@ -55,6 +55,13 @@ constexpr long long kRosterFlipEventCap = 400;
 // The declared signal roster at the consumer
 // ---------------------------------------------------------------------------
 
+/// Read the producer's declared signal roster out of the SSR store once per
+/// epoch, before @c computeModels, and hand it to the latch.
+/// The latch is decided inside that call at a constellation's first
+/// epoch, so a declaration that arrives later is too late, and the counters
+/// record that.  No-op on every wire that carries no declaration (every
+/// producer before the declared roster, every RTCM stream), which keeps a legacy
+/// consumer byte-identical.
 void RealTimeEngine::refreshDeclaredRoster_() {
     ++roster_consumer_.epochs;
     NetworkSignalDeclaration decl = ssrStore().declaredRoster();
@@ -95,6 +102,26 @@ void RealTimeEngine::refreshDeclaredRoster_() {
     }
 }
 
+/// Classify one fresh-to-stale (or stale-to-fresh) freshness flip against the
+/// declaration and the family's presence on the wire, count it, and write an
+/// @c ARC event carrying its identity, up to a per-run cap
+/// (E3).
+///
+/// @param key       "sat|signal" (phase) or "CB|sat|signal" (code).
+/// @param sat       Satellite id.
+/// @param signal    RINEX signal.
+/// @param cons      Constellation display name.
+/// @param domain    "phase" or "code".
+/// @param was_fresh The flag's previous value.
+/// @param now_fresh Its value now.
+/// @param on_wire   Whether an ungated read finds a record for this key.
+/// @param t         Epoch time.
+/// @return true when the flip is absent by declaration (the network declares
+///         no family for this signal) and @c network.closed_loop.roster_latch
+///         is armed: the one class whose response the declared roster
+///         suppresses.  The reset reaction withholds its reset on true; the
+///         carry and translation reactions record the flip and keep their
+///         own answer.
 bool RealTimeEngine::noteFreshnessFlip_(const std::string& key, const std::string& sat,
                                         const std::string& signal, const std::string& cons,
                                         const char* domain, bool was_fresh, bool now_fresh,
@@ -255,6 +282,18 @@ void RealTimeEngine::logProducerStatus(RtEpochContext& ctx) {
     }
 }
 
+/**
+ * @brief The built-in user's receiver-satellite code-bias state of (@p satellite, @p code) back to the prior
+ *        when the stream's code bias of that pair steps (network.closed_loop.rx_sat_code_bias; card RSCBU).
+ *
+ * A reset, not a repair: the published bias the state was the deviation from has changed.  Counted by kind
+ * and logged.  No-op unless armed on the derived consumer or when the pair has no state.
+ *
+ * @param satellite    Satellite ("G05").
+ * @param code         Raw code signal of the stream record ("C1C").
+ * @param flip         True for a freshness flip, false for a discontinuity counter.
+ * @param epoch_prefix The epoch's log prefix.
+ */
 void RealTimeEngine::resetRxSatCodeBiasOnStep_(const std::string& satellite, const std::string& code,
                                                bool flip, const std::string& epoch_prefix) {
     if (!config_.userRxSatCodeBiasArmed()) return;   // the built-in user's key off: untouched
@@ -529,6 +568,18 @@ void RealTimeEngine::logReinflateSummary(const char* tag) const {
             level_step_sigma_max_, config_.ssrLevelStepInflateK());
 }
 
+/**
+ * @brief Answer a declared code-level step (processing.ssr_level_step_inflate).
+ *
+ * For each satellite of this epoch whose declared step totals in the SSR store moved
+ * since the engine last read them (the first reading only records), the change of
+ * each of its code signals' prediction is -(clock step) + (that signal's code-bias
+ * step), and sigma is the largest.  The engine's covariance then gains
+ * (k sigma)^2 v v^T along the satellite's phase-blind direction v (ionosphere +1,
+ * each phase ambiguity +alpha_f): the direction an undifferenced consumer absorbed the
+ * old code level in, which the next epochs' code rows re-determine while the phase
+ * rows stay as they were.  No-op when unarmed.
+ */
 void RealTimeEngine::reactToDeclaredLevelSteps_(RtEpochContext& ctx) {
     if (!config_.ssrLevelStepInflate() || !state_manager_) return;
     constexpr double kDeadBandM = 1e-4;
@@ -603,6 +654,21 @@ void RealTimeEngine::reactToDeclaredLevelSteps_(RtEpochContext& ctx) {
 // Broadcast-baseline jumps
 // ---------------------------------------------------------------------------
 
+/**
+ * @brief Answer a broadcast-baseline jump (processing.ephemeris_jump_reseed).
+ *
+ * For each satellite of this epoch whose orbit came from the live broadcast store
+ * (@c PppObservation::live_orbit; an SP3-modelled satellite is not tested), the
+ * broadcast record its geometry uses (the selection @c Geometry makes: the version
+ * matching the SSR orbit IOD when held) is handed to eph_jump_ (@c GnssProcessor::RealTimeEngine::eph_jump_).  A change of the record's orbit or clock content is
+ * logged with both sources and the modelled-range change Δρ.  When |Δρ| exceeds
+ * the threshold, the states that absorbed the old record's range are re-seeded
+ * (reseedAfterEphemerisJump_ (@c GnssProcessor::RealTimeEngine::reseedAfterEphemerisJump_)): the satellite itself, or, when it is a
+ * between-satellite pivot, every other satellite of its constellation, whose
+ * single-differenced states all carry the pivot's range.  Runs before the
+ * measurement update, so this epoch's rows re-determine the states.  No-op when
+ * unarmed.
+ */
 void RealTimeEngine::reactToEphemerisJumps_(RtEpochContext& ctx) {
     if (!config_.ephemerisJumpReseed() || !state_manager_) return;
     const auto& store = LiveEphemerisStore::getInstance();
@@ -684,6 +750,19 @@ void RealTimeEngine::reactToEphemerisJumps_(RtEpochContext& ctx) {
     }
 }
 
+/**
+ * @brief Re-seed one satellite's states after a broadcast-baseline jump.
+ *
+ * Ionosphere (and its rate) and satellite-bias variances are raised to at least
+ * the jump's square, and every ambiguity of the satellite is reset at a standard
+ * deviation of at least the jump (pending a geometry seed).  The state values are
+ * kept: with the raised variance the next update moves them to what the new record
+ * explains.  States that do not exist are skipped by the primitives.
+ *
+ * @param sat    Satellite id.
+ * @param jump_m |Δρ| of the jump (m).
+ * @return The number of ambiguities reset.
+ */
 int RealTimeEngine::reseedAfterEphemerisJump_(const std::string& sat, double jump_m) {
     const double var = jump_m * jump_m;
     state_manager_->reinflateIonosphereVariance(sat, var);
@@ -703,6 +782,18 @@ int RealTimeEngine::reseedAfterEphemerisJump_(const std::string& sat, double jum
     return n;
 }
 
+/**
+ * @brief The satellites whose states a jump of @p sat re-seeds.
+ *
+ * @p sat alone, unless it is its constellation's between-satellite pivot: then
+ * every satellite of that constellation in @p state_sats except the pivot.
+ *
+ * @param sat        The satellite whose record jumped.
+ * @param is_pivot   @p sat is the pivot of its constellation.
+ * @param state_sats Satellites holding any state (ionosphere, satellite bias or
+ *                   ambiguity) this epoch.
+ * @return The satellites to re-seed.
+ */
 std::set<std::string> RealTimeEngine::ephemerisJumpTargets(
         const std::string& sat, bool is_pivot, const std::set<std::string>& state_sats) {
     if (!is_pivot) return { sat };

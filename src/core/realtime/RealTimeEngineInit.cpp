@@ -5,8 +5,10 @@
  * Runs exactly once, before any frame is decoded.  Ordering is a genuine
  * dependency chain, not a stylistic sequence: the product parsers feed the
  * StateManager's a-priori, which the processing components bind to, which
- * the resolver and the state seed then read.  seedInitialState in
- * particular MUST follow initProcessingComponents; PppModel::initializeState
+ * the resolver and the state seed then read.  (initProducts builds the product and RINEX parsers,
+ * initStateManagerAndApriori reads the RINEX header for the a-priori seed, and initProcessingComponents binds the
+ * models and the filter to the parsers and the StateManager.)  seedInitialState in
+ * particular MUST follow initProcessingComponents, which constructs the PppModel it calls; PppModel::initializeState
  * would otherwise clobber the a-priori with ppp_state_'s zero position.
  */
 

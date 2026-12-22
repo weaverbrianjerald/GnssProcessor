@@ -199,6 +199,8 @@ void RealTimeEngine::notePhaseBiasFlip_(const PppObservation& obs, const std::st
  * model applied at the previous update, and the next epoch's Δ against the
  * value the update after this reaction is about to apply.  The A5 flag map is
  * refreshed at the same site with the same value the reset path would write.
+ *
+ * With processing.ssr_phase_bias_disc_carry armed, resetOnPhaseBiasDisc runs this instead of its reset body.
  */
 void RealTimeEngine::carryOnPhaseBiasDisc_(RtEpochContext& ctx) {
     auto log = log_manager_.getLogger("rt_engine");
@@ -296,6 +298,11 @@ void RealTimeEngine::carryOnPhaseBiasDisc_(RtEpochContext& ctx) {
  * refreshed at the same site with the same value the reset path would write,
  * and the disc counter is advanced by the same noteSsrDiscontinuity call, so
  * flipping the knob mid-lineage cannot leave either memory stale.
+ *
+ * With processing.ssr_phase_bias_step_translate armed, resetOnPhaseBiasDisc runs this instead of both.  Every change in
+ * the applied phase bias (declared or not) beyond pb_step_translate_eps_m translates the ambiguity by −Δ
+ * (PbStepTranslateLedger::react).  Because it replaces the whole reaction, a declared step is translated once, not
+ * twice, even with the declared-step carry also armed.
  */
 void RealTimeEngine::translatePhaseBiasStep_(RtEpochContext& ctx) {
     auto log = log_manager_.getLogger("rt_engine");
@@ -495,6 +502,18 @@ void RealTimeEngine::logPbHoldSummary_(const char* tag) {
         c.closureHolds() ? "HOLDS" : "BROKEN");
 }
 
+/**
+ * @brief Count one A5 presence edge if it belongs to a held key.
+ *
+ * Called by the three phase-bias reactions at an A5 edge.  Counts only with
+ * @c processing.ssr_pb_hold_presence_flip armed (the off path never reaches a
+ * claimed key's edge) and only for a key the hold ledger has recorded, so an
+ * unheld key's edge is not attributed to the hold.
+ *
+ * @param key         The "<sat>|<signal>" key.
+ * @param applied_now The bias is applied this epoch (an appearance) or not (a vanish).
+ * @param suppressed  The declared-roster rule left the edge alone.
+ */
 void RealTimeEngine::countPbHoldPresenceEdge_(const std::string& key, bool applied_now,
                                               bool suppressed) {
     if (!config_.ssrPbHoldPresenceFlip() || !pb_hold_.recorded(key)) return;

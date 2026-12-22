@@ -33,6 +33,27 @@ namespace {
 constexpr double kPositionSigmaBarFloorM = 0.20;
 } // namespace
 
+/**
+ * @brief The observe-mode integer search (RealTimeEngineArObserve.cpp), called first by
+ *        resolveAmbiguities (@c GnssProcessor::RealTimeEngine::resolveAmbiguities).
+ *
+ * Self-gated on @c network.closed_loop.ar_observe (derived as
+ * @c GnssConfig::arObserve) and on an applied update.  It forms the epoch's
+ * between-satellite single-difference ambiguities from a copy of the state, searches them
+ * (@ref observeIntegerSearch) and keeps the outcome in @ref arObserveEpoch; it reads the
+ * state, the covariance, the modeled observations and the SSR store and writes none of them,
+ * so with it armed and the AR mode 0 every pre-existing output is bit-identical.
+ * Candidates are the ambiguity states the resolver would pair (same exclusions: a zero
+ * value or variance, an elevation under the AR mask, an unresolvable ambiguity, a
+ * constellation outside the AR set), without the iono-free keys and GLONASS; with
+ * @c network.require_signal_integer_for_ar on they must also be integer-grade on a chain
+ * wire with a component (@ref setWireChainContext).  Like the resolver, the integer
+ * search waits for the 3D position sigma to fall below a bar (the search of an unconverged
+ * float can run for an unbounded time): the larger of
+ * @c estimation.ambiguity_resolution.max_position_sigma_m and 0.20 m, the ceiling the
+ * loader puts on the resolver's own bar for a direct per-band search.  Until then the epoch
+ * records only its float position and is counted as gated.
+ */
 void RealTimeEngine::observeIntegerSearch_(RtEpochContext& ctx) {
     if (!config_.arObserve()) return;   // off: nothing is read, allocated or written (byte-identical)
 

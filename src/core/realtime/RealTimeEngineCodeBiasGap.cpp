@@ -46,6 +46,14 @@ constexpr double kHeldIntegerTolCyc = 0.01;
 
 }  // namespace
 
+/**
+ * @brief Hand the latch the (satellite, code) pairs whose code bias is on the stream
+ *        at this epoch (network.closed_loop.code_latch_bias_coverage), before
+ *        @c computeModels decides a constellation's canonical signals.  Runs while a
+ *        constellation of the epoch is undecided; the freshness test is the apply
+ *        site's, as in @c observeCodeBiasGaps_.  No-op unarmed.
+ * @param obs The epoch's observations of the active systems.
+ */
 void RealTimeEngine::refreshLatchBiasCoverage_(const std::vector<RinexObservation>& obs) {
     if (!config_.getNetworkConfig().closed_loop.code_latch_bias_coverage) return;
     // Only while a constellation of this epoch is still undecided: the latch reads the set at
@@ -71,6 +79,12 @@ void RealTimeEngine::refreshLatchBiasCoverage_(const std::vector<RinexObservatio
     ppp_model_->setLatchCodeBiasCoverage(std::move(pairs));
 }
 
+/**
+ * @brief The gap edges of this epoch: for every code signal of a modelled satellite the
+ *        stream corrects, whether its code bias is present; logs and traces each edge.
+ *        Runs with the datum-break reactions, before the update. No-op unarmed.
+ * @param ctx Epoch context; @c modeled_obs and @c current_time are read.
+ */
 void RealTimeEngine::observeCodeBiasGaps_(RtEpochContext& ctx) {
     const CodeBiasGap::Mode mode = codeBiasGapModeFromString(config_.getSsrCodeBiasGapResponse());
     if (mode == CodeBiasGap::Mode::Off) return;
@@ -129,6 +143,11 @@ void RealTimeEngine::observeCodeBiasGaps_(RtEpochContext& ctx) {
     flushCodeBiasGapEvents_();
 }
 
+/**
+ * @brief Add the code rows without their bias to the update's exclusions (mode full).
+ *        The BSSD pivot's rows are kept in and counted. No-op unless armed in full.
+ * @param excluded Row keys ("<sat>_<signal>") held out of the update (written).
+ */
 void RealTimeEngine::addCodeBiasGapExclusions_(std::set<std::string>& excluded) {
     if (!code_bias_gap_.armed()) return;
     const auto keys = code_bias_gap_.excludedRowKeys();
@@ -145,6 +164,14 @@ void RealTimeEngine::addCodeBiasGapExclusions_(std::set<std::string>& excluded) 
     code_bias_gap_.notePivotKept(n_pivot);
 }
 
+/**
+ * @brief After the update and before the integer search: test the holds of every
+ *        satellite in its re-validation window against the returned code, re-float a
+ *        satellite whose hold is more than half a wide-lane cycle off, then bar the
+ *        unheld ambiguities of the barred satellites from the search (mode full).
+ *        No-op unarmed.
+ * @param ctx Epoch context; @c modeled_obs and @c current_time are read.
+ */
 void RealTimeEngine::revalidateCodeBiasGaps_(RtEpochContext& ctx) {
     if (!code_bias_gap_.armed()) return;
 

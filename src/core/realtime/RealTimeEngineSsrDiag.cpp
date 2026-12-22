@@ -158,6 +158,11 @@ void RealTimeEngine::traceSsrConsumer(RtEpochContext& ctx) {
 // committed; nothing is written back, so the consumer's solve is byte-identical
 // with the knob armed.
 
+/// Record what a reaction (an SSR datum-break reaction or the level check)
+/// did to one key, for this epoch's rows.  @p key is
+/// "<sat>|<signal>" for the phase/code-bias reactions and "<sat>|CLK" for the
+/// clock one; repeated actions on one key in one epoch are joined with ';'.
+/// No-op unless armed.
 void RealTimeEngine::noteConsumerSatEvent_(const std::string& key, const char* action) {
     if (!consumer_sat_trace_) return;   // unarmed: not even a map write
     auto& slot = consumer_sat_events_[key];
@@ -165,6 +170,10 @@ void RealTimeEngine::noteConsumerSatEvent_(const std::string& key, const char* a
     else { slot += ';'; slot += action; }
 }
 
+/// Harvest this epoch's per-(sat, raw phase signal) rows into
+/// consumer_sat_rows_ (@c GnssProcessor::RealTimeEngine::consumer_sat_rows_).  Runs at the processEpoch tail
+/// (post-update, post-AR) so the states and residuals it reads are the
+/// committed ones; no-op unless consumer_sat_trace_ (@c GnssProcessor::RealTimeEngine::consumer_sat_trace_).
 void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
     if (!consumer_sat_trace_) return;
 
@@ -383,6 +392,11 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
 // Covariance audit (processing.cov_audit): measure-only
 // ---------------------------------------------------------------------------
 
+/**
+ * @brief The covariance audit's checkpoint (processing.cov_audit): records the covariance after the epoch step
+ *        named @p step.  Measure-only; a no-op when the key is off.
+ * @param step Name of the step that ran just before.
+ */
 void RealTimeEngine::auditCovariance_(const char* step) {
     if (!kalman_filter_ || !kalman_filter_->covAudit().armed() || !state_manager_) return;
     kalman_filter_->covAudit().check(step, state_manager_->getCovariance(), state_manager_->getStateLabels());

@@ -59,6 +59,12 @@ const std::set<std::string>& RealTimeEngine::heldSatellites_() const {
     return ambiguity_resolver_ ? ambiguity_resolver_->heldSatellites() : kNoneHeld;
 }
 
+/**
+ * @brief What a slip test's reset of a satellite meets.  Resets nothing.
+ * @param sat        The satellite.
+ * @param reset_sats Satellites another test resets this epoch.
+ * @return What it meets, with no ambiguity reset.
+ */
 SlipReset RealTimeEngine::slipResetMeets_(const std::string& sat, const std::set<std::string>& reset_sats) const {
     SlipReset out;
     out.satellite  = sat;
@@ -70,6 +76,13 @@ SlipReset RealTimeEngine::slipResetMeets_(const std::string& sat, const std::set
     return out;
 }
 
+/**
+ * @brief Reset a satellite's phases for a slip test (reset, not repair).
+ * @param sat        The satellite.
+ * @param signals    The phases.
+ * @param reset_sats Satellites another test resets this epoch.
+ * @return What the reset met.
+ */
 SlipReset RealTimeEngine::resetSlippedPhases_(const std::string& sat, const std::array<std::string, 2>& signals,
                                               const std::set<std::string>& reset_sats) {
     SlipReset out = slipResetMeets_(sat, reset_sats);
@@ -191,6 +204,14 @@ struct GfuStep {
 
 }  // namespace
 
+/**
+ * @brief The geometry-free jump test's test stage (card GFU; RealTimeEngineGfJump.cpp): every GPS satellite
+ *        with phase on L1 and L2: its geometry-free step against the arc's last clean step and its
+ *        Melbourne-Wubbena step, each in its own variance or the receiver's small cross-section, and the joint
+ *        decision.  Writes only the test's own arc state, pools and counters.
+ * @param ctx The epoch context (modeled observations, the epoch time, the gap flag).
+ * @param[out] out Per satellite, what the test found this epoch.
+ */
 void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJumpUserLinkEpoch>& out) {
     const int m = config_.getCycleSlipConfig().gf_jump_m;
     GfJumpUserCounters& C = gf_jump_.counters;
@@ -352,6 +373,15 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
     }
 }
 
+/**
+ * @brief The geometry-free jump test's response stage: a flag resets the satellite's L1 and L2 ambiguities
+ *        (reset, not repair); the held set's edges around each flag are counted with identity.  With
+ *        estimation.cycle_slip.gf_jump_witness the satellite's other phases are asked first (slip/GfJumpWitness.hpp).
+ * @param ctx       The epoch context (epoch prefix).
+ * @param gf        The test stage's results.
+ * @param mw_sats   Satellites with an MW or LLI mandate this epoch (a coincident flag is counted).
+ * @return The satellites reset.
+ */
 std::set<std::string> RealTimeEngine::gfJumpRespond_(RtEpochContext& ctx,
                                                      const std::map<std::string, GfJumpUserLinkEpoch>& gf,
                                                      const std::set<std::string>& mw_sats) {
@@ -390,6 +420,13 @@ std::set<std::string> RealTimeEngine::gfJumpRespond_(RtEpochContext& ctx,
     return reset_sats;
 }
 
+/**
+ * @brief One epoch after a reset was withheld: reset the satellites of which a phase broke after all.
+ * @param ctx        The epoch context (epoch prefix, the epoch time).
+ * @param gf         The test stage's results.
+ * @param mw_sats    Satellites with an MW or LLI mandate this epoch (a coincident reset is counted).
+ * @param reset_sats The satellites the test resets this epoch (added to; one in it is not reset twice).
+ */
 void RealTimeEngine::gfJumpLateResets_(const RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
                                        const std::set<std::string>& mw_sats, std::set<std::string>& reset_sats) {
     auto log = log_manager_.getLogger("rt_engine");
@@ -447,6 +484,13 @@ void RealTimeEngine::logGfJumpSummary(const char* tag) const {
 // The step test on two phases of one frequency (estimation.cycle_slip.pair_step_cyc)
 // =====================================================================
 
+/**
+ * @brief The pair-step test and its response (RealTimeEngineGfJump.cpp): where the difference of two phases of one
+ *        frequency steps, the satellite's taken phases are reset, as the geometry-free jump test resets them.
+ *        Every satellite is tested before the first reset.
+ * @param ctx        The epoch context (modeled observations, the epoch time, the gap flag).
+ * @param reset_sats Satellites another test resets this epoch (a coincident reset is counted).
+ */
 void RealTimeEngine::testPairSteps_(const RtEpochContext& ctx, const std::set<std::string>& reset_sats) {
     auto log = log_manager_.getLogger("rt_engine");
     const std::set<std::string>& held = heldSatellites_();

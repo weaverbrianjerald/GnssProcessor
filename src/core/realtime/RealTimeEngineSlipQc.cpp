@@ -44,18 +44,29 @@ bool RealTimeEngine::isBssdPivot_(const std::string& sat) const {
     return it != pivots.end() && it->second == sat;
 }
 
-// Default reset path for everything TurboEdit did not handle.  LLI
-// mandates (empty signal pair) reset, because a loss of lock is
-// authoritative; the one exception is a satellite the soft-LLI bridge
-// restored this epoch.  Pair slips on a TurboEdit-handled satellite are
-// skipped to keep its per-signal repair, and a mandate whose own signal
-// the code-domain veto adjudicated clean is skipped to keep the phase
-// ambiguity, which is taken to be unslipped.  The per-mandate-signal test
-// is the same as CycleSlipManager's signalFromAmbiguityKey rule: a
-// mandate from a pair outside the GF solve still resets its
-// unadjudicated signal, and a combined-IF amb_key (suffix "L1C_L2W")
-// never matches the raw-signal clean set, so the IF ambiguity resets,
-// as in post-processing.
+/**
+ * @brief The default ambiguity reset of every mandate that the TurboEdit step did not handle.
+ *
+ * Default reset path for everything TurboEdit did not handle.  LLI
+ * mandates (empty signal pair) reset, because a loss of lock is
+ * authoritative; the one exception is a satellite the soft-LLI bridge
+ * restored this epoch.  Pair slips on a TurboEdit-handled satellite are
+ * skipped to keep its per-signal repair, and a mandate whose own signal
+ * the code-domain veto adjudicated clean is skipped to keep the phase
+ * ambiguity, which is taken to be unslipped.  The per-mandate-signal test
+ * is the same as CycleSlipManager's signalFromAmbiguityKey rule: a
+ * mandate from a pair outside the GF solve still resets its
+ * unadjudicated signal, and a combined-IF amb_key (suffix "L1C_L2W")
+ * never matches the raw-signal clean set, so the IF ambiguity resets,
+ * as in post-processing.
+ *
+ * @param ctx          Epoch context (read).
+ * @param slip_results The MW detector's mandates of the epoch.
+ * @param epoch_now_s  The epoch's continuous GPS time (s).
+ * @param te           What the TurboEdit step decided.
+ * @param tc_link      The three-carrier test's results, by satellite (empty with that test off).
+ * @param tc_mw_sats   Out: the satellites of that test which an MW mandate resets.
+ */
 void RealTimeEngine::resetMandatedSlips_(const RtEpochContext& ctx, const std::vector<MwSlipResult>& slip_results,
                                          double epoch_now_s, const TurboEditEpoch& te,
                                          const std::map<std::string, ThreeCarrierLinkEpoch>& tc_link,

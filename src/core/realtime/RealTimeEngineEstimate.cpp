@@ -216,6 +216,15 @@ void RealTimeEngine::observeFloatPhaseScale_(RtEpochContext& ctx) {
     float_phase_scale_.observeEpoch(tow, rows, float_phase_scale_map_);
 }
 
+/**
+ * @brief Closes the epoch's post-fit screen events (filter.trace_postfit_screen; the arming gate is its first
+ *        statement): the filter's rows, the re-admissions of code rows excluded earlier (the committed update's
+ *        code rows), the held flag from the resolver's held set, and one hold release of its own kind (a
+ *        counter on the resolver and an rt_engine line) per held satellite whose phase row the screen reset.
+ *        Telemetry only: no state, hold or exclusion changes.
+ *
+ * @param ctx The epoch's context (reads the committed update).
+ */
 void RealTimeEngine::observePostFitScreen_(RtEpochContext& ctx) {
     if (!config_.tracePostfitScreen()) return;
     const EpochMeasurement& m = ctx.meas_update;

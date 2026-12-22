@@ -280,6 +280,12 @@ void RealTimeEngine::writeGrossRowTrace_(const GnssTime& current_time, const std
  * satellite with carried ambiguities loses every code observable, also from @c raw_observed, so the
  * seed, the slip detectors and the update see its phase only.  Every epoch re-tests every
  * satellite; the episodes close by a return or a loss, with the closure at run end.
+ *
+ * Runs right after dropUnrecorded and before the seed, the slip detectors and the update (realtime/GrossRowTest.hpp).
+ * Writes one trace row per satellite (@c logs/gross_row_test.csv) and the counters; logs each episode edge.  The phase
+ * half never acts.  A no-op with the key off.
+ *
+ * @param ctx Epoch context; @c modeled_obs is read and, in act mode, written; @c dt and @c current_time are read.
  */
 void RealTimeEngine::testGrossRows_(RtEpochContext& ctx) {
     if (parseGrossRowMode(config_.getGrossRowTest()) == GrossRowMode::Off) return;

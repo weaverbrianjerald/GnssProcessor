@@ -90,6 +90,13 @@ void RealTimeEngine::noteAmbLevelDisturbed_(const std::string& sat) {
     amb_level_check_.restart(sat);
 }
 
+/// Re-validate every dual-frequency satellite's float ambiguities against
+/// their own windowed code level and, in act mode
+/// (@c processing.amb_level_check_mode), refloat the ones the code refuses.
+/// Runs at the estimation tail, after the update / constraints / AR and
+/// before the CST harvest, so the trip reads this epoch's committed
+/// innovations and the refloat's variance re-inflation shows on the CST row.
+/// No-op unless @c processing.amb_level_check.
 void RealTimeEngine::checkAmbiguityLevel_(RtEpochContext& ctx) {
     if (!config_.ambLevelCheck()) return;
 

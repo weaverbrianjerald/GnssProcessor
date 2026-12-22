@@ -157,6 +157,10 @@ bool RealTimeEngine::gateMaxDuration(RtEpochContext& ctx) {
  * 940-978). The gap threshold no longer matches the frozen text: a tolerance of
  * 0 now means 1.5 measured epoch intervals instead of a fixed 1 s, so
  * scripts/rt_seam_verify.py reports this seam as changed.
+ *
+ * Fills @c ctx.dt, @c ctx.gap_detected and the aiding capture, and advances @c prev_tow_ / @c prev_epoch_time_.  The gap
+ * threshold is @c processing.data_gap_tolerance_s when positive, else 1.5 times the median spacing of the accepted
+ * epochs (@ref EpochCadence), but at least 1 s (also the value until a spacing has been measured).
  */
 bool RealTimeEngine::stepTimeAndDetectGap(RtEpochContext& ctx) {
     auto log = log_manager_.getLogger("rt_engine");
@@ -219,6 +223,9 @@ bool RealTimeEngine::stepTimeAndDetectGap(RtEpochContext& ctx) {
  *
  * Relocated verbatim from the pre-cut RealTimeEngine::processEpoch
  * (frozen lines 1019-1120); see scripts/rt_seam_verify.py.
+ *
+ * The floors are the gate's global and per-constellation ones, on the modeled above-mask satellites with broadcast+SSR
+ * corrections.  Returns false while deferring.
  */
 bool RealTimeEngine::gateCorrectionsReady(RtEpochContext& ctx) {
     auto log = log_manager_.getLogger("rt_engine");

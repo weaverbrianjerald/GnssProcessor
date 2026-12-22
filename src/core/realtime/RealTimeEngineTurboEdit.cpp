@@ -21,12 +21,24 @@
 
 namespace GnssProcessor {
 
-// TurboEdit MW+GF joint repair (high-rate): pair the MW wide-lane
-// integer with the geometry-free phase jump to split a dual-frequency
-// slip into per-signal integer repairs (covariance preserved) and to
-// catch the MW dN1==dN2 blind spot.  Satellites it handles are skipped
-// by the default reset loop; everything else falls back to a
-// plain ambiguity reset (the real-time behavior without TurboEdit).
+/**
+ * @brief The TurboEdit joint MW+GF repair and the soft-LLI bridge's resolution, called by detectAndRepairSlips
+ *        (RealTimeEngineTurboEdit.cpp).
+ *
+ * Returns at once without the resolver (@c estimation.cycle_slip.turbo_edit off).
+ *
+ * TurboEdit MW+GF joint repair (high-rate): pair the MW wide-lane
+ * integer with the geometry-free phase jump to split a dual-frequency
+ * slip into per-signal integer repairs (covariance preserved) and to
+ * catch the MW dN1==dN2 blind spot.  Satellites it handles are skipped
+ * by the default reset loop; everything else falls back to a
+ * plain ambiguity reset (the real-time behavior without TurboEdit).
+ *
+ * @param ctx          Epoch context (read).
+ * @param slip_results The MW detector's mandates of the epoch.
+ * @param epoch_now_s  The epoch's continuous GPS time (s).
+ * @param out          What the step decided.
+ */
 void RealTimeEngine::turboEditStep_(const RtEpochContext& ctx, const std::vector<MwSlipResult>& slip_results,
                                     double epoch_now_s, TurboEditEpoch& out) {
     if (!turbo_edit_resolver_) return;

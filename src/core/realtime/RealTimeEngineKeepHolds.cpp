@@ -59,6 +59,10 @@ namespace GnssProcessor {
  * keeps its states, the receiver clock takes the common step (reinflateOnClockDisc), a refused one has
  * its ambiguities reset as on a phase discontinuity.  The re-coupling edge is the hold
  * release rule, whose releases are counted for kDatumHoldWindowEpochs epochs.
+ *
+ * Runs after reactToGenerationChange and before the per-signal handlers.  A satellite whose clock counter stepped while
+ * none of its phase counters did is a satellite of a datum change.  The arming gate is the first statement: off, it
+ * returns at once.  Only a between-satellite differenced user acts; an undifferenced one logs once that it is inert.
  */
 void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
     if (!config_.ssrDatumChangeKeepHolds()) return;   // arming gate
@@ -253,6 +257,11 @@ void RealTimeEngine::logDatumHoldSummary(const char* tag) const {
  * so the reset path leaves it alone; a refused one is reset by the reset path, as without the
  * key.  The re-coupling edge is the hold release rule, whose releases are counted for
  * kMarkKeepWindowEpochs epochs, and the post-fit phase test, which still sees every row.
+ *
+ * Runs after reactToDatumChange_ and before resetOnPhaseBiasDisc.  A satellite whose phase counter stepped while fewer
+ * than half of the epoch's satellites did is checked by @ref decideMarkKeep: settled integer flags, and the step.  The
+ * arming gate is the first statement: off, it returns at once.  An undifferenced user, or one with the phase-bias carry
+ * or step translation armed, logs once that it is inert.
  */
 void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
     if (!config_.ssrMarkKeepUnstepped()) return;   // arming gate
@@ -654,6 +663,10 @@ void RealTimeEngine::keepUnsettledPair_(const UnsettledFloatVerdict& v, Unsettle
  * Both edges are counted (entering the kept state, settling with the kept float's age, a reset
  * inside unsettled time, a satellite lost while unsettled), and the first search outcomes after a
  * settle are counted for kUnsettledWindowEpochs epochs.
+ *
+ * The arming gate is the first statement: off, it returns at once.  An undifferenced user, one without
+ * network.require_signal_integer_for_ar, or one with the phase-bias carry or step translation armed logs once that it
+ * is inert.
  */
 void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
     const std::string& mode_text = config_.getNetworkConfig().closed_loop.unsettled_float;
