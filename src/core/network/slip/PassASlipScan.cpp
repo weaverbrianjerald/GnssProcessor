@@ -996,7 +996,9 @@ void passACommonBandVerdict(const PassAView& v, CommonBandEpoch& common_band,
                                   &anchor_view, common_band,
                                   // The three-carrier test's code-outlier rule: null while the test is off.
                                   qc.params.three_carrier.armed() ? &qc.epoch.three_carrier : nullptr,
-                                  satellite_steps, station_moves);
+                                  satellite_steps, station_moves,
+                                  // A kept band's own step frees it with the flagged ones; null without the key.
+                                  ctx.knobs.amb_drop_jump_by_signal ? &v.slip_ev.relevel.band_break : nullptr);
     qc.counters.three_carrier.code_outliers += common_band.code_outliers;
     for (const auto& [sig, n] : common_band.code_outlier_by_signal)
         qc.counters.three_carrier.code_outlier_by_signal[sig] += n;
@@ -1007,6 +1009,7 @@ void passACommonBandVerdict(const PassAView& v, CommonBandEpoch& common_band,
         C.n_cb_all_no_exoneration += common_band.all_no_exoneration;
         C.n_cb_all_inconsistent  += common_band.all_inconsistent;
         C.n_cb_bands_kept        += common_band.bands_kept;
+        C.n_cb_own_step          += common_band.own_step_bands;
         C.n_cb_iftd_veto         += common_band.iftd_veto;
         for (const auto& [pr, n] : common_band.iftd_veto_by_pair)   // per pair kind, §14.10
             C.n_cb_iftd_veto_by_pair[pr] += n;

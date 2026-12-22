@@ -75,6 +75,9 @@ struct PassASlipScanCounters {
     /// fires with lli_verdicts 0 is dead wiring.
     long long n_cb_lli_verdicts = 0,   ///< Verdicts formed from the receiver's LLI bits alone.
               n_cb_lli_narrowed = 0;   ///< Of those, the ones that restrict a drain.
+    /// Bands freed with the flagged ones because their own phase minus code stepped, where the evidence would have kept
+    /// them (network.amb_float_drop_jump_by_signal; @ref bandsWithOwnStep).
+    long long n_cb_own_step = 0;
     /// Of those, the ones refused because the station anchors the satellite (also
     /// counted in @ref n_cb_anchor_colocate).  Its own counter because the co-locates of
     /// the two paths must be distinguishable: attributing a split-reference
