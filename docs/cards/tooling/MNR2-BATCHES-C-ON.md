@@ -167,11 +167,13 @@ comment commits are equal with comments set aside, the wrapped lines token for t
 
 **The independent check** (seven agents, `batchE/review/`). Five read the old and the new text of the twelve cuts, one tried to refute
 their nineteen findings, one looked for what nobody had read and compared every cut again with scripts of its own. No change of behaviour
-for finite input. Two differences remain:
+for finite input. One known difference in a number remains, and one in printed error lines:
 
-- `f24a08e`: for a sample of even size that holds a NaN the median is another value than before. Neither value means anything. No file or
-  run is known to hold one, but neither the writer nor the reader of an `L` record refuses it (`NetworkProductIO.cpp`, `parseDoubleField`
-  takes "nan").
+- **`f24a08e`, the one known difference of the batch:** for a sample of even size that holds a NaN the median is another value than before.
+  Neither value means anything. No file or run is known to hold one, but neither the writer nor the reader of an `L` record refuses it
+  (`NetworkProductIO.cpp`, `parseDoubleField` takes "nan"). The managing session ruled on 2026-12-22 that the shared function stays. Its
+  documentation says what a NaN does (`include/math/RobustStats.hpp`), and a unit case pins the finite results for odd and even sizes
+  against the replaced form, 1 to 41 values (`RobustStatsTest.MedianOfFiniteValuesEqualsTheSelectionForm`).
 - Four steps fetch the logger again. It shows only where a log file cannot be created, and in unit tests that never initialize the log
   manager: one more error line for each fetch.
 

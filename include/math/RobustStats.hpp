@@ -38,6 +38,10 @@ namespace RobustStats {
      * The source range is not modified (values are copied into a scratch
      * buffer).
      *
+     * A NaN among the values has no place in their order: what comes back then
+     * depends on where the NaN stands (one of the values, the mean of two, or
+     * NaN) and means nothing.  Keeping NaN out is the caller's part.
+     *
      * @tparam InputIt Input iterator whose elements convert to @c double.
      * @param first Iterator to the first value.
      * @param last  Iterator one past the last value.
@@ -69,7 +73,8 @@ namespace RobustStats {
      *        @c kMadToSigma · median(|xᵢ − median(x)|).
      *
      * Robust to outliers (a minority of gross errors does not move the MAD).
-     * The source range is not modified.
+     * The source range is not modified.  With a NaN among the values the result
+     * means nothing, as for @ref median.
      *
      * @tparam InputIt Input iterator whose elements convert to @c double.
      * @param first Iterator to the first value.
