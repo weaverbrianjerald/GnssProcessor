@@ -8,7 +8,7 @@
 - **summary:** Registered 2026-12-22. The ANTEX format counts a satellite antenna's azimuth from the body Y axis toward X. The engine counted it from X toward Y, the mirror image, in the network, at every user and in the simulator. Galileo's first satellites feel it (E11, E12, E19: up to 9.3 mm on E5a), GPS not at all. Eight finished networks follow the format's reading at 24 sigma. The mend is `model_corrections.satellite_pcv_azimuth_from_y`, default off. Owed: the record's two-system days with it.
 - **dates in the text:** 2026-12-22
 - **knobs / posture:** `model_corrections.satellite_pcv_azimuth_from_y` (default false, UNVALIDATED, in no reference file) and the simulator recipe's `corrections.sat_pcv_azimuth_from_y` (default false).
-- **code:** `Antenna::satellitePcvAzimuth` and its one use in `Antenna::getAntennaCorrection`, the snapshot fingerprint's row, `sim/EphemerisProvider`. Unit file `tests/test_satellite_pcv_azimuth.cpp`.
+- **code:** `Antenna::satellitePcvAzimuth` and its one use in `Antenna::getAntennaCorrection`, the snapshot fingerprint's row, `sim/EphemerisProvider`; the products' word in `products/NetworkProductIO` (`satellitePcvAzimuthFromY`, `checkContract`). Unit file `tests/test_satellite_pcv_azimuth.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_rA` (read), `D:/GnssProcessorSupport/runs_pcv` (the runs with the mend).
 - **source:** finding F4 of `gates/latex_docs_1222/CODE_FINDINGS.md` and the managing session's order of 2026-12-22; desk scripts `pcv_*.py`, `FORECAST_satellite_azimuth.md` and report `orbit-design_12.md`.
 
@@ -40,14 +40,14 @@ The engine's reading is in the computed range. If another reading is the true on
 
 `model_corrections.satellite_pcv_azimuth_from_y`, default false, identical output with it off.
 
-- **Who must agree.** A network, every user of its products and the simulator's fixture must be on one setting. Ambiguities, satellite phase biases and the phase-noise state absorb most of a mismatch, and no counter names it. Stored network products made before the key need false at the user.
+- **Who must agree.** A network, every user of its products and the simulator's fixture must be on one setting. Ambiguities, satellite phase biases and the phase-noise state absorb most of a mismatch. Stored network products made before the key need false at the user.
+- **The products say it.** With the key on, a network writes `satpcvaz=y` on its contract line (the S line, beside the wind-up mode) and names it in the file's legend. With the key off not a byte of a product changes. A user, in replay or live, compares the word with its own setting. On a mismatch, whichever side has the key, it warns as for the other shared conventions ("S-basis contract MISMATCH") and goes on.
 - **The simulator.** The fixture of the reference file (`simnet60_quiet_col_24h`) carries the mirrored reading, with E11, E12 and E19 in it. The simulator files keep the key off until a fixture is made anew with the recipe's `corrections.sat_pcv_azimuth_from_y`.
 - **A state snapshot** is not resumed across the key: its fingerprint takes the key when it is on.
-- **Unit cases:** E11's own E5a table read at +X, +Y, -X and -Y of the body under both settings, the direction where both agree, a table without azimuth sectors, the default, the fingerprint.
+- **Unit cases:** E11's own E5a table read at +X, +Y, -X and -Y of the body under both settings, the direction where both agree, a table without azimuth sectors, the default, the fingerprint; the products' word written and read, a file without the key equal byte for byte, and the user's warning in both directions.
 
 ## 4. What is owed
 
 1. The record's two-system mornings with and without the mend, networks and receivers on one setting. The forecast is frozen before the runs (`FORECAST_satellite_azimuth.md`). The runs do not wait for a build: an antenna file whose satellite tables are laid out in mirror image gives today's engine the format's reading, exactly.
-2. When an engine with the key exists: one network with the key against the same network on that file, products equal.
+2. When an engine with the key exists: one network with the key against the same network on that file, products equal but for the word on the contract line and in the legend.
 3. The simulator's fixture made anew, if the key is armed.
-4. Not built: the network's products do not say which reading they were made with. A field on their first line would let a user refuse the other one.

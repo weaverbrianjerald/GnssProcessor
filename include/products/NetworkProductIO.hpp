@@ -78,6 +78,9 @@
  *     [,wumode=<mode>]                      #   wind-up mode the producer ran:
  *                                           #   off | fractional | accumulated
  *                                           #   (a wire without it is undeclared)
+ *     [,satpcvaz=y]                         #   the satellite PCV tables were read at the
+ *                                           #   azimuth from the body Y axis toward X;
+ *                                           #   absent = the mirror image, from X toward Y
  *     [,galsrc=<source>]                    #   Galileo message of a broadcast a priori
  *                                           #   (brdc: wire): fnav; absent = every record
  *     [,brdcfeed=<rule>,brdcswitch=<s>]     #   feed rule of a brdc: wire's records:
@@ -196,6 +199,19 @@ inline constexpr const char* kWindUpModeAccumulated = "accumulated";  ///< Wind-
  *         @ref GnssProcessor::kWindUpModeAccumulated "kWindUpModeAccumulated".
  */
 std::string windUpModeOf(const GnssConfig& config);
+
+/**
+ * @brief Whether a run reads the satellite PCV tables at the azimuth the ANTEX format defines, from the body Y axis
+ *        toward X.
+ *
+ * The single owner of the rule that maps configuration to the reading a product declares: true when
+ * @c model_corrections.enable_satellite_pcv and @c model_corrections.satellite_pcv_azimuth_from_y are both true.  The
+ * producer stamps it into the S line, and a replay or real-time consumer pins its own expectation to it.
+ *
+ * @param config Run configuration (the producer's, or the consumer's own).
+ * @return False for the mirror image, from X toward Y, and for a run that applies no satellite PCV.
+ */
+bool satellitePcvAzimuthFromY(const GnssConfig& config);
 
 /// S-basis contract stamped into a v2 product header (the "S" line), so a consumer
 /// can check compatibility before claiming integer recovery (B6).  Holds the S-basis
@@ -450,6 +466,14 @@ struct SbasisContract {
     /// refused, so a product written before the declaration keeps replaying.
     /// Not a replay-emitter parameter: @c makeReplayEmitter ignores it.
     std::string       windup_mode;
+    /// The producer read the satellite PCV tables at the azimuth the ANTEX format defines, from the body Y axis toward
+    /// X (@ref satellitePcvAzimuthFromY); false for the mirror image, from X toward Y.  The satellite clocks and phase
+    /// biases of the product hold that reading, and a consumer on the other one models the same signal differently by
+    /// up to centimeters in the ionosphere-free phase, most of which its ambiguities, clocks and phase-noise states
+    /// absorb.  Serialized as a trailing @c satpcvaz=y S-line field only when true, so a product of the mirror image
+    /// writes the S line as before the token.  A file without the token is of the mirror image, so @c checkContract
+    /// compares it in both directions.  Not a replay-emitter parameter: @c makeReplayEmitter ignores it.
+    bool              sat_pcv_azimuth_from_y{false};
     /// The Galileo navigation message of a broadcast orbit and clock a priori (S line "brdc:<nav>"):
     /// "fnav" when the network's ephemeris store accepted the F/NAV records only (@c network.brdc_galileo_source),
     /// empty otherwise (every record, the later of one toc kept).  Serialized as a trailing @c galsrc=\<source\>
@@ -817,7 +841,8 @@ public:
     /// @c code_bias_jump_test, @c clock_disc_on_set_change,
     /// @c disc_threshold_frac_cycles, @c disc_mark_scope_channel,
     /// @c disc_phase_visible_min_sats), as are the
-    /// phase-bias hold flags and the wind-up mode.  The wind-up mode is compared
+    /// phase-bias hold flags, the wind-up mode and the azimuth of the satellite PCV
+    /// tables.  The wind-up mode is compared
     /// only when both sides declare it (see @c SbasisContract::windup_mode); a
     /// file that does not is accepted, since its mode cannot be verified.
     ///

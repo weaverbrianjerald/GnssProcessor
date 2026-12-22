@@ -10,6 +10,9 @@
  * printed there.  The geometry is laid so that the body axes are axes of the Earth-fixed frame: the satellite on
  * the +X axis of the frame, the Sun far along +Z, hence body Z = -X, body X = +Z, body Y = +Y.
  *
+ * A network's products say which reading they were made with (satpcvaz=y on the S line, written only with the key on),
+ * and a user on the other reading is warned, in both directions.
+ *
  * Suite: SatellitePcvAzimuth.
  *
  * @see test_antenna_model.cpp  Antenna::interpolatePcv and the ATX parser
@@ -17,16 +20,20 @@
 
 #include <gtest/gtest.h>
 
+#include "app/ClosedLoopUser.hpp"
 #include "common/Constants.hpp"
 #include "config/GnssConfig.hpp"
 #include "logging/LogManager.hpp"
 #include "model/Antenna.hpp"
+#include "network/solve/Sbasis.hpp"          // kWindUpYawModelId
 #include "network/state/RunContext.hpp"
+#include "products/NetworkProductIO.hpp"
 #include "products/ProductCache.hpp"
 #include "products/ProductParser.hpp"
 #include "rinex/RinexParser.hpp"
 #include "support/TestTempDir.hpp"
 
+#include <spdlog/sinks/ostream_sink.h>
 #include <spdlog/spdlog.h>
 
 #include <cmath>
@@ -34,6 +41,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -155,6 +163,39 @@ std::uint64_t fingerprint(const GnssConfig& cfg) {
     return ctx.carry.live_fingerprint;
 }
 
+/// The header a network with the contract @p c writes, as text, and the contract read back from it in @p parsed.
+std::string header(const SbasisContract& c, SbasisContract& parsed) {
+    const std::string path = gnss_test::tempPath("satellite_pcv_azimuth_products.txt").string();
+    { NetworkProductWriter w(path, c); EXPECT_TRUE(w.good()); }
+    bool ok = false;
+    NetworkProductReader::read(path, &parsed, &ok);
+    EXPECT_TRUE(ok);
+    EXPECT_TRUE(parsed.present);
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
+/// The contract of a network whose tables were read at @p from_y, on the wind-up of @p user so that nothing else differs.
+SbasisContract contractOf(const GnssConfig& user, bool from_y) {
+    SbasisContract c;
+    c.present                    = true;
+    c.decl.reference_receiver_id = "REF100XXX";
+    c.decl.windup_yaw_model_id   = kWindUpYawModelId;
+    c.windup_mode                = windUpModeOf(user);
+    c.apriori_product_id         = "TESTPRODUCT";
+    c.disc_threshold_m           = 0.05;
+    c.sat_pcv_azimuth_from_y     = from_y;
+    return c;
+}
+
+/// @p text without the one occurrence of @p part, which must be there.
+std::string without(std::string text, const std::string& part) {
+    const std::size_t at = text.find(part);
+    EXPECT_NE(at, std::string::npos) << part;
+    if (at != std::string::npos) text.erase(at, part.size());
+    return text;
+}
+
 }  // namespace
 
 // The angle itself on the four axis directions and halfway between X and Y, where both counts agree.
@@ -216,4 +257,52 @@ TEST(SatellitePcvAzimuth, TheKeyAndTheSnapshotFingerprint) {
     EXPECT_TRUE(on.getModelCorrections().satellite_pcv_azimuth_from_y);
     EXPECT_EQ(fingerprint(off), fingerprint(absent));
     EXPECT_NE(fingerprint(on), fingerprint(off));
+}
+
+// With the key on the S line carries the word and the legend names it.  Without it the file is byte for byte the one
+// before the word existed.
+TEST(SatellitePcvAzimuth, TheProductsSayWhichReadingTheyWereMadeWith) {
+    LogManager lm;
+    GnssConfig cfg;
+    load(cfg, lm, "{ \"model_corrections\": { \"enable_satellite_pcv\": true } }\n");
+    SbasisContract on, off;
+    const std::string with = header(contractOf(cfg, true), on);
+    const std::string bare = header(contractOf(cfg, false), off);
+    EXPECT_TRUE(on.sat_pcv_azimuth_from_y);
+    EXPECT_FALSE(off.sat_pcv_azimuth_from_y);
+    EXPECT_EQ(bare.find("satpcvaz"), std::string::npos);
+    EXPECT_EQ(without(without(with, "[,satpcvaz=y]"), ",satpcvaz=y"), bare);
+}
+
+// A user on the other reading is warned whichever side has the key, and a user on the same reading is not.
+TEST(SatellitePcvAzimuth, AUserOnTheOtherReadingIsWarnedInBothDirections) {
+    LogManager lm;
+    for (const bool user_on : { false, true }) {
+        GnssConfig user;
+        load(user, lm, std::string("{ \"model_corrections\": { \"satellite_pcv_azimuth_from_y\": ")
+                           + (user_on ? "true" : "false") + " } }\n");
+        for (const bool network_on : { false, true }) {
+            SbasisContract file;
+            header(contractOf(user, network_on), file);
+            std::ostringstream text;
+            spdlog::logger log("satellite_pcv_azimuth", std::make_shared<spdlog::sinks::ostream_sink_mt>(text));
+            log.set_pattern("%l %v");
+            EXPECT_TRUE(closedLoopUserCheckContract(user, file, "products.txt", "Replay", log));
+            log.flush();
+            const bool warned = text.str().find("warning Replay: S-basis contract MISMATCH") != std::string::npos;
+            EXPECT_EQ(warned, user_on != network_on) << text.str();
+            EXPECT_EQ(text.str().find("sat_pcv_azimuth_from_y") != std::string::npos, user_on != network_on) << text.str();
+        }
+    }
+}
+
+// A run that applies no satellite PCV declares no reading of its own.
+TEST(SatellitePcvAzimuth, ARunWithoutSatellitePcvDeclaresNoReading) {
+    LogManager lm;
+    GnssConfig on, none;
+    load(on, lm, "{ \"model_corrections\": { \"satellite_pcv_azimuth_from_y\": true } }\n");
+    load(none, lm, "{ \"model_corrections\": { \"satellite_pcv_azimuth_from_y\": true, "
+                   "\"enable_satellite_pcv\": false } }\n");
+    EXPECT_TRUE(satellitePcvAzimuthFromY(on));
+    EXPECT_FALSE(satellitePcvAzimuthFromY(none));
 }
