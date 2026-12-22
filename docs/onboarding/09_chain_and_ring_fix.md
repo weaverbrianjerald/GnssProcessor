@@ -153,7 +153,8 @@ link is released. A named tree edge leaves the tree alone, since its links still
 to unseat it (the slip row's de-seat path), and it returns as an ordinary link through the ring fix's own gate. Where it cannot be unseated (an edge of one band alone, or no
 other route to its child) the links through it are released. The epoch is solved a last time with the accepted rows. A link's own float says nothing at that epoch, since the
 wet delays start afresh; given all the other integers it is known to a fraction of a cycle. An arc on which one cycle on both bands would be missed more than one
-time in five is counted as unproven. Events: WINDUP `stop_walk` and `stop_arc_ended`, RINGFIX `stop_test`, `stop_test_released`,
+time in five is counted as unproven and named in the trace (`stop_unproven`); its link stays, but at the station of a named arc it is released as well: the arcs are named one at a time,
+and with several slips at a station a wrong link can stay behind a loose wet delay (URUM00CHN on 2026 day 154). Events: WINDUP `stop_walk` and `stop_arc_ended`, RINGFIX `stop_test`, `stop_test_released`,
 `stop_edge_named`, `stop_edge_unseated`, `stop_edge_returned` and `stop_edge_decided`.
 Once that test is made, a satellite clock the stop alone made too old for the clock anchor (`ringFixStopReleasedClock`) is held again after its first in-band
 epoch, not after `network.clock_anchor_recouple_epochs`; every other loose clock waits as configured (`solve/ClockAnchor.cpp`).
