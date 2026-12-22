@@ -495,7 +495,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
                          && parseExact(f[9], r.out_s) && parseExact(f[10], r.out_t) && parseInt(f[11], planted);
             if (ok && sv.size() >= 17) {
                 ok = parseInt(f[12], out_edges) && parseInt(f[13], adoptions) && parseInt(f[14], final_out)
-                     && final_out >= 0 && final_out <= (with_way ? 4 : sv.size() == 18 ? 3 : 2) && parseInt(f[15], pending)
+                     && final_out >= 0 && final_out <= (with_way ? 5 : sv.size() == 18 ? 3 : 2) && parseInt(f[15], pending)
                      && parseExact(f[16], r.returned_s);
                 if (ok && sv.size() == 18) {
                     ok = parseInt(f[17], returned_held);

@@ -73,7 +73,9 @@
  *
  * The station-users are run state, not snapshot state: a proof under way starts again after a warm
  * resume.  With @c network.station_verdict_retry a station out for good is proven again after a wait
- * (network/qc/StationWayBack.hpp).  Default off: build 1 of the verdict (a station out stays out) to the byte.
+ * (network/qc/StationWayBack.hpp).  Two additions with their own keys are in network/qc/StationReturnChecks.hpp: the up
+ * check of a settled proof and the proof that goes on once past its settle limit.  Default off: build 1 of the
+ * verdict (a station out stays out) to the byte.
  */
 
 #include <Eigen/Dense>
@@ -177,6 +179,7 @@ struct StationUserProof {
     long long var_untested = 0;                            ///< Epochs whose variance bar had a kind with no row over the windows (that kind not tested).
     bool      settled = false;                             ///< All five bars held at the last epoch.
     StationUserEpoch at;                                   ///< The epoch it settled at.
+    Eigen::Vector3d last_sigma_enu{Eigen::Vector3d::Zero()};   ///< The stated sigma at the last epoch (east, north, up; m).
 };
 
 /**
@@ -249,9 +252,11 @@ std::string stationReturnedOffsetText(const Eigen::Vector3d& offset_enu, const E
  * @param rec             The station's verdict record (its out edge, its station-user's start).
  * @param now_s           The epoch (continuous GPS seconds).
  * @param from_user_start Count from the station-user's start (the way back armed).
+ * @param extended_s      The proof's extension (s; @ref StationUser::extended_s), added to the limit.
  * @return True at and after the limit.
  */
-bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s, bool from_user_start = false);
+bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s, bool from_user_start = false,
+                                   double extended_s = 0.0);
 
 /**
  * @brief Whether a planted verdict's return time has come ("STATION@out@back"), half a second early counting.
@@ -289,6 +294,7 @@ struct StationUser {
     std::unique_ptr<RealTimeEngine> engine;   ///< The user engine; null when its initialization failed.
     Eigen::Vector3d held_arp{Eigen::Vector3d::Zero()};   ///< The held coordinate at the antenna reference point (ECEF, m).
     double          start_s = -1.0;           ///< Its first epoch (continuous GPS seconds).
+    double          extended_s = 0.0;         ///< Its proof's extension past the settle limit (s; 0: none given; network.station_verdict_extend_s).
     StationUserProof proof;                   ///< The settle test.
 };
 
