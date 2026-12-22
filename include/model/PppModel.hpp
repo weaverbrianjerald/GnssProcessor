@@ -303,20 +303,6 @@ namespace GnssProcessor {
         const StochasticModelWeight& stochasticModel() const { return stochastic_model_; }
 
         /**
-         * @brief GLONASS FDMA channel k for a satellite, from the seeded slot map.
-         *
-         * Reads the map @ref setGlonassSlots populated, so callers holding only a
-         * const PppModel& (e.g. StateInitializer) get the current channel instead
-         * of their own unseeded default table.
-         *
-         * @param satellite GLONASS satellite id ("R07").
-         * @return Channel k in [-7,+6], or -999 if the slot is unknown.
-         */
-        int getGlonassChannel(const std::string& satellite) const {
-            return ppp_utils_.getGlonassChannel(satellite);
-        }
-
-        /**
          * @brief Whether a (sat, signal) ATX correction comes from the
          *        frequency-fallback chain rather than exact entries on both sides.
          *
