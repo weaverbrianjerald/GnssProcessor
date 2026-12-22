@@ -14,11 +14,16 @@
   broadcast one: a station whose reference satellite is one of them has its reference reset; the same detector reads
   a large step of the daily clock file as a cycle slip. Pre-registered
   2026-12-18 on the managing session's orders after the desk page
-  `D:/GnssProcessorSupport/gates/week_roll_2026-12-18/MIDNIGHT_STEP.md`. Not built.
+  `D:/GnssProcessorSupport/gates/week_roll_2026-12-18/MIDNIGHT_STEP.md`. Built default off as section 11 rules it (round 50) and
+  run (section 13): the midnights and the six-hour days as forecast but for the fraction over all satellites and one flag; day 316 on broadcast
+  clocks misses on the held share of Galileo, and its seven users that start at 03:00:00 fix later, through one locked satellite.
 - **dates:** 2026-12-18 (pre-registration: the two sites, the bars, the design, the proofs, the triage, the open
   rows; the null, 2026 day 144 into 145, which shows the same burst without a week roll); 2026-12-21 (sections 9 to
-  11: the reads that chose the form, and the design as ruled).
-- **code:** not built; the build follows section 11 (branch `clock/satellite-step-2026-12-21`). As first planned: the
+  11: the reads that chose the form, and the design as ruled; section 12: a limit; section 13: the build and the proofs, engine m1221r50).
+- **knobs / posture:** default off, armed in no reference file: `network.cycle_slip.if_phase_td_sat_centre` "satellite",
+  `network.clock_anchor_step_release` with `_floor_m` 0.02 and `_k` 4.0.
+- **code:** built as section 11 rules, branch `clock/satellite-step-2026-12-21` (bad5bd7), in the integration round
+  `round/r50-2026-12-21`: `network/slip/SatelliteStep`, read by the slip test and the anchor's release. As first planned: the
   fold and its two edges would sit in `network/solve/ClockAnchor` (the guarded temporal
   anchor of the satellite clocks); the product each clock sample comes from in the clock index of
   `corrections/GnssCorrections` (`interpolateClock`); the broadcast record switch is already mended in
@@ -38,13 +43,10 @@
   wired response to a jump) and invariant 7 (a change of which information reaches which states is an event at both
   edges).
 
-**Outcome.** Open, not built. The guarded clock anchor (0.09 cm per 30 s) treats a change of a priori product as no
-change: at CODE's midnight per-satellite clock steps of 1 to 10 cm stay on the wire unmarked and differenced users
-take them in one epoch (up to 6 cm vertical); two midnights agree. The IF time-difference detector reads a satellite's
-clock step as a slip: on broadcast clocks 183 false refloats a day in one regional network. Ruled 2026-12-21 (section
-11): the satellite's part of the engine's own station and satellite fit is taken out of the slip test at every epoch, and a
-part beyond the larger of 2 cm and 4 times the satellite's ordinary step releases its clock anchor, marked. The declared
-change of product is not built.
+**Outcome.** Open, built, default off. At CODE's midnight 1 to 10 cm satellite clock steps stayed on the wire unmarked and users took them in
+one epoch. With the keys the 11 and 20 satellites that stepped are released there alone, and the users' jump falls from 21 to 13 mm (median of
+11). On broadcast clocks 183 false refloats a day are gone, but one satellite stays 0.25 cycle off its integer, and the seven users that start
+meanwhile hold after 49 minutes against 15 (medians). Two points stand before arming: a move that neighbouring stations share (section 12), and the locks (section 13).
 
 ## 0. The rule
 
@@ -495,3 +497,95 @@ proven: a station's move is read first, and the satellites' parts then come from
 
 **Triage (standing invariant 3).** Field-inert for the worldwide reference runs, where both keys are off. Field-blocking for a
 regional network with the key on.
+
+## 13. The proofs of section 11 (2026-12-21, round 50, engine m1221r50)
+
+Both keys on: `network.cycle_slip.if_phase_td_sat_centre` "satellite"; `network.clock_anchor_step_release` with 0.02 m and 4.0. Forecast written before any run:
+`D:/GnssProcessorSupport/gates/merge_r50/FORECAST_r50.md`, section 3. Grades `grade_PCE_*.txt`, `mid_rel_*.txt`, `mid_users.txt`, `d316_*.txt` in the same folder; runs in
+`D:/GnssProcessorSupport/runs_pce`.
+
+**1. The two midnights** (networks of 4 hours, two systems, against `_rap_WR_C_n143r_4` and `_rap_WN_C_n144r_4`; products equal before 00:00:00).
+
+| quantity | 2026 day 143/144, off to on | day 144/145, off to on | forecast |
+|---|---|---|---|
+| satellites released, all at 00:00:00 | 11 | 20 | met: the listed ones, no other epoch |
+| flags of the slip test over the run | 92 to 91 | 65 to 60 (E12's five gone) | met |
+| held links lost at the midnight | 8 to 6 | 11 to 5 (E12's six kept) | met |
+| largest block-Baarda census rows at the midnight | 254 to 134 | 359 to 154 | met |
+| fraction of the step taken at once, all satellites: Galileo | 0.19 to 0.63 | 0.20 to 0.94 | near 1: **missed** |
+| the same, GPS | 0.06 to 0.12 | 0.01 to 0.05 | near 1: **missed** |
+
+- **The fraction's forecast was posed over all satellites, and the key acts only on those whose step passes 2 cm in the stations' phase.** The split below was
+  made after the miss was seen, so it explains the miss and does not turn it into a pass. Over the released satellites alone the median fraction
+  is 0.85 and 1.00 for Galileo (10 and 17 satellites), 0.71 and 0.89 for GPS (1 and 3).
+- Satellites that step in CODE's file and are not released stay on the wire as before, up to 5.2 and 16.9 cm. G05's -16.9 cm is the case named in
+  section 11: a step of the file's extrapolation, -1.5 cm in the phase.
+- **Eleven users** (six and five; every row before 00:00:00 equal; no user number was forecast). The position jump from 23:59:30 to 00:00:00 falls from 21.1 to 13.0 mm (median over the
+  users; 3 to 8 mm at an ordinary epoch) and the largest from 55.6 to 26.7 mm. It is smaller at 9 of 11, one of them by 0.2 mm only; CEDU and STPM of the first midnight are 0.9 mm worse.
+- **What it costs them:** over the hour after, the 3D median changes by +0.6 mm (median over the users; better at 4 of 11, worst CEDU of the first midnight, 12.2 to 19.6 mm with the same count of held
+  integers every five minutes). Why CEDU stays higher was not read. Files `mid_users.txt`, `mid_jump.txt`.
+- The built-in user (WTZZ00DEU) goes from 14.3 to 15.3 and from 8.9 to 11.1 mm in the hour after.
+
+**2. Nine six-hour networks** (GE9; the eight days against `runs_rr17`). 0 releases on all nine and the simulator 0 wrong, as forecast. The flag counts are
+as forecast on eight; day 154 has one flag more.
+
+| 2026 day | flags, off to on (gone, new) | forecast | products | held share, change (points) | built-in user, median of hours 2 to 6, change |
+|---|---|---|---|---|---|
+| 143 | 119 to 119 (1, 1) | (1, 1) | equal before 00:32:00 | 0.00 | within 0.1 mm |
+| 144 | 79 to 79 (0, 0) | (0, 0) | identical | 0 | 0 |
+| 145 | 75 to 76 (0, 1) | (0, 1) | identical | 0 | 0 |
+| 146 | 90 to 89 (1, 0) | (1, 0) | identical | 0 | 0 |
+| 147 | 70 to 70 (0, 0) | (0, 0) | identical | 0 | 0 |
+| 153 | 87 to 86 (2, 1) | (2, 1) | 59 of 720 epochs differ, from 05:30:30 | 0.00 | within 0.1 mm |
+| 154 | 44 to **45** (0, 1) | (0, 0): one flag more | identical | 0 | 0 |
+| 155 | 130 to 131 (0, 1) | (0, 1) | 242 of 720 epochs differ, from 03:59:00 | -0.01 | within 0.1 mm |
+| simulator | 0 to 0 | 0 | identical | 0 | 0 |
+
+Day 154's flag is URUM00CHN G13 at 02:47:00: 10.35 cm without the key, 10.71 cm once the satellite's part (3.6 mm) is out, against a bar of 10.70 cm. It changes no product.
+
+**3. Day 316 on broadcast clocks** (24 h, 45 stations; the anchor is off there, so this is the slip test alone). The key-off twin on this engine has the products and the
+ring-fix trace of `runs_lap/_rap_LP6_n316_24` byte for byte.
+
+| quantity | key off | key on | forecast |
+|---|---|---|---|
+| flags in the pool | 2,039 | 1,260 (798 gone, 19 new) | 1,259 (798, 18): met |
+| satellite clock events; reference resets carried out | 16; 1,503 | 0; 15 | the 183 refloats gone: met |
+| held share, Galileo | 84.64 % | 82.68 % | not lower: **missed** |
+| held share, GPS | 80.86 % | 80.68 % | not lower: missed by 0.18, inside the 0.5 bar |
+| epochs with a locked satellite (the lock alarm) | 371 | 1,133 | not forecast |
+| 49 users: first lasting hold, median | 10.00 min | 10.00 min | not later: met |
+| 49 users: settled 3D, median; wrong-looking holds | 1.00 cm; 0 | 1.02 cm; 0 | not above 1.00 cm: missed by 0.02; 0: met |
+| **the seven users that start at 03:00:00**: first lasting hold, median | 15.0 min | **49.0 min**, later at 7 of 7 | not forecast by hour |
+
+**The medians over 49 starts hide the cost.** At 03:00:00 all seven stations fix later: five of them by 18.5 to 32 min, P381 by 131 min (15 to 146), and TDLS, held after 18.5 min with
+the key off, does not hold in its three hours. At the six other start hours nothing moves by more than 2.5 min in the median (06:00:00: 13.0 to 10.5 min). File `users_316_never.txt`.
+
+**Two satellites are locked with the key on and held with it off: E26 and G29.** Locked means: the float links agree with each other 0.2 cycle or more away from an integer, so the gate's
+fraction limit (0.20) refuses nearly all of them.
+
+| read | E26 | G29 |
+|---|---|---|
+| lane (key on) | narrow lane +0.25 cycle from 02:00:00 (mean vector length of the links 0.99); wide lane +0.02 to +0.03 | narrow lane +0.33 to +0.31 from 04:10:00; wide lane -0.06 to +0.02 |
+| when it starts | with the first settled links after its rise (00:11:30): +0.38 off, +0.37 on at 00:40:00, 35 links each | with the first settled links after its rise (03:35:00): +0.12 off, +0.32 on at 04:00:00 |
+| tree edge | BURN00USA from the rise to 05:19:00, both runs | PTSG00USA off, ONAB00USA on, neither changed for an hour or more. In the off run ONAB's own link stands with the others (+0.13), so the edge alone does not explain the 0.2 |
+| phase bias on the wire at the lock's start | no step: at most 0.11 cycle an epoch within 5 minutes; slip events at single stations only | no step: at most 0.10 cycle an epoch |
+| key off: how it is held | 01:55 to 02:29, links pass the limit one after another at fractions of 0.18 to 0.20 with stated sigmas of 0.03; 36 of 39 held at 03:00:00 | held within ten minutes from 04:00:00; 43 links at 04:20:00 |
+| key-off holds, post-fit phase (held-link check) | 5 of 57 contradicted, all made by 01:24:00 and gone by 01:57:30; 0 of the later ones | 0 of 174 contradicted |
+| key-off holds against the network on precise clocks (`runs_oge/_rap_OGE_n316_24`), integers free of frames, every 30 min | equal at every station, up to 40 of 40, the edge's station included | equal at every station, up to 45 of 45 |
+
+- **So the 2 points are a loss of right holds, not of wrong ones.** The key-off holds of E26 were made five and more stated sigmas from their floats, and they are the integers the
+  precise-clock network fixes. A part common to all links of a satellite is not seen by that comparison; the satellite's phase bias and clock take it.
+- Without E26 the Galileo share is 85.55 % off and 85.62 % on; without both satellites the GPS share is 81.05 % off and 83.61 % on.
+- **How the lock reaches the users.** A satellite that is not settled is flagged non-integer in the product, and its phase-bias counter moves at every epoch (99 % of such satellite-epochs in
+  both runs). At 02:59:30 E09 and E13 leave the network's view and four Galileo satellites are left. The settled set needs four that are tied through held links (`kRingFixSettledMinSats`). With E26 locked there are three, so
+  the **whole Galileo system is flagged non-integer from 02:59:30 to 03:45:30**, until E16 joins at 03:46:00. With the key off the four stay flagged integer throughout
+  (`d316_intflag.txt`, `d316_shared.txt`). Why P381 and TDLS wait longer than these 46 minutes was not read.
+- **Not shown: that the key causes the lock.** E26 stands at the same fraction in both runs at first, and the off run escapes by 0.01 to 0.05 cycle. The set of locked satellites moved with small changes on the live rows
+  before (`gates/live_apriori_2026-12-17/LIVE_APRIORI_SPEC_2.md`), and one pair of runs cannot tell a chance from a tendency.
+
+Files `lock_E26.txt`, `lock_G29.txt`, `lock_integers.txt`, `lock_birth.txt`, `lock_contra.txt`, `lock_disc.txt`, `d316_*.txt`.
+
+**4. Both keys off:** the round's equality over 47 runs is clean (`gates/merge_r50/check.log`).
+
+**Status.** The keys stay off. Section 12's limit stands before any arming. The locks of proof 3 are the second open point, in two parts: whether the value makes a lock more likely, and the settled set's floor of
+four satellites, by which one locked satellite takes the integer flag from a whole system when few are up.
