@@ -68,14 +68,21 @@ static std::string joinNames(const std::vector<std::string>& v) {
     return s;
 }
 
+// What the coverage gates admit, per constellation; an empty map admits every code or phase signal.
+struct SignalGates {
+    std::map<std::string, std::set<std::string>> signal_allowlist;       // drop gate (code and phase)
+    std::map<std::string, std::set<std::string>> phase_bias_allowlist;   // float gate (phase only)
+};
+
 // The network-wide coverage gates: the codes admitted per constellation and the phase signals that keep a satellite
 // bias.
-static void networkSetupSignalCoverage(const NetworkSetupEnv& env, const NetworkSetupResult& setup,
-                                       std::map<std::string, std::set<std::string>>& signal_allowlist,        // written: drop gate (code and phase)
-                                       std::map<std::string, std::set<std::string>>& phase_bias_allowlist) {  // written: float gate (phase only)
+static SignalGates networkSetupSignalCoverage(const NetworkSetupEnv& env, const NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
     const auto& synced = setup.sync->getSyncedEpochs();
+    SignalGates gates;
+    auto& signal_allowlist     = gates.signal_allowlist;       // written
+    auto& phase_bias_allowlist = gates.phase_bias_allowlist;   // written
 
     // --- Network-wide signal coverage gate (network.signal_min_station_fraction) ---
     // A RINEX code enters the solve only if enough of the network tracks it, so a
@@ -178,30 +185,11 @@ static void networkSetupSignalCoverage(const NetworkSetupEnv& env, const Network
                       "construction; the per-channel percentages are what a nonzero "
                       "gate would cut against.");
     }
+    return gates;
 }
 
-// The stations: each one's parameters, model, row inputs and slip detectors, then what the roster was found to be.
-int networkSetupStations(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
-    const GnssConfig& config_ = env.config;
-    LogManager& log_manager_ = env.log_manager;
-    ProductParser* const product_parser_ = &env.product_parser;
-    const std::shared_ptr<spdlog::logger>& log = env.log;
-    const ClosedLoopConfig& cl = env.config.getNetworkConfig().closed_loop;
-    const BaselineConfig& roster = setup.roster;
-    const bool closed_loop_on = setup.closed_loop_on;
-    const bool brdc_rts = setup.brdc_rts;
-    MultiRinexSync& sync = *setup.sync;
-
-    std::map<std::string, std::set<std::string>> signal_allowlist;
-    std::map<std::string, std::set<std::string>> phase_bias_allowlist;
-    networkSetupSignalCoverage(env, setup, signal_allowlist, phase_bias_allowlist);
-
-    // --- Phase 4: per-station Kalman resources (pivot at index 0) -----------
-    // Each station gets a parameter set (coordinates fixed at the
-    // configured ECEF, or at its ARP reduction under network.station_marker_to_arp),
-    // a PppModel bound to its RinexParser, and its row inputs.  The pivot is
-    // built first so PASS A can seed its phase-signal set before the others.
-    auto& stations = setup.stations;
+// What the station build finds about the roster, for the summary lines and the run-end report.
+struct StationRosterCensus {
     // Stations whose RINEX receiver antenna matched no loaded ATX entry (zero receiver
     // PCO/PCV applied).  Collected during buildStation for a single startup summary
     // warning; the per-observation site logs only at trace level.
@@ -219,15 +207,8 @@ int networkSetupStations(const NetworkSetupEnv& env, NetworkSetupResult& setup) 
     // "same_system", "cross_system", "none"), collected for one summary line:
     // system -> route -> station names.  Filled only when a constellation other than
     // GPS is active, so a GPS-only setup log is unchanged.
-    const bool atx_src_on = networkMultiGnssActive(config_);
     std::map<std::string, std::map<std::string, std::vector<std::string>>> atx_src_by_sys;
-    // --- Marker → ARP roster reduction ----------------------------
-    // Marker → antenna-reference-point reduction of the roster's configured
-    // coordinates (docs/record/refound/UPO_consumer_up_offset_2026-09-22.md §4).  The
-    // eccentricities are read in both knob states (standing invariant #4: a run
-    // with the knob off still reports the size of the error it does not correct);
-    // the reduction is applied only when network.station_marker_to_arp is armed.
-    const bool marker_to_arp = config_.networkStationMarkerToArp();
+    // The marker to antenna-reference-point reduction (network.station_marker_to_arp), counted in both knob states.
     int    n_ecc_stations   = 0;        // roster stations with a nonzero header eccentricity
     int    n_ecc_reduced    = 0;        // of those, the ones actually moved
     int    n_ecc_over_1cm   = 0;        // |H|, |E| or |N| above 0.01 m
@@ -235,355 +216,386 @@ int networkSetupStations(const NetworkSetupEnv& env, NetworkSetupResult& setup) 
     double ecc_max_abs      = 0.0;      // largest |H|, |E| or |N| on the roster
     std::string ecc_max_h_station;
     std::vector<std::string> no_ecc_record_stations;  // header carried no record at all
-    // buildStation outcome: Built (pushed to `stations`), ExcludedUnmodeledAntenna
-    // (tier-2 policy drop: counted, not built), or Failed (parser/load error).
-    enum class StationBuild { Built, ExcludedUnmodeledAntenna, Failed };
-    auto buildStation = [&](const StationConfig& cfg, bool is_pivot) -> StationBuild {
-        const RinexParser* parser = sync.parserOf(cfg.name);
-        if (!parser) {
-            log->error("Network: station '{}' parser unavailable", cfg.name);
-            return StationBuild::Failed;
+};
+
+// buildStation outcome: Built (pushed to `stations`), ExcludedUnmodeledAntenna
+// (tier-2 policy drop: counted, not built), or Failed (parser/load error).
+enum class StationOutcome { Built, ExcludedUnmodeledAntenna, Failed };
+
+// --- Marker → ARP roster reduction ----------------------------
+// Marker → antenna-reference-point reduction of the roster's configured
+// coordinates (docs/record/refound/UPO_consumer_up_offset_2026-09-22.md §4).  The
+// eccentricities are read in both knob states (standing invariant #4: a run
+// with the knob off still reports the size of the error it does not correct);
+// the reduction is applied only when network.station_marker_to_arp is armed.
+//
+// `position_ecef` is a published coordinate (IGS SSC/SINEX, NGS SIF, a
+// surveyed RINEX header) and therefore references the monument, while the
+// observations refer to the antenna and the ATX phase-centre model is defined
+// relative to the antenna reference point.  The reduction happens here, once,
+// before st.ecef reaches the state vector (x0 below), the PppModel, the
+// row inputs, st.pstate or any geometry, through the same
+// Coordinates::markerToArp that the held-out consumer's truth uses.
+// markerToArp is an exact no-op at or below a 1e-6 m eccentricity, so a
+// 0/0/0 station is bit-for-bit unchanged in either knob state.
+static void reduceMarkerToArp(const NetworkSetupEnv& env, const StationConfig& cfg, const RinexParser& parser,
+                              NetStation& st, StationRosterCensus& census) {   // both written
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const bool marker_to_arp = config_.networkStationMarkerToArp();
+
+    const Eigen::Vector3d hen = parser.getAntennaDeltaHen();
+    const bool   has_record = parser.hasAntennaDeltaHen();
+    const double ecc_norm   = hen.norm();
+    const double abs_max    = hen.cwiseAbs().maxCoeff();
+    if (!has_record) {
+        // Left unchanged, with a warning (U1).  A missing record is not a zero
+        // eccentricity: the coordinate cannot be reduced, so any eccentricity
+        // the station has stays in the run as a modelling error, whether or
+        // not the knob is armed.
+        census.no_ecc_record_stations.push_back(cfg.name);
+        log->warn("Network: station '{}' has NO 'ANTENNA: DELTA H/E/N' record "
+                  "in its RINEX header — its configured coordinate is used as given "
+                  "(no marker -> ARP reduction possible). If that coordinate is a "
+                  "monument coordinate the station is held below its antenna.",
+                  cfg.name);
+    } else if (ecc_norm > 1e-6) {
+        ++census.n_ecc_stations;
+        if (abs_max > 0.01) ++census.n_ecc_over_1cm;
+        if (abs_max > census.ecc_max_abs) census.ecc_max_abs = abs_max;
+        if (std::abs(hen(0)) > std::abs(census.ecc_max_h)) {
+            census.ecc_max_h = hen(0);
+            census.ecc_max_h_station = cfg.name;
         }
-        NetStation st;
-        st.name     = cfg.name;
-        st.ecef      = Eigen::Vector3d(cfg.position_ecef.data());
-        // `position_ecef` is a published coordinate (IGS SSC/SINEX, NGS SIF, a
-        // surveyed RINEX header) and therefore references the monument, while the
-        // observations refer to the antenna and the ATX phase-centre model is defined
-        // relative to the antenna reference point.  The reduction happens here, once,
-        // before st.ecef reaches the state vector (x0 below), the PppModel, the
-        // row inputs, st.pstate or any geometry, through the same
-        // Coordinates::markerToArp that the held-out consumer's truth uses.
-        // markerToArp is an exact no-op at or below a 1e-6 m eccentricity, so a
-        // 0/0/0 station is bit-for-bit unchanged in either knob state.
+        if (marker_to_arp) {
+            st.ecef = Coordinates::markerToArp(st.ecef, hen);
+            ++census.n_ecc_reduced;
+        }
+        log->info("Network: station '{}' ANTENNA: DELTA H/E/N "
+                  "({:.4f}, {:.4f}, {:.4f}) m — marker -> ARP reduction {} "
+                  "(network.station_marker_to_arp).",
+                  cfg.name, hen(0), hen(1), hen(2),
+                  marker_to_arp ? "APPLIED" : "NOT applied");
+    }
+}
+
+// The station's observation model, armed for a producer station, and its row inputs.
+static void buildStationModel(const NetworkSetupEnv& env, const NetworkSetupResult& setup, const SignalGates& gates,
+                              const RinexParser& parser, NetStation& st) {   // st: written
+    const GnssConfig& config_ = env.config;
+    LogManager& log_manager_ = env.log_manager;
+    ProductParser* const product_parser_ = &env.product_parser;
+    const bool brdc_rts = setup.brdc_rts;
+
+    st.model = std::make_unique<PppModel>(
+        config_, *product_parser_, log_manager_, parser);
+    // Label the canonical-signal rider with the station name, unconditionally.  The
+    // latch's own "locked for GPS …" line goes to the ppp_model logger, which is
+    // empty in every run, so the labelled rider (RS-8, SPEC_event_harness §21.16)
+    // is what shows a warm resume re-deciding a station's per-band channel.
+    // The label is also the name matched against
+    // processing.canonical_signal_priority_stations: with that list
+    // set it selects the station's canonical-signal rule; with the list empty it
+    // changes log text only.
+    st.model->setCanonicalTraceLabel(st.name);
+    // Wind-up census (estimation.trace_windup_census): read-only per-receiver
+    // step/gap counters, armed on every station so the run-end readout is a
+    // roster sum.  The carry horizon is passed so the census can bucket the
+    // gap population against it: the (wind-up horizon, carry horizon] bucket
+    // is the invariant-#1 exposure that blocks arming accumulated mode on a
+    // leveling lineage.
+    if (config_.traceWindUpCensus())
+        st.model->antenna().enableWindUpCensus(config_.phaseWindUpMaxGapS(),
+                                               config_.networkPhaseLevelingMaxGapS());
+    // Network coverage gate: restrict this station's model to the codes that
+    // enough of the whole network tracks (empty allowlist ⇒ no-op, admit all).
+    if (!gates.signal_allowlist.empty()) st.model->setSignalAllowlist(gates.signal_allowlist);
+    // In brdc_rts the a-priori satellite clock is broadcast-grade, but the network
+    // estimates the clock (Δδtˢ against that a-priori), so a producer station's
+    // carrier phase is informative and must be kept.  The code-only
+    // broadcast-phase gate is therefore suppressed on producer models only:
+    // buildStation never builds the held-out closed-loop consumer (the roster loop
+    // below skips it), so the consumer keeps the default gate.  sp3 mode passes
+    // false (byte-identical).
+    st.model->setBroadcastPhaseGateSuppressed(brdc_rts);
+    // A producer station's a priori satellite clock is the native broadcast
+    // a priori (null in every other mode, byte-identical).  buildStation never builds
+    // the held-out consumer, which reconstructs brdc(iode) + C from the store.
+    st.model->setBroadcastClockApriori(setup.brdc_apriori.get());
+    // The station's row inputs.  The phase-bias float gate withholds the satellite phase
+    // bias of signals below network coverage (an empty allowlist admits every phase
+    // signal).  The frequency helper takes the station's own RINEX-header GLONASS FCN slots,
+    // so the GLONASS iono coefficient and carrier wavelength in the Jacobian use the actual
+    // channel, not the compiled-in default table (an empty map for GPS and Galileo; matters
+    // only under enableGlonassNetwork()).
+    st.rows = std::make_unique<StationRowInputs>(config_, *st.model, log_manager_,
+                                                 parser.getGlonassFreqSlots(),
+                                                 gates.phase_bias_allowlist);
+}
+
+// Whether a receiver antenna correction is applied at all (model_corrections.enable_receiver_pco, _pcv).
+static bool receiverCorrectionOn(const GnssConfig& config_) {
+    const auto& mc = config_.getModelCorrections();
+    return mc.enable_receiver_pco || mc.enable_receiver_pcv;
+}
+
+// Receiver-antenna ATX match check (startup diagnostic and the optional station
+// exclusion, network.exclude_unmodeled_antenna_stations).  A receiver antenna
+// type that matches no loaded ANTEX entry gets zero receiver PCO/PCV
+// (getAntennaCorrection returns only the satellite-side terms): a cm-level,
+// elevation-dependent phase-centre error that is otherwise visible only at trace
+// level (antenna.log is empty at default verbosity).  Checked once per station
+// here; the per-observation trace still fires.  Only meaningful when a receiver
+// correction would actually be applied.
+// Returns false when the station leaves the network.
+static bool admitStationAntenna(const NetworkSetupEnv& env, const RinexParser& parser, const NetStation& st, bool is_pivot,
+                                StationRosterCensus& census) {   // written
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const bool rx_corr_on = receiverCorrectionOn(config_);
+
+    if (rx_corr_on && !st.model->antenna().hasReceiverAntennaMatch()) {
+        std::string rx_ant = parser.getReceiverAntennaType();
+        const auto last = rx_ant.find_last_not_of(" \t\r\n");
+        rx_ant = (last == std::string::npos) ? std::string{} : rx_ant.substr(0, last + 1);
+        log->warn("Network: station '{}' receiver antenna '{}' has NO ATX model match "
+                  "(even after the radome→NONE fallback) — receiver PCO/PCV NOT applied "
+                  "(zero antenna correction on the receiver side).",
+                  st.name, rx_ant.empty() ? "<none in RINEX header>" : rx_ant);
+
+        // Tier 2 (network.exclude_unmodeled_antenna_stations): the always-on
+        // radome→NONE fallback has already run, so a still-unmatched antenna is an
+        // unknown type with entirely unmodelled receiver PCO/PCV, a systematic error
+        // in every observation this station feeds into the shared clocks and biases.
+        // With the knob armed the station is dropped from the network (a policy
+        // backstop, off by default).
+        if (config_.networkExcludeUnmodeledAntennaStations()) {
+            // The clock-datum pivot realizes the datum and cannot be dropped; the
+            // caller turns this outcome into a hard build error.
+            if (is_pivot) return false;
+            census.excluded_unmodeled_antenna_stations.push_back(st.name);
+            log->warn("Network: station '{}' EXCLUDED from the network — unknown "
+                      "receiver antenna TYPE (no ATX model; unmodelled receiver "
+                      "PCO/PCV would be a systematic in the shared clocks/biases) "
+                      "(network.exclude_unmodeled_antenna_stations).", st.name);
+            return false;
+        }
+
+        // Kept (not excluded) but unmatched: recorded for the loaded-station summary
+        // warning below.
+        census.unmatched_antenna_stations.push_back(st.name);
+    } else if (rx_corr_on) {
+        // Matched.  A match that came only through the always-on type-preserving
+        // radome→NONE fallback (mm-level radome-agnostic calibration) is logged once
+        // per station, so the substitution is visible outside the per-observation
+        // trace.
+        std::string detail;
+        if (st.model->antenna().receiverAntennaViaRadomeFallback(&detail)) {
+            log->warn("Network: station '{}' receiver antenna {}", st.name, detail);
+            census.radome_fallback_stations.push_back(st.name);
+        }
+    }
+    return true;
+}
+
+// The receiver ATX frequency source per active constellation, on the two lowest
+// bands of its priority list (the dual pair: GPS 1 and 2, Galileo 1 and 5).  A
+// station whose route is not "exact" on some band gets its own line; every
+// station lands in the summary.  Measure-only.
+static void censusAtxSources(const NetworkSetupEnv& env, const RinexParser& parser, const NetStation& st,
+                             StationRosterCensus& census) {   // written
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    if (!receiverCorrectionOn(config_) || !networkMultiGnssActive(config_)) return;
+
+    std::string rx_ant = parser.getReceiverAntennaType();
+    const auto last = rx_ant.find_last_not_of(" \t\r\n");
+    rx_ant = (last == std::string::npos) ? std::string{} : rx_ant.substr(0, last + 1);
+    std::string per_sys;
+    bool any_not_exact = false;
+    for (const std::string& sys_name : config_.getActiveSystems()) {
+        const auto pit = config_.getSignalPriorities().find(sys_name);
+        if (pit == config_.getSignalPriorities().end()) continue;
+        const System sys = systemFromName(sys_name);
+        if (sys == System::Unknown) continue;
+        std::set<char> bands;   // the band digits of the priority list's code and phase entries
+        for (const std::string& s : pit->second) {
+            const auto o = ObservableId::parse(sys, s);
+            if (o && (o->type == ObsType::Code || o->type == ObsType::Phase))
+                bands.insert(o->signal.digit);
+        }
+        std::string worst = "exact";
+        std::string band_txt;
+        int n_band = 0;
+        for (const char b : bands) {
+            if (n_band++ >= 2) break;
+            std::string key;
+            // The band's phase with attribute C, "L<b>C".
+            const std::string sig = SignalId{sys, b, 'C'}.obsCode(ObsType::Phase);
+            const std::string route = st.model->antenna().receiverAtxFrequencySource(sig, sys, &key);
+            band_txt += fmt::format("{}band {} {}{}", band_txt.empty() ? "" : ", ", b,
+                                    route, key.empty() ? std::string() : " (" + key + ")");
+            if (route == "none") worst = "none";
+            else if (route == "cross_system" && worst != "none") worst = "cross_system";
+            else if (route == "same_system" && worst == "exact") worst = "same_system";
+        }
+        if (worst != "exact") any_not_exact = true;
+        census.atx_src_by_sys[sys_name][worst].push_back(st.name);
+        per_sys += fmt::format("{}{}: {}", per_sys.empty() ? "" : " | ", sys_name, band_txt);
+    }
+    if (any_not_exact)
+        log->warn("Network (receiver ATX source): station '{}' antenna '{}' "
+                  "does not resolve every band exactly: {}.  'cross_system' borrows "
+                  "the nearest GPS band (model_corrections."
+                  "enable_receiver_cross_system_atx_fallback); 'none' leaves the "
+                  "receiver correction of that band at ZERO.",
+                  st.name, rx_ant.empty() ? "<none in RINEX header>" : rx_ant, per_sys);
+}
+
+// The station's cycle-slip detectors: the wide-lane detector with its repair, and the ionosphere-free phase detector.
+static void buildStationSlipDetectors(const NetworkSetupEnv& env, bool is_pivot, NetStation& st) {   // st: written
+    const GnssConfig& config_ = env.config;
+    LogManager& log_manager_ = env.log_manager;
+
+    // Phase-leveling slip repair (T0, Increment 2): a persistent per-station MW
+    // detector, with the MW + GF TurboEdit resolver under turbo_edit (see below),
+    // for cycle-slip repair of the carried ambiguities.  On the legacy path it is
+    // built for non-pivot stations only: the single pivot's ambiguities are all
+    // gauge-pinned, and a repair there needs Increment 4 (design §6).  Under the
+    // prioritized datum every station (including the former pivot) carries the
+    // arcs it does not anchor and must slip-detect them, so it is built for all;
+    // the PASS-A refloat still does nothing on a station's anchored (uncarried)
+    // arcs.  network.cycle_slip.datum_station_detect extends this to the datum
+    // station, which needs the same MW detector running for its slips to be
+    // detected at all (§9.7.10, where the response is a network re-reference, not
+    // a local refloat).  Constructed only when the carry and a detector are both
+    // on, so the off path is byte-identical.  setCorrections(&this station's
+    // GnssCorrections) engages the BIA-corrected wide-lane path (integer dN) where
+    // biases are available; arc state lives on the detector and is station-local
+    // (parallel-safe).
+    const bool build_slip_for_pl =
+        (config_.networkStationNeedsSlipDetectors(is_pivot)
+         || config_.networkCycleSlipDatumStationDetect())
+        && config_.networkPhaseLeveling()
+        && (config_.networkCycleSlipTurboEdit() || config_.networkCycleSlipMwDetect());
+
+    if (build_slip_for_pl) {
+        st.mw_slip = std::make_unique<MwSlipDetector>(config_, log_manager_);
+        // Every station's detector shares one logger, whose records are keyed
+        // only by <sat>_<sig1>_<sig2>; the label is what lets the MWDEC / MWSKIP
+        // decision lines be read per station.  Log text only; nothing else reads
+        // the label.  Design: §14.10 of docs/record/SPEC_event_harness.md.
+        st.mw_slip->setStationLabel(st.name);
+        st.mw_slip->setCorrections(&st.model->getCorrections());
+        // The TurboEdit MW+GF integer repair resolver is built only for turbo_edit
+        // (higher-rate 1 s data, where the geometry-free ionospheric drift over the
+        // epoch gap is small enough to trust an integer).  mw_detect uses the same MW
+        // detector as a pure detector followed by a refloat, so it needs no resolver;
+        // the null st.turbo_edit is what steers the PASS-A branch to the refloat path.
+        if (config_.networkCycleSlipTurboEdit()) {
+            st.turbo_edit = std::make_unique<TurboEditResolver>(config_, log_manager_);
+            st.turbo_edit->setCorrections(&st.model->getCorrections());
+        }
+    }
+
+    // IF-phase triple-difference slip detection: a persistent per-station
+    // between-satellite/between-epoch ionosphere-free phase OMC detector.  On the
+    // legacy path it is built for non-pivot stations only; under the prioritized
+    // datum it is built for every station (the former pivot carries non-anchored
+    // arcs that need detection).  Constructed whenever network.cycle_slip.if_phase_td
+    // is on, independent of phase leveling, so it can run as a pure diagnostic in the
+    // absolute solve; the refloat it drives is gated on the carry being active at the
+    // call site.  Detector state is station-local (parallel-safe).
+    if (config_.networkStationNeedsSlipDetectors(is_pivot)
+        && config_.networkCycleSlipIfPhaseTd()) {
+        st.if_slip = std::make_unique<IfPhaseSlipDetector>(config_, log_manager_);
+        st.if_slip->setDeferFlagging(true);  // network pools per-pair MAD; the driver flags
+        // network.cycle_slip.if_phase_td_pairs = all evaluates every distinct band
+        // pair, each on its own gradient chain, instead of only the first two
+        // signals of each satellite.  The default `first` leaves the detector as it
+        // was, so the off path is byte-identical; `all` closes the equal-count trap
+        // on the pairs no chain watched.  Design: §14.10 of docs/record/SPEC_event_harness.md.
+        st.if_slip->setAllPairs(
+            config_.networkCycleSlipIfPhaseTdPairs() == NetworkIfPhaseTdPairs::All);
+        // Push the hardened reference-satellite gate
+        // (docs/record/SPEC_slip_qc_hardening.md §2); it is pushed only here, so the staged
+        // user/kinematic path keeps the legacy gate (spec R5).  With
+        // network.cycle_slip.if_phase_td_ref_gate off, rg.enable is false and the
+        // gate is disabled (byte-identical).
         {
-            const Eigen::Vector3d hen = parser->getAntennaDeltaHen();
-            const bool   has_record = parser->hasAntennaDeltaHen();
-            const double ecc_norm   = hen.norm();
-            const double abs_max    = hen.cwiseAbs().maxCoeff();
-            if (!has_record) {
-                // Left unchanged, with a warning (U1).  A missing record is not a zero
-                // eccentricity: the coordinate cannot be reduced, so any eccentricity
-                // the station has stays in the run as a modelling error, whether or
-                // not the knob is armed.
-                no_ecc_record_stations.push_back(cfg.name);
-                log->warn("Network: station '{}' has NO 'ANTENNA: DELTA H/E/N' record "
-                          "in its RINEX header — its configured coordinate is used as given "
-                          "(no marker -> ARP reduction possible). If that coordinate is a "
-                          "monument coordinate the station is held below its antenna.",
-                          cfg.name);
-            } else if (ecc_norm > 1e-6) {
-                ++n_ecc_stations;
-                if (abs_max > 0.01) ++n_ecc_over_1cm;
-                if (abs_max > ecc_max_abs) ecc_max_abs = abs_max;
-                if (std::abs(hen(0)) > std::abs(ecc_max_h)) {
-                    ecc_max_h = hen(0);
-                    ecc_max_h_station = cfg.name;
-                }
-                if (marker_to_arp) {
-                    st.ecef = Coordinates::markerToArp(st.ecef, hen);
-                    ++n_ecc_reduced;
-                }
-                log->info("Network: station '{}' ANTENNA: DELTA H/E/N "
-                          "({:.4f}, {:.4f}, {:.4f}) m — marker -> ARP reduction {} "
-                          "(network.station_marker_to_arp).",
-                          cfg.name, hen(0), hen(1), hen(2),
-                          marker_to_arp ? "APPLIED" : "NOT applied");
-            }
-        }
-        st.is_pivot  = is_pivot;
-        st.params    = startStationParams(config_, st.ecef);   // the set holds the core columns before the first epoch
-        st.model = std::make_unique<PppModel>(
-            config_, *product_parser_, log_manager_, *parser);
-        // Label the canonical-signal rider with the station name, unconditionally.  The
-        // latch's own "locked for GPS …" line goes to the ppp_model logger, which is
-        // empty in every run, so the labelled rider (RS-8, SPEC_event_harness §21.16)
-        // is what shows a warm resume re-deciding a station's per-band channel.
-        // The label is also the name matched against
-        // processing.canonical_signal_priority_stations: with that list
-        // set it selects the station's canonical-signal rule; with the list empty it
-        // changes log text only.
-        st.model->setCanonicalTraceLabel(cfg.name);
-        // Wind-up census (estimation.trace_windup_census): read-only per-receiver
-        // step/gap counters, armed on every station so the run-end readout is a
-        // roster sum.  The carry horizon is passed so the census can bucket the
-        // gap population against it: the (wind-up horizon, carry horizon] bucket
-        // is the invariant-#1 exposure that blocks arming accumulated mode on a
-        // leveling lineage.
-        if (config_.traceWindUpCensus())
-            st.model->antenna().enableWindUpCensus(config_.phaseWindUpMaxGapS(),
-                                                   config_.networkPhaseLevelingMaxGapS());
-        // Network coverage gate: restrict this station's model to the codes that
-        // enough of the whole network tracks (empty allowlist ⇒ no-op, admit all).
-        if (!signal_allowlist.empty()) st.model->setSignalAllowlist(signal_allowlist);
-        // In brdc_rts the a-priori satellite clock is broadcast-grade, but the network
-        // estimates the clock (Δδtˢ against that a-priori), so a producer station's
-        // carrier phase is informative and must be kept.  The code-only
-        // broadcast-phase gate is therefore suppressed on producer models only:
-        // buildStation never builds the held-out closed-loop consumer (the roster loop
-        // below skips it), so the consumer keeps the default gate.  sp3 mode passes
-        // false (byte-identical).
-        st.model->setBroadcastPhaseGateSuppressed(brdc_rts);
-        // A producer station's a priori satellite clock is the native broadcast
-        // a priori (null in every other mode, byte-identical).  buildStation never builds
-        // the held-out consumer, which reconstructs brdc(iode) + C from the store.
-        st.model->setBroadcastClockApriori(setup.brdc_apriori.get());
-        // The station's row inputs.  The phase-bias float gate withholds the satellite phase
-        // bias of signals below network coverage (an empty allowlist admits every phase
-        // signal).  The frequency helper takes the station's own RINEX-header GLONASS FCN slots,
-        // so the GLONASS iono coefficient and carrier wavelength in the Jacobian use the actual
-        // channel, not the compiled-in default table (an empty map for GPS and Galileo; matters
-        // only under enableGlonassNetwork()).
-        st.rows = std::make_unique<StationRowInputs>(config_, *st.model, log_manager_,
-                                                     parser->getGlonassFreqSlots(),
-                                                     phase_bias_allowlist);
-
-        // Receiver-antenna ATX match check (startup diagnostic and the optional station
-        // exclusion, network.exclude_unmodeled_antenna_stations).  A receiver antenna
-        // type that matches no loaded ANTEX entry gets zero receiver PCO/PCV
-        // (getAntennaCorrection returns only the satellite-side terms): a cm-level,
-        // elevation-dependent phase-centre error that is otherwise visible only at trace
-        // level (antenna.log is empty at default verbosity).  Checked once per station
-        // here; the per-observation trace still fires.  Only meaningful when a receiver
-        // correction would actually be applied.
-        const auto& mc = config_.getModelCorrections();
-        const bool rx_corr_on = (mc.enable_receiver_pco || mc.enable_receiver_pcv);
-        if (rx_corr_on && !st.model->antenna().hasReceiverAntennaMatch()) {
-            std::string rx_ant = parser->getReceiverAntennaType();
-            const auto last = rx_ant.find_last_not_of(" \t\r\n");
-            rx_ant = (last == std::string::npos) ? std::string{} : rx_ant.substr(0, last + 1);
-            log->warn("Network: station '{}' receiver antenna '{}' has NO ATX model match "
-                      "(even after the radome→NONE fallback) — receiver PCO/PCV NOT applied "
-                      "(zero antenna correction on the receiver side).",
-                      cfg.name, rx_ant.empty() ? "<none in RINEX header>" : rx_ant);
-
-            // Tier 2 (network.exclude_unmodeled_antenna_stations): the always-on
-            // radome→NONE fallback has already run, so a still-unmatched antenna is an
-            // unknown type with entirely unmodelled receiver PCO/PCV, a systematic error
-            // in every observation this station feeds into the shared clocks and biases.
-            // With the knob armed the station is dropped from the network (a policy
-            // backstop, off by default).
-            if (config_.networkExcludeUnmodeledAntennaStations()) {
-                // The clock-datum pivot realizes the datum and cannot be dropped; the
-                // caller turns this outcome into a hard build error.
-                if (is_pivot) return StationBuild::ExcludedUnmodeledAntenna;
-                excluded_unmodeled_antenna_stations.push_back(cfg.name);
-                log->warn("Network: station '{}' EXCLUDED from the network — unknown "
-                          "receiver antenna TYPE (no ATX model; unmodelled receiver "
-                          "PCO/PCV would be a systematic in the shared clocks/biases) "
-                          "(network.exclude_unmodeled_antenna_stations).", cfg.name);
-                return StationBuild::ExcludedUnmodeledAntenna;
-            }
-
-            // Kept (not excluded) but unmatched: recorded for the loaded-station summary
-            // warning below.
-            unmatched_antenna_stations.push_back(cfg.name);
-        } else if (rx_corr_on) {
-            // Matched.  A match that came only through the always-on type-preserving
-            // radome→NONE fallback (mm-level radome-agnostic calibration) is logged once
-            // per station, so the substitution is visible outside the per-observation
-            // trace.
-            std::string detail;
-            if (st.model->antenna().receiverAntennaViaRadomeFallback(&detail)) {
-                log->warn("Network: station '{}' receiver antenna {}", cfg.name, detail);
-                radome_fallback_stations.push_back(cfg.name);
-            }
-        }
-
-        // The receiver ATX frequency source per active constellation, on the two lowest
-        // bands of its priority list (the dual pair: GPS 1 and 2, Galileo 1 and 5).  A
-        // station whose route is not "exact" on some band gets its own line; every
-        // station lands in the summary.  Measure-only.
-        if (rx_corr_on && atx_src_on) {
-            std::string rx_ant = parser->getReceiverAntennaType();
-            const auto last = rx_ant.find_last_not_of(" \t\r\n");
-            rx_ant = (last == std::string::npos) ? std::string{} : rx_ant.substr(0, last + 1);
-            std::string per_sys;
-            bool any_not_exact = false;
-            for (const std::string& sys_name : config_.getActiveSystems()) {
-                const auto pit = config_.getSignalPriorities().find(sys_name);
-                if (pit == config_.getSignalPriorities().end()) continue;
-                const System sys = systemFromName(sys_name);
-                if (sys == System::Unknown) continue;
-                std::set<char> bands;   // the band digits of the priority list's code and phase entries
-                for (const std::string& s : pit->second) {
-                    const auto o = ObservableId::parse(sys, s);
-                    if (o && (o->type == ObsType::Code || o->type == ObsType::Phase))
-                        bands.insert(o->signal.digit);
-                }
-                std::string worst = "exact";
-                std::string band_txt;
-                int n_band = 0;
-                for (const char b : bands) {
-                    if (n_band++ >= 2) break;
-                    std::string key;
-                    // The band's phase with attribute C, "L<b>C".
-                    const std::string sig = SignalId{sys, b, 'C'}.obsCode(ObsType::Phase);
-                    const std::string route = st.model->antenna().receiverAtxFrequencySource(sig, sys, &key);
-                    band_txt += fmt::format("{}band {} {}{}", band_txt.empty() ? "" : ", ", b,
-                                            route, key.empty() ? std::string() : " (" + key + ")");
-                    if (route == "none") worst = "none";
-                    else if (route == "cross_system" && worst != "none") worst = "cross_system";
-                    else if (route == "same_system" && worst == "exact") worst = "same_system";
-                }
-                if (worst != "exact") any_not_exact = true;
-                atx_src_by_sys[sys_name][worst].push_back(cfg.name);
-                per_sys += fmt::format("{}{}: {}", per_sys.empty() ? "" : " | ", sys_name, band_txt);
-            }
-            if (any_not_exact)
-                log->warn("Network (receiver ATX source): station '{}' antenna '{}' "
-                          "does not resolve every band exactly: {}.  'cross_system' borrows "
-                          "the nearest GPS band (model_corrections."
-                          "enable_receiver_cross_system_atx_fallback); 'none' leaves the "
-                          "receiver correction of that band at ZERO.",
-                          cfg.name, rx_ant.empty() ? "<none in RINEX header>" : rx_ant, per_sys);
-        }
-
-        // Phase-leveling slip repair (T0, Increment 2): a persistent per-station MW
-        // detector, with the MW + GF TurboEdit resolver under turbo_edit (see below),
-        // for cycle-slip repair of the carried ambiguities.  On the legacy path it is
-        // built for non-pivot stations only: the single pivot's ambiguities are all
-        // gauge-pinned, and a repair there needs Increment 4 (design §6).  Under the
-        // prioritized datum every station (including the former pivot) carries the
-        // arcs it does not anchor and must slip-detect them, so it is built for all;
-        // the PASS-A refloat still does nothing on a station's anchored (uncarried)
-        // arcs.  network.cycle_slip.datum_station_detect extends this to the datum
-        // station, which needs the same MW detector running for its slips to be
-        // detected at all (§9.7.10, where the response is a network re-reference, not
-        // a local refloat).  Constructed only when the carry and a detector are both
-        // on, so the off path is byte-identical.  setCorrections(&this station's
-        // GnssCorrections) engages the BIA-corrected wide-lane path (integer dN) where
-        // biases are available; arc state lives on the detector and is station-local
-        // (parallel-safe).
-        const bool build_slip_for_pl =
-            (config_.networkStationNeedsSlipDetectors(is_pivot)
-             || config_.networkCycleSlipDatumStationDetect())
-            && config_.networkPhaseLeveling()
-            && (config_.networkCycleSlipTurboEdit() || config_.networkCycleSlipMwDetect());
-
-        if (build_slip_for_pl) {
-            st.mw_slip = std::make_unique<MwSlipDetector>(config_, log_manager_);
-            // Every station's detector shares one logger, whose records are keyed
-            // only by <sat>_<sig1>_<sig2>; the label is what lets the MWDEC / MWSKIP
-            // decision lines be read per station.  Log text only; nothing else reads
-            // the label.  Design: §14.10 of docs/record/SPEC_event_harness.md.
-            st.mw_slip->setStationLabel(st.name);
-            st.mw_slip->setCorrections(&st.model->getCorrections());
-            // The TurboEdit MW+GF integer repair resolver is built only for turbo_edit
-            // (higher-rate 1 s data, where the geometry-free ionospheric drift over the
-            // epoch gap is small enough to trust an integer).  mw_detect uses the same MW
-            // detector as a pure detector followed by a refloat, so it needs no resolver;
-            // the null st.turbo_edit is what steers the PASS-A branch to the refloat path.
-            if (config_.networkCycleSlipTurboEdit()) {
-                st.turbo_edit = std::make_unique<TurboEditResolver>(config_, log_manager_);
-                st.turbo_edit->setCorrections(&st.model->getCorrections());
-            }
-        }
-
-        // IF-phase triple-difference slip detection: a persistent per-station
-        // between-satellite/between-epoch ionosphere-free phase OMC detector.  On the
-        // legacy path it is built for non-pivot stations only; under the prioritized
-        // datum it is built for every station (the former pivot carries non-anchored
-        // arcs that need detection).  Constructed whenever network.cycle_slip.if_phase_td
-        // is on, independent of phase leveling, so it can run as a pure diagnostic in the
-        // absolute solve; the refloat it drives is gated on the carry being active at the
-        // call site.  Detector state is station-local (parallel-safe).
-        if (config_.networkStationNeedsSlipDetectors(is_pivot)
-            && config_.networkCycleSlipIfPhaseTd()) {
-            st.if_slip = std::make_unique<IfPhaseSlipDetector>(config_, log_manager_);
-            st.if_slip->setDeferFlagging(true);  // network pools per-pair MAD; the driver flags
-            // network.cycle_slip.if_phase_td_pairs = all evaluates every distinct band
-            // pair, each on its own gradient chain, instead of only the first two
-            // signals of each satellite.  The default `first` leaves the detector as it
-            // was, so the off path is byte-identical; `all` closes the equal-count trap
-            // on the pairs no chain watched.  Design: §14.10 of docs/record/SPEC_event_harness.md.
-            st.if_slip->setAllPairs(
-                config_.networkCycleSlipIfPhaseTdPairs() == NetworkIfPhaseTdPairs::All);
-            // Push the hardened reference-satellite gate
-            // (docs/record/SPEC_slip_qc_hardening.md §2); it is pushed only here, so the staged
-            // user/kinematic path keeps the legacy gate (spec R5).  With
-            // network.cycle_slip.if_phase_td_ref_gate off, rg.enable is false and the
-            // gate is disabled (byte-identical).
-            {
-                const auto& sq = config_.getNetworkConfig().slip_qc;
-                IfPhaseSlipDetector::RefGateParams rg;
-                rg.enable          = sq.ref_gate;
-                rg.k               = sq.ref_k;
-                rg.min_n           = sq.ref_min_n;
-                rg.thin_widen      = sq.ref_thin_widen;
-                rg.coherence       = sq.ref_coherence;
-                rg.max_consecutive = sq.ref_max_consecutive;
-                rg.ewma_alpha      = sq.ref_ewma_alpha;
-                rg.shrink_kappa    = sq.ref_shrink_kappa;
-                rg.floor_frac      = sq.ref_floor_frac;
-                rg.warmup_abstain  = sq.ref_warmup_abstain;   // item 1 of §6.14.6
-                rg.elev_norm       = sq.ref_elev_norm;        // item 2 of §6.14.6
-                rg.elev_clamp_deg  = sq.ref_elev_clamp_deg;
-                st.if_slip->setRefGate(rg);
-                // Run the reference arm on the additional chains too (REF-FAN,
-                // §22.6); the loader disarms it unless pairs = all and ref_gate are
-                // both set, and the detector refuses the combination a second time,
-                // so pushing the raw flag here cannot reopen the noise-driven false
-                // detections that §14.10.3 describes.
-                st.if_slip->setRefArmAllChains(sq.ref_arm_all);
-            }
-        }
-
-        st.pstate.position        = st.ecef;
-        st.pstate.clock_bias      = 0.0;
-        st.pstate.troposphere_zwd = 0.0;
-        stations.push_back(std::move(st));
-        return StationBuild::Built;
-    };
-    switch (buildStation(roster.reference, /*is_pivot=*/true)) {
-        case StationBuild::Built:
-            break;
-        case StationBuild::ExcludedUnmodeledAntenna:
-            log->error("Network: clock-datum station '{}' has an unknown receiver antenna "
-                       "TYPE with no ATX model (even after the radome→NONE fallback) and "
-                       "network.exclude_unmodeled_antenna_stations is set — the datum "
-                       "station cannot be dropped. Supply its ATX model or choose a "
-                       "different network.clock_datum_station. Aborting.",
-                       roster.reference.name);
-            return 1;
-        case StationBuild::Failed:
-            log->error("Network: clock datum station '{}' failed to load; the network "
-                       "cannot be built without its datum. Aborting.",
-                       roster.reference.name);
-            return 1;
-    }
-    for (const auto& rv : roster.rovers) {
-        if (closed_loop_on && rv.name == cl.station.name) continue;  // held-out consumer
-        switch (buildStation(rv, /*is_pivot=*/false)) {
-            case StationBuild::Built:
-                break;
-            case StationBuild::ExcludedUnmodeledAntenna:
-                // Already warned + counted inside buildStation; the network proceeds
-                // with the remaining stations.
-                continue;
-            case StationBuild::Failed:
-                log->warn("Network: station '{}' failed to load; skipping it (the "
-                          "network proceeds with the remaining stations).", rv.name);
-                continue;
+            const auto& sq = config_.getNetworkConfig().slip_qc;
+            IfPhaseSlipDetector::RefGateParams rg;
+            rg.enable          = sq.ref_gate;
+            rg.k               = sq.ref_k;
+            rg.min_n           = sq.ref_min_n;
+            rg.thin_widen      = sq.ref_thin_widen;
+            rg.coherence       = sq.ref_coherence;
+            rg.max_consecutive = sq.ref_max_consecutive;
+            rg.ewma_alpha      = sq.ref_ewma_alpha;
+            rg.shrink_kappa    = sq.ref_shrink_kappa;
+            rg.floor_frac      = sq.ref_floor_frac;
+            rg.warmup_abstain  = sq.ref_warmup_abstain;   // item 1 of §6.14.6
+            rg.elev_norm       = sq.ref_elev_norm;        // item 2 of §6.14.6
+            rg.elev_clamp_deg  = sq.ref_elev_clamp_deg;
+            st.if_slip->setRefGate(rg);
+            // Run the reference arm on the additional chains too (REF-FAN,
+            // §22.6); the loader disarms it unless pairs = all and ref_gate are
+            // both set, and the detector refuses the combination a second time,
+            // so pushing the raw flag here cannot reopen the noise-driven false
+            // detections that §14.10.3 describes.
+            st.if_slip->setRefArmAllChains(sq.ref_arm_all);
         }
     }
-    log->info("Network: {} station estimators constructed (pivot '{}')",
-              stations.size(), stations.front().name);
-    logOceanTideSources(log, "Network: ", oceanTideStations(stations));
-    if (!unmatched_antenna_stations.empty()) {
+}
+
+// Builds one station and appends it to setup.stations.
+static StationOutcome buildStation(const NetworkSetupEnv& env, NetworkSetupResult& setup, const SignalGates& gates,
+                                   const StationConfig& cfg, bool is_pivot, StationRosterCensus& census) {   // written
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+
+    const RinexParser* parser = setup.sync->parserOf(cfg.name);
+    if (!parser) {
+        log->error("Network: station '{}' parser unavailable", cfg.name);
+        return StationOutcome::Failed;
+    }
+    NetStation st;
+    st.name     = cfg.name;
+    st.ecef      = Eigen::Vector3d(cfg.position_ecef.data());
+    reduceMarkerToArp(env, cfg, *parser, st, census);
+    st.is_pivot  = is_pivot;
+    st.params    = startStationParams(env.config, st.ecef);   // the set holds the core columns before the first epoch
+    buildStationModel(env, setup, gates, *parser, st);
+    if (!admitStationAntenna(env, *parser, st, is_pivot, census)) return StationOutcome::ExcludedUnmodeledAntenna;
+    censusAtxSources(env, *parser, st, census);
+    buildStationSlipDetectors(env, is_pivot, st);
+
+    st.pstate.position        = st.ecef;
+    st.pstate.clock_bias      = 0.0;
+    st.pstate.troposphere_zwd = 0.0;
+    setup.stations.push_back(std::move(st));
+    return StationOutcome::Built;
+}
+
+// The receiver antennas of the roster: unmatched, matched without the radome, excluded, and the frequency sources.
+static void logAntennaCensus(const NetworkSetupEnv& env, const std::vector<NetStation>& stations,
+                             const StationRosterCensus& census) {
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+
+    if (!census.unmatched_antenna_stations.empty()) {
         std::string names;
-        for (size_t i = 0; i < unmatched_antenna_stations.size(); ++i) {
+        for (size_t i = 0; i < census.unmatched_antenna_stations.size(); ++i) {
             if (i) names += ", ";
-            names += unmatched_antenna_stations[i];
+            names += census.unmatched_antenna_stations[i];
         }
         log->warn("Network: {} of {} loaded station(s) have NO receiver antenna ATX match "
                   "(receiver PCO/PCV zeroed there): {} — supply their ATX models, or set "
                   "network.exclude_unmodeled_antenna_stations to exclude them",
-                  unmatched_antenna_stations.size(), stations.size(), names);
+                  census.unmatched_antenna_stations.size(), stations.size(), names);
     }
     // Receiver ATX source summary per constellation: the route of each station's
     // worst band (exact < same_system < cross_system < none).
-    for (const auto& [sys_name, by_route] : atx_src_by_sys) {
+    for (const auto& [sys_name, by_route] : census.atx_src_by_sys) {
         std::string t;
         for (const char* route : { "exact", "same_system", "cross_system", "none" }) {
             const auto it = by_route.find(route);
@@ -601,46 +613,55 @@ int networkSetupStations(const NetworkSetupEnv& env, NetworkSetupResult& setup) 
     // Tier 1 (always-on radome→NONE): report the stations whose receiver PCO/PCV
     // came from the radome-agnostic NONE calibration (mm-level).  They are matched,
     // not dropped; one summary line keeps the substitution visible.
-    if (!radome_fallback_stations.empty()) {
+    if (!census.radome_fallback_stations.empty()) {
         log->info("Network: {} of {} loaded station(s) matched their receiver antenna via "
                   "the type-preserving radome→NONE fallback (radome uncalibrated; NONE "
                   "PCO/PCV applied, mm-level): {}",
-                  radome_fallback_stations.size(), stations.size(),
-                  joinNames(radome_fallback_stations));
+                  census.radome_fallback_stations.size(), stations.size(),
+                  joinNames(census.radome_fallback_stations));
     }
     // Tier 2 (network.exclude_unmodeled_antenna_stations): the count of stations
     // dropped because their receiver antenna type is unknown to the ANTEX even after
     // the radome→NONE fallback, logged at setup as the knob's on-path telemetry
     // (invariant #4).  With the knob armed and nothing dropped, the zero is logged.
-    if (!excluded_unmodeled_antenna_stations.empty()) {
+    if (!census.excluded_unmodeled_antenna_stations.empty()) {
         log->warn("Network: {} station(s) excluded (unmodeled receiver antenna): {}",
-                  excluded_unmodeled_antenna_stations.size(),
-                  joinNames(excluded_unmodeled_antenna_stations));
+                  census.excluded_unmodeled_antenna_stations.size(),
+                  joinNames(census.excluded_unmodeled_antenna_stations));
     } else if (config_.networkExcludeUnmodeledAntennaStations()) {
         log->info("Network: 0 stations excluded (unmodeled receiver antenna) — every "
                   "loaded station's receiver antenna resolved (radome→NONE fallback "
                   "covered any uncalibrated radomes).");
     }
+}
+
+// The marker to antenna-reference-point reduction of the roster: into the setup's result, then the summary lines.
+static void logMarkerToArpCensus(const NetworkSetupEnv& env, const StationRosterCensus& census,
+                                 NetworkSetupResult& setup) {   // written
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const std::vector<NetStation>& stations = setup.stations;
+    const bool marker_to_arp = config_.networkStationMarkerToArp();
 
     // --- Marker → ARP summary -----------------
     // Emitted in both knob states.  With the knob on it records the roster's frame;
     // with it off it measures the error the run carries, which is the number the
     // fix is judged against (standing invariant #4).
-    setup.n_marker_arp_ecc       = n_ecc_stations;
-    setup.n_marker_arp_reduced   = n_ecc_reduced;
-    setup.n_marker_arp_over_1cm  = n_ecc_over_1cm;
-    setup.n_marker_arp_no_record = static_cast<int>(no_ecc_record_stations.size());
-    setup.marker_arp_max_h       = ecc_max_h;
-    setup.marker_arp_max_h_station = ecc_max_h_station;
+    setup.n_marker_arp_ecc       = census.n_ecc_stations;
+    setup.n_marker_arp_reduced   = census.n_ecc_reduced;
+    setup.n_marker_arp_over_1cm  = census.n_ecc_over_1cm;
+    setup.n_marker_arp_no_record = static_cast<int>(census.no_ecc_record_stations.size());
+    setup.marker_arp_max_h       = census.ecc_max_h;
+    setup.marker_arp_max_h_station = census.ecc_max_h_station;
     if (marker_to_arp) {
         log->info("Network: marker -> ARP roster reduction ON — {} of {} loaded "
                   "station(s) carry an 'ANTENNA: DELTA H/E/N' eccentricity ({} above 0.01 m), "
                   "{} reduced to the antenna reference point; largest H {:+.4f} m at '{}'. "
                   "The roster is now in the SAME frame as the antenna model and as the "
                   "held-out consumer's truth.",
-                  n_ecc_stations, stations.size(), n_ecc_over_1cm, n_ecc_reduced,
-                  ecc_max_h, ecc_max_h_station.empty() ? "<none>" : ecc_max_h_station);
-    } else if (n_ecc_over_1cm > 0) {
+                  census.n_ecc_stations, stations.size(), census.n_ecc_over_1cm, census.n_ecc_reduced,
+                  census.ecc_max_h, census.ecc_max_h_station.empty() ? "<none>" : census.ecc_max_h_station);
+    } else if (census.n_ecc_over_1cm > 0) {
         log->warn("Network: marker -> ARP roster reduction OFF — {} of {} loaded "
                   "station(s) carry an eccentricity above 0.01 m (largest component {:.4f} m; "
                   "largest H {:+.4f} m at '{}') and are held at their MONUMENT coordinate while "
@@ -649,19 +670,73 @@ int networkSetupStations(const NetworkSetupEnv& env, NetworkSetupResult& setup) 
                   "of H and the remainder reaches the satellite clocks regionally "
                   "(docs/record/refound/UPO_consumer_up_offset_2026-09-22.md). Set "
                   "network.station_marker_to_arp to reduce them.",
-                  n_ecc_over_1cm, stations.size(), ecc_max_abs, ecc_max_h,
-                  ecc_max_h_station.empty() ? "<none>" : ecc_max_h_station);
+                  census.n_ecc_over_1cm, stations.size(), census.ecc_max_abs, census.ecc_max_h,
+                  census.ecc_max_h_station.empty() ? "<none>" : census.ecc_max_h_station);
     } else {
         log->info("Network: marker -> ARP roster reduction OFF — no loaded station "
                   "carries an eccentricity above 0.01 m ({} with any nonzero record), so the "
                   "roster's monument and antenna-reference-point frames coincide to within a "
-                  "centimetre.", n_ecc_stations);
+                  "centimetre.", census.n_ecc_stations);
     }
-    if (!no_ecc_record_stations.empty())
+    if (!census.no_ecc_record_stations.empty())
         log->warn("Network: {} of {} loaded station(s) carry NO 'ANTENNA: DELTA "
                   "H/E/N' record and cannot be reduced in either knob state: {}",
-                  no_ecc_record_stations.size(), stations.size(),
-                  joinNames(no_ecc_record_stations));
+                  census.no_ecc_record_stations.size(), stations.size(),
+                  joinNames(census.no_ecc_record_stations));
+}
+
+// The stations: each one's parameters, model, row inputs and slip detectors, then what the roster was found to be.
+int networkSetupStations(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const ClosedLoopConfig& cl = env.config.getNetworkConfig().closed_loop;
+    const BaselineConfig& roster = setup.roster;
+    const bool closed_loop_on = setup.closed_loop_on;
+    const std::vector<NetStation>& stations = setup.stations;
+    const SignalGates gates = networkSetupSignalCoverage(env, setup);
+    StationRosterCensus census;
+
+    // --- Phase 4: per-station Kalman resources (pivot at index 0) -----------
+    // Each station gets a parameter set (coordinates fixed at the
+    // configured ECEF, or at its ARP reduction under network.station_marker_to_arp),
+    // a PppModel bound to its RinexParser, and its row inputs.  The pivot is
+    // built first so PASS A can seed its phase-signal set before the others.
+    switch (buildStation(env, setup, gates, roster.reference, /*is_pivot=*/true, census)) {
+        case StationOutcome::Built:
+            break;
+        case StationOutcome::ExcludedUnmodeledAntenna:
+            log->error("Network: clock-datum station '{}' has an unknown receiver antenna "
+                       "TYPE with no ATX model (even after the radome→NONE fallback) and "
+                       "network.exclude_unmodeled_antenna_stations is set — the datum "
+                       "station cannot be dropped. Supply its ATX model or choose a "
+                       "different network.clock_datum_station. Aborting.",
+                       roster.reference.name);
+            return 1;
+        case StationOutcome::Failed:
+            log->error("Network: clock datum station '{}' failed to load; the network "
+                       "cannot be built without its datum. Aborting.",
+                       roster.reference.name);
+            return 1;
+    }
+    for (const auto& rv : roster.rovers) {
+        if (closed_loop_on && rv.name == cl.station.name) continue;  // held-out consumer
+        switch (buildStation(env, setup, gates, rv, /*is_pivot=*/false, census)) {
+            case StationOutcome::Built:
+                break;
+            case StationOutcome::ExcludedUnmodeledAntenna:
+                // Already warned + counted inside buildStation; the network proceeds
+                // with the remaining stations.
+                continue;
+            case StationOutcome::Failed:
+                log->warn("Network: station '{}' failed to load; skipping it (the "
+                          "network proceeds with the remaining stations).", rv.name);
+                continue;
+        }
+    }
+    log->info("Network: {} station estimators constructed (pivot '{}')",
+              stations.size(), stations.front().name);
+    logOceanTideSources(log, "Network: ", oceanTideStations(stations));
+    logAntennaCensus(env, stations, census);
+    logMarkerToArpCensus(env, census, setup);
     return 0;
 }
 
