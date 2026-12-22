@@ -17,7 +17,7 @@
 - **knobs / posture:** new, default off: `network.station_verdict_fraction` (rule K), `network.station_verdict_pull`
   (the pull), `network.station_verdict_fraction_windows` (rule K's counting windows, default 1). Rule S (measure only,
   card SVD section 11.4) is deleted. Armed since 2026-12-21 in the GPS and Galileo reference files, rule K at two
-  windows and the pull (card SVD, last heading); unset in the GPS-only files.
+  windows and the pull (card SVD, last heading), since 2026-12-22 the retry (last heading here); unset in the GPS-only files.
 - **code:** branch `qc/station-verdict-k-2026-12-18` from `int/2026-12-01` at f82b3b2, worktree
   `D:/GnssProcessorSupport/worktrees/verdict`: a9fe465 (rule K, the pull's stand-in, rule S deleted), 48e04ec (int
   merged), acab121 (ge-port-rows's `net/station-position-2026-12-17` merged: the plant's return time, the pull's
@@ -669,3 +669,10 @@ KIT3, BOGT, CAS1 and HKSL, W4's false names, are not named when the day has no n
 Round 50b and after (the up check at a station's return, the proof that goes on once) continue in card
 [SVD3](SVD3-STATION-VERDICT-UP-AT-RETURN.md), as this file approaches the 60 KB bar. It also corrects a sentence above:
 `network.trace_station_return` does not carry the station-user's sigma.
+
+## 2026-12-22: the retry armed
+
+`network.station_verdict_retry` true and `network.station_verdict_retry_s` 7,200 in the seven GPS and Galileo reference files, by the author's words "Yes, let's activate everything." (07:52, relayed and read back
+as three armings), in answer to `gates/retry_day153_1222/FOR_THE_AUTHOR_RETRY.md`. Unset in the GPS-only files. Proof: day 153 for 24 hours (card SVD3, ninth part): CUSV00THA back after 6.35 hours instead of
+14.82. A first proof now ends one epoch later, since its limit counts from its receiver's start. Three failed tries end 23 hours after the first final edge; the tries without end
+(`network.station_verdict_retry_every_s`) stay off. A state saved before is refused whole at the next start: one planned cold start (card SVD3, thirteenth part). To do: the rerun of the record.

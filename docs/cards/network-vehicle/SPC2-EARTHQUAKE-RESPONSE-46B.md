@@ -10,18 +10,19 @@
   again and its holds decided since then released (cause `opening`), older arcs keeping their integers. Route C's form
   is a key (`restart`, the round 46 behaviour, or `since_event`). The shield lasts one hour from the opening's start,
   and an out edge on an opened station closes the opening (cause `verdict`). The proofs move the data
-  (`antenna_move`), as an earthquake does. Default off, no reference file armed.
+  (`antenna_move`), as an earthquake does. Loader default off; armed since 2026-12-22 in the GPS and Galileo reference
+  files (section 15).
 - **dates in the text:** 2026-12-21 (the build, its checks and the proofs with the data moved; the desk reading of the
   slip test's step; round 49's twelve-hour run with the station verdict and its two controls, section 7; the fourth route's
   code, section 8; its decision by one rate, section 9; the reference of a chain the gate moved,
   section 10; the proofs of the fourth route, first on the earlier cases, then on the armed files, section 11);
   2026-12-22 (the observed days and the shaking station NYA2, section 11; the history form, a desk reading, section 12;
   round 50c's two proofs with the satellites' steps taken out, and the history form on unread afternoons, section 13;
-  the quiet simulator, twelve hours and users at the moved stations, section 14)
+  the quiet simulator, twelve hours and users at the moved stations, section 14; the arming, section 15)
 - **knobs / posture:** new, default off: `network.station_open_route_c_form` (`restart` default, or `since_event`). The
   keys of round 46 (card SPC section 17) unchanged, `network.station_open_response` default off. Section 8, new, default off:
-  `network.station_open_move`. Section 9: `network.station_open_move_false_per_day` (0.0288), read only with it. No
-  reference file armed (arming is the author's).
+  `network.station_open_move`. Section 9: `network.station_open_move_false_per_day` (0.0288), read only with it. All
+  eleven keys armed since 2026-12-22 in the seven GPS and Galileo reference files, by the author's words (section 15).
 - **code:** branch `net/earthquake-response-46b-2026-12-18`, worktree `D:/GnssProcessorSupport/worktrees/eq_46b`:
   e9bdd74 (the code), fd26df2 (round 47's tip 2e652f1 merged), e4e123a (one test bench corrected), d571785
   (`int/2026-12-01` at 28a1a7f merged, no file changes). Engine `gnss_processor_m1221r46b.exe` (e4e123a, sha256[:16]
@@ -38,14 +39,14 @@
   before any run); the readers `r46b_make.py`, `r46b_read.py`, `r46b_pairs.py` beside it; the desk reading
   `.../earthquake_r46/desk_move/` (`FORECAST.md`, `DESK_READING.md`, `td_fit.py`).
 
-**Outcome.** Open. Round 46b is built and proven default off (section 3). With the data moved, the full earthquake opens
+**Outcome.** Open; armed 2026-12-22 in the GPS and Galileo reference files (section 15). Round 46b is built and proven default off (section 3). With the data moved, the full earthquake opens
 18 of 19 stations, 16 inside the bar, but the largest mover (S48, 50 cm) is never opened and the network holds 4,500
 wrong link-epochs: the IF-TD slip test restarts its arcs at the move before any route reads it. Route C's form chosen:
 `since_event`. Day 146's LEIJ, missed in round 46, is inside the bar with 0 integers different. A desk fit of the slip
 test's steps reads every move at its epoch (section 4). The fourth route reads the move from those steps (section 8) and decides by one accepted
 rate of false openings, no bar learned from days (section 9). On the armed simulator file it holds 0 wrong integers where
 the station verdict alone holds 30 and the response without it 4, and observed days without an event stay unchanged
-(section 11). Default off; its arming is the author's decision.
+(section 11).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -485,3 +486,57 @@ With the response a user steps with the station in the same epoch and is within 
 still converging, and 13 of 20 were within 10 cm at that epoch on the still network too, where 18 or more were forecast.
 
 **4. A station that moves and returns** (NYA2, section 11): desk page `.../earthquake_r46/desk_move/DESK_MOVE_THAT_RETURNS.md`. It cannot be told from a lasting move before the opening; after it, mostly at the first epoch at rest. An early closing is described there and not proposed for building.
+
+## 15. 2026-12-22: the earthquake response armed in the GPS and Galileo reference files
+
+**Armed** in golden_field_refound, golden_sim_refound and golden_field_n143..n147_refound, as one group (list B of the arming of 2026-12-21):
+
+| key | value | against the loader default |
+|---|---|---|
+| `network.station_open_response` | true | changed |
+| `network.station_open_move` | true | changed |
+| `network.station_open_route_c_form` | `since_event` | changed (`restart`) |
+| `network.station_open_group_min`, `network.station_open_route_b_epochs` | 3, 3 | the same |
+| `network.station_open_prominence_bar`, `network.station_open_screen_bar` | 10, 10 | the same |
+| `network.station_open_sigma_h_m`, `network.station_open_sigma_u_m` | 0.20, 0.20 | the same |
+| `network.station_open_frame_floor` | 0.5 | the same |
+| `network.station_open_move_false_per_day` | 0.0288 | the same |
+
+The eight at their defaults are written so that the armed files equal the proof runs key for key. Unset in the GPS-only files: the program refuses the response where a station's coordinate is held fixed. Not in the frozen and BeiDou lineages. No code and no
+loader default changes.
+
+By the author's words, "Yes, let's activate everything" (2026-12-22, about 07:52, relayed by the managing session), in answer to "Arm list B, the earthquake response, in the seven two-system reference files?", read back to him as list B, the wind-up carried
+through a network stop and the second try of a station's test. The page he had: `D:/GnssProcessorSupport/gates/arming_B_1221/FOR_THE_AUTHOR_ARMING_B.md`.
+
+**What it does after a stop of the whole network, and the author's second word.** The response has no guard at the first epoch after a stop. In the first runs of such a stop on files with the three armings of that day (every station's file cut from 01:59:30 to 03:00:00,
+nothing moved) it opened stations at 03:00:00:
+
+| day | opened | by route A | by route B | taken out later by the verdict |
+|---|---|---|---|---|
+| 154 | 13 | 12 (RAIM's prominence 11 to 187, the bar 10) | 1 | HKSL at 04:20 |
+| 146 | 18 | 17 (12 to 2,260) | 1 | none |
+| 147 | 16 | 14 (83 to 868) | 2 | none |
+
+- Without the response the same twelve stations of day 154 and seventeen of day 146 stand over route A's bar at that epoch, and none at any later one. What the carried values and the integers miss of the hour stands out at many stations together, as a group that moved does.
+- The cost on day 154, against the same stop without the response: the opened stations' own coordinates 1.0 cm across and 3.4 cm up off in the first ten minutes (median; 0.05 and 0.03 cm without), the largest 17 and 26 cm in the first half hour, 0.2 and 0.8 cm after two hours; about 40 held links
+  fewer for an hour; no further link at another integer; the satellites' clocks within 0.6 mm and the built-in user within 0.5 cm.
+- Files: `D:/GnssProcessorSupport/gates/earthquake_r46/stop_d/out_cost154.txt` and `out_prom.txt`; runs `D:/GnssProcessorSupport/runs_ns/_rap_NSm_AB154_armed`, `_AB146_armed`, `_AB147_armed`.
+
+Told of day 154, and asked "Hold list B until its guard is built and proven, and merge the other two armings now?" with the recommendation to hold, the author answered "Arm as is" (2026-12-22, about 10:00, relayed by the managing session). Days 146 and 147 and the cost were read after his word.
+
+**Verified by** `B_response.md` in the same folder: sections 11 and 14 of this card, and the desk reading of eight unread afternoons.
+
+**Not shown, and to do.**
+- A guard: the response stands down at a station's first epoch after 300 s without one, behind a key of its own, default off. It comes to the author as an arming question when it is proven.
+- The rerun of the record on the armed files.
+- The benefit is shown on planted moves only: no observed day has an earthquake.
+- A station that shakes in its data is opened too (NYA2, section 11): a centimetre or two of its own coordinate for an hour or two, no integer of the network. An early closing is described (section 14, point 4) and not built.
+- The response belongs with `network.epoch_schedule` union: the old schedule waits for one station, and after two such waits (days 153 and 154) the screen's first five-minute check named 21 and 22 stations. On the union schedule those waits do not happen. The two are not to be armed one without the other.
+- Not run: a GPS-only network with the fourth route; a regional network with the response and the station verdict together. The settings are not to be carried to such a network without a proof of its own.
+- The users' own integers at the moved stations were not checked against the truth.
+- An opening is in no snapshot: a warm restart drops it.
+- Whether route C's form `restart` is deleted.
+- The date of route C's event: after a sweep only a station whose reading lies between 4 and the bar gets the time noted, not one that read clean. The event is then dated the full 300 s back also where a nearer sweep had read the station clean: more arcs start again than the rule intends, never fewer.
+- The fourth route has no limit on the time between the two epochs it compares. At the first epoch after a stop of the whole network its values span the stop, and only its level takes the gap's share. On the recorded values of two observed days with an hour cut out of every file (`D:/GnssProcessorSupport/gates/earthquake_r46/stop_d/out_stop.txt`), and in the three runs above, this route opens no station there. The guard limits that time as well.
+
+The proof that nothing else moved: `D:/GnssProcessorSupport/gates/arming_B_1221/commit/scope_B.py`, its output beside it. Branch `arm/list-B-walk-retry-2026-12-22`.
