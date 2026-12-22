@@ -179,6 +179,10 @@ Order of the managing session. A desk reading on the networks of Oregon days 314
 - **An edge of the phase datum that keeps the others out is not reached.** On day 317 ASHL E33 was the only link of its satellite with an
   integer for six hours, while thirty stations agreed with each other on another fraction (`orbit-design`). The screen needs five links with
   integers. The wide-lane window test can take such links away: the two have not been run together.
+- **Correction of the line above, 2026-12-22:** the edge at ASHL is right. Raw double differences from the observation files put E33 there 0.02 to
+  0.10 cycle from a whole number; the other thirty stations carry a wrong common level from the satellite's first minutes (session
+  `regional-loss`, `gates/week_1221/reports/regional-loss_04.md`). The satellite was without integers for six hours and the screen could not see
+  it, but the edge was not the cause.
 - **A station can change lane as a whole.** On day 311 ONAB took three wrong pairs and a wrong edge within 21 minutes, and the test then
   named the older, right links as the minority.
 - **Edges of the phase datum on a wrong lane:** seven more long ones, 14 over the eight days, half of them at P446.
@@ -192,4 +196,5 @@ Order of the managing session. A desk reading on the networks of Oregon days 314
 3. Whether the wire should declare the move of a whole satellite to another lane with a new discontinuity count.
 4. Form B of section 9 as a second setting, default off.
 5. The screen together with the wide-lane window test and with the test after a network stop.
-6. The edge of the phase datum that keeps a satellite's other links from an integer: no test reads it.
+6. A satellite that hardly any station has fixed: the screen needs five links with integers. The lock alarm (`network.ring_fix.lock_alarm`,
+   measure only) reads the sign of it.
