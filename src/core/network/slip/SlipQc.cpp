@@ -886,13 +886,24 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                 bool matched = false, refloated = false;
                 bool orc_h = false, orc_r = false;
                 std::string orc_detail;
+                std::vector<std::string> to_free;
                 for (const auto& [code, lli] : obs.lli_flags) {
                     if (obsTypeOf(code) != ObsType::Phase || !(lli & 1)) continue;
                     // The §14 rule always implicates an LLI band, so this guard
                     // never fires on a band the receiver flagged.  It is here
                     // because the LLI loop and the MW loop must follow the same
                     // single verdict (the per-epoch-union invariant).
-                    if (!commonBandMayFree(common_band, i, obs.satellite, code)) continue;
+                    if (commonBandMayFree(common_band, i, obs.satellite, code)) to_free.push_back(code);
+                }
+                // With them a band the receiver did not name whose own phase minus code stepped: the verdict
+                // implicates it, and no other drain may answer at this epoch.
+                std::string own_step;
+                if (const std::set<std::string>* own = commonBandOwnStep(common_band, i, obs.satellite))
+                    for (const std::string& code : *own) {
+                        to_free.push_back(code);
+                        own_step += (own_step.empty() ? ";own_step=" : "+") + code;
+                    }
+                for (const std::string& code : to_free) {
                     const auto sa = refloat_signal(i, obs.satellite, code,
                                                    RelevelEpochState::kCauseLli);
                     if (sa.matched)   matched   = true;
@@ -920,7 +931,7 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                               (corr_mw ? std::string("LLI;mw_step")
                                        : (corr_gf ? std::string("LLI;gf_step")
                                                   : std::string("LLI")))
-                                  + (orc_h ? (";" + orc_detail) : std::string{}));
+                                  + own_step + (orc_h ? (";" + orc_detail) : std::string{}));
                     ++n_lli;
                     ++qc_cnt.lli_detections;
                     if (refloated) ++qc_cnt.lli_refloats;

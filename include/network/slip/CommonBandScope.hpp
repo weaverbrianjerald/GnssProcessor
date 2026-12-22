@@ -120,6 +120,7 @@
  */
 
 #include "network/state/Entities.hpp"   // net::satSignalKey, net::satKey
+#include "network/slip/BandBreak.hpp"     // BandBreak: a band's own phase-minus-code step
 #include "network/slip/ThreeCarrier.hpp"  // ThreeCarrierLinkEpoch (the code-outlier rule's input)
 
 #include <map>
@@ -190,7 +191,31 @@ struct CommonBandEvidence {
     std::set<CommonBandPair> iftd_untested;
     /// Phase signals carrying a loss-of-lock bit this epoch.
     std::set<std::string> lli_signals;
+    /// Live bands whose own phase minus code stepped between the epoch before and this one (@ref bandsWithOwnStep).  Such
+    /// a band has slipped whatever the receiver and the pairs say, so both rules implicate it.  Filled only with
+    /// `network.amb_float_drop_jump_by_signal`.
+    std::set<std::string> own_step;
 };
+
+/// The step of a band's own phase minus code from which on the band has slipped (m).  The code sets it: between two
+/// epochs the code of a band that did not slip stays under it, single outliers at low elevation excepted, and such an
+/// outlier costs one more arc reopened beside a flagged one.  A slip under it moves the satellite's phase bias at the
+/// other stations by a few centimetres at most until the prior-row test finds the arc.
+inline constexpr double kBandOwnStepM = 5.0;
+
+/// The phase-minus-code steps of an epoch by (station index, "<satellite>_<signal>"): @c RelevelEpochState::band_break.
+using CommonBandSteps = std::map<std::pair<int, std::string>, BandBreak>;
+
+/**
+ * @brief The bands of a line of sight that stepped by themselves: @ref kBandOwnStepM and more between adjacent epochs.
+ * @param steps The epoch's steps (null: none).
+ * @param i     Station index.
+ * @param sat   Satellite id.
+ * @param live  The bands asked for (the arc's tracked ones).
+ * @return Those of @p live that stepped.
+ */
+std::set<std::string> bandsWithOwnStep(const CommonBandSteps* steps, int i, const std::string& sat,
+                                       const std::set<std::string>& live);
 
 /// Why a verdict came out the way it did.
 enum class CommonBandOutcome {
@@ -241,6 +266,9 @@ struct CommonBandVerdict {
     std::set<std::string> implicated;
     /// Bands a silent, mature, un-vetoed pair positively cleared.
     std::set<std::string> exonerated;
+    /// Of @ref implicated, the bands that are there by their own step alone (@ref CommonBandEvidence::own_step): the
+    /// receiver did not flag them, and without the step the verdict would have kept them.
+    std::set<std::string> own_step;
     CommonBandOutcome outcome{ CommonBandOutcome::NoFlag };  ///< The verdict the rule reached (see @ref CommonBandOutcome).
     /// True only for @c CommonBandOutcome::Narrowed and for an
     /// @c CommonBandOutcome::LliOnly verdict whose flagged set is a strict subset
@@ -423,6 +451,10 @@ struct CommonBandEpoch {
     /// (station index, satellite) maps to its verdict, narrowed verdicts only.
     std::map<std::pair<int, std::string>, CommonBandVerdict> narrowed_at;
 
+    /// (station index, satellite) maps to @ref CommonBandVerdict::own_step where it is not empty, narrowed verdict or
+    /// not: the loss-of-lock drain frees the bands the receiver flagged, and these with them.
+    std::map<std::pair<int, std::string>, std::set<std::string>> own_step_at;
+
     /// Every verdict formed this epoch, narrowed or not, in station/satellite
     /// order: the source of the event rows.
     std::vector<std::pair<std::pair<int, std::string>, CommonBandVerdict>> all;
@@ -460,6 +492,7 @@ struct CommonBandEpoch {
     long long weak_silence{ 0 };      ///< Exonerating silences whose threshold exceeded 6 WL cycles.
     long long anchor_colocate{ 0 };   ///< Would-be narrowings refused because the station anchors the satellite.
     long long would_narrow{ 0 };      ///< Knob off: verdicts that would have narrowed.
+    long long own_step_bands{ 0 };    ///< Bands implicated by their own step alone (`network.amb_float_drop_jump_by_signal`).
     long long code_outliers{ 0 };     ///< Code-outlier verdicts (three-carrier test armed).
     std::map<std::string, long long> code_outlier_by_signal;  ///< ...by the named code signal.
     /// @ref iftd_veto broken down by the IF-TD pair kind that vetoed (key
@@ -477,6 +510,8 @@ struct CommonBandEpoch {
     /// Drop every per-epoch value (called once per processed epoch).
     void clear() {
         narrowed_at.clear();
+        own_step_at.clear();
+        own_step_bands = 0;
         all.clear();
         verdicts = narrowed_n = all_no_exoneration = all_inconsistent = 0;
         bands_kept = iftd_veto = immature_pairs = weak_silence = lli_shadow = 0;
@@ -521,6 +556,19 @@ inline bool commonBandMayFree(const CommonBandEpoch* cbs, int i,
     if (!cbs || !cbs->armed) return true;
     const std::set<std::string>* impl = cbs->implicatedAt(i, sat);
     return !impl || impl->count(signal) > 0;
+}
+
+/**
+ * @brief Drain hook: the bands of (@p i, @p sat) that are freed with the flagged ones because they stepped themselves.
+ * @param cbs This epoch's verdicts, or @c nullptr when the scope is off.
+ * @param i   Station index.
+ * @param sat Satellite id.
+ * @return The bands; @c nullptr when there is none.
+ */
+inline const std::set<std::string>* commonBandOwnStep(const CommonBandEpoch* cbs, int i, const std::string& sat) {
+    if (!cbs || !cbs->armed) return nullptr;
+    const auto it = cbs->own_step_at.find({ i, sat });
+    return it == cbs->own_step_at.end() ? nullptr : &it->second;
 }
 
 // ---- Run-end reports ----

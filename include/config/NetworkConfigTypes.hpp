@@ -3241,7 +3241,9 @@ namespace GnssProcessor {
         /// band and the receiver's states.  0 (default): the drop as before.  Read only on the float vehicle.
         double amb_float_drop_jump_k{ 0.0 };
         /// @c network.amb_float_drop_jump_by_signal: the step of @ref amb_float_drop_jump_k is also measured for a signal
-        /// whose partner changed between the two epochs, or that stands alone.  The pair of the raw row gives a step
+        /// whose partner changed between the two epochs, or that stands alone, and a band the common-band scope
+        /// (@c network.cycle_slip.common_band_scope) would keep beside a flagged one goes with it when its own step is
+        /// 5 m or more (network/slip/CommonBandScope.hpp).  The pair of the raw row gives a step
         /// only when both epochs hold the same two signals; with this, every signal reported at both epochs has its
         /// own phase-minus-code step.  Without it, a receiver that loses its second band and falls back on another
         /// hides a slip of the first band, and the drop leaves a prior at the pre-slip level with the birth variance.

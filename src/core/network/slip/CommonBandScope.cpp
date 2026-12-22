@@ -209,8 +209,13 @@ CommonBandVerdict networkCommonBandVerdict(const std::set<std::string>& live_ban
 
     // A band with a loss-of-lock bit is implicated regardless of what any pair
     // says: the receiver itself reported the arc broken.
-    for (const auto& b : live_bands)
-        if (cleared.count(b) && !ev.lli_signals.count(b)) v.exonerated.insert(b);
+    // So is a band whose own phase minus code stepped.
+    for (const auto& b : live_bands) {
+        if (!cleared.count(b) || ev.lli_signals.count(b)) continue;
+        if (ev.own_step.count(b)) v.own_step.insert(b);
+        else                      v.exonerated.insert(b);
+    }
+    if (!v.own_step.empty()) v.basis += ";own_step=" + setText(v.own_step);
 
     // Fallback 2: a pair fired and nothing was exonerated.
     if (v.exonerated.empty()) {
@@ -256,6 +261,18 @@ CommonBandVerdict networkCommonBandVerdict(const std::set<std::string>& live_ban
     return v;
 }
 
+std::set<std::string> bandsWithOwnStep(const CommonBandSteps* steps, int i, const std::string& sat,
+                                       const std::set<std::string>& live) {
+    std::set<std::string> out;
+    if (steps == nullptr) return out;
+    for (const std::string& b : live) {
+        const auto it = steps->find({ i, sat + "_" + b });
+        if (it != steps->end() && it->second.kind == BandBreakKind::Adjacent && it->second.step_m >= kBandOwnStepM)
+            out.insert(b);
+    }
+    return out;
+}
+
 CommonBandVerdict networkCommonBandLliVerdict(const std::set<std::string>& live_bands,
                                              const CommonBandEvidence& ev,
                                              bool station_anchors_satellite) {
@@ -263,9 +280,12 @@ CommonBandVerdict networkCommonBandLliVerdict(const std::set<std::string>& live_
     v.outcome   = CommonBandOutcome::LliOnly;
     v.lli_epoch = true;
     // The receiver's bits, intersected with what the drains can act on.
+    // A band that stepped by itself is a slip the receiver did not name, and goes with the ones it did.
     std::set<std::string> impl;
-    for (const auto& b : live_bands)
+    for (const auto& b : live_bands) {
         if (ev.lli_signals.count(b)) impl.insert(b);
+        else if (ev.own_step.count(b)) { impl.insert(b); v.own_step.insert(b); }
+    }
     // No flagged band is live: there is nothing to scope, and `implicated` stays
     // the full set so a caller that registers this verdict anyway cannot
     // restrict a drain by accident.
@@ -276,6 +296,7 @@ CommonBandVerdict networkCommonBandLliVerdict(const std::set<std::string>& live_
     // Leaving `exonerated` empty keeps the bands_kept census limited to tested
     // bands.
     v.basis = "lli=" + setText(ev.lli_signals) + ";mw=withheld";
+    if (!v.own_step.empty()) v.basis += ";own_step=" + setText(v.own_step);
 
     // The anchor clause, the same one the normal path runs
     // and for the same reason.  Narrowing on an arc that anchors a family of
@@ -310,7 +331,8 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                                    CommonBandEpoch& out,
                                    const std::map<std::pair<int, std::string>, ThreeCarrierLinkEpoch>* three_carrier,
                                    const SatelliteStepEpoch* satellite_steps,
-                                   const StationMoveEpoch* station_moves) {
+                                   const StationMoveEpoch* station_moves,
+                                   const CommonBandSteps* own_steps) {
     (void)log;
     out.clear();
     out.armed = config_.networkCycleSlipCommonBandScope();
@@ -476,6 +498,7 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                 if (net::satKey(arc.sat) == sat) live.insert(net::signalKey(arc.signal));
             }
             if (live.size() < 2) continue;  // nothing a band scope can narrow
+            ev.own_step = bandsWithOwnStep(own_steps, i, sat, live);
 
             // Code-outlier rule (network/slip/ThreeCarrier.hpp, the identification table): on a three-band arc the
             // three-carrier test tested this epoch, an MW flag that no phase-only test confirms is a code outlier;
@@ -526,6 +549,10 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
             const CommonBandVerdict v =
                 lli_only ? networkCommonBandLliVerdict(live, ev, anchors_sat)
                          : networkCommonBandVerdict(live, ev, min_arc, anchors_sat);
+            if (!v.own_step.empty()) {
+                out.own_step_bands += static_cast<long long>(v.own_step.size());
+                if (out.armed) out.own_step_at[{ i, sat }] = v.own_step;
+            }
 
             if (lli_only) {
                 ++out.lli_verdicts;
@@ -670,6 +697,10 @@ int networkCommonBandScopeRunEnd(const NetworkRunEndView& v) {
               config_.networkCycleSlipCommonBandScope()
                   ? std::string{}
                   : fmt::format("; would-narrow {}", C.n_cb_would_narrow));
+    if (ctx.knobs.amb_drop_jump_by_signal)
+        log->info("Network (common-band scope, a band's own step, network.amb_float_drop_jump_by_signal): {} band(s) the "
+                  "evidence would have kept were freed with the flagged ones, their own phase minus code having stepped "
+                  "by {:g} m or more.", C.n_cb_own_step, kBandOwnStepM);
     // Attribute the vetoes to the IF-TD pair kind that made them.  The
     // expectation is that the vetoes come from pairs the single-pair detector never
     // watched, and the total alone cannot show that.
