@@ -98,4 +98,8 @@ name the three causes now. The record holds the second case once: WIND00NAM G13 
 Also corrected: the other reader of the state's date is `network/solve/AnchorReentry` (section 2 names a folder that does not hold it), and the run-end line gives a
 count of elections, not the names of the edges.
 
+The table of section 3 counts four births as returns (day 154 BOGT00COL E14 and day 155 STHL00GBR E14, both bands: the arc had died and was born again, and a birth is
+dated once by either rule). Right are 2 for day 154 and 8 for day 155 with Galileo, 42 in all; 39 of them were still tree edges at the next two elections, which the
+sequence also needs.
+
 New unit cases: an epoch without the station's rows after a return; such epochs in the random test; the cycle search across a withheld epoch after a return; the run-end line, only when the case was met.
