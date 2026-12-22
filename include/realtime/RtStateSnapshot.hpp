@@ -44,10 +44,10 @@
  *
  * Not in v1: the consumer's last-applied phase-bias value map (the
  * declared-step carry's Δ baseline, @c PbDiscCarryLedger).  A restored engine
- * therefore has the A5 applied flags but no applied values, so the first disc
- * bump or freshness flip per key after a restore falls back to the existing
+ * therefore has the A5 applied flags but no applied values, so a disc bump or
+ * freshness flip at a key's first epoch after a restore falls back to the existing
  * ambiguity reset (counted as @c pb_disc_reset_first_sight), which is the
- * conservative direction.  Every later event on that key is carried, because the
+ * conservative direction.  An event at a later epoch is carried, because the
  * first post-restore epoch records the applied value.
  *
  * @see src/core/realtime/RealTimeEngineStateSnap.cpp (the engine seam that
@@ -59,6 +59,7 @@
 #include <filesystem>
 #include <istream>
 #include <map>
+#include <memory>
 #include <ostream>
 #include <set>
 #include <string>
@@ -67,6 +68,7 @@
 #include <Eigen/Dense>
 
 #include "filter/HeldMemory.hpp"
+#include "math/TimeUtils.hpp"
 
 namespace GnssProcessor {
 
@@ -184,6 +186,42 @@ public:
      */
     static bool read(const std::filesystem::path& path, RtStateSnapshot& out,
                      std::string* err);
+};
+
+/// Outcome of the one-shot staged warm resume (RealTimeEngineStateSnap.cpp),
+/// so a harness or test can tell a restore from a cold start without parsing
+/// the log.
+struct RtSnapshotRestoreStatus {
+    /// What the one-shot staged restore did.
+    enum class Outcome {
+        NotStaged,   ///< No snapshot was staged (path empty, file absent or unparsable); the engine starts cold.
+        Restored,    ///< The staged snapshot was applied at the top of the first processEpoch call.
+        Discarded    ///< The staged snapshot was refused (age, fingerprint or layout gate); the engine starts cold.
+    };
+    Outcome     outcome{ Outcome::NotStaged };  ///< The result of the staged restore; NotStaged until one is attempted.
+    int         week{ 0 };            ///< Snapshot epoch (valid when Restored).
+    double      tow{ 0.0 };           ///< GPS time of week of the snapshot epoch (s; valid when Restored).
+    std::size_t n_states{ 0 };        ///< Snapshot state size (Restored).
+    std::size_t n_dynamic{ 0 };       ///< Snapshot dynamic-state count (Restored).
+    std::string scope;                ///< "core" | "full" (Restored).
+    std::size_t n_latches{ 0 };       ///< Initializer seed latches set by the restore (Restored; card CRS2).
+    std::string reason;               ///< The refusal reason (Discarded).
+};
+
+/// Run state of the snapshot seam (RealTimeEngineStateSnap.cpp).
+struct RtSnapshotState {
+    /// Parsed-but-unapplied snapshot staged by loadStateSnapshotStaged_; applied
+    /// or discarded (one-shot) at the top of the first processEpoch.  Never set
+    /// unless realtime.state_snapshot_path is non-empty.
+    std::unique_ptr<RtStateSnapshot> staged;
+    double    last_write_s{ -1.0 };   ///< Continuous GPS seconds of writeStateSnapshot_'s last write (-1 = never).
+    bool      layout_warned{ false }; ///< One-shot warn for an unserializable state layout (unknown dynamic index).
+    RtSnapshotRestoreStatus restore;  ///< Outcome of the one-shot staged resume (Restored, Discarded or NotStaged).
+    /// The epoch the live filter memory is "as of": set at the
+    /// processEpoch tail, just before the cadence-gated snapshot write, so
+    /// writeStateSnapshotTo stamps (and checks) that epoch.
+    GnssTime  last_epoch{ 0, 0.0 };
+    bool      has_last_epoch{ false };
 };
 
 } // namespace GnssProcessor

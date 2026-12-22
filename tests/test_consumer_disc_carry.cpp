@@ -556,7 +556,7 @@ TEST(ConsumerDiscCarryTest, WriteStateSnapshotToRefusesBeforeAnyEpoch) {
     EXPECT_FALSE(fs::exists(p));                                       // nothing written
     EXPECT_FALSE(eng.lastProcessedEpochTime().has_value());
     EXPECT_EQ(eng.stateSnapshotRestoreStatus().outcome,
-              RealTimeEngine::RtSnapshotRestoreStatus::Outcome::NotStaged);
+              RtSnapshotRestoreStatus::Outcome::NotStaged);
     EXPECT_FALSE(eng.pbDiscCarryArmed());
     EXPECT_EQ(eng.pbDiscCarryCounters().events, 0u);
 }

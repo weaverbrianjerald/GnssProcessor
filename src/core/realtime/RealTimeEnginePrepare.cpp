@@ -71,6 +71,9 @@ void RealTimeEngine::dropBroadcastGrade(RtEpochContext& ctx) {
  * satellites (or, with no record held at all, the correction on a zero clock).  It is erased from the epoch before
  * the slip detectors and the update, so its absence is handled as any other (its states pruned by the update, new
  * at its return).  A satellite without a clock record is not this rule's (processing.ssr_drop_unrecorded is).
+ *
+ * Inert unless the clock store declares the wire.  The decisions, edges and counters are @c StampedRecordGate's
+ * (realtime/StampedRecordGate.hpp); this seam asks the stores, erases the satellites left out and logs each edge.
  */
 void RealTimeEngine::dropUnheldStamped(RtEpochContext& ctx) {
     const SsrCorrectionStore& clock_store =
@@ -112,6 +115,12 @@ void RealTimeEngine::dropUnheldStamped(RtEpochContext& ctx) {
     }
 }
 
+/**
+ * @brief Two INFO lines: the broadcast record changes that the step tests met (silent without one), then the
+ *        stamped-record rule's counters (satellites, spells, epochs, seconds left out, the satellites still left out;
+ *        silent unless the rule left a satellite out).  Printed by @c logUserRunEndReport and @c flush().
+ * @param tag Where the line comes from ("end of run", "end of replay").
+ */
 void RealTimeEngine::logStampedRecordSummary(const char* tag) const {
     if (rec_hist_rebased_ > 0 || rec_hist_unknown_ > 0)
         log_manager_.getLogger("rt_engine")->info(

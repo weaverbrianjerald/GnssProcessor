@@ -7,17 +7,18 @@
 - **status:** open
 - **summary:** Continuation of card [MNR](MNR-NEW-MONOLITHS.md) at the 60 KB bar, from batch C on: the live user, the stop request, the
   byte sources and the station coordinates in files of their own (C); one owner for equal helpers (D); the long functions by steps
-  (E); the run state of eight engine features as structs (F). No key and no default changes, and no printed text or number but for
-  two corner cases of batches E and F (section "batch E"). The rules,
+  (E); the run state of eight engine features as structs (F); the real-time engine's header (G). No key and no default changes, and no
+  printed text or number but for two corner cases of batches E and F (section "batch E"). The rules,
   the survey and the ranking stay in card MNR.
-- **dates:** 2026-12-21 (batches C and D: code, proofs, syntax check), 2026-12-22 (batches E and F: the same; C and D built in round 50c)
+- **dates:** 2026-12-21 (batches C and D: code, proofs, syntax check), 2026-12-22 (batches E, F and G: the same; C and D built in round 50c, E and F in round 50d)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
 - **code (batch C):** branch `refactor/live-user-files-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/refactor_cd`, cut from
   batch B's tip `36dde83`.
 - **code (batch D):** branch `refactor/shared-helpers-2026-12-21`, the same worktree, on batch C.
 - **code (batch E):** branch `refactor/long-functions-2026-12-21`, the same worktree, on batch D with `int` `4e04914` merged in.
 - **code (batch F):** branch `refactor/run-state-structs-2026-12-21`, the same worktree, on batch E.
-- **run dirs:** `D:/GnssProcessorSupport/runs_setup6_*` (batch B), `runs_state2_*` (batches C and D), `runs_userEF_*` (thirteen arms for the
+- **code (batch G):** branch `refactor/engine-header-2026-12-22`, worktree `D:/GnssProcessorSupport/worktrees/refactor_g`, on batch F.
+- **run dirs:** `D:/GnssProcessorSupport/runs_setup6_*` (batch B), `runs_state2_*` (batches C and D), `runs_userEF_*` (fourteen arms for the
   round that takes batches E and F). Scripts, tables and logs: `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`, a folder a batch.
 - **source:** the managing session's orders of 2026-12-21 on batches B to F (card MNR, "the managing session's rulings"), and its
   order of the same evening on batches C and D.
@@ -25,9 +26,9 @@
 **Outcome.** Batch C is committed with its proofs and was built in round 50c: `ApplicationRealtime.cpp` goes from 1,124 to 554 lines and
 `StationInfoFile.cpp` from 1,238 to 913, and four concepts stand in files of their own. Batch D is committed with its proofs and was
 built in round 50c: 24 copies of helpers and ten literals go, and their users name one owner. Both enter the integration branch after batch B,
-in round 50c. Batch E is committed with its proofs and is not built: twelve long functions are spines of named steps, the longest from
-918 lines to 80, and four more share a helper. It enters after round 50c. Batch F is committed with
-its proofs and is not built: 59 members of the engine stand in eight structs, each in its feature's header.
+in round 50c. Batch E, built in round 50d: twelve long functions are spines of named steps, the longest from
+918 lines to 80, and four more share a helper. Batch F, built in round 50d: 59 members of the engine stand in eight structs, each in its feature's header. Batch G is committed with
+its proofs and is not built: `RealTimeEngine.hpp` goes from 2,750 to 1,943 lines and shows the steps of an epoch in their order.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -239,3 +240,66 @@ added for `87bdb2e`, whose RTCM half no other run enters. The round's own engine
 
 **What comes next for `RealTimeEngine.hpp`:** a design page, `batchF/DESIGN_engine_header.md`. 2,748 lines at `e405876`, 1,868 of them comment; five
 steps with their gains; one choice for the maintainer.
+
+## 2026-12-22: batches E and F at run time (round 50d)
+
+Round 50d's engine (`m1222r50d_eq`, 7d47f39e620c72e4) against round 50c's (5d2307984133e08d). Round 50d changes two printed lines on purpose: the
+union schedule's (`bcce07d`), which 17 of the 29 arms print, and the warning about an unreadable header file (`d308994`), which one prints.
+Their new words were computed from each arm's settings and written into linked copies of the old runs (`named_lines.py`), so the bar stayed strict.
+
+- **15 setup arms:** 0 differ. 273 files, 36,939 log lines, the setup's 4,935 character for character (`setup_arms/check_r50d_desk.txt`).
+- **14 user, live and network arms:** no product, trace, table, record or log line differs (241 files, 719,444 lines). In the four network arms the
+  same lines stand in another order: the 220 that the stations print at their first epoch inside the parallel loop. Each station's own lines and
+  all others keep their order (`user_arms/order_check.py`). The control, forecast before it ran: round 50c's engine twice on the same four arms
+  shows the same (`user_arms/order_ctl.txt`).
+- **The round's own set:** 50 runs with the state pair and the live user, the SBF arms, `cl26`, K1 to K5, and the Debug suite, 7,159 cases,
+  0 failed; its record is `gates/merge_r50d/`.
+
+## 2026-12-22: batch G, the real-time engine's header
+
+Steps 1 to 4 of `batchF/DESIGN_engine_header.md`, which the managing session released at 01:52. `RealTimeEngine.hpp` goes from 2,750 lines to
+1,943; its comment from 1,870 to 1,241.
+
+| commits | what | the header's lines |
+|---|---|---|
+| `17d4be3` | the long comments of 47 private functions stand at their definitions, a line or two stay; four section comments shrink to what a source's banner does not say | 2,353 |
+| `1e8ba11`, `4c47601` | seven types leave: three are defined in the source that uses them, four stand in feature headers (`TurboEditEpoch.hpp` and `DeclaredRoster.hpp` are new) | 2,254 |
+| `c29c651` | 21 run-end functions become private; the run-end lines stand in one block, in the report's order. Two stay public: the live user calls one, a test the other | 2,093 |
+| `66c174b`, `ff07a35`, `2ebc87e`, `dbd97a0`, `a7601f9`, `2a110cb`, `4b832f2`, `90b2db2` | 89 loose members in 15 structs, each in its feature's header (six headers are new) | 1,892 |
+| `0115b72`, `c418a61`, `8b71705`; `a04b511`, `ff76add` | the members by subject, the functions in the order of an epoch, under headings that name their files; words; the onboarding page (two) | 1,943 |
+
+**Left as it was, against the design:** the getters that only tests read. One getter that returns a whole struct would open a feature's inner
+state to every caller, for about 40 lines. The filter of the SSR input (three enumerations, three functions) stays as well: it is public, and
+`Application` and the tests name it. The nine public functions without a caller stay until the author has decided, and so does step 5
+(`FOR_THE_AUTHOR_engine_header.md`). Counted rightly, step 5 would take 61 helper functions and about 150 lines out of the header, not 125 and
+300 (`batchG/own_file.py`; correction at the end of the design page).
+
+**The proofs.** The comments (`batchG/comments_home.py`): in `17d4be3` 35 blocks stand whole in a source, the others were read sentence by sentence.
+The control changes one word in each block, and each is reported. The structs (`batchG/gather_proof.py`, `proof/gather.txt`): the renames are read
+from the headers, 89 members with the type and the start value they had; with the renames applied all 56 file versions are equal token for token
+but for two forward declarations that an include replaces. The control plants 64 faults, 64 are reported
+(`proof/gather_control.txt`). The three commits that order
+the header (`batchG/same_declarations.py`, `proof/order.txt`): the same 318 declarations, the owned components in their order.
+
+**What the text proofs did not show:** the engine's header lacked the includes of two new headers, and three headers named the wrong home of
+`GnssTime`. Both were found while the compile check was being prepared and mended in the commits themselves, before anyone had the branch.
+
+**The compile check** (no precompiled header, one slot): at `c418a61` all 98 sources that changed or include a changed header
+(`proof/tip_compile.txt`); each of the 18 changed headers by itself (`proof/header_alone.txt`); and each commit's own sources, 97 file
+checks over 18 commits (`proof/syntax_each.txt`): 0 failed. The three lints pass at `ff76add` (`proof/lints.txt`).
+Round 50d's Debug build stopped at a test whose object passed the limit of 65,279 sections; four more network tests have 669 to 1,261 left and
+include the engine's header. Batch G adds none to the two fullest (`batchG/sections_delta.py`, `proof/sections.txt`).
+
+**The independent check** (six readers, `batchG/review/six_readers.txt`). One looked for what a token proof cannot see: lifetimes, pointers into the
+structs, the order of destruction, what is set again at the start and at a restore. No change of behaviour; the regional wire stands again
+after the two tables its fill can point into. The others read every new short line, every moved comment, the structs' words and two pages:
+75 findings, some made by two readers, all about words and a third of them older than the batch. They are repaired, or reported below.
+
+**Found beside the work, unchanged:** (1) at an epoch under the bar on fixing, `resolveAmbiguities` returns before it clears the rows of the hold
+test's trace, so the replay and the live user write an earlier epoch's rows again under the new time; the solution does not read them.
+(2) The per-satellite readout records two events, `|LVL` and `|EPH`, that no row of its file shows. (3) `held_epoch_time` is written and never read, the
+counter `answered` of the presence edges is never raised, and `gpsToUtcTime` has no caller.
+
+**Not built, not linked, not run.** The members' places in the class change, so the objects cannot be equal; runs are the proof at run time. The same
+29 arms, the state pair and the live user are the bar, with no named line this time. On round 50d's tip the merge is clean and the unity scan sets no
+further source aside.

@@ -38,8 +38,8 @@ Seam contract (card NOM3 step EP1): a per-epoch seam is a free function (or one 
 
 ## Real-time engine: where new code goes (anti-regrowth decision-tree)
 
-`src/core/realtime/RealTimeEngine.cpp` got the same treatment (2,366 → 625 lines, 736 on 2026-11-13;
-`processEpoch` 1,438 → 135, `initialize` 343 → 19, `feedRtcmFrame` 256 → 78),
+`src/core/realtime/RealTimeEngine.cpp` got the same treatment (2,366 → 625 lines, 891 on 2026-12-22;
+`processEpoch` 1,438 → 135, now 236, `initialize` 343 → 19, `feedRtcmFrame` 256 → 78),
 cut **before** the RTF-4..9 service queue lands more accretion. The driver is now
 thin ordered orchestration. **Keep it thin**: new code goes in the seam matching
 its concern:
@@ -64,9 +64,10 @@ its concern:
   Pseudo-observation constraints belong after the update and before AR; those fed by the network are in
   `RealTimeEngineNetworkAtmosphere.cpp`. The detached hold is `RealTimeEngineDetachedHold.cpp`, the re-validation of
   the float ambiguities `RealTimeEngineAmbLevel.cpp`.
-- **New run-end summary of the user's side** → its function in the file of its subject, its call in
-  `logUserRunEndReport` (`RealTimeEngineRunEnd.cpp`), the one list of the replay, the live user and the network's
-  built-in user. A plain real-time run ends in `RealTimeEngine::flush()`, which keeps a list of its own.
+- **New run-end summary of the user's side** → its function in the file of its subject, its line in the block of
+  run-end lines of `RealTimeEngine.hpp` (they are private), its call in `logUserRunEndReport`
+  (`RealTimeEngineRunEnd.cpp`), the one list of the replay, the live user and the network's built-in user, and its call
+  in `RealTimeEngine::flush()`, which ends a plain real-time run and keeps a list of its own.
 - **New pre-update row screen or exclusion** (a test of the epoch's innovations against
   the predicted state that holds rows out of the update) → `RealTimeEngineScreen.cpp`
   (the engine side: S from the predicted covariance, exclusion keys, re-float, events,
@@ -80,6 +81,9 @@ its concern:
 - **New RTCM ingest step** → `RealTimeEngineIngest.cpp`. The obs-buffering loop
   and ephemeris push stay in the driver on purpose: they call the file-local
   anon-namespace helpers `isSystemActive` / `refreshGlonassSlots`.
+- **Also in a file of its own**: the code-bias gap response `RealTimeEngineCodeBiasGap.cpp`, the observe-mode
+  integer search `RealTimeEngineArObserve.cpp`, the user's cadence and its 1 s carry `RealTimeEngineCarry.cpp`, the
+  snapshot of the filter state `RealTimeEngineStateSnap.cpp`.
 
 Seam contract: a **private member function** (not a free function: every
 persistent value is already a `RealTimeEngine` member, so no `NetworkRunContext`
@@ -87,9 +91,16 @@ equivalent is needed) opening with an alias preamble reconstructing the driver's
 local names. Cross-seam per-epoch values travel in `RtEpochContext`, which owns
 nothing that outlives the epoch: **a value that must survive to the next epoch
 is a member, and putting it in the context silently cold-starts it every epoch.** The run
-state of a new feature is one struct in that feature's header, held as one member (as
-`GfJumpUserState` in `realtime/GfJumpUser.hpp`), not a row of loose members. Some older
-features still have theirs loose.
+state of a feature is one struct in that feature's header, held as one member (as
+`GfJumpUserState` in `realtime/GfJumpUser.hpp`), not a row of loose members. Some features
+with up to three values still have theirs loose. In `RealTimeEngine.hpp` the private
+functions stand in the order of an epoch and the data members by subject, under headings;
+a new one goes under its own.
+
+What a private function is for stands in the header in a line or two. Reasons, edge cases and
+parameters that need words stand at its definition, not in the header. A type that one step
+of the engine uses is declared in the header and defined in the source of that step (as
+`UnsettledEpoch`).
 
 Gate: `scripts/rt_seam_gate.ps1` + `scripts/rt_seam_compare.py` (4-arm same-build
 byte-identity A/B, all PASS at the 2026-08-01 cut). The cut's verbatim verifier,
