@@ -14,8 +14,8 @@
  * code delay of one station is a column of its local block, held at its seed outside
  * the solve, or not observed this epoch.  A residual census was needed to find
  * that the band-5 receiver delay was dropped from the solve by a substring test whose
- * justification the goldens do not satisfy.  This file makes that a table a reader
- * finds at run start:
+ * justification the goldens do not satisfy.  This file makes that a table, written after the first
+ * emitted epoch and again at the run end:
  *
  *     receiver IFB, GPS L5   rx_code_bias.ifb   ... held_at_seed 58 ...
  *     WARNING: receiver IFB, GPS L5: held at its first-epoch seed at 58 station(s);
@@ -49,9 +49,9 @@
  *      - serial, after the screens that remove observations: the anchored-union coverage
  *        gate (@c networkBuildPhaseDatumCandidates) and the eq34 hygiene block
  *        (@c networkAnchorHygiene), through @c noteWithheldPhaseBias.
- *  2. @c Application::networkSplitStation_ decides each column's @ref GnssProcessor::ParamDisposition "ParamDisposition"
- *     (border, local block, held coordinate, held at its seed by the run's
- *     @ref GnssProcessor::RxIfbRule "RxIfbRule", all-zero H) and reports it.
+ *  2. @c networkSplitStation decides each column's @ref GnssProcessor::ParamDisposition "ParamDisposition" (border,
+ *     local block, held coordinate, held at its seed by the run's @ref GnssProcessor::RxIfbRule "RxIfbRule" or by
+ *     network.station_single_band_park, read by no weighted row) and reports it.
  *  3. @c settleStationParams gives the set the split's dispositions and sorts the withheld
  *     parameters: one is kept only when the station still holds the column that takes it up
  *     (a satellite phase bias by the float ambiguity of the same satellite and signal, a
@@ -63,8 +63,8 @@
  *     instances with disposition @c Absorbed and their reason.
  *  5. @ref GnssProcessor::networkParamInventoryDrain "networkParamInventoryDrain" folds the slots serially after PASS B into the
  *     epoch's and the run's @ref GnssProcessor::ParamInventoryTally "ParamInventoryTally"; a station the produce phase
- *     rejected after its split, and a roster station that never reached its split (no
- *     usable observations, no rows, an exception), are each counted on their own line,
+ *     rejected after its split, and a roster station that never reached its split (no usable
+ *     observations, no rows, a state size mismatch, an exception), are each counted on their own line,
  *     not in the classes.
  *  6. @ref GnssProcessor::networkParamInventoryEpochTail "networkParamInventoryEpochTail" writes the table once after the first emitted
  *     epoch and @ref GnssProcessor::networkParamInventoryRunEnd "networkParamInventoryRunEnd" again in the run-end tail, each with a
@@ -76,20 +76,20 @@
  *
  * ### What is withheld but not counted as absorbed
  *
- * Three screens remove a station's observation together with its shared states: the
- * cross-station observability prefilter (a satellite seen by fewer than two stations,
- * @c Application::networkAssemblyPrefilter_), the signal-integrity withhold
- * (@c networkSignalIntegrity) and the measurement-admission withhold
- * (@c networkMeasurementAdmission).  No row is left for another parameter to absorb: PASS B
- * allocates the station's ambiguities from the observations it is given, so the ambiguity
- * of that signal leaves with the observation, both sides of the table drop together and
- * nothing is counted.  Hence, per satellite phase-bias class, the border count plus the
- * absorbed count equals the ambiguity count of the same signal (measured at N1b's gate on
- * both goldens, a three-band arm and a GPS+Galileo arm).
+ * Three screens remove a station's observation together with its shared states: the cross-station observability
+ * prefilter (a satellite seen by fewer than two stations, @c Application::networkAssemblyPrefilter_), the
+ * signal-integrity withhold (@c networkSignalIntegrity) and the measurement-admission withhold
+ * (@c networkMeasurementAdmission).  No row is left for another parameter to absorb: PASS B allocates the
+ * ambiguities from the observations it is given, so both sides of the table drop together and nothing is counted.
+ * Hence, per satellite phase-bias class, the border count plus the absorbed count equals the ambiguity count of the
+ * same signal (measured on both goldens, a three-band arm and a GPS+Galileo arm).  A fourth rule keeps the row and
+ * is not counted either: without network.cb_admission, @c Application::networkAssemblyRegisterColumns_ prunes a
+ * satellite code bias that fewer than two present stations hold.  The code row stays, and the station's clock and slant
+ * ionosphere take the bias up (some rows take a known value instead, network.code_pin_single_leg_hold).
  *
- * Trace class: nothing here is read by the solve except the rule, which is built once per
- * run and read by the split.  Plain value types, free functions and tables:
- * no behaviour classes, no virtual dispatch.
+ * Trace class: the solve reads none of the tallies.  It reads the rule, built once per run, and with the rule's
+ * knob effective each station's @c RxIfbStationState::signals, by which the harvest erases a re-seeded family's
+ * entries.  Plain value types, free functions and tables: no behaviour classes, no virtual dispatch.
  */
 
 #include "common/GnssIdentity.hpp"           // System, SatId, SignalId, StationId, FrequencyBand
@@ -139,9 +139,9 @@ namespace GnssProcessor {
         EstimatedLocal,       ///< Estimated: a column of the station's local block (A_r).
         HeldAtSeed,           ///< In the station's model at a fixed value (its seed), outside the solve.
         Absorbed,             ///< A shared satellite state a gate withheld from the station; another parameter of the station takes it up (@ref AbsorbedReason).
-        Pinned,               ///< Held by the datum: the station coordinates.
+        Pinned,               ///< Position held at the roster (an axis network.station_position_prior does not free).
         Dropped,              ///< Removed from the model with a stated reason (no column is given it yet).
-        Unobserved,           ///< In the layout, but its H column is all zero this epoch, so left out of the block.
+        Unobserved,           ///< In the layout, but no weighted row reads it this epoch, so left out of the block.
     };
 
     /// Number of @ref ParamDisposition values (the table's count columns).
@@ -238,8 +238,8 @@ namespace GnssProcessor {
     // =======================================================================
 
     /**
-     * @brief The declared rule behind the receiver IFB drop of
-     *        @c Application::networkSplitStation_.  Built once per run
+     * @brief The declared rule behind the receiver IFB drop of @c networkSplitStation
+     *        (network/assembly/StationSplit.cpp).  Built once per run
      *        (@ref networkRxIfbRule, held on @c ctx.param_inventory.rx_ifb) and passed to
      *        the split.
      *
@@ -279,7 +279,7 @@ namespace GnssProcessor {
         /// The premise the drop rests on.
         const char*      premise{"GIM weighting leaves the station ionosphere level free to "
                                  "absorb the band's receiver delay"};
-        bool             iono_weighting{false};  ///< estimation.ionosphere_weighting.enabled on this run.
+        bool             iono_weighting{false};  ///< estimation.ionosphere_weighting.enable on this run.
         bool             w6_iono_none{false};    ///< network.w6_iono_constraint is "none" on this run.
         /// The premise holds on this run: ionosphere weighting enabled and the W6
         /// ionosphere constraint not "none".
@@ -462,7 +462,7 @@ namespace GnssProcessor {
         /// shorter than the state): a defect, counted and printed, never filled in.
         long long                       no_disposition{0};
         /// Withheld states whose absorbing column the station no longer holds at the split
-        /// (@c absorberPresent false: the observation left before PASS B).  Counted and
+        /// (@c settleStationParams: the observation left before PASS B).  Counted and
         /// printed, not in the classes.
         long long                       absorbed_no_absorber{0};
     };
@@ -747,13 +747,13 @@ namespace GnssProcessor {
     struct NetworkRunEndView;
 
     /**
-     * @brief Run-end report: the receiver extra-band code delay and parameters as armed
-     *        (two sections).
+     * @brief Run-end report: the receiver extra-band code delay, the troposphere gradients, parameters as armed.
      *
-     * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
-     * beside it in ParamInventory.cpp, print in this order, each gated on its own knob:
+     * The subsystem's one row of kNetworkRunEndReports.  Its three sections, defined beside it in
+     * ParamInventory.cpp, print in this order; the first two print only with their key on:
      *   - networkRxExtraBandDelayRunEnd: the receiver extra-band code delay.
-     *   - networkParamInventoryTableRunEnd: parameters as armed.
+     *   - networkTropoGradientRunEnd: the troposphere gradients (network.estimate_tropo_gradients).
+     *   - networkParamInventoryTableRunEnd: parameters as armed, on every run.
      *
      * @param v The run at its end (network/runend/RunEnd.hpp).
      * @return 0, or the last non-zero verdict of its sections.
@@ -769,7 +769,7 @@ namespace GnssProcessor {
      */
     struct RxIfbReportLine {
         bool        warn{false};  ///< Logged at warn level (else info).
-        std::string text;         ///< The line, without the "Network (receiver extra-band code delay)" prefix.
+        std::string text;         ///< The line, without the prefix it is logged under (a warning has another one).
     };
 
     /**

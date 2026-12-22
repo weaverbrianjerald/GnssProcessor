@@ -45,9 +45,9 @@
  *   z_i = d_i - \operatorname{median}_{s \in \text{station}}
  *               \bigl(\operatorname{median}_{i \in s} d_i\bigr)
  * @f]
- * where @f$m_i@f$ is @c PppObservation::modeled. That value is state-free: it is
- * @c PppModel::computeBaseModeledValue (`src/core/model/PppModel.cpp`) plus the
- * pole-tide and higher-order-iono terms added at its call site,
+ * where @f$m_i@f$ is @c PppObservation::modeled. That value is free of the filter's states: it is
+ * @c PppModel::computeBaseModeledValue (`src/core/model/PppModel.cpp`) plus the pole-tide and
+ * higher-order-iono terms added at its call site (less the satellite's track with network.apriori_clock_track),
  *
  *     range - c*sat_clock - c*relativistic + ZHD*mf_d + antenna + bias
  *           + shapiro + otl + apl + solid_tide   (+ pole tide + higher-order iono)
@@ -56,7 +56,7 @@
  * and otl and apl are ocean-tide and atmospheric-pressure loading. There is no
  * receiver clock, no wet-troposphere state, no first-order slant iono and
  * no ambiguity in it. Hence @f$d_i@f$ is
- * @f$C^\text{obs} - \rho_\text{pred}(\text{SP3}) - c\,\delta t^s(\text{CLK})@f$
+ * @f$C^\text{obs} - \rho_\text{pred}(\text{SP3}) + c\,\delta t^s(\text{CLK})@f$
  * with the small deterministic corrections also removed. That tightens the healthy
  * spread at no extra cost: no product is queried again and this file takes no new
  * dependency.
@@ -85,10 +85,10 @@
  *    bands out-votes three satellites on one band and can set the centre. The
  *    screen then inverts: the corrupt satellite reads @f$z \approx 0@f$ and is
  *    admitted, and its healthy peers read @f$z \approx |d|@f$ and are rejected.
- *    The station guard cannot catch this case. At the default @c adm_max_frac of 0.5
- *    it fires only when failing satellites outnumber passing ones, while the capture
- *    needs the corrupt satellites to outnumber the healthy ones, and in the inverted
- *    screen the failing satellites are the healthy ones.
+ *    The station guard would not name the fault. It counts satellites, so here three of
+ *    four fail and it holds the whole station (@c adm_max_frac 0.5 by default), the three
+ *    healthy satellites with the corrupt one. A guard counting bands would not even fire:
+ *    the four corrupt bands outnumber the three healthy ones that fail.
  *    Reducing per satellite first also makes @c adm_min_sats bound the population it
  *    names: the median's sample size is the satellite count.
  *  - Code only. A constant offset on phase alone is indistinguishable from an
@@ -133,7 +133,7 @@
  *     over screened stations of each station's worst |z| and the network maximum
  *     |z| go into `network_epoch_status.csv`, and every over-bound cell that no
  *     response event named this epoch gets an ADMISSION-tier `adm_census` event
- *     (rate-limited per cell).
+ *     (rate-limited per cell). A station-guard epoch writes the station's own event instead.
  *  4. The arc re-entry vet (@c network.adm_revet). An admission record outlives its
  *     arc (it is kept for @ref GnssProcessor::kAdmArcForgetEp "kAdmArcForgetEp" epochs), so a channel that leaves the
  *     model set and returns later still carries `admitted = true` from before the
@@ -172,7 +172,7 @@
  *  - every screened band of the station is held for the epoch;
  *  - the arcs behind the holes are refloated (a hole in a stiff time-linked carry
  *    needs a wired response, or the carried value warps the solution);
- *  - one @c adm_station_event is emitted;
+ *  - one @c adm_station_event is emitted (rate-limited: the next one after @c kAdmEventHoldoffEp epochs);
  *  - every per-channel admission record is left untouched, so the next epoch
  *    re-tests from evidence rather than from a verdict this one could not support.
  *
@@ -180,10 +180,10 @@
  *
  * `networkMeasurementAdmission` runs
  *   * after the PASS A slip scans (the per-epoch slip detection) and their union
- *     into the funnel, because it inserts into `carry_slipped_ambs` /
- *     `carry_slipped_raw` and every consumer must see those insertions:
- *     `networkAnchorHygiene`, the deviation erase policy in PASS B (the per-station
- *     row build), `networkBuildCarryDdPriors` and the gap classifier;
+ *     into the funnel, because with network.carry_invariant it inserts into `carry_slipped_ambs` /
+ *     `carry_slipped_raw` and every consumer must see those insertions: the phase-datum election
+ *     (`networkAnchorHygiene`, `networkElectChainDatum`, the anchor-slip handover), the deviation erase
+ *     in PASS B, `networkBuildCarryDdPriors`, the gap classifier, the emit re-base and the roster audit;
  *   * after `networkAssemblyPrefilter_`, so a satellite the two-station
  *     observability gate has just erased is not screened, evented, or counted as
  *     admitted;
@@ -251,7 +251,7 @@ inline constexpr long long kAdmArcForgetEp = 2880;
 /// A constant rather than a knob: birth, onset and heal events are transitions and
 /// limit themselves, so the only two streams that can repeat are the `adm_census`
 /// events and a chronically bad station's guard event.  The value matches the prefit
-/// census's default holdoff, so the two event files read at the same cadence.
+/// census's default holdoff, so the two tiers of network_events.csv read at the same cadence.
 inline constexpr long long kAdmEventHoldoffEp = 20;
 
 /**
@@ -275,8 +275,8 @@ inline constexpr long long kAdmEventHoldoffEp = 20;
 struct MeasurementAdmissionArc {
     /// True while the channel is in the model set (it passed its last verdict, or it
     /// has healed).  Set false by a birth, re-entry or onset rejection and by the
-    /// strict re-entry hold (@c network.adm_revet_hold), and true again when
-    /// @c clean_run reaches @c network.adm_heal_ep.
+    /// strict re-entry hold (@c network.adm_revet_hold), and true again when @c clean_run reaches
+    /// @c network.adm_heal_ep or, under @c network.adm_revet, by a clean re-entry (no heal count).
     bool      admitted  = false;
     /// The heal counter: consecutive in-bound epochs accumulated while rejected.
     /// Reset to 0 by any failing epoch.  Not advanced on a station-guard epoch,
@@ -316,10 +316,10 @@ struct MeasurementAdmissionArc {
  * rather than fused, because the three answer different questions: a birth
  * rejection says the channel was never admissible, a resume rejection says a
  * corrupt arc was carried across a snapshot boundary, and an onset says a
- * previously good channel went bad.  Only an onset needs a refloat (at a birth the
- * refloat is a no-op), and only onsets can contradict the field finding that the
- * offset is present from the arc's first epoch.  Re-entries have their own
- * counters.
+ * previously good channel went bad.  At a birth the refloat is a no-op; an onset, a resume
+ * rejection, a refused re-entry and a station event need it.  Only onsets can contradict
+ * the field finding that the offset is present from the arc's first epoch.  Re-entries
+ * have their own counters.
  */
 struct NetworkMeasurementAdmissionTallies {
     // --- denominators -------------------------------------------------------
@@ -429,8 +429,8 @@ struct NetworkSlipFunnel;       // network/slip/SlipFunnel.hpp
  * tests/support/NetworkTestRun.hpp.
  *
  * @param run The run (network/driver/Run.hpp).
- *            Written: @c run.ctx (admission records, counters, and the per-epoch
- *            census values the epoch-status writer reads), @c run.traces
+ *            Written: @c run.ctx (admission records, event rate limits, arc-ledger reasons and
+ *            counters; the per-epoch census values go to @p events), @c run.traces
  *            (ADMISSION-tier `trace_events` rows) and @c run.setup.stations (a
  *            withheld band's satellite phase-bias and code-bias states, and the
  *            clock state of a satellite left with no observable, are pruned as the

@@ -1,8 +1,8 @@
 /**
  * @file MeasurementAdmission.cpp
  * @brief Product-referenced measurement admission: the screen for corrupt channels.
- *        The header describes the statistic, the increments and the ordering
- *        contract.
+ *        The header describes the statistic, the four parts (INC-1 to INC-4 below are
+ *        its parts 1 to 4) and the ordering contract.
  */
 
 #include "network/assembly/MeasurementAdmission.hpp"
@@ -253,11 +253,11 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
         // the number of bands it is tracked on, so one satellite tracked on four bands
         // out-votes three tracked on one and can set the centre.  The screen then
         // inverts (the corrupt satellite reads z ~ 0 and is admitted, its healthy
-        // peers read z ~ |d| and are rejected), and the station guard cannot catch
-        // it: the guard fires only when failing bands outnumber passing ones, while
-        // the capture needs the corrupt bands to outnumber the healthy ones, and in
-        // the inverted screen the failing bands are the healthy ones, so the two
-        // conditions exclude each other.  The case is reachable with the repository's
+        // peers read z ~ |d| and are rejected).  The station guard below counts
+        // satellites, so in this example it fires (three of four fail) and holds the
+        // whole station, the healthy satellites with the corrupt one, without naming
+        // the fault; a guard that counted bands would not even fire (three failing
+        // bands of seven).  The case is reachable with the repository's
         // shipped network configs (GPS+Galileo, frequency_mode "all", channel_mode
         // "all") at any station near the satellite floor.  Reducing per satellite
         // first also makes `adm_min_sats` bound the population it names: the median's

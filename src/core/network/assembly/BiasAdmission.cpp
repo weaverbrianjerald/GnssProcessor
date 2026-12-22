@@ -2,9 +2,9 @@
  * @file BiasAdmission.cpp
  * @brief Implementation of the W6 code-bias admission census (see the header).
  *
- * Pure scan over the raw synced-epoch vector.  Owns no state and
- * logs nothing: the caller logs the returned @c census table, which keeps this
- * seam free of spdlog like its sibling seams.
+ * runCensus is a pure scan over the raw synced-epoch vector: it owns no state and logs
+ * nothing.  networkCbAdmissionCensus runs it once and logs its table.  The file also holds the
+ * physical-bound prior on the code biases, its margin check and the run-end report.
  */
 
 #include "network/assembly/BiasAdmission.hpp"
@@ -208,8 +208,8 @@ void networkFoldCodeBiasKaulaPrior(NetworkRun& run, const NetworkEpoch& ep, Epoc
     // plan.declared_dimension is unchanged by construction (K3).  It targets the
     // code-dominated residual direction that the phase drop-and-heal cannot
     // reach: it anchors PB columns only, so a near-null direction with zero phase
-    // weight is outside its reach.  With the knob off the list is empty and
-    // addSharedPrior returns immediately (byte-identical).
+    // weight is outside its reach.  With the knob off the block is skipped
+    // (byte-identical).
     if (config_.networkCbKaulaPrior()) {
         const auto kp = NetworkSbasis::buildCodeBiasKaulaPriors(
             registered_code_keys, config_.networkCbKaulaSigmaM());
@@ -224,9 +224,9 @@ void networkFoldCodeBiasKaulaPrior(NetworkRun& run, const NetworkEpoch& ep, Epoc
                                      ContributionKind::CbKaula);
             ++ctx.counters.n_kp_epochs;
             ctx.counters.n_kp_cols += kp.size();
-            // The K2 anti-fragility margin is measured after the gate (in the
-            // one-shot block there), not here: it needs lambda_max of the same
-            // reduced system the gate judges, and calling reducedSharedNormals()
+            // The prior's margin is measured in stage 6 (networkKaulaMargin), before the S-basis
+            // completion and the rank gate, not here: it needs lambda_max of the
+            // reduced system with the clock datum rows, and calling reducedSharedNormals()
             // here would force the Schur reduction before the clock datum rows
             // are folded.  addSharedInfo would carry the shared-border delta
             // through the cached reduction in place, but the clock rows' w·HᵀH
@@ -245,8 +245,8 @@ void networkKaulaMargin(NetworkRun& run) {
     const std::shared_ptr<spdlog::logger>& log = run.log;
     NetworkEstimator& est = run.engines.est;
     // ---- End of the bindings ----
-    // The margin of the physical-bound prior is logged once, on the reduced system
-    // after that prior and the clock datum rows and before the S-basis completion's.  lambda_max
+    // The margin of the physical-bound prior is logged once, on the reduced system after that
+    // prior and the clock datum rows and before the rows of the S-basis completion.  lambda_max
     // here equals the gate's only on an epoch where the completion folds nothing and no clock-clone
     // view is formed (the gate then judges the clone-marginalized view).
     // A loose prior was rejected before because

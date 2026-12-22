@@ -25,12 +25,12 @@
  *                  withheld for the epoch, but its station states are kept, so
  *                  it registers again when coverage returns (no flapping
  *                  through prune and re-seed).
- *   - Quarantined: measurements kept; the per-station SM sat-bias state kept and
- *                  never pruned while the flag is on; never registered.  The
+ *   - Quarantined: measurements kept; the station's satellite code-bias state kept while
+ *                  its signal is usable (this gate prunes none); never registered.  The
  *                  state is a station-local nuisance that is Schur-eliminated
  *                  station-side and never enters the shared normals, spectrum
- *                  or rank gate.  This is the default class: pairs first seen
- *                  after the census window are quarantined automatically.
+ *                  or rank gate; the signal's phase bias is withheld as well.  The
+ *                  default class: pairs first seen after the census window are in it.
  *
  * Two admission tiers (see @ref GnssProcessor::NetworkBiasAdmission::runCensus "runCensus"):
  *   - tier 1 (count):  a station supports a pair iff it supplies a usable raw
@@ -45,17 +45,17 @@
  *                      demoted to quarantined.  This removes the datum-orphan
  *                      near-null directions at the source instead of at the gate.
  *
- * This struct introduces no stochastic machinery: quarantined states keep the
- * existing birth seed, initial sigma, sat_code_bias_q process noise and warm
- * cache.  @ref GnssProcessor::NetworkBiasAdmission::runCensus "runCensus" is a pure scan over the synced-epoch vector already in
- * memory; the result is a POD latched once into @ref GnssProcessor::NetworkRunContext "NetworkRunContext" and read
- * as a membership test at the registration site (only @c late_tracked changes
- * after the census).  Off by default (@c network.cb_admission); with the flag
+ * This struct introduces no stochastic machinery: a quarantined state is a free local column of its
+ * station for the epoch, linearized at 0, with no prior, no process noise and no carry.
+ * @ref GnssProcessor::NetworkBiasAdmission::runCensus "runCensus" is a pure scan over the synced-epoch vector already in
+ * memory; the result is latched once into @ref GnssProcessor::NetworkRunContext "NetworkRunContext" and read as
+ * a membership test at the registration site and at the phase-bias admission (networkAdmitSharedStates; only
+ * @c late_tracked changes after the census).  Off by default (@c network.cb_admission); with the flag
  * off the census never runs (@c active stays false) and the legacy per-epoch
  * path is byte-identical.  Under @c network.streaming the census is skipped
  * with a warning and the legacy gate is used.
  *
- * Sibling of @ref GnssProcessor::NetworkSbasis "NetworkSbasis" / @c NetworkPhaseDatum.  See
+ * Sibling of @ref GnssProcessor::NetworkSbasis "NetworkSbasis" and of network/solve/PhaseDatum.hpp.  See
  * docs/record/SPEC_cb_admission_card.md.
  */
 
@@ -76,8 +76,8 @@ struct SyncedEpoch;  ///< rinex/MultiRinexSync.hpp: the census input (forward-de
  * so a NetworkRunContext holding one by value costs nothing until @ref runCensus
  * fills it.  The admitted set uses the key format of the parameter-set sat-bias
  * states, @c "satellite|signal" (@ref StateKeys::makeSatBiasKey), so the
- * registration site can test membership directly against @c
- * getSatBiasStates() keys.
+ * registration site can test the texts of the stations' satellite code biases
+ * (@c satCodeBiasText of @c StationShared::sat_code_bias) directly.
  */
 struct NetworkBiasAdmission {
     /// @brief Per-pair census verdict.
@@ -96,7 +96,7 @@ struct NetworkBiasAdmission {
         Verdict     verdict{Verdict::LowCount};  ///< Census outcome for this pair (@c Admitted, or the tier that quarantined it).
     };
 
-    std::set<std::string> admitted;          ///< Datum-grade "sat|sig" keys (fast membership test at the registration site).
+    std::set<std::string> admitted;          ///< Datum-grade "sat|sig" keys (tested at registration and phase-bias gate).
     std::set<std::string> seen;              ///< Every "sat|sig" key the census observed (admitted ∪ census-quarantined); answers "was this classified?".
     std::vector<Pair>     census;            ///< Every pair seen in the window (deterministic key order), for logging and telemetry.
     std::set<std::string> late_tracked;      ///< Mutable during the run (not a census output): distinct keys first seen at the registration site after the census; deduplicates n_cb_late_quarantined.

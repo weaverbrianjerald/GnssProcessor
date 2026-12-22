@@ -243,9 +243,9 @@ int networkChannelAllRunEnd(const NetworkRunEndView& v) {
     const std::shared_ptr<spdlog::logger>& log = v.log;
     const SlipQcChannel& slip_qc = v.run.engines.slip_qc;
 
-    // All-channel family census and cross-channel exposure, beside the
-    // roster's table because the two answer the same question at different
-    // granularities.  Returns on its first line when the widening is not active.
+    // All-channel family census and cross-channel exposure: the question of the
+    // roster's table at another granularity (that table prints earlier in the run-end
+    // list).  Returns on its first line when the widening is not active.
     networkChannelAllRunEnd(ctx, config_, log,
                             slip_qc.counters.gap_reentry_extra_channel);
     return 0;

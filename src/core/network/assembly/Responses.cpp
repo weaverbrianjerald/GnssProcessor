@@ -263,10 +263,10 @@ bool responseSiteArmed(ResponseSite s, const NetworkKnobs& k, const GnssConfig& 
             if (ev.mode == "free_epoch") injectFreeEpoch = true;
             else                         injectArcErase = true;
         }
-    // A latch with a slip-detector cause (MW, LLI, IF-TD) or the harness's free-epoch tag.
+    // The slip latch by MW (with LLI), IF-TD or the harness; not the GF jump, three-carrier or earthquake causes.
     const bool slipLatch = config.networkCycleSlipMwDetect() || config.networkCycleSlipIfPhaseTd()
                            || injectFreeEpoch;
-    // local_carry is structurally empty under carry_invariant (the free-ambiguity lineage).
+    // The ambiguity carry (net::ArcState::amb) is empty under carry_invariant (the free-ambiguity lineage).
     const bool ambCarried = k.pl_on && !k.carry_invariant;
     const bool t4 = config.networkRaimAttribution() || injectArcErase;
     switch (s) {

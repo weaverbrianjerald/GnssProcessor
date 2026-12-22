@@ -24,8 +24,8 @@ namespace GnssProcessor {
      *
      * The families are the inventory of row contributions, split wherever a
      * reader has to tell two cases apart (for example the whitened local block, one kind
-     * per family of its primary column).  The run-start table "contributions as armed"
-     * prints every family with its declaration, so the table is the inventory.
+     * per family of its primary column).  The table "contributions as armed" prints every family with
+     * its declaration (four of them only on a run that folded one), so the table is the inventory.
      *
      * Names (@c contributionKindName) read from the general to the particular: the group's
      * form where it has one (data, prior, block, coupling, cb, border_carry, q3, clone),
@@ -50,7 +50,7 @@ namespace GnssProcessor {
         Eq34RpbPin,               ///< The eq34 datum receiver's receiver phase-bias pin.
         Eq34RpbRankFloor,         ///< The eq34 zero-mean receiver phase-bias rank floor.
         Eq34RpbTimeLink,          ///< The eq34 receiver phase-bias time link toward the carried value.
-        AnchorLevelHold,          ///< An anchoring station's geometry-free level direction held at its carried value beside its pins (network.phase_datum_anchor_level_hold).
+        AnchorLevelHold,          ///< An anchoring (or every) station's geometry-free level held at its carried value (network.phase_datum_anchor_level_hold, _all_stations).
         GloIfbAnchor,             ///< Zero-mean anchor rows on the GLONASS per-slot receiver IFB columns.
         GloIonoAnchor,            ///< Zero-mean anchor rows on the GLONASS slant-ionosphere columns.
         SimZeroIono,              ///< Test-only rows tying every slant ionosphere to absolute zero (network.sim_zero_iono_sigma_m; a fixture simulated without ionosphere).
@@ -86,7 +86,7 @@ namespace GnssProcessor {
         // --- Shared rows ---------------------------------------------------------------
         CbIfPin,                  ///< W6 code-bias datum: the per-satellite ionosphere-free pin row.
         CbSatGfPair,              ///< W6 code-bias datum: the per-satellite geometry-free pair row (sat_gf_datum).
-        CbExtraBandHeld,          ///< W6 code-bias datum: an extra-band column held at its own level.
+        CbExtraBandHeld,          ///< W6 code-bias datum: a newly seen extra-band column held at its family's level.
         CbExtraGf,                ///< W6 code-bias datum: an extra signal's geometry-free row (ISC asserted zero).
         CbSumToZero,              ///< W6 code-bias datum: the (constellation, signal) sum-to-zero row.
         CbFamilyBirth,            ///< Soft first-sighting family prior on a satellite's inter-family code-bias difference: one row per (satellite, birth), at 1/sigma^2, apart from the gauge rows.
@@ -95,7 +95,7 @@ namespace GnssProcessor {
         // --- Shared priors -------------------------------------------------------------
         CbKaula,                  ///< Loose physical-bound prior on the satellite code biases.
         PbHeal,                   ///< Drop-and-heal prior on a near-null phase-bias direction (the rank gate's response).
-        ShPrior,                  ///< Carried SH-VTEC prior.
+        ShPrior,                  ///< SH-VTEC prior: the climatology, always, and the carried value where there is one.
         PinBridge,                ///< eq34 pin bridge on an unpinned key (reattach hygiene).
         BorderCarryDiagonal,      ///< The border carry, diagonal form (D2, and the dense fold's leftovers).
         BorderCarryGaugeFree,     ///< The border carry, diagonal with the clock common mode downdated (the gauge-free fold).

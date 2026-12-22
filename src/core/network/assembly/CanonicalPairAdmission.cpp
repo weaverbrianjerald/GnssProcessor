@@ -27,13 +27,13 @@ namespace GnssProcessor {
         /// @brief The station's canonical pairs, keyed by constellation display name.
         ///
         /// Read directly from the model's latch: @c PppModel::exportCanonicalSignals
-        /// returns one row per decided (constellation, band, obs-type), so a
-        /// constellation absent from the result has not been decided yet.  The four
-        /// slots are filled by the RINEX band digit of each latched signal code,
-        /// which matches what the emulation meant by "band 1" and "band 2" and needs
-        /// no second band-name table.  A constellation that cannot fill all four
-        /// (structurally Galileo, whose band digits are 1/5/7/6) ends with
-        /// @c CanonicalPair::decided() false and is never screened.
+        /// returns one row per decided (constellation, band, obs-type).  A constellation
+        /// absent from the result has not been decided yet, or its latch holds no signal
+        /// on the pair's two bands.  The four slots are filled by the RINEX band digit of
+        /// each latched signal code (canonicalPairSlot): digits 1 and 2, or with
+        /// @p traits_bands the first two bands of the constellation traits.  A constellation
+        /// that cannot fill all four (Galileo on the digits 1 and 2) ends with
+        /// @c CanonicalPair::decided() false and is not screened.
         std::map<std::string, CanonicalPair> latchedPairs(const PppModel& model,
                                                           bool traits_bands) {
             std::map<std::string, CanonicalPair> out;
@@ -191,9 +191,9 @@ namespace GnssProcessor {
                     pit = cache.emplace(cons, fit->second).first;
                 }
                 if (!pit->second.decided()) {
-                    // A constellation the latch decided but that has no canonical
-                    // pair on band digits 1 and 2 (Galileo's digits are 1/5/7/6) is
-                    // outside this rule and is left untouched.
+                    // A constellation the latch decided without a code and a phase on
+                    // both bands of its pair (Galileo, when the pair is the digits 1
+                    // and 2) is outside this rule and is left untouched.
                     ++ctr.unscreened;
                     continue;
                 }

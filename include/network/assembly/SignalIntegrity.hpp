@@ -19,7 +19,7 @@
  *   * IF-TD (ionosphere-free time difference) needs three consecutive epochs.
  *   * LLI (the loss-of-lock indicator) is set at the receiver's discretion; in the
  *     design case below it flagged one slip of three.
- *   * GF (geometry-free) is not used at 30 s sampling.
+ *   * GF (geometry-free; network.cycle_slip.gf_arc_jump) tests an arc from its third sample.
  *
  * ## Design case
  *
@@ -43,14 +43,14 @@
  *    Diagnostics only.  The counts show from data whether the producer continues a
  *    degraded arc or drops it.
  *  - Classifier: @ref GnssProcessor::SignalIntegrityState "SignalIntegrityState".
- *  - Demotion: while a line of sight is unvetted, its phase rows fold at an
- *    inflated σ (`unvetted_sigma_scale`), or its phase observables are withheld for
- *    the epoch (`withhold_instead`).  Code rows are untouched: they are slip-immune
- *    and re-anchor the float.  Deweighting is preferred to a hard exclusion.
- *  - Regain refloat: a band that returns with no producer-registered gap refloats
- *    the ambiguities of every band on that line of sight through the slip funnel.
- *    Nothing bounds the slip, so the state is reset rather than repaired.  Full
- *    weight returns after `revet_ep` consecutive full-band epochs.
+ *  - Demotion: while a line of sight that has converged once in this run is unvetted (any line of
+ *    sight during a resume warm-up), its phase rows fold at an inflated σ (`unvetted_sigma_scale`), or
+ *    its phase observables are withheld for the epoch (`withhold_instead`).  Code rows are untouched:
+ *    they are slip-immune and re-anchor the float.  Deweighting is preferred to a hard exclusion.
+ *  - Regain refloat: a band that returns while the line of sight stayed present marks the ambiguities of every
+ *    band on it, to be reset rather than repaired, since nothing bounds the slip: in the slip funnel under
+ *    carry_invariant, pending-reseed on a warm leveling carry.  The births of PASS B consume the second mark before
+ *    the inject reads it, so there the carried prior still folds.  Full weight returns after the re-vet.
  *
  * ## Ordering contract
  *
@@ -58,8 +58,8 @@
  * `networkAssemblyPrefilter_`:
  *   * After the PASS-A slip scans and their union into the funnel.  The regain
  *     refloat inserts into `carry_slipped_ambs` and `carry_slipped_raw`, and every
- *     consumer (`networkAnchorHygiene`, the SH deviation erase in PASS B, the
- *     DD-prior build, the gap classifier) must see those insertions.
+ *     reader of the funnel (listed in network/slip/SlipFunnel.hpp: the phase datum first,
+ *     the signal roster's audit last) must see those insertions.
  *   * After `networkAssemblyPrefilter_`, so the census counts the line-of-sight set
  *     that actually folds rows.  A satellite erased by the two-station
  *     observability gate is not a signal-integrity event.
@@ -116,8 +116,8 @@ enum class SignalIntegrityState {
     /// Absent for at least one processed epoch and now present: the usual
     /// loss-of-lock recovery.
     Reentry,
-    /// A reference band went missing while the line of sight stayed present, and
-    /// returned within @c flicker_max_ep.  The producer registers no gap for this case.
+    /// A reference band went missing while the line of sight stayed present, and returned within @c flicker_max_ep.
+    /// While another phase tracks on, only the per-signal gap tier (cycle_slip.gap_reentry_per_signal) registers it.
     FlickerRegain,
     /// Contributing with fewer bands than its reference set, with the missing band
     /// still inside the flicker window.
@@ -232,8 +232,8 @@ struct NetworkSignalIntegrityTallies {
     long long sf_continuation_epochs = 0;
     long long los_vanished = 0;       ///< Present at the previous epoch and absent now, at a station that is present (a line-of-sight event, not a station outage).
     long long los_vanished_dual = 0;  ///< Of those, arcs that were dual-frequency at their last epoch: the "dropped on band loss" class.
-    long long standing_sf_arcs = 0;   ///< Distinct arcs never seen with two or more phase bands.
-    long long standing_sf_epochs = 0; ///< Epochs contributed by those arcs.
+    long long standing_sf_arcs = 0;   ///< Distinct arcs seen with fewer than two phase bands before ever being dual.
+    long long standing_sf_epochs = 0; ///< Epochs of that kind (every epoch of an arc until it is first seen dual).
     long long no_phase_epochs = 0;    ///< Epochs with code only, no phase observable.
 
     // --- Demotion ---
@@ -261,19 +261,19 @@ struct NetworkSignalIntegrityTallies {
     long long refloat_regain_ambs = 0;
     long long refloat_regain_reseeds = 0; ///< Ambiguity keys marked pending-reseed (the phase-leveling feed).
     /// Re-entries whose ambiguity keys were already in the slip funnel or marked
-    /// pending-reseed when this seam ran, meaning a PASS-A detector (MW or LLI)
-    /// caught the recovery.  The design assumes this case dominates; the counter
+    /// pending-reseed when this seam ran: a PASS-A drain caught the recovery, or a mark set before the outage
+    /// was still open.  The design assumes this case dominates; the counter
     /// measures it rather than assuming it.
     long long reentry_already_refloated = 0;
-    /// The complement: re-entries no detector refloated.  A large value contradicts
-    /// the assumption above.  The seam counts these and does not act on them.
+    /// The complement.  It also holds the re-entries answered through the free-epoch latch alone (the gap
+    /// re-entry and wind-up restart drains, on a pruned arc), which this test does not read.  Counted only.
     long long reentry_unrefloated = 0;
     /// Re-entries whose ambiguity state in the parameter set survived the outage.
-    /// Expected zero: `networkBirthLocalStates` prunes every ambiguity whose phase
-    /// observable is absent, with no grace epoch, except keys held by the soft-LLI /
-    /// gap bridge.  An absent arc therefore re-enters fresh and code-anchored.  A
-    /// nonzero value means that prune did not fire, or a held key bridged the
-    /// outage.  The carry one level up (phase leveling, invariant DD) can bridge an
+    /// `networkBirthLocalStates` prunes every ambiguity whose phase observable is absent,
+    /// with no grace epoch, so an arc absent at a present station re-enters fresh and
+    /// code-anchored.  It does not run for an absent station, whose set keeps its columns, so
+    /// the lines of sight of a station back from an outage count here.
+    /// The carry one level up (phase leveling, invariant DD) can bridge an
     /// outage; the gap classifier measures that, and this tally does not duplicate it.
     long long reentry_amb_state_live = 0;
     /// Re-entry epochs with LLI bit 0 set on a phase observable.
@@ -283,8 +283,8 @@ struct NetworkSignalIntegrityTallies {
     /// against the parameter set's ambiguities, and a re-entering arc's ambiguity has
     /// just been pruned, so the drain marks nothing even though the receiver reported
     /// loss of lock.  The invariant-DD chord for that arc, keyed independently of the
-    /// parameter set, is still carried.  The gap between the two counters measures
-    /// that hole.
+    /// parameter set, is still carried.  The gap between the two counters bounds that hole from above: the
+    /// gap re-entry drain answers an LLI through the free-epoch latch, which neither counter reads.
     long long lli_at_reentry_funnelled = 0;
     long long vet_completions = 0;        ///< Re-vets completed (a line of sight returned to full phase weight).
 };
@@ -303,9 +303,9 @@ struct NetworkSlipFunnel;       // network/slip/SlipFunnel.hpp
  *
  * @param run    The run.  Writes the band records and counters (`run.ctx`) and the
  *               SIGNAL-tier `trace_events` rows (`run.traces`).  Republishes each
- *               station's σ map and, under a withhold, prunes the withheld
- *               phase-bias states the way the coverage gate prunes a thin key's
- *               (`run.setup.stations`).  Reads the logger, the `carry_invariant`
+ *               station's σ map, marks the pending re-seeds of a regained line of sight and, under a
+ *               withhold, prunes the withheld phase-bias states the way the coverage gate prunes a thin
+ *               key's (`run.setup.stations`).  Reads the logger, the `carry_invariant`
  *               knob (gates the funnel insertion) and the processed-epoch index
  *               `run.engines.slip_qc.epoch_idx`.  The gap classifier counts gaps in
  *               the same index, so the two re-entry totals compare directly.

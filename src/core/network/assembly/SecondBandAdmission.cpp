@@ -142,8 +142,8 @@ const SyncedEpoch& networkSecondBandAdmission(NetworkRun& run, const SyncedEpoch
     const bool by_station = ctx.knobs.second_band_scope == SecondBandScope::Station;
     const int min_sats = ctx.knobs.second_band_min_sats;
 
-    // The processed-epoch clock of this seam: one increment per call, so a gap counts every
-    // epoch that reached the epoch body whether or not the unit was present.
+    // The epoch clock of this seam: one increment per call (an epoch that decimation drops later
+    // counts too), so a gap counts every epoch that reached the epoch body, the unit present or not.
     const long long epoch_idx = ctr.epochs++;
     const GnssTime& t = se_in.time;
 
@@ -185,9 +185,9 @@ const SyncedEpoch& networkSecondBandAdmission(NetworkRun& run, const SyncedEpoch
                     n_any += (r.bands >= 1) ? 1 : 0;
                 }
                 if (n_any == 0) {
-                    // No record of the constellation carries a modelled band: the producer
-                    // forms no row from any of them, so there is nothing to screen and the
-                    // unit's state is left as it is.
+                    // No record of the constellation carries a modelled band (a code and a phase
+                    // on one band): the unit is not screened and its state is left as it is. A
+                    // record with a listed code and no phase can still form a code row downstream.
                     ctr.records_unmodelled += static_cast<long long>(rs.size());
                     continue;
                 }
@@ -242,7 +242,7 @@ const SyncedEpoch& networkSecondBandAdmission(NetworkRun& run, const SyncedEpoch
             for (const Rec& r : rs) {
                 const std::string& sat = recs[r.k].satellite;
                 if (r.bands == 0) {
-                    ++ctr.records_unmodelled;   // no modelled band: no row is formed, nothing to screen
+                    ++ctr.records_unmodelled;   // no modelled band: not screened (a listed code alone may form a row)
                     continue;
                 }
                 ++ctr.records_screened;

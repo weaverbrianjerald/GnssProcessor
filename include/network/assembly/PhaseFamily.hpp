@@ -10,9 +10,9 @@
  * under the identity's names (network/driver/SetupIngest.cpp), so its ambiguities carry the identity's name; its codes
  * keep their own names and code biases unless network.phase_family_codes reads them under the identity's names too.
  * Its slip checks pair its phase with its own code.  A receiver whose file declares both a member and its identity is
- * refused at run start.  The table is declared by network.phase_families, typed once at run start by the roster
- * (@c signalRosterPhaseFamilies) and empty by default: every signal is then its own family and the run is
- * byte-identical.
+ * refused at run start.  The table is declared by network.phase_families, typed by @c signalRosterPhaseFamilies (at run
+ * start, by each step that needs it: the intake, the station setup, the product sink, the roster) and empty by default:
+ * every signal is then its own family and the run is byte-identical.
  */
 #pragma once
 

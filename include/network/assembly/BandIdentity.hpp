@@ -44,8 +44,8 @@
  * ### Both edges are events
  *
  * @c ADMISSION rows: @c band_identity_fail and @c band_identity_pass where a satellite starts and stops failing (with
- * @c trace, while its constellation is not parked), @c band_identity_third_fire and @c band_identity_third_pass where
- * the third-band trigger starts and stops firing at a station (while its constellation is not parked),
+ * @c trace), @c band_identity_third_fire and @c band_identity_third_pass where the third-band trigger starts and stops
+ * firing at a station (no row of either pair while the constellation or the whole station is parked),
  * @c band_identity_park and @c band_identity_return.  The run-end
  * report names the stations that failed, and counts those that could not be judged.
  *

@@ -8,13 +8,13 @@
  * A receiver tracks a satellite on its civil signals for a while before (and
  * after) it holds the semi-codeless pair that the station's canonical latch
  * selected.  Such a (station, satellite) epoch reaches the solve with one band
- * missing, or with a fallback tracking attribute on the band the latch did not
- * pick, and it degrades the solution on both beds.  An emulation of the rule below
- * that removed these records from the RINEX files increased the number of epochs
- * below a decimetre on the dual-frequency field network and on the triple-frequency
- * network with L5 at all 59 stations, and lowered the dual network's first-hour
- * error (docs/record/refound/GRS_gap_reentry_per_signal_2026-09-20.md §5 and §6).  This
- * seam applies that rule inside the producer.
+ * missing.  An emulation that removed these records from the RINEX files increased
+ * the number of epochs below a decimetre on two field networks
+ * (docs/record/refound/GRS_gap_reentry_per_signal_2026-09-20.md §5 and §6); this seam
+ * applies the rule inside the producer.  It withholds the same records but does not
+ * reproduce the gain, and on the dual-frequency field network it is worse than no rule:
+ * the emulation had also moved the first-epoch signal latch of 13 stations, and that gave
+ * the gain.  The key stays off (@c GnssConfig::networkCanonicalPairAdmission).
  *
  * ### The rule
  *
@@ -33,14 +33,14 @@
  *
  * A constellation for which the latch has decided no canonical pair (no code and
  * phase on both band digits) is left untouched: its observations pass unchanged.
- * This covers every constellation on its first processed epoch, and structurally
- * Galileo, whose bands are 1/5/7/6 and which has no band-2 canonical.  On the
- * GPS and Galileo files this seam was measured on, only GPS is in scope.
+ * This covers every constellation on its first processed epoch, and Galileo, which has no band-2
+ * canonical, unless @c network.n3c_canonical_pair_traits takes its pair from the traits (1 and 5).  On the
+ * GPS-only configurations this seam was measured on, the Galileo case does not arise.
  *
  * ### Where it acts, and why there
  *
- * At the top of the epoch body, on a per-epoch mutable copy of the
- * @c SyncedEpoch, immediately after the event-harness injector and therefore
+ * At the top of the epoch body, on a per-epoch mutable copy of the @c SyncedEpoch,
+ * after the event-harness injector and the station verdict's withhold, and therefore
  * upstream of @c PppModel::computeModels, every T0 detector,
  * @c networkComputeRawObservables and assembly.  It uses the same site
  * and the same scratch-buffer contract as @ref GnssProcessor::networkInjectEpoch "networkInjectEpoch", for the same
@@ -99,16 +99,16 @@ namespace GnssProcessor {
      * @brief The four latched observables that make up one constellation's
      *        canonical pair at one station.
      *
-     * Filled from @c PppModel::exportCanonicalSignals by band digit: @c l1 / @c c1
-     * are the phase and code whose RINEX code has digit '1', @c l2 / @c c2 those
-     * with digit '2'.  A constellation whose latch supplies fewer than all four is
+     * Filled from @c PppModel::exportCanonicalSignals by band digit (@ref canonicalPairSlot): @c l1 / @c c1 are
+     * the phase and code of digit '1', @c l2 / @c c2 those of digit '2'; with network.n3c_canonical_pair_traits, of
+     * the traits' first two bands (Galileo '1' and '5').  A constellation whose latch supplies fewer than all four is
      * not screened (@ref decided is then false).
      */
     struct CanonicalPair {
-        std::string l1;   ///< canonical phase on band digit 1 (e.g. "L1W").
-        std::string c1;   ///< canonical code on band digit 1 (e.g. "C1W").
-        std::string l2;   ///< canonical phase on band digit 2 (e.g. "L2W").
-        std::string c2;   ///< canonical code on band digit 2 (e.g. "C2W").
+        std::string l1;   ///< canonical phase on the pair's first band (e.g. "L1W").
+        std::string c1;   ///< canonical code on the pair's first band (e.g. "C1W").
+        std::string l2;   ///< canonical phase on the pair's second band (e.g. "L2W").
+        std::string c2;   ///< canonical code on the pair's second band (e.g. "C2W").
         /**
          * @brief True when the latch supplied all four slots (the only case screened).
          * @return True when @c l1, @c c1, @c l2 and @c c2 are all non-empty; false when any slot is
@@ -207,14 +207,14 @@ namespace GnssProcessor {
      *        memory and the latched per-station canonical pairs.
      *
      * Not part of the warm-resume fingerprint and not snapshotted, like the other
-     * forward-only observer states on this path.  With @c armed false, every
-     * member stays untouched and the seam is unreachable.
+     * forward-only observer states on this path.  With @c armed false only @c keep_ep and
+     * @c traits_bands are set (at arming), and the seam returns its input at once.
      */
     struct NetworkCanonicalPairState {
         bool armed{ false };      ///< network.canonical_pair_admission.
         int  keep_ep{ 3 };        ///< network.canonical_pair_keep_epochs (clamped at 0).
         bool traits_bands{ false };  ///< network.n3c_canonical_pair_traits: the pair's bands come from the traits.
-        long long epochs{ 0 };    ///< seam invocations: the processed-epoch clock of this seam.
+        long long epochs{ 0 };    ///< seam invocations: one per synced epoch past the start offset, before decimation.
         /// (station index, satellite) -> its admission state.
         std::map<std::pair<int, std::string>, CanonicalPairTrack> track;
         /// station index -> constellation -> its latched canonical pair.  Refreshed
@@ -251,7 +251,7 @@ namespace GnssProcessor {
      * @brief Arm the rule from config (once, at run start).
      *
      * @param ctx     Run context; @c ctx.carry.cpa is filled in.
-     * @param config_ The run's config (reads the two @c network.canonical_pair_* knobs).
+     * @param config_ The run's config (reads the two @c network.canonical_pair_* knobs and n3c_canonical_pair_traits).
      * @param n_sta   Producer roster size (sizes the per-station latch cache).
      *
      * When disabled, @c armed stays false and nothing else in the admission is reachable.
@@ -268,7 +268,7 @@ namespace GnssProcessor {
      * @param stations The producer roster: the screened set, and the source of each
      *                 station's canonical latch.  The held-out closed-loop consumer
      *                 is not on it and is therefore never screened.
-     * @param se_in    The epoch as it reaches the seam (after the injector).
+     * @param se_in    The epoch as it reaches the seam (after the injector and the station verdict's withhold).
      * @param scratch  Caller-owned buffer that receives the pruned copy.
      * @return @p se_in itself when the rule is disarmed or withheld nothing this
      *         epoch (no copy is taken; the byte-identical path), otherwise a
@@ -318,8 +318,8 @@ namespace GnssProcessor {
 
         /// --- Run-end telemetry of canonical-pair admission.
         /// The on-path readout of the rule (standing invariant 4): a `withheld_total` of
-        /// zero on an armed run is dead wiring, and the teardown line says so in those words
-        /// rather than reading as a quiet run.  Untouched unless
+        /// zero on an armed run is dead wiring when nothing was screened, and otherwise a
+        /// property of the data; the teardown line says which.  Untouched unless
         /// network.canonical_pair_admission.
         NetworkCanonicalPairCounters cpa;
     };
