@@ -39,7 +39,8 @@ struct EpochScheduleCounters {
 
 /**
  * @brief The union schedule's line: what MultiRinexSync built (the setup line, repeated at the
- *        run end).
+ *        run end).  It counts the epochs inside the run, and names the stations whose files were read
+ *        outside it.
  * @param r      The synchronizer's report (MultiRinexSync::scheduleReport).
  * @param datum  The clock datum station.
  * @param floor  @c network.epoch_schedule_min_stations.
