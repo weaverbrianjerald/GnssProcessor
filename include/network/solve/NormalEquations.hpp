@@ -1939,7 +1939,6 @@ private:
                             const Eigen::VectorXd& u_r_r, const StationPrior& prior,
                             StationPdFailure& pd_record, bool& pd_rejected) const;
 
-    /// One slot of the form pool (@ref formStations / @ref commitStation).
     /// How a slot's normal blocks were formed, for @ref StationFormationCounts.
     enum class StationFormation : unsigned char {
         none,     ///< the sparse formation is off, or the inputs failed a check before the formation
@@ -1947,6 +1946,7 @@ private:
         dense     ///< the formation declined the shape; the dense products formed them
     };
 
+    /// One slot of the form pool (@ref formStations / @ref commitStation).
     struct StationForm {
         Station st;                          ///< the local block the commit makes the next active station
         StationFormation formation{StationFormation::none};   ///< counted by @ref commitStation, also when the slot holds an error
@@ -2021,14 +2021,6 @@ private:
     /// One (block, row, col, coeff) term of a station's DD-prior reconstruction correction.
     struct DdStationTerm { std::size_t block; Eigen::Index row; Eigen::Index col; double coeff; };
     std::vector<std::vector<DdStationTerm>> station_ddprior_;  ///< station → its DD-prior terms
-    /**
-     * @brief Apply the sum-to-zero gauge correction of @ref reconstructStation to @p x_r in
-     *        place: @f$x_r \mathrel{-}= n_r(\gamma - g^\top x_s)/\beta@f$ per folded gauge
-     *        with a term at @p station.  No-op when no gauge is folded.
-     * @param station A valid station index (checked by the caller).
-     * @param x_s     The shared estimate (size checked by the caller).
-     * @param x_r     [in,out] length @c n_local of the station.
-     */
     /// @brief The arithmetic of @ref reconstructStation for an active station and an
     ///        @p x_s of size @c n_shared (checked by the callers): the one implementation
     ///        that the direct path and @ref holdStationSolutions both call.
@@ -2045,6 +2037,14 @@ private:
     Eigen::VectorXd held_x_s_;               ///< the held shared estimate (compared byte for byte)
     std::vector<Eigen::VectorXd> held_x_r_;  ///< per active station: the held nuisance estimate
 
+    /**
+     * @brief Apply the sum-to-zero gauge correction of @ref reconstructStation to @p x_r in
+     *        place: @f$x_r \mathrel{-}= n_r(\gamma - g^\top x_s)/\beta@f$ per folded gauge
+     *        with a term at @p station.  No-op when no gauge is folded.
+     * @param station A valid station index (checked by the caller).
+     * @param x_s     The shared estimate (size checked by the caller).
+     * @param x_r     [in,out] length @c n_local of the station.
+     */
     void applySumZeroCorrection(std::size_t station, const Eigen::VectorXd& x_s,
                                 Eigen::VectorXd& x_r) const;
     /**
