@@ -1,8 +1,8 @@
 #pragma once
 /**
  * @file RingFixWindow.hpp
- * @brief The windowed residual monitor of held ring-fix links (network.ring_fix.window_monitor; card NRF section
- *        132): measure only, nothing released, no product changed.
+ * @brief The windowed residual monitor of held ring-fix links (network.ring_fix.window_monitor): measure only,
+ *        nothing released, no product changed.
  *
  * For every held link with a post-fit ionosphere-free residual r(t) the monitor forms, each epoch:
  *   - the scaled sums S+(t) = max(0, S+(t-1) + r/s - d/s), S-(t) = max(0, S-(t-1) - r/s - d/s) with two class
@@ -19,10 +19,10 @@
  * a release, a tree entry, the run's end of the link) or at a new hold of the link.
  *
  * The residual enters at the resolution of network_ring_fix.csv (five decimals of a metre), so an offline replay of
- * that trace reproduces every episode (the stage's bar 4).  Sums start from zero before the hold's first row with a
+ * that trace reproduces every episode.  Sums start from zero before the hold's first row with a
  * residual; a held row without a residual leaves every statistic unchanged.
  *
- * The sign statistic (network.ring_fix.sign_release; card HLA, the forms of its report 0) is the monitor's second
+ * The sign statistic (network.ring_fix.sign_release) is the monitor's second
  * part, run with that key alone: per held link the narrow-lane projection b of its two post-fit phase residuals (each
  * at five decimals of a metre, the resolution of network_pf_rows.csv), its trailing 30-minute mean within the hold
  * (kRingFixSignMinRows rows), the mean's elevation band (from the window's mean elevation), and z = mean / scale with
@@ -191,7 +191,7 @@ struct RingFixSignEpisode {
 
 /**
  * @brief The narrow-lane projection of a held link's two post-fit phase residuals, b = (r1 - gamma r2) /
- *        (1 + gamma^2) with gamma = (lambda1 / lambda2)^2 (report 0 of card HLA; GPS L1/L2 0.6071, Galileo E1/E5a
+ *        (1 + gamma^2) with gamma = (lambda1 / lambda2)^2 (GPS L1/L2 0.6071, Galileo E1/E5a
  *        0.5576).
  * @param r1      Band-1 post-fit phase residual (m).
  * @param r2      Band-2 post-fit phase residual (m).

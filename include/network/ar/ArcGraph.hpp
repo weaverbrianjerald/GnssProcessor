@@ -361,7 +361,7 @@ struct Component {
 std::vector<Component> arcComponents(const ArcGraph& g, std::uint8_t band_mask, const std::vector<int>& vertex_rank);
 
 /**
- * @brief Every station and satellite with a usable arc as one component (ARL tree_basis grows
+ * @brief Every station and satellite with a usable arc as one component (the tree_basis grows
  *        one tree over the whole family).
  * @param g The graph.
  * @param band_mask The bands an arc must be present in.
@@ -402,7 +402,7 @@ struct ForestRules {
     bool refuse_ineligible_first{false};  ///< Pass 1 refuses a non-eligible host in the same way (chain only).
     bool by_durability{false};            ///< Chain: longevity order of new edges.  Baseline: the most durable reference satellite (the maximum over common satellites of the weaker arc's durability).
     int  min_common{2};                   ///< Baseline: common satellites a link needs in the first round.
-    bool stop_at_gap{false};              ///< Baseline: stop when no station reaches min_common (ARL tree_basis) instead of finishing through one common satellite.
+    bool stop_at_gap{false};              ///< Baseline: stop when no station reaches min_common (the tree_basis) instead of finishing through one common satellite.
     /// Chain: per arc, an arc to try first whenever a vertex needs a new edge (the links whose
     /// integers the ring fix holds, network.ring_fix.held_first); null: none, the walk as built.
     const std::vector<char>* held_arcs{nullptr};
@@ -480,7 +480,7 @@ struct SpanningForest {
     std::vector<int>         parent_arc;     ///< Per vertex: the arc to its parent (-1: a root or unreached).
     std::vector<int>         station_order;  ///< Station slots in attachment order (the basis order).
     std::vector<StationLink> links;          ///< Baseline rule only, in attachment order.
-    std::vector<int>         unreached;      ///< Component vertices left out (ARL stop_at_gap only).
+    std::vector<int>         unreached;      ///< Component vertices left out (stop_at_gap only).
     std::vector<int>         reseats;        ///< Incumbent links not kept, indexed by Reseat.
 };
 
@@ -625,7 +625,7 @@ struct BasisCycle {
 
 /// Which chords a short basis closes.
 enum class BasisCoverage : std::uint8_t {
-    ParentOnly,  ///< Only chords whose satellite the link parent tracks, against the link reference (ARL tree_basis, decision identity).
+    ParentOnly,  ///< Only chords whose satellite the link parent tracks, against the link reference (the tree_basis, decision identity).
     Full         ///< Every chord of every band: the whole cycle lattice.
 };
 
@@ -685,7 +685,7 @@ CycleBasis fundamentalBasis(const ArcGraph& g, const SpanningForest& f, int band
 CycleBasis shortCycleBasis(const ArcGraph& g, const SpanningForest& f, BasisCoverage coverage,
                            const CycleBasis* sticky = nullptr);
 
-// ---- 4b. A tree edge against the chords that cross it (card TET) -----------------------------------
+// ---- 4b. A tree edge against the chords that cross it -----------------------------------
 
 /// One tree edge of a family's band, as the crossing score reads it.
 struct CrossingEdge {
@@ -708,7 +708,7 @@ struct CrossingScore {
 };
 
 /**
- * @brief Score each tree edge against the chords that cross it (card TET, section 2).
+ * @brief Score each tree edge against the chords that cross it.
  *
  * A chord crosses an edge when the edge is a term of the chord's fundamental cycle, so no tree walk is
  * made here.  A chord's remainder is oriented +1 when the chord's station lies on the edge's child side:
@@ -720,7 +720,7 @@ struct CrossingScore {
  * @param edges  The tree edges.
  * @param chords The chords with a float; one without a cycle, or whose cycle does not hold the chord, is
  *               skipped.
- * @param near   The bound of the share s (cycles; card TET: 0.1).
+ * @param near   The bound of the share s (cycles; the tree-edge test gives kRingFixTreeEdgeNear).
  * @return One score per edge, in the order of @p edges.
  */
 std::vector<CrossingScore> crossingScores(const std::vector<CrossingEdge>& edges,

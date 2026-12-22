@@ -38,8 +38,8 @@
  * every call site tests it first, so no branch below is reachable and the output is
  * byte-identical.
  *
- * The rule's numbers are constants of this file, frozen by the card that pre-registered the
- * mechanism before any graded run; they are not keys.
+ * The rule's numbers are constants of this file, fixed in writing before any graded run of the
+ * mechanism; they are not keys.
  *
  * The rule's four time windows (@ref kRingFixWindowDefaultS, @ref kRingFixGapS, @ref kRingFixPersistDefaultEpochs,
  * @ref kRingFixMonitorEpochs) take their values from their rows in the table of time windows
@@ -113,13 +113,13 @@ inline constexpr int kRingFixSettledMinSats = 4;
 /// Rule "largest": another set replaces the incumbent once it holds this many more satellites.
 inline constexpr int kRingFixSettledHysteresis = 2;
 /// The re-attachment of untied satellites (network.ring_fix.reattach): how long a satellite of a family's tree stays
-/// unsettled and without a tie before its tree edge may move (s; card NRF section 102.2).
+/// unsettled and without a tie before its tree edge may move (s).
 inline constexpr double kRingFixReattachDwellS = 1800.0;
 /// The re-attachment: how long after a move its satellite is not moved again (s), longer than its links' window and
-/// persistence after the re-host (section 102.2).
+/// persistence after the re-host.
 inline constexpr double kRingFixReattachHoldoffS = 3600.0;
 /// The re-attachment: the smallest common offset of the candidates that moves a satellite, ionosphere-free (cycles);
-/// below it and below the wide lane's the links are converging onto the satellite's level (section 102.2).
+/// below it and below the wide lane's the links are converging onto the satellite's level.
 inline constexpr double kRingFixReattachMinOffsetIfCyc = 0.10;
 /// The re-attachment: the smallest common offset of the candidates that moves a satellite, wide lane (cycles).
 inline constexpr double kRingFixReattachMinOffsetWlCyc = 0.15;
@@ -235,7 +235,7 @@ const char* ringFixReleaseName(RingFixRelease c);
  */
 const char* ringFixRefuseName(RingFixRefuse c);
 
-/// Why a hold-table hit in PASS B was not folded as a hold row (card CNN row 4; the first test it failed).
+/// Why a hold-table hit in PASS B was not folded as a hold row (the first test it failed).
 enum class RingFixRowSkip : std::uint8_t {
     TreeEdge,        ///< The arc is a tree edge of the chain: its 1e10 pin is the frame, a second row would fight it.
     IndexPastState,  ///< The arc's column index lies past this epoch's linearization point x_lin.
@@ -641,7 +641,7 @@ struct RingFixLinkId {
 };
 
 /**
- * @brief A link as a run-end line names it (card CNN rows 2 and 4): the station, the satellite, the signals and the
+ * @brief A link as a run-end line names it: the station, the satellite, the signals and the
  *        ring at the epoch it was counted.  The station is a roster index, named at the run end.
  */
 struct RingFixNamedLink {
@@ -961,7 +961,7 @@ struct RingFixCounters {
     long long keep_refused_unchecked{0};  ///< Refused: back across a gap, the held pair not measured across it.
     long long keep_refused_shifted{0};    ///< Refused: the gap re-entry test found the held pair shifted.
     long long keep_refused_signature{0};  ///< Refused: the near-null signature sits at a whole step.
-    // The names behind the counts (card CNN rows 2 and 4).  Filled serially (the decision, the station tally in
+    // The names behind the counts.  Filled serially (the decision, the station tally in
     // station order); read by the run-end lines only.
     std::map<std::string, long long> pair_link_epochs;   ///< Chord link-epochs considered, per listed pair "E:L1C/L5Q" (network.ring_fix.pairs set only).
     BoundedTally<std::string> excluded_families;         ///< Chord link-epochs not considered, by family "E:L1X/L5X" (the first ten).
@@ -999,7 +999,7 @@ struct RingFixUntiedOutcome {
 
 struct RingFixTruth;   // below: the fixture's truth (simulation only)
 
-// ---- The tree-edge test (network.ring_fix.tree_edge_test; card TET) --------------------------------
+// ---- The tree-edge test (network.ring_fix.tree_edge_test) --------------------------------
 // A tree edge of the chain scored against the float chords that cross it (arcgraph::crossingScores): an edge
 // whose crossing chords agree on one non-zero remainder is flagged; under "cut" it is cut at the next election
 // (cause tree_edge_split).  Functions: network/ar/RingFixTreeEdge.hpp.
@@ -1016,7 +1016,7 @@ enum class RingFixTreeEdgeMode : std::uint8_t {
 /// @return Its name.
 const char* ringFixTreeEdgeModeName(RingFixTreeEdgeMode m);
 
-// The flag as registered in card TET, section 2 item 7.
+// The flag's numbers, fixed before the test's first run (network/ar/RingFixTreeEdge.hpp describes the flag).
 inline constexpr double kRingFixTreeEdgeNear = 0.1;       ///< The share's bound: within this of the mean (cycles).
 inline constexpr double kRingFixTreeEdgeMinAbsMean = 0.2; ///< |m| at or above this (cycles).
 inline constexpr int    kRingFixTreeEdgeMinChords = 5;    ///< n at or above this.
@@ -1025,7 +1025,7 @@ inline constexpr int    kRingFixTreeEdgeStride = 4;       ///< Sampled at every 
 inline constexpr double kRingFixTreeEdgeBarS = 3600.0;    ///< "cut": the cut link's integers are refused this long (s).
 
 /**
- * @brief The null's 99.9 % quantile of the share s for n crossing chords (card TET, results: the scores of every
+ * @brief The null's 99.9 % quantile of the share s for n crossing chords (from the scores of every
  *        edge-epoch of the two valid simulator runs, 0 wrong held).
  *
  * Narrow lane (GPS; BeiDou takes the same column, the null having no BeiDou run): 1.000 (n 5 to 7), 1.000 (8 to
@@ -1123,7 +1123,7 @@ struct RingFixTreeEdgeTest {
 };
 
 // ---- The windowed residual monitor (network.ring_fix.window_monitor; measure only) ----------------
-// Card NRF section 132.  Nothing is released and no product changes: the monitor forms its statistics on every held
+// Nothing is released and no product changes: the monitor forms its statistics on every held
 // link, writes them to network_ring_fix_window.csv, and raises a RINGFIX event at the open and at the close of each
 // episode, per form.  Functions: network/ar/RingFixWindow.hpp.
 
@@ -1175,9 +1175,9 @@ inline constexpr double kRingFixWindowFootprintShare = 0.0135 / 0.10894;
 inline constexpr double kRingFixWindowShareM = 0.004;
 inline constexpr double kRingFixWindowShareOverlapS = 1800.0;   ///< See kRingFixWindowShareM (s).
 
-// ---- The sign release (network.ring_fix.sign_release; card HLA) ----
+// ---- The sign release (network.ring_fix.sign_release) ----
 // The statistic lives in the window monitor (network/ar/RingFixWindow.hpp, ringFixSignStep); its trip is the residual
-// monitor's (release cause Monitor, trigger Sign).  The forms are report 0's of card HLA: the narrow-lane projection
+// monitor's (release cause Monitor, trigger Sign).  Its forms: the narrow-lane projection
 // b = (r1 - gamma r2) / (1 + gamma^2), gamma = (lambda1 / lambda2)^2, of the held link's two post-fit phase residuals;
 // its trailing 30-minute mean within the hold; z = mean / (1.4826 median |mean|) over the other held links of the
 // mean's elevation band in the trailing hour.
@@ -1283,7 +1283,7 @@ inline constexpr std::size_t kRingFixPostfitBandMin = 20;
 /// Held links with a full level a station needs for its common level (the station-event test).
 inline constexpr std::size_t kRingFixPostfitStationMin = 4;
 
-/// The settle test before a decision (network.ring_fix.settle_test; card PSF, item a). A link in its persistence run
+/// The settle test before a decision (network.ring_fix.settle_test). A link in its persistence run
 /// carries s = (n_if(t) - n_if(t0)) / sqrt(sigma_if(t0)^2 - sigma_if(t)^2), its float's change over the run against
 /// what two nested estimates of one constant allow (t0 the run's first epoch). A decision that reaches its persistence
 /// count waits (refusal Settle, the count kept) while its s stands out of the same epoch's other candidates: the
@@ -1297,7 +1297,7 @@ struct RingFixSettle {
     long long untested{0};           ///< Decisions without a usable cross-section (decided as without the test).
     double    max_v{0.0};            ///< The largest v held.
 };
-/// The settle test's level: a wait costs minutes, a wrong hold about half an hour (card PSF, the day-147 diagnosis),
+/// The settle test's level: a wait costs minutes, a wrong hold about half an hour (2026 day 147),
 /// so the test is set to wait one decision in a hundred that would have settled.
 inline constexpr double kRingFixSettleAlpha = 1.0e-2;
 /// The fit point of its degrees of freedom (the 95 % point: the candidates' cross-section is small).
@@ -1695,7 +1695,7 @@ struct NetworkRingFix {
     RingFixLockAlarm lock;                  ///< Its state and counters (empty with it off).
     bool link_iono_screen{false};           ///< network.ring_fix.link_iono_screen: a pair off its neighbours' ionosphere is refused or released (network/ar/RingFixScreen.hpp).
     double link_iono_screen_false_per_day{1.6};   ///< network.ring_fix.link_iono_screen_false_per_day: the refusals a day accepted.
-    bool postfit_monitor{false};            ///< network.ring_fix.postfit_monitor: the held-link post-fit monitor (card PSF).
+    bool postfit_monitor{false};            ///< network.ring_fix.postfit_monitor: the held-link post-fit monitor.
     RingFixPostfitMonitor postfit;          ///< Its state and counters (empty with it off).
     bool settle_test{false};                ///< network.ring_fix.settle_test: a decision waits while its float moves.
     RingFixSettle settle;                   ///< Its state and counters (empty with it off).

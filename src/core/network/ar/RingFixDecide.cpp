@@ -5,7 +5,7 @@
  */
 
 #include "network/ar/RingFixDecide.hpp"
-#include "network/emit/LinkIono.hpp"   // the link-ionosphere wire's integer flag (card NIW)
+#include "network/emit/LinkIono.hpp"   // the link-ionosphere wire's integer flag
 
 #include "common/GnssIdentity.hpp"            // constellationKey, systemOfSat
 #include "config/GnssConfig.hpp"              // getNetworkConfig (network.parallel_ring_fix_readings)
@@ -1269,7 +1269,7 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
 
 /// The ring-fix trace's state of one link at this epoch: "held" (held before this epoch), "decided" or "would_hold"
 /// (a hold decided now, log-only for the latter) or "refused".  One rule for network_ring_fix.csv and for the
-/// link-ionosphere wire's integer flag (card NIW), so the two cannot disagree.
+/// link-ionosphere wire's integer flag, so the two cannot disagree.
 static const char* ringFixLinkState(bool held_before, const RingFixEvent* ev) {
     if (held_before) return "held";
     if (ev != nullptr && ev->kind == RingFixEvent::Kind::Hold) return ev->log_only ? "would_hold" : "decided";
@@ -1390,7 +1390,7 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
     const std::map<RingFixLinkId, bool>& held_before = audit.held_before;
     const std::vector<RingFixCascadeTraceRow>& cascade_trace = cascades.cascade_trace;
     const bool wire_on = run.ctx.knobs.emit_link_iono;
-    NetworkLinkIonoWire& link_iono = run.setup.link_iono;   // written: the links held or decided (card NIW)
+    NetworkLinkIonoWire& link_iono = run.setup.link_iono;   // written: the links held or decided
     StationVerdictCounters& verdict_tally = run.ctx.counters;   // written: rule K's tally of the epoch
     const bool fraction_on = run.ctx.knobs.station_verdict_fraction;
     // ---- End of the bindings ----

@@ -11,7 +11,7 @@
 #include "network/ar/RingFixHold.hpp"           // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"         // the windowed residual monitor (measure only)
 #include "network/ar/RingFixLock.hpp"           // the lock alarm (measure only)
-#include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test (card TET)
+#include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test
 #include "network/ar/RingFixScreen.hpp"         // the link ionosphere screen
 #include "network/qc/CrossSectionTest.hpp"         // the post-fit monitor's cross-section constants
 
@@ -705,7 +705,7 @@ void networkRingFixPriors(StationCarryFrame& carry) {
         ++R.rfix_offered;
         // A tree edge's 1e10 pin is the frame: a second row there would fight it.  The release
         // step releases a link that became a tree edge before PASS B; this is the backstop.
-        // Each skip names its arc in this station's own list of its cause (merged serially, card CNN row 4).
+        // Each skip names its arc in this station's own list of its cause (merged serially).
         const auto skip = [&](RingFixRowSkip c, long long& n) {
             ++n;
             R.rfix_skip_arcs[static_cast<std::size_t>(c)].emplace_back(arc_sat, arc_signal);
@@ -786,7 +786,7 @@ void networkRingFixDecide(NetworkRun& run, const NetworkEpoch& ep) {
     networkRingFixDecideLiveHolds(run, ep, readings, audit);
     networkRingFixWindowMonitor(run, ep, readings, audit);   // measure only; no-op without the key
     networkRingFixLockAlarm(run, ep, readings, audit);       // measure only; no-op without the key
-    networkRingFixTreeEdgeTest(run, ep, readings, audit);    // card TET; no-op with the test off
+    networkRingFixTreeEdgeTest(run, ep, readings, audit);    // no-op with the test off
     const std::vector<RingFixEvent> decisions = networkRingFixDecideLinks(run, ep, readings);
     const RingFixDecideCascades cascades = networkRingFixDecideCascades(run, ep, chain, audit);
     networkRingFixDecideTrace(run, ep, readings, audit, decisions, cascades);
@@ -875,7 +875,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
               held_rings.empty() ? "none" : held_rings, C.held_link_epochs, C.rows_offered, C.rows_injected,
               C.rows_gauge_skipped, rows_no_column, C.rows_no_column_index, C.rows_no_column_local,
               C.rows_no_column_eta, rows_closed ? "CLOSED" : "OPEN: the sum differs");
-    // The links behind the hold rows that never reached the solve, by cause (card CNN row 4); only when any.
+    // The links behind the hold rows that never reached the solve, by cause; only when any.
     std::vector<std::string> station_names;
     station_names.reserve(v.setup.stations.size());
     for (const NetStation& st : v.setup.stations) station_names.push_back(st.name);
@@ -1050,7 +1050,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   S.after_same, S.after_other, pending, S.physical_ended, physical_now, C.bars_followed,
                   C.bars_dropped, S.released_links.text(linkText), S.physical_links.text(linkText), S.time_ms);
     }
-    // The first links refused by each cause (card CNN corrections item 7); one line per cause that refused any.
+    // The first links refused by each cause; one line per cause that refused any.
     for (std::size_t k = 0; k < kRingFixRefuseCount; ++k) {
         const BoundedTally<RingFixNamedLink>& t = C.refused_links[k];
         if (t.empty()) continue;
@@ -1189,8 +1189,8 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   "unknown draft step).",
                   C.rehost_kept, C.rehost_off_integer, C.rehost_not_kept);
     if (!rf.pairs.empty()) {
-        // Each listed pair with the link-epochs it was considered at, and the families left out by name (card CNN
-        // row 2); a listed pair that matched no chord gets a warning of its own.
+        // Each listed pair with the link-epochs it was considered at, and the families left out by name;
+        // a listed pair that matched no chord gets a warning of its own.
         std::string considered;
         std::vector<std::string> unmatched;
         for (const auto& [sys, s1, s2] : rf.pairs) {
