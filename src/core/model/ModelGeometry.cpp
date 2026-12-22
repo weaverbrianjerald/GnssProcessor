@@ -182,6 +182,9 @@ namespace GnssProcessor {
 
             log_manager_.getLogger("geometry")->info("Built orbit index for {} satellites", orbit_table_->index.size());
 
+            // The solid tide's sign choice (default off: the original evaluation, bit for bit).
+            corrections_.setSolidEarthTideIers2007Sign(config_.getModelCorrections().solid_tide_iers_2007_sign);
+
             // Ocean tidal loading source precedence: SIF → BLQ → EOT20 grid → zero.
             //   1. If station info is enabled (or model_corrections.otl_from_sif is
             //      on, which loads the SIF registry for this alone) and the SIF entry
