@@ -11239,8 +11239,8 @@ namespace GnssProcessor {
             }
             log->info("Network (clock anchor): network.clock_anchor_step_move ON.  From a clock pivot's first "
                       "step beyond the larger of {:.3f} m and {:.2f} times its own ordinary step on, its pinned "
-                      "value moves by its measured step at every epoch, which nothing else answers; a named "
-                      "clock step of any other satellite moves its carried value.  Acts from such a step on "
+                      "value follows its measured clock to within that first number, which nothing else does; a "
+                      "named clock step of any other satellite moves its carried value.  Acts from such a step on "
                       "only; not fingerprinted.",
                       network_config_->clock_anchor_step_release_floor_m,
                       network_config_->clock_anchor_step_release_k);

@@ -16,8 +16,9 @@
  *
  * **A pivot is followed** from its first step that is large against its own ordinary steps
  * (network/slip/SatelliteStep.hpp: beyond the larger of a floor and a multiple of what this clock does
- * anyway).  From then on, until another satellite takes over, the value it is pinned at moves by its measured
- * step at every epoch, small steps included.  Nothing else moves:
+ * anyway).  From then on, until another satellite takes over, its measured steps are added up at every epoch, the
+ * small ones included, and the value it is pinned at moves with it whenever it has gone the floor from it.
+ * Nothing else moves:
  *
  *   - the other clocks stay held, a parked one included, and no clock mark is written for them;
  *   - every carried station state keeps its terms on the pivot about the moved value, so the step reaches
@@ -27,8 +28,9 @@
  *
  * Every step from there on, and not the large ones alone: a clock that jitters goes and comes back, its
  * larger steps are the only ones that stand out, and their sum is a walk the clock never made (a metre in
- * eighty minutes for a real one).  And not a clock that has jittered all along: held clocks bear a pivot that
- * goes and comes back; what they do not bear is a step that stays.
+ * eighty minutes for a real one).  Not by every reading either: a quiet clock's readings are noise of a few
+ * millimetres, which hours would add up into its value.  And not a clock that has jittered all along: held
+ * clocks bear a pivot that goes and comes back; what they do not bear is a step that stays.
  *
  * **Another satellite's named step** (@c EpochEvents::Slip::sat_clock_step) moves its carried value, and it is
  * let go besides, as without the key.  At a change of pivot the incoming satellite's step is therefore in the

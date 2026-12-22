@@ -3036,9 +3036,10 @@ namespace GnssProcessor {
         /// @c network.clock_anchor_step_move: apply the satellite clock steps the phase measures to the clock itself
         /// (network/solve/ClockStepMove.hpp).  A clock pivot is followed from its first step beyond the larger of
         /// @ref clock_anchor_step_release_floor_m and @ref clock_anchor_step_release_k times its own ordinary step:
-        /// from then on the value it is pinned at moves by its measured step at every epoch, until another satellite
-        /// takes over.  A named step of any other satellite (@c EpochEvents::Slip::sat_clock_step) moves its carried
-        /// value, and it is let go besides as without the key.  Without the key nothing answers a step of a pivot: its
+        /// from then on its measured steps are added up at every epoch, and the value it is pinned at moves with it
+        /// whenever it has gone that floor from it, until another satellite takes over.  A named step of any other
+        /// satellite (@c EpochEvents::Slip::sat_clock_step) moves its carried value, and it is let go besides as
+        /// without the key.  Without the key nothing answers a step of a pivot: its
         /// clock is pinned, the others are held against it, and the step ends in the pivot's own links, from about a
         /// decimetre on as a whole cycle on both bands.  It closes that gap at every epoch, the epochs of a change of
         /// pivot included, which network.clock_anchor_datum_keep would otherwise leave open.  A pivot that has

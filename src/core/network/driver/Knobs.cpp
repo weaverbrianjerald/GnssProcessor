@@ -329,6 +329,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.cta_on             = config_.networkClockTemporalAnchor() && !k.clk_model_on;
     k.cta_datum_keep     = config_.networkClockAnchorDatumKeep() && k.cta_on;
     k.cta_step_move      = nc.clock_anchor_step_move && k.cta_on;
+    k.cta_step_move_floor_m = nc.clock_anchor_step_release_floor_m;
     k.cta_q              = config_.networkClockAnchorQ();
     if (k.cta_on) k.cta_q_classes = nc.clock_anchor_q_classes;
     k.cta_var_floor      = config_.networkClockAnchorVarFloorM2();

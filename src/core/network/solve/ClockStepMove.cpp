@@ -112,35 +112,38 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
         return true;
     };
 
-    // --- The pivots: each followed from its first large step on, at every epoch.
+    // --- The pivots: each followed from its first large step on.
     std::vector<std::pair<System, std::string>> pivots;
     net::forEach(entities.constellations, &net::ConstellationState::cxu_pivot,
                  [&](System sys, const std::pair<std::string, double>& pinned) { pivots.emplace_back(sys, pinned.first); });
     std::set<std::string> is_pivot;
     for (const auto& [sys, pivot] : pivots) {
         is_pivot.insert(pivot);
-        const std::string* followed = net::get(entities.constellations, sys, &net::ConstellationState::pivot_followed);
-        const bool following = followed != nullptr && *followed == pivot;
+        std::pair<std::string, double>* followed =
+            net::get(entities.constellations, sys, &net::ConstellationState::pivot_followed);
+        const bool following = followed != nullptr && followed->first == pivot;
         const auto seen = sat_step_seen.find(pivot);
         if (seen == sat_step_seen.end()) {
             if (following) ++ctx.counters.cta_step_move_unread;
             continue;
         }
-        const double step  = seen->second.step_m;
-        const bool   large = seen->second.large;
-        if (!following && !large) continue;   // an ordinary step of a clock that has taken no large one
-        if (late(pivot, step)) continue;
-        const long long refs = moveClock(ctx.carry, entities, pivot, step);
-        ++ctx.counters.cta_step_move_pivot;
-        ctx.counters.cta_step_move_max_m = std::max(ctx.counters.cta_step_move_max_m, std::abs(step));
+        if (!following && !seen->second.large) continue;   // an ordinary step of a clock that has taken no large one
+        if (late(pivot, seen->second.step_m)) continue;
         if (!following) {
-            net::put(entities.constellations, sys, &net::ConstellationState::pivot_followed) = pivot;
+            followed = &(net::put(entities.constellations, sys, &net::ConstellationState::pivot_followed) = {pivot, 0.0});
             ++ctx.counters.cta_step_move_followed;
         }
-        if (large)
-            row(pivot, step, following ? "move" : "follow",
-                fmt::format("role=pivot;refs={};pinned_at={:.4f}", refs,
-                            net::get(entities.constellations, sys, &net::ConstellationState::cxu_pivot)->second));
+        // How far the clock has gone from its pinned value.  Under the floor the value stays: a quiet clock's
+        // readings are noise of a few millimetres, and hours of them are not added up into it.
+        followed->second += seen->second.step_m;
+        if (std::abs(followed->second) < ctx.knobs.cta_step_move_floor_m) continue;
+        const double    gone = std::exchange(followed->second, 0.0);
+        const long long refs = moveClock(ctx.carry, entities, pivot, gone);
+        ++ctx.counters.cta_step_move_pivot;
+        ctx.counters.cta_step_move_max_m = std::max(ctx.counters.cta_step_move_max_m, std::abs(gone));
+        row(pivot, gone, following ? "move" : "follow",
+            fmt::format("role=pivot;refs={};pinned_at={:.4f}", refs,
+                        net::get(entities.constellations, sys, &net::ConstellationState::cxu_pivot)->second));
     }
 
     // --- Any other satellite with a named step: its carried value moves, and it is let go besides.

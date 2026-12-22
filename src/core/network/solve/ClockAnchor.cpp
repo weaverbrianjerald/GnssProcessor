@@ -1195,7 +1195,7 @@ int networkClockAnchorRunEnd(const NetworkRunEndView& v) {
               c.cta_max_w_tow);
     if (ctx.knobs.cta_step_move)
         log->info("Network (clock steps on the clock itself, network.clock_anchor_step_move): {} clock pivot(s) "
-                  "followed from a large step on, over {} epoch(s) ({} not read); {} named step(s) on the carried "
+                  "followed from a large step on, their pinned value moved {} time(s) ({} epoch(s) not read); {} named step(s) on the carried "
                   "value of another satellite; largest {:.3f} m; not applied: {} of a satellite whose clock was not "
                   "kept yet, {} read mostly by stations back from an absence.  Only zeros mean that no pivot took "
                   "a large step and no satellite clock step was named.",

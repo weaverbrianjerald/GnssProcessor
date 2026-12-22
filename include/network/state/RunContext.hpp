@@ -893,6 +893,7 @@ namespace GnssProcessor {
         /// network.clock_anchor_step_move: a measured satellite clock step moves the value the clock
         /// is kept at, a pivot's pinned value included (network/solve/ClockStepMove.hpp).
         bool cta_step_move{};
+        double cta_step_move_floor_m{};   ///< network.clock_anchor_step_release_floor_m: how far a followed pivot goes before its value moves
         /// network.clock_anchor_datum_keep: the Q3 guard keeps an anchored
         /// clock engaged at a handover the dense kernel re-expressed exactly.  Resolved with
         /// the anchor (cta_on); the loader forces it false without handover_stransform_dense.

@@ -8,9 +8,9 @@
  *
  * Covered:
  *   - a large step of the pivot moves the value it is pinned at and its own baselines, and nothing of
- *     another satellite; from then on every step of it does, the ordinary ones included; a pivot that has
- *     taken no large step is not touched, whatever the slip layer names; a satellite that takes over
- *     starts unfollowed;
+ *     another satellite; from then on its ordinary steps are added up, and the value moves when they reach
+ *     the floor (2 cm); a pivot that has taken no large step is not touched, whatever the slip layer names;
+ *     a satellite that takes over starts unfollowed;
  *   - a step of a carried clock moves its carried value and leaves the pivot and the others;
  *   - a satellite whose clock is not kept yet is counted and nothing is created for it;
  *   - with the key off, and without an event, nothing moves;
@@ -255,12 +255,28 @@ TEST(ClockStepMove, AStepOfThePivotMovesThePinnedValueAndNothingElse) {
     EXPECT_DOUBLE_EQ(net::getSat(ent.sats, "G02", &net::SatelliteState::prev_clk)->first, 1.0);
     for (const auto& [sat, v] : b.carried) EXPECT_DOUBLE_EQ(b.value(sat), v) << sat;
     b.begin({{"G01", -0.25}}, 0, /*large=*/false);
-    EXPECT_DOUBLE_EQ(b.pinnedAt(), -1.0) << "followed at every epoch now";
+    EXPECT_DOUBLE_EQ(b.pinnedAt(), -1.0) << "followed now";
     const auto& C = b.fx.ctx().counters;
     EXPECT_EQ(C.cta_step_move_followed, 1);
     EXPECT_EQ(C.cta_step_move_pivot, 2);
     EXPECT_EQ(C.cta_step_move_carried + C.cta_step_move_none, 0);
     EXPECT_DOUBLE_EQ(C.cta_step_move_max_m, 1.25);
+}
+
+/// A followed pivot's small readings do not move its value until they have added up to the floor of 2 cm.
+TEST(ClockStepMove, SmallStepsAreAddedUpToTheFloor) {
+    Bed b("band", kKey);
+    b.begin({{"G01", 0.30}});
+    EXPECT_DOUBLE_EQ(b.pinnedAt(), -0.30);
+    for (const double mm : {3.0, -4.0, 5.0, 8.0, 7.0}) {   // 19 mm in all: noise, or a clock on its way
+        b.begin({{"G01", mm / 1000.0}}, 0, /*large=*/false);
+        EXPECT_DOUBLE_EQ(b.pinnedAt(), -0.30);
+    }
+    b.begin({{"G01", 0.002}}, 0, /*large=*/false);
+    EXPECT_NEAR(b.pinnedAt(), -0.321, 1e-12) << "it has gone 21 mm, and the value moves by all of it";
+    b.begin({{"G01", 0.015}}, 0, /*large=*/false);
+    EXPECT_NEAR(b.pinnedAt(), -0.321, 1e-12) << "counted from the last move";
+    EXPECT_EQ(b.fx.ctx().counters.cta_step_move_pivot, 2);
 }
 
 /// A pivot whose clock has jittered all along: its steps are named, but none is large for it, and it is left alone.
