@@ -52,6 +52,7 @@
 #include "config/PaceConfig.hpp"
 #include "config/StationOpenConfig.hpp"
 #include "config/StationWayBackConfig.hpp"
+#include "config/StationReturnConfig.hpp"
 #include "config/UserZwdPriorConfig.hpp"
 #include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
@@ -654,6 +655,24 @@ namespace GnssProcessor {
         return p;
     }
 
+    // The return's two additions (network.station_verdict_up_check with its bar network.station_verdict_up_bar_m,
+    // network.station_verdict_extend_s); the interlock with the verdict's return is checked by the network section,
+    // after that key's parse.
+    std::shared_ptr<const NetworkStationReturnConfig> loadNetworkStationReturnConfig(const nlohmann::json& json) {
+        auto p = std::make_shared<NetworkStationReturnConfig>();
+        p->up_check = jval<bool>(json, "network.station_verdict_up_check", "station_verdict_up_check", false);
+        p->up_bar_m = jval<double>(json, "network.station_verdict_up_bar_m", "station_verdict_up_bar_m", p->up_bar_m);
+        p->extend_s = jval<double>(json, "network.station_verdict_extend_s", "station_verdict_extend_s", 0.0);
+        if (!std::isfinite(p->up_bar_m) || p->up_bar_m <= 0.0)
+            throw std::runtime_error("network.station_verdict_up_bar_m must be a positive number (m): the up "
+                                     "difference between a settled proof and the held height that the up check "
+                                     "reports or refuses.");
+        if (!std::isfinite(p->extend_s) || p->extend_s < 0.0)
+            throw std::runtime_error("network.station_verdict_extend_s must be 0 (off) or a positive number (s): how "
+                                     "long a proof goes on past its settle limit when only its up sigma fails.");
+        return p;
+    }
+
     // The earthquake response (network.station_open_*); the refusals are listed in config/StationOpenConfig.hpp, the
     // interlocks are checked by the network section, after the keys they read.
     std::shared_ptr<const NetworkStationOpenConfig> loadNetworkStationOpenConfig(const nlohmann::json& json) {
@@ -671,6 +690,9 @@ namespace GnssProcessor {
         const std::string c_form =
             jval<std::string>(json, "network.station_open_route_c_form", "station_open_route_c_form", "restart");
         p->route_c_since_event = c_form == "since_event";
+        p->move = jval<bool>(json, "network.station_open_move", "station_open_move", false);
+        p->move_false_per_day = jval<double>(json, "network.station_open_move_false_per_day",
+                                             "station_open_move_false_per_day", 0.0288);
         const auto need = [](bool ok, const std::string& what) {
             if (!ok) throw std::runtime_error("network.station_open_" + what);
         };
@@ -684,6 +706,9 @@ namespace GnssProcessor {
              "frame_floor must be in (0, 1)");
         need(c_form == "restart" || c_form == "since_event",
              "route_c_form must be \"restart\" or \"since_event\" (got \"" + c_form + "\")");
+        need(!p->move || p->response, "move requires network.station_open_response: it opens the station");
+        need(std::isfinite(p->move_false_per_day) && p->move_false_per_day > 0.0,
+             "move_false_per_day must be above 0 (false openings a day over the network)");
         return p;
     }
 
@@ -9307,6 +9332,24 @@ namespace GnssProcessor {
                     log->info("Network: network.station_verdict_commands '{}': the operator's out and return commands, "
                               "read while the network runs.", vnc.station_way_back->commands);
             }
+            // The return's two additions (network/qc/StationReturnChecks.hpp): they read its proof.
+            vnc.station_return = loadNetworkStationReturnConfig(json);
+            if (vnc.station_return->armed()) {
+                if (!vnc.station_verdict || !vnc.station_verdict_return)
+                    throw std::runtime_error("network.station_verdict_up_check and network.station_verdict_extend_s "
+                                             "require network.station_verdict and network.station_verdict_return: they "
+                                             "read the return's proof.");
+                if (vnc.station_return->up_check)
+                    log->info("Network: network.station_verdict_up_check ON (the up check): a proof that settles with "
+                              "no horizontal move and more than {:g} m (network.station_verdict_up_bar_m) from the "
+                              "held height is reported with both heights; an operator's coordinate it contradicts so "
+                              "is refused, the station out until the operator confirms it or gives another.",
+                              vnc.station_return->up_bar_m);
+                if (vnc.station_return->extend_s > 0.0)
+                    log->info("Network: network.station_verdict_extend_s {:g}: a proof at its settle limit that fails "
+                              "on its stated up sigma alone goes on for this long more, once.",
+                              vnc.station_return->extend_s);
+            }
             // The earthquake response (network/qc/StationOpen.hpp): it opens positions the prior carries, re-solves in
             // the in-epoch step and reads the congruence screen, so it is refused without any of the three.
             vnc.station_open = loadNetworkStationOpenConfig(json);
@@ -9334,6 +9377,19 @@ namespace GnssProcessor {
                           "but takes it out on no rule (a plant does, and closes the opening).",
                           so.group_min, so.prominence_bar, so.sigma_h_m, so.sigma_u_m, so.route_b_epochs - 1,
                           so.screen_bar, so.group_min, so.screen_bar, so.frame_floor);
+                if (so.move) {
+                    if (!networkCycleSlipIfPhaseTd())
+                        throw std::runtime_error("network.station_open_move requires network.cycle_slip.if_phase_td: it "
+                                                 "reads a station's move from that test's values.");
+                    if (vnc.slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::StationAndSatellite)
+                        throw std::runtime_error("network.station_open_move does not run with "
+                                                 "network.cycle_slip.if_phase_td_sat_centre true, which takes the "
+                                                 "station's own part out of those values (false or \"satellite\").");
+                    log->info("Network: network.station_open_move ON (route D): a station whose IF-TD values at one "
+                              "epoch are one displacement is opened at that epoch, and its arcs keep their integers "
+                              "unless they slipped as well; {:g} false opening(s) a day allowed for over the network.",
+                              so.move_false_per_day);
+                }
             }
         }
 

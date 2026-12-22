@@ -41,8 +41,8 @@ namespace GnssProcessor {
         // not parsed into signals.
         const auto pair = IonoFreePairLabel::parse(if_key);
         if (!pair) return true; // not an IF key: treated as covered
-        return products.ppp_model.hasBiasEntry(satellite, pair->first)
-            && products.ppp_model.hasBiasEntry(satellite, pair->second);
+        return products.ppp_model.getCorrections().hasBiasEntry(satellite, pair->first)
+            && products.ppp_model.getCorrections().hasBiasEntry(satellite, pair->second);
     }
 
     bool ssrCoversCodeSignal(const RowProducts& products, const std::string& satellite,
@@ -79,7 +79,7 @@ namespace GnssProcessor {
 
     bool biaCoversSignal(const RowProducts& products, const std::string& satellite,
                          const std::string& signal) {
-        if (!products.ppp_model.hasBiasEntry(satellite, signal)) return false;
+        if (!products.ppp_model.getCorrections().hasBiasEntry(satellite, signal)) return false;
         return biaEntryApplies(products.config);
     }
 
@@ -139,7 +139,7 @@ namespace GnssProcessor {
         if (!config.getModelCorrections().bias_coverage_requires_apply) {
             // Legacy: raw .BIA presence, exactly the historical AR gate.
             return is_if ? ifCombHasFullBia(products, satellite, signal)
-                         : products.ppp_model.hasBiasEntry(satellite, signal);
+                         : products.ppp_model.getCorrections().hasBiasEntry(satellite, signal);
         }
         if (is_if) {
             const std::string& sig1 = if_pair->first;
@@ -157,8 +157,8 @@ namespace GnssProcessor {
                             System system) {
         const auto pair = IonoFreePairLabel::parse(if_key);  // members as text (ATX lookup)
         if (!pair) return true;
-        return products.ppp_model.hasReceiverAtxEntry(pair->first, system)
-            && products.ppp_model.hasReceiverAtxEntry(pair->second, system);
+        return products.ppp_model.antenna().hasReceiverAtxEntry(pair->first, system)
+            && products.ppp_model.antenna().hasReceiverAtxEntry(pair->second, system);
     }
 
     // ===================================================================

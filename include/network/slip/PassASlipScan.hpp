@@ -277,8 +277,11 @@ void passAResumeSlipWarmup(const PassAView& v, bool& mw_carry_warm);
  * @param satellite_steps    The satellites' own steps of the epoch when the IF-TD test takes them out
  *                           (@ref passASatelliteStepStage), else nullptr: the flag preview reads the
  *                           values the decision will.
+ * @param station_moves      The stations' own moves (@ref passAStationMoveSettleStage), or nullptr with
+ *                           @c network.station_open_move off: read for the same reason.
  */
 void passACommonBandVerdict(const PassAView& v, CommonBandEpoch& common_band,
-                            const SatelliteStepEpoch* satellite_steps = nullptr);
+                            const SatelliteStepEpoch* satellite_steps = nullptr,
+                            const StationMoveEpoch* station_moves = nullptr);
 
 } // namespace GnssProcessor

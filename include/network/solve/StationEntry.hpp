@@ -21,7 +21,7 @@
  *   edges are elected as first sightings and its states are born loose from the return epoch.
  *
  * Both edges of each are events with the station's identity under @c network.trace_topology
- * (@c sta_column_parked / @c sta_column_unparked, @c sta_refused / @c sta_returned) and run-end
+ * (@c sta_column_parked / @c sta_column_unparked, @c sta_refused / @c sta_entry_returned) and run-end
  * counters (@ref GnssProcessor::StationEntryCounters "StationEntryCounters").
  */
 

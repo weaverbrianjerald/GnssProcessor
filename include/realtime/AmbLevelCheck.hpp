@@ -62,7 +62,7 @@
  *
  * This class restarts a window only when told to (@ref GnssProcessor::AmbLevelCheck::restart "restart").  The engine
  * owns the restart rule, and the guarantee lives there: see
- * @c RealTimeEngine::checkAmbiguityLevel_ (RealTimeEngineEstimate.cpp).
+ * @c RealTimeEngine::checkAmbiguityLevel_ (RealTimeEngineAmbLevel.cpp).
  *
  * The engine compares persistent StateManager generations for both selected
  * ambiguities with the last sampled pair, so a reset stays visible even after

@@ -881,6 +881,7 @@ namespace GnssProcessor {
         last_if_jumps_all_.clear();
         last_ref_fire_median_m_.clear();
         last_ref_rebased_.clear();
+        last_ref_changed_.clear();
         // Monotonic detect() index: the unit of the reference gate's persistence
         // run length.  Incremented on every call (inert while the gate
         // is disabled), so it does not depend on which constellations were
@@ -961,6 +962,7 @@ namespace GnssProcessor {
                 if (!adopted) ref_changed = selectReference(sat_vec, cs);
                 adopted_ref = adopted;
             }
+            if (ref_changed) last_ref_changed_.insert(sys_str);
 
             // The two backstops for a slip on an additional chain's reference
             // (§22.6), both off unless ref_arm_all_ is set:

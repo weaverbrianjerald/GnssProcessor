@@ -57,6 +57,7 @@
 #include "network/qc/StationOpen.hpp"
 #include "network/qc/StationReturn.hpp"
 #include "network/qc/StationWayBack.hpp"
+#include "network/qc/StationReturnChecks.hpp"
 #include "network/qc/StationCommands.hpp"
 #include "network/assembly/Contributions.hpp"
 #include "network/carry/Coupling.hpp"
@@ -176,6 +177,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/qc/StationVerdict.cpp", networkStationVerdictRunEnd},
     {"the station verdict's return: station-users, settled, adopted, returned, unsettled, unstable, cold entries",
      "network/qc/StationReturn.cpp", networkStationReturnRunEnd},
+    {"the return's two additions: up differences reported, operator's coordinates refused, proofs extended",
+     "network/qc/StationReturnChecks.cpp", networkStationReturnChecksRunEnd},
     {"the way back of a station out for good: final edges, waits, retries, proven and abandoned stations",
      "network/qc/StationWayBack.cpp", networkStationWayBackRunEnd},
     {"the operator's commands to the station verdict: applied, refused, waiting",

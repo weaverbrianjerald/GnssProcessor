@@ -228,7 +228,7 @@ TEST(NetworkStopReturn, TheWalkedAccumulatorHoldsTheAngleOfOneFedEveryEpoch) {
     for (double s = 30.0; s <= kStopS + 0.5; s += 30.0)
         ASSERT_TRUE(r.reference->ppp->walkWindUp("G05", System::GPS, at(s), r.rx));
     EXPECT_NEAR(WalkRun::angle(r.model(), "G05"), WalkRun::angle(*r.reference->ppp, "G05"), 1e-9);
-    EXPECT_EQ(r.model().wuRestarts().count("G05"), 0u);
+    EXPECT_EQ(r.model().antenna().wuRestarts().count("G05"), 0u);
     EXPECT_EQ(r.state().through.count({0, "G05"}), 1u);
 
     WalkRun off("walk_off", false);
@@ -236,7 +236,7 @@ TEST(NetworkStopReturn, TheWalkedAccumulatorHoldsTheAngleOfOneFedEveryEpoch) {
     if (HasFatalFailure()) return;
     off.back(kStopS, kStopS);
     ASSERT_TRUE(off.model().walkWindUp("G05", System::GPS, at(kStopS), off.rx));
-    EXPECT_EQ(off.model().wuRestarts().count("G05"), 1u);
+    EXPECT_EQ(off.model().antenna().wuRestarts().count("G05"), 1u);
     const double turns = (WalkRun::angle(r.model(), "G05") - WalkRun::angle(off.model(), "G05")) / kTwoPi;
     EXPECT_NEAR(turns, std::round(turns), 1e-6);
     EXPECT_GE(std::abs(turns), 1.0);

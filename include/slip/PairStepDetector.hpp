@@ -23,7 +23,7 @@
  * | after a break                                         | tested as usual: a break that comes back is found again   |
  *
  * The detector owns the test.  The response (the reset of the taken phases) is the engine's:
- * @c RealTimeEngine::testPairSteps_, src/core/realtime/RealTimeEngineSlipQc.cpp.
+ * @c RealTimeEngine::testPairSteps_, src/core/realtime/RealTimeEngineGfJump.cpp.
  */
 
 #include "common/GnssTypes.hpp"

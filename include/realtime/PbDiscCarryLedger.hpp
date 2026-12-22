@@ -23,7 +23,7 @@
  * (0.0 = not applied or absent; presence of the key = recorded), and the
  * counters.  The decision and the state mutation live in @c react, so every
  * refusal branch is unit-testable against a bare @c StateManager; the engine
- * seam (@c RealTimeEngine::carryOnPhaseBiasDisc_, RealTimeEngineSsrBreaks.cpp)
+ * seam (@c RealTimeEngine::carryOnPhaseBiasDisc_, RealTimeEnginePhaseBiasStep.cpp)
  * computes the inputs, calls it, and logs.
  *
  * A refusal takes the existing reset (@c StateManager::resetAmbiguity, the same

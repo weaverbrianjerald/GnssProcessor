@@ -140,6 +140,9 @@ add_library(gnss_core STATIC
     src/core/measurement/BssdTransform.cpp
     src/core/measurement/BrsdTransform.cpp
     src/core/model/PppModel.cpp
+    src/core/model/PppModelSignalSelection.cpp
+    src/core/model/PppModelCanonicalSignals.cpp
+    src/core/model/PppModelObservableForming.cpp
     src/core/model/StochasticModel.cpp
     src/core/model/Antenna.cpp
     src/core/model/SatAttitude.cpp
@@ -240,6 +243,7 @@ add_library(gnss_core STATIC
 	src/core/network/slip/CommonBandScope.cpp
 	src/core/network/slip/GfArcJump.cpp
 	src/core/network/slip/SatelliteStep.cpp
+	src/core/network/slip/StationMove.cpp
 	src/core/network/slip/StopReturn.cpp
 	src/core/network/slip/ThreeCarrier.cpp
 	src/core/network/slip/PassASlipScan.cpp
@@ -277,9 +281,20 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngineAdmit.cpp
     src/core/realtime/RealTimeEngineSsrDiag.cpp
     src/core/realtime/RealTimeEnginePrepare.cpp
+    src/core/realtime/RealTimeEngineUnrecorded.cpp
+    src/core/realtime/RealTimeEngineGrossRows.cpp
     src/core/realtime/RealTimeEngineSlipQc.cpp
+    src/core/realtime/RealTimeEngineThreeCarrier.cpp
+    src/core/realtime/RealTimeEngineGfJump.cpp
+    src/core/realtime/RealTimeEngineWindUpRestart.cpp
     src/core/realtime/RealTimeEngineSsrBreaks.cpp
+    src/core/realtime/RealTimeEngineKeepHolds.cpp
+    src/core/realtime/RealTimeEnginePhaseBiasStep.cpp
     src/core/realtime/RealTimeEngineEstimate.cpp
+    src/core/realtime/RealTimeEngineNetworkAtmosphere.cpp
+    src/core/realtime/RealTimeEngineDetachedHold.cpp
+    src/core/realtime/RealTimeEngineAmbLevel.cpp
+    src/core/realtime/RealTimeEngineRunEnd.cpp
     src/core/realtime/RealTimeEngineInit.cpp
     src/core/realtime/RealTimeEngineIngest.cpp
     src/core/realtime/RealTimeEngineStateSnap.cpp
@@ -370,6 +385,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/Congruence.cpp
     src/core/network/qc/StationVerdict.cpp
     src/core/network/qc/StationReturn.cpp
+    src/core/network/qc/StationReturnChecks.cpp
     src/core/network/qc/StationWayBack.cpp
     src/core/network/qc/StationCommands.cpp
     src/core/network/qc/StationOpen.cpp
@@ -597,8 +613,8 @@ if(MSVC)
     # tests/network/test_network_station_position_return.cpp includes the same headers and the injector's.
     set_source_files_properties(tests/network/test_network_station_position_return.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_station_open_response.cpp includes the same headers.
-    set_source_files_properties(tests/network/test_station_open_response.cpp
+    # tests/network/test_station_open_response.cpp and tests/network/test_station_move.cpp include the same headers.
+    set_source_files_properties(tests/network/test_station_open_response.cpp tests/network/test_station_move.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
     # tests/network/test_network_station_verdict_back.cpp includes the run fixture and the same run headers.
     set_source_files_properties(tests/network/test_network_station_verdict_back.cpp
@@ -1085,6 +1101,7 @@ add_executable(gnss_tests
     tests/test_network_iono_file_typed_links.cpp
     tests/test_network_zwd_prior.cpp
     tests/test_user_carry.cpp
+    tests/test_user_run_end_report.cpp
     tests/test_wander_term.cpp
     tests/test_contract_running_check.cpp
     tests/test_brdc_records_wire.cpp
@@ -1255,6 +1272,7 @@ add_executable(gnss_tests
     tests/network/test_network_sat_clock_event.cpp
     tests/network/test_network_iftd_sat_centre.cpp
     tests/network/test_satellite_step.cpp
+    tests/network/test_station_move.cpp
     tests/network/test_if_slip_trace_row.cpp
     tests/network/test_network_apriori_clock_track.cpp
     tests/network/test_brdc_clock_no_hold.cpp
@@ -1289,6 +1307,7 @@ add_executable(gnss_tests
     tests/network/test_network_station_verdict.cpp
     tests/network/test_network_station_return.cpp
     tests/network/test_network_station_return_variance.cpp
+    tests/network/test_network_station_return_checks.cpp
     tests/network/test_network_station_verdict_fraction.cpp
     tests/network/test_network_station_verdict_pull.cpp
     tests/network/test_network_station_verdict_restart.cpp
