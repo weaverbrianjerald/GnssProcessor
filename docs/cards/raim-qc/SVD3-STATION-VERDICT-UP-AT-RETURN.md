@@ -433,3 +433,14 @@ away from 07:40 on, with its integers held, and the station's phase residual var
 **What the day shows of the return.** A proof that begins in the disturbed hours does not settle in its three hours, and nothing armed starts another: CUSV is out for almost 15 hours, although a receiver started at 12:00 is within
 about 1 cm across from 12:20 on. `network.station_verdict_retry` (card SVD2, "the way back", default off) starts a second proof after a first wait of a day by default
 (`network.station_verdict_retry_s` 86,400). It would have helped here only with a wait of hours, as in its simulator proofs (7,200 s). It has no run on a 2026 day.
+
+## 2026-12-22, eighth part: rule K's false names after holes, read at the desk
+
+Page: `D:/GnssProcessorSupport/gates/station_verdict_r44/RULE_K_AFTER_STOPS.md`. Six namings on the armed posture (WARK, CUSV twice and GUAM on day 153, GAMB on day 154, MAJU on day 147), read with 20 runs on disk. No new run.
+
+- **Not the noise of a small count.** At the naming 4 of 7 to 13 links were refused (MAJU 9 of 15), against 0.4 to 1.6 % of the other stations' links. Rows are not independent: a refused link gives up to 20 rows.
+- **That the holes cause it is not shown.** Over all stations the share of refused links and the held links are the same in the holes and the hour after as in the other hours.
+- **No form of the count separates a healthy station in a bad hour from a moved one.** Links at least 60 epochs old: two of the six stay in. The usual number of held links: all six stay in, and of 23 stations that really stood wrong 20 held fewer than usual
+  when they were named, so the rule would be blind to them. Binomial and hypergeometric tests on links fail, since refusals within a healthy station are correlated on observed days (1.6 times the binomial's variance; 1.0 on the simulator). A
+  beta-binomial fitted to that gives the trade that a higher bar on the share gives.
+- **Proposed, not tested:** the bar stays; the price of a false name falls by a retry with a wait of hours, and by a test in the proof on the horizontal offset (chi-square, 2 degrees of freedom), once the stated sigma is checked.
