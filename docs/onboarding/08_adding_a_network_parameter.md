@@ -32,7 +32,7 @@ epoch (section 3).
 
 ## 1. Identity, state and observation partial (REQUIRED)
 
-`buildStation` (`src\core\network\driver\ApplicationNetworkSetup.cpp`) gives each station a
+`buildStation` (`src\core\network\driver\SetupStations.cpp`) gives each station a
 `StationParams` set (`startStationParams`), a `PppModel` and the row inputs (`StationRowInputs`,
 `src\core\network\assembly\StationRows.cpp`); the producer takes the column layout and the
 linearization point from the set. It runs no station Kalman filter and writes no solution back,

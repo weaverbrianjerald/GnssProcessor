@@ -252,8 +252,8 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     }
 
     // --- The consumer engine ----------------------------------------------------------------------------------------
-    // Identical construction to ApplicationNetworkSetup's closed-loop block, so the paths cannot diverge in what "the
-    // consumer" means.
+    // Identical construction to networkSetupClosedLoopUser (network/driver/SetupUser.cpp), so the paths cannot
+    // diverge in what "the consumer" means.
     auto owned = std::make_unique<ClosedLoopUser>(closedLoopUserConfig(file));
     ClosedLoopUser& u = *owned;
     u.who = who;
@@ -335,7 +335,7 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
         return nullptr;
     }
     // The per-satellite readout, armed before the product-routing branch as the harness does
-    // (ApplicationNetworkSetup), so the baseline arm has it too.  Measure-only: the consumer's solve is unchanged.
+    // (network/driver/SetupUser.cpp), so the baseline arm has it too.  Measure-only: the consumer's solve is unchanged.
     consumer.setConsumerSatTrace(nc.trace_consumer_sat);
     // The wire's integer-frame declarations for the observe-mode search: the file's phase datum now (-1 for a wire
     // without an S line, which the chain gate refuses), and the chain component of each phase bias as its record is

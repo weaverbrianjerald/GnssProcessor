@@ -46,7 +46,7 @@ SlipDetectorRegistry::creators() {
           } },
         // No creator for GeometryFree: it is staged and its .cpp is excluded from
         // the build.  No creator for IonoFreePhase either: it is compiled, but the
-        // network path instantiates it directly (ApplicationNetworkSetup, gated on
+        // network path instantiates it directly (network/driver/SetupStations.cpp, gated on
         // network.cycle_slip.if_phase_td).  createEnabled warns and skips both if a
         // config requests them.
     };

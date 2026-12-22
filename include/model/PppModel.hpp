@@ -391,7 +391,7 @@ namespace GnssProcessor {
          * against the broadcast a priori), so its stations' phase carries the
          * information the estimator needs.
          *
-         * The network station setup (ApplicationNetworkSetup) sets this on
+         * The network station setup (network/driver/SetupStations.cpp) sets this on
          * producer station models only, true when network.apriori_source ==
          * brdc_rts.  Do not set it on the closed-loop consumer: its broadcast-grade
          * satellites cannot use phase, and satellites that did get a network clock
