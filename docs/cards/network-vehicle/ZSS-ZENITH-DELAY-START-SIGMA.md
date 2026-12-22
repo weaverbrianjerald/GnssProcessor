@@ -11,21 +11,23 @@
   restart from code. The card asks whether a start from code states an honest sigma, separately for an ordinary cold
   start and for the restart with the satellites' states carried, and whether the zenith delay's error at S05 is the
   cause of the wrong decisions. Measurement first: no key of its own, nothing built.
-- **dates:** 2026-12-21 (pre-registration: the four cases, the desk tables, the forecast of one causal run).
+- **dates:** 2026-12-21 (pre-registration: the four cases, the desk tables, the forecast of one causal run; the run,
+  the climatology's measured error and the proposal, the same day).
 - **run dirs (read only):** `D:/GnssProcessorSupport/runs_r50p` (`_rap_S2_BA9_simcut_6`, `_rap_S1_GE9_simcut_6`, the
   network-stop key on; `_rap_F1_ESon_GE9_n153_0612`, `_rap_S5_ESoff_GE9_n153_0612`), `runs_es`
   (`_rap_ESoff_BA9_simcut_6`), `runs_r50eq` (`_rap_ESoff_GE9_simcut_6`), `runs_rr17` (`_rap_BA9_sim_6`,
-  `_rap_GE9_sim_6`, the rows of record). Tools and tables: `D:/GnssProcessorSupport/gates/userside_1221/zs_*`.
+  `_rap_GE9_sim_6`, the rows of record), `runs_uszs` (`_rap_Z1_BA9_simcut_6`, the causal run). Tools and tables: `D:/GnssProcessorSupport/gates/userside_1221/zs_*`.
 - **source:** the managing session's order of 2026-12-21; the integration session's page
   `D:/GnssProcessorSupport/gates/merge_r50/READ_network_stop.md` with its tables in `ns/`; standing invariants 1 (a
   re-seed from one epoch of code) and 7 (both edges of a mechanism are events).
 
-**Outcome.** Open. On the desk an ordinary cold start is honest: 0 of 7,260 station-epochs of the first hour above
-four sigmas on GPS, 1 of 7,260 on GPS and Galileo. After the stop with the network-stop key on, 53 of 60 stations are
-honest too on GPS; the excess is S05 alone. An exact filter on the same observations is right at S05 within five
-minutes at the same stated sigma, so the sigma is attainable and the estimate is what is wrong: it is held near its
-first value while its variance falls. Released links keep a 1 m memory of their old integers past the gap horizon,
-which explains the first epoch. The path of the later epochs is not identified.
+**Outcome.** Open. An ordinary cold start is honest on the desk: 0 and 1 of 7,260 station-epochs above four sigmas.
+After the stop with the network-stop key on, 53 of 60 stations are honest on GPS; the excess is S05 (119 of the 122
+station-epochs above four sigmas), whose value is held near its first epoch while its variance falls, where an exact
+filter on the same observations is right in five minutes.
+The causal run (the birth prior at 0.05 on S2's arm) brings S05's first value near the truth: all 24 wrong decisions go,
+no station passes four sigmas, and the over-counting itself is unchanged. Two measured builds are proposed, none made: an
+identity check of the fold, then a climatology prior with its measured covariance.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -176,3 +178,56 @@ Readings, fixed before the run. The decisions gone with S05 near the truth: the 
 cause, and the prior treats it by its first value; it is no proof that the sigma became honest. The error at S05 still
 held near its first value while the sigma falls (squares moved over squares claimed below 0.3 between 0 and 2 minutes):
 the second-epoch mechanism of section 3 is untouched. The decisions still there with S05 within 2 sigmas: falsifier 1.
+
+---
+
+## 2026-12-21: the causal run
+
+`runs_uszs/_rap_Z1_BA9_simcut_6`: S2's arm with `network.zwd_birth_prior_sigma_m` 0.05, the same engine file, exit 0,
+76.5 s. The arm differs from S2's in that key and the product path (`zs_arm.py`). 480 birth rows: 60 stations at 8
+epochs, 7 of the run's own start and the first after the stop; none on the fallback mean.
+
+| quantity | S2 | forecast | Z1 |
+|---|---|---|---|
+| S05 at 03:00:00 | +1.219/0.722 m | +0.21/0.34 | +0.260/0.339 (0.8 sigmas) |
+| S05 at 5 min | +0.791/0.095 m | +0.14/0.09 | +0.164/0.066 (2.5) |
+| S05 at 15 min | +0.423/0.056 m | +0.07/0.055 | +0.058/0.040 (1.5) |
+| S05 at 24 min | +0.218/0.039 m | +0.04/0.039 | -0.018/0.016 (1.1) |
+| S05 at 60 min | +0.091/0.007 m | +0.016/0.007 | +0.000/0.005 (0.1) |
+| wrong decisions | 24 | 0 | 0 |
+| wrong held link-epochs | 1,534 | | 0 |
+| held share from 03:00:00 | 63.86 % | | 67.32 % (key off: 78.52 %) |
+| station-epochs over 4 sigmas in the hour after the stop | 122 | | 0 of 7,260 |
+
+Files: `zs_Z1_seven.txt`, `zs_Z1_dist.txt`, `z1/grade_Z1.txt`, `zs_mc.txt`, all in `gates/userside_1221/`.
+
+**Read as fixed in section 7.** The wrong decisions go with S05 near the truth: the zenith delay's error at S05 is
+their cause on S2, and falsifier 1 did not happen. The stated sigma did not become honest: over the first two minutes
+S05's squares moved over squares claimed are 0.028 (S2: 0.097), below the bar of 0.3. The value is still held near its first
+epoch while its variance falls, and S05 reaches 2.7 sigmas at 90 s. The prior made the first value good; a larger first
+error would be frozen as before. One run, one realization of the noise, GPS only; S1's S30 and S31 are not covered.
+
+## 2026-12-21: what an honest a priori would state
+
+A zenith delay born without a prior claims to know nothing; the climatology does know something, and its error can be
+measured. The settled wet delay (mean of 03:00 to 06:00) less the GPT3 climatology, on the GPS and Galileo networks of
+record of eight 2026 days (143 to 147, 153 to 155, 53 or 54 stations a day; `zs_clim.txt`): common part 0.011 m rms
+over the days, single stations 0.040 m, the largest 0.148 m (MRC100USA). The birth prior at 0.05 allows 0.387 m at a
+single station and 0.05 m in common: about ten times and five times wider than the data. Limits: one season, six hours
+a day, and the settled values carry the networks' own errors.
+
+## 2026-12-21: what is proposed (nothing built)
+
+1. **Find the invented information first, by an identity and not by a threshold.** At a fold, the information the engine
+   takes into epoch k+1 about a station's zenith delay together with the clock differences of its tree satellites must
+   equal the joint posterior of epoch k plus the stated process noise. A measure-only trace of that joint sigma, before
+   and after the fold, needs no truth and holds on observed data; a ratio below one names the epoch, the station and
+   the rows. One run on S2 decides. The repair follows from what it names.
+2. **State the climatology's own covariance at a birth.** In place of one number times the root of the stations, two
+   measured ones: a common part and a single-station part, folded as one joint row set over the stations born in that
+   epoch. It says how well a wet delay is known before any data, at a cold start, a return and a restart alike.
+3. **Order.** 1 before 2: with 2 alone the runs look right while the covariance stays wrong, as this run shows.
+
+Open question for the code's owner: a released entry is folded at 1 m on each band about its old integer after any gap.
+That is true information when the receiver kept tracking and false when it did not; whether the slip latch covers
+every such arc at a stop was not checked.
