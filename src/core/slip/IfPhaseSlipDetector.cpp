@@ -823,6 +823,7 @@ namespace GnssProcessor {
         // downstream.  The reference arc is still reset (above); only the
         // magnitude claim is dropped.
         if (verdict != RefGateVerdict::FireRebase) return;
+        last_ref_rebased_.insert(ref_amb_key);
 
         // Count the fan-out rows this rebase clears: non-reference DDs above
         // the chain's physical floor before it and below the floor after.  This
@@ -879,6 +880,7 @@ namespace GnssProcessor {
         last_if_jumps_.clear();
         last_if_jumps_all_.clear();
         last_ref_fire_median_m_.clear();
+        last_ref_rebased_.clear();
         // Monotonic detect() index: the unit of the reference gate's persistence
         // run length.  Incremented on every call (inert while the gate
         // is disabled), so it does not depend on which constellations were

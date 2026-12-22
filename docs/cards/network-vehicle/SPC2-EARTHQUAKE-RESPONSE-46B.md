@@ -12,7 +12,7 @@
   and an out edge on an opened station closes the opening (cause `verdict`). The proofs move the data
   (`antenna_move`), as an earthquake does. Default off, no reference file armed.
 - **dates in the text:** 2026-12-21 (the build, its checks and the proofs with the data moved; the desk reading of the
-  slip test's step)
+  slip test's step; round 49's twelve-hour run with the station verdict and its two controls, section 7)
 - **knobs / posture:** new, default off: `network.station_open_route_c_form` (`restart` default, or `since_event`). The
   keys of round 46 (card SPC section 17) unchanged, `network.station_open_response` default off. No reference file armed
   (arming is the author's).
@@ -22,7 +22,9 @@
   03cb207d0c4adc02).
 - **run dirs:** `D:/GnssProcessorSupport/runs_rq/` (`_rap_RQ_{Ma,M35r,M35s,M25r,M25s,MLr,MLs,Ba,Bcf,Bdv,Be7on,Be8on,
   Bcon,Bdron,TMa}_*_6` and the users `_rap_RQG{S,L}_Ma_*`), the null of the desk reading read on
-  `D:/GnssProcessorSupport/runs_rr17/_rap_{GE9,BA9}_*_6`.
+  `D:/GnssProcessorSupport/runs_rr17/_rap_{GE9,BA9}_*_6`; section 7: `D:/GnssProcessorSupport/runs_r49i/`
+  (`_rap_I1_quake_wayback`, `_rap_I2_c2_quake`, `_rap_X1_ma_12h`, `_rap_X2_c2_12h`; engine m1221r49, sha256[:16]
+  c916f7da4d8d11e0).
 - **source:** the design `D:/GnssProcessorSupport/gates/earthquake_r46/DESIGN_r46b.md` (sections 1 to 6.5, forecasts
   before any run); the readers `r46b_make.py`, `r46b_read.py`, `r46b_pairs.py` beside it; the desk reading
   `.../earthquake_r46/desk_move/` (`FORECAST.md`, `DESK_READING.md`, `td_fit.py`).
@@ -31,7 +33,8 @@
 18 of 19 stations, 16 inside the bar, but the largest mover (S48, 50 cm) is never opened and the network holds 4,500
 wrong link-epochs: the IF-TD slip test restarts its arcs at the move before any route reads it. Route C's form chosen:
 `since_event`. Day 146's LEIJ, missed in round 46, is inside the bar with 0 integers different. A desk fit of the slip
-test's steps reads every move at its epoch (section 4). The ruled fourth route is next week's.
+test's steps reads every move at its epoch (section 4). The ruled fourth route is next week's. With the
+station verdict on, 111 of 9,325 wrong link-epochs stay over 12 hours, all at S48 before its out (section 7).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -168,3 +171,40 @@ to the author for switching on before that route is built and Ma passes with it.
   designed after round 48: the plant `STATION@out@back` waits for its back time.
 - Not run: the full earthquake with routes A, B and C and the verdict on together, with the data moved. In ML (routes A
   and B held off) rule K takes S48 and S53 out at 02:31:00 and their proof brings them to 0.7 to 1.4 cm across.
+
+## 7. 2026-12-21: the full earthquake with the verdict over twelve hours, and its two controls
+
+Section 6's open item was run in round 49 on engine m1221r49, twelve hours each, forecasts written before the runs. I1 is
+Ma with the station verdict, its way back and route C's `since_event` form added. I2 is round 48's C2 (one station's codes
+stepped, the verdict on) with the earthquake response and the way back added. Both differ from their six-hour sources from the
+first epoch (at the tenth decimal of a clock), so each has a control of its own length: X1 is Ma and X2 is C2, both run for
+twelve hours with no key changed. All four exit 0. Record: `D:/GnssProcessorSupport/gates/merge_1221r49/` (README, sections
+"Results of the chain" and "The controls X1 and X2"; `grade_r49i.txt`, `grade_r49x.txt`, `FORECAST_r49i.md`,
+`FORECAST_r49x.md`).
+
+**1. The run length alone gives the difference at the first epoch.** X2's products equal I2's to the byte over the whole
+twelve hours. X1's equal I1's through 02:31:00, the epoch of S48's out. Both controls differ from their six-hour sources at
+the same line as I1 and I2 do. The response, the way back and route C's form change nothing before an event of their own. A run is
+compared only with a run of the same length.
+
+**2. Ma without the verdict, over twelve hours (X1).** Wrong held link-epochs by hour of the day:
+
+| hour | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 | 10 | 11 | 12 | sum |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| S48 | 314 | 617 | 470 | 500 | 389 | 726 | 605 | 640 | 421 | 511 | 355 | 5,548 |
+| the other stations | 0 | 0 | 0 | 995 | 2,458 | 324 | 0 | 0 | 0 | 0 | 0 | 3,777 |
+
+9,325 in all, 108 wrong decisions. To 06:31 X1 equals Ma by hour and by station (4,500: S48 2,132, the others 2,368). S48
+does not recover within the run; the other stations' wrong integers end before 08:00.
+
+**3. What the verdict takes off (I1 against X1).** I1 holds 111 wrong link-epochs, all at S48 in the 31 minutes before its out
+at 02:31:00, none at another station, and 4 wrong decisions against 108. The verdict's part is 9,214 of the 9,325: all 3,777 at
+the other stations and 5,437 of S48's 5,548 (to 06:31: 4,389 of 4,500). S48's moved position is adopted at 04:31:30, so the
+way back is not reached. The earthquake response opens the same 18 stations in both.
+
+**4. What stays.** The 31 minutes of S48 before its out. The fourth route (section 5) is aimed at them, since it opens the
+station at the move's epoch.
+
+**Not examined.** With the way back armed the verdict closes a proof one epoch later than without it: S48's `sta_unsettled`
+stands at 05:31:30 with 360 epochs in I2 and at 05:31:00 with 359 epochs in X2 and C2. Products and traces are unaffected (paragraph
+1). The cause has not been read.

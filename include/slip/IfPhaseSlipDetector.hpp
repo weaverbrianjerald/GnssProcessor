@@ -339,6 +339,18 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief The reference reset keys of the last detect() call whose chain the gate re-based.
+         *
+         * A coherent fire takes the reference's step (@ref getLastRefFireMedians) out of the chain's
+         * gradients, so the published double differences no longer carry it; an incoherent one
+         * resets the reference only.  The satellites' own steps (network/slip/SatelliteStep.hpp)
+         * need to know which chains have been moved.  Cleared at the start of every detect() call.
+         *
+         * @return Reset keys, a subset of the keys of @ref getLastRefFireMedians.
+         */
+        const std::set<std::string>& getLastRefRebased() const { return last_ref_rebased_; }
+
+        /**
          * @brief Evaluate every distinct pair of a satellite's phase bands (§14.10).
          *
          * Off (default), the detector forms one pair per satellite from its
@@ -787,6 +799,8 @@ namespace GnssProcessor {
         /// Reference reset key to the reference arm's step (m) of the last detect()
         /// call (@ref getLastRefFireMedians).
         std::map<std::string, double> last_ref_fire_median_m_;
+        /// Reference reset keys whose chain the last detect() call re-based (@ref getLastRefRebased).
+        std::set<std::string> last_ref_rebased_;
 
         /** @brief Per-satellite data collected during observation grouping. */
         struct SatData {

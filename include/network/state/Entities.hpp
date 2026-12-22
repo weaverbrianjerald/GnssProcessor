@@ -398,6 +398,11 @@ struct SatelliteState {
     /// Consecutive epochs the tracked satellite had no IF-TD column (its track held); the
     /// resumption edge reads it.  ColdStart.
     std::optional<int> apriori_track_paused;
+    /// Sizes of the satellite's last between-epoch steps in the pooled phase (m), oldest first, at most 60:
+    /// its ordinary step, for the clock anchor's release on a step (network.clock_anchor_step_release,
+    /// network/slip/SatelliteStep.hpp).  Empty unless armed.  ColdStart: a resumed run reads the bar's floor
+    /// until it has 10 again.
+    std::optional<std::vector<double>> clock_step_sizes;
     /// The phase-visible frame hold: the satellite's phase-visible correction against the raw a
     /// priori at the previous emitted epoch, holding only that epoch's satellites.  ColdStart.
     std::optional<PhaseFrameSample> phase_frame_prev;

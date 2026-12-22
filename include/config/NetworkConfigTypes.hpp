@@ -770,6 +770,13 @@ namespace GnssProcessor {
      * With all three masters off, the producer is byte-identical.
      */
     struct SlipQcConfig {
+        /// What the pooled IF-TD slip test takes out of its values
+        /// (@c network.cycle_slip.if_phase_td_sat_centre; see @ref if_phase_td_sat_centre).
+        enum class IfTdCentre {
+            None,                 ///< (default, @c false) one network median per signal pair.
+            StationAndSatellite,  ///< @c true: the station's and the satellite's part of the station x satellite fit.
+            Satellite             ///< @c "satellite": the satellite's part only, with its reference satellite's put back.
+        };
         // --- Hardened IF-TD reference-satellite gate --------------
         bool   ref_gate{ false };            ///< Master arm (network.cycle_slip.if_phase_td_ref_gate).
         /// Run the reference arm on the additional gradient chains of
@@ -1137,14 +1144,22 @@ namespace GnssProcessor {
          * is within the gate's physical floor, refloated otherwise.  The common-band scope's
          * flag preview centres the same way.
          *
+         * The value above is @c true.  It takes the station's part out as well, and with it a slip
+         * of the station's reference satellite that the reference gate did not catch.  The value
+         * @c "satellite" does not: a value loses its satellite's part and gets its
+         * reference satellite's part back, so what remains is the station's.  It reads the
+         * satellites with 5 or more stations and the ones that are only ever a reference
+         * (network/slip/SatelliteStep.hpp), and re-tests a reset the same way.
+         *
          * Solve-affecting (it decides which arcs refloat); default off (every branch is the
          * pre-knob one, byte-identical).  Not fingerprinted: no carried state changes meaning.
          * Inert without @c network.cycle_slip.if_phase_td.
          */
-        bool   if_phase_td_sat_centre{ false };
+        IfTdCentre if_phase_td_sat_centre{ IfTdCentre::None };
         /// Fewest non-reference samples a satellite needs for its column to be fitted
         /// (@c network.cycle_slip.if_phase_td_sat_centre_min_stations; at least 3).  A thinner
-        /// satellite keeps the station centring only.
+        /// satellite keeps the station centring only.  Read by the value @c true; the value
+        /// @c "satellite" uses 5.
         int    if_phase_td_sat_centre_min_stations{ 4 };
 
         // --- Oracle slip response, simulation only (the level-preserving ceiling) ---
@@ -2309,6 +2324,15 @@ namespace GnssProcessor {
         /// integers, or a frozen number of decision epochs pass.  A clean measured resumption keeps the hold under
         /// both.  Events at both edges and run-end counters.
         std::string resume_response{ "off" };
+        /// @c network.ring_fix.network_stop_s: a time without any epoch longer than this is a tracking gap for every
+        /// held link (seconds; network/ar/RingFixStop.hpp).  The slip layer's resumption records need a missed processed
+        /// epoch, and a stop of the whole network (a hole in the file that sets the epochs, a stopped stream, a restart)
+        /// processes none, so resume_response alone does not see it.  At the first epoch after such a stop every held
+        /// link takes the reading unmeasured and that response, before the election; the held cascade links are released
+        /// with them, and no former tree edge is held at its old target.  Set it above the network's epoch interval; 300 s
+        /// is where the wind-up accumulation restarts.  Needs resume_response.  In [60, 86400]; 0 (default): off,
+        /// byte-identical.  Events and a run-end line.
+        double network_stop_s{ 0.0 };
         /// @c network.ring_fix.window_monitor: the windowed residual monitor of held links, measure only (card NRF
         /// section 132): on every held link the scaled sums in the robust scale of the other links of its class over
         /// the trailing hour (station class and network receiver class), the fixed forms O2b, O1 and O2a beside them,
@@ -2955,6 +2979,22 @@ namespace GnssProcessor {
         /// without it).  The blocks are resolved once at setup (network/solve/ClockAnchorQClass).  Fingerprinted
         /// when non-empty.  Empty (default): one rate for every satellite, byte-identical.
         std::vector<NetworkClockQClass> clock_anchor_q_classes{};
+        /// @c network.clock_anchor_step_release: release a satellite's clock anchor at the epoch the network's phase
+        /// shows its clock step.  The step is the satellite's own part of the IF-TD pool's
+        /// station x satellite fit about its constellation's median (network/slip/SatelliteStep.hpp); beyond the
+        /// larger of @ref clock_anchor_step_release_floor_m and @ref clock_anchor_step_release_k times the satellite's
+        /// own ordinary step the satellite enters @c EpochEvents::Slip::sat_clock_step, and the anchor answers as it
+        /// answers a pooled clock event: it folds loose in that epoch and the edge writes the clock mark.  The usual
+        /// cause is a change of the a priori clock product at midnight.  Needs network.clock_temporal_anchor and
+        /// network.cycle_slip.if_phase_td (refused without them).  Not seen: a step under the bar, a satellite with
+        /// fewer than 5 readings, a step common to a constellation.  Changes the solve on a release only; not
+        /// fingerprinted.  Default off: nothing is read, byte-identical.
+        bool   clock_anchor_step_release{false};
+        /// @c network.clock_anchor_step_release_floor_m: smallest step that is released (m); above 0.
+        double clock_anchor_step_release_floor_m{0.02};
+        /// @c network.clock_anchor_step_release_k: the bar in ordinary steps of the satellite (1.4826 times the median
+        /// size of its last 60, read once there are 10; the floor alone before); above 0.
+        double clock_anchor_step_release_k{4.0};
         /// @c network.zwd_birth_prior_sigma_m: the error of the wet-delay climatology for the whole network at
         /// once (m), e.g. 0.05.  When above 0, a station whose wet delay folds no carried value at an epoch (its
         /// first epochs, an erased carry, a gap past network.phase_leveling_max_gap_s) gets one row on its wet
@@ -4065,6 +4105,36 @@ namespace GnssProcessor {
          * eigen work, no rows, byte-identical.
          */
         bool trace_station_pd_null{ false };
+        /**
+         * @brief The floor of the station rank test against rounding
+         *        (@c network.station_pd_rank_floor).
+         *
+         * @c NetworkNormalEquations::addStation refuses a station whose local block has a
+         * pivot that is not positive or lies below 1e-12 of the reference pivot.  A block
+         * that is singular in exact arithmetic still factorizes in floating point, and its
+         * null pivot is then rounding: its sign and size are chance, so the block is refused
+         * at some epochs and admitted at others (VOIM00MDG, day 153 06:30:00: refused five
+         * epochs, admitted at the sixth with a pivot 30 times below the rounding it can
+         * carry, after which its integer decisions went wrong).
+         *
+         * The floor compares each pivot @f$d_k@f$ of the block's LDLᵀ with the rounding the
+         * factorization can carry into it, @f$n\,\varepsilon\,(\sum_i |v_i|\sqrt{N_{ii}})^2@f$,
+         * where @f$v = L^{-T} e_k@f$ is the direction whose information the pivot is.  A block
+         * whose smallest ratio lies below this value is refused like any other rejected block
+         * (the same drop, the same events and the same return).  The desk table of
+         * 2026-12-21: singular synthetic blocks give at most 0.16 (dense random rows, weights
+         * over eight decades; 0.043 for blocks shaped like a station), VOIM00MDG's admitted
+         * block 0.033; 319 real blocks of five exported epochs at least 5.2e4, and the model of
+         * the data rows over every admitted station-epoch of the eight field days, the
+         * simulator and four Oregon days at least 4.1e4 (the model lies within a factor 17 of
+         * the exported blocks, so at least about 2.4e3).  Suggested value 10, near the
+         * geometric middle: 60 times the largest singular block, 240 times below the weakest
+         * admitted block by the model.
+         *
+         * Range 0 (off) or (0, 1000].  Off: nothing is computed, byte-identical.  On: one
+         * triangular inverse of the local block per station-epoch.
+         */
+        double station_pd_rank_floor{ 0.0 };
         /**
          * @brief Per-satellite readout of the closed-loop consumer
          *        (@c network.trace_consumer_sat) to @c logs/closed_loop_sat_trace.csv

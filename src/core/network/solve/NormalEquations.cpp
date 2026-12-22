@@ -788,6 +788,7 @@ void NetworkNormalEquations::buildStationLocal_(Station& st, const Eigen::Matrix
     const Eigen::Index n_r = N_rr_r.rows();
     const Eigen::Index n_pri = static_cast<Eigen::Index>(prior.cols.size());
     st.n_local = n_r;
+    st.pivot_rounding_ratio = std::numeric_limits<double>::quiet_NaN();   // a reused slot keeps no old ratio
 
     // Fold the prior into a local copy, never into the caller's block, which the
     // driver still owns (its `R` is reused for the epoch's diagnostics).  With an
@@ -838,7 +839,18 @@ void NetworkNormalEquations::buildStationLocal_(Station& st, const Eigen::Matrix
                              v.end());
             d_ref = v[v.size() / 2];
         }
-        if (d_min <= 0.0 || d_min < 1e-12 * d_ref) {
+        // The floor against rounding (network.station_pd_rank_floor): a block that passes the
+        // pivot test is refused too when its smallest pivot lies below the floor times the
+        // rounding the factorization can carry into it.  Off, nothing is computed.
+        const bool below_test = (d_min <= 0.0 || d_min < 1e-12 * d_ref);
+        bool below_floor = false;
+        PivotRounding pr;
+        if (station_pd_rank_floor_ > 0.0 && !below_test) {
+            pr = pivotRounding(st.Nrr_ldlt, N_rr_use);
+            st.pivot_rounding_ratio = pr.ratio;
+            below_floor = !(pr.ratio >= station_pd_rank_floor_);   // a NaN ratio is refused
+        }
+        if (below_test || below_floor) {
             // --- Null direction of a rejected block (network.trace_station_pd_null, RF-PD)
             // The error message reports only a pivot magnitude, and the caller drops
             // the whole station on a number that identifies no parameter.  When armed,
@@ -848,7 +860,10 @@ void NetworkNormalEquations::buildStationLocal_(Station& st, const Eigen::Matrix
             // local column k and would name the wrong parameter.  Only a rejected block
             // pays the O(n³) cost, and with the knob off the branch allocates and calls
             // nothing, so the rejection path is byte-identical.
-            pd_record.valid = false;
+            pd_record.valid       = false;
+            pd_record.by_floor    = below_floor;
+            pd_record.floor_ratio = below_floor ? pr.ratio : 0.0;
+            pd_record.floor_col   = below_floor ? pr.column : Eigen::Index{-1};
             if (station_pd_null_trace_) {
                 Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es(N_rr_use);
                 if (es.info() == Eigen::Success && es.eigenvalues().size() > 0) {
@@ -870,11 +885,18 @@ void NetworkNormalEquations::buildStationLocal_(Station& st, const Eigen::Matrix
                 }
             }
             std::ostringstream os;
-            os << "addStation: N_rr_r is not positive-definite (min LDLᵀ pivot "
-               << d_min << " vs max " << d_max
-               << (station_pd_median_scale_
-                       ? ", pin-aware median-scale test" : "")
-               << ") — station prior too weak or an unobservable local parameter";
+            if (below_floor) {
+                os << "addStation: N_rr_r is below the rank-test floor (smallest pivot "
+                   << pr.pivot << " in local column " << pr.column << " is " << pr.ratio
+                   << " times the rounding it can carry, floor " << station_pd_rank_floor_
+                   << ") — an unobservable local parameter admitted by rounding";
+            } else {
+                os << "addStation: N_rr_r is not positive-definite (min LDLᵀ pivot "
+                   << d_min << " vs max " << d_max
+                   << (station_pd_median_scale_
+                           ? ", pin-aware median-scale test" : "")
+                   << ") — station prior too weak or an unobservable local parameter";
+            }
             pd_rejected = true;
             fail(os.str());
         }
@@ -1112,11 +1134,17 @@ std::size_t NetworkNormalEquations::commitStation(std::size_t k) {
     if (f.formation == StationFormation::sparse) ++formation_counts_.sparse;
     if (f.formation == StationFormation::dense) ++formation_counts_.dense;
     if (f.error) {
-        // The serial add writes the rejection's record as it rejects: its validity always, the
-        // spectral fields only when it read them.
+        // The serial add writes the rejection's record as it rejects: its validity and the
+        // rank-test floor's fields always, the spectral fields only when it read them.
         if (f.pd_rejected) {
-            if (f.pd_record.valid) last_pd_failure_ = f.pd_record;
-            else                   last_pd_failure_.valid = false;
+            if (f.pd_record.valid) {
+                last_pd_failure_ = f.pd_record;
+            } else {
+                last_pd_failure_.valid       = false;
+                last_pd_failure_.by_floor    = f.pd_record.by_floor;
+                last_pd_failure_.floor_ratio = f.pd_record.floor_ratio;
+                last_pd_failure_.floor_col   = f.pd_record.floor_col;
+            }
         }
         std::rethrow_exception(f.error);
     }
@@ -2836,6 +2864,46 @@ Eigen::Index NetworkNormalEquations::numLocal(std::size_t station) const {
                                 "station index out of range");
     }
     return stations_[station].n_local;
+}
+
+double NetworkNormalEquations::stationPivotRoundingRatio(std::size_t station) const {
+    if (station >= n_active_) {
+        throw std::out_of_range("NetworkNormalEquations::stationPivotRoundingRatio: "
+                                "station index out of range");
+    }
+    return stations_[station].pivot_rounding_ratio;
+}
+
+NetworkNormalEquations::PivotRounding
+NetworkNormalEquations::pivotRounding(const Eigen::LDLT<Eigen::MatrixXd>& ldlt,
+                                      const Eigen::MatrixXd& N) {
+    PivotRounding out;
+    const Eigen::Index n = N.rows();
+    if (n == 0) return out;
+    // Position k of the factor holds the original column perm(k): P N Pᵀ = L D Lᵀ.
+    const Eigen::VectorXi perm =
+        ldlt.transpositionsP() * Eigen::VectorXi::LinSpaced(n, 0, static_cast<int>(n - 1));
+    // Row k of L⁻¹ is the direction v = L⁻ᵀ e_k of pivot k, in the factor's order.
+    Eigen::MatrixXd Linv = Eigen::MatrixXd::Identity(n, n);
+    ldlt.matrixL().solveInPlace(Linv);
+    Eigen::VectorXd root_diag(n);
+    for (Eigen::Index k = 0; k < n; ++k)
+        root_diag(k) = std::sqrt(std::abs(N(perm(k), perm(k))));
+    const Eigen::VectorXd s = Linv.cwiseAbs() * root_diag;   // s_k = Σ_i |v_i| √N_ii
+    const Eigen::VectorXd d = ldlt.vectorD();
+    const double unit = static_cast<double>(n) * std::numeric_limits<double>::epsilon();
+    for (Eigen::Index k = 0; k < n; ++k) {
+        const double bound = unit * s(k) * s(k);
+        const double r = bound > 0.0 ? d(k) / bound
+                                     : (d(k) > 0.0 ? std::numeric_limits<double>::infinity() : 0.0);
+        if (out.column < 0 || r < out.ratio || std::isnan(r)) {
+            out.ratio  = r;
+            out.column = perm(k);
+            out.pivot  = d(k);
+            if (std::isnan(r)) break;   // a NaN pivot is the verdict
+        }
+    }
+    return out;
 }
 
 const Eigen::MatrixXd& NetworkNormalEquations::stationCrossBlock(std::size_t station) const {
