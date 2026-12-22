@@ -123,7 +123,8 @@ int networkSetupProductFile(const NetworkSetupEnv& env, NetworkSetupResult& setu
 int networkSetupUserLayoutNotes(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
 /// @brief Builds the built-in user (@c setup.consumer): the held-out station's real-time engine, fed from the owned
-///        store.  An engine that does not initialize is logged and left out, and the run goes on without it.
+///        store (@c network.closed_loop.consume_network_products).  An engine that does not initialize is logged and
+///        left out, and the run goes on without it.
 int networkSetupClosedLoopUser(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
 }  // namespace GnssProcessor

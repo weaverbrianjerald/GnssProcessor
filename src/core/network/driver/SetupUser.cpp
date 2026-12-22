@@ -3,7 +3,9 @@
  * @brief @internal The setup stages of the built-in user (network.closed_loop): its layout notes and its engine.
  *
  * Two stages of kNetworkSetupStages (ApplicationNetworkSetup.cpp).  The user is a held-out station: it is never one of
- * the joint solve's stations, and it reads the products from the setup's own store, never from the process-wide one.
+ * the joint solve's stations.  It reads the network's products from the setup's own store, not from the process-wide
+ * one.  With consume_network_products off it is a baseline on precise products, and with consume_network_clock off it
+ * keeps their clocks and orbits.
  * app/ClosedLoopUser.cpp builds the same user for the replay and the live path.
  */
 
