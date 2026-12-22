@@ -13,7 +13,7 @@
 - **run dirs:** scripts, tables and logs in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`.
 - **source:** the managing session's order of 2026-12-21; the organization directive of 2026-10-08 in `CLAUDE.md` (section "Conventions").
 
-**Outcome.** Survey done 2026-12-21. `src/core/` grew by 31 % since the reorganization while the functions of 300 lines or more went from 83 to 90: the new monoliths are few. First in rank is `networkSetup_` (1,565 to 1,893 lines, 17 setup stages in one body), then four files of the real-time engine that each hold several concepts, the live user, the product emitter's store step and the built-in user's driver. The files with an active writer are listed and wait. Batch A (the real-time engine, moves only: 67 functions into ten new files) is committed with a mechanical proof per commit. Its Debug suite ran clean on the base before `c99405b`; on `c99405b` its Release build equals round 49's engine in the three SBF arms, the arm `cl26` and the five key-on arms; `PppModel` is split into four files (29 functions moved) and 13 of its forwarders are cut; the split's engine, which holds batch A, equals round 49's in the same arms and in all 47 runs of the equality, and its whole Debug suite is clean. Both enter the integration branch with round 50b, batch A first, each as its own merge. Batches B to F wait.
+**Outcome.** Survey done 2026-12-21. `src/core/` grew by 31 % since the reorganization while the functions of 300 lines or more went from 83 to 90: the new monoliths are few. First in rank is `networkSetup_` (1,565 to 1,893 lines, 17 setup stages in one body), then four files of the real-time engine that each hold several concepts, the live user, the product emitter's store step and the built-in user's driver. The files with an active writer are listed and wait. Batch A (the real-time engine, moves only: 67 functions into ten new files) is committed with a mechanical proof per commit. Its Debug suite ran clean on the base before `c99405b`; on `c99405b` its Release build equals round 49's engine in the three SBF arms, the arm `cl26` and the five key-on arms; `PppModel` is split into four files (29 functions moved) and 18 of its 25 forwarders are cut, the last five after round 50 and not yet built; the split's engine, which holds batch A, equals round 49's in the same arms and in all 47 runs of the equality, and its whole Debug suite is clean. Both enter the integration branch with round 50b, batch A first, each as its own merge. Batches B to F wait.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -415,3 +415,34 @@ it holds references.
 wind-up; a new public member of `Antenna` that is not `const` widens the access and is named here. When the five forwarders
 that wait for round 50 are cut, `clearWuRestarts` joins the table with its caller. The row closes when the wind-up state has an
 owner of its own, or when the managing session accepts review as the guard.
+
+## 2026-12-21 (evening): round 50 in both branches, and the five forwarders that waited for it cut
+
+`int/2026-12-01` at `e19ef8f` (round 50) is merged into batch A's branch (`34fb804`), and that tip into the split's (`0340dc0`). The
+one conflict was in `docs/refound/CARDS.md`: the entries of MNR, ESU and PCE are all kept, ESU's in round 50's words. The only
+source-side file changed on both sides is `CMakeLists.txt`.
+
+| check | result | record, under `after_r50/` |
+|---|---|---|
+| the change of each piece against int, before (`c99405b`) and after (`e19ef8f`), code only | the same patch for batch A and for the split (`git patch-id`) | |
+| move proofs of batch A's twelve commits, and batch A as one commit on `e19ef8f` | 13 PASS; 230 functions, 67 moved | `proof/summary.out` |
+| move proofs of the split's five commits | as before: four PASS, `3e83db2` with its one intended change of scope | `proof/summary.out` |
+| epoch lint, run-state check over the whole struct, configuration dump check, docs verify | pass on both branches | `lintA/`, `lintS/` |
+
+`5691470` cuts `windUpCensus`, `wuRestarts`, `clearWuRestarts`, `windUpBridgeCounters` and `windUpBridgeEvents`: sixteen calls in five
+files ask `antenna()`. Of the 25 forwarders surveyed, 18 are cut and 7 remain: `windUpRecords`, `restoreWindUpRecords` and
+`wasAtxSubstituted` wait for files with another writer, and the four setters stay.
+
+| check of the cut | result | record |
+|---|---|---|
+| syntax check without the precompiled header, every source and test file the split changes | 18 files, 0 failed | `syntax_2.txt` |
+| calls of a cut member left, in the split's tree and in its trial merge with each other piece of round 50b that touches code | none | |
+
+The cut is not built and not run: its Release, Debug suite and equality are those of round 50b.
+
+**The open row on `antenna()`** gains the callers of `clearWuRestarts`, one of the six members named there:
+
+| caller | member it uses |
+|---|---|
+| `src/core/network/slip/SlipQc.cpp` 2124 | `clearWuRestarts` |
+| `src/core/realtime/RealTimeEngineWindUpRestart.cpp` 103 | `clearWuRestarts` |
