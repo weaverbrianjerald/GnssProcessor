@@ -60,6 +60,7 @@
 #include "network/carry/Coupling.hpp"
 #include "network/assembly/Responses.hpp"
 #include "network/driver/RunTypes.hpp"
+#include "network/state/CarryDisposition.hpp"   // carryFoldDecide (an old frame's phase bias)
 #include "network/state/StationParams.hpp"
 #include "logging/LogManager.hpp"
 
@@ -8123,6 +8124,46 @@ TEST(NetworkArcGraphOracle, SlipRowOnAPairFamilyReleasesOnlyTheLatchedBandOfAnAr
     EXPECT_EQ(obs.releases[0].signal, "L2W");
     EXPECT_EQ(r.events.phase_datum.eq34_reref, (std::set<std::pair<std::string, std::string>>{{"G02", "L2W"}}));
     EXPECT_TRUE(obs.deseats.empty());
+}
+
+// An epoch that ends without a stored solution after its election.  The tree is the incumbent all the same, so the next
+// election finds no change; the re-reference and the release stay marked until the stash and the emission of a stored
+// epoch, and the satellite's carried phase bias, still in the old frame, stays out of the fold.
+TEST(NetworkArcGraphOracle, TheMarksOfAnEpochWithoutAStoredSolutionReachTheNextOne) {
+    LogManager lm;
+    const std::vector<std::string> names{"AAAA", "BBBB"};
+    const ArcList arcs{{0, "G01"}, {1, "G01"}, {1, "G02"}};
+    KeptBed bed = makeSlipBed(lm, {"kept", "rehost", "slip"}, 8722, names, /*pair=*/true);
+    ASSERT_TRUE(bed.cfg && bed.ctx);
+    auto& carry = bed.ctx->carry;
+    bed.elect(twoBandChainEpoch(2, arcs));
+    bed.elect(twoBandChainEpoch(2, arcs));
+    carry.phase_anchor_reref.clear();   // the stash of a stored epoch
+    carry.chain_release_keys.clear();   // and its emission
+    const std::set<std::pair<std::string, std::string>> key{{"G02", "L2W"}};
+    const ChainRun r = bed.elect(twoBandChainEpoch(2, arcs), {latchKey(1, "G02", "L2W")});
+    ASSERT_TRUE(r.events.phase_datum.chain);
+    ASSERT_EQ(r.events.phase_datum.eq34_reref, key);
+    ASSERT_EQ(chainDeclaredKeys(*r.events.phase_datum.chain), key);
+    // Neither stash nor emission: the epoch was withheld.
+    const ChainRun next = bed.elect(twoBandChainEpoch(2, arcs));
+    ASSERT_TRUE(next.events.phase_datum.chain);
+    EXPECT_TRUE(next.events.phase_datum.eq34_reref.empty());
+    EXPECT_TRUE(chainDeclaredKeys(*next.events.phase_datum.chain).empty());
+    EXPECT_EQ(carry.phase_anchor_reref, key);
+    EXPECT_EQ(carry.chain_release_keys, key);
+    CarryPrior old_frame;
+    old_frame.kind   = SharedParamKind::PhaseBias;
+    old_frame.sat    = "G02";
+    old_frame.signal = "L2W";
+    old_frame.value  = 0.3;
+    old_frame.var    = 1e-6;
+    const auto fold = [&] {
+        return carryFoldDecide(*bed.ctx, NetworkEstimator{}, old_frame, 30.0, 0.0, 0.0, next.events).disposition;
+    };
+    EXPECT_EQ(fold(), CarryDisposition::Reref);
+    carry.phase_anchor_reref.clear();   // a stored epoch's stash
+    EXPECT_NE(fold(), CarryDisposition::Reref);
 }
 
 // A slip on the root's own edge: the child's subtree re-attaches elsewhere and the root stays the root, its pin as it was.

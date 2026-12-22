@@ -3189,16 +3189,29 @@ void closeRestoredLives(ChainElection& el) {
                  c.eq34_kept_restored_ended, named);
 }
 
+/// What later stages have to know of this election until a solution is stored, kept in the run's state.  The tree is
+/// the incumbent from here on, so when the epoch ends without one (the rank gate, the sigma0 ceiling, a failed
+/// solve) the next election finds no change.  The re-referenced satellites' carried phase biases, still in the old
+/// frame, stay out of the folds until the stash replaces them, and the released keys reach the step declaration at
+/// the next emission.
+void keepMarksUntilStored(ChainElection& el) {
+    auto& carry = el.ctx.carry;   // written: phase_anchor_reref, chain_release_keys
+    carry.phase_anchor_reref.insert(el.eq34_reref.begin(), el.eq34_reref.end());
+    const std::set<std::pair<std::string, std::string>> released = chainDeclaredKeys(el.chain_obs);
+    carry.chain_release_keys.insert(released.begin(), released.end());
+}
+
 /// The last step of the election: the rank cross-check, the carry hygiene (the re-reference erase,
-/// the releasing rows' cut release, the S-transformation apply and the extend-only merge-back) and
-/// the sticky baselines for the next epoch.  The families' results are in the election's maps and
-/// sets; nothing here reads a family again.
+/// the releasing rows' cut release, the S-transformation apply and the extend-only merge-back), the marks
+/// that outlive an epoch without a stored solution and the sticky baselines for the next epoch.  The families'
+/// results are in the election's maps and sets; nothing here reads a family again.
 void finishChainElection(ChainElection& el) {
     el.chain_obs.shift_sat = el.shift_sat;
     el.chain_obs.shift_rpb = el.shift_rpb;
     checkChainGauge(el);
     eraseReferencedCarries(el);
     releaseCutCarries(el);
+    keepMarksUntilStored(el);
     applyCarryShift(el);
     retainGapEdges(el);
     advanceChainBaselines(el);

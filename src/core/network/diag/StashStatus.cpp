@@ -742,8 +742,8 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
     // the epoch tail that only a solve that committed its carry reaches, and not at
     // the election.  A withheld epoch (rank gate / A4 σ̂₀) skips this function, so
     // its marks persist into the next epoch's fold, which still faces the
-    // retired-frame prev_carry.  The set is filled by the anchored election (network.phase_anchor_carry_reref)
-    // and the ring fix's joint test after a network stop.  With neither armed it is empty and this is a no-op.
+    // retired-frame prev_carry.  The set is filled by the anchored election (network.phase_anchor_carry_reref),
+    // the chain's election and the ring fix's joint test after a network stop.  With none armed this is a no-op.
     ctx.carry.phase_anchor_reref.clear();
 
     prev_week = se.time.week; prev_tow = se.time.tow;
