@@ -1986,7 +1986,7 @@ void networkSlipDrainWindupRestart(const GnssConfig& config_,
         // continued gap fires a fresh restart that overwrites the stale one.
         if (i < static_cast<int>(present.size()) && !present[i]) continue;
         if (!stations[i].model) continue;
-        const auto& ledger = stations[i].model->wuRestarts();
+        const auto& ledger = stations[i].model->antenna().wuRestarts();
         if (ledger.empty()) continue;
         for (const auto& [sat, rec] : ledger) {
             ++qc_cnt.wu_restart_events;
@@ -2121,7 +2121,7 @@ void networkSlipDrainWindupRestart(const GnssConfig& config_,
                                     : fmt::format("accumulator restart; {} arc(s) marked",
                                                   matched)));
         }
-        stations[static_cast<std::size_t>(i)].model->clearWuRestarts();
+        stations[static_cast<std::size_t>(i)].model->antenna().clearWuRestarts();
     }
     if (n_resp > 0)
         log->info("Network[windup-restart]: TOW {:.1f} refloated {} (station,sat) "

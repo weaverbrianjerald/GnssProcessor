@@ -187,7 +187,7 @@ static int networkSlipWindupMwRunEnd(const NetworkRunEndView& v) {
         int n_sta = 0;
         for (const auto& st : stations) {
             if (!st.model) continue;
-            const auto& w = st.model->windUpCensus();
+            const auto& w = st.model->antenna().windUpCensus();
             if (w.steps == 0 && w.restarts == 0 && w.backwards == 0) continue;
             ++n_sta;
             c.steps            += w.steps;
@@ -306,7 +306,7 @@ static int networkSlipWindupMwRunEnd(const NetworkRunEndView& v) {
         int n_sta = 0;
         for (const auto& st : stations) {
             if (!st.model) continue;
-            const auto& sc = st.model->windUpBridgeCounters();
+            const auto& sc = st.model->antenna().windUpBridgeCounters();
             if (sc.attempts > 0 || sc.beyond_horizon > 0) ++n_sta;
             b.add(sc);
         }
@@ -328,7 +328,7 @@ static int networkSlipWindupMwRunEnd(const NetworkRunEndView& v) {
         int printed = 0;
         for (const auto& st : stations) {
             if (!st.model) continue;
-            for (const auto& ev : st.model->windUpBridgeEvents()) {
+            for (const auto& ev : st.model->antenna().windUpBridgeEvents()) {
                 if (printed >= kMaxEventLines) break;
                 ++printed;
                 log->info("Network (wind-up gap bridge) attempt: {} {} at TOW {:.0f} s, gap {:.0f} s: {}{}",

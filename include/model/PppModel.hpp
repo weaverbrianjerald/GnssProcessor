@@ -189,20 +189,6 @@ namespace GnssProcessor {
          */
         Model::Geometry& getGeometry() { return geometry_; }
 
-        /// @brief The census counters for this model's receiver.
-        /// @return Reference to the census (all zero unless @c enableWindUpCensus ran);
-        ///         valid for the lifetime of this model.
-        const GnssCorrections::WindUpCensus& windUpCensus() const {
-            return antenna_.windUpCensus();
-        }
-        /// @brief The accumulator-restart ledger.
-        /// @return Reference to the ledger, keyed by satellite identifier; empty when no
-        ///         restart is pending.  Valid for the lifetime of this model.
-        const std::map<std::string, GnssCorrections::WuRestart>& wuRestarts() const {
-            return antenna_.wuRestarts();
-        }
-        /// @brief Clear the restart ledger (the drain's consume edge).
-        void clearWuRestarts() { antenna_.clearWuRestarts(); }
         /// @brief Advance the wind-up accumulator of @p satellite to @p time without an observation model (the
         ///        waiting user's walk through a skipped network epoch): the satellite state from this model's own
         ///        orbit products (Geometry::getLookBackState), the angle as Antenna::walkWindUp gives it.
@@ -228,18 +214,6 @@ namespace GnssProcessor {
         /// @return False, and nothing changed, in fractional mode (no accumulator); true otherwise.
         bool restoreWindUpRecords(const std::vector<GnssCorrections::WindUpRecord>& records) {
             return antenna_.restoreWindUpRecords(records);
-        }
-        /// @brief The wind-up gap-bridge counters for this model's receiver (zero unless
-        ///        @c estimation.phase_windup_gap_bridge is on).
-        /// @return Reference to the counters; valid for the lifetime of this model.
-        const WindUpBridge::Counters& windUpBridgeCounters() const {
-            return antenna_.windUpBridgeCounters();
-        }
-        /// @brief The named gap-bridge attempts of this model's receiver (capped).
-        /// @return Reference to the attempts, oldest first; empty when none was made.
-        ///         Valid for the lifetime of this model.
-        const std::vector<WindUpBridge::Event>& windUpBridgeEvents() const {
-            return antenna_.windUpBridgeEvents();
         }
 
         /**
@@ -289,7 +263,8 @@ namespace GnssProcessor {
         const Antenna& antenna() const { return antenna_; }
 
         /**
-         * @brief The antenna model, to arm its wind-up trace and census at the start of a run and to walk its accumulator.
+         * @brief The antenna model, to arm its wind-up trace and census at the start of a run, to walk its accumulator
+         *        and to clear its restart ledger once read.
          * @return The model's antenna instance.
          */
         Antenna& antenna() { return antenna_; }

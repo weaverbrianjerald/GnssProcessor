@@ -233,8 +233,8 @@ protected:
     void restartAfterTheSkip(const std::string& sat = "G05") {
         meet(sat, kT0);
         meet(sat, kT0 + kSkipS);
-        ASSERT_EQ(model().wuRestarts().count(sat), 1u);
-        EXPECT_DOUBLE_EQ(model().wuRestarts().at(sat).gap_s, kSkipS);
+        ASSERT_EQ(model().antenna().wuRestarts().count(sat), 1u);
+        EXPECT_DOUBLE_EQ(model().antenna().wuRestarts().at(sat).gap_s, kSkipS);
     }
 };
 
@@ -248,7 +248,7 @@ TEST_F(WindUpRestartResponse, OffTheRestartChangesNothingAndStaysInTheLedger) {
     EXPECT_FALSE(engine->windUpRestartResponseArmed());
     WindUpRestartTestAccess::respond(*engine, kT0 + kSkipS);
     EXPECT_EQ(resetsAll(), 0);
-    EXPECT_EQ(model().wuRestarts().size(), 1u);   // as before the response existed
+    EXPECT_EQ(model().antenna().wuRestarts().size(), 1u);   // as before the response existed
     EXPECT_EQ(engine->windUpRestartCounters().restarts, 0);
 }
 
@@ -262,7 +262,7 @@ TEST_F(WindUpRestartResponse, ArmedByTheKeyARestartReFloatsItsSatelliteOnly) {
     WindUpRestartTestAccess::respond(*engine, kT0 + kSkipS);
     EXPECT_EQ(resets("G05"), 2);
     EXPECT_EQ(resetsAll(), 2);
-    EXPECT_TRUE(model().wuRestarts().empty());   // consumed
+    EXPECT_TRUE(model().antenna().wuRestarts().empty());   // consumed
     const WindUpRestartCounters& c = engine->windUpRestartCounters();
     EXPECT_EQ(c.restarts, 1);
     EXPECT_EQ(c.reference_restarts, 0);
@@ -280,7 +280,7 @@ TEST_F(WindUpRestartResponse, ArmedByTheWaitingQueueWithoutTheKeyItActsTheSame) 
     WindUpRestartTestAccess::respond(*engine, kT0 + kSkipS);
     EXPECT_EQ(resets("G05"), 2);
     EXPECT_EQ(resetsAll(), 2);
-    EXPECT_TRUE(model().wuRestarts().empty());
+    EXPECT_TRUE(model().antenna().wuRestarts().empty());
 }
 
 TEST_F(WindUpRestartResponse, ARestartOfTheReferenceSatelliteReFloatsItsSystem) {
@@ -303,7 +303,7 @@ TEST_F(WindUpRestartResponse, ASkipWalkedEveryThirtySecondsKeepsTheArcAndReFloat
     meet("G05", kT0);
     for (double t = kT0 + 30.0; t < kT0 + kSkipS; t += 30.0) meet("G05", t);   // the twenty skipped network epochs
     meet("G05", kT0 + kSkipS);                                                 // the resume
-    EXPECT_TRUE(model().wuRestarts().empty());
+    EXPECT_TRUE(model().antenna().wuRestarts().empty());
     const auto arcs = model().antenna().windUpArcs();
     ASSERT_EQ(arcs.size(), 1u);
     EXPECT_DOUBLE_EQ(arcs[0].second.start_epoch_s, kT0);   // one arc, from before the skip
