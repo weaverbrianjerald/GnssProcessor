@@ -6,9 +6,9 @@
 - **topic:** perf
 - **status:** open
 - **summary:** Pre-registered 2026-12-02 on the author's words of that day ("I don't mind taking some time to optimize our processing and analysis when possible."), relayed by the managing session with its reading of the run gate: on 2026-12-02 up to 16:30, 66 builds held 42 of the 74 slot-hours used and 631 data runs held 26; a median build takes 17 to 23 min of wall time against 52 s for a median run. Step 0 measures where a compile spends its time and how far the configuration and network driver headers fan out; step 1 builds a precompiled header of third-party and standard headers behind a CMake option; step 2 measures the debug-information format, the link and a test target of named files; steps 3 and 4 are proposals.
-- **dates:** 2026-12-02 (pre-registered; step 0; step 1, the precompiled header on by default; step 2 and the unity trial, unity batches on by default; step 3 prepared; step 4); 2026-12-04 (the unity batch spread dropped; the Release default of a clone proposed; run gate version 5 built beside the live gate, not switched); 2026-12-21 (where round 50's build time went; the unity configuration leaves the colliding sources out by itself)
+- **dates:** 2026-12-02 (pre-registered; step 0; step 1, the precompiled header on by default; step 2 and the unity trial, unity batches on by default; step 3 prepared; step 4); 2026-12-04 (the unity batch spread dropped; the Release default of a clone proposed; run gate version 5 built beside the live gate, not switched); 2026-12-21 (where round 50's build time went; the unity configuration leaves the colliding sources out by itself); 2026-12-22 (the unity Debug build and the suite in ten processes timed; the section limit of the object files)
 - **knobs / posture:** no configuration key, no generated golden file and no output changes. CMake options: `GNSS_PCH` (on by default since `b72a1cb`), `GNSS_UNITY` with `GNSS_UNITY_BATCH_SIZE` 16 (off by default; `scripts/wt_build.ps1 -Unity`), `GNSS_TEST_FILES` (empty: no target); `GNSS_DEBUG_INFO` and `GNSS_FASTLINK` were measured and removed.
-- **code:** branch `build/compile-time-2026-12-02` from `int/2026-12-01` at `abd4b5a`, worktree `D:/GnssProcessorSupport/worktrees/bld`; the unity trial on `build/unity-2026-12-02` (worktree `bld_unity`, cherry-picked); proposal 1 of step 3 applied for review on `build/netcfg-split-2026-12-02` (worktree `bld_netcfg`); the Release default of a clone proposed on `build/unity-batch-2026-12-04` (worktree `bld_batch`, `7880c6a`); the scan at configuration on `build/faster-rounds-2026-12-21` (worktree `buildtime`, `023edf6`).
+- **code:** branch `build/compile-time-2026-12-02` from `int/2026-12-01` at `abd4b5a`, worktree `D:/GnssProcessorSupport/worktrees/bld`; the unity trial on `build/unity-2026-12-02` (worktree `bld_unity`, cherry-picked); proposal 1 of step 3 applied for review on `build/netcfg-split-2026-12-02` (worktree `bld_netcfg`); the Release default of a clone proposed on `build/unity-batch-2026-12-04` (worktree `bld_batch`, `7880c6a`); the scan at configuration on `build/faster-rounds-2026-12-21` (worktree `buildtime`, `023edf6`); `/bigobj` for the test programs on `build/tests-bigobj-2026-12-22` (`e9121ff`).
 - **run dirs:** scripts, logs and readings in `D:/GnssProcessorSupport/gates/bld_2026-12-02/`; from 2026-12-21 in `D:/GnssProcessorSupport/gates/buildtime_1221/`.
 - **source:** the managing session's order of 2026-12-02 16:36; its tools `D:/GnssProcessorSupport/gates/manager_tools/{gate_kinds,ninja_sessions,gate_day}.py`; the Ninja log of worktree `gl5u`; card [EPC](EPC-ENGINE-EPOCH-COST.md) (the engine's run time).
 
@@ -329,3 +329,40 @@ Order of 2026-12-21 (the author: "Why are builds so slow?? Do we need a Debug wh
 **Not shown:** the link, the build time, the output and the suite of a unity build on these sources. They need a full build. The forecast from this card's ratios (0.43 of the work in Release, 0.65 for the Debug test program), not timed: Release 963 s to about 420 s at 7 jobs and 330 s at 10; Debug 1,054 s to about 720 s.
 
 **Debug or Release for the suite.** Debug stays for now. Two faults of December stopped a Debug suite on an assertion that a Release build does not have (`<vector>` line 1949 in round 21, `<random>` line 2548 on 2026-12-17), both in tests. By the compiler's own headers `_MSVC_STL_HARDENING=1` would show the first in an optimized build and not the second. Section 4 of the page lists what would have to be measured first.
+
+## 2026-12-22: the unity Debug build, the suite in ten processes, and the section limit of the object files
+
+Reports `gates/week_1221/reports/buildtime_06.md` and `buildtime_07.md`; folders `full_unity/` and `bigobj/` of `D:/GnssProcessorSupport/gates/buildtime_1221/`. Every time below was read on a machine that other work shared.
+
+**In a round.** Rounds 50c and 50d built their Release engines with `-Unity`: 456 s and 394 s from marker to marker (`merge_r50c/markers.log`, `merge_r50d/markers.log`), against 963 s for round 50's plain build. Both ran the suite in ten processes.
+
+**The unity Debug build** (sources of round 50 with this card's branch, the two test programs only):
+
+| Step | Unity | Processors busy, of 20: the ticket, the rest | Round 50, plain |
+| --- | --- | --- | --- |
+| Build | 934 s | 8.3, 11.2 | 1,055 s |
+| Suite in four processes | 576 s | 3.3, 14.5 | 391 s |
+| Suite in ten processes | 260 s | 7.2, 11.1 | not run |
+
+- The suite gives 6,991 cases in 1,063 suites, 6,884 passed, 107 skipped, 0 failed, in four and in ten processes; the case names are those of round 50.
+- With load, sources and targets made equal (`data/dbg_sums.txt`) the unity build takes 0.21 of the plain build's work for the library and 0.60 for everything.
+- The test sources are 80 % of what is left. A scan (`data/tests_scan.txt`) finds that 120 compilations could replace 634 without a shared name in a batch; the gain is not measured, and 392 of the files have a file-scope `using namespace`.
+- Not built on a unity Debug tree: the diagnostic tools, the simulator, the Python module.
+
+**The section limit.** An ordinary object file holds 65,279 sections. Rounds 50c and 50d each lost a Debug build to it (C1128), each at one more test file. Section counts of round 50d's Debug tree (`bigobj/r50d_debug.tsv`):
+
+| Objects | Without `/bigobj`, at or above 0.95 of the limit | Highest of them |
+| --- | --- | --- |
+| Test sources | 6 | `test_network_chain_frame.cpp` 64,610 (0.99) |
+| Library | 2 | `CovarianceIdentity.cpp` 63,588 and `NormalEquations.cpp` 63,250 (0.97) |
+
+**The change (`e9121ff`).** `gnss_tests`, `gnss_simulator_selftest` and `gnss_tests_named` take `/bigobj` as a target option, and the 27 per-file entries for test files are gone. In the default, unity and `-Plain` Debug trees the flag is the only compile option that changes, and it changes in the test programs only (`bigobj/flags.txt`).
+
+**Its cost.** 36 test sources and the self-test's four, compiled with and without it in turn (`bigobj/pairs.txt`):
+
+- Processor time of the 36: 297.1 s with, 303.9 s without (-2.2 %, standard error 1.0 %). No cost is visible; a gain is not claimed.
+- Object size: 1.1 % more, two bytes a symbol. Over all test objects of the tree this is 6,621 MB to 6,683 MB.
+- The cost is the same in a plain and in a unity tree: the test sources are never in a batch, and their commands are equal in both.
+- Not measured: the link.
+
+**Open:** the same option for the library's plain build. The unity build has it. The four per-file entries of the library cannot simply grow, because a source with that property is left out of the unity batches.
