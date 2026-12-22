@@ -38,7 +38,8 @@
  *
  * A move of a station (network/slip/StationMove.hpp) is in every value of its arcs, and several moved stations would be
  * read as steps of their satellites.  Such stations are left out of the reading; their values still lose the parts read
- * from the others.
+ * from the others.  Where no station's move is read, the share of the readings that bear a step out tells the two
+ * apart: a clock steps by the same amount at every station, a move that neighbours share does not.
  *
  * ## What it cannot see
  *
@@ -69,6 +70,9 @@ inline constexpr std::size_t kSatelliteStepWindow = 60;
 /// Fewest earlier steps for an ordinary step; with fewer the release bar is its floor alone.
 inline constexpr std::size_t kSatelliteStepMinHistory = 10;
 
+/// Least share of a satellite's readings that lie nearer to its step than to none, for the step to be its clock's.
+inline constexpr double kSatelliteStepShare = 0.75;
+
 /// @brief The satellites' own parts of one IF-TD signal pair's pool at one epoch.
 struct SatelliteStepFit {
     /// The pool's station x satellite fit.  @c col holds every satellite read this epoch, the ones read as a reference
@@ -83,6 +87,9 @@ struct SatelliteStepFit {
     /// The epoch most of a satellite's readings run from (the median of @ref IfTdCentreSample::since_s over the
     /// stations read), for the satellites of @c fit.col.
     std::map<std::string, double> since_s;
+    /// How far each reading of a satellite of @c fit.col is off its part (m): a sample less its satellite's and its
+    /// station chain's part, or a sharing chain's part plus the one of a satellite read as a reference only.
+    std::map<std::string, std::vector<double>> misfit;
 };
 
 /// @brief The epoch's fits, by signal pair ("L1C_L2W"); empty when nothing that reads them is armed.
@@ -96,6 +103,7 @@ struct SatelliteStepRead {
     int    n{ 0 };                  ///< The readings behind it.
     bool   reference_only{ false }; ///< Read from the stations that have it as reference.
     double since_s{ 0.0 };          ///< The epoch most of the readings run from (continuous GPS seconds).
+    double share{ 0.0 };            ///< Share of the readings that lie nearer to the step than to none.
 };
 
 /// @brief The release test of one satellite's step.

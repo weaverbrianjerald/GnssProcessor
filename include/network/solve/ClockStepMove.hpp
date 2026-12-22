@@ -44,6 +44,10 @@
  * them.  Each is applied once: a station that comes back from an absence reads every step since it left, so a
  * reading whose stations mostly start from before the last one applied is left (@c cta_step_move_late).
  *
+ * **A clock steps by the same amount at every station.**  A reading beyond the bar that fewer than three quarters
+ * of the satellite's stations bear out is a move that neighbouring stations share, an earthquake for one, and is
+ * left (@c cta_step_move_split); a named one is then let go only, as without the key.
+ *
  * What it does not cover: a step under the floor or of a satellite read by fewer than five stations, one in a
  * satellite's first ten epochs, one common to a constellation, and a slow drift of the pivot against its a
  * priori.

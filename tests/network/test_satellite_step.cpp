@@ -211,6 +211,28 @@ TEST(SatelliteStep, AStepCommonToTheConstellationIsNotSeen) {
     for (const auto& [sat, r] : satelliteStepReads(onePair(f))) EXPECT_LT(std::abs(r.step_m), kTol) << sat;
 }
 
+/// A clock steps by the same amount at every station.  A move that six of ten stations share gives the satellite the
+/// same part, and four stations do not bear it out.
+TEST(SatelliteStep, TheShareOfTheStationsTellsAClockFromAMoveNeighboursShare) {
+    std::map<std::pair<int, std::string>, double> moved;
+    for (int i = 4; i < 10; ++i) moved[{ i, "G04" }] = 0.12;
+    const auto clock = satelliteStepReads(onePair(satelliteStepFit(pool(10, mixedRef, { { "G04", 0.12 } }), {})));
+    const auto move  = satelliteStepReads(onePair(satelliteStepFit(pool(10, mixedRef, {}, moved), {})));
+    EXPECT_NEAR(clock.at("G04").step_m, 0.12, kTol);
+    EXPECT_NEAR(move.at("G04").step_m, 0.12, kTol);
+    EXPECT_DOUBLE_EQ(clock.at("G04").share, 1.0);
+    EXPECT_DOUBLE_EQ(move.at("G04").share, 0.6);
+    // read as a reference only: the shares of the stations that have it
+    const auto ref = [](int i) { return std::string(i < 6 ? "G01" : "G02"); };
+    const auto p = pool(12, ref, { { "G01", 0.12 } });
+    std::vector<IfTdCentreSample> q;
+    for (const auto& s : p)
+        if (s.sat != "G01" || s.is_ref) q.push_back(s);
+    const auto only = satelliteStepReads(onePair(satelliteStepFit(q, {})));
+    ASSERT_TRUE(only.at("G01").reference_only);
+    EXPECT_DOUBLE_EQ(only.at("G01").share, 1.0);
+}
+
 /// A reading names the epoch most of its stations' differences run from.
 TEST(SatelliteStep, AReadingRunsFromTheEpochMostOfItsStationsNamed) {
     for (const int n_back : {4, 6}) {   // of ten stations, back from an absence
@@ -371,11 +393,12 @@ struct Stage {
     }
     ~Stage() { std::error_code ec; traces.events_trace.close(); fs::remove_all(dir, ec); }
 
-    void epoch(const std::map<std::string, double>& step) {
+    void epoch(const std::map<std::string, double>& step,
+               const std::map<std::pair<int, std::string>, double>& local = {}) {
         const PassAView v{ se, ctx, traces, L.cfg, log, 30.0, 0.0, true, stations, modeled, present, shared,
                            slipped, qc, events.slip, 0, false, 1, false, false, false, false,
                            ctx.entities.arcs, fr, nullptr, 0, pa, false, drops };
-        passAClockStepReleaseStage(v, onePair(satelliteStepFit(pool(10, mixedRef, step), {})));
+        passAClockStepReleaseStage(v, onePair(satelliteStepFit(pool(10, mixedRef, step, local), {})));
         se.time.tow += 30.0;
     }
     int eventRows() {
@@ -429,6 +452,14 @@ TEST(SatelliteStepRelease, TheStepMoveKeyHandsEveryStepOnAndReleasesNothing) {
     EXPECT_FALSE(seen.at("G05").large);
     EXPECT_TRUE(seen.at("G05").quiet);
     EXPECT_FALSE(seen.at("G06").quiet);
+    EXPECT_FALSE(seen.at("G04").split);
+    std::map<std::pair<int, std::string>, double> moved;   // six of ten stations move together
+    for (int i = 4; i < 10; ++i) moved[{ i, "G04" }] = 0.12;
+    s.epoch({}, moved);
+    EXPECT_NEAR(seen.at("G04").step_m, 0.12, kTol);
+    EXPECT_FALSE(seen.at("G04").large);
+    EXPECT_TRUE(seen.at("G04").split);
+    EXPECT_FALSE(seen.at("G05").split);
     EXPECT_TRUE(s.events.slip.sat_clock_step.empty()) << "nothing is released";
     EXPECT_EQ(s.eventRows(), 0);
     EXPECT_EQ(s.qc.counters.clock_step_released + s.qc.counters.clock_step_read, 0);

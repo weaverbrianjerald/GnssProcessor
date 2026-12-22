@@ -3039,8 +3039,9 @@ namespace GnssProcessor {
         /// from then on its measured steps are added up at every epoch, and the value it is pinned at moves with it
         /// whenever it has gone that floor from it, until another satellite takes over or its clock is quiet again.
         /// Such a step of any other satellite, or a named one (@c EpochEvents::Slip::sat_clock_step), moves its
-        /// carried value; a named one lets it go besides as without the key.  Without the key nothing answers a step
-        /// of a pivot: its
+        /// carried value; a named one lets it go besides as without the key.  A step that fewer than three quarters
+        /// of the satellite's stations bear out is a shared move of stations and moves no clock.  Without the key
+        /// nothing answers a step of a pivot: its
         /// clock is pinned, the others are held against it, and the step ends in the pivot's own links, from about a
         /// decimetre on as a whole cycle on both bands.  It closes that gap at every epoch, the epochs of a change of
         /// pivot included, which network.clock_anchor_datum_keep would otherwise leave open.  A pivot that has

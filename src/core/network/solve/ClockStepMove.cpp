@@ -78,9 +78,15 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
         traces.emitEvent(t, "CLK_ANCHOR", "cta_step_move", sat, "", std::abs(step), std::nullopt, action,
                          fmt::format("step={:.4f};{}", step, detail));
     };
-    // Whether a reading holds a step that is applied already: most of its stations were away when one was.  It runs
-    // from the stations' own time tags, which lie within the sync tolerance of the epoch's.
-    const auto late = [&](const std::string& sat, const EpochEvents::Slip::SatelliteStepSeen& seen) {
+    // Whether a reading is left: stations that moved together, not the clock; or a step that is applied already, read
+    // again by stations that were away when it was.  A reading runs from the stations' own time tags, which lie
+    // within the sync tolerance of the epoch's.
+    const auto left = [&](const std::string& sat, const EpochEvents::Slip::SatelliteStepSeen& seen) {
+        if (seen.split) {
+            ++ctx.counters.cta_step_move_split;
+            row(sat, seen.step_m, "skip", "split=1");
+            return true;
+        }
         const double* used_s = net::getSat(entities.sats, sat, &net::SatelliteState::clock_step_used_s);
         if (used_s == nullptr || seen.since_s + tag_tolerance_s + 1e-6 >= *used_s) return false;
         ++ctx.counters.cta_step_move_late;
@@ -110,11 +116,11 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
             continue;
         }
         const EpochEvents::Slip::SatelliteStepSeen& seen = it->second;
-        if (followed == nullptr && !seen.large) {   // no more than this clock does anyway
+        if (followed == nullptr && !seen.large && !seen.split) {   // no more than this clock does anyway
             if (sat_clock_step.count(pivot) > 0) ++ctx.counters.cta_step_move_ordinary;
             continue;
         }
-        if (late(pivot, seen)) continue;
+        if (left(pivot, seen)) continue;
         const bool starts = followed == nullptr;
         if (starts) {
             followed      = &net::put(entities.constellations, sys, &net::ConstellationState::pivot_followed);
@@ -146,11 +152,11 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     // --- Any other satellite: its large step, or the one the slip layer names, moves its carried value.
     std::map<std::string, double> carried = sat_clock_step;
     for (const auto& [sat, seen] : sat_step_seen)
-        if (seen.large) carried[sat] = seen.step_m;
+        if (seen.large || seen.split) carried[sat] = seen.step_m;
     for (const auto& [sat, step] : carried) {
         if (is_pivot.count(sat) > 0) continue;
         const auto it = sat_step_seen.find(sat);
-        if (it != sat_step_seen.end() && late(sat, it->second)) continue;
+        if (it != sat_step_seen.end() && left(sat, it->second)) continue;
         const long long refs = moveClock(ctx.carry, entities, sat, step);
         if (refs == 0) {   // no clock of this satellite is kept yet: its first epoch reads the new level
             ++ctx.counters.cta_step_move_none;

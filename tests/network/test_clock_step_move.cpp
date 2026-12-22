@@ -19,7 +19,7 @@
  *   - a step of the pivot reaches the terms on it of every carried station state (ambiguity, zenith
  *     delay, position), and the row each of them builds says the same of the station before and after;
  *   - a reading that runs from before an applied step is left, and one after an outage of the satellite is
- *     not, because nothing was applied in between;
+ *     not, because nothing was applied in between; one that its stations do not bear out is left;
  *   - the recorded pinned value of a constellation that is absent for an epoch stays, with the key;
  *   - the datum plan pins a standing pivot at its moved value, a satellite that takes over at 0, and no
  *     other pin changes;
@@ -151,6 +151,7 @@ struct Step {
     bool   named{true};      ///< The slip layer names it too.
     bool   quiet{false};     ///< This clock's ordinary steps are small.
     double span_s{30.0};     ///< How far back most of the readings run.
+    bool   split{false};     ///< Beyond the bar, but not borne out by its stations.
 };
 
 /// GPS with the pivot G01 pinned at 0 and G02 to G04 carried and held since the epoch before; five stations.  A
@@ -215,7 +216,7 @@ struct Bed {
         NetworkEpoch& e = fx.newEpoch(tag);
         e.clock = EpochClock{30.0, now(), true};
         for (const auto& [sat, s] : steps) {
-            e.events.slip.sat_step_seen[sat] = {s.m, now() - s.span_s, s.large, s.quiet};
+            e.events.slip.sat_step_seen[sat] = {s.m, now() - s.span_s, s.large && !s.split, s.split, s.quiet};
             if (s.named) e.events.slip.sat_clock_step[sat] = s.m;
         }
         clockAnchorBeginEpoch(fx.ctx());
@@ -441,6 +442,23 @@ TEST(ClockStepMove, AStepIsAppliedOnce) {
         b.begin({{sat, {0.75, true, false, false, /*span_s=*/60.005}}});
         EXPECT_DOUBLE_EQ(level(), -2.0) << "it runs from the epoch of the step itself, by station tags 5 ms before it";
     }
+}
+
+/// Stations that move together are no clock's step: neither the pivot nor a carried clock moves, followed or not, named
+/// or not.  A named clock is let go, as without the key.
+TEST(ClockStepMove, AStepItsStationsDoNotBearOutMovesNoClock) {
+    Bed b("split", kKey);
+    const Step shared_move{0.30, true, false, false, 30.0, /*split=*/true};
+    b.begin({{"G01", shared_move}, {"G02", shared_move}, {"G03", {0.30, true, true, false, 30.0, /*split=*/true}}});
+    EXPECT_DOUBLE_EQ(b.pinnedAt(), 0.0);
+    EXPECT_FALSE(b.follows("G01"));
+    for (const auto& [sat, v] : b.carried) EXPECT_DOUBLE_EQ(b.value(sat), v) << sat;
+    for (const CarryPrior& cp : b.fx.ctx().carry.prev_carry)
+        EXPECT_EQ(cp.fold.disposition, cp.sat == "G03" ? CarryDisposition::Loose : CarryDisposition::Anchored) << cp.sat;
+    b.begin({{"G01", {0.50}}});
+    b.begin({{"G01", shared_move}});
+    EXPECT_DOUBLE_EQ(b.pinnedAt(), -0.50) << "a followed pivot too";
+    EXPECT_EQ(b.counters().cta_step_move_split, 4);
 }
 
 /// A constellation without a registered clock this epoch keeps the value its pivot stands at, with the key.

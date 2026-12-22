@@ -72,6 +72,15 @@ SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
         part[sat]          = -medianCopy(left);
         out.fit.n_obs[sat] = static_cast<int>(left.size());
         out.reference_only.insert(sat);
+        for (const double value : left) out.misfit[sat].push_back(value + part[sat]);
+    }
+
+    std::map<int, double> chain;   // each chain's own part
+    for (const auto& [row, left] : chain_left) chain[row] = medianCopy(left);
+    for (const auto& s : samples) {
+        if (s.is_ref || left_out.count(s.sta) || out.reference_only.count(s.sat)) continue;
+        const auto it = part.find(s.sat);
+        if (it != part.end()) out.misfit[s.sat].push_back(s.dd - it->second - chain.at(ifTdSatCentreRow(s)));
     }
 
     std::map<std::string, std::vector<double>> since;
@@ -150,9 +159,17 @@ std::map<std::string, SatelliteStepRead> satelliteStepReads(const SatelliteStepE
             const int  n  = f.fit.n_obs.at(sat);
             const auto it = out.find(sat);
             if (it != out.end() && n <= it->second.n) continue;
-            const auto since = f.since_s.find(sat);
-            out[sat] = SatelliteStepRead{ part - typical.at(systemLetter(sat)), n, f.reference_only.count(sat) > 0,
-                                          since != f.since_s.end() ? since->second : 0.0 };
+            const double step  = part - typical.at(systemLetter(sat));
+            const auto   since = f.since_s.find(sat);
+            const auto   mit   = f.misfit.find(sat);
+            double       share = 0.0;
+            if (mit != f.misfit.end() && !mit->second.empty()) {
+                const auto agree = std::count_if(mit->second.begin(), mit->second.end(),
+                                                 [step](double off) { return std::abs(off) <= 0.5 * std::abs(step); });
+                share = static_cast<double>(agree) / static_cast<double>(mit->second.size());
+            }
+            out[sat] = SatelliteStepRead{ step, n, f.reference_only.count(sat) > 0,
+                                          since != f.since_s.end() ? since->second : 0.0, share };
         }
     }
     return out;

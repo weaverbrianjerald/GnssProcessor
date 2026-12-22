@@ -279,9 +279,12 @@ void passAClockStepReleaseStage(const PassAView& v, const SatelliteStepEpoch& st
         const SatelliteStepVerdict r =
             satelliteStepTest(sizes, s.step_m, nc.clock_anchor_step_release_floor_m,
                               nc.clock_anchor_step_release_k);
-        if (nc.clock_anchor_step_move)
-            slip_ev.sat_step_seen[sat] = {s.step_m, s.since_s, ordinary_known && r.release,
+        if (nc.clock_anchor_step_move) {
+            const bool beyond = ordinary_known && r.release;
+            const bool shared = s.share >= kSatelliteStepShare;
+            slip_ev.sat_step_seen[sat] = {s.step_m, s.since_s, beyond && shared, beyond && !shared,
                                           ordinary_known && !(r.bar_m > nc.clock_anchor_step_release_floor_m)};
+        }
         if (!nc.clock_anchor_step_release) continue;
         ++cnt.clock_step_read;
         if (s.reference_only) ++cnt.clock_step_read_reference_only;
