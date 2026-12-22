@@ -12,6 +12,7 @@
 #include "network/ar/RingFixWindow.hpp"         // the windowed residual monitor (measure only)
 #include "network/ar/RingFixLock.hpp"           // the lock alarm (measure only)
 #include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test (card TET)
+#include "network/ar/RingFixScreen.hpp"         // the link ionosphere screen
 #include "network/qc/CrossSectionTest.hpp"         // the post-fit monitor's cross-section constants
 
 #include "config/GnssConfig.hpp"
@@ -396,6 +397,13 @@ void ringFixArmResume(NetworkRingFix& rf, const NetworkConfig& nc, const std::sh
                   "every held link takes an unmeasured resumption and the resume response ({}), before the election; the "
                   "held cascade links are released with them and no former tree edge is held at its old target.",
                   rf.network_stop_s, ringFixResumeResponseName(rf.resume_response));
+    rf.network_stop_test_level = nc.ring_fix.network_stop_test_level;
+    if (rf.network_stop_test_level > 0.0)
+        log->warn("Network (ring fix): JOINT TEST AFTER A STOP: in place of that response the held integers of the arcs the "
+                  "wind-up was walked through are kept, suspended at the first epoch back and tested together on their joint "
+                  "covariance, one arc at a time at the level {:g}; the accepted ones are in that epoch's solution, a named "
+                  "link is released, and a named tree edge is unseated by the next election while its links stay.",
+                  rf.network_stop_test_level);
 }
 
 /// The tree-edge test (network.ring_fix.tree_edge_test), named at run start when on.  "cut" acts through the chain's
@@ -575,6 +583,7 @@ void networkRingFixArm(NetworkRun& run) {
     ringFixArmLock(*rf, nc, log);
     ringFixArmTreeEdge(*rf, nc, ctx.knobs.eq34_row_slip, log);
     ringFixArmSign(*rf, nc, run.setup, log);
+    ringFixArmLinkIonoScreen(*rf, nc, ctx.knobs.eq34_row_slip, stations.size(), log);
     ctx.carry.ring_fix = std::move(rf);
 }
 
@@ -787,6 +796,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (c == RingFixRefuse::CodeEvent && !(rf.code_event_window_s > 0.0)) continue;
         if (c == RingFixRefuse::Barred && rf.tree_edge_mode != RingFixTreeEdgeMode::Cut && !rf.sign_release) continue;
         if (c == RingFixRefuse::Settle && !rf.settle_test) continue;
+        if (c == RingFixRefuse::Neighbours && !rf.link_iono_screen) continue;
         refused += fmt::format("{}{} {}", k ? ", " : "", ringFixRefuseName(c), C.refused[k]);
     }
     long long rel_total = 0;
@@ -853,7 +863,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   C.resume_links.text(linkText));
     }
     if (rf.network_stop_s > 0.0)
-        log->warn("Network (ring fix, stop of the whole network): {}", ringFixStopRunEndText(rf.network_stop_s, rf.stop));
+        log->warn("Network (ring fix, stop of the whole network): {}", ringFixStopRunEndText(rf.network_stop_s, rf.stop, rf.network_stop_test_level, rf.stop_pending.size()));
     if (rf.tree_edge_mode != RingFixTreeEdgeMode::Off) {
         const RingFixTreeEdgeTest& T = rf.tree_edge;
         long long standing = 0;

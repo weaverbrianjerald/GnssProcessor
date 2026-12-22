@@ -30,7 +30,9 @@
  *
  * When the detector's reference gate fires coherently it takes the chain's median out of every value before the pool
  * sees them, so the reference's part is out already, and with it the median part of the station's satellites.  Only the
- * latter is put back there.  For the reading of a reference-only satellite the gate's median is added back first.
+ * latter is put back there.  For the reading of a reference-only satellite the gate's median is added back first.  The
+ * reading of a station's move puts the rest of the gate's median back as well (@ref
+ * GnssProcessor::satelliteStepGateBack "satelliteStepGateBack"): the station's move is in it.
  *
  * ## A station that moved
  *
@@ -48,6 +50,7 @@
 
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -122,6 +125,18 @@ SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
  * @return The value the slip test pools (m).
  */
 double satelliteStepTakenOut(const SatelliteStepFit& f, const IfTdCentreSample& s);
+
+/**
+ * @brief What the reference gate took out of a chain, less the satellites' steps in it: added to the chain's values with
+ *        the steps taken out, it gives the values of a chain the gate has not moved.
+ *
+ * @param f      The pair's fit.
+ * @param ref    The chain's reference sample (its station and satellite).
+ * @param gate_m The median the gate took out (m).
+ * @return The amount (m), which is the median itself when no satellite's step was taken out of the chain; nothing when the
+ *         reference's own part was not read (fewer than @ref kSatelliteStepMinStations readings of it).
+ */
+std::optional<double> satelliteStepGateBack(const SatelliteStepFit& f, const IfTdCentreSample& ref, double gate_m);
 
 /**
  * @brief The epoch's fits from the detectors' published jumps (the samples the IF-TD driver pools).

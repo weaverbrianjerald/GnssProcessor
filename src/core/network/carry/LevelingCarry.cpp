@@ -33,6 +33,7 @@
 #include <tuple>
 #include <vector>
 #include "network/solve/PhaseDatum.hpp"   // networkIsGaugePinned
+#include "network/ar/RingFixStop.hpp"     // ringFixStopEntryEnded
 #include "rinex/MultiRinexSync.hpp"
 #include "network/solve/Estimator.hpp"
 #include "filter/IlsCore.hpp"                 // producer-side network AR (Phase 2+): ils::ilsFix
@@ -350,8 +351,13 @@ void networkAmbiguityCarryColumns(StationCarryFrame& carry) {
             // dropping the column's memory entirely for an epoch.  The
             // post-harvest prune still erases the arcs that are really gone,
             // which is the one remaining erase case of §3.4.
-            if (!amb_float_kf) {
-                ++R.prm_amb_gap_skip;   // the leveling vehicle's skip
+            // One case skips on both vehicles: an entry from before a stop of the whole
+            // network whose held integers are tested together.  Its old value would draw
+            // the floats towards the integers under test, and keep a rejected one as a prior
+            // (network/ar/RingFixStop.hpp).
+            const bool before_stop = ctx.carry.ring_fix && ringFixStopEntryEnded(*ctx.carry.ring_fix, cit->last_seen_s);
+            if (!amb_float_kf || before_stop) {
+                ++R.prm_amb_gap_skip;   // the leveling vehicle's skip, and the stop's
                 continue;
             }
         }
