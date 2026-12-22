@@ -538,125 +538,6 @@ if(MSVC)
         src/core/network/driver/ApplicationNetworkAssembly.cpp
         src/core/network/qc/RhsAttrib.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_block_baarda.cpp sits at the Debug section limit through the network
-    # run-context headers it includes (card CTU section 14 added a few template members
-    # there and tipped it over, C1128).
-    set_source_files_properties(tests/network/test_block_baarda.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_block_baarda_estimable.cpp includes the same run-context headers.
-    set_source_files_properties(tests/network/test_block_baarda_estimable.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_coupling_exact_update.cpp: card WSX's generalized eigen-solve of the border
-    # covariance against the batch tipped it over the Debug section limit (C1128).
-    set_source_files_properties(tests/network/test_coupling_exact_update.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_network_covariance_identity.cpp: two dense recursions beside the run-context
-    # headers cross the Debug section limit (C1128).
-    set_source_files_properties(tests/network/test_network_covariance_identity.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_network_coupling_absent.cpp: the estimator, the exact update and the harvest border in one
-    # unit (the oracle of the absent update solves the normal equations both ways).
-    set_source_files_properties(tests/network/test_network_coupling_absent.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_border_clone.cpp: the run-context headers it includes grew past the Debug section limit (C1128).
-    set_source_files_properties(tests/network/test_border_clone.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_ring_fix_stop_test.cpp: the joint test of the held integers against its own dense solution on random
-    # networks, beside the run fixture's engines, crosses the Debug section limit (C1128).
-    set_source_files_properties(tests/network/test_ring_fix_stop_test.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_handover_stransform_dense.cpp (card SCL B2): the run-context headers plus the
-    # explicit eigen-solve and inverse references cross the Debug section limit (C1128).
-    set_source_files_properties(tests/network/test_handover_stransform_dense.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_carry_recursion_oracle.cpp: the run-context headers (the shipped handover kernel)
-    # plus three dense recursions cross the Debug section limit (C1128).
-    set_source_files_properties(tests/network/test_carry_recursion_oracle.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_network_shared_history.cpp (card SCL2 X2b, gate U5): the smoothed hold's
-    # clone types and the projection cases cross the Debug section limit (C1128).
-    set_source_files_properties(tests/network/test_network_shared_history.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_network_detached_fold.cpp (card FCF, FCF-1): the dense oracles (LDLT,
-    # pivoted LU, the rank and condition-number references) cross the Debug section
-    # limit (C1128).
-    set_source_files_properties(tests/network/test_network_detached_fold.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/test_pb_hold_block.cpp and tests/test_pb_hold_smoothed.cpp (card NOM3 step EP2): the
-    # run fixture (tests/support/NetworkTestRun.hpp) brings the run's engines into the
-    # translation unit and crosses the Debug section limit (C1128).
-    set_source_files_properties(tests/test_pb_hold_block.cpp tests/test_pb_hold_smoothed.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/test_rhs_attrib_local.cpp: the same run fixture crosses the Debug section limit
-    # (C1128) under /arch:AVX2.
-    set_source_files_properties(tests/test_rhs_attrib_local.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/test_code_datum_family.cpp: the station entity's wet-delay edge record (card ZTL
-    # section 6) tipped its run-context headers over the Debug section limit (C1128).
-    set_source_files_properties(tests/test_code_datum_family.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_ncq_zwd_response.cpp: the real-time engine header it includes took the user's file
-    # ionosphere members (card IOF: the corrections' owner, its counters and trace) and crossed the Debug
-    # section limit (C1128).
-    set_source_files_properties(tests/network/test_ncq_zwd_response.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_network_arc_graph_oracles.cpp: the epoch-event and run-context headers it
-    # includes sat at the Debug section limit, and the satellite clock event's two members (a step
-    # map in the slip events, a trip set in the clock anchor state) tipped it over (C1128).
-    # tests/network/test_network_arc_graph_oracles.cpp sits at the Debug section limit through the
-    # run-context headers it includes; the chain-frame observatory's counters
-    # (network/solve/ChainFrameCounters.hpp) tipped it over (C1128).
-    set_source_files_properties(tests/network/test_network_arc_graph_oracles.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/test_code_datum_family.cpp sat at the Debug section limit through the run-context
-    # headers it includes; the receiver phase bias's in-block counters and declarations
-    # (network/carry/RxPhaseBiasCarry.hpp) tipped it over (C1128).
-    set_source_files_properties(tests/test_code_datum_family.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_ncq_code_bias_response.cpp sat at the Debug section limit through the run fixture
-    # (tests/support/NetworkTestRun.hpp); the product record's wet-delay rows and the wet delays noted for the
-    # wire beside the link values (card RGW: products/NetworkProductIO.hpp, network/emit/LinkIono.hpp) tipped it
-    # over (C1128).
-    set_source_files_properties(tests/network/test_ncq_code_bias_response.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_network_layout_flags.cpp sat at the Debug section limit through the run fixture
-    # (tests/support/NetworkTestRun.hpp) and the run-context headers; round 36's merges (the emitter's wander
-    # history, products/WanderTerm.hpp, and the clock tie's classes) tipped it over (C1128).
-    set_source_files_properties(tests/network/test_network_layout_flags.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_station_params.cpp sat at the Debug section limit through the run fixture
-    # (tests/support/NetworkTestRun.hpp), the station build and the run-context headers; round 38's merges (the
-    # wet delay's birth row in network/driver/RunTypes.hpp and network/state/RunContext.hpp, the stamped broadcast
-    # records in products/NetworkProductIO.hpp) tipped it over (C1128).
-    set_source_files_properties(tests/network/test_station_params.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_rx_gf_datum.cpp includes the run, the epoch, the run-context and the run-end headers and
-    # was tipped over by the same merges (C1128).
-    set_source_files_properties(tests/network/test_rx_gf_datum.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_network_station_position.cpp includes the run fixture, the station build, the run-context
-    # and the run-end headers, and crosses the Debug section limit (C1128).
-    set_source_files_properties(tests/network/test_network_station_position.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_network_station_position_return.cpp includes the same headers and the injector's.
-    set_source_files_properties(tests/network/test_network_station_position_return.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_station_open_response.cpp and tests/network/test_station_move.cpp include the same headers.
-    set_source_files_properties(tests/network/test_station_open_response.cpp tests/network/test_station_move.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_network_station_verdict_back.cpp includes the run fixture and the same run headers.
-    set_source_files_properties(tests/network/test_network_station_verdict_back.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_network_station_position_pull.cpp includes the run fixture and the same run headers.
-    set_source_files_properties(tests/network/test_network_station_position_pull.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
-    # tests/network/test_ncq_leveling_response.cpp (65,044 sections before) and
-    # tests/network/test_coupling_long_horizon.cpp (64,746) sat at the Debug section limit through the run fixture
-    # and the run-context headers; the earthquake response's state and the latch's 16-bit cause tag (about 300 to
-    # 500 sections a unit) tipped the first over (C1128) and bring the second within a few hundred of it.
-    set_source_files_properties(tests/network/test_ncq_leveling_response.cpp
-        tests/network/test_coupling_long_horizon.cpp
-        PROPERTIES COMPILE_FLAGS "/bigobj")
 endif()
 target_link_libraries(gnss_core PUBLIC Eigen3::Eigen spdlog::spdlog netCDF::netcdf CURL::libcurl ZLIB::ZLIB)
 if(WIN32)
@@ -1483,6 +1364,12 @@ add_executable(gnss_tests
     "src/core/math/Coordinates.cpp"
     "src/core/math/Interpolate.cpp")
 target_link_libraries(gnss_tests PRIVATE GTest::GTest GTest::Main gnss_core)
+# Every source of the test programs takes /bigobj.  An ordinary object file holds 65,279 sections; in Debug the
+# headers of the network run and its fixture bring a test file near that number, so a header that grows stops the
+# build (C1128) at a test file nobody changed.  The larger format adds two bytes a symbol to the object file.
+if(MSVC)
+    target_compile_options(gnss_tests PRIVATE /bigobj)
+endif()
 # Inject the absolute path to the data/ tree so fixture-backed tests can
 # locate real product files (SP3, RINEX, etc.) without hard-coded paths.
 target_compile_definitions(gnss_tests PRIVATE
@@ -1507,6 +1394,9 @@ add_executable(gnss_simulator_selftest
     "src/core/math/Coordinates.cpp"
     "src/core/math/Interpolate.cpp")
 target_link_libraries(gnss_simulator_selftest PRIVATE GTest::GTest GTest::Main gnss_core)
+if(MSVC)
+    target_compile_options(gnss_simulator_selftest PRIVATE /bigobj)
+endif()
 add_test(NAME gnss_simulator_selftest COMMAND gnss_simulator_selftest)
 
 # The precompiled header's users (GNSS_PCH, defined beside gnss_core).  The tools and the
@@ -1529,6 +1419,9 @@ if(GNSS_TEST_FILES)
     add_executable(gnss_tests_named ${GNSS_TEST_FILES}
         "src/core/math/Coordinates.cpp" "src/core/math/Interpolate.cpp")
     target_link_libraries(gnss_tests_named PRIVATE GTest::GTest GTest::Main gnss_core)
+    if(MSVC)
+        target_compile_options(gnss_tests_named PRIVATE /bigobj)
+    endif()
     target_compile_definitions(gnss_tests_named PRIVATE GNSS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
     target_link_options(gnss_tests_named PRIVATE /MANIFEST:NO)
     if(GNSS_PCH)
