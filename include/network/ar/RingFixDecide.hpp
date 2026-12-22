@@ -16,7 +16,8 @@
  *   networkRingFixDecideReadings    every pair-family chord with its readings              RingFixDecideReadings
  *   networkRingFixDecideAudit       the audit of every held link                          RingFixDecideAudit
  *   networkRingFixDecideLiveHolds   the live record's note of the links and held links
- *   networkRingFixDecideLinks       the decisions and their hold events                   the decision events
+ *   networkRingFixDecideLinks       the decisions and their hold events, with the link    the decision events
+ *                                   ionosphere screen (network/ar/RingFixScreen.hpp)
  *   networkRingFixDecideCascades    the cascades' readings, decisions and tree edges      RingFixDecideCascades
  *   networkRingFixDecideTrace       network_ring_fix.csv: one row per chord
  *   networkRingFixDecideSettled     the settled flags and the re-attachment's requests

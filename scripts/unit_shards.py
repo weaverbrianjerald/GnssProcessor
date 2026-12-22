@@ -30,6 +30,10 @@ What the cases share, and what each shard gets of its own (read from tests/, 202
   * Order.  A shard runs a case without the cases that preceded it in an unsharded run.  The
     merged result is compared case by case with an unsharded run (``compare``).
 
+Cases disabled by name (DISABLED_ in front of the case or of its suite) stand in GoogleTest's listing
+but do not run.  They are listed under a heading of their own with their count and are no problem of
+the run; any other selected case that did not run is one.
+
 Cases that cannot share a run go in SERIAL_TAIL with the reason; they are left out of the
 shards and run afterwards in one process of their own.  The table is empty: no case was found
 that needs it (proof runs of 2026-11-23 on main 33c5fef, with the short temp directories).
@@ -59,16 +63,19 @@ Usage:
 shard variables, the caller's temp directory), with the same report.
 
 Output folder of ``run`` (default <temp>/unit_shards_<time>): summary.txt (the summary printed at
-the end), summary.json, cases.tsv (every case: name, result, seconds, shard), skipped.txt,
-failed.txt, and per shard shard_<k>.log (its console output) and shard_<k>.xml (its report).
+the end), summary.json, cases.tsv (every case that ran: name, result, seconds, shard), skipped.txt,
+failed.txt, disabled.txt, and per shard shard_<k>.log (its console output) and shard_<k>.xml (its
+report).
 
-Exit code of ``run``: 0 when every selected case ran exactly once and none failed and every
-process exited 0; 1 otherwise (a failed case, a crashed or nonzero process, a case missing or
-run twice); 2 on a usage error.  ``compare`` exits 0 when the two runs give every case the same
-result, 1 otherwise.
+Exit code of ``run``: 0 when every selected case that is not disabled by name ran exactly once and
+none failed and every process exited 0; 1 otherwise (a failed case, a crashed or nonzero process, a
+case missing or run twice); 2 on a usage error.  ``compare`` exits 0 when the two runs give every
+case the same result, 1 otherwise.
 """
 import argparse
+import contextlib
 import datetime
+import io
 import json
 import os
 import re
@@ -137,6 +144,21 @@ def parse_listing(text):
         if m and suite is not None:
             names.append(suite + "." + m.group(1))
     return names
+
+
+def is_disabled(name):
+    """True when GoogleTest leaves the case out by its name: DISABLED_ in front of the suite or the case.
+
+    GoogleTest's own rule: the suite or the case matches 'DISABLED_*' or '*/DISABLED_*' (the second for
+    the prefix and the parameter of a parameterised case).
+    """
+    return any(part.startswith("DISABLED_") or "/DISABLED_" in part for part in name.split(".", 1))
+
+
+def split_not_run(expected, ran):
+    """(disabled by name, missing): the cases of @p expected that are not in @p ran."""
+    left = [n for n in expected if n not in ran]
+    return [n for n in left if is_disabled(n)], [n for n in left if not is_disabled(n)]
 
 
 def clean_env(extra=None):
@@ -261,7 +283,7 @@ def parse_xml(path):
             if failed:
                 suite_failures.append(f"{suite or '(global)'} (outside a case)")
             continue
-        if tc.get("status") == "notrun":        # a DISABLED_ case: not selected, not counted
+        if tc.get("status") == "notrun":        # not run, so not a result (cmd_run says whether that is a problem)
             continue
         if failed:
             result = FAILED
@@ -423,7 +445,7 @@ def cmd_run(a):
             if name in merged:
                 problems.append(f"{name} ran twice ({seen[name]} and {tag})")
             merged[name], seen[name] = (result, secs), tag
-    missing = [n for n in expected if n not in merged]
+    disabled, missing = split_not_run(expected, merged)
     extra = sorted(set(merged) - set(expected))
     if missing:
         problems.append(f"{len(missing)} selected case(s) did not run, first: {missing[:5]}")
@@ -464,6 +486,8 @@ def cmd_run(a):
             lines.append(f"  {p}: named on the command line")
     else:
         lines.append("serial tail: none (no case needs a run of its own)")
+    lines.append(f"disabled by name: {len(disabled) or 'none'}" + (" (listed, not run, no problem of the run)" if disabled else ""))
+    lines += [f"  {n}" for n in disabled]
     lines += [f"FAILED {n}" for n in failed]
     lines += [f"PROBLEM {p}" for p in problems]
     if times_path is not None:
@@ -477,6 +501,7 @@ def cmd_run(a):
     (out / "summary.txt").write_text(text, encoding="utf-8")
     (out / "skipped.txt").write_text("".join(n + "\n" for n in skipped), encoding="utf-8")
     (out / "failed.txt").write_text("".join(n + "\n" for n in failed), encoding="utf-8")
+    (out / "disabled.txt").write_text("".join(n + "\n" for n in disabled), encoding="utf-8")
     with open(out / "cases.tsv", "w", encoding="utf-8") as fh:
         fh.write("case\tresult\tseconds\tshard\n")
         for n in sorted(merged):
@@ -484,6 +509,7 @@ def cmd_run(a):
     (out / "summary.json").write_text(json.dumps({
         "ok": ok, "binary": str(exe), "cwd": str(cwd), "filter": a.filter, "shards": a.shards, "split": split_line,
         "cases": len(merged), "suites": len(suites), "listed": len(expected), **counts,
+        "disabled": len(disabled), "disabled_cases": disabled,
         "failed_cases": failed, "problems": problems, "wall_s": round(t_end - t_start, 1),
         "shard_s": {t: round(s, 1) for t, s in shard_seconds.items()}, "exit": rcs,
         "serial_tail": [{"pattern": p, "reason": w} for p, w in SERIAL_TAIL] +
@@ -539,6 +565,56 @@ def cmd_compare(a):
 # selftest
 # ---------------------------------------------------------------------------------------------
 
+def run_stand_in(listed, ran, shards, folder):
+    """(exit code, summary, summary.json) of ``run`` on a stand-in binary that lists @p listed and runs @p ran.
+
+    Everything but the binary is the real path: the listing's names, the split, the processes, the merge of
+    their reports and the judgement.  A case that is listed and not in @p ran stands in the report as GoogleTest
+    writes a case that did not run.
+    """
+    def process(_exe, _filter, cwd, log_path, xml_path, env, flagfile=None):
+        k = int(re.search(r"\d+", Path(xml_path).stem).group())
+        mine = listed[k::shards]
+        rows = "".join('<testcase name="{}" status="{}" result="{}" time="0.1" classname="{}"/>'.format(
+            n.split(".", 1)[1], *(("run", "completed") if n in ran else ("notrun", "suppressed")), n.split(".", 1)[0])
+            for n in mine)
+        Path(xml_path).write_text(f"<testsuites><testsuite>{rows}</testsuite></testsuites>", encoding="utf-8")
+        log = open(log_path, "wb")
+        return subprocess.Popen([sys.executable, "-B", "-c", "pass"], cwd=cwd, env=env, stdout=log), log
+
+    kept = globals()["list_cases"], globals()["start_process"]
+    globals().update(list_cases=lambda *_a: list(listed), start_process=process)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()) as text:
+            rc = cmd_run(argparse.Namespace(exe=sys.executable, cwd=str(folder), shards=shards, out=str(Path(folder) / "out"),
+                                            filter="*", serial=None, times=None, keep_tmp=False))
+    finally:
+        globals().update(list_cases=kept[0], start_process=kept[1])
+    return rc, text.getvalue(), json.loads((Path(folder) / "out" / "summary.json").read_text(encoding="utf-8"))
+
+
+def check_not_run():
+    """A listing with disabled cases ends clean; a case that is not disabled and did not run fails the run."""
+    for name, want in (("S.DISABLED_a", True), ("DISABLED_S.a", True), ("Inst/DISABLED_S.a/0", True),
+                       ("Inst/S.DISABLED_a/0", True), ("S.a", False), ("S.a_DISABLED_", False),
+                       ("S.NotDISABLED_a", False), ("Inst/S.a/0", False)):
+        assert is_disabled(name) is want, name
+    listed = ["S.a", "S.b", "S.DISABLED_c", "DISABLED_T.d"]
+    for shards in (1, 2):
+        with tempfile.TemporaryDirectory() as d:
+            rc, text, js = run_stand_in(listed, {"S.a", "S.b"}, shards, d)
+            assert rc == 0 and ": PASS" in text and "PROBLEM" not in text, text
+            assert "disabled by name: 2" in text and "  S.DISABLED_c\n  DISABLED_T.d\n" in text, text
+            assert js["ok"] and js["passed"] == 2 and js["disabled_cases"] == listed[2:], js
+        with tempfile.TemporaryDirectory() as d:
+            rc, text, js = run_stand_in(listed, {"S.a"}, shards, d)
+            assert rc == 1 and ": FAIL" in text and "disabled by name: 2" in text, text
+            assert "PROBLEM 1 selected case(s) did not run, first: ['S.b']" in text and not js["ok"], text
+        with tempfile.TemporaryDirectory() as d:        # disabled cases run on request count as cases like any other
+            rc, text, js = run_stand_in(listed, set(listed), shards, d)
+            assert rc == 0 and "disabled by name: none" in text and js["passed"] == 4, text
+
+
 def cmd_selftest(_a):
     m = filter_matcher("A*.x:B.?-A2.*")
     assert m("A1.x") and m("B.y") and not m("A2.x") and not m("B.yy") and not m("C.x")
@@ -581,6 +657,7 @@ def cmd_selftest(_a):
     assert sorted(sum(1 for c in p if c.startswith("New.")) for p in plan) == [1, 1, 1], plan
     assert abs(sum(loads) - (32.0 + 3 * 5.5)) < 1e-9, loads              # untimed count the median (5.5)
     assert all(p == sorted(p, key=cases.index) for p in plan), plan       # listing order kept
+    check_not_run()
     print("selftest passed")
     return 0
 
@@ -605,7 +682,8 @@ def main(argv=None):
     c = sub.add_parser("compare", help="compare two result folders case by case")
     c.add_argument("a")
     c.add_argument("b")
-    sub.add_parser("selftest", help="check the filter, listing, XML and log readers")
+    sub.add_parser("selftest", help="check the filter, listing, XML and log readers, and the judgement of cases "
+                                    "that did not run")
     a = ap.parse_args(argv)
     return {"run": cmd_run, "compare": cmd_compare, "selftest": cmd_selftest}[a.cmd](a)
 

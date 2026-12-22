@@ -8,6 +8,7 @@
 
 #include "network/ar/RingFix.hpp"            // kRingFixSignBands
 #include "network/ar/RingFixWindow.hpp"      // ringFixSignBand (the elevation bands)
+#include "network/qc/RobustStats.hpp"         // medianCopy (the upper middle value)
 
 #include <algorithm>
 #include <cmath>
@@ -15,16 +16,6 @@
 #include <vector>
 
 namespace GnssProcessor {
-
-namespace {
-
-double medianOf(std::vector<double> v) {
-    const std::size_t h = v.size() / 2;
-    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(h), v.end());
-    return v[h];
-}
-
-}  // namespace
 
 PostFitCodeCross postFitCodeCrossSection(PostFitCodeState& st, const std::vector<PostFitCodeRow>& rows,
                                          const std::set<std::pair<int, std::string>>& excluded, bool first_pass) {
@@ -35,7 +26,7 @@ PostFitCodeCross postFitCodeCrossSection(PostFitCodeState& st, const std::vector
     for (std::size_t i = 0; i < rows.size(); ++i)
         w_band[{rows[i].signal, ringFixSignBand(rows[i].elev_deg)}].push_back(rows[i].w);
     std::map<std::pair<std::string, int>, double> w_med;
-    for (const auto& [k, v] : w_band) w_med[k] = medianOf(v);
+    for (const auto& [k, v] : w_band) w_med[k] = medianCopy(v);
     for (std::size_t i = 0; i < rows.size(); ++i) {
         const PostFitCodeRow& r = rows[i];
         if (excluded.count({r.sta, r.sat}) != 0 || !std::isfinite(r.r_m)) continue;
@@ -66,7 +57,7 @@ PostFitCodeCross postFitCodeCrossSection(PostFitCodeState& st, const std::vector
     std::vector<double> vals;
     for (const auto& [k, p] : los) vals.push_back(p.v);
     if (!vals.empty()) {
-        const double med = medianOf(vals);   // the larger of two rows: rescaled to a median of 1
+        const double med = medianCopy(vals);   // the larger of two rows: rescaled to a median of 1
         if (med > 0.0)
             for (auto& [k, p] : los) p.v /= med;
     }

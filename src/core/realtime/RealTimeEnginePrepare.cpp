@@ -15,6 +15,7 @@
 
 #include "realtime/RealTimeEngine.hpp"
 
+#include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
 #include "common/SignalBand.hpp"
 #include "math/TimeUtils.hpp"
@@ -159,7 +160,7 @@ void RealTimeEngine::seedClockFromWls(RtEpochContext& ctx) {
             const double kf_clock = (sv.size() > static_cast<Eigen::Index>(clk_idx))
                                     ? sv(clk_idx) : 0.0;
 
-            constexpr double kJumpThresh = 0.00005 * 299792458.0; // 0.05 ms (5e-5 s), about 14.99 km
+            constexpr double kJumpThresh = 0.00005 * Constants::SPEED_OF_LIGHT; // 0.05 ms (5e-5 s), about 14.99 km
             const double delta = wls_clock - kf_clock;
             const bool should_seed = (std::abs(delta) >= kJumpThresh)
                                      || gap_detected || first_epoch_;

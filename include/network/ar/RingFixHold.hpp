@@ -231,7 +231,8 @@ void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const R
  * carried entries re-open (as a release's do) and, when the request read both pins, their integers are barred on the
  * link for @ref kRingFixTreeEdgeBarS; a TREE_EDGE cut event names the edge, the score at the request, the outcome
  * and the bar.  The request moves to the cut records, which the decision seam follows to the link's return as a
- * chord and its next decision.  No-op without a pending request.
+ * chord and its next decision.  A request of the link ionosphere screen (network.ring_fix.link_iono_screen) takes the same
+ * path without a bar, and its outcome is counted in the screen's own counters.  No-op without a pending request.
  *
  * @param run   The run. Written: the ring fix's tree-edge state and counters, the links' bars, the carried entries
  *              (networkRingFixReopenCarry), run.traces (TREE_EDGE cut events). Read: run.setup.stations.

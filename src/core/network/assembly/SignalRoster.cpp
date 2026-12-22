@@ -5,6 +5,7 @@
  */
 #include "network/assembly/SignalRoster.hpp"
 
+#include "network/driver/ScopedAccum.hpp"
 #include "network/state/RunContext.hpp"
 #include "common/GnssIdentity.hpp"           // obsTypeOf, systemName, systemOfSat, ObservableId
 #include "config/GnssConfig.hpp"
@@ -22,7 +23,6 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <iterator>
 #include <stdexcept>
@@ -47,22 +47,6 @@ namespace GnssProcessor {
 
         /// @brief The matching code key of a phase key ("L1W" gives "C1W").
         std::string codeOf(const std::string& phase) { return "C" + phase.substr(1); }
-
-        /// @brief One scoped wall-clock accumulator for the two seams' own timers.
-        class Stopwatch {
-        public:
-            explicit Stopwatch(double& sink)
-                : sink_(sink), t0_(std::chrono::steady_clock::now()) {}
-            ~Stopwatch() {
-                sink_ += std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - t0_).count();
-            }
-            Stopwatch(const Stopwatch&) = delete;
-            Stopwatch& operator=(const Stopwatch&) = delete;
-        private:
-            double& sink_;
-            std::chrono::steady_clock::time_point t0_;
-        };
 
         /// @brief The family key the phase-bias support census and the wire use.
         std::string familyKey(const std::string& sat, const std::string& signal) {
@@ -506,7 +490,7 @@ namespace GnssProcessor {
         rs.datum_votes.clear();
         if (if_pin_real.empty()) return;
         auto& ctr = ctx.counters.sid;
-        Stopwatch watch(ctr.audit_ms);
+        ScopedAccum watch(true, &ctr.audit_ms);
         ++ctr.datum_epochs;
         ctr.datum_sat_pins += static_cast<long long>(if_pin_real.size());
         rs.datum_pin = if_pin_real;
@@ -1063,7 +1047,7 @@ namespace GnssProcessor {
         auto& rs = ctx.roster;
         if (!rs.active) return;                // a context no run set up (a unit test)
         auto& ctr = ctx.counters.sid;
-        Stopwatch watch(ctr.build_ms);
+        ScopedAccum watch(true, &ctr.build_ms);
 
         // Open the epoch's decision-site census: the audit pass
         // states the epoch's own counts as the difference from this point.
@@ -1443,7 +1427,7 @@ namespace GnssProcessor {
         auto& rs = ctx.roster;
         if (!rs.active) return;
         auto& ctr = ctx.counters.sid;
-        Stopwatch watch(ctr.audit_ms);
+        ScopedAccum watch(true, &ctr.audit_ms);
         // The N3b site census (network/assembly/SignalRosterSites.cpp): the rule sites
         // against this epoch's roster, after the IF pin wrote its datum role.
         signalRosterSiteCensus(rs, ctr.n3b);

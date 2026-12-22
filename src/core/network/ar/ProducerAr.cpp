@@ -24,6 +24,7 @@
 
 #include "network/ar/ProducerAr.hpp"
 
+#include "common/Constants.hpp"
 #include "network/state/RunContext.hpp"     // ctx.counters.n_emitted
 #include "config/GnssConfig.hpp"         // config_.getNetworkConfig() / .ambiguity_resolution
 #include "config/NetworkConfigTypes.hpp"
@@ -206,7 +207,7 @@ std::vector<PairLane> pairLanes(const std::vector<DdPairKey>& keys,
     for (int b = 0; b < n_dd; ++b)
         if (row_of[static_cast<std::size_t>(b)] >= 0) by_key[keys[static_cast<std::size_t>(b)].key].push_back(b);
     const bool have_cond = a_cond.size() == n_search && Q_cond.rows() == n_search;
-    constexpr double kC = 299792458.0;
+    constexpr double kC = Constants::SPEED_OF_LIGHT;
     for (const auto& [key, members] : by_key) {
         (void)key;
         if (members.size() != 2) continue;

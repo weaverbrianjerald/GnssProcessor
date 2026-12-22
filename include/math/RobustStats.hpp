@@ -2,13 +2,16 @@
 
 /**
  * @file RobustStats.hpp
- * @brief Robust order-statistics shared across the cycle-slip detectors.
+ * @brief Robust order-statistics shared by the cycle-slip detectors, the user's keep tests and the network.
  *
  * Single implementation of the median and of the median-absolute-deviation (MAD)
  * Gaussian-equivalent sigma, used by the slip detectors (MW, GF, EWL, GRAPHIC,
  * the ionosphere-variability monitor), the IF-phase median helper and
- * TurboEditResolver.  Each caller keeps its own minimum-sample guard and
- * sentinel value; only the arithmetic lives here.
+ * TurboEditResolver; by the real-time user's keep-or-reset tests (DatumHold,
+ * MarkKeep, UnsettledFloat); and by the network's emitted phase frame
+ * (PhaseFrameHold) and integer-fixing reports (ArLattice, FixedCycles).  A
+ * change here moves all of them.  Each caller keeps its own minimum-sample
+ * guard and sentinel value; only the arithmetic lives here.
  *
  * Both functions take a range (or any container exposing std::begin/std::end),
  * copy it into a scratch buffer, and leave the source unmodified.

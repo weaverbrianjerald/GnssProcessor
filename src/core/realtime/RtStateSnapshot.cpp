@@ -6,13 +6,12 @@
 
 #include "realtime/RtStateSnapshot.hpp"
 
+#include "products/StateText.hpp"
+
 #include <fmt/format.h>
 
-#include <cerrno>
 #include <cmath>
 #include <limits>
-#include <cstdlib>
-#include <ctime>
 #include <fstream>
 #include <sstream>
 #include <system_error>
@@ -23,78 +22,13 @@ namespace {
 
 constexpr const char* kHeader = "# gnss_rt_state_snapshot v1";
 
-/// Split a line on ','.  Keys in this format (SM key-schema strings, RINEX
-/// signals, "sat|signal") never contain commas, so a plain split is exact.
-std::vector<std::string> splitCsv(const std::string& line) {
-    std::vector<std::string> out;
-    std::size_t start = 0;
-    while (true) {
-        const std::size_t pos = line.find(',', start);
-        if (pos == std::string::npos) {
-            out.push_back(line.substr(start));
-            break;
-        }
-        out.push_back(line.substr(start, pos - start));
-        start = pos + 1;
-    }
-    return out;
-}
-
-/// Strict full-consumption double parse.
-bool parseD(const std::string& s, double& v) {
-    if (s.empty()) return false;
-    errno = 0;
-    char* end = nullptr;
-    v = std::strtod(s.c_str(), &end);
-    return end == s.c_str() + s.size() && errno != ERANGE;
-}
-
-/// Strict full-consumption signed-integer parse.
-bool parseI(const std::string& s, long long& v) {
-    if (s.empty()) return false;
-    errno = 0;
-    char* end = nullptr;
-    v = std::strtoll(s.c_str(), &end, 10);
-    return end == s.c_str() + s.size() && errno != ERANGE;
-}
-
-/// Strict full-consumption unsigned-integer parse.
-bool parseU(const std::string& s, unsigned long long& v) {
-    if (s.empty() || s[0] == '-') return false;
-    errno = 0;
-    char* end = nullptr;
-    v = std::strtoull(s.c_str(), &end, 10);
-    return end == s.c_str() + s.size() && errno != ERANGE;
-}
-
-/// Strict 0/1 flag parse.
-bool parseB(const std::string& s, bool& v) {
-    if (s == "0") { v = false; return true; }
-    if (s == "1") { v = true;  return true; }
-    return false;
-}
-
-/// Strict hex-uint64 parse (the config fingerprint).
-bool parseHex64(const std::string& s, uint64_t& v) {
-    if (s.empty()) return false;
-    errno = 0;
-    char* end = nullptr;
-    v = std::strtoull(s.c_str(), &end, 16);
-    return end == s.c_str() + s.size() && errno != ERANGE;
-}
-
-std::string utcNowIso() {
-    char utc[32] = "unknown";
-    std::time_t t = std::time(nullptr);
-    std::tm tmv{};
-#ifdef _WIN32
-    gmtime_s(&tmv, &t);
-#else
-    gmtime_r(&t, &tmv);
-#endif
-    std::strftime(utc, sizeof utc, "%Y-%m-%dT%H:%M:%SZ", &tmv);
-    return utc;
-}
+using state_text::parseB;
+using state_text::parseD;
+using state_text::parseHex64;
+using state_text::parseI;
+using state_text::parseU;
+using state_text::splitCsv;
+using state_text::utcNowIso;
 
 } // namespace
 
@@ -336,22 +270,7 @@ bool RtStateSnapshotIO::write(const std::filesystem::path& path,
             return fail("write to temp file '" + tmp.string() + "' failed");
         }
     }
-    // Atomic replace (the RTB-7 pattern: MSVC rename maps to
-    // MoveFileExW(REPLACE_EXISTING)).  The remove+rename branch is a portability
-    // fallback for implementations that refuse an existing target; it is not
-    // atomic, since the target is briefly absent between the two calls.
-    std::error_code ec;
-    std::filesystem::rename(tmp, path, ec);
-    if (ec) {
-        std::error_code ec_rm;
-        std::filesystem::remove(path, ec_rm);
-        std::filesystem::rename(tmp, path, ec);
-        if (ec) {
-            std::filesystem::remove(tmp, ec_rm);
-            return fail("atomic replace of '" + path.string() + "' failed: " + ec.message());
-        }
-    }
-    return true;
+    return state_text::replaceFile(tmp, path, err);
 }
 
 bool RtStateSnapshotIO::read(const std::filesystem::path& path, RtStateSnapshot& out,

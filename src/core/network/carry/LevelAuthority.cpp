@@ -53,7 +53,7 @@ void networkLevelAuthorityCensus(NetworkRun& run, const NetworkEpoch& ep) {
     const auto& shc = config_.getGlobalVtecShConfig();
     const double Re = shc.earth_radius_km * 1000.0;
     const double shell_m = shc.layer_height_km * 1000.0;   // layer 0 = the dominant shell
-    constexpr double kC = 299792458.0;       // m/s
+    constexpr double kC = Constants::SPEED_OF_LIGHT;       // m/s
     constexpr double kIonoK = 40.3e16;       // m·Hz²/TECU
 
     // Tier-1 inputs: per station, (vertical TECU, weight) over the mature LOS of

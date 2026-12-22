@@ -23,6 +23,8 @@
  * reference satellite's own change, common to its chain, with the reference's own scale as its prior; it is free on a chain
  * whose reference changed at the epoch, because the detector then moved the chain by a median of its own.  A step the
  * detector's reference gate has taken out of a chain is put back first, so the reference is tested like every other arc.
+ * With the satellites' own steps out of the values (below) their share of that step is not put back; it is known when the
+ * reference's own step was read, and where it was not the offset is free.
  *
  * ## The decision
  *
@@ -92,8 +94,8 @@ struct StationMoveChain {
     double      ref_sigma_m{0.0};   ///< The reference's own scale (m): the prior of the chain's offset.
     double      ref_thr_m{0.0};     ///< The reference's own bar (m).
     bool        first{true};        ///< The satellites' first pair: the chain the fit reads.
-    /// The offset has no prior: the reference changed at the epoch, or the gate moved the chain and its values have lost
-    /// the satellites' steps.  Its reference is then not tested.
+    /// The offset has no prior: the reference changed at the epoch, or the gate moved the chain, its values have lost the
+    /// satellites' steps and the reference's own step was not read.  Its reference is then not tested.
     bool        free{false};
     bool        fired{false};       ///< The detector's reference gate fired on it at the epoch.
 };

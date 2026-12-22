@@ -6,6 +6,7 @@
 
 #include "network/ar/RingFix.hpp"
 #include "network/ar/RingFixWindow.hpp"  // ringFixSignBand (the elevation bands)
+#include "network/ar/RingFixScreen.hpp"  // the link ionosphere screen of the epoch's whole pairs
 #include "network/qc/CrossSectionTest.hpp"   // the settle test's robust standardization and tail
 #include "network/ar/ArcGraph.hpp"   // arcgraph::Dsu, the components of the settled flags
 #include "network/ar/FixedCycles.hpp"   // chi2Quantile (fcyc::, the cut certification's agreement test)
@@ -59,6 +60,7 @@ const char* ringFixMonitorTriggerName(RingFixMonitorTrigger t) {
         case RingFixMonitorTrigger::Sign:     return "sign";
         case RingFixMonitorTrigger::PostfitGross: return "postfit_gross";
         case RingFixMonitorTrigger::PostfitLevel: return "postfit_level";
+        case RingFixMonitorTrigger::Neighbours:   return "neighbours";
     }
     return "?";
 }
@@ -270,6 +272,7 @@ const char* ringFixRefuseName(RingFixRefuse c) {
         case RingFixRefuse::CodeEvent:    return "code_event";
         case RingFixRefuse::Barred:       return "barred";
         case RingFixRefuse::Settle:       return "settle";
+        case RingFixRefuse::Neighbours:   return "neighbours";
     }
     return "?";
 }
@@ -598,7 +601,8 @@ std::set<RingFixLinkId> ringFixRevalidateCrossings(NetworkRingFix& rf, const std
 std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                                             const std::vector<RingFixDecideObs>& links,
                                             double now_s,
-                                            std::vector<RingFixResumeEdge>* resume_edges) {
+                                            std::vector<RingFixResumeEdge>* resume_edges,
+                                            RingFixScreenEpoch* screen) {
     std::vector<RingFixEvent> events;
     RingFixCounters& C = rf.counters;
     ++C.epochs_decided;
@@ -856,6 +860,44 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
             afterDecide(L, *p.o, p.ev);
         }
     }
+    // The link ionosphere screen (network.ring_fix.link_iono_screen): the links held in this epoch's solve, the tree
+    // edges already in the epoch, and every link about to be decided, read together against their neighbours.  A named
+    // decision is refused and its count starts again; a named hold asks the monitor's path for its release.
+    if (screen != nullptr && screen->on) {
+        for (const RingFixDecideObs& o : links) {
+            const RingFixLink& L = rf.links.at(o.id);
+            if (L.held && (reheld.empty() || reheld.count(o.id) == 0))
+                ringFixScreenAdd(*screen, o, RingFixScreenRole::Held, L.n1, L.n2);
+        }
+        for (const auto& [o, ev] : eligible)
+            ringFixScreenAdd(*screen, *o, RingFixScreenRole::Candidate, ev.gate.n1, ev.gate.n2);
+        ringFixScreenStep(*screen);
+        std::set<RingFixLinkId> refused_now;
+        for (const RingFixScreenLink& l : screen->links) {
+            if (l.reading.state != LinkIonoState::Named) continue;
+            if (l.role == RingFixScreenRole::Candidate) refused_now.insert(l.id);
+            if (l.role != RingFixScreenRole::Held) continue;
+            RingFixLink& L = rf.links.at(l.id);
+            if (!L.monitor_trip) L.monitor_trigger = RingFixMonitorTrigger::Neighbours;
+            L.monitor_trip = true;
+        }
+        const auto refuseNamed = [&](std::pair<const RingFixDecideObs*, RingFixEvent>& e) {
+            const RingFixDecideObs& o = *e.first;
+            if (refused_now.count(o.id) == 0) return false;
+            e.second.kind = RingFixEvent::Kind::Refuse;
+            e.second.refuse = RingFixRefuse::Neighbours;
+            ++C.refused[static_cast<std::size_t>(RingFixRefuse::Neighbours)];
+            C.refused_links[static_cast<std::size_t>(RingFixRefuse::Neighbours)].add(
+                {o.id.station, o.id.sat, o.id.sig1 + "/" + o.id.sig2, o.ring});
+            rf.links.at(o.id).streak = 0;
+            events.push_back(e.second);
+            return true;
+        };
+        std::vector<std::pair<const RingFixDecideObs*, RingFixEvent>> standing;
+        for (auto& e : eligible)
+            if (!refuseNamed(e)) standing.push_back(std::move(e));
+        eligible = std::move(standing);
+    }
     if (!eligible.empty()) {
         std::stable_sort(eligible.begin(), eligible.end(), [](const auto& a, const auto& b) {
             if (a.second.gate.log_odds_if != b.second.gate.log_odds_if)
@@ -918,7 +960,8 @@ std::vector<RingFixEvent> ringFixReleaseStep(NetworkRingFix& rf,
             cause == RingFixRelease::Monitor ? L.monitor_trigger : RingFixMonitorTrigger::Residual;
         if (rf.sign_release) {
             RingFixSignMonitor& S = rf.window.sign;
-            if (cause == RingFixRelease::Monitor) ++(trigger == RingFixMonitorTrigger::Sign ? S.released : S.released_residual);
+            if (cause == RingFixRelease::Monitor && trigger != RingFixMonitorTrigger::Neighbours)
+                ++(trigger == RingFixMonitorTrigger::Sign ? S.released : S.released_residual);
             if (trigger == RingFixMonitorTrigger::Sign) {   // the released integers are barred; the next decision is read
                 L.barred_until_s = now_s + kRingFixSignBarS;
                 L.barred_n1 = L.n1;
@@ -1527,6 +1570,13 @@ void ringFixTruthObserve(RingFixTruth& T, int station, const std::string& sat, d
     }
     if (!found) ++T.arcs_without_windup;
     list.push_back(b);
+}
+
+void ringFixTruthWalked(RingFixTruth& T, int station, const std::string& sat, double from_tow, double to_tow) {
+    const auto it = T.branches.find({station, sat});
+    if (it == T.branches.end() || it->second.empty() || !(to_tow > from_tow)) return;
+    RingFixTruth::Branch& b = it->second.back();
+    if (b.last_tow <= to_tow && std::abs(from_tow - b.last_tow) <= kRingFixArcGapS) b.last_tow = to_tow;
 }
 
 bool ringFixTruthN(const RingFixTruth& T, int station, const std::string& sat, const std::string& signal,

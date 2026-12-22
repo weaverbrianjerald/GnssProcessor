@@ -11,11 +11,14 @@ macros reach the sources after it.  The check reads the sources and CMakeLists.t
     python scripts/unity_scan.py                 check the batches as CMakeLists.txt makes them; exit 1 on a collision
     python scripts/unity_scan.py --suggest       also the sources to add to GNSS_UNITY_EXCLUDE until none is left
     python scripts/unity_scan.py --root <worktree> [--batch N]
+    python scripts/unity_scan.py --cmake         only the sources to leave out beyond GNSS_UNITY_EXCLUDE, separated by
+                                                 semicolons (a CMake list; empty when there is none), exit 0
 
-Run it before queueing a -Unity build (scripts/wt_build.ps1 -Unity) after adding or moving a gnss_core source, and at
-each merge round.  It is a scan, not a compiler: it does not see a collision through a macro defined in a header, an
-overload that only becomes ambiguous through a `using namespace` leak (reported, not judged), or a source that relies on
-a batch neighbour for an include it does not have itself (the plain build's job: scripts/wt_build.ps1 -Plain).
+CMakeLists.txt runs it with --cmake when it configures a unity tree and compiles the sources it names on their own, so
+a collision the scan sees does not stop a -Unity build (scripts/wt_build.ps1 -Unity).  It is a scan, not a compiler: it
+does not see a collision through a macro defined in a header, an overload that only becomes ambiguous through a
+`using namespace` leak (reported, not judged), or a source that relies on a batch neighbour for an include it does not
+have itself (the plain build's job: scripts/wt_build.ps1 -Plain).
 """
 import argparse
 import os
@@ -135,11 +138,23 @@ def collisions(batch_list, decl):
     return hits
 
 
+def leave_out(sources, out, size, decl, leaky):
+    """The sources to compile on their own, besides `out`, until no batch holds a collision: every source that
+    includes windows.h, then the later source of the first colliding pair, the batches formed again after each."""
+    extra = list(leaky)
+    while True:
+        h = collisions(batches(sources, out | set(extra), size), decl)
+        if not h:
+            return extra
+        extra.append(h[0][1])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--root', default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     ap.add_argument('--batch', type=int)
     ap.add_argument('--suggest', action='store_true')
+    ap.add_argument('--cmake', action='store_true')
     a = ap.parse_args()
     sources, exclude, flagged, size = cmake_lists(a.root)
     flagged &= set(sources)
@@ -149,6 +164,9 @@ def main():
     blist = batches(sources, out, size)
     hits = collisions(blist, decl)
     leaky = [s for b in blist for s in b if decl[s][1]]
+    if a.cmake:
+        print(';'.join(leave_out(sources, out, size, decl, leaky)))
+        return 0
     leaks = [(s, n) for b in blist for s in b for k, n, _ in decl[s][0] if k == 'using-namespace']
     print(f'gnss_core: {len(sources)} sources, {len(exclude)} in GNSS_UNITY_EXCLUDE, {len(flagged)} with COMPILE_FLAGS, '
           f'{len(blist)} batches of {size}')
@@ -160,14 +178,8 @@ def main():
         print(f'  note: {len(leaks)} source(s) with a file-scope `using namespace` that reaches the sources after them in '
               f'their batch (no collision by itself): ' + ', '.join(sorted({f"{os.path.basename(s)} ({n})" for s, n in leaks})))
     if a.suggest and (hits or leaky):
-        extra = list(leaky)
-        while True:
-            h = collisions(batches(sources, out | set(extra), size), decl)
-            if not h:
-                break
-            extra.append(h[0][1])
         print('add to GNSS_UNITY_EXCLUDE (the later source of each pair; the batches shift after each):')
-        for s in extra:
+        for s in leave_out(sources, out, size, decl, leaky):
             print(f'    {s}')
     if not hits and not leaky:
         print('  no collision')

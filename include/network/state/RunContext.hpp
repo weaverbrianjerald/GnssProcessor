@@ -61,7 +61,9 @@
 #include "network/slip/RawObservables.hpp" // IonoCsState, the CS-GF authority (successor to QUEUE 8b)
 #include "network/slip/SlipOracle.hpp"  // NetworkSlipOracle (sim-only oracle slip response)
 #include "network/slip/OraclePin.hpp"  // NetworkOraclePin (sim-only oracle ambiguity pin)
+#include "network/slip/StopReturn.hpp" // StopReturnState (the wind-up walked through a stop of the network)
 #include "network/ar/RingFix.hpp"      // NetworkRingFix (integer fixing ring by ring)
+#include "network/ar/RingFixScreen.hpp"   // RingFixScreenCounters
 #include "network/solve/Sbasis.hpp"     // NetworkSbasis::Plan (lifecycle-fn params)
 #include "network/assembly/BiasAdmission.hpp" // latched W6 code-bias admission census, ctx.admission (CB-ADM)
 #include "network/carry/Inject.hpp"        // NetworkInjectState: the event-harness fault schedule and ledger
@@ -491,6 +493,7 @@ namespace GnssProcessor {
         bool sta_prior_pre_pd{};  ///< Fold the station's datum rows before the addStation PD test (network.station_prior_before_pd).
         bool single_band_park{};      ///< Park a local column with no row instead of dropping the station (network.station_single_band_park).
         bool entry_cold{};        ///< A station's entry after an absence is a re-coupling with a cold entry (network.station_entry_cold).
+        bool stop_windup_walk{};  ///< The wind-up accumulators are walked through a stop of the whole network (network.stop_windup_walk).
         bool station_verdict{};   ///< A station named faulty is barred from the chain's datum roles and, confirmed, taken out (network.station_verdict).
         bool station_verdict_return{};   ///< A station out returns after its proof as a still user, at a learned position when it moved (network.station_verdict_return).
         bool station_verdict_fraction{};   ///< Rule K: a station whose fraction-refusal share stands out from the network's goes out (network.station_verdict_fraction).
@@ -1873,6 +1876,10 @@ namespace GnssProcessor {
         /// the off path is structurally byte-identical (standing invariant 6).  Not snapshotted: a
         /// resumed leg starts with nothing held, which is the conservative direction.
         std::unique_ptr<NetworkRingFix> ring_fix;
+        /// The wind-up walk through a stop of the whole network (network.stop_windup_walk, network/slip/StopReturn.hpp):
+        /// the last stop, the arcs walked through it and the counters.  Unused with the key off.  Not snapshotted: the
+        /// accumulators, which are, tell a resumed leg how long the stop was.
+        StopReturnState stop_return;
         /// The post-fit slip flag (network.raim_postfit_slip, network/qc/PostFitSlip.hpp): each link's last
         /// projection, the station-band step histories, the network pool of the bar and the episodes.  Empty with the
         /// key off.  Not snapshotted: a resumed leg starts with no scale and no bar (no test until they are formed).
@@ -2544,6 +2551,7 @@ namespace GnssProcessor {
     ///   StationEntryCounters               network/solve/StationEntry.hpp
     ///   StationVerdictCounters             network/qc/StationVerdict.hpp
     ///   StationWayBackCounters             network/qc/StationWayBack.hpp
+    ///   RingFixScreenCounters              network/ar/RingFixScreen.hpp
     ///   StationReturnCheckCounters         network/qc/StationReturnChecks.hpp
     ///   RunTracesCounters                  network/diag/RunTraces.hpp
     ///   ClockAnchorCounters                network/solve/ClockAnchor.hpp
@@ -2640,6 +2648,7 @@ namespace GnssProcessor {
           StationEntryCounters,
           StationVerdictCounters,
           StationWayBackCounters,
+          RingFixScreenCounters,
           StationReturnCheckCounters,
           RunTracesCounters,
           ClockAnchorCounters,
