@@ -376,6 +376,12 @@ public:
         std::map<char, std::pair<std::string, std::string>> pin_reference;
     };
 
+    /// @brief The arms with every one off: the default argument of @ref buildCodeBiasDatumRows.
+    /// A function, because GCC and Clang reject `CodeDatumFamilyArms{}` as a default argument
+    /// inside the class that nests the struct (its member initializers are not yet complete).
+    /// @return Default-constructed arms.
+    static CodeDatumFamilyArms codeDatumFamilyArmsOff() { return CodeDatumFamilyArms{}; }
+
     /// What became of one ionosphere-free pin pair change under
     /// @c network.code_datum_pair_continuity.
     enum class PinPairOutcome : std::uint8_t {
@@ -485,6 +491,11 @@ public:
         bool armed{false};                              ///< @c network.code_pin_single_leg_hold, read only under the time link.
         std::map<std::string, CodePinLegEdge> open;     ///< The open edges of the last kept epoch.
     };
+
+    /// @brief The single-leg hold switched off, with no open edge: the default argument of
+    /// @ref buildCodeBiasDatumRows (a function for the reason at @ref codeDatumFamilyArmsOff).
+    /// @return A default-constructed arm.
+    static CodePinLegHoldArm codePinLegHoldOff() { return CodePinLegHoldArm{}; }
 
     /// Run counters of the single-leg hold, summed once per kept epoch by
     /// @ref networkCodePinLegKeptEpoch and read only by its run-end line.
@@ -1434,9 +1445,9 @@ public:
         std::map<std::string, std::pair<std::string, std::string>>& this_epoch_if_pin_real,
         std::map<std::string, std::pair<std::string, std::string>>& this_epoch_cb_ifpin,
         std::set<std::string>& this_epoch_cb_reseed,
-        const CodeDatumFamilyArms& family_arms = CodeDatumFamilyArms{},
+        const CodeDatumFamilyArms& family_arms = codeDatumFamilyArmsOff(),
         const CodeBiasCarryMap& code_bias_carry = CodeBiasCarryMap{},
-        const CodePinLegHoldArm& pin_leg_hold = CodePinLegHoldArm{});
+        const CodePinLegHoldArm& pin_leg_hold = codePinLegHoldOff());
 
     /**
      * @brief Fold the first-sighting family prior rows into the shared border

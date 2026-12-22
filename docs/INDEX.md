@@ -48,6 +48,8 @@ references an active file cites. Closed material is in [the record](record/INDEX
   and for PPP and PPP-RTK user runs (`scripts/rinex_multipath.py`, the HTML report, two runs side
   by side); [onboarding/multipath_study_plan.md](onboarding/multipath_study_plan.md): the Nome
   station sample, its code multipath by signal and direction, and the multipath study's plan of runs.
+- [onboarding/linux_build.md](onboarding/linux_build.md): the build on Linux, for the OSU engineering
+  cluster (`scripts/linux/`: the environment, the libraries, the build job).
 - [onboarding/event_legs.md](onboarding/event_legs.md): resumed runs from one seed (the event-leg
   tool, the matched null, what a leg can be compared with).
 - [onboarding/warm_start.md](onboarding/warm_start.md): a network run resumed at a chosen time from a
