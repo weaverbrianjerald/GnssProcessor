@@ -141,6 +141,14 @@ void RealTimeEngine::resetOnPhaseBiasDisc(RtEpochContext& ctx) {
     }
 }
 
+/// What the wire says of one phase bias at this epoch, as the carry and the translation both read it.
+struct RealTimeEngine::PhaseBiasOnWire {
+    bool   bump;            ///< The disc counter changed (never for a key the hold claimed).
+    bool   applied_now;     ///< The measurement model applies a bias this epoch.
+    double applied_now_m;   ///< The value it applies (m); 0 when it applies none.
+    bool   flip;            ///< It applied one at the last epoch and none now, or the reverse (age gate on).
+};
+
 RealTimeEngine::PhaseBiasOnWire RealTimeEngine::readPhaseBiasOnWire_(const PppObservation& obs, const std::string& code,
                                                                      const std::string& key, bool claimed) {
     const auto& ssr = ssrStore();

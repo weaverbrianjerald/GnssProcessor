@@ -286,6 +286,15 @@ void RealTimeEngine::carryContinuity_(const std::vector<RinexObservation>& obs, 
 // The model of one satellite at one end
 // ---------------------------------------------------------------------------
 
+/// The model terms of one satellite at one time and position that the carry differences.
+struct RealTimeEngine::CarryModelValue {
+    double          m_m{ 0.0 };            ///< The filter's model without wind-up, receiver clock and ambiguity (IF, m).
+    double          wu_angle_rad{ 0.0 };   ///< The raw wind-up angle (0 when wind-up is off).
+    double          elevation_deg{ 0.0 };
+    Eigen::Vector3d los{ Eigen::Vector3d::Zero() };
+    double          mf_w{ 0.0 };
+};
+
 bool RealTimeEngine::carryModel_(const RinexObservation& o, const CarryPair& p, const PppState& st,
                                  CarryModelValue& out) const {
     const Model::Geometry& g = ppp_model_->getGeometry();

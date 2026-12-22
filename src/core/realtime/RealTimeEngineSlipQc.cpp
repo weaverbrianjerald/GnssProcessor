@@ -12,6 +12,7 @@
  */
 
 #include "realtime/RealTimeEngine.hpp"
+#include "realtime/TurboEditEpoch.hpp"
 
 #include "common/GnssIdentity.hpp"
 #include "common/SignalBand.hpp"

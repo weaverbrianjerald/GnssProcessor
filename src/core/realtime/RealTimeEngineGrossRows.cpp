@@ -89,6 +89,13 @@ Eigen::Matrix3d RealTimeEngine::predictedPositionCovariance_(double dt) const {
     return p_pos;
 }
 
+/// What the gross-row test's response and trace need of a satellite besides its inputs.
+struct RealTimeEngine::GrossRowSatFacts {
+    std::size_t obs_index{ 0 };   ///< Index into the epoch's modelled set.
+    std::string bands;            ///< "1:+12.345;2:+10.111" (code prefits by band, m).
+    bool        was_reference{ false };
+};
+
 /// One entry per tested-constellation satellite of the epoch's set, in its order.
 std::vector<gross_row::SatInput> RealTimeEngine::grossRowInputs_(const RtEpochContext& ctx,
                                                                  std::vector<GrossRowSatFacts>& facts) const {

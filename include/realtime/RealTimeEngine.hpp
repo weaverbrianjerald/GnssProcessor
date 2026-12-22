@@ -96,6 +96,7 @@ struct NetworkProductRecord;   // products/NetworkProductIO.hpp (the wire source
 struct RegionalWireUser;       // realtime/NetworkRegionalWire.hpp (the regional pair from the records, card RGW)
 class SbfParser;               // sbf/SbfParser.hpp (one decoded SBF block)
 class NetworkZwdPrior;         // realtime/NetworkZwdPrior.hpp (the user's wet-delay seed, network.closed_loop.zwd_prior)
+struct TurboEditEpoch;         // realtime/TurboEditEpoch.hpp (what the TurboEdit step decided at one epoch)
 
 /// One RTCM frame decoded for the live user (@ref RealTimeEngine::decodeRtcmFrame).
 struct RtcmLiveFrame {
@@ -1640,12 +1641,8 @@ private:
     void dropUnheldStamped(RtEpochContext& ctx);
     /// The pre-update gross-error test of each satellite's code (processing.gross_row_test).
     void testGrossRows_(RtEpochContext& ctx);
-    /// What the gross-row test's response and trace need of a satellite besides its inputs.
-    struct GrossRowSatFacts {
-        std::size_t obs_index{ 0 };   ///< Index into the epoch's modelled set.
-        std::string bands;            ///< "1:+12.345;2:+10.111" (code prefits by band, m).
-        bool        was_reference{ false };
-    };
+    /// What the response and the trace need of a satellite besides its inputs (RealTimeEngineGrossRows.cpp).
+    struct GrossRowSatFacts;
     /// The position covariance after a prediction of @p dt seconds, as the update of this epoch will form it.
     Eigen::Matrix3d predictedPositionCovariance_(double dt) const;
     /// The gross-row test's inputs, one entry per satellite of a CDMA constellation, with @p facts parallel to them.
@@ -1671,26 +1668,6 @@ private:
     /// MW / TurboEdit / soft-LLI-bridge cycle-slip detection and repair, run
     /// after the KF predict and before the measurement update.
     void detectAndRepairSlips(RtEpochContext& ctx);
-    /// What the TurboEdit step decided at one epoch, read by the default resets.  Empty with the step off.
-    struct TurboEditEpoch {
-        /// Satellites whose soft-LLI-held ambiguities the bridge integer-repaired this epoch
-        /// (snapshot + dN·λ).  Both the repairs and the default resets skip them.
-        std::set<std::string> soft_lli_repaired;
-        /// Satellites the step handled; the default resets skip their pair slips.
-        std::set<std::string> handled_sats;
-        /// MW-only code-domain events (GF positively stable): per-satellite phase
-        /// signals the resolver adjudicated clean.  The default resets
-        /// skip a non-LLI MW mandate when the mandate's own signal (the amb_key
-        /// suffix) is adjudicated clean.  The test is per mandate signal, the same
-        /// rule as the post-processing CycleSlipManager, so a mandate on a pair
-        /// outside the GF solve (arc in warm-up, per-signal dropout) still resets
-        /// its unadjudicated signal.
-        std::map<std::string, std::set<std::string>> code_clean_signals;
-        /// Satellites with a WL-settle deferral pending (bridged adjudication
-        /// waiting on the post-restart MW mean): mandates suppressed, holds
-        /// kept alive.
-        std::set<std::string> pending_sats;
-    };
     /// Whether @p sat is the between-satellite reference of its constellation; false when undifferenced.
     bool isBssdPivot_(const std::string& sat) const;
     /// The TurboEdit repair and the soft-LLI bridge's resolution (RealTimeEngineTurboEdit.cpp); returns at once without
@@ -1710,13 +1687,7 @@ private:
     void reactToGenerationChange(RtEpochContext& ctx);  ///< Generation-id change → global datum break (RTA-3).
     void logProducerStatus(RtEpochContext& ctx);        ///< Producer heartbeat → one-shot transition log (RTA-10).
     void resetOnPhaseBiasDisc(RtEpochContext& ctx);     ///< Phase-bias discontinuity / freshness flip → ambiguity reset.
-    /// What the wire says of one phase bias at this epoch, as the carry and the translation both read it.
-    struct PhaseBiasOnWire {
-        bool   bump;            ///< The disc counter changed (never for a key the hold claimed).
-        bool   applied_now;     ///< The measurement model applies a bias this epoch.
-        double applied_now_m;   ///< The value it applies (m); 0 when it applies none.
-        bool   flip;            ///< It applied one at the last epoch and none now, or the reverse (age gate on).
-    };
+    struct PhaseBiasOnWire;   ///< What the wire says of one phase bias at this epoch (RealTimeEnginePhaseBiasStep.cpp).
     /// Read it; the disc counter's memory advances here.
     PhaseBiasOnWire readPhaseBiasOnWire_(const PppObservation& obs, const std::string& code, const std::string& key,
                                          bool claimed);
@@ -1894,14 +1865,7 @@ private:
     // =====================================================================
     // The user's cadence and 1 s carry (RealTimeEngineCarry.cpp, card U1S)
     // =====================================================================
-    /// The model terms of one satellite at one time and position that the carry differences.
-    struct CarryModelValue {
-        double          m_m{ 0.0 };            ///< The filter's model without wind-up, receiver clock and ambiguity (IF, m).
-        double          wu_angle_rad{ 0.0 };   ///< The raw wind-up angle (0 when wind-up is off).
-        double          elevation_deg{ 0.0 };
-        Eigen::Vector3d los{ Eigen::Vector3d::Zero() };
-        double          mf_w{ 0.0 };
-    };
+    struct CarryModelValue;   ///< The model terms the carry differences (RealTimeEngineCarry.cpp).
     bool isNetworkEpoch_(const GnssTime& t) const;
     void cadenceGuard_(const std::vector<RinexObservation>& obs);
     void carryContinuity_(const std::vector<RinexObservation>& obs, CarryOutputRow& row);
