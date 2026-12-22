@@ -18,8 +18,8 @@
  * The carry is anchored, never chained from second to second, and never feeds the filter.
  *
  * This header holds the parts that need no engine: the rows and the weighted least-squares solve with its residual
- * test, the geometry-free bound by elevation, the per-second output row and the run-end counters.  The engine's seam
- * (RealTimeEngineCarry.cpp) builds the rows from its model.
+ * test, the geometry-free bound by elevation, the per-second output row, the run-end counters, and the run state the
+ * engine keeps (UserCarryState).  The engine's seam (RealTimeEngineCarry.cpp) builds the rows from its model.
  */
 
 #include "common/GnssTypes.hpp"
@@ -318,8 +318,8 @@ namespace GnssProcessor {
 
     /// The carry's run state in the engine (network.closed_loop.cadence "network_epochs").
     struct UserCarryState {
-        /// The carry's anchors, newest first: one, or five with carry.trace_spans.  Run state, not epoch context: an
-        /// anchor lives across the seconds of its span.
+        /// The carry's anchors, newest first: one, or the last 21 with carry.trace_spans (kSpanAnchorsBack).  Run
+        /// state, not epoch context: an anchor lives across the seconds of its span.
         std::deque<CarryAnchor> anchors;
         /// The run-end counters of the cadence and the carry.
         CarryCounters counters;

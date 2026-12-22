@@ -234,15 +234,17 @@ struct SignalRuleState {
     long long third_signal_removed{ 0 };                  ///< Its observables removed.
     long long third_signal_sat_epochs{ 0 };               ///< The satellite-epochs they belonged to.
     // A third signal whose phase bias is unsettled (band5_unsettled_response).
-    std::set<std::string> band5_unsettled_prev;           ///< The satellites left out at the previous epoch.
-    long long band5_unsettled_sat_epochs{ 0 };            ///< Satellite-epochs left out.
+    /// Satellites whose third-signal phase was left out at the previous epoch.
+    std::set<std::string> band5_unsettled_prev;
+    long long band5_unsettled_sat_epochs{ 0 };            ///< Satellite-epochs with that phase left out.
     long long band5_unsettled_entered{ 0 };               ///< Satellites that entered the rule.
-    long long band5_unsettled_left{ 0 };                  ///< Satellites that left it.
-    // A phase signal whose bias is unsettled (processing.ssr_unsettled_phase_out).
+    long long band5_unsettled_left{ 0 };                  ///< Satellites that returned settled (not: set or lost).
+    // A phase signal whose bias is unsettled (processing.ssr_unsettled_phase_out).  The run-end line calls a key that
+    // entered the rule a signal that "left" (the solution), and one that left the rule "returned".
     std::set<std::string> unsettled_phase_prev;           ///< The keys "sat|signal" left out at the previous epoch.
     long long unsettled_phase_rows{ 0 };                  ///< Observables left out.
     long long unsettled_phase_entered{ 0 };               ///< Keys that entered the rule.
-    long long unsettled_phase_left{ 0 };                  ///< Keys that left it.
+    long long unsettled_phase_left{ 0 };                  ///< Keys that returned settled (not: set or lost).
 };
 
 } // namespace GnssProcessor

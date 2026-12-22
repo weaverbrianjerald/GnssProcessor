@@ -1982,11 +1982,13 @@ private:
     struct UnsettledEpoch;   ///< The epoch's values they share (RealTimeEngineKeepHolds.cpp).
     /// The state covariance, read at the epoch's first need of it.
     void loadUnsettledCovariance_(UnsettledEpoch& e) const;
-    /// One sample per satellite pair; the counters', flags' and histories' records advance here.
+    /// One sample per satellite, its pair of signals against its history.  The last counters and flags seen move on
+    /// here; the histories advance in the next step.
     void sampleUnsettledPairs_(const RtEpochContext& ctx, UnsettledEpoch& e);
     /// This epoch's corrections into the histories, and the kept satellites that left view.
     void advanceUnsettledHistories_(const UnsettledEpoch& e, const std::string& epoch_prefix);
-    /// A pair the decision resets: counted and logged, left to the phase-bias reset path.
+    /// A pair whose float is not kept: counted by its reason (a step over the bound and a held pair are logged too) and
+    /// left to the phase-bias reset, which comes later in the epoch.
     void resetUnsettledPair_(const UnsettledFloatVerdict& v, const std::vector<std::pair<std::string, int>>& counters,
                              const std::string& epoch_prefix);
     /// A pair whose float is kept, or settles: the covariance edit, the consumed counters and the two edges.

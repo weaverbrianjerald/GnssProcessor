@@ -12,10 +12,11 @@
  * keep its holds on such a satellite when the step of the correction it applies is common:
  * the step cancels in every between-satellite difference and the receiver clock absorbs it.
  *
- * This file holds the decision only, as a plain value function, so it is tested without an
- * engine.  The engine seam (@c RealTimeEngine::reactToDatumChange_, RealTimeEngineKeepHolds.cpp)
- * gathers one @ref DatumHoldSample per (satellite, phase signal) of the stepped satellites,
- * calls @ref decideDatumHold and resets the ambiguities of a satellite the decision refuses.
+ * This file holds the decision, as a plain value function, so it is tested without an engine, and
+ * the run state the engine keeps for it (DatumHoldState).  The engine seam
+ * (@c RealTimeEngine::reactToDatumChange_, RealTimeEngineKeepHolds.cpp) gathers one
+ * @ref DatumHoldSample per (satellite, phase signal) of the stepped satellites, calls
+ * @ref decideDatumHold and resets the ambiguities of a satellite the decision refuses.
  *
  * The quantity checked is the drift-corrected step of the correction of each
  * phase signal, (clock c0 plus phase bias) at this epoch less the previous one, less the

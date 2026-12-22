@@ -2,7 +2,7 @@
 /**
  * @file GfJumpUser.hpp
  * @brief The two-carrier geometry-free jump test at the user (@c estimation.cycle_slip.gf_jump_m; card GFU):
- *        the per-satellite result of one epoch and the run counters.
+ *        the per-satellite result of one epoch, the run counters and the run state the engine keeps.
  *
  * The test is the network's hybrid jump test (network/slip/GfArcJump.hpp, "The hybrid form"; card GFI2) at one
  * receiver, on GPS L1/L2, with two of its three terms:

@@ -24,12 +24,13 @@
  * ionosphere-free float would stand at the hold's variance, a fraction of a millimetre, while the
  * level it was fixed to is no longer tied.
  *
- * This file holds the decision and the covariance edit, as plain value functions tested without
- * an engine.  The engine seam (@c RealTimeEngine::keepUnsettledFloat_, RealTimeEngineKeepHolds.cpp)
- * gathers one @ref UnsettledFloatSample per observed satellite, calls @ref decideUnsettledFloat,
- * edits the covariance of a kept pair with @ref unsettledFloatCovarianceEdit and consumes its
- * counter steps, so the phase-bias reset leaves it alone; a pair the decision resets is left to the
- * reset path, as without the key.  Wire measurements: gates/unsettled_float/DESIGN.md.
+ * This file holds the decision and the covariance edit, as plain value functions tested without an
+ * engine, and the run state the engine keeps for them (UnsettledFloatState).  The engine seam
+ * (@c RealTimeEngine::keepUnsettledFloat_, RealTimeEngineKeepHolds.cpp) gathers one
+ * @ref UnsettledFloatSample per observed satellite, calls @ref decideUnsettledFloat, edits the
+ * covariance of a kept pair with @ref unsettledFloatCovarianceEdit and consumes its counter steps,
+ * so the phase-bias reset leaves it alone; a pair the decision resets is left to the reset path, as
+ * without the key.  Wire measurements: gates/unsettled_float/DESIGN.md.
  */
 
 #include <Eigen/Dense>

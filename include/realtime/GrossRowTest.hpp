@@ -81,7 +81,8 @@
  * returned + lost + still out.
  *
  * The engine side (RealTimeEngine::testGrossRows_, RealTimeEngineGrossRows.cpp) builds the inputs,
- * writes the trace and applies the response; this header holds no engine type.
+ * writes the trace and applies the response; this header needs no engine type, and holds the run state the engine
+ * keeps (GrossRowState).
  */
 
 #include "common/GnssTypes.hpp"
@@ -288,7 +289,7 @@ private:
 struct GrossRowState {
     GrossRowEpisodes episodes;   ///< The exclusion episodes, over the run.
     GrossRowCounters counters;   ///< Run counters.
-    std::ofstream trace;         ///< The trace, opened at its first row.
+    std::ofstream trace;         ///< The trace, opened at the first epoch the test runs.
     bool trace_tried{ false };   ///< The trace's open was attempted (once per run).
 };
 

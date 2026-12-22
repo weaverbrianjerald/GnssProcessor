@@ -18,7 +18,8 @@ namespace GnssProcessor {
 /// Run state of the test at the user.
 struct ThreeCarrierUserState {
     std::map<std::string, ThreeCarrierArc> arcs;   ///< Satellite -> arc state (the network's type).
-    /// The small cross-section pool of the cold form: the last epochs' tested and passed steps, satellite by satellite.
+    /// The small cross-section pool of the cold form: the last epochs' candidate steps less the flagged ones, satellite
+    /// by satellite.
     CrossSectionSmallPool small_pool;
     ThreeCarrierCounters counters;                 ///< Run counters.
     long long epoch_idx{ 0 };                      ///< Processed-epoch index.
