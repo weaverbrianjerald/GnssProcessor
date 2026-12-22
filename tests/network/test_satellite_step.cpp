@@ -17,6 +17,8 @@
  *   - fewer than five readings read nothing and leave the raw values;
  *   - the release bar: the floor, the satellite's own ordinary step, and the history it is read from;
  *   - the release stage: the epoch's map, its event row and counters, the first writer kept, off reads nothing;
+ *   - with network.clock_anchor_step_move alone it hands every step on, with whether it is large for its clock, and
+ *     releases nothing;
  *   - the loader: the three values of the slip-test key, the defaults, and what is refused.
  * The driver with this form on real detectors is in test_network_iftd_sat_centre.cpp.
  */
@@ -348,8 +350,9 @@ struct Stage {
     std::shared_ptr<spdlog::logger>          log{ std::make_shared<spdlog::logger>(
         "test_satellite_step", std::make_shared<spdlog::sinks::null_sink_mt>()) };
 
-    explicit Stage(const std::string& tag, bool on = true)
-        : L(tag, kTd, kAnchor + (on ? kRelease : std::string{})),
+    explicit Stage(const std::string& tag, bool on = true) : Stage(tag, on ? kRelease : std::string{}) {}
+    Stage(const std::string& tag, const std::string& keys)
+        : L(tag, kTd, kAnchor + keys),
           dir(gnss_test::tempDir() / ("satellite_step_" + tag)),
           ctx(L.cfg, L.cfg.getNetworkConfig()), traces((fs::create_directories(dir), dir)) {
         EXPECT_TRUE(L.ok);
@@ -395,6 +398,31 @@ TEST(SatelliteStepRelease, AStepBeyondTheBarIsTheAnchorsClockEvent) {
 }
 
 /// The pooled clock event rule wrote the satellite's step first: its value stays.
+/// Read for the pivot's following (network/solve/ClockStepMove.hpp): every step with its verdict, no release.  A step is
+/// large only against an ordinary step that is known, and what is large for a quiet clock is not for a noisy one.
+TEST(SatelliteStepRelease, TheStepMoveKeyHandsEveryStepOnAndReleasesNothing) {
+    Stage s("move", std::string("    \"carry_conditional_coupling\": true,\n"
+                                "    \"carry_coupling_time_update\": true,\n"
+                                "    \"shared_carry_full_cov\": true,\n"
+                                "    \"carry_coupling_exact_update\": true,\n"
+                                "    \"clock_anchor_step_move\": true,\n"));
+    ASSERT_TRUE(s.L.cfg.getNetworkConfig().clock_anchor_step_move);
+    s.epoch({ { "G04", 0.12 } });
+    ASSERT_EQ(s.events.slip.sat_step_seen.count("G04"), 1u);
+    EXPECT_FALSE(s.events.slip.sat_step_seen.at("G04").large) << "nothing is known of this clock yet";
+    for (int k = 0; k < 12; ++k) s.epoch({ { "G06", (k % 2) ? 0.10 : -0.10 } });   // G06 jitters
+    s.epoch({ { "G04", 0.12 }, { "G06", 0.12 } });
+    const auto& seen = s.events.slip.sat_step_seen;
+    EXPECT_NEAR(seen.at("G04").step_m, 0.12, kTol);
+    EXPECT_TRUE(seen.at("G04").large);
+    EXPECT_NEAR(seen.at("G06").step_m, 0.12, kTol);
+    EXPECT_FALSE(seen.at("G06").large) << "no more than this clock does anyway";
+    EXPECT_FALSE(seen.at("G05").large);
+    EXPECT_TRUE(s.events.slip.sat_clock_step.empty()) << "nothing is released";
+    EXPECT_EQ(s.eventRows(), 0);
+    EXPECT_EQ(s.qc.counters.clock_step_released + s.qc.counters.clock_step_read, 0);
+}
+
 TEST(SatelliteStepRelease, AStepAlreadyDeclaredStays) {
     Stage s("declared");
     s.events.slip.sat_clock_step["G04"] = 0.111;

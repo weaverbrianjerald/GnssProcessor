@@ -259,6 +259,10 @@ struct ConstellationState {
     /// pinned value at the stash.  Not snapshotted; seeded from the V rows by the warm
     /// resume.  Was @c NetworkCarryState::cxu_pivot.  ResumeSeeded.
     std::optional<std::pair<std::string, double>> cxu_pivot;
+    /// The clock pivot whose measured steps its pinned value follows (network.clock_anchor_step_move): set at
+    /// its first large step, and spent when another satellite takes over.  ColdStart (the key is refused
+    /// with a snapshot).
+    std::optional<std::string> pivot_followed;
     /// The clock pivot the stashed posterior was pinned on (the frame the carried
     /// clocks are in).  Recorded at every stash and restored from the snapshot's pivots;
     /// unread when network.clock_pivot_frame_q is off.  Was @c NetworkCarryState::pfq_pivot.

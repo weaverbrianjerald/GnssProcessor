@@ -261,7 +261,7 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
 SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<int>& left_out) {
     const NetworkConfig& nc = v.config_.getNetworkConfig();
     const bool read = nc.slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite
-                   || nc.clock_anchor_step_release;
+                   || nc.clock_anchor_step_release || nc.clock_anchor_step_move;
     if (!read || !v.config_.networkCycleSlipIfPhaseTd()) return {};
     return satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
                               nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All, left_out);
@@ -269,15 +269,19 @@ SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<in
 
 void passAClockStepReleaseStage(const PassAView& v, const SatelliteStepEpoch& steps) {
     const NetworkConfig& nc = v.config_.getNetworkConfig();
-    if (!nc.clock_anchor_step_release) return;
+    if (!nc.clock_anchor_step_release && !nc.clock_anchor_step_move) return;
     net::NetworkEntities& entities = v.ctx.entities;   // written: sats
     EpochEvents::Slip& slip_ev = v.slip_ev;            // written
     SlipQcCounters& cnt = v.qc.counters;               // written
     for (const auto& [sat, s] : satelliteStepReads(steps)) {
+        std::vector<double>& sizes = net::putSat(entities, sat, &net::SatelliteState::clock_step_sizes);
+        const bool ordinary_known = sizes.size() >= kSatelliteStepMinHistory;
         const SatelliteStepVerdict r =
-            satelliteStepTest(net::putSat(entities, sat, &net::SatelliteState::clock_step_sizes),
-                              s.step_m, nc.clock_anchor_step_release_floor_m,
+            satelliteStepTest(sizes, s.step_m, nc.clock_anchor_step_release_floor_m,
                               nc.clock_anchor_step_release_k);
+        if (nc.clock_anchor_step_move)
+            slip_ev.sat_step_seen[sat] = {s.step_m, r.release && ordinary_known};
+        if (!nc.clock_anchor_step_release) continue;
         ++cnt.clock_step_read;
         if (s.reference_only) ++cnt.clock_step_read_reference_only;
         if (!r.release) continue;

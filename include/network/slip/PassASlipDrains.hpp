@@ -112,7 +112,8 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
  *        preview, the IF-TD driver and the clock anchor's release take the same numbers.
  *
  * Gate: @c network.cycle_slip.if_phase_td_sat_centre is @c "satellite", or @c network.clock_anchor_step_release
- * is armed.  Sited before the common-band verdict, whose preview reads it.
+ * or @c network.clock_anchor_step_move is armed.  Sited before the common-band verdict, whose preview reads it
+ * (under the first gate only).
  *
  * @param v        The PASS A view of the epoch (the detectors' published jumps are read).
  * @param left_out Stations not read: the ones that moved (@ref passAStationMoveReadStage).
@@ -129,6 +130,10 @@ SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<in
  * already written there stays.  After the IF-TD driver on purpose: the driver keeps a reference reset of a
  * satellite it finds in that map, and this release must not change what the driver decides.  Writes the
  * satellites' step histories, a @c clock_step_release event row each and the run-end counters.
+ *
+ * With @c network.clock_anchor_step_move every step read also goes into the epoch's @c sat_step_seen, with
+ * whether it is large for its clock (against at least @ref kSatelliteStepMinHistory earlier steps); without
+ * the release nothing else is written then but the histories.
  *
  * @param v     The PASS A view of the epoch.
  * @param steps The epoch's fits (@ref passASatelliteStepStage).

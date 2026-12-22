@@ -11209,10 +11209,6 @@ namespace GnssProcessor {
         network_config_->clock_anchor_step_move =
             jval<bool>(json, "network.clock_anchor_step_move", "", false);
         if (network_config_->clock_anchor_step_move) {
-            const auto& sq = network_config_->slip_qc;
-            // The pooled event rule reads nothing once each satellite's common step is taken out of the pool.
-            const bool pooled = network_cycle_slip_if_phase_td_ && sq.if_phase_td_sat_clock_event
-                             && sq.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::None;
             const char* why = nullptr;
             if (!network_clock_temporal_anchor_ || network_clock_model_)
                 why = "needs network.clock_temporal_anchor, and network.clock_model off, which disarms it: no "
@@ -11220,10 +11216,8 @@ namespace GnssProcessor {
             else if (!network_carry_coupling_exact_update_)
                 why = "needs network.carry_coupling_exact_update: the value a pivot is pinned at is kept with "
                       "its stash.";
-            else if (!pooled && !network_config_->clock_anchor_step_release)
-                why = "needs a source of satellite clock steps: network.cycle_slip.if_phase_td with "
-                      "network.cycle_slip.if_phase_td_sat_clock_event (which reads none under either form of "
-                      "if_phase_td_sat_centre), or network.clock_anchor_step_release.";
+            else if (!network_cycle_slip_if_phase_td_)
+                why = "needs network.cycle_slip.if_phase_td: a clock's steps are read from its detectors.";
             else if (network_apriori_source_ == NetworkAprioriSource::BrdcRts)
                 why = "is refused with network.apriori_source brdc_rts: a change of broadcast record is read as a "
                       "clock step, and the re-level at the cut-over answers it, so the clock would move twice.";
@@ -11243,10 +11237,13 @@ namespace GnssProcessor {
                 log->error("Network: network.clock_anchor_step_move {}", why);
                 return false;
             }
-            log->info("Network (clock anchor): network.clock_anchor_step_move ON.  A satellite clock step "
-                      "the pooled phase names moves the value the clock is kept at: the pinned value of a "
-                      "clock pivot, which nothing else answers, and the carried value of any other "
-                      "satellite.  Acts at a named step only; not fingerprinted.");
+            log->info("Network (clock anchor): network.clock_anchor_step_move ON.  From a clock pivot's first "
+                      "step beyond the larger of {:.3f} m and {:.2f} times its own ordinary step on, its pinned "
+                      "value moves by its measured step at every epoch, which nothing else answers; a named "
+                      "clock step of any other satellite moves its carried value.  Acts from such a step on "
+                      "only; not fingerprinted.",
+                      network_config_->clock_anchor_step_release_floor_m,
+                      network_config_->clock_anchor_step_release_k);
         }
         network_clock_anchor_gauge_free_ =
             jval<bool>(json, "network.clock_anchor_gauge_free",

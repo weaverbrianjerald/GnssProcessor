@@ -192,6 +192,14 @@ struct EpochEvents {
         /// release on a satellite's own step (network.clock_anchor_step_release); empty with both off.
         /// Read by the clock anchor guard, which decouples an anchored one in the same epoch.
         std::map<std::string, double> sat_clock_step;
+        /// One satellite's own between-epoch step as the phase reads it (network/slip/SatelliteStep.hpp).
+        struct SatelliteStepSeen {
+            double step_m{0.0};    ///< The step, in the sense of the measured range (m).
+            bool   large{false};   ///< Beyond the larger of the floor and a multiple of this clock's own ordinary step, which is known.
+        };
+        /// Every satellite whose step was read this epoch, its ordinary steps included; empty unless
+        /// network.clock_anchor_step_move, whose seam reads it.
+        std::map<std::string, SatelliteStepSeen> sat_step_seen;
         /// The IF-TD two-way centring's column of each satellite this epoch (m), from the pool
         /// with the most non-reference samples (network.cycle_slip.if_phase_td_sat_centre);
         /// filled only under network.apriori_clock_track, whose seam reads it.

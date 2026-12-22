@@ -7,8 +7,10 @@
  * of a stepped clock moves by minus the step.
  *
  * Covered:
- *   - a step of the pivot moves the value it is pinned at and its own baselines, and nothing of another
- *     satellite; a second step adds to the first;
+ *   - a large step of the pivot moves the value it is pinned at and its own baselines, and nothing of
+ *     another satellite; from then on every step of it does, the ordinary ones included; a pivot that has
+ *     taken no large step is not touched, whatever the slip layer names; a satellite that takes over
+ *     starts unfollowed;
  *   - a step of a carried clock moves its carried value and leaves the pivot and the others;
  *   - a satellite whose clock is not kept yet is counted and nothing is created for it;
  *   - with the key off, and without an event, nothing moves;
@@ -23,9 +25,9 @@
  *     no test tripped, which is the gap the key closes;
  *   - a change of pivot in the epoch in which the incoming satellite steps, and one after the outgoing
  *     pivot has stepped: every clock lands at its level against the new pivot;
- *   - the loader: default off, accepted with either source of steps; refused without the anchor, without
- *     the exact coupling update, without a source that reads anything, and with each key under which a
- *     step would be answered twice, half or lost.
+ *   - the loader: default off; refused without the anchor, without the exact coupling update, without the
+ *     detectors the steps are read from, and with each key under which a step would be answered twice,
+ *     half or lost.
  */
 
 #include <gtest/gtest.h>
@@ -189,10 +191,12 @@ struct Bed {
     }
 
     /// The epoch up to the station rows' inputs, as the driver orders it.  The first @p n_seeing stations see G01.
-    NetworkEpoch& begin(const std::map<std::string, double>& steps, std::size_t n_seeing = 0) {
+    /// @p steps are the epoch's clock steps: named by the slip layer, and read as large or as ordinary.
+    NetworkEpoch& begin(const std::map<std::string, double>& steps, std::size_t n_seeing = 0, bool large = true) {
         NetworkEpoch& e = fx.newEpoch(kEpoch);
         e.clock = EpochClock{30.0, now, true};
         e.events.slip.sat_clock_step = steps;
+        for (const auto& [sat, step] : steps) e.events.slip.sat_step_seen[sat] = {step, large};
         PppObservation seen;
         seen.satellite = "G01";
         e.pass_a.modeled.assign(n_seeing, {seen});
@@ -250,12 +254,33 @@ TEST(ClockStepMove, AStepOfThePivotMovesThePinnedValueAndNothingElse) {
     EXPECT_DOUBLE_EQ(net::getSat(ent.sats, "G01", &net::SatelliteState::prev_clk)->first, -1.25);
     EXPECT_DOUBLE_EQ(net::getSat(ent.sats, "G02", &net::SatelliteState::prev_clk)->first, 1.0);
     for (const auto& [sat, v] : b.carried) EXPECT_DOUBLE_EQ(b.value(sat), v) << sat;
-    b.begin({{"G01", -0.25}});
-    EXPECT_DOUBLE_EQ(b.pinnedAt(), -1.0);
+    b.begin({{"G01", -0.25}}, 0, /*large=*/false);
+    EXPECT_DOUBLE_EQ(b.pinnedAt(), -1.0) << "followed at every epoch now";
     const auto& C = b.fx.ctx().counters;
+    EXPECT_EQ(C.cta_step_move_followed, 1);
     EXPECT_EQ(C.cta_step_move_pivot, 2);
     EXPECT_EQ(C.cta_step_move_carried + C.cta_step_move_none, 0);
     EXPECT_DOUBLE_EQ(C.cta_step_move_max_m, 1.25);
+}
+
+/// A pivot whose clock has jittered all along: its steps are named, but none is large for it, and it is left alone.
+/// A followed pivot that hands its role on leaves its successor unfollowed.
+TEST(ClockStepMove, OnlyALargeStepStartsTheFollowing) {
+    Bed b("jitter", kKey);
+    b.begin({{"G01", 0.15}}, 0, /*large=*/false);
+    EXPECT_DOUBLE_EQ(b.pinnedAt(), 0.0);
+    const auto& C = b.fx.ctx().counters;
+    EXPECT_EQ(C.cta_step_move_followed + C.cta_step_move_pivot + C.cta_step_move_carried, 0);
+    b.begin({{"G01", 0.50}});
+    EXPECT_DOUBLE_EQ(b.pinnedAt(), -0.50);
+    b.begin({});   // not read this epoch
+    EXPECT_EQ(C.cta_step_move_unread, 1);
+    b.pin("G02", 0.0);
+    b.begin({{"G02", 0.15}}, 0, /*large=*/false);
+    EXPECT_DOUBLE_EQ(b.pinnedAt(), 0.0) << "the successor has taken no large step";
+    b.begin({{"G02", 0.15}});
+    EXPECT_DOUBLE_EQ(b.pinnedAt(), -0.15);
+    EXPECT_EQ(C.cta_step_move_followed, 2);
 }
 
 /// Another satellite: its carried value moves, and it is let go besides, as without the key.
@@ -463,28 +488,19 @@ TEST(ClockStepMove, LoaderDefaultOffAndRefusals) {
         ASSERT_TRUE(L.ok);
         EXPECT_TRUE(L.cfg.getNetworkConfig().clock_anchor_step_move);
     }
-    // the other source of steps
-    EXPECT_TRUE(Loaded("release", kAnchor + kCarry + kExact
-                                      + "    \"cycle_slip\": { \"if_phase_td\": true },\n"
-                                        "    \"clock_anchor_step_release\": true,\n" + kKey).ok);
+    // the steps are read from the detectors, whatever the slip test does with them
+    for (const char* form : {"false", "true", "\"satellite\""})
+        EXPECT_TRUE(Loaded("centre", kAnchor + kCarry + kExact
+                                         + "    \"cycle_slip\": { \"if_phase_td\": true, \"if_phase_td_sat_centre\": "
+                                         + form + " },\n" + kKey).ok) << form;
     // Each refusal is the key's own: the same configuration loads without it.
     const auto refused = [](const std::string& tag, const std::string& lines) {
         return Loaded(tag + "_control", lines).ok && !Loaded(tag, lines + kKey).ok;
     };
     EXPECT_TRUE(refused("no_anchor", kCarry + kExact + kSource)) << "no clock is held";
     EXPECT_TRUE(refused("no_exact", kAnchor + kCarry + kSource)) << "the pinned value is kept nowhere";
-    EXPECT_TRUE(refused("no_source", kAnchor + kCarry + kExact
-                                         + "    \"cycle_slip\": { \"if_phase_td\": true },\n"));
-    EXPECT_TRUE(refused("dead_source", kAnchor + kCarry + kExact
-                                           + "    \"cycle_slip\": { \"if_phase_td\": false, "
-                                             "\"if_phase_td_sat_clock_event\": true },\n"))
-        << "the event rule reads nothing without the detectors";
+    EXPECT_TRUE(refused("no_source", kAnchor + kCarry + kExact)) << "no detector reads a step";
     const std::string kBase = kAnchor + kCarry + kExact;
-    for (const char* form : {"true", "\"satellite\""})
-        EXPECT_TRUE(refused("centred", kBase + "    \"cycle_slip\": { \"if_phase_td\": true, "
-                                               "\"if_phase_td_sat_clock_event\": true, \"if_phase_td_sat_centre\": "
-                                             + form + " },\n"))
-            << "the event rule reads nothing when the pool is centred, form " << form;
     EXPECT_TRUE(refused("clock_model", kBase + kSource + "    \"clock_model\": true,\n")) << "the anchor is disarmed";
     EXPECT_TRUE(refused("brdc_rts", kBase + kSource + "    \"apriori_source\": \"brdc_rts\",\n"))
         << "the re-level at a record change answers the same step";

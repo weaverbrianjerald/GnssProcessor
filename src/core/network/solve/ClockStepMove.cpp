@@ -37,6 +37,8 @@ namespace {
 struct StepReaders {
     int steady{0};   ///< Carried it through the network's last kept epoch: the reading spans one interval.
     int back{0};     ///< Back from an absence: the reading holds every step since the station left.
+    /// Whether the reading can hold a step that is applied already.
+    bool late() const { return back > steady; }
 };
 
 /// @param last_kept_s The content time of the network's last kept epoch (continuous GPS seconds).
@@ -74,6 +76,15 @@ long long movePositionTerms(net::NetworkEntities& entities, const std::string& s
     return moved;
 }
 
+/// Every reference to one satellite's clock, moved by minus its step.
+/// @return The number of references moved; 0 when no clock of the satellite is kept yet.
+long long moveClock(NetworkCarryState& carry, net::NetworkEntities& entities, const std::string& sat, double step) {
+    if (double* before = net::getSat(entities.sats, sat, &net::SatelliteState::clm_prev_clk))
+        *before -= step;   // the level monitor's previous clock: the step is no innovation of its level
+    return ephCutoverShiftCarry(carry, entities, sat, step, /*cpl_cond=*/true, /*counts=*/nullptr, /*complete=*/true)
+         + movePositionTerms(entities, sat, step);
+}
+
 }  // namespace
 
 void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
@@ -84,38 +95,66 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     const GnssTime& t = ep.se.time;
     const std::vector<std::vector<PppObservation>>& modeled = ep.pass_a.modeled;
     const std::map<std::string, double>& sat_clock_step = ep.events.slip.sat_clock_step;
+    const std::map<std::string, EpochEvents::Slip::SatelliteStepSeen>& sat_step_seen = ep.events.slip.sat_step_seen;
     // ---- End of the bindings ----
     if (!ctx.knobs.cta_step_move) return;
 
-    for (const auto& [sat, step] : sat_clock_step) {
-        const auto row = [&](const char* action, const std::string& detail) {
-            traces.emitEvent(t, "CLK_ANCHOR", "cta_step_move", sat, "", std::abs(step), std::nullopt, action,
-                             fmt::format("step={:.4f};{}", step, detail));
-        };
+    const auto row = [&](const std::string& sat, double step, const char* action, const std::string& detail) {
+        traces.emitEvent(t, "CLK_ANCHOR", "cta_step_move", sat, "", std::abs(step), std::nullopt, action,
+                         fmt::format("step={:.4f};{}", step, detail));
+    };
+    // A step that stations back from an absence read may be one that is applied already: it is left, and said so.
+    const auto late = [&](const std::string& sat, double step) {
         const StepReaders readers = stepReaders(entities, modeled, sat, ctx.carry.cxu_stash_s);
-        if (readers.back > readers.steady) {   // possibly a step that is applied already
-            ++ctx.counters.cta_step_move_late;
-            row("skip", fmt::format("read_by_steady={};read_by_returned={}", readers.steady, readers.back));
+        if (!readers.late()) return false;
+        ++ctx.counters.cta_step_move_late;
+        row(sat, step, "skip", fmt::format("read_by_steady={};read_by_returned={}", readers.steady, readers.back));
+        return true;
+    };
+
+    // --- The pivots: each followed from its first large step on, at every epoch.
+    std::vector<std::pair<System, std::string>> pivots;
+    net::forEach(entities.constellations, &net::ConstellationState::cxu_pivot,
+                 [&](System sys, const std::pair<std::string, double>& pinned) { pivots.emplace_back(sys, pinned.first); });
+    std::set<std::string> is_pivot;
+    for (const auto& [sys, pivot] : pivots) {
+        is_pivot.insert(pivot);
+        const std::string* followed = net::get(entities.constellations, sys, &net::ConstellationState::pivot_followed);
+        const bool following = followed != nullptr && *followed == pivot;
+        const auto seen = sat_step_seen.find(pivot);
+        if (seen == sat_step_seen.end()) {
+            if (following) ++ctx.counters.cta_step_move_unread;
             continue;
         }
-        const std::pair<std::string, double>* pinned =
-            net::get(entities.constellations, systemOfSat(sat), &net::ConstellationState::cxu_pivot);
-        const bool pivot = pinned != nullptr && pinned->first == sat;
-        // Every reference to this clock, the terms of the station carries on it included.
-        const long long refs = ephCutoverShiftCarry(ctx.carry, entities, sat, step, /*cpl_cond=*/true,
-                                                    /*counts=*/nullptr, /*complete=*/true)
-                             + movePositionTerms(entities, sat, step);
-        if (double* before = net::getSat(entities.sats, sat, &net::SatelliteState::clm_prev_clk))
-            *before -= step;                    // the level monitor's previous clock: no innovation of its level
+        const double step  = seen->second.step_m;
+        const bool   large = seen->second.large;
+        if (!following && !large) continue;   // an ordinary step of a clock that has taken no large one
+        if (late(pivot, step)) continue;
+        const long long refs = moveClock(ctx.carry, entities, pivot, step);
+        ++ctx.counters.cta_step_move_pivot;
+        ctx.counters.cta_step_move_max_m = std::max(ctx.counters.cta_step_move_max_m, std::abs(step));
+        if (!following) {
+            net::put(entities.constellations, sys, &net::ConstellationState::pivot_followed) = pivot;
+            ++ctx.counters.cta_step_move_followed;
+        }
+        if (large)
+            row(pivot, step, following ? "move" : "follow",
+                fmt::format("role=pivot;refs={};pinned_at={:.4f}", refs,
+                            net::get(entities.constellations, sys, &net::ConstellationState::cxu_pivot)->second));
+    }
+
+    // --- Any other satellite with a named step: its carried value moves, and it is let go besides.
+    for (const auto& [sat, step] : sat_clock_step) {
+        if (is_pivot.count(sat) > 0 || late(sat, step)) continue;
+        const long long refs = moveClock(ctx.carry, entities, sat, step);
         if (refs == 0) {   // no clock of this satellite is kept yet: its first epoch reads the new level
             ++ctx.counters.cta_step_move_none;
-            row("skip", "not_kept_yet=1");
+            row(sat, step, "skip", "not_kept_yet=1");
             continue;
         }
-        ++(pivot ? ctx.counters.cta_step_move_pivot : ctx.counters.cta_step_move_carried);
+        ++ctx.counters.cta_step_move_carried;
         ctx.counters.cta_step_move_max_m = std::max(ctx.counters.cta_step_move_max_m, std::abs(step));
-        row("move", pivot ? fmt::format("role=pivot;refs={};pinned_at={:.4f}", refs, pinned->second)
-                          : fmt::format("role=carried;refs={}", refs));
+        row(sat, step, "move", fmt::format("role=carried;refs={}", refs));
     }
 }
 
