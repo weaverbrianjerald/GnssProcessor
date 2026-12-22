@@ -1695,7 +1695,7 @@ struct NetworkRingFix {
     RingFixLockAlarm lock;                  ///< Its state and counters (empty with it off).
     bool link_iono_screen{false};           ///< network.ring_fix.link_iono_screen: a pair off its neighbours' ionosphere is refused or released (network/ar/RingFixScreen.hpp).
     double link_iono_screen_false_per_day{1.6};   ///< network.ring_fix.link_iono_screen_false_per_day: the refusals a day accepted.
-    bool postfit_monitor{false};            ///< network.ring_fix.postfit_monitor: the held-link post-fit monitor.
+    bool postfit_monitor{false};            ///< network.ring_fix.postfit_monitor: the held-link post-fit monitor (card PSF).
     RingFixPostfitMonitor postfit;          ///< Its state and counters (empty with it off).
     bool settle_test{false};                ///< network.ring_fix.settle_test: a decision waits while its float moves.
     RingFixSettle settle;                   ///< Its state and counters (empty with it off).
