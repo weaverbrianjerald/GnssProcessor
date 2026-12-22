@@ -4,9 +4,9 @@
  *        the per-station parallelism.
  *
  * networkSetup_ walks kNetworkSetupStages in order.  A stage fills its members of NetworkSetupResult in place (that
- * header states the address-stability contract); it returns 0, or logs the error and returns 1, which runNetwork
- * returns unchanged.  The stages live in the files of their concern, declared in network/driver/SetupStages.hpp:
- * SetupIngest.cpp, SetupProducts.cpp, SetupStations.cpp, SetupProductSink.cpp and SetupUser.cpp.
+ * header states the address-stability contract).  It returns 0, or logs the error and returns 1, which runNetwork
+ * returns unchanged, or throws, which Application::run logs.  The stages stand in the files of their concern and are
+ * declared in network/driver/SetupStages.hpp, which lists the files.
  */
 
 #include "app/Application.hpp"
@@ -136,9 +136,9 @@ static int networkSetupParallelism(const NetworkSetupEnv& env, NetworkSetupResul
     // per-station call tree.
     //
     // The slip detectors' loggers ("mw_slip_detector", "if_slip_detector") are not
-    // on this list: the detector constructors create them in this serial setup
-    // phase above, before any parallel region runs, so the create race cannot
-    // occur.  If detector construction moves out of the serial setup, add them
+    // on this list: the detector constructors create them in an earlier stage of
+    // this serial setup (networkSetupStations), before any parallel region runs, so the
+    // create race cannot occur.  If detector construction moves out of the serial setup, add them
     // here.  (INC-7 re-audit)
     if (parallel_on) {
         for (const char* lname : {
@@ -152,8 +152,8 @@ static int networkSetupParallelism(const NetworkSetupEnv& env, NetworkSetupResul
     return 0;
 }
 
-// The stages of the setup, in the order they run.  A stage that fails logs the error and returns 1, which ends the
-// setup and the run.
+// The stages of the setup, in the order they run.  A stage that fails ends the setup and the run: it logs the error and
+// returns 1, or it throws and Application::run logs the text.
 static constexpr NetworkSetupStage kNetworkSetupStages[] = {
     networkSetupRoster,
     networkSetupUserAndApriori,

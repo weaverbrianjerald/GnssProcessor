@@ -347,7 +347,7 @@ static bool receiverCorrectionOn(const GnssConfig& config_) {
 // level (antenna.log is empty at default verbosity).  Checked once per station
 // here; the per-observation trace still fires.  Only meaningful when a receiver
 // correction would actually be applied.
-// Returns false when the station leaves the network.
+// Returns false when the station is refused: it leaves the network or, as the clock-datum station, ends the setup.
 static bool admitStationAntenna(const NetworkSetupEnv& env, const RinexParser& parser, const NetStation& st, bool is_pivot,
                                 StationRosterCensus& census) {   // written
     const GnssConfig& config_ = env.config;
@@ -370,8 +370,8 @@ static bool admitStationAntenna(const NetworkSetupEnv& env, const RinexParser& p
         // With the knob armed the station is dropped from the network (a policy
         // backstop, off by default).
         if (config_.networkExcludeUnmodeledAntennaStations()) {
-            // The clock-datum pivot realizes the datum and cannot be dropped; the
-            // caller turns this outcome into a hard build error.
+            // The clock-datum pivot realizes the datum and cannot be dropped;
+            // networkSetupStations turns this outcome into a hard build error.
             if (is_pivot) return false;
             census.excluded_unmodeled_antenna_stations.push_back(st.name);
             log->warn("Network: station '{}' EXCLUDED from the network — unknown "

@@ -4,7 +4,7 @@
  *
  * Eight stages of kNetworkSetupStages (ApplicationNetworkSetup.cpp), in the order they run.  They leave the synced
  * epochs, cleared of the inactive constellations and, when asked, of the satellites the broadcast flags, and the
- * processing window every later stage reads.
+ * processing window.
  */
 
 #include "network/driver/SetupStages.hpp"
@@ -80,7 +80,7 @@ int networkSetupUserAndApriori(const NetworkSetupEnv& env, NetworkSetupResult& s
 
     // Closed-loop integer-recovery harness: a held-out consumer station joins the
     // sync roster only so that its observations are time-aligned with the network
-    // schedule.  It is not one of the joint estimator's stations (built below);
+    // schedule.  It is not one of the joint estimator's stations (networkSetupStations);
     // it consumes the producer's emitted SSR products instead.
     const ClosedLoopConfig& cl = nc.closed_loop;
     setup.closed_loop_on = cl.enable && !cl.station.name.empty();
@@ -224,8 +224,8 @@ int networkSetupLoadAndSync(const NetworkSetupEnv& env, NetworkSetupResult& setu
 
     if (!sync.load()) {
         // Non-fatal: a station that failed to parse is excluded from the aligned
-        // schedule (synchronize() skips it; the datum/pivot is checked below in
-        // buildStation).  A large roster therefore proceeds when some stations'
+        // schedule (synchronize() skips it; networkSetupStations checks the
+        // datum/pivot).  A large roster therefore proceeds when some stations'
         // observation files are missing or corrupt, which is expected when fetching
         // ~50 stations from a public archive.
         log->warn("Network: one or more station RINEX files failed to parse; "

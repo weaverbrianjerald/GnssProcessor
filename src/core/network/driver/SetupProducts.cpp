@@ -2,8 +2,9 @@
  * @file SetupProducts.cpp
  * @brief @internal The setup stages of the a priori orbits and clocks and of the ionosphere and code-bias datum inputs.
  *
- * Three stages of kNetworkSetupStages (ApplicationNetworkSetup.cpp), in the order they run.  Precise and broadcast a
- * priori are never both loaded: each stage refuses the combination that would shadow its source.
+ * Three stages of kNetworkSetupStages (ApplicationNetworkSetup.cpp), in the order they run.  The a priori is precise
+ * (SP3 and CLK), SP3 orbits with the broadcast clock, or broadcast alone (network.apriori_source); a loaded product
+ * that would shadow the chosen source is refused.
  */
 
 #include "network/driver/SetupStages.hpp"
@@ -15,7 +16,7 @@
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
-#include "network/driver/SetupResult.hpp"      // navAvailabilityGpsSeconds
+#include "network/driver/SetupResult.hpp"
 #include "network/solve/Sbasis.hpp"            // the broadcast group-delay latch
 #include "products/BrdcClockApriori.hpp"
 #include "products/BrdcRecordFeed.hpp"
@@ -45,7 +46,7 @@ static int stageBroadcastRecords(const NetworkSetupEnv& env, NetworkSetupResult&
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
     auto& product_cache = ProductCache::getInstance();
-    // Staged broadcast nav records and the feed cursor for the progressive
+    // Staged broadcast nav records for the progressive
     // LiveEphemerisStore insertion in the epoch loop (brdc_rts only; empty
     // otherwise).  A record's availability is its toc on the GPS-continuous scale
     // (a BDS toc is native BDT and is shifted to the GPS scale, as

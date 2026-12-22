@@ -5,7 +5,9 @@
  *
  * The table kNetworkSetupStages (src/core/network/driver/ApplicationNetworkSetup.cpp) lists every stage in the order
  * it runs.  Each stage is a function of the type @ref GnssProcessor::NetworkSetupStage that fills its members of
- * NetworkSetupResult in place; what one stage hands to a later one is a member of that struct, and nothing else.
+ * NetworkSetupResult in place; what one stage hands to a later one is a member of that struct, or the loaded products:
+ * networkSetupAprioriProducts fills the product parser and the process-wide product cache, from which the stations'
+ * models take their clocks, biases and antennas, so no stage that reads products may stand before it.
  *
  * The files, by concern (src/core/network/driver/):
  *   - SetupIngest.cpp       the roster, the sources, the reader, the phase-family intake, the sync, the window and the
@@ -35,7 +37,7 @@ struct NetworkSetupResult;
 struct NetworkSetupEnv {
     const GnssConfig&                     config;          ///< The run's configuration.
     LogManager&                           log_manager;     ///< The application's log manager.
-    ProductParser&                        product_parser;  ///< The application's product parser.
+    ProductParser&                        product_parser;  ///< The product parser, loaded by the a priori stage.
     const std::filesystem::path&          log_dir;         ///< The directory of the logs and traces.
     std::unique_ptr<GlobalIonosphereMap>& gim;             ///< The external ionosphere map; written by @ref networkSetupIonoAndCodeBias only.
     std::shared_ptr<spdlog::logger>       log;             ///< The main log.
@@ -45,7 +47,7 @@ struct NetworkSetupEnv {
  * @brief A stage of the network setup.
  * @param env   What the setup reads.
  * @param setup The setup's result; the stage writes its own members.
- * @return 0, or 1 after logging the error that ends the setup and the run.
+ * @return 0, or 1 after logging the error that ends the setup and the run.  Two stages throw instead (said below).
  */
 using NetworkSetupStage = int (*)(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
@@ -121,7 +123,7 @@ int networkSetupProductFile(const NetworkSetupEnv& env, NetworkSetupResult& setu
 int networkSetupUserLayoutNotes(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
 /// @brief Builds the built-in user (@c setup.consumer): the held-out station's real-time engine, fed from the owned
-///        store.
+///        store.  An engine that does not initialize is logged and left out, and the run goes on without it.
 int networkSetupClosedLoopUser(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
 }  // namespace GnssProcessor

@@ -2,8 +2,10 @@
  * @file SetupProductSink.cpp
  * @brief @internal The setup stages of the product sink: the emitter, the product file and its S-basis contract.
  *
- * Two stages of kNetworkSetupStages (ApplicationNetworkSetup.cpp), in the order they run.  Every emitter setting that
- * changes how a reader must take the stream is also a field of the contract, so a replay rebuilds the same emitter.
+ * Two stages of kNetworkSetupStages (ApplicationNetworkSetup.cpp), in the order they run.  The contract carries the
+ * settings a replay rebuilds its emitter from, but not every rule armed here: products/NetworkProductIO.hpp names those
+ * that travel in no field, and a reader of a stream made under them needs its counters
+ * (network.serialize_disc_counters).
  */
 
 #include "network/driver/SetupStages.hpp"
@@ -14,7 +16,7 @@
 #include "network/assembly/PhaseFamily.hpp"
 #include "network/assembly/SignalRoster.hpp"   // signalRosterPhaseFamilies
 #include "network/driver/SetupResult.hpp"
-#include "network/solve/Sbasis.hpp"            // SbasisDeclaration, constellationKey
+#include "network/solve/Sbasis.hpp"            // SbasisDeclaration
 #include "products/BrdcRecordFeed.hpp"         // brdcFeedRuleName
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkProductIO.hpp"
