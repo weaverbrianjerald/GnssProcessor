@@ -1426,6 +1426,17 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     if (ctx.carry.ring_fix && ctx.carry.ring_fix->settled_flags_on)
         ringFixStampSettledFlags(sol, *ctx.carry.ring_fix);
 
+    // --- Known clock steps (network.clock_anchor_step_move) ----------------------------------
+    // Measured steps moved this satellite's clock since its last emission.  Its users' phases took the same
+    // steps, so the emitter's continuity tests read across them.  After the prunes: what is left is emitted.
+    if (ctx.knobs.cta_step_move)
+        for (auto& s : sol.sats) {
+            const double* moved = net::getSat(entities.sats, s.sat, &net::SatelliteState::clock_moved_m);
+            if (moved == nullptr || !s.has_clock) continue;
+            s.record_step_m += *moved;
+            net::dropSat(entities.sats, s.sat, &net::SatelliteState::clock_moved_m);
+        }
+
     return { std::move(sol), std::move(epoch_withheld_consts), global_bump,
              std::move(serialized_consts), std::move(retro_emit_sats) };
 }

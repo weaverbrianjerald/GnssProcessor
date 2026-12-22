@@ -36,7 +36,6 @@
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
-#include "math/TimeUtils.hpp"
 #include "slip/IfPhaseSlipDetector.hpp"
 
 #include <Eigen/Dense>
@@ -279,18 +278,22 @@ TEST(IfPhaseSlipRefGate, ReferenceSampleIsMarkedAndIsAStructuralZero) {
         if (!jp.is_reference) EXPECT_NE(jp.delta_grad_m, 0.0) << sat;
 }
 
-// A jump names the epoch its gradient was differenced against: the epoch before, or, for a station
-// that was away, the one it left.
+// A jump names the epoch its gradient was differenced against, by the driver's clock: the epoch before, or,
+// for a station that was away, the one it left.
 TEST(IfPhaseSlipRefGate, AJumpNamesTheEpochItRunsFrom) {
     IfHarness h;
     const ElevState elev = sixSatElevations();
     const OmcState omc = sixSatOmc();
-    const auto at = [](double epoch) { return TimeUtils::continuousGpsSeconds(GnssTime{ 2400, 30.0 * epoch }); };
-    h.step(0, omc, elev);
-    h.step(1, omc, elev);
+    const auto at = [](std::size_t epoch) { return 1.0e9 + 30.0 * static_cast<double>(epoch); };
+    const auto step = [&](std::size_t epoch) {
+        h.det.setEpochStamp(at(epoch));
+        h.step(epoch, omc, elev);
+    };
+    step(0);
+    step(1);
     ASSERT_EQ(h.det.getLastIfJumps().size(), elev.size());
     for (const auto& [sat, jp] : h.det.getLastIfJumps()) EXPECT_DOUBLE_EQ(jp.since_s, at(0)) << sat;
-    h.step(9, omc, elev);
+    step(9);
     ASSERT_EQ(h.det.getLastIfJumps().size(), elev.size());
     for (const auto& [sat, jp] : h.det.getLastIfJumps()) EXPECT_DOUBLE_EQ(jp.since_s, at(1)) << sat;
 }

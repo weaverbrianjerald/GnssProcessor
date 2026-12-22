@@ -25,7 +25,6 @@
 #include "common/GnssIdentity.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "math/RobustStats.hpp"
-#include "math/TimeUtils.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -1091,7 +1090,7 @@ namespace GnssProcessor {
         // re-seed marks described the gradients being replaced, so they go too.
         cs.prev_grad.clear();
         cs.reseeded.clear();
-        cs.prev_s = TimeUtils::continuousGpsSeconds(current_epoch_);
+        cs.prev_s = epoch_stamp_s_;
         for (const auto& [sat, g] : grad_phi_if) {
             bool was_reset = false;
             for (const auto& key : reset_keys)

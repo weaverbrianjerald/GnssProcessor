@@ -32,7 +32,8 @@ std::map<char, double> medianPartBySystem(const std::map<std::string, double>& p
 }  // namespace
 
 SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
-                                  const std::map<int, double>& moved, const std::set<int>& left_out) {
+                                  const std::map<int, double>& moved, const std::set<int>& left_out,
+                                  const std::set<int>& new_reference) {
     SatelliteStepFit out;
     if (left_out.empty()) {
         out.fit = ifTdSatCentreFit(samples, kSatelliteStepMinStations);
@@ -61,7 +62,7 @@ SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
     // gate's median is added back first on a chain the gate has moved.
     std::map<std::string, std::vector<double>> shared;
     for (const auto& [row, left] : chain_left) {
-        if (left_out.count(row >> 8)) continue;   // the row key's high part is the station
+        if (left_out.count(row >> 8) || new_reference.count(row)) continue;   // the row key's high part is the station
         const auto rit = reference.find(row);
         if (rit == reference.end() || part.count(rit->second)) continue;
         const auto mit = moved.find(row);
@@ -82,11 +83,6 @@ SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
         const auto it = part.find(s.sat);
         if (it != part.end()) out.misfit[s.sat].push_back(s.dd - it->second - chain.at(ifTdSatCentreRow(s)));
     }
-
-    std::map<std::string, std::vector<double>> since;
-    for (const auto& s : samples)
-        if (!left_out.count(s.sta) && part.count(s.sat)) since[s.sat].push_back(s.since_s);
-    for (auto& [sat, times] : since) out.since_s[sat] = medianMidMean(std::move(times));
 
     const std::map<char, double> typical = medianPartBySystem(part);
     for (const auto& [row, parts] : chain_parts) {
@@ -123,21 +119,51 @@ std::optional<double> satelliteStepGateBack(const SatelliteStepFit& f, const IfT
 
 SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
                                       const std::vector<bool>& present, int i_lo, int n_sta_total,
-                                      bool all_pairs, const std::set<int>& left_out) {
+                                      bool all_pairs, const std::set<int>& left_out, bool for_clocks) {
+    const auto detectorOf = [&](int i) {
+        const auto k = static_cast<std::size_t>(i);
+        return present[k] ? stations[k].if_slip.get() : nullptr;
+    };
+    const auto forEachJump = [all_pairs](const IfPhaseSlipDetector& det, const auto& take) {
+        if (all_pairs)
+            for (const auto& [key, jp] : det.getLastIfJumpsAllPairs()) take(key.first, jp);
+        else
+            for (const auto& [sat, jp] : det.getLastIfJumps()) take(sat, jp);
+    };
+    const auto hasValue = [](const IfPhaseSlipDetector::IfJumpInfo& jp) {
+        return jp.valid && std::isfinite(jp.delta_grad_m) && !jp.sig1.empty() && !jp.sig2.empty();
+    };
+    std::set<int> not_read = left_out;
+    if (for_clocks) {   // nor a station that was not there in the network's previous epoch
+        std::map<int, double> since;   // the oldest epoch a station's differences run from
+        double                previous_s = 0.0;
+        for (int i = i_lo; i < n_sta_total; ++i)
+            if (const IfPhaseSlipDetector* det = detectorOf(i))
+                forEachJump(*det, [&](const std::string&, const IfPhaseSlipDetector::IfJumpInfo& jp) {
+                    if (!hasValue(jp)) return;
+                    double& oldest = since.try_emplace(i, jp.since_s).first->second;
+                    oldest     = std::min(oldest, jp.since_s);
+                    previous_s = std::max(previous_s, jp.since_s);
+                });
+        for (const auto& [i, oldest] : since)
+            if (oldest < previous_s) not_read.insert(i);
+    }
+
     std::map<std::string, std::vector<IfTdCentreSample>> pool;
     std::map<std::string, std::map<int, double>>         moved;
-    const auto take = [&](int i, const std::string& sat, const IfPhaseSlipDetector::IfJumpInfo& jp) {
-        if (!jp.valid || !std::isfinite(jp.delta_grad_m) || jp.sig1.empty() || jp.sig2.empty()) return;
-        pool[jp.sig1 + "_" + jp.sig2].push_back({ i, sat, jp.delta_grad_m, jp.is_reference, jp.since_s });
-    };
+    std::map<std::string, std::set<int>>                 new_reference;
     for (int i = i_lo; i < n_sta_total; ++i) {
-        const auto k = static_cast<std::size_t>(i);
-        if (!present[k] || !stations[k].if_slip) continue;
-        const IfPhaseSlipDetector& det = *stations[k].if_slip;
-        if (all_pairs)
-            for (const auto& [key, jp] : det.getLastIfJumpsAllPairs()) take(i, key.first, jp);
-        else
-            for (const auto& [sat, jp] : det.getLastIfJumps()) take(i, sat, jp);
+        const IfPhaseSlipDetector* const detector = detectorOf(i);
+        if (detector == nullptr) continue;
+        const IfPhaseSlipDetector& det = *detector;
+        forEachJump(det, [&](const std::string& sat, const IfPhaseSlipDetector::IfJumpInfo& jp) {
+            const bool bare_reference = for_clocks && jp.is_reference && !jp.sig1.empty() && !jp.sig2.empty();
+            if (!hasValue(jp) && !bare_reference) return;
+            const std::string pair = jp.sig1 + "_" + jp.sig2;
+            pool[pair].push_back({ i, sat, hasValue(jp) ? jp.delta_grad_m : 0.0, jp.is_reference });
+            if (for_clocks && det.getLastRefChanged().count(jp.state_key))
+                new_reference[pair].insert(ifTdSatCentreRow({ i, sat, 0.0, false }));
+        });
         for (const std::string& key : det.getLastRefRebased()) {
             std::string sat, sig1, sig2;
             const auto mit = det.getLastRefFireMedians().find(key);
@@ -147,7 +173,8 @@ SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
         }
     }
     SatelliteStepEpoch out;
-    for (const auto& [pair, samples] : pool) out.pair[pair] = satelliteStepFit(samples, moved[pair], left_out);
+    for (const auto& [pair, samples] : pool)
+        out.pair[pair] = satelliteStepFit(samples, moved[pair], not_read, new_reference[pair]);
     return out;
 }
 
@@ -160,7 +187,6 @@ std::map<std::string, SatelliteStepRead> satelliteStepReads(const SatelliteStepE
             const auto it = out.find(sat);
             if (it != out.end() && n <= it->second.n) continue;
             const double step  = part - typical.at(systemLetter(sat));
-            const auto   since = f.since_s.find(sat);
             const auto   mit   = f.misfit.find(sat);
             double       share = 0.0;
             if (mit != f.misfit.end() && !mit->second.empty()) {
@@ -168,8 +194,7 @@ std::map<std::string, SatelliteStepRead> satelliteStepReads(const SatelliteStepE
                                                  [step](double off) { return std::abs(off) <= 0.5 * std::abs(step); });
                 share = static_cast<double>(agree) / static_cast<double>(mit->second.size());
             }
-            out[sat] = SatelliteStepRead{ step, n, f.reference_only.count(sat) > 0,
-                                          since != f.since_s.end() ? since->second : 0.0, share };
+            out[sat] = SatelliteStepRead{ step, n, f.reference_only.count(sat) > 0, share };
         }
     }
     return out;

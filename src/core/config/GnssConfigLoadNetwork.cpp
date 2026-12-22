@@ -11218,6 +11218,12 @@ namespace GnssProcessor {
                       "its stash.";
             else if (!network_cycle_slip_if_phase_td_)
                 why = "needs network.cycle_slip.if_phase_td: a clock's steps are read from its detectors.";
+            else if (!network_config_->slip_qc.if_phase_td_reseed_on_flag
+                     && !network_config_->slip_qc.if_phase_td_sat_clock_event
+                     && network_config_->slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::None)
+                why = "needs one of network.cycle_slip.if_phase_td_reseed_on_flag, if_phase_td_sat_clock_event "
+                      "and if_phase_td_sat_centre: without them a step over the slip threshold erases the gradients "
+                      "it is read from, and the next epoch is not read.";
             else if (network_apriori_source_ == NetworkAprioriSource::BrdcRts)
                 why = "is refused with network.apriori_source brdc_rts: a change of broadcast record is read as a "
                       "clock step, and the re-level at the cut-over answers it, so the clock would move twice.";
@@ -11237,11 +11243,12 @@ namespace GnssProcessor {
                 log->error("Network: network.clock_anchor_step_move {}", why);
                 return false;
             }
-            log->info("Network (clock anchor): network.clock_anchor_step_move ON.  From a clock pivot's first "
-                      "step beyond the larger of {:.3f} m and {:.2f} times its own ordinary step until its clock is "
-                      "quiet again, its pinned value follows its measured clock to within that first number, which "
-                      "nothing else does; such a step of any other satellite, or a named one, moves its carried "
-                      "value.  Acts at such steps only; not fingerprinted.",
+            log->info("Network (clock anchor): network.clock_anchor_step_move ON.  A satellite clock step beyond "
+                      "the larger of {:.3f} m and {:.2f} times the satellite's own ordinary step moves the value its "
+                      "clock is kept at, a clock pivot's pinned value included, which nothing else answers; a pivot "
+                      "is followed from there until its clock has settled, any other clock is let go.  A move that "
+                      "all stations of the network share reads like such steps unless network.station_open_move reads "
+                      "it first.  Nothing changes before a large step; not fingerprinted.",
                       network_config_->clock_anchor_step_release_floor_m,
                       network_config_->clock_anchor_step_release_k);
         }

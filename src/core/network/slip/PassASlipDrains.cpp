@@ -264,7 +264,8 @@ SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<in
                    || nc.clock_anchor_step_release || nc.clock_anchor_step_move;
     if (!read || !v.config_.networkCycleSlipIfPhaseTd()) return {};
     return satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
-                              nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All, left_out);
+                              nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All, left_out,
+                              /*for_clocks=*/nc.clock_anchor_step_move);
 }
 
 void passAClockStepReleaseStage(const PassAView& v, const SatelliteStepEpoch& steps) {
@@ -282,8 +283,8 @@ void passAClockStepReleaseStage(const PassAView& v, const SatelliteStepEpoch& st
         if (nc.clock_anchor_step_move) {
             const bool beyond = ordinary_known && r.release;
             const bool shared = s.share >= kSatelliteStepShare;
-            slip_ev.sat_step_seen[sat] = {s.step_m, s.since_s, beyond && shared, beyond && !shared,
-                                          ordinary_known && !(r.bar_m > nc.clock_anchor_step_release_floor_m)};
+            slip_ev.sat_step_seen[sat] = {s.step_m, beyond && shared, beyond && !shared};
+            if (beyond && shared) slip_ev.sat_clock_step.emplace(sat, s.step_m);
         }
         if (!nc.clock_anchor_step_release) continue;
         ++cnt.clock_step_read;

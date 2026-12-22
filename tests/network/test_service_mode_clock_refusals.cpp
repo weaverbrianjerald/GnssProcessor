@@ -72,7 +72,7 @@ TEST(ServiceModeClockRefusals, ServiceModeArmedClockModelWithClockStepMoveIsRefu
         "    \"carry_conditional_coupling\": true,\n"
         "    \"carry_coupling_time_update\": true,\n"
         "    \"carry_coupling_exact_update\": true,\n"
-        "    \"cycle_slip\": { \"if_phase_td\": true },\n"
+        "    \"cycle_slip\": { \"if_phase_td\": true, \"if_phase_td_sat_clock_event\": true },\n"
         "    \"clock_anchor_step_move\": true,\n";
     const LoadedConfig plain = loadNetworkConfigCapturing("step_plain", lines);
     EXPECT_TRUE(plain.ok) << plain.text;

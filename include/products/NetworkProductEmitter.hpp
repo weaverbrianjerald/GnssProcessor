@@ -147,8 +147,11 @@ struct NetworkSatSolution {
     /// it before its continuity tests (the step-class test, the phase-visible test, the
     /// purity check of a scoped datum change and the continuity guard), so those tests
     /// compare that level across the switch, and what remains above a test's bar is a real
-    /// step.  Not serialized.  0 when the record did not change or its step is not known;
-    /// always 0 on the precise a priori, where nothing moves.
+    /// step.  Not serialized.  0 when the record did not change or its step is not known.
+    /// Under @c network.clock_anchor_step_move, on any a priori, also the amount by which the
+    /// producer moved the clock by measured steps since this satellite's last emission: a user's
+    /// phases took the same steps, or a change of the a priori product that cancels in what the
+    /// user applies, so the tests read across them the same way.
     double                                  record_step_m{0.0};
     /// The satellite's wander term (m): the rms over the trailing 30 minutes of the 30 s step of its level, the clock
     /// less the ionosphere-free combination of its pair's phase biases, the constellation's median taken out
@@ -524,8 +527,9 @@ public:
     long long stepClassClassOnly() const { return sc_class_only_; }
 
     /// @brief Satellite emissions whose stored clock baselines were re-based by a broadcast record
-    ///        change (@ref NetworkSatSolution::record_step_m nonzero), every emission so far.
-    /// @return Count over the run; 0 on the precise a priori.
+    ///        change or an applied clock step (@ref NetworkSatSolution::record_step_m nonzero), every
+    ///        emission so far.
+    /// @return Count over the run; 0 on the precise a priori without network.clock_anchor_step_move.
     long long recordStepRebases() const { return record_rebases_; }
     /// @brief Largest |record step| re-based so far.
     /// @return Metres; 0 when none.

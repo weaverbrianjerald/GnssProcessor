@@ -41,6 +41,15 @@
  * from the others.  Where no station's move is read, the share of the readings that bear a step out tells the two
  * apart: a clock steps by the same amount at every station, a move that neighbours share does not.
  *
+ * ## A step that is applied to the clock itself
+ *
+ * (@c network.clock_anchor_step_move, network/solve/ClockStepMove.hpp.)  Such a reading must hold what the clock did
+ * since the network's previous epoch, no more and no less, and must not miss an epoch.  So the stations that were not
+ * there at that epoch are not read: their values run over their absence, a step that is applied already included.  A
+ * station's reference counts also when it has no value of its own, as in the epoch after its gate has fired; without it
+ * a satellite that the stations have as reference only is not read in the epoch after its step.  And a chain whose
+ * reference has just changed says nothing of that reference: its values have lost their common part.
+ *
  * ## What it cannot see
  *
  * A step common to a whole constellation (it is the same for a satellite and its reference), and a satellite with fewer
@@ -84,9 +93,6 @@ struct SatelliteStepFit {
     std::map<int, double> put_back;
     /// The satellites of @c fit.col that were read as a reference only.
     std::set<std::string> reference_only;
-    /// The epoch most of a satellite's readings run from (the median of @ref IfTdCentreSample::since_s over the
-    /// stations read), for the satellites of @c fit.col.
-    std::map<std::string, double> since_s;
     /// How far each reading of a satellite of @c fit.col is off its part (m): a sample less its satellite's and its
     /// station chain's part, or a sharing chain's part plus the one of a satellite read as a reference only.
     std::map<std::string, std::vector<double>> misfit;
@@ -102,7 +108,6 @@ struct SatelliteStepRead {
     double step_m{ 0.0 };           ///< Its part less its constellation's median part (m).
     int    n{ 0 };                  ///< The readings behind it.
     bool   reference_only{ false }; ///< Read from the stations that have it as reference.
-    double since_s{ 0.0 };          ///< The epoch most of the readings run from (continuous GPS seconds).
     double share{ 0.0 };            ///< Share of the readings that lie nearer to the step than to none.
 };
 
@@ -121,11 +126,12 @@ struct SatelliteStepVerdict {
  * @param moved   The chains whose reference gate moved the values this epoch, with the median it took out (m), keyed by
  *                @ref ifTdSatCentreRow.
  * @param left_out Stations whose samples are not read (they have a @c put_back like any other).
+ * @param new_reference Chains that say nothing of their reference: it has just changed (keyed by @ref ifTdSatCentreRow).
  * @return The fit; empty parts when no satellite has @ref kSatelliteStepMinStations non-reference samples.
  */
 SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
                                   const std::map<int, double>& moved,
-                                  const std::set<int>& left_out = {});
+                                  const std::set<int>& left_out = {}, const std::set<int>& new_reference = {});
 
 /**
  * @brief A sample's value with the satellites' own steps taken out: dd - part(satellite) + what the chain gets back.
@@ -159,11 +165,12 @@ std::optional<double> satelliteStepGateBack(const SatelliteStepFit& f, const IfT
  * @param n_sta_total Station count.
  * @param all_pairs   Every band pair (@c network.cycle_slip.if_phase_td_pairs = all) or the first one per satellite.
  * @param left_out    Stations whose samples are not read.
+ * @param for_clocks  The steps are applied to the clocks (see the head of this file): one span, every reference.
  * @return The fits by signal pair.
  */
 SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
                                       const std::vector<bool>& present, int i_lo, int n_sta_total,
-                                      bool all_pairs, const std::set<int>& left_out = {});
+                                      bool all_pairs, const std::set<int>& left_out = {}, bool for_clocks = false);
 
 /**
  * @brief One step per satellite: from the pair with the most readings (the first pair on a tie), about the median part of

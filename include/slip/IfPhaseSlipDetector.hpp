@@ -283,8 +283,8 @@ namespace GnssProcessor {
             /// the post-flag evaluation that a reset leaves out.  Always false
             /// while no driver re-seeds.
             bool after_reseed{ false };
-            /// Content time of the gradient this difference was taken against (continuous GPS seconds): the last
-            /// epoch in which the station stored the chain, so a station back from an absence names the epoch it left.
+            /// The epoch this difference runs from, by the driver's clock (@ref setEpochStamp): the last one in which
+            /// the station stored the chain, so a station back from an absence names the epoch it left.
             double since_s{ 0.0 };
         };
 
@@ -680,6 +680,16 @@ namespace GnssProcessor {
          */
         void setDeferFlagging(bool defer) { defer_flagging_ = defer; }
 
+        /**
+         * @brief The epoch the next detect() call stands for, by the driver's own clock.
+         *
+         * The stored gradients are dated by it (@ref IfJumpInfo::since_s).  The stations of one network epoch
+         * differ in their own time tags; dated by the driver, two stations whose differences run from the same
+         * epoch say so exactly.  Read by nothing in the detector.
+         * @param seconds Continuous GPS seconds; 0 until the first call.
+         */
+        void setEpochStamp(double seconds) { epoch_stamp_s_ = seconds; }
+
     private:
         const GnssConfig& config_;
         LogManager& log_manager_;
@@ -734,7 +744,7 @@ namespace GnssProcessor {
             /** Previous epoch between-satellite IF OMC gradients keyed by satellite ID. */
             std::map<std::string, double> prev_grad;
 
-            /** Content time of @c prev_grad (continuous GPS seconds). */
+            /** The epoch of @c prev_grad, by the driver's clock (@ref setEpochStamp). */
             double prev_s{ 0.0 };
 
             /** Satellites whose prev_grad entry a driver kept after a flag
@@ -1147,6 +1157,9 @@ namespace GnssProcessor {
 
         /** Current epoch time (the prefix of the slip log line). */
         mutable GnssTime current_epoch_;
+
+        /** The driver's epoch (@ref setEpochStamp), seconds. */
+        double epoch_stamp_s_{ 0.0 };
 
         /** Model-nuisance gate threshold, m; 0 ⇒ disabled (§6.14.6 item 3). */
         double nuisance_max_m_{ 0.0 };
