@@ -627,6 +627,28 @@ Edit with(const std::string& key, const nlohmann::json& value) {
     return [key, value](nlohmann::json& j) { j["network"][key] = value; };
 }
 
+/// The slip test takes the satellites' own steps out of its values.
+const Edit kStepsOut = [](nlohmann::json& j) { j["network"]["cycle_slip"]["if_phase_td_sat_centre"] = "satellite"; };
+
+/// The detectors' reference gate as the network's set-up arms it from the configuration.
+IfPhaseSlipDetector::RefGateParams refGateOf(const GnssConfig& cfg) {
+    const SlipQcConfig& sq = cfg.getNetworkConfig().slip_qc;
+    IfPhaseSlipDetector::RefGateParams g;
+    g.enable          = sq.ref_gate;
+    g.k               = sq.ref_k;
+    g.min_n           = sq.ref_min_n;
+    g.thin_widen      = sq.ref_thin_widen;
+    g.coherence       = sq.ref_coherence;
+    g.max_consecutive = sq.ref_max_consecutive;
+    g.ewma_alpha      = sq.ref_ewma_alpha;
+    g.shrink_kappa    = sq.ref_shrink_kappa;
+    g.floor_frac      = sq.ref_floor_frac;
+    g.warmup_abstain  = sq.ref_warmup_abstain;
+    g.elev_norm       = sq.ref_elev_norm;
+    g.elev_clamp_deg  = sq.ref_elev_clamp_deg;
+    return g;
+}
+
 /// A satellite's azimuth and elevation (deg) at station @p i of the network below, every one over the file's mask.
 std::pair<double, double> skyAt(const Sat& s, int i) { return {s.az_deg + 23.0 * i, s.el_deg + 4.0 - 0.4 * i}; }
 
@@ -662,6 +684,7 @@ struct MoveNet {
     MoveNet(const std::string& tag, const Edit& edit) : dir(gnss_test::tempDir() / ("station_move_" + tag)) {
         fs::create_directories(dir);
         EXPECT_TRUE(loadMove(tag, edit, cfg, log_manager));
+        EXPECT_TRUE(cfg.getNetworkConfig().slip_qc.ref_gate) << "the hardened gate, as in the reference files";
         fx = std::make_unique<NetworkTestRun>(cfg, log, dir);
         fx->traces().events_trace.open(fx->traces().events_trace_path);
         now_s = TimeUtils::continuousGpsSeconds(GnssTime{kWeek, kTow0});
@@ -686,6 +709,7 @@ struct MoveNet {
                     }
             st.if_slip = std::make_unique<IfPhaseSlipDetector>(cfg, log_manager);
             st.if_slip->setDeferFlagging(true);
+            st.if_slip->setRefGate(refGateOf(cfg));
             pos(i).first_s = now_s - 3600.0;
         }
     }
@@ -923,7 +947,7 @@ TEST(StationMoveStages, ABurstOfSlipsIsAnsweredAsSlipsAndClosesNothing) {
 
 /// G04's clock steps by 50 cm at the epoch of the move, and the slip test takes the satellites' steps out.
 TEST(StationMoveStages, ASatellitesStepAtTheSameEpochIsNoSlipAnywhere) {
-    MoveNet n("sat_step", [](nlohmann::json& j) { j["network"]["cycle_slip"]["if_phase_td_sat_centre"] = "satellite"; });
+    MoveNet n("sat_step", kStepsOut);
     quietThenMove(n, kBig, {}, {{"G04", 0.50}});
     EXPECT_TRUE(n.pos(kMoved).opening.has_value());
     EXPECT_TRUE(n.moves.read.station.at(kMoved).steps_out);
@@ -931,6 +955,22 @@ TEST(StationMoveStages, ASatellitesStepAtTheSameEpochIsNoSlipAnywhere) {
     EXPECT_NEAR(n.count().d_expected, 4e-5, 1e-15);
     EXPECT_TRUE(n.slipped.empty()) << n.slipped.size() << " arc(s) restarted";
     EXPECT_EQ(n.count().opened_d, 1);
+}
+
+/// The station moves a metre toward its GPS reference while that satellite's clock steps by 20 cm, and the slip test takes
+/// the satellites' steps out.  The gate reads one common step and takes it out of the chain; the fit then leaves the
+/// chain's offset free and does not test its reference, so the gate's reset stays and G01 restarts although it did not
+/// slip.  Disabled until the code tests the reference of such a chain; that change enables it.
+TEST(StationMoveStages, DISABLED_AReferenceIsTestedWhenTheGateMovedItsChainAndTheStepsAreOut) {
+    MoveNet n("gate_steps", kStepsOut);
+    const auto [az, el] = skyAt(kGps.front(), kMoved);
+    quietThenMove(n, unitEnu(az, el), {}, {{"G01", -0.20}});
+    ASSERT_EQ(n.fx->setup().stations[kMoved].if_slip->getLastRefRebased(), std::set<std::string>{"G01_L1C_L2W"});
+    EXPECT_TRUE(n.pos(kMoved).opening.has_value());
+    EXPECT_TRUE(n.moves.read.station.at(kMoved).steps_out);
+    EXPECT_TRUE(n.slipped.empty()) << n.slipped.size() << " arc(s) restarted";
+    EXPECT_EQ(n.count().d_refs_kept, static_cast<long long>(n.gate_keys.size()));
+    EXPECT_EQ(n.count().d_refs_slipped, 0);
 }
 
 TEST(StationMoveStages, ThreeStationsOpenRouteBsWindow) {
