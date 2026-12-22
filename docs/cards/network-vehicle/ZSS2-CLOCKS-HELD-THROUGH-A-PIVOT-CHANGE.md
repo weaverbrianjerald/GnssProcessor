@@ -198,5 +198,28 @@ two keys (`runs_n316/_rap_Y15_<start>`, `_held`; engine m1222r50d, the check on)
 - **The 32 links are not this fault's.** Twenty differ by one cycle on both bands, the signature of the wind-up count at the start of an arc, which the reader's correction misses there. Twelve differ by (3, 4) of Galileo's E1 and E5a: ONAB to E11, E02, E10, E15, E03, E34; YONC to E25, E02; KFRC to E11; GTPS to E05, twice. They stand in both columns, and which network is
   right was not judged. The ten starts are a test bed for the screens against that pair.
 
+**Read again on 2026-12-22 (06:50):** the twenty links that differ by one cycle on both bands were the reader's (card ZSS, the same mistake on the cut days). With the accumulators' own starts 12 links on 4 starts remain, the same in both columns, all of them by (3, 4) (`remedy/reread/young15.txt`). Compared directly, twin against twin, no held integer differs: 0 epochs with an open cycle, 914,173 link-epochs held in both (`remedy/final_la/young15_twins.txt`).
+
 **What follows for an arming.** On observed data the keys improve the stated accuracy after a change and fix 1 to 2 points more links in the hour after it; no integer needed them. They extend a stiff carried prior over an edge without a response to a jump of the pivot, which the project's first standing invariant asks for before a field run. So the
 advice is: the two keys together with the remedy of the section before this one, not before it.
+
+## 2026-12-22: the check on round 50d's engine, and a wrong integer it cannot see
+
+The covariance check of card ZSS (`network.trace_covariance_identity`) as merged, on m1222r50d (7d47f39e620c72e4), by the managing session's order. Kept arms with that key alone added; forecast frozen (`covid/FORECAST_d50.md`), arms `covid/make_d50.py`, readers `covid/d50_read.py`, `one_station.py`, `low95.py`. The first build is the check's own engine of 2026-12-21
+(710741c, 548a7ef7e356c345; runs `runs_uszs/_rap_V1` to `_V5`).
+
+| case | products against the kept run | what it names, stations below 0.8 |
+|---|---|---|
+| S2, the stop, GPS (`runs_uszs/_rap_D50_S2`) | the same bytes | the same five epochs and stations as the first build, every ratio equal to six decimals; lowest 0.445 at S05000SIM 03:01:00 |
+| S1, the stop, two systems (`_rap_D50_S1`) | the same bytes | the same twelve epochs; lowest 0.360 at S24000SIM 03:00:30 |
+| C1, a change of pivot in a young network, six hours (`_rap_D50_C1`; the first build ran two) | the same bytes | the same five epochs, none after 03:21:30; lowest 0.482 at S09000SIM 03:21:00 |
+| the same three with the clocks held (`_ce`; C1 for two hours) | the same bytes, all three | S2 and C1 none after the event (two and three epochs before it); S1 three before the stop, the lowest of the run among them (0.369 at S02000SIM 00:35:00), and six after it, one station each: 03:01:00 S26000SIM 0.597, 03:05:00 S22000SIM 0.514, and four more up to 03:45:00 |
+
+**The forecast for the held clocks was wrong:** nothing below 0.95 in the ten epochs after the event. S1 has four station-epochs there (0.912, 0.857, 0.597, 0.514), C1 two (0.872 and 0.893), S2 one (0.841). The six of S1 below 0.8 are no loose clocks: in five a phase bias changes its host by an unknown step (open row O3 of card ZSS); at S26000SIM the geometry-free test declares a slip that the fixture does
+not have (0.047 m against 0.040 m), and the two rows of E30 cut loose keep the variance they had (open row O2).
+
+**Day 154 with the network stop cut in and both keys of the stop's new form** (`runs_uszs/_rap_D50_n154_t`, the arm of the session that builds it, `runs_ns/_rap_NSd154_t`; as forecast not the same bytes, from 03:00:30 on, by round 50d's rule for released clocks). That form's test kept a wrong integer through the stop at URUM00CHN (G19 against the tree's G06, one cycle), and the station's zenith delay came back
+1.82 m off the uncut day at a stated 0.062 m, 0.94 m at 0.015 m half an hour later. **The check does not name the station:** its ratio stays between 0.999 and 1.006 at all 130 epochs from 03:00:30 to 04:05:00, as forecast. The first epoch back, 03:00:00, is not compared. The check asks whether a step from one epoch to the next invents information; none does, the integer is wrong and the accuracy follows from it.
+
+What sees it at once is the size of the wet delay, 1.98 m; the ring fix's own monitor releases the link after 32 minutes. On the 16 observed networks of the record (604,723 station-epochs with a stated sigma below 0.10 m, `covid/zwd_bound.txt`) a bound of 0.60 m is crossed by 7, all in the first 13 minutes after a start (GUAM on day 147, PARK on day 146), and at URUM from the first epoch back for about an
+hour. Below, -0.15 m is crossed by none; -0.05 m would not do, since CAS1 and SYOG stand at -0.05 to -0.075 m for about five hours.
