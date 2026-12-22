@@ -1,17 +1,17 @@
 /**
  * @file ApplicationNetworkAssembly.cpp
- * @brief Assembly-phase member functions of Application::runNetwork: the
- *        pre-loop column-split and iono-row helpers, PASS-A geometry, the
- *        observability prefilter, the shared-column registration, and PASS-B
- *        produce/consume.
+ * @brief The assembly stages of the epoch, called by Application::networkProcessEpoch_: the
+ *        PASS-A head and slip scan, the observability prefilter, the shared-column
+ *        registration and the PASS-B spine.  PASS B's parallel produce is in
+ *        network/assembly/StationBuild.cpp, its consume in network/solve/SolveStations.cpp.
  *
  * The bodies originate in ApplicationNetwork.cpp and were moved here by the
  * network decomposition (docs/record/network_decomposition_plan.md, INC-7).  Former
- * run-TU [&] lambdas are private Application member functions; their ambient
- * captures are explicit parameters or member reads (the capture-to-parameter map
- * is recorded in the INC-7 cut spec).  The include block mirrors
- * ApplicationNetwork.cpp (INC-1 precedent); unused-include cleanup is deferred to
- * INC-12.
+ * run-TU [&] lambdas are private Application member functions.  Each takes the run, the
+ * epoch and the groups of the epoch it writes, and binds the names it uses in its
+ * opening block (the epoch form of scripts/nom_ep1_cut.py).  The include block came from
+ * ApplicationNetwork.cpp with the bodies (INC-7); the two blocks have changed since, and
+ * many of the headers here are unused.
  */
 
 #include "app/Application.hpp"
@@ -103,10 +103,10 @@ namespace GnssProcessor {
 
 /**
  * @brief Ends an epoch that PASS B cannot solve: no shared column was registered, or the
- *        consume left none.
+ *        consume gave the epoch up (the pivot station of the legacy datum was refused).
  *
  * Counts the epoch as skipped, writes its row of the network trace (week, time of week,
- * present stations, clock satellites, phase-bias columns, four zeros, pins) and a `sync_skip`
+ * present stations, clock satellites, phase-bias columns, five zeros, pins) and a `sync_skip`
  * epoch-status row, and stamps the epoch so the next one's gap test sees it.
  *
  * @param traces           The run's trace streams (the network trace and the epoch status).
@@ -116,8 +116,8 @@ namespace GnssProcessor {
  * @param prev_tow         [in/out] Time of week of the last stamped epoch.
  * @param n_present        Present stations (trace column and status row).
  * @param n_clock          Clock satellites (status row).
- * @param trace_n_clock    The trace row's clock-satellite column; zero where the stage has not
- *                         counted them yet.
+ * @param trace_n_clock    The trace row's clock-satellite column; the registration stage passes
+ *                         zero, having registered no column.
  * @param trace_n_pb       The trace row's phase-bias column; zero as above.
  * @param trace_total_pins The trace row's pin column; zero as above.
  * @return EpochAction::SkipEpoch.
@@ -191,9 +191,9 @@ EpochAction Application::networkPassAHead_(NetworkRun& run, const NetworkEpoch& 
         piv.pstate.epoch_time = se.time;
         // The pivot's own elevation-mask / no-model writer.
         // Reached only on the legacy (non-prioritized) datum, where station 0 is
-        // modelled here instead of in the parallel tail; both working bases run the
-        // prioritized datum, so this block is inert there and the tail below covers
-        // the whole population.
+        // modelled here instead of in the parallel tail.  Both reference files run the eq34
+        // chain, which sets the prioritized knob too (Knobs.cpp), so this block is inert there
+        // and the parallel tail (passAScanStations) covers the whole population.
         std::map<std::string, DropReason> piv_drops;
         if (!piv.model->computeModels(it->second, piv.pstate, modeled.front(),
                                       ctx.reasons.armed ? &piv_drops : nullptr)
@@ -298,18 +298,18 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
 
     // Simulation only (network.ring_fix.mask_slip_*): the masked arc's carried entries before the drains.
     const SlipMaskSnapshot slip_mask = passASlipMaskSnapStage(v);
-    // Serial slip-QC drains (INC-6), implemented in network/slip/SlipQc.cpp: the
-    // phase-leveling T0 repair drain, the MW-detect / LLI refloat and the IF-phase
-    // TD driver, in that order.
+    // The serial response drains start here.  The first is the phase-leveling T0 repair
+    // (network/slip/SlipQc.cpp); the others stand among the passA*Stage calls below
+    // (network/slip/PassASlipDrains.cpp), in the order they run.
     networkSlipDrainT0Repairs(pa, config_, stations, present, i_lo, n_sta_total,
                               arc_rows, se, log);
 
-    // Per-epoch re-level response state (SPEC_slip_relevel_walk §6): cleared here
-    // (the harvest and the PASS-B inject consumed last epoch's sets after this point
-    // in the previous epoch), filled by the two drains below, and read by the inject
-    // site, the harvest guard and the IF-TD bridge.  nullptr when the knob is off,
-    // so the drains' inserts are never reached (byte-identical; the
-    // refsat_mark_sats pattern).
+    // Per-epoch re-level response state (SPEC_slip_relevel_walk §6): an epoch event, empty when
+    // the epoch starts, filled by the response stages below that take relevel_ptr (the MW refloat,
+    // IF-TD, GF jump, three-carrier, wind-up restart, gap re-entry, injected and station-opening
+    // stages; the simulation's slip mask takes entries out) and read by many later stages, among them
+    // the inject, the float's drop, the chain election, the ring fix and the harvest guard.  nullptr when
+    // the knob is off, so the stages' inserts are never reached (byte-identical; the refsat_mark_sats pattern).
     RelevelEpochState* relevel_ptr =
         config_.networkCycleSlipRelevelFreeEpoch() ? &slip_ev.relevel : nullptr;
 
@@ -343,8 +343,8 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     IfTdSatClockSink sat_clock_sink{slip_ev.sat_clock_step, qc.counters};
     IfTdSatClockSink* sat_clock_ptr =
         config_.getNetworkConfig().slip_qc.if_phase_td_sat_clock_event ? &sat_clock_sink : nullptr;
-    // The two-way centring sink (its parameter and the slip-QC counters): nullptr when
-    // the knob is off, so the driver centres nothing (byte-identical).
+    // The two-way centring sink (its parameter, the slip-QC counters, the columns the tracked a priori reads and the
+    // satellites' steps): nullptr when the knob is off, so the driver centres nothing (byte-identical).
     IfTdSatCentreSink sat_centre_sink{sq_centre.if_phase_td_sat_centre_min_stations, qc.counters,
                                       ctx.knobs.apriori_track_on ? &slip_ev.sat_centre_col : nullptr,
                                       slip_test_steps};
@@ -359,7 +359,7 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     passAWindupRestartStage(v, relevel_ptr, relevel_pend);
     passAGapReentryStage(v, relevel_ptr, relevel_pend);
     passAInjectedFreeStage(v, relevel_ptr, relevel_pend);
-    passAStationOpenRestartStage(v, relevel_ptr, relevel_pend);   // the earthquake response's route C
+    passAStationOpenRestartStage(v, relevel_ptr, relevel_pend);   // the earthquake response's restarts (routes B and C)
     passASlipMaskApplyStage(v, relevel_ptr, relevel_pend, slip_mask);
     net::assignRelevelPend(entities, relevel_pend);
 }
@@ -392,8 +392,8 @@ void Application::networkAssemblyPrefilter_(NetworkRun& run, const NetworkEpoch&
     // values: the slip signature comes from differencing adjacent epochs offline.
     //
     // The arithmetic lives in network/slip/RawObservables.cpp (slip-QC hardening, spec
-    // §1): the LLI-corroboration and gap-coincident consumers need the same numbers as evidence, and a single definition of
-    // "the raw step" keeps the three consumers from diverging.  This site is a pure
+    // §1): every instrument and response that SlipQcParams::anyConsumer lists reads the same numbers as evidence, and a
+    // single definition of "the raw step" keeps them from diverging.  This site is a pure
     // consumer walking qc.epoch.rows in the same order, so its rows are byte-unchanged
     // when the trace is the only consumer.
     if (slip_raw_trace.is_open() && qc.epoch.computed) {
@@ -572,7 +572,7 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
     // alone (at >= 1 station) brings those columns back (22 -> 43 near-null
     // directions on the 305-station arm).  The anti-flap property is kept because
     // the admitted set stays latched (census): only the per-epoch registration
-    // follows coverage, and the SM state is never pruned, so a withheld column
+    // follows coverage, and this stage prunes no station parameter, so a withheld column
     // re-registers as soon as >= 2 stations return.  cbadm_reg_code_keys holds the
     // (sat,signal) code columns registered this epoch.
     //
@@ -666,20 +666,20 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
     // single-station code bias is fully confounded with that station's receiver
     // code bias and cannot be separated, so it stays a local nuisance (its sat-bias
     // state is pruned below, and its raw code row folds into the receiver clock /
-    // slant iono, as without W6).  Everything with >=2 stations is a first-class
-    // shared OSB column and is datumed below: the GIM between-satellite iono
-    // structure makes the inter-band DCBs observable, while same-band channels
-    // (C1C vs C1W, C2W vs C2L, ...) need no iono at all (at equal frequency the
-    // receiver and ionosphere terms cancel in the raw between-channel difference,
-    // leaving the satellite inter-channel bias).  The datum pins every registered
-    // column, including those on a third band.
+    // slant iono, as without the code-bias columns).  Everything with >=2 stations is a
+    // first-class shared OSB column, datumed in the solve (networkCodeBiasDatum,
+    // network/solve/CodeBiasDatum.cpp): the inter-band DCBs need an ionosphere constraint (the
+    // GIM or the SH field) or the per-satellite pins of network.sat_gf_datum, while same-band
+    // channels (C1C vs C1W, C2W vs C2L, ...) need no iono at all (at equal frequency the receiver
+    // and ionosphere terms cancel in the raw between-channel difference, leaving the satellite
+    // inter-channel bias).  The datum rows cover the columns of a third band too.
     //
     // Under network.cb_admission (ctx.admission.active), registration
     // follows the run-latched census verdict and the per-epoch coverage: an
     // admitted pair registers when >= 2 present stations hold its state this epoch
     // (cbadm_reg_code_keys above), and its state is kept through coverage dips, so
     // it re-registers when coverage returns (the anti-flap property).  A
-    // quarantined pair is never pruned (station_keep always holds it), so it
+    // quarantined pair is not pruned here (this branch prunes nothing), so it
     // survives as a station-local sponge (Schur-eliminated station-side, never
     // registered, never datumed).  See network/assembly/BiasAdmission.hpp.
     if (config_.estimateNetworkSatCodeBias()) {
@@ -726,16 +726,16 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
             // --- network.cb_admission on: run-latched admission, per-epoch >=2 registration and
             // station-local quarantine.  cbadm_reg_code_keys (computed above the
             // phase loop) is the admitted set restricted to keys with >= 2 present
-            // stations this epoch; only those register a shared column.  Every SM
-            // state is kept (station_keep holds it unconditionally: quarantined and
-            // per-epoch-withheld admitted states are never pruned), so a withheld
-            // column takes the scatter's codeBiasColumn-throw local fallback this
-            // epoch and re-registers when coverage returns.
+            // stations this epoch; only those register a shared column.  No station
+            // parameter is pruned here (the quarantined and the per-epoch-withheld
+            // admitted ones stay), so a withheld one is a local column of its station
+            // this epoch (networkSplitStation catches the throw of codeBiasColumn) and
+            // registers again when coverage returns.
             for (size_t i = 0; i < stations.size(); ++i) {
                 if (!present[i]) continue;
                 StationParams& set = stations[i].params;
                 for (const auto& kv : set.shared.sat_code_bias) {
-                    // never pruned while the flag is on
+                    // not pruned here, whatever its verdict
                     const std::string code_key = satCodeBiasText(kv.first);
                     const std::string sat = net::satKey(kv.first.sat);
                     const std::string signal = kv.first.signal.obsCode(ObsType::Code);
@@ -773,12 +773,12 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
                 est.registerVtecCoeff(c.n, c.m, c.trig, lay.layer);
     }
 
-    // Clock clones (network.carry_coupling_clock_clone): the one-epoch clock clones, after every
-    // other registration so that no existing column index moves (the clones are the last
-    // columns), and before the label map and beginEpoch.  No-op off.
+    // Clones (network.carry_coupling_clock_clone, carry_coupling_bias_clone, carry_coupling_departed_clone): the
+    // one-epoch clones of the previous border, after every other registration so that no existing column index moves
+    // (only the shared history follows them), and before the label map and beginEpoch.  No-op off.
     networkClockCloneRegister(ctx, est, registered_clock_sats, events);
     // Shared history (network.carry_coupling_shared_history): the shared-history columns, after
-    // the clones (filter/NetworkSharedHistory).  No-op off.
+    // the clones (network/carry/SharedHistory.hpp).  No-op off.
     networkSharedHistoryRegister(ctx, est);
 
     n_clock = static_cast<int>(registered_clock_sats.size());
@@ -788,11 +788,11 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
     last_n_present    = n_present;   // most-recent station-presence count for the health heartbeat (RTB-6)
     last_n_clock_sats = n_clock;     // most-recent registered-clock-sat count for the health heartbeat (RTB-6, P4b)
 
-    // Column -> human descriptor map (W6 estimability diagnostic): lets the one-shot
-    // spectrum dump name the shared parameters that span the near-zero
-    // eigen-directions (unpinned gauges).  Populated only when the estimability
-    // trace (off by default) is armed; it feeds nothing but that dump, so a
-    // production run skips the string-building entirely.
+    // Column -> human descriptor map (estimability diagnostic): lets the spectrum dump
+    // name the shared parameters that span the near-zero eigen-directions (unpinned
+    // gauges).  Populated only while the estimability trace (off by default) is armed and
+    // its budget of dumps lasts (network.trace_estimability_budget, 6 by default); it feeds
+    // nothing but that dump, so the other epochs skip the string-building entirely.
     col_desc.resize(static_cast<size_t>(est.numShared()));
     if (spectrum_diag_budget > 0 && nc.trace_estimability) {
         for (const std::string& sat : registered_clock_sats)
@@ -859,13 +859,13 @@ EpochAction Application::networkPassB_(NetworkRun& run, const NetworkEpoch& ep, 
 
     // --- PASS B: per-station assembly, then serial scatter -------------
     // Split into a parallel produce phase (pure per-station compute into
-    // pre-sized slots, no shared write) and a serial consume phase that scatters
-    // each block into the shared arrowhead in deterministic station order.
-    // networkStationRows, splitStation and the pivot pin fold touch only
+    // pre-sized slots, no shared write) and a consume phase that adds each block
+    // to the shared arrowhead serially, in deterministic station order.
+    // networkStationRows, networkSplitStation and the pivot pin fold touch only
     // station i's own state and const queries on `est` (its column layout is
-    // frozen after registration; addStation is the only mutation and runs
-    // serially below), so the produced blocks and their add order are identical
-    // for any thread count.
+    // frozen after registration; the blocks enter `est` in the consume below, which under
+    // network.parallel_station_normals first forms their normals in parallel, each in its own
+    // slot), so the produced blocks and their add order are identical for any thread count.
     //
     // The assembly wall-clock timer (D0) brackets the parallel produce
     // (per-station row build) and the serial scatter (est.addStation): the

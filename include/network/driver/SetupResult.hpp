@@ -6,12 +6,12 @@
  *        closed-loop-consumer setup produce for the run loop.
  *
  * Application::networkSetup_() fills it in place as an out-parameter.  It is
- * non-copyable and non-movable because three run-long references pin member
+ * non-copyable and non-movable because run-long references pin member
  * addresses:
  *   - MultiRinexSync stores a `const BaselineConfig&` to @ref roster,
  *   - the closed-loop RealTimeEngine stores a `GnssConfig&` to
  *     @ref consumer_config and a raw pointer to @ref network_store
- *     (setSsrStore), and
+ *     (setSsrStore), a pointer the engines of @ref station_users hold too, and
  *   - every NetStation's PppModel holds a reference into @ref sync's parsers
  *     (so @ref stations is declared after @ref sync and destroyed first).
  * The member declaration order below is normative: it encodes the construction
@@ -50,9 +50,9 @@ namespace GnssProcessor {
     /// @brief Availability instant of a staged broadcast nav record under the run's feed rule
     /// (@c network.brdc_feed, @c network.brdc_switch_delay_s): its toc, or its transmission time plus the switch
     /// delay, on the GPS-continuous scale (a BDS time in native BDT is shifted to the GPS scale, following
-    /// LiveEphemerisStore's toe convention).  One shared definition for the setup-side staging sort and the
-    /// epoch-loop feed, so the sort order and the feed cannot diverge (replay parity); the replay's feed calls the
-    /// same @c brdcFeedGpsSeconds.
+    /// LiveEphemerisStore's toe convention).  Called by the epoch-loop feed.  The setup-side staging sort
+    /// (@c BrdcRecordFeed::stage) and the replay's feed read the same @c brdcFeedGpsSeconds this forwards to, so the
+    /// sort order and the feeds cannot diverge (replay parity).
     /// @param e       The broadcast navigation record.
     /// @param timing  The run's feed rule (@c NetworkSetupResult::brdc_feed_timing).
     /// @return The record's feed instant on the GPS-continuous scale (s).
@@ -93,16 +93,16 @@ namespace GnssProcessor {
         BrdcFeedTiming brdc_feed_timing;
         /// Under @c network.apriori_source @c sp3_brdc_clock: the native broadcast
         /// clock a priori (selector, offset table from 00:00 of the observation day,
-        /// transmission-time store feed, wire stamp), built in Phase 3 from the navigation
-        /// file's GPS records.  Every producer station's model reads its a priori clock
+        /// transmission-time store feed, wire stamp), built in Phase 3 from the navigation file's GPS records and,
+        /// when Galileo is active, its F/NAV ones.  Every producer station's model reads its a priori clock
         /// from it; the epoch loop feeds the store from it; the emit seam stamps the wire
         /// with it.  Null in every other mode.
         std::unique_ptr<BrdcClockApriori> brdc_apriori;
         /// Per-satellite geometry-free pin target in metres, `c * T_GD` from the
         /// navigation message, for `network.sat_gf_datum: "broadcast_tgd"`.
-        /// Latched for the run: read once at setup and never updated, because a
-        /// datum that changed mid-run would step the emitted code biases and the
-        /// estimable ionosphere together with nothing on the wire declaring it.
+        /// Latched for the run: read once at setup, and replaced at most once, at a warm resume, by the values the
+        /// snapshot's writer latched (@c network.resume_chain_restore), because a datum that changed mid-run would
+        /// step the emitted code biases and the estimable ionosphere together with nothing on the wire declaring it.
         /// Empty in every other mode, so the row builder falls back to a zero
         /// target instead of guessing.
         std::map<std::string, double> sat_gf_target_m;
@@ -110,9 +110,9 @@ namespace GnssProcessor {
         /// seconds, computed once right after the multi-station sync with the epoch
         /// loop's own bounds (the first synced epoch plus @c network.start_offset_hours;
         /// the start plus @c processing.max_duration_s, else 1 s past the last synced
-        /// epoch).  Read by the group-delay latch (the records in force during the
-        /// run) and by the S contract's a-priori identity (the product files in force
-        /// during the run).
+        /// epoch).  Read by the setup (the group-delay latch, the S contract's a-priori identity, the satellite
+        /// health, the broadcast clock table) and after it by the knobs, the satellites' block types, the wet-delay
+        /// birth prior, the chain memory and the fault injector.
         double window_t0_s = 0.0;  ///< Start of the processing window (continuous GPS seconds).
         double window_t1_s = 0.0;  ///< End of the processing window (continuous GPS seconds, exclusive).
         /// Under @c network.sat_health or @c network.pivot_election: every satellite's
@@ -136,7 +136,7 @@ namespace GnssProcessor {
         /// The dual-layer field's second-shell basis (layer2_max_degree > 0), or
         /// null (single-layer path).  Non-null only when sh_model is non-null.
         std::unique_ptr<SphericalHarmonicIonosphere> sh_model2;
-        /// Phase 4: per-station Kalman resources, pivot at index 0.  Elements
+        /// Phase 4: the stations (parameter set, model, row inputs, slip detectors), pivot at index 0.  Elements
         /// hold references into sync's parsers, so this is declared after sync.
         std::vector<NetStation> stations;
         // Per-station compute parallelism knobs (seam_on / hw_max_threads are
@@ -167,8 +167,8 @@ namespace GnssProcessor {
         uint32_t       prior_product_run_count = 0;
         /// The network's slant ionosphere and station wet delays on their way to the product file
         /// (network.emit_link_iono; network.emit_zwd): the epoch's facts, noted by the ring-fix
-        /// and ionosphere stages and written by networkEmitLinkIono, and the run counters.  Untouched with both keys
-        /// off.
+        /// and ionosphere stages and written by networkEmitLinkIono, and the run counters.  With both keys off only
+        /// network.emit_epoch_end touches it (networkEmitStore counts its Z records here).
         NetworkLinkIonoWire link_iono;
         /// The stamped broadcast records on their way to the product file (network.emit_brdc_records): the
         /// epoch's stamps, noted by networkBrdcWire, and the records already written, by networkBrdcRecordsWrite.

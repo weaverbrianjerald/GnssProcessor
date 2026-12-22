@@ -50,9 +50,9 @@ NetworkEngineSpec networkEngineSpec(const GnssConfig& config_, const NetworkConf
     // Variance-component monitor for the carry rows (LS-VCE carry-q).  It
     // accumulates the post-fit carry innovations (carried − solved) into a
     // residual-form LS-VCE estimator and logs σ̂ (floor in m², rate in m²/s) per
-    // family and constellation against the hand-set floors.  It does not feed back
-    // into the solve: the whole path is gated on carry_vce, so with it off the
-    // output is byte-identical.  The estimator is seeded with the PL floor and q
+    // family and constellation against the hand-set floors.  It feeds the solve only under
+    // network.carry_vce_apply, which scales the fold variances by its estimates.  The whole path is gated on
+    // carry_vce: with it off the output is byte-identical.  The estimator is seeded with the PL floor and q
     // as a weak a-priori worth about one row, which is immaterial against the
     // thousands of carry rows per epoch; the pb and cb families share that
     // PL-scale prior, which only sets the regularisation and the no-data fallback.
@@ -118,9 +118,9 @@ NetworkEngineSpec networkEngineSpec(const GnssConfig& config_, const NetworkConf
 // net = wall − Δ(reduce + solve + cov-inverse + cov-consumers) incurred inside it, so
 // recon and solve time already counted in the five section timers is not counted twice:
 // net is the block's own contribution to "other" (a block that reconstructs N
-// stations shows its driver glue as net and its O(nₛ²) recon as cov-consumers).  The
-// brackets are disjoint and tile the loop body between the assembly wall and the
-// emitted-epoch readout; the residual (other − Σ net) is logged as "unattributed".
+// stations shows its driver glue as net and its O(nₛ²) recon as cov-consumers).  The brackets are disjoint: the
+// roster build, the slip scans and the pre-assembly stand before the assembly wall, the others after it.  What no
+// bracket covers (other − Σ net) is logged as "unattributed".
 // With the toggle off, networkSubBegin / networkSubEnd return early (no clock reads, no
 // est.sectionTimers() calls), so the output is byte-identical to an untimed run.
 // The sub-blocks (enum SubBlock) and their printed names (kSubBlockNames) are declared
@@ -336,9 +336,9 @@ void networkRunArm(NetworkRun& run, LogManager& log_manager_) {
     // epoch; a no-op when nothing was staged.
     networkChainMemoryRestore(run);
     // Puts back the station memory section the resume staged (network.resume_station_memory_restore), when its own
-    // fingerprint matches this run's: every station's wind-up accumulator, so the first epoch continues the writer's
-    // unwrapped angles.  The stations' models are in scope only here, before the first epoch; a no-op when nothing was
-    // staged.
+    // fingerprint matches this run's: the slip channel's epoch counter and, per station, the wind-up accumulator (the
+    // first epoch continues the writer's unwrapped angles), slip history, gross line-of-sight states, verdict and
+    // adopted coordinate.  The models are in scope only here, before the first epoch; a no-op when nothing was staged.
     networkStationMemoryRestore(run);
     // Event harness: arms the scripted-fault schedule.  It
     // comes after the warm resume because the injector is outside the resume

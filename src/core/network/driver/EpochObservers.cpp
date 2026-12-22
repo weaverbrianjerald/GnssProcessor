@@ -5,8 +5,8 @@
  *        file.  network/driver/EpochObservers.hpp states how to add a row,
  *        the slots and the order constraints.
  *
- * Each row's seam is declared in the header of its home file and gates itself on its first
- * line after its bindings.
+ * Each row's seam is declared in the header of its home file; a seam with a key tests it before
+ * any work.
  */
 
 #include "network/driver/EpochObservers.hpp"

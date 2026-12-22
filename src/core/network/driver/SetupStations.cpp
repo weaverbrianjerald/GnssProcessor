@@ -233,7 +233,7 @@ enum class StationOutcome { Built, ExcludedUnmodeledAntenna, Failed };
 // surveyed RINEX header) and therefore references the monument, while the
 // observations refer to the antenna and the ATX phase-centre model is defined
 // relative to the antenna reference point.  The reduction happens here, once,
-// before st.ecef reaches the state vector (x0 below), the PppModel, the
+// before st.ecef reaches the station's parameter set (startStationParams), the PppModel, the
 // row inputs, st.pstate or any geometry, through the same
 // Coordinates::markerToArp that the held-out consumer's truth uses.
 // markerToArp is an exact no-op at or below a 1e-6 m eccentricity, so a
@@ -301,9 +301,9 @@ static void buildStationModel(const NetworkSetupEnv& env, const NetworkSetupResu
     // Wind-up census (estimation.trace_windup_census): read-only per-receiver
     // step/gap counters, armed on every station so the run-end readout is a
     // roster sum.  The carry horizon is passed so the census can bucket the
-    // gap population against it: the (wind-up horizon, carry horizon] bucket
-    // is the invariant-#1 exposure that blocks arming accumulated mode on a
-    // leveling lineage.
+    // gap population against it: a gap in the (wind-up horizon, carry horizon] bucket
+    // restarts an accumulated wind-up while the leveling carry survives (invariant #1);
+    // network.cycle_slip.windup_restart_refloat is the response.
     if (config_.traceWindUpCensus())
         st.model->antenna().enableWindUpCensus(config_.phaseWindUpMaxGapS(),
                                                config_.networkPhaseLevelingMaxGapS());
@@ -462,13 +462,13 @@ static void buildStationSlipDetectors(const NetworkSetupEnv& env, bool is_pivot,
     // for cycle-slip repair of the carried ambiguities.  On the legacy path it is
     // built for non-pivot stations only: the single pivot's ambiguities are all
     // gauge-pinned, and a repair there needs Increment 4 (design §6).  Under the
-    // prioritized datum every station (including the former pivot) carries the
-    // arcs it does not anchor and must slip-detect them, so it is built for all;
-    // the PASS-A refloat still does nothing on a station's anchored (uncarried)
-    // arcs.  network.cycle_slip.datum_station_detect extends this to the datum
-    // station, which needs the same MW detector running for its slips to be
-    // detected at all (§9.7.10, where the response is a network re-reference, not
-    // a local refloat).  Constructed only when the carry and a detector are both
+    // prioritized datum, and under the eq34 chain with network.cycle_slip.unpinned_station_detectors,
+    // the former pivot carries arcs it does not anchor, so it is built for every station
+    // (networkStationNeedsSlipDetectors); the PASS-A refloat still does nothing on a station's
+    // anchored (uncarried) arcs.  network.cycle_slip.datum_station_detect extends this to the
+    // legacy datum station, which needs the same MW detector running for its slips to be
+    // detected at all (§9.7.10, where the response is a network re-reference, not a local
+    // refloat).  Constructed only when the carry and a detector are both
     // on, so the off path is byte-identical.  setCorrections(&this station's
     // GnssCorrections) engages the BIA-corrected wide-lane path (integer dN) where
     // biases are available; arc state lives on the detector and is station-local
@@ -499,10 +499,10 @@ static void buildStationSlipDetectors(const NetworkSetupEnv& env, bool is_pivot,
     }
 
     // IF-phase triple-difference slip detection: a persistent per-station
-    // between-satellite/between-epoch ionosphere-free phase OMC detector.  On the
-    // legacy path it is built for non-pivot stations only; under the prioritized
-    // datum it is built for every station (the former pivot carries non-anchored
-    // arcs that need detection).  Constructed whenever network.cycle_slip.if_phase_td
+    // between-satellite/between-epoch ionosphere-free phase OMC detector.  Built for the
+    // stations networkStationNeedsSlipDetectors names: every station but the legacy pivot, and
+    // the former pivot too under the prioritized datum or the eq34 chain with
+    // unpinned_station_detectors (it then carries unpinned arcs).  Constructed whenever network.cycle_slip.if_phase_td
     // is on, independent of phase leveling, so it can run as a pure diagnostic in the
     // absolute solve; the refloat it drives is gated on the carry being active at the
     // call site.  Detector state is station-local (parallel-safe).
@@ -695,10 +695,10 @@ int networkSetupStations(const NetworkSetupEnv& env, NetworkSetupResult& setup) 
     const SignalGates gates = networkSetupSignalCoverage(env, setup);
     StationRosterCensus census;
 
-    // --- Phase 4: per-station Kalman resources (pivot at index 0) -----------
-    // Each station gets a parameter set (coordinates fixed at the
-    // configured ECEF, or at its ARP reduction under network.station_marker_to_arp),
-    // a PppModel bound to its RinexParser, and its row inputs.  The pivot is
+    // --- Phase 4: the stations (clock-datum station at index 0) -------------
+    // Each station gets a parameter set (coordinates at the configured ECEF, or at its ARP reduction under
+    // network.station_marker_to_arp: held there, or under network.station_position_prior estimated as offsets
+    // about it), a PppModel bound to its RinexParser, its row inputs and its slip detectors.  The pivot is
     // built first so PASS A can seed its phase-signal set before the others.
     switch (buildStation(env, setup, gates, roster.reference, /*is_pivot=*/true, census)) {
         case StationOutcome::Built:

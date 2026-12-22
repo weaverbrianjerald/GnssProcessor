@@ -4,15 +4,15 @@
  * @brief One epoch of the network producer: everything the stages of
  *        Application::networkProcessEpoch_ hand each other.
  *
- * Built once per processed epoch, right after the admission (the event injector and the
- * canonical-pair screen) fixes the observations the producer sees, and destroyed at the
- * epoch's end.  Construction is the per-epoch reset; nothing here survives to the next
- * epoch.  A value that must survive is run state (NetworkRunContext), never a member here.
+ * Built once per synced epoch past the start offset (a decimated one too), right after the record-level steps
+ * (the event injector, the station verdict's withhold, the canonical-pair, second-band and band-identity
+ * admissions) fix the observations the producer sees, and destroyed at the epoch's end.  Construction is the
+ * per-epoch reset; a value that must survive to the next epoch is run state (NetworkRunContext), never a member here.
  *
  * Members in the order the stages fill them.  "Written by" is the authoritative list, and
  * scripts/nom_epoch_lint.py (check V11) proves it against the spine on every run: a writer
  * receives its group as a non-const parameter on its spine line.  By hand,
- * `grep -nE "ep\.pass_a[,)]" src/core/app/ApplicationNetworkEpoch.cpp` lists the spine
+ * `grep -nE "ep\.pass_a[,)]" src/core/network/driver/ApplicationNetworkEpoch.cpp` lists the spine
  * lines that hand the layout to a writer, and `grep -rnE "n?ep\.pass_a\.present" src`
  * every read of `present` through the epoch (a binding, an adapter's forwarding argument, the
  * spine's own store); a writer binds it through its `pass_a` output instead.
@@ -53,17 +53,17 @@
  *   - a seam reads only groups available at its spine line (scripts/nom_epoch_lint.py);
  *   - no seam keeps a pointer or a copy of an epoch member across a call (a past defect
  *     was a by-value pointer copy that stayed null while the original moved on).
- * After the solve the seams' outputs are solve.handoff, prep.sol and events (each writer its
- * own group of it); the driver's own writes are the four stores above (the lint checks the
+ * After the solve the seams' outputs are solve.handoff, prep.sol, events (each writer its own group of it) and, in
+ * the epoch's last statement, assembly; the driver's own writes are the four stores above (the lint checks the
  * driver, the compiler checks the seams).
  * Inside networkPassB_ its outputs reach its own serial stages, not the
  * spine: networkPrefitFuseEpoch writes the assembly, networkAssemblyConsume writes pass_a and
  * the assembly; the tally, the in-solve track and the eq34 audit take the assembly as a const
  * parameter, since a group the caller is still writing is not read through `ep`.
  *
- * Const is deep: no member, here or in a struct held by value inside it, is a non-const
- * reference, a pointer to non-const, a smart pointer or a std::function
- * (scripts/nom_ep1_verify.py check V5).  Not covered: epoch-scoped state a run-owned engine
+ * Const is deep but for one member, events.phase_datum.chain, a smart pointer to a record that is not const: no
+ * other member, here or in a struct held by value inside it, is a non-const reference, a pointer to non-const, a
+ * smart pointer or a std::function.  Not covered: epoch-scoped state a run-owned engine
  * holds (the estimator's per-epoch columns and blocks, SlipQcChannel::epoch); its writers are
  * the engines' own callers.
  *
@@ -124,7 +124,7 @@ struct EpochColumns {
     int n_clock{0};    ///< Registered clock columns (the size of @c registered_clock_sats).
     int n_pb{0};       ///< Registered phase-bias columns (the size of the shared phase-key set).
     int n_cb{0};       ///< Registered code-bias columns (the size of @c registered_code_keys).
-    int n_present{0};  ///< Stations present in the solve this epoch.
+    int n_present{0};  ///< Stations present when the columns are registered; a PASS B refusal does not lower it.
 };
 
 /// The station blocks PASS B assembled.
@@ -156,7 +156,7 @@ struct EpochDdBuild {
  *
  *   group        written by
  *   slip         networkSlipFunnelOpen (carry_innov_flat_now); networkPassASlipScan_
- *                (relevel, sid_reentry_outcome, sat_clock_step, sat_centre_col); networkAmbFloatDropEpoch (relevel)
+ *                (relevel, sid_reentry_outcome, sat_clock_step, sat_centre_col); networkAmbFloatDropEpoch only reads it
  *   admission    networkMeasurementAdmission
  *   phase_datum  networkPhaseAnchorEpoch
  *   handover     networkHandoverStransformBeforeRows (sts_pre); networkSolveGlue (the rest)
@@ -168,8 +168,8 @@ struct EpochDdBuild {
  *                networkClockQc (cb_excursion_sats)
  *   harvest      networkLeveling
  *   census       networkObserveEpoch, through the recorder rows of the FrameDiag slot
- *                (networkPrefitCensus, networkRedundancyCensus, networkBlockBaardaEmit,
- *                networkCongruenceEmit)
+ *                (networkPrefitCensus, networkRedundancyCensus); networkBlockBaardaEmit and
+ *                networkCongruenceEmit only read it
  *   status       networkStashStatus
  *
  * Member names are those of the former NetworkCarryState members (each row's `was` in
@@ -183,14 +183,14 @@ struct EpochEvents {
         /// refloated by the DD-prior build.
         std::set<std::pair<int, std::string>> carry_innov_flat_now;
         /// The phase-leveling free-epoch latch: the ambiguities freed this epoch and why,
-        /// written by the PASS-A slip responses and the float-ambiguity drops.
+        /// written by the PASS-A slip responses; the float vehicle's drop, the inject and the harvest read it.
         RelevelEpochState relevel;
         /// The re-entry response's per-arc record (observatory: the solve does not read it).
         ArcReentryOutcomeMap sid_reentry_outcome;
         /// The satellites the IF-TD pools read as a satellite clock event this epoch, each with its
         /// common step (m): the pooled rule (network.cycle_slip.if_phase_td_sat_clock_event) and the
         /// release on a satellite's own step (network.clock_anchor_step_release); empty with both off.
-        /// Read by the clock anchor guard, which decouples an anchored one in the same epoch.
+        /// Read by the carry fold (an anchored one folds loose) and by the clock anchor guard, which decouples it.
         std::map<std::string, double> sat_clock_step;
         /// The IF-TD two-way centring's column of each satellite this epoch (m), from the pool
         /// with the most non-reference samples (network.cycle_slip.if_phase_td_sat_centre);
@@ -212,7 +212,7 @@ struct EpochEvents {
         std::map<std::string, int> eq34_epoch_bridged;          ///< Per group: the shared-side bridge pins.
         std::set<std::pair<std::string, std::string>> eq34_reref;  ///< (sat, signal) re-referenced by the chain election.
         /// The chain election's record (network/solve/ChainFrame.hpp), read by the ring fix, the
-        /// stream's step declaration and the frame observatory; null on an epoch without an election.
+        /// stream's step declaration, the link ionosphere records and the frame observatory; null without an election.
         std::shared_ptr<ChainEpochObs> chain;
     };
     /// The clock-pivot handover's S-transform.
@@ -259,7 +259,7 @@ struct EpochEvents {
         std::set<std::string> this_epoch_extra_band_held;   ///< "sat|signal" extra-band columns held (not measured).
         std::map<std::string, std::pair<std::string, std::string>> this_epoch_cb_ifpin;   ///< Satellite -> the IF-pin pair pinned on.
         std::set<std::string> this_epoch_cb_reseed;            ///< Satellites whose code bias was re-seeded.
-        std::set<std::string> this_epoch_cb_reseed_channels;   ///< Their channels.
+        std::set<std::string> this_epoch_cb_reseed_channels;   ///< "<letter>|<signal>" whose sum-to-zero row re-seeded.
     };
     /// The solve's re-admission seeds and the within-epoch RAIM tier's observability.
     struct Solve {
@@ -276,8 +276,8 @@ struct EpochEvents {
         int         ep_we_refloat_sats = -1;     ///< Whole-satellite refloats settled this epoch; < 0 when not assessed.
         double      ep_we_clk_move_max = -1.0;   ///< Max |final - primary| clock move (m); < 0 when not assessed.
         std::string ep_we_clk_move_sat;          ///< The satellite of that maximum.
-        /// (station, satellite) whose code rows the post-fit code test left out this epoch
-        /// (network.raim_postfit_code); the gross line-of-sight screen's emit edge marks their onset here.
+        /// (station, satellite) whose code rows the within-epoch tier left out this epoch (network.raim_postfit_code,
+        /// network.gross_los_tested_edges); the gross line-of-sight screen's emit edge sets no mark for their onset.
         std::vector<std::pair<int, std::string>> we_code_los;
         /// Lines of sight whose code rows the within-epoch tier left out of the epoch the gross line-of-sight
         /// screen declares them in (network.gross_los_tested_edges), each with the verdict of the solve that
@@ -311,7 +311,7 @@ struct EpochEvents {
         std::vector<std::string> amb_if_rows;               ///< network_amb_if.csv rows.
         std::vector<ArcLedger::Key> sid_carry_prune_deaths; ///< Arcs the prune killed, for the roster audit's death rows.
     };
-    /// The FrameDiag censuses, read by the epoch-status row and the MDB join.
+    /// The FrameDiag censuses, for the epoch-status row, the MDB join, the station verdict and the earthquake response.
     struct Census {
         double    ep_pc_max_s[kNetDataClasses]{};       ///< Prefit census: max |s| per data class.
         double    ep_pc_p99_s[kNetDataClasses]{};       ///< Prefit census: p99 |s| per data class.
@@ -324,7 +324,7 @@ struct EpochEvents {
         double    ep_uncheckable_max_s = 0.0;           ///< The worst uncheckable |s|.
         long long ep_unobservable_local = 0;            ///< Locally unobservable rows.
         std::vector<BlockBaardaHit> bb_hits;            ///< Reportable blocks, for the block-Baarda emission.
-        std::vector<CongruenceHit> cg_hits;             ///< Per-station records, for the congruence emission.
+        std::vector<CongruenceHit> cg_hits;             ///< Per station: emission, verdict, earthquake response.
     };
     /// The prior-residual census of the stash, read by the epoch-status row.
     struct Status {
@@ -366,7 +366,7 @@ struct NetworkEpoch {
     /**
      * @brief Build the epoch over an admitted observation set; every group starts empty.
      * @param se The admitted epoch: the source's epoch, or a scratch copy the epoch function
-     *           owns and declares before this object (the injector's, the screen's).
+     *           owns and declares before this object (the injector's or another record-level step's).
      */
     explicit NetworkEpoch(const SyncedEpoch& se) : se(se) {}
     /** @brief Deleted: @c se is held by reference, so an epoch cannot bind a temporary. */

@@ -19,9 +19,9 @@
  *
  *  - @ref GnssProcessor::SyncedEpochQueue "SyncedEpochQueue" is the ingest→solve hand-off with epoch-granular
  *    backpressure: a bounded deque of whole @c SyncedEpoch records whose
- *    overflow policy drops the oldest queued epoch.  No part of the front-end
- *    drops bytes, because a byte-granular drop-oldest policy desynchronizes the
- *    RTCM framer.  When the solve cannot keep up, whole coherent epochs age out,
+ *    overflow policy drops the oldest queued epoch.  A lagging solve drops no bytes, because
+ *    a byte-granular drop-oldest policy desynchronizes the RTCM framer; an NTRIP or TCP client
+ *    drops its oldest bytes only when 4 MB lie unread.  When the solve cannot keep up, whole coherent epochs age out,
  *    which is the same skip-to-latest rule the single-rover engine uses.
  *
  * Threading contract: the aligner is single-writer (the ingest thread); the
@@ -79,7 +79,7 @@ public:
         std::uint64_t late_arrivals_dropped{ 0 };  ///< add() batches at or below the dispatched floor.
         std::uint64_t epochs_dispatched{ 0 };      ///< SyncedEpochs emitted.
         std::uint64_t dispatched_full{ 0 };        ///< ... with every expected lane present.
-        std::uint64_t dispatched_partial{ 0 };     ///< ... dispatched on deadline with a subset.
+        std::uint64_t dispatched_partial{ 0 };     ///< ... with a subset, on the deadline or at the stream's end.
         std::uint64_t dropped_min_stations{ 0 };   ///< Buckets dropped below the station floor.
         std::uint64_t dropped_no_datum{ 0 };       ///< Buckets dropped for a missing datum station.
         std::uint64_t stale_buckets_dropped{ 0 };  ///< Oldest buckets evicted by the pending cap.
@@ -126,8 +126,8 @@ public:
      * "every lane reported" path: a lane counts as present after its first
      * frame for the epoch, while its remaining constellation frames may still
      * be in flight, so dispatching on presence would split epochs at the
-     * multi-constellation boundary.  The budget is the dispatch time (0.3 to 1 s after
-     * the epoch, with whichever stations have arrived).  Gate-dropped buckets
+     * multi-constellation boundary.  The budget is the dispatch time: an epoch leaves @c Config::wait_budget_s after
+     * its first batch arrived (design range 0.3 to 1 s), with whichever stations have arrived.  Gate-dropped buckets
      * (station floor or datum) still advance the monotonic floor.
      *
      * @param now The current instant against which bucket deadlines are compared.
