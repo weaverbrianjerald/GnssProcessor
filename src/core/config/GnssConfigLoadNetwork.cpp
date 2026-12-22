@@ -11059,8 +11059,8 @@ namespace GnssProcessor {
                           "reference its clone keeps the clone withdrawal.  Acts only on a trip; "
                           "not fingerprinted.");
         }
-        // The release of a satellite whose clock the network's phase shows to have stepped (card
-        // PCE).  Without the anchor there is nothing to release and without the IF-TD detectors no
+        // The release of a satellite whose clock the network's phase shows to have
+        // stepped.  Without the anchor there is nothing to release and without the IF-TD detectors no
         // step is read, so each is refused rather than left silent.
         network_config_->clock_anchor_step_release =
             jval<bool>(json, "network.clock_anchor_step_release", "", false);

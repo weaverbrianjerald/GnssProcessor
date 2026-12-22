@@ -2,7 +2,7 @@
 /**
  * @file SatelliteStep.hpp
  * @brief Each satellite's own between-epoch step as the network's phase sees it, read once per epoch and used by the
- *        IF-TD slip test, its common-band preview and the satellite clock anchor's release (card PCE, section 11).
+ *        IF-TD slip test, its common-band preview and the satellite clock anchor's release.
  *
  * ## What is read
  *
@@ -51,7 +51,7 @@ namespace GnssProcessor {
 struct NetStation;
 
 /// Fewest readings of a satellite (stations that track it other than as reference, or that share it as reference) for
-/// its step to be read.  Card PCE, section 10: at 5 every synthetic slip of 21 cm and more is still seen.
+/// its step to be read.  At 5 every synthetic slip of 21 cm and more is still seen.
 inline constexpr int kSatelliteStepMinStations = 5;
 
 /// A satellite's ordinary step is read from its last this many steps (30 minutes at 30 s).

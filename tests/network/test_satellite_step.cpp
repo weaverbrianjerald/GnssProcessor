@@ -1,6 +1,6 @@
 /**
  * @file test_satellite_step.cpp
- * @brief The satellites' own between-epoch steps (network/slip/SatelliteStep.hpp, card PCE section 11): the reading,
+ * @brief The satellites' own between-epoch steps (network/slip/SatelliteStep.hpp): the reading,
  *        the value the slip test pools, the release bar, the PASS A release stage and the loader's three keys.
  *
  * The between-epoch IF phase double difference of satellite s at station i is

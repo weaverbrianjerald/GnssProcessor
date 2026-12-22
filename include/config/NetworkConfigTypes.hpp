@@ -1145,7 +1145,7 @@ namespace GnssProcessor {
          *
          * The value above is @c true.  It takes the station's part out as well, and with it a slip
          * of the station's reference satellite that the reference gate did not catch.  The value
-         * @c "satellite" (card PCE) does not: a value loses its satellite's part and gets its
+         * @c "satellite" does not: a value loses its satellite's part and gets its
          * reference satellite's part back, so what remains is the station's.  It reads the
          * satellites with 5 or more stations and the ones that are only ever a reference
          * (network/slip/SatelliteStep.hpp), and re-tests a reset the same way.
@@ -2979,7 +2979,7 @@ namespace GnssProcessor {
         /// when non-empty.  Empty (default): one rate for every satellite, byte-identical.
         std::vector<NetworkClockQClass> clock_anchor_q_classes{};
         /// @c network.clock_anchor_step_release: release a satellite's clock anchor at the epoch the network's phase
-        /// shows its clock step (card PCE, section 11).  The step is the satellite's own part of the IF-TD pool's
+        /// shows its clock step.  The step is the satellite's own part of the IF-TD pool's
         /// station x satellite fit about its constellation's median (network/slip/SatelliteStep.hpp); beyond the
         /// larger of @ref clock_anchor_step_release_floor_m and @ref clock_anchor_step_release_k times the satellite's
         /// own ordinary step the satellite enters @c EpochEvents::Slip::sat_clock_step, and the anchor answers as it

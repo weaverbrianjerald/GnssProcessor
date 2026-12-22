@@ -23,7 +23,7 @@
  *     the knob off), a station slip on top of it is still a slip, a step of the reference
  *     satellite of two stations is kept there by the re-test, and the loader keeps the knob
  *     off by default and replaces a bad minimum;
- *   - the driver with the value "satellite" of the key (network/slip/SatelliteStep.hpp, card PCE):
+ *   - the driver with the value "satellite" of the key (network/slip/SatelliteStep.hpp):
  *     the same four epochs, the two chains the reference gate has moved included.
  */
 
