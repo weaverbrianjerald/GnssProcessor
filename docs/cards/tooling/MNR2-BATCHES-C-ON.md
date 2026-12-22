@@ -21,6 +21,7 @@
 - **code (batch G):** branch `refactor/engine-header-2026-12-22`, worktree `D:/GnssProcessorSupport/worktrees/refactor_g`, on batch F.
 - **code (the comments):** branches `refactor/comment-words-2026-12-22`, `refactor/entity-descriptions-2026-12-22` (both on `1992665`) and
   `refactor/comment-words-engine-2026-12-22` (on round 50e), worktrees `refactor_g`, `refactor_cd` and `pppmodel_split`.
+- **code (the stations' first-epoch lines):** branch `net/station-lines-in-order-2026-12-22`, on round 50e (`65fc056`), worktree `refactor_cd`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_setup6_*` (batch B), `runs_state2_*` (batches C and D), `runs_userEF_*` (fourteen arms for the
   round that takes batches E and F). Scripts, tables and logs: `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`, a folder a batch.
 - **source:** the managing session's orders of 2026-12-21 on batches B to F (card MNR, "the managing session's rulings"), and its
@@ -359,3 +360,36 @@ are made by script from these answers (`comments/page_of_names.py`), which also 
 
 **Not done:** the numbers of steps (INC, N4, O, D, RTB), which come after the names; the other network folders; the two headers that wait for the review branch
 of `main` (`NetworkConfigTypes.hpp`, `GnssCorrections.hpp`).
+
+## 2026-12-22: the stations' first-epoch lines in station order
+
+**Why.** Two runs of one engine wrote two different logs. A station's model writes two lines for each constellation at its first epoch, on its choice of signals
+("Canonical signals decided for", "Canonical latch for"), and one at the first epoch after a resume that restores the choice ("Canonical signals audited for"). They
+were logged inside the slip scan's parallel loop: in the threads' order, and without a time when a worker thread wrote them. The strict comparison of the
+four network arms therefore ended with FAILED on a known cause, and a known cause can hide an unknown one (the managing session's order of this day). For the
+third kind the same was found on 2026-11-19 (card NRF, section 125.4; card CAS, item 4 of the exact resume).
+
+**What.** Three commits: `2177e38`, `620c8d1`, `42b0afa`. `PppModel::computeModels` takes an optional list for these lines, as it takes one for the drop reasons;
+without it they are logged at once, as before, which is what every run of one receiver and the network's built-in user do. The scan gives each station its slot of
+`PassABuffers`, and the new stage `passALogSignalNotes` logs them after the loop. No key, no default.
+
+**What moves:** these three kinds of line, of the network's stations, in `main_log.log` and `stdout.txt`. They stand at the same place of the log, in the order of the
+roster, each station's own lines in their old order, all with the epoch's time. Every other line, every product, trace, record and snapshot stays.
+
+**Shown on runs that exist** (`station_lines/` in the gates folder). `in_station_order.py` rewrites a run's logs as the new engine will write them. Round 50c's engine
+had run the four network arms twice: as they ran, 63 to 100 lines a file stand in another place; rewritten, both are equal line by line, in order and with
+their time stamps, 10,551 to 10,613 lines an arm. So, wall-clock figures apart, the order of these lines is all in which two runs of one engine differ there, and the
+rewritten log does not depend on the run it is made from. The rounds' comparison of 50 runs reads the lines as a set and without the time; it cannot see the change.
+
+**Other lines from a parallel loop.** Four readers followed all 17 parallel loops of the engine to every log call they can reach, and a second reader checked each list:
+355 calls in three of the loops, none in the other fourteen. In every run these two kinds, at a resume the third, and nothing else. With a setting that no reference file
+has: the messages of the integer slip repair (`network.cycle_slip.turbo_edit`), one line on the CIO frame (`estimation.enable_cio_frame`), and the refusal of an old
+broadcast record with a live broadcast store. All other calls belong to logs that are off unless `logging.enable_*` switches them on. A search for lines without a time
+inside the epoch loop finds these three kinds and no other in 384 network runs, at most four from each run folder of the drive (7.4 million lines,
+`station_lines/worker_lines_sample.txt`).
+
+**The proofs so far.** Every source that changed or includes one of the three changed headers compiles by itself, 85 of 85 (`station_lines/tip_compile.txt`), the
+extended test as well, and the three lints pass. Five unit cases (`StationSignalLines`): one text, two ways out; a second epoch adds nothing; the comparison with a
+restored choice; the real scan with 24 stations on four threads against one thread; the first scanned station of the legacy datum. **Not built, not run.** The forecast for
+the round that takes it, written before an engine exists: `station_lines/FORECAST.md` (0 of 29 arms differ once the old logs are rewritten; the four network arms run
+twice are equal line by line; no line without a time inside the epoch loop).
