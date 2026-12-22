@@ -3247,7 +3247,11 @@ namespace GnssProcessor {
         /// only when both epochs hold the same two signals; with this, every signal reported at both epochs has its
         /// own phase-minus-code step.  Without it, a receiver that loses its second band and falls back on another
         /// hides a slip of the first band, and the drop leaves a prior at the pre-slip level with the birth variance.
-        /// False (default): the pair's steps alone.  Read only with @ref amb_float_drop_jump_k above 0, which the
+        /// It also gives up the old level at a return whose break nobody measured: one the receiver flags but no pair
+        /// spans, one nobody flags (it implies @c network.cycle_slip.gap_reentry_relevel_unmeasurable), one whose pair of
+        /// signals changed across the gap, one after more than @c network.phase_leveling_max_gap_s, and a band the input
+        /// screen lets back (@c network.adm_screen).
+        /// False (default): the pair's steps alone, and such a return as before.  Read only with @ref amb_float_drop_jump_k above 0, which the
         /// loader requires.
         bool amb_float_drop_jump_by_signal{ false };
         /// @c network.amb_float_drop_gap_cover ("off" | "step" | "free"): the drop of a band latched at its return

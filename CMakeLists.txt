@@ -1161,6 +1161,7 @@ add_executable(gnss_tests
     tests/network/test_bad_epoch_response.cpp
     tests/network/test_band_step_by_signal.cpp
     tests/network/test_band_own_step.cpp
+    tests/network/test_unmeasured_return.cpp
     tests/network/test_carry_iono_in_block.cpp
     tests/network/test_carry_rx_clock_in_block.cpp
     tests/network/test_ncq_rx_clock_isb_response.cpp

@@ -101,6 +101,9 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
     bool carry_invariant = run.ctx.knobs.carry_invariant;
     bool carry_warm = ep.clock.carry_warm;
     EpochEvents::Admission& admission_ev = events.admission;   // written
+    RelevelEpochState& relevel = events.slip.relevel;   // written: a band let back (network.amb_float_drop_jump_by_signal)
+    ArcReentryOutcomeMap& reentry_outcome = events.slip.sid_reentry_outcome;   // written: the same
+    const bool latch_heal = ctx.knobs.amb_drop_jump_by_signal && ctx.knobs.relevel_free_on && carry_warm;
     // ---- End of the bindings ----
     (void)config_;   // every mode predicate is already resolved into ctx.knobs
     if (!ctx.knobs.adm_on) return;   // off: no map, no event, no observable touched
@@ -743,6 +746,15 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
                                 markPendingReseed(st.params, amb);
                                 ++ctr.refloat_reseeds;
                             }
+                            // The birth step clears that mark before the fold reads it, so the float
+                            // vehicle's carried level needs the latch.  Nobody measured what happened to
+                            // the phase while the band was held back: the code that would show a step
+                            // was itself wrong, and a receiver can move both together.
+                            if (latch_heal) {
+                                relevel.latchReturn({si, amb}, RelevelEpochState::kCauseGap, /*measured=*/false);
+                                reentry_outcome[ArcLedger::Key{si, sat, okey}] = ArcReentryOutcome::Freed;
+                                ++ctr.heal_latches;
+                            }
                         }
                         emit("adm_heal", sat, st.name, c.z, "readmit", detail());
                         evented = true;
@@ -925,6 +937,9 @@ int networkMeasurementAdmissionRunEnd(const NetworkRunEndView& v) {
                   a.withheld_channels, a.withheld_obs, a.withheld_pb_pruned,
                   a.withheld_cb_pruned, a.withheld_clk_pruned,
                   a.refloat_ambs, a.refloat_reseeds);
+        if (ctx.knobs.amb_drop_jump_by_signal)
+            log->info("Network (measurement admission HEAL, network.amb_float_drop_jump_by_signal): {} heal(s); {} "
+                      "carried phase(s) latched at them, whose old level the drop gives up.", a.heals, a.heal_latches);
     }
     if (ctx.knobs.adm_revet) {
         log->info("Network (measurement admission INC-4 RE-ENTRY VET): {} re-entry "

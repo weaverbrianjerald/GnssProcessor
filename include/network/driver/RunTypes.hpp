@@ -1094,8 +1094,29 @@ struct RelevelEpochState {
     /// The measured break of each band this epoch, by (station idx, amb key) like @ref free_ambs: the size the
     /// detector measured, read by the float vehicle's drop of a latched arc (network/ar/AmbFloat.hpp).  Filled
     /// in PASS A: steps between adjacent epochs under network.amb_float_drop_jump_k, returns after a gap
-    /// under network.amb_float_drop_gap_cover.
+    /// under network.amb_float_drop_gap_cover.  @ref latchReturn marks a return nobody measured.
     std::map<std::pair<int, std::string>, BandBreak> band_break;
+
+    /**
+     * @brief Latches a carried arc that returns after a break: the latch, its cause and what is known of the break
+     *        in one write.
+     *
+     * The pending-reseed mark alone does not reach the carried level, because the birth step clears it before the
+     * fold; and a latch without its record reopens the level only to its birth variance about the old value.
+     *
+     * @param key      (station index, ambiguity key).
+     * @param cause    The cause bits (kCauseGap for a return).
+     * @param measured False when nobody measured the break: the drop then gives up the old level
+     *                 (ambDropCoverVar, network/ar/AmbFloat.hpp).
+     */
+    void latchReturn(const std::pair<int, std::string>& key, std::uint16_t cause, bool measured) {
+        free_ambs.insert(key);
+        free_cause[key] |= cause;
+        if (measured) return;
+        BandBreak& b = band_break[key];   // a step already recorded for the signal is kept
+        b.kind       = BandBreakKind::Gap;
+        b.unmeasured = true;
+    }
 
     /// @brief Empties every set and map (the unit tests reuse one object; a run's epoch starts with a fresh one).
     void clear() {

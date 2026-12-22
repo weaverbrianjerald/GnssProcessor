@@ -947,7 +947,8 @@ void networkSlipDrainWindupRestart(const GnssConfig& config_,
  *                   evidence an unmeasurable resumption can carry.
  *  - `!measurable`  no pre-gap dual-band level existed, so nothing could be
  *                   checked (@c gap_reentry_unmeasurable, default off, since
- *                   missing evidence is not evidence of a slip).
+ *                   missing evidence is not evidence of a slip; implied by
+ *                   @c unmeasured_return_free, which also gives up the old level).
  *
  * ## The response is the detector response
  *

@@ -5748,7 +5748,8 @@ namespace GnssProcessor {
                 throw std::runtime_error("network.amb_float_drop_jump_by_signal requires "
                                          "network.amb_float_drop_jump_k above 0: it measures the step that key covers.");
             log->warn("Network: network.amb_float_drop_jump_by_signal ON: a signal reported at two epochs in a row has "
-                      "its own phase-minus-code step, also when its partner changed or is missing.");
+                      "its own phase-minus-code step, also when its partner changed or is missing, and a return whose "
+                      "break nobody measured gives up its old level.");
         }
         // A band latched at its return after a gap: its drop covers the band's step across the gap, or frees a
         // return the gap instrument declares shifted.  "off" (default) is the drop as before.

@@ -164,8 +164,10 @@ struct EpochEvents;   // network/driver/Epoch.hpp
                                        double drop_floor_m2, double now_s,
                                        long long now_ep, bool decouple_always = false);
 
-    /// The variance (m^2) of a band freed outright at a return the gap instrument declares shifted: it dwarfs any
-    /// level shift, so the epoch's data re-determine the band.
+    /// The variance (m^2) of a band whose old level is given up: a return the gap instrument declares shifted, or one
+    /// whose break nobody measured.  100 m is no tuned number.  One epoch of code fixes a band's level to about a
+    /// metre, so of an old level that is wrong by d the epoch's solve keeps about d (1 m / 100 m)^2: a millimetre of
+    /// ten metres.  From 30 m to a kilometre the float comes out the same to a centimetre or so.
     constexpr double kAmbGapFreeVarM2 = 1.0e4;
 
     /**
@@ -174,7 +176,9 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      * A break between adjacent epochs is covered by (@p jump_k times its step) squared when @p jump_k is
      * positive (network.amb_float_drop_jump_k).  A return after a gap is covered as @p gap_cover says
      * (network.amb_float_drop_gap_cover): by (@p jump_k times its step) squared, or by @ref kAmbGapFreeVarM2
-     * when the gap instrument declared the return shifted.  The drop takes the larger of this and its floors,
+     * when the gap instrument declared the return shifted.  A return whose break nobody measured
+     * (@ref BandBreak::unmeasured) is covered by @ref kAmbGapFreeVarM2 whatever @p gap_cover says, or by its
+     * signal's own step squared where that is wider.  The drop takes the larger of this and its floors,
      * so a break smaller than the arc's first sigma leaves the drop as before.
      * @param b         The band's measured break this epoch.
      * @param jump_k    network.amb_float_drop_jump_k (0: no step cover).
@@ -417,6 +421,8 @@ struct AmbFloatCounters {
     long long n_amb_drop_gap_cover    = 0;  ///< …drops at a return after a gap whose variance was set by the gap cover (network.amb_float_drop_gap_cover).
     double    max_amb_drop_gap_cover_m  = 0.0;  ///< The largest such covering sigma (m).
     long long n_amb_drop_gap_breaks   = 0;  ///< Latched drops at a return after a gap with a measured break (covered or not), the gap cover's population.
+    long long n_amb_drop_unmeasured   = 0;  ///< Latched drops at a return whose break nobody measured (network.amb_float_drop_jump_by_signal).
+    long long n_amb_drop_unmeasured_freed = 0;  ///< …of those, drops that gave up the old level (the others were as loose already).
     long long n_amb_drop_declared     = 0;  ///< Latched drops declared by a break (network.amb_float_drop_declared_var_m2's population).
     long long n_amb_drop_declared_floor = 0;  ///< …of those, drops whose variance came from that floor.
     long long n_amb_drop_stale_gap    = 0;  ///< …of which from the inject-site gap cliff (the level vehicle skips one inject instead).

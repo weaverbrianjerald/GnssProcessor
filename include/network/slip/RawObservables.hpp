@@ -230,7 +230,7 @@ struct GapResumption {
     std::string sig1,             ///< First signal of the primary pair at re-entry.
                 sig2;             ///< Second signal of that pair (empty when !dual).
     long long   gap_epochs{0};    ///< Processed epochs missed (≥ 1).
-    bool        measurable{false};///< The pre-gap row and the return row both have a dual pair (a level shift could be seen).
+    bool        measurable{false};///< The pre-gap row and the return row both have a dual pair, under SlipQcParams::unmeasured_return_free the same one (a level shift could be seen).
     bool        shifted{false};   ///< |ΔMW| or |ΔGF| across the break exceeded the empirical gate.
     double      d_mw{0.0};        ///< MW level change across the break (m).
     double      d_gf{0.0};        ///< GF level change across the break (m).
@@ -514,7 +514,7 @@ struct SlipQcParams {
     /// Off by default: absence of evidence is not evidence of a slip, and on the
     /// field chain the unmeasurable-and-bridged population is the smaller one (24
     /// arcs, against 88 shifted-and-bridged).  Arming it is the conservative-reset
-    /// posture.
+    /// posture.  @ref unmeasured_return_free implies it.
     bool   gap_reentry_unmeasurable{false};
 
     /// @brief True when the row-level resumption list (@ref RawSlipEpoch::resumptions) is
@@ -529,6 +529,12 @@ struct SlipQcParams {
     /// Measure the step of a signal whose partner changed or is missing (network.amb_float_drop_jump_by_signal): fills
     /// @ref RawSlipEpoch::signal_steps from the rows' per-signal lists.  Off by default; it arms no pass of its own.
     bool   band_step_by_signal{false};
+
+    /// Give up the old level at a return whose break nobody measured (network.amb_float_drop_jump_by_signal): the
+    /// gap re-entry response latches it as unmeasured (@ref RelevelEpochState::latchReturn).  Without it such a return
+    /// is reopened to its arc's birth variance about the old level, or, unflagged, not at all.  A pair that changed
+    /// across the gap does not measure it either.  Off by default.
+    bool   unmeasured_return_free{false};
 
     // --- Per-signal gap re-entry (network.cycle_slip.gap_reentry_per_signal) ---
     /// Rider of @c gap_reentry: key the re-entry on the signal as well as on the

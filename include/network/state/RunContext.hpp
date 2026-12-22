@@ -255,7 +255,9 @@ namespace GnssProcessor {
         /// phase-minus-code step (m) in its variance (network/ar/AmbFloat.cpp); 0 off, and off the vehicle.
         double amb_drop_jump_k{};
         /// network.amb_float_drop_jump_by_signal: that step is also measured for a signal whose partner changed or is
-        /// missing (network/slip/RawObservables.cpp); false off the vehicle and without the step cover.
+        /// missing (network/slip/RawObservables.cpp), and a return whose break nobody measured gives up its old level
+        /// (network/slip/SlipQc.cpp, network/assembly/MeasurementAdmission.cpp); false off the vehicle and without the
+        /// step cover.
         bool   amb_drop_jump_by_signal{};
         /// network.amb_float_drop_gap_cover: how the drop answers a band latched at its return after a gap
         /// (network/ar/AmbFloat.cpp); Off off the vehicle.

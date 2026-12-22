@@ -512,7 +512,9 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
                 g.sig1       = r.sig1;
                 g.sig2       = r.sig2;
                 g.gap_epochs = epoch_idx - pit->second.epoch_idx - 1;
-                g.measurable = pit->second.obs.dual && r.dual;
+                // Two pairs of different signals have no level in common, so their difference measures nothing.
+                const bool same_pair = pit->second.obs.sig1 == r.sig1 && pit->second.obs.sig2 == r.sig2;
+                g.measurable = pit->second.obs.dual && r.dual && (same_pair || !p.unmeasured_return_free);
                 // The receiver's LLI at the return epoch, carried alongside the
                 // level evidence: it is the only evidence an unmeasurable
                 // resumption has, and it is the response's second gate.

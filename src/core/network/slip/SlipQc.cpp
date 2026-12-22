@@ -2308,6 +2308,8 @@ struct GapArcOutcome {
  * @param pl_max_gap_s       @c network.phase_leveling_max_gap_s.
  * @param cause_bits         Free-cause bits (RelevelEpochState::free_cause).
  * @param primary            Strongest evidence (the freed buckets' partition key).
+ * @param measured           Someone could measure the break (the resumption's @c measurable).
+ * @param free_unmeasured    SlipQcParams::unmeasured_return_free: a return nobody measured is recorded as such.
  * @param led                This tier's ledger, accumulated into.
  * @param qc_cnt             Run-end counters (only @c relevel_free_marked and
  *                           @c gap_reentry_unreachable here).
@@ -2336,7 +2338,7 @@ GapArcOutcome gapReentryRespondArc(
     std::set<std::pair<int, std::string>>& carry_slipped_ambs,
     const net::ArcTable& arcs,
     double pl_now_s, double pl_max_gap_s,
-    std::uint8_t cause_bits, GapCause primary,
+    std::uint8_t cause_bits, GapCause primary, bool measured, bool free_unmeasured,
     GapReentryLedger& led, SlipQcCounters& qc_cnt, RelevelEpochState* relevel,
     const std::set<std::string>* present_sigs = nullptr,
     bool count_unreachable = true) {
@@ -2440,8 +2442,10 @@ GapArcOutcome gapReentryRespondArc(
     if (carry_warm) {              // cold: nothing stale to refloat (counted below)
         if (out.state_live) markPendingReseed(params, amb_key);
         if (relevel) {
-            relevel->free_ambs.insert({i, amb_key});
-            relevel->free_cause[{i, amb_key}] |= cause_bits;
+            // A shift with no step on record for this very signal has no size either.
+            const bool sized = measured
+                            && (primary != GapCause::Shifted || relevel->band_break.count({i, amb_key}) != 0);
+            relevel->latchReturn({i, amb_key}, cause_bits, sized || !free_unmeasured);
             ++qc_cnt.relevel_free_marked;
         }
     }
@@ -2562,6 +2566,7 @@ struct SidVerdict {
     bool unmeas{false};
     bool from_signal{false};///< the verdict came from the per-signal tier.
     bool shared{false};     ///< taken from a co-resumed sibling (the co-resumed share).
+    bool measured{false};   ///< the tier could measure the break.
     GapCause primary{GapCause::Unmeas};
     std::string cause_txt;
 };
@@ -2572,6 +2577,7 @@ SidVerdict sidRowVerdict(const GapResumption& g, const std::string& sig,
     v.has     = true;
     const int lli_of_sig = (sig == g.sig1) ? g.lli1 : ((sig == g.sig2) ? g.lli2 : 0);
     v.shifted = g.shifted;
+    v.measured = g.measurable;
     v.lli     = qc.gap_reentry_lli && lli_of_sig != 0;
     v.unmeas  = qc.gap_reentry_unmeasurable && !g.measurable;
     v.clean   = !(v.shifted || v.lli || v.unmeas);
@@ -2587,6 +2593,7 @@ SidVerdict sidSigVerdict(const SigResumption& g, const SlipQcParams& qc) {
     v.has         = true;
     v.from_signal = true;
     v.shifted     = g.shifted;
+    v.measured    = g.measurable;
     v.lli         = qc.gap_reentry_lli && g.lli != 0;
     v.unmeas      = qc.gap_reentry_per_signal_unmeasurable && !g.measurable;
     v.clean       = !(v.shifted || v.lli || v.unmeas);
@@ -2858,6 +2865,7 @@ void networkSlipDrainGapReentry(std::vector<NetStation>& stations,
                                      stations[static_cast<std::size_t>(i)].params,
                                      carry_invariant, carry_warm, carry_slipped_ambs, arcs,
                                      pl_now_s, pl_max_gap_s, cause_bits, primary,
+                                     g.measurable, qc.unmeasured_return_free,
                                      led, qc_cnt, relevel, present_ptr);
             sidRecordOutcome(sid_out, i, g.satellite, sig,
                              out.reached ? ArcReentryOutcome::Freed
@@ -3013,6 +3021,7 @@ void networkSlipDrainGapReentry(std::vector<NetStation>& stations,
                                            carry_slipped_ambs, arcs,
                                            pl_now_s, pl_max_gap_s,
                                            RelevelEpochState::kCauseGap, primary,
+                                           v.measured, qc.unmeasured_return_free,
                                            led, qc_cnt, relevel,
                                            /*present_sigs=*/nullptr,
                                            /*count_unreachable=*/false);
@@ -3269,6 +3278,7 @@ void networkSlipDrainGapReentryPerSignal(
                                  carry_invariant, carry_warm, carry_slipped_ambs,
                                  arcs, pl_now_s, pl_max_gap_s,
                                  RelevelEpochState::kCauseGap, primary,
+                                 g.measurable, qc.unmeasured_return_free,
                                  led, qc_cnt, relevel,
                                  /*present_sigs=*/nullptr,
                                  /*count_unreachable=*/false);
@@ -3378,7 +3388,9 @@ void networkSlipQcConfigure(NetworkRun& run) {
     // off does not disarm it (§G3/W1).
     sp.gap_reentry             = sq.gap_reentry;
     sp.gap_reentry_lli         = sq.gap_reentry_lli;
-    sp.gap_reentry_unmeasurable = sq.gap_reentry_unmeasurable;
+    // A return whose break nobody measured gives up its old level, flagged by the receiver or not.
+    sp.unmeasured_return_free   = knobs.amb_drop_jump_by_signal;
+    sp.gap_reentry_unmeasurable = sq.gap_reentry_unmeasurable || sp.unmeasured_return_free;
     // Per-signal rider of the same response.  It also arms the
     // per-signal half of the compute and qualify passes, so a run with it off
     // never builds or reads a per-signal list.

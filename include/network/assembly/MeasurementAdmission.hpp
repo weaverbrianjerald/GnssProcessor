@@ -128,7 +128,9 @@
  *     no value to correct toward, only state to discard. A rejected band is
  *     re-tested every epoch. After @c network.adm_heal_ep consecutive in-bound
  *     epochs it is readmitted with a fresh seed; a heal never restores the old
- *     states.
+ *     states. The float vehicle's carried level is not reached by the pending-reseed
+ *     mark: there `network.amb_float_drop_jump_by_signal` latches the band at its heal
+ *     as a return whose break nobody measured, and the drop gives up the old level.
  *  3. The absolute-residual census (@c network.adm_trace). Per epoch, the median
  *     over screened stations of each station's worst |z| and the network maximum
  *     |z| go into `network_epoch_status.csv`, and every over-bound cell that no
@@ -403,6 +405,7 @@ struct NetworkMeasurementAdmissionTallies {
     long long withheld_clk_pruned = 0;///< satellite clock states pruned at a station left with no observable at all for that satellite (the same reason, for the clock column's union).
     long long refloat_ambs = 0;       ///< ambiguity keys newly inserted into the invariant-carry slip funnel (only with carry_invariant).
     long long refloat_reseeds = 0;    ///< ambiguity keys marked pending-reseed (the phase-leveling feed; only with carry_warm).
+    long long heal_latches = 0;       ///< ambiguity keys latched at a heal, whose carried level the drop gives up (network.amb_float_drop_jump_by_signal).
 
     // --- census -------------------------------------------------------------
     long long events = 0;             ///< ADMISSION-tier events emitted.
@@ -455,7 +458,9 @@ struct NetworkSlipFunnel;       // network/slip/SlipFunnel.hpp
  *               withheld band is a raw observable event (the channel leaves the
  *               model set), so it is recorded there too; otherwise the deviation
  *               carry would keep a level across the hole this seam made.
- * @param events The epoch's events.  Written: @c events.admission.
+ * @param events The epoch's events.  Written: @c events.admission and, at a heal under
+ *               `network.amb_float_drop_jump_by_signal`, @c events.slip (relevel and
+ *               sid_reentry_outcome).
  */
 void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochPassA& pass_a,
                                  NetworkSlipFunnel& funnel, EpochEvents& events);
