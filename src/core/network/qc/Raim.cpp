@@ -62,6 +62,8 @@
 #include <Eigen/Dense>
 #include <limits>
 #include "network/solve/PhaseDatum.hpp"   // networkIsGaugePinned
+#include "filter/InnovationIdentification.hpp"   // chiSquareUpperQuantile (the misfit test)
+#include "math/StudentT.hpp"                      // logIncompleteBeta (its level: the binomial tail)
 
 namespace GnssProcessor {
 
@@ -1931,6 +1933,55 @@ std::map<int, double> networkRaimStationProminence(NetworkRun& run, const Networ
     for (const auto& [k, v] : cell_max) tbl.emplace_back(k.first, k.second, v);
     const MedianPolish mp = medianPolish2Way(tbl);
     return robustProminence(mp.row_eff);
+}
+
+StationPhaseMisfit networkRaimStationMisfit(NetworkRun& run, const NetworkEpoch& ep, const std::vector<int>& est_index_of,
+                                            const Eigen::VectorXd& x_s, const NetworkEstimator::Datum& shared_datum,
+                                            int station) {
+    // ---- From the run and the epoch ----
+    const NetworkRunContext& ctx = run.ctx;
+    NetworkEstimator& est = run.engines.est;
+    const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
+    // ---- End of the bindings ----
+    StationPhaseMisfit out;
+    const std::size_t i = static_cast<std::size_t>(station);
+    if (station < 0 || i >= est_index_of.size() || i >= asm_res.size() || est_index_of[i] < 0) return out;
+    const StationAssembly& R = asm_res[i];
+    if (R.A_s.cols() != x_s.size()) return out;
+    const std::size_t slot = static_cast<std::size_t>(est_index_of[i]);
+    Eigen::VectorXd x_r, r;
+    try {
+        x_r = est.reconstructStation(slot, x_s);
+        if (x_r.size() != R.A_r.cols()) return out;
+        r = est.rowRedundancy(slot, R.A_s, R.A_r, R.w, shared_datum);
+    } catch (...) { return out; }
+    const Eigen::VectorXd resid = R.y - R.A_s * x_s - R.A_r * x_r;
+    const double scale = ctx.knobs.vcf_apply_phase ? networkVcfApplyScale(ctx.carry.vcf, VcfKind::Phase) : 1.0;
+    for (Eigen::Index row = 0; row < resid.size() && row < r.size() && row < R.w.size(); ++row) {
+        if (!isPhaseObservationKind(rowTagAt(R, row).kind)) continue;
+        out.misfit += std::max(0.0, R.w(row)) * resid(row) * resid(row) / (scale * scale);
+        out.redundancy += r(row);
+        ++out.rows;
+    }
+    return out;
+}
+
+double stationMisfitLevel(double level, int stations, int group_min) {
+    if (!(level > 0.0)) return 0.0;
+    if (stations < group_min || level >= 1.0) return 1.0;
+    const double target = std::log(level);
+    double lo = 0.0, hi = 1.0;
+    for (int i = 0; i < 100; ++i) {
+        const double p = 0.5 * (lo + hi);
+        (StudentT::logIncompleteBeta(group_min, stations - group_min + 1, p) < target ? lo : hi) = p;
+    }
+    return 0.5 * (lo + hi);
+}
+
+bool stationMisfitStands(const StationPhaseMisfit& m, double level, double* bar) {
+    const double b = chiSquareUpperQuantile(level, std::max(1, static_cast<int>(std::ceil(m.redundancy))));
+    if (bar != nullptr) *bar = b;
+    return m.rows > 0 && m.misfit > b;
 }
 
 } // namespace GnssProcessor

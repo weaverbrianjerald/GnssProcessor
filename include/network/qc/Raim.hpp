@@ -474,6 +474,63 @@ std::map<int, double> networkRaimStationProminence(NetworkRun& run, const Networ
                                                    const std::vector<int>& est_index_of, const Eigen::VectorXd& x_s,
                                                    const NetworkEstimator::Datum& shared_datum);
 
+/// One station's phase residuals on a solve, beside what their stated noise lets them be (@ref stationMisfitStands).
+struct StationPhaseMisfit {
+    double misfit{0.0};       ///< The sum of w v^2 over its phase observation rows (in units of the phase scale).
+    double redundancy{0.0};   ///< The sum of those rows' redundancy numbers: what the misfit is expected to be.
+    int    rows{0};           ///< The rows.
+};
+
+/**
+ * @brief A station's phase misfit and its redundancy on a solve of this epoch (@ref StationPhaseMisfit).
+ *
+ * The station's phase observation rows alone, as RAIM's prominence reads them with @c network.raim_prior_channel on.
+ * Without that key RAIM reads the carried values as rows too; they are left out here in either case.  A row whose ambiguity
+ * is free fits by itself: its residual and its redundancy number are both near 0.  Reads only.  It forms the row
+ * redundancies of one station, so it is called for a station that is asked about, not for every one.
+ * @param run          The run (the estimator after the solve, the knobs, the phase scale).
+ * @param ep           The epoch (the stations' assemblies).
+ * @param est_index_of Each station's slot in the solve (-1: not in it).
+ * @param x_s          The shared solution.
+ * @param shared_datum The shared datum (the redundancy's input).
+ * @param station      The station's index.
+ * @return The misfit; no row for a station that is not in the solve.
+ */
+StationPhaseMisfit networkRaimStationMisfit(NetworkRun& run, const NetworkEpoch& ep, const std::vector<int>& est_index_of,
+                                            const Eigen::VectorXd& x_s, const NetworkEstimator::Datum& shared_datum,
+                                            int station);
+
+/**
+ * @brief The level one station is tested at, so that a group arises by chance no more often than @p level.
+ *
+ * With every station over its own test with the probability p, independently of the others, @p group_min and more of
+ * @p stations are so together with the probability of the binomial tail, I_p(group_min, stations - group_min + 1).
+ * @param level     The chance accepted for the epoch (stationMoveLevel, network/slip/StationMove.hpp), which grows
+ *                  with the time since the epoch before: after a gap the bar of @ref stationMisfitStands is lower.
+ * @param stations  The stations read.
+ * @param group_min The stations a group needs.
+ * @return The p at which that tail is @p level; 0 at a level of 0, 1 where there are fewer stations than a group needs.
+ */
+double stationMisfitLevel(double level, int stations, int group_min);
+
+/**
+ * @brief Whether a station's phase residuals are larger than their own stated noise allows.
+ *
+ * Under the stated noise and with nothing moved, the misfit is a sum of squares of normal residuals whose variances add up
+ * to the rows' redundancy, none of them over 1.  Far out no such sum is exceeded more often than chi-square with as many
+ * degrees of freedom, which is the bar.  Less than one degree of freedom says nothing by itself, and the station is tested
+ * as if it had one.
+ *
+ * The stated noise does not cover the wind-up that a stop of the whole network breaks off.  Without
+ * @c network.stop_windup_walk whole cycles of it are missing from the phases at the return, and the misfit shows them.  The
+ * loader warns of it.
+ * @param m     The station's misfit and redundancy.
+ * @param level The chance accepted for one station (@ref stationMisfitLevel).
+ * @param bar   When given: the misfit it has to exceed (written).
+ * @return Whether it does.
+ */
+bool stationMisfitStands(const StationPhaseMisfit& m, double level, double* bar = nullptr);
+
 /**
  * @brief Record one isolated-arc scan of the refloat maturity gate: the run-scope tally, the
  *        lift and one event row per held flag.

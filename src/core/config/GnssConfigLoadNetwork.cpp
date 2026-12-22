@@ -9441,6 +9441,17 @@ namespace GnssProcessor {
                               so.move_false_per_day);
                 }
             }
+            // The noise test of a station's phases (stationMisfitStands, network/qc/Raim.hpp) holds the phases against their
+            // stated noise.  Whole cycles of wind-up lost in a stop of the network are no noise.
+            if ((vnc.station_open->armed() || vnc.station_verdict) && accumulate_phase_windup_ && !vnc.stop_windup_walk)
+                log->warn("Network: {} without network.stop_windup_walk: a stop of the whole network longer than {:g} s "
+                          "(estimation.phase_windup_max_gap_s) loses whole cycles of the accumulated wind-up, and the test "
+                          "whether a station's phases misfit beyond their stated noise can take them for a move or a "
+                          "fault.",
+                          !vnc.station_verdict ? "network.station_open_response"
+                          : vnc.station_open->armed() ? "network.station_open_response and network.station_verdict"
+                                                      : "network.station_verdict",
+                          phase_windup_max_gap_s_);
         }
 
         // Constraint-aware global σ̂₀ (docs/record/SPEC_prior_residual_census.md §14.4).  The

@@ -63,7 +63,9 @@ namespace GnssProcessor {
         /// @c network.cycle_slip.if_phase_td_sat_centre true, which takes the station's part out of the values.
         bool move{ false };
         /// @c network.station_open_move_false_per_day (default 0.0288): the false openings a day accepted over the whole
-        /// network, route D's one number.  An epoch's level is its share by time: 1e-5 at 30 s.  Above 0.
+        /// network, route D's one number.  An epoch's level is its share by time: 1e-5 at 30 s.  The misfit test of a
+        /// station's phases (stationMisfitLevel, network/qc/Raim.hpp) takes its level from it too, with the response on
+        /// or off.  Above 0.
         double move_false_per_day{ 0.0288 };
 
         /// @return True when the response is armed.

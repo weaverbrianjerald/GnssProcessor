@@ -526,7 +526,9 @@ namespace GnssProcessor {
         bool   open_c_since_event{false};
         /// network.station_open_move: route D, a station's own move read from the slip test (network/slip/StationMove.hpp).
         bool   open_move{false};
-        double open_move_false_per_day{0.0288};   ///< network.station_open_move_false_per_day: route D's one number.
+        /// network.station_open_move_false_per_day: route D's one number, and the level of the misfit test
+        /// (stationMisfitLevel, network/qc/Raim.hpp).  Read from the file whether the response is on or not.
+        double open_move_false_per_day{0.0288};
         double rx_cb_q{};   ///< rx-CB carry RW process noise (m²/s).
         double rx_ebd_q{};  ///< Its receiver IFB (extra-band delay) columns' own (m²/s; network.rx_extra_band_delay_q); 0: rx_cb_q.
         double zwd_q{};   ///< network.zwd_carry_q: ZWD carry random-walk process noise (m^2/s)
