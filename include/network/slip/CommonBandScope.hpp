@@ -506,7 +506,7 @@ struct CommonBandEpoch {
 /**
  * @brief Drain hook: may this drain free @p signal of (@p i, @p sat)?
  *
- * The single predicate of the five drains the verdict governs (the MW refloat, the LLI free, the IF-TD pair refloat,
+ * The single predicate of the drains the verdict governs (the MW refloat, the LLI free, the IF-TD pair refloat,
  * the GF jump, the three-carrier response), so they cannot diverge; the wind-up, gap re-entry, injected-free and
  * station-opening drains do not ask it. A null @p cbs (the knob off), an unarmed epoch, or a (station, satellite)
  * with no narrowed verdict answers true for every signal: the unscoped response.

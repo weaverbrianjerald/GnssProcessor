@@ -279,7 +279,7 @@ void passAFoldMwAdmission(const PassAView& v);
 void passAResumeSlipWarmup(const PassAView& v, bool& mw_carry_warm);
 
 /**
- * @brief Forms the common-band scope verdict for the epoch, before the five drains that ask it (MW, LLI, IF-TD, GF
+ * @brief Forms the common-band scope verdict for the epoch, before the drains that ask it (MW, LLI, IF-TD, GF
  *        jump, three-carrier), and adds its tallies to the run counters. The verdict is formed armed or not.
  *
  * @param v                  The PASS A view of the epoch: the scope evidence collected in the scan

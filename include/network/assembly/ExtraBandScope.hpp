@@ -16,7 +16,7 @@
  * by it whether a receiver code bias is a reference-band DCB or an extra-band IFB.  With no bias file and the stand-in
  * off, as in the two reference files, there is no pin pair and nothing is extra-band.
  *
- * Three keys consume it:
+ * The keys that consume it:
  *
  *  - `network.cycle_slip.mw_detect_pairs` scopes which Melbourne-
  *    Wubbena pairs the network forms, in the PASS-A slip scan (network/slip/PassASlipScan.cpp);

@@ -1203,7 +1203,7 @@ void networkComputeRawObservables(const std::vector<std::vector<PppObservation>>
                                   const PhaseFamilyTable* families = nullptr);
 
 /**
- * @brief Of networkQualifyRawObservables, declared after the next three functions: adjudicate this epoch's
+ * @brief Of networkQualifyRawObservables, declared further below: adjudicate this epoch's
  *        raw steps, update the per-station empirical scales and the credibility state, and collect gap arc
  *        resumptions.  Serial and station-ordered, so deterministic.
  *
