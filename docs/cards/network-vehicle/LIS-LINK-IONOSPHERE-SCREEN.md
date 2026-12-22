@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_lis/_rap_LS{0,1}_*` (the proof, and the unseen days with the screen on), `D:/GnssProcessorSupport/runs_wl1/_rap_WL_n{315,317,319}_24` (the unseen days, screen off). Desk readings: `D:/GnssProcessorSupport/gates/vrs_rover_1221/` (the cases) and `D:/GnssProcessorSupport/gates/link_iono_screen_1221/` (the test on paper, the forecast).
 - **source:** the managing session's order of 2026-12-21 (`gates/week_1221/orders/link_ionosphere_screen_order.md`), after the desk report `gates/week_1221/reports/vrs-rover_02.md`.
 
-**Outcome.** On five Oregon days the screen takes nearly all of the time on a wrong lane away: from 38.7 hours to none that the reader sees on days 316 and 318, on which it was designed, and from 38.7 to about 4.3 on days 315, 317 and 319, which it had not seen. It refuses no right decision and opens two right links a day, most of them while setting. A rough ionosphere puts up to 19 % of the links out of its reach, and two of eight wrong decisions there stood for 29 and 69 minutes. One case failed: ONAB E02 on day 316 moved the whole satellite to its lane. Products of the global network and the simulator are byte-identical. Not armed; the arming is the author's.
+**Outcome.** On five Oregon days the screen takes nearly all of the time on a wrong lane away: from 38.7 hours to none that the reader sees on days 316 and 318, on which it was designed, and from 38.7 to about 4.3 on days 315, 317 and 319, which it had not seen. It refuses no right decision and opens two right links a day, most of them while setting. A rough ionosphere puts up to 19 % of the links out of its reach, and two of eight wrong decisions there stood for 29 and 69 minutes. One case failed: ONAB E02 on day 316 moved the whole satellite to its lane. Products of the global network and the simulator are byte-identical. A sharper form of the refusal is read on paper (section 9). Not armed; the arming is the author's.
 
 ## 1. The fault
 
@@ -160,11 +160,36 @@ the byte on all three days.
 - **Failed:** the wall time, 1,319 against 879 s on day 315, 1,014 against 863 on day 317, 867 against 869 on day 319. Processor time is up
   7.5, 7.7 and 0.0 %. Stages that have nothing to do with the screen were slower too, beside other work on the machine.
 
-## 9. Open
+## 9. Results, 2026-12-22: three forms of the refusal, on three more unseen days
+
+Order of the managing session. A desk reading on the networks of Oregon days 314, 313 and 311, screen off, run by the session `orbit-design`
+(`D:/GnssProcessorSupport/runs_wl1/_rap_WL_n{314,313,311}_24`). Forms, days and the rule for the proposal were frozen before the runs:
+`D:/GnssProcessorSupport/gates/link_iono_screen_1221/FORECAST_decision_forms.md`. Full text: `gates/week_1221/reports/vrs-rover_08.md`.
+
+| | A, as built | B, refused as soon as zero is refused | C, B and waiting while it cannot be tested |
+|---|---|---|---|
+| Wrong decisions stopped, by the frozen reader | 8 of 13 | 11 of 13 | 13 of 13 |
+| The same by the longer list of `orbit-design` | 8 of 16 | 11 of 16 | 16 of 16 |
+| Right decisions put off, of 11,601 | 1 | 4, for 1.5 to 10 minutes | 3,941 |
+| Galileo held share lost, points a day | 0 | at most 0.002 | 2.6 to 3.0 |
+| Link-minutes on a wrong pair until the screen names it | 58 | 14 | none |
+
+- **By the frozen rule form B should take the place of A, and C should not be built.** On all eight days A stops 22 of 30 and B 26 of 30, for six more
+  right decisions put off. B is not built. None of the three days had a rough ionosphere.
+- **An edge of the phase datum that keeps the others out is not reached.** On day 317 ASHL E33 was the only link of its satellite with an
+  integer for six hours, while thirty stations agreed with each other on another fraction (`orbit-design`). The screen needs five links with
+  integers. The wide-lane window test can take such links away: the two have not been run together.
+- **A station can change lane as a whole.** On day 311 ONAB took three wrong pairs and a wrong edge within 21 minutes, and the test then
+  named the older, right links as the minority.
+- **Edges of the phase datum on a wrong lane:** seven more long ones, 14 over the eight days, half of them at P446.
+- **Twelve links on which young networks of day 316 and the settled one disagree:** the young ones are right in all twelve
+  (`gates/link_iono_screen_1221/TWELVE_LINKS.md`).
+
+## 10. Open
 
 1. The arming, which is the author's.
 2. Receivers on the products of the three unseen days.
 3. Whether the wire should declare the move of a whole satellite to another lane with a new discontinuity count.
-4. A refusal at a decision as soon as zero is refused, without asking for half a step: ONAB E21 on day 319 would be refused at
-   once. That form, and one in which a decision waits while its link cannot be tested, are frozen with a forecast for days 314, 313 and 311
-   (`FORECAST_decision_forms.md`).
+4. Form B of section 9 as a second setting, default off.
+5. The screen together with the wide-lane window test and with the test after a network stop.
+6. The edge of the phase datum that keeps a satellite's other links from an integer: no test reads it.
