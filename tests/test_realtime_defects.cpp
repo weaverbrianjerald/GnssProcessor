@@ -48,7 +48,7 @@ struct RealtimeDefectTestAccess {
 
     static uint64_t liveFingerprint(const RealTimeEngine& e) { return e.rtSnapshotFingerprint_(); }
     static void stage(RealTimeEngine& e, const RtStateSnapshot& snap) {
-        e.staged_rt_snap_ = std::make_unique<RtStateSnapshot>(snap);
+        e.rt_snap_.staged = std::make_unique<RtStateSnapshot>(snap);
     }
     static void apply(RealTimeEngine& e, double tow) {
         const std::vector<RinexObservation> raw;

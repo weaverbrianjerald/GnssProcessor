@@ -124,9 +124,7 @@ public:
     RealTimeEngine(GnssConfig& config, LogManager& log_manager);
 
     /**
-     * @brief Out-of-line (RealTimeEngine.cpp): the staged_rt_snap_ unique_ptr holds a
-     *        forward-declared RtStateSnapshot, so the destructor must be emitted where
-     *        the complete type is visible.
+     * @brief Out-of-line (RealTimeEngine.cpp): the destruction of the owned components is compiled once, there.
      */
     ~RealTimeEngine();
 
@@ -1109,8 +1107,8 @@ public:
      *         estimation tail.
      */
     std::optional<GnssTime> lastProcessedEpochTime() const {
-        if (!has_processed_epoch_) return std::nullopt;
-        return last_processed_epoch_;
+        if (!rt_snap_.has_last_epoch) return std::nullopt;
+        return rt_snap_.last_epoch;
     }
 
     /**
@@ -1154,7 +1152,7 @@ public:
      * @return Const reference to the engine-held status: @c NotStaged until a restore is
      *         attempted, then @c Restored or @c Discarded (with the refusal reason).
      */
-    const RtSnapshotRestoreStatus& stateSnapshotRestoreStatus() const { return rt_snap_restore_; }
+    const RtSnapshotRestoreStatus& stateSnapshotRestoreStatus() const { return rt_snap_.restore; }
 
     // --- The rule of the clock reaction, public for its test ------------------
     /**
@@ -1795,14 +1793,8 @@ private:
     /// The wet-delay seed's table, seeded flag and counters (network.closed_loop.zwd_prior "seed"); null when off.
     /// A member, not epoch context: the seeded flag must survive from epoch to epoch.
     std::unique_ptr<NetworkZwdPrior> zwd_prior_;
-    /// The cadence and carry settings (network.closed_loop.cadence, carry.*); null before initialize.
-    std::shared_ptr<const UserCarryConfig> carry_cfg_;
-    /// The observation epochs since the last one handed to the filter, with their pending flags ("network_epochs").
-    ObsEpochBuffer cadence_buffer_;
+    UserCadenceState cadence_;   ///< The user's cadence: its settings, the epochs' buffer, the guard.
     UserCarryState carry_;
-    /// The every_epoch guard: the previous epoch's time and whether its one warning has gone out.
-    double cadence_guard_prev_s_{ -1.0 };
-    bool cadence_guard_warned_{ false };
     /// The age of every output row in a live rehearsal (logs/output_age.csv; armed by the live path only).
     OutputAgeTrace output_age_;
     /// What the wire declares about its integer frame (@ref setWireChainContext).
@@ -1865,19 +1857,7 @@ private:
     /// (RTCM streams, pre-RTA-3 products) never triggers it, so those runs are
     /// byte-identical.
     uint32_t  last_ssr_generation_id_{ 0 };
-    // --- RT filter-state snapshot (RealTimeEngineStateSnap.cpp) -----------
-    /// Parsed-but-unapplied snapshot staged by loadStateSnapshotStaged_; applied
-    /// or discarded (one-shot) at the top of the first processEpoch.  Never set
-    /// unless realtime.state_snapshot_path is non-empty.
-    std::unique_ptr<RtStateSnapshot> staged_rt_snap_;
-    double    rt_snap_last_write_s_{ -1.0 };   ///< Continuous GPS seconds of the last snapshot write (-1 = never).
-    bool      rt_snap_layout_warned_{ false }; ///< One-shot warn for an unserializable state layout (unknown dynamic index).
-    RtSnapshotRestoreStatus rt_snap_restore_;  ///< Outcome of the one-shot staged resume (Restored, Discarded or NotStaged).
-    /// The epoch the live filter memory is "as of": set at the
-    /// processEpoch tail, just before the cadence-gated snapshot write, so
-    /// writeStateSnapshotTo stamps (and checks) that epoch.
-    GnssTime  last_processed_epoch_{ 0, 0.0 };
-    bool      has_processed_epoch_{ false };
+    RtSnapshotState rt_snap_;   ///< The filter-state snapshot: the staged resume and the last write.
     PhaseBiasStepState pb_step_;   ///< The reactions to a phase-bias step: their ledgers.
 
     AmbLevelState amb_level_;   ///< The ambiguity level check; untouched with processing.amb_level_check off.

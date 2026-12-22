@@ -7,8 +7,6 @@
  */
 
 #include "realtime/RealTimeEngine.hpp"
-#include "realtime/RtStateSnapshot.hpp"  // complete type for staged_rt_snap_'s destructor
-#include "realtime/NetworkZwdPrior.hpp"  // complete type for zwd_prior_'s destructor
 #include "aiding/ImuAidingSource.hpp"   // full type for aiding_manager_->imu() wiring
 #include "app/EpochUpdateSupport.hpp"
 #include "products/ProductCache.hpp"
@@ -70,8 +68,7 @@ RealTimeEngine::RealTimeEngine(GnssConfig& config, LogManager& log_manager)
     : config_(config), log_manager_(log_manager) {
 }
 
-// Out-of-line so the staged_rt_snap_ unique_ptr's deleter sees the complete
-// RtStateSnapshot type (forward-declared in the header).
+// Out-of-line: the destruction of the owned components is compiled once, here.
 RealTimeEngine::~RealTimeEngine() = default;
 
 // ---------------------------------------------------------------------------
@@ -714,8 +711,8 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
 
     // The live filter memory is now "as of" this epoch: the stamp that
     // writeStateSnapshotTo uses and checks against the network copy.
-    last_processed_epoch_ = ctx.current_time;
-    has_processed_epoch_  = true;
+    rt_snap_.last_epoch = ctx.current_time;
+    rt_snap_.has_last_epoch = true;
 
     // RT filter-state snapshot: cadence-gated atomic write of the live filter
     // memory, after the epoch's full estimation tail so the snapshot carries

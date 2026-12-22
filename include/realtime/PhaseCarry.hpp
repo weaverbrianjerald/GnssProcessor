@@ -24,12 +24,14 @@
 
 #include "common/GnssTypes.hpp"
 #include "config/UserCarryConfig.hpp"
+#include "realtime/ObsEpochBuffer.hpp"
 #include "rinex/RinexParser.hpp"
 
 #include <Eigen/Dense>
 #include <deque>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -339,6 +341,17 @@ namespace GnssProcessor {
         std::optional<CarryAnchor> step_old;
         /// closed_loop_carry.csv and closed_loop_carry_spans.csv ("network_epochs" only).
         std::ofstream trace, span_trace;
+    };
+
+    /// Run state of the user's cadence (network.closed_loop.cadence): what decides which epochs the filter runs.
+    struct UserCadenceState {
+        /// The cadence and carry settings (network.closed_loop.cadence, carry.*); null before initialize.
+        std::shared_ptr<const UserCarryConfig> config;
+        /// The observation epochs since the last one handed to the filter, with their pending flags ("network_epochs").
+        ObsEpochBuffer buffer;
+        /// The every_epoch guard: the previous epoch's time and whether its one warning has gone out.
+        double guard_prev_s{ -1.0 };
+        bool guard_warned{ false };
     };
 
 }  // namespace GnssProcessor

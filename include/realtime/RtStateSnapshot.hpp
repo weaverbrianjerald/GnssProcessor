@@ -59,6 +59,7 @@
 #include <filesystem>
 #include <istream>
 #include <map>
+#include <memory>
 #include <ostream>
 #include <set>
 #include <string>
@@ -67,6 +68,7 @@
 #include <Eigen/Dense>
 
 #include "filter/HeldMemory.hpp"
+#include "math/TimeUtils.hpp"
 
 namespace GnssProcessor {
 
@@ -204,6 +206,22 @@ struct RtSnapshotRestoreStatus {
     std::string scope;                ///< "core" | "full" (Restored).
     std::size_t n_latches{ 0 };       ///< Initializer seed latches set by the restore (Restored; card CRS2).
     std::string reason;               ///< The refusal reason (Discarded).
+};
+
+/// Run state of the snapshot seam (RealTimeEngineStateSnap.cpp).
+struct RtSnapshotState {
+    /// Parsed-but-unapplied snapshot staged by loadStateSnapshotStaged_; applied
+    /// or discarded (one-shot) at the top of the first processEpoch.  Never set
+    /// unless realtime.state_snapshot_path is non-empty.
+    std::unique_ptr<RtStateSnapshot> staged;
+    double    last_write_s{ -1.0 };   ///< Continuous GPS seconds of the last snapshot write (-1 = never).
+    bool      layout_warned{ false }; ///< One-shot warn for an unserializable state layout (unknown dynamic index).
+    RtSnapshotRestoreStatus restore;  ///< Outcome of the one-shot staged resume (Restored, Discarded or NotStaged).
+    /// The epoch the live filter memory is "as of": set at the
+    /// processEpoch tail, just before the cadence-gated snapshot write, so
+    /// writeStateSnapshotTo stamps (and checks) that epoch.
+    GnssTime  last_epoch{ 0, 0.0 };
+    bool      has_last_epoch{ false };
 };
 
 } // namespace GnssProcessor
