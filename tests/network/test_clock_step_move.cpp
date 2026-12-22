@@ -413,6 +413,19 @@ TEST(ClockStepMove, AStepOfACarriedClockMovesItsCarriedValueAndLetsItGo) {
         EXPECT_EQ(cp.fold.disposition, cp.sat == "G04" ? CarryDisposition::Anchored : CarryDisposition::Loose) << cp.sat;
 }
 
+/// The mark that a released clock gets on the wire would step the satellite's phases: none is written for a clock that was
+/// moved by the step it is let go for, and one is, as without the key, for a clock that is let go only.
+TEST(ClockStepMove, AMovedClockIsLetGoWithoutAMark) {
+    for (const bool large : {true, false}) {
+        Bed b(large ? "mark_moved" : "mark_named", kKey);
+        const NetworkEpoch& e = b.begin({{"G02", large ? Step{0.5} : small(0.15, 0.15)}});
+        b.solve(e, {0.0, large ? 0.5 : 0.85, -0.5, 2.0});
+        EXPECT_EQ(b.counters().cta_trip_slip_clk, 1) << large;
+        EXPECT_FALSE(b.fx.ctx().carry.clk_anchor.sat.at("G02").anchored) << large;
+        EXPECT_EQ(b.counters().cta_marks, large ? 0 : 1) << large;
+    }
+}
+
 /// The emission is told how far each clock was moved since the last one, an epoch that was not emitted included, once.
 TEST(ClockStepMove, TheEmissionIsToldHowFarEachClockWasMoved) {
     Bed b("emission", kKey);

@@ -47,7 +47,8 @@
  * **The users.**  A clock that steps does so in their phases too, and a change of the a priori product cancels in
  * what they apply, so neither breaks an ambiguity.  The emitter would read such a move as a step of the
  * satellite's phase biases, from about 3 cm on, and declare it; it is told how far each clock was moved since its
- * last emission (@c NetworkSatSolution::record_step_m) and reads across it.
+ * last emission (@c NetworkSatSolution::record_step_m) and reads across it.  Nor is a clock mark written for a
+ * clock that is let go at its moved value: in the reference files it would step the satellite's phases as well.
  *
  * The steps are applied in the carry before the epoch's rows are built, so an epoch that ends early keeps
  * them, and the next reading runs from that epoch.

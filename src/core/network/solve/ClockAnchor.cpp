@@ -465,10 +465,12 @@ bool coupledRowsOnOwnClockColumn(const NetworkRunContext& ctx, const std::string
 
 /// The decoupling edge: state transition, event and wire mark, in one path.
 /// Returns true when an edge fired (the satellite was ANCHORED).
+/// @p known_step: the clock's value was moved by the step it is let go for (network.clock_anchor_step_move), so the
+/// emitter reads across it and no mark is written; a mark would step the satellite's phases on the wire too.
 bool decouple(NetworkRunContext& ctx, NetworkRunTraces& traces, const GnssTime& t,
               const std::string& sat, const char* reason,
               std::optional<double> statistic, std::optional<double> threshold,
-              const std::string& detail) {
+              const std::string& detail, bool known_step = false) {
     net::NetworkEntities& entities = ctx.entities;   // written: sats
     ClockAnchorSat& st = ctx.carry.clk_anchor.sat[sat];
     const bool was_anchored = st.anchored;
@@ -494,7 +496,7 @@ bool decouple(NetworkRunContext& ctx, NetworkRunTraces& traces, const GnssTime& 
     }
     traces.emitEvent(t, "CLK_ANCHOR", "cta_decouple", sat, "", statistic, threshold,
                      "refloat", fmt::format("reason={};{}{}", reason, detail, seed_tag));
-    if (ctx.knobs.cta_mark) {
+    if (ctx.knobs.cta_mark && !known_step) {
         net::markSat(entities, sat, net::Disc::ClockAnchor);
         ++ctx.counters.cta_marks;
     }
@@ -610,10 +612,12 @@ void networkClockAnchorGuard(NetworkRunContext& ctx, const GnssConfig& config_,
         if (it == anchor.sat.end() || !it->second.slip_clk_pending) continue;
         ++ctx.counters.cta_trip_slip_clk;
         const auto stp = sat_clock_step.find(sat);
+        const bool known_step = net::getSat(ctx.entities.sats, sat, &net::SatelliteState::clock_moved_m) != nullptr;
         decouple(ctx, traces, se_time, sat, "slip_clk",
                  stp != sat_clock_step.end() ? std::optional<double>(std::abs(stp->second))
                                              : std::optional<double>{},
-                 std::nullopt, "IF-TD satellite clock event; folded LOOSE");
+                 std::nullopt,
+                 std::string("IF-TD satellite clock event; folded LOOSE") + (known_step ? ";moved=1" : ""), known_step);
         anchor.stepped[sat] = ClockStepCause::ClockEvent;
     }
     if (datum_changed) {
