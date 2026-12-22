@@ -1,0 +1,132 @@
+# SPC3: a station is named only when its phases misfit beyond their stated noise (continuation of card SPC2)
+
+**STATUS**
+
+- **id:** SPC3
+- **topic:** network-vehicle
+- **status:** open
+- **summary:** Continuation of card [SPC2](SPC2-EARTHQUAKE-RESPONSE-46B.md) at the 60 KB bar. RAIM's station prominence is a
+  ratio, a station's effect over the spread of all stations' effects, and the spread goes to nothing where nearly every
+  row fits by itself. After a stop of the network, or beside a stop of half of it, healthy stations stand far over any bar
+  on it. Route A of the earthquake response and rule F of the station verdict now ask such a station whether its phases
+  misfit beyond their own stated noise: chi-square with the rows' redundancy as degrees of freedom, at a level that follows
+  from the accepted rate of false openings. No key: no run of the record is asked.
+- **dates in the text:** 2026-12-22 (the defect, the test, the count on quiet runs, what it leans on; the proof runs are to
+  come)
+- **knobs / posture:** no key of its own. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
+  which every run now reads, with the earthquake response on or off. The test leans on `network.stop_windup_walk`, on in
+  the reference files.
+- **code:** branch `net/misfit-test-2026-12-22` from `int/2026-12-01` at 515f052: ac23351 (the test and the loader's
+  warning), 159c333 (route A), c5c34a1 (rule F). The two mends are taken together or not at all (the managing session,
+  2026-12-22).
+- **run dirs:** `D:/GnssProcessorSupport/runs_gap/` (`_rap_K3_*` the proofs, `_rap_K0_*` the engine of int).
+- **source:** the managing session's orders and rulings of 2026-12-22 (11:37 the form, 12:49 rule F, 12:52 one unit), and
+  report 05 of the card census. Gate folder `D:/GnssProcessorSupport/gates/earthquake_r46/stop_d/`.
+
+**Outcome.** Open: built in code, not proven yet. Beside a stop of every second station on 2026 day 154 the reference files
+open 13 stations today with nothing moved; after an hour's stop of every station they open 13 to 18 on four days. On the
+recorded residuals of these runs the test leaves no group and names no healthy station, while the simulated earthquake's
+three stations and two simulated stations at fault pass it at any redundancy. On nine quiet runs 23 of 292,310
+station-epochs are over the bar where the level states 222, and never three at one epoch.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. 2026-12-22: route A counts a station only when its phases misfit beyond their stated noise (no key)
+
+**The defect.** After a stop of the whole network the response opened 13 to 18 stations where nothing had moved (card [SPC2](SPC2-EARTHQUAKE-RESPONSE-46B.md), section 15; day 155, read since, 16). Route A reads RAIM's station prominence, which is a ratio: a station's effect over the spread of all stations' effects. Where nearly every row fits by
+itself, the spread goes to nothing, and stations that fit well stand far over the bar of 10. The spread is 0.04 to 0.08 at ordinary epochs of eight observed mornings and 0.10 to 0.13 at the simulated earthquake's.
+
+| nothing has moved | over the bar | the spread there |
+|---|---|---|
+| every station stops for an hour, days 146 and 154 | 17 and 12, at the return | 0.0001, 0.0004 |
+| every station stops for 20 or 40 minutes, days 146 and 154 | 3 to 13, 30 s after the return | 0.0002 to 0.0007 (day 146) |
+| every second station stops for an hour, days 146 and 154 | 5 and 25 of those that went on, at the return | 0.023, 0.007 |
+
+The first two are the epoch in which the network gives up its held integers all at once. So the cause is the ratio and not the stop, and a guard by time, which card SPC2 names as to do, would not have covered the third: a stop of every second station opened 13 on day 154 (`runs_gap/_rap_K0_PT154`, the armed
+file, engine m1222r50f).
+
+**The rule.** Where the ratio alone makes a group, each of its stations is asked for two sums over its phase observation rows: the misfit, w v² with the stated weight w and the residual v, and the rows' redundancy numbers. It counts, and is opened, only when the misfit exceeds chi-square with that redundancy
+as degrees of freedom, at least one. The carried values are left out, as RAIM leaves them out with `network.raim_prior_channel`, which every reference file has on. At every other epoch nobody is asked and nothing changes.
+
+**The level has no number of its own.** Three and more of the stations read are over their tests together by chance no more often than `network.station_open_move_false_per_day` allows (0.0288 a day, the rate of the fourth route; the binomial tail). For 53 stations and an epoch of 30 s that is 7.6e-4 a station. An epoch after a
+gap has the gap's share, as in the fourth route, so its bar is lower.
+
+| degrees of freedom | 1 | 2 | 3 | 5 | 10 | 30 |
+|---|---|---|---|---|---|---|
+| misfit needed, an epoch of 30 s | 11.3 | 14.4 | 16.8 | 21.1 | 30.3 | 60.7 |
+| the first epoch after an hour's stop | 8.3 | 11.1 | 13.4 | 17.3 | 25.9 | 54.6 |
+
+The misfit is a sum of squares whose variances add up to the redundancy, none of them over 1. That chi-square with the redundancy rounded up bounds its tail was checked with Imhof's integral for redundancies of 0.05 to 10 shared over the rows in four ways: the stated chance is reached and not exceeded.
+
+**What the recorded residuals say.** A station's own redundancy is not in the traces, so both ends were read, one degree of freedom and all rows. The network's sum is there (`network_vcf.csv`): 1.5 to 2.0 a station on average at the return from an hour's stop, 10 beside a stop of every second station, 20 at ordinary epochs.
+
+| | stations over the ratio's bar | misfit | over the test at one degree, at all rows |
+|---|---|---|---|
+| back after an hour, days 154 and 146 | 12, 17 | up to 1.7, 1.6 | 0, 0 |
+| 30 s after 20 and 40 minutes | 3 to 13 | up to 1.0 | 0, 0 |
+| beside a stop of every second station, days 146 and 154 | 5, 25 | up to 2.6, 12 | 0 and 1, 0 |
+| the simulated earthquake, 02:00:00 | 3 | 65, 112, 155 | 3, 3 |
+
+**Does the stated noise carry the bar?** Counted on every epoch after the first hour of nine quiet runs, eight observed mornings and the simulator, 292,310 station-epochs (`out_quiet_count.txt`):
+
+| redundancy taken | 1 | 5 | 10 | 20 | 30 |
+|---|---|---|---|---|---|
+| the bar | 11.3 | 21.1 | 30.3 | 46.2 | 60.7 |
+| station-epochs over it; the level states 222 for any of these columns | 849 | 206 | 83 | 23 | 12 |
+
+- A station's redundancy on these runs is about 20 (19.4 to 20.6 in the median). There 23 pass where 222 are stated, and no epoch has three stations over the bar. Even at one degree of freedom only three epochs have three, all on day 155.
+- The noise is stated too large: the network's phase misfit is 0.15 to 0.17 of its redundancy in the median and 0.25 at the most (`out_redundancy.txt`). So the test passes chance less often than it states, and it is blunter toward a small move than its level suggests.
+- The far tail is heavier than chi-square all the same: 12 pass the bar at thirty, and single stations reach 60 to 102 (KIT3, SGOC, CHUR and REYK among them).
+
+**An older rule is set aside by this count.** Card [PRIOR-RESIDUAL-CENSUS](../../record/cards/raim-qc/PRIOR-RESIDUAL-CENSUS.md) holds that a critical value is empirical, never tabular, because the tails of this data are not Gaussian, and card [IOS](../user-ar/IOS-NETWORK-IONOSPHERE-SAME-EPOCH-SIGMA.md) found a chi-square test that tripped 1.8 times as often as stated. Here the named distribution at a stated level comes first, by
+the author's rule on thresholds (relayed by the managing session, 2026-12-22), and the count is its check. The count is repeated on the quiet mornings of the proof.
+
+**The test leans on the wind-up carried through the stop** (`network.stop_windup_walk`, armed in the reference files on 2026-12-22). A gap of more than 300 s breaks the accumulated wind-up off, and whole cycles are missing from the phases afterwards. Four pairs of runs that differ by that key alone, an hour's stop, read at the return (`out_walk_need.txt`; found by the card census, report 05):
+
+| day | 146 | 147 | 154 | 155 |
+|---|---|---|---|---|
+| largest misfit without the walk, with it | 23.3, 1.3 | 15.6, 2.9 | 19.2, 1.7 | 10.8, 3.2 |
+| stations over the ratio's bar and over the test at one degree, without and with | 2, 0 | 3, 0 | 1, 0 | 2, 0 |
+
+At the redundancy the rows have there, fewer may stand. The loader now warns where the response or the station verdict is armed without the walk.
+
+**No blind minutes.** A guard by time (600 s after a gap) was tried first and is not part of this change. The author spoke against a test that is off for a time without a fallback (card [PSF](../slip/PSF-POSTFIT-SLIP-FLAG.md), the rulings of 2026-12-01). The question is asked at every epoch that has a group, the first after a gap included.
+
+**No key.** A mend goes in without one where every run of the record stays identical (the author, 2026-12-22, relayed by the managing session). No run of the record holds a stop, and route A had no group in the nine quiet runs of list B, so nobody is asked there. The log changes: the response's start-up
+sentence and one line at the run's end (epochs at which stations were asked, stations left out, epochs left without a group). An epoch at which they are asked is the event `pos_open_misfit`: every station asked with its misfit, its redundancy and the bar it had to exceed.
+
+**Unit cases.** `test_network_station_misfit.cpp`: the level of one station against the binomial tail, the bar by redundancy, the misfit and the redundancy of a station on a small solve, the accepted rate with the response off, the loader's warning. `test_station_open_misfit.cpp`: day 154's return with and without the question, the earthquake with every
+row counted as a full degree of freedom, a station that fits beside a group that stands, nobody asked without a group or in the stations' first minutes, a station beside two that the fourth route opened.
+
+**Not shown yet.** The proof runs, forecast before the first compile: the four stops of an hour, the short stops and the half stops, the earthquake with and without the fourth route, two quiet mornings, and two runs without the walk that show how far the test leans on it. Route C reads the congruence screen, whose stated errors are short at the first sweep after a stop: the same question
+is open there and this rule does not answer it.
+
+Files, all in `D:/GnssProcessorSupport/gates/earthquake_r46/stop_d/`: `FORECAST_misfit.md`, `out_chi_group.txt`, `out_spread.txt`, `out_effect.txt`, `out_gap_level.txt`, `out_bound.txt`, `out_redundancy.txt`, `out_quiet_count.txt`, `out_walk_need.txt`.
+
+## 2. 2026-12-22: rule F of the station verdict asks the same question (no key)
+
+**The defect.** Rule F makes a station suspect when RAIM's prominence is over 40, and the congruence screen then takes it out (card [SVD](../raim-qc/SVD-STATION-VERDICT.md)). It reads the ratio of section 1. Beside a stop of every second station (2026 day 154, 02:00 to 03:00, the response off, `runs_gap/_rap_PT154`) four stations that had
+gone on and had not moved stood over 40 at the return. GUAM and SGOC went out at that epoch and PARK 15 minutes later, on the screen's statistic of 4.9, 18.4 and 6.3 over its bar of 4. They came back after 58, 81 and 73 minutes, each at its held coordinate.
+
+With the response as armed today nobody is suspect there: route A opens 13 stations and the epoch is solved again (`_rap_K0_PT154`). With section 1 alone the first solve would stand and the three would go out (reasoned from `_rap_PT154`; no run of it exists). So the two mends belong together, and the managing session ruled that they are taken together or not at all. After a stop of every station the question does not arise, since the verdict starts anew there.
+
+**The rule.** A station over the bar that the rule reads is asked for its misfit as in section 1, at the level of one station alone: the epoch's share of the accepted rate, shared over the stations read. For 53 stations and 30 s that is 1.9e-7, a bar of 27.1 at one degree of freedom. A station that fits is not named. Nobody else is asked.
+
+| | misfit | needed at one degree | at all rows |
+|---|---|---|---|
+| right: S48 and S13 of the simulator (cases E7 and E8), the epoch they were named | 425, 439 | 27 | 74, 87 |
+| right: the later epochs at which they stood over 40 | 193 and more | 27 | 70 to 87 |
+| wrong: GUAM, HKSL, PARK, SGOC, day 154, 03:00:00 | 4.0, 2.1, 3.0, 12 | 27 | 97, 70, 84, 93 |
+
+**What the test is not.** At the level of one station alone the misfit is no safeguard by itself: on the nine quiet runs of section 1 four of 292,310 station-epochs pass it at a redundancy of 20 where 0.05 are stated (KIT3, SGOC and CHUR twice, 77 to 102; `out_quiet_count_single.txt`). RAIM's ratio stood at 6.5 to 10.5 there, far under 40, and no station-epoch passed both bars. So the test takes namings of the ratio away and adds none.
+
+**No key.** Rule F names nobody in the 18 networks of the record (`runs_rA`, GE10 and BA10), so none of them changes. The log changes: the verdict's start-up sentence and one line at the run's end. A station that fits at a prominence over the bar is the event `sta_fits`. The level comes from
+`network.station_open_move_false_per_day`, which every run now reads: 0.0288 a day where the file does not set it, also in a file that arms the verdict without the response. The start-up sentence gives the key and the value.
+
+**Unit cases** (`test_network_station_verdict_misfit.cpp`): a station that fits at a prominence of 58 is not named, one that misfits is, nobody is asked whom the rule does not read, whom the rule reads.
+
+**Not shown yet.** The runs of `FORECAST_rulef.md`: the half stop with the response off and on, and the two stations at fault on the armed simulator file against the engine of int.
+
+Files in `D:/GnssProcessorSupport/gates/earthquake_r46/stop_d/`: `out_rule_f.txt`, `out_rule_f_series.txt`, `out_quiet_count_single.txt`, `FORECAST_rulef.md`.
