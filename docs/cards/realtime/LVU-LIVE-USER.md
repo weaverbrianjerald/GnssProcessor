@@ -509,16 +509,17 @@ first Ctrl+C: it stores the stop flag and returns TRUE. Its comment gives the pu
 traces is not lost.
 
 **What a trial showed.** A script with a handler of the same rule ran on a pseudo console; the engine itself was not tried. The process was
-gone 9 ms after the close. Its main thread, which looked at the flag every 1 ms, never saw it set. On a close Windows ends the process as
-soon as the handler returns, so the main loop does not come to its orderly end.
+gone 9 ms after the close. Its main thread, which looked at the flag every 1 ms, never saw it set. Microsoft's page on `HandlerRoutine`
+says the same: when a handler returns TRUE for a close, the system terminates the process. The main loop therefore does not come to its
+orderly end.
 
 | point | state |
 |---|---|
 | runs concerned | both streaming runs, `runRealTime` and `runClosedLoopLive` |
 | what is probably lost | what the trace files and logs still hold in memory, the last epoch and the run-end lines; not measured on the engine |
 | Ctrl+C and Ctrl+Break | not concerned: the process goes on when the handler returns TRUE |
-| logoff and shutdown | the same branch of the handler; not tried |
-| a remedy to weigh | for these three events the handler returns only after the main loop has ended, within the time Windows allows |
+| logoff and shutdown | the same branch of the handler; not tried. By the same page only services receive these two signals, so a run in a window ends without them |
+| a remedy to weigh | for a close, the handler returns only after the main loop has ended; the page gives it 5 s (`SPI_GETHUNGAPPTIMEOUT`) |
 | its proof | a live run from a file, ended by closing its window, whose traces and run-end lines are complete |
 
 **Until then** a live run is ended with Ctrl+C. The point waits for the return to real time (section 9).
