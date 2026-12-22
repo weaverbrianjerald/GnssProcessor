@@ -177,7 +177,7 @@ namespace GnssProcessor {
          *
          * A station the verdict took out is proven as a user of the network's own products before it
          * returns; a still user estimates one position, which the proof compares with the station's held
-         * coordinate (network/qc/StationUser.hpp).
+         * coordinate (network/qc/StationReturn.hpp).
          *
          * @param rinex_path The station's RINEX observation file (its header seeds the antenna).
          * @return A PPP-RTK consumer @c GnssConfig with position process noise 0.
