@@ -13,8 +13,9 @@
  *   ionosphere(station, satellite) = level(satellite) + east(satellite) e + north(satellite) n + offset(station)
  *
  * with e and n the station's position in the plane that touches the Earth at the stations' centre, and the offset
- * the receiver's own part, one number per station and epoch.  The level that all satellites and all offsets can
- * share is not determined; a vanishing ridge takes it up and moves no value the test reads.
+ * the receiver's own part, one number per station and epoch.  Three freedoms are not determined: a level, an east
+ * and a north slope common to all satellites can sit in the offsets as well.  A vanishing ridge takes them up and
+ * moves no value the test reads; the degrees of freedom come from the rank of the fit, which leaves them out.
  *
  * The test, on this epoch alone:
  *   1. Every link is compared with the fit made without it, over a scale made without it: Student's t with

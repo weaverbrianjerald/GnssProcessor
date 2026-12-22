@@ -387,6 +387,19 @@ namespace GnssProcessor {
     /// `sig_e_m/sig_n_m/sig_u_m` their conditional sigmas (m).
     inline constexpr const char* kStationPositionHeader =
         "week,tow,station,e_m,n_m,u_m,sig_e_m,sig_n_m,sig_u_m\n";
+    /// network_covariance_identity.csv header (network.trace_covariance_identity,
+    /// network/diag/CovarianceIdentity.hpp): one row per station with a wet-delay column and compared epoch.
+    /// `rows` carried rows matched with what the last epoch left, `cut` rows an event had cut loose from the border,
+    /// `absent` states left there that have no row now, `older` rows of a station that returns, `unmatched` rows
+    /// with no counterpart, `shrunk` matched rows
+    /// that entered with less variance than they were left with, `loose_clocks` clocks folded loose this
+    /// epoch; `std_m` the engine's sigma of the wet delay, `std_honest_m` the sigma after one
+    /// honest step, `ratio` the quotient of the two variances, `clk_ratio_min` and `clk_sat` the lowest
+    /// ratio over the satellites' clocks, `named` the links behind a low ratio (station, satellite or
+    /// kind of state, its part of 1 - ratio).
+    inline constexpr const char* kCovarianceIdentityHeader =
+        "week,tow,station,rows,cut,absent,older,unmatched,shrunk,loose_clocks,"
+        "std_m,std_honest_m,ratio,clk_ratio_min,clk_sat,named\n";
     /// network_datum_graph.csv header (docs/record/SPEC_datum_graph_census.md INC-2).
     /// One row per (epoch × constellation) the census touched: tier 1 saw the
     /// constellation, or a tier-2 cell or a contingency identity named it.  The
@@ -925,6 +938,8 @@ namespace GnssProcessor {
         /// sqrt(S- - S+) (empty when not positive), @c nis = e^2 / (S- - S+).
         std::ofstream phase_visible_trace;
         const std::filesystem::path phase_visible_trace_path;   ///< path of network_phase_visible.csv
+        std::ofstream covariance_identity_trace;   ///< network.trace_covariance_identity: the honest step's ratios (networkCovarianceIdentity).
+        const std::filesystem::path covariance_identity_trace_path;   ///< path of network_covariance_identity.csv
         /// The native broadcast clock a priori's wire stamp (
         /// @c network.apriori_source @c sp3_brdc_clock): one row per clock record per
         /// emitted epoch.  @c iode the stamped record (-1: none selectable), @c c_est_m the

@@ -3,7 +3,7 @@
  * @brief Run-end report of the closed-loop integer-recovery harness (the held-out consumer).
  *
  * The harness runs inside the emit store (network/emit/EmitStore.cpp) on a consumer the setup
- * builds (network/driver/ApplicationNetworkSetup.cpp); its tallies are the driver's ClosedLoopTally.
+ * builds (network/driver/SetupUser.cpp); its tallies are the driver's ClosedLoopTally.
  *
  * The table that orders the reports is network/runend/RunEnd.cpp.
  */

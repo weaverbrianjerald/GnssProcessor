@@ -268,6 +268,8 @@ add_library(gnss_core STATIC
     src/core/products/SsrCorrectionStore.cpp
     src/core/products/SignalDeclaration.cpp
     src/core/products/NetworkProductEmitter.cpp
+    src/core/products/NetworkProductEmitterPrepass.cpp
+    src/core/products/NetworkProductEmitterState.cpp
     src/core/products/PhaseVisibleStepTest.cpp
     src/core/products/PhaseStepClassTest.cpp
     src/core/products/WanderTerm.cpp
@@ -294,6 +296,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngineUnrecorded.cpp
     src/core/realtime/RealTimeEngineGrossRows.cpp
     src/core/realtime/RealTimeEngineSlipQc.cpp
+    src/core/realtime/RealTimeEngineTurboEdit.cpp
     src/core/realtime/RealTimeEngineThreeCarrier.cpp
     src/core/realtime/RealTimeEngineGfJump.cpp
     src/core/realtime/RealTimeEngineWindUpRestart.cpp
@@ -448,6 +451,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixStopTest.cpp
     src/core/network/ar/RingFixTreeEdge.cpp
     src/core/network/ar/RingFixDecide.cpp
+    src/core/network/ar/RingFixWideLaneWindows.cpp
     src/core/network/ar/RingFixPostfit.cpp
     src/core/network/ar/ArSuspect.cpp
     src/core/network/ar/ArcGraph.cpp
@@ -503,6 +507,7 @@ add_library(gnss_core STATIC
     src/core/network/carry/ClockClone.cpp
     src/core/network/carry/SharedHistory.cpp
     src/core/network/diag/PhaseVisibleDiag.cpp
+    src/core/network/diag/CovarianceIdentity.cpp
     src/core/network/emit/PbHoldClone.cpp
     src/core/network/assembly/ParamRegistry.cpp
     src/core/network/assembly/ParamInventory.cpp
@@ -545,9 +550,16 @@ if(MSVC)
     # covariance against the batch tipped it over the Debug section limit (C1128).
     set_source_files_properties(tests/network/test_coupling_exact_update.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_network_covariance_identity.cpp: two dense recursions beside the run-context
+    # headers cross the Debug section limit (C1128).
+    set_source_files_properties(tests/network/test_network_covariance_identity.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
     # tests/network/test_network_coupling_absent.cpp: the estimator, the exact update and the harvest border in one
     # unit (the oracle of the absent update solves the normal equations both ways).
     set_source_files_properties(tests/network/test_network_coupling_absent.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_border_clone.cpp: the run-context headers it includes grew past the Debug section limit (C1128).
+    set_source_files_properties(tests/network/test_border_clone.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
     # tests/network/test_ring_fix_stop_test.cpp: the joint test of the held integers against its own dense solution on random
     # networks, beside the run fixture's engines, crosses the Debug section limit (C1128).
@@ -963,6 +975,7 @@ add_executable(gnss_tests
     tests/network/test_network_station_verdict_week_roll.cpp
     tests/network/test_network_station_position_pull.cpp
     tests/network/test_clock_anchor_slip_clk.cpp
+    tests/network/test_clock_anchor_stop.cpp
     tests/network/test_clock_anchor_clock_share.cpp
     tests/network/test_clock_anchor_coupled_resolve.cpp
     tests/network/test_network_solprep_disc.cpp
@@ -1399,6 +1412,7 @@ add_executable(gnss_tests
     tests/network/test_cross_section_test.cpp
     tests/network/test_cross_section_small.cpp
     tests/network/test_ring_fix_settle.cpp
+    tests/network/test_ring_fix_wl_windows.cpp
     tests/network/test_network_postfit_code.cpp
     tests/network/test_network_ar_suspect.cpp
     tests/network/test_common_band_scope.cpp
@@ -1439,6 +1453,7 @@ add_executable(gnss_tests
     tests/test_clock_level_carry.cpp
     tests/test_clock_index_sorted_runs.cpp
     tests/network/test_coupling_exact_update.cpp
+    tests/network/test_network_covariance_identity.cpp
     tests/network/test_network_coupling_absent.cpp
     tests/network/test_coupling_row_flat_sums.cpp
     tests/network/test_carry_key.cpp

@@ -222,6 +222,161 @@ bool closedLoopUserCheckContract(const GnssConfig& file, const SbasisContract& f
 // The build
 // ---------------------------------------------------------------------------------------------------------------------
 
+namespace {
+
+/// Whether a loaded precise product would shadow the broadcast records the wire refers to; logs the reason.
+bool preciseProductShadows(const ClosedLoopUserWire& wire, bool nbp_wire, bool brdc_wire, const std::string& who,
+                           spdlog::logger& log) {
+    if (nbp_wire && ProductCache::getInstance().getClockCount() > 0) {
+        log.error("{}: the product's S line declares a native broadcast clock ('{}'), but {} CLK sample(s) were "
+                   "loaded from the data root; a CLK would shadow the broadcast clock the wire refers to.  Use the "
+                   "native data root (no CLK files).", who, wire.contract.apriori_product_id,
+                   ProductCache::getInstance().getClockCount());
+        return true;
+    }
+    if (brdc_wire && (ProductCache::getInstance().getOrbitCount() > 0
+                      || ProductCache::getInstance().getClockCount() > 0)) {
+        log.error("{}: the product's S line declares the broadcast orbit and clock ('{}'), but {} SP3 orbit node(s) "
+                   "and {} CLK sample(s) were loaded from the data root; a precise orbit or clock would shadow the "
+                   "broadcast records the wire refers to.  Use a data root without SP3 and CLK files.", who,
+                   wire.contract.apriori_product_id, ProductCache::getInstance().getOrbitCount(),
+                   ProductCache::getInstance().getClockCount());
+        return true;
+    }
+    return false;
+}
+
+/// Open the trace files.  False, with an error logged, when the epoch trace cannot be written.
+///
+/// Same schema as NetworkRunTraces' closed_loop_trace.csv so one grading script reads harness runs and these runs
+/// alike.  Written here (not through NetworkRunTraces) because that class owns the producer's stream set and
+/// constructing it would demand producer state a user has none of; the header, row and formatter are shared
+/// (ConsumerTrace.hpp).
+bool openTraces(ClosedLoopUser& u) {
+    auto& log = u.log;
+    const std::string& who = u.who;
+    const std::filesystem::path& log_dir = u.log_dir;
+    const RealTimeEngine& consumer = *u.engine;
+    const NetworkConfig& nc = u.file->getNetworkConfig();
+    const ClosedLoopConfig& cl = nc.closed_loop;
+    std::filesystem::create_directories(log_dir);
+    const std::filesystem::path cl_path = log_dir / "closed_loop_trace.csv";
+    u.cl_trace.open(cl_path);
+    if (!u.cl_trace) {
+        log->error("{}: failed to open {}", who, cl_path.string());
+        return false;
+    }
+    u.cl_trace << kConsumerTraceHeader;
+    // Per-satellite companion (network.trace_consumer_sat): the header and the row formatter are the in-process
+    // stream's (ConsumerSatTrace.hpp), and the stamp is the (week, tow) of the closed_loop_trace.csv row, so the two
+    // files join exactly.  Unarmed, nothing is opened.
+    if (nc.trace_consumer_sat) {
+        const std::filesystem::path cls_path = log_dir / "closed_loop_sat_trace.csv";
+        u.cl_sat_trace.open(cls_path);
+        if (u.cl_sat_trace)
+            u.cl_sat_trace << kConsumerSatTraceHeader;
+        else
+            log->warn("{}: failed to open {}", who, cls_path.string());
+    }
+    // The detached hold's test trace (estimation.ambiguity_resolution.detached_hold): one row per constellation's
+    // held set tested and per entry test, stamped like closed_loop_trace.csv.  Unarmed, nothing is opened.
+    if (consumer.detachedHoldActive()) {
+        const std::filesystem::path clh_path = log_dir / "closed_loop_held_test.csv";
+        u.cl_held_trace.open(clh_path);
+        if (u.cl_held_trace)
+            u.cl_held_trace << heldTestTraceHeader() << '\n';
+        else
+            log->warn("{}: failed to open {}", who, clh_path.string());
+    }
+    // The post-fit screen trace (filter.trace_postfit_screen): one row per exclusion, phase action and re-admission
+    // of the user filter's post-fit screen, stamped like closed_loop_trace.csv.  Unarmed, nothing is opened.
+    if (consumer.postFitScreenTraceActive()) {
+        const std::filesystem::path pfs_path = log_dir / "closed_loop_postfit_screen.csv";
+        u.cl_pfs_trace.open(pfs_path);
+        if (u.cl_pfs_trace)
+            u.cl_pfs_trace << kPostFitScreenTraceHeader;
+        else
+            log->warn("{}: failed to open {}", who, pfs_path.string());
+    }
+    // The observe-mode integer search's two files (network.closed_loop.ar_observe with trace_ar_fixes): the headers
+    // and the row formatters are the in-process streams' (ArObserve.hpp), the stamp is the (week, tow) of the
+    // closed_loop_trace.csv row.  Unarmed, nothing is opened.
+    if (u.observe_on && cl.trace_ar_fixes) {
+        const std::filesystem::path fix_path = log_dir / "closed_loop_ar_fixes.csv";
+        const std::filesystem::path ep_path  = log_dir / "closed_loop_ar_epoch.csv";
+        u.cl_ar_fix_trace.open(fix_path);
+        u.cl_ar_epoch_trace.open(ep_path);
+        if (u.cl_ar_fix_trace)   u.cl_ar_fix_trace << kArFixTraceHeader;
+        else log->warn("{}: failed to open {}", who, fix_path.string());
+        if (u.cl_ar_epoch_trace) u.cl_ar_epoch_trace << kArEpochTraceHeader;
+        else log->warn("{}: failed to open {}", who, ep_path.string());
+    }
+    return true;
+}
+
+/// Truth in the frame the consumer estimates: the configured coordinate is a published (monument-referenced)
+/// position, the state is the ARP.  The truth is reduced by the eccentricity of the station's RINEX header (the
+/// engine's header) so up_m carries no antenna-height offset.  The reduction is an exact no-op on a 0/0/0 header,
+/// which keeps these arms comparable to the live-harness numbers they are graded against.
+void setTruth(ClosedLoopUser& u) {
+    auto& log = u.log;
+    const std::string& who = u.who;
+    const RealTimeEngine& consumer = *u.engine;
+    const ClosedLoopConfig& cl = u.file->getNetworkConfig().closed_loop;
+    u.truth = Eigen::Vector3d(cl.station.position_ecef.data());
+    {
+        const Eigen::Vector3d hen = consumer.headerAntennaDeltaHen();
+        u.truth = Coordinates::markerToArp(u.truth, hen);
+        if (hen.norm() > 1e-6)
+            log->info("{}: truth reduced marker -> ARP via ANTENNA: DELTA H/E/N ({:.4f}, {:.4f}, {:.4f}) m", who,
+                      hen(0), hen(1), hen(2));
+    }
+    u.truth_llh = Coordinates::ecefToLlh(u.truth);
+}
+
+/// The window and the handover.
+///
+/// Contract: the store reflects this epoch's products before the consumer reads them.  The live harness emits and
+/// then consumes within one epoch, and a consumer lagging by one epoch would grade a stream one interval stale
+/// (30 s at a 30 s cadence).  The handover therefore passes every record up to and including the current
+/// observation time plus sync_tol, and passes records in order even across skipped or windowed-out observation
+/// epochs, so the emitter's cross-epoch counter state stays continuous.
+void openHandover(ClosedLoopUser& u, const ClosedLoopUserWire& wire) {
+    const GnssConfig& file = *u.file;
+    const NetworkConfig& nc = file.getNetworkConfig();
+    const ClosedLoopConfig& cl = nc.closed_loop;
+    RealTimeEngine& consumer = *u.engine;
+    const bool live = (wire.records == nullptr);
+    u.sync_tol = std::max(0.5, nc.epoch_sync_tolerance_s);
+    u.start_offset_s = file.networkStartOffsetHours() * 3600.0;
+    u.max_duration_s = file.getMaxDuration();
+    // The network records reach the user only through the handover (card RGW version 2): every record and heartbeat
+    // at or before the processed epoch, in file order, into the store and its emitter, the wire chain and the
+    // regional pair's growing tables.  With network.closed_loop.epoch_wait_s 0 (the default) each observation epoch
+    // is handed over at once, as before; above 0 an observation epoch of the user's receiver waits in `pending` until
+    // its network epoch is complete, withheld, missed or found between network epochs (replay_latency_s delays each
+    // record's visibility), and the queue decides whether it runs or is skipped (never run without the network's
+    // rows, however long the network stays away: an outage is a long skip).  The grid before two records are known is
+    // the network interval the user is told (network.closed_loop.network_interval_s, 30 s), owned by the carry's
+    // settings (config/UserCarryConfig.hpp); its default applies when the closed_loop object holds none.
+    const UserCarryConfig carry_defaults;
+    const UserCarryConfig& carry_cfg = cl.carry ? *cl.carry : carry_defaults;
+    const double network_interval_s = carry_cfg.network_interval_s;
+    u.handover = std::make_unique<NetworkEpochQueue>(cl.epoch_wait_s, cl.replay_latency_s, u.sync_tol,
+                                                     network_interval_s);
+    // Where the queue waits, a skip longer than the wind-up accumulator's horizon (or a gap of the receiver) restarts
+    // it: the response re-floats what the restart stepped (realtime/WindUpRestartResponse.hpp), armed here without
+    // its key.
+    if (u.handover->waits()) consumer.armWindUpRestartResponse();
+    if (!live) {
+        u.handover->stage(*wire.records, *wire.statuses);
+        u.records_total = wire.records->size();
+        u.statuses_total = wire.statuses->size();
+    }
+}
+
+} // namespace
+
 std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, ClosedLoopUserWire& wire,
                                                    const std::filesystem::path& log_dir, LogManager& log_manager,
                                                    const std::string& who, const std::string& end_tag) {
@@ -252,8 +407,8 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     }
 
     // --- The consumer engine ----------------------------------------------------------------------------------------
-    // Identical construction to ApplicationNetworkSetup's closed-loop block, so the paths cannot diverge in what "the
-    // consumer" means.
+    // Identical construction to networkSetupClosedLoopUser (network/driver/SetupUser.cpp), so the paths cannot
+    // diverge in what "the consumer" means.
     auto owned = std::make_unique<ClosedLoopUser>(closedLoopUserConfig(file));
     ClosedLoopUser& u = *owned;
     u.who = who;
@@ -318,24 +473,9 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
         return nullptr;
     }
     consumer.setArIgnoreMwWl(!consumer_config.getArWlOnly());
-    if (nbp_wire && ProductCache::getInstance().getClockCount() > 0) {
-        log->error("{}: the product's S line declares a native broadcast clock ('{}'), but {} CLK sample(s) were "
-                   "loaded from the data root; a CLK would shadow the broadcast clock the wire refers to.  Use the "
-                   "native data root (no CLK files).", who, wire.contract.apriori_product_id,
-                   ProductCache::getInstance().getClockCount());
-        return nullptr;
-    }
-    if (brdc_wire && (ProductCache::getInstance().getOrbitCount() > 0
-                      || ProductCache::getInstance().getClockCount() > 0)) {
-        log->error("{}: the product's S line declares the broadcast orbit and clock ('{}'), but {} SP3 orbit node(s) "
-                   "and {} CLK sample(s) were loaded from the data root; a precise orbit or clock would shadow the "
-                   "broadcast records the wire refers to.  Use a data root without SP3 and CLK files.", who,
-                   wire.contract.apriori_product_id, ProductCache::getInstance().getOrbitCount(),
-                   ProductCache::getInstance().getClockCount());
-        return nullptr;
-    }
+    if (preciseProductShadows(wire, nbp_wire, brdc_wire, who, *log)) return nullptr;
     // The per-satellite readout, armed before the product-routing branch as the harness does
-    // (ApplicationNetworkSetup), so the baseline arm has it too.  Measure-only: the consumer's solve is unchanged.
+    // (network/driver/SetupUser.cpp), so the baseline arm has it too.  Measure-only: the consumer's solve is unchanged.
     consumer.setConsumerSatTrace(nc.trace_consumer_sat);
     // The wire's integer-frame declarations for the observe-mode search: the file's phase datum now (-1 for a wire
     // without an S line, which the chain gate refuses), and the chain component of each phase bias as its record is
@@ -375,110 +515,9 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
                   "(closed_loop.consume_network_products = false).", who);
     }
 
-    // --- The trace files ---------------------------------------------------------------------------------------------
-    // Same schema as NetworkRunTraces' closed_loop_trace.csv so one grading script reads harness runs and these runs
-    // alike.  Written here (not through NetworkRunTraces) because that class owns the producer's stream set and
-    // constructing it would demand producer state a user has none of; the header, row and formatter are shared
-    // (ConsumerTrace.hpp).
-    std::filesystem::create_directories(log_dir);
-    const std::filesystem::path cl_path = log_dir / "closed_loop_trace.csv";
-    u.cl_trace.open(cl_path);
-    if (!u.cl_trace) {
-        log->error("{}: failed to open {}", who, cl_path.string());
-        return nullptr;
-    }
-    u.cl_trace << kConsumerTraceHeader;
-    // Per-satellite companion (network.trace_consumer_sat): the header and the row formatter are the in-process
-    // stream's (ConsumerSatTrace.hpp), and the stamp is the (week, tow) of the closed_loop_trace.csv row, so the two
-    // files join exactly.  Unarmed, nothing is opened.
-    if (nc.trace_consumer_sat) {
-        const std::filesystem::path cls_path = log_dir / "closed_loop_sat_trace.csv";
-        u.cl_sat_trace.open(cls_path);
-        if (u.cl_sat_trace)
-            u.cl_sat_trace << kConsumerSatTraceHeader;
-        else
-            log->warn("{}: failed to open {}", who, cls_path.string());
-    }
-    // The detached hold's test trace (estimation.ambiguity_resolution.detached_hold): one row per constellation's
-    // held set tested and per entry test, stamped like closed_loop_trace.csv.  Unarmed, nothing is opened.
-    if (consumer.detachedHoldActive()) {
-        const std::filesystem::path clh_path = log_dir / "closed_loop_held_test.csv";
-        u.cl_held_trace.open(clh_path);
-        if (u.cl_held_trace)
-            u.cl_held_trace << heldTestTraceHeader() << '\n';
-        else
-            log->warn("{}: failed to open {}", who, clh_path.string());
-    }
-    // The post-fit screen trace (filter.trace_postfit_screen): one row per exclusion, phase action and re-admission
-    // of the user filter's post-fit screen, stamped like closed_loop_trace.csv.  Unarmed, nothing is opened.
-    if (consumer.postFitScreenTraceActive()) {
-        const std::filesystem::path pfs_path = log_dir / "closed_loop_postfit_screen.csv";
-        u.cl_pfs_trace.open(pfs_path);
-        if (u.cl_pfs_trace)
-            u.cl_pfs_trace << kPostFitScreenTraceHeader;
-        else
-            log->warn("{}: failed to open {}", who, pfs_path.string());
-    }
-    // The observe-mode integer search's two files (network.closed_loop.ar_observe with trace_ar_fixes): the headers
-    // and the row formatters are the in-process streams' (ArObserve.hpp), the stamp is the (week, tow) of the
-    // closed_loop_trace.csv row.  Unarmed, nothing is opened.
-    if (u.observe_on && cl.trace_ar_fixes) {
-        const std::filesystem::path fix_path = log_dir / "closed_loop_ar_fixes.csv";
-        const std::filesystem::path ep_path  = log_dir / "closed_loop_ar_epoch.csv";
-        u.cl_ar_fix_trace.open(fix_path);
-        u.cl_ar_epoch_trace.open(ep_path);
-        if (u.cl_ar_fix_trace)   u.cl_ar_fix_trace << kArFixTraceHeader;
-        else log->warn("{}: failed to open {}", who, fix_path.string());
-        if (u.cl_ar_epoch_trace) u.cl_ar_epoch_trace << kArEpochTraceHeader;
-        else log->warn("{}: failed to open {}", who, ep_path.string());
-    }
-
-    // Truth in the frame the consumer estimates: the configured coordinate is a published (monument-referenced)
-    // position, the state is the ARP.  The truth is reduced by the eccentricity of the station's RINEX header (the
-    // engine's header) so up_m carries no antenna-height offset.  The reduction is an exact no-op on a 0/0/0 header,
-    // which keeps these arms comparable to the live-harness numbers they are graded against.
-    u.truth = Eigen::Vector3d(cl.station.position_ecef.data());
-    {
-        const Eigen::Vector3d hen = consumer.headerAntennaDeltaHen();
-        u.truth = Coordinates::markerToArp(u.truth, hen);
-        if (hen.norm() > 1e-6)
-            log->info("{}: truth reduced marker -> ARP via ANTENNA: DELTA H/E/N ({:.4f}, {:.4f}, {:.4f}) m", who,
-                      hen(0), hen(1), hen(2));
-    }
-    u.truth_llh = Coordinates::ecefToLlh(u.truth);
-
-    // --- The window and the handover ---------------------------------------------------------------------------------
-    // Contract: the store reflects this epoch's products before the consumer reads them.  The live harness emits and
-    // then consumes within one epoch, and a consumer lagging by one epoch would grade a stream one interval stale
-    // (30 s at a 30 s cadence).  The handover therefore passes every record up to and including the current
-    // observation time plus sync_tol, and passes records in order even across skipped or windowed-out observation
-    // epochs, so the emitter's cross-epoch counter state stays continuous.
-    u.sync_tol = std::max(0.5, nc.epoch_sync_tolerance_s);
-    u.start_offset_s = file.networkStartOffsetHours() * 3600.0;
-    u.max_duration_s = file.getMaxDuration();
-    // The network records reach the user only through the handover (card RGW version 2): every record and heartbeat
-    // at or before the processed epoch, in file order, into the store and its emitter, the wire chain and the
-    // regional pair's growing tables.  With network.closed_loop.epoch_wait_s 0 (the default) each observation epoch
-    // is handed over at once, as before; above 0 an observation epoch of the user's receiver waits in `pending` until
-    // its network epoch is complete, withheld, missed or found between network epochs (replay_latency_s delays each
-    // record's visibility), and the queue decides whether it runs or is skipped (never run without the network's
-    // rows, however long the network stays away: an outage is a long skip).  The grid before two records are known is
-    // the network interval the user is told (network.closed_loop.network_interval_s, 30 s), owned by the carry's
-    // settings (config/UserCarryConfig.hpp); its default applies when the closed_loop object holds none.
-    const UserCarryConfig carry_defaults;
-    const UserCarryConfig& carry_cfg = cl.carry ? *cl.carry : carry_defaults;
-    const double network_interval_s = carry_cfg.network_interval_s;
-    u.handover = std::make_unique<NetworkEpochQueue>(cl.epoch_wait_s, cl.replay_latency_s, u.sync_tol,
-                                                     network_interval_s);
-    // Where the queue waits, a skip longer than the wind-up accumulator's horizon (or a gap of the receiver) restarts
-    // it: the response re-floats what the restart stepped (realtime/WindUpRestartResponse.hpp), armed here without
-    // its key.
-    if (u.handover->waits()) consumer.armWindUpRestartResponse();
-    if (!live) {
-        u.handover->stage(*wire.records, *wire.statuses);
-        u.records_total = wire.records->size();
-        u.statuses_total = wire.statuses->size();
-    }
+    if (!openTraces(u)) return nullptr;
+    setTruth(u);
+    openHandover(u, wire);
     u.regional_growing = consumer.regionalWireGrowing();
     u.contract_check_on = cl.contract_check_running;
     if (u.contract_check_on)
@@ -597,6 +636,62 @@ void handOverStatus(ClosedLoopUser& u, const NetworkProducerStatus& st) {
     if (u.regional_growing) u.engine->regionalWireAddStatus(st);
 }
 
+/// This epoch's rows of the trace files that are open.
+void writeEpochTraces(ClosedLoopUser& u, const ClosedLoopUserEpoch& se, double err3d, const Eigen::Vector3d& enu,
+                      bool ar_ran, const AmbiguityResolution& ar) {
+    RealTimeEngine& consumer = *u.engine;
+    {
+        const Eigen::Matrix3d pos_cov = consumer.getPositionCovariance();
+        ConsumerTraceRow row;
+        row.week      = se.time.week;
+        row.tow       = se.time.tow;
+        row.n_sats    = se.obs.size();
+        row.err_3d_m  = err3d;
+        row.err_enu_m = enu;
+        row.sig_enu_m = enuSigmaFromEcefCovariance(pos_cov, u.truth_llh);
+        row.sig_3d_m  = sigma3dFromCovariance(pos_cov);
+        fillConsumerTraceAr(row, ar_ran, ar);
+        // An epoch the rule for satellites without their stream records left without a corrected solution (below
+        // the solvable floor) is marked; never set unless that rule is armed.
+        if (consumer.lastEpochWithoutCorrectedSolution()) row.ar_gate = "no_corrected_solution";
+        // Float under a refused product contract (the running check); never set unless that check is on.
+        if (consumer.fixingBarred()) row.ar_gate = "contract_refused";
+        u.cl_trace << formatConsumerTraceRow(row);
+    }
+    if (u.cl_pfs_trace.is_open()) {
+        for (const auto& r : consumer.postFitScreenRows())
+            u.cl_pfs_trace << formatPostFitScreenRow(se.time.week, se.time.tow, r);
+        u.n_pfs_rows += static_cast<long long>(consumer.postFitScreenRows().size());
+    }
+    if (u.cl_held_trace.is_open()) {
+        for (const auto& r : consumer.heldTestRows())
+            u.cl_held_trace << formatHeldTestTraceRow(se.time.week, se.time.tow, r);
+        u.n_held_rows += static_cast<long long>(consumer.heldTestRows().size());
+    }
+    if (u.cl_sat_trace.is_open()) {
+        const auto& rows = consumer.consumerSatRows();
+        for (const auto& r : rows)
+            u.cl_sat_trace << formatConsumerSatRow(se.time.week, se.time.tow, r);
+        u.n_cst_rows += static_cast<long long>(rows.size());
+        if (!rows.empty()) ++u.n_cst_epochs;
+    }
+    // The observe-mode search of this epoch, when the engine ran one (a deferred or update-less epoch leaves an
+    // invalid buffer and writes nothing).
+    if (u.cl_ar_fix_trace.is_open() || u.cl_ar_epoch_trace.is_open()) {
+        const ArObserveEpoch& search = consumer.arObserveEpoch();
+        if (search.valid) {
+            const ArEpochErrors err = arEpochErrors(search.summary, u.truth, u.truth_llh);
+            if (u.cl_ar_epoch_trace.is_open())
+                u.cl_ar_epoch_trace << formatArEpochRow(se.time.week, se.time.tow, search.summary, err);
+            if (u.cl_ar_fix_trace.is_open())
+                for (const auto& r : search.rows)
+                    u.cl_ar_fix_trace << formatArFixRow(se.time.week, se.time.tow, r, search.summary);
+            u.n_ar_trace_rows += static_cast<long long>(search.rows.size());
+            ++u.n_ar_trace_epochs;
+        }
+    }
+}
+
 /// One observation epoch through the filter, after the handover of the network records at or before it.
 void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
     RealTimeEngine& consumer = *u.engine;
@@ -664,56 +759,7 @@ void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
     u.band_3d[hour].add(err3d);
     u.band_up[hour].add(enu.z());
 
-    {
-        const Eigen::Matrix3d pos_cov = consumer.getPositionCovariance();
-        ConsumerTraceRow row;
-        row.week      = se.time.week;
-        row.tow       = se.time.tow;
-        row.n_sats    = se.obs.size();
-        row.err_3d_m  = err3d;
-        row.err_enu_m = enu;
-        row.sig_enu_m = enuSigmaFromEcefCovariance(pos_cov, u.truth_llh);
-        row.sig_3d_m  = sigma3dFromCovariance(pos_cov);
-        fillConsumerTraceAr(row, ar_ran, ar);
-        // An epoch the rule for satellites without their stream records left without a corrected solution (below
-        // the solvable floor) is marked; never set unless that rule is armed.
-        if (consumer.lastEpochWithoutCorrectedSolution()) row.ar_gate = "no_corrected_solution";
-        // Float under a refused product contract (the running check); never set unless that check is on.
-        if (consumer.fixingBarred()) row.ar_gate = "contract_refused";
-        u.cl_trace << formatConsumerTraceRow(row);
-    }
-    if (u.cl_pfs_trace.is_open()) {
-        for (const auto& r : consumer.postFitScreenRows())
-            u.cl_pfs_trace << formatPostFitScreenRow(se.time.week, se.time.tow, r);
-        u.n_pfs_rows += static_cast<long long>(consumer.postFitScreenRows().size());
-    }
-    if (u.cl_held_trace.is_open()) {
-        for (const auto& r : consumer.heldTestRows())
-            u.cl_held_trace << formatHeldTestTraceRow(se.time.week, se.time.tow, r);
-        u.n_held_rows += static_cast<long long>(consumer.heldTestRows().size());
-    }
-    if (u.cl_sat_trace.is_open()) {
-        const auto& rows = consumer.consumerSatRows();
-        for (const auto& r : rows)
-            u.cl_sat_trace << formatConsumerSatRow(se.time.week, se.time.tow, r);
-        u.n_cst_rows += static_cast<long long>(rows.size());
-        if (!rows.empty()) ++u.n_cst_epochs;
-    }
-    // The observe-mode search of this epoch, when the engine ran one (a deferred or update-less epoch leaves an
-    // invalid buffer and writes nothing).
-    if (u.cl_ar_fix_trace.is_open() || u.cl_ar_epoch_trace.is_open()) {
-        const ArObserveEpoch& search = consumer.arObserveEpoch();
-        if (search.valid) {
-            const ArEpochErrors err = arEpochErrors(search.summary, u.truth, u.truth_llh);
-            if (u.cl_ar_epoch_trace.is_open())
-                u.cl_ar_epoch_trace << formatArEpochRow(se.time.week, se.time.tow, search.summary, err);
-            if (u.cl_ar_fix_trace.is_open())
-                for (const auto& r : search.rows)
-                    u.cl_ar_fix_trace << formatArFixRow(se.time.week, se.time.tow, r, search.summary);
-            u.n_ar_trace_rows += static_cast<long long>(search.rows.size());
-            ++u.n_ar_trace_epochs;
-        }
-    }
+    writeEpochTraces(u, se, err3d, enu, ar_ran, ar);
 
     if (u.n_processed == 1 || u.n_processed % 120 == 0)
         u.log->info("{}: ep {} (tow {:.1f}) — {} sats, 3D err {:.3f} m (E {:.3f} N {:.3f} U {:.3f}), products "
@@ -838,21 +884,12 @@ bool closedLoopUserEpoch(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
 // The run end
 // ---------------------------------------------------------------------------------------------------------------------
 
-int closedLoopUserEnd(ClosedLoopUser& u) {
+namespace {
+
+/// Flush the trace files and log how many rows each optional one holds.
+void flushTraces(ClosedLoopUser& u) {
     auto& log = u.log;
-    RealTimeEngine& consumer = *u.engine;
     const std::string& who = u.who;
-    // The end of the observations: every record is visible; the epochs still waiting are decided on what the file
-    // holds (an epoch whose network record exists is complete, as at latency 0).
-    if (u.handover->waits()) {
-        drain(u, std::numeric_limits<double>::infinity());
-        log->info("{}: {} Observation epochs without the user's receiver: {}.", who, u.handover->runEndLine(),
-                  u.n_rx_missing);
-        if (u.n_lli_kept > 0 || !u.lli_carry.empty())
-            log->info("{}: loss-of-lock flags of skipped epochs: {} kept, {} observables took them at the next epoch "
-                      "that ran, {} still carried at the end.", who, u.n_lli_kept, u.n_lli_given,
-                      u.lli_carry.size());
-    }
     u.cl_trace.flush();
     if (u.cl_pfs_trace.is_open()) {
         u.cl_pfs_trace.flush();
@@ -881,6 +918,87 @@ int closedLoopUserEnd(ClosedLoopUser& u) {
                   u.n_ar_trace_rows, u.n_ar_trace_epochs, (u.log_dir / "closed_loop_ar_fixes.csv").string(),
                   (u.log_dir / "closed_loop_ar_epoch.csv").string());
     }
+}
+
+/// The run-end lines of the user's engine, the wire's broadcast records and the replay emitter, in their fixed order.
+void logRunEndSummaries(ClosedLoopUser& u) {
+    auto& log = u.log;
+    const std::string& who = u.who;
+    RealTimeEngine& consumer = *u.engine;
+    // The engine's own summaries, in the rt_engine log.  Called here because the users never call
+    // RealTimeEngine::flush(); the lines below are this driver's, in the main log.
+    consumer.logUserRunEndReport(u.end_tag.c_str());
+    if (u.brdc_records && u.nbp_feed)
+        log->info("{}: the wire's stamped broadcast records against the navigation file: {} equal, {} differ, {} "
+                  "missing.", who, u.brdc_records_equal, u.brdc_records_differ, u.brdc_records_missing);
+    else if (u.brdc_records)
+        log->info("{}: {} broadcast record(s) from the wire inserted into the store; {} receiver record(s) ignored.",
+                  who, u.brdc_records_inserted, LiveEphemerisStore::getInstance().receiverRecordsIgnored());
+    if (u.brdc_wire && LiveEphemerisStore::getInstance().galileoSourceRejected() > 0)
+        log->info("{}: Galileo source {}: {} Galileo record(s) of another message ignored by the store.", who,
+                  LiveEphemerisStore::galileoSourceName(LiveEphemerisStore::getInstance().galileoSource()),
+                  LiveEphemerisStore::getInstance().galileoSourceRejected());
+    // The phase-visible step test on the user's own emitter (silent unless the file's S line declares discpv=).  A
+    // replay from the file's first epoch reproduces the producer's run-end counts of the test.
+    if (u.emitter.discPhaseVisibleMinSats() > 0) {
+        const PhaseVisibleCounters& pvc = u.emitter.phaseVisibleCounters();
+        const NetworkProductEmitter::PhaseVisibleEdges& pve = u.emitter.phaseVisibleEdges();
+        log->info("{}: phase-visible step test (discpv={}) on the replay emitter: group-epochs {} ({} against the "
+                  "median, {} below the minimum count); keys tested {}, declared {} ({} below the minimum); legacy "
+                  "verdicts on the tested keys {}; first records {}, returns {} against an older baseline and {} past "
+                  "the horizon, forced {}, without a clock {}.",
+                  who, u.emitter.discPhaseVisibleMinSats(), pvc.groups, pvc.groups_median, pvc.groups_below_min,
+                  pvc.keys_tested, pvc.keys_stepped, pvc.keys_stepped_below_min, pve.legacy_would_step,
+                  pve.first_records, pve.returns_fresh, pve.returns_stale, pve.forced, pve.no_clock);
+    }
+}
+
+/// Hourly level bands, the summary this series supports (a single Theil-Sen slope over it is invalid).
+void logHourBands(ClosedLoopUser& u) {
+    auto& log = u.log;
+    const std::string& who = u.who;
+    log->info("{} hourly bands (hour from first processed epoch):", who);
+    log->info("  hour  n     3D mean   3D med    3D p95    3D max    up mean   up min    up max");
+    std::ofstream bands(u.log_dir / "consumer_replay_hourly.csv");
+    if (bands)
+        bands << "hour,n,err3d_mean_m,err3d_median_m,err3d_p95_m,err3d_max_m,"
+                 "up_mean_m,up_min_m,up_max_m\n";
+    for (auto& [hour, b] : u.band_3d) {
+        auto& up = u.band_up[hour];
+        const double med = b.quantile(0.5), p95 = b.quantile(0.95);
+        const double umean = up.mean();
+        log->info("  {:>4}  {:>4}  {:>8.3f}  {:>8.3f}  {:>8.3f}  {:>8.3f}  {:>8.3f}  {:>8.3f}  {:>8.3f}",
+                  hour, b.n, b.mean(), med, p95, b.max, umean, up.min, up.max);
+        if (bands)
+            bands << hour << ',' << b.n << ','
+                  << fmt::format("{:.4f}", b.mean()) << ','
+                  << fmt::format("{:.4f}", med) << ','
+                  << fmt::format("{:.4f}", p95) << ','
+                  << fmt::format("{:.4f}", b.max) << ','
+                  << fmt::format("{:.4f}", umean) << ','
+                  << fmt::format("{:.4f}", up.min) << ','
+                  << fmt::format("{:.4f}", up.max) << '\n';
+    }
+}
+
+} // namespace
+
+int closedLoopUserEnd(ClosedLoopUser& u) {
+    auto& log = u.log;
+    RealTimeEngine& consumer = *u.engine;
+    const std::string& who = u.who;
+    // The end of the observations: every record is visible; the epochs still waiting are decided on what the file
+    // holds (an epoch whose network record exists is complete, as at latency 0).
+    if (u.handover->waits()) {
+        drain(u, std::numeric_limits<double>::infinity());
+        log->info("{}: {} Observation epochs without the user's receiver: {}.", who, u.handover->runEndLine(),
+                  u.n_rx_missing);
+        if (u.n_lli_kept > 0 || !u.lli_carry.empty())
+            log->info("{}: loss-of-lock flags of skipped epochs: {} kept, {} observables took them at the next epoch "
+                      "that ran, {} still carried at the end.", who, u.n_lli_kept, u.n_lli_given,
+                      u.lli_carry.size());
+    }
+    flushTraces(u);
 
     if (u.contract_check_on) {
         const auto [n_epochs, n_released] = consumer.fixingBarCounts();
@@ -919,56 +1037,8 @@ int closedLoopUserEnd(ClosedLoopUser& u) {
                                     : fmt::format("week {} tow {:.1f}", u.first_fix_week, u.first_fix_tow),
               u.recent_err3d.size(), recent_rms);
 
-    // The engine's own summaries, in the rt_engine log.  Called here because the users never call
-    // RealTimeEngine::flush(); the lines below are this driver's, in the main log.
-    consumer.logUserRunEndReport(u.end_tag.c_str());
-    if (u.brdc_records && u.nbp_feed)
-        log->info("{}: the wire's stamped broadcast records against the navigation file: {} equal, {} differ, {} "
-                  "missing.", who, u.brdc_records_equal, u.brdc_records_differ, u.brdc_records_missing);
-    else if (u.brdc_records)
-        log->info("{}: {} broadcast record(s) from the wire inserted into the store; {} receiver record(s) ignored.",
-                  who, u.brdc_records_inserted, LiveEphemerisStore::getInstance().receiverRecordsIgnored());
-    if (u.brdc_wire && LiveEphemerisStore::getInstance().galileoSourceRejected() > 0)
-        log->info("{}: Galileo source {}: {} Galileo record(s) of another message ignored by the store.", who,
-                  LiveEphemerisStore::galileoSourceName(LiveEphemerisStore::getInstance().galileoSource()),
-                  LiveEphemerisStore::getInstance().galileoSourceRejected());
-    // The phase-visible step test on the user's own emitter (silent unless the file's S line declares discpv=).  A
-    // replay from the file's first epoch reproduces the producer's run-end counts of the test.
-    if (u.emitter.discPhaseVisibleMinSats() > 0) {
-        const PhaseVisibleCounters& pvc = u.emitter.phaseVisibleCounters();
-        const NetworkProductEmitter::PhaseVisibleEdges& pve = u.emitter.phaseVisibleEdges();
-        log->info("{}: phase-visible step test (discpv={}) on the replay emitter: group-epochs {} ({} against the "
-                  "median, {} below the minimum count); keys tested {}, declared {} ({} below the minimum); legacy "
-                  "verdicts on the tested keys {}; first records {}, returns {} against an older baseline and {} past "
-                  "the horizon, forced {}, without a clock {}.",
-                  who, u.emitter.discPhaseVisibleMinSats(), pvc.groups, pvc.groups_median, pvc.groups_below_min,
-                  pvc.keys_tested, pvc.keys_stepped, pvc.keys_stepped_below_min, pve.legacy_would_step,
-                  pve.first_records, pve.returns_fresh, pve.returns_stale, pve.forced, pve.no_clock);
-    }
-
-    // Hourly level bands, the summary this series supports (a single Theil-Sen slope over it is invalid).
-    log->info("{} hourly bands (hour from first processed epoch):", who);
-    log->info("  hour  n     3D mean   3D med    3D p95    3D max    up mean   up min    up max");
-    std::ofstream bands(u.log_dir / "consumer_replay_hourly.csv");
-    if (bands)
-        bands << "hour,n,err3d_mean_m,err3d_median_m,err3d_p95_m,err3d_max_m,"
-                 "up_mean_m,up_min_m,up_max_m\n";
-    for (auto& [hour, b] : u.band_3d) {
-        auto& up = u.band_up[hour];
-        const double med = b.quantile(0.5), p95 = b.quantile(0.95);
-        const double umean = up.mean();
-        log->info("  {:>4}  {:>4}  {:>8.3f}  {:>8.3f}  {:>8.3f}  {:>8.3f}  {:>8.3f}  {:>8.3f}  {:>8.3f}",
-                  hour, b.n, b.mean(), med, p95, b.max, umean, up.min, up.max);
-        if (bands)
-            bands << hour << ',' << b.n << ','
-                  << fmt::format("{:.4f}", b.mean()) << ','
-                  << fmt::format("{:.4f}", med) << ','
-                  << fmt::format("{:.4f}", p95) << ','
-                  << fmt::format("{:.4f}", b.max) << ','
-                  << fmt::format("{:.4f}", umean) << ','
-                  << fmt::format("{:.4f}", up.min) << ','
-                  << fmt::format("{:.4f}", up.max) << '\n';
-    }
+    logRunEndSummaries(u);
+    logHourBands(u);
     return 0;
 }
 

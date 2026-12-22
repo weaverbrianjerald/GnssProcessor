@@ -5,6 +5,7 @@
 
 #include "realtime/NetworkIonoSameEpoch.hpp"
 
+#include "math/RobustStats.hpp"
 #include "math/StudentT.hpp"
 #include "network/qc/CrossSectionTest.hpp"
 #include "realtime/NetworkIonoConstraint.hpp"
@@ -22,22 +23,12 @@ namespace {
 constexpr double kTwoPi = 6.283185307179586;
 constexpr double kPi = 3.141592653589793;
 
-/// The median, the mean of the two middle values for an even count (as numpy's, which card IOS's readers used).
-double medianOf(std::vector<double> v) {
-    const std::size_t n = v.size();
-    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(n / 2), v.end());
-    const double hi = v[n / 2];
-    if (n % 2 == 1) return hi;
-    const double lo = *std::max_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(n / 2));
-    return 0.5 * (lo + hi);
-}
-
 /// (median, MAD) of a non-empty sample.
 std::pair<double, double> medianMad(const std::vector<double>& v) {
-    const double m = medianOf(v);
+    const double m = RobustStats::median(v);
     std::vector<double> a(v.size());
     for (std::size_t i = 0; i < v.size(); ++i) a[i] = std::abs(v[i] - m);
-    return { m, medianOf(std::move(a)) };
+    return { m, RobustStats::median(a) };
 }
 
 /// The test's scale, nu, the weight and the critical value: scale = spread f / t(nu; 0.75) (pair, spread the MAD) or
@@ -227,26 +218,8 @@ void pairSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, co
     const std::string& b = st.stations[1];
     std::vector<std::size_t> cand;
     std::vector<double> d;
-    for (const std::size_t i : idx) {
-        const NetworkIonoLink* la = networkIonoLinkOf(links, a, sats[i].sat);
-        const NetworkIonoLink* lb = networkIonoLinkOf(links, b, sats[i].sat);
-        if (!la || !lb) {
-            out[i].cause = IonoFileCause::Missing;
-        } else if (la->elevation_deg < st.min_elev_deg || lb->elevation_deg < st.min_elev_deg) {
-            out[i].cause = IonoFileCause::LowElevation;
-        } else if (!la->integer || !lb->integer) {
-            out[i].cause = IonoFileCause::NotInteger;
-        } else {
-            out[i].elevation_net_deg = 0.5 * (la->elevation_deg + lb->elevation_deg);
-            cand.push_back(i);
-            d.push_back(la->iono_m - lb->iono_m);
-        }
-    }
-    if (cand.size() < kIonoMinPairSatellites) {
-        for (const std::size_t i : cand) out[i].cause = IonoFileCause::TooFew;
-        return;
-    }
-    const double m = medianOf(d);
+    if (!ionoPairDifferences(st, links, idx, sats, cand, d, out)) return;
+    const double m = RobustStats::median(d);
     std::vector<double> aligned(d.size());
     for (std::size_t k = 0; k < d.size(); ++k) aligned[k] = d[k] - m;
     // The previous epochs of the pool: within the pool's span, at most kIonoPairPoolEpochs - 1 of them.

@@ -542,6 +542,275 @@ void gfJumpTrackMax(double abs_r, double& max_m, std::string& max_id,
     max_id = fmt::format("{}|{}@{:.0f}|el={:.1f}", station, sat, tow, el_deg);
 }
 
+/// One station's dual-band arcs stepped at this epoch; @c arcs is parallel to @c stepped under the joint and the hybrid
+/// form (jointArmed), else empty.
+struct GfStationStep {
+    bool live{false};
+    std::vector<std::pair<const RawSlipObs*, GfArcJumpVerdict>> stepped;
+    std::vector<GfArcJumpArc*> arcs;
+};
+
+/// One tested line of sight's terms of the hybrid form.
+struct GfHybridLink {
+    double raw[3]{kGfHybNaN, kGfHybNaN, kGfHybNaN};     ///< r, the MW step, the IF-TD sample (m)
+    double unit[3]{1.0, 1.0, 1.0};       ///< M, 1, the elevation map
+    double s_own[3]{kGfHybNaN, kGfHybNaN, kGfHybNaN};   ///< the own scale (m)
+    double med[3]{kGfHybNaN, kGfHybNaN, kGfHybNaN};     ///< the station's leave-one-out centre (term units)
+    double s_cs[3]{kGfHybNaN, kGfHybNaN, kGfHybNaN};    ///< ...and scale (term units)
+};
+
+/// The hybrid form's cold terms, fitted on the network's pool of the epoch: each term's degrees of freedom and scale
+/// factor (NaN when the pool forms no fit).
+struct GfHybridFit {
+    double nu[3] = {kGfHybNaN, kGfHybNaN, kGfHybNaN};
+    double k[3]  = {kGfHybNaN, kGfHybNaN, kGfHybNaN};
+};
+
+/// The joint or hybrid form's decision per stepped line of sight of one station, parallel to GfStationStep::stepped.
+struct GfJointDecisions {
+    explicit GfJointDecisions(std::size_t n)
+        : t(n, kGfHybNaN), has_if(n, 0), present(n, 0), pair(n, {0, 0}), p(n, kGfHybNaN) {}
+    std::vector<double> t;                    ///< The statistic; NaN without a term
+    std::vector<char>   has_if;               ///< The ionosphere-free term was used
+    std::vector<char>   present;              ///< The present bar would have flagged it
+    std::vector<std::pair<int, int>> pair;    ///< The best integer pair
+    std::vector<double> p;                    ///< The hybrid form's p-value
+};
+
+/// Step every present station's dual-band arcs (the test is pure on the arc).  The hybrid form's cold terms are fitted
+/// on the whole network's pool, so every station steps before any decides.
+std::vector<GfStationStep> gfStepStations(SlipQcChannel& qc, const std::vector<bool>& present, int n_live,
+                                          double now_s) {
+    const GfArcJumpParams& p = qc.params.gf_jump;
+    GfArcJumpCounters& C = qc.counters.gf_jump;
+    const bool witness_rule = p.witness_k > 0.0;
+    const bool joint        = p.jointArmed();
+    std::vector<GfStationStep> steps(static_cast<std::size_t>(std::max(n_live, 0)));
+    for (int i = 0; i < n_live; ++i) {
+        if (i < static_cast<int>(present.size()) && !present[i]) continue;
+        RawSlipHistory& h = qc.hist[static_cast<std::size_t>(i)];
+        GfStationStep& S = steps[static_cast<std::size_t>(i)];
+        S.live = true;
+        for (const RawSlipObs& row : qc.epoch.rows[static_cast<std::size_t>(i)]) {
+            if (!row.dual) continue;
+            ++C.samples;
+            GfArcJumpArc& arc = h.gf_arcs[row.satellite];
+            const double mw_in = (witness_rule || joint) ? row.mw_m : kGfHybNaN;
+            if (!joint) {
+                S.stepped.emplace_back(&row, gfArcJumpStep(arc, qc.epoch_idx, now_s, row.sig1, row.sig2, row.gf_m,
+                                                           p, mw_in));
+            } else {
+                S.stepped.emplace_back(&row, gfArcJumpAdvance(arc, qc.epoch_idx, now_s, row.sig1, row.sig2,
+                                                              row.gf_m, p, mw_in));
+                S.arcs.push_back(&arc);
+            }
+        }
+    }
+    return steps;
+}
+
+/// The hybrid form's terms (file banner, "The hybrid form"): each tested line of sight's three values, its
+/// own scale where its history holds m values, the station's leave-one-out centre and scale, and the
+/// network's pool of standardized values that fits the cold terms' Student t.
+std::vector<std::vector<GfHybridLink>> gfHybridTerms(SlipQcChannel& qc, std::vector<GfStationStep>& steps,
+                                                     GfHybridFit& fit) {
+    const GfArcJumpParams& p = qc.params.gf_jump;
+    GfArcJumpCounters& C = qc.counters.gf_jump;
+    std::vector<std::vector<GfHybridLink>> hyb(steps.size());
+    std::vector<double> pool[3];
+    for (std::size_t i = 0; i < steps.size(); ++i) {
+        GfStationStep& S = steps[i];
+        if (!S.live) continue;
+        hyb[i].resize(S.stepped.size());
+        std::vector<double> val[3];
+        for (int t = 0; t < 3; ++t) val[t].assign(S.stepped.size(), kGfHybNaN);
+        for (std::size_t k = 0; k < S.stepped.size(); ++k) {
+            auto& [row_ptr, v] = S.stepped[k];
+            if (!v.tested) continue;
+            const RawSlipObs& row = *row_ptr;
+            GfHybridLink& L = hyb[i][k];
+            L.unit[0] = gfArcJumpSlantFactor(row.elev_deg);
+            L.unit[2] = ifElevMap(row.elev_deg);
+            L.raw[0]  = v.r_m;
+            L.raw[1]  = v.mw_step_m;
+            const auto itf = qc.epoch.if_td_sample.find({static_cast<int>(i), row.satellite, row.sig1 + "_" + row.sig2});
+            if (itf != qc.epoch.if_td_sample.end()) L.raw[2] = itf->second.first;
+            const std::deque<double>* own[3] = {&S.arcs[k]->hyb_gf, &S.arcs[k]->hyb_mw, &S.arcs[k]->hyb_if};
+            for (int t = 0; t < 3; ++t) {
+                val[t][k]    = L.raw[t] / L.unit[t];
+                v.hyb_val[t] = val[t][k];
+                if (own[t]->size() >= static_cast<std::size_t>(p.hybrid_m)) {
+                    double ss = 0.0;
+                    for (double x : *own[t]) ss += x * x;
+                    L.s_own[t] = L.unit[t] * std::sqrt(ss / static_cast<double>(own[t]->size()));
+                }
+            }
+        }
+        for (std::size_t k = 0; k < S.stepped.size(); ++k) {
+            if (!S.stepped[k].second.tested) continue;
+            GfHybridLink& L = hyb[i][k];
+            for (int t = 0; t < 3; ++t) {
+                if (!std::isfinite(val[t][k])) continue;
+                gfArcJumpLooCentreScale(val[t], k, L.med[t], L.s_cs[t]);
+                if (std::isfinite(L.s_cs[t]) && L.s_cs[t] > 0.0)
+                    pool[t].push_back(std::abs(val[t][k] - L.med[t]) / L.s_cs[t]);
+            }
+        }
+    }
+    for (int t = 0; t < 3; ++t) {
+        const CrossSectionTail tail = crossSectionTail(pool[t], kGfArcJumpHybridFitP2, kGfArcJumpHybridAlpha);
+        if (!tail.formed) continue;
+        fit.nu[t] = std::max(tail.nu, StudentT::kStudentTMinNu);
+        fit.k[t]  = gfArcJumpMedian(pool[t]) / StudentT::twoSidedQuantile(0.5, fit.nu[t]);
+        ++C.hybrid_fits;
+        if (tail.cold) ++C.hybrid_fits_cold_nu;
+        C.hybrid_nu_sum += fit.nu[t];
+    }
+    return hyb;
+}
+
+/// The hybrid form: every tested line of sight's decision from its three terms, then its arc settles on it.
+void gfHybridDecide(SlipQcChannel& qc, GfStationStep& S, const std::vector<GfHybridLink>& hyb, const GfHybridFit& fit,
+                    GfJointDecisions& d) {
+    const GfArcJumpParams& p = qc.params.gf_jump;
+    GfArcJumpCounters& C = qc.counters.gf_jump;
+    auto& stepped = S.stepped;
+    for (std::size_t k = 0; k < stepped.size(); ++k) {
+        auto& v = stepped[k].second;
+        if (!v.tested) continue;
+        const GfHybridLink& L = hyb[k];
+        double y[3], sc[3], nu[3];
+        for (int t = 0; t < 3; ++t) {
+            y[t] = sc[t] = nu[t] = kGfHybNaN;
+            if (!std::isfinite(L.raw[t])) { ++C.hybrid_terms_none; continue; }
+            if (std::isfinite(L.s_own[t]) && L.s_own[t] > 0.0) {
+                y[t] = L.raw[t]; sc[t] = L.s_own[t]; nu[t] = static_cast<double>(p.hybrid_m);
+                ++C.hybrid_terms_warm;
+            } else if (std::isfinite(L.s_cs[t]) && L.s_cs[t] > 0.0 && std::isfinite(fit.nu[t])) {
+                y[t]  = L.unit[t] * (L.raw[t] / L.unit[t] - L.med[t]);
+                sc[t] = L.unit[t] * L.s_cs[t] * fit.k[t];
+                nu[t] = fit.nu[t];
+                ++C.hybrid_terms_cold;
+            } else {
+                ++C.hybrid_terms_none;
+            }
+        }
+        d.has_if[k] = std::isfinite(y[2]) && std::isfinite(sc[2]) && sc[2] > 0.0;
+        d.p[k]  = gfArcJumpHybridPValue(y, sc, nu, &d.t[k]);
+        if (std::isfinite(d.t[k])) gfArcJumpJointStat(y, sc, &d.pair[k].first, &d.pair[k].second);
+        d.present[k] = v.flagged ? 1 : 0;
+        // A slip is declared only where a slip explains the step better than no slip (T > 0, the likelihood
+        // ratio's decision point) and no slip is rejected at alpha: a step no integer pair fits is not a slip.
+        const bool flag = std::isfinite(d.p[k]) && d.p[k] < kGfArcJumpHybridAlpha && d.t[k] > 0.0;
+        if (std::isfinite(d.p[k]) && d.p[k] < kGfArcJumpHybridAlpha && !(d.t[k] > 0.0))
+            ++C.hybrid_rejects_no_pair;
+        gfArcJumpSettle(*S.arcs[k], v, flag, p);
+    }
+}
+
+/// The joint form: every tested line of sight's decision from its three residuals, then the arcs
+/// settle on it (file banner, "The joint form").
+void gfJointDecide(SlipQcChannel& qc, int i, GfStationStep& S, GfJointDecisions& d) {
+    const GfArcJumpParams& p = qc.params.gf_jump;
+    RawSlipHistory& h = qc.hist[static_cast<std::size_t>(i)];
+    auto& stepped = S.stepped;
+    // The station's disturbance level: each arc's second difference over its slant factor.
+    std::vector<double> vs(stepped.size(), std::numeric_limits<double>::quiet_NaN());
+    std::vector<double> finite;
+    for (std::size_t k = 0; k < stepped.size(); ++k) {
+        const auto& [row, v] = stepped[k];
+        if (std::isfinite(v.y2_m)) {
+            vs[k] = v.y2_m / gfArcJumpSlantFactor(row->elev_deg);
+            finite.push_back(vs[k]);
+        }
+    }
+    // The trailing span: the median of the station's last all-arc scales (before this epoch's).
+    std::vector<double> trail;
+    for (double x : h.gf_joint_sta_scales)
+        if (std::isfinite(x)) trail.push_back(x);
+    const double s_trail = trail.size() >= kGfArcJumpJointTrailMin ? gfArcJumpMedian(trail)
+                                                                   : std::numeric_limits<double>::quiet_NaN();
+    h.gf_joint_sta_scales.push_back(finite.size() >= 2 ? gfArcJumpMadScale(finite)
+                                                       : std::numeric_limits<double>::quiet_NaN());
+    while (h.gf_joint_sta_scales.size() > kGfArcJumpJointTrailEpochs) h.gf_joint_sta_scales.pop_front();
+    for (std::size_t k = 0; k < stepped.size(); ++k) {
+        auto& [row_ptr, v] = stepped[k];
+        const RawSlipObs& row = *row_ptr;
+        if (!v.tested) continue;
+        // Leave-one-out: the other arcs of the station at this epoch.
+        double s_epoch = std::numeric_limits<double>::quiet_NaN();
+        if (std::isfinite(vs[k]) && finite.size() >= kGfArcJumpJointStaMinOthers + 1) {
+            std::vector<double> others;
+            others.reserve(finite.size());
+            for (std::size_t j = 0; j < stepped.size(); ++j)
+                if (j != k && std::isfinite(vs[j])) others.push_back(vs[j]);
+            s_epoch = gfArcJumpMadScale(others);
+        }
+        const double s_level = std::isfinite(s_epoch) && std::isfinite(s_trail) ? std::max(s_epoch, s_trail)
+                             : std::isfinite(s_epoch) ? s_epoch : s_trail;
+        double y[3] = {v.r_m, v.mw_y_m, std::numeric_limits<double>::quiet_NaN()};
+        double sc[3] = {gfArcJumpSlantFactor(row.elev_deg) * s_level, v.mw_s_m,
+                        std::numeric_limits<double>::quiet_NaN()};
+        const auto itf = qc.epoch.if_td_sample.find({i, row.satellite, row.sig1 + "_" + row.sig2});
+        if (itf != qc.epoch.if_td_sample.end()) {
+            y[2]  = itf->second.first;
+            sc[2] = itf->second.second;
+        }
+        d.has_if[k] = std::isfinite(y[2]) && std::isfinite(sc[2]) && sc[2] > 0.0;
+        d.t[k]  = gfArcJumpJointStat(y, sc, &d.pair[k].first, &d.pair[k].second);
+        d.present[k] = v.flagged ? 1 : 0;
+        const bool flag = std::isfinite(d.t[k]) && d.t[k] > p.joint_bar;
+        gfArcJumpSettle(*S.arcs[k], v, flag, p);
+    }
+}
+
+/// The counters of one tested line of sight under the joint or hybrid form.
+void gfCountJointTest(GfArcJumpCounters& C, const GfJointDecisions& d, std::size_t kk, const RawSlipObs& row,
+                      const GfArcJumpVerdict& v, const std::string& sta_name, double tow) {
+    if (!std::isfinite(d.t[kk])) {
+        ++C.joint_no_term;
+    } else {
+        ++C.joint_tests;
+        if (d.has_if[kk]) ++C.joint_tests_if;
+        if (d.present[kk]) {
+            ++C.joint_present_flag;
+            if (v.flagged) ++C.joint_both;
+        } else if (v.flagged) {
+            ++C.joint_only;
+        }
+        if (d.t[kk] > C.joint_max_t || C.joint_max_t_id.empty()) {
+            C.joint_max_t    = d.t[kk];
+            C.joint_max_t_id = fmt::format("{}|{}@{:.0f}|el={:.1f}", sta_name, row.satellite,
+                                           tow, row.elev_deg);
+        }
+    }
+}
+
+/// The witness rule: a flag within what the station's ionosphere makes by itself
+/// stands only with a second witness on this line of sight at this epoch.  Returns whether the flag stands.
+bool gfFlagStands(SlipQcChannel& qc, int i, const RawSlipObs& row, const GfArcJumpVerdict& v, double abs_r,
+                  double s_sta_m, const std::string& sta_name, const SyncedEpoch& se, NetworkRunTraces& traces) {
+    const GfArcJumpParams& p = qc.params.gf_jump;
+    GfArcJumpCounters& C = qc.counters.gf_jump;
+    const auto itd = qc.epoch.if_td_ratio.find({i, row.satellite});
+    const bool witness =
+        (itd != qc.epoch.if_td_ratio.end() && itd->second > kGfArcJumpIfTdWitnessFrac)
+        || row.lli1 != 0 || row.lli2 != 0
+        || v.mw_dev_m > kGfArcJumpMwWitnessCyc * row.lambda_wl_m;
+    if (!gfArcJumpWitnessKeeps(abs_r, s_sta_m, p.witness_k, witness)) {
+        ++C.flags_unwitnessed;
+        traces.emitEvent(se.time, "T1_gf_jump", "gf_jump_unwitnessed", row.satellite, sta_name,
+                         abs_r, p.witness_k * s_sta_m, "kept_out",
+                         fmt::format("{};{};r={:+.4f};bar={:.4f};s_sta={:.4f};s_link={:.4f};"
+                                     "mw_dev={:.3f};el={:.1f}",
+                                     row.sig1, row.sig2, v.r_m, v.thr_m, s_sta_m, v.s_link_m,
+                                     v.mw_dev_m, row.elev_deg));
+        return false;
+    }
+    if (std::isfinite(s_sta_m) && abs_r <= p.witness_k * s_sta_m) ++C.flags_witnessed;
+    return true;
+}
+
 }  // namespace
 
 void networkSlipDrainGfArcJump(SlipQcChannel& qc,
@@ -569,197 +838,23 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
     const bool witness_rule = p.witness_k > 0.0;
     const bool joint        = p.jointArmed();
     const bool hybrid       = p.hybrid_m > 0;
-    constexpr double kNaN   = std::numeric_limits<double>::quiet_NaN();
 
-    // (1) Step every present station's dual-band arcs (the test is pure on the arc).  The hybrid form's
-    //     cold terms are fitted on the whole network's pool, so every station steps before any decides.
-    struct StationStep {
-        bool live{false};
-        std::vector<std::pair<const RawSlipObs*, GfArcJumpVerdict>> stepped;
-        std::vector<GfArcJumpArc*> arcs;
-    };
-    std::vector<StationStep> steps(static_cast<std::size_t>(std::max(n_live, 0)));
+    // Every station steps before any decides: the hybrid form's cold terms are fitted on the whole network's pool.
+    std::vector<GfStationStep> steps = gfStepStations(qc, present, n_live, now_s);
+    GfHybridFit fit;
+    const std::vector<std::vector<GfHybridLink>> hyb =
+        hybrid ? gfHybridTerms(qc, steps, fit) : std::vector<std::vector<GfHybridLink>>(steps.size());
+
+    // Decide and answer, station by station in order.
     for (int i = 0; i < n_live; ++i) {
-        if (i < static_cast<int>(present.size()) && !present[i]) continue;
-        RawSlipHistory& h = qc.hist[static_cast<std::size_t>(i)];
-        StationStep& S = steps[static_cast<std::size_t>(i)];
-        S.live = true;
-        for (const RawSlipObs& row : qc.epoch.rows[static_cast<std::size_t>(i)]) {
-            if (!row.dual) continue;
-            ++C.samples;
-            GfArcJumpArc& arc = h.gf_arcs[row.satellite];
-            const double mw_in = (witness_rule || joint) ? row.mw_m : kNaN;
-            if (!joint) {
-                S.stepped.emplace_back(&row, gfArcJumpStep(arc, qc.epoch_idx, now_s, row.sig1, row.sig2, row.gf_m,
-                                                           p, mw_in));
-            } else {
-                S.stepped.emplace_back(&row, gfArcJumpAdvance(arc, qc.epoch_idx, now_s, row.sig1, row.sig2,
-                                                              row.gf_m, p, mw_in));
-                S.arcs.push_back(&arc);
-            }
-        }
-    }
-
-    // (2) The hybrid form's terms (file banner, "The hybrid form"): each tested line of sight's three values, its
-    //     own scale where its history holds m values, the station's leave-one-out centre and scale, and the
-    //     network's pool of standardized values that fits the cold terms' Student t.
-    struct HybLink {
-        double raw[3]{kGfHybNaN, kGfHybNaN, kGfHybNaN};     ///< r, the MW step, the IF-TD sample (m)
-        double unit[3]{1.0, 1.0, 1.0};       ///< M, 1, the elevation map
-        double s_own[3]{kGfHybNaN, kGfHybNaN, kGfHybNaN};   ///< the own scale (m)
-        double med[3]{kGfHybNaN, kGfHybNaN, kGfHybNaN};     ///< the station's leave-one-out centre (term units)
-        double s_cs[3]{kGfHybNaN, kGfHybNaN, kGfHybNaN};    ///< ...and scale (term units)
-    };
-    std::vector<std::vector<HybLink>> hyb(steps.size());
-    double fit_nu[3] = {kNaN, kNaN, kNaN}, fit_k[3] = {kNaN, kNaN, kNaN};
-    if (hybrid) {
-        std::vector<double> pool[3];
-        for (std::size_t i = 0; i < steps.size(); ++i) {
-            StationStep& S = steps[i];
-            if (!S.live) continue;
-            hyb[i].resize(S.stepped.size());
-            std::vector<double> val[3];
-            for (int t = 0; t < 3; ++t) val[t].assign(S.stepped.size(), kNaN);
-            for (std::size_t k = 0; k < S.stepped.size(); ++k) {
-                auto& [row_ptr, v] = S.stepped[k];
-                if (!v.tested) continue;
-                const RawSlipObs& row = *row_ptr;
-                HybLink& L = hyb[i][k];
-                L.unit[0] = gfArcJumpSlantFactor(row.elev_deg);
-                L.unit[2] = ifElevMap(row.elev_deg);
-                L.raw[0]  = v.r_m;
-                L.raw[1]  = v.mw_step_m;
-                const auto itf = qc.epoch.if_td_sample.find({static_cast<int>(i), row.satellite, row.sig1 + "_" + row.sig2});
-                if (itf != qc.epoch.if_td_sample.end()) L.raw[2] = itf->second.first;
-                const std::deque<double>* own[3] = {&S.arcs[k]->hyb_gf, &S.arcs[k]->hyb_mw, &S.arcs[k]->hyb_if};
-                for (int t = 0; t < 3; ++t) {
-                    val[t][k]    = L.raw[t] / L.unit[t];
-                    v.hyb_val[t] = val[t][k];
-                    if (own[t]->size() >= static_cast<std::size_t>(p.hybrid_m)) {
-                        double ss = 0.0;
-                        for (double x : *own[t]) ss += x * x;
-                        L.s_own[t] = L.unit[t] * std::sqrt(ss / static_cast<double>(own[t]->size()));
-                    }
-                }
-            }
-            for (std::size_t k = 0; k < S.stepped.size(); ++k) {
-                if (!S.stepped[k].second.tested) continue;
-                HybLink& L = hyb[i][k];
-                for (int t = 0; t < 3; ++t) {
-                    if (!std::isfinite(val[t][k])) continue;
-                    gfArcJumpLooCentreScale(val[t], k, L.med[t], L.s_cs[t]);
-                    if (std::isfinite(L.s_cs[t]) && L.s_cs[t] > 0.0)
-                        pool[t].push_back(std::abs(val[t][k] - L.med[t]) / L.s_cs[t]);
-                }
-            }
-        }
-        for (int t = 0; t < 3; ++t) {
-            const CrossSectionTail tail = crossSectionTail(pool[t], kGfArcJumpHybridFitP2, kGfArcJumpHybridAlpha);
-            if (!tail.formed) continue;
-            fit_nu[t] = std::max(tail.nu, StudentT::kStudentTMinNu);
-            fit_k[t]  = gfArcJumpMedian(pool[t]) / StudentT::twoSidedQuantile(0.5, fit_nu[t]);
-            ++C.hybrid_fits;
-            if (tail.cold) ++C.hybrid_fits_cold_nu;
-            C.hybrid_nu_sum += fit_nu[t];
-        }
-    }
-
-    // (3) Decide and answer, station by station in order.
-    for (int i = 0; i < n_live; ++i) {
-        StationStep& S = steps[static_cast<std::size_t>(i)];
+        GfStationStep& S = steps[static_cast<std::size_t>(i)];
         if (!S.live) continue;
         RawSlipHistory& h = qc.hist[static_cast<std::size_t>(i)];
         const std::string& sta_name = stations[static_cast<std::size_t>(i)].name;
-        auto& stepped     = S.stepped;
-        auto& stepped_arc = S.arcs;
-        // The joint form: every tested line of sight's decision from its three residuals, then the arcs
-        // settle on it (file banner, "The joint form").
-        std::vector<double> joint_t(stepped.size(), std::numeric_limits<double>::quiet_NaN());
-        std::vector<char>   joint_if(stepped.size(), 0), joint_present(stepped.size(), 0);
-        std::vector<std::pair<int, int>> joint_pair(stepped.size(), {0, 0});
-        std::vector<double> joint_p(stepped.size(), kNaN);
-        if (hybrid) {
-            for (std::size_t k = 0; k < stepped.size(); ++k) {
-                auto& v = stepped[k].second;
-                if (!v.tested) continue;
-                const HybLink& L = hyb[static_cast<std::size_t>(i)][k];
-                double y[3], sc[3], nu[3];
-                for (int t = 0; t < 3; ++t) {
-                    y[t] = sc[t] = nu[t] = kNaN;
-                    if (!std::isfinite(L.raw[t])) { ++C.hybrid_terms_none; continue; }
-                    if (std::isfinite(L.s_own[t]) && L.s_own[t] > 0.0) {
-                        y[t] = L.raw[t]; sc[t] = L.s_own[t]; nu[t] = static_cast<double>(p.hybrid_m);
-                        ++C.hybrid_terms_warm;
-                    } else if (std::isfinite(L.s_cs[t]) && L.s_cs[t] > 0.0 && std::isfinite(fit_nu[t])) {
-                        y[t]  = L.unit[t] * (L.raw[t] / L.unit[t] - L.med[t]);
-                        sc[t] = L.unit[t] * L.s_cs[t] * fit_k[t];
-                        nu[t] = fit_nu[t];
-                        ++C.hybrid_terms_cold;
-                    } else {
-                        ++C.hybrid_terms_none;
-                    }
-                }
-                joint_if[k] = std::isfinite(y[2]) && std::isfinite(sc[2]) && sc[2] > 0.0;
-                joint_p[k]  = gfArcJumpHybridPValue(y, sc, nu, &joint_t[k]);
-                if (std::isfinite(joint_t[k])) gfArcJumpJointStat(y, sc, &joint_pair[k].first, &joint_pair[k].second);
-                joint_present[k] = v.flagged ? 1 : 0;
-                // A slip is declared only where a slip explains the step better than no slip (T > 0, the likelihood
-                // ratio's decision point) and no slip is rejected at alpha: a step no integer pair fits is not a slip.
-                const bool flag = std::isfinite(joint_p[k]) && joint_p[k] < kGfArcJumpHybridAlpha && joint_t[k] > 0.0;
-                if (std::isfinite(joint_p[k]) && joint_p[k] < kGfArcJumpHybridAlpha && !(joint_t[k] > 0.0))
-                    ++C.hybrid_rejects_no_pair;
-                gfArcJumpSettle(*stepped_arc[k], v, flag, p);
-            }
-        } else if (joint) {
-            // The station's disturbance level: each arc's second difference over its slant factor.
-            std::vector<double> vs(stepped.size(), std::numeric_limits<double>::quiet_NaN());
-            std::vector<double> finite;
-            for (std::size_t k = 0; k < stepped.size(); ++k) {
-                const auto& [row, v] = stepped[k];
-                if (std::isfinite(v.y2_m)) {
-                    vs[k] = v.y2_m / gfArcJumpSlantFactor(row->elev_deg);
-                    finite.push_back(vs[k]);
-                }
-            }
-            // The trailing span: the median of the station's last all-arc scales (before this epoch's).
-            std::vector<double> trail;
-            for (double x : h.gf_joint_sta_scales)
-                if (std::isfinite(x)) trail.push_back(x);
-            const double s_trail = trail.size() >= kGfArcJumpJointTrailMin ? gfArcJumpMedian(trail)
-                                                                           : std::numeric_limits<double>::quiet_NaN();
-            h.gf_joint_sta_scales.push_back(finite.size() >= 2 ? gfArcJumpMadScale(finite)
-                                                               : std::numeric_limits<double>::quiet_NaN());
-            while (h.gf_joint_sta_scales.size() > kGfArcJumpJointTrailEpochs) h.gf_joint_sta_scales.pop_front();
-            for (std::size_t k = 0; k < stepped.size(); ++k) {
-                auto& [row_ptr, v] = stepped[k];
-                const RawSlipObs& row = *row_ptr;
-                if (!v.tested) continue;
-                // Leave-one-out: the other arcs of the station at this epoch.
-                double s_epoch = std::numeric_limits<double>::quiet_NaN();
-                if (std::isfinite(vs[k]) && finite.size() >= kGfArcJumpJointStaMinOthers + 1) {
-                    std::vector<double> others;
-                    others.reserve(finite.size());
-                    for (std::size_t j = 0; j < stepped.size(); ++j)
-                        if (j != k && std::isfinite(vs[j])) others.push_back(vs[j]);
-                    s_epoch = gfArcJumpMadScale(others);
-                }
-                const double s_level = std::isfinite(s_epoch) && std::isfinite(s_trail) ? std::max(s_epoch, s_trail)
-                                     : std::isfinite(s_epoch) ? s_epoch : s_trail;
-                double y[3] = {v.r_m, v.mw_y_m, std::numeric_limits<double>::quiet_NaN()};
-                double sc[3] = {gfArcJumpSlantFactor(row.elev_deg) * s_level, v.mw_s_m,
-                                std::numeric_limits<double>::quiet_NaN()};
-                const auto itf = qc.epoch.if_td_sample.find({i, row.satellite, row.sig1 + "_" + row.sig2});
-                if (itf != qc.epoch.if_td_sample.end()) {
-                    y[2]  = itf->second.first;
-                    sc[2] = itf->second.second;
-                }
-                joint_if[k] = std::isfinite(y[2]) && std::isfinite(sc[2]) && sc[2] > 0.0;
-                joint_t[k]  = gfArcJumpJointStat(y, sc, &joint_pair[k].first, &joint_pair[k].second);
-                joint_present[k] = v.flagged ? 1 : 0;
-                const bool flag = std::isfinite(joint_t[k]) && joint_t[k] > p.joint_bar;
-                gfArcJumpSettle(*stepped_arc[k], v, flag, p);
-            }
-        }
+        auto& stepped = S.stepped;
+        GfJointDecisions d(stepped.size());
+        if (hybrid)     gfHybridDecide(qc, S, hyb[static_cast<std::size_t>(i)], fit, d);
+        else if (joint) gfJointDecide(qc, i, S, d);
         double s_sta_m = std::numeric_limits<double>::quiet_NaN();
         if (witness_rule) {
             std::vector<double> scales;
@@ -775,25 +870,7 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
             if (!v.tested) continue;
             ++C.tests;
             ++h.gf_jump_tests;
-            if (joint) {
-                if (!std::isfinite(joint_t[kk])) {
-                    ++C.joint_no_term;
-                } else {
-                    ++C.joint_tests;
-                    if (joint_if[kk]) ++C.joint_tests_if;
-                    if (joint_present[kk]) {
-                        ++C.joint_present_flag;
-                        if (v.flagged) ++C.joint_both;
-                    } else if (v.flagged) {
-                        ++C.joint_only;
-                    }
-                    if (joint_t[kk] > C.joint_max_t || C.joint_max_t_id.empty()) {
-                        C.joint_max_t    = joint_t[kk];
-                        C.joint_max_t_id = fmt::format("{}|{}@{:.0f}|el={:.1f}", sta_name, row.satellite,
-                                                       se.time.tow, row.elev_deg);
-                    }
-                }
-            }
+            if (joint) gfCountJointTest(C, d, kk, row, v, sta_name, se.time.tow);
             if (v.n_clean > 0) {
                 ++C.scale_tests;
                 if (p.k * v.scale_m > p.floor_m) ++C.scale_bound;
@@ -807,31 +884,12 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
                 continue;
             }
 
-            // The witness rule: a flag within what the station's ionosphere makes by itself
-            // stands only with a second witness on this line of sight at this epoch.
-            if (witness_rule) {
-                const auto itd = qc.epoch.if_td_ratio.find({i, row.satellite});
-                const bool witness =
-                    (itd != qc.epoch.if_td_ratio.end() && itd->second > kGfArcJumpIfTdWitnessFrac)
-                    || row.lli1 != 0 || row.lli2 != 0
-                    || v.mw_dev_m > kGfArcJumpMwWitnessCyc * row.lambda_wl_m;
-                if (!gfArcJumpWitnessKeeps(abs_r, s_sta_m, p.witness_k, witness)) {
-                    ++C.flags_unwitnessed;
-                    traces.emitEvent(se.time, "T1_gf_jump", "gf_jump_unwitnessed", row.satellite, sta_name,
-                                     abs_r, p.witness_k * s_sta_m, "kept_out",
-                                     fmt::format("{};{};r={:+.4f};bar={:.4f};s_sta={:.4f};s_link={:.4f};"
-                                                 "mw_dev={:.3f};el={:.1f}",
-                                                 row.sig1, row.sig2, v.r_m, v.thr_m, s_sta_m, v.s_link_m,
-                                                 v.mw_dev_m, row.elev_deg));
-                    continue;
-                }
-                if (std::isfinite(s_sta_m) && abs_r <= p.witness_k * s_sta_m) ++C.flags_witnessed;
-            }
+            if (witness_rule && !gfFlagStands(qc, i, row, v, abs_r, s_sta_m, sta_name, se, traces)) continue;
 
             // A flag: answer it.
             ++C.flags;
             ++h.gf_jump_flags;
-            if (joint) ++(joint_if[kk] ? C.joint_flags_if : C.joint_flags_no_if);
+            if (joint) ++(d.has_if[kk] ? C.joint_flags_if : C.joint_flags_no_if);
             if (const auto sat_id = SatId::parse(row.satellite))
                 qc.epoch.gf_jump_flagged.insert(LosId{StationId{i}, *sat_id});
             const char* action = "diagnostic";
@@ -856,7 +914,7 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
                 else                         { ++C.flags_cb_kept;    action = "cb_kept"; }
             }
             traces.emitEvent(se.time, "T1_gf_jump", "gf_jump", row.satellite, sta_name,
-                             hybrid ? joint_p[kk] : joint ? joint_t[kk] : abs_r,
+                             hybrid ? d.p[kk] : joint ? d.t[kk] : abs_r,
                              hybrid ? kGfArcJumpHybridAlpha : joint ? p.joint_bar : v.thr_m, action,
                              fmt::format("{};{};r={:+.4f};step={:+.4f};ref={:+.4f};"
                                          "scale={:.4f};n={};el={:.1f}",
@@ -866,10 +924,10 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
                                         ? std::string{}
                                         : ";cb_kept=" + act.cb_kept_sigs)
                                  + (joint ? fmt::format(";joint;pair=({},{});if={};present={}",
-                                                        joint_pair[kk].first, joint_pair[kk].second,
-                                                        joint_if[kk] ? 1 : 0, joint_present[kk] ? 1 : 0)
+                                                        d.pair[kk].first, d.pair[kk].second,
+                                                        d.has_if[kk] ? 1 : 0, d.present[kk] ? 1 : 0)
                                           : std::string{})
-                                 + (hybrid ? fmt::format(";hybrid;T={:.1f};p={:.2e}", joint_t[kk], joint_p[kk])
+                                 + (hybrid ? fmt::format(";hybrid;T={:.1f};p={:.2e}", d.t[kk], d.p[kk])
                                            : std::string{}));
             if (++n_flag <= 12)
                 log_detail += fmt::format("{}{}/{} r={:+.3f}", log_detail.empty() ? "" : ", ",

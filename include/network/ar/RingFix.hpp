@@ -53,6 +53,7 @@
 #include "network/qc/CrossSectionTest.hpp"   // CrossSectionPool (the post-fit monitor's tail estimates)
 #include "network/ar/RingFixLock.hpp"      // RingFixLockAlarm (the lock alarm's state)
 #include "network/ar/RingFixStop.hpp"      // RingFixStopState (the stops of the whole network)
+#include "network/ar/RingFixWideLaneWindows.hpp"   // RingFixWlSums, RingFixWlVerdict (the window test of the wide lane)
 
 #include <spdlog/spdlog.h>
 
@@ -206,9 +207,10 @@ enum class RingFixRefuse : std::uint8_t {
     Barred,        ///< Passed the gate at the integers barred on the link until RingFixLink::barred_until_s (a cut of the tree-edge test).
     Settle,        ///< Passed every test (persistence included), the float still moving over its run (network.ring_fix.settle_test).
     Neighbours,    ///< Would be decided, its link ionosphere a whole step off its neighbours' (network.ring_fix.link_iono_screen).
+    WlWindow,      ///< Passed every other test of the epoch; its wide lane did not pass the window test (network.ring_fix.wl_window_test).
 };
 /// Number of refusal causes.
-inline constexpr std::size_t kRingFixRefuseCount = 14;
+inline constexpr std::size_t kRingFixRefuseCount = 15;
 
 /**
  * @brief The name of a decision rule ("gated", "plain", "log").
@@ -226,7 +228,8 @@ const char* ringFixReleaseName(RingFixRelease c);
 
 /**
  * @brief The name of a refusal cause ("not_candidate", "no_float", "window", "sigma",
- *        "fraction", "lattice", "persist", "odds", "cap", "wl_fraction", "code_event", "barred", "settle", "neighbours").
+ *        "fraction", "lattice", "persist", "odds", "cap", "wl_fraction", "code_event", "barred", "settle", "neighbours",
+ *        "wl_window").
  * @param c The cause.
  * @return Its name as a static string; "?" for a value outside the enum.
  */
@@ -765,6 +768,15 @@ struct RingFixLink {
     // The settle test (network.ring_fix.settle_test): the float and its sigma at the persistence run's first epoch.
     double    settle_nif0{0.0};      ///< n_if at the run's first epoch (cycles of band 1).
     double    settle_sig0{0.0};      ///< Its formal sigma then (cycles).
+    // The window test of the wide lane (network.ring_fix.wl_window_test); all at their initial values with it off.
+    RingFixWlSums wl_sums;           ///< The single-epoch wide lanes behind the network's float while the link is not held.
+    int       wl_due_run{0};         ///< Epochs in a row at which every other test of the epoch passed on one pair.
+    int       wl_pass_run{0};        ///< Of them, the last ones in a row at which the window test passed as well.
+    long long wl_run_n1{0};          ///< That pair's band-1 integer.
+    long long wl_run_n2{0};          ///< That pair's band-2 integer.
+    double    wl_due_s{-1.0};        ///< Refuse mode: since when a decision due by the other tests waits (continuous GPS seconds; -1: none).
+    long long wl_due_lane{0};        ///< The wide lane it was due on, moved with the frame.
+    int       wl_due_truth{0};       ///< Simulation: 1 when that pair was right, 2 when it was wrong, 0 not known.
 };
 
 /// One link as the decision reads it after the solve.
@@ -798,6 +810,7 @@ struct RingFixDecideObs {
     bool      have_code{false};        ///< Held links under network.ring_fix.nn_guard: both bands' post-fit code residuals were formed.
     double    code_gf_m{0.0};          ///< Their geometry-free combination, band 1 minus band 2 (m).
     double    code_if_m{0.0};          ///< Their ionosphere-free combination (m).
+    RingFixWlEpoch wl_epoch;           ///< Links not held under network.ring_fix.wl_window_test: the wide lane of this epoch's two codes alone.
     bool      have_truth{false};       ///< Simulation only: the link's true integers in this epoch's frame are known.
     long long truth1{0};               ///< Its true band-1 integer.
     long long truth2{0};               ///< Its true band-2 integer.
@@ -841,6 +854,12 @@ struct RingFixEvent {
     bool           log_only{false};                 ///< Hold under the log rule: a would-be decision, nothing held.
     RingFixMonitorTrigger trigger{RingFixMonitorTrigger::Residual};   ///< Release of cause Monitor: the trigger.
     RingFixAfterSign after_sign{RingFixAfterSign::None};             ///< Hold: its relation to the last sign release.
+    // The window test of the wide lane (network.ring_fix.wl_window_test).
+    RingFixWlVerdict wl_window;                     ///< Its reading, formed where every other test of the epoch passed.
+    bool             wl_due{false};                 ///< Refuse: a decision due by the other tests starts to wait here.
+    bool             wl_ready{false};               ///< Hold in count mode: it had passed for the persistence count as well.
+    double           wl_waited_s{-1.0};             ///< Hold in refuse mode: how long the decision waited (s; -1: not at all).
+    bool             wl_other_lane{false};          ///< Hold after a wait: on another wide lane than the one it was due on.
 };
 
 /// The run counters (the run-end line).
@@ -1284,6 +1303,35 @@ inline constexpr double kRingFixSettleAlpha = 1.0e-2;
 /// The fit point of its degrees of freedom (the 95 % point: the candidates' cross-section is small).
 inline constexpr double kRingFixSettleFitP2 = 0.05;
 
+/// The window test of the wide lane before a decision (network.ring_fix.wl_window_test): its setting and its counters.
+/// The test and the sums are in network/ar/RingFixWideLaneWindows.hpp, each link's sums in @ref RingFixLink::wl_sums.
+/// The sums hold the epochs behind the network's float and no others: they are emptied when either band is born,
+/// dropped or latched free, when the link was a tree edge meanwhile, and at a hold.  In refuse mode a decision that
+/// the other tests would have made at an epoch is due from there on: it comes later (on the same lane or on another)
+/// or its arc ends first.
+struct RingFixWlWindow {
+    RingFixWlWindowMode mode{RingFixWlWindowMode::Off};   ///< Off, count or refuse.
+    double    min_log_odds{0.0};       ///< The odds asked for (natural logarithm).
+    long long epochs_entered{0};       ///< Link-epochs that entered a link's sums.
+    long long epochs_no_code{0};       ///< Link-epochs with a float whose two codes were not both in the solve.
+    long long emptied_born{0};         ///< Sums emptied at a birth, a drop or a latch of either band.
+    long long emptied_tree{0};         ///< Sums emptied because the link was a tree edge meanwhile.
+    long long read{0};                 ///< Link-epochs read: every other test of the epoch had passed.
+    long long passed{0};               ///< Of them, passed.
+    long long not_passed{0};           ///< Of them, formed and not passed.
+    long long too_young{0};            ///< Of them, on an arc too short for the windows (never passed).
+    long long decisions{0};            ///< Decisions made with the test on.
+    long long count_not_ready{0};      ///< Count mode: of them, not passed for the persistence count at the decision.
+    long long count_truth[2][2]{};     ///< Count mode, simulation: decisions by [ready][right].
+    long long due{0};                  ///< Refuse mode: decisions due by the other tests that had to wait.
+    long long due_truth[2]{};          ///< Refuse mode, simulation: of them, by [right].
+    long long due_same_lane{0};        ///< Of the waiting ones, came later on the lane they were due on.
+    long long due_other_lane{0};       ///< Of the waiting ones, came later on another lane.
+    long long due_never{0};            ///< Of the waiting ones, the arc ended first.
+    long long came_truth[2][2]{};      ///< Refuse mode, simulation: waiting decisions that came, by [due on the right pair][came on the right pair].
+    std::vector<double> waited_s;      ///< The waits of those that came (s).
+};
+
 /// The sign statistic's run state and counters (network.ring_fix.sign_release).
 struct RingFixSignMonitor {
     std::map<RingFixLinkId, RingFixSignLink> links;   ///< Every link watched.
@@ -1651,6 +1699,7 @@ struct NetworkRingFix {
     RingFixPostfitMonitor postfit;          ///< Its state and counters (empty with it off).
     bool settle_test{false};                ///< network.ring_fix.settle_test: a decision waits while its float moves.
     RingFixSettle settle;                   ///< Its state and counters (empty with it off).
+    RingFixWlWindow wl_window;              ///< network.ring_fix.wl_window_test: the window test of a decision's wide lane.
     // The cascade's own tests (network.ring_fix.cascade_gate, cascade_settle_test, cascade_postfit_monitor): each
     // acts on the cascade's links only, with its own state, so the pair's tests and links are untouched.
     bool cascade_gate_odds{false};          ///< The cascade's gate is the log-odds alone (no fraction bound).

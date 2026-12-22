@@ -2136,6 +2136,19 @@ namespace GnssProcessor {
             rf.wl_frac_max = jval<double>(json, "network.ring_fix.wl_frac_max", "network_ring_fix_wl_frac_max", 0.0);
             if (!(rf.wl_frac_max >= 0.0 && rf.wl_frac_max < 0.5))
                 throw std::runtime_error("network.ring_fix.wl_frac_max must be 0 (no bound) or in (0, 0.5) cycle.");
+            rf.wl_window_test = jval<std::string>(json, "network.ring_fix.wl_window_test",
+                                                  "network_ring_fix_wl_window_test", std::string("off"));
+            if (rf.wl_window_test != "off" && rf.wl_window_test != "count" && rf.wl_window_test != "refuse")
+                throw std::runtime_error("network.ring_fix.wl_window_test must be \"off\", \"count\" or \"refuse\" "
+                                         "(got \"" + rf.wl_window_test + "\").");
+            if (rf.wl_window_test != "off" && rf.rule == "plain")
+                throw std::runtime_error("network.ring_fix.wl_window_test is a test of the decision rule: it needs "
+                                         "network.ring_fix.rule \"gated\" or \"log\".");
+            rf.wl_window_level = jval<double>(json, "network.ring_fix.wl_window_level",
+                                              "network_ring_fix_wl_window_level", 1.0);
+            if (!(rf.wl_window_level > 0.0 && rf.wl_window_level < 1000.0))
+                throw std::runtime_error("network.ring_fix.wl_window_level is the wrong lanes accepted in 1,000 "
+                                         "decisions: it must be above 0 and under 1000.");
             rf.sigma_scale = jval<double>(json, "network.ring_fix.sigma_scale", "network_ring_fix_sigma_scale", 1.0);
             if (!(rf.sigma_scale >= 1.0 && rf.sigma_scale <= 100.0))
                 throw std::runtime_error("network.ring_fix.sigma_scale must be in [1, 100] (a factor on the formal "
@@ -5961,6 +5974,22 @@ namespace GnssProcessor {
         if (network_config_->trace_station_return)
             log->info("Network producer: network.trace_station_return = true: each return of a station "
                       "writes TOPOLOGY sta_return_rows (its carried rows by route) and the run end counts them.");
+        network_config_->trace_covariance_identity =
+            jval<bool>(json, "network.trace_covariance_identity", "trace_covariance_identity", false);
+        if (network_config_->trace_covariance_identity) {
+            if (!network_carry_coupling_exact_update_)
+                throw std::runtime_error(
+                    "network.trace_covariance_identity requires network.carry_coupling_exact_update = true "
+                    "(it reads the border, the noise and the rows of that update).");
+            if (jval<bool>(json, "network.carry_coupling_clock_clone", "carry_coupling_clock_clone", false))
+                throw std::runtime_error(
+                    "network.trace_covariance_identity refuses network.carry_coupling_clock_clone: the check "
+                    "does not read the clone columns of the border.");
+            log->info("Network producer: network.trace_covariance_identity = true: every epoch each station's "
+                      "wet-delay variance is compared with the variance after one honest step from the last "
+                      "epoch's joint covariance plus the stated noise (network_covariance_identity.csv); measure "
+                      "only.");
+        }
         // The clock clone: the previous epoch's satellite clocks as one-epoch
         // border columns, so the exact rule's rows keep their clock coefficients and the
         // walk enters the border prior once.  It is a mode of the exact rule over the dense
@@ -12912,6 +12941,8 @@ namespace GnssProcessor {
             note(rx.held_first_by_life, "held_first_by_life");
             note(!rx.pairs.empty(), "pairs");
             note(rx.wl_frac_max > 0.0, "wl_frac_max");
+            note(rx.wl_window_test != "off", "wl_window_test");
+            note(rx.wl_window_level != 1.0, "wl_window_level");
             note(rx.sigma_scale != 1.0, "sigma_scale");
             note(rx.max_frac_cyc != 0.20, "max_frac_cyc");
             note(rx.code_event_window_s > 0.0, "code_event_window_s");
@@ -14428,6 +14459,20 @@ namespace GnssProcessor {
             && !((block_from_vehicle || network_phase_leveling_local_block_) && network_phase_leveling_
                  && !network_carry_invariant_ && network_carry_conditional_coupling_)) {
             log->error("Network: network.station_position_prior is REFUSED: it needs the station block "
+                       "(network.ambiguity_vehicle \"float_kf\" or network.phase_leveling_local_block, with "
+                       "network.phase_leveling and network.carry_conditional_coupling, without "
+                       "network.carry_invariant); on this posture phase_leveling={}, local_block={}, "
+                       "float_kf={}, carry_invariant={}, carry_conditional_coupling={}.",
+                       network_phase_leveling_, network_phase_leveling_local_block_, block_from_vehicle,
+                       network_carry_invariant_, network_carry_conditional_coupling_);
+            return false;
+        }
+        // The covariance identity reads the station's whitened block: without a buildable one it would compare
+        // nothing, so the arm is refused for the same reason.
+        if (network_config_->trace_covariance_identity
+            && !((block_from_vehicle || network_phase_leveling_local_block_) && network_phase_leveling_
+                 && !network_carry_invariant_ && network_carry_conditional_coupling_)) {
+            log->error("Network: network.trace_covariance_identity is REFUSED: it reads the station block "
                        "(network.ambiguity_vehicle \"float_kf\" or network.phase_leveling_local_block, with "
                        "network.phase_leveling and network.carry_conditional_coupling, without "
                        "network.carry_invariant); on this posture phase_leveling={}, local_block={}, "

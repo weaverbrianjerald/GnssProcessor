@@ -14,7 +14,8 @@
 - **dates in the text:** 2026-12-21 (the build, its checks and the proofs with the data moved; the desk reading of the
   slip test's step; round 49's twelve-hour run with the station verdict and its two controls, section 7; the fourth route's
   code, section 8; its decision by one rate, section 9; the reference of a chain the gate moved,
-  section 10)
+  section 10; the proofs of the fourth route, first on the earlier cases, then on the armed files, section 11);
+  2026-12-22 (the observed days and the shaking station NYA2, section 11; the history form, a desk reading, section 12)
 - **knobs / posture:** new, default off: `network.station_open_route_c_form` (`restart` default, or `since_event`). The
   keys of round 46 (card SPC section 17) unchanged, `network.station_open_response` default off. Section 8, new, default off:
   `network.station_open_move`. Section 9: `network.station_open_move_false_per_day` (0.0288), read only with it. No
@@ -22,13 +23,14 @@
 - **code:** branch `net/earthquake-response-46b-2026-12-18`, worktree `D:/GnssProcessorSupport/worktrees/eq_46b`:
   e9bdd74 (the code), fd26df2 (round 47's tip 2e652f1 merged), e4e123a (one test bench corrected), d571785
   (`int/2026-12-01` at 28a1a7f merged, no file changes). Engine `gnss_processor_m1221r46b.exe` (e4e123a, sha256[:16]
-  03cb207d0c4adc02). Sections 8 and 9: branch `net/slip-reads-move-2026-12-21` (f2ffbb9), no engine yet;
-  section 10 on the same branch, above it.
+  03cb207d0c4adc02). Sections 8 and 9: branch `net/slip-reads-move-2026-12-21` (f2ffbb9), merged in round 50b
+  (engine `gnss_processor_m1221r50b.exe`, sha256[:16] c6816564b4b96742, section 11); section 10 on the same branch
+  (7fa5c9e), in no engine yet.
 - **run dirs:** `D:/GnssProcessorSupport/runs_rq/` (`_rap_RQ_{Ma,M35r,M35s,M25r,M25s,MLr,MLs,Ba,Bcf,Bdv,Be7on,Be8on,
   Bcon,Bdron,TMa}_*_6` and the users `_rap_RQG{S,L}_Ma_*`), the null of the desk reading read on
   `D:/GnssProcessorSupport/runs_rr17/_rap_{GE9,BA9}_*_6`; section 7: `D:/GnssProcessorSupport/runs_r49i/`
   (`_rap_I1_quake_wayback`, `_rap_I2_c2_quake`, `_rap_X1_ma_12h`, `_rap_X2_c2_12h`; engine m1221r49, sha256[:16]
-  c916f7da4d8d11e0).
+  c916f7da4d8d11e0); section 11: `D:/GnssProcessorSupport/runs_r50bm/` and `D:/GnssProcessorSupport/runs_listB/`.
 - **source:** the design `D:/GnssProcessorSupport/gates/earthquake_r46/DESIGN_r46b.md` (sections 1 to 6.5, forecasts
   before any run); the readers `r46b_make.py`, `r46b_read.py`, `r46b_pairs.py` beside it; the desk reading
   `.../earthquake_r46/desk_move/` (`FORECAST.md`, `DESK_READING.md`, `td_fit.py`).
@@ -37,9 +39,10 @@
 18 of 19 stations, 16 inside the bar, but the largest mover (S48, 50 cm) is never opened and the network holds 4,500
 wrong link-epochs: the IF-TD slip test restarts its arcs at the move before any route reads it. Route C's form chosen:
 `since_event`. Day 146's LEIJ, missed in round 46, is inside the bar with 0 integers different. A desk fit of the slip
-test's steps reads every move at its epoch (section 4). The fourth route is built, default off, not yet run (section 8); it decides by one accepted
-rate of false openings, no bar learned from days (section 9). With the
-station verdict on, 111 of 9,325 wrong link-epochs stay over 12 hours, all at S48 before its out (section 7).
+test's steps reads every move at its epoch (section 4). The fourth route reads the move from those steps (section 8) and decides by one accepted
+rate of false openings, no bar learned from days (section 9). On the armed simulator file it holds 0 wrong integers where
+the station verdict alone holds 30 and the response without it 4, and observed days without an event stay unchanged
+(section 11). Default off; its arming is the author's decision.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -342,3 +345,79 @@ it is tested and kept.
 
 **6. State.** Compiled for errors only; the cases have not been run. The reading of Oregon with the satellites' steps out
 is judged only on an engine that holds this change.
+
+## 11. 2026-12-21 and 12-22: the proofs of the fourth route
+
+Engine m1221r50b. Every forecast was written and frozen before its first run; every pair has the same length and start.
+Distinct wrong integers are counted as in the frozen definition (`.../earthquake_r46/FORECAST_r50b.md` section 9): links
+off the frame of their station and satellite, consecutive epochs with one departure counted once.
+
+**1. On the earlier cases** (`runs_r50bm/`, records `.../earthquake_r46/proofs_r50b/`).
+
+| | without `station_open_move` | with it |
+|---|---|---|
+| Ma, 20 stations moved, verdict off: distinct wrong integers | 42, all at S48, never opened | 0; 16 opened by the fourth route, 3 by route B |
+| Ma: arcs restarted at the move; opened stations in the bar | 44; 16 of 18 | 0; 19 of 19 |
+| S48 alone by 50 cm, verdict and way back on | 4 distinct; out 02:31:00 to 04:32:00 | 0; never out |
+| day 146, eight stations planted | 24 arcs restarted | 0; 8 of 8 opened in the epoch, 0 of 397,044 held link-epochs different |
+
+The engine without the key gives the recorded Ma line for line.
+
+**2. On the reference files of int 4e04914**, which arm the position prior, the verdict, its fraction rule, the pull, the
+return and the union schedule (`runs_listB/`, records `.../earthquake_r46/listB/`). `since_event` in every case.
+
+| Ma's 20 stations | verdict alone (E0) | response without the fourth route (E1) | with it (E2) |
+|---|---|---|---|
+| wrong link-epochs; distinct | 1,534; 30 at 8 stations | 111; 4 at S48 | 0; 0 |
+| moved stations taken out | 11, S48 not back at the end | 1 | 0 |
+| in the bar at the end, of 20 | 0 | 18 | 19 (S24, moved 2.0 cm, is 1.12 cm off) |
+| user, 3D median by hour from 02:00, cm | 11.8 11.7 6.5 6.4 6.1 | 1.9 1.7 2.7 1.6 1.2 | 2.0 1.8 3.4 1.8 1.1 |
+
+The station that shakes for three minutes before its jump of 23 cm (e7): with the fourth route opened once at 02:03:00,
+0 of 22 arcs restarted, settled 02:48:00, never out; without it out from 02:06:00 to 04:06:00. No wrong integer in either.
+
+This earthquake moves the antennas. The rerun of the record has the other form (`station_step`: the listed coordinate
+jumps, the data stay still), in which the slip test sees nothing. The two forms are not compared.
+
+**3. The observed mornings.** Days 143 to 147 and 153 to 155, 00:00 to 06:00, the field reference file with the response: no
+opening by any route, and all 3,011,038 product lines equal to those without it (days 146 and 153 against a control on the
+same engine, the others against the rerun of the record). The verdict's one out is the record's (MAJU, day 147, 04:20:00
+to 05:51:00). 18 station-epochs with three or more arcs over their bar that no move explains, 13 of them on day 155 (12 at
+URUM), where at most 6 a day were forecast: slips on many arcs at once, once a slipped reference (REYK). These days were
+read at the desk before the rule was fixed; they show that nothing changes without an event, not the rate.
+
+**4. The rate of false openings, on eight quarter-days not read before** (desk, `out_unread.txt`): at 1e-5 an epoch 2
+openings where 0.055 are expected, at 1e-4 4 for 0.55, at 1e-3 13 for 5.5, at 1e-2 58 for 55. By the criterion written
+before the reading the stated rate fails. All openings at 1e-5 and 1e-4 are at NYA2; at the other 53 stations the rate holds.
+
+**5. NYA2** moves by 2 to 5 cm out and back within minutes on the afternoons of 2026 days 153 to 155. GPS alone and Galileo
+alone read the same motion (0.96, 0.90, 0.87); one displacement explains 78 to 95 % of the steps, a receiver time error at
+most 22 %. Most likely the antenna or its mast; not confirmed, no other receiver on Svalbard is on disk. The rate does not
+describe a station that moves in its data. On day 153 the response opens it once (14:57:00, statistic 6.86 over 6.72), for
+35 minutes:
+
+- 0 of 374,389 integers held in both runs differ; 25 link-epochs held only with the response, 65 only without; NYA2 holds
+  the same number (5,002). No other station opened or taken out.
+- NYA2's coordinate ends less well: 16 mm low at first, 9 mm after 45 minutes, 4 mm in height and 5 mm across after 2.5
+  hours; without the response within 1.5 mm. The verdict leaves the station alone on both days.
+- Satellite clocks between satellites: median change under 0.1 mm, largest 2.0 mm (G30; 3 of 62 satellites over 1 mm after
+  the station rejoined, where under 1 mm was forecast). WTZZ, UTQI and BAKE: no hour's median by more than 0.7 mm.
+
+So the response helps neither the network nor this station there. Day 154's afternoon, through three network stops, is
+identical with and without it.
+
+**6. The five-minute check after a stop** (route C). With the union schedule at most one station counts in any check of
+days 153 and 154; on the common schedule 21 and 22 did. The response is not to be armed without the union schedule.
+
+**7. Not run:** the twelve-hour earthquake of section 7 with the fourth route, users at the moved stations, the quiet
+simulator and GPS-only networks with it, a network such as Oregon.
+
+## 12. 2026-12-22: a station's own last hours as a second reading (desk only)
+
+`.../earthquake_r46/desk_move/DESK_HISTORY_FORM.md`. A station is opened where either the fourth route's test or a second
+one speaks, each at half the level; the second one takes the station's variance and its tail from its own last three
+hours. Read on the eight days of the record: 80 % of moves opened from 3.0 cm on two systems (5.3 without), 9.4 on
+Oregon's broadcast clocks (15.6), 10.7 on GPS only (over 100); quiet epochs opened at 1e-3 / 1e-4 / 1e-5 17 / 2 / 1 of
+22,475. A station's usual variance persists from day to day (0.05 in its logarithm on two systems); an earlier version of
+the page said otherwise, from a search range that was too narrow, and is corrected there. Not built. The form was chosen
+on these days, so an unread day has to come first, and NYA2's motion is of the size it would open.

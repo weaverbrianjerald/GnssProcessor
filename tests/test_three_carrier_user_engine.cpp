@@ -52,7 +52,7 @@ struct ThreeCarrierUserTestAccess {
     static void setPivot(RealTimeEngine& e, const std::string& sat) {
         e.state_manager_->setFrozenPivotSatellites({sat});
     }
-    static const ThreeCarrierCounters& counters(const RealTimeEngine& e) { return e.tc_counters_; }
+    static const ThreeCarrierCounters& counters(const RealTimeEngine& e) { return e.three_carrier_.counters; }
 };
 
 namespace {

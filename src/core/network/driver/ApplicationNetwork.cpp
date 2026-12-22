@@ -237,7 +237,7 @@ int Application::runNetwork() {
                   "if orbits are missing).");
     }
 
-    // --- Phases 2-4, sinks, contract and consumer (in ApplicationNetworkSetup.cpp)
+    // --- Phases 2-4, sinks, contract and consumer (the stages of ApplicationNetworkSetup.cpp)
     // `setup` stays at one address for the whole run: MultiRinexSync references
     // setup.roster, and the closed-loop engine holds &setup.network_store plus a
     // GnssConfig& to setup.consumer_config (see SetupResult.hpp).

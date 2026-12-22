@@ -103,18 +103,8 @@ namespace {
 
 namespace {
 
-    /**
-     * Fill one station record from its JSON object: everything below the ID, which the caller has read.
-     * Shared by the whole-file load and the build at first lookup, so a record is the same either way.
-     */
-    void fillStation(const nlohmann::json& sj, double meta_epoch, const std::string& meta_frame, StationInfo& st) {
-        st.domes = jstr(sj, "DOMES");
-        st.description = jstr(sj, "DESCRIPTION");
-        st.reference_frame = meta_frame;
-        st.reference_epoch_year = meta_epoch;
-        st.approximate_coordinates = jvec3(sj, "APPROXIMATE_COORDINATES");
-
-        // --- Ocean tidal loading (FES2014b, Up/East/North amplitudes & phases) ---
+    /// Ocean tidal loading (FES2014b, Up/East/North amplitudes & phases).
+    void fillOceanTideLoading(const nlohmann::json& sj, StationInfo& st) {
         if (auto otlit = sj.find("OCEAN_TIDE_LOADING"); otlit != sj.end() && otlit->is_object()) {
             bool any = false;
             for (std::size_t k = 0; k < 11; ++k) {
@@ -133,8 +123,10 @@ namespace {
             }
             st.has_otl = any;
         }
+    }
 
-        // --- Ocean pole tide (Desai load coefficients, NEU real/imag) ---
+    /// Ocean pole tide (Desai load coefficients, NEU real/imag).
+    void fillOceanPoleTide(const nlohmann::json& sj, StationInfo& st) {
         if (auto optit = sj.find("OCEAN_POLE_TIDE"); optit != sj.end() && optit->is_object()) {
             st.opt.north_real = jnum(*optit, "NORTH_REAL");
             st.opt.north_imag = jnum(*optit, "NORTH_IMAGINARY");
@@ -144,8 +136,10 @@ namespace {
             st.opt.up_imag    = jnum(*optit, "UP_IMAGINARY");
             st.opt.valid = true;
         }
+    }
 
-        // --- Antenna history ---
+    /// Antenna history.
+    void fillAntennas(const nlohmann::json& sj, StationInfo& st) {
         if (auto ant = sj.find("ANTENNA"); ant != sj.end() && ant->is_array()) {
             st.antennas.reserve(ant->size());
             for (const auto& aj : *ant) {
@@ -160,8 +154,10 @@ namespace {
                 st.antennas.push_back(std::move(w));
             }
         }
+    }
 
-        // --- Receiver history ---
+    /// Receiver history.
+    void fillReceivers(const nlohmann::json& sj, StationInfo& st) {
         if (auto rec = sj.find("RECEIVER"); rec != sj.end() && rec->is_array()) {
             st.receivers.reserve(rec->size());
             for (const auto& rj : *rec) {
@@ -175,8 +171,10 @@ namespace {
                 st.receivers.push_back(std::move(w));
             }
         }
+    }
 
-        // --- Occupation (ITRF coordinate solutions) ---
+    /// Occupation (ITRF coordinate solutions).
+    void fillOccupations(const nlohmann::json& sj, double meta_epoch, StationInfo& st) {
         if (auto occ = sj.find("OCCUPATION"); occ != sj.end() && occ->is_array()) {
             st.occupations.reserve(occ->size());
             for (const auto& oj : *occ) {
@@ -223,54 +221,79 @@ namespace {
                 st.occupations.push_back(std::move(o));
             }
         }
+    }
 
-        // --- Nonlinear terms: periodic (seasonal) + post-seismic deformation ---
-        if (auto nlt = sj.find("NONLINEAR_TERMS"); nlt != sj.end() && nlt->is_object()) {
-            if (auto per = nlt->find("PERIODIC_TERMS"); per != nlt->end() && per->is_array()) {
-                st.periodic.reserve(per->size());
-                for (const auto& bj : *per) {
-                    SifPeriodicBlock b;
-                    b.start_year = decimalYearFromSif(jstr(bj, "START"));
-                    b.end_year   = decimalYearFromSif(jstr(bj, "END"));
-                    b.reference_epoch_year = meta_epoch;
-                    if (auto fr = bj.find("FREQUENCIES"); fr != bj.end() && fr->is_array()) {
-                        b.freqs.reserve(fr->size());
-                        for (const auto& fj : *fr) {
-                            SifPeriodicFreq pf;
-                            pf.period_yr = jnum(fj, "PERIOD", 1.0);
-                            constexpr double mm = 1.0e-3;  // mm -> m (PERIODIC_COEFF_UNITS=mm)
-                            pf.x_cos = mm * jnum(fj, "X_COS");
-                            pf.x_sin = mm * jnum(fj, "X_SIN");
-                            pf.y_cos = mm * jnum(fj, "Y_COS");
-                            pf.y_sin = mm * jnum(fj, "Y_SIN");
-                            pf.z_cos = mm * jnum(fj, "Z_COS");
-                            pf.z_sin = mm * jnum(fj, "Z_SIN");
-                            b.freqs.push_back(pf);
-                        }
+    /// Periodic (seasonal) terms.
+    void fillPeriodicTerms(const nlohmann::json& nlt, double meta_epoch, StationInfo& st) {
+        if (auto per = nlt.find("PERIODIC_TERMS"); per != nlt.end() && per->is_array()) {
+            st.periodic.reserve(per->size());
+            for (const auto& bj : *per) {
+                SifPeriodicBlock b;
+                b.start_year = decimalYearFromSif(jstr(bj, "START"));
+                b.end_year   = decimalYearFromSif(jstr(bj, "END"));
+                b.reference_epoch_year = meta_epoch;
+                if (auto fr = bj.find("FREQUENCIES"); fr != bj.end() && fr->is_array()) {
+                    b.freqs.reserve(fr->size());
+                    for (const auto& fj : *fr) {
+                        SifPeriodicFreq pf;
+                        pf.period_yr = jnum(fj, "PERIOD", 1.0);
+                        constexpr double mm = 1.0e-3;  // mm -> m (PERIODIC_COEFF_UNITS=mm)
+                        pf.x_cos = mm * jnum(fj, "X_COS");
+                        pf.x_sin = mm * jnum(fj, "X_SIN");
+                        pf.y_cos = mm * jnum(fj, "Y_COS");
+                        pf.y_sin = mm * jnum(fj, "Y_SIN");
+                        pf.z_cos = mm * jnum(fj, "Z_COS");
+                        pf.z_sin = mm * jnum(fj, "Z_SIN");
+                        b.freqs.push_back(pf);
                     }
-                    st.periodic.push_back(std::move(b));
                 }
+                st.periodic.push_back(std::move(b));
             }
+        }
+    }
 
-            if (auto psd = nlt->find("POST_SEISMIC"); psd != nlt->end() && psd->is_array()) {
-                st.psd.reserve(psd->size());
-                for (const auto& pj : *psd) {
-                    SifPsdBlock pb;
-                    pb.event_year = decimalYearFromSif(jstr(pj, "EVENT_EPOCH"));
-                    const auto readComp = [&](const char* key, SifPsdComponent& comp) {
-                        if (auto cit = pj.find(key); cit != pj.end() && cit->is_object()) {
-                            comp.aexp = jarr(*cit, "AEXP");  // PSD_COEFF_UNITS=m, PSD_TIME_UNITS=y
-                            comp.texp = jarr(*cit, "TEXP");
-                            comp.alog = jarr(*cit, "ALOG");
-                            comp.tlog = jarr(*cit, "TLOG");
-                        }
-                    };
-                    readComp("EAST",  pb.east);
-                    readComp("NORTH", pb.north);
-                    readComp("UP",    pb.up);
-                    st.psd.push_back(std::move(pb));
-                }
+    /// Post-seismic deformation.
+    void fillPostSeismic(const nlohmann::json& nlt, StationInfo& st) {
+        if (auto psd = nlt.find("POST_SEISMIC"); psd != nlt.end() && psd->is_array()) {
+            st.psd.reserve(psd->size());
+            for (const auto& pj : *psd) {
+                SifPsdBlock pb;
+                pb.event_year = decimalYearFromSif(jstr(pj, "EVENT_EPOCH"));
+                const auto readComp = [&](const char* key, SifPsdComponent& comp) {
+                    if (auto cit = pj.find(key); cit != pj.end() && cit->is_object()) {
+                        comp.aexp = jarr(*cit, "AEXP");  // PSD_COEFF_UNITS=m, PSD_TIME_UNITS=y
+                        comp.texp = jarr(*cit, "TEXP");
+                        comp.alog = jarr(*cit, "ALOG");
+                        comp.tlog = jarr(*cit, "TLOG");
+                    }
+                };
+                readComp("EAST",  pb.east);
+                readComp("NORTH", pb.north);
+                readComp("UP",    pb.up);
+                st.psd.push_back(std::move(pb));
             }
+        }
+    }
+
+    /**
+     * Fill one station record from its JSON object: everything below the ID, which the caller has read.
+     * Shared by the whole-file load and the build at first lookup, so a record is the same either way.
+     */
+    void fillStation(const nlohmann::json& sj, double meta_epoch, const std::string& meta_frame, StationInfo& st) {
+        st.domes = jstr(sj, "DOMES");
+        st.description = jstr(sj, "DESCRIPTION");
+        st.reference_frame = meta_frame;
+        st.reference_epoch_year = meta_epoch;
+        st.approximate_coordinates = jvec3(sj, "APPROXIMATE_COORDINATES");
+
+        fillOceanTideLoading(sj, st);
+        fillOceanPoleTide(sj, st);
+        fillAntennas(sj, st);
+        fillReceivers(sj, st);
+        fillOccupations(sj, meta_epoch, st);
+        if (auto nlt = sj.find("NONLINEAR_TERMS"); nlt != sj.end() && nlt->is_object()) {
+            fillPeriodicTerms(*nlt, meta_epoch, st);
+            fillPostSeismic(*nlt, st);
         }
     }
 

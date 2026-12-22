@@ -2199,6 +2199,16 @@ namespace GnssProcessor {
         /// @c network.ring_fix.wl_frac_max: a bound on the wide lane's fraction at the decision (cycles, in (0, 0.5));
         /// 0 (default): no bound.
         double wl_frac_max{ 0.0 };
+        /// @c network.ring_fix.wl_window_test: a decision's wide lane is tested with the variance its own arc shows:
+        /// five windows of the single-epoch lanes since the ambiguities were born (Student's t, four degrees of
+        /// freedom), scored together with the ionosphere-free row; the pair must beat every other one by the odds of
+        /// @c wl_window_level.  "count" forms and counts it beside the decision and changes nothing; "refuse" refuses
+        /// what does not pass (cause wl_window) and asks again at the next epoch.  Needs rule "gated" or "log".
+        /// "off" (default): not formed, byte-identical.
+        std::string wl_window_test{ "off" };
+        /// @c network.ring_fix.wl_window_level: the wrong lanes accepted in 1,000 decisions, in (0, 1000); the odds
+        /// asked for are 1,000 over it.  Default 1.  Read only with @c wl_window_test on.
+        double wl_window_level{ 1.0 };
         /// @c network.ring_fix.sigma_scale: the odds gate computes the log-odds of N1 and of the wide lane with this
         /// factor times their formal sigmas (in [1, 100]; needs gate "odds").  1 (default): the formal sigmas.
         double sigma_scale{ 1.0 };
@@ -2339,7 +2349,9 @@ namespace GnssProcessor {
         /// degree of freedom per band): a named link is released, a named tree edge gives up its pins and is unseated by the next
         /// election while its links stay, and the accepted links are in the epoch's solution.  The carried satellite phase biases are left out of that epoch, and after a stop longer
         /// than the leveling carry's horizon the ionosphere-free slip detectors start anew (their difference would span the
-        /// stop).  Needs @c network_stop_s, @c network.stop_windup_walk (accumulators that restart together put whole cycles
+        /// stop).  A satellite clock the stop alone made too old for the clock anchor is held again after its first in-band
+        /// epoch, not after @c network.clock_anchor_recouple_epochs (ringFixStopReleasedClock).
+        /// Needs @c network_stop_s, @c network.stop_windup_walk (accumulators that restart together put whole cycles
         /// on dozens of arcs, which the test cannot sort out), @c network.raim_within_epoch (its capture is what the epoch
         /// is solved again from) and the chain's slip row, which unseats the edge.  In (0, 0.1]; 0 (default): off, byte-identical.  Events, counters and a run-end line.
         double network_stop_test_level{ 0.0 };
@@ -3304,6 +3316,19 @@ namespace GnssProcessor {
          * off: byte-identical.
          */
         bool trace_station_return{ false };
+        /**
+         * @brief The covariance identity check, measure-only (@c network.trace_covariance_identity).
+         *
+         * What enters an epoch as prior must carry the joint covariance the last epoch left, plus the
+         * stated noise.  Every kept epoch the check forms, beside the engine's normals, the normals of
+         * one honest step from the last epoch's own posterior on the same data, and writes for every
+         * station the ratio of the engine's wet-delay variance to the honest one (1 is honest, below 1 the
+         * step invented information): @c network_covariance_identity.csv, an event for the lowest
+         * ratios and run-end lines (network/diag/CovarianceIdentity.hpp).  Requires
+         * @c network.carry_coupling_exact_update and the station's whitened block; refused with the clock
+         * clone, whose border columns it does not read.  Default off: byte-identical.
+         */
+        bool trace_covariance_identity{ false };
         /// Estimate a north and an east troposphere gradient per station
         /// (network.estimate_tropo_gradients): two local columns of every station's block,
         /// born at 0 and estimated afresh every epoch (uncarried), with the partials

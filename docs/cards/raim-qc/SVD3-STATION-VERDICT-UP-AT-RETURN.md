@@ -9,9 +9,11 @@
   Two changes to the return of a station the verdict took out. The up check: a proof whose height differs from the held
   coordinate by more than 5 cm is reported with both heights, and an operator's coordinate it contradicts is refused
   until the operator confirms it. The extension: a proof that reaches its 180 minutes failing on the up sigma alone
-  goes on once. Code written, not built; both runs before it are read.
+  goes on once. Both are in `int/2026-12-01` since round 50b (4e04914), default off; the six proofs on that round's engine are
+  read and nothing in them counts against the package.
 - **dates in the text:** 2026-12-21 (the two rulings, the desk table, the two forecasts; second part: the rulings on
-  the desk table, the code, the two runs; third part: the orders on report 02)
+  the desk table, the code, the two runs; third part: the orders on report 02; sixth part: the six proofs, and the
+  simulated earthquake with all of list A)
 - **knobs / posture:** new, default off: `network.station_verdict_up_check` (the up check),
   `network.station_verdict_up_bar_m` (its bar, 0.05) and `network.station_verdict_extend_s` (the extension, seconds, 0;
   3,600 proposed). No reference file armed (arming is the author's).
@@ -23,7 +25,8 @@
   `D:/GnssProcessorSupport/gates/station_verdict_r44/`: `UP_AT_RETURN_DESK.md` (tools `up_at_return.py`,
   `up_bar_desk.py`), `R50V_FORECASTS.md`, maker `r50v_make.py`.
 
-**Outcome.** Open: the code is written and not built. Without the up check, a station returned at an operator's height 8
+**Outcome.** Open: both changes are built, default off, and their six proofs came out as forecast but for one height by 0.3 mm
+and one error of the forecast itself. Without the up check, a station returned at an operator's height 8
 cm too high is named by the pull after 3 h 48 min and cycles (run `_rap_W5c24`). The bar is 5 cm: 0 of 30 proofs at
 stations with a right coordinate lie above it (LCK4 apart), the one wrong height on record does. An operator's
 coordinate past it is refused until the operator confirms it; a station's own is only reported. With 19 stations out at
@@ -367,3 +370,77 @@ station keys are therefore proposed for the GPS and Galileo reference files only
 their first six hours the 24-hour runs with and without the later start of rule K are equal to the byte, with the table's events.
 
 The outputs named here are in `gates/station_verdict_r44/` unless another folder is given.
+
+## 2026-12-21, sixth part: the six proofs on round 50b's engine, and the earthquake with all of list A
+
+Engine `gnss_processor_m1221r50b.exe`, sha256[:16] c6816564b4b96742. Forecast before the runs: `R50B_PROOFS_FORECAST.md`; reader written before the first
+result: `r50b_proofs_read.py`; its output: `out_r50b_proofs.txt`. Runs: `D:/GnssProcessorSupport/runs_r50bp/`. 50 checks as forecast, 6 not; nothing
+the forecast lists against the package.
+
+| proof | forecast | result |
+| --- | --- | --- |
+| `W5cr`: an operator's coordinate 8 cm too high, then confirmed at 09:00:00 | refused at 08:32:30, up -7.22 cm; back 10:30 to 11:20, up -6.2 to -8.7 cm | refused at 08:32:30, -7.22 cm; back 11:03:00, **-8.73 cm**; 0 wrong of 789,058 held link-epochs |
+| `W5ar`: the right coordinate | the kept run's edges; no event of the up check | the same; 0 wrong of 635,001 |
+| `W5br`: 5 cm wrong across | the kept run's edges, adopted; the up check reads no proof | the same; 0 wrong of 634,994 |
+| `L155`, `L155c`: LCK400IND on day 155, key on and off | products identical, one event more | identical (24cfb539a400b966); `sta_up_contradicted` at 03:06:30, up -8.97 cm |
+| `RQ7x`: 19 stations out at once, the extension at 3,600 s | five proofs extended at 05:01:00, S48000SIM not; back 05:01:30 to 05:28 at their held coordinates | five extended, S48 not; back 05:02:30 to 05:23:30, **each at a new coordinate**; 0 wrong of 319,882 |
+
+**The five misses of `RQ7x` are the forecast's error.** It gave the replays' offsets from the true positions (0.6 to 1.3 cm across) as moves from the held
+coordinates. The held coordinates were wrong by 3.3 to 13.8 cm, so adopting was right; the adopted ones lie 0.6 to 1.3 cm across from the true ones.
+
+**The simulated earthquake with all of list A armed.** Two forms exist, and their numbers are not compared with each other. `station_step`: the 20 held
+coordinates step and the data stay still. `antenna_move`: the data move, as in an earthquake. The runs of this card and of card SPC section 13 (21,420 wrong held
+link-epochs with the pin, 13,879 with build 1 of the verdict) are `station_step`, as is `RQ7`. Every later earthquake case of the verdict's proofs uses `antenna_move`
+(the managing session's order).
+
+| run | form | wrong held link-epochs | stations out by the verdict | adopted: distance across from the true coordinate, rms |
+| --- | --- | --- | --- | --- |
+| `runs_rA/_rap_RAQ_sim_6` (m1221r50) | `station_step` | 563 of 345,367 | 12 | 7 stations, 2.97 cm; heights up to +15.7 cm off |
+| `runs_listB/_rap_LB_E0_sim_6` (m1221r50b, the slip-move session's run) | `antenna_move` | 1,534 (that session's count) | 11 | 10 stations, 3.01 cm; heights -4.3 to +8.8 cm off |
+
+**The adopted coordinates share one error, in both forms** (`gates/rerun_A_1221/quake_forms.py`). One common shift of the network, three numbers, takes the 2.97 cm to 1.22
+and the 3.01 cm to 1.27. The two shifts are 4.48 and 4.50 cm long and agree within 0.6 cm in each component. In `RQ7x`, where 18 of the 20 stations were out at once, the
+error is 1.23 cm and the common shift 1.19 cm. Reading: the stations that stay in with a wrong coordinate shift the network in which the others are proven. The proof's
+stated sigma (2 to 3 mm across, 10 mm up) knows nothing of it. The rest, 1.2 to 1.3 cm across and the heights, is not explained by the shift.
+
+The files named without a folder are in `D:/GnssProcessorSupport/gates/station_verdict_r44/`.
+
+## 2026-12-22, seventh part: 2026 day 153 for 24 hours on the armed reference file
+
+Day 153 has five holes in the clock datum station's file. Run `D:/GnssProcessorSupport/runs_rA/_rap_P24_n153_24` (all of list A with the schedule pair, engine m1221r50b), forecast frozen before
+it: `gates/rerun_A_1221/P24_FORECAST.md`. Every point came out as forecast. Beside it the two runs of round 48 with today's rule K (card SVD2):
+
+| run | epochs sent | stations out by rule K | built-in receiver from hour 2: across, up (RMS) | epochs over 10 cm |
+|---|---|---|---|---|
+| `runs_r48p/_rap_W4`, no pair, m1221r48 | 2,510 | KIT300UZB 14:36, BOGT00COL 14:56, CAS100ATA 15:16, HKSL00HKG 21:56, GUAM00GUM 22:56 | 10.25, 7.91 cm | 166 |
+| `runs_r48p/_rap_W4u`, union without the rank floor, m1221r48 | 2,858 | WARK00NZL 07:50, CUSV00THA 09:10, GUAM00GUM 23:10 | 2.12, 3.17 cm | 19 |
+| `runs_rA/_rap_P24_n153_24`, all of list A, m1221r50b | 2,880 | the same three at the same times | 0.76, 2.76 cm | 0 |
+
+WARK00NZL was back at its held coordinate at 08:40 (49.5 minutes), CUSV00THA unsettled at 12:10 (hold, sigma, steady, integers), GUAM00GUM out at the day's end. No coordinate changed.
+
+**CUSV's naming was a false alarm as to a move.** The bars were fixed before the run: the station had not moved if a receiver started there at 12:00 and at 15:00 on the run's products settles within
+1.5 cm across of the held coordinate.
+
+| CUSV00THA as a receiver, start | median offset from the held coordinate, minutes 60 to 180 |
+|---|---|
+| 06:00 | 2.11 cm across, +3.4 up; within about 1 cm to 07:40, then away, 9.9 cm across from 08:40 to 09:00 |
+| 12:00 | 0.21 cm across, -1.9 up |
+| 15:00 | 0.29 cm across, +0.2 up |
+
+At its naming the station's data were disturbed: the receiver started at 06:00 drifts
+away from 07:40 on, with its integers held, and the station's phase residual variance reaches 21 times its own reference that day.
+
+**What the day shows of the return.** A proof that begins in the disturbed hours does not settle in its three hours, and nothing armed starts another: CUSV is out for almost 15 hours, although a receiver started at 12:00 is within
+about 1 cm across from 12:20 on. `network.station_verdict_retry` (card SVD2, "the way back", default off) starts a second proof after a first wait of a day by default
+(`network.station_verdict_retry_s` 86,400). It would have helped here only with a wait of hours, as in its simulator proofs (7,200 s). It has no run on a 2026 day.
+
+## 2026-12-22, eighth part: rule K's false names after holes, read at the desk
+
+Page: `D:/GnssProcessorSupport/gates/station_verdict_r44/RULE_K_AFTER_STOPS.md`. Six namings on the armed posture (WARK, CUSV twice and GUAM on day 153, GAMB on day 154, MAJU on day 147), read with 20 runs on disk. No new run.
+
+- **Not the noise of a small count.** At the naming 4 of 7 to 13 links were refused (MAJU 9 of 15), against 0.4 to 1.6 % of the other stations' links. Rows are not independent: a refused link gives up to 20 rows.
+- **That the holes cause it is not shown.** Over all stations the share of refused links and the held links are the same in the holes and the hour after as in the other hours.
+- **No form of the count separates a healthy station in a bad hour from a moved one.** Links at least 60 epochs old: two of the six stay in. The usual number of held links: all six stay in, and of 23 stations that really stood wrong 20 held fewer than usual
+  when they were named, so the rule would be blind to them. Binomial and hypergeometric tests on links fail, since refusals within a healthy station are correlated on observed days (1.6 times the binomial's variance; 1.0 on the simulator). A
+  beta-binomial fitted to that gives the trade that a higher bar on the share gives.
+- **Proposed, not tested:** the bar stays; the price of a false name falls by a retry with a wait of hours, and by a test in the proof on the horizontal offset (chi-square, 2 degrees of freedom), once the stated sigma is checked.

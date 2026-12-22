@@ -26,7 +26,7 @@ Consequences frozen here:
   wrong-for-producer.  User-mode behavior unchanged.
   > ⚠ **Superseded wording, corrected in place because §1 is frozen.**  This clause originally read "suppressed when
   > the config estimates satellite clocks (network producer mode)" — design intent, not the live mechanism.  D1 made
-  > it an explicit switch keyed on the MODE, not on clock estimation: `ApplicationNetworkSetup.cpp:588`
+  > it an explicit switch keyed on the MODE, not on clock estimation: `SetupStations.cpp:320`
   > `st.model->setBroadcastPhaseGateSuppressed(brdc_rts)`.  An **sp3-mode network producer estimates satellite
   > clocks and does NOT suppress.**  §6 D1 governs.
 - Clock anchor prior re-bases to broadcast grade in `brdc_rts`: σ ~3 m (config default; the <100 m binding gate
@@ -166,7 +166,7 @@ Refusals, all fail-loud and never masked — **four landed, not the three this h
    config, so this **cannot be a load-time hard error yet** and ships as a warn
    (`GnssConfigLoadNetwork.cpp:2542-2554`).  Hardening is owed to RTF-3.
 3. **Startup (hard error)** — `brdc_rts` with ANY precise product loaded:
-   `getOrbitCount() > 0 || getClockCount() > 0` (`ApplicationNetworkSetup.cpp:363`).  An orbit-only check **misses a
+   `getOrbitCount() > 0 || getClockCount() > 0` (`SetupProducts.cpp:154`).  An orbit-only check **misses a
    CLK-without-SP3 set**, where `interpolateClock` wins while geometry uses broadcast orbits — a *silent orbit/clock
    frame split* with the IODE stamp naming the broadcast eph, leaving the consumer's brdc(iode)+C0 metre-level wrong.
 
@@ -268,6 +268,8 @@ starting with `'L'` from `observed`/`modeled`/`variances`/`zenith_variances`** a
 > per-epoch feed cursor in `ApplicationNetwork.cpp` ("Card 8 (replay parity)"), availability via the one shared
 > `navAvailabilityGpsSeconds` in `app/NetworkSetupResult.hpp` (BDS toc shifted BDT→GPS scale).  The toc proxy is
 > conservative by up to one fit half-window — records roll slightly LATER than live, never prematurely.
+> *(2026-12-22: these sites are now `SetupProducts.cpp` (`stageBroadcastRecords`), `EpochAdmission.cpp` and
+> `network/driver/SetupResult.hpp`.)*
 
 **Card 6 — ephemeris-cutover re-level (D3).**  **LANDED MECHANISM:** `networkEphCutoverRelevel` in
 `include/filter/NetworkRelevel.hpp` / `src/core/filter/NetworkRelevel.cpp`, relocated verbatim out of

@@ -424,6 +424,35 @@ TEST(LinkIonoScreenDecision, AWrongPairIsRefusedAndARightOneIsTaken) {
     EXPECT_EQ(d.rf.links.at(d.links[i].id).n1, 0);
 }
 
+TEST(LinkIonoScreenDecision, ARefusalStartsTheWindowTestsRunsAgain) {
+    // The wide lane's window test (network.ring_fix.wl_window_test) counts the epochs in a row at which the other
+    // tests passed, and those at which it passed with them.  Both runs stand beside the persistence count.
+    Planted p = plant(6, 4, 8, 90.0, 0.010, kE5a);
+    const std::size_t i = indexOf(p, 9, 3);
+    Decision d = decisionOf(p, {i});
+    d.rf.persist_epochs = 12;   // the windows need ten epochs
+    d.rf.wl_window.mode = RingFixWlWindowMode::Count;
+    d.rf.wl_window.min_log_odds = std::log(1000.0);
+    Planted off = p;
+    off.at(9, 3).iono_m -= linkIonoPairMove(kL1, kE5a, kL1, 3.0, 4.0);
+    d.links[i].f1 = 3.02;
+    d.links[i].f2 = 4.02;
+    d.links[i].wl_epoch.ok = true;   // every epoch's own lane is the float's
+    d.links[i].wl_epoch.lane = -1.0;
+    d.links[i].wl_epoch.weight = 2.6;
+    const RingFixLink& L = d.rf.links.at(d.links[i].id);
+    for (int k = 0; k < 12; ++k) {
+        d.open(off);
+        const std::vector<RingFixEvent> ev = ringFixDecideStep(d.rf, d.links, 10000.0 + 30.0 * k, nullptr, &d.epoch);
+        ASSERT_EQ(ev.size(), 1u);
+        EXPECT_EQ(ev[0].refuse, k < 11 ? RingFixRefuse::Persist : RingFixRefuse::Neighbours);
+        EXPECT_EQ(L.wl_due_run, k < 11 ? k + 1 : 0) << k;
+        EXPECT_EQ(L.wl_pass_run, k < 9 || k == 11 ? 0 : k - 8) << k;
+    }
+    EXPECT_EQ(L.streak, 0);
+    EXPECT_EQ(L.wl_sums.n, 12);   // the arc goes on, and its sums with it
+}
+
 TEST(LinkIonoScreenDecision, TheCandidateIsReadAtThePairItWouldTake) {
     // A float 0.17 cycle off on band 1 carries 4 cm of ionosphere; at its pair the link lies on the surface.
     Planted p = plant(6, 4, 8, 90.0, 0.002, kE5a);
@@ -593,6 +622,61 @@ TEST(LinkIonoScreenAndStopTest, EachRequestIsAnsweredByTheOneThatAskedForIt) {
     EXPECT_EQ(rf.tree_edge.requests.count(screen_edge), 1u);
     EXPECT_EQ(tally.cut_requested, 2);
     EXPECT_EQ(rf.stop.edges_unseated, 1);
+}
+
+// ---- A named link's next decision ----
+
+// Four links are refused and three of them decided later: E05 at other numbers and standing, E07 at other numbers and
+// not testable, E09 at the numbers that were named and standing (a naming that was false).
+TEST(LinkIonoScreenAgain, TheNextDecisionIsCountedByItsNumbersAndByTheTest) {
+    NetworkTestRun fx;
+    fx.setup().stations.resize(1);
+    fx.setup().stations[0].name = "AAAA00SIM";
+    fx.ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+    fx.ctx().carry.ring_fix->link_iono_screen = true;
+    const RingFixScreenTally& tally = fx.ctx().counters.link_screen;
+    const auto act = [&fx](double tow, const std::vector<RingFixScreenLink>& links, bool decided) {
+        NetworkEpoch& e = fx.newEpoch(GnssTime{2444, tow});
+        e.clock = EpochClock{30.0, TimeUtils::continuousGpsSeconds(e.se.time), true};
+        RingFixScreenEpoch s;
+        s.on = true;
+        s.dt_s = 30.0;
+        s.links = links;
+        std::vector<RingFixEvent> events;
+        for (const RingFixScreenLink& l : links) {
+            RingFixEvent ev;
+            ev.kind = decided ? RingFixEvent::Kind::Hold : RingFixEvent::Kind::Refuse;
+            ev.id = l.id;
+            ev.gate.n1 = l.n1;
+            ev.gate.n2 = l.n2;
+            events.push_back(ev);
+        }
+        networkRingFixScreenAct(fx.run(), e, s, events);
+    };
+    const auto candidate = [](const std::string& sat, long long n1, long long n2, LinkIonoState state) {
+        RingFixScreenLink l = namedEdge(sat);
+        l.role = RingFixScreenRole::Candidate;
+        l.n1 = n1;
+        l.n2 = n2;
+        l.reading.state = state;
+        return l;
+    };
+    act(345600.0, {candidate("E05", -415, -275, LinkIonoState::Named), candidate("E07", 10, 8, LinkIonoState::Named),
+                   candidate("E09", 4, 4, LinkIonoState::Named), candidate("E11", 1, 1, LinkIonoState::Named)}, false);
+    EXPECT_EQ(tally.pending.size(), 4u);
+    EXPECT_EQ(tally.again_same + tally.again_other + tally.again_stood, 0);
+    act(346800.0, {candidate("E05", -418, -279, LinkIonoState::Stands),
+                   candidate("E07", 13, 12, LinkIonoState::WideScale),
+                   candidate("E09", 4, 4, LinkIonoState::Stands)}, true);
+    EXPECT_EQ(tally.again_same, 1);
+    EXPECT_EQ(tally.again_other, 2);
+    EXPECT_EQ(tally.again_stood, 2);
+    EXPECT_EQ(tally.pending.size(), 1u);
+    const std::vector<std::string> out = ringFixScreenRunEndText(tally, {"AAAA00SIM"});
+    ASSERT_GE(out.size(), 3u);
+    EXPECT_NE(out[2].find("Decided again: 1 at the numbers named, 2 at others (another pair, or an arc numbered afresh "
+                          "since); 2 of them stood the test, 1 could not be tested; 1 not since."), std::string::npos)
+        << out[2];
 }
 
 // ---- The start and the run end ----

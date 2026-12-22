@@ -104,7 +104,7 @@ bool RealTimeEngine::initProducts() {
     std::filesystem::path obs_path = config_.getObservationPath();
     if (!obs_path.empty() && std::filesystem::exists(obs_path)) {
         if (!rinex_parser_->parse()) {
-            log->warn("Failed to parse RINEX for header seeding  using defaults");
+            log->warn("Failed to parse RINEX for header seeding; using defaults");
         }
     }
 

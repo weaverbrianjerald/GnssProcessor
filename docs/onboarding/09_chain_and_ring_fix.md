@@ -155,6 +155,8 @@ other route to its child) the links through it are released. The epoch is solved
 wet delays start afresh; given all the other integers it is known to a fraction of a cycle. An arc on which one cycle on both bands would be missed more than one
 time in five is counted as unproven. Events: WINDUP `stop_walk` and `stop_arc_ended`, RINGFIX `stop_test`, `stop_test_released`,
 `stop_edge_named`, `stop_edge_unseated`, `stop_edge_returned` and `stop_edge_decided`.
+Once that test is made, a satellite clock the stop alone made too old for the clock anchor (`ringFixStopReleasedClock`) is held again after its first in-band
+epoch, not after `network.clock_anchor_recouple_epochs`; every other loose clock waits as configured (`solve/ClockAnchor.cpp`).
 
 **One owner for a held entry.** Whether a held link entering the tree carries its integer as a
 known step is decided by `chainEntryStep` (`ar/RingFix.cpp`) for three askers (`ChainEntryKind`):

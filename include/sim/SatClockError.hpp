@@ -9,7 +9,7 @@
  * The simulator injects the precise CLK product as the satellite clock, and the
  * network producer emits its clock as a correction to that same resolved product
  * (the S line's @c apriori_id names the resolved SP3 and CLK file basenames, set in
- * `ApplicationNetworkSetup.cpp`).  The a-priori clock and the truth are therefore the
+ * `network/driver/SetupProductSink.cpp`).  The a-priori clock and the truth are therefore the
  * same object, with two consequences:
  *
  *  - with no injected error, the estimable satellite-clock truth is identically zero:

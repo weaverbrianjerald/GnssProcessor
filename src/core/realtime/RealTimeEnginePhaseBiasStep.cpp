@@ -141,6 +141,45 @@ void RealTimeEngine::resetOnPhaseBiasDisc(RtEpochContext& ctx) {
     }
 }
 
+RealTimeEngine::PhaseBiasOnWire RealTimeEngine::readPhaseBiasOnWire_(const PppObservation& obs, const std::string& code,
+                                                                     const std::string& key, bool claimed) {
+    const auto& ssr = ssrStore();
+    const bool   bias_age_gate = config_.enableSsrBiasMaxAge();
+    const double bias_max_age  = config_.getSsrBiasMaxAge()
+                               * config_.getSsrBiasStaleHoldFactor();
+    // The disc-counter bump: the ungated read, exactly as the reset path.
+    bool bump = false;
+    if (!claimed)
+        if (auto pb = ssr.getPhaseBias(obs.satellite, code))
+            bump = state_manager_->noteSsrDiscontinuity(key, pb->discontinuity_counter);
+
+    // The value the model applies this epoch (the model's own read).
+    const auto applied = bias_age_gate
+        ? ssr.getPhaseBias(obs.satellite, code, obs.time, bias_max_age)
+        : ssr.getPhaseBias(obs.satellite, code);
+    const bool   applied_now   = static_cast<bool>(applied);
+    const double applied_now_m = applied ? applied->bias_m : 0.0;
+
+    // The A5 freshness flip, on the same flag memory the reset path keeps
+    // (and the RT snapshot restores); only tracked under the gate.
+    bool flip = false;
+    if (bias_age_gate) {
+        const auto it = ssr_phase_bias_applied_.find(key);
+        flip = (it != ssr_phase_bias_applied_.end() && it->second != applied_now);
+    }
+    return { bump, applied_now, applied_now_m, flip };
+}
+
+void RealTimeEngine::notePhaseBiasFlip_(const PppObservation& obs, const std::string& code, const std::string& key,
+                                        bool applied_now) {
+    const auto& ssr = ssrStore();
+    (void)noteFreshnessFlip_(key, obs.satellite, code, systemName(obs.system),
+                             "phase", !applied_now, applied_now,
+                             static_cast<bool>(ssr.getPhaseBias(obs.satellite, code)),
+                             obs.time);
+    countPbHoldPresenceEdge_(key, applied_now, false);
+}
+
 /**
  * @brief SSR phase-bias discontinuity / freshness flip -> ambiguity carry
  *        (amb -= Δ), the knob-on counterpart of resetOnPhaseBiasDisc.
@@ -166,11 +205,8 @@ void RealTimeEngine::carryOnPhaseBiasDisc_(RtEpochContext& ctx) {
     const std::string& epoch_prefix = ctx.epoch_prefix;
     const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
 
-    const auto& ssr = ssrStore();
     const double reset_std = config_.getAmbiguityStd();
     const bool   bias_age_gate = config_.enableSsrBiasMaxAge();
-    const double bias_max_age  = config_.getSsrBiasMaxAge()
-                               * config_.getSsrBiasStaleHoldFactor();
     const bool basis_nlwl = (config_.getStateAmbiguityBasis() == StateAmbiguityBasis::NlWl);
     const bool bssd       = config_.enableBetweenSatelliteSd();
     const bool presence_on_hold = config_.ssrPbHoldPresenceFlip();
@@ -186,36 +222,13 @@ void RealTimeEngine::carryOnPhaseBiasDisc_(RtEpochContext& ctx) {
             if (claimed && !presence_on_hold) continue;
             const std::string amb_key = StateKeys::makeAmbiguityKey(obs.satellite, code);
 
-            // The disc-counter bump: the ungated read, exactly as the reset path.
-            bool bump = false;
-            if (!claimed)
-                if (auto pb = ssr.getPhaseBias(obs.satellite, code))
-                    bump = state_manager_->noteSsrDiscontinuity(key, pb->discontinuity_counter);
-
-            // The value the model applies this epoch (the model's own read).
-            const auto applied = bias_age_gate
-                ? ssr.getPhaseBias(obs.satellite, code, obs.time, bias_max_age)
-                : ssr.getPhaseBias(obs.satellite, code);
-            const bool   applied_now   = static_cast<bool>(applied);
-            const double applied_now_m = applied ? applied->bias_m : 0.0;
-
-            // The A5 freshness flip, on the same flag memory the reset path keeps
-            // (and the RT snapshot restores); only tracked under the gate.
-            bool flip = false;
-            if (bias_age_gate) {
-                const auto it = ssr_phase_bias_applied_.find(key);
-                flip = (it != ssr_phase_bias_applied_.end() && it->second != applied_now);
-            }
+            const auto [bump, applied_now, applied_now_m, flip] = readPhaseBiasOnWire_(obs, code, key, claimed);
             if (flip) {
                 // The flip census and its ARC row, as on the reset path.  Its
                 // suppression verdict is not applied: the carry shifts the ambiguity
                 // by the step it applies and keeps its convergence, so a flip of a
                 // family the network does not declare costs no re-float to avoid.
-                (void)noteFreshnessFlip_(key, obs.satellite, code, systemName(obs.system),
-                                         "phase", !applied_now, applied_now,
-                                         static_cast<bool>(ssr.getPhaseBias(obs.satellite, code)),
-                                         obs.time);
-                countPbHoldPresenceEdge_(key, applied_now, false);
+                notePhaseBiasFlip_(obs, code, key, applied_now);
             }
 
             const auto d = pb_disc_carry_.react(*state_manager_, key, amb_key, bump, flip,
@@ -289,12 +302,9 @@ void RealTimeEngine::translatePhaseBiasStep_(RtEpochContext& ctx) {
     const std::string& epoch_prefix = ctx.epoch_prefix;
     const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
 
-    const auto& ssr = ssrStore();
     const double reset_std = config_.getAmbiguityStd();
     const double eps_m     = config_.getSsrPhaseBiasStepTranslateEpsM();
     const bool   bias_age_gate = config_.enableSsrBiasMaxAge();
-    const double bias_max_age  = config_.getSsrBiasMaxAge()
-                               * config_.getSsrBiasStaleHoldFactor();
     const bool basis_nlwl = (config_.getStateAmbiguityBasis() == StateAmbiguityBasis::NlWl);
     const bool bssd       = config_.enableBetweenSatelliteSd();
     const bool presence_on_hold = config_.ssrPbHoldPresenceFlip();
@@ -310,26 +320,7 @@ void RealTimeEngine::translatePhaseBiasStep_(RtEpochContext& ctx) {
             if (claimed && !presence_on_hold) continue;
             const std::string amb_key = StateKeys::makeAmbiguityKey(obs.satellite, code);
 
-            // The disc-counter bump: the ungated read, exactly as the reset path.
-            bool bump = false;
-            if (!claimed)
-                if (auto pb = ssr.getPhaseBias(obs.satellite, code))
-                    bump = state_manager_->noteSsrDiscontinuity(key, pb->discontinuity_counter);
-
-            // The value the model applies this epoch (the model's own read).
-            const auto applied = bias_age_gate
-                ? ssr.getPhaseBias(obs.satellite, code, obs.time, bias_max_age)
-                : ssr.getPhaseBias(obs.satellite, code);
-            const bool   applied_now   = static_cast<bool>(applied);
-            const double applied_now_m = applied ? applied->bias_m : 0.0;
-
-            // The A5 freshness flip, on the same flag memory the reset path keeps
-            // (and the RT snapshot restores); only tracked under the gate.
-            bool flip = false;
-            if (bias_age_gate) {
-                const auto it = ssr_phase_bias_applied_.find(key);
-                flip = (it != ssr_phase_bias_applied_.end() && it->second != applied_now);
-            }
+            const auto [bump, applied_now, applied_now_m, flip] = readPhaseBiasOnWire_(obs, code, key, claimed);
             // Under a hold the applied value is constant within a generation, and the
             // hold seam already re-floated a generation change, so for a claimed key
             // only the presence edge is translated; any other epoch is recorded only
@@ -344,11 +335,7 @@ void RealTimeEngine::translatePhaseBiasStep_(RtEpochContext& ctx) {
                 // suppression verdict is not applied: the translation answers the
                 // flip through its own ledger (a translation or a declared reset),
                 // and that answer is unchanged by the census.
-                (void)noteFreshnessFlip_(key, obs.satellite, code, systemName(obs.system),
-                                         "phase", !applied_now, applied_now,
-                                         static_cast<bool>(ssr.getPhaseBias(obs.satellite, code)),
-                                         obs.time);
-                countPbHoldPresenceEdge_(key, applied_now, false);
+                notePhaseBiasFlip_(obs, code, key, applied_now);
             }
 
             const auto d = pb_step_translate_.react(*state_manager_, key, amb_key,
