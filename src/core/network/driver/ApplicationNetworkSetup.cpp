@@ -190,13 +190,28 @@ int Application::networkValidateInputs_() {
     return 0;
 }
 
-int Application::networkSetup_(NetworkSetupResult& setup) {
-    auto log = log_manager_.getLogger("main_log");
-    const auto& nc = config_.getNetworkConfig();
+// What every stage of the setup reads: the configuration, the application's managers and the log.  gim is the one
+// member a stage writes (networkSetupIonoAndCodeBias).
+struct NetworkSetupEnv {
+    const GnssConfig&                     config;
+    LogManager&                           log_manager;
+    ProductParser&                        product_parser;
+    const std::filesystem::path&          log_dir;
+    std::unique_ptr<GlobalIonosphereMap>& gim;
+    std::shared_ptr<spdlog::logger>       log;
+};
 
-    if (!product_parser_) {
-        product_parser_ = std::make_unique<ProductParser>(config_, log_manager_);
-    }
+// Joins names into a comma-separated list for the summary lines.
+static std::string joinNames(const std::vector<std::string>& v) {
+    std::string s;
+    for (size_t i = 0; i < v.size(); ++i) { if (i) s += ", "; s += v[i]; }
+    return s;
+}
+
+// The sync roster: the clock-datum station is the reference, the others are its rovers.
+static int networkSetupRoster(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const NetworkConfig& nc = env.config.getNetworkConfig();
 
     // --- Phase 2: multi-station RINEX ingestion + epoch alignment -----------
     // MultiRinexSync is driven by a BaselineConfig roster; adapt the network
@@ -221,6 +236,15 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                    nc.clock_datum_station);
         return 1;
     }
+    return 0;
+}
+
+// Whether the built-in user runs (it joins the sync roster) and which a priori orbits and clocks the run takes.
+static int networkSetupUserAndApriori(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const NetworkConfig& nc = env.config.getNetworkConfig();
+    BaselineConfig& roster = setup.roster;   // written
 
     // Closed-loop integer-recovery harness: a held-out consumer station joins the
     // sync roster only so that its observations are time-aligned with the network
@@ -247,12 +271,23 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
     // unchanged.
     setup.brdc_rts =
         (config_.networkAprioriSource() == NetworkAprioriSource::BrdcRts);
-    const bool brdc_rts = setup.brdc_rts;
     if (closed_loop_on) {
         roster.rovers.push_back(cl.station);
         log->info("Network: closed-loop consumer '{}' added to the sync roster "
                   "(held OUT of the joint solve)", cl.station.name);
     }
+    return 0;
+}
+
+// The multi-station reader and its epoch schedule (network.epoch_schedule).
+static int networkSetupSync(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    LogManager& log_manager_ = env.log_manager;
+    ProductParser* const product_parser_ = &env.product_parser;
+    const NetworkConfig& nc = env.config.getNetworkConfig();
+    const ClosedLoopConfig& cl = env.config.getNetworkConfig().closed_loop;
+    const BaselineConfig& roster = setup.roster;
+    const bool closed_loop_on = setup.closed_loop_on;
 
     setup.sync = std::make_unique<MultiRinexSync>(config_, roster, log_manager_,
                                                   *product_parser_);
@@ -267,6 +302,15 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
         if (closed_loop_on) schedule.not_keys.insert(cl.station.name);
         sync.setSchedule(std::move(schedule));
     }
+    return 0;
+}
+
+// The code renames of the phase families, set on the producer stations' parsers before the load.
+static int networkSetupPhaseFamilyIntake(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const NetworkConfig& nc = env.config.getNetworkConfig();
+    MultiRinexSync& sync = *setup.sync;
 
     // The network's phase-family intake (network.phase_families; card NRF section 109.1): at every producer station a
     // family member's phase, Doppler and signal-strength codes are read under the family identity's, so the estimator
@@ -310,6 +354,15 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                                            : std::string());
         }
     }
+    return 0;
+}
+
+// The parse window, the parse and the epoch alignment.
+static int networkSetupLoadAndSync(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const NetworkConfig& nc = env.config.getNetworkConfig();
+    MultiRinexSync& sync = *setup.sync;
 
     // Clip each station's parse to the processing window.  The epoch loop in
     // runNetwork processes at most processing.max_duration_s of data; without the
@@ -354,6 +407,15 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
     if (sync.scheduleReport().union_of_stations)
         log->info("{}", networkEpochScheduleLine(sync.scheduleReport(), nc.clock_datum_station,
                                                  nc.epoch_schedule_min_stations));
+    return 0;
+}
+
+// The one admission rule of the constellations: processing.active_systems.
+static int networkSetupAdmitSystems(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    MultiRinexSync& sync = *setup.sync;
+
     // The network's single admission point for constellations.  The parser keeps every
     // system and the model admits an observation by its signal priority list, while each
     // station's inter-system bias is allocated by processing.active_systems, so an
@@ -376,6 +438,15 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                   "observation(s) of inactive systems removed from the synced epochs{}{}.",
                   active, n_removed, what.empty() ? "" : ": ", what);
     }
+    return 0;
+}
+
+// The processing window, from the synced epochs.
+static int networkSetupWindow(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    MultiRinexSync& sync = *setup.sync;
+
     const auto& synced = sync.getSyncedEpochs();
     if (synced.empty()) {
         log->error("Network: zero synchronised epochs — check epoch_sync_tolerance_s "
@@ -393,6 +464,14 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
     setup.window_t1_s = config_.getMaxDuration() > 0.0
                       ? setup.window_t0_s + config_.getMaxDuration()
                       : TimeUtils::continuousGpsSeconds(synced.back().time) + 1.0;
+    return 0;
+}
+
+// The broadcast satellite health and its door (network.sat_health).
+static int networkSetupSatHealth(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    MultiRinexSync& sync = *setup.sync;
 
     // Broadcast satellite health on the network path (network.sat_health).  The
     // series is built once from the navigation file, a record taking force at its clock
@@ -483,6 +562,16 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                       n_removed, in_window, by_sat.empty() ? "" : ": ", by_sat);
         }
     }
+    return 0;
+}
+
+// The product cache and, under brdc_rts, the staged broadcast records.
+static int networkSetupAprioriProducts(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    LogManager& log_manager_ = env.log_manager;
+    ProductParser* const product_parser_ = &env.product_parser;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const bool brdc_rts = setup.brdc_rts;
 
     // --- Phase 3: products + cache for geometry -----------------------------
     product_parser_->loadProducts();
@@ -614,6 +703,15 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                    "Set navigation_path / products to cover the observation day.");
         return 1;
     }
+    return 0;
+}
+
+// The native broadcast clock a priori (network.apriori_source sp3_brdc_clock).
+static int networkSetupBroadcastClock(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    auto& product_cache = ProductCache::getInstance();
+
     // Broadcast clock a priori (network.apriori_source sp3_brdc_clock): SP3 orbits (required by the branch
     // above) and the broadcast clock of the navigation file, with no CLK product.  A loaded
     // CLK would shadow the broadcast clock silently (interpolateClock takes precedence in
@@ -675,6 +773,16 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             return 1;
         }
     }
+    return 0;
+}
+
+// What fixes the ionosphere and code-bias datum: the SH field, the broadcast group delays or the GIM.
+static int networkSetupIonoAndCodeBias(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    LogManager& log_manager_ = env.log_manager;
+    std::unique_ptr<GlobalIonosphereMap>& gim_ = env.gim;   // written
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const bool brdc_rts = setup.brdc_rts;
 
     // --- Phase 3b: ionosphere and code-bias datum inputs (W6) ----------------
     // The satellite DCB (geometry-free code bias) is co-linear with each station's
@@ -870,25 +978,14 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
         log->info("Network (W6): GIM loaded for the satellite code-bias ionosphere constraint "
                   "(common-mode-free per-constellation weighting).");
     }
+    return 0;
+}
 
-    // --- Network-wide signal coverage gate (network.signal_min_station_fraction) ---
-    // A RINEX code enters the solve only if enough of the network tracks it, so a
-    // sparse channel (e.g. GPS L2S, ~13% of stations) is dropped at every station
-    // instead of being mixed in only at the stations that track it, which is what
-    // the per-station channel_mode does.  Every retained signal's satellite bias is
-    // then estimated from a dense, consistent station set.  Coverage is tallied over
-    // the synced epochs: a station tracks a code if it reports it for any satellite
-    // in any epoch, and coverage = (#stations tracking the code) / (#stations
-    // observing that constellation).  Off (0) leaves the allowlist empty, so every
-    // tracked channel is admitted (byte-identical to the ungated producer).
-    //
-    // Two independent gates share one coverage tally.  signal_min_station_fraction
-    // drops a sparse code (PppModel::setSignalAllowlist).
-    // network.phase_bias_min_station_fraction floats it instead: the observation is
-    // kept but its satellite phase-bias state is withheld
-    // (the allow-list networkAdmitSharedStates reads), so the float ambiguity absorbs
-    // the bias and the signal is not AR-eligible.  Both default to 0 (empty
-    // allowlists, byte-identical).
+// Names the filter options that set only the built-in user's layout.
+static int networkSetupUserLayoutNotes(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+
     // A network station has the layout of its own parameter set: the receiver clock, the wet
     // delay, one inter-system bias per constellation and the network's own optional columns
     // (network.estimate_tropo_gradients).  The single-receiver filter's optional columns set
@@ -913,9 +1010,36 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
         consumerOnly(config_.enableBetweenSatelliteSd(), "estimation.between_satellite_sd.enabled",
                      nullptr);
     }
+    return 0;
+}
 
-    std::map<std::string, std::set<std::string>> signal_allowlist;       // drop gate (code and phase)
-    std::map<std::string, std::set<std::string>> phase_bias_allowlist;   // float gate (phase only)
+// The network-wide coverage gates: the codes admitted per constellation and the phase signals that keep a satellite
+// bias.
+static void networkSetupSignalCoverage(const NetworkSetupEnv& env, const NetworkSetupResult& setup,
+                                       std::map<std::string, std::set<std::string>>& signal_allowlist,        // written: drop gate (code and phase)
+                                       std::map<std::string, std::set<std::string>>& phase_bias_allowlist) {  // written: float gate (phase only)
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const auto& synced = setup.sync->getSyncedEpochs();
+
+    // --- Network-wide signal coverage gate (network.signal_min_station_fraction) ---
+    // A RINEX code enters the solve only if enough of the network tracks it, so a
+    // sparse channel (e.g. GPS L2S, ~13% of stations) is dropped at every station
+    // instead of being mixed in only at the stations that track it, which is what
+    // the per-station channel_mode does.  Every retained signal's satellite bias is
+    // then estimated from a dense, consistent station set.  Coverage is tallied over
+    // the synced epochs: a station tracks a code if it reports it for any satellite
+    // in any epoch, and coverage = (#stations tracking the code) / (#stations
+    // observing that constellation).  Off (0) leaves the allowlist empty, so every
+    // tracked channel is admitted (byte-identical to the ungated producer).
+    //
+    // Two independent gates share one coverage tally.  signal_min_station_fraction
+    // drops a sparse code (PppModel::setSignalAllowlist).
+    // network.phase_bias_min_station_fraction floats it instead: the observation is
+    // kept but its satellite phase-bias state is withheld
+    // (the allow-list networkAdmitSharedStates reads), so the float ambiguity absorbs
+    // the bias and the signal is not AR-eligible.  Both default to 0 (empty
+    // allowlists, byte-identical).
     const double sig_cover_min = config_.networkSignalMinStationFraction();
     const double pb_cover_min  = config_.networkPhaseBiasMinStationFraction();
     // Under the all-channel widening the tally is reported even with the gate at 0:
@@ -999,6 +1123,23 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                       "construction; the per-channel percentages are what a nonzero "
                       "gate would cut against.");
     }
+}
+
+// The stations: each one's parameters, model, row inputs and slip detectors, then what the roster was found to be.
+static int networkSetupStations(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    LogManager& log_manager_ = env.log_manager;
+    ProductParser* const product_parser_ = &env.product_parser;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const ClosedLoopConfig& cl = env.config.getNetworkConfig().closed_loop;
+    const BaselineConfig& roster = setup.roster;
+    const bool closed_loop_on = setup.closed_loop_on;
+    const bool brdc_rts = setup.brdc_rts;
+    MultiRinexSync& sync = *setup.sync;
+
+    std::map<std::string, std::set<std::string>> signal_allowlist;
+    std::map<std::string, std::set<std::string>> phase_bias_allowlist;
+    networkSetupSignalCoverage(env, setup, signal_allowlist, phase_bias_allowlist);
 
     // --- Phase 4: per-station Kalman resources (pivot at index 0) -----------
     // Each station gets a parameter set (coordinates fixed at the
@@ -1385,12 +1526,6 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                   "network.exclude_unmodeled_antenna_stations to exclude them",
                   unmatched_antenna_stations.size(), stations.size(), names);
     }
-    // Join a name vector into a comma-separated list for the summaries below.
-    auto joinNames = [](const std::vector<std::string>& v) {
-        std::string s;
-        for (size_t i = 0; i < v.size(); ++i) { if (i) s += ", "; s += v[i]; }
-        return s;
-    };
     // Receiver ATX source summary per constellation: the route of each station's
     // worst band (exact < same_system < cross_system < none).
     for (const auto& [sys_name, by_route] : atx_src_by_sys) {
@@ -1472,6 +1607,15 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                   "H/E/N' record and cannot be reduced in either knob state: {}",
                   no_ecc_record_stations.size(), stations.size(),
                   joinNames(no_ecc_record_stations));
+    return 0;
+}
+
+// The phase families as armed: who tracks the identity, the member or (refused) both.
+static int networkSetupPhaseFamiliesAsArmed(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    MultiRinexSync& sync = *setup.sync;
+    std::vector<NetStation>& stations = setup.stations;   // written
 
     // --- The phase families as armed (network.phase_families; card NRF section 112.3) ---------------
     // From the table and the parse alone: per row, the receivers that track the identity, those that track the member
@@ -1548,6 +1692,17 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                                          "of the two from the file, or the table).");
         }
     }
+    return 0;
+}
+
+// The station roster's table for the viewers (network.trace_stations).
+static int networkSetupStationRosterTrace(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const std::filesystem::path& log_dir_ = env.log_dir;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const NetworkConfig& nc = env.config.getNetworkConfig();
+    const ClosedLoopConfig& cl = env.config.getNetworkConfig().closed_loop;
+    const bool closed_loop_on = setup.closed_loop_on;
+    const std::vector<NetStation>& stations = setup.stations;
 
     // --- Station roster (viz) -----------------------------------------------
     // A tiny static CSV of the stations that actually loaded (id, role, ECEF) so
@@ -1556,6 +1711,15 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
     if (nc.trace_stations)
         NetworkRunTraces::writeStationRoster(log_dir_, stations,
                                              closed_loop_on ? &cl.station : nullptr, log);
+    return 0;
+}
+
+// The threads of the per-station compute, of the seam and of the carry's algebra.
+static int networkSetupParallelism(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    LogManager& log_manager_ = env.log_manager;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const NetworkConfig& nc = env.config.getNetworkConfig();
+    const std::vector<NetStation>& stations = setup.stations;
 
     // === Per-station compute parallelism ====================================
     // PASS A (geometry) and the produce half of PASS B (measurement assembly) are
@@ -1647,6 +1811,14 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                 "ambiguity_resolver", "main_log" })
             (void)log_manager_.getLogger(lname);
     }
+    return 0;
+}
+
+// The owned correction store's emitter and its marks.
+static int networkSetupEmitter(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const NetworkConfig& nc = env.config.getNetworkConfig();
 
     // --- Owned product sink (closed-loop isolation) -------------------------
     SsrCorrectionStore& network_store = setup.network_store;
@@ -1749,6 +1921,16 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                       nc.ring_fix.continuity_guard_hold);
         }
     }
+    return 0;
+}
+
+// The product file and the S-basis contract its head states.
+static int networkSetupProductFile(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    const std::filesystem::path& log_dir_ = env.log_dir;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const NetworkConfig& nc = env.config.getNetworkConfig();
+    const bool brdc_rts = setup.brdc_rts;
 
     // --- Optional on-disk product serialization -----------------------------
     // A reusable per-epoch dump of the emitted solution (the same pre-emit
@@ -1968,6 +2150,20 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
                       pending_contract.windup_mode, prod_path.string());
         }
     }
+    return 0;
+}
+
+// The built-in user: the held-out station's real-time engine, fed from the owned store.
+static int networkSetupClosedLoopUser(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    const GnssConfig& config_ = env.config;
+    LogManager& log_manager_ = env.log_manager;
+    const std::shared_ptr<spdlog::logger>& log = env.log;
+    const NetworkConfig& nc = env.config.getNetworkConfig();
+    const ClosedLoopConfig& cl = env.config.getNetworkConfig().closed_loop;
+    const bool closed_loop_on = setup.closed_loop_on;
+    MultiRinexSync& sync = *setup.sync;
+    SsrCorrectionStore& network_store = setup.network_store;
+    const SbasisContract& pending_contract = setup.pending_contract;
 
     // --- Closed-loop consumer (held-out station) ----------------------------
     // The held-out station runs the user-side PPP-RTK and AR pipeline through a
@@ -2080,7 +2276,44 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
             }
         }
     }
+    return 0;
+}
 
+// The stages of the setup, in the order they run.  A stage that fails logs the error and returns 1, which ends the
+// setup and the run.
+using NetworkSetupStage = int (*)(const NetworkSetupEnv& env, NetworkSetupResult& setup);
+static constexpr NetworkSetupStage kNetworkSetupStages[] = {
+    networkSetupRoster,
+    networkSetupUserAndApriori,
+    networkSetupSync,
+    networkSetupPhaseFamilyIntake,
+    networkSetupLoadAndSync,
+    networkSetupAdmitSystems,
+    networkSetupWindow,
+    networkSetupSatHealth,
+    networkSetupAprioriProducts,
+    networkSetupBroadcastClock,
+    networkSetupIonoAndCodeBias,
+    networkSetupUserLayoutNotes,
+    networkSetupStations,
+    networkSetupPhaseFamiliesAsArmed,
+    networkSetupStationRosterTrace,
+    networkSetupParallelism,
+    networkSetupEmitter,
+    networkSetupProductFile,
+    networkSetupClosedLoopUser,
+};
+
+int Application::networkSetup_(NetworkSetupResult& setup) {
+    auto log = log_manager_.getLogger("main_log");
+
+    if (!product_parser_) {
+        product_parser_ = std::make_unique<ProductParser>(config_, log_manager_);
+    }
+
+    const NetworkSetupEnv env{ config_, log_manager_, *product_parser_, log_dir_, gim_, log };
+    for (const NetworkSetupStage stage : kNetworkSetupStages)
+        if (const int rc = stage(env, setup); rc != 0) return rc;
     return 0;
 }
 
