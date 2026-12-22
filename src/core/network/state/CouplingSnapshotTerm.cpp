@@ -46,7 +46,7 @@ bool couplingSnapshotPack(const std::vector<CoupledShared>& cpl, CouplingSnapsho
                           std::vector<NetworkStateSnapshot::CouplingCol>& cols,
                           std::vector<std::pair<int, double>>& ents) {
     // The value pair is part of the dictionary key, not only the payload, because
-    // networkHarvestColumn assigns cs.s_prev = x_s(j) and cs.p_prev = cov_df(j,j) from the
+    // networkHarvestCouplingRow assigns cs.s_prev = x_s(j) and cs.p_prev = cov_df(j,j) from the
     // shared column alone (network/carry/LocalCarryHarvest.cpp): rows of
     // one harvest epoch agree, but a station whose harvest failed hits `continue`
     // before the stash and keeps an older coupling, so a file can hold L rows with an
