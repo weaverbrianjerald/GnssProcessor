@@ -1942,7 +1942,9 @@ namespace GnssProcessor {
                           "RAIM-dropped, MW-unknown or GF-jump flagged is kept out of the "
                           "next {} search(es) (still traced, in_subset 0, with the "
                           "suspect_bits and reentry columns).  The release is time-only.  "
-                          "Log-only: the products do not change.", ar.suspect_epochs);
+                          "By itself it moves no product; with trace_lattice and "
+                          "network.ring_fix.enable it decides which integers the lattice learns, "
+                          "and the ring fix refuses a decision against them.", ar.suspect_epochs);
             // The sticky full-coverage cycle basis
             // (network/ar/ArCycleBasis.hpp).  It replaces tree_basis's per-signal Prim and
             // keeps decorrelated_partial's search and block_search's blocks, so it needs all
@@ -2034,10 +2036,11 @@ namespace GnssProcessor {
                 //
                 // The message stays a warning (RT0-2) because Phase 2 is read-only: it
                 // writes nothing back into the run context and re-pins nothing (that is
-                // Phase 3), so the emitted product is still float.  The message must not
-                // say "enabled", which would imply that integer fixing reaches the wire.
-                log->warn("Network producer AR ARMED, but the emitted product stays FLOAT — "
-                          "no integer fixing is applied to it.  What the gates actually drive "
+                // Phase 3).  The message must not say "enabled", which would imply that this
+                // search's integers reach the wire.
+                log->warn("Network producer AR ARMED, but the emitted product stays FLOAT "
+                          "as far as this search goes: it writes nothing into the solve (the key "
+                          "that holds integers there is network.ring_fix.enable).  What the gates drive "
                           "is the Phase-2 LOG-ONLY DD-fixability diagnostic "
                           "(networkProducerAr; 'Network AR (Phase 2, log-only)' lines, from "
                           "epoch min_epochs={}): it reports how many between-station DDs the "

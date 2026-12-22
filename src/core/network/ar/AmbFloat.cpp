@@ -538,7 +538,7 @@ int networkAmbVehicleRunEnd(const NetworkRunEndView& v) {
         log->log(C.n_amb_drop > 0 ? spdlog::level::info : spdlog::level::warn,
                  "Network (RF-1 step 4 bounded drop): {} drop(s), {} epoch(s) with one before "
                  "the solve (T4 and T3 come after it).  The drops by cause: {} free-epoch "
-                 "latch, {} stale gap, {} T4 attribution, {} T3 consensus; {} "
+                 "latch, {} stale gap, {} T4 (attribution or prior channel), {} T3 consensus; {} "
                  "call(s) found the arc already at or below birth strength.  Birth floor "
                  "{} m^2 at zenith, elevation-mapped at the code weights' power: {} birth "
                  "stash(es) were RAISED by it.  The ERASE survives for the gap prune "

@@ -7,6 +7,7 @@
  */
 
 #include "network/ar/RingFix.hpp"
+#include "network/ar/ArLattice.hpp"             // arLatticeArmed (the start line names the veto)
 #include "network/ar/RingFixDecide.hpp"         // the decision's stages
 #include "network/ar/RingFixHold.hpp"           // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"         // the window monitor (measure only) and the sign release
@@ -112,8 +113,9 @@ namespace {
 // ---- The parts of the setup (networkRingFixArm has their order) and the window test's run-end account ----
 
 /// The decision rule, the held-first walk, the decision cap, the fraction bound, the event window, the persistence,
-/// the settled flags' switch, the order, the gate, the gap horizon and the audit file, then the rule's run-start line.
-void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_gap_s,
+/// the settled flags' switch, the order, the gate, the gap horizon and the audit file, then the rule's run-start line,
+/// which names the lattice's veto on a run that has a lattice (@p lattice).
+void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_gap_s, bool lattice,
                     const std::shared_ptr<spdlog::logger>& log) {
     rf.rule = nc.ring_fix.rule == "plain" ? RingFixRule::Plain
             : nc.ring_fix.rule == "log"   ? RingFixRule::Log
@@ -151,7 +153,7 @@ void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_g
     log->warn("Network (ring fix): ARMED, rule {} ({}). Chords of pair families are decided {} (gate: {} and "
               "fraction at most {:.2f} of the "
               "ionosphere-free N1 with the wide lane rounded; event window {:.0f} s; {} epochs of the same "
-              "integers; the lattice vetoes), held by a prior row of sigma {:g} m from the next epoch, and "
+              "integers{}), held by a prior row of sigma {:g} m from the next epoch, and "
               "released at a slip latch, a refloat, a gap beyond {:.0f} s, a chain event or the residual "
               "monitor ({:.3f} m at {} epochs). Audit: {}.",
               ringFixRuleName(rf.rule),
@@ -161,7 +163,7 @@ void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_g
               rf.order == RingFixOrder::Certain ? "in the order of certainty" : "ring by ring from the chain's root",
               rf.gate_rule == RingFixGateRule::Odds ? std::string("the odds test of the line below")
                                                     : fmt::format("sigma at most {:.2f} cycle", kRingFixMaxSigmaCyc),
-              rf.max_frac_cyc, rf.window_s, rf.persist_epochs,
+              rf.max_frac_cyc, rf.window_s, rf.persist_epochs, lattice ? "; the lattice vetoes" : "",
               kRingFixHoldSigmaM, rf.max_gap_s, kRingFixMonitorBoundM, kRingFixMonitorEpochs,
               rf.audit_file.empty() ? std::string("none")
                                     : fmt::format("'{}' ({} arcs)", rf.audit_file, rf.audit.size()));
@@ -635,7 +637,7 @@ void networkRingFixArm(NetworkRun& run) {
     // ---- End of the bindings ----
     if (!nc.ring_fix.enable) return;
     auto rf = std::make_unique<NetworkRingFix>();
-    ringFixArmRule(*rf, nc, pl_max_gap_s, log);
+    ringFixArmRule(*rf, nc, pl_max_gap_s, arLatticeArmed(run.config), log);
     ringFixArmTruth(*rf, nc, stations, log);
     ringFixArmDecisionOptions(*rf, nc, log);
     ringFixArmNearNull(*rf, nc, log);
