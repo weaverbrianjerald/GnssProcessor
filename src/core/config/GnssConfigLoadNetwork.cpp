@@ -2204,6 +2204,14 @@ namespace GnssProcessor {
             if (rf.resume_response != "off" && rf.resume_response != "release" && rf.resume_response != "revalidate")
                 throw std::runtime_error("network.ring_fix.resume_response must be \"off\", \"release\" or "
                                          "\"revalidate\" (got \"" + rf.resume_response + "\").");
+            rf.network_stop_s = jval<double>(json, "network.ring_fix.network_stop_s", "network_ring_fix_network_stop_s",
+                                             0.0);
+            if (rf.network_stop_s != 0.0 && !(rf.network_stop_s >= 60.0 && rf.network_stop_s <= 86400.0))
+                throw std::runtime_error("network.ring_fix.network_stop_s must be 0 (off) or in [60, 86400] s.");
+            if (rf.network_stop_s > 0.0 && rf.resume_response == "off")
+                throw std::runtime_error("network.ring_fix.network_stop_s puts every held link through the response to a "
+                                         "tracking break: it needs network.ring_fix.resume_response \"release\" or "
+                                         "\"revalidate\".");
             rf.window_monitor = jval<bool>(json, "network.ring_fix.window_monitor", "network_ring_fix_window_monitor",
                                            false);
             rf.lock_alarm = jval<bool>(json, "network.ring_fix.lock_alarm", "network_ring_fix_lock_alarm", false);
@@ -12827,6 +12835,7 @@ namespace GnssProcessor {
             note(rx.nn_monitor, "nn_monitor");
             note(rx.entry_revalidate, "entry_revalidate");
             note(rx.resume_response != "off", "resume_response");
+            note(rx.network_stop_s > 0.0, "network_stop_s");
             note(rx.window_monitor, "window_monitor");
             note(rx.lock_alarm, "lock_alarm");
             note(rx.sign_release, "sign_release");

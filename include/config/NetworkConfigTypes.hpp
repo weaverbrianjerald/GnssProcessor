@@ -2323,6 +2323,15 @@ namespace GnssProcessor {
         /// integers, or a frozen number of decision epochs pass.  A clean measured resumption keeps the hold under
         /// both.  Events at both edges and run-end counters.
         std::string resume_response{ "off" };
+        /// @c network.ring_fix.network_stop_s: a time without any epoch longer than this is a tracking gap for every
+        /// held link (seconds; network/ar/RingFixStop.hpp).  The slip layer's resumption records need a missed processed
+        /// epoch, and a stop of the whole network (a hole in the file that sets the epochs, a stopped stream, a restart)
+        /// processes none, so resume_response alone does not see it.  At the first epoch after such a stop every held
+        /// link takes the reading unmeasured and that response, before the election; the held cascade links are released
+        /// with them, and no former tree edge is held at its old target.  Set it above the network's epoch interval; 300 s
+        /// is where the wind-up accumulation restarts.  Needs resume_response.  In [60, 86400]; 0 (default): off,
+        /// byte-identical.  Events and a run-end line.
+        double network_stop_s{ 0.0 };
         /// @c network.ring_fix.window_monitor: the windowed residual monitor of held links, measure only (card NRF
         /// section 132): on every held link the scaled sums in the robust scale of the other links of its class over
         /// the trailing hour (station class and network receiver class), the fixed forms O2b, O1 and O2a beside them,

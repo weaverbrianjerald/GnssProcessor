@@ -653,19 +653,32 @@ void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep, 
             rf.cut_cands[id] = RingFixCutCandidate{CL.n3, CL.n_ref, static_cast<int>(cut_index), CL.decided_s,
                                                    cut.entry_station, cut.entry_sat, cut.row};
         }
-        CL.held = false;
-        CL.released_s = now_s;
-        CL.monitor_bad = 0;
-        CL.monitor_trip = false;
-        CL.absent_since_s = -1.0;
-        networkRingFixReopenCarry(run, ep, id, c->s3, CL.stamp3);
-        ++rf.cascade_counters[c->name].released[cause];
-        if (cause == "drift") ++run.ctx.counters.pbd_revalidated;
-        traces.emitEvent(t, "RINGFIX", "cascade_release", id.sat, ringFixStationName(stations, id.station), std::nullopt,
-                         std::nullopt, cause.c_str(),
-                         fmt::format("cascade={} ref={} n_ref={} n3={} held_s={:.0f}", c->name, c->ref,
-                                     CL.n_ref, CL.n3, now_s - CL.decided_s));
+        networkRingFixReleaseCascadeLink(run, ep, id, *c, cause);
     }
+}
+
+void networkRingFixReleaseCascadeLink(NetworkRun& run, const NetworkEpoch& ep, const RingFixLinkId& id,
+                                      const RingFixCascade& c, const std::string& cause) {
+    // ---- From the run and the epoch ----
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the cascade link, its cascade's counters
+    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX cascade_release event
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const GnssTime& t = ep.se.time;
+    const double now_s = ep.clock.pl_now_s;
+    // ---- End of the bindings ----
+    RingFixCascadeLink& CL = rf.cascade_links.at(id);
+    CL.held = false;
+    CL.released_s = now_s;
+    CL.monitor_bad = 0;
+    CL.monitor_trip = false;
+    CL.absent_since_s = -1.0;
+    networkRingFixReopenCarry(run, ep, id, c.s3, CL.stamp3);
+    ++rf.cascade_counters[c.name].released[cause];
+    if (cause == "drift") ++run.ctx.counters.pbd_revalidated;
+    traces.emitEvent(t, "RINGFIX", "cascade_release", id.sat, ringFixStationName(stations, id.station), std::nullopt,
+                     std::nullopt, cause.c_str(),
+                     fmt::format("cascade={} ref={} n_ref={} n3={} held_s={:.0f}", c.name, c.ref, CL.n_ref, CL.n3,
+                                 now_s - CL.decided_s));
 }
 
 void networkRingFixHoldInherit(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts,
