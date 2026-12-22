@@ -27,20 +27,24 @@
  * The honest step.  With P the border covariance the last epoch left, Q the noise the fold applied
  * and F = (P + Q)^-1 over the carried columns, the part of the old border's error that the new
  * border does not know has covariance B = P - P F P.  The honest step gives the rows of all stations
- * one common copy of it: a few extra border columns with covariance B, which the
- * engine's form replaces by an independent copy per row.  Everything else is the engine's own.
+ * one common copy of it: one extra border column per clock that took noise and per border state that left,
+ * with covariance B, which the engine's form replaces by an independent copy per row.  Everything else is
+ * the engine's own.  Noise at or below 1e-8 m^2 and steps at or below 1e-10 m^2 are left out: an honest fold
+ * reads 1 within about 3 % at 30 s epochs, less exactly after a gap.
  *
  * It sees a loss or a double count between two epochs in the rows of the stations' whitened carried blocks,
- * where it changes a wet delay's variance: loose clocks after a stop, after a change of a clock pivot or at a
- * satellite's return, a row whose covariance was scaled, a row that lost its border coefficients.  For a station
- * that returns after a gap the last epoch left nothing; there it reads only that the station's
+ * where it changes a wet delay's variance: loose clocks after a stop, after a change of a clock pivot or in the
+ * epochs after a satellite's return, a row whose covariance was scaled, a row that lost its border coefficients.
+ * For a station that returns after a gap the last epoch left nothing; there it reads only that the station's
  * covariance given the border has not shrunk.  It does not see a wrong value, a stated noise that is too
- * small, a carried prior folded beside the block (a scalar coupling row or a diagonal prior stays in both
- * systems and reads 1; the run-end table of contributions counts those), a state that has no row any more
- * (counted at the run's end), or a statement folded again at every
- * epoch as if it were data (the integer holds, the code-bias datum rows).  The epoch of a pivot change is
- * counted and not compared, because its border prior is re-expressed after the rows are built.  It reads one
- * step: a small loss at every epoch reads as a ratio just below 1.
+ * small, a loss stated as variance (whatever a row states beyond what it was left with counts as its own noise:
+ * a row raised, or cut loose at a large variance, reads 1), a row with no counterpart at the last epoch (an arc
+ * back after a missed epoch, taken as it entered), a carried prior folded beside the block (a scalar coupling
+ * row or a diagonal prior stays in both systems and reads 1; the run-end table of contributions counts those), a
+ * state that has no row any more (counted at the run's end), or a statement folded again at every epoch as if it
+ * were data (the integer holds, the code-bias datum rows).  The epoch of a pivot change is counted and not
+ * compared, because its border prior is re-expressed after the rows are built.  It reads one step: a small gain
+ * at every epoch reads as a ratio just below 1 and adds up over the epochs.
  *
  * Measure only: the seam writes its trace, events, counters and memory, nothing the solve or the wire
  * reads.
@@ -137,7 +141,7 @@ struct CovarianceCommonStep {
  *
  * B is formed as Q - Q F Q over the carried columns, Q F P over a carried and a departed one, and
  * P - P F P over the departed ones, which keeps its small entries exact.  Carried columns whose
- * noise is at or below @p min_noise_m2 are left out: their step is far below what a wet delay sees.
+ * noise is at or below @p min_noise_m2 are left out, which moves an honest ratio by up to 3 % at 30 s epochs.
  * @param xe            The epoch of the exact coupling update (P, Q, F and the index maps).
  * @param min_noise_m2  The smallest noise that enters (m^2).
  * @param loose_m2      The noise above which a clock counts as loose (m^2).

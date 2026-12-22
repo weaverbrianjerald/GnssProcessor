@@ -672,6 +672,7 @@ private:
         est->beginEpoch();
         NetworkEpoch& e = fx.newEpoch(t);
         e.clock.pl_now_s = now_s;
+        e.clock.carry_warm = true;
         e.assembly.asm_res.resize(kSta);
         return e;
     }
@@ -827,6 +828,32 @@ TEST(NetworkCovarianceIdentityTest, AReturningStationIsReadGivenTheBorderAlone) 
     }
 }
 
+TEST(NetworkCovarianceIdentityTest, AStationThatLostEveryRowIsCounted) {
+    CiSeam s(ciArmed(true));
+    s.first();
+    const std::shared_ptr<const CovarianceIdentityMemory> left = s.counters().cvi_memory;   // what the first epoch left
+    s.second({});
+    EXPECT_EQ(s.counters().cvi_rows_absent, 0);
+    const auto again = [&] {   // the second epoch once more, after the same first one
+        s.fx.ctx().counters.cvi_memory = left;
+        networkCovarianceIdentity(s.fx.run(), s.fx.ep());
+    };
+    std::vector<StationAssembly>& asm_res = s.fx.ep().assembly.asm_res;
+    asm_res.back().pl_blk = PlBlockRaw{};
+    again();
+    EXPECT_EQ(s.counters().cvi_rows_absent, CiSeam::kCarried) << "one station with no carried row left";
+    EXPECT_EQ(s.counters().cvi_epochs_no_rows, 0);
+    for (StationAssembly& R : asm_res) R.pl_blk = PlBlockRaw{};
+    again();
+    EXPECT_EQ(s.counters().cvi_rows_absent, CiSeam::kCarried * (1 + CiSeam::kSta)) << "every station, as after a stop";
+    EXPECT_EQ(s.counters().cvi_epochs_no_rows, 1);
+    // An epoch of the carry's warm-up hands nothing on, so nothing of it can be missing later.
+    s.fx.ep().clock.carry_warm = false;
+    again();
+    ASSERT_NE(s.counters().cvi_memory, nullptr);
+    for (const auto& sta : s.counters().cvi_memory->sta) EXPECT_TRUE(sta->state.empty());
+}
+
 TEST(NetworkCovarianceIdentityTest, EpochsThatAreNotComparedAreCounted) {
     CiSeam s(ciArmed(true));
     s.first();
@@ -850,10 +877,14 @@ TEST(NetworkCovarianceIdentityTest, EpochsThatAreNotComparedAreCounted) {
     ++s.fx.ctx().counters.cxu_fold_diag_fallback;
     networkCovarianceIdentity(s.fx.run(), s.fx.ep());
     EXPECT_EQ(k.cvi_epochs_other_border, 2);
-    EXPECT_EQ(k.cvi_epochs_compared, 1);
-    // The fallback is over: the epoch is compared again.
+    // The clock guard took a clock's prior back and solved again.
+    ++s.fx.ctx().counters.cta_resolves;
     networkCovarianceIdentity(s.fx.run(), s.fx.ep());
-    EXPECT_EQ(k.cvi_epochs_other_border, 2);
+    EXPECT_EQ(k.cvi_epochs_other_border, 3);
+    EXPECT_EQ(k.cvi_epochs_compared, 1);
+    // Both are over: the epoch is compared again.
+    networkCovarianceIdentity(s.fx.run(), s.fx.ep());
+    EXPECT_EQ(k.cvi_epochs_other_border, 3);
     EXPECT_EQ(k.cvi_epochs_compared + k.cvi_epochs_failed + k.cvi_epochs_no_rows, 2);
 }
 

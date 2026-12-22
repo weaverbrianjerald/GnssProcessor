@@ -48,6 +48,8 @@ constexpr double kCviMinStepM2 = 1e-10;
 /// A clock whose noise in one epoch is above this counts as folded loose (m^2): 1 cm.  A held clock
 /// gets about 1e-6 at 30 s, a loose one 3e-2.
 constexpr double kCviLooseM2 = 1e-4;
+/// The names of a carried position offset's components.
+constexpr const char* kCviAxis[3] = {"east", "north", "up"};
 /// The bars the run-end report counts below, and the bar below which a station is named.
 constexpr double kCviLow = 0.8;
 constexpr double kCviVeryLow = 0.5;
@@ -414,7 +416,7 @@ std::shared_ptr<const CovarianceIdentityMemory> cviRemember(const NetworkEstimat
                                                             const std::vector<NetStation>& stations,
                                                             const std::vector<StationAssembly>& asm_res,
                                                             const std::vector<int>& est_index_of, double now_s,
-                                                            const CovarianceIdentityMemory* last) {
+                                                            bool harvested, const CovarianceIdentityMemory* last) {
     auto mem = std::make_shared<CovarianceIdentityMemory>();
     mem->stamp_s = now_s;
     const NetworkNormalEquations& k = est.normals();
@@ -433,10 +435,14 @@ std::shared_ptr<const CovarianceIdentityMemory> cviRemember(const NetworkEstimat
             continue;
         }
         const std::size_t st = static_cast<std::size_t>(slot);
-        const auto columns = cviCarriedColumns(asm_res[i], stations[i].params);
-        const Eigen::Index n = static_cast<Eigen::Index>(columns.size());
         auto left = std::make_shared<CovarianceIdentityStationLeft>();
         left->stamp_s = now_s;
+        if (!harvested) {   // the carry's warm-up hands nothing on, so nothing of it can be missing later
+            mem->sta[i] = std::move(left);
+            continue;
+        }
+        const auto columns = cviCarriedColumns(asm_res[i], stations[i].params);
+        const Eigen::Index n = static_cast<Eigen::Index>(columns.size());
         Eigen::MatrixXd e = Eigen::MatrixXd::Zero(k.numLocal(st), n);
         for (Eigen::Index a = 0; a < n; ++a) {
             e(columns[static_cast<std::size_t>(a)].first, a) = 1.0;
@@ -546,6 +552,7 @@ CovarianceStepStation cviStation(const NetworkEstimator& est, const StationAssem
     s.n_sr = k.stationCrossBlock(slot);
     if (R.pl_zwd_present) s.target = R.pl_zwd.col;
     const std::size_t n = R.pl_blk.rows.size();
+    if (left != nullptr) match.absent = static_cast<long long>(left->state.size());   // less those with a row, below
     if (n == 0 || R.pl_blk.Sigma.rows() != static_cast<Eigen::Index>(n)) return s;
     const Eigen::Index ns = k.numShared();
 
@@ -570,7 +577,7 @@ CovarianceStepStation cviStation(const NetworkEstimator& est, const StationAssem
     s.load = Eigen::MatrixXd::Zero(static_cast<Eigen::Index>(n), e.common.g.cols());
     const long long known = std::count_if(from.begin(), from.end(), [](int f) { return f >= 0; });
     match.unmatched = static_cast<long long>(n) - known;
-    if (left != nullptr) match.absent = static_cast<long long>(left->state.size()) - known;
+    if (left != nullptr) match.absent -= known;
     if (known == 0) return s;
     if (std::abs(left->stamp_s - e.stamp_s) > kCviSameEpochS) {
         match.older = known;
@@ -609,7 +616,9 @@ std::string cviNamedText(const std::vector<CovarianceStepShare>& shares, const s
         const auto [at, fresh] = label.try_emplace(i);
         if (fresh)
             for (const auto& [col, ref] : cviCarriedColumns(asm_res[i], stations[i].params))
-                at->second[col] = ref.sat.valid() ? ref.sat.str() : describe(ref);
+                at->second[col] = ref.sat.valid()                        ? ref.sat.str()
+                                  : ref.kind == NetworkParamKind::RxPosition ? std::string(kCviAxis[ref.axis % 3])
+                                                                      : describe(ref);
         const auto it = at->second.find(asm_res[i].pl_blk.rows[static_cast<std::size_t>(q.row)].local_col);
         link[{i, it == at->second.end() ? std::string("other") : it->second}] += q.share;
     }
@@ -754,15 +763,19 @@ void networkCovarianceIdentity(NetworkRun& run, const NetworkEpoch& ep) {
     const int n_adapt = ep.solve.n_adapt;
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
+    const bool carry_warm = ep.clock.carry_warm;
     // ---- End of the bindings ----
     if (!ctx.knobs.trace_cov_identity) return;   // arming gate: network.trace_covariance_identity
     const auto wall_start = std::chrono::steady_clock::now();
     ++C.cvi_epochs;
     const std::shared_ptr<const CovarianceIdentityMemory> last = C.cvi_memory;   // held while it is replaced below
     // The border prior the engine folded stays in both systems, so an epoch on which it is not P + Q reads
-    // nothing: a change of the clock pivot re-expresses it, a dense block that did not factor falls back to diagonals.
-    const bool other_border = datum_changed || ctx.counters.cxu_fold_diag_fallback != C.cvi_fallbacks_seen;
-    C.cvi_fallbacks_seen = ctx.counters.cxu_fold_diag_fallback;
+    // nothing: a change of the clock pivot re-expresses it, a dense block that did not factor falls back to diagonals,
+    // and the clock guard's second solve takes the tripped clocks' prior back.  A fallback of an epoch that was then
+    // withheld is charged to the next kept one, which is then not compared either.
+    const long long taken_back = ctx.counters.cxu_fold_diag_fallback + ctx.counters.cta_resolves;
+    const bool other_border = datum_changed || taken_back != C.cvi_fallbacks_seen;
+    C.cvi_fallbacks_seen = taken_back;
     try {   // an instrument never ends a run
         if (!last || !xe.ok || std::abs(last->stamp_s - xe.stash_s) > kCviSameEpochS || last->sta.size() != asm_res.size()) {
             ++C.cvi_epochs_no_memory;
@@ -786,7 +799,7 @@ void networkCovarianceIdentity(NetworkRun& run, const NetworkEpoch& ep) {
             else
                 ++C.cvi_epochs_failed;
         }
-        C.cvi_memory = cviRemember(est, stations, asm_res, est_index_of, now_s, last.get());
+        C.cvi_memory = cviRemember(est, stations, asm_res, est_index_of, now_s, carry_warm, last.get());
     } catch (const std::exception&) {
         ++C.cvi_epochs_failed;
         C.cvi_memory.reset();
@@ -802,7 +815,8 @@ int networkCovarianceIdentityRunEnd(const NetworkRunEndView& v) {
     if (!ctx.knobs.trace_cov_identity) return 0;
     v.log->info("Network (covariance identity): {} epoch(s), {} compared ({} with a loose clock); not compared: {} without "
                 "the last epoch's memory, {} without a carried row that continues it, {} rebuilt inside the solve, {} with "
-                "another border prior (a change of the clock pivot, a diagonal fallback), {} failed. {:.0f} ms.",
+                "another border prior (a change of the clock pivot, a diagonal fallback, a clock prior taken back), {} failed. "
+                "{:.0f} ms.",
                 C.cvi_epochs, C.cvi_epochs_compared, C.cvi_loose_epochs, C.cvi_epochs_no_memory, C.cvi_epochs_no_rows,
                 C.cvi_epochs_replayed, C.cvi_epochs_other_border, C.cvi_epochs_failed, C.cvi_wall_ms);
     if (C.cvi_stations == 0) {
