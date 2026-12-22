@@ -5,14 +5,14 @@
 - **id:** LIS
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Registered 2026-12-21. The network holds Galileo pairs one wide lane off, 3 cycles on E1 and 4 on E5a, which the ionosphere-free phase cannot see and the ionosphere shows as 0.565 m. The screen reads every link's ionosphere against its neighbours' at the epoch, refuses such a decision, releases such a hold and cuts such a tree edge. Built default off; not compiled beyond the syntax check and not run.
-- **dates in the text:** 2026-12-21
+- **summary:** Registered 2026-12-21. The network holds Galileo pairs one wide lane off, 3 cycles on E1 and 4 on E5a, which the ionosphere-free phase cannot see and the ionosphere shows as 0.565 m. The screen reads every link's ionosphere against its neighbours' at the epoch, refuses such a decision, releases such a hold and cuts such a tree edge. Merged default off in round 50c. On the two design days the engine leaves no wrong lane that the reader can see; on three unseen days it refuses five of eight wrong decisions, releases the other three after 5.5, 29 and 69 minutes, and refuses no right one.
+- **dates in the text:** 2026-12-21 to 2026-12-22
 - **knobs / posture:** `network.ring_fix.link_iono_screen` (default false), `network.ring_fix.link_iono_screen_false_per_day` (default 1.6). Both UNVALIDATED or PARAM, in no reference file.
 - **code:** branch `net/link-iono-screen-2026-12-21` from `int/2026-12-01` at d6ee868. `network/qc/LinkIonoScreen` (the test), `network/ar/RingFixScreen` (what it reads and does).
-- **run dirs:** none yet. Desk readings: `D:/GnssProcessorSupport/gates/vrs_rover_1221/` (the cases) and `D:/GnssProcessorSupport/gates/link_iono_screen_1221/` (the test on paper, the forecast).
+- **run dirs:** `D:/GnssProcessorSupport/runs_lis/_rap_LS{0,1}_*` (the proof, and the unseen days with the screen on), `D:/GnssProcessorSupport/runs_wl1/_rap_WL_n{315,317,319}_24` (the unseen days, screen off). Desk readings: `D:/GnssProcessorSupport/gates/vrs_rover_1221/` (the cases) and `D:/GnssProcessorSupport/gates/link_iono_screen_1221/` (the test on paper, the forecast).
 - **source:** the managing session's order of 2026-12-21 (`gates/week_1221/orders/link_ionosphere_screen_order.md`), after the desk report `gates/week_1221/reports/vrs-rover_02.md`.
 
-**Outcome.** Registered, with the forecast of its runs written before the code. On the kept Oregon runs of 2026 days 316 and 318 the test names 4,440 of the 4,646 link-epochs that stand on a wrong lane, cannot test the other 206, and names none of 3.2 million right ones. On two global networks and the simulator no link can be tested, so nothing changes there.
+**Outcome.** On five Oregon days the screen takes nearly all of the time on a wrong lane away: from 38.7 hours to none that the reader sees on days 316 and 318, on which it was designed, and from 38.7 to about 4.3 on days 315, 317 and 319, which it had not seen. It refuses no right decision and opens two right links a day, most of them while setting. A rough ionosphere puts up to 19 % of the links out of its reach, and two of eight wrong decisions there stood for 29 and 69 minutes. One case failed: ONAB E02 on day 316 moved the whole satellite to its lane. Products of the global network and the simulator are byte-identical. A sharper form of the refusal is read on paper (section 9). Not armed; the arming is the author's.
 
 ## 1. The fault
 
@@ -72,3 +72,133 @@ The forecast, one number a reading and what falsifies it, is
 - The first three links of a rising satellite, and the fourth, cannot be told apart: a wrong one among them stands until
   the fifth. ONAB E02 on day 316 is such a case, for five minutes.
 - A reader of the network's trace files, not of its wire, sees a named hold as held for the one epoch before its release.
+
+## 6. Results, 2026-12-22: the proof on round 50c's engine
+
+Engine m1221r50c (sha256[:16] 5d2307984133e08d), runs `D:/GnssProcessorSupport/runs_lis`, all exit 0. Full text:
+`D:/GnssProcessorSupport/gates/week_1221/reports/vrs-rover_05.md`, with its correction of 02:37.
+
+| Reading | Forecast | Result |
+|---|---|---|
+| Control, the same engine with the key off, days 316 and 318 | | products byte-identical to the kept runs |
+| Global network of day 146 and the simulator, screen on | no link tested | products and traces byte-identical, 0 link-epochs tested |
+| Eleven known wrong decisions | ten refused at the decision | nine refused; ONAB E13 never came up wrong; ONAB E02 failed |
+| Wrong Galileo link-epochs, days 316 and 318 | under 0.03 % | 3,190 to 0 and 1,196 to 0; at most 0.02 and 0.01 % with what the reader leaves out |
+| Wrong GPS link-epochs, day 318 | | 260 to 0 |
+| Galileo held share | within 0.3 points | 86.84 to 87.43 % and 86.86 to 86.93 % |
+| Users, 98 starts | first hold unchanged within 1 minute | **not a test of the screen** (correction below): paired median 0.00 minutes, no hold lost, hourly medians of the 3D error within 0.3 mm |
+| Time, 45 stations, 24 hours | | 864 against 854 s, 852 against 854 s |
+
+**Correction, 2026-12-22: the receiver runs of this section did not test the screen.** A receiver reads the ionosphere from the network's
+log folder (`network.closed_loop.iono_file_logs`), and in all 98 starts and in the seven E02 runs that folder was the kept run's. Only the clocks
+and biases came from the network with the screen. What the screen does to a receiver is not shown by them.
+
+**ONAB E02, day 316, failed the forecast.** It was decided wrong at 08:47, before the satellite had enough links to be
+tested. When the test could speak, four links stood against two. The screen follows the majority: it released GTPS, cut
+the tree edge at P446, and the whole satellite was decided on ONAB's lane. The result is consistent, since the lane of a
+whole satellite is a convention its phase bias takes up. The cost was 61 epochs on two lanes. The satellite's phase
+biases on the wire moved by 0.29 m (E1) and 0.49 m (E5a) in half an hour without a new discontinuity count. Fourteen
+receivers were run through that hour and none held E02 during the move, so what a receiver that holds it would feel is not
+shown.
+
+**A refusal costs waiting.** Nine links stood wrong for 33.5 hours together before; they now wait 6.7 hours for another
+pair.
+
+**The run-end line** compared pair numbers across a restart of an arc. It now says so and adds how many of the later
+decisions stood the test (34ef9f2, round 50d). No run has printed it yet.
+
+## 7. Results, 2026-12-22: three days the test had not seen
+
+The frozen desk test and reader on the networks of Oregon days 315, 317 and 319 (engine m1221r50, screen off). Forecast:
+`D:/GnssProcessorSupport/gates/link_iono_screen_1221/FORECAST_outside_sample.md`, written before the runs. Full text:
+`D:/GnssProcessorSupport/gates/week_1221/reports/vrs-rover_06.md`.
+
+| Reading | Forecast a day | 315 | 317 | 319 | |
+|---|---|---|---|---|---|
+| Galileo links on a wrong lane | 3 to 11 | 2 | 2 | 5 | below on two days |
+| Their share of link-epochs | 0.10 to 0.55 % | 0.22 | 0.14 | 0.17 | met |
+| At ONAB and YONC | two thirds | | | 4 of 9 over the three days | failed |
+| GPS links on a wrong lane | 0 to 1, a tree edge | 1 tree edge | 2 tree edges | 1 decided | failed |
+| Wrong link-epochs named | 88 % or more | 63.5 | 83.5 | 78.1 | failed on 315 and 319 |
+| Tested and passed though wrong | none | 0 | 6.7 % | 0.1 % | failed on 317 |
+| Wrong decisions named at the decision | four in five | | | 5 of 7 over the three days | missed |
+| Right link-epochs named | 0 to 20 | 16 | 19 | 4 | met |
+| Not testable, Galileo and GPS | 3 to 8, 3 to 5 % | 19.3, 14.7 | 3.8, 2.2 | 8.9, 4.2 | failed on 315 |
+| Refusals of zero | 1,000 to 5,000 | 2,741 | 2,082 | 1,713 | met |
+
+- **The eight wrong decisions another session found on these days** (code, neighbours and whole arc, `gates/week_1221/reports/orbit-design_04.md`):
+  FWBD E32, ONAB E06, YONC E02, ONAB E08 and RSBG G06 are named at the decision, MDMT E02 after 6.5 minutes (two links on the
+  satellite), ONAB E21 after 29 and FWBD E27 after 69 (scatter). The reader counts seven: the code arc of MDMT E02 starts
+  after its decision.
+- **No right decision was refused:** 0 of 7,859 that could be tested, of 10,384.
+- **Six right links were named,** three held and three tree edges, two events a day. Five of them stand at 20 degrees or
+  lower. The sixth, P023 E29, follows a real wave of the ionosphere of 0.33 m that passed in 15 minutes.
+- **The limit is the ionosphere's roughness.** On day 315 from 16 to 20 h UTC the scatter at the zenith is 38 to 42 mm for
+  Galileo, against 15 to 24 mm on the other four days, and 70 to 82 % of the Galileo links could not be tested.
+- **The links that were tested and passed though wrong** are all at KFRC in the first hour and a half of day 317. The largest,
+  G14, lies within 5 cm of its neighbours' surface, where a wrong lane shows 63 cm: the code reading is wrong there.
+- **Five long tree edges stood wrong,** three of them at P446. The test names four, at once and after 3, 47 and 54 minutes.
+  SEAS E34 (51 minutes at 17 to 20 degrees) was out of its reach.
+
+## 8. Results, 2026-12-22: the engine on the three unseen days
+
+Engine m1222r50d (sha256[:16] 7d47f39e620c72e4), screen on, runs `D:/GnssProcessorSupport/runs_lis/_rap_LS1_n{315,317,319}_24`. Forecast:
+`D:/GnssProcessorSupport/gates/link_iono_screen_1221/FORECAST_unseen_engine.md`, frozen before the runs; 27 of its 29 lines are met. Full text:
+`D:/GnssProcessorSupport/gates/week_1221/reports/vrs-rover_07.md`. The same engine without the screen gives the kept products to
+the byte on all three days.
+
+- **The engine acted on the 19 links the desk test names and on no other,** 17 at the same epoch and two up to a minute earlier.
+- **The eight wrong decisions:** five refused at the decision, three released (MDMT E02 after 5.5 minutes, ONAB E21 after 29, FWBD
+  E27 after 69). Seven came back on the right pair, 10 to 64 minutes after the first refusal or 15 after the release; RSBG G06 set
+  before it was held again.
+- **The five wrong tree edges it names were cut,** and the four that had the time were held on the right pair 15 to 16 minutes later.
+  SEAS E34 was never named.
+- **Six right links were opened** for 56 link-minutes in all. Two came back after 15.5 minutes on the same integers; four were
+  setting.
+- **Wrong Galileo link-epochs:** 0.216, 0.140 and 0.170 % before, 0.020, 0.015 and 0.015 % now. Held share: +0.08, -0.02 and +0.16
+  points.
+- **The satellites' phase biases do not step** at an action: within 0.15 cycle of the kept run with equal discontinuity counts, in 18 of
+  19 cases. In the 19th the satellite had just risen and its count went up nearly every epoch in both runs.
+- **What a rover sees:** beside the station a wrong link is 0.50 to 0.67 m off, a wrong tree edge 0.57 to 0.73 m. At a receiver 70 to 125 km
+  away the plane moves by 1 to 15 cm in the median when the link is among the nearest that hold the satellite.
+- **Failed:** the wall time, 1,319 against 879 s on day 315, 1,014 against 863 on day 317, 867 against 869 on day 319. Processor time is up
+  7.5, 7.7 and 0.0 %. Stages that have nothing to do with the screen were slower too, beside other work on the machine.
+
+## 9. Results, 2026-12-22: three forms of the refusal, on three more unseen days
+
+Order of the managing session. A desk reading on the networks of Oregon days 314, 313 and 311, screen off, run by the session `orbit-design`
+(`D:/GnssProcessorSupport/runs_wl1/_rap_WL_n{314,313,311}_24`). Forms, days and the rule for the proposal were frozen before the runs:
+`D:/GnssProcessorSupport/gates/link_iono_screen_1221/FORECAST_decision_forms.md`. Full text: `gates/week_1221/reports/vrs-rover_08.md`.
+
+| | A, as built | B, refused as soon as zero is refused | C, B and waiting while it cannot be tested |
+|---|---|---|---|
+| Wrong decisions stopped, by the frozen reader | 8 of 13 | 11 of 13 | 13 of 13 |
+| The same by the longer list of `orbit-design` | 8 of 16 | 11 of 16 | 16 of 16 |
+| Right decisions put off, of 11,601 | 1 | 4, for 1.5 to 10 minutes | 3,941 |
+| Galileo held share lost, points a day | 0 | at most 0.002 | 2.6 to 3.0 |
+| Link-minutes on a wrong pair until the screen names it | 58 | 14 | none |
+
+- **By the frozen rule form B should take the place of A, and C should not be built.** On all eight days A stops 22 of 30 and B 26 of 30, for six more
+  right decisions put off. B is not built. None of the three days had a rough ionosphere.
+- **An edge of the phase datum that keeps the others out is not reached.** On day 317 ASHL E33 was the only link of its satellite with an
+  integer for six hours, while thirty stations agreed with each other on another fraction (`orbit-design`). The screen needs five links with
+  integers. The wide-lane window test can take such links away: the two have not been run together.
+- **Correction of the line above, 2026-12-22:** the edge at ASHL is right. Raw double differences from the observation files put E33 there 0.02 to
+  0.10 cycle from a whole number; the other thirty stations carry a wrong common level from the satellite's first minutes (session
+  `regional-loss`, `gates/week_1221/reports/regional-loss_04.md`). The satellite was without integers for six hours and the screen could not see
+  it, but the edge was not the cause.
+- **A station can change lane as a whole.** On day 311 ONAB took three wrong pairs and a wrong edge within 21 minutes, and the test then
+  named the older, right links as the minority.
+- **Edges of the phase datum on a wrong lane:** seven more long ones, 14 over the eight days, half of them at P446.
+- **Twelve links on which young networks of day 316 and the settled one disagree:** the young ones are right in all twelve
+  (`gates/link_iono_screen_1221/TWELVE_LINKS.md`).
+
+## 10. Open
+
+1. The arming, which is the author's.
+2. Receivers on the products of the three unseen days.
+3. Whether the wire should declare the move of a whole satellite to another lane with a new discontinuity count.
+4. Form B of section 9 as a second setting, default off.
+5. The screen together with the wide-lane window test and with the test after a network stop.
+6. A satellite that hardly any station has fixed: the screen needs five links with integers. The lock alarm (`network.ring_fix.lock_alarm`,
+   measure only) reads the sign of it.

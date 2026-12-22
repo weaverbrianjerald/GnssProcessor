@@ -25,8 +25,8 @@
   re-seed from one epoch of code) and 7 (both edges of a mechanism are events).
 
 **Outcome.** Open; the place is found and a remedy is named. Information is invented where carried station rows are folded while the satellite clocks are loose: each station then counts one common clock step as its own error. That happens after a stop of the
-network and after a change of a clock pivot. The remedy is to keep the clocks held at both, with keys that exist: on the simulator 24, 85, 26 and 17 wrong decisions become 0 and no zenith delay stands above 4 sigmas; after stops cut into four observed days wrong link-epochs
-fall from 1,099 to 274, but only with the network-stop key on. The clock clone, exact after a stop, is stopped by an observed day. Nothing is armed.
+network and after a change of a clock pivot. The remedy is to keep the clocks held at both, with keys that exist: on the simulator 24, 85, 26 and 17 wrong decisions become 0 and no zenith delay stands above 4 sigmas; after stops cut into four observed days link-epochs unlike
+the uncut day fall from 1,098 to 203. At a stop they need the network-stop key, or the wind-up carried through the stop (run on the simulator only). The clock clone, exact after a stop, is stopped by an observed day. Nothing is armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -621,13 +621,25 @@ holes, because the pivot is a satellite and the reference station is no part of 
 | link-epochs over 4 sigmas off every integer | 1,582 | 595 |
 | held share of the first hour, % | 29.3, 28.9, 13.9, 23.1 | 31.6, 28.2, 13.8, 19.1 |
 
-Day 153 with its own three stops and the same key, two systems (round 50's S5): link-epochs off every integer 11,912 to 1,412; integers that differ from the network that did not stop 184 to 378 (Galileo, five links for three) and 58 to 49 (GPS), of 21 % and 4 % more held in both.
+Day 153 with its own three stops and the same key, two systems (round 50's S5): link-epochs off every integer 11,912 to 1,412; integers that differ from the network that did not stop 184 to 378 (Galileo, five links for three) and 58 to 49 (GPS), of 21 % and 4 % more held in both (*Galileo misread: 59 to 0, table below*).
+**Read again on 2026-12-22 (07:45), with a mistake of the reader mended.** It took the start of a link's wind-up count from the first row of the ring fix, which may stand minutes or an hour after the first modelled epoch; when the angle passes half a cycle in between, the link reads one cycle off on both bands. Found by the stop's session on the
+simulator, whose truth the mended reader now meets (ten links at 03:00:00, nothing else). With the starts and angles of the engine's own trace (day 153: from three runs with that trace on, the same product bytes, `remedy/make_tw.py`), link-epochs unlike the network that did not stop:
+
+| | none | ce |
+|---|---|---|
+| days 146, 147, 154, 155, cut | 0, 461, 581, 56: **1,098** | 0, 147, 0, 56: **203** |
+| day 153, its own stops, stop key on: Galileo, GPS | 59, 58 | **0**, 49 |
+| day 153, stop key off: Galileo, GPS | 813, 89 | 1,570, 1,335 |
+
+The counts are the fewest links found that explain every open cycle, an upper bound. The 203 stand on the same links in both cut runs (MAJU, SGOC), so all that stood only without a remedy is gone; which network is right there is not known, these days have no truth (`remedy/reread/`).
 The built-in user's first hour after the stop is mixed: 33 mm better on day 146; 17, 117 and 269 mm worse on 154, 147 and 155.
 
-**Without the network-stop key ce does harm.** Day 153 on the reference station's schedule and without that key: 1,336 GPS link-epochs differ against 90, Galileo 1,991 against 1,016. The integers from before the stop then enter the first solve after it (142 GPS and 145 Galileo at 10:46:00 in the run without a remedy) and are dropped one epoch
+**Without the network-stop key ce does harm.** Day 153 on the reference station's schedule and without that key: 1,336 GPS link-epochs differ against 90, Galileo 1,991 against 1,016 (*read again: 1,335 against 89, 1,570 against 813*). The integers from before the stop then enter the first solve after it (142 GPS and 145 Galileo at 10:46:00 in the run without a remedy) and are dropped one epoch
 later. Four loose epochs wash that solve out; clocks held at once keep it.
 The simulator says the same with truth: S2 without that key has 13 wrong held link-epochs and no wrong decision without a remedy, 3,106 and 19 with ce (`runs_ns/_rap_NS0_BA9_simcut_6`, `_rap_NS0c_BA9_simcut_6`, engine 5d2307984133e08d; run by the session that
 builds the stop's second form, the audit lines read again here).
+**S1 (two systems) is mixed:** without that key ce leaves 1,755 wrong held link-epochs and 22 wrong decisions after the stop against 2,791 and 50 without a remedy, but 416 station-epochs above 4 sigmas against 251, and a held share of 77.3 against 78.1 % (`runs_ns/_rap_NS0c_GE9_simcut_6`, `runs_r50ceq/_rap_ESoff_GE9_simcut_6`; sent by the same session, read
+again in `remedy/sim_table_nokey.txt`). **With the wind-up carried through the stop beside ce (`network.stop_windup_walk`) both are clean:** no wrong link-epoch, decision or station-epoch above 4 sigmas, held 83.0 % at S1 and 81.8 % at S2 (`runs_ns/_rap_NSwc_{GE9,BA9}_simcut_6`). The integers from before the stop are then right when the held clocks keep them.
 
 ## 2026-12-22: the candidate
 
