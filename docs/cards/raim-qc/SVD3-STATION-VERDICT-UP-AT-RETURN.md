@@ -139,8 +139,8 @@ station's height bias, not a fault.
 Three keys, all off by default. The rules and counters are in `network/qc/StationReturnChecks`; each edge writes its line
 into the verdict's own run-end report. A confirmed coordinate is proven again before the station returns, as every `return`
 is: the proof then tests the station's data, not its height, and costs the operator one more proof (1.5 to 3 hours). The
-refusal crosses a warm resume. Checked: `cl /Zs` on 17 sources, the epoch lint, the entity verifier, the reference files'
-verify. Not checked: no unit case has run and nothing is built (integration round 50b).
+refusal crosses a warm resume. Checked: `cl /Zs` on 15 sources, 11 of them in their final state (the commit's
+message says 17, a miscount), the epoch lint, the entity verifier, the reference files' verify. Not checked: no unit case has run and nothing is built (integration round 50b).
 
 ### Run 1: W5c for 24 hours (`_rap_W5c24`)
 
