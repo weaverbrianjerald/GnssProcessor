@@ -28,6 +28,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/runend/RunEnd.hpp"
 #include <memory>
+#include <fmt/format.h>
 #include <spdlog/spdlog.h>
 #include "network/assembly/StationBuild.hpp"   // StationBuild, StationStep
 #include "network/driver/Epoch.hpp"
@@ -1285,13 +1286,20 @@ static int networkHeldSbasisRunEnd(const NetworkRunEndView& v) {
     // Held S-basis run-end readout; the counters are the ON-path telemetry
     // (invariant #4).  To check at a glance: the basis was held (n_held ≫ n_elected), and
     // the held property never slipped (value_drift reads 0).  The line logs at error level
-    // when value_drift or pa_reref_erase_total is nonzero.  The second is nonzero without a
-    // defect under network.phase_datum_held_cold_release, which keeps the erase for the cold,
-    // first-sighting and gate-drop families.
+    // when value_drift is nonzero, and when the network-wide erase acted although the held
+    // basis retires it.  network.phase_datum_held_cold_release keeps the erase on purpose for
+    // the cold, first-sighting and gate-drop families; the line then says so.
     if (!ctx.knobs.pd_held_basis) return 0;
     const auto& C = ctx.counters;
+    const bool erase_kept = ctx.knobs.pd_held_cold_release;
     const bool clean = C.n_pb_basis_value_drift == 0
-                       && ctx.counters.pa_reref_erase_total == 0;
+                       && (erase_kept || C.pa_reref_erase_total == 0);
+    const std::string erases = erase_kept
+        ? fmt::format("Carried ambiguities erased at an anchor re-reference: {} "
+                      "(network.phase_datum_held_cold_release keeps the erase for cold, "
+                      "first-sighting and gate-drop families).", C.pa_reref_erase_total)
+        : fmt::format("⚠ Network-wide anchor-reref ERASES: {} (RETIRED — must be 0).",
+                      C.pa_reref_erase_total);
     log->log(clean ? spdlog::level::info : spdlog::level::err,
              "Network (RF-2 held S-basis): {} family-epoch(s) re-pinned at their "
              "FROZEN basis value; {} new basis value(s) elected, {} of them COLD (the "
@@ -1299,15 +1307,14 @@ static int networkHeldSbasisRunEnd(const NetworkRunEndView& v) {
              "{} cold.  Election gates refused {} candidate(s) as too young (< {} "
              "epochs) and {} as recently flagged (< {} epochs); {} election(s) moved "
              "off the coverage rank (elevation order, plus incumbents deposed by a "
-             "flag).  ⚠ Network-wide anchor-reref ERASES: {} (RETIRED — must be 0).  "
+             "flag).  {}  "
              "⚠ Mid-tenure basis-value drift REFUSED: {} (must be 0 — the held "
              "property's own alarm).",
              C.n_pb_basis_held, C.n_pb_basis_elected, C.n_pb_basis_cold,
              C.n_pb_basis_declared, C.n_pb_basis_declared_cold,
              C.n_pb_basis_refuse_young, ctx.knobs.pa_min_age_ep,
              C.n_pb_basis_refuse_flagged, ctx.knobs.pa_flag_quiet_ep,
-             C.n_pb_basis_rank_changed,
-             ctx.counters.pa_reref_erase_total, C.n_pb_basis_value_drift);
+             C.n_pb_basis_rank_changed, erases, C.n_pb_basis_value_drift);
     // Why the datum moved; the line above says only how often.  The deposition counts
     // overlap: an incumbent deposed by a flag also counts as an arc death when no earlier
     // branch re-hosts it, and the ledger-verdict count reads 0.  `refuse_unusable` and

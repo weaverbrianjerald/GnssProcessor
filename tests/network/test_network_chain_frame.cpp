@@ -2396,7 +2396,7 @@ TEST(NetworkChainFrame, TheElectionRunEndReportsTheSlipRowOnlyWhenArmed) {
         auto& c = r.fx->ctx().counters;
         c.eq34_sl_deseated = 6;
         c.eq34_sl_deseated_family = 2;
-        c.eq34_sl_by_cause = {1, 2, 3, 4, 5, 6, 7, 8};
+        c.eq34_sl_by_cause = {1, 2, 3, 4, 5, 6, 7, 8, 9};
         c.eq34_sl_released = 3;
         c.eq34_sl_birth = 1;
         c.eq34_sl_with_state = 2;
@@ -2416,8 +2416,9 @@ TEST(NetworkChainFrame, TheElectionRunEndReportsTheSlipRowOnlyWhenArmed) {
         EXPECT_TRUE(contains(text, "those releases erased 9 leveling carry(ies), dropped 1 receiver phase-bias carry(ies), "
                                    "took 4 satellite phase-bias prior(s) and declared 5 (satellite, signal) key(s) moved"))
             << text;
-        EXPECT_TRUE(contains(text, "de-seated and released edges by the latch's cause bit: MW 1, LLI 2, IF-TD 3, RAIM "
-                                   "attribution 4, RAIM consensus 5, wind-up restart 6, gap re-entry 7, GF jump 8")) << text;
+        EXPECT_TRUE(contains(text, "de-seated and released edges by the latch's cause bit: MW 1, LLI 2, IF-TD 3, injected "
+                                   "by a test event 4, RAIM consensus 5, wind-up restart 6, gap re-entry 7, GF jump 8, "
+                                   "earthquake response 9.")) << text;
     }
     {
         ChainObserverRun r("slip_elect_none", std::vector<std::string>{"slip"});   // armed, no tree edge slipped

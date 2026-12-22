@@ -53,6 +53,7 @@
 #include "network/driver/RunTypes.hpp"   // NetStation / PhaseDatumCandidates
 #include "network/solve/AnchorHygiene.hpp"   // AnchorHygiene (eq34 reattach hygiene)
 #include "network/state/CarrySites.hpp"      // CarrySiteCounts
+#include "network/assembly/LatchCauses.hpp"  // LatchCauseCounts (the slip row's edges by cause)
 #include "network/assembly/PhaseFamily.hpp"   // PhaseFamilyTable (eq34ShiftCarry: the band of a carried arc)
 #include "network/diag/BoundedTally.hpp"      // BoundedTally (the pair family's elections per signal, named)
 
@@ -659,7 +660,7 @@ struct ChainDatumCounters {
     long long eq34_sl_deseated = 0;           ///< incumbent tree edges de-seated: the arc is latched on some band of the family and is no tree edge of this band now
     long long eq34_sl_deseated_family = 0;    ///< ...of them, edges whose arc is latched only on the family's other band
     long long eq34_sl_released = 0;           ///< edges on a latched arc the row released: no other route reached the child
-    std::array<long long, 8> eq34_sl_by_cause{};   ///< de-seated and released edges by each of the latch's cause bits 0 to 7 on their band (RelevelEpochState::kCause*; not kCauseStationOpen, bit 8)
+    LatchCauseCounts eq34_sl_by_cause{};      ///< de-seated and released edges by each cause of the latch on their band (RelevelEpochState::kCause*; an edge with several counts under each)
     long long eq34_sl_birth = 0;              ///< edges on a latched arc left as built: the child was never a vertex of a tree
     long long eq34_sl_with_state = 0;         ///< ...released edges whose moved side held at least one leveling carry, receiver phase-bias carry or satellite phase-bias prior that the release took
     long long eq34_sl_asbuilt_zero = 0;       ///< ...released edges whose as-built step was a known zero

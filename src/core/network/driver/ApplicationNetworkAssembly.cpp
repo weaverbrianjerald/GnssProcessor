@@ -285,6 +285,7 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
 
     // The stages, in epoch order. Each binds the names it uses from the view.
     passAScanStations(v);       // models, shared states, MW and IF-phase detection (parallel)
+    passALogSignalNotes(v);     // the lines on the models' choice of signals, serial
     passAFoldPresent(v);        // present[] and the thrown-station log, serial
     passAFoldDropReasons(v);    // elevation-mask and no-model reasons into the arc ledger
     passASecondCode(v);         // second code channel cells, edges and counters

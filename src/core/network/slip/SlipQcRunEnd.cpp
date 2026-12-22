@@ -363,7 +363,7 @@ static int networkSlipWindupMwRunEnd(const NetworkRunEndView& v) {
                       "response freed an ANCHOR arc.  On a run whose detectors DID fire "
                       "that is the honest zero (the slips missed the gauge arcs); on one "
                       "where they did not fire at all it says nothing about this response.");
-        else if (C.n_anc_slip_handed == 0)
+        else if (C.n_anc_slip_handed + C.n_anc_slip_no_successor == 0)   // the ban met no family at all
             log->warn("Network (anchor-slip handovers): DEAD WIRING — {} directive(s) "
                       "staged and NOT ONE reached a family (staged {} / inert {} / no "
                       "successor {}).  The ban never met the election; invariant #4.",
