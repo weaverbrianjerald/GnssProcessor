@@ -141,6 +141,10 @@ std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig&
     // The way back: a final station waits for a retry, so the verdict lines carry its waits and its last out edges.
     // The wait's length is not a token: a saved retry time holds under another wait.  Only when on.
     if (gnc.station_way_back && gnc.station_way_back->armed()) t.push_back("station_verdict_retry=1");
+    // The tries without end: a station whose three retries failed waits for the next instead of being given up, so its
+    // saved wait means something else.  The wait's length is not a token, as for the retry's.  Only when on.
+    if (gnc.station_way_back && gnc.station_way_back->armed() && gnc.station_way_back->every_s > 0.0)
+        t.push_back("station_verdict_retry_every=1");
     return t;
 }
 
@@ -172,7 +176,8 @@ std::string stationMemoryTokenDifference(const std::string& saved, const std::ve
     }
     // One on/off token the writer had and this run does not, at any place.
     for (const char* extra : {"station_verdict=1", "station_verdict_return=1", "station_verdict_fraction=1",
-                              "station_verdict_pull=1", "station_verdict_variance=1"}) {
+                              "station_verdict_pull=1", "station_verdict_variance=1",
+                              "station_verdict_retry_every=1"}) {
         if (std::find(tokens.begin(), tokens.end(), extra) != tokens.end()) continue;
         for (std::size_t i = 0; i <= tokens.size(); ++i) {
             std::vector<std::string> t = tokens;
