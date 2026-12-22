@@ -148,8 +148,8 @@ std::string networkStationMemorySectionRefusal(const std::string& section, const
  *
  * Under accumulated wind-up a resume without the stations' wind-up accumulators restarts every accumulator at its
  * first epoch, while the restored carries and held integers stay in the writer's frame: each one on an arc whose
- * accumulator had passed half a cycle sits one whole turn off.  Releasing the restored holds (card RSG, step (b)) and
- * refloating the restored ambiguity carries as wind-up restarts (step (b')) both left the resumed network holding
+ * accumulator had passed half a cycle sits one whole turn off.  Releasing the restored holds, or
+ * refloating the restored ambiguity carries as wind-up restarts, was tried instead: either left the network holding
  * integers the truth contradicts, and the latter held fewer links than a cold start from its second hour on.  So when
  * @c network.resume_station_memory_restore is armed under accumulated wind-up and the section is absent or refused,
  * the warm resume is refused whole: under @c network.state_snapshot_require the run stops before its first epoch,

@@ -335,7 +335,7 @@ void carrySiteHeld(const NetworkCarryState& carry, const net::NetworkEntities& e
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the carried references per site (PRM 2).
+ * @brief Run-end report: the carried references per site.
  *
  * The carried references of the border per site and mechanism, with
  * the `param_sites` manifest record.

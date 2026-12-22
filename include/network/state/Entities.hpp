@@ -268,7 +268,7 @@ struct ConstellationState {
     /// median, over the constellation's satellites with an emitted clock at both that epoch
     /// and the previous emitted epoch, of the emitted clock step.  Absent unless
     /// network.emit_pb_hold_phase_clock or network.emit_pb_hold_smoothed.  Snapshotted with
-    /// the hold (card CRS2).  Was @c NetworkCarryState::pb_hold_frz_M.  Record PHM.
+    /// the hold.  Was @c NetworkCarryState::pb_hold_frz_M.  Record PHM.
     std::optional<double> pb_hold_frz_M;
     /// The phase-visible frame hold (network.emit_phase_frame_hold): the constellation's frame
     /// G (m), added to every emitted phase bias of its satellites; present once its first vote
@@ -292,7 +292,7 @@ struct ConstellationState {
 
 /// One satellite's carried state, keyed by @c SatId in the string order of the old satellite
 /// keys (O1; "" is the no-satellite @c SatId{}).  Step N4e1 fills its clock half: the clock
-/// carries, the CTU level monitor, the re-admission windows, the URA and retro-bump state
+/// carries, the clock level monitor, the re-admission windows, the URA and retro-bump state
 /// and the clock baselines of the hold and the CB excursion test; step N4e2 the datum and QC
 /// half.  A field is present exactly when the old map held the satellite; a set membership
 /// is a flag.
@@ -373,12 +373,12 @@ struct SatelliteState {
     bool retro_active{false};
     /// Satellite -> the clock (m) this producer emitted at that satellite's previous
     /// emission: the baseline the coupled-mark step above is differenced against.
-    /// Maintained only while the hold is armed.  Snapshotted with the hold (card CRS2).
+    /// Maintained only while the hold is armed.  Snapshotted with the hold.
     /// Was @c NetworkCarryState::pb_hold_prev_clock_m.  Record PHC.
     std::optional<double> pb_hold_prev_clock_m;
     /// Satellite -> emitted clock (m) at the previous emitted epoch, holding
     /// only that epoch's satellites (a satellite absent there contributes no step).
-    /// Snapshotted with the hold (card CRS2).
+    /// Snapshotted with the hold.
     /// Was @c NetworkCarryState::pb_hold_frz_prev_clk.  Record PHF.
     std::optional<double> pb_hold_frz_prev_clk;
     /// sat -> previous epoch's solved clock (m)
@@ -506,17 +506,17 @@ struct PbHoldKey {
     bool          smh_reverted{false};
     /// The transfer written at this key's last held emission (m).
     double        smh_last{0.0};
-    /// A clone left before LAH had a reference (a generation started
-    /// without an emitted clock), so LAH's reference waits for the satellite's next
+    /// A clone left before the level-aware hold had a reference (a generation started
+    /// without an emitted clock), so its reference waits for the satellite's next
     /// emitted clock and starts from the last transfer (continuity of the transfer).
     /// With a reference, leaving a clone folds its passed motion into it instead
     bool          smh_ref_pending{false};
     /// The key's last held emission wrote its clone's transfer (so a
     /// clone that is not live now is a switch to the bridge).
     bool          smh_on_clone{false};
-    /// LAH's transfer at the key's last smoothed emission (m), the frame
-    /// the clone's transfer is written in (LAH's minus the passed motion), reused
-    /// on an epoch without an emitted clock for the satellite (section 10).
+    /// The level-aware hold's transfer at the key's last smoothed emission (m), the frame
+    /// the clone's transfer is written in (that transfer minus the passed motion), reused
+    /// on an epoch without an emitted clock for the satellite.
     double        smh_lah_last{0.0};
 };
 
@@ -573,17 +573,17 @@ struct SatSignalState {
     /// @c network.emit_pb_hold).  Owned here rather than in the seam because it must
     /// survive the epoch loop; empty and never touched when the knob is off.  Written to
     /// the snapshot under network.state_snapshot_hold_capture and restored under
-    /// network.resume_hold_restore (card CRS2); otherwise a warm resume first-sights every
+    /// network.resume_hold_restore; otherwise a warm resume first-sights every
     /// key, which does not advance the generation the consumer sees (the restarted key
     /// reads generation 1 as the seed's did) and re-levels the wire by the whole
-    /// difference the hold had accumulated (card CRS section 4).
+    /// difference the hold had accumulated.
     /// Was @c NetworkCarryState::pb_hold.  Record PH.
     std::optional<PbHoldKey> pb_hold;
     /// Hold key ("sat|signal") -> its clock clone (network.emit_pb_hold_smoothed).
     /// A clone lives for its key's generation; a dead one stays until the next
     /// generation replaces it.  Empty and untouched unless the mode is armed.  Not
     /// snapshotted: the clone is a coupling row stamped on the write epoch's stash; the
-    /// hold restore (card CRS2) queues its birth again in the restored generation
+    /// hold restore queues its birth again in the restored generation
     /// (@ref smh_pending, the rule a generation start applies), and the key carries the
     /// hold family's transfer until the birth, the continuous switch of a clone's death.
     /// Was @c NetworkCarryState::smh_clone.  ColdStart.
@@ -742,7 +742,7 @@ struct StationSignalState {
     std::optional<std::string> eq34_tree_root;
 };
 
-/// The memo of one anchor-level hold (network/solve/AnchorLevelHold.hpp, card ALD): what the
+/// The memo of one anchor-level hold (network/solve/AnchorLevelHold.hpp): what the
 /// hold of one (station, constellation) did last epoch.  Written by the serial tally only.
 struct LevelHoldMemo {
     bool      held{false};        ///< A hold row was built last epoch.
@@ -1014,7 +1014,7 @@ struct StationState {
     /// identity rows and by the run-end report; nothing on the solve path reads it.  Not
     /// serialized: a warm resume restores the entries without their records, so a restored
     /// entry's first fold after the seam is a re-coupling of cause return_in_horizon.  New with
-    /// the re-coupling identity rows (card ZTL).  ColdStart.
+    /// the re-coupling identity rows.  ColdStart.
     std::optional<ZwdCoupleEdge> zwd_edge;
     /// The station-level gross line-of-sight disposition (the struct documents it).  Was
     /// @c NetworkCarryState::gl_sta_state.  ColdStart.
@@ -1105,14 +1105,14 @@ struct StationState {
     /// raises its decoupling edge again.  New in the second-band admission.  ColdStart.
     std::map<std::string, long long> sba_since;
     /// Constellation -> the memo of the station's anchor-level hold of that constellation
-    /// (network/solve/AnchorLevelHold.hpp, card ALD): what the hold did last epoch, read by the
+    /// (network/solve/AnchorLevelHold.hpp): what the hold did last epoch, read by the
     /// serial tally to raise the hold's start, end and handover as events.  A cell exists once
     /// the step considered the (station, constellation); empty on every unarmed run.  Not
     /// serialized: a warm resume raises the hold's start again at its first epoch.  New with
     /// the hold.  ColdStart.
     std::map<System, LevelHoldMemo, ByLetter> level_hold;
     /// Constellation -> the memo of the station's receiver geometry-free datum
-    /// (@c network.rx_gf_datum birth_prior or hard; the third-band datum record, XBD): what the
+    /// (@c network.rx_gf_datum birth_prior or hard): what the
     /// datum did on the receiver DCB last epoch, read by the serial tally to classify a placement
     /// (birth, return, uncarried) and raise its edges as events.  Empty on every unarmed run.  Not
     /// serialized: a warm resume raises a placement again at its first epoch.  New with the key.

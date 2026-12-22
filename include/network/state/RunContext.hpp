@@ -303,13 +303,13 @@ namespace GnssProcessor {
         int  pa_min_age_ep{};
         /// network.phase_anchor_flag_quiet_ep (0 = no quiet-window gate; RF-2 item 3).
         int  pa_flag_quiet_ep{};
-        /// network.phase_datum_anchor_level_hold (card ALD): an anchoring station's
+        /// network.phase_datum_anchor_level_hold: an anchoring station's
         /// geometry-free level directions held at their carried values beside its pins.
         /// Resolved with the anchored election and not eq34, as pd_handover_continuous is
         /// (the loader refuses it elsewhere; this is the same second guard).
         bool pd_anchor_level_hold{};
         /// network.phase_datum_anchor_level_hold_all_stations, already ANDed with
-        /// pd_anchor_level_hold (card ALD, H2): the hold at every station with a level
+        /// pd_anchor_level_hold: the hold at every station with a level
         /// direction, every epoch, not only during an anchor's tenure.
         bool pd_anchor_level_hold_all{};
         /// network.trace_amb_state: the per-arc carry-state trace
@@ -596,7 +596,7 @@ namespace GnssProcessor {
         /// Not fingerprinted (forward-only resume response policy).  Off = byte-identical
         /// resume (rows parsed into containers nothing reads).
         bool   resume_datum_restore{};
-        /// network.resume_hold_restore (card CRS2): at a warm resume, restore the emit-side
+        /// network.resume_hold_restore: at a warm resume, restore the emit-side
         /// phase-bias hold before the first emit (the snapshot's @c PH / @c PHM / @c PHC /
         /// @c PHF rows into @c SatSignalState::pb_hold, @c ConstellationState::pb_hold_frz_M,
         /// @c SatelliteState::pb_hold_prev_clock_m and @c pb_hold_frz_prev_clk), so
@@ -910,8 +910,8 @@ namespace GnssProcessor {
         bool perconst_on{};            ///< network.per_const_withhold: after a sigma0 withhold, publish the constellations whose own sigma0 passes the ceiling
         int perconst_min_rows{};       ///< network.per_const_withhold_min_rows: minimum standardized-residual rows for a constellation to be judged
         bool emit_epoch_status{};      ///< network.emit_epoch_status_record: write one H heartbeat record per epoch into the product, withheld epochs included
-        bool emit_link_iono{};         ///< network.emit_link_iono: the stations (K) and each emitted epoch's slant ionosphere per link (L) in the product (card NIW)
-        bool emit_zwd{};               ///< network.emit_zwd: the stations (K) and each emitted epoch's station wet delays (W) in the product (card RGW)
+        bool emit_link_iono{};         ///< network.emit_link_iono: the stations (K) and each emitted epoch's slant ionosphere per link (L) in the product
+        bool emit_zwd{};               ///< network.emit_zwd: the stations (K) and each emitted epoch's station wet delays (W) in the product
         /// Emit satellite clocks in the per-constellation held frame
         /// (network.emit_clock_frame_hold).  The engine is a run-TU
         /// local (see the file header), like NetworkEmitRebase.
@@ -922,7 +922,7 @@ namespace GnssProcessor {
         bool   emit_pb_hold_trip_gen{};    ///< A satellite the anchor guard's test tripped starts a new hold generation (network.emit_pb_hold_trip_generation && emit_pb_hold).  Acts only on an event.
         bool   emit_pb_hold_trip_clock_event_only{}; ///< Only a satellite clock event opens a trip generation, never a test trip (network.emit_pb_hold_trip_generation_trigger = clock_event).  Inert unless emit_pb_hold_trip_gen.
         bool   emit_pb_hold_phase_clock{}; ///< Hold the phase-visible clock instead of the phase bias (network.emit_pb_hold_phase_clock).  Inert unless emit_pb_hold.
-        bool   emit_pb_hold_smoothed{};    ///< The smoothed hold (network.emit_pb_hold_smoothed): the held phase bias follows the clock clone c(t0|t); LAH's transfer after a clone dies.  Inert unless emit_pb_hold.
+        bool   emit_pb_hold_smoothed{};    ///< Smoothed hold (network.emit_pb_hold_smoothed): the held phase bias follows the clock clone c(t0|t); once it dies, the phase-visible clock.  Inert unless emit_pb_hold.
         // --- Guarded temporal clock anchor ---
         // Solve-affecting and fingerprinted.  `cta_on` is the one predicate every site reads
         // for "does this run touch the clock carry at all", so an off run never allocates the
@@ -1312,8 +1312,8 @@ namespace GnssProcessor {
         /// (EpochWorkspace) and may re-solve the epoch without a culprit.  Read by
         /// networkSolveGlue.
         bool   within_epoch_armed{};
-        bool   postfit_slip{};     ///< network.raim_postfit_slip: the post-fit slip flag of the within-epoch tier (card PSF).  Read by networkWithinEpochAdapt.
-        bool   postfit_code{};     ///< network.raim_postfit_code: the post-fit code test of the within-epoch tier (card PSF2).  Read by networkWithinEpochAdapt.
+        bool   postfit_slip{};     ///< network.raim_postfit_slip: the post-fit slip flag of the within-epoch tier.  Read by networkWithinEpochAdapt.
+        bool   postfit_code{};     ///< network.raim_postfit_code: the post-fit code test of the within-epoch tier.  Read by networkWithinEpochAdapt.
         bool   pd_sticky{};        ///< network.phase_datum_sticky: the prioritized election keeps a (satellite, signal) anchor while it still tracks the satellite with a usable ambiguity.  Read by the driver (the election's first argument).
         bool   anc_slip_handover{};///< network.cycle_slip.anchor_slip_handover (SPEC_event_harness §12.7): a family whose anchor arc a slip just freed is handed to a successor before the election.  Read by the driver.
         bool   pd_gate_drop_erase{}; ///< network.phase_datum_gate_drop_erase: the coverage gate's drop edge erases the family's carried ambiguities.  Read by the driver (PhaseGateDrop::on).

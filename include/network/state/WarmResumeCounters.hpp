@@ -41,7 +41,7 @@ struct WarmResumeCounters {
     // carried no ER rows (a writer without network.state_snapshot_emit_capture), this run
     // builds no emit re-base, or no warm resume happened, and the run-end line says which.
     long long n_resume_emit_rebase_keys = 0; ///< emission-frame keys restored into NetworkEmitRebase (ER)
-    // Resume hold restore (network.resume_hold_restore, card CRS2): the re-coupling edge's
+    // Resume hold restore (network.resume_hold_restore): the re-coupling edge's
     // identities for the emit-side phase-bias hold.  0 keys under an armed knob means
     // inert: the snapshot carried no PH rows (a writer without
     // network.state_snapshot_hold_capture, or with the hold off), the hold is off on this

@@ -105,7 +105,7 @@
 #include "network/carry/InvariantCarryDriver.hpp"   // branch-faithful carry (de)serialization (RTB-7(c))
 #include "network/emit/ClockEmitRebase.hpp"       // CLK-R held frame, restored on warm resume (§18.10)
 #include "network/emit/EmitRebase.hpp"            // eq34 emit re-base frame, restored on warm resume (RS-5, §21.10)
-#include "network/emit/PbHoldClone.hpp"           // PbHoldClone: the clone births the hold restore queues (card CRS2)
+#include "network/emit/PbHoldClone.hpp"           // PbHoldClone: the clone births the hold restore queues
 #include "math/TimeUtils.hpp"                // TimeUtils::continuousGpsSeconds
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkStateSnapshot.hpp"
@@ -285,8 +285,8 @@ bool resumeCheckGate(const ResumeSeam& in, ResumeFlow& flow) {
         return false;
     } else if (!NetworkStateSnapshotIO::warmResumeAllowed(
                    snap,
-                   // CTU G5: a snapshot written without the CTU knobs is
-                   // admitted under the stripped fingerprint (switch-on only).
+                   // network.ctu_switch_on_resume: a snapshot written without the
+                   // clock-level knobs is admitted under the stripped fingerprint.
                    (ctx.carry.live_fingerprint_ctu_off != 0
                     && snap.config_fingerprint == ctx.carry.live_fingerprint_ctu_off
                     && snap.config_fingerprint != live_fingerprint)
@@ -838,7 +838,7 @@ void resumeHold(const ResumeSeam& in) {
     const std::shared_ptr<spdlog::logger>& log = in.log;
     net::NetworkEntities& entities = ctx.entities;   // written: sat_signals
 
-    // Hold restore (card CRS2; network.resume_hold_restore).  It runs after
+    // Hold restore (network.resume_hold_restore).  It runs after
     // the emit restore and before the first emit, and the loader guarantees
     // resume_frame_restore is armed with it.  The hold's rows (PH / PHM /
     // PHC / PHF) go back into the entity tables, so networkPbHold finds
@@ -849,7 +849,7 @@ void resumeHold(const ResumeSeam& in) {
     // Without it the hold first-sights every key at the seam: generation 1,
     // held value equal to the current estimate, a re-level of the wire's
     // phase biases by the whole difference the hold had accumulated (up to
-    // 21 m per key, card CRS section 4) under a declaration the consumer
+    // 21 m per key, as measured) under a declaration the consumer
     // ignores on a held key by design, and the held-out consumer's kept
     // ambiguities then carry about a metre for the whole leg.
     //
@@ -990,7 +990,7 @@ void resumeClockLevel(const ResumeSeam& in) {
     const NetworkStateSnapshot& snap = in.snap;
     const std::shared_ptr<spdlog::logger>& log = in.log;
 
-    // CTU G5: the level information of the writer's monitor, and
+    // The level information of the writer's clock level monitor, and
     // the raise it arms for the first leg epoch.
     if (ctx.knobs.clm_on && !snap.level_info.empty()) {
         net::recordFromSnapshot("LB", snap, ctx);   // the satellites (N4e1)
@@ -1468,7 +1468,7 @@ void resumeDenseBorder(const ResumeSeam& in) {
         }
         if (nk > 0 && finite) {
             ctx.carry.prev_carry_cov = std::move(cov);
-            // CTU G5: the exact update's stash stamp is the snapshot's
+            // The exact coupling update's stash stamp is the snapshot's
             // own epoch (the coupling rows restored with it were harvested
             // there), and the clock pivot is the snapshot's (pinned at 0 in
             // its datum).  Without this the first leg epoch has no valid

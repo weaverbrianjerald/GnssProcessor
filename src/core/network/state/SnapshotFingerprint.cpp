@@ -96,7 +96,7 @@ const FingerprintToken kFingerprintTokens[] = {
     // The phase-family table (network.phase_families): a member's phase is read in under its family identity, so
     // its ambiguities, phase biases and chain groups carry another identity than in a run without the row; a
     // snapshot of a two-family run is never resumed into a one-family run, nor the reverse.  One token per row,
-    // appended only when armed (card NRF section 109.1, amendment 4).
+    // appended only when armed.
     {"network.phase_families", always, [](Scope s) {
          Tokens t;
          for (const std::string& row : s.nc.phase_families) t.push_back("phfam:" + row);
@@ -577,7 +577,7 @@ const FingerprintToken kFingerprintTokens[] = {
     {"network.disc_mark_scope", [](Scope s) { return s.config.getNetworkConfig().disc_mark_scope == "channel"; },
      [](Scope) { return Tokens{"discscope=channel"}; }},
     // The clock scope of a datum change decides which counters a datum change steps, and
-    // those counters are snapshotted emitter state (card DHH).  Appended only when armed.
+    // those counters are snapshotted emitter state.  Appended only when armed.
     {"network.datum_change_mark_scope",
      [](Scope s) { return s.config.getNetworkConfig().datum_change_mark_scope == "clock"; },
      [](Scope) { return Tokens{"dmscope=clock"}; }},
@@ -832,7 +832,7 @@ void networkSnapshotFingerprint(NetworkRunContext& ctx, const GnssConfig& config
     //                           resume_d5_warmup_ep,
     //                           resume_datum_restore,
     //                           resume_emit_restore,
-    //                           resume_hold_restore (card CRS2: the hold writes the wire
+    //                           resume_hold_restore (the hold writes the wire
     //                           only, the solve does not read it),
     //                           resume_station_restore{,_rxcb},
     //                           resume_signal_canon_restore,
@@ -868,8 +868,8 @@ void networkSnapshotFingerprint(NetworkRunContext& ctx, const GnssConfig& config
     //   `snap`.  The coupling arithmetic tokens those rows depend on are already in fp
     //   above, so a writer/reader mismatch on the coupling arithmetic cannot occur.
     //   The same reasoning covers the unconditional Z-row and frame-row captures and
-    //   the emit-layer (state_snapshot_emit_capture), hold (state_snapshot_hold_capture,
-    //   card CRS2; the hold is fingerprinted by nothing because it never reaches the
+    //   the emit-layer (state_snapshot_emit_capture), hold (state_snapshot_hold_capture;
+    //   the hold is fingerprinted by nothing because it never reaches the
     //   solve) and station-layer
     //   (state_snapshot_station_capture) captures: both add rows under the existing
     //   header and leave the writer's products and traces byte-identical, and the
