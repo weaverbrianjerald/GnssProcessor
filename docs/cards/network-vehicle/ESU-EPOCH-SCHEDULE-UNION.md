@@ -576,3 +576,10 @@ Engine m1221r50c (`gnss_processor_m1221r50c_eq.exe`, 5d2307984133e08d). Forecast
 **The rule** (`ringFixStopReleasedClock`, no key of its own). With the joint test armed, a satellite clock the stop alone made too old for the clock anchor is held again after its first in-band epoch, not after four, once the held integers of the stop were tested. A clock let go by its own
 step, one of a satellite that was away longer than the anchor's bound besides the stop, and one that fails its first test wait as configured. Written and compiled for errors only; not built. What it should change, and the proposed runs on four observed days with the stop cut in, are in
 `FORECAST_rule.md` of the same folder.
+
+### Open rows from these runs
+
+| row | what | where | state |
+|---|---|---|---|
+| S1 | **A satellite clock's age is stamped when the clock is folded, not when the epoch is kept.** When the first epoch back is folded and then skipped (the solve fails, so the guard that lets the old clocks go never runs), the next epoch takes the hour-old clock as 30 s old and folds it at the anchored variance | `src/core/network/solve/ClockAnchor.cpp:426` (the stamp), `:367` (the age read from it) | read in the code, seen in no run. A unit case shows it: `ClockAnchorStop.DISABLED_AClockFoldedInASkippedEpochKeepsItsAge` |
+| S2 | **A satellite new to the network after the stop is marked as interrupted at every epoch until its first settled integer.** On S2 G12 for 39 epochs (03:00:00 to 03:19:00) and G25 for 68 (03:15:00 to 03:48:30), with every key alike | `src/core/products/NetworkProductEmitter.cpp:1187`; the armed rule `network.ring_fix.unsettled_steps` | **not a defect but the price of an armed rule:** the phase bias still moves, and the mark says so. A user re-floats the satellite's two phases at each mark, so for those 20 and 34 minutes it gives the user code only: one or two of 8 to 9 satellites on S2 |

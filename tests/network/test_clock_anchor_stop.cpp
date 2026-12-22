@@ -358,3 +358,18 @@ TEST(ClockAnchorStop, AClockThatFailsItsFirstTestAfterTheStopWaitsLikeAnyOther) 
     EXPECT_TRUE(f.sat("G03").anchored);
     EXPECT_EQ(f.ctx.counters.cta_stop_recouples, 2);
 }
+
+// ---- Known, not answered ----
+
+// The first epoch back is folded and then skipped (its solve failed), so the guard never ran and let no clock go.  The fold
+// has stamped that epoch into the clock's age, and the next epoch takes a clock from before the stop as one epoch old.
+// Disabled: it fails until the age is stamped where the epoch is kept.
+TEST(ClockAnchorStop, DISABLED_AClockFoldedInASkippedEpochKeepsItsAge) {
+    Fixture f("skipped");
+    clockAnchorBeginEpoch(f.ctx);
+    for (const auto& [sat, v] : f.carried) clockAnchorFoldVariance(f.ctx, sat, 1e-4, kBack - kLast, kBack, v);
+    clockAnchorBeginEpoch(f.ctx);              // the skipped epoch harvested nothing: the carried clock is the old one
+    const ClockAnchorFold next = clockAnchorFoldDecide(f.ctx, "G02", 1e-4, 30.0, kBack + 30.0);
+    EXPECT_FALSE(next.anchored) << "a clock from before the stop is folded at the anchored variance";
+    EXPECT_TRUE(next.decoupled);
+}
