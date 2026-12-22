@@ -658,8 +658,10 @@ message(STATUS "GNSS_PCH: ${GNSS_PCH}")
 # compiled once a batch instead of once a source.  A source whose internal names
 # (an unnamed namespace, static, namespace-scope constants) collide with another
 # source of its batch, or whose macros leak into the sources after it, is compiled
-# on its own (GNSS_UNITY_EXCLUDE).  CMake also leaves out on its own the sources
-# with a COMPILE_FLAGS property (the /bigobj files above); the batches need /bigobj.
+# on its own: those of GNSS_UNITY_EXCLUDE, and those scripts/unity_scan.py finds when a
+# unity tree is configured, so that a new collision does not stop the build.  CMake also
+# leaves out on its own the sources with a COMPILE_FLAGS property (the /bigobj files
+# above); the batches need /bigobj.
 # ---------------------------------------------------------------------------
 option(GNSS_UNITY "Compile gnss_core as unity batches (one translation unit per batch)" OFF)
 set(GNSS_UNITY_BATCH_SIZE 16 CACHE STRING "Sources per unity batch of gnss_core (GNSS_UNITY)")
@@ -698,6 +700,18 @@ set(GNSS_UNITY_EXCLUDE
     # END unity exclusions
 )
 if(GNSS_UNITY)
+    execute_process(
+        COMMAND ${Python_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/scripts/unity_scan.py
+                --root ${CMAKE_SOURCE_DIR} --batch ${GNSS_UNITY_BATCH_SIZE} --cmake
+        OUTPUT_VARIABLE GNSS_UNITY_FOUND OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE GNSS_UNITY_SCAN_RC)
+    if(NOT GNSS_UNITY_SCAN_RC EQUAL 0)
+        message(FATAL_ERROR "scripts/unity_scan.py failed (${GNSS_UNITY_SCAN_RC}): the unity batches are not checked")
+    endif()
+    foreach(unity_source IN LISTS GNSS_UNITY_FOUND)
+        message(STATUS "GNSS_UNITY: compiled on its own, its internal names collide in its batch: ${unity_source}")
+    endforeach()
+    list(APPEND GNSS_UNITY_EXCLUDE ${GNSS_UNITY_FOUND})
     set_target_properties(gnss_core PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE ${GNSS_UNITY_BATCH_SIZE})
     target_compile_options(gnss_core PRIVATE /bigobj)
     set_source_files_properties(${GNSS_UNITY_EXCLUDE} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
