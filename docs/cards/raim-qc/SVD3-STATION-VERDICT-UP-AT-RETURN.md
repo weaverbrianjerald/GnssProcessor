@@ -7,11 +7,14 @@
 - **status:** open
 - **summary:** Continuation of card [SVD2](SVD2-STATION-VERDICT-RULES-K-AND-PULL.md) at the 60 KB bar, from round 50b.
   Two changes to the return of a station the verdict took out. The up check: a proof whose height differs from the held
-  coordinate by more than 5 cm is reported with both heights, and an operator's coordinate it contradicts is refused.
-  The extension: a proof that reaches its 180 minutes failing on the up sigma alone goes on once.
-- **dates in the text:** 2026-12-21 (the two rulings, the desk table, the two forecasts)
-- **knobs / posture:** new, default off: `network.station_verdict_up_check` (the up check) and
-  `network.station_verdict_extend_s` (the extension, seconds, 0). No reference file armed (arming is the author's).
+  coordinate by more than 5 cm is reported with both heights, and an operator's coordinate it contradicts is refused
+  until the operator confirms it. The extension: a proof that reaches its 180 minutes failing on the up sigma alone
+  goes on once. Code written, not built; both runs before it are read.
+- **dates in the text:** 2026-12-21 (the two rulings, the desk table, the two forecasts; second part: the rulings on
+  the desk table, the code, the two runs)
+- **knobs / posture:** new, default off: `network.station_verdict_up_check` (the up check),
+  `network.station_verdict_up_bar_m` (its bar, 0.05) and `network.station_verdict_extend_s` (the extension, seconds, 0;
+  3,600 proposed). No reference file armed (arming is the author's).
 - **code:** branch `qc/verdict-up-at-return-2026-12-21` from `int/2026-12-01` at c99405b, worktree
   `D:/GnssProcessorSupport/worktrees/verdict`. It rides in integration round 50b.
 - **run dirs:** `D:/GnssProcessorSupport/runs_r50v/` (engine of record `gnss_processor_m1221r49_eq.exe`, sha256[:16]
@@ -20,10 +23,12 @@
   `D:/GnssProcessorSupport/gates/station_verdict_r44/`: `UP_AT_RETURN_DESK.md` (tools `up_at_return.py`,
   `up_bar_desk.py`), `R50V_FORECASTS.md`, maker `r50v_make.py`.
 
-**Outcome.** Open. Registered before the code and before either run was read. The desk table sets the up check's bar at
-5 cm: 0 of 30 proofs at stations with a right coordinate lie above it on the observed days (LCK4 apart), and the one
-wrong operator's height on record, 7.22 cm, does. Station LCK4 lies above it in 2 of its 3 proofs with a right
-coordinate, so the response for a station's own coordinate is a report only.
+**Outcome.** Open: the code is written and not built. Without the up check, a station returned at an operator's height 8
+cm too high is named by the pull after 3 h 48 min and cycles (run `_rap_W5c24`). The bar is 5 cm: 0 of 30 proofs at
+stations with a right coordinate lie above it (LCK4 apart), the one wrong height on record does. An operator's
+coordinate past it is refused until the operator confirms it; a station's own is only reported. With 19 stations out at
+once, five proofs missed the up sigma's bar at 180 minutes by 0.01 to 0.11 cm and needed 0.5 to 22 minutes more: 3,600 s
+is proposed for the extension.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -103,3 +108,94 @@ Forecasts in full: `gates/station_verdict_r44/R50V_FORECASTS.md`, written before
    (a right coordinate, and one wrong across) as without the key.
 3. A station's own coordinate: LCK4 on 2026 day 155 returns at the same epoch as without the key, with the report.
 4. RQ7 with `network.station_verdict_extend_s` at the value read from run 2 above.
+
+## 2026-12-21, second part: the rulings on the desk table, the code, and the two runs
+
+### The rulings (`gates/week_1221/orders/verdict-up_01_reply.md`)
+
+They replace two points of section 1 above.
+
+1. **The bar is a key**, `network.station_verdict_up_bar_m` (m, default 0.05), beside the switch.
+2. **A refusal is never a dead end, and only the operator's word ends it.** The command file had no confirmed form; it has
+   one now: `<number>,return,<STATION>,<x>,<y>,<z>,confirmed[,at=...]`. The coordinate that was refused, given again (the
+   same to 1 mm) with that word, is taken: event `sta_operator_confirmed`, the station is proven once more and returns at
+   it, the difference reported. A confirmation of another coordinate, or with none refused, is refused itself. The
+   `return` without a coordinate is no longer a second word: it leaves the coordinate under test.
+3. The refusal's line names both heights, the bar and the number of stations out, and says that the station's own proof is
+   one of the two that can be wrong. The event carries the same (`stations_out=`).
+
+**Why the count of stations out is in the line.** With 20 stations out at once, 3 of 34 proofs had a height wrong by more
+than 5 cm (section 1's third row). A coordinate given while many stations are out can be refused wrongly. No extra rule
+was made for it: the count and the confirmed form are the answer.
+
+**The limits of the desk table.** One wrong operator's height is on record. The healthy proofs are the stations that were
+taken out, not a random draw. The truth on the observed days is the network's own coordinate.
+
+**At LCK4** the report line will come at two of three returns with the coordinate right. It is information on that
+station's height bias, not a fault.
+
+### The code (commit 63552d4, not built)
+
+Three keys, all off by default. The rules and counters are in `network/qc/StationReturnChecks`; each edge writes its line
+into the verdict's own run-end report. A confirmed coordinate is proven again before the station returns, as every `return`
+is: the proof then tests the station's data, not its height, and costs the operator one more proof (1.5 to 3 hours). The
+refusal crosses a warm resume. Checked: `cl /Zs` on 17 sources, the epoch lint, the entity verifier, the reference files'
+verify. Not checked: no unit case has run and nothing is built (integration round 50b).
+
+### Run 1: W5c for 24 hours (`_rap_W5c24`)
+
+The pull does name S48 again, and the station cycles.
+
+| what | forecast | seen |
+| --- | --- | --- |
+| the edges to 09:30:30 | as in W5c | the same epochs (values differ in the sixth decimal: engines m1221r48 and m1221r49) |
+| the pull names S48 again | about 12:31 (11:11 to 17:11) | 12:21:00, 3 h 48 min after its return, pull 5.04 |
+| its up offset then | -4.8 to -5.5 cm | -4.89 cm |
+| the edge | reason moving, retry after 7,200 s | the same; retry at 14:21:00 |
+| its second return | about 16:30, up -6.6 to -9.4 cm | 16:22:30, up -7.65 cm, at the operator's height again |
+| named a second time | near 20:30, then a wait of 14,400 s | 20:31:00, pull 5.29, up -5.26 cm; then a wait of 14,400 s, past the run's end |
+| wrong held link-epochs | 0 | 0 of 1,757,149 (the run's own truth audit) |
+
+So without the up check a wrong operator's height costs a cycle: about 3.8 and then 4.1 hours in the network 8 cm high, then out
+for a wait and a proof. The pull is the only rule that names it, and the station comes back at the same wrong height each
+time, since an up-only offset is never adopted. With the up check the first return is refused and there is no cycle.
+
+### Run 2: RQ7 with 25 still users (`_rap_RQ7t`, `_rap_RQ7u15_*`, `_rap_RQ7u10_*`)
+
+**The check first.** RQ7t repeats RQ7's station events line for line. Of the 13 stations that settled in the network, 12
+replays settle 0 to 1.5 minutes early and S58 7.0 minutes early. The cause is the trace's resolution: it writes the sigma
+to 0.01 cm, so a bar reads as met up to 0.005 cm early, and S58's north sigma lay at 0.30 cm, on its bar, for 15 minutes.
+Read with each sigma bar 0.01 cm tighter as the late bound, the network's own minute lies between the two bounds at 13 of
+13. The minutes below carry both bounds.
+
+| station | fails at 180 min | up sigma at 180 min | minutes more, 15 degree mask | settles at a 10 degree mask |
+| --- | --- | --- | --- | --- |
+| S35 | up sigma | 1.01 cm | 0.5 to 1.0 | 115 min |
+| S32 | up sigma | 1.05 cm | 5.5 | 116 to 118 min |
+| S19 | up sigma | 1.06 cm | 16.5 to 20.0 | 108 to 111 min |
+| S27 | up sigma | 1.06 cm | 17.0 to 20.5 | 130 to 132 min |
+| S45 | up sigma | 1.11 cm | 22.0 | 116 to 118 min |
+| S48 | steady (its sigma 0.99 cm) | 0.99 cm | 5.0 | 92 to 96 min |
+
+Against the forecast: the sigmas (1.01 to 1.12 cm) and the range of minutes (2 to 35) hold but for S35's half minute; the
+median was forecast at 10 minutes and is 16.5 to 20.
+
+**The extension's value: 3,600 s** is proposed for `network.station_verdict_extend_s`; the default stays 0. It covers the
+five 2.7 times over; 1,800 s would cover them with 8 minutes to spare. The proof ends as soon as it settles, so the longer
+value costs nothing at a station that settles. S48 is not extended under the rule: its steady bar failed.
+
+**The heights the five would return with**: +2.0 (S32), +3.7 (S35), -0.3 (S19), -2.9 (S27) and -2.1 cm (S45) from the truth.
+Each is under the 5 cm bar. S48 settles 7.9 cm too high, at either mask.
+
+**The mask (a finding, nothing changed).** The engine's station-user takes the network's 15 degree mask; the users run at
+10. At 10 degrees the six settle 65 to 94 minutes sooner, all inside the 180. The forecast (60 to 110 minutes) was too
+short at three of them. Their heights at the settle are no worse: RMS 3.8 cm against 3.9 at 15 degrees, the horizontal 1.0
+cm at both. Six stations in one simulated event, without multipath, do not decide a mask: it needs its own key and an
+observed day.
+
+### The proofs after the build, added to section 4
+
+5. W5c with the up check and a third command: refused at 08:32:30, the same coordinate confirmed at 09:00, back about 1
+   h 50 min later at the operator's height with the difference reported.
+6. RQ7 with the extension at 3,600 s: S19, S27, S32, S35 and S45 back 0.5 to 22 minutes past the limit, S48 unsettled as
+   before.
