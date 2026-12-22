@@ -400,25 +400,27 @@ twice are equal line by line; no line without a time inside the epoch loop).
 them are ordered as one small commit (the managing session, this day): five numbers of the log that cannot be what their line says, and two functions
 missing from the contract test. One of them matters before the earthquake response is armed for the first time.
 
-**What** (`b4db0a4`, on the branch of the stations' lines):
+**What** (`b4db0a4` and, after three readers had tried to refute it, `8d17c08`, on the branch of the stations' lines):
 
 | line | was | is |
 |---|---|---|
-| the chain datum's slip row by cause | eight places for the nine causes of the free-epoch latch: an edge on an arc the earthquake response restarted was in the total and under no cause | nine places; "earthquake response" is the last. The place only a slip injected for a test fills says so; RAIM's consensus, which nothing sets, is named only when it counts |
+| the chain datum's slip row by cause | eight places for the nine causes of the free-epoch latch: an edge on an arc the earthquake response restarted was in the total and under no cause | nine places; "earthquake response" is the last. The place that only a test schedule's free of an arc fills says so; RAIM's consensus, which nothing sets, is named only when it counts |
 | the common-band report | "split-referenced satellites mean 0.0 / max 0 of 0.0 anchored" on the chain, where nothing is counted | "split-referenced satellites not counted, no anchor election ran"; with an anchor election the line is the old one |
-| the second phase channel's slip census | "freed by any tier", with two counts of RAIM that nothing fills | the causes as above, "freed before the solve", and that RAIM's refloats are not in the count |
+| the second phase channel's slip census | "freed by any tier", with RAIM's two tiers among the counts, which never write the latch; and "the per-signal tier is the only gap response" | the causes as above, "in the free-epoch latch", RAIM's refloats named as outside it; the row-level tier answers a gap of the whole satellite, the per-signal tier a gap of one signal |
 | the anchor-slip handovers | a handover that found no successor was counted as inert, and its own counter could not rise | counted as what it is; it no longer sets off the warning of dead wiring |
 | the held S-basis | an error, with "RETIRED, must be 0", on a run whose key keeps the erase on purpose (`network.phase_datum_held_cold_release`) | an information that names the key; a drift of the held value stays an error |
 
-The causes of the latch, their number and their words have one home, `network/assembly/LatchCauses.hpp`; a new bit without a word stops the compile. The contract test holds
-the form of all 64 functions of the epoch's spine.
+The causes of the latch, their number and their words have one home, `network/assembly/LatchCauses.hpp`, which the producer AR's lattice report uses as well. The enum of the causes ends with a
+marker, so a new bit stops the compile until it is counted and named; the first form of the check, against the ninth bit, would have let a tenth pass. The contract test holds
+the form of every function the epoch's spine calls with the epoch.
 
 **What moves in the runs at hand:** the first two lines, once in `main_log.log` and once in `stdout.txt` of every network run on the chain datum: 6 of the round's 50 runs, 10 of the 29 arms.
-The other three lines need keys that no reference file sets, and stand in none of these 79 runs. No estimate, product, trace, event row, manifest record or snapshot moves.
+The other three lines stand in none of these 79 runs: the second phase channel's key is in no reference file, the handover's is switched off by the loader under the chain, and the held basis
+belongs to the frozen files and the BeiDou file, where its line goes from error to information. No estimate, product, trace, event row, manifest record or snapshot moves.
 
 **Tests:** `tests/network/test_run_end_counts.cpp` (suite `RunEndCounts`, six cases: the words and the level of each line), a case for the ninth cause in the chain's oracle suite, the outcome of a
 handover in `test_anchor_slip_handover.cpp`. **Not built, not run**; every changed source compiles by itself. The forecast and the lines by run: `station_lines/FORECAST.md` and
 `FOR_ROUND_50F.md`; `check_station_order.py` there judges the order of the stations' lines in the round's own runs.
 
 **Of the other findings:** the table of time windows (six windows in epochs are not in it) goes with the plan for a variable rate; code that only tests use is a removal of its
-own; the two bounds for a satellite's position get one name when `network/qc` is read; the sentence on observers in `docs/onboarding/where_new_code_goes.md` is mended with this card.
+own; the two bounds for a satellite's position get one name with their folder; the sentence on observers in `docs/onboarding/where_new_code_goes.md` is mended with this card.
