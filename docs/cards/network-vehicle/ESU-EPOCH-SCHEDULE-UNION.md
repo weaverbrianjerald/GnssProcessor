@@ -18,7 +18,8 @@
   withheld epochs, the stop of the whole network, the floor of the rank test, the proofs of the floor and of the stop on m1221r50).
 - **knobs / posture:** new, default off: `network.epoch_schedule` (ledger UNVALIDATED),
   `network.epoch_schedule_min_stations` (default 2, ledger PARAM), `network.station_pd_rank_floor` and
-  `network.ring_fix.network_stop_s` (both 0, ledger UNVALIDATED). Armed in no reference file.
+  `network.ring_fix.network_stop_s` (both 0). The pair `network.epoch_schedule` union with `network.station_pd_rank_floor` 10 is armed since
+  2026-12-21 in the 14 reference files (last heading); `network.ring_fix.network_stop_s` in none.
 - **code:** branch `net/epoch-schedule-2026-12-18` at 00c11dc (from int 38b8336), merged into the integration round
   `round/r47-2026-12-18` (31a55b9), in `int/2026-12-01` at 28a1a7f. `rinex/MultiRinexSync` (the union path, `SyncSchedule`, `SyncScheduleReport`),
   `network/driver/EpochSchedule` (the run-start line, the observer, the counters, the run-end report), the loader in
@@ -32,7 +33,7 @@
   1 to 7) and its folder (scripts, tables, the build record `build/README.md`); the managing session's rulings of
   2026-12-18 (the build, the three deviations accepted, this card).
 
-**Outcome.** Open, three keys, default off. The epochs come from the clock datum station's file, so its gaps stop the whole network;
+**Outcome.** Open; the union with the floor at 10 armed 2026-12-21 in the 14 reference files, the stop's key off. The epochs come from the clock datum station's file, so its gaps stop the whole network;
 with `union` three gaps of day 153 no longer cost the integers (held rows 122,386 to 344,019). The 20 to 22 epochs still withheld came from a rank
 test that admitted VOIM00MDG on rounding; with the floor every epoch is emitted, as if the station were absent. Held integers pass a stop of the whole network
 over 900 s. The key that releases them was run and is worse: 1,534 wrong held link-epochs against 13 on the GPS-only simulator, because a
@@ -471,3 +472,22 @@ the truth rebuilt from the simulator's files agrees on every held link after it.
 - The wind-up carried through the stop from the geometry, which would remove the cause of the wrong integers held over it.
 - The held integers suspended at the stop and tested against the float before they are used again.
 - The stated sigma of a station's zenith delay after a start from code: a card of its own (user side), with the causal run.
+
+## 2026-12-21, evening: the union and the floor armed as one pair in the reference files
+
+**Armed.** `network.epoch_schedule` = `union` and `network.station_pd_rank_floor` = 10 in the 14 reference files of the integer-fixing posture (GPS and
+Galileo, and GPS-only); not in the frozen and BeiDou lineages. By the author's words, "Yes, arm list A" (2026-12-21, 19:17, relayed by the managing
+session), in answer to `D:/GnssProcessorSupport/gates/arming_A_1221/FOR_THE_AUTHOR_ARMING_A.md`, where the pair stood on one condition: nine runs
+without a hole with products identical to the runs of record. The managing session asked for the same nine with GPS alone before the GPS-only files took the
+pair. Forecasts before the runs: `PAIR_FORECAST.md` and `PAIR_GPS_FORECAST.md` in that folder; read: `pair_read.txt` and `pair_gps_read.txt`.
+
+| proof | result |
+|---|---|
+| eight 2026 days (143 to 147, 153 to 155), 00:00 to 06:00, and the simulator, two systems, m1221r50 | products identical in 9 of 9; 0 added epochs; 0 stations refused; smallest admitted ratio 5.02e+04 |
+| the same nine with GPS alone | products identical in 9 of 9; 0 added epochs; 0 stations refused; smallest admitted ratio 8.92e+04 |
+| the traces of the eighteen | identical but for measured times |
+| day 153 from 06:00, three holes (above) | 720 of 720 epochs sent against 474; six users within 7 cm from 06:33 |
+
+**Left open.** CEDU 9.3 to 15.0 mm in one hour of day 153; the pair was not run on a regional network; the rows of record move at the rerun only if a day has a hole.
+
+The proof that nothing else moved: `D:/GnssProcessorSupport/gates/arming_A_1221/commit/scope_pair.txt`. No code changes, no loader default moves.
