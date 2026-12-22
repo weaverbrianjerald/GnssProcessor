@@ -5,14 +5,14 @@
 - **id:** WLW
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Registered 2026-12-22. Only the code measures a link's wide lane, and the ring fix takes every epoch's code error as new. Errors at low elevation last for tens of minutes, so 36 decisions of sixteen observed days stood a whole lane off at odds of better than a million to one. The test reads the lane's variance from the link's own arc (five windows, Student's t) and refuses a decision whose pair does not beat every other one by 1,000 to one. Built default off. On three days nobody had seen it refuses 16 of 16 wrong decisions and averts 14 (desk), at 1.4 points of the Galileo held share; in the running network the price was 2.1 points. The link ionosphere screen (card LIS) averts more on the same days and costs no held integer, so this test stays off (ruling of 2026-12-22). Beside the screen it adds 34 minutes without a wrong lane in three days and costs 622 right link-minutes for each, and it locks two satellites out that the screen alone keeps.
+- **summary:** Registered 2026-12-22. Only the code measures a link's wide lane, and the ring fix takes every epoch's code error as new. Errors at low elevation last for tens of minutes, so 36 decisions of sixteen observed days stood a whole lane off at odds of better than a million to one. The test reads the lane's variance from the link's own arc (five windows, Student's t) and refuses a decision whose pair does not beat every other one by 1,000 to one. Built default off. On three days nobody had seen it refuses 16 of 16 wrong decisions and averts 14 (desk), at 1.4 points of the Galileo held share; in the running network the price was 2.1 points. The link ionosphere screen (card LIS) averts more on the same days and costs no held integer, so this test stays off (ruling of 2026-12-22). Beside the screen it adds 34 minutes without a wrong lane in three days and costs 622 right link-minutes for each, and it locks satellites out that the screen alone keeps, two of them for more than two hours.
 - **dates in the text:** 2026-12-21 to 2026-12-22
 - **knobs / posture:** `network.ring_fix.wl_window_test` (`off`, `count`, `refuse`; default `off`), `network.ring_fix.wl_window_level` (default 1). UNVALIDATED and PARAM, in no reference file.
 - **code:** `network/ar/RingFixWideLaneWindows` (the sums, the windows, the odds), the decision step in `network/ar/RingFix`, the code residuals in `network/ar/RingFixDecide`. In `int/2026-12-01` since round 50d (34f0208).
 - **run dirs:** `D:/GnssProcessorSupport/runs_wl1` (Oregon days 315, 317 and 319 without the test, and the unseen days 314, 313 and 311 on `count`), `D:/GnssProcessorSupport/runs_wlwin` (days 315, 317 and 319 on `count` and on `refuse`), `D:/GnssProcessorSupport/runs_bed` (the simulator bed), `D:/GnssProcessorSupport/runs_lis` (the screen alone and both keys).
 - **source:** the managing session's order of 2026-12-21 (`gates/week_1221/orders/wide_lane_window_test_order.md`) and its rulings of 2026-12-22; desk page `gates/orbit_design_1221/WIDE_LANE_SIGMA.md`; reports `orbit-design_02.md`, `_04.md`, `_05.md`, `_07.md` to `_10.md` and `_13.md`, and `regional-loss_04.md`, in `gates/week_1221/reports/`.
 
-**Outcome.** The test does what it was built for and stays off. On three observed days nobody had seen it refuses all 16 wrong decisions, on a simulator day it averts 15 of 19. But it loses 21 right link-minutes for each wrong one it averts, and the link ionosphere screen (card LIS) averts more of the same faults and loses none. Beside the screen it adds 34 minutes without a wrong lane in three days and costs 622 right link-minutes for each, and it locks two satellites out that the screen alone keeps. Its place is a network whose stations have bad code and no neighbours. Neither test sees an error all stations share.
+**Outcome.** The test does what it was built for and stays off. On three observed days nobody had seen it refuses all 16 wrong decisions, on a simulator day it averts 15 of 19. But it loses 21 right link-minutes for each wrong one it averts, and the link ionosphere screen (card LIS) averts more of the same faults and loses none. Beside the screen it adds 34 minutes without a wrong lane in three days and costs 622 right link-minutes for each, and it locks satellites out that the screen alone keeps, two of them for more than two hours (section 14). Its place is a network whose stations have bad code and no neighbours. Neither test sees an error all stations share.
 
 ## 1. The fault
 
@@ -223,3 +223,24 @@ screen compares neighbours and cannot see a common error either.
 ## 13. Owed
 
 Nothing for the reference. For a network with bad code and no neighbours: the test at that network, with its own baseline.
+
+## 14. The lock-outs counted again, without a bar on the elevation (2026-12-22, 14:21)
+
+Section 11 names two satellites. The table behind it counted held rows only, above 25 degrees, and E05 came from the other session's list. The
+table of `gates/orbit_design_1221/out/sat_lockout2.txt` counts a tree edge as an integer and asks for no elevation: a satellite is locked out while at
+least 20 stations have it and fewer than one in ten of them has an integer, for half an hour or more. Three whole days, every tenth epoch.
+
+| Locked out | No test | The screen | This test | Both |
+|---|---|---|---|---|
+| E13, day 315 | no | no | 10:40 to 11:05 | 10:40 to 11:05 |
+| G25, day 315 | no | no | 02:40 to 03:05 | 02:40 to 03:05 |
+| G08, day 317 | 10:00 to 10:25 | 10:00 to 10:30 | 10:00 to 13:10 | 10:00 to 13:10 |
+| E36, day 317 | 15:10 to 15:35 | 15:10 to 15:35 | 15:10 to 16:05 | 15:10 to 16:05 |
+| E05, day 319 | no | no | 00:30 to 02:40 | 00:30 to 02:40 |
+
+- **So this test locks two satellites out for more than two hours (G08, E05), two for half an hour (E13, G25), and keeps E36 out half an hour
+  longer.** The screen beside it changes none of this. All lock-outs together last 830 minutes with the screen alone and 1,205 with this test.
+- **Without any test eleven satellites are locked out on these days,** for 860 minutes, among them G06 for an hour and a half (day 315) and E33
+  for more than seven hours (day 317, section 12). Either test gives one of them back (E07 on day 319). The others are not this test's.
+- Links with an integer, edges counted, whole days: without a test 89.56, 87.51 and 88.95 %, the screen 89.63, 87.58 and 89.02 %, this test
+  88.81, 86.00 and 87.97 %, both 88.93, 86.06 and 87.96 %.
