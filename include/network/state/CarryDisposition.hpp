@@ -200,13 +200,13 @@ void networkCarryPivotFrame(NetworkRunContext& ctx);
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the pivot-frame clock noise (PFQ) and the fold's dispositions of the
- *        carried border (PRM 1b).
+ * @brief Run-end report: the pivot-frame clock noise (network.clock_pivot_frame_q) and the
+ *        fold's dispositions of the carried border.
  *
  * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
- * beside it in CarryDisposition.cpp, print in this order, each gated on its own knob:
- *   - networkPivotFrameQRunEnd: the pivot-frame clock noise (PFQ).
- *   - networkCarryDispositionTableRunEnd: the fold's dispositions of the carried border (PRM 1b).
+ * beside it in CarryDisposition.cpp, print in this order, the first only with its knob on, the second always:
+ *   - networkPivotFrameQRunEnd: the pivot-frame clock noise.
+ *   - networkCarryDispositionTableRunEnd: the fold's dispositions of the carried border.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0, or the last non-zero verdict of its sections.

@@ -4,9 +4,9 @@
  */
 
 #include "network/solve/ChainFrame.hpp"
-#include "network/solve/ChainChordTable.hpp"  // chainChordFloats, chainPairFamilies, chainWavelengthM
+#include "network/solve/ChainChordTable.hpp"  // the chord rows, their floats and lattice integers, chainWavelengthM
 
-#include "common/GnssIdentity.hpp"          // SatId, SignalId, nominalWavelengthOfDigitM
+#include "common/GnssIdentity.hpp"
 #include "config/GnssConfig.hpp"
 #include "filter/IlsCore.hpp"               // ils::ilsFixDecorrelatedPartial
 #include "filter/StateKeySchema.hpp"        // StateKeys::makeAmbiguityKey
@@ -554,8 +554,8 @@ void chainRememberEpoch(const ChainEpochObs& obs, const ChainEpochClass& cls,
         next.last_parent[e.group][e.child] = e.parent;   // a root keeps the empty parent set above
     }
     // The as-built target of every edge an event row decided, for the next epoch's rows (empty while no
-    // row is armed): the as-built draft for an edge the kept row held, the realized target for an edge
-    // the returning, rehost or slip row released.  A release erases the old-frame carry the as-built draft read, so from
+    // row is armed): the realized target for an edge the returning, rehost, slip or merge row released, the as-built
+    // draft for every other.  A release erases the old-frame carry the as-built draft read, so from
     // the next election on the as-built rule reads the carry of the released target; remembering the
     // draft would make the kept row report the release itself as an as-built step one election later.
     std::set<std::tuple<int, std::string, std::string>> released;
@@ -615,8 +615,8 @@ void chainFrameEdgeTrace(NetworkRunTraces& traces, const GnssTime& t, const std:
     }
 }
 
-/// A re-host's rows, both edges: the parent edge it left and the one it joined.  An edge the rehost row released also
-/// names the as-built facts the release replaced.
+/// A re-host's rows, both edges: the parent edge it left and the one it joined.  An edge the rehost row decided
+/// (released, or kept on an integer the ring fix holds) also names the as-built facts the row replaced.
 void chainFrameRehostEvents(const ChainEventSink& event, const ChainEdgeObs& e, const ChainEventSpec& spec,
                             const std::string& detail, const std::vector<NetStation>& stations,
                             const NetworkKnobs& knobs, ChainFrameCounters& cnt) {

@@ -2,11 +2,11 @@
  * @file ChainDatum.cpp
  * @brief Eq-34 single-receiver-chain phase-bias datum (see the header).
  *
- * The body was moved out of Application::runNetwork at decomposition INC-8b.  The
- * alias preamble below reproduces the run TU's local names for the entries this body
- * references: `auto& X = ctx.carry.X;` references (eq34_cpl_sprev_total serves the §14
- * coupling re-base), the entity tables of the station carries (the
- * receiver phase-bias carry and the receiver-side eq34 parents) and 7 `ctx.knobs` values.
+ * networkElectChainDatum runs one election: it builds a ChainElection (the caller's parameters, the entity tables and
+ * knobs they resolve to, the epoch's chain record and the election's results) and calls the helpers of the anonymous
+ * namespace in the order their banner gives.  The file also holds the carry shift (eq34ShiftCarry, first), the run-end
+ * report (networkChainDatumRunEnd), the pin audit after PASS B's consume (networkEq34PinAudit) and the harvest of the
+ * receiver phase biases (networkHarvestRxPhaseBias).
  */
 
 #include "network/solve/ChainDatum.hpp"
@@ -15,12 +15,12 @@
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
 #include "network/ar/ArcGraph.hpp"    // the group graph, its components and the chain forest
-#include "network/ar/ArcLife.hpp"     // the arcs' life stamps (the frame observatory)
-#include "network/solve/ChainFrame.hpp"   // ChainEpochObs (the frame observatory)
+#include "network/ar/ArcLife.hpp"     // the arcs' life stamps (the kept row's test, the chain's record)
+#include "network/solve/ChainFrame.hpp"   // ChainEpochObs (the chain's record)
 #include "network/carry/Coupling.hpp"
 #include "network/assembly/Responses.hpp"   // prmRespond / ResponseSite
 #include "filter/StateKeySchema.hpp"
-#include "common/GnssIdentity.hpp"   // systemOfSat, letterOfSat, rinexLetter, constellationKey, SignalId, SatId, StationId, wavelengthM
+#include "common/GnssIdentity.hpp"   // systemOfSat, letterOfSat, rinexLetter, constellationKey, the ids, nominalWavelengthOfDigitM
 
 #include <algorithm>
 #include <cmath>
@@ -50,8 +50,8 @@
 #include <fmt/format.h>
 #include "network/carry/LocalCarryHarvest.hpp"   // HarvestBorder, StationHarvestBlock
 #include "atmosphere/SphericalHarmonicIonosphere.hpp"
-#include "network/diag/AmbStateTrace.hpp"   // AmbStateRow / ambStateNoteErase (RF-1 §7.4)
-#include "network/ar/AmbFloat.hpp"       // ambFloatBirthFloor (RF-1 step 4)
+#include "network/diag/AmbStateTrace.hpp"   // AmbStateRow / ambStateNoteErase
+#include "network/ar/AmbFloat.hpp"       // ambFloatBirthFloor
 #include "network/carry/CarryVce.hpp"
 #include "network/assembly/ParamInventory.hpp" // rxIfbFamilyReseeded
 #include "network/qc/PriorResidual.hpp"    // prior-residual census (SPEC_prior_residual_census)
@@ -159,7 +159,7 @@ struct ChainGroups {
 };
 
 /// The text key of a band, "<constellation key>|<signal>" ("G|L1C"): its key in the station table's cells, the record's
-/// groups, the audit and the epoch's declared gauge.  The one renderer of that text.
+/// groups, the audit, the declared gauge.  Other files render the same text: the pin fold, the ring fix, the snapshot.
 std::string chainBandText(const ChainGroupKey& k) { return constellationKey(k.sys) + "|" + k.signal; }
 
 /// The band a station-table cell's text key names (the inverse of chainBandText); none for another key.
@@ -191,7 +191,7 @@ struct ChainBand {
     std::string text;              ///< The band's text key (chainBandText): station-table cells, record groups, audit.
 };
 
-/// One election family: a constellation with one band, or with the two bands of its L1/L2 pair.
+/// One election family: a constellation with one band, or with two bands (its only two signals, or a configured pair).
 /// A family grows its spanning forest over all of its bands, so a pair family pins the same
 /// tree edges on both.  Bit b of every band mask is band b of @ref bands.
 struct ChainFamily {
@@ -294,7 +294,7 @@ struct ChainElection {
     const net::ArcTable&                          arc_rows;   ///< the arcs' retained edges and pin targets
     std::map<std::string, std::string>&           this_epoch_anchor;
     std::set<std::pair<std::string, std::string>>& eq34_reref;
-    ChainEpochObs&                                chain_obs;  ///< the frame observatory's record (a stand-in with the observatory off)
+    ChainEpochObs&                                chain_obs;  ///< the epoch's chain record, filled by every election (ChainFrame.hpp)
 
     const bool        shift_on;
     const bool        longevity;
@@ -320,7 +320,7 @@ struct ChainElection {
     const std::string pref_rx;
     const bool        pin_round;
 
-    std::map<std::string, int> chain_index_of;   ///< station name -> roster index (observatory only)
+    std::map<std::string, int> chain_index_of;   ///< station name -> roster index (the verdict's host bar, the record)
 
     // This epoch's receiver-side parent edges and per-satellite component roots; they replace
     // eq34_rx_parent / eq34_sat_root wholesale after the election, so the maps always describe
@@ -481,10 +481,10 @@ bool chainArcSlipped(const ChainElection& el, std::size_t ri, const std::string&
     return (el.slip_aware && el.carry_slipped_ambs.count(key) != 0) || (el.slip_row && chainArcLatched(el, ri, key.second));
 }
 
-/// True when a cut of the tree-edge test (network.ring_fix.tree_edge_test "cut") names the arc (station @p ri,
-/// @p sat) of a pair family: the edge loses its seat on both bands at this election (the slip row's de-seat path,
-/// cause tree_edge_split), and with no other route to its child the slip row releases it.  False without a request,
-/// so with the test off no branch below changes.
+/// True when a requested cut of a tree edge names the arc (station @p ri, @p sat) of a pair family.  Requests come from
+/// network.ring_fix.tree_edge_test "cut", .network_stop_test_level and .link_iono_screen.  The edge loses its seat on
+/// both bands at this election (the slip row's de-seat path, cause tree_edge_split), and with no other route to its
+/// child the slip row releases it.  False without a request.
 bool chainArcCut(const ChainElection& el, const ChainFamily& fam, std::size_t ri, const std::string& sat) {
     const NetworkRingFix* rf = el.ctx.carry.ring_fix.get();
     if (rf == nullptr || rf->tree_edge.requests.empty() || !fam.pair()) return false;
@@ -531,7 +531,7 @@ double chainArcLife(ChainElection& el, std::size_t ri, const std::string& sat, c
     return life;
 }
 
-/// The component roots of the last election, for the returning row: a receiver that some satellite of a
+/// The component roots of the last election, for the returning, slip and root rows: a receiver that some satellite of a
 /// band remembers as its root (eq34_sat_root) was a vertex of that band's tree, whichever tree.  Every
 /// root has a satellite below it, so the satellites' memory names every root of the last election.
 void collectPreviousRoots(ChainElection& el) {
@@ -662,7 +662,7 @@ void noteChainFamilies(ChainElection& el, System sys, const std::vector<std::vec
 }
 
 /// Count one constellation-epoch under the pair family: seen, and when it holds a family of one band, elected per
-/// signal, with its signal set and cause in the run-end tally (card CNN row 1).  The serial election is the only
+/// signal, with its signal set and cause in the run-end tally.  The serial election is the only
 /// writer; the run-end line is the only reader.
 void notePairFallback(ChainElection& el, System sys, const std::vector<std::string>& signals, bool single) {
     auto& c = el.ctx.counters;
@@ -722,10 +722,10 @@ struct ChainGraph {
 /// slots the union of the bands' satellites in string order, the vertex order of the string
 /// graph this replaced.  The rows follow band by band, each band's arcs station-major in
 /// usable-key order, the order the components are united in; an arc both bands carry merges into
-/// its first band's row.  Each row carries what the walk reads: the band's presence bit, its slip
-/// bit (the slip-aware election), its longevity score (read only under the longevity election), its
-/// elevation (read only under highest first) and the hygiene's host verdict.  A satellite name without a canonical SatId is left out of the
-/// graph and warned about; none is expected, because the keys are built from canonical names.
+/// its first band's row.  Each row carries what the walk reads: the band's presence bit, its slip bit (the slip-aware
+/// election, the slip row, a requested cut), its longevity score (the longevity election, or the held-first walk by
+/// life), its elevation (highest first only) and the host verdict (hygiene's and the station verdict's).  A satellite name without a
+/// canonical SatId is left out of the graph and warned about; none is expected, as the keys hold canonical names.
 ChainGraph buildChainGraph(ChainElection& el, const ChainGroups& groups, const ChainFamily& fam) {
     std::set<std::string> sats;
     std::set<size_t> stations;
@@ -819,8 +819,8 @@ int untiedMoveArc(const ChainElection& el, const ChainGraph& cg, const ChainFami
 }
 
 /// Sticky-tree seed (spec D2 step 3): the incumbent tree edges (satellite-side parents in
-/// anchor_incumbent, "sat_signal" -> station; receiver-side parents in eq34_rx_parent,
-/// "station|c|signal" -> satellite) that are still live this epoch (the station is in the
+/// anchor_incumbent, one per (satellite, signal); receiver-side parents in eq34_rx_parent, one per
+/// station and band ("G|L1C")) that are still live this epoch (the station is in the
 /// family's arcs and still tracks the satellite).  Both maps are replaced wholesale each
 /// election, so together they hold last epoch's tree with each edge in one map.  Any live subset
 /// of a tree is a forest, so seeding it cannot close a cycle.  The seed is a list of the graph's
@@ -982,8 +982,8 @@ std::vector<int> bridgedSlots(const ChainElection& el, const ChainFamily& fam, c
 /// BFS of arcgraph::growChainForest from the roots).  The incumbent queue drains completely
 /// before any new graph edge is explored, so a surviving old subtree, even one detached upstream,
 /// is re-attached through its own old edges (one new edge per detached fragment) and is not
-/// re-wired vertex by vertex: a tree-edge pin moves only when its arc died (or, under slip-aware
-/// election, slipped).  Pure: it writes nothing the pins read.
+/// re-wired vertex by vertex: a tree-edge pin moves only when its arc died or lost its seat (a slip, under slip-aware
+/// election or the slip row; a cut; a barred host; an untied move; a lead arc).  Pure: it writes nothing the pins read.
 ///
 /// @param bands   The bands the component is elected over (the family's, or a band-only
 ///                component's single band).
@@ -1032,9 +1032,9 @@ struct ChainFamilyPlan {
 /// component runs through a fresh arc), the second pass admits everything and counts each
 /// unavoidable cold pin.  The incumbent queue is not filtered: keeping the incumbent is not a
 /// reattach, and blocking it would cause the handover this rule is meant to prevent.
-/// Slip-aware: a slipped arc is refused in the first pass on the same terms as a cold host, and
-/// admitted in the second.  The refusal is a rule of its own, not only the arcLife ranking,
-/// because arcLife is read only under the longevity election; relying on it would leave slip
+/// Slip-aware, or with the slip row armed: a slipped arc is refused in the first pass on the same terms as a cold
+/// host, and admitted in the second.  The refusal is a rule of its own, not only the arcLife ranking, because
+/// arcLife orders the walk's own new edges only under the longevity election; relying on it would leave slip
 /// avoidance inactive wherever longevity is off (its default).  Avoiding a slipped tree edge is a
 /// correctness preference, not a longevity heuristic.  Without this refusal, de-seeding an
 /// incumbent would be worse than no action: the walk would hand the edge straight back and pay a
@@ -1198,7 +1198,7 @@ void tallyCascadeTree(ChainElection& el, const RingFixCascade& c, const ChainFam
 /// is united under a satellite, arc by arc) every root is a satellite, so the components come in
 /// the string order of their root satellites; chainVertexRank also orders the second pass's
 /// frontier (receivers by the decimal string of their roster index, then satellites).  With
-/// @p lead_rank (a cascade's third band on its pair's forest) the walk takes the lead arcs first.
+/// @p lead_rank (a cascade's third band on its pair's forest, untied moves) the walk takes the lead arcs first.
 ChainFamilyPlan planChainFamily(const ChainElection& el, const ChainFamily& fam, const ChainGraph& cg,
                                 const ChainSeeds& seeds, const std::vector<int>& chain_rank,
                                 const std::vector<int>& station_rank, const std::vector<char>& lead_rank) {
@@ -1227,8 +1227,8 @@ ChainFamilyPlan planChainFamily(const ChainElection& el, const ChainFamily& fam,
 /// known = false where the step is not computable (a re-pin without a carry; a root handover,
 /// a common fractional step that no integer transform can express); shiftable = the step came
 /// from the new host's own state and may be S-transformed even with the global carry-shift knob
-/// off (always false unless the seed-round re-host frame is armed); release = the returning row
-/// released this edge, so the attached vertex and its subtree are the moved side of a cut release.
+/// off (always false unless the seed-round re-host frame is armed); release = an event row released this edge
+/// (release_row says which), so the attached vertex and its subtree are the moved side of a cut release.
 struct TreeStep {
     int    child{-1};      ///< The attached vertex.
     int    parent{-1};     ///< The vertex it hangs under.
@@ -1261,7 +1261,7 @@ struct BandWalk {
     std::vector<char>   vknown;  ///< Per vertex: that step is known.
     std::vector<int>    vdepth;  ///< Per vertex: its depth below its root (observatory only).
     std::vector<int>    owner;   ///< Per vertex: the index in @ref trees of the tree it belongs to (-1: none yet).
-    std::vector<char>   vrelease;   ///< Per vertex: it lies in the moved side of a cut release (the returning row).
+    std::vector<char>   vrelease;   ///< Per vertex: it lies in the moved side of a cut release (any releasing row).
     std::vector<int>    vrel_root;  ///< Per vertex: the vertex whose released edge put it in that moved side, itself included (-1: none).
     std::vector<int>    vparent;    ///< Per vertex: the vertex it hangs under at this election (-1: a root, or no vertex of the band's trees).
     std::vector<std::string> vold_root;   ///< Per vertex: the root of the last election's tree it was in, or for a vertex in none the nearest root above it (filled only with the merge and split row armed).
@@ -1298,8 +1298,8 @@ struct PinDraft {
     bool   known{true};
     bool   edge_changed{false};
     /// An event row's integer rule replaced the draft: the target, step and host facts above are
-    /// then what the row set, and @ref as_built is what the as-built rule drafted.  The kept row
-    /// holds an edge; the returning and rehost rows release it (@ref released too).
+    /// then what the row set, and @ref as_built is what the as-built rule drafted.  The kept row holds an edge (the
+    /// rehost row too, on a held integer); the merge, returning, rehost and slip rows release it (@ref released too).
     bool       held{false};
     bool       released{false};   ///< A releasing row's cut release replaced the draft.
     ChainReleaseRow release_row{ChainReleaseRow::Returning};   ///< The row that released the edge (meaningful when @ref released).
@@ -1348,7 +1348,7 @@ void draftSeedRoundTarget(ChainElection& el, const ChainBand& band, std::size_t 
     // Freeze after first realization (INC-1, SPEC 8.5): a frame is realized once.  Reuse this
     // (station, amb)'s previously realized target unchanged (on the same host: pinmove 0, no
     // step, no reref) and round only on a first realization.  Re-rounding every epoch ratchets
-    // the invariant carry (13.7).
+    // the invariant carry (docs/record/SPEC_synthetic_minimum_network.md 13.7).
     const double* ptf = chainPrevTarget(el, static_cast<int>(ri), amb);
     if (ptf != nullptr) {
         d.target = *ptf;
@@ -1390,11 +1390,11 @@ void draftSeedRoundTarget(ChainElection& el, const ChainBand& band, std::size_t 
 /// Seed-round (docs/SPEC_eq34_seed_round.md) applies when the carry-round did not engage (first
 /// sighting; incumbent whose carry is dead; or every epoch under carry_invariant, where pin-to-round
 /// is off by the invariant-carry design).  The target would then be the cold absolute 0, which puts
-/// the seeded phase-code offset into the datum frame (km-scale on the synthetic fixture; SPEC 12.8).
+/// the seeded phase-code offset into the datum frame (km-scale on the sim bed; SPEC_synthetic_minimum_network 12.8).
 /// Instead, round the value the state holds, so |pin innovation| <= lambda/2 by construction.  When
 /// the state does not exist yet (cold start or new arc; PASS B's pre-pass allocates it), defer the
-/// rounding to the fold via pinned_amb_seed_lambda; the realized target flows back into
-/// eq34_prev_target through the serial consume.  `known` is cleared for deferred pins.
+/// rounding to the fold via pinned_amb_seed_lambda; networkEq34PinAudit hands the realized target to the
+/// next election as the arc's eq34_seed_realized (chainPrevTarget).  `known` is cleared for deferred pins.
 PinDraft draftPinTarget(ChainElection& el, const ChainBand& band, std::size_t ri,
                         const std::string& sat, const ChainEdgeKeys& k) {
     PinDraft d;
@@ -1497,7 +1497,7 @@ bool wholeCycles(double cyc) { return std::isfinite(cyc) && std::abs(cyc - std::
 
 /// What the last election's tree says about an arc (station, satellite) on a band: the satellite's
 /// incumbent anchor, the station's incumbent receiver-side parent for the band, and whether either
-/// names the other endpoint.  The kept row, the rehost row and the observatory classify an edge by
+/// names the other endpoint.  The kept, rehost and slip rows and the observatory classify an edge by
 /// these two reads.
 struct IncumbentEdge {
     const std::string* inc_sat{nullptr};   ///< The (satellite, signal)'s incumbent anchor station (null: none).
@@ -1601,8 +1601,8 @@ void applyMergeRow(ChainElection& el, const ChainBand& band, const ChainComponen
 /// (@c this_epoch_anchor, @c new_sat_root, @c new_rx_parent) is left as it is: it describes this
 /// epoch's tree.  An edge that is not held keeps the as-built draft.
 ///
-/// Every pinned edge, held or not, remembers its life stamp for the next election.  Each
-/// incumbent arc is counted once, as held or under the first cause that applies.
+/// Every pinned edge, held or not, remembers its life stamp for the next election.  Each incumbent arc is
+/// counted once, as held or under the first cause that applies; one that only a cut names (@p cut) is not counted.
 ///
 /// @param plan The tree the edge hangs in (its datum receiver is the satellite's root).
 /// @param cut  A cut of the tree-edge test names the arc (chainArcCut).
@@ -1772,9 +1772,9 @@ void applyReturningRow(ChainElection& el, System sys, const ChainBand& band, std
 /// Remedy (a) (network.ring_fix.rehost_keep_carry): the integer the ring fix holds on arc (ri, sat) for the band,
 /// when the link is held and usable (held, its residual monitor not tripped, neither of its bands in this epoch's
 /// free-epoch latch) and the one owner of a held entry's step (@c chainEntryStep, keep-carry's rule) takes it as a
-/// known step; none otherwise, and none without the option.  With network.ring_fix.entry_revalidate the check reads
-/// the evidence gathered before the election (@c NetworkRingFix::keep_evidence), and its outcome is counted and a
-/// refusal recorded for the decision seam's events.
+/// known step; none otherwise, and none without the option.  With network.ring_fix.entry_revalidate, or with
+/// network.ring_fix.resume_response not "off", the check reads the evidence gathered before the election
+/// (@c NetworkRingFix::keep_evidence), its outcome is counted and a refusal recorded for the decision seam's events.
 std::optional<long long> chainHeldInteger(const ChainElection& el, const ChainBand& band, std::size_t ri,
                                           const std::string& sat) {
     NetworkRingFix* rf = el.ctx.carry.ring_fix.get();
@@ -1819,9 +1819,9 @@ std::optional<std::pair<long long, const RingFixCascade*>> chainCascadeHeldInteg
     return std::nullopt;
 }
 
-/// Remedy (a): a re-host onto a held link is kept only when the new host's carry sits on the held integer to
-/// within this many cycles (the hold's own residual, micrometres on the simulator and on DOY 144 and 145; card
-/// NRF sections 41 and 42).
+/// The tolerance of network.ring_fix.rehost_keep_carry and .cascade_rehost_keep: a re-host onto a held link is kept
+/// only when the new host's carry sits on the held integer to within this many cycles (the hold's own residual,
+/// micrometres on the simulator and on days 144 and 145 of 2026).
 constexpr double kRehostKeepZeroStepCyc = 1e-4;
 
 /// Remedy (a)'s keep test of a re-host onto a link held at integer @p n: when kept, the draft takes the integer at a
@@ -1862,8 +1862,8 @@ RingFixRehostKeep keepOnHeldInteger(const ChainBand& band, long long n, PinDraft
 /// re-host changes nothing physical: the edge takes the held integer, the step is 0, and the moved side keeps its
 /// carries.  A held link whose carry is off its integer (one decided at the previous epoch, before the hold has
 /// pulled its carry) is released as above: a fractional step carried into the moved side would move every chord
-/// through it off its integer, held links included, and the ring fix sees no cut to re-express them by (card NRF
-/// section 42).  Kept only where the host's carry exists and the draft's step was known otherwise (no unpinned
+/// through it off its integer, held links included, and the ring fix sees no cut to re-express them
+/// by.  Kept only where the host's carry exists and the draft's step was known otherwise (no unpinned
 /// root handover).  With network.ring_fix.cascade_rehost_keep the same holds for a re-host of a cascade's third band
 /// onto a link the cascade holds, at its held third-signal integer.
 ///
@@ -1907,8 +1907,8 @@ void applyRehostRow(ChainElection& el, const ChainBand& band, std::size_t ri, co
     d.frame_shiftable = false;
 }
 
-/// Count an edge the slip row acted on under each of the free-epoch latch's cause bits for its key.
-/// @return The bits (0: the latch names the arc on the family's other band only).
+/// Count an edge the slip row acted on under each of the latch's cause bits 0 to 7 for its key (not kCauseStationOpen).
+/// @return The bits (0: the latch names the arc on the family's other band only, or a requested cut took the seat).
 std::uint16_t tallySlipCause(ChainElection& el, const std::pair<int, std::string>& key) {
     const auto& free_cause = el.events.slip.relevel.free_cause;
     const auto cz = free_cause.find(key);
@@ -1925,8 +1925,8 @@ std::uint16_t tallySlipCause(ChainElection& el, const std::pair<int, std::string
 /// for the second pass of the forest.  An edge on a slipped arc is therefore one no other route could
 /// replace, and it is released (the cut release of its moved side) when its arc is in the latch on this
 /// band, unless its child was absent from the last tree and never seen in an earlier one (that is a birth,
-/// and keeps the as-built draft).  The earlier rows leave a latched arc alone.  In a pair family the band
-/// whose arc did not slip does not come here: its pin keeps the frame, and the kept row can hold it.
+/// and keeps the as-built draft).  Of the earlier rows only the merge row acts on a latched arc.  In a pair family the
+/// band whose arc did not slip does not come here: its pin keeps the frame, and the kept row can hold it.
 ///
 /// The released pin's target is the first-sighting one for a returning child, whose carry is in an old
 /// frame; the arc's previous target when the arc was a tree edge at the last election, so the moved side
@@ -2044,8 +2044,8 @@ void buildRootKeepers(ChainElection& el, const ChainBand& band,
 ///  - the datum receiver has a receiver phase-bias carry no older than the carry horizon.
 /// Every other handover runs the as-built rule and is counted by cause.  A pinned handover records the
 /// old root, so that the satellite edges below the receiver that remember it are not marked unknown
-/// (@ref draftPinStep).  With the observatory armed each handover from the old root's identification
-/// on is recorded with its outcome.
+/// (@ref draftPinStep).  Every handover counted here is recorded with its outcome in the epoch's chain record,
+/// whether or not the observatory is armed.
 ///
 /// @param plan       The component (its datum receiver is the new root).
 /// @param comp_index The observatory's component index of the component on this band.
@@ -2122,8 +2122,8 @@ void noteTreeVertices(ChainElection& el, const ChainBand& band, std::size_t ri, 
 /// Record the pin: the target the station folds, the next epoch's baseline and the pin count.
 /// eq34 reattach hygiene (docs/SPEC_eq34_reattach_hygiene.md): this pin's host arc is (ri, amb)
 /// whichever endpoint the edge attaches.  Count the reattach (the satellite-side host moved;
-/// NetworkSolPrep traces this event as PHASE_DATUM/eq34_reattach) and, when the eligible pass
-/// could not avoid a fresh host, give the pin fold an INC-3 sigma multiplier so the datum row is
+/// networkSolPrep traces this event as PHASE_DATUM/eq34_reattach) and, when the host arc is younger than the end of
+/// the fresh-pin ramp, give the pin fold an INC-3 sigma multiplier so the datum row is
 /// soft enough for the data to pull the cold ambiguity instead of re-levelling the component onto
 /// its code-seeded value.  Inert (no map entry, no counter) when the reattach hygiene is off.
 void notePin(ChainElection& el, std::size_t ri, const std::string& arc_amb, bool sat_is_child,
@@ -2273,7 +2273,7 @@ TreeStep recordTreeEdge(ChainElection& el, const ChainFamily& fam, const ChainGr
         if (sat_is_child) el.new_tree_root_sats[k.band] = root_name;
         else              el.new_tree_root_rx[ChainStationBand{static_cast<int>(ri), band.key}] = root_name;
     }
-    const bool cut = chainArcCut(el, fam, ri, sat);   // a cut of the tree-edge test (false with it off)
+    const bool cut = chainArcCut(el, fam, ri, sat);   // a requested cut of a tree edge names the arc (chainArcCut)
     if (el.kept_row) applyKeptRow(el, band, plan, ri, sat, k, sat_is_child, cut, d);
     if (el.returning_row) applyReturningRow(el, fam.sys, band, ri, k, sat_is_child, d);
     if (el.remembersTrees()) noteTreeVertices(el, band, ri, k.band);
@@ -2340,10 +2340,10 @@ std::size_t walkRelease(ChainElection& el, const ChainGraph& cg, const ChainBand
 ///   d(delta_r) = -db_parent - pinmove(edge)
 /// so the whole subtree's frame move is exact and every carried quantity can be transformed into
 /// the new basis (variances untouched, no information lost) instead of erased.  Erase/skip
-/// (eq34_reref) remains only where the step is not transformed: a re-pin with no carry, a root
-/// handover (common fractional), and, with the shift off, any nonzero step.  `order` is in
-/// attachment order, parents strictly first, so one forward pass works; the parents' steps are
-/// the band walk's (a root's is a known zero, seeded by the caller).
+/// (eq34_reref) remains only where the step is not transformed: a re-pin with no carry, a root handover the root row
+/// did not pin (common fractional), an edge a row released, a seed target deferred or moved, and, with the shift off,
+/// any nonzero step.  `order` is in attachment order, parents strictly first, so one forward pass works; the parents'
+/// steps are the band walk's (a root's is a known zero, seeded by the caller).
 void walkFrameSteps(ChainElection& el, const ChainFamily& fam, const ChainGraph& cg,
                     const ChainBand& band, const std::vector<TreeStep>& order, BandWalk& walk) {
     for (const TreeStep& st : order) {
@@ -2444,7 +2444,7 @@ void observeTree(ChainElection& el, const ChainGraph& cg, int b, const ChainBand
 /// declared gauge dimension, the observatory's component record, the pin of every tree edge in
 /// attachment order and the shift walk down them.  recordTreeEdge is replayed over the forest's
 /// edges in attachment order once the walk is done, which is exact because the walk reads nothing
-/// recordTreeEdge writes; each edge records (child, parent, edge-changed) for the shift walk.
+/// recordTreeEdge writes; each edge gives the shift walk a TreeStep (child, parent, the pin's frame step).
 ///
 /// Per (constellation, signal) connected component with n_c stations and m_c satellites:
 /// (n_c + m_c - 1) tree-edge ambiguity pins + 1 RPB pin = n_c + m_c, the gauge dimension.  Every
@@ -2825,7 +2825,7 @@ void checkChainGauge(const ChainElection& el) {
 
 /// Carry hygiene (D4): erase the phase-leveling local carries for any re-referenced (sat,sigma) at
 /// every station, before PASS B consumes the carry.  The b_s frame stepped by an amount the shift
-/// walk did not transform, so the carried floats are stale.  They refloat next epoch (safe: the
+/// walk did not transform, so the carried floats are stale.  They refloat in this epoch's solve (safe: the
 /// realized wire step is usually 0 under pin-to-round, and erasing an already-integer carry costs
 /// one epoch of continuity).
 void eraseReferencedCarries(ChainElection& el) {
@@ -2838,7 +2838,7 @@ void eraseReferencedCarries(ChainElection& el) {
     if (!eq34_reref.empty()) {
         eq34_reref_total += static_cast<long long>(eq34_reref.size());
         // The first post-resume epoch's share of that total, the quantity the
-        // datum-continuity check is graded on (RS-3, SPEC_event_harness §21.7).
+        // datum-continuity check is graded on (SPEC_event_harness §21.7).
         // Measure-only; the latch is cleared at the emit site, so a withheld first
         // epoch folds into the window.
         if (ctx.carry.resume_datum_first_ep)
@@ -2876,7 +2876,7 @@ void eraseReferencedCarries(ChainElection& el) {
 /// present or absent, so no chord to a satellite outside the cut survives in the old frame.  The
 /// receivers' phase-bias carries were dropped by the walk.  It then counts what each release took,
 /// adding the satellite phase-bias priors of the moved sides (the re-reference marginalizes those
-/// this epoch; the count is measure-only), and hands the releases to the observatory.
+/// this epoch; the count is measure-only), and writes the releases to the chain's record, which the ring fix reads.
 void releaseCutCarries(ChainElection& el) {
     if (!el.cutsEdges()) return;
     NetworkRunContext& ctx = el.ctx;
@@ -2940,7 +2940,7 @@ void applyCarryShift(ChainElection& el) {
     // not a refloat.  Runs before PASS B consumes any carry.
     //
     // Coupling references move with the carries (docs/record/SPEC_card1_coupling_carry.md
-    // §9): D4 shifts `lc.value_abs` below and also every coupling `s_prev` on a
+    // §14): D4 shifts `lc.value_abs` below and also every coupling `s_prev` on a
     // shifted PB column (SPEC_card1_coupling_carry §14).  A coupling row's RHS is
     // y = (value_abs − x_lin) + Σ_j M_j·ŝ_prev,j , and `CoupledShared::s_prev` and
     // `CarryPrior::value` hold the same number for the same identity (both are
@@ -2960,9 +2960,9 @@ void applyCarryShift(ChainElection& el) {
     // are mutually exclusive by construction at the population site, so the shifted
     // keys are exactly those whose carries survive.  With coupling off the stashes
     // are empty and the walk leaves the output byte-identical.
-    // The walk is the traversal of carried references: the ambiguities,
-    // the receiver phase biases and the satellite phase biases, then the s_prev of the
-    // phase-bias coupling terms in the ambiguity, receiver phase-bias and wet-delay carries.
+    // The walk is the traversal of carried references.  It moves the satellite phase biases, the ambiguities, the
+    // receiver phase biases, and the s_prev of the phase-bias coupling terms in the ambiguity, wet-delay and receiver
+    // phase-bias carries, in the order of CarrySite; with network.carry_rebase_complete the owed sites too.
     if (!shift_sat.empty() || !shift_rxg.empty()) {
         CarrySiteCounts prm_cc;
         long long n_shifted = 0, n_cpl = 0;
@@ -2985,7 +2985,7 @@ void applyCarryShift(ChainElection& el) {
 
 /// I2 (de Jonge §3.5 extend-only): before the wholesale swap, merge
 /// back the identity of any tree edge that was not seen this epoch but
-/// whose phase-leveling memory (local_carry) is still alive: its
+/// whose phase-leveling carry (ArcState::amb) is still alive: its
 /// sat-side parent (retained_anchor, joined to this_epoch_anchor when the
 /// baselines advance), receiver-side parent
 /// (new_rx_parent), component root (new_sat_root) and pinned integer
@@ -2995,7 +2995,7 @@ void applyCarryShift(ChainElection& el) {
 /// invariant holds), and in the epoch its arc resumes it is a
 /// recognized incumbent whose pin-to-round re-pins to the same integer
 /// (emitted-bias step ≈ 0) instead of re-leveling from a first-sighting
-/// 0.  local_carry liveness serves as the age stamp: it is gap-pruned at
+/// 0.  The carry's liveness serves as the age stamp: it is gap-pruned at
 /// phase_leveling_max_gap_s, and a genuine reroute or handover erases
 /// it, so an edge past that horizon (or re-referenced) is dropped and
 /// refloats as a first sighting, by which point the peer carries are
@@ -3159,8 +3159,8 @@ void advanceChainBaselines(ChainElection& el) {
         net::assignArcAmbFlags(entities, &net::ArcState::eq34_retained_edge, new_retained_edges);
     // Snapshot this epoch's arc elevations (I4) so next epoch's arcLife
     // can tell a rising arc from a setting one.  Rebuilt wholesale (a
-    // pruned arc drops out); skipped when the longevity election is
-    // off, so the map stays empty on the B9 baseline.
+    // pruned arc drops out); skipped, so the map stays empty, when neither the
+    // longevity election nor the held-first walk by life is on.
     if (eq34_longevity) {
         net::dropAll(entities.los, &net::LosState::eq34_prev_el);
         for (size_t i = 0; i < stations.size(); ++i) {
@@ -3220,9 +3220,9 @@ void networkElectChainDatum(NetworkRunContext& ctx,
     net::NetworkEntities& entities = ctx.entities;   // written: every table (the chain's carries, memories and pins)
     net::StationTable& sta_rows = ctx.entities.stations;   // written: the receiver phase-bias carries
     // The chain's record (network/solve/ChainFrame.hpp): every election records each tree edge, component, chord,
-    // root handover and cut release.  The election only appends to it; the ring fix (networkRingFixHoldEpoch,
-    // networkRingFixDecide), the stream's step declaration (networkEmitStore) and, with network.trace_chain_datum, the
-    // frame observatory's traces read it after the election.
+    // root handover and cut release.  The election only appends to it; after the election the ring fix reads it
+    // (networkRingFixHoldEpoch, networkRingFixStopTest, networkRingFixDecide), and so do networkEmitStore,
+    // networkEmitLinkIono and, with network.trace_chain_datum or network.trace_rpb_states, the frame observatory.
     events.phase_datum.chain = std::make_shared<ChainEpochObs>();   // written: a fresh record
     ChainEpochObs& chain_obs = *events.phase_datum.chain;
     chain_obs.armed = true;
@@ -3230,10 +3230,10 @@ void networkElectChainDatum(NetworkRunContext& ctx,
                      entities, sta_rows, chain_obs, now_s);
 
     // Eq-34 / de Jonge single-receiver-chain datum.  Per family (a constellation's signal, or
-    // with network.phase_datum_eq34_family "pair" the L1/L2 pair of a constellation) connected
+    // with network.phase_datum_eq34_family "pair" two signals of different bands) connected
     // component of the bipartite (receiver x satellite) observation graph, elect a datum
-    // receiver r1 (its RPB is pinned to 0) and pin the ambiguities on the edges of a spanning
-    // tree rooted at r1.  Every between-satellite reference is then an integer combination
+    // receiver r1 (its RPB is pinned to 0, or by the root row at its carried value) and pin the ambiguities on the
+    // edges of a spanning tree rooted at r1.  Every between-satellite reference is then an integer combination
     // across the whole component, including satellites r1 does not see, because each chain hop
     // contributes only an integer (the hop receiver's fractional bias is its own estimable RPB
     // state delta_{r,sigma} and is not part of the pin).  With full visibility (regional case)
@@ -3278,7 +3278,7 @@ void networkElectChainDatum(NetworkRun& run, const NetworkEpoch& ep, const Phase
     // ---- End of the bindings ----
     if (!phase_datum_eq34) return;
     // The ring fix's keep-carry check reads evidence gathered here, after PASS A (the gap resumptions are final) and
-    // before the election (network.ring_fix.entry_revalidate).
+    // before the election (network.ring_fix.entry_revalidate, or network.ring_fix.resume_response not "off").
     if (NetworkRingFix* rf = ctx.carry.ring_fix.get()) ringFixGatherKeepEvidence(*rf, slip_resumptions);
     networkElectChainDatum(ctx, config_, log, stations, present, cnd, hyg, carry_slipped_ambs, shared_phase_keys,
                            events, now_s);
@@ -3319,7 +3319,7 @@ static int networkEq34TotalsRunEnd(const NetworkRunEndView& v) {
     return 0;
 }
 
-// ---- The pair family's elections per signal, named (card CNN row 1) ----
+// ---- The pair family's elections per signal, by name ----
 
 const char* chainPairFallbackCauseName(ChainPairFallbackCause c) {
     switch (c) {
@@ -3380,7 +3380,7 @@ static int networkEq34PairFamilyRunEnd(const NetworkRunEndView& v) {
     // a twin with the knob off keeps a run-end block byte-identical to a build without it.
     if (!ctx.knobs.eq34_pair_family) return 0;
     const auto& c = ctx.counters;
-    // Both lines end with the per-constellation account and the elections per signal by name (card CNN row 1).
+    // Both lines end with the per-constellation account and the elections per signal by name.
     if (c.eq34_pair_families == 0)
         log->warn("Network (eq34 pair family): ARMED but ZERO pair families were formed - every "
                   "constellation-epoch ({} of them) was elected per signal.  Standing invariant "
@@ -3927,8 +3927,8 @@ void networkEq34PinAudit(NetworkRun& run, const NetworkEpoch& ep, const EpochAss
     // against the election's declared per-group gauge dimension Σ (n_c + m_c), minus
     // the hygiene bridge pins realized on the shared side.  Serial, after the consume,
     // so acceptance is known (est_index_of ≥ 0); an aborted epoch (pivot failure)
-    // never reaches a solve and is not audited.  Log-only run tallies; no solve input
-    // is touched.
+    // never reaches a solve and is not audited.  The tallies are log-only; the seed round's realized targets,
+    // handed to the next election below, are the one thing written here that a solve depends on.
     if (!(phase_datum_eq34 && epoch_ok)) return;
     auto& pa = ctx.counters.eq34_pin_audit;
     ++pa.epochs;
@@ -3996,8 +3996,8 @@ void networkHarvestRxPhaseBias(NetworkRun& run, const NetworkEpoch& ep) {
     const bool rpb_blk_on = ctx.knobs.rpb_blk_on;
     // ---- End of the bindings ----
     // --- RPB carry (eq34): harvest δ̂_{r,σ}, stash and prune ----------
-    // Mirrors the ZWD harvest.  There is no coupling harvest for RPB
-    // columns, on purpose: coupling rows would give the RPB a de facto
+    // Mirrors the ZWD harvest.  This diagonal route has no coupling harvest for RPB columns
+    // (the in-block route has one), on purpose: coupling rows would give the RPB a de facto
     // shared-border footprint (the D6 v2 caveat zone, tuGaugeRestore group
     // exclusions); the diagonal conditional variance keeps the carry strictly
     // local and conservative.

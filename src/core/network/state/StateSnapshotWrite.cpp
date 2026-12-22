@@ -437,7 +437,7 @@ void captureHold(const SnapshotScope& scope) {
     NetworkRunContext& ctx = run.ctx;
     NetworkStateSnapshot& snap = scope.snap;
 
-    // Hold capture (network.state_snapshot_hold_capture, card CRS2): the write half of
+    // Hold capture (network.state_snapshot_hold_capture): the write half of
     // the emit-side phase-bias hold.  The emit block above carries the re-base frame
     // under the hold; this carries the hold itself: every held key's generation, held
     // value and transfer references, the common emitted-clock step per constellation

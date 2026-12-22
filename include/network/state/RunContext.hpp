@@ -65,7 +65,7 @@
 #include "network/ar/RingFix.hpp"      // NetworkRingFix (integer fixing ring by ring)
 #include "network/ar/RingFixScreen.hpp"   // RingFixScreenCounters
 #include "network/solve/Sbasis.hpp"     // NetworkSbasis::Plan (lifecycle-fn params)
-#include "network/assembly/BiasAdmission.hpp" // latched W6 code-bias admission census, ctx.admission (CB-ADM)
+#include "network/assembly/BiasAdmission.hpp" // code-bias admission census (network.cb_admission), ctx.admission
 #include "network/carry/Inject.hpp"        // NetworkInjectState: the event-harness fault schedule and ledger
 #include "network/assembly/CanonicalPairAdmission.hpp" // canonical-pair admission state and counters
 #include "network/assembly/SecondBandAdmission.hpp"    // SecondBandAdmissionCounters
@@ -223,16 +223,16 @@ namespace GnssProcessor {
         /// The knob is off by default (byte-identical).
         /// This member is the resolved live predicate, not the knob:
         /// @c network.phase_leveling_local_block OR the @c float_kf vehicle, under which
-        /// the joint block is structural (design §3.2: the carried covariance folded as a
-        /// proper KF prior is F3, and under the vehicle it is the definition of the fold
+        /// the joint block is structural (the carried covariance folded as a proper KF
+        /// prior is this F3 block, and under the vehicle it is the definition of the fold
         /// rather than an option).  @ref pl_blk_from_vehicle says which of the two
-        /// supplied it, so run-end telemetry can name the source (RF-1 step 3).
+        /// supplied it, so run-end telemetry can name the source.
         bool pl_local_block{};
         /// True when the joint block is live because the vehicle is @c float_kf, not
         /// because the F3 knob is armed (the loader refuses the knob under the vehicle).
-        /// Read only by telemetry and by the PD-fallback failure bar.  The fold reads
-        /// @ref pl_local_block and, by design, cannot tell the two sources apart
-        /// (RF-1 step 3).
+        /// Read only by telemetry and by the PD-fallback failure bar.  The fold
+        /// reads @ref pl_local_block and, by design, cannot tell the two sources
+        /// apart.
         bool pl_blk_from_vehicle{};
         /// network.ambiguity_vehicle == "float_kf": the float state with a carried joint
         /// covariance, a floored birth prior, and a bounded drop as the slip response
@@ -244,12 +244,12 @@ namespace GnssProcessor {
         bool amb_float_kf{};
         /// network.amb_float_birth_var_m2: the floor (m²) applied to the arc's first-stash
         /// variance when the harvest records @ref LocalCarry::var_birth.  0.0 (default) =
-        /// unfloored, so var_birth == var_first to the ULP (RF-1 §3.3(b)).
+        /// unfloored, so var_birth == var_first to the ULP.
         double amb_birth_var_floor{};
         /// network.amb_float_drop_var_m2: the floor (m²) applied at a drop only, so the
         /// restored prior is max(var_birth, var_first, birth floor, this floor), while the
         /// birth stash reads @ref amb_birth_var_floor alone.  Resolved to 0 off the
-        /// float_kf vehicle.  0.0 (default) adds no drop floor (RF-3a).
+        /// float_kf vehicle.  0.0 (default) adds no drop floor.
         double amb_drop_var_floor{};
         /// network.amb_float_drop_jump_k: the drop of a slip-latched arc covers k times the band's
         /// phase-minus-code step (m) in its variance (network/ar/AmbFloat.cpp); 0 off, and off the vehicle.
@@ -286,38 +286,38 @@ namespace GnssProcessor {
         /// network.amb_float_drop_floor_after_ep: the processed epoch (@c n_loop_epochs)
         /// from which @ref amb_drop_var_floor is in force; 0 = no gate.  Resolved to 0 when
         /// the floor itself is unarmed, so every site reads one pair of numbers and a
-        /// miswired arm cannot half-act (RF-3c).
+        /// miswired arm cannot half-act.
         int amb_drop_floor_after_ep{};
         /// network.amb_float_declared_handover: the anchor handover as a declared, exact
-        /// carry S-transformation instead of a network-wide erase (RF-1 §3.6, step 5).
+        /// carry S-transformation instead of a network-wide erase.
         /// Acts only under float_kf (@c networkAmbFloatDeclaredHandover).
         bool amb_float_declared_handover{};
-        /// network.phase_datum_held_basis (RF-2 item 1).  The loader interlocks it with
-        /// float_kf and phase_datum_prioritized; snapshot() also requires the vehicle.
+        /// network.phase_datum_held_basis: an anchor's pin value stays frozen for its whole tenure (a held S-basis).
+        /// The loader interlocks it with float_kf and phase_datum_prioritized; snapshot() also requires the vehicle.
         bool pd_held_basis{};
-        /// network.phase_datum_held_cold_release, already ANDed with pd_held_basis (RF-2d).
+        /// network.phase_datum_held_cold_release, ANDed with pd_held_basis: a cold handover drops its family's carries.
         bool pd_held_cold_release{};
-        /// network.phase_datum_held_mark_cold, already ANDed with pd_held_basis (RF-2d).
+        /// network.phase_datum_held_mark_cold, ANDed with pd_held_basis: only a cold handover is declared to the user.
         bool pd_held_mark_cold{};
-        /// network.phase_anchor_min_age_ep (0 = no age gate; RF-2 item 3).
+        /// network.phase_anchor_min_age_ep (0 = no age gate).
         int  pa_min_age_ep{};
-        /// network.phase_anchor_flag_quiet_ep (0 = no quiet-window gate; RF-2 item 3).
+        /// network.phase_anchor_flag_quiet_ep (0 = no quiet-window gate).
         int  pa_flag_quiet_ep{};
-        /// network.phase_datum_anchor_level_hold (card ALD): an anchoring station's
+        /// network.phase_datum_anchor_level_hold: an anchoring station's
         /// geometry-free level directions held at their carried values beside its pins.
         /// Resolved with the anchored election and not eq34, as pd_handover_continuous is
         /// (the loader refuses it elsewhere; this is the same second guard).
         bool pd_anchor_level_hold{};
         /// network.phase_datum_anchor_level_hold_all_stations, already ANDed with
-        /// pd_anchor_level_hold (card ALD, H2): the hold at every station with a level
+        /// pd_anchor_level_hold: the hold at every station with a level
         /// direction, every epoch, not only during an anchor's tenure.
         bool pd_anchor_level_hold_all{};
         /// network.trace_amb_state: the per-arc carry-state trace
-        /// (@c network_amb_state.csv).  Measure-only; off by default (no file, no rows).
-        /// RF-1 §7.4.
+        /// (@c network_amb_state.csv, network/diag/AmbStateTrace.hpp).  Measure-only; off by
+        /// default (no file, no rows).
         bool trace_amb_state{};
         /// network.trace_amb_state_every: epoch stride of the trajectory rows (>= 1;
-        /// snapshot() clamps it).  Event rows (birth, drop, erase) ignore it (RF-1 §7.4).
+        /// snapshot() clamps it).  Event rows (birth, drop, erase) ignore it.
         int  trace_amb_state_every{1};
         double pb_var_floor{};   ///< network.shared_carry_var_floor_pb_m2: floor (m^2) on the carried satellite phase-bias prior variance (0 = off)
         double cb_var_floor{};   ///< network.shared_carry_var_floor_cb_m2: floor (m^2) on the carried satellite code-bias prior variance (0 = off)
@@ -541,7 +541,7 @@ namespace GnssProcessor {
         bool zwd_in_block{};
         bool zwd_seam_on{};    ///< network.zwd_seam_reseed: post-resume ZWD re-seed window (SPEC_synthetic_minimum_network §17 finding 3).  Not fingerprinted (forward-only resume response policy).
         int  zwd_seam_epochs{};   ///< network.zwd_seam_reseed_epochs: seam-window horizon in emitted epochs.
-        /// network.zwd_seam_reseed_q (RS-10b, SPEC_event_harness §21.21): the seam window's
+        /// network.zwd_seam_reseed_q (SPEC_event_harness §21.21): the seam window's
         /// own RW process noise (m²/s).  Negative (the -1 default) = unset: the seam fold
         /// uses @ref zwd_q, byte-identical to the build without this knob.  Not
         /// fingerprinted, by design: @ref zwd_q is fingerprinted, so without this knob the
@@ -551,7 +551,7 @@ namespace GnssProcessor {
         /**
          * @brief The ZWD carry's effective RW process noise (m²/s) for one fold.
          *
-         * The one place the RS-10b override is resolved, so every ZWD fold site agrees:
+         * The one place the @ref zwd_seam_q override is resolved, so every ZWD fold site agrees:
          * the B9 diagonal row, the B9-in-block column, and the prior-residual census's
          * @c fold_var, which must mirror what was folded or the `zwd` family's σ̂₀ is
          * computed against a variance no row used.
@@ -577,7 +577,7 @@ namespace GnssProcessor {
         /// response policy).  Off = byte-identical resume (the rows are parsed into maps
         /// nothing reads).
         bool   resume_frame_restore{};
-        /// network.resume_emit_restore (RS-5, SPEC_event_harness §21.10): at a warm resume,
+        /// network.resume_emit_restore (SPEC_event_harness §21.10): at a warm resume,
         /// restore the outputs-only emit engine's emission frame (@c NetworkEmitRebase, the
         /// snapshot's ER rows) before the first emit.  The emitted phase biases then
         /// continue the writer's emission level instead of stepping to the raw solve
@@ -585,7 +585,7 @@ namespace GnssProcessor {
         /// resume_frame_restore.  Not fingerprinted (forward-only resume response policy).
         /// Off = byte-identical resume (rows parsed into containers nothing reads).
         bool   resume_emit_restore{};
-        /// network.resume_datum_restore (RS-3, SPEC_event_harness §21.7): at a warm resume,
+        /// network.resume_datum_restore (SPEC_event_harness §21.7): at a warm resume,
         /// restore the eq34 chain datum's last-epoch spanning tree (sticky datum receiver,
         /// receiver parent edges, satellite component roots, pin targets, longevity
         /// elevations, gap-retained edges), so the election's sticky seed continues the
@@ -596,7 +596,7 @@ namespace GnssProcessor {
         /// Not fingerprinted (forward-only resume response policy).  Off = byte-identical
         /// resume (rows parsed into containers nothing reads).
         bool   resume_datum_restore{};
-        /// network.resume_hold_restore (card CRS2): at a warm resume, restore the emit-side
+        /// network.resume_hold_restore: at a warm resume, restore the emit-side
         /// phase-bias hold before the first emit (the snapshot's @c PH / @c PHM / @c PHC /
         /// @c PHF rows into @c SatSignalState::pb_hold, @c ConstellationState::pb_hold_frz_M,
         /// @c SatelliteState::pb_hold_prev_clock_m and @c pb_hold_frz_prev_clk), so
@@ -629,7 +629,7 @@ namespace GnssProcessor {
         /// re-admission (seeded from its parked carry) and not a first sighting.  Not fingerprinted (forward-only
         /// resume response policy).  Off = byte-identical resume.
         bool   resume_park_restore{};
-        /// network.resume_station_restore (RS-6, SPEC_event_harness §21.13): at a warm
+        /// network.resume_station_restore (SPEC_event_harness §21.13): at a warm
         /// resume, restore the two station-layer memories before the first epoch: the rx-CB
         /// carry (the snapshot's RC rows, through @c makeRestoredLocalCarry, so every entry
         /// carries the §15.4.1 restored-arc sentinel) and the T5 / Iono-2 per-LOS SH
@@ -640,8 +640,8 @@ namespace GnssProcessor {
         /// resume_frame_restore.  Not fingerprinted (forward-only resume response policy).
         /// Off = byte-identical resume (rows parsed into containers nothing reads).
         bool   resume_station_restore{};
-        bool   resume_station_rxcb{};     ///< network.resume_station_restore_rxcb (default true): diagnostic sub-switch of @c resume_station_restore, so one §21.13 attribution leg can restore the T5 deviation half alone.
-        /// network.resume_signal_canon_restore (RS-8, SPEC_event_harness §21.16): at a warm
+        bool   resume_station_rxcb{};     ///< network.resume_station_restore_rxcb (default true): diagnostic sub-switch of @c resume_station_restore; false restores only the SH deviation half (SPEC_event_harness §21.13).
+        /// network.resume_signal_canon_restore (SPEC_event_harness §21.16): at a warm
         /// resume, restore each station's per-(constellation, band, C|L) canonical-signal
         /// latch (the snapshot's @c CN rows) into its @c PppModel before the first epoch, so
         /// @c PppModel::decideConstellationCanonicals treats the station as already decided
@@ -653,11 +653,11 @@ namespace GnssProcessor {
         /// resume response policy).  Off = byte-identical resume (rows parsed into a
         /// container nothing reads).
         bool   resume_signal_canon_restore{};
-        /// network.resume_rxcb_lin_restore (RS-9, SPEC_event_harness §21.18): at a warm
+        /// network.resume_rxcb_lin_restore (SPEC_event_harness §21.18): at a warm
         /// resume, stash the snapshot's @c RL rows (the writer's code-bias @c x_lin per
         /// (station roster index, CB state key)) and seed each station's code-bias state
         /// from them at its first-epoch code-bias seed, instead
-        /// of from one epoch of the resume epoch's code.  RS-6 restores the rx-CB carry's
+        /// of from one epoch of the resume epoch's code.  resume_station_restore restores the rx-CB carry's
         /// numerator; this restores the reference its inject gate differences against, the
         /// other edge of the same seam (invariant #7).  Solve-invariant by construction: an
         /// @c x_lin shift is an exact solve no-op for a state that enters linearly, and the
@@ -666,7 +666,7 @@ namespace GnssProcessor {
         /// Requires @c resume_station_restore and its rxcb half.  Not fingerprinted.  Off =
         /// byte-identical resume (rows parsed into a container nothing reads).
         bool   resume_rxcb_lin_restore{};
-        /// network.resume_border_restore (RS-7, SPEC_event_harness §21.14): at a warm
+        /// network.resume_border_restore (SPEC_event_harness §21.14): at a warm
         /// resume, rebuild the C1 dense shared-carry covariance (@c SharedCarryCov) from the
         /// snapshot's QK/QP records for every key that also has a restored D row, so the
         /// first warm fold runs the dense @f$(P_{prev}+Q)^{-1}@f$ path instead of the
@@ -675,17 +675,17 @@ namespace GnssProcessor {
         /// (QL/QZ regressors), whose truncation breaks the family identity
         /// @f$M^Tg_s=-g_r(c)@f$ and therefore needs the gauge projection; a covariance block carries no
         /// regression and no gauge identity, so it is legal on a @c carry_invariant lineage
-        /// where 1f is out of regime.  The loader requires @c resume_frame_restore and
+        /// where the gauge projection is out of regime.  The loader requires @c resume_frame_restore and
         /// disarms the knob, with a warning, without @c shared_carry_full_cov.  Not
         /// fingerprinted (forward-only resume response policy).  Off = byte-identical
         /// resume.
         bool   resume_border_restore{};
-        /// network.resume_pb_seam_mark (RS-4, SPEC_event_harness §21.9): at the first emit
+        /// network.resume_pb_seam_mark (SPEC_event_harness §21.9): at the first emit
         /// after a warm resume, markDatumChange any constellation for which more than
         /// kResumePbSeamMarkFraction of the fresh-baseline phase-bias keys moved past
         /// discThresholdM against their restored emitter baselines.  This is the
-        /// declaration the CLK-R resume_seam rule misses, because that rule fires only on a
-        /// cold held-frame engine.  Not fingerprinted (forward-only resume response policy).
+        /// declaration the clock frame hold's own resume_seam mark misses, because that mark is set only when
+        /// the hold's engine starts cold.  Not fingerprinted (forward-only resume response policy).
         /// Off = byte-identical (the census is never taken).
         bool   resume_pb_seam_mark{};
         /// network.resume_coupling_restore (SPEC_synthetic_minimum_network §18.12): at a
@@ -735,7 +735,7 @@ namespace GnssProcessor {
         /// network.second_band_min_sats: station scope, the satellites of a constellation
         /// that must be on two modelled bands for the constellation to be admitted.
         int    second_band_min_sats{ 1 };
-        /// network.resume_d5_warmup_ep (RS-2b, SPEC_event_harness §21.6): processed epochs
+        /// network.resume_d5_warmup_ep (SPEC_event_harness §21.6): processed epochs
         /// after a warm resume during which the D5 innovation gate is diagnostic
         /// only: a tripping chord is counted but not re-tapped, not marked slipped, and its
         /// block is not refolded.  A measurement knob: it holds the restored branch through
@@ -823,17 +823,17 @@ namespace GnssProcessor {
         /// knobs, not re-read from config at the assembly, so the publish half and the fold
         /// half cannot disagree mid-run.
         double gl_deweight{ 1.0 };
-        /// The whole-satellite stand-down is armed for this run (GL-2, §24.19).  Already
-        /// ANDed with @ref GnssProcessor::NetworkKnobs::gl_on "gl_on": the satellite rule sets the scope of the gross-LOS rule
-        /// and cannot fire without it.  Off: no tally, no state, byte-identical.
+        /// network.gross_los_sat_standdown (SPEC_event_harness §24.19): the whole-satellite stand-down.  Already ANDed
+        /// with @ref GnssProcessor::NetworkKnobs::gl_on "gl_on": it sets the scope of the gross-LOS rule and
+        /// cannot fire without it.  Off: no tally, no state, byte-identical.
         bool   gl2_on{};
-        /// network.gross_los_min_rows_rule == available (RF-3b B1).  ANDed with @ref gl_on.
+        /// network.gross_los_min_rows_rule == available: the LOS's code rows cap the minimum.  ANDed with @ref gl_on.
         bool   gl_min_rows_available{};
-        /// network.gross_los_bound (RF-3b B2): the declared LOS's freed states are held at
+        /// network.gross_los_bound: the declared LOS's freed states are held at
         /// their pre-declaration values with zero process noise instead of being erased.
         /// ANDed with @ref gl_on.
         bool   gl_bound{};
-        /// network.gross_los_emit_exclude (RF-3b B3): the screen's decision half runs ahead
+        /// network.gross_los_emit_exclude: the screen's decision half runs ahead
         /// of the epoch's emission, and the declared line of sight leaves its satellite's
         /// contributor set for that epoch.  ANDed with @ref gl_on.
         bool   gl_emit_exclude{};
@@ -841,7 +841,7 @@ namespace GnssProcessor {
         /// network.gross_los_tested_edges: the declaring epoch re-solved without the gross rows (stage 13), a
         /// release counted on tested epochs only, and the growing hold-off.  ANDed with @ref gl_on.
         bool   gl_tested_edges{};
-        /// network.gross_los_station_tier (RF-3b B4): the whole-station guard becomes a
+        /// network.gross_los_station_tier: the whole-station guard becomes a
         /// station-level declaration with its own two edges.  ANDed with @ref gl_on.
         bool   gl_station_tier{};
         /// network.gross_los_cold_bound_m: the cold-start absolute
@@ -861,7 +861,7 @@ namespace GnssProcessor {
         bool lvlauth_on{};
         int  lvlauth_min_n{};      ///< network.level_authority_min_n: minimum CS-GF sample count for a line of sight to enter the census
         int  lvlauth_min_los{};    ///< network.level_authority_min_los: minimum qualifying lines of sight for a station to enter the fleet median
-        bool lvlauth_los_dump{};   ///< Dump the census's own per-LOS pierce points (LV-6 G2).
+        bool lvlauth_los_dump{};   ///< network.level_authority_los_dump: dump the census's own per-LOS pierce points.
         bool clk_mon_on{};            ///< network.clock_monitor: flag a satellite whose clock or one-epoch jump exceeds its bound and reinitialize its carried shared state
         double clk_mon_abs{};         ///< network.clock_monitor_abs_max_m: de-meaned clock magnitude (m) above which the carried clock is refloated
         double clk_mon_jump{};        ///< network.clock_monitor_jump_max_m: one-epoch clock jump (m) above which the carried clock is refloated
@@ -910,8 +910,8 @@ namespace GnssProcessor {
         bool perconst_on{};            ///< network.per_const_withhold: after a sigma0 withhold, publish the constellations whose own sigma0 passes the ceiling
         int perconst_min_rows{};       ///< network.per_const_withhold_min_rows: minimum standardized-residual rows for a constellation to be judged
         bool emit_epoch_status{};      ///< network.emit_epoch_status_record: write one H heartbeat record per epoch into the product, withheld epochs included
-        bool emit_link_iono{};         ///< network.emit_link_iono: the stations (K) and each emitted epoch's slant ionosphere per link (L) in the product (card NIW)
-        bool emit_zwd{};               ///< network.emit_zwd: the stations (K) and each emitted epoch's station wet delays (W) in the product (card RGW)
+        bool emit_link_iono{};         ///< network.emit_link_iono: the stations (K) and each emitted epoch's slant ionosphere per link (L) in the product
+        bool emit_zwd{};               ///< network.emit_zwd: the stations (K) and each emitted epoch's station wet delays (W) in the product
         /// Emit satellite clocks in the per-constellation held frame
         /// (network.emit_clock_frame_hold).  The engine is a run-TU
         /// local (see the file header), like NetworkEmitRebase.
@@ -922,7 +922,7 @@ namespace GnssProcessor {
         bool   emit_pb_hold_trip_gen{};    ///< A satellite the anchor guard's test tripped starts a new hold generation (network.emit_pb_hold_trip_generation && emit_pb_hold).  Acts only on an event.
         bool   emit_pb_hold_trip_clock_event_only{}; ///< Only a satellite clock event opens a trip generation, never a test trip (network.emit_pb_hold_trip_generation_trigger = clock_event).  Inert unless emit_pb_hold_trip_gen.
         bool   emit_pb_hold_phase_clock{}; ///< Hold the phase-visible clock instead of the phase bias (network.emit_pb_hold_phase_clock).  Inert unless emit_pb_hold.
-        bool   emit_pb_hold_smoothed{};    ///< The smoothed hold (network.emit_pb_hold_smoothed): the held phase bias follows the clock clone c(t0|t); LAH's transfer after a clone dies.  Inert unless emit_pb_hold.
+        bool   emit_pb_hold_smoothed{};    ///< network.emit_pb_hold_smoothed: the held phase bias follows the clock clone c(t0|t); without a live clone, the phase-visible clock is held.  Inert unless emit_pb_hold.
         // --- Guarded temporal clock anchor ---
         // Solve-affecting and fingerprinted.  `cta_on` is the one predicate every site reads
         // for "does this run touch the clock carry at all", so an off run never allocates the
@@ -1312,8 +1312,8 @@ namespace GnssProcessor {
         /// (EpochWorkspace) and may re-solve the epoch without a culprit.  Read by
         /// networkSolveGlue.
         bool   within_epoch_armed{};
-        bool   postfit_slip{};     ///< network.raim_postfit_slip: the post-fit slip flag of the within-epoch tier (card PSF).  Read by networkWithinEpochAdapt.
-        bool   postfit_code{};     ///< network.raim_postfit_code: the post-fit code test of the within-epoch tier (card PSF2).  Read by networkWithinEpochAdapt.
+        bool   postfit_slip{};     ///< network.raim_postfit_slip: the post-fit slip flag of the within-epoch tier.  Read by networkWithinEpochAdapt.
+        bool   postfit_code{};     ///< network.raim_postfit_code: the post-fit code test of the within-epoch tier.  Read by networkWithinEpochAdapt.
         bool   pd_sticky{};        ///< network.phase_datum_sticky: the prioritized election keeps a (satellite, signal) anchor while it still tracks the satellite with a usable ambiguity.  Read by the driver (the election's first argument).
         bool   anc_slip_handover{};///< network.cycle_slip.anchor_slip_handover (SPEC_event_harness §12.7): a family whose anchor arc a slip just freed is handed to a successor before the election.  Read by the driver.
         bool   pd_gate_drop_erase{}; ///< network.phase_datum_gate_drop_erase: the coverage gate's drop edge erases the family's carried ambiguities.  Read by the driver (PhaseGateDrop::on).
@@ -1375,7 +1375,7 @@ namespace GnssProcessor {
         /// distinction (the refloat is unconditional), but the event name does.
         /// Was @c NetworkCarryState::adm_resume_pending.
         bool adm{false};
-        /// One-shot phase-bias seam latch (RS-4, SPEC_event_harness §21.9).  Set by
+        /// One-shot phase-bias seam latch (SPEC_event_harness §21.9).  Set by
         /// @ref networkTryWarmResume beside @ref NetworkCarryState::resume_datum_first_ep on every warm resume
         /// and consumed by the first emit in NetworkEmitStore, where the emitter's restored
         /// per-key baselines are still the previous run's values.  Read only under
@@ -1509,7 +1509,7 @@ namespace GnssProcessor {
         // emitted numeric value are untouched.
         // this_epoch_if_pin_real: moved to EpochEvents::CodeDatum (network/driver/Epoch.hpp).
         /// This epoch's per-(satellite, companion signal) inter-signal-correction verdicts,
-        /// keyed `"sat|signal"` (RF-0f).  A key in @ref this_epoch_isc_obs means some
+        /// keyed `"sat|signal"`.  A key in @ref this_epoch_isc_obs means some
         /// present station tracked both that companion and the T_GD pin's band-2 signal on
         /// that satellite, so `ISC^s = b(companion) - b(pinned)` is determined by data and
         /// the bias is emitted carrying `isc=obs`.  A key in @ref this_epoch_isc_pinned
@@ -1779,8 +1779,8 @@ namespace GnssProcessor {
         // from the scratch below).  A pair change between kept epochs re-references the
         // emitted clock↔code split by the satellite's inter-channel bias (the band-1
         // C1C↔C1W flip), so the IF-pin RHS re-seeds and the disc bumps even when both of
-        // the new pair's signals have previous values.  Snapshotted and restored with
-        // code_bias_prev_ (RS-3 datum capture and restore only).
+        // the new pair's signals have previous values.  Snapshotted and restored with code_bias_prev_
+        // (only under network.state_snapshot_datum_capture and network.resume_datum_restore).
         // code_bias_ifpin_pair_: moved to net::SatelliteState::code_bias_ifpin_pair (network/state/Entities.hpp).
         // This epoch's selected IF-pin pair per satellite (valid pairs only), captured in
         // the main pass and copied into code_bias_ifpin_pair_ at the harvest (kept epochs
@@ -1805,10 +1805,10 @@ namespace GnssProcessor {
         // this_epoch_cb_reseed_channels: moved to EpochEvents::CodeDatum (network/driver/Epoch.hpp).
         // Satellites whose code-bias split has ever been harvested: a later re-seed of one
         // of these is a return (disc bump), not a first appearance (seeded silently).
-        // Accumulates for the whole process.  Snapshotted and restored with
-        // code_bias_prev_ (RS-3 datum capture and restore only).
+        // Accumulates for the whole process.  Snapshotted and restored with code_bias_prev_
+        // (only under network.state_snapshot_datum_capture and network.resume_datum_restore).
         // code_bias_sat_seen_: moved to net::SatelliteState::code_bias_seen (network/state/Entities.hpp).
-        // A warm resume without the RS-3 datum restore starts code_bias_prev_ and the seen
+        // A warm resume without the datum restore starts code_bias_prev_ and the seen
         // set empty, but the pre-snapshot product was emitted, so every first post-resume
         // re-seed is a re-reference the consumer must be told about.  The resume block sets
         // this to true in that case, and re-seeds then bump regardless of
@@ -1840,8 +1840,8 @@ namespace GnssProcessor {
         /// advanced to this epoch by the time the clock harvest runs.  Used only to convert
         /// a sighting gap into epochs for the per-epoch q.
         double rxclk_prev_now_s{-1.0};
-        /// This epoch's @c network_amb_state.csv rows (@c network.trace_amb_state; RF-1
-        /// §7.4), buffered here and drained serially by @ref networkAmbStateTrace at the
+        /// This epoch's @c network_amb_state.csv rows (@c network.trace_amb_state),
+        /// buffered here and drained serially by @ref networkAmbStateTrace at the
         /// end of the epoch (as @c sd_ewl_trace does, so the file order does not depend on
         /// the thread count).
         ///
@@ -1917,7 +1917,7 @@ namespace GnssProcessor {
         /// epoch at the PASS-A drain dispatch, never serialized (each resume is its own
         /// seam).  0 on every continuous epoch.
         int resume_slip_warmup_left{0};
-        /// network.resume_d5_warmup_ep countdown (RS-2b, SPEC_event_harness §21.6):
+        /// network.resume_d5_warmup_ep countdown (SPEC_event_harness §21.6):
         /// processed epochs remaining during which the D5 innovation gate is
         /// diagnostic only after a warm resume.  Armed by @ref networkTryWarmResume and
         /// decremented once per epoch at the install seam, the one site where the gate
@@ -1925,9 +1925,9 @@ namespace GnssProcessor {
         /// serialized (each resume is its own seam).  0 on every continuous epoch, which
         /// keeps the off path byte-identical.
         int resume_d5_warmup_left{0};
-        /// First-post-resume-epoch measurement latch (RS-3, SPEC_event_harness §21.7).  Set
-        /// by @ref networkTryWarmResume on every warm resume, armed or not, so an A/B's
-        /// control leg reports the same three figures from the same instrument; cleared at
+        /// First-post-resume-epoch measurement latch (SPEC_event_harness §21.7).  Set
+        /// by @ref networkTryWarmResume on every warm resume, armed or not, so an A/B's control leg reports the
+        /// same three counts (eq34 re-references, tree-edge reattaches, code-bias re-seed marks); cleared at
         /// the emit site in NetworkSolPrep once the counts have been taken.  Telemetry
         /// only: nothing downstream reads it, so an off run is byte-identical (the shape of
         /// @c anchor_age_resume_seed / @c resume.adm).  If the first processed
@@ -1987,7 +1987,7 @@ namespace GnssProcessor {
         // pc_trace_rows: moved to EpochEvents::Harvest (network/driver/Epoch.hpp).
         // amb_if_rows: moved to EpochEvents::Harvest (network/driver/Epoch.hpp).
         // rxcb_lin_restore: moved to net::StationState::rxcb_lin_restore (network/state/Entities.hpp).
-        /// Per-station out-slots for the two RS-9 override tallies, sized once by
+        /// Per-station out-slots for the two override tallies of network.resume_rxcb_lin_restore, sized once by
         /// @c networkApplyRxCbLinRestore and never resized: each station's
         /// parameter set holds a raw pointer to its own element, so the counting is
         /// race-free inside the OpenMP parallel produce phase (distinct objects, no
@@ -2283,8 +2283,8 @@ namespace GnssProcessor {
         std::filesystem::path snap_path;   ///< state snapshot file written by this run (empty = no snapshot channel)
         double   last_snapshot_write_s = -1.0;   ///< product time of the last snapshot write (s; -1 = none yet)
         uint64_t live_fingerprint      = 0;   ///< 64-bit fingerprint of this run's estimation-relevant knobs; a warm resume admits a snapshot only when its stored fingerprint matches (0 until computed)
-        uint64_t live_fingerprint_ctu_off = 0;   ///< the live fingerprint without the clock-level switch-on tokens (0 when none is armed)
-        bool     ctu_switch_on_resume = false;   ///< this run resumed from a snapshot written without the clock-level knobs
+        uint64_t live_fingerprint_ctu_off = 0;   ///< the live fingerprint without the tokens the switch-on may add (0 when none is armed)
+        bool     ctu_switch_on_resume = false;   ///< this run resumed from a snapshot written without the exact coupling update
         // snap_writes, snap_carry_bytes_last, snap_carry_diagonal: moved to NetworkServiceCounters (decision D6).
         // snap_cpl_dict_last, snap_cpl_rows_last, snap_cpl_zrows_last, snap_cpl_terms_last,
         // snap_cpl_rows_dropped, snap_datum_rows_last, snap_emit_rows_last, snap_station_rows_last,
@@ -2496,7 +2496,7 @@ namespace GnssProcessor {
         std::map<std::string, long long> dg_event_last;  ///< "kind|identity" -> processed-epoch index of its last DATUMGRAPH event (per-identity rate limit).
         /// `predicted only` identities already reported in the current era.  Cleared on a
         /// datum re-reference (the same boundary at which SBC re-seeds its continuity
-        /// targets), so the KP-load-bearing roster is reported once per identity per era
+        /// targets), so a direction that only the code-bias prior (cb_kaula_prior) holds is reported once per era
         /// rather than once per run, which would make its stability across the day
         /// (spec §6.4) unreadable.
         std::set<std::string> dg_pred_only_era;
@@ -2530,7 +2530,7 @@ namespace GnssProcessor {
         double marker_arp_max_h       = 0.0; ///< largest antenna height eccentricity |H| on the roster, signed (m; 0 when none)
         std::string marker_arp_max_h_station;   ///< the station that @ref marker_arp_max_h belongs to (empty when none)
 
-        // The measurable cost of the deliberate CB-ADM granularity seam.  The phase co-gate
+        // The measurable cost of the code-bias admission's deliberate granularity seam.  The phase co-gate
         // lives at state allocation and keys off the run-latched census-admitted set, while
         // the code column follows per-epoch >=2-station coverage; per-epoch phase-state
         // allocation churn was rejected, because it would thrash eq34, the carry and the
@@ -2769,7 +2769,7 @@ namespace GnssProcessor {
               param_inventory(networkRxIfbRule(config)) {
             // The estimability census latch is a counter, so it is seeded here (the one
             // place the context is built) rather than snapshotted into knobs; the dump
-            // site decrements it (RF-NS).  The default 6 equals the former hard-coded
+            // site decrements it.  The default 6 equals the former hard-coded
             // constant, so an unset key is trace-identical.
             counters.spectrum_diag_budget = nc.trace_estimability_budget;
         }
@@ -2805,7 +2805,7 @@ namespace GnssProcessor {
         /// @ref carry into its table.
         net::NetworkEntities   entities;
         NetworkServiceCounters counters;   ///< the run-scope counters, one base per subsystem that writes them
-        NetworkBiasAdmission   admission;   ///< latched census result of CB-ADM (active=false: the legacy path)
+        NetworkBiasAdmission   admission;   ///< latched code-bias admission census (active=false: the legacy path)
         /// Event-harness scripted-fault schedule and ledger (network/carry/Inject.hpp).
         /// Kept outside the warm-resume fingerprint and the snapshot on purpose: a leg
         /// resumes a converged state and then applies its own schedule, and two legs off one
@@ -2883,12 +2883,12 @@ namespace GnssProcessor {
 
     class NetworkClockEmitRebase;   // fwd: include/network/emit/ClockEmitRebase.hpp
     class NetworkEmitRebase;        // fwd: include/network/emit/EmitRebase.hpp
-    // Resume frame restore: both seams take the CLK-R held-frame engine (a runNetwork
-    // local), so its A_c and per-sat baselines travel with the snapshot.  nullptr: the
-    // engine's frame is neither captured nor restored.
+    // Resume frame restore: the resume takes the clock frame hold's engine (run.emit.clk_rebase),
+    // so its A_c and per-sat baselines travel with the snapshot.  nullptr: the
+    // engine's frame is not restored.
     //
-    // RS-5 (§21.10) adds the phase-bias emit re-base on the same footing (also a
-    // runNetwork local, also outputs-only, also neither captured nor restored when
+    // resume_emit_restore (SPEC_event_harness §21.10) adds the phase-bias emit re-base on the same footing
+    // (run.emit.rebase, also outputs-only, also not restored when
     // nullptr), so both cross-epoch emit layers travel with the snapshot instead of
     // cold-starting at every seam.
     /// @brief Read the state snapshot, validate it against the run, restore the carried
@@ -2912,18 +2912,18 @@ namespace GnssProcessor {
                               NetworkEmitRebase* emit_rebase = nullptr);
 
     /**
-     * @brief Apply the staged canonical-signal latch to the station models (RS-8, §21.16).
+     * @brief Apply the staged canonical-signal latch to the station models (SPEC_event_harness §21.16).
      *
      * The second half of the canonical-signal restore; @ref GnssProcessor::networkTryWarmResume "networkTryWarmResume" is the
      * first.  The resume seam parses the snapshot and stages the @c CN rows in
-     * @c NetworkCarryState::resume_canon_rows (it has no @c stations and must not grow
+     * @c net::StationState::resume_canon_rows (it has no @c stations and must not grow
      * one).  This seam, called from the driver immediately after it, where the roster is
      * in scope, hands each station's rows to its @c PppModel::restoreCanonicalSignals so
      * the first-epoch guard treats the station as decided.  It counts stations and
      * entries into @c ctx.counters and drains the staging buffer.
      *
-     * Unarmed, unresumed, or given a snapshot with no @c CN rows, it does nothing, except
-     * that in the armed, row-less case it warns once (standing invariant #4).
+     * Unarmed, unresumed, or given a snapshot with no @c CN rows, it does nothing (in the armed,
+     * row-less case @c networkTryWarmResume has already warned once, standing invariant #4).
      *
      * Defined in src/core/network/state/WarmResume.cpp.
      *
@@ -2966,11 +2966,11 @@ namespace GnssProcessor {
      *   - @p emitter = *run.setup.emitter.
      *   - @p carry_driver = run.engines.carry_driver.
      *   - @p stations = run.setup.stations: The station roster, shared by two capture groups that
-     *     cannot be read out of @c ctx.carry. RS-8 (§21.16) @c CN: the canonical-signal latch
-     *     lives in each station's @c PppModel. RS-9 (§21.18) @c RL: the code-bias linearization
-     *     point is a property of each station's own state vector
-     *     (@c stations[i].params), which no other snapshot record needs; the
-     *     RC/SD/ER rows are all plain copies out of @c ctx.carry. Read-only in both cases, and
+     *     cannot be read out of @c ctx.carry.  Rows @c CN (SPEC_event_harness §21.16): the canonical-signal latch
+     *     lives in each station's @c PppModel.  Rows @c RL (SPEC_event_harness §21.18): the code-bias linearization
+     *     point is a property of each station's own parameter set
+     *     (@c stations[i].params), which no other snapshot record needs; the RC and SD rows are
+     *     copies out of @c ctx.entities and the ER rows out of @c run.emit.rebase. Read-only in both cases, and
      *     each group is written only under its own knob (@c network.state_snapshot_signal_capture
      *     / @c network.state_snapshot_rxcb_lin_capture).
      *   - @p log = run.log.
@@ -2989,10 +2989,10 @@ namespace GnssProcessor {
     /// @brief Install the warm resume's stashed @c RL map on each station's parameter set,
     /// so the station's one-shot first-epoch code-bias seed takes the writer's
     /// linearization point instead of a median over one epoch of the resume epoch's code
-    /// (RS-9, §21.18).  Called from @c runNetwork immediately after
+    /// (SPEC_event_harness §21.18).  Called from @c runNetwork immediately after
     /// @c networkTryWarmResume, before any station has processed an epoch, which is the
     /// only window in which the one-shot latch has not yet closed.  A no-op (not even a
-    /// map allocation) unless @c ctx.carry.rxcb_lin_restore is non-empty, so an unarmed
+    /// map allocation) unless a station holds a staged @c net::StationState::rxcb_lin_restore, so an unarmed
     /// or cold run reaches no new code at all.
     /// The applied / uncovered halves are read back at the run-end readout directly from
     /// @c ctx.carry.rxcb_lin_sta_counts (the run-end report needs no station roster:

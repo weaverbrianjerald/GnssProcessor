@@ -10,8 +10,8 @@
  * models take their clocks, biases and antennas, so no stage that reads products may stand before it.
  *
  * The files, by concern (src/core/network/driver/):
- *   - SetupIngest.cpp       the roster, the sources, the reader, the phase-family intake, the sync, the window and the
- *                           broadcast satellite health
+ *   - SetupIngest.cpp       the roster, the sources, the reader, the phase-family intake, the sync, the constellation
+ *                           admission, the window and the broadcast satellite health
  *   - SetupProducts.cpp     the a priori orbits and clocks; the ionosphere and code-bias datum inputs
  *   - SetupStations.cpp     the coverage gates, the stations and what the roster was found to be
  *   - SetupProductSink.cpp  the emitter, the product file and its S-basis contract

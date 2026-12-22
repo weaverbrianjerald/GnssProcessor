@@ -40,10 +40,10 @@ namespace {
 
 /// RAII wall-clock accumulator for the covariance-consumer wrappers
 /// (network.trace_section_timers, tier D0).  The timer sits in the wrapper, not in
-/// the kernel, so the measured span includes each wrapper's copy of the full shared
-/// covariance and its datum-column zeroing: an O(n_shared²) overhead per call that
-/// dominates when a wrapper runs once per station (e.g. the per-station
-/// carried-ambiguity harvest), and that the D1 selected-inverse rewrite removes.
+/// the kernel, so the measured span is the whole call.  The datum-as-known frame is built
+/// once per solve and read by reference (datumFrame_), so a wrapper copies and zeroes the
+/// full shared covariance, O(n_shared²), only when its datum differs from the solve's;
+/// datumFrameSharedCov always returns a copy.
 /// When the kernel's timing is off (@ref NetworkNormalEquations::perfTiming), no
 /// clock is read and the timer costs nothing.
 struct CovTimer {
@@ -406,8 +406,8 @@ Eigen::VectorXd NetworkEstimator::solve(const Datum& datum) {
     // dropped and the solution is biased with nothing to flag it.  The two are
     // mutually exclusive by design.  Under carry_invariant the DD priors supersede
     // the ensemble phase datum (spec D6, its gauge off), and the phase datum is
-    // realized instead by the pre-reduce tree pins (addStationPrior, folded into
-    // N_rr before the reduce, which composes exactly with this fold).  The check
+    // realized instead by the pre-reduce tree pins (rows of the station blocks, networkPhaseDatumPinRows,
+    // so in N_rr before the reduce, which composes exactly with this fold).  The check
     // below throws rather than return a biased solution.
     if (!dd_priors_.empty()) {
         if (!phase_sumzero_gauges_.empty()) {
@@ -432,8 +432,8 @@ Eigen::VectorXd NetworkEstimator::solve(const Datum& datum) {
 
     // Apply the explicit minimum-constraint datum to a copy of the reduced shared
     // system (the kernel's W5 seam), so the kernel's own reduced normals stay
-    // unmodified for reconstructStation().  The pins are applyDatumPins (moved
-    // them there verbatim, so the detached held solve pins exactly as this solve does).
+    // unmodified for reconstructStation().  The pins are applied by applyDatumPins, which
+    // the detached held solve also calls, so it pins exactly as this solve does.
     Eigen::MatrixXd N = neq_.reducedSharedNormals();
     Eigen::VectorXd u = neq_.reducedSharedRhs();
     applyDatumPins(N, u, datum);
@@ -441,9 +441,9 @@ Eigen::VectorXd NetworkEstimator::solve(const Datum& datum) {
     // Solve the datum-constrained reduced system and recover the shared covariance
     // from the same LDLᵀ factor: the kernel factorizes the constrained N once and
     // fills shared_cov_ (the inverse of the datum-constrained reduced normals), so N
-    // is not factorized a second time here.  shared_cov_ feeds the driver's
-    // between-epoch carry-forward prior (its diagonal; W4-S2b D2) and producer-side
-    // network AR (the full block, via conditionalLocalCovariance).
+    // is not factorized a second time here.  shared_cov_ feeds the driver's between-epoch carry
+    // (its diagonal, or the block over the carried clocks and biases with network.shared_carry_full_cov)
+    // and, through sharedCovariance() and the readbacks below, network AR, the QC and the emitted sigmas.
     const Eigen::VectorXd x_s = neq_.solveSharedConstrained(N, u, &shared_cov_);
 
     // The datum-as-known frame of this solve, built once for every covariance
@@ -909,7 +909,7 @@ bool NetworkEstimator::denseFoldTerms_(const std::vector<SharedPrior>& keys,
     // Map identity keys onto this epoch's layout.  An absent key is marginalized:
     // its rows and columns of the prior covariance are dropped before the
     // inversion.  (Dropping rows of Λ would instead condition on the departed key,
-    // giving wrong statistics for every survivor; see the header contract.)  The
+    // giving wrong statistics for every survivor; see the header contract.)
     // The clock-anchor refloat marginalizes on the same footing via `skip`.
     in_idx.reserve(keys.size());
     col.reserve(keys.size());
@@ -952,15 +952,15 @@ bool NetworkEstimator::denseFoldTerms_(const std::vector<SharedPrior>& keys,
         dinv(a) = 1.0 / std::sqrt(P(a, a));
     }
     Eigen::MatrixXd C = dinv.asDiagonal() * P * dinv.asDiagonal();
-    const double kappa = dense_fold_kappa_;   // network.dense_fold_kappa (default 1e-6)
+    const double kappa = dense_fold_kappa_;   // network.dense_fold_kappa (the key's default 1e-12)
     const auto pdOk = [kappa](const Eigen::LDLT<Eigen::MatrixXd>& f) {
         if (f.info() != Eigen::Success) return false;
         const Eigen::VectorXd dv = f.vectorD();
         const double dmax = dv.maxCoeff();
         const double dmin = dv.minCoeff();
-        // κ = 1e-6, much tighter than the kernel's 1e-12 solve guard on purpose:
-        // this factor is inverted and folded as information, so an admitted
-        // condition number becomes information amplification on the shared
+        // κ is network.dense_fold_kappa: 1e-12 by default, the same as the kernel's solve guard, and
+        // never above the historical 1e-6.  This factor is inverted and folded as information, so an
+        // admitted condition number becomes information amplification on the shared
         // normals (Λ_aa = 1/(P_aa·(1−R²_a))).  Without a bound, a near-gauge
         // carried direction (multiple correlation R² → 1) can inflate the normals'
         // max diagonal so far that the constrained solve's own relative-pivot guard
@@ -1553,8 +1553,8 @@ NetworkSolutionEpoch NetworkEstimator::toSolutionEpoch(const Eigen::VectorXd& x_
         const ColumnDesc& d = columns_[static_cast<std::size_t>(c)];
         // The global SH-VTEC coefficients are network-wide, not per-satellite, so
         // they are not mapped into the per-satellite NetworkSolutionEpoch here.
-        // The driver reads them from x_s via vtecCoeffColumn for the trace; their
-        // product serialization (IGS-SSR VTEC) is a later stage.
+        // The driver reads them from x_s via vtecCoeffColumn (trace, health check, carry, the
+        // built-in user's slant ionosphere); the product file has no VTEC record.
         if (d.kind == SharedParamKind::VtecSh) continue;
         // A clock clone is the previous epoch's clock carried inside the border
         // for one epoch: never a product, and never the satellite's clock.
@@ -1572,19 +1572,19 @@ NetworkSolutionEpoch NetworkEstimator::toSolutionEpoch(const Eigen::VectorXd& x_
             case SharedParamKind::PhaseBias: {
                 NetworkPhaseBias& npb = s.phase_bias[d.signal];
                 npb.bias_m = x_s(c);
-                // Flag the bias as integer-preserving for CDMA constellations
-                // (GPS/GAL/BDS/QZSS; RT0-3).  Its uncombined satellite phase bias
+                // The first value of the integer flag: true for CDMA constellations
+                // (GPS/GAL/BDS/QZSS; RT0-3).  The uncombined satellite phase bias
                 // carries the pivot-receiver ambiguity lump (Odijk Eq. 4) but keeps
                 // the integer property that a consumer's AR candidate selection can
                 // use.  GLONASS/FDMA ('R') biases include a per-slot inter-frequency
                 // bias and are not integer-recoverable, so they stay false; a
-                // consumer must not treat an 'R' bias as an integer candidate.  A
-                // consumer reads the flag only with
-                // network.require_signal_integer_for_ar (default off).  Under the
-                // pivot-receiver anchor datum, the prioritized anchor or the
-                // Eq-34 single-receiver-chain datum (network.phase_datum_eq34) the
-                // emitted bias carries only integer lumps and keeps the integer
-                // property for CDMA satellites.
+                // consumer must not treat an 'R' bias as an integer candidate.  With
+                // network.ring_fix.settled_flags the emission overwrites the flag
+                // (ringFixStampSettledFlags).  A consumer's AR reads it with
+                // network.require_signal_integer_for_ar (default off); its rules for an
+                // unsettled bias read it too.  Under the pivot, prioritized-anchor or Eq-34 chain
+                // datum (network.phase_datum_eq34) the emitted bias carries only integer
+                // lumps and keeps the integer property for CDMA satellites.
                 npb.signal_integer = !d.sat.empty() && systemOfSat(d.sat) != System::GLONASS;
                 break;
             }
@@ -1626,8 +1626,8 @@ NetworkEstimator::EstimabilityDump NetworkEstimator::dumpEstimabilitySpectrum(
         const Eigen::VectorXd& ev = es.eigenvalues();   // ascending
         const Eigen::Index k = ev.size();
         const double smax = (k > 0) ? ev(k - 1) : 0.0;  // largest = last
-        // The resolved tolerance (DG2): the dump describes the decision the gate is
-        // about to make, so it reads the same member the gate call site and the
+        // The resolved tolerance (DG2): the dump counts against the gate's own tolerance, so it
+        // reads the same member the gate call site, the S-basis completion and the
         // drop-and-heal read, never the kNullSpaceTol default directly.
         const double cutoff = rank_gate_tol_ * std::max(smax, 1.0);
         int below = 0;
@@ -1764,8 +1764,8 @@ void networkEstimatorConfigure(NetworkRun& run, const NetworkEngineSpec& engine_
     // 121-epoch run, which exhausts RAM).  Reusing the estimator's station-block pool
     // (NetworkNormalEquations::reset) holds the footprint to one epoch's working set.
     NetworkEstimator& est = run.engines.est;
-    // The Schur reduction runs serially (byte-identical at any thread count) while the
-    // build phase threads.
+    // The Schur reduction forms no per-thread partial sums (byte-identical at any thread count;
+    // network.parallel_schur_columns, below, splits it by columns) while the build phase threads.
     // Deterministic-parallel DD carry-fold fan-out (network.parallel_seam); 1 = serial.
     est.setSeamThreads(seam_threads);
     // With network.parallel_carry armed, solve()'s foldReducedDdPriors runs serially over
@@ -1799,8 +1799,8 @@ void networkEstimatorConfigure(NetworkRun& run, const NetworkEngineSpec& engine_
     // reference scale for the local-block rank test.  Without it, the prioritized
     // datum's in-block 1e10 anchor pins eject marginal stations every epoch.
     est.setStationPdMedianScale(config_.networkStationPdPinAware());
-    // Each station's normal blocks from the nonzero entries of its rows (network.sparse_station_normals):
-    // bit-identical to the dense products, a fraction of their work at GPS + Galileo size.
+    // Station normal blocks from the nonzero row entries (network.sparse_station_normals): the dense products'
+    // bits at a fraction of their work on an SSE2 build; an AVX2 build (the default) forms the dense products.
     est.setSparseStationNormals(config_.getNetworkConfig().sparse_station_normals);
     // The Schur reduce's subtraction split over column blocks of the border
     // (network.parallel_schur_columns): byte-identical to the serial loop.  The

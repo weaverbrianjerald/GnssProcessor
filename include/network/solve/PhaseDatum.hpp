@@ -8,7 +8,7 @@
  *        near-null phase-bias soft-anchor.
  *
  * Near-null soft-anchor (@ref GnssProcessor::healNearNullPhaseBias "healNearNullPhaseBias").  The prioritized union registers
- * a phase-bias column for every (sat,signal) that any two stations track.  Two cases
+ * a phase-bias column per (sat,signal) with at least network.phase_datum_min_stations (default 1) trackers.  Two cases
  * can leave such a column below the rank-gate cutoff, and the gate would then
  * withhold the whole epoch, losing every well-anchored satellite to one column:
  * (1) the column's only ambiguity pin was at an anchor station dropped in the serial
@@ -23,17 +23,17 @@
  *
  * The functions were relocated unchanged out of ApplicationNetwork.cpp at
  * decomposition INC-8 (the soft-anchor) and INC-8b (the census and the anchor
- * election; the eq34 chain election went to the sibling
- * @c NetworkChainDatum).  See docs/record/SPEC_inc8b_election_split.md.  They own no
- * state: every carry and workspace object is an explicit reference into the
- * caller's NetworkRunContext / EpochWorkspace.
+ * election; the eq34 chain election went to network/solve/ChainDatum.hpp).  See
+ * docs/record/SPEC_inc8b_election_split.md.  They own no state: what they read and write
+ * arrives as explicit parameters from the caller's run context, epoch and workspace.  The
+ * incumbents, pin targets and held basis arrive as copies of entity fields, which the caller writes back.
  *
- * The two elections realize the phase-bias gauge in two different ways.  The run
- * TU's `if/else` mode dispatch is the contract: one election runs per epoch, over a
- * census built once:
+ * The two elections realize the phase-bias gauge in two different ways.  The mode
+ * dispatch of networkPhaseAnchorEpoch (network/solve/PhaseAnchorEpoch.cpp) is the
+ * contract: one election runs per epoch, over a census built once:
  *
  *   networkBuildPhaseDatumCandidates   (always, under phase_datum_prioritized)
- *     ├── networkElectChainDatum       network.phase_datum_eq34  [NetworkChainDatum]
+ *     ├── networkElectChainDatum       network.phase_datum_eq34  [network/solve/ChainDatum.hpp]
  *     └── networkElectPhaseAnchors     otherwise (the anchor election)
  */
 
@@ -63,8 +63,8 @@ struct PppObservation;
 /// One soft-anchored phase-bias column: the (sat, signal), the eigenvalue of the
 /// near-null direction the column spans most heavily, and that |component|.  The
 /// caller emits these as @c trace_events rows so every soft-anchored column is
-/// attributable from the trace; the success log line is at debug level, so without
-/// the rows a run that soft-anchors every epoch shows nothing.
+/// attributable from the trace; the success log line is at debug level, and the
+/// run-end report prints the epoch and column totals only.
 struct PhaseHealEvent {
     std::string sat;      ///< satellite id
     std::string signal;   ///< signal id
@@ -95,8 +95,8 @@ struct PhaseHealEvent {
  *                                reducedSharedNormals reduces lazily;
  *                                addSharedPrior folds the soft anchors).
  * @param shared_phase_keys       This epoch's shared phase-bias key set.
- * @param phase_datum_prioritized network.phase_datum_prioritized; false returns
- *                                0 immediately (the legacy datum is not treated).
+ * @param phase_datum_prioritized The resolved knob: network.phase_datum_prioritized or network.phase_datum_eq34.
+ *                                False returns 0 immediately (the legacy datum is not treated).
  * @param within_epoch_armed      network.raim_within_epoch: mirror the soft
  *                                anchors into @p cap_priors for the replay.
  * @param cap_priors              RAIM-replay capture channel (ws.cap_priors;
@@ -110,8 +110,8 @@ struct PhaseHealEvent {
  *                                is folded.
  * @param cap_prior_kinds         [out, optional] the capture's kinds
  *                                (ws.cap_prior_kinds): one @c PbHeal per soft anchor
- *                                appended to @p cap_priors, so the two stay in step
- *.  @c nullptr (the default) appends
+ *                                appended to @p cap_priors, so the two stay in step.
+ *                                @c nullptr (the default) appends
  *                                none, and a replay of that capture is recorded under
  *                                one unnamed kind.
  * @return Number of phase-bias columns soft-anchored (0 when nothing is below the
@@ -133,10 +133,10 @@ int healNearNullPhaseBias(NetworkEstimator& est,
  * prioritized realization (eq34 chain, anchor election), once per epoch,
  * before the mode dispatch picks an election.
  *
- * Timing: the ambiguity states are allocated later, in PASS B's
- * networkBirthLocalStates, so this function cannot test findAmbiguity.  It
- * keys off the phase-bias states PASS A allocated through the same usability gate
- * as the row build.
+ * Timing: the ambiguity of an arc new this epoch is allocated later, in PASS B's
+ * networkBirthLocalStates, and a station's parameter set still holds the previous epoch's
+ * ambiguities, so findAmbiguity does not tell here which arcs are pinnable.  The census keys
+ * off the phase-bias states PASS A allocated through the same usability gate as the row build.
  *
  * Side effect: when the coverage gate excludes keys, it prunes those keys'
  * phase-bias states at every present station
@@ -193,17 +193,17 @@ std::size_t networkPhaseGateCountGapTrackers(
         std::map<std::string, int>& n_trk);
 
 /// Held S-basis bundle for the anchor election, and the counters the election writes
-/// back (RF-2).
+/// back (network.phase_datum_held_basis).
 ///
 /// Passed as a pointer that is null on every unarmed run, so with it off the election
 /// is byte-identical: its existing branches are unchanged and nothing below is
 /// allocated.
 ///
-/// The four items, in the order they act inside one election:
+/// The four items (one election meets them in the order 4, 3, 1, 2):
 ///  1. Held basis: a retained incumbent re-pins at the frozen @c basis value instead of
 ///     re-deriving it, so the datum is constant for the whole tenure.
-///  2. Every handover declared: a new election records @c prev_value / @c prev_station
-///     in its entry, which is the Δ item 2 declares to the consumer.
+///  2. Every handover traced: a new election records @c prev_value / @c prev_station in its
+///     entry; the caller traces each handover and marks for the consumer those its rule selects.
 ///  3. Election: when no earlier branch (sticky incumbent, candidacy pass, re-entry
 ///     restore) has chosen a station, the candidates that pass the arc-age gate
 ///     (@c min_age_ep) and the screen-flag quiet window (@c flag_quiet_ep) are ranked
@@ -211,16 +211,16 @@ std::size_t networkPhaseGateCountGapTrackers(
 ///     handover ledger verdict is elected; with none passing it, the highest eligible
 ///     one is elected (@c n_elev_fallback).  With no eligible candidate the
 ///     coverage-ranked sweeps elect as they do unarmed.
-///  4. T4 on the anchor: @c flag_ep holds the last epoch each arc was flagged by any
-///     screen.  It is the quiet-window input and also the trigger that deposes a basis
-///     holder at the election, before the response acts on its column.
+///  4. A flag on the anchor: @c flag_ep holds the last epoch each arc was flagged by a slip
+///     response or by RAIM's T4 / T3 (unpinned columns only).  It is the quiet-window input, and
+///     it deposes a flagged basis holder one epoch later (a flag is stamped after the election).
 struct PhaseHeldBasis {
     bool      on = false;             ///< network.phase_datum_held_basis, already ANDed with float_kf.
     int       min_age_ep = 0;         ///< network.phase_anchor_min_age_ep (0 = no age gate).
     int       flag_quiet_ep = 0;      ///< network.phase_anchor_flag_quiet_ep (0 = no quiet gate and no flag deposition).
     long long now_ep = 0;             ///< ctx.counters.n_loop_epochs: the tenure and age clock.
-    /// The basis ledger, in/out: ambiguity key -> the frozen basis.  Owned by
-    /// @c NetworkCarryState so it survives the epoch.  The election reads it to hold a
+    /// The basis ledger, in/out: ambiguity key -> the frozen basis.  A copy of the entity field
+    /// net::SatSignalState::phase_basis; the caller writes it back.  The election reads it to hold a
     /// retained incumbent's value and writes a new entry on every other election.
     std::map<std::string, PhaseBasisEntry>* basis = nullptr;
     /// Per station, this epoch's LOS elevation by satellite (degrees): the election's
@@ -229,8 +229,8 @@ struct PhaseHeldBasis {
     /// eligible candidates.
     const std::vector<std::map<std::string, double>>* elev = nullptr;
     /// (station idx, ambiguity key) -> the loop epoch of its last screen flag (slip
-    /// response, T4 / T3 refloat, gross-LOS declaration).  Null: no quiet-window gate
-    /// and no flag deposition.
+    /// response or T4 / T3 refloat; a gross-LOS declaration writes none).  Null: no
+    /// quiet-window gate and no flag deposition.
     const std::map<std::pair<int, std::string>, long long>* flag_ep = nullptr;
     /// The phase-leveling carry.  The arc-age gate reads @c LocalCarry::birth_ep on the
     /// restored-arc convention (@ref localCarryYoung), so a warm-resume-restored entry
@@ -253,7 +253,7 @@ struct PhaseHeldBasis {
     /// value; the frozen value is pinned.  This is the held property's own check, and
     /// any nonzero value is a defect.
     long long n_value_drift = 0;
-    // ---- Deposition and fallback causes (RF-2b): one counter per cause, so a run
+    // ---- Deposition and fallback causes: one counter per cause, so a run
     //      shows why the datum moved and not only how often the basis changed.
     /// Candidate evaluations in the elevation rank refused because the continuous
     /// branch's own ledgerVerdict does not accept the candidate's carried level as a
@@ -303,7 +303,7 @@ struct PhaseGateDrop {
  * @brief Cold anchor-fallback inputs (@c network.phase_datum_candidacy_usable,
  *        docs/record/SPEC_event_harness.md §15): a read-only view shaped like
  *        @ref AnchorHygiene, so an election handed a default instance behaves as it
- *        does without the anchor hygiene.
+ *        does without the fallback.
  *
  * The election's sweep takes the first coverage-ranked tracker of the key; the
  * continuous branch then looks that successor up in the handover ledger and may
@@ -312,8 +312,8 @@ struct PhaseGateDrop {
  * order:
  *
  *   * the ledger is already a parameter of the election (@p handover), as are both
- *     variance ceilings.  The predicate is shared with the continuous branch (one
- *     lambda, two readers), so the screen cannot drift from the decision it previews;
+ *     variance ceilings.  The predicate is shared with the held-basis rank and the continuous
+ *     branch (one lambda, three readers), so the screen cannot drift from the decision it previews;
  *   * @ref free_ambs / @ref slipped_ambs are this epoch's freed sets.  A candidate
  *     whose own arc a slip response just freed is about to have its level re-drawn
  *     from one epoch of code, so its carried value is not a datum however small its
@@ -339,11 +339,11 @@ struct AnchorCandidacyUsable {
     /// The loop-epoch counter the carries' @c birth_ep is stamped from
     /// (`ctx.counters.n_loop_epochs`); age = now_ep − birth_ep.
     long long now_ep = 0;
-    /// `ctx.carry.relevel.free_ambs`: the leveling free-epoch latch (structurally
-    /// empty on carry_invariant lineages).  Null: no freed test from this vehicle.
+    /// `ep.events.slip.relevel.free_ambs`: the leveling free-epoch latch (empty unless
+    /// network.cycle_slip.relevel_free_epoch).  Null: no freed test from this vehicle.
     const std::set<std::pair<int, std::string>>* free_ambs = nullptr;
-    /// This epoch's DD invariant-carry slip funnel, same encoding; the vehicle on
-    /// carry_invariant lineages.  Both sets are consulted.
+    /// This epoch's slip funnel (`ep.funnel.carry_slipped_ambs`), same encoding.  It is filled only under
+    /// network.carry_invariant, which needs the eq34 chain, so it is empty where this election runs.
     const std::set<std::pair<int, std::string>>* slipped_ambs = nullptr;
     /// `ctx.entities.arcs`, keyed (station index, sat, signal), read only for
     /// @c birth_ep through @ref localCarryYoung.  An unknown age counts as mature (the
@@ -386,24 +386,24 @@ struct AnchorCandidacyUsable {
  *                          (@c cand_set).
  * @param hyg               eq34 reattach hygiene verdicts (see
  *                          network/solve/AnchorHygiene.hpp).  Default-constructed
- *                          (inactive), it leaves the election unchanged.  When
- *                          active, it makes a converged candidate outrank a fresh
- *                          one whenever the sticky incumbent is not kept (keeping it
- *                          is not a reattach), leaves a bridged key in the shared set
- *                          with no pin (its soft shared row is the datum), and
- *                          supplies the INC-3 σ multiplier for an unavoidable fresh
- *                          pin.
+ *                          (inactive), it leaves the election unchanged.  When active,
+ *                          it makes a converged candidate outrank a fresh one whenever
+ *                          the sticky incumbent is not kept (keeping it is not a reattach),
+ *                          except in the held-basis rank and for the satellite clause's
+ *                          joint host, which do not test it.  It leaves a bridged key in the
+ *                          shared set with no pin (its soft shared row is the datum) and
+ *                          supplies the INC-3 σ multiplier for an unavoidable fresh pin.
  * @param tally             [in/out] run counters (reattaches, cold fallbacks,
  *                          ramped pins, candidacy and satellite-clause splits,
  *                          handover outcomes).  Pass @c ctx.counters.hyg.
- * @param anchor_incumbent  [in/out] sticky baseline; swapped at the end.  Must
- *                          be the run's ctx.carry instance: a copy degrades the
- *                          election to a fresh one every epoch, which shows only
- *                          as handover churn.
- * @param[in,out] anchor_pin_target  Sticky continuous-handover targets: ambiguity key to the
- *                          pin target (m) of the incumbent that took over continuously.  Read to
- *                          re-apply the target every epoch the incumbent stays; replaced at the
- *                          end by this epoch's targets.  Must be the run's persistent map.
+ * @param anchor_incumbent  [in/out] sticky baseline; swapped at the end.  A copy of
+ *                          @c net::SatSignalState::anchor_incumbent: the caller must
+ *                          write it back after the call, or every election starts
+ *                          fresh, which shows only as handover churn.
+ * @param[in,out] anchor_pin_target  Sticky pin targets: ambiguity key to the pin target (m) of an
+ *                          incumbent that took over continuously and, with the held basis, of every
+ *                          retained incumbent.  Re-applied every epoch the incumbent stays; replaced
+ *                          at the end by this epoch's targets.  Also a copy the caller writes back.
  * @param this_epoch_anchor [out] read at the emit site for handover signalling.
  * @param[out] shared_phase_keys  The phase-bias keys of the elected union, cleared on entry and
  *                          refilled: a key with no tracker is left out, so each other key (a
@@ -411,7 +411,7 @@ struct AnchorCandidacyUsable {
  * @param handover          Two-edge continuous handover
  *                          (docs/record/SPEC_pivot_visibility_gauge_defect.md §5.1).
  *                          @c nullptr (the default) is the election without the
- *                          anchor hygiene: every pin target is 0.0.  When supplied, a
+ *                          handover ledger: every pin target is 0.0.  When supplied, a
  *                          handover pins the incoming anchor at its own absolute
  *                          ambiguity estimate from the ledger, which is its value
  *                          in the outgoing frame, so the gauge change is an
@@ -538,12 +538,12 @@ struct AnchorCandidacyUsable {
  *                      @ref GnssProcessor::networkApplyPhaseAnchorCarryReref "networkApplyPhaseAnchorCarryReref" erases every
  *                      station's carried ambiguity of it before assembly, in the
  *                      same epoch.  Otherwise the surviving stations' carried
- *                      floats absorb the removed bias whole (EV7 §5.3).
+ *                      floats absorb the removed bias whole (EV7_all_sat_clock_decouple_2026-09-21.md §5.3).
  *
  *                      The erase therefore depends on @p reref_out and has no
  *                      effect without @c network.phase_anchor_carry_reref, which
- *                      supplies that pointer.  Both working bases
- *                      (config/refound/{field,sim}_gps_dual_rf0hv.json) arm it.
+ *                      supplies that pointer.  The frozen lineages, which run this election
+ *                      (config/golden/golden_{field,sim}_rf0hv18.json), arm it.
  *
  *                      A gated key is erased from @c cnd.union_keys before the
  *                      election's loop, so it cannot be a handover or a first
@@ -611,15 +611,15 @@ void networkElectPhaseAnchors(
  *                            as it stands before this epoch's election.  A freed
  *                            arc whose station is not this map's entry for its key
  *                            is a non-anchor arc and stages nothing.
- * @param free_ambs           @c ctx.carry.relevel.free_ambs: the latched
+ * @param free_ambs           @c ep.events.slip.relevel.free_ambs: the latched
  *                            (station index, amb key) set the leveling free-epoch
  *                            response marked (empty unless
  *                            network.cycle_slip.relevel_free_epoch).
- * @param carry_slipped_ambs  The epoch's DD invariant-carry slip funnel, the same
- *                            pairs in the same encoding: the vehicle on
- *                            @c carry_invariant lineages, where the leveling latch
- *                            is structurally empty.  Both are consulted; a family
- *                            named by both stages one directive.
+ * @param carry_slipped_ambs  The epoch's slip funnel (@c ep.funnel.carry_slipped_ambs),
+ *                            the same pairs in the same encoding.  It is filled only
+ *                            under network.carry_invariant, which needs the eq34 chain,
+ *                            so it is empty on a run that elects anchors.  Both are
+ *                            consulted; a family named by both stages one directive.
  * @param inject              Run-scope directive state; @c anchor_now_slip is
  *                            appended to (it was cleared at the top of the epoch).
  *                            Nothing else in it is touched: the injector's own
@@ -642,24 +642,24 @@ int networkStageAnchorSlipHandovers(
  *
  * The local ambiguities depend on the frame (z ≈ range − bˢ_σ − …), so when the
  * family's phase-bias datum re-realizes at a handover the carried floats are stale in
- * the same way the shared PB carry is; they refloat next epoch.  The same erase as
+ * the same way the shared PB carry is; they refloat in this epoch.  The same erase as
  * the eq34 D4 carry hygiene (@c ChainDatum.cpp), applied to the anchor
  * election's re-reference set.  Runs at the election site, before PASS B consumes
  * the carry.
  *
  * @param reref        This epoch's re-referenced (sat, signal) families
  *                     (ctx.carry.phase_anchor_reref).  Empty: returns 0 immediately.
- * @param arcs         ctx.entities.arcs: the phase-leveling per-station
- *                     ambiguity carry, keyed (station idx, sat, signal).  Inert
- *                     (empty map) unless network.phase_leveling.
- * @param erased_out   [out, optional] RF-1 §7.4; null on every unarmed run.  Receives
- *                     one (key, entry) pair per erased entry, captured before the
- *                     erase, so @c network_amb_state.csv can carry this class in its
- *                     D3 inventory.  The caller, the only scope that knows the station
- *                     names and the epoch stamp, turns them into rows.  It is an
- *                     out-parameter rather than a context handle so this function
- *                     stays a pure map operation and its unit test can keep calling
- *                     it with two arguments.
+ * @param arcs         ctx.entities.arcs, keyed (station idx, sat, signal): the phase-leveling
+ *                     ambiguity carry of each arc (@c net::ArcState::amb) is what is erased.
+ *                     Inert unless network.phase_leveling (no arc holds a carry then).
+ * @param erased_out   [out, optional] Null unless network.trace_amb_state is on or a coverage-gate
+ *                     drop edge was handled this epoch (the gate-drop arc count needs it).  Receives
+ *                     one (key, entry) pair per erased entry, captured before the erase, so
+ *                     @c network_amb_state.csv can carry this class too (the drop inventory, D3, of
+ *                     RF-1_float_ambiguities_design.md §7.4).  The caller, the only scope that knows
+ *                     the station names and the epoch stamp, turns them into rows.  It is an
+ *                     out-parameter rather than a context handle so this function stays a pure map
+ *                     operation and its unit test can keep calling it with two arguments.
  * @return Number of local carry entries erased.
  */
 int networkApplyPhaseAnchorCarryReref(
@@ -673,12 +673,12 @@ int networkApplyPhaseAnchorCarryReref(
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the phase datum: the held S-basis (RF-2), the prioritized drop and heal,
+ * @brief Run-end report: the phase datum: the held S-basis, the prioritized drop and heal,
  *        the anchored-union gate and its drop edge.
  *
  * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
- * beside it in PhaseDatum.cpp, print in this order, each gated on its own knob:
- *   - networkHeldSbasisRunEnd: the held S-basis (RF-2).
+ * beside it in PhaseDatum.cpp, print in this order, each under its own condition (a knob or a run counter):
+ *   - networkHeldSbasisRunEnd: the held S-basis.
  *   - networkDropHealRunEnd: the prioritized-datum drop-and-heal.
  *   - networkPhaseDatumGatesRunEnd: the anchored-union coverage gate and its drop edge.
  *
@@ -707,8 +707,8 @@ struct GlobalVtecShConfig;
  * Step `phase_datum_pins` of kStationBuildSteps (network/assembly/StationBuild.hpp); its kinds:
  * AmbiguityPin, Eq34RpbPin, Eq34RpbRankFloor, Eq34RpbTimeLink (no time-link row under
  * network.phase_datum_eq34_rpb_in_block: the block-column step folds the carry). Records: np, pin_audit,
- * pin_seed_targets, pl_rpb, prm_rpb_gap_skip. The frozen text of networkPassB_'s produce loop
- * below its bindings.
+ * pin_seed_targets, pl_rpb, prm_rpb_gap_skip and, under network.trace_rpb_states, rpb_trace (the rows
+ * of network_rpb_states.csv). Cut from networkPassB_'s produce loop, and edited since.
  * @param build One station's build: the station and its slot writable, the run read only.
  * @return StationStep::Next.
  */
@@ -721,7 +721,7 @@ StationStep networkPhaseDatumPinRows(StationBuild& build);
  *
  * Legacy datum: every pivot-station ambiguity.  Prioritized datum: exactly
  * the elected @c pinned_amb_targets entries.  Implemented in
- * @c ApplicationNetworkAssembly.cpp.
+ * @c PhaseDatum.cpp.
  *
  * The single test that replaced the scattered is_pivot gauge tests: under the
  * legacy datum it returns is_pivot, so every rewritten site stayed byte-identical;
