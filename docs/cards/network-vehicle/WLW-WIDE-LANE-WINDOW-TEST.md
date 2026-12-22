@@ -244,3 +244,18 @@ least 20 stations have it and fewer than one in ten of them has an integer, for 
   for more than seven hours (day 317, section 12). Either test gives one of them back (E07 on day 319). The others are not this test's.
 - Links with an integer, edges counted, whole days: without a test 89.56, 87.51 and 88.95 %, the screen 89.63, 87.58 and 89.02 %, this test
   88.81, 86.00 and 87.97 %, both 88.93, 86.06 and 87.96 %.
+
+## 15. What else was weighed (the card census, 2026-12-22, 14:28)
+
+From `gates/week_1221/reports/cards-census_08.md`, each point checked at its source.
+
+- **The spread of the code read from the station's links instead of the link's own arc is no way out.** It averts 27 of the 36 wrong decisions
+  for 0.5 to 0.7 points of Galileo held share, five windows 32 of the 36 for 1.2 to 1.5 (the census's count, first order). That is a point on
+  the curve of section 4, where five windows at 1 in 200 avert 78 % for 0.48. No build follows.
+- **A stricter rule at the decision touches the author's word of 2026-11-15** ("Yes, adopt the faster setting if DOY 145 passes", card NRF part 5,
+  section 30): `network.ring_fix.sigma_scale` 1, with twice the formal sigma as the fallback when named. The fallback does not cure this fault.
+  Twice the sigma on the wide lane delays 91 % (Oregon) and 81 % (global) of the right Galileo decisions, by 19 minutes in the median, costs 6.7 and
+  8.6 points of held share after the first hour, and 4 of the 12 wrong decisions known on 2026-12-21 still end on the wrong lane (desk,
+  `gates/orbit_design_1221/out/wl_cost.txt` and `out/wl_cases.txt`, reading F2 at 1 in 1,000,000).
+- **For a network without neighbours the third frequency is what is left.** It has been an open question to the author since 2026-11-19 (card
+  [THI](../tooling/THI_threshold_inventory_2026-11-19.md), decisions for the author, point 4).
