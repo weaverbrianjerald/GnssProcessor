@@ -26,18 +26,37 @@
  * It keeps its own clock of the last epoch it saw: an epoch skipped before it does not hide the
  * stop.  On its first epoch (a resumed leg) the step since the last processed epoch stands in.
  *
+ * With @c network.ring_fix.network_stop_test_level above 0 the answer is the second one: the held
+ * integers are kept through the stop and tested together (network/ar/RingFixStopTest.hpp).  At the
+ * stop this stage then releases only the links whose arc ended (no wind-up walked through the
+ * stop, network/slip/StopReturn.hpp) and the cascade links; it forgets the tree targets of the
+ * ended arcs alone.  Every other held link waits for the test (@c NetworkRingFix::stop_pending), its
+ * carried entries re-opened.  No float crosses a stop longer than the leveling carry's horizon beside
+ * the integers: the float vehicle folds an entry past that horizon at its birth variance, about its old
+ * value, and an entry from before the stop is left out instead (@ref ringFixStopEntryEnded, read by
+ * networkLevelingCarry).  Otherwise the joint test would read floats drawn towards the integers it
+ * tests, and a rejected integer would stay as a prior.  No carried satellite phase bias is folded in
+ * this epoch either, since the clocks beside it do not cross a stop; the keys go through the set of
+ * the re-referenced phase biases (@c phase_anchor_reref).
+ *
  * Events: RINGFIX @c network_stop (one per stop: its length against the key, the links answered),
  * RINGFIX @c release or @c resume_suspend (cause resume) per link, @c cascade_release (cause
  * resume) per cascade link; a run-end line.  Off (0, default): nothing is read or written.
  */
 
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace GnssProcessor {
 
 struct NetworkRun;
 struct NetworkEpoch;
+struct NetworkRingFix;                       // network/ar/RingFix.hpp
+struct RingFixLinkId;                        // network/ar/RingFix.hpp
+struct RingFixResumeEdge;                    // network/ar/RingFix.hpp
+enum class RingFixResumeClass : std::uint8_t;   // network/ar/RingFix.hpp
 
 /// The stage's clock and counters (NetworkRingFix::stop).
 struct RingFixStopState {
@@ -48,6 +67,21 @@ struct RingFixStopState {
     long long links{0};             ///< Held pair links answered (released or suspended).
     long long cascade_links{0};     ///< Held cascade links released.
     long long targets{0};           ///< Tree targets forgotten (per station, satellite and signal).
+    // With the joint test (network.ring_fix.network_stop_test_level above 0; network/ar/RingFixStopTest.hpp).
+    /// Set at a stop, cleared when the test of the first epoch solved after it is done.  An epoch withheld or skipped in
+    /// between leaves it set, so the next one is tested as the first.
+    bool      first_test_open{false};
+    long long suspended{0};         ///< Held links kept through a stop for the test.
+    long long phase_biases{0};      ///< Carried satellite phase biases left out of the first epochs back.
+    long long tests{0};             ///< Epochs with a test (the first epoch back; later ones for stations back later).
+    long long accepted{0};          ///< Links the test accepted.
+    long long released{0};          ///< Links the test released.
+    long long loops_ended{0};       ///< Links released before it: their loop runs through an arc that ended.
+    long long arcs_named{0};        ///< Arcs the test named as wrong.
+    long long unproven_links{0};    ///< Accepted links on whose arc one cycle on both bands would have been missed too often.
+    long long unproven_edges{0};    ///< Tree edges likewise.
+    long long untested{0};          ///< Links kept without a test (the solve without their rows could not be formed).
+    long long not_solved{0};        ///< Epochs skipped because the epoch could not be solved again after the test.
 };
 
 /**
@@ -65,9 +99,47 @@ std::optional<double> ringFixStopLength(double stop_s, const RingFixStopState& s
  * @brief The stage's run-end line, without the log's prefix.
  * @param stop_s The key (s).
  * @param s      The stage's state at the run's end.
- * @return The line: the number of stops, the longest, the last, and what was answered.
+ * @param level  @c network.ring_fix.network_stop_test_level (0: no test, and no word of it in the line).
+ * @param waiting The links still waiting for the test at the run's end.
+ * @return The line: the number of stops, the longest, the last, and what was answered; with a level, the test's counts.
  */
-std::string ringFixStopRunEndText(double stop_s, const RingFixStopState& s);
+std::string ringFixStopRunEndText(double stop_s, const RingFixStopState& s, double level = 0.0, std::size_t waiting = 0);
+
+/**
+ * @brief Release held links as at a tracking break of their own, whatever the resume response is.
+ *
+ * Counted with the response's releases (cause resume).  A link that is not held is passed over.
+ *
+ * @param rf    The run state (links and counters written).
+ * @param ids   The links.
+ * @param cls   The class they are counted and named under.
+ * @param now_s The epoch (continuous GPS seconds).
+ * @return One release edge per link.
+ */
+std::vector<RingFixResumeEdge> ringFixStopRelease(NetworkRingFix& rf, const std::vector<RingFixLinkId>& ids,
+                                                  RingFixResumeClass cls, double now_s);
+
+/**
+ * @brief @ref ringFixStopRelease with the links' carried entries re-opened and the release events written.
+ * @param run The run. Written: the links, the counters, the carried entries, run.traces (events).
+ * @param ep  The epoch.
+ * @param ids The links.
+ * @param cls The class they are counted and named under.
+ */
+void networkRingFixStopRelease(NetworkRun& run, const NetworkEpoch& ep, const std::vector<RingFixLinkId>& ids,
+                               RingFixResumeClass cls);
+
+/**
+ * @brief Whether a carried ambiguity entry is from before the last stop, with the joint test armed.
+ *
+ * Read by the ambiguity carry for an entry past its horizon: such an entry is not folded, on either vehicle.  False in a
+ * run without a stop and with @c network.ring_fix.network_stop_test_level 0.
+ *
+ * @param rf          The run state.
+ * @param last_seen_s The entry's last epoch (continuous GPS seconds).
+ * @return True when the entry was last seen before the last stop's end.
+ */
+bool ringFixStopEntryEnded(const NetworkRingFix& rf, double last_seen_s);
 
 /**
  * @brief The response of the held links to a stop of the whole network (network.ring_fix.network_stop_s).
@@ -76,8 +148,9 @@ std::string ringFixStopRunEndText(double stop_s, const RingFixStopState& s);
  * is above 0.
  *
  * @param run The run. Written: the ring fix's links, cascade links, tree targets, counters and clock; the carried
- *            entries of the answered links (@ref networkRingFixReopenCarry); run.traces (events). Read: the carried
- *            entries' last epochs, run.log.
+ *            entries of the answered links (@ref networkRingFixReopenCarry); run.traces (events); with the test, the
+ *            waiting links and the set of the phase biases left out. Read: the carried entries' last epochs, the walk's
+ *            arcs (StopReturnState::through), run.log.
  * @param ep  The epoch: ep.se.time, ep.clock.pl_now_s, ep.clock.dt.
  */
 void networkRingFixNetworkStop(NetworkRun& run, const NetworkEpoch& ep);

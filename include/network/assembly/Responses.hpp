@@ -65,7 +65,7 @@ enum class ResponseSite : int {
     AmbFreeEpochLatchReentry, ///< leveling vehicle: a latched arc not folded this epoch, latched only by a re-entry response
     AmbPendingReseedSkip,  ///< an arc with a pending-reseed mark at the inject not folded this epoch
     AmbT2ReplayFree,       ///< the within-epoch replay: an arc's prior withheld for the replay
-    AmbGapSkip,            ///< leveling vehicle: an arc past the gap horizon not folded this epoch
+    AmbGapSkip,            ///< an arc past the gap horizon not folded this epoch: the leveling vehicle's response, and the float vehicle's for an entry from before a stop of the network under the joint test
     AmbGapPrune,           ///< an arc unseen past the gap horizon erased
     AmbRaimDrop,           ///< float vehicle: RAIM's attribution or consensus dropped a carried arc
     AmbRaimErase,          ///< leveling vehicle: RAIM's attribution or consensus erased a carried arc

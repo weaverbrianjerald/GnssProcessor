@@ -29,6 +29,9 @@
 #include "network/ar/RingFixWindow.hpp"   // the windowed residual monitor
 #include "network/ar/RingFixLock.hpp"     // the lock alarm
 #include "network/ar/RingFixStop.hpp"     // the stop of the whole network
+#include "network/ar/RingFixStopTest.hpp" // the joint test of the held integers after it
+#include "network/slip/StopReturn.hpp"    // the wind-up walked through it
+#include "network/qc/RaimWithinEpoch.hpp" // the replay of an epoch from its captured blocks
 #include "network/ar/RingFixTreeEdge.hpp" // the tree-edge test (card TET)
 #include "app/Application.hpp"
 #include "network/driver/Epoch.hpp"
@@ -312,6 +315,8 @@ static_assert(std::is_same_v<decltype(static_cast<SigRhsAttribHandOver>(&network
 // The seams the driver's inline blocks became, and the admission.
 using SigAdmitEpoch = EpochAdmission (*)(NetworkRun&, const NetworkEpoch&);   // EP2 direct
 static_assert(std::is_same_v<decltype(static_cast<SigAdmitEpoch>(&networkAdmitEpoch)), SigAdmitEpoch>);
+using SigStopReturn = void (*)(NetworkRun&, const NetworkEpoch&);   // before PASS A: network.stop_windup_walk
+static_assert(std::is_same_v<decltype(static_cast<SigStopReturn>(&networkStopReturn)), SigStopReturn>);
 using SigSlipFunnelOpen = void (*)(NetworkRun&, const NetworkEpoch&, NetworkSlipFunnel&, EpochEvents&);   // EP2 direct, funnel writer
 static_assert(std::is_same_v<decltype(static_cast<SigSlipFunnelOpen>(&networkSlipFunnelOpen)), SigSlipFunnelOpen>);
 using SigSlipFunnelUnionRaw = void (*)(NetworkRun&, const NetworkEpoch&, NetworkSlipFunnel&);   // EP2 direct, funnel writer
@@ -426,6 +431,17 @@ using SigElectChainDatum = void (*)(NetworkRun&, const NetworkEpoch&, const Phas
 static_assert(std::is_same_v<decltype(static_cast<SigElectChainDatum>(&networkElectChainDatum)), SigElectChainDatum>);
 using SigRingFixNetworkStop = void (*)(NetworkRun&, const NetworkEpoch&);   // before the election: network.ring_fix.network_stop_s
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixNetworkStop>(&networkRingFixNetworkStop)), SigRingFixNetworkStop>);
+using SigRingFixStopRelease = void (*)(NetworkRun&, const NetworkEpoch&, const std::vector<RingFixLinkId>&,
+                                       RingFixResumeClass);   // held links released after the stop, by class
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixStopRelease>(&networkRingFixStopRelease)), SigRingFixStopRelease>);
+// The solve's stage 11a and the replay it shares with the within-epoch tier: the solve's own ws, station slots, DD build
+// and solution, by reference.
+using SigRingFixStopTest = EpochAction (*)(NetworkRun&, const NetworkEpoch&, const SolveDatum&, EpochWorkspace&,
+                                           std::vector<int>&, EpochDdBuild&, Eigen::VectorXd&);
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixStopTest>(&networkRingFixStopTest)), SigRingFixStopTest>);
+using SigReplayEpoch = bool (*)(NetworkRun&, const NetworkEpoch&, const SolveDatum&, EpochWorkspace&, std::vector<int>&,
+                                EpochDdBuild&, Eigen::VectorXd&, std::string&);
+static_assert(std::is_same_v<decltype(static_cast<SigReplayEpoch>(&networkReplayEpoch)), SigReplayEpoch>);
 using SigRingFixReleaseCascadeLink = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixLinkId&, const RingFixCascade&,
                                               const std::string&);   // one held cascade link, by cause
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixReleaseCascadeLink>(&networkRingFixReleaseCascadeLink)), SigRingFixReleaseCascadeLink>);

@@ -1584,6 +1584,12 @@ struct NetworkRingFix {
     RingFixResumeResponse resume_response{RingFixResumeResponse::Off};
     /// A time without an epoch longer than this is a tracking gap for every held link (network.ring_fix.network_stop_s; s; 0: off).
     double      network_stop_s{0.0};
+    /// The level of the joint test of the held integers after such a stop (network.ring_fix.network_stop_test_level; 0: no
+    /// test, every held link is released).
+    double      network_stop_test_level{0.0};
+    /// The held links that wait for that test: suspended at the stop, taken back or released at the epoch they are seen
+    /// again (network/ar/RingFixStopTest.hpp).  Empty without the test and outside a stop's aftermath.
+    std::set<RingFixLinkId> stop_pending;
     RingFixStopState stop;                  ///< The stage's clock and counters (network/ar/RingFixStop.hpp; empty with it off).
     bool        reattach{false};            ///< The re-attachment is armed (network.ring_fix.reattach).
     /// (family, satellite) -> when the satellite became unsettled and untied (continuous GPS seconds).
@@ -2318,6 +2324,21 @@ long long ringFixWindupBranch(double w);
  * @param tow     Time of week (s).
  */
 void ringFixTruthObserve(RingFixTruth& T, int station, const std::string& sat, double tow);
+
+/**
+ * @brief Carry a (receiver, satellite)'s wind-up branch over a stop of the whole network for as long as the producer walked
+ *        its accumulator (network/slip/StopReturn.hpp), so that the audit and the producer end an arc at the same time.
+ *
+ * Acts on the last branch when it was live at the walk's start (last seen no more than @ref kRingFixArcGapS before it):
+ * its last epoch becomes the last time walked.  @ref ringFixTruthObserve then continues it or starts a new branch by its
+ * own rule.
+ * @param T        The truth.
+ * @param station  Roster index.
+ * @param sat      Satellite.
+ * @param from_tow The epoch the accumulator held before the walk (time of week, s).
+ * @param to_tow   The last time walked (time of week, s); not above @p from_tow: nothing to do.
+ */
+void ringFixTruthWalked(RingFixTruth& T, int station, const std::string& sat, double from_tow, double to_tow);
 
 /**
  * @brief The producer's true integer of an arc at an epoch.

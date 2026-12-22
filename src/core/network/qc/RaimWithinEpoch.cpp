@@ -668,8 +668,15 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
     // Decoupling the within-epoch tier from carry_warm is a sanctioned open fix
     // (CLAUDE.md, standard armed set); sharing the gate keeps the replay in step with
     // the solve it replays, rx-CB carry, RXCB-DATUM and oracle-pin rows included.
+    // The hold rows left out of this epoch (the test of the held integers after a stop of the network,
+    // network/ar/RingFixStopTest.hpp) leave with the refloated columns' priors: the entry of such a column goes whole, with
+    // whatever the coalescing merged into it (the link's own carried float, just re-opened).
+    std::set<Eigen::Index> withheld_cols = refloat_cols;
+    if (!ws.hold_rows_out.empty())
+        for (const auto& [arc, column] : chainAmbColumns(R))
+            if (ws.hold_rows_out.count({static_cast<int>(i), arc.first, arc.second}) != 0) withheld_cols.insert(column.first);
     if (networkCarriedPriorsInstalled(carry_warm, ctx.knobs.rx_cb_on, ctx.knobs.rx_cb_datum, R)) {
-        if (refloat_cols.empty()) {
+        if (withheld_cols.empty()) {
             est.addStationPrior(static_cast<std::size_t>(est_index_of[i]),
                                 R.carry_cols, R.carry_dNrr, R.carry_dur);
         } else {
@@ -680,7 +687,7 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
             cc.reserve(R.carry_cols.size());
             Eigen::Index m = 0;
             for (std::size_t k = 0; k < R.carry_cols.size(); ++k)
-                if (!refloat_cols.count(R.carry_cols[k])) {
+                if (!withheld_cols.count(R.carry_cols[k])) {
                     cc.push_back(R.carry_cols[k]);
                     cdn(m) = R.carry_dNrr(static_cast<Eigen::Index>(k));
                     cdu(m) = R.carry_dur(static_cast<Eigen::Index>(k));
@@ -842,6 +849,26 @@ static Eigen::VectorXd weReplay(NetworkRun& run, const NetworkEpoch& ep, const S
     Eigen::VectorXd x_replay = est.solve(plan.shared_datum);
     est.contributionReplay(false);
     return x_replay;
+}
+
+bool networkReplayEpoch(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& datum, EpochWorkspace& ws,
+                        std::vector<int>& est_index_of, EpochDdBuild& dd_build, Eigen::VectorXd& x_s, std::string& why) {
+    // ---- From the run ----
+    NetworkEstimator& est = run.engines.est;   // written: rebuilt
+    const bool within_epoch_armed = run.ctx.knobs.within_epoch_armed;
+    // ---- End of the bindings ----
+    if (!within_epoch_armed) { why = "nothing captured (network.raim_within_epoch is off)"; return false; }
+    WeEpochState st;
+    st.orig_added.resize(est_index_of.size());
+    for (std::size_t i = 0; i < est_index_of.size(); ++i) st.orig_added[i] = est_index_of[i] >= 0 ? 1 : 0;
+    try {
+        x_s = weReplay(run, ep, datum, ws, est_index_of, dd_build, st);
+        return true;
+    } catch (const std::exception& ex) {
+        est.contributionReplay(false);
+        why = (st.replay_fail_at.empty() ? std::string("the shared system") : st.replay_fail_at) + ": " + ex.what();
+        return false;
+    }
 }
 
 /// The culprit the adaptation loop drops next (pure) (Doxygen at the declaration).

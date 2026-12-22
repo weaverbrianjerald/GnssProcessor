@@ -209,6 +209,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.sta_prior_pre_pd = config_.getNetworkConfig().station_prior_before_pd;
     k.single_band_park = config_.getNetworkConfig().station_single_band_park;
     k.entry_cold = config_.getNetworkConfig().station_entry_cold;
+    k.stop_windup_walk = config_.getNetworkConfig().stop_windup_walk;
     k.station_verdict = config_.getNetworkConfig().station_verdict;
     k.station_verdict_return = config_.getNetworkConfig().station_verdict_return;
     k.station_verdict_fraction = config_.getNetworkConfig().station_verdict_fraction;
