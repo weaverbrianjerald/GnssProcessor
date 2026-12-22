@@ -235,7 +235,7 @@ refusal (`refused_at=` in its detail). The second is renamed, in commit 4e4af4a 
 
 ### The proofs of section 4, ready
 
-Arms in `runs_r50bp/`, maker `r50b_proofs_make.py` (its `queue EXE` files them as one batch), forecasts
+Arms in `runs_r50bp/`, maker `r50b_proofs_make.py` (its `queue EXE` files them as three one-slot batches, priority 04), forecasts
 `R50B_PROOFS_FORECAST.md`; both in the gate folder. Each arm is a copy of a kept run with only the listed keys changed,
 checked key by key.
 
@@ -298,3 +298,52 @@ lower mask for the stated sigma with the integer search left at 15 degrees, whic
 
 The sources changed since the code commit, and those that include them, compile as Release: 7 of 7
 (`out_r50v_syntax4.txt`, among them `StationEntry.cpp` with the new name). Not built, no unit case run.
+
+## 2026-12-21, fourth part: the station-user's own zenith delay after its start from code
+
+**The question** (the managing session, from `gates/merge_r50/READ_network_stop.md`): after a network stop on the simulator,
+one station's zenith wet delay stood 5 to 14 stated sigmas wrong for an hour, 0.79 m at 5 minutes and 0.09 m at 60. A
+station-user starts from code too. A desk reading, no run: the 25 still users of RQ7 (`runs_r50v/_rap_RQ7u*`, all started at
+02:01:30) write their own wet delay and its sigma, and the simulator has the true one. Tools `zwd_read.py`, `zwd_first.py`,
+`zwd_corr.py` in the gate folder, output `out_zwd_read.txt`. The replays of the observed days did not write it and have no
+truth.
+
+**The stop's defect does not show at these starts.** No station-user stands above 4 sigmas in its first 55 minutes; the
+largest at the minutes read is 3.8 sigmas (3.8 cm, S22 at 45 minutes).
+
+**A milder one shows later: the stated sigma is about two times too small.** For a right sigma the median of error over
+sigma is 0.67.
+
+| minutes after the start | 5 | 15 | 30 | 60 | 120 | 180 | 240 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| station-users at 15 degrees (19): error, RMS | 8.2 cm | 4.4 cm | 2.8 cm | 1.5 cm | 1.2 cm | 1.0 cm | 1.2 cm |
+| stated sigma, median | 12.9 cm | 4.3 cm | 1.8 cm | 0.8 cm | 0.5 cm | 0.4 cm | 0.4 cm |
+| error over sigma, median | 0.4 | 0.8 | 1.1 | 1.2 | 1.5 | 1.8 | 2.5 |
+| above 4 sigmas | 0 | 0 | 0 | 1 | 3 | 1 | 5 |
+| the network's own start (run `_rap_W5c24`, 59 stations): error over sigma, median | 0.7 | 0.5 | 0.5 | 0.8 | 0.6 | 0.6 | 0.6 |
+
+- **During its proof** (from minute 5 to the settle) a station-user passes 4 sigmas at 8 of the 19, the largest S48 (7.0) and
+  S27 (6.2). The errors there are 1.5 to 3 cm, not decimetres. At 10 degrees none of 6 does before its settle.
+- **At the settle** (19 at 15 degrees): error 0.97 cm RMS at a stated 0.43 cm, median ratio 1.5, two above 4 (S30 4.2, S53
+  4.4), none above 5.
+- **It is most of the proof's height error.** At the settle the height error follows the wet delay's by -2.2 cm per cm
+  (correlation -0.81, 18 users; S48, whose height is 7.9 cm off at either mask, left out): 2.41 cm RMS, 1.48 after that line. The
+  stated up sigma of 1.0 cm is too small by about the same factor. The up check's bar rests on the scatter of settled
+  proofs (1.77 cm on the observed days), not on that sigma, so it already holds this error.
+- **The returned stations in the network itself** also start cold. In RQ7t, 13 of them: none above 4 sigmas in 2.5 hours,
+  median ratio 0.4 to 1.2. In `_rap_W5c24`, S48 stands 4.2 to 4.6 sigmas off from minute 24 to 60 after its returns (2.0 to
+  2.8 cm); it was held 8 cm too high there, which its wet delay takes up in part, so this says nothing about the start.
+
+**Limits:** one simulated bed and one start epoch; the satellites' products came from a network that had run for 90 minutes,
+where the stop restarts them from code as well. The reading does not say why the stop's error is several times larger. The
+sigma's own card is `docs/zwd-start-sigma-2026-12-21` (another line's branch).
+
+**Consequence for this card: none in the code.** The bars stay. If the sigma after a start from code is made larger
+there, the up sigma's bar of 1.0 cm is met later: the settle minutes and the extension's 3,600 s are then read again.
+
+### What this piece adds to round 50b's equality, keys off
+
+Run manifest: 0 new keys (`network_run_manifest.json` lists none of the verdict's, armed or not; the three keys are rows of
+the config ledger). Declared state fields: 0 (the operator's refusal is a new value of an existing field, the counters are a
+base of the service counters). Run-end lines: 0 (the new report is silent unless a key is armed). The number of run-end
+reports goes from 102 to 103: another piece that adds one meets it at the merge.
