@@ -9,17 +9,19 @@
   byte sources and the station coordinates in files of their own (C); one owner for equal helpers (D); the long functions by steps
   (E); the run state of eight engine features as structs (F). No key, no default, no printed text and no number changes. The rules,
   the survey and the ranking stay in card MNR.
-- **dates:** 2026-12-21 (batch C: code, proofs and syntax check, not built)
+- **dates:** 2026-12-21 (batches C and D: code, proofs and syntax check, not built)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
 - **code (batch C):** branch `refactor/live-user-files-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/refactor_cd`, cut from
   batch B's tip `36dde83`.
+- **code (batch D):** branch `refactor/shared-helpers-2026-12-21`, the same worktree, on batch C.
 - **run dirs:** none yet. Scripts, tables and logs: `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/batchCD/`.
 - **source:** the managing session's orders of 2026-12-21 on batches B to F (card MNR, "the managing session's rulings"), and its
   order of the same evening on batches C and D.
 
 **Outcome.** Batch C is committed with its proofs and is not built: `ApplicationRealtime.cpp` goes from 1,124 to 554 lines and
-`StationInfoFile.cpp` from 1,238 to 913, and four concepts stand in files of their own. It enters the integration branch after
-batch B, in round 50c.
+`StationInfoFile.cpp` from 1,238 to 913, and four concepts stand in files of their own. Batch D is committed with its proofs and is
+not built: 24 copies of helpers and ten literals go, and their users name one owner. Both enter the integration branch after batch B,
+in round 50c.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -65,3 +67,43 @@ made untrue. `76ce0d4` and `364266e` correct them, but for three headers that wa
 
 **Not done.** Not built, not linked, not run. The live user and the byte sources are reached by the SBF arms and the live arm `cl26`;
 the station coordinates by every run with a station file.
+
+## 2026-12-21 (evening): batch D, one owner for equal helpers
+
+Branch d's `5532f72` to `7659f7e`, laid on batch C one by one, `d48ec5c` among them (released by the managing session on
+2026-12-21).
+
+| commit | what | copies that go | owner |
+|---|---|---|---|
+| `b1da73a` | the median that takes the upper middle value | `RingFixPostfit.cpp`, `PostFitCode.cpp`, `PostFitSlip.cpp`, `Vcf.cpp` | `medianCopy`, `network/qc/RobustStats.hpp` |
+| `45bf40f` | the median that takes the mean of the two middle values | `PhaseFrameHold.cpp`, `DatumHold.cpp`, `MarkKeep.cpp`, `UnsettledFloat.cpp` | `RobustStats::median`, `math/RobustStats.hpp` |
+| `ba9c6b5` | the speed of light | ten literals in nine files | `Constants::SPEED_OF_LIGHT` |
+| `c7a0487` | a saved state's line, field parsers, time stamp and file replacement | they move out of `NetworkStateSnapshot.cpp` | new: `products/StateText` |
+| `70a80c9` | the same for the user filter's state file | `RtStateSnapshot.cpp` | `products/StateText` |
+| `e965885` | the same for the state blocks of the emitter and of the carried covariance | `NetworkProductEmitter.cpp`, `InvariantCarryDriver.cpp` | `products/StateText` |
+| `8cbf794` | the run timers' accumulator | `SignalRoster.cpp`, `InvariantCarryDriver.cpp`, `LedgerEmit.cpp`, `NormalEquations.cpp` | new: `network/driver/ScopedAccum.hpp` |
+| `8a22216` | the includes that went with the parsers | | |
+| `87603cf` | comments: who uses the shared helpers, what the parsers accept | | |
+
+**The proof** (`batchCD/one_owner_proof.py`). Each changed file, with its copies taken out and its calls renamed by the declared
+rules, equals the new file token for token. In three files something is left over, and was read: the using-declarations, the time
+stamp that is passed on to the new owner, and the two calls of the shared file replacement. The copied parsers equal the owner's
+token for token. The medians and three of the four timers are other words for the same operations. A median differs from its copy
+for an empty sample only, and each of the 17 calls has a guard or a filling that rules it out. As a control, 161 faults were put
+into the new files one at a time (a name, a number, a sign or a word changed, or a statement dropped); the proof reported every
+one.
+
+**The independent check.** The same seven agents; none found a change of behaviour here either. The critic ran both versions of
+every removed helper from their source text: 48,000 medians, 32,060 split lines, 159,900 parsed fields and 1,024 file replacements with
+planned failures. They differ for an empty median sample only. In the objects of existing Release builds the removed copies of each
+parser are the same machine code. Each of the 168 calls of a splitter or parser names the right one and acts on failure as before. The
+findings were comments of the batch's own that claimed too much; `87603cf` corrects them.
+
+**Left as they are.** The emitter keeps its integer parser: it refuses a value outside `int`, which the shared one would accept and
+wrap. `SlipQc.cpp` keeps four literals of the speed of light while another line edits it, and `ModelGeometry.cpp` one, in metres per
+millisecond. The check found more equal copies, for a later batch: the line splitter of `ChainMemory.cpp` and `StationMemory.cpp`, the
+time stamp in `RunTraces.cpp` and the file replacement in `RxSatCodeBiasStore.cpp`.
+
+The syntax check of each commit by itself and the three lints after each pass (`syntax_each.txt`, `lints.txt`, `lints_2.txt`). **Not
+built, not linked, not run.** None of the 47 equality runs reads or writes a state file; the unit suite does, in thirty test files. A
+short pair of runs, one that writes a state and one that starts from it, is prepared (`setup_arms/make_arms.py`, `state`).
