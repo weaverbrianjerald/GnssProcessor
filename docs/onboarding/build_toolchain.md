@@ -117,6 +117,17 @@ runs/                 Campaign run outputs.  ⚠️ RELOCATED OFF C: AGAIN on
                       D:\GnssProcessor_archive\ no longer exists.
 ```
 
+## The compiler's environment (card BLD, 2026-12-22)
+
+Both build scripts take the compiler's environment from `scripts/vc_environment.ps1`. `vcvars64.bat` makes about 50,000 small file operations: 25 s to several minutes on a loaded machine, before every build, however small. The script runs it once and keeps the answer as a batch file of `set` lines, which a later build reads in under a second.
+
+- **Which environment a build took** stands in its first lines: `Environment: <file> (toolset 14.51.36231 x64, Windows SDK 10.0.26100.0, made ...)`, or `Environment: vcvars64.bat itself, ... (<why>)`.
+- **What a kept file is for.** Its head names the compiler version asked for, x64 and the Visual Studio folder. Its name holds a hash of these, of the installed toolsets and Windows SDKs and of the batch files' dates. A build that asks for anything else, or a changed installation, makes a new file.
+- **Where it lives.** In the user's temporary folder, `%TEMP%\gnss_vc_environment_*.bat`, one for all worktrees of the machine.
+- **Two builds at once** make two files: each maker writes under a name of its own and gives the file its final name in one step. No file is written twice, and a build never reads half a file. The newest one is used; older ones are removed after a day.
+- **To throw it away by hand:** `Remove-Item $env:TEMP\gnss_vc_environment_*.bat`. The next build makes a new one. `-Reconfigure` makes a new one as well.
+- **The original script** still runs when the caller already has a compiler environment (`INCLUDE`, `LIB` or `LIBPATH` is set) or when its answer looks wrong.
+
 ## Build options (card BLD, 2026-12-02 and 2026-12-03)
 
 The default tree builds with the precompiled header of third-party and standard headers (`GNSS_PCH` on) and without unity batches (`GNSS_UNITY` off). `scripts/wt_build.ps1 -Unity` builds a separate tree, `build\<Config>-unity`, with `gnss_core` compiled in batches of 16 (built by the merge rounds of 2026-12-03 to 2026-12-05; since then only on request); `-Plain` builds `build\<Config>-plain` with both off, the build that proves every source carries its own includes (once per merge round); `-TestFiles "tests/a.cpp;tests/b.cpp"` builds `gnss_tests_named` from those test files only. Measurements and the rules: card [BLD](../cards/perf/BLD-BUILD-TIME.md).
