@@ -13,6 +13,7 @@
 
 #include "network/slip/RawObservables.hpp"
 
+#include "network/slip/LossOfLock.hpp"
 #include "common/GnssIdentity.hpp"
 
 #include <algorithm>
@@ -32,10 +33,10 @@ bool hasAnyPhase(const PppObservation& obs) {
     return false;
 }
 
-/// True when the observation sets RINEX LLI bit 0 on any phase signal.
-bool assertsLli(const PppObservation& obs) {
+/// True when the observation reports a loss of lock on any phase signal (@p bits: the bits of the digit that count).
+bool assertsLli(const PppObservation& obs, int bits) {
     for (const auto& [code, lli] : obs.lli_flags)
-        if (obsTypeOf(code) == ObsType::Phase && (lli & 1)) return true;
+        if (obsTypeOf(code) == ObsType::Phase && lossOfLock(lli, bits)) return true;
     return false;
 }
 
@@ -453,7 +454,7 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
         for (const auto& obs : modeled[si]) {
             if (!hasAnyPhase(obs)) continue;
             ++n_phase;
-            if (assertsLli(obs)) ++n_lli;
+            if (assertsLli(obs, p.lli_bits)) ++n_lli;
         }
         if (n_phase > 0) {
             const double frac = static_cast<double>(n_lli) / static_cast<double>(n_phase);

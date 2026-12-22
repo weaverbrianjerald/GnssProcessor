@@ -456,7 +456,8 @@ void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const R
         o.stamp1 = c1 != nullptr ? c1->relevel_s : 0.0;
         o.stamp2 = c2 != nullptr ? c2->relevel_s : 0.0;
         if (resume_on && !(windup_carried && rf.stop_pending.count(id) != 0))
-            o.resume = ringFixResumeClassOf(id, qc.epoch.resumptions, qc.epoch.sig_resumptions);
+            o.resume = ringFixResumeClassOf(id, qc.epoch.resumptions, qc.epoch.sig_resumptions,
+                                            qc.params.lli_bits);
         obs[id] = o;
     }
     // The response to a tracking break of the link's own, in its epoch and before the release step, which then

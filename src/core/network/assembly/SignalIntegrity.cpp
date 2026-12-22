@@ -15,6 +15,7 @@
 #include "filter/StateKeySchema.hpp"
 #include "network/state/StationParams.hpp"   // the station's parameter set: whether an ambiguity column exists
 #include "network/diag/RunTraces.hpp"
+#include "network/slip/LossOfLock.hpp"
 #include "math/TimeUtils.hpp"   // GnssTime (event stamps)
 
 #include <fmt/format.h>
@@ -79,6 +80,7 @@ void networkSignalIntegrity(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
     NetworkRunTraces& traces = run.traces;
     const GnssTime& t = ep.se.time;
     long long epoch_idx = run.engines.slip_qc.epoch_idx;
+    const int lli_bits = run.engines.slip_qc.params.lli_bits;
     std::vector<NetStation>& stations = run.setup.stations;
     const std::vector<bool>& present = ep.pass_a.present;
     std::vector<std::vector<PppObservation>>& modeled = pass_a.modeled;  // written
@@ -380,7 +382,7 @@ void networkSignalIntegrity(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
                     // they left.
                     bool lli = false;
                     for (const auto& [okey, flag] : obs.lli_flags)
-                        if (isPhaseKey(okey) && (flag & 0x01)) { lli = true; break; }
+                        if (isPhaseKey(okey) && lossOfLock(flag, lli_bits)) { lli = true; break; }
                     if (lli) {
                         ++ctr.lli_at_reentry;
                         if (any_marked) ++ctr.lli_at_reentry_funnelled;

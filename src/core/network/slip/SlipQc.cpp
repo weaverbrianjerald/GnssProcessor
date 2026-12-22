@@ -18,6 +18,7 @@
 
 #include "network/slip/SlipQc.hpp"
 
+#include "network/slip/LossOfLock.hpp"
 #include "common/GnssIdentity.hpp"      // obsTypeOf, systemOfSat, SignalId, LosId
 #include "config/GnssConfig.hpp"        // networkCycleSlip* getters
 #include "config/NetworkConfigTypes.hpp"
@@ -792,7 +793,7 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                                                  stations[i].name, sat);
                 }
             }
-            // (b) receiver LLI loss-of-lock (bit 0) on any carried phase signal.
+            // (b) receiver LLI loss-of-lock (LossOfLock.hpp) on any carried phase signal.
             // modeled[i] holds one entry per satellite; refloat every LLI'd band but
             // count and emit once per satellite (an LLI on both L1 and L2 is one slip).
             const bool credible =
@@ -803,7 +804,10 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                 // decision, so first establish whether this satellite asserts LLI.
                 bool asserts = false;
                 for (const auto& [code, lli] : obs.lli_flags)
-                    if (obsTypeOf(code) == ObsType::Phase && (lli & 1)) { asserts = true; break; }
+                    if (obsTypeOf(code) == ObsType::Phase && lossOfLock(lli, qc.lli_bits)) {
+                        asserts = true;
+                        break;
+                    }
                 if (!asserts) continue;
 
                 bool corr_mw = false, corr_gf = false, measurable = false, offpair = false;
@@ -827,7 +831,7 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                         for (const auto& r : raw.rows[static_cast<std::size_t>(i)]) {
                             if (r.satellite != obs.satellite) continue;
                             for (const auto& [code, lli] : obs.lli_flags)
-                                if (obsTypeOf(code) == ObsType::Phase && (lli & 1)
+                                if (obsTypeOf(code) == ObsType::Phase && lossOfLock(lli, qc.lli_bits)
                                     && (code == r.sig1 || code == r.sig2)) { on_pair = true; break; }
                             break;
                         }
@@ -887,7 +891,7 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                 bool orc_h = false, orc_r = false;
                 std::string orc_detail;
                 for (const auto& [code, lli] : obs.lli_flags) {
-                    if (obsTypeOf(code) != ObsType::Phase || !(lli & 1)) continue;
+                    if (obsTypeOf(code) != ObsType::Phase || !lossOfLock(lli, qc.lli_bits)) continue;
                     // The §14 rule always implicates an LLI band, so this guard
                     // never fires on a band the receiver flagged.  It is here
                     // because the LLI loop and the MW loop must follow the same
@@ -2561,7 +2565,7 @@ SidVerdict sidRowVerdict(const GapResumption& g, const std::string& sig,
     v.has     = true;
     const int lli_of_sig = (sig == g.sig1) ? g.lli1 : ((sig == g.sig2) ? g.lli2 : 0);
     v.shifted = g.shifted;
-    v.lli     = qc.gap_reentry_lli && lli_of_sig != 0;
+    v.lli     = qc.gap_reentry_lli && lossOfLock(lli_of_sig, qc.lli_bits);
     v.unmeas  = qc.gap_reentry_unmeasurable && !g.measurable;
     v.clean   = !(v.shifted || v.lli || v.unmeas);
     v.primary = v.shifted ? GapCause::Shifted : (v.lli ? GapCause::Lli : GapCause::Unmeas);
@@ -2576,7 +2580,7 @@ SidVerdict sidSigVerdict(const SigResumption& g, const SlipQcParams& qc) {
     v.has         = true;
     v.from_signal = true;
     v.shifted     = g.shifted;
-    v.lli         = qc.gap_reentry_lli && g.lli != 0;
+    v.lli         = qc.gap_reentry_lli && lossOfLock(g.lli, qc.lli_bits);
     v.unmeas      = qc.gap_reentry_per_signal_unmeasurable && !g.measurable;
     v.clean       = !(v.shifted || v.lli || v.unmeas);
     v.primary = v.shifted ? GapCause::Shifted : (v.lli ? GapCause::Lli : GapCause::Unmeas);
@@ -2760,7 +2764,7 @@ void networkSlipDrainGapReentry(std::vector<NetStation>& stations,
         // can be shifted and LLI-flagged on both bands); the primary cause is the
         // strongest evidence, so the three freed counters partition the freed
         // population exactly while the event's `cause` field keeps all of them.
-        const bool lli_set  = qc.gap_reentry_lli && (g.lli1 != 0 || g.lli2 != 0);
+        const bool lli_set  = qc.gap_reentry_lli && lossOfLock(g.lli1 | g.lli2, qc.lli_bits);
         const bool unmeas   = qc.gap_reentry_unmeasurable && !g.measurable;
         if (!g.shifted && !lli_set && !unmeas) {
             // A clean re-entry is bridged by design.  It is recorded so the
@@ -3151,7 +3155,7 @@ void networkSlipDrainGapReentryPerSignal(
         // primary pair: in the measured field case only the signal that never
         // dropped carried the flag, so reading the pair would attribute the
         // receiver's verdict to the wrong band.
-        const bool lli_set = qc.gap_reentry_lli && (g.lli != 0);
+        const bool lli_set = qc.gap_reentry_lli && lossOfLock(g.lli, qc.lli_bits);
         const bool unmeas  = qc.gap_reentry_per_signal_unmeasurable && !g.measurable;
         // The decoupling edge (invariant #7): every per-signal re-entry gets an
         // event, clean ones included, so the tier can be audited for what it
@@ -3349,6 +3353,7 @@ void networkSlipQcConfigure(NetworkRun& run) {
     // the whole run.
     const auto& sq = nc.slip_qc;
     auto& sp = slip_qc.params;
+    sp.lli_bits            = lossOfLockBits(config_.getCycleSlipConfig().lli_slip_mask);
     sp.lli_corroborate     = sq.lli_corroborate;
     sp.chatter_frac_hi     = sq.lli_chatter_frac_hi;
     sp.chatter_frac_lo     = sq.lli_chatter_frac_lo;

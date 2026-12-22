@@ -9,6 +9,7 @@
 #include "network/slip/PassASlipScan.hpp"
 
 #include "network/slip/SlipQc.hpp"            // PassABuffers, the MW admission and the drain seams
+#include "network/slip/LossOfLock.hpp"
 #include "network/slip/RawObservables.hpp"    // the raw slip observables and the CS-GF recursion
 #include "network/slip/CommonBandScope.hpp"   // CommonBandEpoch, CommonBandProcessed
 #include "network/assembly/SignalRoster.hpp"  // the roster's modelled role reads
@@ -316,7 +317,7 @@ void passAMwEvidence(const PassAView& v, int i, NetStation& st,
     }
     for (const auto& obs : modeled[i])
         for (const auto& [code, lli] : obs.lli_flags)
-            if (obsTypeOf(code) == ObsType::Phase && (lli & 1))
+            if (obsTypeOf(code) == ObsType::Phase && lossOfLock(lli, v.qc.params.lli_bits))
                 cbev[obs.satellite].lli_signals.insert(code);
 }
 

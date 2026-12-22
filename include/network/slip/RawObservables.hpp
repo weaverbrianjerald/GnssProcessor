@@ -44,6 +44,7 @@
 #include "network/slip/GfArcJump.hpp"   // GfArcJumpParams / GfArcJumpArc / GfArcJumpCounters
 #include "network/slip/ThreeCarrier.hpp"   // ThreeCarrierParams / ThreeCarrierArc / ThreeCarrierCounters
 #include "network/slip/BandBreak.hpp"   // BandBreak (the measured break of a band, read by the drop)
+#include "network/slip/LossOfLock.hpp"  // lossOfLockBits
 #include "network/assembly/PhaseFamily.hpp"   // PhaseFamilyTable (the receiver's own code of a family phase)
 
 #include <array>
@@ -459,6 +460,8 @@ struct RawSlipEpoch {
  */
 struct SlipQcParams {
     // --- LLI corroboration (network.cycle_slip.mw_lli_*) ---
+    /// The bits of a loss-of-lock digit that count, at every place that reads one (network/slip/LossOfLock.hpp).
+    int    lli_bits{lossOfLockBits(3)};
     bool   lli_corroborate{false};  ///< Master arm for the LLI qualification.
     double chatter_frac_hi{0.6};    ///< LLI-set fraction EWMA above which a station is demoted.
     double chatter_frac_lo{0.3};    ///< …and below which it is promoted back (hysteresis).
