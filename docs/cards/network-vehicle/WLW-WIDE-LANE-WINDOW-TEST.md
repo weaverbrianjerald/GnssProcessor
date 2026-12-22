@@ -5,14 +5,14 @@
 - **id:** WLW
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Registered 2026-12-22. Only the code measures a link's wide lane, and the ring fix takes every epoch's code error as new. Errors at low elevation last for tens of minutes, so 20 decisions of thirteen observed days stood a whole lane off at odds of better than a million to one. The test reads the lane's variance from the link's own arc (five windows, Student's t) and refuses a decision whose pair does not beat every other one by 1,000 to one. Built default off. The engine counts what the desk replay counts, decision by decision; the simulator bed, the refusing runs and three unseen days are owed.
+- **summary:** Registered 2026-12-22. Only the code measures a link's wide lane, and the ring fix takes every epoch's code error as new. Errors at low elevation last for tens of minutes, so 36 decisions of sixteen observed days stood a whole lane off at odds of better than a million to one. The test reads the lane's variance from the link's own arc (five windows, Student's t) and refuses a decision whose pair does not beat every other one by 1,000 to one. Built default off. On three days nobody had seen it refuses 16 of 16 wrong decisions and averts 14 (desk), at 1.4 points of the Galileo held share; in the running network the price was 2.1 points. Owed: a receiver's side, both keys together with card LIS, the simulator bed's whole day.
 - **dates in the text:** 2026-12-21 to 2026-12-22
 - **knobs / posture:** `network.ring_fix.wl_window_test` (`off`, `count`, `refuse`; default `off`), `network.ring_fix.wl_window_level` (default 1). UNVALIDATED and PARAM, in no reference file.
 - **code:** `network/ar/RingFixWideLaneWindows` (the sums, the windows, the odds), the decision step in `network/ar/RingFix`, the code residuals in `network/ar/RingFixDecide`. In `int/2026-12-01` since round 50d (34f0208).
-- **run dirs:** `D:/GnssProcessorSupport/runs_wl1` (three Oregon days), `D:/GnssProcessorSupport/runs_wlwin` (the same days with the test on `count`), `D:/GnssProcessorSupport/runs_bed` (the simulator bed).
-- **source:** the managing session's order of 2026-12-21 (`gates/week_1221/orders/wide_lane_window_test_order.md`) and its rulings of 2026-12-22; desk page `gates/orbit_design_1221/WIDE_LANE_SIGMA.md`; reports `orbit-design_02.md`, `_04.md` and `_05.md` in `gates/week_1221/reports/`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_wl1` (Oregon days 315, 317 and 319 without the test, and the unseen days 314, 313 and 311 on `count`), `D:/GnssProcessorSupport/runs_wlwin` (days 315, 317 and 319 on `count` and on `refuse`), `D:/GnssProcessorSupport/runs_bed` (the simulator bed).
+- **source:** the managing session's order of 2026-12-21 (`gates/week_1221/orders/wide_lane_window_test_order.md`) and its rulings of 2026-12-22; desk page `gates/orbit_design_1221/WIDE_LANE_SIGMA.md`; reports `orbit-design_02.md`, `_04.md`, `_05.md` and `_07.md` to `_09.md` in `gates/week_1221/reports/`.
 
-**Outcome.** Built default off, in round 50d, with five windows at one wrong lane in 1,000. On three observed days the choice had not seen, the desk replay refuses six of eight wrong decisions, and the engine's own count equals the replay on all 11,544 decisions. The number of windows and the level are one lever, not two: averting more wrong lanes costs held integers either way. At the built setting the test averts 92 % of the wrong decisions made by observed arcs that start again later, for 1.5 points of the Galileo held share. An error that stands still through the arc is not seen.
+**Outcome.** Built default off, in round 50d, with five windows at one wrong lane in 1,000. On three observed days nobody had seen (forecast frozen before) it refuses all 16 wrong decisions, 14 stay averted by the desk count, and the Galileo held share loses 1.4 points. In the running network, on three other days, all six wrong decisions it can see are refused, four come right within 102 minutes, none comes back wrong, and Galileo loses 2.1 points. The price sits at the stations with bad code. An error that stands still through the arc is not seen; card LIS sees it where there are neighbours.
 
 ## 1. The fault
 
@@ -114,3 +114,47 @@ Oregon days 315, 317 and 319, 24 hours, round 50d's engine (7d47f39e620c72e4), t
    `refuse` averts and whether the integer comes right afterwards. It is no proof outside the sample.
 2. Three Oregon days nobody has seen, with the forecast frozen before: the proof outside the sample for the form as built.
 3. `refuse` on observed days: held share and users.
+
+## 8. Results of 2026-12-22, 05:48 to 07:45
+
+Every forecast below was frozen before its runs. Engine of round 50d (7d47f39e620c72e4), five windows at 1 in 1,000.
+
+**Three days nobody had seen** (Oregon days 314, 313 and 311, `count`, report 09). The wrong decisions were named and the list closed
+before the test was applied. A second reader (card [LIS](LIS-LINK-IONOSPHERE-SCREEN.md)) named 13 of the 16 on its own and accepts the other three.
+
+| | Forecast (range) | Result |
+|---|---|---|
+| wrong decisions | 11 (4 to 20) | 16, all Galileo, 14 of them at ONAB and YONC |
+| averted, desk | 85 % (65 to 100) | 88 %: 16 refused at the decision, two come back wrong after 20 and 105 minutes |
+| held share lost after the first hour | Galileo 1.5 points (1.2 to 1.8), GPS 0.10 | 1.41 and 0.10 |
+| decisions on which engine and desk differ | 0 | 0 of 11,614 |
+
+**`refuse` in the running network** (days 315, 317 and 319, 24 hours, beside the `count` runs of the same engine, report 08). Read before the form was
+fixed, so no proof outside the sample.
+
+- Eight wrong decisions: six refused, as the desk said. Four come right after 38, 52, 90 and 102 minutes, two never, none wrong. No other held integer differs.
+- **The price is higher than at the desk.** Galileo loses 2.11 points of held share (1.79, 1.97 and 2.57 by day; forecast 1.6), because links also wait for
+  each other. Counted with the tree's edges it is 1.75: a hub satellite's links are edges and no held rows, and the two runs of day 319 choose another hub.
+- GPS loses 0.61 points, 0.07 without satellite G08 of day 317. That satellite gets no integer at 44 stations for its whole pass, because its only edge in the
+  tree stands 0.23 cycle off all the others. The reference has the same with E33 on that day, so this cost is not the test's.
+
+**The simulator bed with real code errors** (six hours, report 07). Twelve of its sixty stations carry the errors of ONAB and YONC. No fault rate is read from it.
+
+- Five wrong decisions without the test, four averted with it, at 1 in 1,000 and at 1 in 500 alike. The fifth is refused and made wrong seven minutes later: its code
+  stands off almost from the start.
+- None of the four comes right in the rest of its pass or of the run. The held-out user changes by 3 mm at most.
+- Galileo loses 1.35 points at the ordinary stations and 13.4 at the twelve. The observed days show the same: ONAB loses 14.2 points, YONC 7.7, the median station
+  0.6 (desk, five days).
+
+**What becomes of a refused link** (desk, five consecutive Oregon days): of 16 averted links 4 come right later in their own pass and 12 never. At the satellite's next
+pass over the station 10 of 11 are fixed right and none wrong. The test refuses a pass, not a day.
+
+**Young networks** (four starts on day 316): 28 % of their Galileo decisions wait, as in the settled network, and 6.5 % wait more than five minutes against 15 %.
+A wrong lane spreads: once a wrong link is an edge of the tree, later links of the station are fixed onto its shifted level.
+
+## 9. Owed after these results
+
+1. The bed's whole day, with and without the test, read free of frames. The engine's audit line counts too many there: 120 wrong decisions, 19 free of frames.
+2. A receiver's side: what a wrong lane, and what a late integer, does to a user.
+3. Both keys together, this one and `network.ring_fix.link_iono_screen`. On paper they leave 1 of the 16. The window test may delay the links the screen needs before it can
+   name a bad edge.
