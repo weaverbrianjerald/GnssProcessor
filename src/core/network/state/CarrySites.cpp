@@ -9,6 +9,7 @@
 #include "network/state/RunContext.hpp"
 
 #include <array>
+#include <optional>
 #include <tuple>
 #include <utility>
 
@@ -118,6 +119,9 @@ const std::array<CarrySiteSpec, kCarrySites> kSites{{
     {S::PhaseColourCoupling, "phase_colour_coupling", "pc_carry", "(station, sat)",
      R::Regression, "the phase-colour nuisance state's regression terms",
      "s_prev moves with its column", nullptr, "cold-started (not snapshotted)"},
+    {S::RxPositionCoupling, "rx_position_coupling", "pos", "(station, axis)", R::Regression,
+     "the station position offsets' regression terms on the border",
+     "s_prev moves with its column", nullptr, "cold-started (station-local, not snapshotted)"},
 }};
 
 // The reasons an exemption gives.  "Owed" exemptions are the gaps of the hand lists this
@@ -127,6 +131,8 @@ constexpr const char* kOwed =
     "not moved before parameter-registry phase 2 (a gap of the hand-written list; owed to phase 3b)";
 constexpr const char* kOwedClv64 =
     "not moved before parameter-registry phase 2 (clock level section 6.4 item 6; owed to phase 3b)";
+constexpr const char* kOwedPosition =
+    "not moved before the station position's regression terms were a site of this table (owed)";
 constexpr const char* kStsRowsBefore =
     "the handover epoch's rows are built before the transform; from the next epoch every "
     "term is re-harvested in the incoming datum";
@@ -153,7 +159,7 @@ constexpr const char* kPbHoldEmit =
 /// The handover's reasons, the receiver clock's included, are its
 /// own design and its walks take no knob.
 bool owedReason(const char* reason) {
-    return reason == kOwed || reason == kOwedClv64;
+    return reason == kOwed || reason == kOwedClv64 || reason == kOwedPosition;
 }
 
 /// One mechanism's row: the sites it moves and the sites it exempts with a reason.
@@ -174,6 +180,7 @@ MechRow ephRelevelRow() {
                 S::RxClockCoupling, S::RxPhaseBiasCoupling, S::RxCodeBiasCoupling,
                 S::PhaseColourCoupling})
         r.exempt[static_cast<int>(s)] = kOwedClv64;
+    r.exempt[static_cast<int>(S::RxPositionCoupling)] = kOwedPosition;
     return r;
 }
 
@@ -186,12 +193,13 @@ MechRow handoverRow(bool before_rows) {
                  | bit(S::HoldAmbiguityCoupling)
                  | bit(S::HoldIonoBlockCoupling) | bit(S::RxClockCoupling)
                  | bit(S::RxPhaseBiasCoupling) | bit(S::RxCodeBiasCoupling)
-                 | bit(S::PhaseColourCoupling);
+                 | bit(S::PhaseColourCoupling) | bit(S::RxPositionCoupling);
     else {
         r.exempt[static_cast<int>(S::CxuPivot)] = kStsCxuPivot;
         for (S s : {S::AmbiguityCoupling, S::ZwdCoupling, S::IonoBlockCoupling,
                     S::HoldAmbiguityCoupling, S::HoldIonoBlockCoupling, S::RxClockCoupling,
-                    S::RxPhaseBiasCoupling, S::RxCodeBiasCoupling, S::PhaseColourCoupling})
+                    S::RxPhaseBiasCoupling, S::RxCodeBiasCoupling, S::PhaseColourCoupling,
+                    S::RxPositionCoupling})
             r.exempt[static_cast<int>(s)] = kStsRowsBefore;
     }
     r.exempt[static_cast<int>(S::ClockOsc)]        = kStsOsc;
@@ -210,6 +218,7 @@ MechRow eq34ShiftRow() {
                 S::HoldAmbiguityCoupling, S::HoldIonoBlockCoupling, S::RxClockCoupling,
                 S::RxCodeBiasCoupling, S::PhaseColourCoupling})
         r.exempt[static_cast<int>(s)] = kOwed;
+    r.exempt[static_cast<int>(S::RxPositionCoupling)] = kOwedPosition;
     r.exempt[static_cast<int>(S::PbHold)]    = kPbHoldEmit;
     r.exempt[static_cast<int>(S::PinBridge)] = kD4BridgeRoot;
     return r;
@@ -223,6 +232,7 @@ MechRow declaredHandoverRow() {
                 S::HoldIonoBlockCoupling, S::RxClockCoupling, S::RxPhaseBiasCoupling,
                 S::RxCodeBiasCoupling, S::PhaseColourCoupling})
         r.exempt[static_cast<int>(s)] = kOwed;
+    r.exempt[static_cast<int>(S::RxPositionCoupling)] = kOwedPosition;
     r.exempt[static_cast<int>(S::PbHold)] = kPbHoldEmit;
     return r;
 }
@@ -449,6 +459,11 @@ long long forEachCarriedReference(NetworkCarryState& carry, net::NetworkEntities
     if (on(S::PhaseColourCoupling))
         net::forEach(entities.los, &EL::pc, [&](const LosId& id, LocalCarry& lc) {
             terms(S::PhaseColourCoupling, id.station.index, lc);
+        });
+    if (on(S::RxPositionCoupling))
+        net::forEach(entities.stations, &ES::pos, [&](const StationId& id, net::StationPositionCarry& pos) {
+            for (std::optional<LocalCarry>& axis : pos.enu)
+                if (axis) terms(S::RxPositionCoupling, id.index, *axis);
         });
     return moved;
 }

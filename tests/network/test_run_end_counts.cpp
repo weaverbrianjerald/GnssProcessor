@@ -31,7 +31,9 @@
 #include <memory>
 #include <numeric>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -80,6 +82,35 @@ struct ReportBed {
 }  // namespace
 
 // ---- The latch's causes ----
+
+TEST(RunEndCounts, EveryCauseOfTheLatchHasItsRowAndItsBit) {
+    using L = RelevelEpochState;
+    // The bits stand as numbers in traces and in kept runs, so a cause keeps its value.
+    const std::vector<std::tuple<std::uint16_t, int, std::string>> causes = {
+        {L::kCauseMw, 1, "mw"},
+        {L::kCauseLli, 2, "lli"},
+        {L::kCauseIfTd, 4, "if_td"},
+        {L::kCauseT4Attrib, 8, "t4_attrib"},
+        {L::kCauseT4Consens, 16, "t3_consensus"},
+        {L::kCauseWindup, 32, "windup"},
+        {L::kCauseGap, 64, "gap_reentry"},
+        {L::kCauseGfJump, 128, "gf_jump"},
+        {L::kCauseStationOpen, 256, "station_open"}};
+    ASSERT_EQ(static_cast<int>(causes.size()), kLatchCauses - 1);
+    unsigned seen = 0;
+    for (const auto& [bit, value, name] : causes) {
+        EXPECT_EQ(bit, value) << name;
+        EXPECT_EQ(bit, 1u << latchCausePlace(name)) << name;
+        EXPECT_STREQ(latchCauseName(latchCausePlace(name)), name.c_str());
+        EXPECT_EQ(seen & bit, 0u) << name;
+        seen |= bit;
+    }
+    EXPECT_STREQ(latchCauseName(kLatchCauses - 1), "none");
+    EXPECT_STREQ(latchCauseName(kLatchCauses), "?");
+    EXPECT_STREQ(latchCauseName(-1), "?");
+    // A name without a row: a constant that asks for it does not compile, a call says so.
+    EXPECT_THROW(latchCauseBit("no_such_cause"), std::logic_error);
+}
 
 TEST(RunEndCounts, EveryCauseBitOfTheLatchCountsUnderItsOwnWord) {
     using L = RelevelEpochState;

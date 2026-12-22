@@ -50,14 +50,14 @@ namespace GnssProcessor {
  * and which law (noonTurnLaw(), from the antenna type string).
  *
  * @par Shadow crossing and midnight turn (opt-in).
- * applyEclipseTurn() gives a Block IIR satellite its rate-limited midnight turn
- * (the mirror of the noon turn) and a Block IIF satellite its constant-rate yaw
- * across the Earth shadow (card ECA).  applyTurns() composes the two parts for the
- * PCO and the wind-up.  The caller decides with @c processing.enable_eclipse_attitude.
+ * applyEclipseTurn() gives a Block IIR satellite its rate-limited midnight turn (the mirror of the
+ * noon turn), a Block IIF satellite its constant-rate yaw across the Earth shadow and a GPS III
+ * satellite its smooth turn at noon and midnight.  applyTurns() composes the two parts for the PCO
+ * and the wind-up.  The caller decides with @c processing.enable_eclipse_attitude.
  *
- * @note Not modelled: yaw biases, the Block IIA, III, GLONASS and Galileo
- *       manoeuvre laws, and the IIF turn direction at |beta| below about 0.5 deg.  When the Sun is collinear with
- *       nadir, compute() falls back to a velocity-based Y axis.
+ * @note Not modelled: yaw biases (but for the Block IIF's, @c processing.eclipse_iif_beta_bias_deg), the laws
+ *       of Block IIA, GPS III-F, GLONASS, Galileo, BeiDou and QZSS, and the IIF turn direction at |beta| below
+ *       about 0.5 deg.  When the Sun is collinear with nadir, compute() falls back to a velocity-based Y axis.
  */
 class SatAttitude {
 public:
@@ -384,7 +384,7 @@ public:
      *
      * The single place where a block is mapped to its noon-turn and shadow laws:
      * Block IIR, IIR-A, IIR-B and IIR-M take the mirrored midnight turn, Block IIF the
-     * constant-rate shadow crossing, every other block and system none.
+     * constant-rate shadow crossing, GPS III the smooth turn, every other block and system none.
      *
      * @param[in] system       GNSS constellation.
      * @param[in] antenna_type ATX satellite antenna type of the epoch ("G27_BLOCKIIF_G066").

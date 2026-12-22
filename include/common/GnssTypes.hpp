@@ -65,7 +65,7 @@ namespace GnssProcessor {
      *   @c BelowMask  -> change a config knob;
      *   @c NoProduct  -> improve the product chain;
      *   @c NoModel    -> tighten or loosen ATX/BIA/signal-selection rules;
-     *   @c Eclipsing  -> unavoidable while eclipse yaw attitude is not modelled.
+     *   @c Eclipsing  -> a law for the block's yaw in the shadow (processing.enable_eclipse_attitude).
      */
     enum class DropReason {
         None = 0,    /**< Satellite passed all geometry / model checks. */
@@ -74,10 +74,10 @@ namespace GnssProcessor {
         NoModel,     /**< Signal selection or correction failure (no usable
                           code/phase pair, no BIA / ATX coverage, unknown
                           system, configured exclusion list, etc.). */
-        Eclipsing    /**< Satellite is in Earth's umbral shadow.  The yaw
-                          attitude during eclipse and post-eclipse recovery
-                          is block-specific and not modelled here, so the
-                          antenna PCO/PCV and phase windup become unreliable.
+        Eclipsing    /**< Satellite is in Earth's umbral shadow and no law
+                          of its block's yaw there is in force
+                          (@c processing.enable_eclipse_attitude), so its
+                          antenna PCO/PCV and phase windup are unreliable.
                           Gated by @c processing.exclude_eclipsing_satellites. */
     };
 

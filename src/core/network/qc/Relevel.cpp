@@ -49,6 +49,7 @@ long long ephCutoverShiftCarry(NetworkCarryState& carry, net::NetworkEntities& e
                 case CarrySite::RxPhaseBiasCoupling:
                 case CarrySite::RxCodeBiasCoupling:
                 case CarrySite::PhaseColourCoupling:
+                case CarrySite::RxPositionCoupling:
                     if (!cpl_cond) return false;      // the coupling stash
                     break;
                 default:   // the D2 clock carry, the jump baseline; under the knob the stash's

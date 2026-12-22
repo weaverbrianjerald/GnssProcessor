@@ -413,7 +413,7 @@ namespace GnssProcessor {
          * GLONASS broadcasts time on the UTC(SU)+3h ("Moscow") day.  Several RTCM
          * fields carry only the seconds-of-day within that Moscow day, with no
          * year or week: the MSM epoch @c tk (DF034) and the legacy/IGS SSR GLONASS
-         * epoch (DF389).  This function places the time-of-day in the Moscow day
+         * epoch (DF386).  This function places the time-of-day in the Moscow day
          * nearest @p anchor_gps_seconds (resolving the midnight wrap to within
          * ±12 h), then converts it through UTC to GPS time with the
          * epoch-dependent GPS-UTC leap-second offset.  Mirrors RTKLIB's
