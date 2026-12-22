@@ -15,7 +15,7 @@
  * No reader of the roster or the ledger needs it: both exist on every run.  The solve and the wire read them only in
  * steps that a key arms, among them the slip tracker's band signal (@c network.cycle_slip.tracker_modeled_first,
  * @c network.roster_tracker), the wind-up restart, the chain's kept edges, @c network.ledger_reentry,
- * @c network.ledger_anchor, @c network.n3c_wire_per_signal and @c network.ledger_emit; the two reference files arm four
+ * @c network.ledger_anchor, @c network.n3c_wire_per_signal and @c network.ledger_emit; the reference files arm some
  * of these steps.  After the first emitted epoch whose roster carries a modelled role, and at
  * run end, a "signals as planned" table is logged and written to the run manifest
  * (@ref GnssProcessor::signalRosterPlanTable "signalRosterPlanTable"): per constellation and band, the modelled, companion,

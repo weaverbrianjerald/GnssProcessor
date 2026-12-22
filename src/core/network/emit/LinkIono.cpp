@@ -73,7 +73,7 @@ void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
     linkIonoOpenEpoch(wire, now_s);
     if (!emitted || !setup.product_writer) {
         if (!wire.values.empty() || !wire.ring_integer.empty()) ++wire.counters.withheld;
-        // The trace stage notes wet delays only on an emitted epoch, so the count is of the armed epochs themselves.
+        // The trace stage notes wet delays only with an open product file, so the count is of the armed epochs.
         if (zwd_armed) ++wire.zwd_counters.withheld;
         wire.values.clear();
         wire.ring_integer.clear();

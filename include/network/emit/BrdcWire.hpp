@@ -6,10 +6,10 @@
  *
  * The producer's a priori is the continuous a_s(t) = brdc_k(t) + O_s,k
  * (@c BrdcClockApriori), so its estimate C_est is a correction to that.  A consumer holds
- * the broadcast record k, not the offset table, so each clock record goes out as
- * C_wire = C_est + O_s,k with @c iode = k: brdc_k(t) + C_wire = a_s(t) + C_est.  Nothing
- * in the solve moves; the seam runs after the emit-side hold (every reader of C_est,
- * the clock re-base, the holds, has run) and before the store push and the product write.
+ * the broadcast record k, not the offset table, so each clock record goes out as C_wire = C_est + O_s,k with
+ * @c iode = k: brdc_k(t) + C_wire = a_s(t) + C_est.  Under network.apriori_clock_track the solve's a priori is
+ * a_s + U_s and the wire adds the track U_s as well.  Nothing in the solve moves; the seam runs after every reader
+ * of C_est (the clock re-base, the holds) and before the store push and the product write.
  *
  * Telemetry: the run-end counters of @c NetworkServiceCounters (@c nbp_*) and the O trace
  * @c network_brdc_offset.csv, which lets a grader form C - O.
@@ -69,11 +69,11 @@ std::size_t networkBrdcRecordsWrite(NetworkSetupResult& setup, NetworkProductWri
 /**
  * @brief Stamp this epoch's clock records with the selected ephemeris and add its offset.
  *
- * For each clock-bearing satellite of @p sol: @c clock_iode = the IODE of the record the
- * native selector chose at the epoch, @c clock_c0_m += O_s,k (m); the store's holding of
- * that record is checked (the in-process consumer reads the same store this epoch); one
- * O-trace row is written; the run-end counters advance.  A satellite with no selectable
- * record keeps its value and @c clock_iode -1 (counted as unstamped).  Under
+ * For each clock-bearing satellite of @p sol: @c clock_iode = the IODE of the record the native selector chose at
+ * the epoch, @c clock_c0_m += O_s,k (m) and, under network.apriori_clock_track, the satellite's track U;
+ * @c record_step_m = the offset's step when that record changed since its last stamp (0 when not known); the store's
+ * holding of it is checked (the in-process consumer reads the same store this epoch); one O-trace row is written; the
+ * run-end counters advance.  A satellite without a selectable record keeps its value and @c clock_iode -1.  Under
  * @c network.emit_brdc_records the epoch's stamps (satellite to record) are noted for the A
  * records (@ref networkBrdcRecordsWrite).
  *

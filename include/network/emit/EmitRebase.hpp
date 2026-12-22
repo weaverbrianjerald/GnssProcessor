@@ -27,8 +27,8 @@
  * S-selection applied to the outputs only: after each accepted solve (before
  * @ref GnssProcessor::NetworkProductEmitter::emitToStore "NetworkProductEmitter::emitToStore") it re-bases the emitted biases onto
  * the previous emission frame, so the emitted @f$b_s@f$ stays continuous across
- * pure datum churn and the emitter's jump test, which remains the sole
- * discontinuity authority, fires only at genuine events.
+ * pure datum churn and the emitter's jump test fires only at genuine events.  This class marks nothing itself:
+ * the emitter declares every discontinuity, by its own tests and by the marks handed to it.
  *
  * ## Genuine events are preserved
  *
@@ -117,8 +117,8 @@ public:
      * clean, baselined keys) and the per-key integer @f$k_s@f$, then rewrites
      * @f$b_s := b_s - k_s\lambda - \delta@f$.  Slipped or first-sighting keys
      * keep @f$k_s=0@f$.  Updates the internal emission-frame memory for every
-     * key present this epoch, so the next epoch re-bases against these values,
-     * which are what @ref NetworkProductEmitter stores as @c last_phase_bias_.
+     * key present this epoch, so the next epoch re-bases against these values, which are what
+     * @ref NetworkProductEmitter stores as @c last_phase_bias_ unless a phase-bias hold rewrites them after.
      *
      * @param entries The epoch's re-basable phase biases (GLONASS excluded by the
      *        caller).  @c bias_m is read then overwritten with the re-based value.

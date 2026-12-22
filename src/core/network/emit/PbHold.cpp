@@ -4,8 +4,8 @@
  *        (@c network.emit_pb_hold).
  *
  * Written as a seam, not relocated from the driver.  Seam contract: a free function
- * over @c (NetworkRunContext&, const GnssConfig&, log, NetworkRunTraces&, …) that
- * owns no state; every persistent object is a reference into @c ctx.carry.
+ * over @c (NetworkRunContext&, const GnssConfig&, log, NetworkRunTraces&, …) that owns no state: the held keys, their
+ * clones, M and the clock baselines are in @c ctx.entities, the run-end distributions in @c ctx.carry.
  */
 
 #include "network/emit/PbHold.hpp"
@@ -108,10 +108,10 @@ void networkPbHold(NetworkRunContext& ctx,
     // which the identity-passing contract loses information, because the hold does
     // not pass on the phase-bias half of the move.  The satellite's de-commoned clock
     // step at that epoch is recorded, so the run-end summary states the size of what
-    // was not transferred.  The marks pending at this point are the set every marking
-    // site of the epoch has left but one: the warm-resume seam declaration reads the
-    // held emission and therefore runs after this seam (EmitStore.cpp), on
-    // the one epoch it can fire.  emitToStore, which consumes them, follows.
+    // was not transferred.  The marks pending at this point are those of every marking site ahead of this seam.  Three
+    // sites follow it (EmitStore.cpp): the warm-resume seam (network.resume_pb_seam_mark), which reads the held
+    // emission, the phase-visible frame's datum mark (network.emit_phase_frame_hold) and the chain's released signals
+    // (network.disc_step_class_pairs).  emitToStore, which consumes them, runs after all of them.
     const std::map<std::string, double> clk_step =
         pbHoldDecommonedClockStep(sol, net::satMap(ctx.entities.sats, &net::SatelliteState::pb_hold_prev_clock_m));
 
@@ -176,10 +176,10 @@ void networkPbHold(NetworkRunContext& ctx,
             const bool first = (it == nullptr);
             const bool gap   = !first && max_gap_s > 0.0
                                && (epoch_s - it->last_emit_s) > max_gap_s;
-            // A tripped clock (the anchor guard's test, not a frame retirement) states that
-            // the satellite's clock moved apart from its prior: its keys start a generation
-            // at this epoch, the edge a gap opens.  The set is empty unless the knob's
-            // guard recorded a trip, and the knob snapshot is false with the knob off.
+            // A satellite in the set has a clock the anchor guard declared moved apart from its prior: its test
+            // tripped, or the IF-TD pools read a satellite clock event (never a frame retirement).  Its keys start
+            // a generation at this epoch, the edge a gap opens.  The set is empty unless the guard declared one
+            // this epoch, and the knob snapshot is false with the knob off.
             // Under the clock_event trigger only a satellite clock event opens one; a test
             // trip is counted per key and the key stays in its generation.
             const auto stp      = ctx.carry.clk_anchor.stepped.find(s.sat);
@@ -206,7 +206,7 @@ void networkPbHold(NetworkRunContext& ctx,
                 if (smh_on) {
                     // The generation's clock clone is born at this epoch's
                     // stash, or at the first later one at which the clock anchor holds
-                    // the clock (section 9); the previous generation's clone retires here.
+                    // the clock; the previous generation's clone retires here.
                     net::dropSig(sigs, key, &SG::smh_clone);
                     PbHoldClone pc;
                     pc.sat        = s.sat;

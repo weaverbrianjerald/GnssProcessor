@@ -20,14 +20,14 @@
  *  - The emitter's per-family baselines classify a first sighting as
  *    @c find() == end() (@c NetworkProductEmitter::isPhaseFirstSighting and
  *    @c isCodeFirstSighting).  A family whose arcs the ledger already holds is a
- *    return, not a first sighting; the anchor election confuses the two.
+ *    return, not a first sighting; the anchor election confuses the two unless @c network.ledger_anchor is armed.
  *
  * **E2, the declaration.**  The producer states on the wire, per constellation and
  * RINEX band digit, which phase and code signals it models, which codes are carried
  * as second-code-channel companions, and which signal the S-basis pins (grammar in
  * @c products/SignalDeclaration.hpp).  Nothing on the producer reads it back.  It lets
  * a consumer distinguish "the network carries no family for this signal" from "the
- * record is stale", which the freshness flip cannot distinguish (audit Part C).
+ * record is stale", which the freshness flip cannot distinguish.
  *
  * ### Observatory
  *
@@ -81,12 +81,12 @@ namespace GnssProcessor {
     };
 
     /**
-     * @brief Run-scope state of the phase-5a observatory.
+     * @brief Run-scope state of the ledger-emit observatory.
      *
      * Owned by @c NetworkRunContext (@c ctx.ledger_emit), where carried state belongs
-     * on this path.  Not snapshotted and not part of the warm-resume fingerprint, for
-     * the same reason as the roster and the ledger: the solve reads nothing here, so a
-     * resumed run starts it fresh.
+     * on this path.  Not snapshotted and not part of the warm-resume fingerprint: the
+     * solve reads nothing here, so a resumed run starts it fresh.  (The roster and the arc
+     * ledger start fresh too, although armed steps of the solve read both.)
      */
     struct LedgerEmitState {
         bool armed{ false };            ///< network.ledger_emit.
@@ -127,7 +127,7 @@ namespace GnssProcessor {
         bool                     decl_pending{ false };  ///< the build changed it and the writer has not run.
     };
 
-    /// @brief Run-end counters of the phase-5a observatory (invariant 4).
+    /// @brief Run-end counters of the ledger-emit observatory (invariant 4).
     struct NetworkLedgerEmitCounters {
         long long epochs{ 0 };            ///< emit epochs the capture ran (denominator).
         long long families{ 0 };          ///< emitted (sat, signal) families examined, summed over epochs.
@@ -178,7 +178,7 @@ namespace GnssProcessor {
     inline constexpr long long kLedgerEmitEventCap = 300;
 
     /**
-     * @brief Arm the phase-5a observatory from config (once, at run start).
+     * @brief Arm the ledger-emit observatory from config (once, at run start).
      *
      * @param ctx     Run context (@c ctx.ledger_emit).
      * @param config_ The run's config.
@@ -249,7 +249,7 @@ namespace GnssProcessor {
      * false statement that the consumer would act on and against which its own latch
      * would be decided.  A cell the roster cannot answer therefore falls back to that
      * station's canonical latch, which is the source the roster reproduces one epoch
-     * later and the same fall-back the phase-2 tracker of the signal roster uses.  The
+     * later and the same fall-back the slip tracker's roster read uses (@c network.roster_tracker).  The
      * fall-backs are counted (@ref GnssProcessor::NetworkLedgerEmitCounters::decl_cells_latch "NetworkLedgerEmitCounters::decl_cells_latch"), and a
      * declaration that still names no modelled signal is returned with @c present
      * false, so nothing reaches the wire or the consumer store.
@@ -257,7 +257,7 @@ namespace GnssProcessor {
      * @param ctx      Run context (@c ctx.roster and the counters).
      * @param stations The producer roster, index-aligned with @c ctx.roster.by_station.
      * @return The declaration; @c present false when it names no modelled signal or
-     *         the roster is not armed.
+     *         no run set the roster up (a unit test's context; every network run does).
      */
     NetworkSignalDeclaration networkLedgerEmitBuildDeclaration(
         NetworkRunContext& ctx, const std::vector<NetStation>& stations);
@@ -276,10 +276,10 @@ namespace GnssProcessor {
     struct NetworkRunEndView;
 
     /**
-     * @brief Run-end report: the ledger-driven emission.
+     * @brief Run-end report: the emitter read against the arc ledger, and the declared roster.
      *
-     * The table's row for the ledger-driven emission; the report is the
-     * overload above.
+     * The run-end table's row, there named "the ledger-driven emission" (the ledger drives
+     * nothing of the emission); the report is the overload above.
      *
      * Gate: none of its own: the row calls the report above on every run, as the teardown
      * did, and that report applies its own.

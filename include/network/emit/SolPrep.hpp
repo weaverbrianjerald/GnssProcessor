@@ -12,35 +12,35 @@
  *     brdc_rts mode, the per-sat broadcast IODE (clock_iode);
  *   - erase record values the solve did not measure: pinned band-2 companion ISCs
  *     and held extra-band columns;
- *   - RT0-5 clock-runaway quarantine + RTA-10 per-constellation σ̂0 carve-out, and
- *     the withholds of a satellite that is stood down and of a declared line of sight (all
- *     prune @c sol.sats);
+ *   - RT0-5 clock-runaway quarantine + RTA-10 per-constellation σ̂0 carve-out, and the per-satellite withholds of
+ *     the gross line-of-sight screen: a satellite it stood down, and one its declared lines of sight leave with too
+ *     few contributing stations (all prune @c sol.sats);
  *   - B1 per-sat URA (+ RTB-7 cold-start quality ramp) and B1b per-(sat,signal)
  *     phase-bias σ;
- *   - datum-bump + PIVOT events, the retro-bump / eph-cutover / CB-excursion /
- *     clock-anchor / IF-pin-reselect / CB-reseed per-sat discontinuity landings
- *     (all emit-only, replay-faithful present/pending splits), the
- *     prev_pivot/last_pivot + emitted_anchor emit-baseline advance, the deferred v2
- *     contract-writer open, the M4 combined-correction σ (sigc/sigcc/rho), and the
- *     L14 satellite bias-state trace.
+ *   - datum-bump + PIVOT events, the retro-bump / eph-cutover / CB-excursion / clock-anchor / IF-pin-reselect /
+ *     CB-reseed per-sat discontinuity landings (all emit-only, replay-faithful present/pending splits), the
+ *     prev_pivot/last_pivot + emitted_anchor emit-baseline advance, the code-bias datum declaration (cbpin=), the
+ *     deferred v2 contract-writer open, the M4 combined-correction σ (sigc/sigcc/rho), the L14 satellite
+ *     bias-state trace and the phase-bias variance trace;
+ *   - last, the per-signal wire fill (network.n3c_wire_per_signal) and the settled flags of the ring fix.
  *
  * Created at decomposition INC-11pre, which moved the SB_SOLPREP block unchanged out
  * of Application::runNetwork (dedent only, no substitution).  Owns no state: every
  * carry / emit-side object is an explicit reference into the caller's
  * NetworkRunContext / NetworkSetupResult.
  *
- * Crossing outputs: unlike the self-contained QC seams, this block produces five
- * locals that SB_EMITSTORE (and the epoch heartbeat) consume, returned in
- * @ref GnssProcessor::NetworkSolPrepResult "NetworkSolPrepResult": @c sol (emitToStore + product write), the withheld-
- * constellation set (heartbeat), the datum-bump serialization (global_bump +
- * serialized_consts, product write), and the applied retro-bump set (heartbeat).
+ * Crossing outputs: the five members of the returned @ref GnssProcessor::NetworkSolPrepResult "NetworkSolPrepResult"
+ * (stored as ep.prep) are read by networkEmitStore: @c sol, the withheld-constellation set (H heartbeat), the datum
+ * bump (global_bump + serialized_consts, E record) and the landed retro bumps (R record, the clock re-base's forced
+ * satellites).  The epoch-status row counts the retro bumps too, and @c sol is read after the emission by the roster
+ * audit, the live record and the station verdict's return.
  *
- * Ordering contract: runs on the post-fit @p x_s after SB_CLOCKUPD (whose
- * @c clock_osc drift it publishes as C1) and before SB_EMITSTORE
- * (which consumes the returned @ref GnssProcessor::NetworkSolPrepResult "NetworkSolPrepResult").  It mutates persistent
- * carries (the disc-pending sets, prev_pivot/last_pivot, emitted_anchor,
- * last_if_pin_sel, ura_retro_sats, the RTB-7 ramp state) and the emit-side objects
- * (@c emitter datum/disc bumps; opens @c product_writer at first emit).  The caller
+ * Ordering contract: runs on the solution the wire carries (ep.x_emit()) in the SB_SOLPREP bracket, before
+ * SB_EMITSTORE, which consumes the returned @ref GnssProcessor::NetworkSolPrepResult "NetworkSolPrepResult".  This
+ * epoch's SB_CLOCKUPD runs after the emission, so the @c clock_osc drift published as C1 is the one the previous
+ * epoch left.  The seam mutates persistent state (the satellites' pending disc bits and last_if_pin_sel, prev_pivot
+ * and last_pivot, emitted_anchor, the RTB-7 ramp state) and the emit-side objects (@c emitter datum/disc bumps; opens
+ * @c product_writer at first emit).  The caller
  * keeps the @c networkSubBegin/End(SB_SOLPREP) brackets.
  */
 
@@ -70,8 +70,8 @@ struct NetworkRunTraces;    // network/diag/RunTraces.hpp, included in the .cpp 
 /**
  * @brief The five SB_SOLPREP locals that SB_EMITSTORE and the heartbeat consume.
  *
- * Returned by value (moved out of the seam's body-locals); the caller re-aliases
- * each member so the unchanged downstream SB_EMITSTORE code reads the old names.
+ * Returned by value; the driver stores it as @c ep.prep, and each reader binds the members it uses in its own
+ * preamble.
  */
 struct NetworkSolPrepResult {
     NetworkSolutionEpoch     sol;                   ///< The prepared solution epoch (post prune/URA/σ stamps).
@@ -81,7 +81,7 @@ struct NetworkSolPrepResult {
     std::set<std::string>    retro_emit_sats;       ///< Per-sat disc bumps that landed this emit: B1 retro plus the
                                                     ///< folded queue marks (eph-cutover / CB-excursion / clock-anchor /
                                                     ///< IF-pin reselect / CB-reseed), serialized as the R record
-                                                    ///< (replay) + heartbeat.
+                                                    ///< (replay) and counted in the epoch-status row.
 };
 
 struct SignalRoster;            // network/assembly/SignalRoster.hpp
@@ -131,18 +131,18 @@ struct EpochEvents;             // network/driver/Epoch.hpp
  *            run.traces (traces), run.setup (setup). Read: run.config (config_), run.log
  *            (log), run.engines.est (est).
  * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se), ep.x_emit()
- *           (x_s), ep.solve.plan (plan), ep.clock.pl_now_s (pl_now_s), ep.solve.datum_changed
- *           (datum_changed), ep.solve.changed_consts (changed_consts), ep.solve.sigma0_adapt
- *           (sigma0_adapt), ep.solve.perconst_active (perconst_active),
- *           ep.solve.perconst_publish (perconst_publish), ep.solve.perconst_dec_withhold
- *           (perconst_dec_withhold), ep.solve.perconst_stats (perconst_stats).
+ *           (x_s), ep.solve.plan (plan), ep.clock.pl_now_s (pl_now_s), ep.solve.datum_changed (datum_changed), and
+ *           of ep.solve, under their own names, changed_consts, sigma0_adapt, perconst_active, perconst_publish,
+ *           perconst_dec_withhold and perconst_stats; ep.events (events_ro) and of it code_datum (code_datum_ev),
+ *           gross (gross_ev), handover (handover_ev) and phase_datum.this_epoch_anchor
+ *           (this_epoch_anchor).
  *
  * The former parameters, by binding:
  *   - @p ctx = run.ctx: [in/out] carry (disc-pending sets, pivots, anchors, URA/ramp state) + counters (iod, generation_id, n_emitted, runaway/perconst tallies) + knobs.  Passed whole so that a missing `&` cannot drop a carry/emit mutation; the body opens with an alias preamble copied from the former run-TU alias block.
- *   - @p config_ = run.config: networkEmitPhaseBiasSigma / networkEmitCombinedSigma + nc = getNetworkConfig() (warmup_ura_floor_m/epochs).
+ *   - @p config_ = run.config: the switches of the phase-bias sigma, the combined sigma and the wire fill, and nc = getNetworkConfig().
  *   - @p log = run.log: "main_log": generation-id / runaway / withhold / contract / anchor-handover lines.
- *   - @p traces = run.traces: events_trace + the emitEvent forwarder.
- *   - @p setup = run.setup: [in/out] emit-side objects: emitter (datum/disc bumps), product_writer (opened at first emit), prod_path, pending_contract, contract_pending, brdc_rts.
+ *   - @p traces = run.traces: events_trace + the emitEvent forwarder, and the two satellite bias traces.
+ *   - @p setup = run.setup: [in/out] emitter, product_writer, pending_contract, contract_pending, pending_h_pre_open; read: prod_path, brdc_rts, prior_product_run_count.
  *   - @p se = ep.se: Current synced epoch (content time / week / TOW).
  *   - @p est = run.engines.est: toSolutionEpoch / sharedCovariance / *Column / zeroPhaseGaugeColumns (all const).
  *   - @p x_s = ep.x_emit(): Post-fit shared solution vector.
@@ -183,12 +183,12 @@ struct NetworkRunEndView;
 
 /**
  * @brief Run-end report: solution prep: the clock-runaway quarantine (RT0-5), the per-constellation
- *        sigma0 carve-out (RTA-10).
+ *        sigma0 carve-out (RTA-10), the per-signal wire fill.
  *
- * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
- * beside it in SolPrep.cpp, print in this order, each gated on its own knob:
- *   - networkClockRunawayRunEnd: the clock-runaway quarantine (RT0-5).
- *   - networkPerConstellationRunEnd: the per-constellation sigma0 carve-out (RTA-10).
+ * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined beside it in SolPrep.cpp, print in this
+ * order, each gated on its own knob: networkClockRunawayRunEnd (the clock-runaway quarantine, RT0-5),
+ * networkPerConstellationRunEnd (the per-constellation sigma0 carve-out, RTA-10) and networkWireFillRunEnd (the
+ * per-signal wire fill, network.n3c_wire_per_signal).
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0, or the last non-zero verdict of its sections.
@@ -200,17 +200,17 @@ int networkSolPrepRunEnd(const NetworkRunEndView& v);
 /// @brief Run-scope counters of SolPrep, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct SolPrepCounters {
     // Per-run solution-generation id, minted at the first emit from that epoch's GPS
-    // time: deterministic under replay (the id is serialized per epoch), and different
-    // across live restarts, which make their first emit later.  0 = unset.
+    // time: deterministic under replay (the id is serialized per epoch), and different after a cold
+    // restart, whose first emit is later; a warm resume restores the earlier run's id.  0 = unset.
     uint32_t generation_id = 0;   ///< per-run solution-generation id of the emitted product (0 = unset)
-    // The producer run within the generation's history (the S line's run=): restored from a resumed snapshot, then at
-    // the writer's open the larger of it and the count in the product file the open truncates, plus 1.  0 = unset.
+    // The producer run within the generation's history (the S line's run=): restored from a resumed snapshot; at the
+    // writer's open 1 without a counted snapshot, else the larger of it and the replaced file's, plus 1.  0 = unset.
     uint32_t run_count = 0;       ///< the producer run of the S line's run= (0 = unset; network.emit_generation_id)
     // Product time (s) of the last written S contract line (the deferred v2 header
     // counts as the first); -1 until the contract writer opens.
     double last_contract_emit_s = -1.0;   ///< product time (s) of the last S contract line written; -1 until the contract writer opens
-    long long n_resume_datum_first_reattach = 0; ///< PHASE_DATUM/eq34_reattach (tree-edge handovers) there
-    long long n_resume_datum_first_cb_disc  = 0; ///< CB_DATUM/reseed_disc_landed satellites there
+    long long n_resume_datum_first_reattach = 0; ///< anchor handovers at the first emit after a warm resume
+    long long n_resume_datum_first_cb_disc  = 0; ///< CB_DATUM/reseed_disc_landed satellites at that emit
     /// Emit-site outcome of the continued pair changes (emit_clock_disc
     /// only): re-selection discontinuities left undeclared for a continued satellite
     /// (its last emitted pair was the pair the builder continued from, and no re-seed
