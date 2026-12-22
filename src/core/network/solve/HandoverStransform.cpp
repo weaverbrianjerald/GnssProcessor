@@ -496,8 +496,8 @@ void networkHandoverStransform(NetworkRunContext& ctx,
             if (const std::optional<System> csys = net::constellationOfLetter(ctx.entities, c)) {
                 const net::ConstellationTable& cons_rows = ctx.entities.constellations;
                 if (const auto* cx = net::get(cons_rows, *csys, &net::ConstellationState::cxu_pivot)) {
-                    p_out   = cx->first;
-                    p_level = cx->second;
+                    p_out = cx->first;
+                    if (ctx.knobs.cta_step_move) p_level = cx->second;
                 }
                 else if (const std::string* lp =
                              net::get(cons_rows, *csys, &net::ConstellationState::last_pivot))

@@ -11210,19 +11210,32 @@ namespace GnssProcessor {
             jval<bool>(json, "network.clock_anchor_step_move", "", false);
         if (network_config_->clock_anchor_step_move) {
             const auto& sq = network_config_->slip_qc;
+            // The pooled event rule reads nothing once each satellite's common step is taken out of the pool.
             const bool pooled = network_cycle_slip_if_phase_td_ && sq.if_phase_td_sat_clock_event
-                             && sq.if_phase_td_sat_centre != SlipQcConfig::IfTdCentre::Satellite;
+                             && sq.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::None;
             const char* why = nullptr;
-            if (!network_clock_temporal_anchor_)
-                why = "needs network.clock_temporal_anchor: no clock is held, and the solve follows a step by "
-                      "itself.";
+            if (!network_clock_temporal_anchor_ || network_clock_model_)
+                why = "needs network.clock_temporal_anchor, and network.clock_model off, which disarms it: no "
+                      "clock is held, and the solve follows a step by itself.";
             else if (!network_carry_coupling_exact_update_)
                 why = "needs network.carry_coupling_exact_update: the value a pivot is pinned at is kept with "
                       "its stash.";
             else if (!pooled && !network_config_->clock_anchor_step_release)
                 why = "needs a source of satellite clock steps: network.cycle_slip.if_phase_td with "
-                      "network.cycle_slip.if_phase_td_sat_clock_event (which reads none under "
-                      "if_phase_td_sat_centre 'satellite'), or network.clock_anchor_step_release.";
+                      "network.cycle_slip.if_phase_td_sat_clock_event (which reads none under either form of "
+                      "if_phase_td_sat_centre), or network.clock_anchor_step_release.";
+            else if (network_apriori_source_ == NetworkAprioriSource::BrdcRts)
+                why = "is refused with network.apriori_source brdc_rts: a change of broadcast record is read as a "
+                      "clock step, and the re-level at the cut-over answers it, so the clock would move twice.";
+            else if (network_apriori_clock_track_)
+                why = "is refused with network.apriori_clock_track: the track has already taken the step out of "
+                      "the modelled range.";
+            else if (network_handover_stransform_before_rows_)
+                why = "is refused with network.handover_stransform_before_rows: a change of pivot detected again "
+                      "after a skipped epoch would leave the new pivot's step out.";
+            else if (network_config_->emit_pb_hold)
+                why = "is refused with network.emit_pb_hold: the hold would carry a pivot's step into its held "
+                      "phase biases, and opens a new generation for a clock that is let go only.";
             else if (!network_config_->state_snapshot_path.empty())
                 why = "is refused with network.state_snapshot_path: a snapshot has no place for the value a "
                       "pivot was moved to, and a resume would pin it at 0 again.";

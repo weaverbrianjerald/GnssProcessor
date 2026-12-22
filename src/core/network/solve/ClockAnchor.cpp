@@ -1196,9 +1196,10 @@ int networkClockAnchorRunEnd(const NetworkRunEndView& v) {
     if (ctx.knobs.cta_step_move)
         log->info("Network (clock steps on the clock itself, network.clock_anchor_step_move): {} measured step(s) "
                   "moved the pinned value of a clock pivot, {} the carried value of another satellite, largest "
-                  "{:.3f} m; {} step(s) of a satellite whose clock was not kept yet.  Only zeros mean that the "
-                  "phase named no satellite clock step.",
-                  c.cta_step_move_pivot, c.cta_step_move_carried, c.cta_step_move_max_m, c.cta_step_move_none);
+                  "{:.3f} m; not applied: {} of a satellite whose clock was not kept yet, {} read mostly by "
+                  "stations back from an absence.  Only zeros mean that the phase named no satellite clock step.",
+                  c.cta_step_move_pivot, c.cta_step_move_carried, c.cta_step_move_max_m, c.cta_step_move_none,
+                  c.cta_step_move_late);
     if (c.cta_stop_released > 0)
         log->info("Network (guarded temporal clock anchor): {} of the gap trip(s) by a stop of the whole network alone, its "
                   "held integers tested; {} of these clocks held again after their first in-band epoch in place of {}.",

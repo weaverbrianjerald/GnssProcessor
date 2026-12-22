@@ -181,7 +181,7 @@ struct ClockStransformDenseResult {
     int         iq{-1};               ///< the incoming pivot's block row
     long long   rows{0};              ///< carried clocks with a block row re-expressed (q included)
     long long   parked{0};            ///< carried clocks of the constellation without a block row (the diagonal rule)
-    bool        p_added{false};       ///< the outgoing pivot was appended (value -c0, variance P_qq)
+    bool        p_added{false};       ///< the outgoing pivot was appended (value p_level - c0, variance P_qq)
     double      x_q_post{0.0};        ///< the incoming pivot's carried level after (expected 0)
     double      var_saved{0.0};       ///< summed (var_i + P_qq) - P'_ii over the re-expressed clocks other than q (m^2): what the diagonal bump over-states
     double      contrast_maxdev{0.0}; ///< largest |change| of a clock-contrast variance P_ii + P_jj - 2 P_ij over the constellation's rows (m^2)
@@ -240,8 +240,8 @@ struct ClockStransformDenseResult {
  * @param q        The incoming pivot.
  * @param p_out    The outgoing pivot (the frame the block is in); empty: nothing is
  *                 appended.
- * @param p_level  The value the outgoing pivot was pinned at (m): 0 unless a step of its clock moved
- *                 it (@c network.clock_anchor_step_move).
+ * @param p_level  The value the outgoing pivot was pinned at (m), which a step of its clock can have
+ *                 moved (@c network.clock_anchor_step_move); the caller gives 0 without that key.
  * @return What was done.
  */
 ClockStransformDenseResult applyClockStransformDense(NetworkCarryState& carry, net::NetworkEntities& entities, char c,

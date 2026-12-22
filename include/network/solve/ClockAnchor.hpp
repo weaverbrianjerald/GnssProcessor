@@ -533,6 +533,7 @@ struct ClockAnchorCounters {
     long long cta_step_move_pivot = 0;   ///< measured clock steps applied to a pinned pivot's value (network.clock_anchor_step_move)
     long long cta_step_move_carried = 0; ///< ...to the carried value of another satellite, which is let go besides
     long long cta_step_move_none = 0;    ///< ...of a satellite whose clock nothing carried yet: nothing to move
+    long long cta_step_move_late = 0;    ///< ...read mostly by stations back from an absence, and not applied: it may be one that is applied already
     double    cta_step_move_max_m = 0.0; ///< ...and the largest step applied (m)
     long long cta_trip_gap = 0;          ///< decouples: per-sat elapsed time over network.clock_anchor_max_gap_s
     long long cta_trip_datum = 0;        ///< decouples: a datum change retired this satellite's frame

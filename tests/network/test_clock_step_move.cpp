@@ -12,7 +12,10 @@
  *   - a step of a carried clock moves its carried value and leaves the pivot and the others;
  *   - a satellite whose clock is not kept yet is counted and nothing is created for it;
  *   - with the key off, and without an event, nothing moves;
- *   - the coupling rows' inputs take the pivot at its moved value;
+ *   - a step of the pivot reaches the terms on it of every carried station state (ambiguity, zenith
+ *     delay, position), and the row each of them builds says the same of the station before and after;
+ *   - a step read mostly by stations back from an absence is not applied (it may be applied already);
+ *   - the recorded pinned value of a constellation that is absent for an epoch stays, with the key;
  *   - the datum plan pins a standing pivot at its moved value, a satellite that takes over at 0, and no
  *     other pin changes;
  *   - an epoch in which the pivot steps by 3 m: with the key the held clocks stay held, exact, untripped
@@ -20,8 +23,9 @@
  *     no test tripped, which is the gap the key closes;
  *   - a change of pivot in the epoch in which the incoming satellite steps, and one after the outgoing
  *     pivot has stepped: every clock lands at its level against the new pivot;
- *   - the loader: default off, accepted with either source of steps, refused without the anchor, without
- *     the exact coupling update, without a source that reads anything and with a snapshot path.
+ *   - the loader: default off, accepted with either source of steps; refused without the anchor, without
+ *     the exact coupling update, without a source that reads anything, and with each key under which a
+ *     step would be answered twice, half or lost.
  */
 
 #include <gtest/gtest.h>
@@ -31,6 +35,7 @@
 #include "logging/LogManager.hpp"
 #include "math/TimeUtils.hpp"
 #include "network/driver/Epoch.hpp"
+#include "network/carry/Coupling.hpp"
 #include "network/driver/Run.hpp"
 #include "network/solve/ClockAnchor.hpp"
 #include "network/solve/ClockStepMove.hpp"
@@ -40,6 +45,7 @@
 #include "network/state/CarryDisposition.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
+#include "../support/CarriedTerms.hpp"
 #include "../support/NetworkTestRun.hpp"
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
 
@@ -182,11 +188,14 @@ struct Bed {
         return 0.0;
     }
 
-    /// The epoch up to the station rows' inputs, as the driver orders it.
-    NetworkEpoch& begin(const std::map<std::string, double>& steps) {
+    /// The epoch up to the station rows' inputs, as the driver orders it.  The first @p n_seeing stations see G01.
+    NetworkEpoch& begin(const std::map<std::string, double>& steps, std::size_t n_seeing = 0) {
         NetworkEpoch& e = fx.newEpoch(kEpoch);
         e.clock = EpochClock{30.0, now, true};
         e.events.slip.sat_clock_step = steps;
+        PppObservation seen;
+        seen.satellite = "G01";
+        e.pass_a.modeled.assign(n_seeing, {seen});
         clockAnchorBeginEpoch(fx.ctx());
         networkClockStepMove(fx.run(), e);
         networkCarryDecide(fx.run(), e);
@@ -284,17 +293,94 @@ TEST(ClockStepMove, OffOrWithoutAnEventNothingMoves) {
     }
 }
 
-/// A station row takes its terms on the pivot about this value, so the pivot's step reaches no station state.
-TEST(ClockStepMove, TheCouplingRowsTakeThePivotAtItsMovedValue) {
-    Bed b("rows", kKey);
-    const NetworkEpoch& e = b.begin({{"G01", 3.0}});
-    networkCouplingExactPrepare(b.fx.run(), e);
-    const CouplingExactEpoch& xe = b.fx.ctx().carry.cxu_epoch;
-    ASSERT_EQ(xe.pivot.count('G'), 1u);
-    EXPECT_EQ(xe.pivot.at('G').first, b.fx.est().clockColumn("G01"));
-    EXPECT_DOUBLE_EQ(xe.pivot.at('G').second, -3.0);
-    ASSERT_EQ(xe.shat_s.size(), 3);
-    EXPECT_DOUBLE_EQ(xe.shat_s.sum(), 1.0 - 0.5 + 2.0) << "the other clocks at their carried values";
+/// The pivot's step reaches no station state: every carried entry with a term on it (an ambiguity, a zenith delay, a
+/// position) builds a row that asks the same of the station at the clocks after the step as before it.
+TEST(ClockStepMove, TheStationRowsSayTheSameThroughAStepOfThePivot) {
+    // What a row leaves for the station's own state, at the clocks x: y - sum of its shared terms.
+    std::map<double, std::vector<double>> left;   // step of G01 -> one value a carried entry
+    for (const double step : {0.0, 3.0}) {
+        Bed b(step == 0.0 ? "rows_quiet" : "rows_step", kKey);
+        net::NetworkEntities& ent = b.fx.ctx().entities;
+        const auto carried = [&b] {   // the pivot's term is exact (no variance), G02's has the clock's
+            LocalCarry lc{0.4, 1e-4, b.now - 30.0};
+            lc.coupling = {gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0, -0.7, 0.0, 0.0),
+                           gnss_test::coupledShared(SharedParamKind::Clock, "G02", "", 0, 0, 'C', 0, 0.4, 1.0, 1e-4)};
+            return lc;
+        };
+        net::putArc(ent, {0, "G03", "L1C"}, &net::ArcState::amb) = carried();
+        net::put(ent.stations, StationId{0}, &net::StationState::zwd) = carried();
+        net::put(ent.stations, StationId{1}, &net::StationState::pos).enu[2] = carried();
+        std::map<std::string, double> steps;
+        if (step != 0.0) steps["G01"] = step;
+        networkCouplingExactPrepare(b.fx.run(), b.begin(steps));
+        const CouplingExactEpoch& xe = b.fx.ctx().carry.cxu_epoch;
+        ASSERT_EQ(xe.pivot.count('G'), 1u);
+        EXPECT_DOUBLE_EQ(xe.pivot.at('G').second, -step);
+        const LocalCarry* entries[] = {net::getArc(ent.arcs, net::ArcTuple{0, "G03", "L1C"}, &net::ArcState::amb),
+                                       net::get(ent.stations, StationId{0}, &net::StationState::zwd),
+                                       &*net::get(ent.stations, StationId{1}, &net::StationState::pos)->enu[2]};
+        const std::map<Eigen::Index, double> x{{b.fx.est().clockColumn("G01"), -step},
+                                               {b.fx.est().clockColumn("G02"), 1.0},
+                                               {b.fx.est().clockColumn("G03"), -0.5},
+                                               {b.fx.est().clockColumn("G04"), 2.0}};
+        for (const LocalCarry* lc : entries) {
+            ASSERT_NE(lc, nullptr);
+            EXPECT_DOUBLE_EQ(lc->coupling[0].s_prev, -step);
+            EXPECT_DOUBLE_EQ(lc->coupling[1].s_prev, 1.0);
+            StationAssembly    slot;
+            GlobalVtecShConfig shc{};
+            net::SatSignalTable hist;
+            CouplingRowBuilder cb{b.fx.est(), shc, /*q_clock=*/1e-6, /*q_cb=*/1e-6, /*q_pb=*/1e-6,
+                                  /*tu=*/true, /*gauge=*/false, /*reinit=*/false, hist, slot};
+            cb.cxu = &xe;
+            PendCplRow row;
+            double     sigma2 = 0.0;
+            ASSERT_TRUE(cb.scalarRowIngredients(0, lc->value_abs, *lc, 2e-4, 30.0, row, sigma2));
+            ASSERT_EQ(slot.cxu.rows_exact, 1);
+            double y = row.y;
+            for (const auto& [column, m] : row.shared) y -= m * x.at(column);
+            left[step].push_back(y);
+        }
+    }
+    ASSERT_EQ(left[0.0].size(), 3u);
+    for (std::size_t k = 0; k < 3; ++k) EXPECT_NEAR(left[3.0][k], left[0.0][k], 1e-12) << "entry " << k;
+}
+
+/// A station that comes back reads every step since it left.  Named mostly by such stations, a step may be one
+/// that is applied already, and is left; named mostly by stations that were there, it is applied.
+TEST(ClockStepMove, AStepReadByStationsBackFromAnAbsenceIsNotApplied) {
+    for (const std::size_t n_steady : {std::size_t{2}, std::size_t{3}}) {
+        Bed b("late", kKey);
+        for (int i = 0; i < 5; ++i)
+            net::putArc(b.fx.ctx().entities, {i, "G01", "L1C"}, &net::ArcState::amb) =
+                LocalCarry{0.0, 1e-4, b.now - (static_cast<std::size_t>(i) < n_steady ? 30.0 : 300.0)};
+        b.begin({{"G01", 1.25}}, /*n_seeing=*/5);
+        const auto& C = b.fx.ctx().counters;
+        EXPECT_EQ(C.cta_step_move_late, n_steady == 2 ? 1 : 0);
+        EXPECT_EQ(C.cta_step_move_pivot, n_steady == 2 ? 0 : 1);
+        EXPECT_DOUBLE_EQ(b.pinnedAt(), n_steady == 2 ? 0.0 : -1.25);
+    }
+}
+
+/// A constellation without a registered clock this epoch keeps the value its pivot stands at, with the key.
+TEST(ClockStepMove, TheRecordOfAnAbsentConstellationStays) {
+    net::NetworkEntities ent;
+    const auto level = [&ent](System sys) {
+        return net::get(ent.constellations, sys, &net::ConstellationState::cxu_pivot);
+    };
+    const auto fill = [&ent] {
+        net::put(ent.constellations, System::GPS, &net::ConstellationState::cxu_pivot)     = {"G01", -1.25};
+        net::put(ent.constellations, System::Galileo, &net::ConstellationState::cxu_pivot) = {"E02", 0.5};
+    };
+    fill();
+    dropStashedClockPivots(ent.constellations, {"G01", "G02"}, /*keep_absent=*/true);
+    EXPECT_EQ(level(System::GPS), nullptr) << "written again by the stash";
+    ASSERT_NE(level(System::Galileo), nullptr);
+    EXPECT_DOUBLE_EQ(level(System::Galileo)->second, 0.5);
+    fill();
+    dropStashedClockPivots(ent.constellations, {"G01", "G02"}, /*keep_absent=*/false);
+    EXPECT_EQ(level(System::GPS), nullptr);
+    EXPECT_EQ(level(System::Galileo), nullptr);
 }
 
 /// The plan: the standing pivot at its moved value, an incoming one at 0, no other pin touched.
@@ -393,6 +479,20 @@ TEST(ClockStepMove, LoaderDefaultOffAndRefusals) {
                                            + "    \"cycle_slip\": { \"if_phase_td\": false, "
                                              "\"if_phase_td_sat_clock_event\": true },\n"))
         << "the event rule reads nothing without the detectors";
+    const std::string kBase = kAnchor + kCarry + kExact;
+    for (const char* form : {"true", "\"satellite\""})
+        EXPECT_TRUE(refused("centred", kBase + "    \"cycle_slip\": { \"if_phase_td\": true, "
+                                               "\"if_phase_td_sat_clock_event\": true, \"if_phase_td_sat_centre\": "
+                                             + form + " },\n"))
+            << "the event rule reads nothing when the pool is centred, form " << form;
+    EXPECT_TRUE(refused("clock_model", kBase + kSource + "    \"clock_model\": true,\n")) << "the anchor is disarmed";
+    EXPECT_TRUE(refused("brdc_rts", kBase + kSource + "    \"apriori_source\": \"brdc_rts\",\n"))
+        << "the re-level at a record change answers the same step";
+    EXPECT_TRUE(refused("before_rows", kBase + kSource
+                                           + "    \"scoped_handover_response\": true,\n"
+                                             "    \"handover_stransform\": true,\n"
+                                             "    \"handover_stransform_before_rows\": true,\n"));
+    EXPECT_TRUE(refused("pb_hold", kBase + kSource + "    \"emit_pb_hold\": true,\n"));
     EXPECT_TRUE(refused("snapshot", kAnchor + kCarry + kExact + kSource
                                         + "    \"state_snapshot_path\": \"clock_step_move_snapshot.txt\",\n"));
 }

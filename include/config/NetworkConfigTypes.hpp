@@ -3041,8 +3041,10 @@ namespace GnssProcessor {
         /// pivot's own links, from about a decimetre on as a whole cycle on both bands.  It closes that gap at every
         /// epoch, the epochs of a change of pivot included, which network.clock_anchor_datum_keep would otherwise
         /// leave open.  Needs network.clock_temporal_anchor, network.carry_coupling_exact_update and a source of
-        /// steps; refused without them and with network.state_snapshot_path, whose records have no place for a moved
-        /// pivot.  Acts at a named step only; not fingerprinted.  Default off: byte-identical.
+        /// steps; refused without them, with network.state_snapshot_path, whose records have no place for a moved
+        /// pivot, and with four keys under which a step would be answered twice or half: network.apriori_source
+        /// brdc_rts, network.apriori_clock_track, network.handover_stransform_before_rows and network.emit_pb_hold.
+        /// Acts at a named step only; not fingerprinted.  Default off: byte-identical.
         bool   clock_anchor_step_move{false};
         /// @c network.zwd_birth_prior_sigma_m: the error of the wet-delay climatology for the whole network at
         /// once (m), e.g. 0.05.  When above 0, a station whose wet delay folds no carried value at an epoch (its
