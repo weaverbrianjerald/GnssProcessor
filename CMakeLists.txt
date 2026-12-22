@@ -180,6 +180,7 @@ add_library(gnss_core STATIC
     src/core/network/driver/SetupProducts.cpp
     src/core/network/driver/SetupStations.cpp
     src/core/network/driver/SetupProductSink.cpp
+    src/core/network/driver/SetupUser.cpp
     src/core/app/ApplicationConsumerReplay.cpp
     src/core/app/ClosedLoopUser.cpp
     src/core/network/driver/ApplicationNetworkAssembly.cpp
