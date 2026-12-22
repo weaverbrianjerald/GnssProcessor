@@ -678,6 +678,7 @@ struct MoveNet {
     std::vector<Eigen::Vector3d>           at{std::vector<Eigen::Vector3d>(kStations, Eigen::Vector3d::Zero())};
     Cycles                                 cycles;
     std::map<std::string, double>          step;        ///< The satellites' own steps so far (m).
+    std::set<std::pair<int, std::string>>  unseen;      ///< Satellites a station does not track.
     StationMoveEpoch                       moves;       ///< The last epoch's settled readings.
     std::vector<std::string>               gate_keys;   ///< The moved station's reference resets as the detector gave them.
     int                                    e{0};
@@ -742,6 +743,10 @@ struct MoveNet {
         int k = 0;
         for (const auto* sats : {&kGps, &kGal})
             for (const Sat& s : *sats) {
+                if (unseen.count({i, s.id})) {
+                    ++k;
+                    continue;
+                }
                 const auto [az, el] = skyAt(s, i);
                 const Eigen::Vector3d u = unitEnu(az, el);
                 PppObservation o{};
@@ -960,10 +965,9 @@ TEST(StationMoveStages, ASatellitesStepAtTheSameEpochIsNoSlipAnywhere) {
 }
 
 /// The station moves a metre toward its GPS reference while that satellite's clock steps by 20 cm, and the slip test takes
-/// the satellites' steps out.  The gate reads one common step and takes it out of the chain; the fit then leaves the
-/// chain's offset free and does not test its reference, so the gate's reset stays and G01 restarts although it did not
-/// slip.  Disabled until the code tests the reference of such a chain; that change enables it.
-TEST(StationMoveStages, DISABLED_AReferenceIsTestedWhenTheGateMovedItsChainAndTheStepsAreOut) {
+/// the satellites' steps out.  The gate reads one common step and takes it out of the chain; it goes back without the
+/// clock's share, and the fit finds that the move explains it: G01 is not restarted.
+TEST(StationMoveStages, AReferenceIsTestedWhenTheGateMovedItsChainAndTheStepsAreOut) {
     MoveNet n("gate_steps", kStepsOut);
     const auto [az, el] = skyAt(kGps.front(), kMoved);
     quietThenMove(n, unitEnu(az, el), {}, {{"G01", -0.20}});
@@ -973,6 +977,41 @@ TEST(StationMoveStages, DISABLED_AReferenceIsTestedWhenTheGateMovedItsChainAndTh
     EXPECT_TRUE(n.slipped.empty()) << n.slipped.size() << " arc(s) restarted";
     EXPECT_EQ(n.count().d_refs_kept, static_cast<long long>(n.gate_keys.size()));
     EXPECT_EQ(n.count().d_refs_slipped, 0);
+}
+
+/// The same with a slip of the reference on top: the move does not explain that, and G01 alone restarts.
+TEST(StationMoveStages, AReferenceThatSlippedAsWellRestartsWhenTheGateMovedItsChainAndTheStepsAreOut) {
+    for (const double cycles : {-1.0, 3.0}) {
+        SCOPED_TRACE(cycles);
+        MoveNet n("gate_steps_slip", kStepsOut);
+        const auto [az, el] = skyAt(kGps.front(), kMoved);
+        quietThenMove(n, unitEnu(az, el), {{{kMoved, "G01"}, cycles}}, {{"G01", -0.20}});
+        ASSERT_EQ(n.fx->setup().stations[kMoved].if_slip->getLastRefRebased(), std::set<std::string>{"G01_L1C_L2W"});
+        EXPECT_TRUE(n.pos(kMoved).opening.has_value());
+        EXPECT_EQ(n.slipped, (std::set<std::pair<int, std::string>>{{kMoved, "G01_L1C"}, {kMoved, "G01_L2W"}}));
+        EXPECT_EQ(n.count().d_refs_slipped, 1);
+    }
+}
+
+/// The satellites' reading needs five stations for a satellite.  With four others that track G01 its own step is not
+/// known: the offset of the chain the gate moved is free, G01 is not tested and keeps the gate's reset.  The station is
+/// opened all the same and no other arc restarts.  With five G01 is tested and kept.
+TEST(StationMoveStages, WithFewerThanFiveStationsTheReferenceOfAMovedChainKeepsItsReset) {
+    for (const int others : {kSatelliteStepMinStations - 1, kSatelliteStepMinStations}) {
+        SCOPED_TRACE(others);
+        const bool read = others >= kSatelliteStepMinStations;
+        MoveNet n("gate_steps_few", kStepsOut);
+        for (int i = others + 1; i < kStations; ++i) n.unseen.insert({i, "G01"});   // kMoved is one of the first
+        const auto [az, el] = skyAt(kGps.front(), kMoved);
+        quietThenMove(n, unitEnu(az, el));
+        ASSERT_EQ(n.fx->setup().stations[kMoved].if_slip->getLastRefRebased(), std::set<std::string>{"G01_L1C_L2W"});
+        EXPECT_TRUE(n.pos(kMoved).opening.has_value());
+        EXPECT_TRUE(n.moves.read.station.at(kMoved).steps_out);
+        EXPECT_EQ(n.slipped.size(), read ? 0u : 2u);
+        EXPECT_EQ(n.restarted(kMoved), read ? SatSet{} : SatSet{"G01"});
+        EXPECT_EQ(n.count().d_refs_kept, static_cast<long long>(n.gate_keys.size()) - (read ? 0 : 1));
+        EXPECT_EQ(n.count().d_refs_slipped, 0);
+    }
 }
 
 TEST(StationMoveStages, ThreeStationsOpenRouteBsWindow) {

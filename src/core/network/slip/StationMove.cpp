@@ -364,11 +364,14 @@ StationMoveReadings stationMoveReadings(const std::vector<NetStation>& stations,
                 const std::string reset = StateKeys::makeAmbiguityKey(ref_sat, c.pair);
                 const auto gate = det.getLastRefFireMedians().find(reset);
                 c.fired = gate != det.getLastRefFireMedians().end();
-                const bool gate_moved = c.fired && det.getLastRefRebased().count(reset) > 0;
-                // The satellites' steps are taken out of a chain the gate has moved without the reference's: the step
-                // cannot be put back there, and the offset takes it up.
-                c.free = det.getLastRefChanged().count(j.state_key) > 0 || (gate_moved && steps != nullptr);
-                gate_step.push_back(gate_moved && steps == nullptr ? gate->second : 0.0);
+                // What the gate took out is put back, less the satellites' steps in it once those are out of the values.
+                // Without the reference's own step that is not known, and the offset takes it up.
+                std::optional<double> back = 0.0;
+                if (c.fired && det.getLastRefRebased().count(reset) > 0)
+                    back = steps == nullptr ? gate->second
+                                            : satelliteStepGateBack(steps->pair.at(*pair), { i, ref_sat, 0.0, true }, gate->second);
+                c.free = det.getLastRefChanged().count(j.state_key) > 0 || !back;
+                gate_step.push_back(back.value_or(0.0));
                 r.in.chains.push_back(std::move(c));
             }
             StationMoveRow row;
