@@ -67,7 +67,9 @@
 #include "realtime/ObsEpochBuffer.hpp"         // The user's buffer between two network epochs (card U1S)
 #include "realtime/PhaseCarry.hpp"             // The user's 1 s carry: anchor, rows, solve, trace rows (card U1S)
 #include "realtime/UnsettledFloat.hpp"         // The float kept through a satellite's unsettled time
-#include "realtime/PbHoldLedger.hpp"         // Held phase-bias generation ledger
+#include "realtime/PbHoldLedger.hpp"         // Held phase-bias generation ledger, the presence edges of held keys
+#include "realtime/DeclaredRoster.hpp"       // The census of the producer's declared signal roster
+#include "realtime/RtStateSnapshot.hpp"      // The filter-state snapshot and the outcome of a staged restore
 #include "realtime/EphemerisJumpLedger.hpp"  // Last-used broadcast record per satellite, range-jump test
 #include "realtime/ConsumerSatTrace.hpp"     // Per-satellite consumer readout row
 #include "realtime/ArObserve.hpp"            // Observe-mode integer search: rows, counters, wire chain context
@@ -996,23 +998,6 @@ public:
     const PbHoldLedger::Counters& pbHoldCounters() const { return pb_hold_.counters(); }
 
     /**
-     * @struct PbHoldPresenceCounters
-     * @brief Presence edges of held phase-bias keys, counted whether or
-     *        not @c processing.ssr_pb_hold_presence_flip is armed.
-     *
-     * A key is "held" here once the hold ledger has recorded it, so an edge that
-     * happens on the epoch the entry leaves the store is still attributed to the
-     * hold.  @c answered counts the edges that took a reaction; with the knob off
-     * it stays 0 and @c appear + @c vanish is the number of full-bias steps the
-     * consumer absorbed unanswered (invariant #7, both edges).
-     */
-    struct PbHoldPresenceCounters {
-        std::size_t appear{ 0 };     ///< Held key applied now, not applied at the previous epoch.
-        std::size_t vanish{ 0 };     ///< Held key applied at the previous epoch, not applied now.
-        std::size_t answered{ 0 };   ///< Edges that took the A5 reaction (knob armed).
-        std::size_t suppressed{ 0 }; ///< Edges left alone by the declared-roster rule.
-    };
-    /**
      * @brief Run-end counters of the held-key presence edges.
      *
      * @return Const reference to the live counters; they only increase.
@@ -1031,35 +1016,6 @@ public:
     void logPbHoldPresenceSummary(const char* tag) const;
 
     // --- Declared signal roster at the consumer -----------
-    /**
-     * @struct RosterConsumerCounters
-     * @brief The consumer's half of the declared signal roster, one named counter per class.
-     *
-     * Every class carries a denominator so that a zero can be interpreted:
-     * @c epochs_declared at 0 means no declaration ever reached the store, which
-     * reads as an inert knob, not as agreement with anything.
-     */
-    struct RosterConsumerCounters {
-        long long epochs{ 0 };            ///< epochs the refresh ran (denominator).
-        long long epochs_declared{ 0 };   ///< of those, with a declaration in the store.
-        long long decl_changes{ 0 };      ///< times the declaration in the store changed.
-
-        // --- Freshness flips, with identity (E3) ----------------------------
-        long long flips{ 0 };             ///< freshness flips seen (denominator).
-        long long flips_phase{ 0 };       ///< of those, on carrier phase biases.
-        long long flips_code{ 0 };        ///< of those, on code biases.
-        long long flip_to_stale{ 0 };     ///< of those, fresh -> stale.
-        long long flip_to_fresh{ 0 };     ///< of those, stale -> fresh.
-        /// The three-way attribution of a flip, in the order the split is read:
-        long long flip_undeclared{ 0 };   ///< the declaration names no family for this signal (structurally absent).
-        long long flip_off_wire{ 0 };     ///< it does, but the store holds no record for this satellite (the family is absent here).
-        long long flip_stale{ 0 };        ///< a record exists and the gate refused it on age: a genuine staleness.
-        long long flip_no_decl{ 0 };      ///< no declaration was held, so the flip cannot be attributed at all.
-        long long flip_events{ 0 };       ///< ARC rows written for the flips (up to a per-run cap; the rest count in flip_events_suppressed).
-        long long flip_events_suppressed{ 0 };  ///< flips whose ARC row was not written because the per-run cap was reached.
-        // --- Responses the declaration changed (C2) --------------------------
-        long long flip_suppressed{ 0 };   ///< flips whose reset / re-inflation was withheld by the declared roster.
-    };
     /**
      * @brief The consumer's declaration census.  On a wire that
      *        carries no declaration (every producer before the declared roster), @c epochs_declared
@@ -1359,25 +1315,6 @@ public:
     static std::filesystem::path consumerSnapshotHistoryPath(
         const std::filesystem::path& network_snapshot_path, unsigned long long n_emitted);
 
-    /// Outcome of the one-shot staged warm resume (RealTimeEngineStateSnap.cpp),
-    /// so a harness or test can tell a restore from a cold start without parsing
-    /// the log.
-    struct RtSnapshotRestoreStatus {
-        /// What the one-shot staged restore did.
-        enum class Outcome {
-            NotStaged,   ///< No snapshot was staged (path empty, file absent or unparsable); the engine starts cold.
-            Restored,    ///< The staged snapshot was applied at the top of the first processEpoch call.
-            Discarded    ///< The staged snapshot was refused (age, fingerprint or layout gate); the engine starts cold.
-        };
-        Outcome     outcome{ Outcome::NotStaged };  ///< The result of the staged restore; NotStaged until one is attempted.
-        int         week{ 0 };            ///< Snapshot epoch (valid when Restored).
-        double      tow{ 0.0 };           ///< GPS time of week of the snapshot epoch (s; valid when Restored).
-        std::size_t n_states{ 0 };        ///< Snapshot state size (Restored).
-        std::size_t n_dynamic{ 0 };       ///< Snapshot dynamic-state count (Restored).
-        std::string scope;                ///< "core" | "full" (Restored).
-        std::size_t n_latches{ 0 };       ///< Initializer seed latches set by the restore (Restored; card CRS2).
-        std::string reason;               ///< The refusal reason (Discarded).
-    };
     /**
      * @brief The outcome of the one-shot staged warm resume.
      *

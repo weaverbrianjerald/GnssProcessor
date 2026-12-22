@@ -186,4 +186,24 @@ public:
                      std::string* err);
 };
 
+/// Outcome of the one-shot staged warm resume (RealTimeEngineStateSnap.cpp),
+/// so a harness or test can tell a restore from a cold start without parsing
+/// the log.
+struct RtSnapshotRestoreStatus {
+    /// What the one-shot staged restore did.
+    enum class Outcome {
+        NotStaged,   ///< No snapshot was staged (path empty, file absent or unparsable); the engine starts cold.
+        Restored,    ///< The staged snapshot was applied at the top of the first processEpoch call.
+        Discarded    ///< The staged snapshot was refused (age, fingerprint or layout gate); the engine starts cold.
+    };
+    Outcome     outcome{ Outcome::NotStaged };  ///< The result of the staged restore; NotStaged until one is attempted.
+    int         week{ 0 };            ///< Snapshot epoch (valid when Restored).
+    double      tow{ 0.0 };           ///< GPS time of week of the snapshot epoch (s; valid when Restored).
+    std::size_t n_states{ 0 };        ///< Snapshot state size (Restored).
+    std::size_t n_dynamic{ 0 };       ///< Snapshot dynamic-state count (Restored).
+    std::string scope;                ///< "core" | "full" (Restored).
+    std::size_t n_latches{ 0 };       ///< Initializer seed latches set by the restore (Restored; card CRS2).
+    std::string reason;               ///< The refusal reason (Discarded).
+};
+
 } // namespace GnssProcessor
