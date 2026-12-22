@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1689 dump statements.
+// 656 public const getters without arguments; 1690 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1430,6 +1430,7 @@ add("getNetworkConfig.amb_float_declared_handover", cfg.getNetworkConfig().amb_f
 add("getNetworkConfig.phase_colour_state", cfg.getNetworkConfig().phase_colour_state);
 add("getNetworkConfig.coupling_absent_update", cfg.getNetworkConfig().coupling_absent_update);
 add("getNetworkConfig.trace_station_return", cfg.getNetworkConfig().trace_station_return);
+add("getNetworkConfig.trace_covariance_identity", cfg.getNetworkConfig().trace_covariance_identity);
 add("getNetworkConfig.estimate_tropo_gradients", cfg.getNetworkConfig().estimate_tropo_gradients);
 add("getNetworkConfig.tropo_gradient_prior_sigma_m", cfg.getNetworkConfig().tropo_gradient_prior_sigma_m);
 add("getNetworkConfig.phase_colour_sigma_zen_m", cfg.getNetworkConfig().phase_colour_sigma_zen_m);

@@ -90,6 +90,7 @@
 #include "network/carry/StationPositionPrior.hpp"   // networkStationPositionRunEnd
 #include "network/solve/PhaseDatum.hpp"
 #include "network/solve/AnchorLevelHold.hpp"
+#include "network/diag/CovarianceIdentity.hpp"   // networkCovarianceIdentityRunEnd
 #include "network/diag/PhaseVisibleDiag.hpp"
 #include "network/qc/PrefitCensus.hpp"
 #include "network/qc/PriorResidual.hpp"
@@ -283,6 +284,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/emit/PhaseFrameHold.cpp", networkPhaseFrameHoldRunEnd},
     {"the phase-visible consistency (PVN)",
      "network/diag/PhaseVisibleDiag.cpp", networkPhaseVisibleRunEnd},
+    {"the covariance identity between two epochs",
+     "network/diag/CovarianceIdentity.cpp", networkCovarianceIdentityRunEnd},
     {"the exact coupling time update (CTU, WSX, SCL, SCL2)",
      "network/carry/CouplingExact.cpp", networkCouplingExactRunEnd},
     {"the LS-VCE carry-variance monitor and factor",

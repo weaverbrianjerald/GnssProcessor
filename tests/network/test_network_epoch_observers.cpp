@@ -30,6 +30,7 @@
 #include "network/qc/Vcf.hpp"
 #include "network/assembly/MultiGnss.hpp"
 #include "network/assembly/ParamInventory.hpp"
+#include "network/diag/CovarianceIdentity.hpp"
 #include "network/diag/PhaseVisibleDiag.hpp"
 #include "network/qc/PrefitCensus.hpp"
 #include "network/qc/RedundancyCensus.hpp"
@@ -65,6 +66,7 @@ const Pinned kPinned[] = {
     {"networkEpochScheduleEdges",           Slot::Admitted,      &networkEpochScheduleEdges},
     {"networkLevelAuthorityCensus",         Slot::BeforeColumns, &networkLevelAuthorityCensus},
     {"networkPhaseVisibleMonitor",          Slot::AfterClockQc,  &networkPhaseVisibleMonitor},
+    {"networkCovarianceIdentity",           Slot::AfterClockQc,  &networkCovarianceIdentity},
     {"networkLedgerEmitFold",               Slot::RosterTail,    &networkLedgerEmitFold},
     {"networkSecondPhaseEpochTail",         Slot::RosterTail,    &networkSecondPhaseEpochTail},
     {"networkChannelAllEpoch",              Slot::RosterTail,    &networkChannelAllEpoch},

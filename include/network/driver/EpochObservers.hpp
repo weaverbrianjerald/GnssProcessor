@@ -52,7 +52,9 @@
  *     census row) and upstream of every withhold decision (it measures through withhold eras).
  *   - AfterClockQc: after SB_CLOCKUPD closes, before SB_ROSTER opens.  The phase-visible
  *     instrument runs after the epoch's last re-solve, while the fold capture
- *     still holds the prior (the stash at SB_STASH_STATUS overwrites it).
+ *     still holds the prior (the stash at SB_STASH_STATUS overwrites it).  The covariance identity
+ *     runs there too: the assembled rows are the ones the last solve took, and the exact coupling
+ *     epoch still holds the border the last epoch left.
  *   - RosterTail: inside SB_ROSTER, after networkSignalRosterAudit.  The ledger emit's fold
  *     half needs the ledger's admitted machine the audit has just advanced (an admitted arc
  *     birth at this epoch does not exist before the audit).  The second phase channel's tail
@@ -135,7 +137,7 @@ struct NetworkEpochObserverRow {
 };
 
 /// The number of rows of @ref kNetworkEpochObservers.
-inline constexpr std::size_t kNetworkEpochObserverCount = 31;
+inline constexpr std::size_t kNetworkEpochObserverCount = 32;
 
 /// The observers in spine order (defined in network/driver/EpochObservers.cpp).
 extern const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEpochObservers;
