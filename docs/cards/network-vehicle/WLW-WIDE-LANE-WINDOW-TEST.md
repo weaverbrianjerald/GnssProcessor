@@ -1,0 +1,116 @@
+# WLW: the window test of a ring-fix decision's wide lane
+
+**STATUS**
+
+- **id:** WLW
+- **topic:** network-vehicle
+- **status:** open
+- **summary:** Registered 2026-12-22. Only the code measures a link's wide lane, and the ring fix takes every epoch's code error as new. Errors at low elevation last for tens of minutes, so 20 decisions of thirteen observed days stood a whole lane off at odds of better than a million to one. The test reads the lane's variance from the link's own arc (five windows, Student's t) and refuses a decision whose pair does not beat every other one by 1,000 to one. Built default off. The engine counts what the desk replay counts, decision by decision; the simulator bed, the refusing runs and three unseen days are owed.
+- **dates in the text:** 2026-12-21 to 2026-12-22
+- **knobs / posture:** `network.ring_fix.wl_window_test` (`off`, `count`, `refuse`; default `off`), `network.ring_fix.wl_window_level` (default 1). UNVALIDATED and PARAM, in no reference file.
+- **code:** `network/ar/RingFixWideLaneWindows` (the sums, the windows, the odds), the decision step in `network/ar/RingFix`, the code residuals in `network/ar/RingFixDecide`. In `int/2026-12-01` since round 50d (34f0208).
+- **run dirs:** `D:/GnssProcessorSupport/runs_wl1` (three Oregon days), `D:/GnssProcessorSupport/runs_wlwin` (the same days with the test on `count`), `D:/GnssProcessorSupport/runs_bed` (the simulator bed).
+- **source:** the managing session's order of 2026-12-21 (`gates/week_1221/orders/wide_lane_window_test_order.md`) and its rulings of 2026-12-22; desk page `gates/orbit_design_1221/WIDE_LANE_SIGMA.md`; reports `orbit-design_02.md`, `_04.md` and `_05.md` in `gates/week_1221/reports/`.
+
+**Outcome.** Built default off, in round 50d, with five windows at one wrong lane in 1,000. On three observed days the choice had not seen, the desk replay refuses six of eight wrong decisions, and the engine's own count equals the replay on all 11,544 decisions. The number of windows and the level are one lever, not two: averting more wrong lanes costs held integers either way. At the built setting the test averts 92 % of the wrong decisions made by observed arcs that start again later, for 1.5 points of the Galileo held share. An error that stands still through the arc is not seen.
+
+## 1. The fault
+
+The slant ionosphere is free at every epoch, so the two phases of a link fix everything but one number, and only the code
+measures it: the wide lane. The network's float is the weighted mean of the lanes the single epochs give, and its stated
+sigma falls with the root of their number, as if every epoch's code error were new. At low elevation a code error lasts for
+tens of minutes. A mean over the first half hour can then stand a whole lane off at a stated sigma of 0.06 to 0.14 lane.
+
+- A wrong lane of Galileo E1/E5a leaves 0.05 cycle in the ionosphere-free row, which no test of the phase sees. A wrong lane
+  of GPS L1/L2 leaves half a cycle, so GPS decisions are nearly safe by themselves.
+- **Found on thirteen days of 2026** (Oregon days 315 to 319, global days 143 to 147 and 153 to 155): 19 of 13,858 Galileo
+  decisions and 1 of 19,596 GPS decisions, each held for up to seven hours. They were named by the code of the whole arc, the
+  raw code of the station's links and the neighbours' ionosphere, at least two of the three agreeing.
+
+## 2. The test
+
+For every link that is not held and has a float, each epoch enters with its own wide lane, formed from its two post-fit code
+residuals under the rows' own weights. The arc runs from the birth of the two ambiguities.
+
+1. The variance of the mean is the spread of five windows of equal length (batch means), with four degrees of freedom. A
+   window needs two epochs, so an arc under ten never passes.
+2. Every pair of integers near the float is scored by the ionosphere-free row (Gaussian, its stated sigma) and by the wide
+   lane (Student's t with the windows' variance) together.
+3. The decision's own pair passes when it beats every other one by the odds asked for, 1,000 to one by default.
+
+The frequencies then decide where the test bites, and no satellite system is named in it. A link keeps 128 running sums. A
+move of the network's frame shifts the earlier epochs, so a whole-cycle move leaves the spread as it was.
+
+## 3. Its edges
+
+| edge | what happens |
+|---|---|
+| a decision due by the other tests does not pass | refused with cause `wl_window`, the count of equal epochs starts again, event RINGFIX `wl_window_wait` once |
+| it passes later | held after the same count; the hold carries the wait and whether the lane is the one it was due on |
+| either band is born, dropped or latched free; the link was a tree edge; a hold | the sums are emptied and counted |
+| the link ionosphere screen refuses a decision | the test's two runs of epochs start again with the count |
+| a warm resume | the sums are not in the saved state: a link that is not held starts them anew, and what the earlier epochs left in the float falls on the first window, so the test errs towards waiting |
+
+`count` forms all of this beside the decision and changes nothing.
+
+## 4. The number of windows and the level are one lever
+
+**How five came about.** The first forecast (2026-12-21, before any count) named eight windows at one in a million as the
+reading that counts. After ten days had been counted, five windows at 1 in 1,000 were chosen. Five is therefore tuned on those
+ten days.
+
+**Three days the choice had not seen** (Oregon days 315, 317 and 319). The forms, the rule and the forecast were frozen before
+the runs, and the wrong decisions were listed before any form was applied. Five and eight windows both averted six of eight, and
+eight cost less than a quarter as many held integers, so by the frozen rule eight took the place of five. That was read into
+eight cases, and it did not hold.
+
+**The curve.** Every observed Galileo arc of the thirteen days was started again 4 to 40 epochs later, as a pass would on
+another horizon. 201 wrong decisions from 35 arcs then appear. Each arc has one vote. This was counted after the choice, and 21
+of the 35 arcs are at two stations.
+
+| form | wrong decisions averted | Galileo held share lost, three new days | GPS |
+|---|---|---|---|
+| **five windows, 1 in 1,000 (built)** | **92 %** | **1.52 points** | **0.10** |
+| five windows, 1 in 500 | 87 % | 0.95 | 0.05 |
+| five windows, 1 in 200 | 78 % | 0.48 | 0.02 |
+| seven windows, 1 in 1,000 | 80 % | 0.48 | 0.03 |
+| eight windows, 1 in 1,000 | 74 % | 0.35 | 0.02 |
+| eight windows, 1 in 10,000 | 86 % | 1.09 | 0.08 |
+
+More windows and softer odds both buy held integers with averted cases, along one curve. The number of windows is no lever of
+its own, and `network.ring_fix.wl_window_level` reaches every point. **Ruled by the managing session on 2026-12-22:** five windows
+at 1 in 1,000, as built.
+
+## 5. What it does not see
+
+Both misses of the three days are at FWBD on day 315 (E32 and E27). The code stood a whole lane off, almost without moving, from
+the birth to the decision, 46 and 47 epochs. No spread of windows shows an error that does not change.
+
+The neighbours' ionosphere, averaged over the whole arc, names both, as it names all eight. The link ionosphere screen (card
+[LIS](LIS-LINK-IONOSPHERE-SCREEN.md)) has one epoch. Its desk test on the same days names five of the eight at the decision,
+MDMT E02 6.5 minutes later, ONAB E21 after 29 minutes and FWBD E27 after 69, because a rough ionosphere leaves them untestable
+at first. **On paper the two tests together stop seven of the eight at the decision.** They belong together: this one for a
+network without neighbours, the screen where there are neighbours, and neither alone.
+
+## 6. The engine counts what the desk counts
+
+Oregon days 315, 317 and 319, 24 hours, round 50d's engine (7d47f39e620c72e4), the test on `count`, the forecast frozen before.
+
+| day | decisions | not ready by the test: forecast, engine | verdicts that differ |
+|---|---|---|---|
+| 315 | 3,815 | 506, 506 | 0 |
+| 317 | 3,890 | 514, 514 | 0 |
+| 319 | 3,839 | 546, 546 | 0 |
+
+- The eight wrong decisions are judged as forecast: six not ready, FWBD E32 and E27 ready.
+- Two arcs differ by one epoch (PKDL E16 on day 315, RSBG G08 on day 319). Their ambiguities were dropped after that epoch's
+  solve. The engine starts the new arc at the next epoch, and the replay counted one too many. Neither verdict changes.
+- On day 317 the products and every trace are those of the run without the key, but for the test's own words, timings and paths.
+
+## 7. Owed
+
+1. The simulator bed with real code errors on its links: its own baseline first, then `refuse` at 1 in 1,000 and beside it at
+   1 in 500. The reference fixture cannot show the fault, because its code error is new at every epoch. The bed tells what
+   `refuse` averts and whether the integer comes right afterwards. It is no proof outside the sample.
+2. Three Oregon days nobody has seen, with the forecast frozen before: the proof outside the sample for the form as built.
+3. `refuse` on observed days: held share and users.
