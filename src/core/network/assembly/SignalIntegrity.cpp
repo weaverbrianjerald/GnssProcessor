@@ -381,8 +381,9 @@ void networkSignalIntegrity(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
                     // drains ran before this seam, so the funnel read here is what
                     // they left.
                     bool lli = false;
+                    const LossOfLockScope scope = lossOfLockScopeOf(stations[i]);
                     for (const auto& [okey, flag] : obs.lli_flags)
-                        if (isPhaseKey(okey) && lossOfLock(flag, lli_bits)) { lli = true; break; }
+                        if (lossOfLockReported(obs, okey, flag, lli_bits, scope)) { lli = true; break; }
                     if (lli) {
                         ++ctr.lli_at_reentry;
                         if (any_marked) ++ctr.lli_at_reentry_funnelled;

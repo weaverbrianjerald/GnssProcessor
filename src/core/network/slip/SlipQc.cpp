@@ -297,6 +297,10 @@ BridgeReplaceOutcome networkSlipBridgeReplace(
     return BridgeReplaceOutcome::Applied;
 }
 
+LossOfLockScope lossOfLockScopeOf(const NetStation& station) {
+    return { station.mw_slip ? station.mw_slip->takenPhases() : nullptr };
+}
+
 void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_,
                                std::vector<NetStation>& stations,
                                const std::vector<bool>& present,
@@ -799,12 +803,13 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
             const bool credible =
                 !lli_qual || (i < static_cast<int>(raw.lli_credible.size())
                               && raw.lli_credible[static_cast<std::size_t>(i)] != 0);
+            const LossOfLockScope lli_scope = lossOfLockScopeOf(stations[i]);   // the phases whose digit is asked
             for (const auto& obs : modeled[i]) {
                 // The LLI qualification is a per-(station, satellite)
                 // decision, so first establish whether this satellite asserts LLI.
                 bool asserts = false;
                 for (const auto& [code, lli] : obs.lli_flags)
-                    if (obsTypeOf(code) == ObsType::Phase && lossOfLock(lli, qc.lli_bits)) {
+                    if (lossOfLockReported(obs, code, lli, qc.lli_bits, lli_scope)) {
                         asserts = true;
                         break;
                     }
@@ -831,7 +836,7 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                         for (const auto& r : raw.rows[static_cast<std::size_t>(i)]) {
                             if (r.satellite != obs.satellite) continue;
                             for (const auto& [code, lli] : obs.lli_flags)
-                                if (obsTypeOf(code) == ObsType::Phase && lossOfLock(lli, qc.lli_bits)
+                                if (lossOfLockReported(obs, code, lli, qc.lli_bits, lli_scope)
                                     && (code == r.sig1 || code == r.sig2)) { on_pair = true; break; }
                             break;
                         }
@@ -891,7 +896,7 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                 bool orc_h = false, orc_r = false;
                 std::string orc_detail;
                 for (const auto& [code, lli] : obs.lli_flags) {
-                    if (obsTypeOf(code) != ObsType::Phase || !lossOfLock(lli, qc.lli_bits)) continue;
+                    if (!lossOfLockReported(obs, code, lli, qc.lli_bits, lli_scope)) continue;
                     // The common-band verdict is not asked: it never exonerates a band with a lost lock (bit 0), and
                     // an open half cycle (bit 1) is no evidence to it, so a verdict on another band's lost lock would
                     // keep this band's old ambiguity over its own report.

@@ -1473,8 +1473,8 @@ namespace GnssProcessor {
         /// satellite at some epoch so far, this one included, or when one of the epoch's wide-lane pairs uses it; a
         /// bit on any other phase is passed over, logged and counted (run-end line).  A phase stays taken once it
         /// has been: a bit raised while it is left out for some epochs still resets the ambiguity the filter keeps
-        /// for it.  Read by the user's detectors only (@c MwSlipDetector::applyUserLockLossScope): the network's
-        /// station detectors count a bit on any phase.  False (default): byte-identical.
+        /// for it.  Read by the user's detectors only (@c MwSlipDetector::applyUserLockLossScope); the network has a
+        /// key of its own (@c network.cycle_slip.lli_modelled_signals_only).  False (default): byte-identical.
         bool lli_taken_signals_only = false;
         /// @c estimation.cycle_slip.lli_one_band_reset: a loss-of-lock bit counts at an epoch without a wide-lane pair
         /// too.  The Melbourne-Wubbena detector needs two bands with code and phase; at an epoch where a satellite has

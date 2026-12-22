@@ -315,9 +315,10 @@ void passAMwEvidence(const PassAView& v, int i, NetStation& st,
         if (!mw_pair_ok(r.satellite, r.sig1, r.sig2)) continue;
         cbev[r.satellite].flagged_pairs.insert({r.sig1, r.sig2});
     }
+    const LossOfLockScope scope = lossOfLockScopeOf(st);
     for (const auto& obs : modeled[i])
         for (const auto& [code, lli] : obs.lli_flags)
-            if (obsTypeOf(code) == ObsType::Phase && lossOfLock(lli, lockLostNowBits(v.qc.params.lli_bits)))
+            if (lossOfLockReported(obs, code, lli, lockLostNowBits(v.qc.params.lli_bits), scope))
                 cbev[obs.satellite].lli_signals.insert(code);
 }
 
@@ -789,8 +790,11 @@ void passARawObservables(const PassAView& v) {
         // resumptions) runs only for a decision mechanism; with only the trace armed the
         // observables are pure output and nothing is adjudicated.
         if (qc.decisionInstrumentArmed()) {
+            std::vector<LossOfLockScope> scopes;   // the phases whose digit is asked, by station
+            scopes.reserve(stations.size());
+            for (const NetStation& st : stations) scopes.push_back(lossOfLockScopeOf(st));
             networkQualifyRawObservables(modeled, present, n_sta_total, qc.epoch_idx,
-                                         qc.params, qc.hist, qc.epoch, qc.counters);
+                                         qc.params, qc.hist, qc.epoch, qc.counters, scopes);
             // The size of each band's step, for the float vehicle's drop of a latched arc.
             if (ctx.knobs.amb_drop_jump_k > 0.0) networkRawSlipBandJumps(qc.epoch, relevel.band_break);
             if (ctx.knobs.amb_drop_gap_cover != NetworkAmbGapCover::Off) networkGapBandBreaks(qc.epoch, relevel.band_break);

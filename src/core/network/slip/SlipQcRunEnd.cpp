@@ -474,7 +474,8 @@ static int networkSlipBandResponsesRunEnd(const NetworkRunEndView& v) {
  * Slip QC: the datum-station slip detection and the LLI corroboration.
  *
  * Gate: each section under its own condition, as in the teardown:
- * `config_.networkCycleSlipDatumStationDetect()`; `nc.slip_qc.lli_corroborate`.
+ * `config_.networkCycleSlipDatumStationDetect()`; `nc.slip_qc.lli_corroborate`;
+ * `config_.networkCycleSlipLliModelledOnly()`.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -540,6 +541,24 @@ static int networkSlipDatumStationRunEnd(const NetworkRunEndView& v) {
             log->info("Network (slip-QC) TOP LLI OFFENDERS ({} station(s) with a suppressed assertion): {}",
                       offenders.size(), top);
         }
+    }
+    // What the choice of the phases asked has done (network/slip/LossOfLock.hpp), summed over the stations' detectors.
+    if (config_.networkCycleSlipLliModelledOnly()) {
+        MwSlipDetector::LockLossScopeCounts all;
+        for (const NetStation& st : stations) {
+            if (!st.mw_slip) continue;
+            const MwSlipDetector::LockLossScopeCounts c = st.mw_slip->lockLossScopeCounts();
+            all.counted += c.counted;
+            all.passed_over += c.passed_over;
+            for (const auto& [signal, n] : c.passed_over_by_signal) all.passed_over_by_signal[signal] += n;
+        }
+        std::string signals;
+        for (const auto& [signal, n] : all.passed_over_by_signal)
+            signals += fmt::format("{}{} {}", signals.empty() ? "" : ", ", signal, n);
+        log->info("Network (loss of lock, network.cycle_slip.lli_modelled_signals_only): {} satellite-epoch(s) with a "
+                  "digit on a phase the station's model takes, whose wide lanes were left untested there; {} with "
+                  "digits on other phases only, whose wide lanes were tested, by signal: {}.",
+                  all.counted, all.passed_over, signals.empty() ? "none" : signals);
     }
     return 0;
 }

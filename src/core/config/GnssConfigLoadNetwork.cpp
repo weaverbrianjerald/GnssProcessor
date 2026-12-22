@@ -8071,6 +8071,20 @@ namespace GnssProcessor {
         network_cycle_slip_unpinned_station_detectors_ =
             jval<bool>(json, "network.cycle_slip.unpinned_station_detectors",
                        "network_cycle_slip_unpinned_station_detectors", false);
+        // A loss-of-lock digit counts at a station only on the phases its model takes (network/slip/LossOfLock.hpp).
+        // The station's wide-lane detector keeps the list of them, so without that detector every phase is asked.
+        network_cycle_slip_lli_modelled_only_ =
+            jval<bool>(json, "network.cycle_slip.lli_modelled_signals_only",
+                       "network_cycle_slip_lli_modelled_signals_only", false);
+        if (network_cycle_slip_lli_modelled_only_) {
+            if (network_cycle_slip_mw_detect_ || network_cycle_slip_turbo_edit_)
+                log->info("Network (loss of lock): a digit counts only on a phase the station's model takes; a digit "
+                          "on another phase of the file withholds no wide-lane sample "
+                          "(network.cycle_slip.lli_modelled_signals_only).");
+            else
+                log->warn("Network: network.cycle_slip.lli_modelled_signals_only is INERT without the stations' "
+                          "wide-lane detectors (network.cycle_slip.mw_detect): a digit on any phase counts.");
+        }
 
         // The extra-band pair scope is a scope on the MW drain, so without that drain
         // it is inert.  It warns rather than refuses (the B5D interlock precedent): the

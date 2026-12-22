@@ -4,6 +4,7 @@
  *
  *  - which digits mean a loss of lock, for every slip mask;
  *  - the slip mask's way to the slip scan's settings;
+ *  - which phases are asked for their digit, and the key that chooses;
  *  - no source of the network reads the digit by itself: a new place calls the one function.
  * The response at a return after a gap is tested in tests/test_gap_reentry_relevel.cpp (the row-level tier) and
  * tests/test_gap_reentry_coresumed.cpp (the per-signal tier).
@@ -22,11 +23,14 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <regex>
+#include <set>
 #include <string>
 #include <vector>
 
 using namespace GnssProcessor;
+using TestSupport::contains;
 using TestSupport::loadNetworkConfigCapturing;
 
 TEST(LossOfLockDigit, BitByBitForEveryMask) {
@@ -61,6 +65,40 @@ TEST(LossOfLockDigit, TheScanTakesTheConfiguredMask) {
     const std::string head = "  \"estimation\": { \"cycle_slip\": { \"lli_slip_mask\": ";
     EXPECT_EQ(bitsOf("lln_one", head + "1 } },\n"), 1);
     EXPECT_EQ(bitsOf("lln_seven", head + "7 } },\n"), 3);
+}
+
+// Which phases are asked: every phase, or those the station's model takes.
+TEST(LossOfLockDigit, TheScopeAsksThePhasesTakenOnly) {
+    PppObservation obs;
+    obs.satellite = "E07";
+    const std::map<std::string, std::set<std::string>> taken{{"E07", {"L1C", "L5Q"}}};
+    const LossOfLockScope all, own{&taken};
+    for (const char* code : {"L1C", "L5Q", "L6C"}) {
+        EXPECT_TRUE(lossOfLockReported(obs, code, 1, 3, all)) << code;
+        EXPECT_EQ(lossOfLockReported(obs, code, 1, 3, own), std::string(code) != "L6C") << code;
+        EXPECT_FALSE(lossOfLockReported(obs, code, 4, 3, all)) << code;
+    }
+    EXPECT_FALSE(lossOfLockReported(obs, "C1C", 1, 3, all));   // a code's digit is none
+    obs.satellite = "E08";                                     // a satellite whose phases the model never took
+    EXPECT_FALSE(lossOfLockReported(obs, "L1C", 1, 3, own));
+    // A station without a wide-lane detector asks every phase.
+    EXPECT_EQ(lossOfLockScopeOf(NetStation{}).taken, nullptr);
+}
+
+TEST(LossOfLockDigit, TheKeyIsOffUnlessSetAndSaysWhenItHasNothingToActOn) {
+    const auto off = loadNetworkConfigCapturing("lln_scope_off", "");
+    EXPECT_TRUE(off.ok) << off.text;
+    EXPECT_FALSE(off.config.networkCycleSlipLliModelledOnly());
+    EXPECT_FALSE(contains(off.text, "lli_modelled_signals_only"));
+    const auto on = loadNetworkConfigCapturing(
+        "lln_scope_on", "    \"cycle_slip\": { \"mw_detect\": true, \"lli_modelled_signals_only\": true },\n");
+    EXPECT_TRUE(on.ok) << on.text;
+    EXPECT_TRUE(on.config.networkCycleSlipLliModelledOnly());
+    EXPECT_TRUE(contains(on.text, "a digit counts only on a phase the station's model takes")) << on.text;
+    const auto inert = loadNetworkConfigCapturing(
+        "lln_scope_inert", "    \"cycle_slip\": { \"lli_modelled_signals_only\": true },\n");
+    EXPECT_TRUE(inert.ok) << inert.text;
+    EXPECT_TRUE(contains(inert.text, "lli_modelled_signals_only is INERT")) << inert.text;
 }
 
 TEST(LossOfLockDigit, NoPlaceOfTheNetworkReadsTheDigitByItself) {

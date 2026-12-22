@@ -1242,6 +1242,7 @@ void networkComputeRawObservables(const std::vector<std::vector<PppObservation>>
  * @param[in,out] ep  This epoch's buffer: `rows` and `computed` read; `verdict`, `lli_credible`, `lli_frac`,
  *                    `stepped`, `resumptions` and `sig_resumptions` filled (the other parts have their own writers).
  * @param cnt         Run-end counters; accumulated into.
+ * @param scopes      The phases whose loss-of-lock digit is asked, by station; a station without an entry: every phase.
  */
 /**
  * @brief The phase-minus-code step of each band of one raw row across the epoch (m, absolute values).
@@ -1284,7 +1285,8 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
                                   const SlipQcParams& p,
                                   std::vector<RawSlipHistory>& hist,
                                   RawSlipEpoch& ep,
-                                  SlipQcCounters& cnt);
+                                  SlipQcCounters& cnt,
+                                  const std::vector<LossOfLockScope>& scopes = {});
 
 /**
  * @brief Robust scale of a sample of absolute steps: 1.4826·median(|x|).

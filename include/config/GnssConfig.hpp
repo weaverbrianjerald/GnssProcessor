@@ -4791,6 +4791,17 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief Whether a loss-of-lock digit counts at a network station only on a phase the station's model takes
+         *        (@c network.cycle_slip.lli_modelled_signals_only).
+         * @return True when, at every place of the network that reads the digits (network/slip/LossOfLock.hpp), a digit
+         *         on another phase of the file (Galileo E6 beside E1 and E5a) is passed over: it withholds no wide-lane
+         *         sample, is no evidence for the common-band verdict and does not count toward the station's
+         *         credibility.  A phase is taken once the model has observed it on the satellite.  Default false: a
+         *         digit on any phase counts.
+         */
+        bool networkCycleSlipLliModelledOnly() const { return network_cycle_slip_lli_modelled_only_; }
+
+        /**
          * @brief Whether a station carries arcs that are not gauge-pinned, and so needs the slip detectors (MW and
          *        IF-TD): the one rule both detector construction sites read.
          * @param is_pivot The station is the legacy pivot (station 0, the clock-datum station).
@@ -11701,6 +11712,7 @@ namespace GnssProcessor {
         int    network_cycle_slip_turbo_edit_dn_max_{50};      ///< Max |dN| (cycles) for a trusted network T0 repair; a larger repair is left untouched and the carry kept (float-MW magnitude guard).
         bool   network_cycle_slip_mw_detect_{false};           ///< Use the MW detector as a pure detector (not the TurboEdit repair): a confident wide-lane integer jump or a receiver LLI loss-of-lock refloats the carried ambiguity (marks pending-reseed), never applying an integer.  Iono-safe at the 30 s product rate, where MW+GF integer repair is not.  Complements the IF-phase TD detector; off = byte-identical.
         bool   network_cycle_slip_unpinned_station_detectors_{false};///< network.cycle_slip.unpinned_station_detectors (card PSF).
+        bool   network_cycle_slip_lli_modelled_only_{false};   ///< network.cycle_slip.lli_modelled_signals_only.
         bool   network_cycle_slip_datum_station_detect_{false};///< Extend MW/LLI slip detection to the gauge-pinned datum station (legacy pivot datum), responding with a network re-reference (hard PB carry skip-stash + all-station ambiguity reseed + disc mark) instead of a local refloat.  Requires mw_detect; inert under phase_datum_prioritized; off = byte-identical.
         bool   network_cycle_slip_if_phase_td_{false};         ///< IF-phase between-sat/between-epoch triple-difference slip detection (refloats both bands of a flagged IF pair via pending-reseed when the carry is active); off = byte-identical.
         double network_cycle_slip_if_phase_td_k_mad_{8.0};      ///< k for the network IF-phase MAD gate: flag if |ΔΔφ_IF−med| > max(k·1.4826·MAD, floor). Loose (8–12); post-estimation phase validation is the sharp second pass.
