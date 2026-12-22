@@ -1,0 +1,178 @@
+# ZSS: the zenith delay's error against its stated sigma after a start from code
+
+**STATUS**
+
+- **id:** ZSS
+- **topic:** network-vehicle
+- **status:** open
+- **summary:** Pre-registered 2026-12-21 at the managing session's order, on a finding of the integration session: on
+  the simulator runs with a one-hour stop of the whole network, the wrong integer decisions after the stop are one
+  error of one cycle each, below one station whose zenith delay stands 5 to 14 times its stated sigma wrong after the
+  restart from code. The card asks whether a start from code states an honest sigma, separately for an ordinary cold
+  start and for the restart with the satellites' states carried, and whether the zenith delay's error at S05 is the
+  cause of the wrong decisions. Measurement first: no key of its own, nothing built.
+- **dates:** 2026-12-21 (pre-registration: the four cases, the desk tables, the forecast of one causal run).
+- **run dirs (read only):** `D:/GnssProcessorSupport/runs_r50p` (`_rap_S2_BA9_simcut_6`, `_rap_S1_GE9_simcut_6`, the
+  network-stop key on; `_rap_F1_ESon_GE9_n153_0612`, `_rap_S5_ESoff_GE9_n153_0612`), `runs_es`
+  (`_rap_ESoff_BA9_simcut_6`), `runs_r50eq` (`_rap_ESoff_GE9_simcut_6`), `runs_rr17` (`_rap_BA9_sim_6`,
+  `_rap_GE9_sim_6`, the rows of record). Tools and tables: `D:/GnssProcessorSupport/gates/userside_1221/zs_*`.
+- **source:** the managing session's order of 2026-12-21; the integration session's page
+  `D:/GnssProcessorSupport/gates/merge_r50/READ_network_stop.md` with its tables in `ns/`; standing invariants 1 (a
+  re-seed from one epoch of code) and 7 (both edges of a mechanism are events).
+
+**Outcome.** Open. On the desk an ordinary cold start is honest: 0 of 7,260 station-epochs of the first hour above
+four sigmas on GPS, 1 of 7,260 on GPS and Galileo. After the stop with the network-stop key on, 53 of 60 stations are
+honest too on GPS; the excess is S05 alone. An exact filter on the same observations is right at S05 within five
+minutes at the same stated sigma, so the sigma is attainable and the estimate is what is wrong: it is held near its
+first value while its variance falls. Released links keep a 1 m memory of their old integers past the gap horizon,
+which explains the first epoch. The path of the later epochs is not identified.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. The finding and its four cases
+
+The stop runs from 01:59:30 to 03:00:00 (3,630 s) on the simulator fixture. The key is `network.ring_fix.network_stop_s`
+300 (round 50, default off, in no reference file): it releases every held integer at the first epoch after the stop.
+
+| case | run | wrong held link-epochs | wrong decisions | station behind them | its zenith delay |
+|---|---|---|---|---|---|
+| S2, GPS, key on | `runs_r50p/_rap_S2_BA9_simcut_6` | 1,534 | 24 | S05 | 0.79 m at a stated 0.095 m (5 min), 0.22 m at 0.039 m (24 min, first wrong decision) |
+| S2, GPS, key off | `runs_es/_rap_ESoff_BA9_simcut_6` | 13 | 0 | none (wind-up over the stop) | |
+| S1, GPS and Galileo, key on | `runs_r50p/_rap_S1_GE9_simcut_6` | 17,457 | 85 | S30 (42), S31 (40), S43 (3) | 5.3 and 5.5 sigmas at the first wrong decision |
+| S1, GPS and Galileo, key off | `runs_r50eq/_rap_ESoff_GE9_simcut_6` | 2,791 | 50 | S14 | 6.9 sigmas |
+
+The first wrong decision of S2 (03:24:00, S13-G04) had a float 0.99 cycle wrong at a stated 0.154 cycle and a fraction
+of 0.006. No bound on the fraction could have refused it.
+
+## 2. What the existing keys do at a restart after a gap
+
+Read from the ledger, the headers and the code of round 50 (`b465d60`).
+
+| key | in the reference files | at a restart after 3,630 s |
+|---|---|---|
+| `network.carry_zwd`, `network.carry_zwd_in_block`, `network.zwd_carry_q` 5e-8 | armed | nothing: past `network.phase_leveling_max_gap_s` (900 s) the carried zenith delay is not folded; the state is born with no a priori |
+| `network.zwd_event_inflate_m` 0.02 | armed | nothing: it widens a carried value, and the value is too old to fold |
+| `network.zwd_birth_prior_sigma_m` | default 0, no reference file (card LAP) | one row for each of the 60 stations at the first epoch: mean the GPT3 climatology, sigma the value times the root of the number of stations. It acts at this edge and it tightens |
+| `network.zwd_climatology_alarm_m` | default 0 | measures only |
+| `network.zwd_seam_reseed`, `network.zwd_seam_reseed_q` | off | nothing: warm resume only |
+| `network.coupling_absent_update` (card SRA) | off | nothing: a station absent while the network runs, not a stop of the network |
+| `network.ring_fix.network_stop_s` | default 0 | releases the held integers; the released entry keeps its old value at 1 m on each band (`kRingFixReleaseFloorM2`) |
+| `network.closed_loop.zwd_prior*`, cards UWD and UWD2 | user side | nothing in the network |
+
+No existing key widens a station's zenith-delay sigma at this edge.
+
+Carried through the stop on S2: the phase biases of 7 of 31 satellites (G01 G04 G16 G18 G26 G28 G31, sigma 0.07 to
+0.10 m, right to about 1 cm), all code biases, the satellite clocks at a loose 1.9 m. The other 24 satellites' phase
+biases are re-referenced and born fresh.
+
+**The earlier cards.** Card LAP (the Oregon network, day 316): the region's common wet delay 0.6 to 0.7 m wrong in the
+first half hour, locked by the first integers. That is a common mode of a small network at a cold start; the birth
+prior was built to hold it and leaves a single station nearly free. Cards UWD and UWD2: the built-in user's own wet
+delay, 50 to 250 mm off in its first 45 minutes. Both are starts from code; neither is the single station inside a
+converged global network that this card starts from.
+
+## 3. Desk: cold start against restart (simulator, truth from the fixture)
+
+`zs_dist.txt`, first hour, 121 epochs of 60 stations. z is the zenith delay's error over its stated sigma.
+
+| start | rms z, 0 to 30 min | rms z at 60 min | station-epochs over 4 sigmas | stations |
+|---|---|---|---|---|
+| cold, GPS | 0.78 to 1.03 | 0.83 | 0 of 7,260 | none |
+| cold, GPS and Galileo | 0.83 to 1.20 | 1.03 | 1 of 7,260 | S42 (4.0 at 5 min) |
+| stop, GPS, key off | 1.19 to 1.38 | 0.95 | 11 | S55 |
+| stop, GPS, key on | 0.99 to 1.84 | 2.03 | 122 | S05 119, S35 3 |
+| stop, GPS and Galileo, key off | 1.55 to 1.97 | 1.2 | 251 | S14 77, S49 70, S11 58, S24 25, S54 15, S22 3, S44 3 |
+| stop, GPS and Galileo, key on | 0.97 to 1.82 | 3.94 | 310 | S26 107, S31 76, S30 72, S05 31, S44 21, S06 3 |
+
+The ordinary cold start states an honest sigma on both systems. The restart does not.
+
+**Time-correlated code errors are not the reason.** The fixture's code error is white: lag-1 correlation 0.006 at 30 s,
+0.30 m at zenith on each band (`zs_exact2.txt`); its multipath with a memory is 2 to 3 cm.
+
+**The stated sigma is attainable; the estimate is what is wrong.** An exact batch filter on the fixture's own
+observation errors, with the same kept satellite phase biases and tree pins, states 0.091 m for S05 at 5 minutes
+(engine 0.095 m) and is 0.05 m wrong (engine 0.79 m). Between 0 and 2 minutes S05's stated sigma falls from 0.722 to
+0.136 m while its error moves from 1.22 to 1.00 m (`zs_seven.txt`). The word overconfidence names the symptom.
+
+**What differs at the restart (GPS, key on).** At the first epoch the engine's sigma equals the exact filter's (ratio
+0.98 to 1.31) at 53 stations and is smaller at 7: S18 (0.22), S08, S13, S29, S21, S05 and S16 (0.91). They are the
+seven stations whose tree edge to a satellite with a kept phase bias is the same before and after the stop
+(`zs_hyp4.txt`). All 23 released links from them to kept satellites start within 0.24 m rms (ionosphere-free) of their
+old integers (`zs_mem.py`). Two facts explain it:
+
+1. A release does not erase the carried ambiguity. It opens it to 1 m on each band (`networkRingFixReopenCarry`), and
+   under the float vehicle an entry older than the horizon is still folded: the branch that skips it belongs to the
+   leveling vehicle (`LevelingCarry.cpp`, the comment "The gap cliff").
+2. With that 1 m prior the exact filter gives S05 +1.16 m at 0.734 m at the first epoch; the engine has +1.22 m at
+   0.722 m (`zs_memrun.txt`).
+
+That memory is true information on the simulator, where nothing slips over the stop. It does not explain the later
+epochs: with it the exact filter has S05 at +0.33/0.535 m at the second epoch and +0.02/0.229 m at the fifth, the
+engine +1.05/0.371 m and +1.00/0.136 m. From the second epoch on the engine credits S05 with information that is not
+there, centred on its own first value. **The code path is not identified.** The suspicion to test first: a carried
+relation between S05's zenith delay and the clock difference of G01 and G04 counted on both sides (the station's block
+and the satellites' dense prior), since the entries a release opens also lose their coupling rows.
+
+**The other 53 stations are honest through the whole hour** (rms z 0.88 to 1.20; the squares moved over the squares
+claimed 0.85 to 1.11 in six windows, `zs_seven.txt`).
+
+**The two-system case has a second pattern.** S30, S31, S26 and S44 have no or one kept edge and pass 4 sigmas later
+(S31 at 20 minutes); two kept edges explain S05 there and not them (`zs_kept.txt`). Not read further.
+
+## 4. Desk: an observed day (2026 day 153), without truth
+
+The reference is another run of the same day that did not start or stop there, at the same epoch (`zs_field.txt`).
+
+| start | rms z, 0 to 60 min | most stations over 4 sigmas at one epoch |
+|---|---|---|
+| cold, 06:00:00, GPS and Galileo | 0.50 to 1.25 | 1 (MBAR, +0.26 m at 0.038 m at 10 min) |
+| stop of 990 s, key on | 0.45 to 1.43 (30 min) | 3 (REYK, ULAB, MRO1) |
+| stop of 2,790 s, key on | 0.44 to 1.44 | 2 (CUSV, COCO) |
+| stop of 2,790 s, key off | 1.24 to 2.33 | 6 (2 to 5 cm at 4 to 12 mm) |
+| stop of 2,790 s, GPS, key off | 0.84 to 1.73 | 3 (CUSV -0.41 m at 0.066 m) |
+
+What can be read: the start's error against a settled value once the reference's own sigma (4 to 5 mm) is small
+against the difference. What cannot: an error both runs share (the common wet delay, a site's code multipath, the
+satellite products), a decision's truth, and any case where the reference holds a wrong integer.
+
+## 5. What would falsify "the zenith delay's overconfidence is the cause"
+
+1. A run in which S05's zenith delay starts and stays near the truth still makes the 24 wrong decisions: the cause is
+   elsewhere (the kept satellite phase biases, the clocks of G01 and G04).
+2. A run in which the stated sigma is wider and the estimate as wrong makes them too, only later: the sigma gates the
+   time, not the outcome.
+3. The exact filter on the same observations is as wrong at the same stated sigma: the start is unlucky, not
+   dishonest. **Already refuted at S05** (section 3).
+
+## 6. Triage
+
+- **The day's cold start: field-inert.** 0 and 1 of 7,260 station-epochs over 4 sigmas on the simulator, one station of
+  53 on day 153. No card is held for it.
+- **The restart of a running network: field-blocking for `network.ring_fix.network_stop_s`,** which is not to be armed
+  on this evidence. The reference files do not carry the key.
+- **The return of one station:** not measured here; card SRA found the wet delay too wide there, not too narrow.
+- **A regional network's common wet delay:** another mechanism, card LAP.
+
+## 7. The causal run (forecast before the run)
+
+S2's arm (GPS, stop, network-stop key on) with one change: `network.zwd_birth_prior_sigma_m` 0.05, the value of card
+LAP, on the engine of S2 (`gnss_processor_m1221r50_eq.exe`, sha256[:16] 7c01a0ff97a5e6d1, the same file as S2's own).
+With 60 stations the row is 0.387 m wide. It does not make the sigma honest by widening it: it brings the first value
+nearer the truth (GPT3 less the fixture's truth: median -0.022 m, sd 0.068 m, `zs_gpt3.py`). It also acts in the first
+seven epochs of the run's own start, where nothing is carried, so the run differs from S2 before the stop as well.
+
+| quantity | S2 | forecast |
+|---|---|---|
+| S05 at 03:00:00 | +1.22 m at 0.722 m | +0.21 m at 0.34 m |
+| S05 at 5 min | +0.79 m at 0.095 m (8.3) | +0.14 m at 0.09 m (1.5) |
+| S05 at 15 min | +0.42 m at 0.056 m (7.5) | +0.07 m at 0.055 m (1.3) |
+| S05 at 24 min | +0.22 m at 0.039 m (5.5) | +0.04 m at 0.039 m (1.0) |
+| S05 at 60 min | +0.091 m at 0.007 m (13) | +0.016 m at 0.007 m (2.3) |
+| the 24 wrong decisions | 24 | 0 (stated probability 0.75) |
+
+Readings, fixed before the run. The decisions gone with S05 near the truth: the zenith delay's error at S05 is the
+cause, and the prior treats it by its first value; it is no proof that the sigma became honest. The error at S05 still
+held near its first value while the sigma falls (squares moved over squares claimed below 0.3 between 0 and 2 minutes):
+the second-epoch mechanism of section 3 is untouched. The decisions still there with S05 within 2 sigmas: falsifier 1.
