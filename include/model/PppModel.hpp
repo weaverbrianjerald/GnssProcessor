@@ -24,7 +24,6 @@
 #include "model/ModelGeometry.hpp"
 #include "model/StochasticModel.hpp"
 #include <Eigen/Dense>
-#include <filesystem>
 #include <optional>
 #include <vector>
 #include <map>
