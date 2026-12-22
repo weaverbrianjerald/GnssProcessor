@@ -28,6 +28,7 @@
  */
 
 #include "model/PppModel.hpp"
+#include "common/Constants.hpp"
 #include "common/PppTypes.hpp"
 #include "measurement/MeasurementModel.hpp"
 #include "measurement/ObservationEquation.hpp"
@@ -134,7 +135,7 @@ namespace GnssProcessor {
     bool hasValidGeometry(const GnssConfig& config, LogManager& log_manager,
                           const PppObservation& obs, const std::string& epoch_prefix) {
         // Validate stored geometry
-        if (obs.sat_pos.norm() < 1.9e7 || !obs.sat_pos.allFinite()) {
+        if (obs.sat_pos.norm() < Constants::SATELLITE_RADIUS_MIN || !obs.sat_pos.allFinite()) {
             log_manager.getLogger("measurement_model")->warn(
                 "{}Invalid stored satellite position for {} at TOW {:.3f}: norm={:.3e} m, mode={}",
                 epoch_prefix, obs.satellite, obs.time.tow, obs.sat_pos.norm(), modeLabel(config));

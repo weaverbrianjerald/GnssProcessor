@@ -41,8 +41,8 @@ namespace GnssProcessor {
 
     // Shared validation constants for satellite geometry
     namespace {
-        constexpr double MIN_SAT_NORM  = 2.0e7;  // ~20 000 km (lowest MEO orbit)
-        constexpr double MAX_SAT_NORM  = 4.5e7;  // ~45 000 km (above BeiDou GEO)
+        constexpr double MIN_SAT_NORM  = Constants::SATELLITE_RADIUS_MIN;
+        constexpr double MAX_SAT_NORM  = Constants::SATELLITE_RADIUS_MAX;
         constexpr double MIN_RX_NORM   = 6.1e6;  // Earth surface min with margin
         constexpr double MAX_RX_NORM   = 6.6e6;  // Earth surface max + moderate altitude
         constexpr double MAX_VEL_NORM  = 5.0e3;  // ~5 km/s (GNSS satellites)
