@@ -439,6 +439,45 @@ TEST(RingFixWlWindowStep, AnEpochWithoutBothCodesIsCountedAndLeftOut) {
     EXPECT_EQ(one.rf.links.at(one.id).wl_sums.n, 9);
 }
 
+TEST(RingFixWlWindowStep, TheLogRulesDecisionsCarryTheReading) {
+    // The rule that holds nothing reports the same decision at every epoch from the first one on.
+    OneLink one(RingFixWlWindowMode::Count);
+    one.rf.rule = RingFixRule::Log;
+    const std::vector<double> x = whiteArc();
+    for (int k = 0; k < 40; ++k) EXPECT_FALSE(one.step(k, x[static_cast<std::size_t>(k)]));
+    int decisions = 0;
+    for (const RingFixEvent& e : one.events) {
+        if (e.kind != RingFixEvent::Kind::Hold) continue;
+        ++decisions;
+        EXPECT_TRUE(e.log_only);
+        EXPECT_TRUE(e.wl_ready);
+    }
+    EXPECT_EQ(decisions, 11);   // epochs 29 to 39
+    EXPECT_EQ(one.rf.wl_window.decisions, 0);
+}
+
+TEST(RingFixWlWindowStep, ALinkHeldAgainAfterABreakKeepsNoSums) {
+    // network.ring_fix.resume_response "revalidate": the old integers are suspended and taken back once the float
+    // agrees with them for the persistence count; no decision is made.
+    OneLink one(RingFixWlWindowMode::Refuse);
+    one.rf.resume_response = RingFixResumeResponse::Revalidate;
+    const std::vector<double> x = whiteArc();
+    one.step(0, x[0]);
+    RingFixLink& L = one.rf.links.at(one.id);
+    L.crossing.active = true;
+    L.crossing.since_s = kT0 + 300.0;   // it expires after the ten epochs in a row are reached
+    L.crossing.n1 = kTrueN1;
+    L.crossing.n2 = kTrueN1 - kTrueLane;
+    int held_at = -1;
+    for (int k = 1; k < 60 && held_at < 0; ++k)
+        if (one.step(k, x[static_cast<std::size_t>(k)])) held_at = k;
+    EXPECT_EQ(held_at, 20);   // the float agrees from epoch 11 on
+    EXPECT_FALSE(L.crossing.active);
+    EXPECT_EQ(one.rf.wl_window.epochs_entered, 20);
+    EXPECT_EQ(one.rf.wl_window.decisions, 0);
+    EXPECT_TRUE(L.wl_sums.empty());
+}
+
 // ---------------------------------------------------------------------------
 // Names and keys
 // ---------------------------------------------------------------------------

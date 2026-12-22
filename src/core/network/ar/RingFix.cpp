@@ -678,6 +678,7 @@ std::set<RingFixLinkId> ringFixRevalidateCrossings(NetworkRingFix& rf, const std
         L.nn_if_m = 0.0;
         L.nn_moved = false;
         L.crossing = RingFixCrossing{};
+        if (rf.wl_window.mode != RingFixWlWindowMode::Off) ringFixWlEmpty(rf.wl_window, L);
         reheld.insert(o.id);
         out(std::move(e));
     }
@@ -788,6 +789,7 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
         if (rf.rule == RingFixRule::Log) {
             ev.kind = RingFixEvent::Kind::Hold;
             ev.log_only = true;
+            if (rf.wl_window.mode == RingFixWlWindowMode::Count) ev.wl_ready = L.wl_pass_run >= rf.persist_epochs;
             ++C.log_link_epochs;
             if (!L.log_decided) {
                 L.log_decided = true;
