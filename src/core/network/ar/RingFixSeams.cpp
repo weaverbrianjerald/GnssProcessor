@@ -12,6 +12,7 @@
 #include "network/ar/RingFixWindow.hpp"         // the windowed residual monitor (measure only)
 #include "network/ar/RingFixLock.hpp"           // the lock alarm (measure only)
 #include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test (card TET)
+#include "network/ar/RingFixScreen.hpp"         // the link ionosphere screen
 #include "network/qc/CrossSectionTest.hpp"         // the post-fit monitor's cross-section constants
 
 #include "config/GnssConfig.hpp"
@@ -575,6 +576,7 @@ void networkRingFixArm(NetworkRun& run) {
     ringFixArmLock(*rf, nc, log);
     ringFixArmTreeEdge(*rf, nc, ctx.knobs.eq34_row_slip, log);
     ringFixArmSign(*rf, nc, run.setup, log);
+    ringFixArmLinkIonoScreen(*rf, nc, ctx.knobs.eq34_row_slip, stations.size(), log);
     ctx.carry.ring_fix = std::move(rf);
 }
 
@@ -787,6 +789,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (c == RingFixRefuse::CodeEvent && !(rf.code_event_window_s > 0.0)) continue;
         if (c == RingFixRefuse::Barred && rf.tree_edge_mode != RingFixTreeEdgeMode::Cut && !rf.sign_release) continue;
         if (c == RingFixRefuse::Settle && !rf.settle_test) continue;
+        if (c == RingFixRefuse::Neighbours && !rf.link_iono_screen) continue;
         refused += fmt::format("{}{} {}", k ? ", " : "", ringFixRefuseName(c), C.refused[k]);
     }
     long long rel_total = 0;

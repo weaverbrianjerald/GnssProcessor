@@ -80,6 +80,7 @@ struct NetworkLinkIonoWire {
     long long k_rebroadcasts{0};                                    ///< K blocks repeated after a periodic re-broadcast.
     double epoch_s{std::numeric_limits<double>::quiet_NaN()};       ///< Continuous GPS seconds of the facts below.
     std::set<std::pair<int, std::string>> ring_integer;             ///< (station, satellite) the ring fix holds or decides this epoch.
+    std::set<std::pair<int, std::string>> withdrawn;                ///< (station, satellite) whose integer mark the link ionosphere screen withdraws this epoch.
     std::vector<std::pair<int, NetworkLinkIonoValue>> values;       ///< (station, value) in the trace's order.
     std::vector<std::pair<int, NetworkZwdWireValue>> zwd;           ///< (station, wet delay) in the trace's order (card RGW).
     NetworkLinkIonoCounters counters;                               ///< Run counters.

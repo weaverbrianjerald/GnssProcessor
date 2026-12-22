@@ -2348,6 +2348,21 @@ namespace GnssProcessor {
         /// record ("lock"), a run-end line.  Nothing is released and no product changes.  False (default): off,
         /// byte-identical.
         bool lock_alarm{ false };
+        /// @c network.ring_fix.link_iono_screen: the link ionosphere screen (network/ar/RingFixScreen.hpp).  Every
+        /// epoch, the slant ionosphere of every link with a whole pair (held, a tree edge, or about to be decided, at
+        /// the pair it would take) against the surface of its neighbours on the same satellite, the link left out of the
+        /// fit and of its scale: Student's t on the epoch alone.  A link is named when zero is refused and a whole step
+        /// of its pair is not (Galileo E1/E5a 0.565 m, the pair (3, 4), which the ionosphere-free phase cannot see).  A
+        /// named decision is refused, a named hold released by the monitor's path, a named tree edge cut at the next
+        /// election; no pair is moved.  A link whose neighbours are too far for a step to show is not tested, so a
+        /// global network is left as it is.  RINGFIX screen_refuse / screen_release / screen_cut events, a run-end
+        /// report.  Needs rule "gated", order "certain" and the chain's slip row.  False (default): off, byte-identical.
+        bool link_iono_screen{ false };
+        /// @c network.ring_fix.link_iono_screen_false_per_day: the refusals of zero a day accepted over the whole
+        /// network with nothing wrong.  An epoch's level is its share of the day by the seconds since the epoch before,
+        /// divided among the links it tests, so the rate is the same at every epoch interval and network size.  Default
+        /// 1.6: 1e-6 a link and epoch on 45 stations at 30 s.  Above 0.  Read only with link_iono_screen.
+        double link_iono_screen_false_per_day{ 1.6 };
         /// @c network.ring_fix.sign_release: the sign release of held links (card HLA).  The window monitor forms, on
         /// every held link, the narrow-lane projection of its two post-fit phase residuals, its trailing 30-minute
         /// mean within the hold and z against the robust scale of the other held links' means of its elevation band

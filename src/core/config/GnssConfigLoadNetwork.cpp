@@ -2215,6 +2215,13 @@ namespace GnssProcessor {
             rf.window_monitor = jval<bool>(json, "network.ring_fix.window_monitor", "network_ring_fix_window_monitor",
                                            false);
             rf.lock_alarm = jval<bool>(json, "network.ring_fix.lock_alarm", "network_ring_fix_lock_alarm", false);
+            rf.link_iono_screen = jval<bool>(json, "network.ring_fix.link_iono_screen",
+                                             "network_ring_fix_link_iono_screen", false);
+            rf.link_iono_screen_false_per_day = jval<double>(json, "network.ring_fix.link_iono_screen_false_per_day",
+                                                             "network_ring_fix_link_iono_screen_false_per_day", 1.6);
+            if (!(std::isfinite(rf.link_iono_screen_false_per_day) && rf.link_iono_screen_false_per_day > 0.0))
+                throw std::runtime_error("network.ring_fix.link_iono_screen_false_per_day must be above 0 (refusals a day "
+                                         "over the network).");
             rf.sign_release = jval<bool>(json, "network.ring_fix.sign_release", "network_ring_fix_sign_release", false);
             rf.postfit_monitor = jval<bool>(json, "network.ring_fix.postfit_monitor", "network_ring_fix_postfit_monitor",
                                             false);
@@ -12838,6 +12845,7 @@ namespace GnssProcessor {
             note(rx.network_stop_s > 0.0, "network_stop_s");
             note(rx.window_monitor, "window_monitor");
             note(rx.lock_alarm, "lock_alarm");
+            note(rx.link_iono_screen, "link_iono_screen");
             note(rx.sign_release, "sign_release");
             note(rx.postfit_monitor, "postfit_monitor");
             note(rx.settle_test, "settle_test");

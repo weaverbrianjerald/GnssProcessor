@@ -11,6 +11,7 @@
 #include "config/GnssConfig.hpp"              // getNetworkConfig (network.parallel_ring_fix_readings)
 #include "network/ar/ArcGraph.hpp"            // arcgraph::Dsu, CycleTerm, CycleLattice
 #include "network/ar/RingFixHold.hpp"           // networkRingFixTraceResumeEdges (the suspensions' second edges)
+#include "network/ar/RingFixScreen.hpp"         // the link ionosphere screen
 #include "network/ar/RingFixWindow.hpp"         // ringFixSignNarrowLane, ringFixWindowResolution (the sign release)
 #include "network/assembly/Contributions.hpp" // ContributionKind (the phase rows of a residual)
 #include "network/assembly/RowClassify.hpp"   // rowTagAt, rowClassOfKind, rowObservationCode (the guard's code rows)
@@ -759,8 +760,10 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
     const std::vector<RingFixDecideObs>& links = readings.links;
     // ---- End of the bindings ----
     std::vector<RingFixResumeEdge> resume_edges;   // network.ring_fix.resume_response "revalidate": cleared suspensions
-    std::vector<RingFixEvent> events = ringFixDecideStep(rf, links, now_s, &resume_edges);
+    RingFixScreenEpoch screen = networkRingFixScreenOpen(run, ep);   // network.ring_fix.link_iono_screen; off: empty
+    std::vector<RingFixEvent> events = ringFixDecideStep(rf, links, now_s, &resume_edges, &screen);
     networkRingFixTraceResumeEdges(run, ep, resume_edges);
+    networkRingFixScreenAct(run, ep, screen, events);
     for (const RingFixEvent& ev : events) {
         if (ev.kind != RingFixEvent::Kind::Hold) continue;
         const std::string name = ringFixStationName(stations, ev.id.station);
