@@ -115,7 +115,7 @@ inline double stationVarianceFactor(const std::vector<StationFactorRow>& rows,
 }
 
 /// Internal level authority: the two-tier robust fleet reduction, pure and
-/// unit-testable (SPEC_level_authority_internal §3, LV-6).
+/// unit-testable (SPEC_level_authority_internal §3).
 struct LevelAuthorityResult {
     double level_tecu;  ///< fleet median over per-station weighted means
     double mad_tecu;    ///< 1.4826·MAD across the station means (not a formal σ: the kernel variances are known to be optimistic)

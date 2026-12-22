@@ -39,7 +39,7 @@ inline constexpr double kCrossSectionColdNu = 3.0;
 /// Epochs whose standardized values the tail estimate pools (this epoch and the previous ones of the same run): the
 /// smallest number for which the critical value's epoch-to-epoch change stays under log(2) / nu on 95 % of epochs on
 /// the 2026 reference days (the per-epoch tail probability moves by at most a factor 2), for the held tiers and the
-/// float step alike (card PSF, the second round of E1).
+/// float step alike.
 inline constexpr std::size_t kCrossSectionPoolEpochs = 10;
 
 /// The recent epochs' standardized values of one test, for its tail estimate (run state; plain values).

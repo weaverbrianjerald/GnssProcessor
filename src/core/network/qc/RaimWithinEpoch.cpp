@@ -459,12 +459,12 @@ static bool weStationOpenEdit(NetworkRun& run, const NetworkEpoch& ep, const Epo
 
 /// Re-adds one station to the fresh arrowhead of a replay: its WE-CI
 /// code-row de-weight, its refloated columns withheld from the coupling rows and the carry
-/// prior, the PRM count of the withheld carried arcs.
+/// prior, the count of the withheld carried arcs.
 /// @param run          The run: the estimator and ctx counters are written.
 /// @param ep           The epoch, read: assembly (asm_res), clock (carry_warm).
 /// @param ws           [in/out] The culprit sets (read).
 /// @param est_index_of [in/out] The station's slot is written.
-/// @param st           [in/out] T2's state: the replay's failure site and PRM count.
+/// @param st           [in/out] T2's state: the replay's failure site and count of withheld arcs.
 /// @param i            The station index.
 static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspace& ws,
                            std::vector<int>& est_index_of, WeEpochState& st, std::size_t i) {
@@ -715,8 +715,8 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
 }
 
 /// Re-folds the captured shared system on a replay's fresh arrowhead, in the replay's order
-///: the gauge rows, the GFC birth rows, the clock constraint rows, the
-/// SBC rows, the captured priors, the dense D2 fold or the clone replay, the shared history.
+/// (the gauge rows, the code-bias birth rows, the clock constraint rows, the
+/// SBC rows, the captured priors, the dense D2 fold or the clone replay, the shared history).
 /// @param run   The run: the estimator is folded.
 /// @param ep    The epoch (unused but by the seam form's bindings).
 /// @param datum The clock datum (read: plan).
@@ -1090,7 +1090,7 @@ static void weUndo(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& da
     }
 }
 
-/// Settles the within-epoch tier: the PRM count of the landed replay,
+/// Settles the within-epoch tier: the count of arcs the landed replay withheld,
 /// the clock-move meter, the run-end counters, the log line and the events, the clock
 /// couple and the retro feed, the epoch-status observability, the landed culprits and the
 /// final sigma0.

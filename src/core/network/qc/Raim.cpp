@@ -23,8 +23,8 @@
 #include "network/qc/RaimPriorChannel.hpp" // the prior channel (network.raim_prior_channel)
 #include "network/qc/RobustStats.hpp"      // medianPolish2Way / robustProminence / medianCopy / MedianPolish
 #include "network/qc/StationResidualTraceRow.hpp"   // the station-residual trace row (L13)
-#include "network/diag/AmbStateTrace.hpp"    // ambStateNoteErase (RF-1 §7.4 D3 erase inventory)
-#include "network/ar/AmbFloat.hpp"          // ambFloatDrop (RF-1 step 4: the bounded drop)
+#include "network/diag/AmbStateTrace.hpp"    // ambStateNoteErase (the record of erased entries)
+#include "network/ar/AmbFloat.hpp"          // ambFloatDrop (the bounded drop)
 #include "network/ar/ArSuspect.hpp"         // arSuspectNote (the search's suspect-corner mask)
 #include "network/diag/RunTraces.hpp"       // trace streams + emitEvent
 #include "products/NetworkStateSnapshot.hpp"  // networkWarmupRampLifted
@@ -132,12 +132,12 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
     };
 
     // Elevation power of the code weights: the mapping in which both ambiguity
-    // variance floors are stated (ambFloatBirthFloor).  Read once per pass (RF-3a A1).
+    // variance floors are stated (ambFloatBirthFloor).  Read once per pass.
     const double amb_elev_power_ = config_.getCodeElevationPower();
     // The drop floor in force this epoch (0 while the warm-up gate is closed), and a
     // flag set when the gate is what withholds it.  Both are resolved once per pass,
     // next to the elevation power, so the T4 and T3 sites below and the free-epoch
-    // latch all read the same value (RF-3c).
+    // latch all read the same value.
     const double amb_drop_floor_now_ = ambFloatDropFloorNow(
         ctx.knobs.amb_drop_var_floor,
         static_cast<long long>(ctx.counters.n_loop_epochs),
@@ -953,8 +953,8 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
                         // With pd_held_basis armed, a T4 attribution flag stamps the
                         // arc, so the next election refuses it the S-basis for
                         // flag_quiet_ep epochs and, if it holds the basis, deposes it
-                        // before any response acts on the column (RF-2 items 3 and
-                        // 4).  The stamp is set here, at the flag, not at the
+                        // before any response acts on the column.
+                        // The stamp is set here, at the flag, not at the
                         // response: the two are different edges.
                         if (ctx.knobs.pd_held_basis)
                             net::putAmbFlagEp(entities, static_cast<int>(i), pa.amb_key) =
@@ -971,11 +971,11 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
                         const auto lane_lk = std::make_tuple(i, pa.sat, pa.signal);
                         const auto lane_lit = net::getArc(ctx.entities.arcs, lane_lk, &net::ArcState::amb);
                         if (lane_lit != nullptr) {
-                            // The entry is recorded before the erase (RF-1 §7.4 D3):
-                            // this is the class design §3.4 replaces with a bounded
-                            // drop, and its variance before the event exists only here.
+                            // The entry is recorded before the erase: this is the
+                            // class the float vehicle replaces with a bounded drop,
+                            // and its variance before the event exists only here.
                             // Under the float_kf vehicle this is a bounded drop, not
-                            // an erase (RF-1 step 4, §3.4).  An erase removes all
+                            // an erase.  An erase removes all
                             // information about the column; the anchor's w = 1e10 pin
                             // holds the phase bias, so the only shared parameter left
                             // to absorb the opened direction is the clock (R10
@@ -988,7 +988,7 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
                             if (ctx.knobs.amb_float_kf) {
                                 // The drop is taken at both floors, each mapped at this
                                 // line of sight's own elevation, the same mapping the
-                                // birth stash uses (RF-3a A1).  Both floors are 0 by
+                                // birth stash uses.  Both floors are 0 by
                                 // default, so the mapping matters only on a run that
                                 // arms a floor.
                                 const double e_pa = pa.elev_deg;
@@ -1299,7 +1299,7 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
                     // from data without depending on the deferred pending-reseed skip
                     // path.  The mark is also set (redundant; cleared by the next stash).
                     {
-                        // Flag stamp (RF-2 items 3 and 4); see the attribution site.
+                        // Flag stamp; see the attribution site.
                         if (ctx.knobs.pd_held_basis)
                             net::putAmbFlagEp(entities, static_cast<int>(i), pa.amb_key) =
                                 static_cast<long long>(ctx.counters.n_loop_epochs);
@@ -1314,10 +1314,10 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
                             std::make_tuple(static_cast<int>(i), pa.sat, pa.signal);
                         const auto lane_lit = net::getArc(ctx.entities.arcs, lane_lk, &net::ArcState::amb);
                         if (lane_lit != nullptr) {
-                            // Entry record and bounded drop (RF-1 §7.4 D3, RF-1 step 4);
+                            // Entry record and bounded drop;
                             // see the attribution site.
                             if (ctx.knobs.amb_float_kf) {
-                                // Elevation-mapped floors (RF-3a A1); see the attribution site.
+                                // Elevation-mapped floors; see the attribution site.
                                 const double e_pa = pa.elev_deg;
                                 const auto o_t3 = ambFloatDropFloored(
                                     (*lane_lit),

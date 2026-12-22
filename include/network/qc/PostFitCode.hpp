@@ -1,7 +1,7 @@
 #pragma once
 /**
  * @file PostFitCode.hpp
- * @brief The post-fit code test of the within-epoch tier (network.raim_postfit_code; card PSF2, the G06 item):
+ * @brief The post-fit code test of the within-epoch tier (network.raim_postfit_code):
  *        a line of sight whose code rows stand out of the same epoch's code rows has its code rows left out of the
  *        epoch's re-solve, so a gross code error never moves the product, and the gross line-of-sight screen's emit
  *        edge marks the satellite at that epoch.

@@ -17,7 +17,7 @@
  * to the pool of every ambiguity column its coefficient clears 0.5 on, so one prior residual
  * entered several pools at full weight, and the prior rows were most of the pool's samples.
  * With the key on, the pools keep the observation phase rows only (@c raimPoolAdmitsRow's
- * second setting, card RPA), and the prior rows are tested here instead:
+ * second setting), and the prior rows are tested here instead:
  *
  *  - every row of the coupling region (@c contributionInCouplingRegion) is one sample, with
  *    the statistic @f$|v|\sqrt{w}@f$ (divided by @f$\sqrt{r_i}@f$ under

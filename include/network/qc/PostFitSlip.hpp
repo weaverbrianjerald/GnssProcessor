@@ -1,7 +1,7 @@
 #pragma once
 /**
  * @file PostFitSlip.hpp
- * @brief The post-fit slip flag of float links (network.raim_postfit_slip; card PSF): a response class of the
+ * @brief The post-fit slip flag of float links (network.raim_postfit_slip): a response class of the
  *        within-epoch RAIM tier, after its sigma0 classes, tested against the same epoch's other links.
  *
  * ## What it answers
@@ -20,7 +20,7 @@
  * cross-section on its 99 % point (fixed at 3 from 8 to 99 links, a gross-error test; no test below 8).
  * Identification: the worst float link beyond the critical value.  Adaptation: re-float, re-solve; detection and
  * identification repeat on the re-solved epoch.  Held links stay in the reference but are never identified: a hold has
- * its own owner (the held-link monitor), and a single epoch's step cannot tell a slip from noise on it (card PSF2: the
+ * its own owner (the held-link monitor), and a single epoch's step cannot tell a slip from noise on it (the
  * slip's step and the false releases' steps overlap, 12.5 against up to 11.9 mm on the ladder).  The degrees of
  * freedom are estimated on the last kCrossSectionPoolEpochs epochs' values (a later pass of an epoch replaces its
  * values).  Links a pre-solve detector freed this epoch, and links already
