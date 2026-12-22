@@ -37,7 +37,6 @@
 #include "products/ProductParser.hpp"
 #include "rinex/RinexParser.hpp"
 #include "rtcm/RtcmParser.hpp"
-#include "rtcm/LockTimeTracker.hpp"
 #include "sbf/SubframeAssembler.hpp"
 #include "filter/StateManager.hpp"
 #include "logging/TraceLogger.hpp"
@@ -73,7 +72,8 @@
 #include "realtime/ConsumerSatTrace.hpp"     // Per-satellite consumer readout row
 #include "realtime/ArObserve.hpp"            // Observe-mode integer search: rows, counters, wire chain context
 #include "realtime/DetachedHold.hpp"         // The detached hold and the bar on fixing: their run state
-#include "realtime/EpochCadence.hpp"         // Measured epoch spacing, source of the default data-gap threshold
+#include "realtime/EpochAdmission.hpp"       // What decides whether an epoch is processed: its run state
+#include "realtime/RtcmIngest.hpp"           // The RTCM input: parser, lock times, the epoch being put together
 #include "realtime/FloatPhaseScale.hpp"      // The receiver's own phase factor on float satellites' phase rows
 #include "realtime/NetworkIonoConstraint.hpp" // The network's slant ionosphere read from a network run's traces (iono_file)
 #include "realtime/NetworkRegionalWire.hpp"   // The regional pair from the wire, the wet-delay seed (cards NIW, RGW)
@@ -305,7 +305,7 @@ public:
      *        take its weeks from the host clock).
      * @param gps_s Continuous GPS seconds near the stream's first epoch.
      */
-    void seedRtcmTimeAnchor(double gps_s) { rtcm_parser_.seedTimeAnchor(gps_s); }
+    void seedRtcmTimeAnchor(double gps_s) { ingest_.parser.seedTimeAnchor(gps_s); }
 
     /**
      * @brief The header of a receiver without an observation file, from its station entry; read by
@@ -881,7 +881,7 @@ public:
      * @return True from the epoch that reaches the budget onward; false before that and
      *         whenever the budget is unlimited.
      */
-    bool maxDurationReached() const { return max_duration_reached_; }
+    bool maxDurationReached() const { return admission_.duration_reached; }
 
     // --- Declared-step ambiguity carry readout ------------------
     /**
@@ -1250,7 +1250,7 @@ private:
      *
      * Transport only: it owns nothing that outlives the epoch.  Every value
      * that must survive to the next epoch is a @c RealTimeEngine member
-     * (@c prev_tow_, @c first_epoch_, @c ssr_phase_bias_applied_, …); putting
+     * (@c admission_.prev_tow, @c first_epoch_, @c ssr_phase_bias_applied_, …); putting
      * one of those here instead would silently cold-start it every epoch.
      *
      * The fields are the values that cross a seam boundary within one epoch:
@@ -1272,7 +1272,7 @@ private:
         bool   gap_detected{ false };        ///< dt exceeded the data-gap tolerance (drives WLS re-seed).
 
         /// Pre-update epoch boundary + first-epoch flag captured for the aiding
-        /// predict: @c prev_epoch_time_ and @c first_epoch_ are both clobbered
+        /// predict: @c admission_.prev_epoch_time and @c first_epoch_ are both clobbered
         /// before the predict site, but @c predictAided needs the (prev, current]
         /// integration interval and the first-epoch skip.
         GnssTime aiding_t_prev{ 0, 0.0 };
@@ -1314,7 +1314,7 @@ private:
     /// Returns false when the epoch is deferred (held for SSR) or dropped (stale).
     bool admitBacklogAndSync(RtEpochContext& ctx);
 
-    /// processing.max_duration_s data-time cutoff; latches @c max_duration_reached_.
+    /// processing.max_duration_s data-time cutoff; latches @c admission_.duration_reached.
     bool gateMaxDuration(RtEpochContext& ctx);
 
     /// Time step and gap detection; fills the context's time step, gap flag and aiding capture.  False on a duplicate
@@ -1813,20 +1813,7 @@ private:
     uint64_t  epoch_count_{ 0 };
     bool      first_epoch_{ true };
 
-    // processing.max_duration_s data-time cutoff (0 = unlimited).  The window
-    // is anchored on the first fully processed epoch (deferred warmup epochs
-    // never reach the anchor site), so the budget covers real estimation time.
-    bool      max_duration_anchored_{ false }; ///< True once the cutoff window has been anchored.
-    double    max_duration_anchor_s_{ 0.0 };   ///< Continuous GPS seconds of the first processed epoch.
-    bool      max_duration_reached_{ false };  ///< Latched once the elapsed data-time span hits the limit.
-
-    // Corrections-ready startup gate (estimation.defer_until_corrections_ready).
-    // While armed and unsatisfied, processEpoch defers all estimation (no
-    // predict/update) until the gate's floors on broadcast+SSR above-mask sats
-    // are met or its optional timeout expires (see gateCorrectionsReady).
-    bool      estimation_started_{ false }; ///< Gate passed (ready or timed out); estimation has begun (latched).
-    uint64_t  warmup_epochs_{ 0 };          ///< Count of deferred epochs (throttled progress logging).
-    GnssTime  warmup_start_time_{ 0, 0.0 }; ///< First deferred epoch time (optional timeout fallback).
+    EpochAdmissionState admission_;   ///< What decides whether an epoch is processed (RealTimeEngineAdmit.cpp).
 
     bool      apriori_seeded_from_pvt_{ false };  ///< Logged once when the a-priori is taken from PVTGeodetic.
     bool      apriori_seeded_from_station_{ false }; ///< Logged once when the a-priori is taken from an RTCM 1005/1006 station ARP.
@@ -1924,56 +1911,8 @@ private:
     /// the console output for such content is byte-identical.  Gating
     /// measurement usage on producer status is out of scope here (RTF-9).
     std::optional<NetworkProducerStatus::State> last_producer_status_;
-    double    prev_tow_{ 0.0 };
-    GnssTime  prev_epoch_time_{ 0, 0.0 };
-    /// Spacings of the epochs accepted so far.  With @c processing.data_gap_tolerance_s
-    /// at 0 the data-gap threshold is 1.5 times their median, at least 1 s; see
-    /// stepTimeAndDetectGap (@c GnssProcessor::RealTimeEngine::stepTimeAndDetectGap).
-    EpochCadence epoch_cadence_;
-    uint64_t  backlog_warn_ctr_{ 0 };          ///< Throttle counter for the obs-backlog warning (every Nth lagging epoch).
 
-    /// Persistent RTCM parser (RTB-1(a)): one per engine, reused for every
-    /// frame from every stream (primary / corrections / ephemeris share the
-    /// GPS timeline).  Persistence keeps the parser's stream-time tracker
-    /// continuous, so mod-week epoch fields are promoted by nearest continuation
-    /// to the last decoded epoch instead of re-anchoring on the host clock every
-    /// frame.  clear() runs at
-    /// the top of feedRtcmFrame (outputs are per-frame; the tracker survives).
-    RtcmParser                      rtcm_parser_;
-
-    /// MSM lock-time history for the LLI 0x1 derivation at epoch assembly
-    /// (RTB-3; armed by realtime.msm_lli_from_locktime).  Station key "": this
-    /// engine serves one rover; the multi-station front-end
-    /// (NetworkStreamFrontEnd) keys its own tracker per station.
-    LockTimeTracker                 lock_time_tracker_;
-
-    // Observation buffer for epoch assembly from streaming frames.
-    GnssTime                        pending_epoch_time_{ 0, 0.0 };
-    std::vector<RinexObservation>   pending_obs_;
-
-    // Receipt stamps for receive→process latency accounting (RTB-1(b)).
-    // pending_* tracks the first frame that contributed observations to the
-    // epoch being assembled; processing_* is copied for the epoch handed to
-    // processEpoch (valid only on the RTCM assembly path; direct feeds and
-    // held-epoch re-drains have no stamp).  Diagnostics only.
-    std::chrono::steady_clock::time_point pending_epoch_receipt_{};
-    bool                            pending_epoch_receipt_valid_{ false };
-    std::chrono::steady_clock::time_point processing_epoch_receipt_{};
-    bool                            processing_epoch_receipt_valid_{ false };
-
-    // --- obs↔SSR sync (processing.enable_obs_ssr_sync) ---
-    // A complete obs epoch deferred because it ran ahead of the SSR coverage
-    // horizon (freshest SSR content epoch + ssr_max_age).  Keep-latest: a newer
-    // held epoch overwrites the older one (skip-to-latest semantics).  Drained by
-    // drainHeldObs() when an SSR push advances the horizon.  Empty on every
-    // non-sync run, so the feature is fully inert unless enabled.
-    std::vector<RinexObservation>   held_obs_;
-    GnssTime  held_epoch_time_{ 0, 0.0 };       ///< Epoch time of held_obs_ (diagnostics).
-    double    sync_hold_since_s_{ 0.0 };        ///< Wall-clock GPS sec the current hold run began (0 = not holding).
-    bool      sync_outage_{ false };            ///< Latched once a hold exceeds the max-hold budget; cleared when SSR re-covers obs (degraded passthrough while set).
-    bool      processing_synced_epoch_{ false };///< True while draining a held epoch; bypasses skip-to-latest (the held epoch is the intended SSR-aligned target).
-    bool      draining_final_{ false };         ///< True during flush(); bypasses both the obs↔SSR hold and skip-to-latest so the final epoch is never lost.
-    uint64_t  sync_hold_warn_ctr_{ 0 };         ///< Throttle for the obs↔SSR hold debug line.
+    RtcmIngestState ingest_;   ///< The RTCM input: the parser, the lock times, the epoch being put together.
 };
 
 } // namespace GnssProcessor

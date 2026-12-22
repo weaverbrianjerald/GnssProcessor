@@ -181,8 +181,8 @@ void RealTimeEngine::feedRtcmFrame(const std::vector<uint8_t>& frame,
     // nearest continuation to the last decoded epoch instead of re-anchoring
     // on the host clock every frame.  All three RTCM streams (primary,
     // corrections, ephemeris) share this parser, and so one GPS timeline.
-    rtcm_parser_.clear();
-    RtcmParser& parser = rtcm_parser_;
+    ingest_.parser.clear();
+    RtcmParser& parser = ingest_.parser;
     parser.parseFrame(frame);
 
     // MSM lock-time → LLI 0x1 derivation, armed by
@@ -205,35 +205,35 @@ void RealTimeEngine::feedRtcmFrame(const std::vector<uint8_t>& frame,
     const auto& active = config_.getActiveSystems();
     for (const auto& obs : parser.getObservations()) {
         if (!isSystemActive(obs.system, active)) continue;
-        if (pending_obs_.empty()) {
-            pending_epoch_time_ = obs.time;
+        if (ingest_.pending_obs.empty()) {
+            ingest_.pending_epoch_time = obs.time;
             // The assembling epoch's receipt is the stamp of the first
             // frame that contributed observations to it (RTB-1(b)).
-            pending_epoch_receipt_       = receipt;
-            pending_epoch_receipt_valid_ = true;
-        } else if (std::abs(obs.time.tow - pending_epoch_time_.tow) > 0.5) {
+            ingest_.pending_epoch_receipt       = receipt;
+            ingest_.pending_epoch_receipt_valid = true;
+        } else if (std::abs(obs.time.tow - ingest_.pending_epoch_time.tow) > 0.5) {
             // Carry the buffered epoch's receipt stamp into processEpoch for
             // the sub-second latency diagnostics (RTB-1(b)).
-            processing_epoch_receipt_       = pending_epoch_receipt_;
-            processing_epoch_receipt_valid_ = pending_epoch_receipt_valid_;
+            ingest_.processing_epoch_receipt       = ingest_.pending_epoch_receipt;
+            ingest_.processing_epoch_receipt_valid = ingest_.pending_epoch_receipt_valid;
             // New epoch: process the buffered one.
-            (void)submitObservationEpoch(pending_obs_);
-            processing_epoch_receipt_valid_ = false;
-            pending_obs_.clear();
-            pending_epoch_time_          = obs.time;
-            pending_epoch_receipt_       = receipt;   // new epoch's first frame (RTB-1(b))
-            pending_epoch_receipt_valid_ = true;
+            (void)submitObservationEpoch(ingest_.pending_obs);
+            ingest_.processing_epoch_receipt_valid = false;
+            ingest_.pending_obs.clear();
+            ingest_.pending_epoch_time          = obs.time;
+            ingest_.pending_epoch_receipt       = receipt;   // new epoch's first frame (RTB-1(b))
+            ingest_.pending_epoch_receipt_valid = true;
         }
-        pending_obs_.push_back(obs);
+        ingest_.pending_obs.push_back(obs);
         if (lli_from_locktime) {
             // Derive the loss-of-lock bit from the decoded MSM lock times on
             // the stored copy, never the parser's (RTB-3).  The station key is
             // "" because this engine serves a single rover; the multi-station
             // front-end reuses one LockTimeTracker across streams with
             // per-stream station keys.
-            auto& stored = pending_obs_.back();
+            auto& stored = ingest_.pending_obs.back();
             for (const auto& [code, lock_ms] : stored.lock_time_ms) {
-                if (lock_time_tracker_.update("", stored.satellite, code, lock_ms)) {
+                if (ingest_.lock_times.update("", stored.satellite, code, lock_ms)) {
                     stored.lli_flags[code] |= 0x1;
                 }
             }
@@ -308,19 +308,19 @@ Eigen::Vector3d RealTimeEngine::headerAntennaDeltaHen() const {
 }
 
 RtcmLiveFrame RealTimeEngine::decodeRtcmFrame(const std::vector<uint8_t>& frame) {
-    rtcm_parser_.clear();
-    rtcm_parser_.parseFrame(frame);
+    ingest_.parser.clear();
+    ingest_.parser.parseFrame(frame);
     RtcmLiveFrame out;
-    out.msg_type = rtcm_parser_.lastMessageType();
-    out.msm = rtcm_parser_.lastMsmHeader();
-    out.obs = rtcm_parser_.getObservations();
-    out.station_coords = rtcm_parser_.getStationCoords();
-    out.descriptors = rtcm_parser_.getReceiverDescriptors();
+    out.msg_type = ingest_.parser.lastMessageType();
+    out.msm = ingest_.parser.lastMsmHeader();
+    out.obs = ingest_.parser.getObservations();
+    out.station_coords = ingest_.parser.getStationCoords();
+    out.descriptors = ingest_.parser.getReceiverDescriptors();
     // The receiver's broadcast records: never over an IGS-stream record (LiveEphemerisStore::insert).
     auto& eph_store = LiveEphemerisStore::getInstance();
-    for (const auto& eph : rtcm_parser_.getBroadcastEphemeris()) eph_store.insert(eph, /*from_igs=*/false);
-    refreshGlonassSlots(rtcm_parser_.getBroadcastEphemeris(), eph_store, *ppp_model_);
-    out.navigation = rtcm_parser_.getBroadcastEphemeris().size();
+    for (const auto& eph : ingest_.parser.getBroadcastEphemeris()) eph_store.insert(eph, /*from_igs=*/false);
+    refreshGlonassSlots(ingest_.parser.getBroadcastEphemeris(), eph_store, *ppp_model_);
+    out.navigation = ingest_.parser.getBroadcastEphemeris().size();
     return out;
 }
 
@@ -380,21 +380,21 @@ void RealTimeEngine::flush() {
     // obs↔SSR hold or skip-to-latest (no later epoch exists to defer to).  A held
     // sync epoch (older) is submitted before the still-assembling pending epoch
     // (newer) so they reach the filter in time order.
-    draining_final_ = true;
-    if (!held_obs_.empty()) {
-        processEpoch(held_obs_);
-        held_obs_.clear();
+    admission_.draining_final = true;
+    if (!admission_.held_obs.empty()) {
+        processEpoch(admission_.held_obs);
+        admission_.held_obs.clear();
     }
-    if (!pending_obs_.empty()) {
+    if (!ingest_.pending_obs.empty()) {
         // The final buffered epoch still carries its receipt stamp (RTB-1(b)).
-        processing_epoch_receipt_       = pending_epoch_receipt_;
-        processing_epoch_receipt_valid_ = pending_epoch_receipt_valid_;
-        (void)submitObservationEpoch(pending_obs_);
-        processing_epoch_receipt_valid_ = false;
-        pending_obs_.clear();
-        pending_epoch_receipt_valid_ = false;
+        ingest_.processing_epoch_receipt       = ingest_.pending_epoch_receipt;
+        ingest_.processing_epoch_receipt_valid = ingest_.pending_epoch_receipt_valid;
+        (void)submitObservationEpoch(ingest_.pending_obs);
+        ingest_.processing_epoch_receipt_valid = false;
+        ingest_.pending_obs.clear();
+        ingest_.pending_epoch_receipt_valid = false;
     }
-    draining_final_ = false;
+    admission_.draining_final = false;
 
     // End-of-run obs-code attribute-mismatch summary (flush is the engine's
     // end-of-stream hook).  Silent when no mismatch was counted.  (RTA-13)
@@ -467,19 +467,19 @@ void RealTimeEngine::noteOutput(OutputKind kind, double epoch_s, double anchor_s
 /// @brief Re-attempt the held obs↔SSR-sync epoch after the SSR stream advances.
 ///
 /// Called after an SSR push in @c feedRtcmFrame and from
-/// @c notifyProductsAdvanced.  Moves @c held_obs_ back through
+/// @c notifyProductsAdvanced.  Moves @c admission_.held_obs back through
 /// @c processEpoch with the sync gate re-evaluated: if the freshest SSR now
 /// covers the held epoch it is processed, otherwise it is re-held.  No-op
 /// when nothing is held (the common case and all non-sync runs).
 void RealTimeEngine::drainHeldObs() {
-    if (held_obs_.empty()) return;
-    // Move out before re-submitting: processEpoch may re-hold (re-assign held_obs_)
+    if (admission_.held_obs.empty()) return;
+    // Move out before re-submitting: processEpoch may re-hold (re-assign admission_.held_obs)
     // if the SSR stream has not yet advanced far enough to cover this epoch.
-    std::vector<RinexObservation> obs = std::move(held_obs_);
-    held_obs_.clear();
-    processing_synced_epoch_ = true;   // bypass skip-to-latest for the SSR-aligned epoch
+    std::vector<RinexObservation> obs = std::move(admission_.held_obs);
+    admission_.held_obs.clear();
+    admission_.processing_synced_epoch = true;   // bypass skip-to-latest for the SSR-aligned epoch
     processEpoch(obs);
-    processing_synced_epoch_ = false;
+    admission_.processing_synced_epoch = false;
 }
 
 // ---------------------------------------------------------------------------
@@ -606,9 +606,9 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     // Anchor the max-duration window on this first fully-processed epoch (epoch
     // GPS time relative to first obs).  Deferred warmup epochs return before
     // here, so the budget starts at real estimation rather than cold start.
-    if (config_.getMaxDuration() > 0.0 && !max_duration_anchored_) {
-        max_duration_anchor_s_ = TimeUtils::continuousGpsSeconds(ctx.current_time);
-        max_duration_anchored_ = true;
+    if (config_.getMaxDuration() > 0.0 && !admission_.duration_anchored) {
+        admission_.duration_anchor_s = TimeUtils::continuousGpsSeconds(ctx.current_time);
+        admission_.duration_anchored = true;
     }
 
     // The covariance audit's epoch (processing.cov_audit; a no-op unarmed).

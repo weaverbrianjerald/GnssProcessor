@@ -267,8 +267,8 @@ void RealTimeEngine::applyStagedStateSnapshot_(RtEpochContext& ctx) {
         last_ssr_generation_id_  = snap->generation_id;
         epoch_count_             = snap->epoch_count;
         first_epoch_     = false;
-        prev_tow_        = snap->snap_tow;
-        prev_epoch_time_ = GnssTime{ snap->snap_week, snap->snap_tow };
+        admission_.prev_tow        = snap->snap_tow;
+        admission_.prev_epoch_time = GnssTime{ snap->snap_week, snap->snap_tow };
         bool zwd_freed = false;
         std::size_t n_isb_freed = 0;
         if (rt.state_snapshot_seam_refloat) {
@@ -371,8 +371,8 @@ void RealTimeEngine::applyStagedStateSnapshot_(RtEpochContext& ctx) {
     // The first predict inflates over the true gap: time steps from the
     // snapshot epoch, not from a synthetic first-epoch dt.
     first_epoch_     = false;
-    prev_tow_        = snap->snap_tow;
-    prev_epoch_time_ = GnssTime{ snap->snap_week, snap->snap_tow };
+    admission_.prev_tow        = snap->snap_tow;
+    admission_.prev_epoch_time = GnssTime{ snap->snap_week, snap->snap_tow };
 
     // --- Seam response (invariant #1) ---------------------------------------
     // A producer that itself warm-resumed emits a deliberately unsignalled
