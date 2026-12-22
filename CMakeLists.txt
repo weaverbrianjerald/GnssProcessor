@@ -276,6 +276,7 @@ add_library(gnss_core STATIC
     src/core/network/emit/ClockEmitRebase.cpp
     src/core/products/NetworkProductIO.cpp
     src/core/products/NetworkStateSnapshot.cpp
+    src/core/products/StateText.cpp
     src/core/products/LiveEphemerisStore.cpp
     src/core/products/BrdcClockApriori.cpp
     src/core/realtime/NtripClient.cpp

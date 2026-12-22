@@ -5,6 +5,7 @@
 #include "realtime/UnsettledFloat.hpp"
 
 #include "filter/AmbiguityResolverStages.hpp"   // isHeldByAnyPair
+#include "math/RobustStats.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -13,12 +14,6 @@
 namespace GnssProcessor {
 
 namespace {
-
-double usfMedian(std::vector<double> v) {
-    std::sort(v.begin(), v.end());
-    const std::size_t n = v.size();
-    return (n % 2 == 1) ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
-}
 
 /// A settled reference satellite: flags up now and before, no counter step, a step.
 bool usfIsSettledReference(const UnsettledFloatSample& s) {
@@ -41,11 +36,11 @@ std::map<char, UsfReference> usfReferences(const std::vector<UnsettledFloatSampl
         if (static_cast<int>(v.size()) < kUnsettledMinRefSats) continue;
         UsfReference r;
         r.available = true;
-        r.median_m  = usfMedian(v);
+        r.median_m  = RobustStats::median(v);
         std::vector<double> dev;
         dev.reserve(v.size());
         for (double x : v) dev.push_back(std::abs(x - r.median_m));
-        r.sigma_m = std::max(kUnsettledSigmaSettledFloorM, 1.4826 * usfMedian(dev));
+        r.sigma_m = std::max(kUnsettledSigmaSettledFloorM, 1.4826 * RobustStats::median(dev));
         out[c] = r;
     }
     return out;

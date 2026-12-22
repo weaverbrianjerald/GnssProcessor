@@ -8,6 +8,7 @@
 #include "network/ar/RingFix.hpp"
 #include "network/ar/RingFixWindow.hpp"      // ringFixSignBand (the elevation bands)
 #include "network/qc/CrossSectionTest.hpp"   // the robust standardization and Student's t tail
+#include "network/qc/RobustStats.hpp"         // medianCopy (the upper middle value)
 
 #include <algorithm>
 #include <cmath>
@@ -17,16 +18,6 @@
 #include <vector>
 
 namespace GnssProcessor {
-
-namespace {
-
-double medianOf(std::vector<double> v) {
-    const std::size_t h = v.size() / 2;
-    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(h), v.end());
-    return v[h];
-}
-
-}  // namespace
 
 std::vector<RingFixPostfitVerdict> ringFixPostfitTiers(RingFixPostfitMonitor& M, const std::vector<RingFixPostfitRow>& rows,
                                                        double now_s) {
@@ -49,7 +40,7 @@ std::vector<RingFixPostfitVerdict> ringFixPostfitTiers(RingFixPostfitMonitor& M,
     std::vector<double> st_med;
     for (const auto& [s, v] : by_sta)
         if (v.size() >= kRingFixPostfitStationMin) {
-            common[s] = medianOf(v);
+            common[s] = medianCopy(v);
             st_keys.push_back(s);
             st_med.push_back(common[s]);
         }
