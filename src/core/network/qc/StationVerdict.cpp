@@ -87,7 +87,7 @@ double medianOf(std::vector<double> v) {
 }
 
 /// The out edge's report line and event, the same for every rule and a planted verdict; with the return armed,
-/// a third out edge keeps the station out to the end.  @p value and @p bar are the event's value and threshold.
+/// a third out edge is final (Unstable).  @p value and @p bar are the event's value and threshold.
 void writeOutEdge(StationVerdictCounters& c, NetworkRunTraces& traces, const GnssTime& time, bool topo, bool returns,
                   net::StationVerdictRecord& rec, const std::string& name, const std::string& how,
                   std::optional<double> value, std::optional<double> bar) {
@@ -100,7 +100,7 @@ void writeOutEdge(StationVerdictCounters& c, NetworkRunTraces& traces, const Gns
         traces.emitEvent(time, "TOPOLOGY", "sta_out", "", name, value, bar, "decouple",
                          returns ? fmt::format("{};return=after_proof;out_edge={}", how, rec.out_edges)
                                  : fmt::format("{};return=not_built", how));
-    // A station out for the third time is not a still point: out to the end, with no station-user.
+    // A station out for the third time is not a still point: final, with no station-user (the way back may retry it).
     if (returns && rec.out_edges >= StationUserRule::kUnstableOutEdges) {
         rec.final_out = net::StationVerdictFinal::Unstable;
         ++c.sv_unstable;
@@ -122,9 +122,9 @@ void outWithheld(NetworkRunTraces& traces, const GnssTime& time, bool topo, cons
 }
 
 /// The out edge of a window rule (rule K, the pull or rule V, named @p rule in the report): the station out by the
-/// verdict's out edge.  Named by the pull after a return (adopted or at its held coordinate), a moving station: out to
-/// the end of the run, with no second proof.  Named by rule K or rule V after a return at its held coordinate: out to
-/// the end of the run.
+/// verdict's out edge.  Named by the pull after a return (adopted or at its held coordinate), a moving station: final,
+/// with no second proof.  Named by rule K or rule V after a return at its held coordinate: final as well.  With the
+/// way back armed a final station is tried again later (network/qc/StationWayBack.hpp).
 void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const GnssTime& time, bool topo,
                    net::StationVerdictRecord& rec, const std::string& name, bool by_pull, const char* rule,
                    const std::string& how, double value, double bar) {
@@ -139,7 +139,7 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
     if (rec.final_out != net::StationVerdictFinal::None) return;   // out for the third time
     // Named by the pull after a return: the constraint dragged in one direction against a coordinate just learned, a
     // station moving steadily.  A still station-user cannot prove a moving antenna (its adoption lags by construction),
-    // so this out edge is final for the run.
+    // so this out edge is final.
     if (by_pull && rec.returned_s >= 0.0) {
         rec.final_out = net::StationVerdictFinal::Unstable;
         ++c.sv_unstable;

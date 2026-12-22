@@ -840,7 +840,7 @@ struct StationVerdictRecord {
     // The return (network.station_verdict_return); with it off the verdict still counts out_edges.
     int    out_edges{0};             ///< Out edges in the run, planted too; with the way back armed, the rules' in the last 7 days.
     int    adoptions{0};             ///< Times its held coordinate was replaced by a settled position.
-    StationVerdictFinal final_out{StationVerdictFinal::None};   ///< Out to the end of the run, and why.
+    StationVerdictFinal final_out{StationVerdictFinal::None};   ///< Why a station stays out (None: a proof decides).
     bool   return_pending{false};    ///< Returned at the last epoch: the cold drop runs at this one.
     double returned_s{-1.0};         ///< The last return (continuous GPS seconds): no datum receiver for an hour.
     /// The last adoption (continuous GPS seconds; -1 none), written at the epoch of the move: a state about the
