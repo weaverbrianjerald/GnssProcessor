@@ -366,6 +366,18 @@ public:
     void flush();
 
     /**
+     * @brief The run-end report of a user of the network's products: every summary of this engine that such a user
+     *        writes, in one order, to the @c rt_engine log.
+     *
+     * For the replay, the live user and the network's built-in user, which never call @ref flush.  Each summary is
+     * silent unless its key is on or its event was counted, so a run with a key off keeps its log.  A new
+     * summary of the user's side is one line of this function.
+     *
+     * @param tag Where the lines come from (for example "closed loop", "end of replay").
+     */
+    void logUserRunEndReport(const char* tag);
+
+    /**
      * @brief Arm the age trace of a live rehearsal (@c logs/output_age.csv): every position put out from now on
      *        gets a row with its kind and its age on the shared clock.  Called by the live path only, when
      *        @c network.pace.* is armed; the producer's built-in user and the replay never write it.

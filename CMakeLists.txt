@@ -292,6 +292,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngineNetworkAtmosphere.cpp
     src/core/realtime/RealTimeEngineDetachedHold.cpp
     src/core/realtime/RealTimeEngineAmbLevel.cpp
+    src/core/realtime/RealTimeEngineRunEnd.cpp
     src/core/realtime/RealTimeEngineInit.cpp
     src/core/realtime/RealTimeEngineIngest.cpp
     src/core/realtime/RealTimeEngineStateSnap.cpp
@@ -1096,6 +1097,7 @@ add_executable(gnss_tests
     tests/test_network_iono_file_typed_links.cpp
     tests/test_network_zwd_prior.cpp
     tests/test_user_carry.cpp
+    tests/test_user_run_end_report.cpp
     tests/test_wander_term.cpp
     tests/test_contract_running_check.cpp
     tests/test_brdc_records_wire.cpp
