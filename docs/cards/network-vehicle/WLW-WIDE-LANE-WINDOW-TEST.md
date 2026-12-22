@@ -5,14 +5,14 @@
 - **id:** WLW
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Registered 2026-12-22. Only the code measures a link's wide lane, and the ring fix takes every epoch's code error as new. Errors at low elevation last for tens of minutes, so 36 decisions of sixteen observed days stood a whole lane off at odds of better than a million to one. The test reads the lane's variance from the link's own arc (five windows, Student's t) and refuses a decision whose pair does not beat every other one by 1,000 to one. Built default off. On three days nobody had seen it refuses 16 of 16 wrong decisions and averts 14 (desk), at 1.4 points of the Galileo held share; in the running network the price was 2.1 points. Owed: a receiver's side, both keys together with card LIS, the simulator bed's whole day.
+- **summary:** Registered 2026-12-22. Only the code measures a link's wide lane, and the ring fix takes every epoch's code error as new. Errors at low elevation last for tens of minutes, so 36 decisions of sixteen observed days stood a whole lane off at odds of better than a million to one. The test reads the lane's variance from the link's own arc (five windows, Student's t) and refuses a decision whose pair does not beat every other one by 1,000 to one. Built default off. On three days nobody had seen it refuses 16 of 16 wrong decisions and averts 14 (desk), at 1.4 points of the Galileo held share; in the running network the price was 2.1 points. The link ionosphere screen (card LIS) averts more on the same days and costs no held integer, so this test stays off (ruling of 2026-12-22). Beside the screen it adds 34 minutes without a wrong lane in three days and costs 622 right link-minutes for each, and it locks two satellites out that the screen alone keeps.
 - **dates in the text:** 2026-12-21 to 2026-12-22
 - **knobs / posture:** `network.ring_fix.wl_window_test` (`off`, `count`, `refuse`; default `off`), `network.ring_fix.wl_window_level` (default 1). UNVALIDATED and PARAM, in no reference file.
 - **code:** `network/ar/RingFixWideLaneWindows` (the sums, the windows, the odds), the decision step in `network/ar/RingFix`, the code residuals in `network/ar/RingFixDecide`. In `int/2026-12-01` since round 50d (34f0208).
-- **run dirs:** `D:/GnssProcessorSupport/runs_wl1` (Oregon days 315, 317 and 319 without the test, and the unseen days 314, 313 and 311 on `count`), `D:/GnssProcessorSupport/runs_wlwin` (days 315, 317 and 319 on `count` and on `refuse`), `D:/GnssProcessorSupport/runs_bed` (the simulator bed).
-- **source:** the managing session's order of 2026-12-21 (`gates/week_1221/orders/wide_lane_window_test_order.md`) and its rulings of 2026-12-22; desk page `gates/orbit_design_1221/WIDE_LANE_SIGMA.md`; reports `orbit-design_02.md`, `_04.md`, `_05.md` and `_07.md` to `_09.md` in `gates/week_1221/reports/`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_wl1` (Oregon days 315, 317 and 319 without the test, and the unseen days 314, 313 and 311 on `count`), `D:/GnssProcessorSupport/runs_wlwin` (days 315, 317 and 319 on `count` and on `refuse`), `D:/GnssProcessorSupport/runs_bed` (the simulator bed), `D:/GnssProcessorSupport/runs_lis` (the screen alone and both keys).
+- **source:** the managing session's order of 2026-12-21 (`gates/week_1221/orders/wide_lane_window_test_order.md`) and its rulings of 2026-12-22; desk page `gates/orbit_design_1221/WIDE_LANE_SIGMA.md`; reports `orbit-design_02.md`, `_04.md`, `_05.md`, `_07.md` to `_10.md` and `_13.md`, and `regional-loss_04.md`, in `gates/week_1221/reports/`.
 
-**Outcome.** Built default off, in round 50d, with five windows at one wrong lane in 1,000. On three observed days nobody had seen (forecast frozen before) it refuses all 16 wrong decisions, 14 stay averted by the desk count, and the Galileo held share loses 1.4 points. In the running network, on three other days, all six wrong decisions it can see are refused, four come right within 102 minutes, none comes back wrong, and Galileo loses 2.1 points. The price sits at the stations with bad code. An error that stands still through the arc is not seen; card LIS sees it where there are neighbours.
+**Outcome.** The test does what it was built for and stays off. On three observed days nobody had seen it refuses all 16 wrong decisions, on a simulator day it averts 15 of 19. But it loses 21 right link-minutes for each wrong one it averts, and the link ionosphere screen (card LIS) averts more of the same faults and loses none. Beside the screen it adds 34 minutes without a wrong lane in three days and costs 622 right link-minutes for each, and it locks two satellites out that the screen alone keeps. Its place is a network whose stations have bad code and no neighbours. Neither test sees an error all stations share.
 
 ## 1. The fault
 
@@ -158,3 +158,68 @@ A wrong lane spreads: once a wrong link is an edge of the tree, later links of t
 2. A receiver's side: what a wrong lane, and what a late integer, does to a user.
 3. Both keys together, this one and `network.ring_fix.link_iono_screen`. On paper they leave 1 of the 16. The window test may delay the links the screen needs before it can
    name a bad edge.
+
+## 10. Results of 2026-12-22, 07:30 to 10:30, and the change of the recommendation
+
+**The bed's whole day** (00:31 to 23:59:30, forecast frozen before, read free of frames, report 10): 19 wrong decisions without the
+test, 16 of them at the twelve stations with bad code. The test averts 15. One passes and three are refused and come back wrong after
+6 or 7 minutes. Seven of the 15 come right in their own pass, eight never. Galileo loses 0.88 points at the ordinary stations and
+12.4 at the twelve. The held-out user changes by 0.30 cm at most.
+
+**The engine's audit line counts too many** once a wrong link is an edge of the tree: 120 wrong decisions for the 19, 5 for the 4 with the
+test. The count free of frames is `gates/manager_tools/audit_free_of_frames.py`.
+
+**Beside the link ionosphere screen** (card [LIS](LIS-LINK-IONOSPHERE-SCREEN.md)), days 315, 317 and 319 in the running network, eight wrong decisions:
+
+| | Refused at the decision | Minutes on a wrong lane | Galileo held share lost |
+|---|---|---|---|
+| no test | | 1,699 | |
+| this test | 6 of 8 | 744 | 2.11 points |
+| the screen | 5 of 8, three released after 6, 28 and 69 minutes | 103 | none (0.08 gained) |
+
+- This test loses 21 right link-minutes for each wrong one it averts, the screen none.
+- In the global network, where the screen has no neighbours, the fault is rare: one of 6,204 Galileo decisions in eight days of six hours,
+  averted at 39 right minutes for one (desk).
+- **Ruling of the managing session, 2026-12-22:** the test stays off and is not offered for the reference. The key stays for a network
+  whose stations have bad code and no neighbours.
+
+## 11. Both tests together
+
+Days 315, 317 and 319, `runs_lis/_rap_LB_n<day>_24`, engine of round 50e, both forecasts frozen before. This card's session and card
+[LIS](LIS-LINK-IONOSPHERE-SCREEN.md)'s read them apart and agree.
+
+| | Refused at the decision | Minutes on a wrong lane | Galileo held share lost | Satellites locked out |
+|---|---|---|---|---|
+| this test | 6 of 8 | 744 | 2.11 points | G08 (317), E05 (319) |
+| the screen | 5 of 8 | 103 | none | none |
+| both | 7 of 8 | 69 | 2.04 | G08 (317), E05 (319) |
+
+- **What the two together catch beyond the screen:** MDMT E02 and ONAB E21, which the screen alone lets stand for 6 and 28 minutes. That is
+  34 wrong minutes, for 21,138 right ones lost. The right integer comes 18 to 70 minutes later on five of the eight links.
+- **Two satellites are locked out only with this test on.** G08 on day 317 has no integer at 41 stations from 10:30 to 12:45, E05 on day 319
+  none at 38 stations from 00:50 to 02:50. Each has one tree edge at P446 that stands off. The screen alone cuts it. Beside this test it cannot:
+  it needs five links with integers on the satellite, and there are at most two.
+- **This corrects section 8,** which called G08's cost not the test's and did not name E05. Its table of locked satellites asked for 25 degrees of
+  elevation, and E05 stood at 16 to 23. Without a test E05 is the hub of the tree there. It makes 0.9 of day 319's 2.13 points (with the tree's
+  edges). Without the two satellites the price is about 1.4 points of Galileo and none of GPS.
+- Both lock-outs begin with a slip at another station that moves the satellite's level everywhere (session regional-loss). Its mend may remove
+  them. The price of 622 right minutes for one stays.
+
+## 12. A limit: an error all stations share
+
+Found by the session regional-loss (report 04, Oregon day 317, satellite E33). At 06:54 another station's phase jumped by 196 m, the
+slip response recorded no step for it, and the reopened carry pulled E33 at every station. The wide lane of all stations stood four lanes
+off and took hours to come back. On the way two links were decided wrong, and this test passed both:
+
+| Link | Held | Right |
+|---|---|---|
+| MTCL E33 | (13, 11) | (10, 7) |
+| PSPT E33 | (242, 213) | (239, 209) |
+
+Both are the near-null step (3, 4). The sign release took them out after 34 and 38 minutes. **The test reads how far a link's own code wanders
+from its own mean. An error in the satellite's common level is the same in every window and at every station, so it passes.** The
+screen compares neighbours and cannot see a common error either.
+
+## 13. Owed
+
+Nothing for the reference. For a network with bad code and no neighbours: the test at that network, with its own baseline.
