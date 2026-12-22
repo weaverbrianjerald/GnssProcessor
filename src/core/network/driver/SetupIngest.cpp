@@ -95,12 +95,12 @@ int networkSetupUserAndApriori(const NetworkSetupEnv& env, NetworkSetupResult& s
 
     // A-priori orbit/clock source (network.apriori_source).  sp3 (default): the
     // precise SP3/CLK cache is the a-priori, byte-identical to the producer before
-    // the knob existed.  brdc_rts: the a-priori is broadcast ephemeris
-    // (LiveEphemerisStore), the self-sufficient real-time service mode.  The flag is
+    // the knob existed.  sp3_brdc_clock: SP3 orbits with the broadcast clock
+    // (networkSetupBroadcastClock).  brdc_rts: the a-priori is broadcast ephemeris
+    // (LiveEphemerisStore), the self-sufficient real-time service mode.  Its flag is
     // threaded through Phase 3 (nav load and SP3-error lift), the producer-station
     // gate suppression (D1), the anchor-σ re-base (D6), the clock-IODE stamp and the
-    // apriori_product_id.  Every use is guarded on it, so the sp3 path is textually
-    // unchanged.
+    // apriori_product_id.  Every use is guarded on it, so the sp3 path is textually unchanged.
     setup.brdc_rts =
         (config_.networkAprioriSource() == NetworkAprioriSource::BrdcRts);
     if (closed_loop_on) {
@@ -148,9 +148,9 @@ int networkSetupPhaseFamilyIntake(const NetworkSetupEnv& env, NetworkSetupResult
 
     // The network's phase-family intake (network.phase_families): at every producer station a
     // family member's phase, Doppler and signal-strength codes are read under the family identity's, so the estimator
-    // sees one family per band (one satellite phase bias, one chain group, one ring-fix family); the codes keep their
-    // names (their own code biases), the slip layer pairs the phase with the receiver's own code, and the held-out
-    // consumer is read as recorded.  No table: nothing is renamed.
+    // sees one family per band (one satellite phase bias, one chain group, one ring-fix family).  The member's code
+    // keeps its name (its own code bias) unless network.phase_family_codes renames it as well, the slip layer pairs the
+    // phase with the receiver's own code, and the held-out consumer is read as recorded.  No table: nothing is renamed.
     {
         const PhaseFamilyTable families = signalRosterPhaseFamilies(config_);
         // Not built for a stream: the streamed ingest does not pass the RINEX parse where the
@@ -226,8 +226,8 @@ int networkSetupLoadAndSync(const NetworkSetupEnv& env, NetworkSetupResult& setu
 
     if (!sync.load()) {
         // Non-fatal: a station that failed to parse is excluded from the aligned
-        // schedule (synchronize() skips it; networkSetupStations checks the
-        // datum/pivot).  A large roster therefore proceeds when some stations'
+        // schedule (synchronize() skips it, and fails when it is the datum station
+        // itself).  A large roster therefore proceeds when some stations'
         // observation files are missing or corrupt, which is expected when fetching
         // ~50 stations from a public archive.
         log->warn("Network: one or more station RINEX files failed to parse; "
@@ -289,7 +289,7 @@ int networkSetupWindow(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     }
     log->info("Network: multi-station sync complete — {} synchronised epochs", synced.size());
     // The processing window [window_t0_s, window_t1_s), with the epoch loop's own bounds:
-    // the start-offset skip of runNetwork's fast-forward, then the max-duration cutoff
+    // the start-offset skip (networkFastForward, EpochAdmission.cpp), then the max-duration cutoff
     // (without a cutoff the window ends 1 s after the last synced epoch).  The group-delay
     // latch takes the navigation records in force during the window, and the S contract
     // names the product files in force during it.
@@ -313,7 +313,7 @@ int networkSetupSatHealth(const NetworkSetupEnv& env, NetworkSetupResult& setup)
     // epochs at which the broadcast flags it, here beside the constellation door, so every
     // reader downstream sees it absent there (a return is the satellite's re-admission, as
     // after an eclipse).  "pivot": the clock-pivot election reads the series
-    // (NetworkSolveGlue) and the observations stay.  The coverage election of the clock
+    // (network/solve/ClockDatum.cpp) and the observations stay.  The coverage election of the clock
     // pivot (network.pivot_election) skips an unhealthy satellite through the same series.
     if (config_.networkSatHealth() != 0 || config_.networkPivotElection() != 0) {
         const char* health_reader = config_.networkSatHealth() != 0 ? "network.sat_health"

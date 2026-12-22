@@ -91,18 +91,20 @@ of the 18 pairs _rap_td1b_ref_<x> / _rap_td1b_new_<x> that G-TD certified (card 
     does not carry the rt_engine logger.
   - Parallel families.  The canonical-signal decision lines of PppModelCanonicalSignals.cpp (`Canonical
     signals decided for`, `Canonical latch for`, and `Canonical latch FOLLOWS` from the same
-    block, not printed on these arms) are written per station from PASS B's produce loop
-    (`omp parallel for schedule(dynamic)`), so their order is the thread schedule, and their
-    stamp is the epoch on the master thread and the placeholder on a worker (the epoch is
-    thread-local, LogManager::setCurrentEpochTime).  Each maximal run of consecutive lines of
-    these families has its stamp replaced by [<TIME>] and is sorted: the run is compared as a
-    multiset at its place in the stream, with every station's line, counts and signals still
-    compared.  Evidence: under G-TD's masks the whole stdout.txt / main_log of the
-    same-executable pair differ at 104 / 97 positions, every one of them in these lines or
-    the lag above; these lines differ in order and in stamp on 18 of the 19 pairs, in both
-    logs (arm zero prints none).  A line of another family printed in the same parallel
-    region splits a run and reads DIFFERENT, the safe direction; such a family is added to
-    PARALLEL_FAMILIES with its evidence.
+    block, not printed on these arms) were written per station from the slip scan's station
+    loop (`omp parallel for schedule(dynamic)`), so their order was the thread schedule, and
+    their stamp the epoch on the master thread and the placeholder on a worker (the epoch is
+    thread-local, LogManager::setCurrentEpochTime).  An engine with passALogSignalNotes
+    (network/slip/PassASlipScan.cpp) logs them after the loop, in station order and with the
+    epoch's time; the mask stays for the runs of engines before it.  Each maximal run of
+    consecutive lines of these families has its stamp replaced by [<TIME>] and is sorted: the
+    run is compared as a multiset at its place in the stream, with every station's line,
+    counts and signals still compared.  Evidence: under G-TD's masks the whole stdout.txt /
+    main_log of the same-executable pair differ at 104 / 97 positions, every one of them in
+    these lines or the lag above; these lines differ in order and in stamp on 18 of the 19
+    pairs, in both logs (arm zero prints none).  A line of another family printed in the same
+    parallel region splits a run and reads DIFFERENT, the safe direction; such a family is
+    added to PARALLEL_FAMILIES with its evidence.
   - The per-epoch section-timer lines `Network (D0) TOW <tow>: ...` and `Network (D0b) TOW
     <tow>: ...` (one of each per epoch while section timers are armed, 240 of each on arm
     f2) are masked rather than dropped: each duration becomes <MS> (D0: total,

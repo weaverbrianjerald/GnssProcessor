@@ -200,7 +200,7 @@ void cbpFromSnapshot(const NetworkStateSnapshot& snap, NetworkRunContext& ctx) {
             put(e.constellations, ch->first, &C::channels, ch->second, &Ch::code_bias_prev) = per_sat;
 }
 
-// Record PHM (card CRS2): one-letter key -> the hold's accumulated common emitted-clock
+// Record PHM: one-letter key -> the hold's accumulated common emitted-clock
 // step M.  A non-finite value is dropped at the source (strtod accepts one on the way
 // back, and M enters every held emission of the constellation).
 void phmToSnapshot(const NetworkRunContext& ctx, NetworkStateSnapshot& snap) {
@@ -444,7 +444,7 @@ void lbNFromSnapshot(const NetworkStateSnapshot& snap, NetworkRunContext& ctx) {
     for (const auto& [sat, in] : snap.level_info) putSat(e, sat, &A::clm_n) = in.second;
 }
 
-// Records PHC and PHF (card CRS2): satellite -> the hold's two previous-clock baselines,
+// Records PHC and PHF: satellite -> the hold's two previous-clock baselines,
 // written and restored wholesale; a non-finite value is dropped at the source.
 std::map<std::string, double> finiteSatMap(const SatTable& t, std::optional<double> SatelliteState::*f) {
     std::map<std::string, double> out;
@@ -692,7 +692,7 @@ void ptFromSnapshot(const NetworkStateSnapshot& snap, NetworkRunContext& ctx) {
     assignSig(e, &G::anchor_pin_target, snap.anchor_pin_target);
 }
 
-// Record PH (card CRS2): "<sat>|<signal>" -> the key's hold state, wholesale, through the
+// Record PH: "<sat>|<signal>" -> the key's hold state, wholesale, through the
 // snapshot's POD mirror.  A key with no generation or a non-finite level or reference is
 // not written: the parser refuses such a row, and a cold first sighting of that one key at
 // the resume is the behaviour the capture replaces.
@@ -886,15 +886,15 @@ const std::vector<FieldDecl> kStationFields = {
      nullptr, nullptr, &stationRows<&S::pos>},
     {"zwd", "zwd_carry", Persist::Record, "Z", "",
      &zwdToSnapshot, &zwdFromSnapshot, &stationRows<&S::zwd>},
-    {"zwd_edge", "", Persist::ColdStart, "", "",   // no former member: new with the wet delay's re-coupling identity rows (card ZTL)
+    {"zwd_edge", "", Persist::ColdStart, "", "",   // no former member: new with the wet delay's re-coupling identity rows
      nullptr, nullptr, &stationRows<&S::zwd_edge>},
     {"gross_los", "gl_sta_state", Persist::ColdStart, "", "",
      nullptr, nullptr, &stationRows<&S::gross_los>},
-    {"entry", "", Persist::ColdStart, "", "",   // no former member: new with the station-entry responses (card SEN)
+    {"entry", "", Persist::ColdStart, "", "",   // no former member: new with the station-entry responses
      nullptr, nullptr, &stationRows<&S::entry>},
     {"verdict", "", Persist::ColdStart, "", "",   // no former member: new with the station verdict; carried in the station memory section (SV)
      nullptr, nullptr, &stationRows<&S::verdict>},
-    {"coupling_absent", "", Persist::ColdStart, "", "",   // no former member: new with the absent update of the carried rows (card SRA)
+    {"coupling_absent", "", Persist::ColdStart, "", "",   // no former member: new with the absent update of the carried rows
      nullptr, nullptr, &stationRows<&S::coupling_absent>},
     {"cg_event_last", "cg_event_last", Persist::ColdStart, "", "",   // step N4e2, re-placed
      nullptr, nullptr, &stationRows<&S::cg_event_last>},
@@ -909,9 +909,9 @@ const std::vector<FieldDecl> kStationFields = {
      nullptr, nullptr, &stationCells<&S::sba_since>},
     {"band_identity", "", Persist::ColdStart, "", "",   // no former member: new with network.band_identity
      nullptr, nullptr, &stationCells<&S::band_identity>},
-    {"level_hold", "", Persist::ColdStart, "", "",   // no former member: new with the anchor-level hold (card ALD)
+    {"level_hold", "", Persist::ColdStart, "", "",   // no former member: new with the anchor-level hold
      nullptr, nullptr, &stationCells<&S::level_hold>},
-    {"rx_gf", "", Persist::ColdStart, "", "",   // no former member: new with network.rx_gf_datum (record XBD)
+    {"rx_gf", "", Persist::ColdStart, "", "",   // no former member: new with network.rx_gf_datum
      nullptr, nullptr, &stationCells<&S::rx_gf>},
     {"staf_ewma", "staf_ewma", Persist::ColdStart, "", "",
      nullptr, nullptr, &stationRows<&S::staf_ewma>},

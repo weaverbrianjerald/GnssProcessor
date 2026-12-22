@@ -475,7 +475,7 @@ struct SlipQcParams {
 
     // --- Gap re-entry response (network.cycle_slip.gap_reentry_relevel) ---
     /// Master arm for the gap re-entry slip response
-    /// (docs/SPEC_slip_qc_hardening §G3/W1, §12).  The gap-instrument decision rule calls
+    /// (docs/record/SPEC_slip_qc_hardening.md §G3/W1, §12).  The gap-instrument decision rule calls
     /// for this response once `gap_shifted_bridged` is nonzero.
     ///
     /// The instrument and the response consume the same @ref GapResumption

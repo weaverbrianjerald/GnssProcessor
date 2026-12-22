@@ -465,6 +465,10 @@ struct PassABuffers {
     /// structured block, so each iteration catches its own and the text is logged
     /// serially.
     std::vector<std::string> a_err;
+    /// Per-station lines on the choice of signals, from the station's model
+    /// (@c PppModel::computeModels): written at a constellation's first epoch, logged serially
+    /// in station order (@c passALogSignalNotes).
+    std::vector<std::vector<std::string>> sta_signal_notes;
     /// Phase-leveling T0: per-station integer slip repairs, produced in the
     /// parallel loop into a private slot and applied to the shared carry (the arc table) in
     /// the serial, station-ordered drain (networkSlipDrainT0Repairs).
@@ -547,8 +551,8 @@ struct PassABuffers {
      * @param n Number of stations (the roster size); each per-station vector gets this many slots.
      */
     explicit PassABuffers(std::size_t n)
-        : a_ok(n, 0), a_err(n), sta_repairs(n), sta_if_resets(n), sta_mw_refloat(n),
-          sta_mw_admit(n), sta_cb_ev(n) {}
+        : a_ok(n, 0), a_err(n), sta_signal_notes(n), sta_repairs(n), sta_if_resets(n),
+          sta_mw_refloat(n), sta_mw_admit(n), sta_cb_ev(n) {}
 };
 
 /**

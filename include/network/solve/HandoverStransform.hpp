@@ -282,8 +282,8 @@ struct EpochEvents;             // network/driver/Epoch.hpp
  * holds an earlier epoch's entries.
  *
  * With the knob armed, the call previews this epoch's clock datum election and handover
- * test.  Both are pure: the election reads only the registered clock columns, the datum
- * declaration, the sticky pivot baseline and the health filter, none of which PASS B
+ * test.  Both are pure: the election reads only the registered clock columns, the datum declaration, the sticky
+ * pivot, the health filter and (network.pivot_election) the coverage predictor and standby pivots, none of which PASS B
  * changes.  The one declaration is @ref GnssProcessor::networkClockDatumDeclaration "networkClockDatumDeclaration", which reads the
  * broadcast anchor sigma from @c ctx.knobs.clk_anchor_sigma.  For each constellation
  * whose pivot changed, the call re-expresses every clock reference the rows read through
@@ -307,8 +307,8 @@ struct EpochEvents;             // network/driver/Epoch.hpp
  * @param run    The run (network/driver/Run.hpp).  Writes the carry and counters through
  *               run.ctx and the event sink run.traces (STRANSFORM @c sts_undone rows).
  *               Reads run.config, run.setup.sat_health (the broadcast health the election
- *               passes over) and run.engines.est (this epoch's estimator, columns
- *               registered).
+ *               passes over), run.setup.pivot_coverage (the coverage election's predictor)
+ *               and run.engines.est (this epoch's estimator, columns registered).
  * @param ep     The epoch (network/driver/Epoch.hpp), read only: ep.se.time and
  *               ep.columns.registered_clock_sats (this epoch's registered satellite
  *               clocks).
@@ -369,10 +369,10 @@ struct NetworkRunEndView;
  *        with their S-transform.
  *
  * One row of @c kNetworkRunEndReports.  Its sections are defined beside it in
- * HandoverStransform.cpp and print in this order, each gated on its own knob:
+ * HandoverStransform.cpp and print in this order, the first two each gated on its own knob:
  *   - networkSatHealthRunEnd: broadcast satellite health.
  *   - networkPivotElectionRunEnd: the clock pivot election by predicted coverage.
- *   - networkPivotHandoverRunEnd: clock-pivot handovers and their S-transform.
+ *   - networkPivotHandoverRunEnd: clock-pivot handovers (also with the knob off) and their S-transform.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0, or the last non-zero verdict of its sections.

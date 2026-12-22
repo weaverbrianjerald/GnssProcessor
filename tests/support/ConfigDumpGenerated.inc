@@ -1595,6 +1595,7 @@ add("getNetworkConfig.station_way_back.set", cfg.getNetworkConfig().station_way_
 if (cfg.getNetworkConfig().station_way_back != nullptr) {
     add("getNetworkConfig.station_way_back.retry", (*cfg.getNetworkConfig().station_way_back).retry);
     add("getNetworkConfig.station_way_back.retry_s", (*cfg.getNetworkConfig().station_way_back).retry_s);
+    add("getNetworkConfig.station_way_back.every_s", (*cfg.getNetworkConfig().station_way_back).every_s);
     add("getNetworkConfig.station_way_back.commands", (*cfg.getNetworkConfig().station_way_back).commands);
 }
 add("getNetworkConfig.station_return.set", cfg.getNetworkConfig().station_return != nullptr);

@@ -26,15 +26,15 @@ struct EpochPassA;
 /**
  * @brief The final shared phase-bias set and the anchor election.
  *
- * Legacy (network.phase_datum_prioritized off): the pivot's phase-bias states are the shared
- * set.  Prioritized: the candidate census and coverage gate (networkBuildPhaseDatumCandidates),
- * the eq34 reattach hygiene, then either the chain datum (network.phase_datum_eq34) or the
- * two-edge continuous handover election (anchor-slip handover, cold fallback candidacy, the
- * held S-basis, the incumbent swap and its carry re-reference).  Writes events (PHASE_ANCHOR,
- * INJECT, PBGAUGE, STRANSFORM) and the phase-datum counters.
+ * Legacy (network.phase_datum_prioritized and network.phase_datum_eq34 both off): the pivot's phase-bias
+ * states are the shared set.  Either key on: the candidate census and coverage gate
+ * (networkBuildPhaseDatumCandidates), the eq34 reattach hygiene, then either the chain datum
+ * (network.phase_datum_eq34) or the two-edge continuous handover election (anchor-slip handover, cold
+ * fallback candidacy, the held S-basis, the incumbent swap and its carry re-reference).  Writes events
+ * (PHASE_ANCHOR, INJECT, PBGAUGE, STRANSFORM) and the phase-datum counters.
  *
- * @param run    The run: the stations' phase-bias states, ctx.carry (anchors, incumbents, the
- *               re-referenced set, the held basis), ctx.counters, the traces.
+ * @param run    The run: the stations' phase-bias states and pins, ctx.entities (the incumbents, the pin targets, the
+ *               held basis, the arc carries), ctx.carry (the re-referenced set), ctx.counters, the traces.
  * @param ep     The epoch, read: se, funnel.carry_slipped_ambs, events.slip.relevel.
  * @param pass_a PASS A's layout: reads modeled and present, writes shared_phase_keys.
  * @param events The epoch's events; written: phase_datum.
@@ -58,12 +58,12 @@ void networkReceiverPhaseBiasAllocation(NetworkRun& run, const NetworkEpoch& ep)
 struct PhaseAnchorEpochCounters {
     // On-path telemetry of the held S-basis.
     long long n_pb_basis_held          = 0;  ///< family-epochs re-pinned at their frozen basis value (the held property in action).
-    long long n_pb_basis_elected       = 0;  ///< new basis entries written: first sightings plus handovers.
-    long long n_pb_basis_cold          = 0;  ///< …of which cold (no level to inherit): the new basis is 0 and the emitted phase bias steps by the outgoing value.
+    long long n_pb_basis_elected       = 0;  ///< new basis entries: first sightings, handovers, incumbents without one.
+    long long n_pb_basis_cold          = 0;  ///< …of which cold (no level to inherit): pinned at 0, so the emitted phase bias steps by the successor's level.
     long long n_pb_basis_refuse_young  = 0;  ///< candidate-family evaluations refused by the arc-age gate (never a newborn low arc).
     long long n_pb_basis_refuse_flagged= 0;  ///< …refused by the screen-flag quiet window, which also deposes an incumbent flagged on its own basis column.
     long long n_pb_basis_rank_changed  = 0;  ///< elections whose elevation rank picked a different station than the coverage order would have, plus incumbents deposed by a flag.
-    long long n_pb_basis_declared      = 0;  ///< handovers declared to the consumer (markSatDiscontinuity through the retro-bump queue) because the emitted phase bias steps.
+    long long n_pb_basis_declared      = 0;  ///< handovers marked for the consumer: cold ones under network.phase_datum_held_mark_cold, else those whose basis value changed.
     long long n_pb_basis_declared_cold = 0;  ///< …of which cold, i.e. the wire's phase bias stepped.
     // Why the datum moved: one counter per deposition cause.
     long long n_pb_basis_refuse_unusable = 0; ///< candidate evaluations refused because their carried level is not usable as a datum (the continuous branch's ledgerVerdict).
@@ -78,28 +78,30 @@ struct PhaseAnchorEpochCounters {
     /// re-hosted.  continuous / cold: the successor pinned at its own carried value_abs,
     /// or pinned at 0 because no usable ledger entry survived the variance gates; a cold
     /// outcome is a gauge re-realization and is never folded into the continuous total.
-    /// no_successor: the ban left no candidate, so the family went unpinned for the
-    /// epoch.  inert: the directive matched no family in this epoch's union (gated,
-    /// bridged or pruned column).  Armed with staged = 0 on a run whose detectors fired
-    /// does not prove a quiet network; it is the first thing to check.
-    /// staged > 0 with handed, no_successor and inert all 0 is dead wiring.
+    /// no_successor: the ban left the family no candidate (the freed anchor was its only tracker),
+    /// and it went unpinned for the epoch.
+    /// inert: the election passed the directive's key over (gated, bridged or pruned column), or a
+    /// scripted handover of the same family took its place (test schedules only).
+    /// Armed with staged = 0 on a run whose detectors fired does not prove a quiet network; it is
+    /// the first thing to check.  staged > 0 with handed and no_successor both 0 is dead wiring: every
+    /// directive was passed over.  handed, no_successor and inert add up to staged.
     long long n_anc_slip_staged = 0, n_anc_slip_handed = 0,   ///< staged directives the election re-hosted
               n_anc_slip_continuous = 0,   ///< handed families whose successor was pinned at its own carried value_abs
               n_anc_slip_cold = 0,   ///< handed families whose successor was pinned at 0 (no usable ledger entry survived the variance gates)
-              n_anc_slip_no_successor = 0,   ///< directives for which the ban left no candidate, so the family went unpinned for the epoch
-              n_anc_slip_inert = 0,   ///< directives that matched no family in the epoch's union (gated, bridged or pruned column)
+              n_anc_slip_no_successor = 0,   ///< directives whose ban left the family no candidate
+              n_anc_slip_inert = 0,   ///< directives whose key the election passed over
               n_anc_slip_epochs = 0;   ///< epochs on which at least one directive was staged
-    /// Split-referenced satellite census, always on and independent of the
-    /// knob: per processed epoch, how many satellites have >= 2 anchored phase-bias
-    /// families whose anchors sit at different stations.  Those satellites'
-    /// per-frequency biases are realized against arc levels that walk independently,
-    /// and this is the instrument that shows a split-reference regression.  It must read
-    /// the same with the scope off, which is why it is not knob-gated.  Sum and epochs
-    /// give the mean; the max is the worst epoch; the mean of multi_sum is the
-    /// population that can split.
+    /// Split-referenced satellite census, run at every anchor election whether or not
+    /// network.cycle_slip.common_band_scope is on: how many satellites have >= 2 anchored
+    /// phase-bias families whose anchors sit at different stations.  The per-frequency biases of
+    /// such a satellite are realized against arc levels that walk independently, and this is the
+    /// instrument that shows a split-reference regression, so it is not gated by that key.  Under
+    /// the eq34 chain and the legacy pivot datum no anchor election runs, and all four counters
+    /// read 0.  Sum and epochs give the mean; the max is the worst epoch; the mean of multi_sum is
+    /// the population that can split.
     long long n_cb_split_sats_sum = 0, n_cb_split_sats_max = 0,   ///< the largest per-epoch count of split-referenced satellites (the worst epoch)
               n_cb_split_multi_sum = 0,   ///< the per-epoch count of satellites with two or more anchored families, summed over epochs
-              n_cb_split_epochs = 0;   ///< epochs censused (every processed epoch)
+              n_cb_split_epochs = 0;   ///< epochs censused (those with an anchor election)
     // The coverage gate's drop edge (network.phase_datum_gate_drop_erase;
     // the rule is network/solve/PhaseGateDrop.hpp).  Counted in both knob states, so an
     // off run reports the size of the class and an armed run reports how much of it the

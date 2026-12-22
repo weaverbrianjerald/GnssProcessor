@@ -13,9 +13,9 @@
  * that the coverage gate dropped loses its incumbent at the drop edge but keeps
  * tracking through the gated era, so its return reads as a first sighting: the
  * election re-picks by coverage rank, the pin is realized cold at 0, and every
- * station's carry of the family is erased through the re-reference set.  The audit
- * identifies the container (`anchor_incumbent`, @c sid_audit_report_2026-09-22.md
- * E.2: "a returning key is a first sighting").  This is the re-coupling edge of
+ * station's carry of the family is erased through the re-reference set.  The signal-identity audit
+ * (sid_audit_report_2026-09-22.md E.2, outside the repository; summary in SID_signal_identity_2026-09-22.md) says of
+ * the container, `anchor_incumbent`: "a returning key is a first sighting".  This is the re-coupling edge of
  * invariant #7 with no re-validation, because it cannot tell a return from a birth.
  *
  * ### Two halves, two knobs
@@ -35,9 +35,9 @@
  *
  * The ledger owns the arc; the family's datum history (which station anchored it,
  * at which epoch, at which generation per station) belongs to the election, which
- * does not otherwise keep it.  Keeping it beside the ledger rather than inside it
- * also keeps the ledger free of anything the solve can read, which is the basis of
- * the ledger's phase-1 exemption from the warm-resume fingerprint.
+ * does not otherwise keep it.  Kept beside the ledger rather than inside it, it leaves the ledger a record of the
+ * arcs alone.  Neither is in the warm-resume snapshot, although the solve reads both: the ledger through the
+ * chain's kept row and network.ledger_reentry, this memory through network.ledger_anchor.
  */
 
 #include "network/state/ArcLedger.hpp"
@@ -85,7 +85,7 @@ enum class AnchorReentryClass {
 const char* anchorReentryClassName(AnchorReentryClass c);
 
 /**
- * @brief One first-sighting case that the ledger shows to be a return (S2's event row).
+ * @brief One family elected with no incumbent (a first sighting), with what the ledger holds of its arcs (S2).
  */
 struct AnchorFirstSighting {
     std::string amb;              ///< "<sat>_<signal>".
@@ -102,10 +102,10 @@ struct AnchorFirstSighting {
 /**
  * @brief Run-scope memory of the anchor read.  Lives in @c NetworkCarryState.
  *
- * Kept outside the warm-resume snapshot and its fingerprint: it carries no value the
- * solve reads, so a resumed run has no drop memo and every family's first
- * post-resume election is treated as a first sighting, as the roster and the
- * ledger also do after a resume.
+ * Kept outside the warm-resume snapshot: a resumed run has no drop memo, and a family's first election after the
+ * resume is a first sighting unless network.resume_frame_restore restored its incumbent.  The solve reads the
+ * memory only with network.ledger_anchor, whose key is in the snapshot's fingerprint; with network.ledger_screens
+ * alone it is measure-only.
  */
 struct AnchorReentryState {
     /// "<sat>_<signal>" -> what its last coverage-gate drop edge left behind.
@@ -115,7 +115,7 @@ struct AnchorReentryState {
 };
 
 /**
- * @brief The per-epoch view handed to the election.  Null on every unarmed run.
+ * @brief The per-epoch view handed to the election.  On an unarmed run both switches are false and it is not used.
  *
  * @c observe alone is the S2 observatory (byte-identical); @c restore adds B1's
  * action.  @c restore without @c observe is refused by the loader, so the two are

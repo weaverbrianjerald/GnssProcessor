@@ -59,7 +59,7 @@ struct NetworkRun {
      * @param log     The main logger.
      * @param traces  The trace owner: every trace stream and the run manifest.
      * @param setup   The setup result (stations, sync, emitter, product writer, consumer).
-     * @param log_dir The log directory (the producer AR's export root).
+     * @param log_dir The log directory (@c Application::log_dir_): the folder of the run's logs and traces.
      * @param spec    The engines' constructor arguments, from @c networkEngineSpec.
      */
     NetworkRun(NetworkRunContext& ctx, const GnssConfig& config, const NetworkConfig& nc,
@@ -87,7 +87,7 @@ struct NetworkRun {
     const std::shared_ptr<spdlog::logger>& log;      ///< "main_log" (runNetwork's local `log`).
     NetworkRunTraces&                      traces;   ///< Every trace stream and the run manifest.
     NetworkSetupResult&                    setup;    ///< Stations, sync, emitter, product writer, consumer; one address for the run.
-    const std::filesystem::path&           log_dir;  ///< Application::log_dir_ (the producer AR's export root).
+    const std::filesystem::path&           log_dir;  ///< Application::log_dir_: the folder of the logs and traces.
     // --- The groups the run owns (network/driver/RunGroups.hpp) ---------------------------
     NetworkRunEngines  engines;      ///< The estimation engines (est, carry_driver, carry_vce, prires, slip_qc).
     NetworkEmitEngines emit;         ///< Emit re-base, clock emission re-base.
@@ -104,8 +104,8 @@ static_assert(!std::is_copy_assignable_v<NetworkRun> && !std::is_move_assignable
 
 /// @brief The engines' constructor arguments, a pure function of the configuration and the knobs
 /// (no log line, no trace, no setup read).  Its body is the setup statements that built
-/// them, cut character-exact from runNetwork; step EP4 splits it into
-/// its concerns' builders.  Defined in src/core/network/driver/Run.cpp.
+/// them, cut from runNetwork; it is still one function for all the engines, which the setup
+/// builders then configure.  Defined in src/core/network/driver/Run.cpp.
 /// @param config_ The run's configuration (carry, variance-component and clock re-base settings).
 /// @param nc      The configuration's network block (@c config_.getNetworkConfig()).
 /// @param ctx     The run context; only its knob snapshot is read.
@@ -169,8 +169,8 @@ void networkSectionTimersReadout(NetworkRun& run, const NetworkEpoch& ep,
 /**
  * @brief Arms the D0 per-epoch section timers of the estimator and the carry driver, and resets them.
  *
- * Off (network.trace_section_timers unset): no clock reads, and no log line.  Setup builder
- *: called once from Application::runNetwork, in the order
+ * Off (network.trace_section_timers unset): no clock reads, and no log line.  Setup builder:
+ * called once from Application::runNetwork, in the order
  * scripts/nom3_designs/EP4_design.md section 2 states.
  *
  * @param run The network run; fills run.engines.est and run.engines.carry_driver (their timers).
@@ -182,12 +182,12 @@ class LogManager;
 /**
  * @brief Arms the run before its first epoch.
  *
- * In order: the snapshot path and fingerprint, the warm resume and its two restores (canonical
- * signals, code-bias linearization points), the event injector, canonical-pair admission, the
+ * In order: the snapshot path and fingerprint, the warm resume and its four restores (canonical signals,
+ * code-bias linearization points, chain memory, station memory), the event injector, canonical-pair admission, the
  * signal roster and the ledger emit.  Setup builder: called once from
  * Application::runNetwork, in the order scripts/nom3_designs/EP4_design.md section 2 states.
  *
- * @param run The network run; fills run.ctx (carry, injector, admission, roster and ledger state) and run.setup.stations.
+ * @param run The run; fills run.ctx, run.setup, run.emit and, of run.engines, carry_driver and slip_qc.
  * @param log_manager_ The application's logging manager (Application::log_manager_).
  */
 void networkRunArm(NetworkRun& run, LogManager& log_manager_);

@@ -54,6 +54,11 @@ references an active file cites. Closed material is in [the record](record/INDEX
   saved state (`scripts/warm_start.py`: the command, the soundness checks, what crosses the seam).
 - [onboarding/09_chain_and_ring_fix.md](onboarding/09_chain_and_ring_fix.md): the chain datum and the
   ring fix (one epoch in order, the identities they key on, every rule with its key and verdict).
+- [onboarding/names.md](onboarding/names.md): the short names in comments and log lines (`D2`, `Q3`,
+  `IF-TD`, `RTB-7`), each with a sentence, its key and its file, with
+  [onboarding/names_user.md](onboarding/names_user.md) for the product file, the live service and the user;
+  [onboarding/project_words.md](onboarding/project_words.md): the words the project uses in a sense of
+  its own (arm, posture, seam) and its numbers of steps.
 - [report/README.md](report/README.md): the mathematical reference (LaTeX, one PDF per
   component and one combined volume).
 - [OVERVIEW.md](OVERVIEW.md): architecture, capabilities, build targets, config sections.

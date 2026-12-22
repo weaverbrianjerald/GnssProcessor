@@ -57,7 +57,7 @@ double networkClockAnchorQ(const std::vector<NetworkClockQClass>& classes, const
  * list class that a block class also covers (the list wins, as documented, but the overlap is named).  Returns at
  * once with no class armed (the anchor off included: the knob snapshot leaves the classes empty).
  *
- * @param run The run (its context, configuration, setup and logger).
+ * @param run The run (its context, setup and logger).
  */
 void networkClockAnchorQClassArm(NetworkRun& run);
 
