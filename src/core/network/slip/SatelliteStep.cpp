@@ -32,9 +32,16 @@ std::map<char, double> medianPartBySystem(const std::map<std::string, double>& p
 }  // namespace
 
 SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
-                                  const std::map<int, double>& moved) {
+                                  const std::map<int, double>& moved, const std::set<int>& left_out) {
     SatelliteStepFit out;
-    out.fit = ifTdSatCentreFit(samples, kSatelliteStepMinStations);
+    if (left_out.empty()) {
+        out.fit = ifTdSatCentreFit(samples, kSatelliteStepMinStations);
+    } else {
+        std::vector<IfTdCentreSample> read;
+        for (const auto& s : samples)
+            if (!left_out.count(s.sta)) read.push_back(s);
+        out.fit = ifTdSatCentreFit(read, kSatelliteStepMinStations);
+    }
     std::map<std::string, double>& part = out.fit.col;
     if (part.empty()) return out;
 
@@ -54,6 +61,7 @@ SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
     // gate's median is added back first on a chain the gate has moved.
     std::map<std::string, std::vector<double>> shared;
     for (const auto& [row, left] : chain_left) {
+        if (left_out.count(row >> 8)) continue;   // the row key's high part is the station
         const auto rit = reference.find(row);
         if (rit == reference.end() || part.count(rit->second)) continue;
         const auto mit = moved.find(row);
@@ -93,7 +101,7 @@ double satelliteStepTakenOut(const SatelliteStepFit& f, const IfTdCentreSample& 
 
 SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
                                       const std::vector<bool>& present, int i_lo, int n_sta_total,
-                                      bool all_pairs) {
+                                      bool all_pairs, const std::set<int>& left_out) {
     std::map<std::string, std::vector<IfTdCentreSample>> pool;
     std::map<std::string, std::map<int, double>>         moved;
     const auto take = [&](int i, const std::string& sat, const IfPhaseSlipDetector::IfJumpInfo& jp) {
@@ -117,7 +125,7 @@ SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
         }
     }
     SatelliteStepEpoch out;
-    for (const auto& [pair, samples] : pool) out.pair[pair] = satelliteStepFit(samples, moved[pair]);
+    for (const auto& [pair, samples] : pool) out.pair[pair] = satelliteStepFit(samples, moved[pair], left_out);
     return out;
 }
 

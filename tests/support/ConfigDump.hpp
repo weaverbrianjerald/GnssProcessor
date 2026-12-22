@@ -33,6 +33,7 @@
 #include "config/PaceConfig.hpp"
 #include "config/StationOpenConfig.hpp"
 #include "config/StationWayBackConfig.hpp"
+#include "config/StationReturnConfig.hpp"
 
 #include <algorithm>
 #include <array>

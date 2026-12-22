@@ -407,7 +407,8 @@ namespace GnssProcessor {
 		 *
 		 * Used when @c model_corrections.require_atx_coverage is true
 		 * to filter out observations whose (sat, signal) pair would
-		 * otherwise process without proper antenna calibration.  The
+		 * otherwise process without proper antenna calibration, and by the
+		 * ambiguity resolution's gate when require_atx_coverage_for_ar is.  The
 		 * @c enable_atx_frequency_fallback chain is deliberately not
 		 * consulted by this query.  The one exception is the receiver half:
 		 * when @c enable_receiver_cross_system_atx_fallback is set, a receiver

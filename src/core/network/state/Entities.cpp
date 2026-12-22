@@ -1557,6 +1557,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkStationWayBackClose", "network/qc/StationWayBack.cpp", "stations"},
     {"networkStationVerdictColdReturn", "network/qc/StationReturn.cpp", "all"},
     {"networkStationOpenAfterSolve", "network/qc/StationOpen.cpp", "stations"},
+    {"networkStationOpenRouteD", "network/qc/StationOpen.cpp", "stations"},
     {"passAStationOpenRestartStage", "network/slip/PassASlipDrains.cpp", "stations"},
     {"stationOpenWrite", "network/qc/StationOpen.cpp", "stations"},
     {"networkStationEntryTrack", "network/solve/StationEntry.cpp", "all"},

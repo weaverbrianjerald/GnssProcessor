@@ -329,7 +329,7 @@ both correction sources before creating a sat-bias state
 \label{eq:ssr-satbias-gate}
 \end{equation}
 where $\mathrm{hasBIA}$ tests the static \texttt{.BIA} product
-(\texttt{biaCoversSignal}, from \texttt{PppModel::hasBiasEntry}),
+(\texttt{biaCoversSignal}, from \texttt{GnssCorrections::hasBiasEntry}),
 $\mathrm{hasSsrCB}$ tests the live stream
 (\texttt{SsrCorrectionStore::hasCodeBias}, surfaced as
 \texttt{ssrCoversCodeSignal} in \texttt{measurement/MeasurementModelRow.cpp})

@@ -14,7 +14,7 @@
  * satellites that disagree with the moved position one by one (2026 day 146, WUH2, 05:13:30).
  *
  * This file holds the decision only, as a plain value function tested without an engine.  The
- * engine seam (@c RealTimeEngine::keepUnsteppedMarks_, RealTimeEngineSsrBreaks.cpp) gathers one
+ * engine seam (@c RealTimeEngine::keepUnsteppedMarks_, RealTimeEngineKeepHolds.cpp) gathers one
  * @ref MarkKeepSample per (satellite, phase signal) of every observed satellite, calls
  * @ref decideMarkKeep, and for a kept satellite consumes its phase counter steps so the reset
  * path does not see them; a refused satellite is reset by the reset path, as without the key.

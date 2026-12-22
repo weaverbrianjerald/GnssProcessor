@@ -953,7 +953,8 @@ void passAResumeSlipWarmup(const PassAView& v, bool& mw_carry_warm) {
 }
 
 void passACommonBandVerdict(const PassAView& v, CommonBandEpoch& common_band,
-                            const SatelliteStepEpoch* satellite_steps) {
+                            const SatelliteStepEpoch* satellite_steps,
+                            const StationMoveEpoch* station_moves) {
     const SyncedEpoch& se = v.se;
     NetworkRunContext& ctx = v.ctx;
     NetworkRunTraces& traces = v.traces;
@@ -982,7 +983,7 @@ void passACommonBandVerdict(const PassAView& v, CommonBandEpoch& common_band,
                                   &anchor_view, common_band,
                                   // The three-carrier test's code-outlier rule: null while the test is off.
                                   qc.params.three_carrier.armed() ? &qc.epoch.three_carrier : nullptr,
-                                  satellite_steps);
+                                  satellite_steps, station_moves);
     qc.counters.three_carrier.code_outliers += common_band.code_outliers;
     for (const auto& [sig, n] : common_band.code_outlier_by_signal)
         qc.counters.three_carrier.code_outlier_by_signal[sig] += n;

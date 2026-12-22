@@ -275,7 +275,7 @@ namespace GnssProcessor {
                 const auto iono_seed_opt = seedIonosphere(
                     residualSeedInput(), obs,
                     [this](const std::string& satellite, const std::string& signal) {
-                        return ppp_model_.hasBiasEntry(satellite, signal);
+                        return ppp_model_.getCorrections().hasBiasEntry(satellite, signal);
                     });
                 if (iono_seed_opt.has_value())
                     log_manager_.getLogger("state_initializer")->debug(

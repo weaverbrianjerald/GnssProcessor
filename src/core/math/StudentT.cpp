@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace GnssProcessor {
 namespace StudentT {
@@ -65,6 +66,14 @@ double incompleteBeta(double a, double b, double x) {
 }
 
 }  // namespace
+
+double logIncompleteBeta(double a, double b, double x) {
+    if (x <= 0.0) return -std::numeric_limits<double>::infinity();
+    if (x >= 1.0) return 0.0;
+    const double front = betaLogNorm(a, b) + a * std::log(x) + b * std::log1p(-x);
+    if (x < (a + 1.0) / (a + b + 2.0)) return front + std::log(betaContinuedFraction(a, b, x) / a);
+    return std::log1p(-std::min(1.0, std::exp(front) * betaContinuedFraction(b, a, 1.0 - x) / b));
+}
 
 double twoSidedTail(double x, double nu) {
     x = std::abs(x);
