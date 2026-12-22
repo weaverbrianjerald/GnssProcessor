@@ -516,8 +516,9 @@ int networkAmbVehicleRunEnd(const NetworkRunEndView& v) {
     // the wiring is broken, not that the run was quiet.
     if (ctx.knobs.amb_float_kf || config_.getNetworkConfig().trace_amb_state)
         log->info("Network (RF-1 ambiguity vehicle): vehicle=\"{}\"{}, birth_var_floor={} "
-                  "m^2, declared_handover={}.  Mechanism counters: {} drop(s) "
-                  "over {} epoch(s), {} declared S-transform(s) moving {} column(s), {} "
+                  "m^2, declared_handover={}.  Mechanism counters: {} drop(s), RAIM's "
+                  "included, {} epoch(s) with a drop before the solve (RAIM's come after "
+                  "it), {} declared S-transform(s) moving {} column(s), {} "
                   "joint-block fallback(s).",
                   ctx.knobs.amb_float_kf ? "float_kf" : "level",
                   ctx.knobs.pl_blk_from_vehicle
@@ -534,15 +535,16 @@ int networkAmbVehicleRunEnd(const NetworkRunEndView& v) {
     if (ctx.knobs.amb_float_kf && ctx.knobs.amb_birth_var_floor > 0.0) {
         const auto& C = ctx.counters;
         log->log(C.n_amb_drop > 0 ? spdlog::level::info : spdlog::level::warn,
-                 "Network (RF-1 step 4 bounded drop): {} drop(s) over {} epoch(s) — {} "
-                 "free-epoch latch, {} stale gap, {} T4 attribution, {} T3 consensus; {} "
+                 "Network (RF-1 step 4 bounded drop): {} drop(s), {} epoch(s) with one before "
+                 "the solve (T4 and T3 come after it).  The drops by cause: {} free-epoch "
+                 "latch, {} stale gap, {} T4 attribution, {} T3 consensus; {} "
                  "call(s) found the arc already at or below birth strength.  Birth floor "
                  "{} m^2 at zenith, elevation-mapped at the code weights' power: {} birth "
                  "stash(es) were RAISED by it.  The ERASE survives for the gap prune "
                  "({} entr(ies)) and re-admission — 'this is a different arc'.  0 drops "
                  "under an armed vehicle is a MISWIRE, not a quiet run: compare against "
-                 "the {} free-epoch latch(es) and {} inject-site stale skip(s) the "
-                 "detectors and the cliff actually raised.",
+                 "the {} column(s) with a free-epoch mark and the {} stale prior(s) the "
+                 "inject saw.",
                  C.n_amb_drop, C.n_amb_drop_epochs, C.n_amb_drop_relevel_free,
                  C.n_amb_drop_stale_gap, C.n_amb_drop_t4, C.n_amb_drop_t3,
                  C.n_amb_drop_idempotent, ctx.knobs.amb_birth_var_floor,

@@ -966,7 +966,7 @@ namespace GnssProcessor {
                       "family to a successor at its own carried value_abs instead of "
                       "re-realizing the gauge from the freed arc.  Run-end reports the "
                       "families handed over and the continuous / cold split; ZERO staged "
-                      "on a run whose detectors fired is dead wiring, not a quiet run.");
+                      "says that no slip response freed an anchor's arc.");
         // MW evidence-refloat interlock, placed here for the same reason: mw_detect is
         // parsed in loadNetworkSlipDetectors_, but a posture later in that function
         // can still force it on, so a check at the parse site would read a value the
@@ -1975,8 +1975,8 @@ namespace GnssProcessor {
             if (!ar.cycle_basis_sticky && !ar.cycle_basis)
                 log->warn("Network producer AR: ambiguity_resolution.cycle_basis_sticky is false "
                           "but cycle_basis is OFF; the setting is INERT.");
-            // The measure-only lattice observatory
-            // (network/ar/ArLattice.hpp).  Its offers are the cycle basis's determined DDs and
+            // The lattice observatory (network/ar/ArLattice.hpp; the ring fix refuses a decision
+            // that contradicts it).  Its offers are the cycle basis's determined DDs and
             // its releases the cycle basis's arc life readings, so it needs the cycle basis;
             // otherwise it is named and forced off.
             ar.trace_lattice = jval<bool>(json, "network.ambiguity_resolution.trace_lattice",
@@ -1995,8 +1995,10 @@ namespace GnssProcessor {
                 log->info("Network producer AR: lattice observatory ARMED: each search "
                           "epoch releases the lattice arcs whose life ended, then offers the "
                           "determined DDs (logs/network_ar_lattice.csv, "
-                          "logs/network_ar_lattice_events.csv, a run-end report).  Measure-only: "
-                          "the products do not change.");
+                          "logs/network_ar_lattice_events.csv, a run-end report).  By itself it "
+                          "moves no product; with network.ring_fix.enable the ring fix refuses a "
+                          "decision that contradicts the lattice's integers, so held integers and "
+                          "products can change.");
             loadFixedCycleKnobs(json, ar);
             ar.min_epochs = jval<int>(json, "network.ambiguity_resolution.min_epochs",
                                       "network_ar_min_epochs", 10);
@@ -3424,7 +3426,7 @@ namespace GnssProcessor {
         if (network_config_->adm_screen || network_config_->adm_trace) {
             log->info("Network (measurement admission): ARMED -- screen {}, census on, "
                       "|z| bound {:g} m, median floor {} satellite(s), heal after {} "
-                      "clean epoch(s), station guard above {:g} of a station's channels.  "
+                      "clean epoch(s), station guard above {:g} of a station's satellites.  "
                       "The statistic is the ABSOLUTE product-referenced CODE term "
                       "(observed - modeled: geometric range, satellite clock and the "
                       "deterministic corrections all removed, no filter state in it) "
@@ -9207,15 +9209,22 @@ namespace GnssProcessor {
                           "holdoff={} ep).  Per SWEPT station of the redundancy census: "
                           "δ̂ = M⁺H_BᵀP_Bẽ_B over its code+phase rows with M = "
                           "H_BᵀP_BQ_ẽ,BP_BH_B, tested as T = δ̂ᵀMδ̂/(q·σ̂₀²) and reported "
-                          "with a per-direction coordinate MDB.  THE ONE FAULT CLASS NO "
-                          "ARMED TIER CAN SEE: a wrong HELD coordinate is coherent across "
+                          "with a per-direction coordinate MDB.  WHAT THE PER-ROW AND "
+                          "PER-LOS TESTS MISS: a wrong HELD coordinate is coherent across "
                           "every LOS, so median polish removes it, per-row w-tests see "
                           "crumbs and the LOS-block tier pools one line of sight (JPLM's "
                           "6.10 cm ARP error is the precedent — found by hand).  δ̂ is the "
-                          "HELD COORDINATE'S ERROR: +East ⇒ the held mark sits that far "
-                          "East of the data, SUBTRACT to correct.  MEASURE-ONLY: no "
-                          "coordinate is moved, deweighted or re-estimated and the solve "
-                          "is byte-identical; report_sigma is a TRACE threshold.  NOTE t "
+                          "ERROR OF THE POSITION THE NETWORK USES, the held coordinate plus "
+                          "the offset it already carries under "
+                          "network.station_position_prior: +East ⇒ that position sits that "
+                          "far East of the data, SUBTRACT to correct.  MEASURE-ONLY in "
+                          "itself: it moves, deweights and re-estimates no coordinate, and "
+                          "report_sigma is its reporting threshold.  Where armed, the "
+                          "station verdict (network.station_verdict) takes a suspect "
+                          "station out on its t, and the earthquake response "
+                          "(network.station_open_response) opens station positions on a t "
+                          "over report_sigma and at or over "
+                          "network.station_open_screen_bar.  NOTE t "
                           "is a VARIANCE RATIO (E = 1 under H₀ for every q), NOT σ units.  "
                           "REGIME: on a carry_invariant (free-ambiguity) lineage every "
                           "phase row fits its own arc exactly, so the phase tier "
@@ -9280,10 +9289,12 @@ namespace GnssProcessor {
                         "network.congruence_screen: the verdict reads RAIM's station attribution and the "
                         "congruence screen's statistic, and with either instrument off it could name no station.");
                 log->info("Network: network.station_verdict ON: a station RAIM's attribution names with a "
-                          "prominence over 40 is SUSPECT (barred as datum receiver and satellite host from the "
-                          "next epoch, its data kept), and OUT when the congruence screen gives it t over 4 while "
-                          "suspect (its data withheld from the next epoch to the end of the run: the return edge "
-                          "is not built); cleared after 30 minutes without a naming.  {} planted verdict(s).",
+                          "prominence over 40 is SUSPECT (barred from the next epoch as the chain's datum "
+                          "receiver and satellite host while another station can be, its data kept), and OUT "
+                          "when the congruence screen gives it t over 4 while suspect (its data withheld from "
+                          "the next epoch, until its return with network.station_verdict_return, else to the "
+                          "end of the run); a suspect is cleared after 30 minutes without a naming.  {} planted "
+                          "verdict(s).",
                           vnc.station_verdict_plant.size());
             } else if (!vnc.station_verdict_plant.empty()) {
                 log->warn("Network: network.station_verdict_plant holds {} entr(y/ies) but network.station_verdict "
@@ -9299,7 +9310,8 @@ namespace GnssProcessor {
                 log->info("Network: network.station_verdict_return ON: a station out is processed as a still user of "
                           "the network's products; settled, it returns cold, at its held coordinate within 2 cm "
                           "horizontally and 4 cm vertically, else at the position it settled at (adopted); not settled "
-                          "3 hours after its out edge, or out a third time, it stays out to the end.");
+                          "3 hours after its out edge, or out a third time, it stays out to the end, or until its "
+                          "retry where network.station_verdict_retry is on.");
             }
             if (n_back > 0 && !vnc.station_verdict_return)
                 throw std::runtime_error("network.station_verdict_plant: an entry \"STATION@out@back\" brings the "
@@ -9319,7 +9331,8 @@ namespace GnssProcessor {
                           "rows refused for fraction is 0.3 or more over the network's median share in one window of "
                           "10 minutes, read after its first hour of rows and once the network is fit to be read (the "
                           "median station with no row refused for fraction and half of its rows held), goes out; named "
-                          "again after a return at its held coordinate, it stays out to the end.");
+                          "again after a return at its held coordinate, it stays out to the end, or until its retry "
+                          "where network.station_verdict_retry is on.");
             }
             vnc.station_verdict_fraction_windows = jval<int>(json, "network.station_verdict_fraction_windows",
                                                              "station_verdict_fraction_windows", 1);
@@ -9345,7 +9358,8 @@ namespace GnssProcessor {
                           "over its birth sigma is 5 or more, the offset beyond the return's floors of moved (2 cm "
                           "horizontal or 4 cm up), in two windows of 10 minutes in a row goes out; not read "
                           "in a station's first hour after its position's re-birth; named after a return (adopted or "
-                          "at its held coordinate), it is a moving station: out to the end, with no second proof.");
+                          "at its held coordinate), it is a moving station: out with no second proof, to the end or "
+                          "until its retry where network.station_verdict_retry is on.");
             }
             vnc.station_verdict_variance =
                 jval<bool>(json, "network.station_verdict_variance", "station_verdict_variance", false);
@@ -9357,8 +9371,8 @@ namespace GnssProcessor {
                 log->info("Network: network.station_verdict_variance ON (rule V): a station whose post-fit phase and "
                           "code rows in the network (the mean of w v^2 over 30 minutes) are at or over 4 and 5 times "
                           "the median of its own first four windows, in two windows in a row, goes out; named again "
-                          "after a return at its held coordinate, it stays out to the end; its reference starts again "
-                          "after an adoption.");
+                          "after a return at its held coordinate, it stays out to the end, or until its retry where "
+                          "network.station_verdict_retry is on; its reference starts again after an adoption.");
             }
             // The way back (network/qc/StationWayBack.hpp): it proves a final station again by the return's own proof.
             vnc.station_way_back = loadNetworkStationWayBackConfig(json);
@@ -10739,8 +10753,9 @@ namespace GnssProcessor {
                 if (si.refloat_on_regain)
                     log->info("Network (signal integrity INC-3): regain REFLOAT ON — a "
                               "band that returns without a producer-registered gap "
-                              "refloats the line of sight's ambiguities on ALL bands "
-                              "through the existing slip funnel (reset-not-repair: "
+                              "asks for a refloat of the line of sight's ambiguities on "
+                              "ALL bands, by the slip funnel with network.carry_invariant and "
+                              "by a pending-reseed mark otherwise (reset-not-repair: "
                               "across a loss of lock the slip magnitude is unbounded "
                               "and unknowable, and a proportional counter reset is "
                               "invisible to BOTH MW and GF).  A re-entry that already "
@@ -12923,7 +12938,8 @@ namespace GnssProcessor {
             if (!tr.empty() && !std::filesystem::exists(tr))
                 throw std::runtime_error("network.ring_fix.truth_root ('" + tr + "') does not exist.");
             log->warn("Network: network.ring_fix ARMED (rule {}, audit {}): chord integers of the eq34 chain "
-                      "are decided ring by ring, held in the solve and released at every event "
+                      "are decided in the order network.ring_fix.order names and held in the solve (only traced "
+                      "under the rule log) until an event releases them "
                       "(include/network/ar/RingFix.hpp).",
                       network_config_->ring_fix.rule, af.empty() ? std::string("none") : af);
             // Keys read only on a path the configuration does not take.
@@ -14542,7 +14558,10 @@ namespace GnssProcessor {
                           "Cholesky for the whole station), random walk q {:.3e} m²/s.  Event "
                           "response: a station with a slip latch this epoch, or a RAIM per-arc "
                           "attribution at the last epoch, folds no wet-delay prior for one epoch "
-                          "(erase and rebirth, counted at run end).  SOLVE-AFFECTING.",
+                          "(erase and rebirth: only the birth row folds, if "
+                          "network.zwd_birth_prior_sigma_m sets one) or, with "
+                          "network.zwd_event_inflate_m above 0, folds the carried one with that sigma "
+                          "added; both are counted at run end.  SOLVE-AFFECTING.",
                           network_zwd_carry_q_);
             } else {
                 log->info("Network producer (ZWD carry IN BLOCK): the carried ZWD column joins the "
@@ -14842,7 +14861,7 @@ namespace GnssProcessor {
             log->info("Network (RAIM prior channel): network.raim_prior_channel ON: the RAIM pools "
                       "admit the observation phase rows only, and the post-fit pass tests every "
                       "carried-prior row once, in the cell of its own column (a line of sight, a "
-                      "receiver code bias, or a station carry with no response), with the T4 "
+                      "receiver code bias, or another carry of the station), with the T4 "
                       "isolated-arc test at {:g} times the channel's own robust scale; a "
                       "line-of-sight flag takes the arc refloat, a receiver code-bias flag erases "
                       "that carried code bias.  Solve-affecting; fingerprint-safe.",
@@ -14853,9 +14872,12 @@ namespace GnssProcessor {
                           "channel refloats at its first flag.",
                           network_raim_arc_persist_epochs_);
             if (network_carry_zwd_in_block_ || network_carry_rx_clock_in_block_)
-                log->warn("Network (RAIM prior channel): the {} in the carried block has no prior-"
-                          "channel response: its rows are tested and a flag is counted and written "
-                          "as T4_prior prior_unwired, and nothing is done.",
+                log->warn("Network (RAIM prior channel): the rows of the {} in the carried block are "
+                          "tested.  On the float vehicle a flag on the wet delay takes its event response "
+                          "(the carried value erased or, with network.zwd_event_inflate_m above 0, kept "
+                          "with that sigma added).  A flag on the wet delay of the leveling vehicle, or on "
+                          "the receiver clock, the receiver phase bias or the station position of either "
+                          "vehicle, is counted and written as T4_prior prior_unwired, and nothing is done.",
                           network_carry_zwd_in_block_ ? "wet delay" : "receiver clock");
         }
         // Isolated-arc refloat maturity gate (T2d).  It is evaluated inside the attribution

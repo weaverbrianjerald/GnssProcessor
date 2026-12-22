@@ -123,9 +123,12 @@ const std::array<ResponseSiteSpec, kResponseSites> kTable{{
     {R::ZwdGapPrune, "zwd_gap_prune", K::Zwd, E::Gap, P::GapPrune, Src::Increment, kNoDisp,
      "ZwdCarry.cpp harvest prune", "wet delays erased"},
     {R::ZwdSlipErase, "zwd_slip_erase", K::Zwd, E::Slip, P::EraseAndRebirth, Src::Increment, kNoDisp,
-     "ZwdCarry.cpp networkZwdEventResponse", "stations whose carried wet delay was erased (a slip latch of the station this epoch)"},
+     "ZwdCarry.cpp networkZwdEventResponse",
+     "carried wet delays erased, or kept with a raised variance (a slip latch of the station this epoch)"},
     {R::ZwdRaimErase, "zwd_raim_erase", K::Zwd, E::Slip, P::EraseAndRebirth, Src::Increment, kNoDisp,
-     "Raim.cpp attribution (T4, per arc)", "stations whose carried wet delay was erased (a RAIM per-arc attribution of the station)"},
+     "Raim.cpp attribution (T4, per arc) and prior channel",
+     "carried wet delays erased, or kept with a raised variance (a RAIM per-arc attribution of the station, or a RAIM "
+     "flag on the wet delay's own carried prior)"},
     // --- Satellite clock ---------------------------------------------------------------
     {R::ClkDeparted, "clk_departed", K::SatClock, E::Gap, P::Marginalize, Src::Departed, kNoDisp,
      "BorderPrior.cpp the D2 fold (departed flag)", "key-epochs folded with the column departed"},
@@ -136,7 +139,7 @@ const std::array<ResponseSiteSpec, kResponseSites> kTable{{
     {R::ClkSeed, "clk_seed", K::SatClock, E::Readmit, P::SeedAtVarPlusQGap, Src::Disposition,
      dispOf(CarryDisposition::Seeded), "CarryDisposition.cpp carryFoldDecide (Seeded)", "clocks seeded"},
     {R::ClkParkDiscard, "clk_park_discard", K::SatClock, E::Readmit, P::Discard, Src::Increment, kNoDisp,
-     "BorderStash.cpp READMIT (column back, not consumed)", "parked clocks dropped"},
+     "BorderStash.cpp READMIT (column back, not stashed again)", "parked clocks dropped"},
     {R::ClkParkDiscardDatum, "clk_park_discard_datum", K::SatClock, E::Handover, P::Discard, Src::Increment, kNoDisp,
      "BorderPrior.cpp READMIT frame drop at a clock-datum change", "parked clocks dropped"},
     {R::ClkReinit, "clk_reinit", K::SatClock, E::Slip, P::Reinit, Src::Disposition,
@@ -165,7 +168,7 @@ const std::array<ResponseSiteSpec, kResponseSites> kTable{{
     {R::CbSeed, "cb_seed", K::SatCodeBias, E::Readmit, P::SeedAtVarPlusQGap, Src::Disposition,
      dispOf(CarryDisposition::Seeded), "CarryDisposition.cpp carryFoldDecide (Seeded)", "code biases seeded"},
     {R::CbParkDiscard, "cb_park_discard", K::SatCodeBias, E::Readmit, P::Discard, Src::Increment, kNoDisp,
-     "BorderStash.cpp READMIT (column back, not consumed)", "parked code biases dropped"},
+     "BorderStash.cpp READMIT (column back, not stashed again)", "parked code biases dropped"},
     {R::CbParkDiscardDatum, "cb_park_discard_datum", K::SatCodeBias, E::Handover, P::Discard, Src::Increment, kNoDisp,
      "BorderPrior.cpp READMIT frame drop at a clock-datum change", "parked code biases dropped"},
     {R::CbReinit, "cb_reinit", K::SatCodeBias, E::Slip, P::Reinit, Src::Disposition,
@@ -530,7 +533,7 @@ int networkResponsesRunEnd(const NetworkRunEndView& v) {
         if (!armed && n > 0) {
             ++n_undeclared;
             log->warn("Network (param responses, run end): site {} responded {} time(s) on a "
-                      "run where it is not declared armed (filter/Responses.cpp "
+                      "run where it is not declared armed (network/assembly/Responses.cpp "
                       "responseSiteArmed): the declaration is wrong.", rs.name, n);
         }
     }

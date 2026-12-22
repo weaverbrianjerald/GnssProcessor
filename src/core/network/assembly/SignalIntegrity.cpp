@@ -506,10 +506,11 @@ int networkSignalIntegrityRunEnd(const NetworkRunEndView& v) {
               "bands, against {} disappearance(s) of a dual arc.  A large first "
               "number means the producer CONTINUES a degraded arc "
               "single-frequency; a large second with a small first means it drops "
-              "the line of sight instead.  Separately, {} arc(s) were never once "
-              "observed dual ({} LOS-epoch(s)) — the standing single-frequency "
-              "class, whose permanent-demotion policy this audit deliberately "
-              "leaves open (spec section 7).",
+              "the line of sight instead, or only that satellites set.  Separately, {} "
+              "line(s) of sight were first seen with fewer than two phase bands ({} "
+              "LOS-epoch(s) before the first dual one, if one came): an upper bound on the "
+              "standing single-frequency class, whose permanent-demotion policy this audit "
+              "deliberately leaves open (spec section 7).",
               s.sf_continuation_epochs, s.los_vanished_dual, s.standing_sf_arcs,
               s.standing_sf_epochs);
     log->info("Network (signal integrity INC-2): {} unvetted LOS-epoch(s) "
@@ -523,11 +524,14 @@ int networkSignalIntegrityRunEnd(const NetworkRunEndView& v) {
               s.birth_exempt_los_epochs, s.resume_warmup_los_epochs,
               s.demoted_los_epochs, s.demoted_rows, ctx.knobs.sig_unvetted_scale,
               s.withheld_los_epochs, s.withheld_rows, s.withheld_pb_pruned);
-    log->info("Network (signal integrity INC-3): {} flicker-regain refloat(s) -> "
-              "{} funnel insertion(s) + {} pending-reseed(s); re-entry premise "
-              "ASSERTED: {} already refloated by a PASS-A detector vs {} NOT, "
-              "with {} carrying a surviving ambiguity STATE; LLI on a re-entry "
-              "epoch {} of which {} reached a refloat funnel.",
+    log->info("Network (signal integrity INC-3): {} flicker regain(s) handed to the "
+              "regain refloat -> {} funnel insertion(s) + {} pending-reseed mark(s) (the "
+              "set-up of the station's states uses such a mark up before the carry is read, "
+              "so by itself it frees no ambiguity and keeps no carried level out); re-entries with a "
+              "phase: {} with a slip-funnel or pending-reseed mark vs {} with neither (the "
+              "free-epoch latch, through which the gap re-entry response answers a pruned "
+              "ambiguity, is not read here), with {} carrying a surviving ambiguity STATE; LLI "
+              "on a re-entry epoch {} of which {} had such a mark.",
               s.refloat_regain, s.refloat_regain_ambs, s.refloat_regain_reseeds,
               s.reentry_already_refloated, s.reentry_unrefloated,
               s.reentry_amb_state_live, s.lli_at_reentry,
@@ -560,30 +564,30 @@ int networkSignalIntegrityRunEnd(const NetworkRunEndView& v) {
                   s.refloat_regain);
     if (s.reentry_amb_state_live > 0)
         log->warn("Network (signal integrity): {} re-entry(ies) arrived with a "
-                  "SURVIVING ambiguity state, which should be structurally "
-                  "impossible (networkBirthLocalStates prunes an ambiguity the epoch "
-                  "its phase observable is absent, with no grace).  The classifier's "
-                  "re-entry reasoning assumes that prune; re-derive it before "
-                  "trusting any re-entry verdict from this run.",
+                  "SURVIVING ambiguity state.  This follows when the whole station was out of the "
+                  "network through the gap (an outage, or a check that took it out): the set-up "
+                  "of a station's states prunes an ambiguity whose phase is absent, but it does "
+                  "not run for a station without observations in the epoch, which comes back "
+                  "with the ambiguities it had.  At a station in use through the gap it would "
+                  "be a fault.",
                   s.reentry_amb_state_live);
     if (s.lli_at_reentry > s.lli_at_reentry_funnelled)
         log->warn("Network (signal integrity INC-3c): {} of {} loss-of-lock "
-                  "assertion(s) raised ON a re-entry epoch did NOT reach a refloat "
-                  "funnel.  The MW/LLI drain matches an assertion against the "
-                  "parameter set's ambiguities, and a re-entering arc's ambiguity "
-                  "has just been pruned — so the receiver said 'loss of lock', "
-                  "nothing was marked, and any carried invariant-DD chord for that "
-                  "arc (keyed independently of the parameter set) was not re-tapped. "
-                  "This check MEASURES that hole and deliberately does not close it.",
+                  "assertion(s) raised ON a re-entry epoch left no slip-funnel or "
+                  "pending-reseed mark.  The MW/LLI drain matches an assertion against the "
+                  "parameter set's ambiguities, and a re-entering arc's ambiguity was usually "
+                  "pruned in the gap, so that drain finds nothing to mark.  The gap re-entry "
+                  "response, where armed, answers such an arc through the free-epoch latch, "
+                  "which this check does not read: an arc counted here may have been answered.  "
+                  "This check only counts.",
                   s.lli_at_reentry - s.lli_at_reentry_funnelled, s.lli_at_reentry);
     if (s.reentry_unrefloated > 0)
-        log->warn("Network (signal integrity INC-3a): {} of {} re-entry(ies) were "
-                  "NOT already refloated by a PASS-A detector.  The spec's premise "
-                  "is that a true re-entry already refloats via the funnel (gap instrumentation "
-                  "measured 0 bridged); this run FALSIFIES it at that rate.  Per "
-                  "spec section 2 this check asserts the premise and does not act "
-                  "on it — report the number, do not read it as a defect this check "
-                  "left unfixed.",
+        log->warn("Network (signal integrity INC-3a): {} of {} re-entry(ies) came back "
+                  "with a phase and without a slip-funnel or pending-reseed mark.  The count "
+                  "can include returns that were answered: the gap re-entry and wind-up "
+                  "restart responses, where armed, answer a pruned ambiguity through the "
+                  "free-epoch latch, which this check does not read.  A return judged clean is "
+                  "bridged on purpose.  This check only counts.",
                   s.reentry_unrefloated, s.reentries);
     if (s.arcs_forgotten > 0)
         log->info("Network (signal integrity): {} LOS record(s) forgotten after a "

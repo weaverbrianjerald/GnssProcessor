@@ -568,7 +568,8 @@ namespace GnssProcessor {
               "the state is alive while its admitted arc is in a gap, or it has no "
               "admitted arc" },
             { RosterSite::AnchorElection, "anchor_election", "arc",
-              "the phase-datum anchor election (networkElectPhaseAnchors)",
+              "the phase-datum anchor election (networkElectPhaseAnchors, or "
+              "networkElectChainDatum with network.phase_datum_eq34)",
               "first sightings (a family with an incumbent now and none at the "
               "previous epoch)",
               "the family's arcs had just returned: a return read as a first sighting" },
@@ -577,7 +578,8 @@ namespace GnssProcessor {
               "admitted returns after 2 to 30 missed epochs",
               "no response tier examined the return (bridged with no verdict)" },
             { RosterSite::CoverageGate, "coverage_gate", "arc",
-              "the phase-datum coverage gate's drop edge",
+              "the phase-datum coverage gate's drop edge, seen by networkElectPhaseAnchors "
+              "only (never counted with network.phase_datum_eq34)",
               "drop edges",
               "the dropped family still has an arc in a gap" },
         } };
@@ -869,9 +871,9 @@ namespace GnssProcessor {
                                   std::to_string(r.compared), std::to_string(r.disagree),
                                   tail));
         }
-        out.push_back("not in this table: the other band-role and signal-choice sites of "
-                      "the object-model audit (groups A to G), which have no counter against "
-                      "the roster yet; step N3b adds one per site");
+        out.push_back("not in this table: the other places in the code that choose a band's "
+                      "role or a signal.  The roster site census, printed at the run end, "
+                      "counts some of them against the roster; the rest have no such counter");
         return out;
     }
 
@@ -954,8 +956,10 @@ namespace GnssProcessor {
             log->warn("Network (SIGNAL ROSTER): PHASE FAMILIES ARMED (network.phase_families): {}.  A member's carrier "
                       "phase (with its Doppler and signal strength) is taken in under its family identity, so its phase "
                       "biases, ambiguities, chain group, ring-fix family and hold rows are the family's; its codes and code "
-                      "biases stay its own, the slip checks pair its phase with its own code, and the stream carries the "
-                      "member's phase-bias records beside the identity's.",
+                      "biases stay its own unless network.phase_family_codes reads its codes under the identity's "
+                      "names too, with one satellite code bias for both; the slip checks pair its phase with its own "
+                      "code, and the stream carries the member's phase-bias records (with that key its code-bias "
+                      "records too) beside the identity's.",
                       rows);
         }
         // Every network run builds the roster and the arc ledger.
@@ -998,10 +1002,12 @@ namespace GnssProcessor {
         log->info("Network (SIGNAL ROSTER + ARC LEDGER): "
                   "built on every epoch.  The roster (per station, constellation and "
                   "band: the tracked, modelled, companion, excluded and datum signals, "
-                  "copied from the canonical latch) and the arc ledger are read by the "
-                  "disagreement census, the 'signals as planned' table and the SID "
-                  "readers armed by their own knobs, and by nothing in the solve "
-                  "otherwise.  {} producer station(s).  Ledger horizon {:.0f} s = max("
+                  "the modelled ones copied from the canonical latch) and the arc ledger "
+                  "are read by the disagreement census and the 'signals as planned' "
+                  "table.  The solve and the emission read them only in steps that a key "
+                  "arms, among them the slip tracker, the wind-up restart, the chain's "
+                  "kept edges and the emitted bias per modelled signal.  "
+                  "{} producer station(s).  Ledger horizon {:.0f} s = max("
                   "phase_leveling_max_gap_s {:.0f}, "
                   "emit_pb_hold_max_gap_s {:.0f}, readmit_seed_horizon_s {:.0f}); "
                   "forget window {} processed epoch(s); ARC event holdoff {} epoch(s) "
@@ -2137,7 +2143,7 @@ namespace GnssProcessor {
         if (wire_cb.empty()) wire_cb = "none";
 
         log->info(
-            "Network (SIGNAL ROSTER + ARC LEDGER, OBSERVATORY): "
+            "Network (SIGNAL ROSTER + ARC LEDGER, run end): "
             "the run-end table.  BUILD: {} epoch(s), {} (station, constellation, "
             "band) cell(s) of which {} carry a modelled role, {} tracked signal(s), "
             "{} companion(s), {} exclusion(s) [{} allowlist + {} not_latched + {} "
@@ -2397,7 +2403,8 @@ namespace GnssProcessor {
                 "GAP(s) were stamped with a reason, {} of them carrying more than one "
                 "(so the per-reason counts below do not sum to the total).  GAPS "
                 "OPENED PER REASON: {}.  WRITER CALLS (arc records made, per reason): "
-                "{}.  SILENT WRITERS (armed and never fired): {}.  A gross-LOS "
+                "{}.  SILENT WRITERS (no arc recorded; horizon and prune are always "
+                "named, since no screen records those two): {}.  A gross-LOS "
                 "DE-WEIGHT is recorded as 'deweight' and is EXCLUDED from every gap "
                 "mask by construction, because the row still folds.  'unknown' is an "
                 "admitted gap that no writer explains.{}",
@@ -2421,8 +2428,9 @@ namespace GnssProcessor {
                 "no raw tier saw, split by the reason mask of the GAP THAT PRECEDED the "
                 "return: {}.  {} of them carry NO mask at all (the gap opened before the "
                 "writers were armed, or outside the fold).  The ledger's own no-verdict "
-                "population (the response's, over the whole carry horizon) is "
-                "attributed on the phase-3 line above.{}",
+                "population (the response's, over the whole carry horizon) is split by "
+                "reason in the slip report above, only with network.ledger_reentry on "
+                "and at least one such return.{}",
                 c.nv_total, nv_split.empty() ? "none" : nv_split, c.nv_no_mask,
                 c.nv_total == 0
                     ? "  ⚠ EMPTY POPULATION: no no-verdict re-entry occurred, so the "
@@ -2538,8 +2546,9 @@ namespace GnssProcessor {
         for (const PhaseFamilyRow& r : rs.phase_families)
             rows += fmt::format("{}{}: {} with {}", rows.empty() ? "" : "; ", constellationKey(r.member.sys),
                                 r.member.obsCode(ObsType::Phase), r.identity.obsCode(ObsType::Phase));
-        v.log->warn("Network (signal roster, phase families): {}; {} member phase-bias record(s) emitted beside their "
-                    "identities' (network.phase_families).", rows, rs.phase_family_member_records);
+        v.log->warn("Network (signal roster, phase families): {}; {} member bias record(s) emitted beside their "
+                    "identities' (network.phase_families): phase biases, and code biases too with "
+                    "network.phase_family_codes.", rows, rs.phase_family_member_records);
         return 0;
     }
 

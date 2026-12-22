@@ -162,14 +162,14 @@ int networkSecondPhaseScopeRunEnd(const NetworkRunEndView& v) {
         log->info("Network (SECOND PHASE CHANNEL): {} second-phase "
                   "cell-epoch(s) over {} opening(s) and {} closing(s) (standing "
                   "invariant #7's two edges) at {} distinct arc(s), folding {} phase "
-                  "row(s) at sigma x {:.3f}; peak {} cell(s) alive at {} station(s) in "
-                  "one epoch.  {} row(s) took the FALLBACK path (an allow-listed "
+                  "row(s) at sigma x {:.3f}; in one epoch at most {} cell(s) alive and "
+                  "at most {} station(s).  {} row(s) took the FALLBACK path (an allow-listed "
                   "band-1 phase reported with no latched phase of that band beside it "
                   "— NOT added, and a finding about the latch rather than about this "
-                  "channel).  {} (satellite, signal) column-epoch(s) reached the "
-                  "two-station registration bar ONLY through second phases: that "
-                  "number is the channel's thesis, and a zero means the channel added "
-                  "rows without ever widening a family's roster.  Phase-datum anchor "
+                  "channel).  {} (satellite, signal) column-epoch(s) had two or more "
+                  "stations ONLY through second phases: that number is the channel's "
+                  "thesis, and a zero means the second phases lifted no column to two "
+                  "stations.  Phase-datum anchor "
                   "incumbency-epochs seated ON a second-phase arc: {}.",
                   C.cells, C.cell_open, C.cell_close, C.arcs_born, C.rows,
                   config_.networkSecondPhaseSigmaScale(), C.arcs_live_max,

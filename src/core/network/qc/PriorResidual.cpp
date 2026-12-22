@@ -378,8 +378,10 @@ void networkPriorResidualRunEnd(const NetworkRunContext& ctx,
             else
                 log->warn("Network (prior-residual census): family '{}' RAN over {} epoch(s) "
                           "and saw ZERO rows.  Either the carry it censuses is off in this "
-                          "config, or its feed hook never qualified a row — check the carry's "
-                          "own arming knob before reading this as a property of the data.",
+                          "config, or it runs on a route that gives this census no rows (the "
+                          "receiver code bias with network.carry_rx_code_bias_in_block), or no "
+                          "row qualified: check the carry's keys before reading this as a "
+                          "property of the data.",
                           fams[f], n_ep);
             continue;
         }
@@ -434,10 +436,11 @@ void networkPriorResidualRunEnd(const NetworkRunContext& ctx,
                                           k ? "  " : "", lad[static_cast<std::size_t>(k)],
                                           R.bins[static_cast<std::size_t>(k)],
                                           100.0 * R.frac(k));
-            log->info("Network (prior-residual census) '{}'/{}: n = {} ({} folded, {} raw-formal, "
+            log->info("Network (prior-residual census) '{}'/{}: n = {} ({} read as folded, {} raw-formal, "
                       "{} r-floored, {} withheld from σ̂₀; {} further row(s) were r-NEGATIVE and "
-                      "sit in the RNEG class below, NOT in these bins), geo(t²) = {:.4f}.  "
-                      "LADDER  {}",
+                      "sit in the RNEG class above, NOT in these bins), geo(t²) = {:.4f} (a "
+                      "calibrated ratio, not the geometric mean of t²: 1 where the scale fits "
+                      "these rows).  LADDER  {}",
                       fams[f], priorResidualLabelName(lab), R.n_rows, R.n_folded,
                       R.n_raw_formal, R.n_r_clamped, R.n_no_sigma0,
                       prires.rnegRunLadder(fi, lab).n_rows,
@@ -476,8 +479,8 @@ void networkPriorResidualRunEnd(const NetworkRunContext& ctx,
             const double ratio = (fc > 0.0) ? fr / fc
                                             : std::numeric_limits<double>::infinity();
             log->info("Network (prior-residual census) '{}' POSITIVE CONTROL: 4σ̂₀ occupancy "
-                      "RESPONDED {:.3f}% ({} of {}; {} folded / {} on the unfolded + branch) vs "
-                      "CLEAN {:.3f}% ({} of {}; {} folded / {} unfolded) — ratio {:.2f}.  A ratio "
+                      "RESPONDED {:.3f}% ({} of {}; {} read as folded / {} on the unfolded + branch) vs "
+                      "CLEAN {:.3f}% ({} of {}; {} read as folded / {} unfolded) — ratio {:.2f}.  A ratio "
                       "near 1 is a NULL RESULT and a publishable finding, not a failed gate: it "
                       "says this statistic has no power on this family, which is the same class "
                       "of result as D5's 2.1 %.",
@@ -492,11 +495,14 @@ void networkPriorResidualRunEnd(const NetworkRunContext& ctx,
             const bool rr_unfolded = Rr.n_folded == 0;
             const bool rc_folded   = Rc.n_folded == Rc.n_rows;
             if (rr_unfolded && rc_folded)
-                log->warn("Network (prior-residual census) '{}': the two populations above sit "
-                          "on DIFFERENT dispersion branches — every RESPONDED row is unfolded "
-                          "(D = fold_var + post_var) and every CLEAN row is folded "
-                          "(D = fold_var - post_var).  That is structurally correct (a responded "
-                          "prior did not enter the solve) but it means the ratio compares two "
+                log->warn("Network (prior-residual census) '{}': the two populations above are "
+                          "read on DIFFERENT dispersion branches: every RESPONDED row as unfolded "
+                          "(D = fold_var + post_var) and every CLEAN row as folded "
+                          "(D = fold_var - post_var).  That is right for a responded prior that "
+                          "stayed out of the solve; on the float vehicle "
+                          "(network.ambiguity_vehicle float_kf) a responded 'pl' prior folded at "
+                          "the variance of its drop, and its D is too large.  Either way the ratio "
+                          "compares two "
                           "different nulls and is NOT a power measurement.  Spec §9.3 is gradable "
                           "only over rows on the SAME branch; report the two ladders side by side "
                           "instead of their ratio.", fams[f]);
@@ -688,8 +694,11 @@ void networkPriorResidualRunEnd(const NetworkRunContext& ctx,
                           "whole numerator) and Σr = {:.6e} ({:.2f}% of the whole redundancy); "
                           "mean w·ê² per row = {:.4e} against a mean r of {:.4e} (the two are "
                           "EQUAL in expectation under the model — their ratio IS this family's "
-                          "variance factor: {:.4f}).  Skipped: {} unfolded (not a constraint this "
-                          "epoch), {} nominal-variance, {} with post_var > fold_var.",
+                          "variance factor: {:.4f}).  Skipped: {} read as unfolded (out of the solve this "
+                          "epoch, or on the float vehicle a responded 'pl' prior, which folded at the "
+                          "variance of its drop), {} folded at a nominal variance (0 by "
+                          "construction: a row with one is read as unfolded), {} with "
+                          "post_var > fold_var.",
                           fams[f], F.n_prior, F.we2,
                           S.we2 > 0.0 ? 100.0 * F.we2 / S.we2 : 0.0,
                           (S.we2 + S.wv2) > 0.0 ? 100.0 * F.we2 / (S.we2 + S.wv2) : 0.0,

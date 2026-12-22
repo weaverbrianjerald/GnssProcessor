@@ -82,16 +82,17 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
     // Verdict led by the fix rate.  A wide-lane-only user (network.closed_loop.ar_wl_only, the default) does not fix
     // the narrow lane, so its position stays at the wide-lane float level (metres) even on a good product and the fix
     // rate is its recovery metric.  Both reference files set that key false: their user fixes the narrow lane too,
-    // although the text below still says "WL".  A marginal result is flagged with a pointer to the A/B baseline knob,
+    // so the text names no lane.  A marginal result is flagged with a pointer to the A/B baseline knob,
     // so a degraded run is not read as a clean pass.
     std::string verdict;
     if (cl_ar_fixed == 0)
-        verdict = "NO integers recovered — inspect closed_loop_trace.csv / SSR coverage";
+        verdict = "NO integers recovered.  With network.closed_loop.ar_mode 0 the user fixes none; "
+                  "otherwise inspect closed_loop_trace.csv / SSR coverage";
     else if (fix_rate >= 50.0)
-        verdict = fmt::format("RECOVERED INTEGERS — {:.0f}% WL fix rate from our own "
-                              "network products", fix_rate);
+        verdict = fmt::format("RECOVERED INTEGERS: {:.0f}% fix rate with the products "
+                              "the mode line names", fix_rate);
     else
-        verdict = fmt::format("PARTIAL — {:.0f}% WL fix rate (marginal); compare with the "
+        verdict = fmt::format("PARTIAL: {:.0f}% fix rate (marginal); compare with the "
                               "precise-products baseline (network.closed_loop."
                               "consume_network_products=false)", fix_rate);
 
@@ -101,7 +102,7 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
     log->info("  consumer epochs processed : {}", cl_epochs);
     log->info("  AR invoked / accepted     : {} / {}  ({:.1f}% fix rate)",
               cl_ar_ran, cl_ar_fixed, fix_rate);
-    log->info("  mean WL integers per fix  : {:.1f}", mean_fixed);
+    log->info("  mean integers per fix     : {:.1f}", mean_fixed);
     if (cl_first_fix_tow >= 0.0)
         log->info("  first integer fix at      : week {} tow {:.1f}",
                   cl_first_fix_week, cl_first_fix_tow);

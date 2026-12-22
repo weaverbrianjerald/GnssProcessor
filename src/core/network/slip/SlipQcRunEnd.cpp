@@ -79,19 +79,25 @@ static int networkSlipMwRelevelRunEnd(const NetworkRunEndView& v) {
     // the bridge never met a joint (MW, IF-TD) delta.
     if (config_.networkCycleSlipRelevelFreeEpoch()) {
         const auto& qcc = slip_qc.counters;
-        log->info("Network (slip re-level response): {} detector-marked (station, amb) "
-                  "free-epoch latches, {} inject-site skips actually taken (the arc had "
-                  "a live carry the stale-injection path would otherwise have folded).{}",
+        log->info("Network (slip re-level response): {} free-epoch mark(s) set by the "
+                  "responses (an ambiguity marked more than once in an epoch counts each time), {} "
+                  "marked ambiguity column(s) reached the fold of the carried levels, with or "
+                  "without a level to fold.  Under network.ambiguity_vehicle 'float_kf' a mark leaves "
+                  "no level out: one that folds has the variance its drop left.  Under 'level' a "
+                  "marked ambiguity folds no prior that epoch.{}",
                   qcc.relevel_free_marked, ctx.counters.n_relevel_free_skips,
                   config_.networkCycleSlipRelevelDeltaBridge()
                       ? fmt::format("  Bridge v2 (pend-and-replace): {} pend(s) created, "
-                                    "{} REPLACED (of which {} paired same-epoch; max |ΔN| "
-                                    "{:.1f} cyc) — those arcs recovered their pre-slip "
-                                    "level at phase precision; {} corroboration-rejected "
-                                    "(kept the free re-level — the §8.1 wrong-bridge "
-                                    "guard), {} kernel-rejected, {} expired unpaired, {} "
-                                    "voided by re-slip, {} no-carry, {} refsat-frame, {} "
-                                    "MW-without-flag.",
+                                    "{} REPLACED (those arcs took their pre-slip level plus "
+                                    "the slip's solved shift).  Of the created ones {} had the "
+                                    "MW integer of their own epoch.  Max |ΔN| of a replace "
+                                    "{:.1f} cyc; {} corroboration-rejected (the replace "
+                                    "disagreed with the level carried since the slip and was "
+                                    "not made), {} kernel-rejected, {} expired after the waiting "
+                                    "window, {} voided by a newer mark, {} no-carry, {} "
+                                    "refsat-frame, {} MW result(s) no pend took (the detector "
+                                    "gives two results a flagged pair, so the twin of a paired "
+                                    "one can count here).",
                                     qcc.bridge_pends_created, qcc.bridge_pairs_applied,
                                     qcc.bridge_joint, qcc.bridge_max_abs_dn_cyc,
                                     qcc.bridge_replace_corrob_reject,
@@ -359,10 +365,11 @@ static int networkSlipWindupMwRunEnd(const NetworkRunEndView& v) {
                   C.n_anc_slip_continuous, C.n_anc_slip_cold,
                   C.n_anc_slip_no_successor, C.n_anc_slip_inert);
         if (C.n_anc_slip_staged == 0)
-            log->info("Network (anchor-slip handovers): ZERO staged this run — no slip "
-                      "response freed an ANCHOR arc.  On a run whose detectors DID fire "
-                      "that is the honest zero (the slips missed the gauge arcs); on one "
-                      "where they did not fire at all it says nothing about this response.");
+            log->info("Network (anchor-slip handovers): ZERO staged this run: no slip "
+                      "response freed an ANCHOR arc.  Where the responses freed other arcs, "
+                      "none of those was a gauge arc; where they freed none (for example no "
+                      "detection, a cold carry, or network.cycle_slip.relevel_free_epoch off), "
+                      "this zero says nothing about the handover.");
         else if (C.n_anc_slip_handed + C.n_anc_slip_no_successor == 0)   // the ban met no family at all
             log->warn("Network (anchor-slip handovers): DEAD WIRING — {} directive(s) "
                       "staged and NOT ONE reached a family (staged {} / inert {} / no "
@@ -380,7 +387,8 @@ static int networkSlipWindupMwRunEnd(const NetworkRunEndView& v) {
     {
         const auto& C = ctx.counters;
         log->info("Network (MW detect-only admission): legacy {}, evidence {} "
-                  "[knob {}; would-admit {}]; dropped loose {} / unknown {}.",
+                  "[knob {}; would-admit {}]; dropped loose {} / unknown {}.  "
+                  "Counted in detector results, two for each flagged pair of signals.",
                   C.n_mw_admit_legacy, C.n_mw_evidence_admitted,
                   config_.networkCycleSlipMwEvidenceRefloat() ? "on" : "off",
                   C.n_mw_evidence_would_admit, C.n_mw_drop_loose,
@@ -389,21 +397,21 @@ static int networkSlipWindupMwRunEnd(const NetworkRunEndView& v) {
 
     // ---- MW pair scope (network.cycle_slip.mw_detect_pairs) --------
     // Printed only when the scope is armed; the counter is structurally 0 under `all`.
-    // The count is the ON-path telemetry (invariant #4), and an armed run reporting 0
-    // on a three-band lineage means the wiring is inert, not that the detector is quiet.
+    // The count is the ON-path telemetry (invariant #4).  It counts flagged pairs only, so
+    // a 0 on a three-band lineage is a quiet run or a scope that did not act.
     if (config_.networkCycleSlipMwDetectPairs() == NetworkMwDetectPairs::Primary) {
         const auto& C = ctx.counters;
-        log->info("Network (MW pair scope = primary): {} detector row(s) NOT "
-                  "formed because the pair carried a band outside the constellation's "
-                  "ionosphere-free pin pair.  Those bands keep every other slip response "
-                  "they had (LLI, gap re-entry, IF-TD, the band scope) — only the "
-                  "wide-lane pair is gone.", C.n_mw_pair_scope_skipped);
+        log->info("Network (MW pair scope = primary): {} detector result(s) "
+                  "refused, two for each flagged pair that carried a band outside the "
+                  "constellation's ionosphere-free pin pair; a pair that was not flagged is not "
+                  "counted.  Those bands keep every other slip response they had (LLI, gap "
+                  "re-entry, IF-TD, the band scope): only the wide-lane pair is gone.", C.n_mw_pair_scope_skipped);
         if (C.n_mw_pair_scope_skipped == 0)
-            log->warn("Network (MW pair scope): INERT — the scope was armed and "
-                      "refused NOTHING.  Expected on a two-band lineage (there is only the "
-                      "primary pair); on a three-band one it means the detector produced no "
-                      "extra-band pair at all, so check mw_detect and the pin pair before "
-                      "reading this arm as a scoped one.");
+            log->warn("Network (MW pair scope): the scope was armed and refused no "
+                      "detector result.  Expected on a two-band lineage (there is only the "
+                      "primary pair).  On a three-band one either no extra-band pair was "
+                      "flagged, as on a quiet run, or the scope did not act: check mw_detect "
+                      "and the pin pair before reading this arm as a scoped one.");
     }
     return 0;
 }
@@ -515,7 +523,7 @@ static int networkSlipDatumStationRunEnd(const NetworkRunEndView& v) {
                       return stations[a.second].name < stations[b.second].name;
                   });
         if (offenders.empty()) {
-            log->info("Network (slip-QC): no station's LLI was demoted this run "
+            log->info("Network (slip-QC): no LLI assertion was suppressed this run "
                       "(every assertion was corroborated or came from a credible station).");
         } else {
             std::string top;
@@ -529,7 +537,7 @@ static int networkSlipDatumStationRunEnd(const NetworkRunEndView& v) {
                                    h.lli_demotions, h.lli_promotions,
                                    h.lli_credible ? "credible" : "corroboration-required");
             }
-            log->info("Network (slip-QC) TOP LLI OFFENDERS ({} station(s) demoted): {}",
+            log->info("Network (slip-QC) TOP LLI OFFENDERS ({} station(s) with a suppressed assertion): {}",
                       offenders.size(), top);
         }
     }
@@ -598,8 +606,11 @@ static int networkSlipGapRefGateRunEnd(const NetworkRunEndView& v) {
                       qcc.gap_reentry_no_relevel, qcc.gap_reentry_dd_only,
                       qcc.gap_reentry_dd_marked,
                       (qcc.gap_resumptions > 0 && qcc.gap_reentry_arcs == 0)
-                          ? "  ⚠ ARMED AND INERT: resumptions exist and ZERO arcs were "
-                            "reached — this is dead wiring, not a quiet run."
+                          ? "  There were resumptions and no arc was reached.  That is right when "
+                            "none was judged slipped, or when those judged slipped were skipped, "
+                            "had no carry to protect (counts above) or, with "
+                            "network.ledger_reentry on, were not in the ledger's population; "
+                            "otherwise check that the response is wired."
                           : "");
         // The two counting levels are labelled at every number (H2, spec-followups N3).
         // Resumptions are per (station, satellite) re-entry; arcs are per (station,
@@ -659,12 +670,14 @@ static int networkSlipGapRefGateRunEnd(const NetworkRunEndView& v) {
                 "populations are deliberately OUTSIDE it: a carried signal simply absent "
                 "from the record this epoch has no row here at all, and the per-signal "
                 "tier keys on the returning SIGNAL, where a key mismatch cannot occur.  "
-                "network.cycle_slip.tracker_modeled_first is {}.",
+                "network.cycle_slip.tracker_modeled_first is {}; network.roster_tracker, when on, "
+                "arms the same choice without it.",
                 qcc.gap_tracker_key_mismatch, qcc.gap_reentry_unreachable,
                 qcc.gap_reentry_no_carry,
                 nc.slip_qc.tracker_modeled_first ? "ON" : "OFF");
             if (!nc.slip_qc.tracker_modeled_first && qcc.gap_reentry_unreachable > 0)
-                log->warn("{}  ARM network.cycle_slip.tracker_modeled_first to close it: "
+                log->warn("{}  With network.roster_tracker off as well, ARM "
+                          "network.cycle_slip.tracker_modeled_first to close it: "
                           "the tracker then names each band by the LATCHED signal, which is "
                           "the key the carry uses.", grk_line);
             else
@@ -790,8 +803,9 @@ static int networkSlipGapRefGateRunEnd(const NetworkRunEndView& v) {
                             "de-duplication list is filled by that response)."
                           : "",
                       (nc.slip_qc.gap_reentry && qcc.gap_sig_resumptions == 0)
-                          ? "  ⚠ ARMED AND INERT: ZERO per-signal re-entries on a run with "
-                            "multi-signal tracking.  This is dead wiring, not a quiet run."
+                          ? "  Zero per-signal re-entries: the tier saw no signal come back after a "
+                            "gap while its satellite stayed tracked.  Where the data hold such "
+                            "returns, check that the tier is wired."
                           : "");
             // Closure in arcs, as for the row-level tier: every reached arc lands in
             // exactly one bucket, so a reader never infers a missing cell.
@@ -868,9 +882,9 @@ static int networkSlipGapRefGateRunEnd(const NetworkRunEndView& v) {
             log->info("Network (§22.6 REF-FAN / IF-TD reference arm per CHAIN): "
                       "ref_arm_all is {}.  ADDITIONAL-chain fires: {} own + {} inherited = {}, "
                       "against the FIRST chains' {} over the same window (F1 bar: <= 2x).  "
-                      "Per chain — {}.  [ref_arm_all OFF ⇒ every '<sys>|<sig>_<sig>' chain "
-                      "reads 0 opportunities: the arm does not run there, which is the §22.6 "
-                      "defect, not a clean result.]",
+                      "Per chain — {}.  [With ref_arm_all off the arm does not run on "
+                      "the additional chains, named '<sys>|<sig>_<sig>': they are not listed, and "
+                      "the 0 of their fires says nothing about them.]",
                       nc.slip_qc.ref_arm_all ? "ARMED" : "off",
                       extra_own, extra_inh, extra_own + extra_inh, first_fires,
                       chain_detail.empty() ? std::string{"(no chain reported)"} : chain_detail);

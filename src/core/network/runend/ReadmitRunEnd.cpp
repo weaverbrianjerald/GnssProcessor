@@ -40,7 +40,8 @@ int networkReadmitRunEnd(const NetworkRunEndView& v) {
         log->info("Network (READMIT continuity): {} re-admission(s) detected; seed horizon {} "
                   "s — {} entr(ies) parked at departures, {} clock + {} code-bias column(s) "
                   "seeded on return ({} clock seed(s) folded ANCHORED), {} parked entr(ies) "
-                  "expired, {} dropped at a datum change, {} dropped unconsumed; Q3 trips "
+                  "expired, {} dropped at a datum change, {} dropped with their "
+                  "column back but not stashed again (seeded in that epoch or not); Q3 trips "
                   "within {} s of a clock seed: {}; stash-side seed checks {} ({} over "
                   "k={}); coupling windows {} epoch(s): {} opened, {} term(s) diverted; {} "
                   "parked entr(ies) excluded from snapshots.{}",
@@ -54,8 +55,8 @@ int networkReadmitRunEnd(const NetworkRunEndView& v) {
                   C.n_cpl_readmit_diverted, C.n_snap_parked_excluded,
                   (config_.networkReadmitSeedHorizonS() > 0.0 && C.n_readmit_parked > 0
                    && C.n_readmit_seeded_clk + C.n_readmit_seeded_cb == 0)
-                      ? "  ⚠ entries were parked but NONE seeded — every return expired or "
-                        "was dropped; the horizon is shorter than this bed's absences."
+                      ? "  Entries were parked and none was seeded: no parked column came back inside "
+                        "the horizon with its entry still held."
                       : "");
     // The seeds the epoch-tail snapshots of the carry LS-VCE monitor and the prior-residual
     // census met: a seed is a parked entry the fold applied, and the snapshots skip parked

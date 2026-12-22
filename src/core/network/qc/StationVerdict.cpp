@@ -105,7 +105,8 @@ void writeOutEdge(StationVerdictCounters& c, NetworkRunTraces& traces, const Gns
         rec.final_out = net::StationVerdictFinal::Unstable;
         ++c.sv_unstable;
         c.sv_report.push_back(fmt::format("UNSTABLE {} at tow {:.1f}: out for the {}rd time; out to the end of "
-                                          "the run", name, tow, rec.out_edges));
+                                          "the run, or until its retry where network.station_verdict_retry is on",
+                                          name, tow, rec.out_edges));
         if (topo)
             traces.emitEvent(time, "TOPOLOGY", "sta_unstable", "", name, static_cast<double>(rec.out_edges),
                              static_cast<double>(StationUserRule::kUnstableOutEdges), "stay_out",
@@ -145,7 +146,8 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
         ++c.sv_unstable;
         ++c.sv_p_moving;
         c.sv_report.push_back(fmt::format("UNSTABLE {} at tow {:.1f}: named by the pull after its return ({}): a "
-                                          "moving station; out to the end of the run, with no second proof", name,
+                                          "moving station; out with no second proof, to the end of the run or until "
+                                          "its retry where network.station_verdict_retry is on", name,
                                           time.tow, rec.returned_held ? "at its held coordinate" : "adopted"));
         if (topo)
             traces.emitEvent(time, "TOPOLOGY", "sta_unstable", "", name, value, bar, "stay_out",
@@ -159,7 +161,8 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
         rec.final_out = net::StationVerdictFinal::NamedAgain;
         ++c.sv_named_again;
         c.sv_report.push_back(fmt::format("NAMED AGAIN {} at tow {:.1f} by {}: named after its return at its held "
-                                          "coordinate; out to the end of the run", name, time.tow, rule));
+                                          "coordinate; out to the end of the run, or until its retry where "
+                                          "network.station_verdict_retry is on", name, time.tow, rule));
         if (topo)
             traces.emitEvent(time, "TOPOLOGY", "sta_named_again", "", name, value, bar, "stay_out",
                              fmt::format("rule={};returned={:.1f};out_edge={};adoptions={}", rule, rec.returned_s,
@@ -935,7 +938,8 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                 out_now.empty() ? "" : ": ", out_now,
                 ctx.knobs.station_verdict_return
                     ? "The return is armed (network.station_verdict_return): its line follows."
-                    : "THE RETURN EDGE IS NOT BUILT: a station out stays out to the end of the run.");
+                    : "The return is not armed (network.station_verdict_return): a station out stays out to the "
+                      "end of the run.");
     if (ctx.knobs.station_open)
         v.log->info("Network (station verdict, the earthquake response's shield): {} station-epoch(s) shielded while "
                     "the response's opening of the station stood or in the hour after it ended, in {} shield(s), "
@@ -962,7 +966,8 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     "closed from tow {:.1f}; {} station-window(s) read, {} with rows not read: {} in a station's first {} "
                     "windows of rows in a row, {} past them with the network not fit yet (no earlier window with a median "
                     "share of 0 and half of the median station's rows held); {} named at or over {:g} (a share refused for fraction over the window's median share): {} "
-                    "out edge(s), {} of a station already out; {} station(s) out to the end, named again by rule K "
+                    "out edge(s), {} of a station already out; {} station(s) out to the end (or until a retry, "
+                    "network.station_verdict_retry), named again by rule K "
                     "after a return at the held coordinate; {} return(s) antenna-like (an up-only offset, "
                     "not adopted).  Largest signals read: {}.  The window open at the run's end is not "
                     "read.  0 windows read is inert wiring (no ring fix rows).",
@@ -1030,8 +1035,9 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
         v.log->info("Network (station verdict, the network variance ratio: measure only): each station's mean w v^2 "
                     "in the network's post-fit rows by window of {:g} s, against the median of its own first {} "
                     "windows; {} station-window(s) read, {} with a phase ratio at or over {:g} (events sta_var_net); "
-                    "largest phase ratios: {}; largest code ratios: {}.  It reads only with network.trace_postfit; "
-                    "it acts on nothing.",
+                    "largest phase ratios: {}; largest code ratios: {}.  It reads only with "
+                    "network.trace_postfit_sigma0, network.trace_postfit_keyed or network.trace_postfit_rows on; "
+                    "by itself it acts on nothing (rule V, network.station_verdict_variance, reads its windows).",
                     StationVerdictRule::kNetVarWindowS, StationVerdictRule::kNetVarBaseWindows, c.sv_nv_windows,
                     c.sv_nv_over, StationVerdictRule::kNetVarPhaseBar, top(by_phase), top(by_code));
     }

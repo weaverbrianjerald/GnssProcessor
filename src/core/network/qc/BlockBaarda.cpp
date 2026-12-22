@@ -633,7 +633,9 @@ void networkBlockBaardaRunEnd(const NetworkRunContext& ctx,
                                           L.bins[static_cast<std::size_t>(k)],
                                           100.0 * L.frac(k));
             log->info("Network (block-Baarda census) '{}'/{}: n = {} block(s) / {} row(s) "
-                      "({} uncheckable, {} raw-formal), geo(t_B) = {:.4g}.  Ladder over "
+                      "({} uncheckable, {} raw-formal), geo(t_B) = {:.4g} (a "
+                      "calibrated ratio, not the geometric mean of t_B: 1 where sigma0 fits "
+                      "these blocks).  Ladder over "
                       "t_B (a VARIANCE RATIO, E = 1 under H0 — NOT the sigma units of the "
                       "prior-residual ladder): {}",
                       fams[f], priorResidualLabelName(lab), L.n_blocks, L.n_rows,
