@@ -1,6 +1,6 @@
 /**
  * @file AnchorLevelHold.cpp
- * @brief An anchor station's level directions held as part of the phase datum (card ALD):
+ * @brief An anchor station's level directions held as part of the phase datum:
  *        the direction extraction, the hold row, the station step, the serial tally with the
  *        hold's edges as events, and the run-end report.  See
  *        network/solve/AnchorLevelHold.hpp.

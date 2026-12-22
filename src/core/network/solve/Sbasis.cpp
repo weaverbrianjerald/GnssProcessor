@@ -95,7 +95,7 @@ bool NetworkSbasis::broadcastGroupDelayDescribesPair(const std::string& sat,
     // A Galileo (E1, E5b) pair (a triple-frequency posture) would need the second
     // group delay, BGD(E1, E5b), which the setup does not latch: target zero there.
     if (sys == System::Galileo) return b1 == '1' && b2 == '5';
-    // Every other constellation: the RF-0c band-digit rule, unchanged.
+    // Every other constellation: the band-digit rule.
     return b1 == '1' && b2 == '2';
 }
 
@@ -1416,7 +1416,7 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
 
     // (constellation|signal) -> the satellites whose column the geometry-free datum
     // pinned this epoch.  Used below to suppress the sum-to-zero row of any channel
-    // the datum already fixes completely; see the suppression block (RF-0d).
+    // the datum already fixes completely; see the suppression block.
     std::map<std::string, std::set<std::string>> sat_gf_pinned;
 
     // (1) Per-satellite ionosphere-free pin (clock-common gauge).
@@ -1671,13 +1671,13 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
             // tally with a pair it never realized.
             if (f1 > 0.0 && f2 > 0.0) this_epoch_if_pin_real[sat] = { sig1, sig2 };
         }
-        // (1a) Hard per-satellite geometry-free datum (network.sat_gf_datum, RF-0c).
+        // (1a) Hard per-satellite geometry-free datum (network.sat_gf_datum).
         //
         // The estimable function is Odijk 2016 Eq. (30), (d_2 - d_1)/(mu_2 - mu_1) on the
         // ionosphere-free pin's own pair.  Under dual frequency the IF and GF pins
         // together leave nothing estimable on the pinned pair (Odijk §5.1), which is the
         // correct result rather than a defect; without the row the directions stay open
-        // (RF-0b measured 31 per constellation, held only by a 3 m shrinkage prior).
+        // (measured: 31 per constellation, held only by a 3 m shrinkage prior).
         //
         // Why the target may be non-zero: d^s_GF is a datum quantity, so any value is
         // legal and the estimable parameters absorb the difference (Odijk 2016 Table 8:
@@ -1751,8 +1751,8 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                     // extra-channel anchor at a first sighting must assert the value
                     // this pair was pinned at (R3 ii).
                     const double abs_target = target;
-                    // Time-link the geometry-free row (RF-0e e2).  Without it, RF-0c and
-                    // RF-0d re-assert the absolute target every epoch while the IF pins
+                    // Time-link the geometry-free row (network.sat_gf_datum_time_linked).  Without it, the pair
+                    // row and the extra rows re-assert the absolute target every epoch while the IF pins
                     // beside them are change pins under code_datum_time_linked (the
                     // cb_time_linked block above), so two row families act on the same
                     // satellite's columns with different reference epochs.  Carrying the
@@ -1785,14 +1785,14 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                     sat_gf_pinned[constellationKey(systemOfSat(sat)) + "|" + sig1].insert(sat);
                     sat_gf_pinned[constellationKey(systemOfSat(sat)) + "|" + sig2].insert(sat);
 
-                    // --- Per-signal extension (RF-0d) ----------------------------
+                    // --- Per-signal extension -------------------------------------
                     // The pair row above closes every rank-deficiency-3b direction (the
                     // mu-shift moves all of the satellite's columns together, so one row
                     // on the pair reaches it; shown on a 4-signal roster).  It does not
                     // make the extra channels' levels a datum: d(C2X) stays determined
                     // by the stations that track C2X, which can be a sparse set, and a
                     // sparse set leaves a large within-arc scatter on that channel's
-                    // phase-bias wire (measured in RF-0c).
+                    // phase-bias wire (measured: RF-0c_gf_pin_2026-09-15.md).
                     //
                     // The extra signals are therefore pinned too.  Each extra signal k is
                     // pinned through its geometry-free combination against the band-1
@@ -1831,7 +1831,7 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                             ++gcc.sameband_free;
                             continue;
                         }
-                        // --- Band-2 same-band companion (RF-0f) ----------------------
+                        // --- Band-2 same-band companion -------------------------------
                         // The pin's second band gets the treatment the first band gets
                         // above: a companion sharing sig2's band differs from sig2 by a pure
                         // inter-signal correction, with no ionosphere (equal frequency, so
@@ -1839,7 +1839,7 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                         // be observable, only a station that tracks both signals.  Without
                         // network.sat_isc_state it is pinned below at c*T_GD, which asserts
                         // ISC = 0, a value RINEX navigation does not carry (the cost was
-                        // measured in RF-0e).
+                        // measured: RF-0e_level_datum_2026-09-15.md).
                         //
                         // With the ISC state armed, the companion is left free where it is
                         // observable, and only there.  A satellite with no station tracking
@@ -1856,7 +1856,7 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                             }
                             ++out.n_isc_pinned;         // unobservable: pinned below, flagged
                         }
-                        // --- Extra band, not a companion (B5D) -----------------------
+                        // --- Extra band, not a companion (network.sat_gf_extra_band_free) ---
                         // The band-2 companion above can be freed because its difference to
                         // the pinned signal is a pure inter-signal correction the data
                         // reach without any ionosphere.  A third band is a different
@@ -1870,8 +1870,8 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                         // completeness test suppresses only a channel all of whose columns
                         // this loop pinned.
                         //
-                        // Cost of the pin (TBI section 5): the row asserts an inter-signal
-                        // correction of zero, which is centimetres between same-band
+                        // Cost of the pin (section 5 of TBI_three_band_ignition_2026-09-20.md): the row asserts
+                        // an inter-signal correction of zero, which is centimetres between same-band
                         // channels but metres across bands (GPS Block III and Block IIF
                         // satellites differ by several metres in the triple-code
                         // combination).  The network pushes the unmodelled part into band 2,
@@ -1880,7 +1880,7 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                         //
                         // Where the data do not reach the column, the row still must not
                         // assert the broadcast value.  Once the family is in the sum-to-zero
-                        // frame, folding c*T_GD on one of its columns is the RF-0d defect in
+                        // frame, folding c*T_GD on one of its columns is the defect of the suppression block below in
                         // reverse: an absolute target and a carried level acting on the same
                         // channel at the same gauge weight.  The column therefore carries its
                         // own previous geometry-free combination when one exists, and at a
@@ -1918,7 +1918,7 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                             // leave the hold without a reference.  The value does not reach
                             // a consumer (NetworkSolPrep withholds it), because an asserted
                             // bias cannot be told from an estimate by its value alone (the
-                            // RF-0f rule).
+                            // rule of network.sat_isc_state).
                             Eigen::VectorXd hrow = Eigen::VectorXd::Zero(nshared);
                             bool h_ok = false;
                             try {
@@ -1948,7 +1948,7 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                             // here would time-link the extra column to a combination it is
                             // not part of.
                             // An undetermined extra-band column carries even when the e2
-                            // time link is off (B5D): the R3 rule "no absolute
+                            // time link is off: the rule "no absolute
                             // broadcast-frame value in a sum-to-zero family" belongs to
                             // sat_gf_extra_band_free, not to the e2 knob (the loader warns
                             // about the mixed frame that combination leaves).
@@ -2003,7 +2003,7 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
     // Σ = 0 seed and disc-bumps its present satellites, since the level really does
     // re-reference; first-ever appearances are excepted, as in the IF-pin rule.
     for (const auto& [skey, entries] : st0_chan) {
-        // --- Suppress a channel the geometry-free datum already fixes (RF-0d) ---
+        // --- Suppress a channel the geometry-free datum already fixes ---
         // The sum-to-zero row asserts Sum_s d^s_j = 0 over the channel's satellites.
         // Once the geometry-free datum has pinned every one of those columns, that row
         // is not only redundant but inconsistent with them: the pinned values sum to
@@ -2104,8 +2104,8 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                 // satellite whose X or partner column is born this epoch gets one soft row
                 // d_X - d_P = mu, whatever row realized the channel's level: the prior is on
                 // the satellite's own difference, which no level row reaches.  Band 1 only:
-                // it is the band the family row acts on under the goldens' datum (the RF-0d
-                // extra rows already tie a band-5 X column to the pinned pair), and the band
+                // it is the band the family row acts on under the goldens' datum (the extra
+                // rows already tie a band-5 X column to the pinned pair), and the band
                 // of the evidence.
                 //
                 // Born is read from the carry (codeFamilyBirthPriors, code_bias_carry), not
@@ -2187,7 +2187,7 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                 zval = s2z_tl.rhs;
                 if (s2z_tl.reseed) {
                     // A re-seed is the channel's level re-referencing, so it is an event
-                    // at both edges (standing invariant #7, B5D).  The marks (the
+                    // at both edges (standing invariant #7).  The marks (the
                     // decoupling edge) drive the emit-site disc bumps; the counters let a
                     // run summary tell "the level never re-referenced" apart from "nothing
                     // was instrumented".  They are counted here rather than at the emit
@@ -2639,7 +2639,7 @@ static int networkSbasisDatumRunEnd(const NetworkRunEndView& v) {
     const GnssConfig& config_ = v.config;
     const std::shared_ptr<spdlog::logger>& log = v.log;
 
-    // No-ionosphere-constraint posture (network.w6_iono_constraint = none, RF-0b): run-end
+    // No-ionosphere-constraint posture (network.w6_iono_constraint = none): run-end
     // line, printed only when armed.  It answers for the satellite half the question the
     // RXCB-DATUM line answers for the receivers: in this posture the sum-to-zero rows are
     // not a gauge beside an ionosphere constraint but the satellite code-bias datum
@@ -2679,7 +2679,7 @@ static int networkSbasisDatumRunEnd(const NetworkRunEndView& v) {
                           ? fmt::format("ON, sigma {:.1f} m", config_.networkCbKaulaSigmaM())
                           : std::string{"OFF"});
     }
-    // Satellite geometry-free datum (network.sat_gf_datum, RF-0c): run-end line, printed
+    // Satellite geometry-free datum (network.sat_gf_datum): run-end line, printed
     // only when armed.  Under the no-constraint posture this row alone closes each
     // satellite's geometry-free direction, so its fold count separates a datumed product
     // from one whose code biases were shaped by whatever loose prior was armed.
@@ -2766,7 +2766,7 @@ static int networkSbasisDatumRunEnd(const NetworkRunEndView& v) {
                       100.0 * static_cast<double>(ctx.counters.n_sat_gf_anchored)
                           / static_cast<double>(tot));
     }
-    // Inter-signal correction state (RF-0f): run-end line, printed only when armed.  On the
+    // Inter-signal correction state (network.sat_isc_state): run-end line, printed only when armed.  On the
     // wire an estimated and an asserted inter-signal correction differ only by the isc=
     // token and the missing record, so the run states the split (invariant #4).
     if (config_.getNetworkConfig().sat_isc_state) {
@@ -2787,7 +2787,7 @@ static int networkSbasisDatumRunEnd(const NetworkRunEndView& v) {
                       100.0 * static_cast<double>(ctx.counters.n_isc_pinned)
                           / static_cast<double>(tot));
     }
-    // Extra-band free columns (B5D): run-end line, printed only when armed.  The effect is
+    // Extra-band free columns (network.sat_gf_extra_band_free): run-end line, printed only when armed.  The effect is
     // which columns stop being asserted, and neither the wire nor the trace stream shows
     // it: a freed column looks the same as a pinned one in the B record (invariant #4).
     if (config_.getNetworkConfig().sat_gf_extra_band_free) {

@@ -20,7 +20,7 @@ struct SolveDatum;   // network/solve/SolveGlue.hpp
 
 /**
  * @brief Stage 5: the budgeted spectrum of the reduced system the gate is about to judge
- *        (DG5, RF-NS), at the gate's tolerance (DG2); decrements the budget.
+ *        (network.trace_estimability), at the gate's tolerance; decrements the budget.
  * @param run   The run: the estimability traces and spectrum_diag_budget are written.
  * @param ep    The epoch, read: se, columns (col_desc).
  * @param datum The clock datum (read: plan.declared_dimension).
@@ -77,7 +77,7 @@ struct RankGateCounters {
     // signature of an attempt that aims at the right columns but cannot resolve the
     // residual alone (the insufficiency criterion, PA5).
     size_t n_heal_attempt_epochs = 0, /**< epochs on which a drop-and-heal attempt fired, recovered or not */ n_heal_attempt_cols = 0;   ///< columns anchored across all fired attempts, recovered or not
-    int    spectrum_diag_budget = 6;    ///< estimability spectrum dump: the first N gate evaluations (a budget rather than one shot, because a rows epoch needs a later firing than epoch 1).  Seeded from network.trace_estimability_budget by the NetworkRunContext ctor (default 6 = this constant; RF-NS); under network.trace_estimability_deficit_only a clean epoch does not spend it.
+    int    spectrum_diag_budget = 6;    ///< estimability spectrum dump: the first N gate evaluations (a budget rather than one shot, because a rows epoch needs a later firing than epoch 1).  Seeded from network.trace_estimability_budget by the NetworkRunContext ctor (default 6 = this constant); under network.trace_estimability_deficit_only a clean epoch does not spend it.
 
     // Rank-gate calibration telemetry.  The gate is an exact-equality test that throws
     // in both directions, so "withheld" alone hides which failure happened.

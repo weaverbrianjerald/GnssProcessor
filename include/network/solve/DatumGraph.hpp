@@ -30,9 +30,9 @@
  *    instead of an eigenvalue count;
  *  - a `predicted-vs-observed` contingency that turns a gate failure into a
  *    diagnosis;
- *  - on the SBC+KP recipe, where the spectral extras are suppressed by design, a
- *    live map of where @c network.cb_kaula_prior is load-bearing (the
- *    `predicted only` cell): the population that KP's own anti-fragility margin
+ *  - with SBC and the Kaula prior on code biases both on, where the spectral extras are suppressed
+ *    by design, a live map of where @c network.cb_kaula_prior is load-bearing (the
+ *    `predicted only` cell): the population that the prior's own anti-fragility margin
  *    log refers to but cannot name.
  *
  * ## The two tiers
@@ -398,14 +398,14 @@ std::vector<std::string> netDatumGraphDetailIds(std::string_view detail, bool x_
  */
 struct NetDatumGraphContingency {
     std::vector<std::string> pred_observed; ///< predicted identities named by ≥1 observed direction; the census explains these.
-    std::vector<std::string> pred_only;     ///< predicted identities no direction named.  With KP armed these form the KP-load-bearing map; without it, they are over-prediction (a finding about the predictor).
+    std::vector<std::string> pred_only;     ///< predicted identities no direction named.  With the Kaula prior on, it alone holds these; without it, they are over-prediction (a finding about the predictor).
     std::vector<std::string> obs_only;      ///< observed directions no prediction named, by identity (or by @c top_label when the direction has none): the weak-support, spectral-only boundary.
     int n_obs_matched{0};                   ///< observed directions naming ≥1 prediction.
 };
 
-/// @brief Event name for a `predicted only` identity.  With KP armed the direction
+/// @brief Event name for a `predicted only` identity.  With the Kaula prior on code biases on, the direction
 /// exists structurally and @c network.cb_kaula_prior holds it above the rank
-/// cutoff, so the cell is the KP-load-bearing map; without KP
+/// cutoff, so the cell maps what that prior alone holds; without the prior
 /// nothing lifts it and the same cell is a finding about the predictor.  One
 /// function supplies the label so that it always matches the arming it describes.
 /// @param kp_armed true when the code-bias Kaula prior is armed for the run.

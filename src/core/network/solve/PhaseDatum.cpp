@@ -322,13 +322,13 @@ void networkElectPhaseAnchors(
     if (re_on)
         for (std::size_t i = 0; i < stations.size(); ++i)
             re_sta_index[stations[i].name] = static_cast<int>(i);
-    // Held S-basis (RF-2).  `held` is null (the default) on every unarmed run, so
+    // Held S-basis (network.phase_datum_held_basis).  `held` is null (the default) on every unarmed run, so
     // each branch below that tests it is unreachable and the election is
     // byte-identical.
     const bool held_on = held && held->on && held->basis;
     /// This candidate's LOS elevation (deg) for @p amb, or −1 when the elevation map
     /// is absent or has no entry.  −1 sorts last, so a station with unknown
-    /// elevation never outranks one with a known elevation (RF-2 item 3).
+    /// elevation never outranks one with a known elevation.
     const auto elevOf = [&](std::size_t i, const std::string& amb) -> double {
         if (!held_on || !held->elev || i >= held->elev->size()) return -1.0;
         const auto id = net::satSignalKey(amb);
@@ -336,7 +336,7 @@ void networkElectPhaseAnchors(
         const auto it = (*held->elev)[i].find(net::satKey(id->sat));
         return it == (*held->elev)[i].end() ? -1.0 : it->second;
     };
-    /// Whether station @p i may hold the S-basis for @p amb (RF-2 items 3 and 4).  Two
+    /// Whether station @p i may hold the S-basis for @p amb.  Two
     /// gates: the arc must be at least min_age old, because a leg born at a
     /// re-admission carries its code-level birth error and the pin would fix that
     /// error in at the gauge weight; and no screen may have flagged the arc within
@@ -622,18 +622,18 @@ void networkElectPhaseAnchors(
                     if (present[i] && stations[i].name == it->second
                         && usable_keys[i].count(amb) && !banned_sta(i)) {
                         // With the held basis armed, an incumbent is kept only while it
-                        // still qualifies (RF-2 items 3 and 4), so stickiness also asks
+                        // still qualifies, so stickiness also asks
                         // the basis question.  A T4, T3, slip or gross-LOS flag on the
                         // basis ambiguity deposes the holder here, at the election,
                         // which runs before PASS B and before any response acts on that
                         // column: the handover happens first, and the response then
-                        // applies to the former anchor as an ordinary float state
-                        // (item 4).  Otherwise the response would re-realize the datum
+                        // applies to the former anchor as an ordinary float state.
+                        // Otherwise the response would re-realize the datum
                         // in place.
                         // The incumbent is deposed only by an event on its own basis
                         // column, never by a flag elsewhere at the same station: the
-                        // flag test is keyed on (station, this ambiguity key).  RF-2b
-                        // counts each deposition cause separately so a run shows why
+                        // flag test is keyed on (station, this ambiguity key).
+                        // Each deposition cause is counted separately, so a run shows why
                         // its datum moved, not only how often.
                         if (held_on) {
                             // Of the three causes the design names (a flag on the basis
@@ -840,7 +840,7 @@ void networkElectPhaseAnchors(
                 ++reentry->n_reentry_new;
             }
         }
-        // Held-basis election (RF-2 item 3): the successor is the tracking station
+        // Held-basis election: the successor is the tracking station
         // with the highest elevation among arcs at least min_age old and not flagged
         // by any screen within flag_quiet_ep.  Runs only when no earlier branch chose
         // an anchor, that is on the elections that set a new basis.  The
@@ -850,7 +850,7 @@ void networkElectPhaseAnchors(
         if (held_on && anchor == static_cast<size_t>(-1)) {
             const auto cit = cand.find(c);
             if (cit != cand.end()) {
-                // Arc death (RF-2b): the incumbent exists in the map, but no earlier
+                // Arc death: the incumbent exists in the map, but no earlier
                 // branch kept it or chose a successor, so the family has lost the
                 // station that held its basis.  Counted here, where the sticky loop's
                 // result is known, instead of being inferred from a carry map that a
@@ -862,7 +862,7 @@ void networkElectPhaseAnchors(
             && anchor_incumbent.find(amb) != anchor_incumbent.end())
             ++held->n_depose_arc_death;
                 // Rank by elevation among ledger-usable candidates first, and fall
-                // back to elevation-only when none qualifies (RF-2b).  Usable means
+                // back to elevation-only when none qualifies.  Usable means
                 // the continuous branch's own `ledgerVerdict` accepts the candidate's
                 // carried level as a datum; age and quiet alone do not guarantee
                 // that, and where the ledger ceiling refuses most mature arcs an
@@ -944,7 +944,7 @@ void networkElectPhaseAnchors(
                 new_target[amb] = target;
             }
         }
-        // ---- Held S-basis (RF-2 item 1) ----------------------------------------------
+        // ---- Held S-basis ------------------------------------------------------------
         // A retained incumbent re-pins at the value frozen at its election, read from
         // the basis ledger instead of being re-derived.  On the float_kf vehicle every
         // other ambiguity is a live state; the one that realizes the satellite
@@ -1046,11 +1046,11 @@ void networkElectPhaseAnchors(
             if (dir->cand_first_unusable.empty())
                 dir->cand_first_unusable = first_unusable;
         }
-        // ---- Write the basis ledger (RF-2 items 1 and 2) ------------------------------
+        // ---- Write the basis ledger ---------------------------------------------------
         // Every election that did not re-pin a retained incumbent at its frozen value
         // sets a new basis (a first sighting or a handover).  The entry freezes `target`
         // for the new anchor's whole tenure and records the value it replaced, which is
-        // the Δ item 2 declares to the consumer.  For a continuous handover Δ is ~0 by
+        // the Δ that is declared to the consumer.  For a continuous handover Δ is ~0 by
         // construction and the family does not step; for a cold one the new basis is 0
         // against an outgoing basis of `prev_value`, and the emitted phase bias steps by
         // that difference.  Both kinds are recorded so every handover is declared: only
@@ -1140,7 +1140,7 @@ void networkElectPhaseAnchors(
     // vehicle that ambiguity is refloated; on the float vehicle it is a carried
     // state at a centimetre prior, which absorbs the removed bias whole in one
     // epoch, and what the prior will not yield lands in the satellite clock and the
-    // station (EV7 §5.3).  The return edge already erases the family's carries
+    // station (EV7_all_sat_clock_decouple_2026-09-21.md §5.3).  The return edge already erases the family's carries
     // through `reref_out`; this gives the drop edge the same response, the
     // decoupling half of invariant #7.
     if (gate_drop) {
@@ -1254,9 +1254,9 @@ int networkApplyPhaseAnchorCarryReref(
     int n_erased = 0;
     net::eraseIf(arcs, &net::ArcState::amb, [&](const ArcId& id, const LocalCarry& lc) {
         if (!reref.count({net::satKey(id.sat), net::signalKey(id.signal)})) return false;
-        // Capture the entry before the erase (RF-1 §7.4, D3).  This whole-family,
-        // every-station refloat is what design §3.6 replaces with a declared,
-        // exact S-transformation (step 5); the captured inventory is the
+        // Capture the entry before the erase, for the erase rows of network_amb_state.csv.  This whole-family,
+        // every-station refloat is what network.amb_float_declared_handover replaces with a declared,
+        // exact S-transformation (RF-1_float_ambiguities_design.md §3.6); the captured inventory is the
         // before/after that arm is graded on.
         if (erased_out) erased_out->emplace_back(net::arcTuple(id), lc);
         ++n_erased;   // returned; the caller folds it into the retirement census
@@ -1268,9 +1268,9 @@ int networkApplyPhaseAnchorCarryReref(
 // ---- Run-end reports (generated by scripts/nom_td_cut.py) ----
 
 /**
- * @brief Run-end section: the held S-basis (RF-2).
+ * @brief Run-end section: the held S-basis (network.phase_datum_held_basis).
  *
- * The held S-basis (RF-2): elections against holds, declared handovers, the retired
+ * The held S-basis: elections against holds, declared handovers, the retired
  * erase and the held property's drift.
  *
  * Gate: returns 0 at once unless `ctx.knobs.pd_held_basis`.
@@ -1282,7 +1282,7 @@ static int networkHeldSbasisRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
     const std::shared_ptr<spdlog::logger>& log = v.log;
 
-    // Held S-basis run-end readout (RF-2); the counters are the ON-path telemetry
+    // Held S-basis run-end readout; the counters are the ON-path telemetry
     // (invariant #4).  Four things to check at a glance: the basis was held
     // (n_held ≫ n_elected); every handover was declared; the network-wide erase is
     // retired (pa_reref_erase_total reads 0); and the held property never slipped
@@ -1308,7 +1308,7 @@ static int networkHeldSbasisRunEnd(const NetworkRunEndView& v) {
              C.n_pb_basis_refuse_flagged, ctx.knobs.pa_flag_quiet_ep,
              C.n_pb_basis_rank_changed,
              ctx.counters.pa_reref_erase_total, C.n_pb_basis_value_drift);
-    // Why the datum moved (RF-2b); the line above says only how often.  The three
+    // Why the datum moved; the line above says only how often.  The three
     // deposition causes partition the incumbent losses; `refuse_unusable` and
     // `elev_fallback` are the composed rank's own evidence: a large fallback count
     // means the ledger screen found nothing to prefer, the failure mode seen on the

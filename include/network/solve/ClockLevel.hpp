@@ -194,9 +194,9 @@ void networkClockLevelMonitor(NetworkRun& run, const NetworkEpoch& ep);
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the CTU level monitor.
+ * @brief Run-end report: the clock level monitor.
  *
- * The CTU level monitor: epochs, skips at a datum change and the level's motion.
+ * The clock level monitor: epochs, skips at a datum change and the level's motion.
  *
  * Gate: returns 0 at once unless `ctx.knobs.clm_on`.
  *

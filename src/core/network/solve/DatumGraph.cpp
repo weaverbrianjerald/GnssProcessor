@@ -397,7 +397,7 @@ void networkDatumGraphCensus(NetworkRun& run, const NetworkEpoch& ep) {
     // A datum re-reference retires the frame every carried quantity is expressed
     // in (SBC re-seeds its continuity targets there for the same reason), so the
     // `predicted only` roster starts over.  Each era then reports its own
-    // identities (the KP-load-bearing map when KP is armed) instead of each
+    // identities (with the Kaula prior on, the map of what it alone holds) instead of each
     // identity appearing once per run, and the map's stability across the day
     // (spec §6.4) can be read.
     if (datum_changed) ctx.carry.dg_pred_only_era.clear();
@@ -576,8 +576,8 @@ void networkDatumGraphCensus(NetworkRun& run, const NetworkEpoch& ep) {
              fmt::format("id={} src={} observed={} declared={} predictions={}", id,
                          obs_src, spec.observed, spec.declared, pred_ids.size()));
     // `predicted only`: one event at the first sighting of each (sat, family) per
-    // era, per spec §3, not subject to the holdoff.  With KP armed this is the
-    // KP-load-bearing map; without it, over-prediction.
+    // era, per spec §3, not subject to the holdoff.  With the Kaula prior on code biases on, this is the
+    // map of what it alone holds; without it, over-prediction.
     for (const auto& id : cont.pred_only) {
         if (!ctx.carry.dg_pred_only_era.insert(id).second) continue;
         ++ctr.events;

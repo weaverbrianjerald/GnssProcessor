@@ -31,10 +31,10 @@
  *  - stage 1 precedes every H line of the epoch (the gate and sigma0 exits read its value);
  *  - stage 2 clears this epoch's datum scratch even when the W6 rows are not built, and its
  *    first-N log reads the estimability budget before stage 5 spends it;
- *  - everything the gate must see is folded before stage 8: the W6 rows, the GFC birth rows and
- *    the KP prior (stage 2), the clock rows (stage 3), the SH and pin-bridge priors (stage 4),
- *    the SBC rows (stage 7); the gate, the dump and the heal read one tolerance (DG2);
- *  - stage 6 takes lambda_max of the reduced system after the KP prior and the clock rows and
+ *  - everything the gate must see is folded before stage 8: the W6 rows, the code-family birth rows and
+ *    the Kaula prior on code biases (stage 2), the clock rows (stage 3), the SH and pin-bridge priors (stage 4),
+ *    the SBC rows (stage 7); the gate, the dump and the heal read one tolerance;
+ *  - stage 6 takes lambda_max of the reduced system after the Kaula prior and the clock rows and
  *    before the SBC rows; it equals the gate's only on an epoch where SBC folds nothing and no
  *    clock-clone view is formed (the gate then judges the clone-marginalized view);
  *  - after the gate, in this order: the ephemeris re-level, the handover S-transform, the D2

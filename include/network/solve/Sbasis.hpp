@@ -74,7 +74,7 @@
 #include <vector>
 
 #include "common/GnssIdentity.hpp"      // SignalId (the channel identity)
-#include "config/GnssConfigTypes.hpp"   // NetworkSatGfDatum, the GF datum mode (RF-0c)
+#include "config/GnssConfigTypes.hpp"   // NetworkSatGfDatum, the GF datum mode
 #include "config/NetworkConfigTypes.hpp"
 #include "network/solve/Estimator.hpp"
 #include "products/BroadcastEphemerisTypes.hpp"   // the group-delay latch's records
@@ -318,7 +318,7 @@ public:
 
     /// What the latched broadcast group delay says about one satellite's
     /// geometry-free pin pair.  The four cases are the four counters
-    /// of the RF-0c run-end line; deciding them in one place keeps the pair pin and
+    /// of the run-end line of network.sat_gf_datum; deciding them in one place keeps the pair pin and
     /// the time-linked extra-channel anchor from disagreeing about a satellite's
     /// target.
     enum class SatGfTargetKind : std::uint8_t {
@@ -810,39 +810,39 @@ public:
     /// @ref kCodeBiasGaugeWeight (and mirror into the RAIM-replay cap channel).
     struct CodeBiasDatumRows {
         Eigen::MatrixXd H;      ///< k × numShared gauge Jacobian (0 rows ⇒ fold nothing).
-        Eigen::VectorXd z;      ///< Length-k RHS: 0 except on time-linked rows (RF-0e e2: carried previous-epoch values) and on RF-0c geometry-free rows under `broadcast_tgd` (the latched group delay).
+        Eigen::VectorXd z;      ///< Length-k RHS: 0 except on time-linked rows (carried previous-epoch values) and on geometry-free rows under `broadcast_tgd` (the latched group delay).
         /// One contribution kind per row of @c H, in row order: the row type
         /// (IF pin, sat-GF pair, extra-band held, extra GF, sum-to-zero).  The fold site
         /// hands it to @c NetworkEstimator::contributionRowKinds.
         std::vector<ContributionKind> row_kinds;
         int n_if_pin_sats{0};   ///< Satellites attempted for the IF pin (census order size).
         int n_s2z_channels{0};  ///< (constellation, signal) sum-to-zero channels registered, suppressed ones included.
-        int n_sat_gf_rows{0};      ///< Satellites that received the hard per-satellite geometry-free datum row (@c network.sat_gf_datum, RF-0c).  Under `w6_iono_constraint: "none"` this row is the datum for the between-satellite split, so 0 here with the knob armed means the run had no datum at all (standing invariant #4).
-        int n_sat_gf_tgd_hits{0};  ///< Of those rows, the ones pinned at a non-zero `c*T_GD` (c*BGD for Galileo) from the navigation message (RF-0c, `broadcast_tgd`).
-        int n_sat_gf_tgd_zero{0};  ///< Rows whose satellite has a navigation record that broadcasts `T_GD = 0` exactly: physically pinned, numerically identical to `zero` (RF-0c, `broadcast_tgd`).  Kept apart from the fallbacks so that a broadcast zero is never read as a missing value.
-        int n_sat_gf_tgd_missing{0}; ///< Rows whose satellite had no navigation record and fell back to a zero target (RF-0c, `broadcast_tgd`).
-        int n_sat_gf_pair_not_l1l2{0}; ///< Rows whose ionosphere-free pin pair is not one the latched broadcast group delay describes (@ref GnssProcessor::NetworkSbasis::broadcastGroupDelayDescribesPair "broadcastGroupDelayDescribesPair": (L1, L2) for every constellation but Galileo, (E1, E5a) for Galileo), so no broadcast value applies and the row falls back to a zero target rather than assert a delay for a pair the navigation message never referenced (RF-0c, `broadcast_tgd`).  The name predates the Galileo rule and is kept for the log and trace readers that key on it.
-        int n_sat_gf_extra_rows{0};   ///< Extra per-signal geometry-free rows, one per registered code column outside the ionosphere-free pair whose band differs from the reference, unless RF-0f or B5D frees or holds it (RF-0d).  They make a sparse channel's level (GPS C2X) a datum rather than a quantity determined by the few stations that track it.
-        int n_sat_gf_isc_zero{0};     ///< Extra rows folded under `broadcast_tgd`, carried ones included (RF-0d).  RINEX navigation carries no ISC for GPS (only T_GD), so an extra row anchored at the broadcast target asserts an inter-signal correction of zero.  Counted because that assertion is invisible on the wire: it is the part of a "broadcast" datum that the navigation message does not state.
-        int n_sat_gf_sameband_free{0};///< Registered columns left unpinned on purpose (RF-0d): a channel in the reference's band has no geometry-free combination against it (the divisor is zero), and its difference is a pure ISC, observable without any ionosphere at any coverage.  Pinning it would discard estimable content.
-        int n_sat_gf_extra_nofreq{0}; ///< Extra columns skipped because no carrier frequency was available from any present station's model this epoch (RF-0d).
-        int n_s2z_suppressed{0};      ///< Per-(constellation, signal) sum-to-zero rows suppressed because the geometry-free datum already pins every satellite column of that channel (RF-0d).  Under `broadcast_tgd` the two are inconsistent, not merely redundant (the pinned values sum to mu_j*c*Sum_s T_GD^s, not to zero), and both fold at the same weight; see the suppression block in Sbasis.cpp.
-        int n_sat_gf_carried{0};      ///< Geometry-free rows (pair and extra) whose RHS came from the satellite's previous kept-epoch solved values, i.e. change pins (RF-0e e2; B5D extra-band carries included).
-        int n_isc_observed{0};        ///< Band-2 same-band companion columns left unpinned because some present station tracks both that companion and the pin's second signal on that satellite (RF-0f): their difference is a pure inter-signal correction, which the data determine.
-        int n_isc_pinned{0};          ///< Companion columns still pinned (inter-signal correction asserted zero) because no station bridged the two signals this epoch (RF-0f).  Their biases are not emitted; this count reports how much of a run's C2X content is assertion rather than estimate.
-        int n_sat_gf_anchored{0};     ///< Geometry-free rows that fell back to the absolute target because the satellite had no veteran value (RF-0e e2): the first-sighting anchor, and the only place the broadcast frame is re-asserted.
+        int n_sat_gf_rows{0};      ///< Satellites that received the hard per-satellite geometry-free datum row (@c network.sat_gf_datum).  Under `w6_iono_constraint: "none"` this row is the datum for the between-satellite split, so 0 here with the knob armed means the run had no datum at all (standing invariant #4).
+        int n_sat_gf_tgd_hits{0};  ///< Of those rows, the ones pinned at a non-zero `c*T_GD` (c*BGD for Galileo) from the navigation message (`broadcast_tgd`).
+        int n_sat_gf_tgd_zero{0};  ///< Rows whose satellite has a navigation record that broadcasts `T_GD = 0` exactly: physically pinned, numerically identical to `zero` (`broadcast_tgd`).  Kept apart from the fallbacks so that a broadcast zero is never read as a missing value.
+        int n_sat_gf_tgd_missing{0}; ///< Rows whose satellite had no navigation record and fell back to a zero target (`broadcast_tgd`).
+        int n_sat_gf_pair_not_l1l2{0}; ///< Rows whose ionosphere-free pin pair is not one the latched broadcast group delay describes (@ref GnssProcessor::NetworkSbasis::broadcastGroupDelayDescribesPair "broadcastGroupDelayDescribesPair": (L1, L2) for every constellation but Galileo, (E1, E5a) for Galileo), so no broadcast value applies and the row falls back to a zero target rather than assert a delay for a pair the navigation message never referenced (`broadcast_tgd`).  The name predates the Galileo rule and is kept for the log and trace readers that key on it.
+        int n_sat_gf_extra_rows{0};   ///< Extra per-signal geometry-free rows, one per registered code column outside the ionosphere-free pair whose band differs from the reference, unless counted as free or held below.  They make a sparse channel's level (GPS C2X) a datum rather than a quantity determined by the few stations that track it.
+        int n_sat_gf_isc_zero{0};     ///< Extra rows folded under `broadcast_tgd`, carried ones included.  RINEX navigation carries no ISC for GPS (only T_GD), so an extra row anchored at the broadcast target asserts an inter-signal correction of zero.  Counted because that assertion is invisible on the wire: it is the part of a "broadcast" datum that the navigation message does not state.
+        int n_sat_gf_sameband_free{0};///< Registered columns left unpinned on purpose: a channel in the reference's band has no geometry-free combination against it (the divisor is zero), and its difference is a pure ISC, observable without any ionosphere at any coverage.  Pinning it would discard estimable content.
+        int n_sat_gf_extra_nofreq{0}; ///< Extra columns skipped because no carrier frequency was available from any present station's model this epoch.
+        int n_s2z_suppressed{0};      ///< Per-(constellation, signal) sum-to-zero rows suppressed because the geometry-free datum already pins every satellite column of that channel.  Under `broadcast_tgd` the two are inconsistent, not merely redundant (the pinned values sum to mu_j*c*Sum_s T_GD^s, not to zero), and both fold at the same weight; see the suppression block in Sbasis.cpp.
+        int n_sat_gf_carried{0};      ///< Geometry-free rows (pair and extra) whose RHS came from the satellite's previous kept-epoch solved values, i.e. change pins (carried extra-band columns included).
+        int n_isc_observed{0};        ///< Band-2 same-band companion columns left unpinned because some present station tracks both that companion and the pin's second signal on that satellite: their difference is a pure inter-signal correction, which the data determine.
+        int n_isc_pinned{0};          ///< Companion columns still pinned (inter-signal correction asserted zero) because no station bridged the two signals this epoch.  Their biases are not emitted; this count reports how much of a run's C2X content is assertion rather than estimate.
+        int n_sat_gf_anchored{0};     ///< Geometry-free rows that fell back to the absolute target because the satellite had no veteran value: the first-sighting anchor, and the only place the broadcast frame is re-asserted.
         int n_sat_gf_reanchored{0};   ///< Of @c n_sat_gf_anchored, the rows whose satellite had a prior kept epoch (@c code_bias_sat_seen_) and was absent at the last kept epoch (no entry in the IF pin-pair map): a return after a gap, not a first sighting and not a cut on a present satellite, so the time link re-anchored the carried code bias at its absolute target (@c ResponseSite::CbTimeLinkReanchor; row-epochs).  Measure-only.
-        int n_extra_band_free{0};     ///< Extra-band columns (band neither of the pin pair's) left unpinned because some present station carries code on both of the pair's bands and on that signal for that satellite (B5D).  With the pinned pair fixing the slant ionosphere and the clock, the data determine d_k up to the family constant, whose datum is the channel's sum-to-zero row.
-        int n_extra_band_carried{0};  ///< Extra-band columns the data did not determine this epoch but that had a previous solved value on both the reference and themselves, so the row carries their own previous geometry-free combination instead of the absolute broadcast target (B5D).
-        int n_extra_band_held{0};     ///< Extra-band columns the data did not determine at a first sighting (B5D).  With nothing to carry, a single level row in the channel's own frame holds the column (never the absolute broadcast target, which would pull a sum-to-zero family into the broadcast frame) and the bias is withheld from the wire.  This count is the data that shows whether the case occurs at all (standing invariant #3).
-        int n_s2z_reseed_rows{0};     ///< Per-(constellation, signal) sum-to-zero rows whose veteran link re-seeded this epoch: no veteran was present, so the channel's level re-references (B5D, invariant #7).  The affected satellites are marked in @c this_epoch_cb_reseed and disc-bumped at the emit site; this count covers the decoupling edge.
-        int n_s2z_reseed_sats{0};     ///< Satellites marked by those re-seeds, the marks the consumer reacts to (B5D, invariant #7).  A satellite with no previous kept epoch is not marked unless the run resumed.
+        int n_extra_band_free{0};     ///< Extra-band columns (band neither of the pin pair's) left unpinned because some present station carries code on both of the pair's bands and on that signal for that satellite.  With the pinned pair fixing the slant ionosphere and the clock, the data determine d_k up to the family constant, whose datum is the channel's sum-to-zero row.
+        int n_extra_band_carried{0};  ///< Extra-band columns the data did not determine this epoch but that had a previous solved value on both the reference and themselves, so the row carries their own previous geometry-free combination instead of the absolute broadcast target.
+        int n_extra_band_held{0};     ///< Extra-band columns the data did not determine at a first sighting.  With nothing to carry, a single level row in the channel's own frame holds the column (never the absolute broadcast target, which would pull a sum-to-zero family into the broadcast frame) and the bias is withheld from the wire.  This count is the data that shows whether the case occurs at all (standing invariant #3).
+        int n_s2z_reseed_rows{0};     ///< Per-(constellation, signal) sum-to-zero rows whose veteran link re-seeded this epoch: no veteran was present, so the channel's level re-references (invariant #7).  The affected satellites are marked in @c this_epoch_cb_reseed and disc-bumped at the emit site; this count covers the decoupling edge.
+        int n_s2z_reseed_sats{0};     ///< Satellites marked by those re-seeds, the marks the consumer reacts to (invariant #7).  A satellite with no previous kept epoch is not marked unless the run resumed.
         /// The channels of those re-seeds, "<constellation letter>|<signal>" (the
         /// sum-to-zero row's key).  Read by the receiver-delay harvest: a receiver IFB carried in
         /// the old level of its family's null direction is erased when the family re-seeds.
         std::set<std::string> reseed_channels;
         /// The `"sat|signal"` keys of the extra-band columns held this epoch (see
-        /// @ref n_extra_band_held; B5D).  Returned rather than re-derived by the caller
+        /// @ref n_extra_band_held).  Returned rather than re-derived by the caller
         /// because the hold verdict is a three-way branch over the determination roster
         /// and the carry map, and a second derivation could disagree with this one.
         /// Empty unless @c network.sat_gf_extra_band_free is armed, so the emit prep's
@@ -877,7 +877,7 @@ public:
         /// Each secondary-family Galileo code channel's level realization this epoch,
         /// keyed by the channel key ("E|C1X") (see
         /// @c network.code_datum_family_difference).  A channel whose sum-to-zero row the
-        /// geometry-free datum suppressed (RF-0d) has no record.  The driver hands the map
+        /// geometry-free datum suppressed has no record.  The driver hands the map
         /// to the emit site, which counts it per band once per kept epoch and declares a
         /// switch between the family-difference row and the sum-to-zero row as a
         /// "CB_DATUM"/"family_row" event.  Empty unless the arm is on under the time link.
@@ -930,7 +930,7 @@ public:
      * combination of exactly zero and a geometry-free combination of exactly c*BGD,
      * the same identity T_GD satisfies on (L1, L2).  The rule is therefore:
      *  - Galileo ('E'): the pair (band 1, band 5) and nothing else;
-     *  - every other constellation: the pair (band 1, band 2), the RF-0c rule
+     *  - every other constellation: the pair (band 1, band 2), the earlier rule
      *    unchanged (for BeiDou that band-digit test does not name the pair its
      *    TGD1 describes; see the owed list of docs/record/refound/GAL_gps_galileo_dual_2026-09-22.md).
      * A pair outside the rule gets a zero target and its own counter.
@@ -952,7 +952,7 @@ public:
      * pair was not pinned at.  (Anchoring a Galileo C5X column at c*BGD while its
      * (C1C, C5Q) pair sits at zero would assert C5X minus C5Q equal to about
      * 0.79 c*BGD, which is metres.)  The order of the tests, and therefore of the
-     * counters, is the RF-0c order: the pair rule first, then the navigation record,
+     * counters, is fixed: the pair rule first, then the navigation record,
      * then a broadcast value of exactly zero.
      *
      * @param sat              RINEX satellite id.
@@ -989,7 +989,7 @@ public:
     /// One satellite's run-latched broadcast group delay.
     struct GroupDelayLatchEntry {
         double value_s{0.0};         ///< latched @c tgd0 (GPS T_GD, Galileo BGD(E1,E5a), BeiDou TGD1), s
-        double first_s{0.0};         ///< the file's first record (the RF-0c latch value), s
+        double first_s{0.0};         ///< the file's first record (the value of the earlier latch), s
         double spread_file_s{0.0};   ///< max |tgd0 − first| over the file, s (the spread report)
         GroupDelayLatchReason reason{GroupDelayLatchReason::Window};   ///< which records
         int n_records{0};            ///< the satellite's records in the file
@@ -1012,7 +1012,7 @@ public:
     /**
      * @brief Latch each satellite's broadcast group delay for the run.
      *
-     * The file's first navigation record (the RF-0c latch) holds the value in force at
+     * The file's first navigation record (the earlier latch) holds the value in force at
      * the file start, which is out of date for a run that starts after a later
      * record.  This latch takes instead the low median (always a broadcast value) of
      * the group delays of the satellite's healthy records (health 0) whose clock
@@ -1225,7 +1225,7 @@ public:
      * Row order is contractual because byte identity depends on it: per satellite,
      * in first-seen census order over @p registered_code_keys, the ionosphere-free
      * pin followed by that satellite's optional geometry-free rows (the
-     * @p sat_gf_datum rows with their RF-0d / B5D extras); then the sum-to-zero rows in
+     * @p sat_gf_datum rows with those of the extra signals); then the sum-to-zero rows in
      * sorted "<constellation>|<signal>" channel-key order.  The two base families:
      *
      *  1. Per-satellite ionosphere-free pin (clock-common gauge): the two lowest
@@ -1282,7 +1282,7 @@ public:
      *    The builder emits no event for either: the emit site counts the holds and the
      *    changes once per kept epoch.
      *  - family difference, Galileo only: for a secondary-family channel
-     *    (@ref channelFamilyOf) whose sum-to-zero row survives the RF-0d completeness test
+     *    (@ref channelFamilyOf) whose sum-to-zero row the geometry-free datum does not suppress
      *    and that has a primary-family partner of the same band, that row is replaced in
      *    place by Σ (d_X − d_P) over the satellites carrying both channels, time-linked by
      *    @ref codeFamilyDiffTimeLink.  The partner is the same-band primary channel with
@@ -1342,17 +1342,17 @@ public:
      * @param this_epoch_cb_reseed      [out] Re-seed scratch for the code-bias time link
      *                                  (cleared by caller).
      * @param sat_gf_datum              The hard per-satellite geometry-free datum mode
-     *                                  (@c network.sat_gf_datum, RF-0c).
+     *                                  (@c network.sat_gf_datum).
      *                                  @c NoneMode builds no row (byte-identical).
      * @param sat_gf_target_m           Per-satellite geometry-free pin target in
      *                                  metres, used only under
      *                                  @c NetworkSatGfDatum::BroadcastTgd (@c c*T_GD,
-     *                                  or c*BGD for Galileo, run-latched at setup;
-     *                                  RF-0c).  A satellite absent from the map is
+     *                                  or c*BGD for Galileo, run-latched at
+     *                                  setup).  A satellite absent from the map is
      *                                  pinned at 0 and counted.
      * @param sat_gf_datum_time_linked  Carry each geometry-free row's RHS from the
      *                                  previous kept epoch, using the absolute target
-     *                                  only at first sighting (RF-0e e2).
+     *                                  only at first sighting.
      * @param sat_isc_state             @c network.sat_isc_state: leave the pin pair's
      *                                  band-2 same-band companion unpinned where the
      *                                  data determine its inter-signal correction (the
@@ -1372,16 +1372,16 @@ public:
      *                                  this epoch, so its level falls to the channel's
      *                                  sum-to-zero row and its between-satellite
      *                                  differences to the data
-     *                                  (@c network.sat_gf_extra_band_free, B5D).  An
+     *                                  (@c network.sat_gf_extra_band_free).  An
      *                                  undetermined column is carried at its own
      *                                  previous combination, or held by a single level
      *                                  row in the channel's own frame at a first
      *                                  sighting; never at the absolute broadcast
      *                                  target, which would pull a sum-to-zero family
-     *                                  into the broadcast frame.  Off: RF-0d's pin,
+     *                                  into the broadcast frame.  Off: the extra signal's pin,
      *                                  byte-identical.
      * @param extra_band_determined     The `"<sat>|<signal>|<b1><b2>"` keys the data
-     *                                  determine this epoch (B5D); @c b1 / @c b2 are the
+     *                                  determine this epoch; @c b1 / @c b2 are the
      *                                  pin pair's band digits, so the roster answers
      *                                  the question for the pair the builder realized
      *                                  rather than for an assumed (L1, L2).  Built by
@@ -1716,12 +1716,12 @@ public:
      *
      * @par Anti-fragility (K2)
      * A loose prior whose information sits at the rank cutoff does not lift the
-     * direction; the CB-ADM study rejected that configuration.  The caller must
+     * direction; the study of network.cb_admission rejected that configuration.  The caller must
      * therefore check that @c info = 1/σ² lands at least two decades above the
      * armed cutoff (@c rank_gate_tol · max(λmax,1)) and log the margin.
      *
      * @param registered_code_keys The (satellite, signal) code columns registered
-     *                             this epoch; under CB-ADM these are exactly the
+     *                             this epoch; under network.cb_admission these are exactly the
      *                             admitted pairs with live coverage.
      * @param sigma_m              Prior standard deviation in metres (the physical
      *                             OSB bound; 1 ns ≈ 0.2998 m).  Must be > 0: a
@@ -1805,8 +1805,8 @@ public:
      *    real directions as null), and pinning dozens of directions without notice
      *    would fabricate a solution.  Counted, never silent (standing invariant #3).
      *  - @ref GnssProcessor::NetworkSbasis::GaugeCompletion::weight_marginal "GaugeCompletion::weight_marginal": @ref kSbasisCompleteWeight is less
-     *    than two decades above the armed cutoff (K2 anti-fragility: the CB-ADM
-     *    study rejected the prior-at-the-cutoff configuration).  Checked before the
+     *    than two decades above the armed cutoff (anti-fragility: the study of
+     *    network.cb_admission rejected a prior at the cutoff).  Checked before the
      *    cap.
      *
      * Per-direction skip (@ref GaugeCompletion::n_skipped): an extra unseparated
@@ -2121,7 +2121,7 @@ int networkSbasisRunEnd(const NetworkRunEndView& v);
  * Called by its row of the run-end table (the overload taking the view, below); a unit
  * test calls it directly.
  *
- * @param ctx     Run context (the GFC counters).
+ * @param ctx     Run context (the counters of the Galileo family datum).
  * @param config_ Live config (the arms and their prerequisites).
  * @param log     "main_log".
  */
@@ -2150,8 +2150,8 @@ void networkCodePinLegRunEnd(const NetworkRunContext& ctx, const GnssConfig& con
 
 /// @brief Run-scope counters of Sbasis, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct SbasisCounters {
-    // Epochs on which the hard per-satellite geometry-free datum folded (RF-0c,
-    // network.sat_gf_datum), the cumulative row count, and, under broadcast_tgd, how
+    // Epochs on which the hard per-satellite geometry-free datum folded
+    // (network.sat_gf_datum), the cumulative row count, and, under broadcast_tgd, how
     // those rows were targeted: `tgd` a non-zero c*T_GD from the navigation message,
     // `tgd0` a satellite the constellation broadcasts at T_GD = 0 exactly (physical,
     // just numerically zero), `fallback` a satellite with no navigation record or
@@ -2159,14 +2159,14 @@ struct SbasisCounters {
     // identical on the wire: only the fallback count says the run pinned a value the
     // navigation message never asserted.
     size_t n_sat_gf_epochs = 0, /**< epochs on which the hard per-satellite geometry-free datum folded */ n_sat_gf_rows = 0;   ///< geometry-free datum rows folded, cumulative
-    // e2's split of geometry-free rows into carried (a change pin on the previous
-    // solved value) and anchored (first sighting, the absolute broadcast target),
-    // RF-0e.  The anchored count is the only place the broadcast frame is re-asserted
-    // under e2, so a run with 0 of them has carried its frame from epoch 1 and never
+    // The time link's split of geometry-free rows (network.sat_gf_datum_time_linked) into carried (a change
+    // pin on the previous solved value) and anchored (first sighting, the absolute broadcast target).
+    // The anchored count is the only place the broadcast frame is re-asserted
+    // under the time link, so a run with 0 of them has carried its frame from epoch 1 and never
     // re-checked it.
     size_t n_sat_gf_carried = 0, /**< geometry-free rows carried as a change pin on the previous solved value */ n_sat_gf_anchored = 0;   ///< geometry-free rows anchored at the absolute broadcast target (first sighting)
     // Band-2 companion columns left free because a station bridged the two signals,
-    // and those pinned at 0 because none did (RF-0f).  The pinned ones are the part of a
+    // and those pinned at 0 because none did.  The pinned ones are the part of a
     // C2X product that is asserted rather than estimated, and they are not emitted.
     size_t n_isc_observed = 0, /**< band-2 companion columns left free because a station bridged the two signals */ n_isc_pinned = 0;   ///< band-2 companion columns pinned at 0 because no station bridged the two signals
     // The three dispositions of an extra-band code-bias column under

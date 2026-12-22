@@ -193,7 +193,7 @@ std::size_t networkPhaseGateCountGapTrackers(
         std::map<std::string, int>& n_trk);
 
 /// Held S-basis bundle for the anchor election, and the counters the election writes
-/// back (RF-2).
+/// back (network.phase_datum_held_basis).
 ///
 /// Passed as a pointer that is null on every unarmed run, so with it off the election
 /// is byte-identical: its existing branches are unchanged and nothing below is
@@ -253,7 +253,7 @@ struct PhaseHeldBasis {
     /// value; the frozen value is pinned.  This is the held property's own check, and
     /// any nonzero value is a defect.
     long long n_value_drift = 0;
-    // ---- Deposition and fallback causes (RF-2b): one counter per cause, so a run
+    // ---- Deposition and fallback causes: one counter per cause, so a run
     //      shows why the datum moved and not only how often the basis changed.
     /// Candidate evaluations in the elevation rank refused because the continuous
     /// branch's own ledgerVerdict does not accept the candidate's carried level as a
@@ -538,7 +538,7 @@ struct AnchorCandidacyUsable {
  *                      @ref GnssProcessor::networkApplyPhaseAnchorCarryReref "networkApplyPhaseAnchorCarryReref" erases every
  *                      station's carried ambiguity of it before assembly, in the
  *                      same epoch.  Otherwise the surviving stations' carried
- *                      floats absorb the removed bias whole (EV7 §5.3).
+ *                      floats absorb the removed bias whole (EV7_all_sat_clock_decouple_2026-09-21.md §5.3).
  *
  *                      The erase therefore depends on @p reref_out and has no
  *                      effect without @c network.phase_anchor_carry_reref, which
@@ -652,10 +652,10 @@ int networkStageAnchorSlipHandovers(
  * @param arcs         ctx.entities.arcs: the phase-leveling per-station
  *                     ambiguity carry, keyed (station idx, sat, signal).  Inert
  *                     (empty map) unless network.phase_leveling.
- * @param erased_out   [out, optional] RF-1 §7.4; null on every unarmed run.  Receives
+ * @param erased_out   [out, optional] Null on every unarmed run.  Receives
  *                     one (key, entry) pair per erased entry, captured before the
- *                     erase, so @c network_amb_state.csv can carry this class in its
- *                     D3 inventory.  The caller, the only scope that knows the station
+ *                     erase, so @c network_amb_state.csv can carry this class too (read D3 of
+ *                     RF-1_float_ambiguities_design.md §7.4).  The caller, the only scope that knows the station
  *                     names and the epoch stamp, turns them into rows.  It is an
  *                     out-parameter rather than a context handle so this function
  *                     stays a pure map operation and its unit test can keep calling
@@ -673,12 +673,12 @@ int networkApplyPhaseAnchorCarryReref(
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the phase datum: the held S-basis (RF-2), the prioritized drop and heal,
+ * @brief Run-end report: the phase datum: the held S-basis, the prioritized drop and heal,
  *        the anchored-union gate and its drop edge.
  *
  * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
  * beside it in PhaseDatum.cpp, print in this order, each gated on its own knob:
- *   - networkHeldSbasisRunEnd: the held S-basis (RF-2).
+ *   - networkHeldSbasisRunEnd: the held S-basis.
  *   - networkDropHealRunEnd: the prioritized-datum drop-and-heal.
  *   - networkPhaseDatumGatesRunEnd: the anchored-union coverage gate and its drop edge.
  *

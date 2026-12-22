@@ -1,7 +1,7 @@
 #pragma once
 /**
  * @file AnchorLevelHold.hpp
- * @brief An anchor station's level directions held as part of the phase datum (card ALD).
+ * @brief An anchor station's level directions held as part of the phase datum.
  *
  * ### What the hold is
  *
@@ -13,7 +13,7 @@
  * the move on the pinned ambiguities, and the station's level then moves together with the
  * phase biases its pins define: that joint direction is invisible to all data and is closed
  * only by the station's carried coupling, conditionally on the shared state.  A push on the
- * anchor's level is a push on the phase biases it defines (card R1D, the anchor loop).
+ * anchor's level is a push on the phase biases it defines (the anchor loop).
  *
  * The hold closes that direction in the datum itself.  While a station anchors at least one
  * family of a constellation, one local row per such constellation is added beside its pins:
@@ -75,7 +75,7 @@ enum class StationStep : std::uint8_t;
 inline constexpr double kAnchorLevelHoldWeight = 1e10;
 
 /// The data-only null-space threshold: an eigenvalue below this fraction of the largest is
-/// null (the threshold of the RHS attribution's level readout, card R1D).
+/// null (the threshold of the RHS attribution's level readout).
 inline constexpr double kAnchorLevelNullTol = 1e-11;
 
 /// The split threshold: a singular value of the null basis restricted to the columns outside
@@ -157,7 +157,7 @@ const char* levelHoldSkipName(LevelHoldSkip s);
 // ---- PASS B station step ----
 
 /**
- * @brief The anchor-level hold rows of one station (card ALD).
+ * @brief The anchor-level hold rows of one station.
  *
  * Step `anchor_level_hold` of kStationBuildSteps (network/assembly/StationBuild.hpp), right
  * after `phase_datum_pins`; its kind: AnchorLevelHold.  Gated on
@@ -202,7 +202,7 @@ void networkAnchorLevelHoldTally(NetworkRunContext& ctx, NetworkRunTraces& trace
 // ---- Run-end report ----
 
 /**
- * @brief Run-end report: the anchor-level hold of the phase datum (card ALD).
+ * @brief Run-end report: the anchor-level hold of the phase datum.
  *
  * The subsystem's one row of kNetworkRunEndReports.  Gated on
  * @c ctx.knobs.pd_anchor_level_hold.  Prints the rows built and the station-epochs held by

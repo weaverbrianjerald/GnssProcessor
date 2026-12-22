@@ -457,8 +457,8 @@ public:
      * (@c healNearNullPhaseBias) must agree: the dump describes the gate's
      * decision, and the drop-and-heal soft-anchors only directions the gate itself
      * counts as null.  At a looser cutoff than the gate, it would put prior
-     * information on weak but real parameters, the near-cutoff fragility that the
-     * CB-ADM rejected-alternatives list rules out.  One resolved member
+     * information on weak but real parameters, the near-cutoff fragility for which the
+     * study of network.cb_admission rejected such a prior.  One resolved member
      * makes that agreement structural rather than a convention.
      *
      * @par Placement rule (binding for any non-default value)
@@ -613,8 +613,8 @@ public:
      * @f$K@f$.  Each statistic is an overall test: one wrong unit among @f$K@f$ rows
      * shifts its mean by that unit's non-centrality alone, while the bar grows with
      * @f$K@f$, so a single error that keeps the wide lane (a (1, 1) pair) is
-     * invisible to it at network size.  A test per unit is the caller's (
-     * continuation FCFB).
+     * invisible to it at network size.  A test per unit is the
+     * caller's.
      */
     struct HeldSolve {
         bool   ok{false};                    ///< The held estimate is accepted: at least one block folded (non-degenerate, non-empty), the held estimate is finite and the float reproduced (@c float_repro_rel ≤ @ref kHeldFloatReproTol).
@@ -1287,7 +1287,7 @@ public:
      * information on it competes with the datum, and the conflict lands on the
      * pivot's observation rows rather than on the estimable between-satellite
      * differences.  Measured on the wire (3 h, 63 stations), the anchored arm
-     * reduced CLK-R's drained common mode Σ|μ| from 49.4 m to 27.8 m against its
+     * reduced the common mode Σ|μ| that the clock frame hold drains from 49.4 m to 27.8 m against its
      * control: the carry was doing 44 % of the gauge's work.
      *
      * ## The algebra

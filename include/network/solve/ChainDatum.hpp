@@ -391,7 +391,7 @@ void networkHarvestRxPhaseBias(NetworkRun& run, const NetworkEpoch& ep);
 
 // ---- End of the harvest half, declarations ----
 
-// ---- The pair family's elections per signal, named (card CNN row 1) ----
+// ---- The pair family's elections per signal, by name ----
 
 /**
  * @brief Why a constellation-epoch formed a family of one band under the pair family
@@ -567,7 +567,7 @@ struct ChainDatumCounters {
     long long eq34_pair_fallbacks = 0;        ///< constellation-epochs that formed no pair family and were elected per signal (one signal, three or more, or two of one band)
     long long eq34_pair_ext_edges = 0;        ///< tree edges the band extension added: a band-only vertex attached to a pair tree, on its own band
     long long eq34_pair_band_only_comps = 0;  ///< band-only components elected on their own band: a band component with no vertex in any pair tree
-    // The pair family's elections per signal by name (card CNN row 1); all stay empty with the knob off.  Filled in
+    // The pair family's elections per signal by name; all stay empty with the knob off.  Filled in
     // the serial election only; read by the run-end line only.
     std::map<System, long long> eq34_pair_epochs_by_sys;      ///< constellation-epochs seen with the pair family on, by constellation
     std::map<System, long long> eq34_pair_fallbacks_by_sys;   ///< of them, elected per signal (their sum is eq34_pair_fallbacks)

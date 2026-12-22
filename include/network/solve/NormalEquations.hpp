@@ -2108,8 +2108,8 @@ private:
     bool reduceByColumns_();
     std::size_t n_forms_{0};                ///< slots formed by the last @ref formStations
     bool station_pd_median_scale_{false};   ///< pin-aware addStation PD test (median-|pivot| reference scale); survives reset()
-    bool station_pd_null_trace_{false};     ///< eigen-read the rejected local block's null direction (RF-PD); survives reset()
-    StationPdFailure last_pd_failure_;      ///< the last PD rejection's spectral record (RF-PD; see @ref lastStationPdFailure)
+    bool station_pd_null_trace_{false};     ///< eigen-read the rejected local block's null direction; survives reset()
+    StationPdFailure last_pd_failure_;      ///< the last PD rejection's spectral record (see @ref lastStationPdFailure)
     double station_pd_rank_floor_{0.0};     ///< the rank test's floor against rounding (0 = off); survives reset()
     bool perf_timing_{false};               ///< section timers armed (D0; survives reset(); set once by the driver)
     mutable SectionTimers timers_;          ///< wall-clock accumulators (D0; mutable: the const covariance/solve paths accumulate too)

@@ -50,8 +50,8 @@
 #include <fmt/format.h>
 #include "network/carry/LocalCarryHarvest.hpp"   // HarvestBorder, StationHarvestBlock
 #include "atmosphere/SphericalHarmonicIonosphere.hpp"
-#include "network/diag/AmbStateTrace.hpp"   // AmbStateRow / ambStateNoteErase (RF-1 §7.4)
-#include "network/ar/AmbFloat.hpp"       // ambFloatBirthFloor (RF-1 step 4)
+#include "network/diag/AmbStateTrace.hpp"   // AmbStateRow / ambStateNoteErase
+#include "network/ar/AmbFloat.hpp"       // ambFloatBirthFloor
 #include "network/carry/CarryVce.hpp"
 #include "network/assembly/ParamInventory.hpp" // rxIfbFamilyReseeded
 #include "network/qc/PriorResidual.hpp"    // prior-residual census (SPEC_prior_residual_census)
@@ -662,7 +662,7 @@ void noteChainFamilies(ChainElection& el, System sys, const std::vector<std::vec
 }
 
 /// Count one constellation-epoch under the pair family: seen, and when it holds a family of one band, elected per
-/// signal, with its signal set and cause in the run-end tally (card CNN row 1).  The serial election is the only
+/// signal, with its signal set and cause in the run-end tally.  The serial election is the only
 /// writer; the run-end line is the only reader.
 void notePairFallback(ChainElection& el, System sys, const std::vector<std::string>& signals, bool single) {
     auto& c = el.ctx.counters;
@@ -1820,8 +1820,8 @@ std::optional<std::pair<long long, const RingFixCascade*>> chainCascadeHeldInteg
 }
 
 /// Remedy (a): a re-host onto a held link is kept only when the new host's carry sits on the held integer to
-/// within this many cycles (the hold's own residual, micrometres on the simulator and on DOY 144 and 145; card
-/// NRF sections 41 and 42).
+/// within this many cycles (the hold's own residual, micrometres on the simulator and on days 144 and 145 of
+/// 2026).
 constexpr double kRehostKeepZeroStepCyc = 1e-4;
 
 /// Remedy (a)'s keep test of a re-host onto a link held at integer @p n: when kept, the draft takes the integer at a
@@ -1862,8 +1862,8 @@ RingFixRehostKeep keepOnHeldInteger(const ChainBand& band, long long n, PinDraft
 /// re-host changes nothing physical: the edge takes the held integer, the step is 0, and the moved side keeps its
 /// carries.  A held link whose carry is off its integer (one decided at the previous epoch, before the hold has
 /// pulled its carry) is released as above: a fractional step carried into the moved side would move every chord
-/// through it off its integer, held links included, and the ring fix sees no cut to re-express them by (card NRF
-/// section 42).  Kept only where the host's carry exists and the draft's step was known otherwise (no unpinned
+/// through it off its integer, held links included, and the ring fix sees no cut to re-express them
+/// by.  Kept only where the host's carry exists and the draft's step was known otherwise (no unpinned
 /// root handover).  With network.ring_fix.cascade_rehost_keep the same holds for a re-host of a cascade's third band
 /// onto a link the cascade holds, at its held third-signal integer.
 ///
@@ -2838,7 +2838,7 @@ void eraseReferencedCarries(ChainElection& el) {
     if (!eq34_reref.empty()) {
         eq34_reref_total += static_cast<long long>(eq34_reref.size());
         // The first post-resume epoch's share of that total, the quantity the
-        // datum-continuity check is graded on (RS-3, SPEC_event_harness §21.7).
+        // datum-continuity check is graded on (SPEC_event_harness §21.7).
         // Measure-only; the latch is cleared at the emit site, so a withheld first
         // epoch folds into the window.
         if (ctx.carry.resume_datum_first_ep)
@@ -3319,7 +3319,7 @@ static int networkEq34TotalsRunEnd(const NetworkRunEndView& v) {
     return 0;
 }
 
-// ---- The pair family's elections per signal, named (card CNN row 1) ----
+// ---- The pair family's elections per signal, by name ----
 
 const char* chainPairFallbackCauseName(ChainPairFallbackCause c) {
     switch (c) {
@@ -3380,7 +3380,7 @@ static int networkEq34PairFamilyRunEnd(const NetworkRunEndView& v) {
     // a twin with the knob off keeps a run-end block byte-identical to a build without it.
     if (!ctx.knobs.eq34_pair_family) return 0;
     const auto& c = ctx.counters;
-    // Both lines end with the per-constellation account and the elections per signal by name (card CNN row 1).
+    // Both lines end with the per-constellation account and the elections per signal by name.
     if (c.eq34_pair_families == 0)
         log->warn("Network (eq34 pair family): ARMED but ZERO pair families were formed - every "
                   "constellation-epoch ({} of them) was elected per signal.  Standing invariant "

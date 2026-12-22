@@ -739,7 +739,7 @@ void NetworkNormalEquations::checkStationBlocks_(const Eigen::MatrixXd* N_ss_den
     else            requireSymmetricValues(border->asymmetry, border->magnitude, "addStation: N_ss_r");
     requireSymmetric(N_rr_r, "addStation: N_rr_r");
 
-    // --- Station prior before the PD test (network.station_prior_before_pd, RF-PD-fix)
+    // --- Station prior before the PD test (network.station_prior_before_pd)
     // The station's own diagonal prior rows are folded into N_rr / u_r before the
     // factorization below, so the positive-definiteness test judges the matrix the
     // solve will use.  The whole addStationPrior contract is validated here, because
@@ -782,7 +782,7 @@ void NetworkNormalEquations::buildStationLocal_(Station& st, const Eigen::Matrix
     // Fold the prior into a local copy, never into the caller's block, which the
     // driver still owns (its `R` is reused for the epoch's diagnostics).  With an
     // empty prior no copy is taken and every line below reads the caller's N_rr_r,
-    // so the off path is byte-identical (RF-PD-fix).
+    // so the off path is byte-identical.
     Eigen::MatrixXd N_rr_pre;
     if (n_pri > 0) {
         N_rr_pre = N_rr_r;
@@ -797,7 +797,7 @@ void NetworkNormalEquations::buildStationLocal_(Station& st, const Eigen::Matrix
         // Factorize the local block once; reduce() and reconstructStation() reuse
         // the factor.  LDLᵀ is robust for the symmetric local normals.  The caller
         // folds in the station prior so the block is full-rank, either inside
-        // N_rr_r or through `prior` (RF-PD-fix), which is already in N_rr_use here
+        // N_rr_r or through `prior` (network.station_prior_before_pd), which is already in N_rr_use here
         // and therefore inside the PD test below.
         st.Nrr_ldlt.compute(N_rr_use);
         if (st.Nrr_ldlt.info() != Eigen::Success) {
@@ -840,7 +840,7 @@ void NetworkNormalEquations::buildStationLocal_(Station& st, const Eigen::Matrix
             below_floor = !(pr.ratio >= station_pd_rank_floor_);   // a NaN ratio is refused
         }
         if (below_test || below_floor) {
-            // --- Null direction of a rejected block (network.trace_station_pd_null, RF-PD)
+            // --- Null direction of a rejected block (network.trace_station_pd_null)
             // The error message reports only a pivot magnitude, and the caller drops
             // the whole station on a number that identifies no parameter.  When armed,
             // one SelfAdjointEigenSolver pass over the block the test just rejected
@@ -894,7 +894,7 @@ void NetworkNormalEquations::buildStationLocal_(Station& st, const Eigen::Matrix
     // Local block accepted: record it.
     st.N_sr = N_sr_r;
     st.u_r = u_r_r;
-    // The prior's RHS half (RF-PD-fix).  N_sr is untouched: a diagonal local prior is
+    // The prior's RHS half.  N_sr is untouched: a diagonal local prior is
     // reduction-orthogonal to the border (the addStationPrior rationale).  These are
     // the same additions, onto the same base, in the same ascending column order that
     // addStationPrior would make, so u_r is bit-identical to the prior-after result
