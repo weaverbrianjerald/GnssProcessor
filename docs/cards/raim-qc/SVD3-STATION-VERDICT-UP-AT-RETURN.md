@@ -11,13 +11,14 @@
   until the operator confirms it. The extension: a proof that reaches its 180 minutes failing on the up sigma alone
   goes on once. Both are in `int/2026-12-01` since round 50b (4e04914), default off; the six proofs on that round's engine are
   read and nothing in them counts against the package. The ninth and tenth parts hold two readings beyond the package: the
-  first run of card SVD2's retry on a 2026 day, and whether the proof's stated sigma is honest.
+  first run of card SVD2's retry on a 2026 day, and whether the proof's stated sigma is honest. The eleventh part adds a
+  third key: a station whose three retries failed is tried again without end.
 - **dates in the text:** 2026-12-21 (the two rulings, the desk table, the two forecasts; second part: the rulings on
   the desk table, the code, the two runs; third part: the orders on report 02; sixth part: the six proofs, and the
   simulated earthquake with all of list A)
 - **knobs / posture:** new, default off: `network.station_verdict_up_check` (the up check),
-  `network.station_verdict_up_bar_m` (its bar, 0.05) and `network.station_verdict_extend_s` (the extension, seconds, 0;
-  3,600 proposed). No reference file armed (arming is the author's).
+  `network.station_verdict_up_bar_m` (its bar, 0.05), `network.station_verdict_extend_s` (the extension, seconds, 0;
+  3,600 proposed) and `network.station_verdict_retry_every_s` (the tries without end, seconds, 0; 86,400 proposed). No reference file armed (arming is the author's).
 - **code:** branch `qc/verdict-up-at-return-2026-12-21` from `int/2026-12-01` at c99405b, worktree
   `D:/GnssProcessorSupport/worktrees/verdict`. It rides in integration round 50b.
 - **run dirs:** `D:/GnssProcessorSupport/runs_r50v/` and `runs_msk/` (engine of record
@@ -35,7 +36,7 @@ once, five proofs missed the up sigma's bar at 180 minutes by 0.01 to 0.11 cm an
 is proposed for the extension. A 10 degree mask for the station-user is not built: on 30 observed proofs it settles
 sooner by 8 minutes in the median, no worse in place, and loses one healthy station at its limit. The retry with a
 wait of two hours brought a station out by a false alarm back after 6.4 hours instead of 14.8 (day 153); its arming is
-before the author.
+before the author. The tries without end are built, default off, and came out as forecast in three simulator days.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -485,3 +486,35 @@ Page: `D:/GnssProcessorSupport/gates/station_verdict_r44/SIGMA_OF_THE_PROOF.md`.
 - **More time does not improve the answer across.** In the 33 observed proofs run again as receivers (`runs_msk`) the constant part is 5.4 mm at minute 50 and 5.1 at minute 60, while the stated sigma goes on falling.
 - **An earlier return is possible, not proven.** Asked once when the integers have been held for 30 minutes (minute 44 in the median), "would a move of 2 cm leave the station this close with 5 % or less" returns 22 of 26 healthy stations a median of 26 minutes sooner and none of the 7 with a planted wrong
   coordinate (offsets read 16.7 to 60.5 mm). The constant part comes from the same proofs, so it needs others. It would not have helped CUSV on day 153, whose receiver held no integers. Not built.
+
+## 2026-12-22, eleventh part: a station whose three retries failed is tried again without end
+
+**Why.** Card SVD2's retry gives a station up after three failed tries, until an operator acts. With a first wait of two hours that is 23 hours after the first final edge (ninth part): in a service of weeks one bad day would leave a station out for good.
+
+**The key** `network.station_verdict_retry_every_s` (default 0: off; 86,400: once a day; under 600 refused; needs the retry). At its third failed retry the station is reported once (event `sta_retry_every`) in place of `sta_abandoned`, and is tried again this long after each failure, by the same proof under the same bars, until it is back and
+in for a day. The wait counts from the failure, so with one day the tries come every 24 to 27 hours and wander through the day: a station disturbed at the same hours every day is not tried at those hours each time. An operator's command starts the count over, as before. The key has its own token in the station memory
+(`station_verdict_retry_every=1`), so a state written without it is not read with it, nor the reverse. Branch `qc/verdict-daily-try-2026-12-22`, 737e500, from int 65fc056.
+
+**Unit cases:** five new in `tests/network/test_network_station_way_back.cpp`. The whole Debug suite on 737e500: 7,168 cases, 7,061 passed, 107 skipped, 0 failed, 1 disabled by name; the simulator self-test 99 of 99.
+
+**Three simulator runs of 23.4 hours** (`D:/GnssProcessorSupport/runs_dly/`, from `runs_r48p/_rap_W2`: ten times the noise at S48000SIM from second 266,400; first wait 600 s and 3,600 s between the later tries, so that one day holds them; engine `gnss_processor_vdaily.exe`, sha256[:16] 21e2aba5ef93738e, the
+unity Release of 737e500). Forecast frozen before the runs, `gates/station_verdict_r44/daily/FORECAST.md`; reader `daily_read.py`. Nothing came out otherwise.
+
+| | `_rap_DLc`, key off, noise to the end | `_rap_DLl`, key on, noise to the end | `_rap_DLp`, key on, noise ends at 320,000 |
+|---|---|---|---|
+| third failed retry, 319,290 | given up (`sta_abandoned`) | reported once, goes on | reported once, goes on |
+| try 4, 322,890 | none | fails 333,690 | returns 331,080 at its held coordinate, 1.5 mm across |
+| try 5, 337,290 | none | under way at the file's end | none |
+| products against `_rap_DLc` | | equal to the byte over the whole day | equal to the byte until the return |
+| held integers wrong by the truth | 0 of 1,742,701 | 0 of 1,742,701 | 0 of 1,747,008 |
+
+Not run: a try after a day, and any observed day. The keys-off equality is its integration round's.
+
+## 2026-12-22, twelfth part: what the constant part of 5.5 mm is made of, and a seventh naming of rule K
+
+No new run. Pages `gates/station_verdict_r44/SIGMA_OF_THE_PROOF.md` (section 4) and `RULE_K_AFTER_STOPS.md` (section 4).
+
+- **The constant part** (tenth part) is most likely the station's own hour: multipath and local air over too short a proof. It does not come back at the station's next proof (8 stations; the station's own part 0.0 mm east, 1.9 north), so it is neither the held coordinate nor the antenna. It is no larger at the stations without horizontal ocean loading
+  (6.0 against 5.7 mm an axis). It is not the distance to the network: 23 European receivers at minute 60 are off by 3.2 mm an axis with European stations in the network and by 3.3 with none within 1,655 km, and the two errors differ by 0.8 mm. Multipath and air are not separated.
+- **The seventh naming:** S18000SIM in `runs_uszs/_rap_LA_C1` (the user-side session's run: the clock reference changes 20 minutes after the start). Four wrong integers, taken 03:39 to 04:00 while the clocks were loose, are released by 04:57; the station's own values stay bent and 5 of 12 links are refused; rule K takes it out at 05:10:00,
+  and in that epoch the last wrong integer of the network ends. It is back after 2 h 17 min. The retry would not have helped: its proof settled within the three hours. With the clocks kept tied through the change nobody is named.
