@@ -44,10 +44,10 @@
  *
  * Not in v1: the consumer's last-applied phase-bias value map (the
  * declared-step carry's Δ baseline, @c PbDiscCarryLedger).  A restored engine
- * therefore has the A5 applied flags but no applied values, so the first disc
- * bump or freshness flip per key after a restore falls back to the existing
+ * therefore has the A5 applied flags but no applied values, so a disc bump or
+ * freshness flip at a key's first epoch after a restore falls back to the existing
  * ambiguity reset (counted as @c pb_disc_reset_first_sight), which is the
- * conservative direction.  Every later event on that key is carried, because the
+ * conservative direction.  An event at a later epoch is carried, because the
  * first post-restore epoch records the applied value.
  *
  * @see src/core/realtime/RealTimeEngineStateSnap.cpp (the engine seam that
@@ -214,7 +214,7 @@ struct RtSnapshotState {
     /// or discarded (one-shot) at the top of the first processEpoch.  Never set
     /// unless realtime.state_snapshot_path is non-empty.
     std::unique_ptr<RtStateSnapshot> staged;
-    double    last_write_s{ -1.0 };   ///< Continuous GPS seconds of the last snapshot write (-1 = never).
+    double    last_write_s{ -1.0 };   ///< Continuous GPS seconds of writeStateSnapshot_'s last write (-1 = never).
     bool      layout_warned{ false }; ///< One-shot warn for an unserializable state layout (unknown dynamic index).
     RtSnapshotRestoreStatus restore;  ///< Outcome of the one-shot staged resume (Restored, Discarded or NotStaged).
     /// The epoch the live filter memory is "as of": set at the

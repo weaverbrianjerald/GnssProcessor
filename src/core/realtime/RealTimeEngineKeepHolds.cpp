@@ -49,7 +49,7 @@ namespace GnssProcessor {
  *
  * Under @c network.datum_change_mark_scope "clock" a datum change steps only the clock
  * counters of its constellation; a satellite whose phase counter stepped too is handled by
- * the phase reactions below as before.  For the others the drift-corrected step of the
+ * the phase-bias reactions (RealTimeEnginePhaseBiasStep.cpp) as before.  For the others the drift-corrected step of the
  * satellite's correction per phase signal (@ref keepTestCorrectionM: clock c0 plus phase bias
  * as built, what the row applies under @c network.closed_loop.keep_test_form "applied" and
  * "applied_iono_free") is

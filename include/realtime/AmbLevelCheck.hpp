@@ -259,11 +259,10 @@ private:
     Counters ctr_{};
 };
 
-/// Run state of the user's level check; touched only when processing.amb_level_check is on.
+/// Run state of the user's level check: reset at the start, else touched only when processing.amb_level_check is on.
 struct AmbLevelState {
     /// The windowed code levels + the two tests + the counters.  Configured once
-    /// on the first armed epoch (@c configured); untouched, and never
-    /// sampled, with @c processing.amb_level_check off.
+    /// on the first armed epoch (@c configured).
     AmbLevelCheck check;
     bool          configured{ false };   ///< The three knobs have been resolved onto @c check.
     /// This epoch's AMB_LEVEL rows; cleared at the top of @c processEpoch, like

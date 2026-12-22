@@ -180,10 +180,12 @@ struct ConsumerSatTraceState {
     /// This epoch's harvested rows (cleared at the top of every processEpoch).
     std::vector<ConsumerSatRow> rows;
     /// This epoch's consumer reactions, "<sat>|<signal>" or "<sat>|CLK" -> the
-    /// action name(s).  Filled by noteConsumerSatEvent_ from the datum-break
-    /// seams (which run before the measurement update) and from the level check
-    /// (at the tail, before the harvest), and drained by traceConsumerSat_;
-    /// cleared with the row buffer.
+    /// action name(s).  Filled by noteConsumerSatEvent_ from every step that acts
+    /// on a satellite: the readmits, the slip tests, the datum-break seams, the
+    /// innovation screen, the code-bias gap and, at the tail, the level check.
+    /// Read by traceConsumerSat_, which has no column for "<sat>|LVL" (a declared
+    /// level step) and "<sat>|EPH" (a broadcast-baseline jump); cleared with the
+    /// row buffer.
     std::map<std::string, std::string> events;
 };
 

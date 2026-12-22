@@ -165,19 +165,18 @@ private:
 
 /**
  * @struct PbHoldPresenceCounters
- * @brief Presence edges of held phase-bias keys, counted whether or
- *        not @c processing.ssr_pb_hold_presence_flip is armed.
+ * @brief Presence edges of held phase-bias keys, counted only with
+ *        @c processing.ssr_pb_hold_presence_flip armed (all zero with it off).
  *
  * A key is "held" here once the hold ledger has recorded it, so an edge that
  * happens on the epoch the entry leaves the store is still attributed to the
- * hold.  @c answered counts the edges that took a reaction; with the knob off
- * it stays 0 and @c appear + @c vanish is the number of full-bias steps the
- * consumer absorbed unanswered (invariant #7, both edges).
+ * hold.  Every counted edge took a reaction but those in @c suppressed
+ * (invariant #7, both edges).
  */
 struct PbHoldPresenceCounters {
     std::size_t appear{ 0 };     ///< Held key applied now, not applied at the previous epoch.
     std::size_t vanish{ 0 };     ///< Held key applied at the previous epoch, not applied now.
-    std::size_t answered{ 0 };   ///< Edges that took the A5 reaction (knob armed).
+    std::size_t answered{ 0 };   ///< Never raised: the edges answered are appear + vanish - suppressed.
     std::size_t suppressed{ 0 }; ///< Edges left alone by the declared-roster rule.
 };
 

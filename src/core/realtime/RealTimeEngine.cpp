@@ -92,8 +92,8 @@ bool RealTimeEngine::initialize() {
     auto log = log_manager_.getLogger("rt_engine");
     log->info("Initializing real-time engine");
 
-    // Construction phase.  The call order is a dependency chain; the seam
-    // block in RealTimeEngine.hpp lists what depends on what.  In particular,
+    // Construction phase.  The call order is a dependency chain; the banner of
+    // RealTimeEngineInit.cpp says what depends on what.  In particular,
     // seedInitialState() must follow initProcessingComponents().
     armSsrStoreOptions();
     if (!initProducts()) return false;
@@ -640,7 +640,8 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     // --- SSR datum-break reactions -----------------------------------------
     // Reactions to the producer moving its datum.  The order is load-bearing:
     // the global generation-id break subsumes the fine-grained reactions that
-    // follow, so it must run first.  All five no-op without SSR content.
+    // follow, so it must run first.  The SSR reactions do nothing without SSR
+    // content; reactToEphemerisJumps_ reads the broadcast records instead.
     reactToGenerationChange(ctx);
     auditCovariance_("reactToGenerationChange");
     reactToDatumChange_(ctx);          // no-op unarmed (card DHH)

@@ -356,8 +356,8 @@ void RealTimeEngine::testGrossRows_(RtEpochContext& ctx) {
 
 /**
  * @brief One INFO block with the counters of the pre-update gross-error test
- *        (processing.gross_row_test) and its episode closure. Silent unless armed. Called at
- *        the same tails as @c logInnovationScreenSummary.
+ *        (processing.gross_row_test) and its episode closure. Silent unless armed.
+ *        Printed by @c logUserRunEndReport and @c flush().
  *
  * @param tag Where the line comes from (for example "closed loop", "end of replay").
  */

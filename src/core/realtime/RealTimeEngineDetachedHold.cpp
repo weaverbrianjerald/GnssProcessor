@@ -297,6 +297,7 @@ void RealTimeEngine::heldView_(Eigen::VectorXd& x, Eigen::MatrixXd& P) const {
     conditionOnHeld(xf, Pf, heldMemoryRows(continuous, *state_manager_), config_.getArHoldVariance(), x, P);
 }
 
+/// The run-end line of the detached hold: counts, test, releases, the closure identity (joined = left + still held).
 std::string RealTimeEngine::detachedHoldRunEndLine() const {
     const DetachedHoldCounters& c = held_.counters;
     const long long at_end = held_.memory.memberCount();

@@ -11,12 +11,12 @@
  * (reactToEphemerisJumps_) sits here too: it answers a change of the broadcast
  * record under the SSR rather than a step of the SSR itself.
  *
- * Order matters: reactToGenerationChange applies the union of the
- * finer-grained reactions globally (a producer restart re-realizes every
- * bias and level at once, with disc counters re-seeded to 0), so it must
- * run before the per-signal handlers, which would otherwise see 0->0 as "no
- * change".  All are no-ops without SSR content, so live RTCM streams
- * stay byte-identical.
+ * Order matters: reactToGenerationChange answers for all signals at once (a
+ * producer restart re-realizes every bias and level, with disc counters
+ * re-seeded to 0): it resets every ambiguity and re-inflates every receiver
+ * code-bias state.  It must run before the per-signal handlers, which would
+ * otherwise see 0->0 as "no change".  The SSR reactions are no-ops without SSR
+ * content, so live RTCM streams stay byte-identical.
  */
 
 #include "realtime/RealTimeEngine.hpp"
@@ -317,7 +317,7 @@ void RealTimeEngine::resetRxSatCodeBiasOnStep_(const std::string& satellite, con
  *        (network.closed_loop.rx_sat_code_bias; card RSCBU): one INFO line with the family's counters
  *        and its returns to the prior by kind, then one line per state with its final value and sd
  *        ("RSCB final <sat> <signal>: value <m>, sd <m>").  Silent unless armed on the derived consumer.
- *        Called at the same tails as @c logCodeBiasGapSummary.
+ *        Printed by @c logUserRunEndReport and @c flush().
  *
  * @param tag Where the lines come from (for example "closed loop", "end of replay").
  */

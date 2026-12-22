@@ -30,13 +30,16 @@ struct HeldReleaseOpen {
     double t_first_member{ -1.0 };   ///< First epoch with a member of that constellation again (-1: none yet).
 };
 
-/// Run state of the detached hold; touched only when it is armed.
+/// Run state of the detached hold: written only when it is armed, but for @c memory, which the bar on fixing empties in
+/// any case.
 struct DetachedHoldState {
     HeldMemory memory;                       ///< The detached hold's integers (the only record of a fix).
     Eigen::VectorXd fix_x;                   ///< The epoch's output: the float conditioned on the memory.
     Eigen::MatrixXd fix_P;                   ///< Its covariance.
     bool fix_valid{ false };                 ///< True once an output was formed.
-    std::vector<HeldTestTraceRow> test_rows; ///< This epoch's rows of the test trace.
+    /// Rows of the test trace, from the last epoch that reached the integer step and was not barred; at an epoch under
+    /// the bar, or one that ends before that step, they are an earlier epoch's.
+    std::vector<HeldTestTraceRow> test_rows;
     DetachedHoldCounters counters;           ///< Run counters of the detached hold.
     std::map<char, int> above_run;           ///< Consecutive epochs above the level, per constellation.
     std::vector<HeldReleaseOpen> releases_open;   ///< Releases whose return is not yet classified.

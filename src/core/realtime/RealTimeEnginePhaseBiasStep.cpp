@@ -307,10 +307,10 @@ void RealTimeEngine::carryOnPhaseBiasDisc_(RtEpochContext& ctx) {
  * and the disc counter is advanced by the same noteSsrDiscontinuity call, so
  * flipping the knob mid-lineage cannot leave either memory stale.
  *
- * With processing.ssr_phase_bias_step_translate armed, resetOnPhaseBiasDisc runs this instead of both.  Every change in
- * the applied phase bias (declared or not) beyond pb_step_translate_eps_m translates the ambiguity by −Δ
- * (PbStepTranslateLedger::react).  Because it replaces the whole reaction, a declared step is translated once, not
- * twice, even with the declared-step carry also armed.
+ * With processing.ssr_phase_bias_step_translate armed, resetOnPhaseBiasDisc runs this instead of its reset body and of
+ * carryOnPhaseBiasDisc_.  Every change in the applied phase bias (declared or not) beyond pb_step_translate_eps_m
+ * translates the ambiguity by −Δ (PbStepTranslateLedger::react).  Because it replaces the whole reaction, a declared
+ * step is translated once, not twice, even with the declared-step carry also armed.
  */
 void RealTimeEngine::translatePhaseBiasStep_(RtEpochContext& ctx) {
     auto log = log_manager_.getLogger("rt_engine");

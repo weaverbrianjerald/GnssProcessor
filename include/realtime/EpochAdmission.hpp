@@ -29,11 +29,12 @@ struct EpochAdmissionState {
     uint64_t  warmup_epochs{ 0 };          ///< Count of deferred epochs (throttled progress logging).
     GnssTime  warmup_start_time{ 0, 0.0 }; ///< First deferred epoch time (optional timeout fallback).
     // The time step and its data gaps (RealTimeEngine::stepTimeAndDetectGap).
-    double    prev_tow{ 0.0 };             ///< GPS time of week of the last accepted epoch (s).
-    GnssTime  prev_epoch_time{ 0, 0.0 };   ///< Time of the last accepted epoch.
+    double    prev_tow{ 0.0 };             ///< GPS time of week of the last epoch that passed the time step (s).
+    GnssTime  prev_epoch_time{ 0, 0.0 };   ///< Time of that epoch (a later gate may have deferred it).
     /// Spacings of the epochs accepted so far.  With @c processing.data_gap_tolerance_s
     /// at 0 the data-gap threshold is 1.5 times their median, at least 1 s.
     EpochCadence cadence;
+    // The warning that the observations lag the wall clock (RealTimeEngine::admitBacklogAndSync).
     uint64_t  backlog_warn_ctr{ 0 };       ///< Throttle counter for the obs-backlog warning (every Nth lagging epoch).
     // The obs↔SSR hold (processing.enable_obs_ssr_sync).
     // A complete obs epoch deferred because it ran ahead of the SSR coverage
@@ -42,7 +43,7 @@ struct EpochAdmissionState {
     // drainHeldObs() when an SSR push advances the horizon.  Empty on every
     // non-sync run, so the feature is fully inert unless enabled.
     std::vector<RinexObservation>   held_obs;
-    GnssTime  held_epoch_time{ 0, 0.0 };   ///< Epoch time of held_obs (diagnostics).
+    GnssTime  held_epoch_time{ 0, 0.0 };   ///< Epoch time of held_obs (written only; nothing reads it).
     double    sync_hold_since_s{ 0.0 };    ///< Wall-clock GPS sec the current hold run began (0 = not holding).
     /// Latched once a hold exceeds the max-hold budget; cleared when SSR re-covers obs (degraded passthrough while
     /// set).

@@ -367,8 +367,8 @@ void RealTimeEngine::addThreeCarrierHoldExclusions_(const RtEpochContext& ctx, s
 
 /**
  * @brief One INFO line with the counters of the user's three-carrier slip test
- *        (estimation.cycle_slip.three_carrier_m; card L5T2). Silent unless armed. Called at the same tails as
- *        @c logCodeBiasGapSummary.
+ *        (estimation.cycle_slip.three_carrier_m; card L5T2). Silent unless armed.
+ *        Printed by @c logUserRunEndReport and @c flush().
  *
  * @param tag Where the line comes from (for example "closed loop", "end of replay").
  */

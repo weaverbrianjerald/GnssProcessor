@@ -112,8 +112,8 @@ void RealTimeEngine::respondToWindUpRestarts_(RtEpochContext& ctx) {
 }
 
 /**
- * @brief The run-end line of the restart response and of the accumulator's walk.  Silent unless armed.  Called
- *        at the same tails as @c logPairStepSummary.
+ * @brief The run-end line of the restart response and of the accumulator's walk.  Silent unless armed.
+ *        Printed by @c logUserRunEndReport and @c flush().
  * @param tag Where the line comes from (for example "closed loop", "end of replay").
  */
 void RealTimeEngine::logWindUpRestartSummary(const char* tag) const {

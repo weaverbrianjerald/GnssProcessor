@@ -24,7 +24,7 @@ namespace GnssProcessor {
 
 /**
  * @brief The TurboEdit joint MW+GF repair and the soft-LLI bridge's resolution, called by detectAndRepairSlips
- *        (RealTimeEngineTurboEdit.cpp).
+ *        (RealTimeEngineSlipQc.cpp).
  *
  * Returns at once without the resolver (@c estimation.cycle_slip.turbo_edit off).
  *

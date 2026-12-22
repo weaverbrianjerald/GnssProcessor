@@ -381,8 +381,7 @@ void RealTimeEngine::pruneSatelliteStatesForNoSolution_(const std::string& epoch
 
 /**
  * @brief One INFO line with the counters of the rule for satellites without their stream
- *        records. Silent unless armed. Called at the same tails
- *        as @c logInnovationScreenSummary.
+ *        records. Silent unless armed.  Printed by @c logUserRunEndReport and @c flush().
  *
  * @param tag Where the line comes from (for example "closed loop", "end of replay").
  */

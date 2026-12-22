@@ -116,9 +116,9 @@ void RealTimeEngine::dropUnheldStamped(RtEpochContext& ctx) {
 }
 
 /**
- * @brief One INFO line with the stamped-record rule's counters (satellites, spells, epochs, seconds left out, the
- *        satellites still left out).  Silent unless the rule left a satellite out.  The replay, which never calls
- *        @c flush(), prints it through @c logUserRunEndReport.
+ * @brief Two INFO lines: the broadcast record changes that the step tests met (silent without one), then the
+ *        stamped-record rule's counters (satellites, spells, epochs, seconds left out, the satellites still left out;
+ *        silent unless the rule left a satellite out).  Printed by @c logUserRunEndReport and @c flush().
  * @param tag Where the line comes from ("end of run", "end of replay").
  */
 void RealTimeEngine::logStampedRecordSummary(const char* tag) const {

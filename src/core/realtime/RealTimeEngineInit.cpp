@@ -7,9 +7,10 @@
  * StateManager's a-priori, which the processing components bind to, which
  * the resolver and the state seed then read.  (initProducts builds the product and RINEX parsers,
  * initStateManagerAndApriori reads the RINEX header for the a-priori seed, and initProcessingComponents binds the
- * models and the filter to the parsers and the StateManager.)  seedInitialState in
- * particular MUST follow initProcessingComponents, which constructs the PppModel it calls; PppModel::initializeState
- * would otherwise clobber the a-priori with ppp_state_'s zero position.
+ * models and the filter to the parsers and the StateManager.)  seedInitialState in particular MUST follow
+ * initProcessingComponents, which constructs the PppModel it calls.  It applies the Earth-centred fallback after
+ * PppModel::initializeState and before the state-vector sync; a seed written to the state vector earlier would be
+ * overwritten with ppp_state_'s zero position.
  */
 
 #include "realtime/RealTimeEngine.hpp"
@@ -226,7 +227,7 @@ void RealTimeEngine::initStateManagerAndApriori() {
     // syncPppStateToStateVector(); those would overwrite any earlier state-vector
     // write with ppp_state_'s zero position (a live SBF/RTCM stream carries no
     // RINEX APPROX POSITION), so seedInitialState() applies initial_position_ after
-    // them.
+    // the first and before the second.
 }
 
 /**

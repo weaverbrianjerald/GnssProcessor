@@ -447,7 +447,7 @@ void RealTimeEngine::applyStagedStateSnapshot_(RtEpochContext& ctx) {
     restored("full");
 }
 
-/// Harvest the live filter memory into @p out stamped at @p at (the shared
+/// Harvest the live filter memory into @p snap stamped at @p at (the shared
 /// body of writeStateSnapshot_ and writeStateSnapshotTo).  False
 /// + @p why when the dynamic layout is unserializable (warned once per run).
 bool RealTimeEngine::harvestStateSnapshot_(RtStateSnapshot& snap, const GnssTime& at,

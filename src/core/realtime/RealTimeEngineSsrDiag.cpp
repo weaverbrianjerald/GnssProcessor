@@ -161,8 +161,9 @@ void RealTimeEngine::traceSsrConsumer(RtEpochContext& ctx) {
 /// Record what a reaction (an SSR datum-break reaction or the level check)
 /// did to one key, for this epoch's rows.  @p key is
 /// "<sat>|<signal>" for the phase/code-bias reactions and "<sat>|CLK" for the
-/// clock one; repeated actions on one key in one epoch are joined with ';'.
-/// No-op unless armed.
+/// clock one; the declared level step writes "<sat>|LVL" and the broadcast-baseline
+/// jump "<sat>|EPH", which no row reads.  Repeated actions on one key in one epoch
+/// are joined with ';'.  No-op unless armed.
 void RealTimeEngine::noteConsumerSatEvent_(const std::string& key, const char* action) {
     if (!consumer_trace_.armed) return;   // unarmed: not even a map write
     auto& slot = consumer_trace_.events[key];
@@ -405,7 +406,7 @@ void RealTimeEngine::auditCovariance_(const char* step) {
 /**
  * @brief The covariance audit's run-end line (processing.cov_audit): steps checked, the first step with a
  *        non-positive variance and with a negative eigenvalue, the smallest eigenvalue, matrices dumped.
- *        Silent unless armed.  Called at the same tails as @c logCodeBiasGapSummary.
+ *        Silent unless armed.  Printed by @c logUserRunEndReport and @c flush().
  *
  * @param tag Where the line comes from (for example "closed loop", "end of replay").
  */

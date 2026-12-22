@@ -362,9 +362,9 @@ void RealTimeEngine::flushCodeBiasGapEvents_() {
 }
 
 /**
- * @brief One INFO line with the counters of the code-bias gap response
- *        (processing.ssr_code_bias_gap_response). Silent unless armed. Called at the same
- *        tails as @c logInnovationScreenSummary.
+ * @brief The run-end lines of the code latch that counts on the stream's code biases (silent unless
+ *        network.closed_loop.code_latch_bias_coverage) and of the code-bias gap response (silent unless
+ *        processing.ssr_code_bias_gap_response).  Printed by @c logUserRunEndReport and @c flush().
  *
  * @param tag Where the line comes from (for example "closed loop", "end of replay").
  */
