@@ -36,6 +36,7 @@
 #include "network/diag/RunTraces.hpp"
 #include "slip/IfPhaseSlipDetector.hpp"
 #include "network/slip/SatelliteStep.hpp"
+#include "network/slip/StationMove.hpp"
 #include "network/slip/SlipQc.hpp"
 
 #include <fmt/format.h>
@@ -308,7 +309,8 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                                    const std::map<std::string, std::string>* anchor_incumbent,
                                    CommonBandEpoch& out,
                                    const std::map<std::pair<int, std::string>, ThreeCarrierLinkEpoch>* three_carrier,
-                                   const SatelliteStepEpoch* satellite_steps) {
+                                   const SatelliteStepEpoch* satellite_steps,
+                                   const StationMoveEpoch* station_moves) {
     (void)log;
     out.clear();
     out.armed = config_.networkCycleSlipCommonBandScope();
@@ -390,6 +392,12 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                     samples[k].dd = ifTdSatCentred(fit, cin[k]);
             }
         }
+
+        // The stations' own moves, as the driver reads them.
+        if (station_moves)
+            for (auto& [pair, samples] : by_pair)
+                for (auto& s : samples)
+                    s.dd = stationMoveValue(station_moves, s.sta, s.sat, pair, s.dd);
 
         for (const auto& [pair, samples] : by_pair) {
             std::vector<double> dd, el;

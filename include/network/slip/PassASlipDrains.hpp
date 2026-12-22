@@ -4,7 +4,7 @@
  * @brief The serial response drains of the PASS A slip scan as named stages: the MW refloat
  *        with the datum re-reference queues, the IF-phase driver, the arc-scoped GF jump,
  *        the wind-up restart, the gap re-entry pair, the injected free_epoch response and the earthquake
- *        response's restart of a station (route C).
+ *        response's two stages: a station's own move (route D) and the restart of a station (route C).
  *
  * Each stage wraps one drain seam of SlipQc.hpp or GfArcJump.hpp with the explanation of
  * why it sits at its place in the epoch. The bridge pends, the re-level state pointer and
@@ -14,8 +14,10 @@
 
 #include "network/slip/PassASlipScan.hpp"
 #include "network/slip/SatelliteStep.hpp"
+#include "network/slip/StationMove.hpp"
 
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -66,12 +68,44 @@ std::map<net::ArcTuple, RelevelPend> passAMwRefloatStage(const PassAView& v, boo
  * @param sat_centre_ptr The two-way centring sink (its minimum column size and the run's
  *                      slip-QC counters), non-null only when
  *                      @c network.cycle_slip.if_phase_td_sat_centre is armed.
+ * @param station_moves The stations' own moves (@ref passAStationMoveSettleStage), non-null only when
+ *                      @c network.station_open_move is armed.
  */
 void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                     std::map<net::ArcTuple, RelevelPend>& relevel_pend,
                     const CommonBandEpoch* common_band_ptr,
                     IfTdSatClockSink* sat_clock_ptr,
-                    IfTdSatCentreSink* sat_centre_ptr = nullptr);
+                    IfTdSatCentreSink* sat_centre_ptr = nullptr,
+                    const StationMoveEpoch* station_moves = nullptr);
+
+/**
+ * @brief Reads every station's own displacement since the epoch before from the slip test's values
+ *        (@c network.station_open_move; network/slip/StationMove.hpp).
+ *
+ * Sited first of the readings of those values: a station read as moved is left out of the
+ * satellites' steps (@ref passASatelliteStepStage).  Nothing is acted on here.
+ *
+ * @param v The PASS A view of the epoch (the detectors' published jumps and the modelled rows are read).
+ * @return The readings and the stations read as moved; empty, not @c armed, with the key off.
+ */
+StationMoveEpoch passAStationMoveReadStage(const PassAView& v);
+
+/**
+ * @brief Settles the epoch's moves and answers them: route D of the earthquake response.
+ *
+ * With the satellites' steps taken out of the slip test, the stations are read again on those values
+ * (@ref stationMoveSettle).  A station read as moved is opened at this epoch (@ref networkStationOpenRouteD); at an opened station the
+ * slip test then reads what the move left of every arc, and a reference the detector's gate fired on is not reset
+ * unless the fit left it out.  A station that cannot be opened keeps the slip test's own answer, and so do three or more
+ * arcs over their bars that no move explains; both are counted by cause.  Writes the openings, the reference resets, the
+ * STATION_OPEN events @c station_move, @c station_move_refused and @c arcs_unexplained, and the run-end counters.  Sited
+ * before the common-band verdict, whose preview reads the values.
+ *
+ * @param v     The PASS A view of the epoch.
+ * @param steps The satellites' steps when the slip test takes them out, else nullptr.
+ * @param moves The epoch's readings (@ref passAStationMoveReadStage); written: settled, with the values left.
+ */
+void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* steps, StationMoveEpoch& moves);
 
 /**
  * @brief Reads each satellite's own between-epoch step from the IF-TD pools, once per epoch: the common-band
@@ -80,10 +114,11 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
  * Gate: @c network.cycle_slip.if_phase_td_sat_centre is @c "satellite", or @c network.clock_anchor_step_release
  * is armed.  Sited before the common-band verdict, whose preview reads it.
  *
- * @param v The PASS A view of the epoch (the detectors' published jumps are read).
+ * @param v        The PASS A view of the epoch (the detectors' published jumps are read).
+ * @param left_out Stations not read: the ones that moved (@ref passAStationMoveReadStage).
  * @return The fits by signal pair; empty when nothing reads them.
  */
-SatelliteStepEpoch passASatelliteStepStage(const PassAView& v);
+SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<int>& left_out);
 
 /**
  * @brief The release of the satellite clock anchor on a step of the satellite's clock
