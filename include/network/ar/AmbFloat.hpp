@@ -240,9 +240,9 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      *    because the harvest refreshes @c last_seen_s first.  The loop does not test
      *    presence, so an absent arc past the horizon is also dropped and counted here
      *    before the prune erases it.  With @c network.amb_float_drop_jump_by_signal it is
-     *    dropped to @ref kAmbGapFreeVarM2 instead of birth strength, except at the first
-     *    epoch after a stop of the whole network longer than that gap: every arc is past
-     *    it then, because the network was away and not the arcs.
+     *    dropped to @ref kAmbGapFreeVarM2 instead of birth strength.  The absence is then
+     *    counted without a stop of the whole network (network/slip/StopReturn.hpp): an arc
+     *    past the gap because of the stop alone keeps birth strength.
      *
      * A no-op unless the vehicle is @c float_kf.
      *

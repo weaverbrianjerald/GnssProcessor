@@ -376,13 +376,13 @@ TEST(UnmeasuredReturn, AnArcThatReturnsPastTheHorizonGivesUpItsLevelToo) {
 }
 
 // The simulator's stop of one hour: 1,022 levels came back and every one that could be judged was right to 5 cm.  The
-// network was away, not the arcs: with the key the epoch after the stop is what it is without it.  G08 was seen at the
-// network's last epoch, E11 had been missing for four epochs then.
+// network was away, not the arcs: with the key the epoch after a stop is what it is without it.  G08 was seen at the
+// network's last epoch.  E11 had been missing for two minutes then: that is its absence, whatever the stop adds.
 TEST(UnmeasuredReturn, AStopOfTheWholeNetworkKeepsItsLevels) {
     struct Arc { int station; const char* sat; double last_seen_s; };
-    struct Case { double now_s; double g08; double e11_off; double e11_on; int past_horizon; };
-    // After an hour both arcs are past the horizon; after ten minutes only the one that had been missing before.
-    for (const Case& c : {Case{4600.0, 0.36, 0.36, 0.36, 3}, Case{1790.0, 0.02, 0.36, kAmbGapFreeVarM2, 1}})
+    struct Case { double now_s; double g08; int past_horizon; };
+    // After an hour both arcs are past the horizon; after thirteen minutes only the one that had been missing before.
+    for (const Case& c : {Case{4600.0, 0.36, 3}, Case{1790.0, 0.02, 1}})
     for (const bool on : {false, true}) {
         GnssConfig cfg;
         ASSERT_TRUE(load(on, cfg, [](nlohmann::json& j) { j["network"]["phase_leveling_max_gap_s"] = 900.0; }));
@@ -398,7 +398,7 @@ TEST(UnmeasuredReturn, AStopOfTheWholeNetworkKeepsItsLevels) {
         };
         EXPECT_NEAR(var(0, "G08"), c.g08, 1e-9);
         EXPECT_NEAR(var(1, "G08"), c.g08, 1e-9);
-        EXPECT_NEAR(var(1, "E11"), on ? c.e11_on : c.e11_off, 1e-9);
+        EXPECT_NEAR(var(1, "E11"), 0.36, 1e-9);
         EXPECT_EQ(fx.ctx().counters.n_amb_drop_stale_gap, c.past_horizon);
     }
 }
