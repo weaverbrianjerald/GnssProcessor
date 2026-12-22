@@ -222,6 +222,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     if (const auto& wb = config_.getNetworkConfig().station_way_back; wb && wb->armed()) {
         k.station_way_back = true;
         k.way_back_retry_s = wb->retry_s;
+        k.way_back_every_s = wb->every_s;
         k.station_command_path = wb->commands;
     }
     if (const auto& sr = config_.getNetworkConfig().station_return; sr && k.station_verdict_return) {

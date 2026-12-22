@@ -82,7 +82,7 @@
 #include "realtime/RtcmIngest.hpp"           // The RTCM input: parser, lock times, the epoch being put together
 #include "realtime/FloatPhaseScale.hpp"      // The receiver's own phase factor on float satellites' phase rows
 #include "realtime/NetworkIonoConstraint.hpp" // The network's slant ionosphere read from a network run's traces (iono_file)
-#include "realtime/NetworkRegionalWire.hpp"   // The regional pair from the wire, the wet-delay seed (cards NIW, RGW)
+#include "realtime/NetworkRegionalWire.hpp"   // The regional pair from the wire, the wet-delay seed
 #include <Eigen/Dense>
 #include <chrono>
 #include <filesystem>
@@ -1395,7 +1395,7 @@ private:
                              const std::map<std::string, ThreeCarrierLinkEpoch>& tc_link,
                              std::set<std::string>& tc_mw_sats);
 
-    // --- The slip tests it calls (RealTimeEngineThreeCarrier.cpp, card L5T2; RealTimeEngineGfJump.cpp) ---
+    // --- The slip tests it calls (RealTimeEngineThreeCarrier.cpp; RealTimeEngineGfJump.cpp) ---
     /// The three-carrier test, test stage: the step of each GPS satellite with phase on bands 1, 2 and 5.
     void threeCarrierTest_(RtEpochContext& ctx, std::map<std::string, ThreeCarrierLinkEpoch>& out);
     /// The three-carrier test, response stage: resets, holds and events.
@@ -1622,7 +1622,7 @@ private:
     void initStateManagerAndApriori();  ///< StateManager + the coarse a-priori position seed.
     /// Models, filter, aiding, WLS, slip detectors + the "not wired into RT" warnings.
     void initProcessingComponents();
-    /// Fills the wire sources' tables and events from the product records, once (cards NIW, RGW).
+    /// Fills the wire sources' tables and events from the product records, once.
     void buildRegionalWire_();
     /// Logs the regional pair's end once (card RGW: a changed K block or S posture).
     void logRegionalPairEnd_();
@@ -1874,8 +1874,8 @@ private:
 
     // --- The reactions to a step of the network's products or of a broadcast record ---
     PhaseBiasStepState  pb_step_;           ///< The reactions to a phase-bias step: their ledgers.
-    DatumHoldState      datum_hold_;        ///< The keep-holds reaction to a datum change (card DHH).
-    MarkKeepState       mark_keep_;         ///< The keep reaction to a single-satellite mark (card SMK).
+    DatumHoldState      datum_hold_;        ///< The keep-holds reaction to a datum change.
+    MarkKeepState       mark_keep_;         ///< The keep reaction to a single-satellite mark.
     UnsettledFloatState unsettled_float_;   ///< The float kept through a satellite's unsettled time.
     /// Step-test histories re-expressed in a new broadcast record (realtime/UserReadClock.hpp), and
     /// record changes whose step was not known (left as they were); logged at run end when nonzero.

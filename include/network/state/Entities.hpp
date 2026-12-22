@@ -779,12 +779,6 @@ struct BandIdentityMemo {
 /// The SD EWL integer fixes of one station: constellation letter -> satellite -> fix.
 using SdEwlFixes = std::map<char, std::map<std::string, SdEwlFix>>;
 
-/// One station's carried state (step N4a).
-///
-/// The station's own fields are keyed by roster index (StationId); a member keyed below
-/// the station keeps the string its old key carried after the station index (O4), in
-/// @ref StationState::signals.  The receiver-side eq34 parent edges, keyed by station
-/// NAME before N4a, are walked through @ref byStationName (O3).
 /// The station verdict's states (network.station_verdict, network/qc/StationVerdict.hpp).
 enum class StationVerdictState : std::uint8_t {
     In = 0,        ///< In the network, every role open.
@@ -808,7 +802,7 @@ enum class StationVerdictFinal : std::uint8_t {
 /// In the snapshot but for @c proof_s (a proof starts again after a warm resume).  Clocks in continuous GPS seconds.
 struct StationWayBack {
     double final_s{-1.0};        ///< The final edge being waited on (-1: not final, or not read yet).
-    double next_retry_s{-1.0};   ///< When it is proven again (-1: no retry set, as when abandoned).
+    double next_retry_s{-1.0};   ///< When it is proven again (-1: no retry set, as when given up).
     int    failed{0};            ///< Failed retries in a row.
     bool   trying{false};        ///< In a retry: its proof, or its return less than a day ago.
     std::array<double, 3> out_history_s{-1.0, -1.0, -1.0};   ///< Its last three out edges, the newest last (-1: none).
@@ -899,18 +893,6 @@ struct StationEntryRecord {
     std::vector<std::string> park_keys; ///< The receiver phase-bias keys parked during the episode (their carries are dropped when it closes).
 };
 
-/// A station's carried position offsets (network.station_position_prior): east, north and up
-/// about its roster coordinate, one carry entry per axis.  An axis without an entry is not carried
-/// yet (no harvest) or not estimated (up held when its sigma is 0).  The value of an entry is the
-/// offset itself (m): the block's position columns are linearized at the roster coordinate, so
-/// their linearization point is 0.
-///
-/// The re-birth (the station verdict's return, network.station_verdict_return): at the cold entry
-/// of a station the verdict returned, adopted or at its held coordinate, the three entries are
-/// dropped and the station's birth sigma becomes the station-user's stated sigma at its settle
-/// (@c reborn_sigma), so the offset is born again at 0 about the coordinate the station comes back
-/// at.  A re-born station is out of the frame set from then to the end of the run.
-///
 /// The opening (the earthquake response, network.station_open_response; network/qc/StationOpen.hpp): the in-run form
 /// of a planted opening (network.station_position_sigma_by_station with "from_tow").  From @c open_s the station is at
 /// its opened sigmas, out of the frame set, and the pull does not read it; the variance step is taken once, by the
@@ -960,6 +942,17 @@ struct StationPositionOpening {
     bool standsAt(double now_s) const { return open_s >= 0.0 && now_s >= open_s && joined_s < 0.0; }
 };
 
+/// A station's carried position offsets (network.station_position_prior): east, north and up
+/// about its roster coordinate, one carry entry per axis.  An axis without an entry is not carried
+/// yet (no harvest) or not estimated (up held when its sigma is 0).  The value of an entry is the
+/// offset itself (m): the block's position columns are linearized at the roster coordinate, so
+/// their linearization point is 0.
+///
+/// The re-birth (the station verdict's return, network.station_verdict_return): at the cold entry
+/// of a station the verdict returned, adopted or at its held coordinate, the three entries are
+/// dropped and the station's birth sigma becomes the station-user's stated sigma at its settle
+/// (@c reborn_sigma), so the offset is born again at 0 about the coordinate the station comes back
+/// at.  A re-born station is out of the frame set from then to the end of the run.
 struct StationPositionCarry {
     std::array<std::optional<LocalCarry>, 3> enu{};  ///< East, north, up.
     /// The birth sigma from the last re-birth (east, north, up; m); 0 on an axis: the network's (or
@@ -990,6 +983,12 @@ struct StationAbsentCarry {
     bool      expired{false};     ///< The family horizon passed: the rows were handed back with their present time.
 };
 
+/// One station's carried state (step N4a).
+///
+/// The station's own fields are keyed by roster index (StationId); a member keyed below
+/// the station keeps the string its old key carried after the station index (O4), in
+/// @ref StationState::signals.  The receiver-side eq34 parent edges, keyed by station
+/// NAME before N4a, are walked through @ref byStationName (O3).
 struct StationState {
     Lifecycle seen;  ///< Decision D4; Absent: no owner computes a station presence edge on every run yet.
     /// The station's carried position offsets (network.station_position_prior; the struct

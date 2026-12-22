@@ -147,3 +147,11 @@ Each moved, whole and unchanged in its text, into `docs/record/refound/` in the 
 | XRS | [XRS_exact_resume_2026-11-19.md](../record/refound/XRS_exact_resume_2026-11-19.md) | What an exact warm resume must carry, its size, options A, B and C. |
 
 Related cards that stay in the working set: [WRS](../cards/harness/WRS-WARM-RESUME-REFERENCE.md) (the warm resume as built), [JNM](JNM_joint_network_mathematics_2026-11-18.md) (the joint network mathematics, the second design package of CHA item 14) and card NRF (parts 17 to 20), where the graded runs of these steps are recorded.
+
+## 2026-12-22: item 4 of the exact resume, the station-ordered audit lines
+
+Built, not merged: branch `net/station-lines-in-order-2026-12-22` (`2177e38`). The station's model hands the lines "Canonical signals audited for" to the slip scan, which logs
+them after its parallel loop, in the roster's order and with the epoch's time; the two lines a station writes at its first epoch go the same way. The other parallel
+loops were searched as the item's source asks (card XRS, section 6): none writes a line in a run on the reference files. Two legs from one seed should then write
+equal logs, so the ruling whether the order of lines belongs to "identical" is no longer needed for them. Record: card
+[MNR2](../cards/tooling/MNR2-BATCHES-C-ON.md), the section of the same date. The other half of the item, the latch's own window restored, stays open.

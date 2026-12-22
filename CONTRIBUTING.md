@@ -66,6 +66,10 @@ The first row is carried out step by step in
   arc keys, the row-exclusion tokens) are not state keys.
 - **Post-processing-only features** (smoother, `gnss_rate_s`) must not run in real-time
   mode. They are guarded on `AppMode::RealTime`.
+- **Comments do not count and do not list.** A comment gives no number of readers,
+  writers, causes or cases, and no "the only", unless a test holds the statement: it
+  names the place where the list stands. A change of the reference configuration
+  includes a search of the comments for sentences about the previous one.
 - **One test suite name per file.** A new test file is preferred over extending an
   existing one.
 - **No credentials in tracked files.** A config under `config/` keeps `ntrip_password`

@@ -32,7 +32,8 @@ slip, a refloat, a gap, a chain event or the residual monitor.
 Terms: the **record** is `ChainEpochObs` (`include/network/solve/ChainFrame.hpp`): the
 epoch's tree edges, components, chords, cut releases and root handovers, written by every election
 and read by the ring fix, the stream and the observatory. The **latch** is
-`RelevelEpochState::free_ambs`: the arcs a slip detector or a re-entry response freed this epoch. A
+`RelevelEpochState::free_ambs`: the arcs freed for this epoch before the solve (by a slip detector,
+the wind-up restart, a gap re-entry or the earthquake response; RAIM acts after the solve and is not in it). A
 **cut release** releases a tree edge: its child and subtree (the moved side) take an unknown step,
 and every carry relating the moved side to the rest is erased.
 
