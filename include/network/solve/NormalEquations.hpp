@@ -1369,7 +1369,7 @@ public:
      * solve @f$n_c=N_{rr}^{-1}e_r@f$: @c cond_var @f$=n_c(r)@f$ and
      * @c row @f$=N_{sr}\,n_c@f$.  Neither depends on the S-basis: both are functions
      * of the accumulated normals alone, independent of any datum or covariance
-     * frame.  The caller restricts @c row to the free (non-datum) columns.
+     * frame.  The caller keeps the datum columns' coefficients too (network/carry/LocalCarryHarvest.hpp).
      *
      * @param station   Index from @ref addStation (must have local state).
      * @param local_col Local column within this station's @c A_r block.

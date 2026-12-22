@@ -139,9 +139,9 @@ void networkPreGatePriors(NetworkRun& run, const NetworkEpoch& ep, const SolveDa
     // normals that the gate inspects.  No-op when no bridge is open.
     networkInjectPinBridgePrior(ctx, ws, est, within_epoch_armed, log);
     // Record this epoch's clock-datum verdict for the next election's bridge lifecycle.
-    // A pivot handover re-references every satellite phase bias (the phase observable
-    // ties δtˢ + b_s), so a level harvested before it belongs to the retired frame, and
-    // the bridge drops at the next hygiene pass with reason=datum.  The one-epoch
+    // After a pivot handover the bridge drops at the next hygiene pass with reason=datum.  The
+    // drop is on the safe side: a handover moves the constellation's clocks, and the phase biases
+    // have gauges of their own (network/solve/HandoverStransform.hpp).  The one-epoch
     // exposure is deliberate and bounded: the election commits to the bridge before
     // buildSharedDatum has chosen this epoch's pivots, and the row is soft, so a value
     // one epoch stale is outweighed by the data everywhere except along the gauge
