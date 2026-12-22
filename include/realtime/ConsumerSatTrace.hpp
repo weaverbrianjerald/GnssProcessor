@@ -10,8 +10,8 @@
  * columns only.  Without per-satellite consumer content, a float re-convergence
  * cannot be separated from the slant-iono half of the RF-0b applied pair, and an
  * undeclared wire step cannot be seen reaching the consumer; this row supplies
- * that content.  See `docs/refound/EV6_hour6_decouple_event_
- * 2026-09-15.md` §9 item 1.
+ * that content.  See
+ * `docs/record/refound/EV6_hour6_decouple_event_2026-09-15.md` §9 item 1.
  *
  * Data flow.  @ref GnssProcessor::RealTimeEngine collects one epoch of rows at the
  * tail of @c processEpoch (seam @c traceConsumerSat_ in RealTimeEngineSsrDiag.cpp,
