@@ -117,8 +117,8 @@ void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
         for (const auto& [code, value] : corr) {
             const std::string key = obs.satellite + "|" + code;
             if (const auto hk = datum_hold_.hist.find(key); hk != datum_hold_.hist.end())
-                rebaseStepHistory_(obs.satellite, hk->second, datum_hold_.hist_n[key], datum_hold_.hist_rec[key], record,
-                                   keepTestClockCoefficient(form));
+                rebaseStepHistory_(obs.satellite, hk->second, datum_hold_.hist_n[key], datum_hold_.hist_rec[key],
+                                   record, keepTestClockCoefficient(form));
             else
                 datum_hold_.hist_rec[key] = record;
             if (clk_stepped && !pb_stepped) {

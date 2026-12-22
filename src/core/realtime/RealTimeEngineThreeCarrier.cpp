@@ -88,7 +88,12 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
     ThreeCarrierCounters& C = three_carrier_.counters;
     ++three_carrier_.epoch_idx;
     if (ctx.gap_detected) {
-        for (auto& [sat, arc] : three_carrier_.arcs) { (void)sat; arc.own.clear(); arc.held = false; arc.last_epoch = -1; }
+        for (auto& [sat, arc] : three_carrier_.arcs) {
+            (void)sat;
+            arc.own.clear();
+            arc.held = false;
+            arc.last_epoch = -1;
+        }
         three_carrier_.small_pool.epochs.clear();
     }
 
@@ -176,7 +181,8 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
         std::size_t worst = cold.size();
         for (std::size_t i = 0; i < cold.size(); ++i) {
             TcUserStep& st = S[cold[i]];
-            const CrossSectionSmallTest r = crossSectionSmallTest(three_carrier_.small_pool, st.sat, kThreeCarrierAlpha);
+            const CrossSectionSmallTest r =
+                crossSectionSmallTest(three_carrier_.small_pool, st.sat, kThreeCarrierAlpha);
             st.tested = r.formed;
             st.flag = false;
             if (!r.formed) continue;

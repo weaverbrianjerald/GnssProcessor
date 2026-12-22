@@ -227,8 +227,8 @@ private:
     Counters              counters_;     ///< Run counters.
 };
 
-/// Run state of the rules that leave out single signals (RealTimeEngine::dropUnrecorded): the previous epoch's sets give
-/// the edges, the counts are for the run-end lines.
+/// Run state of the rules that leave out single signals (RealTimeEngine::dropUnrecorded): the previous epoch's sets
+/// give the edges, the counts are for the run-end lines.
 struct SignalRuleState {
     // A third signal without its phase-bias record (processing.ssr_drop_unrecorded_third_signal).
     long long third_signal_removed{ 0 };                  ///< Its observables removed.
