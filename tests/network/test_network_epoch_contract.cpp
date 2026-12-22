@@ -62,6 +62,7 @@
 #include "network/ar/FixedCycles.hpp"
 #include "network/diag/FrameDiag.hpp"
 #include "network/qc/GrossLos.hpp"
+#include "network/solve/ClockStepMove.hpp"
 #include "network/solve/HandoverStransform.hpp"
 #include "network/solve/HeldStationSolutions.hpp"
 #include "network/carry/InstallCarry.hpp"
@@ -186,6 +187,8 @@ using SigClockLevelRestoreRaise = void (*)(NetworkRun&);   // W3 run
 static_assert(std::is_same_v<decltype(static_cast<SigClockLevelRestoreRaise>(&networkClockLevelRestoreRaise)), SigClockLevelRestoreRaise>);
 using SigHandoverStransformBeforeRows = void (*)(NetworkRun&, const NetworkEpoch&, EpochEvents&);   // W2 adapter
 static_assert(std::is_same_v<decltype(static_cast<SigHandoverStransformBeforeRows>(&networkHandoverStransformBeforeRows)), SigHandoverStransformBeforeRows>);
+using SigClockStepMove = void (*)(NetworkRun&, const NetworkEpoch&);   // direct
+static_assert(std::is_same_v<decltype(static_cast<SigClockStepMove>(&networkClockStepMove)), SigClockStepMove>);
 using SigCarryDecide = void (*)(NetworkRun&, const NetworkEpoch&);   // W2 adapter
 static_assert(std::is_same_v<decltype(static_cast<SigCarryDecide>(&networkCarryDecide)), SigCarryDecide>);
 using SigCouplingExactPrepare = void (*)(NetworkRun&, const NetworkEpoch&);   // W1 direct

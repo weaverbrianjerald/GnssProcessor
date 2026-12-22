@@ -1577,6 +1577,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkEq34PinAudit", "network/solve/ChainDatum.cpp", "arcs"},
     {"networkHarvestRxPhaseBias", "network/solve/ChainDatum.cpp", "stations"},
     {"decouple", "network/solve/ClockAnchor.cpp", "sats"},
+    {"networkClockStepMove", "network/solve/ClockStepMove.cpp", "all"},
     {"notePivotElections", "network/solve/ClockDatum.cpp", "constellations"},
     {"clockLevelInnovation", "network/solve/ClockLevel.cpp", "sats"},
     {"networkClockLevelMonitor", "network/solve/ClockLevel.cpp", "sats"},

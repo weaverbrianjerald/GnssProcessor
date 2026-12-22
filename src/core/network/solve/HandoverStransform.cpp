@@ -108,7 +108,7 @@ ClockStransformResult applyClockStransform(
 
 ClockStransformDenseResult applyClockStransformDense(NetworkCarryState& carry, net::NetworkEntities& entities, char c,
                                                      const std::string& q,
-                                                     const std::string& p_out) {
+                                                     const std::string& p_out, double p_level) {
     ClockStransformDenseResult out;
     SharedCarryCov& pcc = carry.prev_carry_cov;
     const Eigen::Index k = pcc.P.rows();
@@ -214,7 +214,7 @@ ClockStransformDenseResult applyClockStransformDense(NetworkCarryState& carry, n
     out.var_saved = var_saved;
 
     // The outgoing pivot: exact in the outgoing frame, so its row in the incoming frame is
-    // -r_j + P_qq u_j and its value -c0.
+    // -r_j + P_qq u_j and its value the one it was pinned at less c0.
     Eigen::Index ip = -1;
     if (!p_out.empty() && systemOfSat(p_out) == sys
         && !pcc.row.count(sharedCarryKey(SharedParamKind::Clock, p_out, ""))
@@ -232,7 +232,7 @@ ClockStransformDenseResult applyClockStransformDense(NetworkCarryState& carry, n
         CarryPrior cp;
         cp.kind  = SharedParamKind::Clock;
         cp.sat   = p_out;
-        cp.value = -c0;
+        cp.value = p_level == 0.0 ? -c0 : p_level - c0;
         cp.var   = pqq;
         carry.prev_carry.push_back(std::move(cp));
         out.p_added = true;
@@ -492,10 +492,13 @@ void networkHandoverStransform(NetworkRunContext& ctx,
             // The outgoing pivot is the frame the stashed block is in: the stash's pinned clock
             // (the exact update's record), else the last pivot the wire declared.
             std::string p_out;
+            double p_level = 0.0;   // the value it was pinned at: not 0 after a step of its clock
             if (const std::optional<System> csys = net::constellationOfLetter(ctx.entities, c)) {
                 const net::ConstellationTable& cons_rows = ctx.entities.constellations;
-                if (const auto* cx = net::get(cons_rows, *csys, &net::ConstellationState::cxu_pivot))
-                    p_out = cx->first;
+                if (const auto* cx = net::get(cons_rows, *csys, &net::ConstellationState::cxu_pivot)) {
+                    p_out   = cx->first;
+                    p_level = cx->second;
+                }
                 else if (const std::string* lp =
                              net::get(cons_rows, *csys, &net::ConstellationState::last_pivot))
                     p_out = *lp;
@@ -509,7 +512,8 @@ void networkHandoverStransform(NetworkRunContext& ctx,
                     && cp.fold.disposition != CarryDisposition::Undecided
                     && cp.value == cp.fold.value_decided_m && cp.var == cp.fold.var_decided_m2)
                     clean.insert(cp.sat);
-            const ClockStransformDenseResult d = applyClockStransformDense(ctx.carry, entities, c, q, p_out);
+            const ClockStransformDenseResult d =
+                applyClockStransformDense(ctx.carry, entities, c, q, p_out, p_level);
             if (d.applied) {
                 ++ctx.counters.prm_ref_calls[static_cast<int>(CarryMechanism::Handover)];
                 carryTallyMoved(ctx.counters.prm_ref_moved, CarryMechanism::Handover, d.counts);

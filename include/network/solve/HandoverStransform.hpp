@@ -211,8 +211,8 @@ struct ClockStransformDenseResult {
  * The incoming pivot's row and column are set to exactly 0.
  *
  * The outgoing pivot @p p_out is pinned at the stash and so has no row; it is exact in
- * the outgoing frame (value 0, zero row).  When it has neither a block row nor a carried
- * entry, it is appended with value @f$-c_0@f$, variance @f$P_{qq}@f$ and covariance
+ * the outgoing frame (value @p p_level, zero row).  When it has neither a block row nor a carried
+ * entry, it is appended with value @f$p_{level}-c_0@f$, variance @f$P_{qq}@f$ and covariance
  * @f$P'_{pj} = -r_j + P_{qq} u_j@f$, as a fresh @c CarryPrior (its fold decision is made
  * at the fold, which counts it as undecided).  A carried clock of the constellation with a
  * block row takes @f$\mathrm{var} = P'_{ii}@f$.  One without a block row (a parked
@@ -240,11 +240,13 @@ struct ClockStransformDenseResult {
  * @param q        The incoming pivot.
  * @param p_out    The outgoing pivot (the frame the block is in); empty: nothing is
  *                 appended.
+ * @param p_level  The value the outgoing pivot was pinned at (m): 0 unless a step of its clock moved
+ *                 it (@c network.clock_anchor_step_move).
  * @return What was done.
  */
 ClockStransformDenseResult applyClockStransformDense(NetworkCarryState& carry, net::NetworkEntities& entities, char c,
                                                      const std::string& q,
-                                                     const std::string& p_out);
+                                                     const std::string& p_out, double p_level = 0.0);
 
 /**
  * @brief Undo a transform that @ref GnssProcessor::applyClockStransform "applyClockStransform" applied with

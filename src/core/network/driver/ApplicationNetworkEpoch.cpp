@@ -57,6 +57,7 @@
 #include "network/qc/RobustStats.hpp"   // median / MAD helpers for robust attribution
 #include "network/diag/AmbStateTrace.hpp" // per-arc carry-state trace: drain and erase capture
 #include "network/ar/AmbFloat.hpp"      // floored birth prior and bounded drop
+#include "network/solve/ClockStepMove.hpp"      // a measured satellite clock step on the clock itself
 #include "network/solve/HandoverStransform.hpp" // kStsExactTolM, the S-transform exactness tolerance
 #include "network/solve/ChainDatum.hpp"    // eq34 single-receiver-chain datum
 #include "network/solve/StationEntry.hpp"  // the cold entry of a refused station
@@ -433,6 +434,9 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // restore raise has set its level noise) and the fold, later in networkSolveGlue, reads too.
     // Inside the SB_PREASM bracket for the reason networkSdEwlAr gives.  No-op off.
     networkClockLevelRestoreRaise(run);   // once, the first leg epoch after a warm resume
+    // A satellite clock step the slip scan measured, on the clock itself (network.clock_anchor_step_move):
+    // before everything that reads the carried clocks, the change of pivot included.  No-op off.
+    networkClockStepMove(run, ep);
     // Handover S-transform before the rows (network.handover_stransform_before_rows): a clock-pivot handover's
     // S-transform before the decision and PASS B, through the traversal of carried
     // references, so the fold decision, the exact update's prepare and the coupling rows

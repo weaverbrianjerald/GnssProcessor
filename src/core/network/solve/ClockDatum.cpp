@@ -15,6 +15,7 @@
 #include "network/diag/RunTraces.hpp"
 #include "network/solve/ChainDatum.hpp"
 #include "network/solve/ClockAnchor.hpp"   // guarded temporal clock anchor
+#include "network/solve/ClockStepMove.hpp" // pinMovedPivots
 #include "network/carry/ClockClone.hpp"    // the one-epoch clock clone
 #include "network/carry/SharedHistory.hpp" // the shared history
 #include "network/solve/DatumGraph.hpp"   // datum graph census: the per-epoch spectral hand-off
@@ -202,6 +203,8 @@ EpochAction networkClockDatum(NetworkRun& run, const NetworkEpoch& ep, SolveDatu
                                    sticky_pivot ? &last_pivot : nullptr,
                                    health_read ? &hlt_ineligible : nullptr,
                                    election.get());
+        // A standing pivot whose clock stepped stays pinned at the value the step moved it to.
+        if (ctx.knobs.cta_step_move) pinMovedPivots(ctx.entities, est, plan);
         if (ctx.knobs.sat_health != 0) {
             ctx.counters.hlt_pivot_skips     += plan.pivot_health_skips;
             ctx.counters.hlt_pivot_fallbacks += plan.pivot_health_fallbacks;

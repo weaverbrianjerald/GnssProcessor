@@ -890,6 +890,9 @@ namespace GnssProcessor {
         /// (applyClockStransformDense), the diagonal kernel the fallback.  The loader forces it
         /// false without handover_stransform or shared_carry_full_cov.
         bool handover_stransform_dense{};
+        /// network.clock_anchor_step_move: a measured satellite clock step moves the value the clock
+        /// is kept at, a pivot's pinned value included (network/solve/ClockStepMove.hpp).
+        bool cta_step_move{};
         /// network.clock_anchor_datum_keep: the Q3 guard keeps an anchored
         /// clock engaged at a handover the dense kernel re-expressed exactly.  Resolved with
         /// the anchor (cta_on); the loader forces it false without handover_stransform_dense.

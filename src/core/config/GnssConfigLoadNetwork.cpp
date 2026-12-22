@@ -11204,6 +11204,37 @@ namespace GnssProcessor {
                       network_config_->clock_anchor_step_release_floor_m,
                       network_config_->clock_anchor_step_release_k);
         }
+        // A measured satellite clock step applied to the clock itself.  Each condition without which it
+        // would do nothing, or lose what it did, is refused rather than left silent.
+        network_config_->clock_anchor_step_move =
+            jval<bool>(json, "network.clock_anchor_step_move", "", false);
+        if (network_config_->clock_anchor_step_move) {
+            const auto& sq = network_config_->slip_qc;
+            const bool pooled = network_cycle_slip_if_phase_td_ && sq.if_phase_td_sat_clock_event
+                             && sq.if_phase_td_sat_centre != SlipQcConfig::IfTdCentre::Satellite;
+            const char* why = nullptr;
+            if (!network_clock_temporal_anchor_)
+                why = "needs network.clock_temporal_anchor: no clock is held, and the solve follows a step by "
+                      "itself.";
+            else if (!network_carry_coupling_exact_update_)
+                why = "needs network.carry_coupling_exact_update: the value a pivot is pinned at is kept with "
+                      "its stash.";
+            else if (!pooled && !network_config_->clock_anchor_step_release)
+                why = "needs a source of satellite clock steps: network.cycle_slip.if_phase_td with "
+                      "network.cycle_slip.if_phase_td_sat_clock_event (which reads none under "
+                      "if_phase_td_sat_centre 'satellite'), or network.clock_anchor_step_release.";
+            else if (!network_config_->state_snapshot_path.empty())
+                why = "is refused with network.state_snapshot_path: a snapshot has no place for the value a "
+                      "pivot was moved to, and a resume would pin it at 0 again.";
+            if (why != nullptr) {
+                log->error("Network: network.clock_anchor_step_move {}", why);
+                return false;
+            }
+            log->info("Network (clock anchor): network.clock_anchor_step_move ON.  A satellite clock step "
+                      "the pooled phase names moves the value the clock is kept at: the pinned value of a "
+                      "clock pivot, which nothing else answers, and the carried value of any other "
+                      "satellite.  Acts at a named step only; not fingerprinted.");
+        }
         network_clock_anchor_gauge_free_ =
             jval<bool>(json, "network.clock_anchor_gauge_free",
                        "network_clock_anchor_gauge_free", false);

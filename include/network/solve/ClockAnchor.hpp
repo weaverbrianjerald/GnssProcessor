@@ -530,6 +530,10 @@ struct ClockAnchorCounters {
     long long cta_trip_abs = 0;          ///< decouples: |ê| over network.clock_anchor_abs_m
     long long cta_trip_slip_clk = 0;     ///< decouples: the IF-TD pools read a satellite clock event (network.cycle_slip.if_phase_td_sat_clock_event) and the fold took the anchored clock LOOSE; 0 with the knob off
     long long cta_trip_slip_clk_late = 0; ///< trips of the test's backstop: an event satellite whose fold was nevertheless anchored (a fold path that did not read the decision); 0 expected, and 0 with the knob off
+    long long cta_step_move_pivot = 0;   ///< measured clock steps applied to a pinned pivot's value (network.clock_anchor_step_move)
+    long long cta_step_move_carried = 0; ///< ...to the carried value of another satellite, which is let go besides
+    long long cta_step_move_none = 0;    ///< ...of a satellite whose clock nothing carried yet: nothing to move
+    double    cta_step_move_max_m = 0.0; ///< ...and the largest step applied (m)
     long long cta_trip_gap = 0;          ///< decouples: per-sat elapsed time over network.clock_anchor_max_gap_s
     long long cta_trip_datum = 0;        ///< decouples: a datum change retired this satellite's frame
     long long cta_trip_ext = 0;          ///< decouples: an external tier (clock monitor / RAIM) already refloated this satellite
