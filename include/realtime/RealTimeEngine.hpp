@@ -1012,7 +1012,7 @@ public:
      * @return Const reference to the live counters of the level check.
      */
     const AmbLevelCheck::Counters& ambLevelCheckCounters() const {
-        return amb_level_check_.counters();
+        return amb_level_.check.counters();
     }
     /**
      * @brief This epoch's AMB_LEVEL events (trips and refloats), for the harness to
@@ -1021,14 +1021,14 @@ public:
      *
      * @return Const reference to the engine-owned event buffer of the latest epoch.
      */
-    const std::vector<AmbLevelEvent>& ambLevelEvents() const { return amb_level_events_; }
+    const std::vector<AmbLevelEvent>& ambLevelEvents() const { return amb_level_.events; }
     /**
      * @brief This epoch's full-window evaluations (@c n_amb_level_checks), for the same
      *        drain.  0 on an unarmed engine and on any epoch that did not update.
      *
      * @return The number of full-window level checks run at the latest epoch.
      */
-    uint64_t ambLevelEpochChecks() const { return amb_level_epoch_checks_; }
+    uint64_t ambLevelEpochChecks() const { return amb_level_.epoch_checks; }
 
     // --- Consumer innovation screen readout ------------------------------
     /**
@@ -1942,17 +1942,7 @@ private:
     /// product; the reaction to them is gated by processing.ssr_pb_hold_presence_flip.
     PbHoldPresenceCounters pb_hold_presence_;
 
-    // --- Consumer ambiguity level re-validation --------------------
-    /// The windowed code levels + the two tests + the counters.  Configured once
-    /// on the first armed epoch (@c amb_level_configured_); untouched, and never
-    /// sampled, with @c processing.amb_level_check off.
-    AmbLevelCheck amb_level_check_;
-    bool          amb_level_configured_{ false };   ///< The three knobs have been resolved onto amb_level_check_ (@c GnssProcessor::RealTimeEngine::amb_level_check_).
-    /// This epoch's AMB_LEVEL rows; cleared at the top of @c processEpoch, like
-    /// the CST buffers, and drained by the closed-loop harness afterwards.
-    std::vector<AmbLevelEvent> amb_level_events_;
-    /// This epoch's full-window evaluations, drained with the events.
-    uint64_t amb_level_epoch_checks_{ 0 };
+    AmbLevelState amb_level_;   ///< The ambiguity level check; untouched with processing.amb_level_check off.
 
     // --- Consumer pre-update innovation screen ---------------------------
     /// The statistic, the exclusion episodes and the counters. Configured once on the
@@ -2008,11 +1998,6 @@ private:
     WindUpRestartCounters wu_restart_counters_{};
     bool        code_bias_gap_configured_{ false };   ///< The knobs have been resolved onto code_bias_gap_.
     bool             innovation_screen_configured_{ false };   ///< The knobs have been resolved onto innovation_screen_ (@c GnssProcessor::RealTimeEngine::innovation_screen_).
-    /// Generations of the two selected ambiguity signals at the last ALC sample.
-    /// StateManager assigns unique IDs across births, resets and translations,
-    /// so this also detects a signal-pair change or removal/rebirth of a key.
-    /// Kept across deferred epochs and missing observations; never snapshotted.
-    std::map<std::string, std::pair<uint64_t, uint64_t>> amb_level_generations_;
     /// Last observed network-producer epoch-status state from the SSR store's
     /// heartbeat surface (RTA-10; nullopt = never seen).  Edge trigger for the
     /// one-shot transition log (ok→withheld_sigma0 etc.): the first sighting

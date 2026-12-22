@@ -175,11 +175,11 @@ void RealTimeEngine::initStateManagerAndApriori() {
     state_manager_ = std::make_unique<StateManager>(core_state_size, log_manager_, config_);
     // Generation IDs are local to this manager's lifetime. A public initialize()
     // call must not pair a new manager with windows from the previous instance.
-    amb_level_check_ = AmbLevelCheck{};
-    amb_level_configured_ = false;
-    amb_level_generations_.clear();
-    amb_level_events_.clear();
-    amb_level_epoch_checks_ = 0;
+    amb_level_.check = AmbLevelCheck{};
+    amb_level_.configured = false;
+    amb_level_.generations.clear();
+    amb_level_.events.clear();
+    amb_level_.epoch_checks = 0;
     // The innovation screen's exclusion episodes name keys of the previous manager.
     innovation_screen_ = InnovationScreen{};
     innovation_screen_configured_ = false;

@@ -515,8 +515,8 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     // epoch hands the harness an empty event list and a zero check count, never
     // the previous epoch's.  No-op unarmed.
     if (config_.ambLevelCheck()) {
-        amb_level_events_.clear();
-        amb_level_epoch_checks_ = 0;
+        amb_level_.events.clear();
+        amb_level_.epoch_checks = 0;
     }
 
     // Mode tag only; the spdlog %E field already carries the GPS time.

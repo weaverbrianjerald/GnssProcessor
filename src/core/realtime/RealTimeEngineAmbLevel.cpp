@@ -87,7 +87,7 @@ namespace GnssProcessor {
 
 void RealTimeEngine::noteAmbLevelDisturbed_(const std::string& sat) {
     if (!config_.ambLevelCheck() || sat.empty()) return;
-    amb_level_check_.restart(sat);
+    amb_level_.check.restart(sat);
 }
 
 /// Re-validate every dual-frequency satellite's float ambiguities against
@@ -101,14 +101,14 @@ void RealTimeEngine::checkAmbiguityLevel_(RtEpochContext& ctx) {
     if (!config_.ambLevelCheck()) return;
 
     // Resolve the three knobs once (the config cannot change mid-run).
-    if (!amb_level_configured_) {
+    if (!amb_level_.configured) {
         AmbLevelCheck::Config c;
         c.window_ep = config_.getAmbLevelCheckWindowEp();
         c.k         = config_.getAmbLevelCheckK();
         c.mode      = (config_.getAmbLevelCheckMode() == "observe")
                     ? AmbLevelCheck::Mode::Observe : AmbLevelCheck::Mode::Act;
-        amb_level_check_.configure(c);
-        amb_level_configured_ = true;
+        amb_level_.check.configure(c);
+        amb_level_.configured = true;
     }
 
     // An epoch with no committed update has no innovations; every window keeps
@@ -141,7 +141,7 @@ void RealTimeEngine::checkAmbiguityLevel_(RtEpochContext& ctx) {
     const PppUtils& utils = ppp_model_->pppUtils();
     const double reset_std = config_.getAmbiguityStd();
     const double reset_var = reset_std * reset_std;
-    const bool   act = (amb_level_check_.config().mode == AmbLevelCheck::Mode::Act);
+    const bool   act = (amb_level_.check.config().mode == AmbLevelCheck::Mode::Act);
 
     for (const auto& obs : ctx.modeled_obs) {
         const std::string& sat = obs.satellite;
@@ -190,18 +190,18 @@ void RealTimeEngine::checkAmbiguityLevel_(RtEpochContext& ctx) {
         const auto generations = std::make_pair(
             state_manager_->getAmbiguityGeneration(amb1),
             state_manager_->getAmbiguityGeneration(amb2));
-        const auto previous = amb_level_generations_.find(sat);
-        bool restart = (previous == amb_level_generations_.end()
+        const auto previous = amb_level_.generations.find(sat);
+        bool restart = (previous == amb_level_.generations.end()
                         || previous->second != generations);
         if (i1 < 0 || i2 < 0) restart = true;
         else if (state_manager_->getStateVariance(i1) >= reset_var
                  || state_manager_->getStateVariance(i2) >= reset_var) restart = true;
         if (restart) {
-            amb_level_check_.restart(sat);
+            amb_level_.check.restart(sat);
             if (i1 < 0 || i2 < 0) continue;   // no state to compare against at all
         }
 
-        amb_level_generations_[sat] = generations;
+        amb_level_.generations[sat] = generations;
 
         const double ip1 = innov_of[sat + "|" + sig1];
         const double ip2 = innov_of[sat + "|" + sig2];
@@ -212,23 +212,23 @@ void RealTimeEngine::checkAmbiguityLevel_(RtEpochContext& ctx) {
                                                                ip1, ip2, ic1, ic2);
         const double if_m   = AmbLevelCheck::ifLevelMinusState(f1, f2, ip1, ip2, ic1, ic2);
 
-        const auto v = amb_level_check_.push(sat, wl_cyc, if_m);
-        if (v.tested) ++amb_level_epoch_checks_;
+        const auto v = amb_level_.check.push(sat, wl_cyc, if_m);
+        if (v.tested) ++amb_level_.epoch_checks;
         if (v.test == AmbLevelCheck::Test::None) continue;
 
         const char* which = AmbLevelCheck::testName(v.test);
         const std::string detail = fmt::format(
             "sig={}+{} k={:.2f} wl_mean={:.4f}cyc wl_sig={:.4f} if_mean={:.4f}m "
             "if_sig={:.4f} mode={}",
-            sig1, sig2, amb_level_check_.config().k, v.wl_mean, v.wl_sigma,
+            sig1, sig2, amb_level_.check.config().k, v.wl_mean, v.wl_sigma,
             v.if_mean, v.if_sigma, act ? "act" : "observe");
 
         // Decoupling edge: the test fired.  Emitted in both modes.
-        amb_level_events_.push_back(AmbLevelEvent{
+        amb_level_.events.push_back(AmbLevelEvent{
             sat, "trip", which, v.diff, v.sigma, v.n, detail });
         log->info("{}Ambiguity LEVEL check ({}): {} {} + {} |state-level| {:.4f} > {:.2f} x "
                   "sigma {:.4f} (n {})", epoch_prefix, which, sat, sig1, sig2,
-                  v.diff, amb_level_check_.config().k, v.sigma, v.n);
+                  v.diff, amb_level_.check.config().k, v.sigma, v.n);
 
         if (!act) continue;                   // observe: counted, nothing written
 
@@ -239,12 +239,12 @@ void RealTimeEngine::checkAmbiguityLevel_(RtEpochContext& ctx) {
         // carries the error.
         const bool r1 = state_manager_->resetAmbiguity(amb1, reset_std);
         const bool r2 = state_manager_->resetAmbiguity(amb2, reset_std);
-        amb_level_check_.noteRefloat();
+        amb_level_.check.noteRefloat();
         noteAmbLevelDisturbed_(sat);
-        amb_level_check_.restart(sat);
+        amb_level_.check.restart(sat);
         noteConsumerSatEvent_(sat + "|" + sig1, "refloat_level");   // (no-op unarmed)
         noteConsumerSatEvent_(sat + "|" + sig2, "refloat_level");
-        amb_level_events_.push_back(AmbLevelEvent{
+        amb_level_.events.push_back(AmbLevelEvent{
             sat, "refloat", which, v.diff, v.sigma, v.n,
             fmt::format("{} reset_std={:.3f}m amb1={}({}) amb2={}({})",
                         detail, reset_std, amb1, r1 ? "ok" : "miss", amb2,
@@ -256,7 +256,7 @@ void RealTimeEngine::checkAmbiguityLevel_(RtEpochContext& ctx) {
 
 void RealTimeEngine::logAmbLevelCheckSummary_(const char* tag) {
     if (!config_.ambLevelCheck()) return;   // knob off: never printed (byte-identical)
-    const auto& c = amb_level_check_.counters();
+    const auto& c = amb_level_.check.counters();
     log_manager_.getLogger("rt_engine")->info(
         "Consumer ambiguity LEVEL check (ALC, {}, mode '{}', window {} ep, k {:.2f}): "
         "sats {} / samples {} -> n_amb_level_checks {}; n_amb_level_trips_wl {} / "
