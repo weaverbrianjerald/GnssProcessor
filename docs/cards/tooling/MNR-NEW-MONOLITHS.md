@@ -392,3 +392,26 @@ Paths are under `split/proof_s/` of the gates folder; move proofs, scripts and t
 lint, the run-state check over the whole struct, the configuration dump check and the docs verify pass on `f1a7d44`. The
 captures of the SBF arms and of `cl26` were made in batch A's worktree beside round 49's, whose configurations and gate
 scripts are the same files. Nothing is renamed: `PppModel` keeps its name until the managing session's word.
+
+## 2026-12-21 (evening): open row, write access through `PppModel::antenna()`
+
+**Open.** Write access to the antenna model is now open to any holder of a non-const `PppModel`, and only review guards it.
+
+| caller | member it uses |
+|---|---|
+| `src/core/app/PppSetup.cpp` 406 | `enableWindUpTracing` |
+| `src/core/app/PppSetup.cpp` 413 | `enableWindUpCensus` |
+| `src/core/network/driver/ApplicationNetworkSetup.cpp` 1118 | `enableWindUpCensus` |
+| `tests/test_windup_restart_response.cpp` 229 | `walkWindUp` |
+
+**How far the access reaches** (read in `Antenna.hpp`, which narrows the sentence "in other ways" of the section above). Six
+public members of `Antenna` change something, all of them the wind-up: `enableWindUpTracing`, `enableWindUpCensus`,
+`clearWuRestarts`, `walkWindUp`, `restoreWindUpRecords` and `setWindUpSatStateProvider`. `PppModel` passed the first five on,
+publicly, before the split (`57465f4`), so only `setWindUpSatStateProvider` is newly open; its one call is inside `PppModel`'s
+own construction. The phase-centre tables have no public member that changes them, and the object cannot be assigned, because
+it holds references.
+
+**For a review.** A new call of one of the six through `antenna()` outside the table is read as a change of who writes the
+wind-up; a new public member of `Antenna` that is not `const` widens the access and is named here. When the five forwarders
+that wait for round 50 are cut, `clearWuRestarts` joins the table with its caller. The row closes when the wind-up state has an
+owner of its own, or when the managing session accepts review as the guard.
