@@ -486,8 +486,8 @@ public:
         std::map<std::string, CodePinLegEdge> open;     ///< The open edges of the last kept epoch.
     };
 
-    /// Run counters of the single-leg hold, read only by its run-end line.  @ref networkCodePinLegKeptEpoch sums
-    /// them once per kept epoch; @ref parked_station_epochs alone is counted at every epoch's column registration.
+    /// Run counters of the single-leg hold, summed once per kept epoch by
+    /// @ref networkCodePinLegKeptEpoch and read only by its run-end line.
     struct CodePinLegCounts {
         long long open{0};             ///< Decoupling edges (@ref CodePinLegStep::Opened).
         long long held_epochs{0};      ///< Satellite-epochs with a hold row (opened and held).
@@ -495,7 +495,7 @@ public:
         long long recouple_moved{0};   ///< Of those, the returning column's prior-residual census row was reported (|t| above the census level): its level moved against the parked value.
         long long recouple_untested{0};///< Of those, no census verdict: the census or its "cb" family is unarmed, or its per-epoch row buffer overflowed.
         long long abandoned{0};        ///< Edges closed without a re-coupling, the satellite's departure included.
-        long long parked_station_epochs{0};  ///< Station-epochs whose rows of a parked signal took its satellite bias at the parked value (@ref networkCodePinLegKnownBiases).
+        long long parked_station_epochs{0};  ///< Station-epochs, withheld ones too, whose parked signal took the parked bias (@ref networkCodePinLegKnownBiases).
         double max_recouple_move_m{0.0};  ///< The largest |solved - parked| at a re-coupling edge, metres (information; the test is the census statistic).
         double max_recouple_t{0.0};       ///< The largest census |t| among the moved re-couplings.
     };
