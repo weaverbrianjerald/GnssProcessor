@@ -7,6 +7,7 @@
  */
 
 #include "network/solve/ClockAnchor.hpp"
+#include "network/solve/ClockStepMove.hpp"   // clockStepMoveOffReason (the run-end line)
 #include "network/solve/ClockAnchorQClass.hpp"   // networkClockAnchorQ (the satellite's own rate)
 
 #include "network/state/RunContext.hpp"
