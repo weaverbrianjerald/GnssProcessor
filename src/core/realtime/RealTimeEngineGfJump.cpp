@@ -193,11 +193,11 @@ struct GfuStep {
 
 void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJumpUserLinkEpoch>& out) {
     const int m = config_.getCycleSlipConfig().gf_jump_m;
-    GfJumpUserCounters& C = gfu_counters_;
-    ++gfu_epoch_idx_;
+    GfJumpUserCounters& C = gf_jump_.counters;
+    ++gf_jump_.epoch_idx;
     if (ctx.gap_detected) {
-        gfu_arcs_.clear();
-        for (CrossSectionSmallPool& pool : gfu_pool_) pool.epochs.clear();
+        gf_jump_.arcs.clear();
+        for (CrossSectionSmallPool& pool : gf_jump_.pool) pool.epochs.clear();
     }
     GfArcJumpParams prm;
     prm.armed    = true;
@@ -219,7 +219,7 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
         o.el   = obs.elevation;
         o.lli  = gfuLli(obs, l1) || gfuLli(obs, l2);
         if (o.lli) {                                   // the LLI mandate answers; the arc opens again next epoch
-            if (gfu_arcs_.erase(obs.satellite)) ++C.lli_restarts;
+            if (gf_jump_.arcs.erase(obs.satellite)) ++C.lli_restarts;
             out[obs.satellite] = o;
             continue;
         }
@@ -230,8 +230,8 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
                         : kGfuNaN;
         GfuStep st;
         st.sat = obs.satellite;
-        st.arc = &gfu_arcs_[obs.satellite];
-        st.v   = gfArcJumpAdvance(*st.arc, gfu_epoch_idx_, t_s, l1, l2, p1 - p2, prm, mw);
+        st.arc = &gf_jump_.arcs[obs.satellite];
+        st.v   = gfArcJumpAdvance(*st.arc, gf_jump_.epoch_idx, t_s, l1, l2, p1 - p2, prm, mw);
         st.o   = o;
         if (st.v.restarted) ++C.restarts;
         if (!st.v.tested) { out[obs.satellite] = o; continue; }
@@ -271,7 +271,7 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
             e.ids.push_back(st.sat);
             e.x.push_back(st.val[t]);
         }
-        crossSectionSmallPush(gfu_pool_[t], std::move(e));
+        crossSectionSmallPush(gf_jump_.pool[t], std::move(e));
     }
     auto decide = [&](GfuStep& st) {
         GfJumpUserLinkEpoch& o = st.o;
@@ -285,7 +285,7 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
                 nu[t] = static_cast<double>(m);
                 o.form[t] = st.floored[t] ? 'F' : 'w';
             } else {
-                const CrossSectionSmallTest r = crossSectionSmallTest(gfu_pool_[t], st.sat, kGfArcJumpHybridAlpha);
+                const CrossSectionSmallTest r = crossSectionSmallTest(gf_jump_.pool[t], st.sat, kGfArcJumpHybridAlpha);
                 if (!r.formed || !(r.scale > 0.0)) continue;
                 const double sc = r.scale * std::sqrt(1.0 + 1.0 / static_cast<double>(r.n - 1));
                 y[t]  = st.unit[t] * r.t * sc;
@@ -303,7 +303,7 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
         if (std::isfinite(o.t)) gfArcJumpJointStat(y, s, &o.n1, &o.n2);
     };
     auto leavePools = [&](std::size_t k) {
-        for (CrossSectionSmallPool& pool : gfu_pool_) pool.epochs.back().x[k] = kGfuNaN;
+        for (CrossSectionSmallPool& pool : gf_jump_.pool) pool.epochs.back().x[k] = kGfuNaN;
     };
     std::vector<std::size_t> cold;
     for (std::size_t k = 0; k < S.size(); ++k) {
@@ -345,7 +345,7 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
             if (o.reject_no_pair) ++C.rejects_no_pair;
             if (o.p < C.min_p || C.min_p_id.empty()) {
                 C.min_p    = o.p;
-                C.min_p_id = st.sat + "@" + std::to_string(gfu_epoch_idx_);
+                C.min_p_id = st.sat + "@" + std::to_string(gf_jump_.epoch_idx);
             }
         }
         out[st.sat] = o;
@@ -357,7 +357,7 @@ std::set<std::string> RealTimeEngine::gfJumpRespond_(RtEpochContext& ctx,
                                                      const std::set<std::string>& mw_sats) {
     auto log = log_manager_.getLogger("rt_engine");
     const std::set<std::string>& held = heldSatellites_();
-    logHeldSetEdges(*log, ctx.epoch_prefix, "GF jump", gfu_resets_.begin(held));
+    logHeldSetEdges(*log, ctx.epoch_prefix, "GF jump", gf_jump_.resets.begin(held));
     const bool witness = GfJumpWitness::armed(config_.getCycleSlipConfig());
     std::set<std::string> reset_sats;
     for (const auto& [sat, o] : gf) {
@@ -365,7 +365,7 @@ std::set<std::string> RealTimeEngine::gfJumpRespond_(RtEpochContext& ctx,
         std::string other_phases;   // what they said, at the end of the line
         if (witness) {
             const SlipReset     met     = slipResetMeets_(sat, mw_sats);
-            const GfJumpVerdict verdict = gfu_witness_.judge(sat, o.sig1, o.sig2, o.clean_back, met);
+            const GfJumpVerdict verdict = gf_jump_.witness.judge(sat, o.sig1, o.sig2, o.clean_back, met);
             if (verdict.withheld) {
                 log->info("{}GF jump withheld {} tow {:.1f}: {}; r {:+.4f} m (scale {:.4f}, {}), p {:.2e}, pair "
                           "({:+d},{:+d}), el {:.1f}; {}{}", ctx.epoch_prefix, sat, ctx.current_time.tow,
@@ -377,7 +377,7 @@ std::set<std::string> RealTimeEngine::gfJumpRespond_(RtEpochContext& ctx,
             other_phases = "; other phases: " + verdict.reading.text() + verdict.comparedText();
         }
         const SlipReset reset = resetSlippedPhases_(sat, { o.sig1, o.sig2 }, mw_sats);
-        gfu_resets_.add(reset);
+        gf_jump_.resets.add(reset);
         reset_sats.insert(sat);
         log->info("{}GF jump {}: {}/{} r {:+.4f} m (scale {:.4f}, {}), MW step {:+.3f} m (scale {:.3f}, {}), p {:.2e}, "
                   "T {:.1f}, pair ({:+d},{:+d}), el {:.1f}; {}{}",
@@ -386,14 +386,14 @@ std::set<std::string> RealTimeEngine::gfJumpRespond_(RtEpochContext& ctx,
         noteConsumerSatEvent_(sat + "|" + o.sig1, "gf_jump");
     }
     if (witness) gfJumpLateResets_(ctx, gf, mw_sats, reset_sats);
-    gfu_resets_.end(held);
+    gf_jump_.resets.end(held);
     return reset_sats;
 }
 
 void RealTimeEngine::gfJumpLateResets_(const RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
                                        const std::set<std::string>& mw_sats, std::set<std::string>& reset_sats) {
     auto log = log_manager_.getLogger("rt_engine");
-    for (const GfJumpSecondLook& look : gfu_witness_.secondLooks()) {
+    for (const GfJumpSecondLook& look : gf_jump_.witness.secondLooks()) {
         if (look.reading.quiet()) continue;
         const std::string& sat = look.satellite;
         if (!look.reading.read()) {
@@ -408,7 +408,7 @@ void RealTimeEngine::gfJumpLateResets_(const RtEpochContext& ctx, const std::map
         std::string met = "reset with the test's new flag";
         if (reset_sats.insert(sat).second) {
             const SlipReset reset = resetSlippedPhases_(sat, { kGfJumpWitnessTaken[0], kGfJumpWitnessTaken[1] }, mw_sats);
-            gfu_resets_.add(reset);
+            gf_jump_.resets.add(reset);
             met = reset.text("a mandate");
         }
         log->info("{}GF jump late {} tow {:.1f}: {}; {}", ctx.epoch_prefix, sat, ctx.current_time.tow, look.reading.text(),
@@ -419,7 +419,7 @@ void RealTimeEngine::gfJumpLateResets_(const RtEpochContext& ctx, const std::map
 
 void RealTimeEngine::logGfJumpSummary(const char* tag) const {
     if (config_.getCycleSlipConfig().gf_jump_m <= 0) return;   // silent unless armed (byte-identical)
-    const GfJumpUserCounters& C = gfu_counters_;
+    const GfJumpUserCounters& C = gf_jump_.counters;
     std::string elev;
     for (const auto& [b, tf] : C.by_elevation)
         elev += (elev.empty() ? "" : ", ") + std::to_string(b) + "-" + std::to_string(b + 10) + " "
@@ -434,11 +434,11 @@ void RealTimeEngine::logGfJumpSummary(const char* tag) const {
         tag, config_.getCycleSlipConfig().gf_jump_m, C.sats_seen, C.restarts, C.lli_restarts, C.tests, C.untested,
         C.terms_warm[0], C.terms_cold[0], C.terms_none[0], C.terms_warm[1], C.terms_floored[1], C.terms_cold[1],
         C.terms_none[1],
-        C.flags, per_k, C.rejects_no_pair, gfu_resets_.counts().text("an MW or LLI mandate"),
+        C.flags, per_k, C.rejects_no_pair, gf_jump_.resets.counts().text("an MW or LLI mandate"),
         elev.empty() ? std::string("none") : elev, C.min_p, C.min_p_id.empty() ? std::string("none") : C.min_p_id);
     if (!GfJumpWitness::armed(config_.getCycleSlipConfig())) return;
-    log->info("[RT] Geometry-free jump test asks the other phases ({}): {}", tag, gfu_witness_.summary());
-    if (gfu_witness_.neverRead())
+    log->info("[RT] Geometry-free jump test asks the other phases ({}): {}", tag, gf_jump_.witness.summary());
+    if (gf_jump_.witness.neverRead())
         log->warn("[RT] Geometry-free jump test ({}): it is to ask the other phases and never read them, though flagged "
                   "satellites have L2C and L5.", tag);
 }

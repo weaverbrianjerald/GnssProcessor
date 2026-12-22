@@ -55,6 +55,7 @@
 #include "network/qc/CrossSectionTest.hpp"     // The small cross-section pool of the three-carrier test's cold form
 #include "network/slip/GfArcJump.hpp"          // The geometry-free jump test's arc state (one owner with the network)
 #include "realtime/GfJumpUser.hpp"             // The user's geometry-free jump test: per-satellite result and counters
+#include "realtime/ThreeCarrierUser.hpp"       // The user's three-carrier test: its run state
 #include "slip/GfJumpWitness.hpp"              // What the satellite's other phases say to a geometry-free flag
 #include "slip/PairStepDetector.hpp"           // The user's step test on two phases of one frequency
 #include "slip/SlipResetWatch.hpp"             // What a slip test's resets met
@@ -951,7 +952,7 @@ public:
      *        with the key off.
      * @return Const reference to the live counters.
      */
-    const DatumHoldCounters& datumHoldCounters() const { return dhh_counters_; }
+    const DatumHoldCounters& datumHoldCounters() const { return datum_hold_.counters; }
 
     // --- Keep reaction to a single-satellite mark without a product step (card SMK) ---
     /**
@@ -965,7 +966,7 @@ public:
      *        key off.
      * @return Const reference to the live counters.
      */
-    const MarkKeepCounters& markKeepCounters() const { return smk_counters_; }
+    const MarkKeepCounters& markKeepCounters() const { return mark_keep_.counters; }
     /// One INFO line with the keep-reaction counters; silent unless armed.
     /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
     void logMarkKeepSummary(const char* tag) const;
@@ -974,7 +975,7 @@ public:
      *        zero, and never printed, with the key off.
      * @return Const reference to the live counters.
      */
-    const UnsettledFloatCounters& unsettledFloatCounters() const { return usf_counters_; }
+    const UnsettledFloatCounters& unsettledFloatCounters() const { return unsettled_float_.counters; }
     /// One INFO line with the unsettled-float counters; silent with the key off.
     /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
     void logUnsettledFloatSummary(const char* tag) const;
@@ -1175,7 +1176,7 @@ public:
      *
      * @return Const reference to the live counters.
      */
-    const gross_row::GrossRowCounters& grossRowCounters() const { return gross_row_counters_; }
+    const gross_row::GrossRowCounters& grossRowCounters() const { return gross_rows_.counters; }
 
     /**
      * @brief One INFO line with the counters of the code-bias gap response
@@ -1251,7 +1252,7 @@ public:
 
     /// @brief The counters of the user's three-carrier slip test (tests, reports).
     /// @return The test's run counters.
-    const ThreeCarrierCounters& threeCarrierCounters() const { return tc_counters_; }
+    const ThreeCarrierCounters& threeCarrierCounters() const { return three_carrier_.counters; }
 
     /**
      * @brief One INFO line with the counters of the user's two-carrier geometry-free jump test
@@ -1265,7 +1266,7 @@ public:
 
     /// @brief The counters of the user's geometry-free jump test (tests, reports).
     /// @return The test's run counters.
-    const GfJumpUserCounters& gfJumpCounters() const { return gfu_counters_; }
+    const GfJumpUserCounters& gfJumpCounters() const { return gf_jump_.counters; }
 
     /**
      * @brief The run-end line of the user's pair-step test (estimation.cycle_slip.pair_step_cyc).  Silent unless armed;
@@ -1977,6 +1978,21 @@ private:
     /// network.require_signal_integer_for_ar, or one with the phase-bias carry or step translation
     /// armed logs once that it is inert.
     void keepUnsettledFloat_(RtEpochContext& ctx);
+    // Its steps.
+    struct UnsettledEpoch;   ///< The epoch's values they share (RealTimeEngineKeepHolds.cpp).
+    /// The state covariance, read at the epoch's first need of it.
+    void loadUnsettledCovariance_(UnsettledEpoch& e) const;
+    /// One sample per satellite, its pair of signals against its history.  The last counters and flags seen move on
+    /// here; the histories advance in the next step.
+    void sampleUnsettledPairs_(const RtEpochContext& ctx, UnsettledEpoch& e);
+    /// This epoch's corrections into the histories, and the kept satellites that left view.
+    void advanceUnsettledHistories_(const UnsettledEpoch& e, const std::string& epoch_prefix);
+    /// A pair whose float is not kept: counted by its reason (a step over the bound and a held pair are logged too) and
+    /// left to the phase-bias reset, which comes later in the epoch.
+    void resetUnsettledPair_(const UnsettledFloatVerdict& v, const std::vector<std::pair<std::string, int>>& counters,
+                             const std::string& epoch_prefix);
+    /// A pair whose float is kept, or settles: the covariance edit, the consumed counters and the two edges.
+    void keepUnsettledPair_(const UnsettledFloatVerdict& v, UnsettledEpoch& e, const std::string& epoch_prefix);
     /// Reaction to a held phase bias, which resetOnPhaseBiasDisc runs
     /// ahead of all three reactions above.  It keys on the data, not on a
     /// consumer knob: a consumer cannot know the producer armed
@@ -2408,35 +2424,15 @@ private:
     std::vector<HeldReleaseOpen> held_releases_open_;   ///< Releases whose return is not yet classified.
 
     // --- Keep-holds reaction to a datum change (card DHH); touched only when armed ---
-    DatumHoldCounters dhh_counters_{};                ///< Run-end counters.
-    std::map<std::string, int> dhh_last_clk_ctr_;     ///< "sat" -> last clock discontinuity counter seen.
-    std::map<std::string, int> dhh_last_pb_ctr_;      ///< "sat|signal" -> last phase discontinuity counter seen.
-    /// "sat|signal" -> the last two corrections (product time s, keepTestCorrectionM), newest first.
-    std::map<std::string, std::array<std::pair<double, double>, 2>> dhh_hist_;
-    std::map<std::string, int> dhh_hist_n_;           ///< "sat|signal" -> records in dhh_hist_ (0 to 2).
-    std::map<std::string, int> dhh_hist_rec_;         ///< "sat|signal" -> the broadcast record dhh_hist_ is read in (-1: none).
-    int  dhh_window_left_{ 0 };                       ///< Epochs left in the re-validation window.
-    bool dhh_inert_logged_{ false };                  ///< The undifferenced-user notice was logged.
+    DatumHoldState datum_hold_;
 
     // --- Keep reaction to a single-satellite mark (card SMK); touched only when armed ---
-    MarkKeepCounters smk_counters_{};                 ///< Run-end counters.
-    std::map<std::string, int>  smk_last_pb_ctr_;     ///< "sat|signal" -> last phase discontinuity counter seen.
-    std::map<std::string, bool> smk_last_flag_;       ///< "sat|signal" -> integer flag at the last epoch seen.
-    /// "sat|signal" -> the last two corrections (product time s, keepTestCorrectionM), newest first.
-    std::map<std::string, std::array<std::pair<double, double>, 2>> smk_hist_;
-    std::map<std::string, int> smk_hist_n_;           ///< "sat|signal" -> records in smk_hist_ (0 to 2).
-    std::map<std::string, int> smk_hist_rec_;         ///< "sat|signal" -> the broadcast record smk_hist_ is read in (-1: none).
-    int  smk_window_left_{ 0 };                       ///< Epochs left in the re-validation window.
-    bool smk_inert_logged_{ false };                  ///< The inert notice was logged.
+    MarkKeepState mark_keep_;
 
     // --- The float kept through a satellite's unsettled time; touched only when armed ---
-    UnsettledFloatCounters usf_counters_{};           ///< Run-end counters.
-    std::map<std::string, int>  usf_last_ctr_;        ///< "sat|signal" -> last phase discontinuity counter seen.
-    std::map<std::string, bool> usf_last_flag_;       ///< sat -> both integer flags up at the last epoch seen.
-    /// sat -> the last two applied ionosphere-free corrections (product time s, value m), newest first.
-    std::map<std::string, std::array<std::pair<double, double>, 2>> usf_hist_;
-    std::map<std::string, int> usf_hist_n_;           ///< sat -> records in usf_hist_ (0 to 2).
-    std::map<std::string, int> usf_hist_rec_;         ///< sat -> the broadcast record usf_hist_ is read in (-1: none).
+    UnsettledFloatState unsettled_float_;
+
+    // --- The step-test histories of the three reactions above, across a change of broadcast record ---
     /// Step-test histories re-expressed in a new broadcast record (realtime/UserReadClock.hpp), and
     /// record changes whose step was not known (left as they were); logged at run end when nonzero.
     long long rec_hist_rebased_{ 0 };
@@ -2445,10 +2441,6 @@ private:
     /// and counts the outcome.  A no-op on a correction without a record stamp of its own.
     void rebaseStepHistory_(const std::string& sat, std::array<std::pair<double, double>, 2>& hist, int n,
                             int& hist_record, int record, double clock_coeff);
-    std::map<std::string, long long> usf_age_;        ///< sat -> epochs kept in the current unsettled state.
-    int  usf_window_left_{ 0 };                       ///< Epochs left in the window after a settle.
-    bool usf_inert_logged_{ false };                  ///< The inert notice was logged.
-    bool usf_no_reference_logged_{ false };           ///< The first no-reference notice was logged.
 
     // --- Per-satellite consumer readout (network.trace_consumer_sat) ---
     /// Armed by @ref setConsumerSatTrace.  Gates both the tail harvest and the
@@ -2486,30 +2478,10 @@ private:
     std::shared_ptr<const UserCarryConfig> carry_cfg_;
     /// The observation epochs since the last one handed to the filter, with their pending flags ("network_epochs").
     ObsEpochBuffer cadence_buffer_;
-    /// The carry's anchors, newest first: one, or five with carry.trace_spans.  Members, not epoch context: an
-    /// anchor lives across the seconds of its span.
-    std::deque<CarryAnchor> carry_anchors_;
-    /// The run-end counters of the cadence and the carry.
-    CarryCounters carry_counters_;
-    /// The continuity test's memory across seconds: each satellite's last sighting and geometry-free phase, its last
-    /// break (an anchor at t_n starts alive only the satellites without a break after t_n), its last elevation,
-    /// the spacing of the seconds.
-    CarryContinuity carry_cont_;
-    /// The cadence is past outage_after_s since its last anchor (an edge counter on both sides).
-    bool carry_in_outage_{ false };
-    /// The whole-solve test refused a second since the last anchor: every second until the next update is refused
-    /// (an edge counter on both sides).
-    bool carry_refused_{ false };
-    /// The last row written gave a position (an update or a carried second).
-    bool carry_last_had_position_{ false };
-    /// At a change of anchor: a copy of the old anchor, kept until the first position from the new one, whose
-    /// carry of that second gives the output's step (run-end only; continuity breaks still reach it).
-    std::optional<CarryAnchor> carry_step_old_;
+    UserCarryState carry_;
     /// The every_epoch guard: the previous epoch's time and whether its one warning has gone out.
     double cadence_guard_prev_s_{ -1.0 };
     bool cadence_guard_warned_{ false };
-    /// closed_loop_carry.csv and closed_loop_carry_spans.csv ("network_epochs" only).
-    std::ofstream carry_trace_, carry_span_trace_;
     /// The producer's H heartbeats of those records (the withheld epochs): not owned; null otherwise.
     const std::vector<NetworkProducerStatus>* regional_statuses_{ nullptr };
     /// The wire sources' fill, events and the user's counts of them (card RGW); null unless a wire source is armed.
@@ -2672,21 +2644,10 @@ private:
     /// The last epoch the rule decided had no corrected solution (below the solvable floor); written
     /// by dropUnrecorded each epoch it runs, read by the closed-loop harnesses after the epoch.
     bool no_corrected_solution_{ false };
-    /// Third-carrier observables removed for a missing phase-bias record (processing.ssr_drop_unrecorded_third_signal),
-    /// and the satellite-epochs they belonged to; run-end telemetry only.
-    long long third_signal_removed_{ 0 };
     /// Constellations whose one forced handover to a third-carrier pivot was requested (ewl_pivot_handover);
     /// run state, so the request is made once per constellation.
     std::set<std::string> ewl_pivot_requested_;
-    /// Satellites whose third-signal phase is left out for an unsettled bias (band5_unsettled_response): the previous
-    /// epoch's set (run state, for the edges) and the counters of the run-end line.
-    std::set<std::string> band5_unsettled_prev_;
-    /// The phase signals left out for an unsettled bias (processing.ssr_unsettled_phase_out): the previous epoch's
-    /// keys "sat|signal" (run state, for the edges) and the counters of the run-end line.
-    std::set<std::string> unsettled_phase_prev_;
-    long long unsettled_phase_rows_{ 0 }, unsettled_phase_entered_{ 0 }, unsettled_phase_left_{ 0 };
-    long long band5_unsettled_sat_epochs_{ 0 }, band5_unsettled_entered_{ 0 }, band5_unsettled_left_{ 0 };
-    long long third_signal_sat_epochs_{ 0 };
+    SignalRuleState signal_rules_;
     /// The code-bias gap response: open gaps and re-validation windows live across epochs on
     /// purpose; not part of the RT snapshot (a restored consumer starts with none open).
     /// Untouched with processing.ssr_code_bias_gap_response off.
@@ -2707,27 +2668,11 @@ private:
     /// The pre-update gross-error test: the exclusion episodes (run state, so the edges and the
     /// closure are per run; not part of the RT snapshot), the run counters and the lazily opened
     /// trace.  Untouched with processing.gross_row_test off.
-    gross_row::GrossRowEpisodes gross_row_episodes_;
-    gross_row::GrossRowCounters gross_row_counters_;
-    std::ofstream gross_row_trace_;
-    bool gross_row_trace_tried_{ false };   ///< The trace's open was attempted (once per run).
-    /// The user's three-carrier test: satellite -> arc state; its run counters; its processed-epoch index; the
-    /// small cross-section pool of its cold form (the last epochs' tested and passed steps, satellite by satellite).
-    /// Untouched with estimation.cycle_slip.three_carrier_m off.
-    std::map<std::string, ThreeCarrierArc> tc_arcs_;
-    CrossSectionSmallPool tc_small_pool_;
-    ThreeCarrierCounters tc_counters_;
-    long long tc_epoch_idx_{ 0 };
-    /// The user's geometry-free jump test (card GFU): satellite -> arc state (the network's type); the small
-    /// cross-section pools of its two terms' cold form; its run counters and processed-epoch index; its resets.
-    /// Untouched with estimation.cycle_slip.gf_jump_m off.
-    std::map<std::string, GfArcJumpArc> gfu_arcs_;
-    CrossSectionSmallPool gfu_pool_[kGfJumpUserTerms];
-    GfJumpUserCounters gfu_counters_;
-    long long gfu_epoch_idx_{ 0 };
-    SlipResetWatch gfu_resets_;
-    /// What the satellite's other phases say to a flag.  Untouched with estimation.cycle_slip.gf_jump_witness off.
-    GfJumpWitness gfu_witness_;
+    gross_row::GrossRowState gross_rows_;
+    /// The user's three-carrier test.  Untouched with estimation.cycle_slip.three_carrier_m off.
+    ThreeCarrierUserState three_carrier_;
+    /// The user's geometry-free jump test.  Untouched with estimation.cycle_slip.gf_jump_m off.
+    GfJumpUserState gf_jump_;
     /// The user's pair-step test: the test, and its resets.  Untouched with estimation.cycle_slip.pair_step_cyc at 0.
     PairStepDetector pair_steps_;
     SlipResetWatch pair_step_resets_;

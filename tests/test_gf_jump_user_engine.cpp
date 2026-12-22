@@ -51,8 +51,8 @@ struct GfJumpUserTestAccess {
         e.gfJumpTest_(ctx, out);
         e.gfJumpRespond_(ctx, out, {});
     }
-    static const GfJumpUserCounters& counters(const RealTimeEngine& e) { return e.gfu_counters_; }
-    static SlipResetCounts resets(const RealTimeEngine& e) { return e.gfu_resets_.counts(); }
+    static const GfJumpUserCounters& counters(const RealTimeEngine& e) { return e.gf_jump_.counters; }
+    static SlipResetCounts resets(const RealTimeEngine& e) { return e.gf_jump_.resets.counts(); }
 };
 
 namespace {

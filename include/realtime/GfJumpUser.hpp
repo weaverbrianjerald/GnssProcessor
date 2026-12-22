@@ -2,7 +2,7 @@
 /**
  * @file GfJumpUser.hpp
  * @brief The two-carrier geometry-free jump test at the user (@c estimation.cycle_slip.gf_jump_m; card GFU):
- *        the per-satellite result of one epoch and the run counters.
+ *        the per-satellite result of one epoch, the run counters and the run state the engine keeps.
  *
  * The test is the network's hybrid jump test (network/slip/GfArcJump.hpp, "The hybrid form"; card GFI2) at one
  * receiver, on GPS L1/L2, with two of its three terms:
@@ -21,6 +21,11 @@
  * The engine's stages live in src/core/realtime/RealTimeEngineGfJump.cpp (@c gfJumpTest_, @c gfJumpRespond_); the
  * arc state is the network's @ref GnssProcessor::GfArcJumpArc.
  */
+
+#include "network/qc/CrossSectionTest.hpp"
+#include "network/slip/GfArcJump.hpp"
+#include "slip/GfJumpWitness.hpp"
+#include "slip/SlipResetWatch.hpp"
 
 #include <array>
 #include <limits>
@@ -77,6 +82,17 @@ struct GfJumpUserCounters {
     std::map<int, std::array<long long, 2>> by_elevation;
     double      min_p{1.0};      ///< Smallest p over the tests.
     std::string min_p_id;        ///< "<satellite>@<epoch index>" of it.
+};
+
+/// Run state of the test at the user.
+struct GfJumpUserState {
+    std::map<std::string, GfArcJumpArc> arcs;          ///< Satellite -> arc state (the network's type).
+    CrossSectionSmallPool pool[kGfJumpUserTerms];      ///< The small cross-section pools of the two terms' cold form.
+    GfJumpUserCounters counters;                       ///< Run counters.
+    long long epoch_idx{ 0 };                          ///< Processed-epoch index.
+    SlipResetWatch resets;                             ///< The test's resets.
+    /// What the satellite's other phases say to a flag.  Untouched with estimation.cycle_slip.gf_jump_witness off.
+    GfJumpWitness witness;
 };
 
 }  // namespace GnssProcessor

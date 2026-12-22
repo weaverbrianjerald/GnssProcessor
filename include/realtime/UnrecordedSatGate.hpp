@@ -45,6 +45,9 @@
  * (the corrections-ready gate's @c min_satellites), the epoch has no corrected solution: every
  * satellite is left out of it, and the first and last such epochs of a run of them are the edges
  * NoSolutionBegin and NoSolutionEnd.  A stopped stream is the extreme case.
+ *
+ * The file also holds the run state of three other rules of @c RealTimeEngine::dropUnrecorded, which leave out
+ * single signals and not whole satellites (@ref SignalRuleState).
  */
 
 #include <array>
@@ -225,6 +228,26 @@ private:
     bool                  no_solution_{ false }; ///< The last decided epoch was below the floor.
     bool                  no_solution_open_{ false }; ///< A run of epochs below the floor is open.
     Counters              counters_;     ///< Run counters.
+};
+
+/// Run state of the rules that leave out single signals (RealTimeEngine::dropUnrecorded): the previous epoch's sets
+/// give the edges, the counts are for the run-end lines.
+struct SignalRuleState {
+    // A third signal without its phase-bias record (processing.ssr_drop_unrecorded_third_signal).
+    long long third_signal_removed{ 0 };                  ///< Its observables removed.
+    long long third_signal_sat_epochs{ 0 };               ///< The satellite-epochs they belonged to.
+    // A third signal whose phase bias is unsettled (band5_unsettled_response).
+    /// Satellites whose third-signal phase was left out at the previous epoch.
+    std::set<std::string> band5_unsettled_prev;
+    long long band5_unsettled_sat_epochs{ 0 };            ///< Satellite-epochs with that phase left out.
+    long long band5_unsettled_entered{ 0 };               ///< Satellites that entered the rule.
+    long long band5_unsettled_left{ 0 };                  ///< Satellites that returned settled (not: set or lost).
+    // A phase signal whose bias is unsettled (processing.ssr_unsettled_phase_out).  The run-end line calls a key that
+    // entered the rule a signal that "left" (the solution), and one that left the rule "returned".
+    std::set<std::string> unsettled_phase_prev;           ///< The keys "sat|signal" left out at the previous epoch.
+    long long unsettled_phase_rows{ 0 };                  ///< Observables left out.
+    long long unsettled_phase_entered{ 0 };               ///< Keys that entered the rule.
+    long long unsettled_phase_left{ 0 };                  ///< Keys that returned settled (not: set or lost).
 };
 
 } // namespace GnssProcessor
