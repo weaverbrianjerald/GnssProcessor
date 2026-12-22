@@ -99,10 +99,11 @@ enum class CarrySite : int {
     RxCodeBiasValue,       ///< @c rx_cb_carry value_abs: the receiver code bias, in the code-bias datum's frame
     RxCodeBiasCoupling,    ///< @c rx_cb_carry coupling
     PhaseColourCoupling,   ///< @c pc_carry coupling
+    RxPositionCoupling,    ///< the station position's offsets (@c StationState::pos), each axis's coupling
 };
 
 /// Number of @ref CarrySite values (array sizing).
-inline constexpr int kCarrySites = 24;
+inline constexpr int kCarrySites = 25;
 
 /// The reference role of a site (see @ref GnssProcessor::CarrySite "CarrySite").
 enum class CarryRefRole : int {
@@ -125,7 +126,7 @@ enum class CarryRefRole : int {
 struct CarrySiteSpec {
     CarrySite    site;            ///< the site this row declares
     const char*  name;            ///< short name (the run-end table, the manifest)
-    const char*  container;       ///< the @c NetworkCarryState member
+    const char*  container;       ///< the @c NetworkCarryState member it is or was; a later carry's entity field
     const char*  key;             ///< the container's key form
     CarryRefRole role;            ///< the reference role of the site (value, regression term, baseline, held, pin target or local value)
     const char*  holds;         ///< what the reference is
