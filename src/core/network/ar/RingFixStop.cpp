@@ -51,13 +51,14 @@ std::string ringFixStopRunEndText(double stop_s, const RingFixStopState& s, doub
     if (!(level > 0.0)) return answered;
     return answered
          + fmt::format("  Test of the held integers at the level {:g}: {} link(s) suspended, {} carried phase bias(es) left "
-                       "out; {} test(s): {} accepted, {} released, {} released with a loop through an ended arc, {} kept "
+                       "out; {} test(s): {} accepted, {} released ({} of them unproven at a station with a named arc), {} released with "
+                       "a loop through an ended arc, {} kept "
                        "without a test; one cycle would have been missed too often on {} accepted link(s) and {} tree "
                        "edge(s); {} epoch(s) not solved again; {} link(s) still waiting.  Tree edges named {}: {} kept at the test "
                        "with their links released, {} unseated, {} kept in place with their links released, {} already gone, {} not "
                        "answered yet; of the unseated {} returned as links, {} held again at the old integers, {} at others, {} back in "
                        "the tree.",
-                       level, s.suspended, s.phase_biases, s.tests, s.accepted, s.released, s.loops_ended, s.untested,
+                       level, s.suspended, s.phase_biases, s.tests, s.accepted, s.released, s.doubted, s.loops_ended, s.untested,
                        s.unproven_links, s.unproven_edges, s.not_solved, waiting, s.edges_named, s.edges_refused,
                        s.edges_unseated, s.edges_in_place, s.edges_gone,
                        s.edges_named - s.edges_refused - s.edges_unseated - s.edges_in_place - s.edges_gone, s.edges_returned,

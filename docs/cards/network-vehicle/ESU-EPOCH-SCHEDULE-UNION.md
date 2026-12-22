@@ -626,6 +626,7 @@ Forecast `FORECAST_cut_days.md`, figures `cut/TABLE.txt`, runs `runs_ns/_rap_NSd
 - The test named 12 links and 4 tree edges with statistics from 20.8 to 3.6 million. All had slipped, lost lock or hung on an arc that had, but SGOC G11 (day 154, 22.5), held again at the same integer by 03:15.
 - **The forecast is broken** (bar 204 in all). At URUM on day 154 the tree edge G06 slipped by one L1 cycle, G11 and G13 slipped too. The test names one arc at a time and took the innocent G12 first, then G13 and G11; G19 and the edge were left, one L1 cycle apart, and the zenith delay, loose after
   the stop, took it up (1.82 m off at a stated 0.062 m). The wrong integer was held to 03:33:00, wrong decisions at URUM followed to 05:14:30.
-- **Proposed, not written:** at a station where the test names an arc, the accepted links counted as unproven are released with it.
+- **Proposed:** at a station where the test names an arc, the accepted links counted as unproven are released with it. Written 2026-12-22 on `net/stop-test-station-2026-12-22`, not built. URUM's pattern rebuilt at the desk (`urum_pattern.py`) gives the wrong naming (G11, G12, G13; G19 left at a
+  statistic of 7.9) and a power of 0.003 for G19, so the rule takes it. The run now writes each unproven arc with its power (RINGFIX `stop_unproven`).
 
 The user side's reader started accumulators at the ring fix's first row, three minutes late, and named 205 right link-epochs on the simulator; `read_integers_exact.py` corrects it (its count for day 154 with the three keys falls from 70 to 0). The page for the author is `STOP_FORM_FOR_THE_AUTHOR.md` in the same folder.

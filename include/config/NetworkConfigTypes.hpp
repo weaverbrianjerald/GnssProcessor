@@ -2350,7 +2350,8 @@ namespace GnssProcessor {
         /// election while its links stay, and the accepted links are in the epoch's solution.  The carried satellite phase biases are left out of that epoch, and after a stop longer
         /// than the leveling carry's horizon the ionosphere-free slip detectors start anew (their difference would span the
         /// stop).  A satellite clock the stop alone made too old for the clock anchor is held again after its first in-band
-        /// epoch, not after @c network.clock_anchor_recouple_epochs (ringFixStopReleasedClock).
+        /// epoch, not after @c network.clock_anchor_recouple_epochs (ringFixStopReleasedClock).  At a station where an arc is
+        /// named, a link on which a slip could have been missed (kRingFixStopProvenPower) is released with it.
         /// Needs @c network_stop_s, @c network.stop_windup_walk (accumulators that restart together put whole cycles
         /// on dozens of arcs, which the test cannot sort out), @c network.raim_within_epoch (its capture is what the epoch
         /// is solved again from) and the chain's slip row, which unseats the edge.  In (0, 0.1]; 0 (default): off, byte-identical.  Events, counters and a run-end line.

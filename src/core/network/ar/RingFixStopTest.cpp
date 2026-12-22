@@ -136,8 +136,26 @@ void projectOut(const std::vector<RingFixStopTerm>& terms, const ArcStatistic& s
     P = (0.5 * (P + P.transpose())).eval();
 }
 
-/// The accepted links whose loops run through each named tree edge.  Never none: an arc is named only while its columns, less
-/// those of the arcs named before it, carry information, so the edges' columns stay independent on the accepted links.
+/// The accepted links whose own arc is unproven, at the stations of the named arcs: released with them.  An arc without a power
+/// (the named ones have used its columns up) says nothing against its link, which stands in for a named tree edge.
+void releaseDoubted(const RingFixStopTestInput& in, RingFixStopTestResult& r) {
+    std::set<int> stations;
+    for (const RingFixStopNamed& e : r.named)
+        if (static_cast<std::size_t>(e.arc) < in.station.size()) stations.insert(in.station[static_cast<std::size_t>(e.arc)]);
+    if (stations.empty()) return;
+    std::set<int> doubted;
+    for (std::size_t a = 0; a < std::min({in.own_link.size(), in.station.size(), r.power.size()}); ++a) {
+        const int j = in.own_link[a];
+        if (j < 0 || static_cast<std::size_t>(j) >= r.kept.size() || r.kept[static_cast<std::size_t>(j)] == 0) continue;
+        if (stations.count(in.station[a]) != 0 && r.power[a] >= 0.0 && r.power[a] < kRingFixStopProvenPower) doubted.insert(j);
+    }
+    for (const int j : doubted) r.kept[static_cast<std::size_t>(j)] = 0;
+    r.doubted.assign(doubted.begin(), doubted.end());
+}
+
+/// The accepted links whose loops run through each named tree edge.  None is left only where every one was doubted: an arc is
+/// named only while its columns, less those of the arcs named before it, carry information, so the edges' columns are independent
+/// on the links not named.
 void countLinksThrough(const std::vector<std::vector<RingFixStopTerm>>& of_arc, RingFixStopTestResult& r) {
     for (RingFixStopNamed& e : r.named) {
         if (e.link >= 0) continue;
@@ -218,6 +236,7 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in) {
         out.named.push_back(e);
         projectOut(of_arc[a], worst_stat, P, Pw);
     }
+    releaseDoubted(in, out);
     countLinksThrough(of_arc, out);
     return out;
 }
@@ -515,6 +534,7 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     in.terms = under.terms;
     in.n_arcs = static_cast<int>(under.arcs.size());
     in.own_link = under.own_link;
+    for (const auto& [station, sat] : under.arcs) in.station.push_back(station);
     std::string why;
     RingFixStopTestResult res;
     if (networkReplayEpoch(run, ep, datum, ws, est_index_of, dd_build, x_s, why)
@@ -544,10 +564,11 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
             released_by.emplace_back(static_cast<std::size_t>(term.link), &e);
         }
     }
-    std::vector<RingFixLinkId> rejected;
+    std::vector<RingFixLinkId> rejected, doubted;   // every link not accepted; those of them released for their station's sake
     if (res.valid)
         for (std::size_t j = 0; j < under.ids.size(); ++j)
             if (res.kept[j] == 0) rejected.push_back(under.ids[j]);
+    for (const int j : res.doubted) doubted.push_back(under.ids[static_cast<std::size_t>(j)]);
 
     // ---- Taken back: the epoch solved with the accepted links' rows (all of them when nothing was tested), and with the
     //      leaving edges' pins loosened, so that those links place what the edges had attached ----
@@ -581,13 +602,19 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         ++accepted;
     }
     for (const RingFixLinkId& id : broken) rf.stop_pending.erase(id);
-    if (res.valid)
-        for (std::size_t a = 0; a < under.arcs.size(); ++a)
-            if (res.power[a] >= 0.0 && res.power[a] < kRingFixStopProvenPower)
-                ++(own.count(under.arcs[a]) != 0 ? unproven_links : unproven_edges);
     const auto arcName = [&stations](const std::pair<int, std::string>& arc) {
         return ringFixStationName(stations, arc.first) + "-" + arc.second;
     };
+    if (res.valid)
+        for (std::size_t a = 0; a < under.arcs.size(); ++a) {
+            if (!(res.power[a] >= 0.0 && res.power[a] < kRingFixStopProvenPower)) continue;
+            const bool link = under.own_link[a] >= 0;
+            if (link && own.count(under.arcs[a]) == 0) continue;   // a released link's own arc
+            ++(link ? unproven_links : unproven_edges);
+            traces.emitEvent(t, "RINGFIX", "stop_unproven", under.arcs[a].second, ringFixStationName(stations, under.arcs[a].first),
+                             res.power[a], kRingFixStopProvenPower, link ? "link" : "edge",
+                             fmt::format("arc={}", arcName(under.arcs[a])));
+        }
     const auto releaseEvent = [&](const RingFixLinkId& id, std::optional<double> T, std::optional<double> bound,
                                   const char* verdict, const std::string& detail) {
         const RingFixLink& L = rf.links.at(id);
@@ -598,6 +625,10 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     for (const auto& [link, e] : released_by)
         releaseEvent(under.ids[link], e->T, fcyc::chi2Quantile(e->dof, 1.0 - in.level), "test",
                      fmt::format("arc={} dof={}", arcName(under.arcs[static_cast<std::size_t>(e->arc)]), e->dof));
+    for (std::size_t a = 0; a < under.own_link.size(); ++a)
+        if (std::find(res.doubted.begin(), res.doubted.end(), under.own_link[a]) != res.doubted.end())
+            releaseEvent(under.ids[static_cast<std::size_t>(under.own_link[a])], res.power[a], kRingFixStopProvenPower, "unproven",
+                         fmt::format("arc={}", arcName(under.arcs[a])));
     long long edges = 0, refused = 0;
     for (const RingFixStopNamed& e : res.named) {
         const double bound = fcyc::chi2Quantile(e.dof, 1.0 - in.level);
@@ -635,12 +666,16 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     for (const auto& [id, arc] : under.broken)
         releaseEvent(id, std::nullopt, std::nullopt, "arc_ended", fmt::format("arc={}", arcName(arc)));
     networkRingFixStopRelease(run, ep, broken, RingFixResumeClass::Unmeasured);
-    networkRingFixStopRelease(run, ep, rejected, RingFixResumeClass::Shifted);
+    std::vector<RingFixLinkId> shifted;
+    std::set_difference(rejected.begin(), rejected.end(), doubted.begin(), doubted.end(), std::back_inserter(shifted));
+    networkRingFixStopRelease(run, ep, shifted, RingFixResumeClass::Shifted);
+    networkRingFixStopRelease(run, ep, doubted, RingFixResumeClass::Unmeasured);
     const long long n = static_cast<long long>(under.ids.size()), n_out = static_cast<long long>(rejected.size());
     S.loops_ended += static_cast<long long>(broken.size());
     if (tested) {
         S.accepted += accepted;
         S.released += n_out;
+        S.doubted += static_cast<long long>(doubted.size());
         S.edges_named += edges;
         S.edges_refused += refused;
         S.unproven_links += unproven_links;
@@ -652,15 +687,16 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
                      res.valid ? std::optional<double>(res.max_T_kept) : std::nullopt, -2.0 * std::log(in.level),
                      tested ? "tested" : "not_tested",
                      fmt::format("links={} accepted={} released={} edges_named={} edges_refused={} loops_ended={} "
-                                 "unproven_links={} unproven_edges={} waiting={}{}", n, accepted, n_out, edges, refused,
-                                 broken.size(), unproven_links, unproven_edges, rf.stop_pending.size(),
+                                 "unproven_links={} unproven_edges={} doubted={} waiting={}{}", n, accepted, n_out, edges, refused,
+                                 broken.size(), unproven_links, unproven_edges, doubted.size(), rf.stop_pending.size(),
                                  tested ? std::string() : " why=" + why));
     if (tested)
         log->warn("Network (ring fix): TOW {:.1f} {} held link(s) tested together after the stop at the level {:g}: {} "
-                  "accepted, {} released, {} more released with a loop through an ended arc; {} tree edge(s) named, {} of them "
+                  "accepted, {} released ({} of them unproven at a station with a named arc), {} more released with a loop through "
+                  "an ended arc; {} tree edge(s) named, {} of them "
                   "kept with their links released; one cycle would have been missed too often on {} accepted link(s) and {} "
                   "tree edge(s); {} link(s) wait to be seen again.",
-                  t.tow, n, in.level, accepted, n_out, broken.size(), edges, refused, unproven_links, unproven_edges,
+                  t.tow, n, in.level, accepted, n_out, doubted.size(), broken.size(), edges, refused, unproven_links, unproven_edges,
                   rf.stop_pending.size());
     else
         log->error("Network (ring fix): TOW {:.1f} {} held link(s) kept through the stop WITHOUT a test ({}).", t.tow, n, why);

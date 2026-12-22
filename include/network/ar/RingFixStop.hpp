@@ -80,6 +80,7 @@ struct RingFixStopState {
     long long tests{0};             ///< Epochs with a test (the first epoch back; later ones for stations back later).
     long long accepted{0};          ///< Links the test accepted.
     long long released{0};          ///< Links the test released.
+    long long doubted{0};           ///< ...of those, not named themselves: unproven at a station with a named arc.
     long long loops_ended{0};       ///< Links released before it: their loop runs through an arc that ended.
     long long edges_named{0};       ///< Tree edges the test named.
     long long edges_refused{0};     ///< ...kept at the test with their links released (an edge of one band alone was among them).
