@@ -3,7 +3,7 @@
  * @brief Consumer-only replay driver: position-domain grading of a network
  *        product stream that is already written to disk, with no producer solve.
  *
- * The in-process closed-loop harness (`ApplicationNetworkSetup` +
+ * The in-process closed-loop harness (`network/driver/SetupUser.cpp` +
  * `networkEmitStore`) measures whether the user engine recovers integers from
  * the network products, but only while the producer runs, at producer cost.
  * This driver grades the position-domain consequence of an existing product
@@ -300,7 +300,7 @@ int Application::runConsumerReplay() {
     }
     // The same admission door as the live harness.  The harness
     // strips the synced epochs of every system outside processing.active_systems right
-    // after its sync (ApplicationNetworkSetup) and feeds the closed-loop consumer from
+    // after its sync (network/driver/SetupIngest.cpp) and feeds the closed-loop consumer from
     // them.  Without this step the replay's observation vector would differ from the one
     // the live harness feeds (breaking the table in the @file comment), and closed_loop_trace.csv's
     // n_sats would count every system here but only the admitted systems in process.

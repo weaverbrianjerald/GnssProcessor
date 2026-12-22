@@ -268,6 +268,8 @@ add_library(gnss_core STATIC
     src/core/products/SsrCorrectionStore.cpp
     src/core/products/SignalDeclaration.cpp
     src/core/products/NetworkProductEmitter.cpp
+    src/core/products/NetworkProductEmitterPrepass.cpp
+    src/core/products/NetworkProductEmitterState.cpp
     src/core/products/PhaseVisibleStepTest.cpp
     src/core/products/PhaseStepClassTest.cpp
     src/core/products/WanderTerm.cpp
@@ -294,6 +296,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngineUnrecorded.cpp
     src/core/realtime/RealTimeEngineGrossRows.cpp
     src/core/realtime/RealTimeEngineSlipQc.cpp
+    src/core/realtime/RealTimeEngineTurboEdit.cpp
     src/core/realtime/RealTimeEngineThreeCarrier.cpp
     src/core/realtime/RealTimeEngineGfJump.cpp
     src/core/realtime/RealTimeEngineWindUpRestart.cpp

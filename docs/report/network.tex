@@ -20,7 +20,10 @@
 %  measurement/ObservationEquation (one equation for every parameter
 %  set) + network/driver/ApplicationNetwork.cpp (setup and the epoch
 %  source), ApplicationNetworkEpoch.cpp (one epoch: the seam spine),
-%  ApplicationNetworkSetup.cpp, ApplicationNetworkAssembly.cpp,
+%  ApplicationNetworkSetup.cpp (the table of the setup's stages) with
+%  SetupIngest.cpp, SetupProducts.cpp, SetupStations.cpp,
+%  SetupProductSink.cpp and SetupUser.cpp (the stages),
+%  ApplicationNetworkAssembly.cpp,
 %  EpochAdmission, EpochObservers + network/state/RunContext and the
 %  files that define its functions, and the S-system theory in
 %  foundations (\Cref{sec:diff}).
@@ -163,16 +166,22 @@ for new network code (the anti-regrowth decision tree in
 \texttt{CLAUDE.md}) exist to keep both short.
 
 \paragraph{Four stages.}
-A network run has four stages: three translation units and the seam
-sequence between them.
+A network run has four stages: the setup, the assembly, the epoch seams
+and the teardown.
 \begin{itemize}[leftmargin=*, itemsep=1pt]
 \item \textbf{Setup} (\texttt{network/driver/ApplicationNetworkSetup}).
       \texttt{networkValidateInputs\_} rejects a station with no
       observation \texttt{rinex\_path} before anything is allocated.
-      \texttt{networkSetup\_} then builds the station roster and its
+      \texttt{networkSetup\_} then walks the table of the nineteen stages
+      in the same file. The one that sets the
+      threads stands beside the table; the others are described in
+      \texttt{network/driver/SetupStages.hpp} and stand in five
+      files by concern: \texttt{SetupIngest}, \texttt{SetupProducts},
+      \texttt{SetupStations}, \texttt{SetupProductSink} and
+      \texttt{SetupUser}. They build the station roster and its
       synchroniser, the product sink and its declared S-basis contract,
       and, when the closed loop is armed, the test-station engine
-      (\Cref{sec:net-closedloop}). Its output is one
+      (\Cref{sec:net-closedloop}). Their output is one
       \texttt{NetworkSetupResult}, filled in place and neither copyable
       nor movable: three run-long references pin its member addresses,
       so the member declaration order in that header

@@ -4,7 +4,7 @@
  *        IfPhaseSlipDetector written for the user and kinematic paths, which
  *        no shipped configuration reaches.
  *
- * The detector is built only by network setup (ApplicationNetworkSetup.cpp,
+ * The detector is built only by network setup (network/driver/SetupStations.cpp,
  * `network.cycle_slip.if_phase_td`); the user toggle has no instantiation
  * path (the header's note).  On the network path:
  *  - flagging is always deferred to the network pool (setDeferFlagging(true)

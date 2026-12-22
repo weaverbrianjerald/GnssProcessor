@@ -8,10 +8,11 @@
  * Gaussian-equivalent sigma, used by the slip detectors (MW, GF, EWL, GRAPHIC,
  * the ionosphere-variability monitor), the IF-phase median helper and
  * TurboEditResolver; by the real-time user's keep-or-reset tests (DatumHold,
- * MarkKeep, UnsettledFloat); and by the network's emitted phase frame
- * (PhaseFrameHold) and integer-fixing reports (ArLattice, FixedCycles).  A
- * change here moves all of them.  Each caller keeps its own minimum-sample
- * guard and sentinel value; only the arithmetic lives here.
+ * MarkKeep, UnsettledFloat) and its ionosphere from the network's file
+ * (NetworkIonoConstraint, NetworkIonoSameEpoch); and by the network's emitted
+ * phase frame (PhaseFrameHold) and integer-fixing reports (ArLattice,
+ * FixedCycles).  A change here moves all of them.  Each caller keeps its own
+ * minimum-sample guard and sentinel value; only the arithmetic lives here.
  *
  * Both functions take a range (or any container exposing std::begin/std::end),
  * copy it into a scratch buffer, and leave the source unmodified.

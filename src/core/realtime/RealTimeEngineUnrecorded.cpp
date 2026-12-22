@@ -28,147 +28,162 @@
 
 namespace GnssProcessor {
 
-/**
- * @brief Leave out of the solution every satellite that lacks its stream records (the clock rule,
- *        processing.ssr_drop_unrecorded, derived from network.closed_loop.drop_unrecorded; the
- *        phase-bias rule, processing.ssr_drop_unrecorded_phase_bias, derived from
- *        network.closed_loop.drop_unrecorded_phase_bias).
- *
- * A satellite has its clock record when the store returns a clock for it at the model's own
- * freshness limit (getSsrMaxAge), the test by which the model applies the stream's correction.  A
- * satellite without one keeps the a priori clock and no bias, so a term the stream's corrections
- * share would be a between-satellite term in every single difference that pairs it with a corrected
- * satellite.  Under the phase-bias rule a satellite with its clock also needs a phase-bias record for
- * every raw phase signal the receiver uses for it, asked with the phase-bias apply site's own test
- * (ObservationEquation addSsrBias: the bias age limit times the stale-hold factor at the observation
- * time when the bias staleness gate is on, the latest record otherwise); a missing code bias is no
- * reason to leave a satellite out.  The decisions and counters are UnrecordedSatGate's; this seam
- * asks the store, erases the satellites the gate leaves out (before the model chooses its pivot and
- * builds its rows) and logs each edge with its satellite and missing record.  At a drop the model
- * prunes the satellite's ambiguity and ionosphere states as for a satellite out of view; at a
- * readmit they are seeded afresh.  The seam runs before the phase-bias reaction of the epoch
- * (resetOnPhaseBiasDisc), so a satellite left out is not seen by its freshness-flip test.
- *
- * The decoupling edge names the drop's cause (first sighting, record lost while in view, back in
- * view on a record that is too old), the age of the last record of the missing kind and whether the
- * satellite was its constellation's reference satellite at the previous epoch.  The re-coupling edge
- * sets the readmitted satellite's flip memories (phase and code biases) and its discontinuity
- * memories (phase bias, code bias, clock) to the returned records, so the reactions later in the
- * epoch make no second reset of states that are new anyway; the readmit is written to the consumer
- * satellite trace (readmit_unrec) with the gap in the log line.
- *
- * The solvable floor: when fewer satellites keep their records than the corrections-ready gate's
- * min_satellites, the epoch has no corrected solution.  Every satellite is erased, so the filter
- * predicts only.  An empty set makes no state pre-pass in the update, so the seam itself prunes
- * every ambiguity and ionosphere state as for satellites out of view, with the reference satellites,
- * the held pairs and the soft-LLI protections (pruneSatelliteStatesForNoSolution_); the first and
- * last epochs of such a run are events, the epochs are counted, and
- * lastEpochWithoutCorrectedSolution() tells the closed-loop harnesses to mark the epoch.
- */
-void RealTimeEngine::dropUnrecorded(RtEpochContext& ctx) {
-    // The third-signal rule first: a third carrier without its phase-bias record leaves its satellite on the
-    // primary two bands, so the satellite rule below never leaves a satellite out for it.
-    if (config_.ssrDropUnrecordedThirdSignal()) {
-        const SsrCorrectionStore& tstore = ssrStore();
-        const bool   tgate = config_.enableSsrBiasMaxAge();
-        const double tmax  = config_.getSsrBiasMaxAge() * config_.getSsrBiasStaleHoldFactor();
-        const auto&  primary = config_.getArPrimaryBands();
-        for (auto& obs : ctx.modeled_obs) {
-            std::set<char> lacking;
-            for (const auto& kv : obs.modeled) {
-                const std::string& code = kv.first;
-                if (obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
-                if (!isThirdSignal(code, systemName(obs.system), primary)) continue;
-                const bool has = tgate ? tstore.getPhaseBias(obs.satellite, code, obs.time, tmax).has_value()
-                                       : tstore.getPhaseBias(obs.satellite, code).has_value();
-                if (!has) lacking.insert(code[1]);
-            }
-            if (lacking.empty()) continue;
-            ++third_signal_sat_epochs_;
-            for (const char band : lacking) third_signal_removed_ += eraseBandObservables(obs, band);
+namespace {
+
+/// One log line per edge of the satellite rule and of its solvable floor.
+void logUnrecordedEvents(const std::vector<UnrecordedSatGate::Event>& events, std::size_t min_kept,
+                         const std::string& epoch_prefix, const std::shared_ptr<spdlog::logger>& log) {
+    const auto ageText = [](double a) {
+        return a < 0.0 ? std::string("none") : fmt::format("{:.0f} s", a);
+    };
+    for (const auto& ev : events) {
+        switch (ev.kind) {
+        case UnrecordedSatGate::EventKind::Drop:
+            if (ev.missing == UnrecordedSatGate::Missing::PhaseBias)
+                log->info("{}Unrecorded-satellite rule: DROP {} ({}): no phase-bias record for {} "
+                          "(last record {}){}; left out of the solution, its ambiguity and "
+                          "ionosphere pruned",
+                          epoch_prefix, ev.sat, UnrecordedSatGate::causeName(ev.cause), ev.signal,
+                          ageText(ev.record_age_s),
+                          ev.was_reference ? "; it was the reference satellite" : "");
+            else
+                log->info("{}Unrecorded-satellite rule: DROP {} ({}): no stream record (last clock "
+                          "record {}){}; left out of the solution, its ambiguity and ionosphere "
+                          "pruned",
+                          epoch_prefix, ev.sat, UnrecordedSatGate::causeName(ev.cause),
+                          ageText(ev.record_age_s),
+                          ev.was_reference ? "; it was the reference satellite" : "");
+            break;
+        case UnrecordedSatGate::EventKind::Readmit:
+            log->info("{}Unrecorded-satellite rule: READMIT {}: its stream record returned after {}; "
+                      "back in the solution, its ambiguity and ionosphere seeded afresh",
+                      epoch_prefix, ev.sat,
+                      ev.gap_s < 0.0 ? std::string("an unknown gap") : fmt::format("{:.0f} s", ev.gap_s));
+            break;
+        case UnrecordedSatGate::EventKind::NoSolutionBegin:
+            log->warn("{}Unrecorded-satellite rule: NO CORRECTED SOLUTION from this epoch: {} "
+                      "satellite(s) keep their stream records, below the floor of {}; every "
+                      "satellite left out, the filter predicts only",
+                      epoch_prefix, ev.kept, min_kept);
+            break;
+        case UnrecordedSatGate::EventKind::NoSolutionEnd:
+            log->info("{}Unrecorded-satellite rule: corrected solutions RESUME: {} satellite(s) keep "
+                      "their stream records (floor {})", epoch_prefix, ev.kept, min_kept);
+            break;
         }
     }
-    // An unsettled third-signal phase bias (signal_integer 0): its phase leaves the update, its code stays; an event at
-    // both edges (the satellite enters the set, and leaves it to re-enter with a fresh ambiguity).
-    if (config_.getArBand5UnsettledResponse()) {
-        const SsrCorrectionStore& ustore = ssrStore();
-        const auto unsettled = unsettledThirdSignalSatellites(
-            ctx.modeled_obs, config_.getArPrimaryBands(),
-            [&ustore](const std::string& sat, const std::string& code) -> std::optional<bool> {
-                const auto pb = ustore.getPhaseBias(sat, code);
-                if (!pb) return std::nullopt;
-                return pb->signal_integer;
-            });
-        auto ulog = log_manager_.getLogger("rt_engine");
-        std::set<std::string> carriers_now;   // satellites with a third-signal phase this epoch (before the removal)
-        for (const auto& obs : ctx.modeled_obs)
-            for (const auto& kv : obs.modeled)
-                if (kv.first.size() >= 2 && kv.first[0] == 'L' && !isIonoFreePairLabel(kv.first)
-                    && isThirdSignal(kv.first, systemName(obs.system), config_.getArPrimaryBands()))
-                    carriers_now.insert(obs.satellite);
-        for (auto& obs : ctx.modeled_obs) {
-            if (!unsettled.count(obs.satellite)) continue;
-            std::vector<std::string> codes;
-            for (const auto& kv : obs.modeled)
-                if (kv.first.size() >= 2 && kv.first[0] == 'L' && !isIonoFreePairLabel(kv.first)
-                    && isThirdSignal(kv.first, systemName(obs.system), config_.getArPrimaryBands()))
-                    codes.push_back(kv.first);
-            for (const auto& c : codes) eraseObservable(obs, c);
-            ++band5_unsettled_sat_epochs_;
+}
+
+} // namespace
+
+/// The third-signal rule, before the satellite rule: a third carrier without its phase-bias record leaves its satellite
+/// on the primary two bands, so the satellite rule below never leaves a satellite out for it.
+void RealTimeEngine::dropThirdSignalsWithoutBias_(RtEpochContext& ctx) {
+    if (!config_.ssrDropUnrecordedThirdSignal()) return;
+    const SsrCorrectionStore& tstore = ssrStore();
+    const bool   tgate = config_.enableSsrBiasMaxAge();
+    const double tmax  = config_.getSsrBiasMaxAge() * config_.getSsrBiasStaleHoldFactor();
+    const auto&  primary = config_.getArPrimaryBands();
+    for (auto& obs : ctx.modeled_obs) {
+        std::set<char> lacking;
+        for (const auto& kv : obs.modeled) {
+            const std::string& code = kv.first;
+            if (obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
+            if (!isThirdSignal(code, systemName(obs.system), primary)) continue;
+            const bool has = tgate ? tstore.getPhaseBias(obs.satellite, code, obs.time, tmax).has_value()
+                                   : tstore.getPhaseBias(obs.satellite, code).has_value();
+            if (!has) lacking.insert(code[1]);
         }
-        for (const auto& s : unsettled)
-            if (!band5_unsettled_prev_.count(s)) {
-                ++band5_unsettled_entered_;
-                ulog->info("{}Third-signal phase of {} left out: its phase bias is unsettled (band5_unsettled_response)",
-                           ctx.epoch_prefix, s);
-            }
-        for (const auto& s : band5_unsettled_prev_)
-            if (!unsettled.count(s) && carriers_now.count(s)) {   // settled, not set or lost
-                ++band5_unsettled_left_;
-                ulog->info("{}Third-signal phase of {} re-enters with a fresh ambiguity: its phase bias is settled",
-                           ctx.epoch_prefix, s);
-            }
-        band5_unsettled_prev_ = unsettled;
+        if (lacking.empty()) continue;
+        ++third_signal_sat_epochs_;
+        for (const char band : lacking) third_signal_removed_ += eraseBandObservables(obs, band);
     }
-    // An unsettled phase bias on any band: the phase leaves the update, its code stays (ssr_unsettled_phase_out).
-    if (config_.ssrUnsettledPhaseOut()) {
-        const SsrCorrectionStore& pstore = ssrStore();
-        const auto keys = unsettledPhaseSignals(
-            ctx.modeled_obs, [&pstore](const std::string& sat, const std::string& code) -> std::optional<bool> {
-                const auto pb = pstore.getPhaseBias(sat, code);
-                if (!pb) return std::nullopt;
-                return pb->signal_integer;
-            });
-        std::set<std::string> present;   // every raw phase signal this epoch, before the removal
-        for (const auto& obs : ctx.modeled_obs)
-            for (const auto& kv : obs.modeled)
-                if (kv.first.size() >= 2 && kv.first[0] == 'L' && !isIonoFreePairLabel(kv.first))
-                    present.insert(obs.satellite + "|" + kv.first);
-        for (auto& obs : ctx.modeled_obs) {
-            std::vector<std::string> codes;
-            for (const auto& kv : obs.modeled)
-                if (keys.count(obs.satellite + "|" + kv.first)) codes.push_back(kv.first);
-            for (const auto& c : codes) unsettled_phase_rows_ += eraseObservable(obs, c) ? 1 : 0;
+}
+
+/// An unsettled third-signal phase bias (signal_integer 0): its phase leaves the update, its code stays; an event at
+/// both edges (the satellite enters the set, and leaves it to re-enter with a fresh ambiguity).
+void RealTimeEngine::dropUnsettledThirdSignals_(RtEpochContext& ctx) {
+    if (!config_.getArBand5UnsettledResponse()) return;
+    const SsrCorrectionStore& ustore = ssrStore();
+    const auto unsettled = unsettledThirdSignalSatellites(
+        ctx.modeled_obs, config_.getArPrimaryBands(),
+        [&ustore](const std::string& sat, const std::string& code) -> std::optional<bool> {
+            const auto pb = ustore.getPhaseBias(sat, code);
+            if (!pb) return std::nullopt;
+            return pb->signal_integer;
+        });
+    auto ulog = log_manager_.getLogger("rt_engine");
+    std::set<std::string> carriers_now;   // satellites with a third-signal phase this epoch (before the removal)
+    for (const auto& obs : ctx.modeled_obs)
+        for (const auto& kv : obs.modeled)
+            if (kv.first.size() >= 2 && kv.first[0] == 'L' && !isIonoFreePairLabel(kv.first)
+                && isThirdSignal(kv.first, systemName(obs.system), config_.getArPrimaryBands()))
+                carriers_now.insert(obs.satellite);
+    for (auto& obs : ctx.modeled_obs) {
+        if (!unsettled.count(obs.satellite)) continue;
+        std::vector<std::string> codes;
+        for (const auto& kv : obs.modeled)
+            if (kv.first.size() >= 2 && kv.first[0] == 'L' && !isIonoFreePairLabel(kv.first)
+                && isThirdSignal(kv.first, systemName(obs.system), config_.getArPrimaryBands()))
+                codes.push_back(kv.first);
+        for (const auto& c : codes) eraseObservable(obs, c);
+        ++band5_unsettled_sat_epochs_;
+    }
+    for (const auto& s : unsettled)
+        if (!band5_unsettled_prev_.count(s)) {
+            ++band5_unsettled_entered_;
+            ulog->info("{}Third-signal phase of {} left out: its phase bias is unsettled (band5_unsettled_response)",
+                       ctx.epoch_prefix, s);
         }
-        auto plog = log_manager_.getLogger("rt_engine");
-        for (const auto& k : keys)
-            if (!unsettled_phase_prev_.count(k)) {
-                ++unsettled_phase_entered_;
-                plog->debug("{}Phase {} left out: its bias is unsettled (ssr_unsettled_phase_out)", ctx.epoch_prefix, k);
-            }
-        for (const auto& k : unsettled_phase_prev_)
-            if (!keys.count(k) && present.count(k)) {
-                ++unsettled_phase_left_;
-                plog->debug("{}Phase {} returns with a fresh ambiguity: its bias is settled", ctx.epoch_prefix, k);
-            }
-        unsettled_phase_prev_ = keys;
+    for (const auto& s : band5_unsettled_prev_)
+        if (!unsettled.count(s) && carriers_now.count(s)) {   // settled, not set or lost
+            ++band5_unsettled_left_;
+            ulog->info("{}Third-signal phase of {} re-enters with a fresh ambiguity: its phase bias is settled",
+                       ctx.epoch_prefix, s);
+        }
+    band5_unsettled_prev_ = unsettled;
+}
+
+/// An unsettled phase bias on any band: the phase leaves the update, its code stays (ssr_unsettled_phase_out).
+void RealTimeEngine::dropUnsettledPhases_(RtEpochContext& ctx) {
+    if (!config_.ssrUnsettledPhaseOut()) return;
+    const SsrCorrectionStore& pstore = ssrStore();
+    const auto keys = unsettledPhaseSignals(
+        ctx.modeled_obs, [&pstore](const std::string& sat, const std::string& code) -> std::optional<bool> {
+            const auto pb = pstore.getPhaseBias(sat, code);
+            if (!pb) return std::nullopt;
+            return pb->signal_integer;
+        });
+    std::set<std::string> present;   // every raw phase signal this epoch, before the removal
+    for (const auto& obs : ctx.modeled_obs)
+        for (const auto& kv : obs.modeled)
+            if (kv.first.size() >= 2 && kv.first[0] == 'L' && !isIonoFreePairLabel(kv.first))
+                present.insert(obs.satellite + "|" + kv.first);
+    for (auto& obs : ctx.modeled_obs) {
+        std::vector<std::string> codes;
+        for (const auto& kv : obs.modeled)
+            if (keys.count(obs.satellite + "|" + kv.first)) codes.push_back(kv.first);
+        for (const auto& c : codes) unsettled_phase_rows_ += eraseObservable(obs, c) ? 1 : 0;
     }
+    auto plog = log_manager_.getLogger("rt_engine");
+    for (const auto& k : keys)
+        if (!unsettled_phase_prev_.count(k)) {
+            ++unsettled_phase_entered_;
+            plog->debug("{}Phase {} left out: its bias is unsettled (ssr_unsettled_phase_out)", ctx.epoch_prefix, k);
+        }
+    for (const auto& k : unsettled_phase_prev_)
+        if (!keys.count(k) && present.count(k)) {
+            ++unsettled_phase_left_;
+            plog->debug("{}Phase {} returns with a fresh ambiguity: its bias is settled", ctx.epoch_prefix, k);
+        }
+    unsettled_phase_prev_ = keys;
+}
+
+/// Each satellite of the epoch's set with the stream record it lacks, if any, under the armed rules.
+std::vector<UnrecordedSatGate::SatState> RealTimeEngine::unrecordedSatStates_(const RtEpochContext& ctx) const {
     const bool phase_rule = config_.ssrDropUnrecordedPhaseBias();
-    if (!config_.ssrDropUnrecorded() && !phase_rule) return;
-    auto log = log_manager_.getLogger("rt_engine");
-    const std::string& epoch_prefix = ctx.epoch_prefix;
     const GnssTime& current_time = ctx.current_time;
-    std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
+    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
 
     const SsrCorrectionStore& store = ssrStore();
     const double max_age = config_.getSsrMaxAge();
@@ -211,52 +226,17 @@ void RealTimeEngine::dropUnrecorded(RtEpochContext& ctx) {
         }
         sats.push_back(st);
     }
-    const auto min_kept = static_cast<std::size_t>(
-        std::max(1, config_.getCorrectionsReadyGate().min_satellites));
-    std::set<std::string> out;
-    const auto events = unrecorded_gate_.step(sats, out, t_s, min_kept);
-    no_corrected_solution_ = unrecorded_gate_.noSolution();
-    const auto ageText = [](double a) {
-        return a < 0.0 ? std::string("none") : fmt::format("{:.0f} s", a);
-    };
-    for (const auto& ev : events) {
-        switch (ev.kind) {
-        case UnrecordedSatGate::EventKind::Drop:
-            if (ev.missing == UnrecordedSatGate::Missing::PhaseBias)
-                log->info("{}Unrecorded-satellite rule: DROP {} ({}): no phase-bias record for {} "
-                          "(last record {}){}; left out of the solution, its ambiguity and "
-                          "ionosphere pruned",
-                          epoch_prefix, ev.sat, UnrecordedSatGate::causeName(ev.cause), ev.signal,
-                          ageText(ev.record_age_s),
-                          ev.was_reference ? "; it was the reference satellite" : "");
-            else
-                log->info("{}Unrecorded-satellite rule: DROP {} ({}): no stream record (last clock "
-                          "record {}){}; left out of the solution, its ambiguity and ionosphere "
-                          "pruned",
-                          epoch_prefix, ev.sat, UnrecordedSatGate::causeName(ev.cause),
-                          ageText(ev.record_age_s),
-                          ev.was_reference ? "; it was the reference satellite" : "");
-            break;
-        case UnrecordedSatGate::EventKind::Readmit:
-            log->info("{}Unrecorded-satellite rule: READMIT {}: its stream record returned after {}; "
-                      "back in the solution, its ambiguity and ionosphere seeded afresh",
-                      epoch_prefix, ev.sat,
-                      ev.gap_s < 0.0 ? std::string("an unknown gap") : fmt::format("{:.0f} s", ev.gap_s));
-            break;
-        case UnrecordedSatGate::EventKind::NoSolutionBegin:
-            log->warn("{}Unrecorded-satellite rule: NO CORRECTED SOLUTION from this epoch: {} "
-                      "satellite(s) keep their stream records, below the floor of {}; every "
-                      "satellite left out, the filter predicts only",
-                      epoch_prefix, ev.kept, min_kept);
-            break;
-        case UnrecordedSatGate::EventKind::NoSolutionEnd:
-            log->info("{}Unrecorded-satellite rule: corrected solutions RESUME: {} satellite(s) keep "
-                      "their stream records (floor {})", epoch_prefix, ev.kept, min_kept);
-            break;
-        }
-    }
-    // The re-coupling edge: the satellite's states are new this epoch, so the flip and
-    // discontinuity reactions later in the epoch must not reset them a second time.
+    return sats;
+}
+
+/// The re-coupling edge: the satellite's states are new this epoch, so the flip and
+/// discontinuity reactions later in the epoch must not reset them a second time.
+void RealTimeEngine::noteReadmittedSatellites_(const RtEpochContext& ctx,
+                                               const std::vector<UnrecordedSatGate::Event>& events) {
+    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
+    const SsrCorrectionStore& store = ssrStore();
+    const bool   bias_age_gate = config_.enableSsrBiasMaxAge();
+    const double bias_max_age  = config_.getSsrBiasMaxAge() * config_.getSsrBiasStaleHoldFactor();
     for (const auto& ev : events) {
         if (ev.kind != UnrecordedSatGate::EventKind::Readmit) continue;
         for (const auto& obs : modeled_obs) {
@@ -285,6 +265,66 @@ void RealTimeEngine::dropUnrecorded(RtEpochContext& ctx) {
             }
         }
     }
+}
+
+/**
+ * @brief Leave out of the solution every satellite that lacks its stream records (the clock rule,
+ *        processing.ssr_drop_unrecorded, derived from network.closed_loop.drop_unrecorded; the
+ *        phase-bias rule, processing.ssr_drop_unrecorded_phase_bias, derived from
+ *        network.closed_loop.drop_unrecorded_phase_bias).
+ *
+ * A satellite has its clock record when the store returns a clock for it at the model's own
+ * freshness limit (getSsrMaxAge), the test by which the model applies the stream's correction.  A
+ * satellite without one keeps the a priori clock and no bias, so a term the stream's corrections
+ * share would be a between-satellite term in every single difference that pairs it with a corrected
+ * satellite.  Under the phase-bias rule a satellite with its clock also needs a phase-bias record for
+ * every raw phase signal the receiver uses for it, asked with the phase-bias apply site's own test
+ * (ObservationEquation addSsrBias: the bias age limit times the stale-hold factor at the observation
+ * time when the bias staleness gate is on, the latest record otherwise); a missing code bias is no
+ * reason to leave a satellite out.  The decisions and counters are UnrecordedSatGate's; this seam
+ * asks the store, erases the satellites the gate leaves out (before the model chooses its pivot and
+ * builds its rows) and logs each edge with its satellite and missing record.  At a drop the model
+ * prunes the satellite's ambiguity and ionosphere states as for a satellite out of view; at a
+ * readmit they are seeded afresh.  The seam runs before the phase-bias reaction of the epoch
+ * (resetOnPhaseBiasDisc), so a satellite left out is not seen by its freshness-flip test.
+ *
+ * The decoupling edge names the drop's cause (first sighting, record lost while in view, back in
+ * view on a record that is too old), the age of the last record of the missing kind and whether the
+ * satellite was its constellation's reference satellite at the previous epoch.  The re-coupling edge
+ * sets the readmitted satellite's flip memories (phase and code biases) and its discontinuity
+ * memories (phase bias, code bias, clock) to the returned records, so the reactions later in the
+ * epoch make no second reset of states that are new anyway; the readmit is written to the consumer
+ * satellite trace (readmit_unrec) with the gap in the log line.
+ *
+ * The solvable floor: when fewer satellites keep their records than the corrections-ready gate's
+ * min_satellites, the epoch has no corrected solution.  Every satellite is erased, so the filter
+ * predicts only.  An empty set makes no state pre-pass in the update, so the seam itself prunes
+ * every ambiguity and ionosphere state as for satellites out of view, with the reference satellites,
+ * the held pairs and the soft-LLI protections (pruneSatelliteStatesForNoSolution_); the first and
+ * last epochs of such a run are events, the epochs are counted, and
+ * lastEpochWithoutCorrectedSolution() tells the closed-loop harnesses to mark the epoch.
+ */
+void RealTimeEngine::dropUnrecorded(RtEpochContext& ctx) {
+    // The signal rules first, so the satellite rule below never leaves a satellite out for a signal they remove.
+    dropThirdSignalsWithoutBias_(ctx);
+    dropUnsettledThirdSignals_(ctx);
+    dropUnsettledPhases_(ctx);
+
+    if (!config_.ssrDropUnrecorded() && !config_.ssrDropUnrecordedPhaseBias()) return;
+    auto log = log_manager_.getLogger("rt_engine");
+    const std::string& epoch_prefix = ctx.epoch_prefix;
+    const GnssTime& current_time = ctx.current_time;
+    std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
+
+    const double t_s = TimeUtils::continuousGpsSeconds(current_time);
+    const std::vector<UnrecordedSatGate::SatState> sats = unrecordedSatStates_(ctx);
+    const auto min_kept = static_cast<std::size_t>(
+        std::max(1, config_.getCorrectionsReadyGate().min_satellites));
+    std::set<std::string> out;
+    const auto events = unrecorded_gate_.step(sats, out, t_s, min_kept);
+    no_corrected_solution_ = unrecorded_gate_.noSolution();
+    logUnrecordedEvents(events, min_kept, epoch_prefix, log);
+    noteReadmittedSatellites_(ctx, events);
     if (out.empty()) return;
     // The solvable floor: with every satellite erased the update makes no state pre-pass, so the
     // floor prunes the satellite states itself (the decoupling edge of the whole set).
