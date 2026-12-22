@@ -787,8 +787,8 @@ void gfCountJointTest(GfArcJumpCounters& C, const GfJointDecisions& d, std::size
 
 /// The witness rule: a flag within what the station's ionosphere makes by itself
 /// stands only with a second witness on this line of sight at this epoch.  Returns whether the flag stands.
-bool gfFlagWitnessed(SlipQcChannel& qc, int i, const RawSlipObs& row, const GfArcJumpVerdict& v, double abs_r,
-                     double s_sta_m, const std::string& sta_name, const SyncedEpoch& se, NetworkRunTraces& traces) {
+bool gfFlagStands(SlipQcChannel& qc, int i, const RawSlipObs& row, const GfArcJumpVerdict& v, double abs_r,
+                  double s_sta_m, const std::string& sta_name, const SyncedEpoch& se, NetworkRunTraces& traces) {
     const GfArcJumpParams& p = qc.params.gf_jump;
     GfArcJumpCounters& C = qc.counters.gf_jump;
     const auto itd = qc.epoch.if_td_ratio.find({i, row.satellite});
@@ -883,7 +883,7 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
                 continue;
             }
 
-            if (witness_rule && !gfFlagWitnessed(qc, i, row, v, abs_r, s_sta_m, sta_name, se, traces)) continue;
+            if (witness_rule && !gfFlagStands(qc, i, row, v, abs_r, s_sta_m, sta_name, se, traces)) continue;
 
             // A flag: answer it.
             ++C.flags;
