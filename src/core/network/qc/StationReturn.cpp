@@ -339,7 +339,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                               "variance code {:.3f} phase {:.3f}); {}",
                                               sta.name, tow, limit_s,
                                               ctx.knobs.station_way_back ? "its start" : "the out edge", n, reason, vc,
-                                              vp, ctx.knobs.station_way_back ? "out until its retry"
+                                              vp, ctx.knobs.station_way_back ? "out until its next retry, while one is left"
                                                                              : "out to the end of the run"));
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_unsettled", "", sta.name, now_s - rec.out_s,

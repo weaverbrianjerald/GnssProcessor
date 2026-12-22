@@ -1254,6 +1254,7 @@ add_executable(gnss_tests
     tests/network/test_chain_named_rows.cpp
     tests/network/test_run_end_counts.cpp
     tests/network/test_ring_fix_resume.cpp
+    tests/network/test_ring_fix_armed_line.cpp
     tests/network/test_ring_fix_hold_stages.cpp
     tests/network/test_ring_fix_plant.cpp
     tests/network/test_ring_fix_sign_release.cpp

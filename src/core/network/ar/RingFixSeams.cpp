@@ -1095,8 +1095,8 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   "{:.2f} cycle), {} within a {:.0f} s hold-off; moved satellites flagged within {:.0f} s: {}, not: {}.",
                   C.untied_requests, C.untied_applied, C.untied_missed, kRingFixReattachDwellS, C.untied_few,
                   kRingFixReattachMinLinks, C.untied_spread, C.untied_converging, kRingFixReattachMinOffsetIfCyc,
-                  kRingFixReattachMinOffsetWlCyc, C.untied_held_off, kRingFixReattachHoldoffS, C.untied_flagged_after,
-                  C.untied_unflagged_after);
+                  kRingFixReattachMinOffsetWlCyc, C.untied_held_off, kRingFixReattachHoldoffS, kRingFixReattachWatchS,
+                  C.untied_flagged_after, C.untied_unflagged_after);
     if (rf.nn_guard)
         log->warn("Network (ring fix, near-null guard): {} held chord-epoch(s) checked; {} flagged (a deviation fitting k "
                   "near-null steps within {:.2f} m, ionosphere-free within {:.2f} m), {} refused for the ionosphere-free "

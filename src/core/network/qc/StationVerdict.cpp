@@ -104,8 +104,8 @@ void writeOutEdge(StationVerdictCounters& c, NetworkRunTraces& traces, const Gns
     if (returns && rec.out_edges >= StationUserRule::kUnstableOutEdges) {
         rec.final_out = net::StationVerdictFinal::Unstable;
         ++c.sv_unstable;
-        c.sv_report.push_back(fmt::format("UNSTABLE {} at tow {:.1f}: out for the {}rd time; out to the end of "
-                                          "the run, or until its retry where network.station_verdict_retry is on",
+        c.sv_report.push_back(fmt::format("UNSTABLE {} at tow {:.1f}: out {} times; out to the end of the run, or "
+                                          "until its next retry while network.station_verdict_retry leaves it one",
                                           name, tow, rec.out_edges));
         if (topo)
             traces.emitEvent(time, "TOPOLOGY", "sta_unstable", "", name, static_cast<double>(rec.out_edges),
@@ -147,7 +147,7 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
         ++c.sv_p_moving;
         c.sv_report.push_back(fmt::format("UNSTABLE {} at tow {:.1f}: named by the pull after its return ({}): a "
                                           "moving station; out with no second proof, to the end of the run or until "
-                                          "its retry where network.station_verdict_retry is on", name,
+                                          "its next retry while network.station_verdict_retry leaves it one", name,
                                           time.tow, rec.returned_held ? "at its held coordinate" : "adopted"));
         if (topo)
             traces.emitEvent(time, "TOPOLOGY", "sta_unstable", "", name, value, bar, "stay_out",
@@ -161,8 +161,8 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
         rec.final_out = net::StationVerdictFinal::NamedAgain;
         ++c.sv_named_again;
         c.sv_report.push_back(fmt::format("NAMED AGAIN {} at tow {:.1f} by {}: named after its return at its held "
-                                          "coordinate; out to the end of the run, or until its retry where "
-                                          "network.station_verdict_retry is on", name, time.tow, rule));
+                                          "coordinate; out to the end of the run, or until its next retry while "
+                                          "network.station_verdict_retry leaves it one", name, time.tow, rule));
         if (topo)
             traces.emitEvent(time, "TOPOLOGY", "sta_named_again", "", name, value, bar, "stay_out",
                              fmt::format("rule={};returned={:.1f};out_edge={};adoptions={}", rule, rec.returned_s,
@@ -967,7 +967,7 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     "windows of rows in a row, {} past them with the network not fit yet (no earlier window with a median "
                     "share of 0 and half of the median station's rows held); {} named at or over {:g} (a share refused for fraction over the window's median share): {} "
                     "out edge(s), {} of a station already out; {} station(s) out to the end (or until a retry, "
-                    "network.station_verdict_retry), named again by rule K "
+                    "network.station_verdict_retry), named again by rule K or rule V "
                     "after a return at the held coordinate; {} return(s) antenna-like (an up-only offset, "
                     "not adopted).  Largest signals read: {}.  The window open at the run's end is not "
                     "read.  0 windows read is inert wiring (no ring fix rows).",
@@ -1007,7 +1007,8 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     "its position's re-birth; {} named (the carried position offset over its birth sigma at or over {:g}, "
                     "the offset beyond {:g} m horizontal or {:g} m up, in {} windows in a row): {} out edge(s), {} of a "
                     "station already out; {} of the out edges after a "
-                    "return, final for the run (a moving station: sta_unstable, reason moving); {} return(s) "
+                    "return, final for the run or until a retry (network.station_verdict_retry): a moving "
+                    "station (sta_unstable, reason moving); {} return(s) "
                     "antenna-like (an up-only offset, not adopted).  Largest pulls read: {}.  The window open at the run's end is not read.  0 "
                     "station-windows read is inert wiring (no carried position).",
                     c.sv_windows, StationVerdictRule::kFractionWindowS, c.sv_p_read, c.sv_p_under_floor,

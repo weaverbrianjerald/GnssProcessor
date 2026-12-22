@@ -159,7 +159,7 @@ struct Harness {
     /// about the tier split leave it at the MW drain's value.
     bool run(const std::string& sig, double tow_s, std::string& detail,
              OracleOutcome& oc,
-             std::uint8_t cause = RelevelEpochState::kCauseMw) {
+             std::uint16_t cause = RelevelEpochState::kCauseMw) {
         return networkSlipOracleHandle(oracle, 0, kSat, sig, kW + tow_s, cause,
                                        detail, oc);
     }

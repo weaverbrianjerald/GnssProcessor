@@ -371,7 +371,7 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
         // so that a key freed twice keeps both bits.
         auto refloat_signal = [&](int i, const std::string& sat,
                                   const std::string& signal,
-                                  std::uint8_t cause) -> SignalAction {
+                                  std::uint16_t cause) -> SignalAction {
             SignalAction act;
             StationParams& params = stations[i].params;
             for (const auto& [arc, slot] : params.amb) {
@@ -2329,7 +2329,7 @@ GapArcOutcome gapReentryRespondArc(
     std::set<std::pair<int, std::string>>& carry_slipped_ambs,
     const net::ArcTable& arcs,
     double pl_now_s, double pl_max_gap_s,
-    std::uint8_t cause_bits, GapCause primary,
+    std::uint16_t cause_bits, GapCause primary,
     GapReentryLedger& led, SlipQcCounters& qc_cnt, RelevelEpochState* relevel,
     const std::set<std::string>* present_sigs = nullptr,
     bool count_unreachable = true) {
@@ -2783,7 +2783,7 @@ void networkSlipDrainGapReentry(std::vector<NetStation>& stations,
         // counted (pivot_skipped).
         if (i < i_lo) { ++led.pivot_skipped; continue; }
         std::string cause_txt;
-        std::uint8_t cause_bits = RelevelEpochState::kCauseGap;
+        std::uint16_t cause_bits = RelevelEpochState::kCauseGap;
         {
             const auto add = [&cause_txt](const char* t) {
                 if (!cause_txt.empty()) cause_txt += '|';

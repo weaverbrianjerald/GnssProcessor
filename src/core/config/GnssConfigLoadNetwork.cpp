@@ -9308,10 +9308,11 @@ namespace GnssProcessor {
                     throw std::runtime_error("network.station_verdict_return requires network.station_verdict: only a "
                                              "station the verdict took out returns.");
                 log->info("Network: network.station_verdict_return ON: a station out is processed as a still user of "
-                          "the network's products; settled, it returns cold, at its held coordinate within 2 cm "
-                          "horizontally and 4 cm vertically, else at the position it settled at (adopted); not settled "
-                          "3 hours after its out edge, or out a third time, it stays out to the end, or until its "
-                          "retry where network.station_verdict_retry is on.");
+                          "the network's products; settled, it returns cold, at the position it settled at when that "
+                          "is more than 2 cm from its held coordinate horizontally and beyond its stated sigmas "
+                          "(adopted), else at its held coordinate; not settled within 3 hours (longer with "
+                          "network.station_verdict_extend_s), or out a third time, it stays out to the end, or until "
+                          "its next retry while network.station_verdict_retry leaves it one.");
             }
             if (n_back > 0 && !vnc.station_verdict_return)
                 throw std::runtime_error("network.station_verdict_plant: an entry \"STATION@out@back\" brings the "
@@ -9331,8 +9332,8 @@ namespace GnssProcessor {
                           "rows refused for fraction is 0.3 or more over the network's median share in one window of "
                           "10 minutes, read after its first hour of rows and once the network is fit to be read (the "
                           "median station with no row refused for fraction and half of its rows held), goes out; named "
-                          "again after a return at its held coordinate, it stays out to the end, or until its retry "
-                          "where network.station_verdict_retry is on.");
+                          "again after a return at its held coordinate, it stays out to the end, or until its next "
+                          "retry while network.station_verdict_retry leaves it one.");
             }
             vnc.station_verdict_fraction_windows = jval<int>(json, "network.station_verdict_fraction_windows",
                                                              "station_verdict_fraction_windows", 1);
@@ -9359,7 +9360,7 @@ namespace GnssProcessor {
                           "horizontal or 4 cm up), in two windows of 10 minutes in a row goes out; not read "
                           "in a station's first hour after its position's re-birth; named after a return (adopted or "
                           "at its held coordinate), it is a moving station: out with no second proof, to the end or "
-                          "until its retry where network.station_verdict_retry is on.");
+                          "until its next retry while network.station_verdict_retry leaves it one.");
             }
             vnc.station_verdict_variance =
                 jval<bool>(json, "network.station_verdict_variance", "station_verdict_variance", false);
@@ -9371,8 +9372,9 @@ namespace GnssProcessor {
                 log->info("Network: network.station_verdict_variance ON (rule V): a station whose post-fit phase and "
                           "code rows in the network (the mean of w v^2 over 30 minutes) are at or over 4 and 5 times "
                           "the median of its own first four windows, in two windows in a row, goes out; named again "
-                          "after a return at its held coordinate, it stays out to the end, or until its retry where "
-                          "network.station_verdict_retry is on; its reference starts again after an adoption.");
+                          "after a return at its held coordinate, it stays out to the end, or until its next retry "
+                          "while network.station_verdict_retry leaves it one; its reference starts again after an "
+                          "adoption.");
             }
             // The way back (network/qc/StationWayBack.hpp): it proves a final station again by the return's own proof.
             vnc.station_way_back = loadNetworkStationWayBackConfig(json);
@@ -14877,7 +14879,8 @@ namespace GnssProcessor {
                           "(the carried value erased or, with network.zwd_event_inflate_m above 0, kept "
                           "with that sigma added).  A flag on the wet delay of the leveling vehicle, or on "
                           "the receiver clock, the receiver phase bias or the station position of either "
-                          "vehicle, is counted and written as T4_prior prior_unwired, and nothing is done.",
+                          "vehicle, is counted (and, with network.trace_events, written as T4_prior "
+                          "prior_unwired), and nothing is done.",
                           network_carry_zwd_in_block_ ? "wet delay" : "receiver clock");
         }
         // Isolated-arc refloat maturity gate (T2d).  It is evaluated inside the attribution

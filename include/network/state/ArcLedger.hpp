@@ -26,7 +26,7 @@
  *   Absent ---- present ----> Tracking          (birth, generation += 1)
  *   Tracking or Reentered -- missed --> Gap     (gap opens)
  *   Gap ------- present ----> Reentered         (inside the horizon)
- *   Reentered - present ----> Tracking          (one epoch later, silently)
+ *   Reentered - present ----> Tracking          (at the next epoch that holds the station, silently)
  *   Gap ------- horizon ----> Dead              (reason mask records why)
  *   Dead ------ present ----> Tracking          (birth, generation += 1)
  *   Dead ------ forget  ----> record reset (the arc's row stays)
@@ -102,7 +102,7 @@ namespace GnssProcessor {
         Absent,     ///< never seen, or forgotten after death.
         Tracking,   ///< present at this epoch: just born, or present at the previous one too.
         Gap,        ///< missed at least one epoch, still inside the horizon.
-        Reentered,  ///< returned this epoch after a gap (one epoch wide).
+        Reentered,  ///< returned from a gap at the last epoch that held the station.
         Dead        ///< the gap outran the horizon; kept for the forget window.
     };
 

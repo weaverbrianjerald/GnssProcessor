@@ -516,9 +516,10 @@ int networkAmbVehicleRunEnd(const NetworkRunEndView& v) {
     // the wiring is broken, not that the run was quiet.
     if (ctx.knobs.amb_float_kf || config_.getNetworkConfig().trace_amb_state)
         log->info("Network (RF-1 ambiguity vehicle): vehicle=\"{}\"{}, birth_var_floor={} "
-                  "m^2, declared_handover={}.  Mechanism counters: {} drop(s), RAIM's "
-                  "included, {} epoch(s) with a drop before the solve (RAIM's come after "
-                  "it), {} declared S-transform(s) moving {} column(s), {} "
+                  "m^2, declared_handover={}.  Mechanism counters: {} drop(s) by the pass before "
+                  "the solve and by RAIM after it, {} epoch(s) with one of the pass (the entries "
+                  "the ring fix re-opens at a release are counted in its own line), {} declared "
+                  "S-transform(s) moving {} column(s), {} "
                   "joint-block fallback(s).",
                   ctx.knobs.amb_float_kf ? "float_kf" : "level",
                   ctx.knobs.pl_blk_from_vehicle

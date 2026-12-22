@@ -1063,12 +1063,12 @@ struct RelevelPend {
 /// epoch starts with an empty one.  Not snapshotted, by design (forward-only response policy; an epoch after a
 /// resume degrades to the pre-fix path, the conservative direction).
 struct RelevelEpochState {
-    /// Freeing-cause bits (§7.6(c)).  A bitmask because one (station, amb key) can be
-    /// freed by several detectors in the same epoch (an LLI assertion corroborated by an
-    /// MW step marks twice).  The T4 bits name the RAIM erase causes, but the RAIM path writes neither
-    /// @c free_ambs nor @c free_cause (§7.6, confound (1)): only the injected-free drain sets
-    /// kCauseT4Attrib, and no site sets kCauseT4Consens.  Each bit is the place of the cause's row in
-    /// kLatchCauseRows (network/assembly/LatchCauses.hpp), where its count, its name and its words are.
+    // Freeing-cause bits (§7.6(c)).  A bitmask because one (station, amb key) can be
+    // freed by several detectors in the same epoch (an LLI assertion corroborated by an
+    // MW step marks twice).  The T4 bits name the RAIM erase causes, but the RAIM path writes neither
+    // free_ambs nor free_cause (§7.6, confound (1)): only the injected-free drain sets
+    // kCauseT4Attrib, and no site sets kCauseT4Consens.  Each bit is the place of the cause's row in
+    // kLatchCauseRows (network/assembly/LatchCauses.hpp), where its count, its name and its words are.
     /// MW wide-lane integer-jump drain.
     static constexpr std::uint16_t kCauseMw = latchCauseBit("mw");
     /// Receiver LLI loss-of-lock drain.

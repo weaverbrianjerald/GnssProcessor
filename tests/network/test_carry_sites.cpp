@@ -232,9 +232,9 @@ TEST(CarrySites, EveryLocalCarryMapIsASite) {
         EXPECT_TRUE(containers.count((*it)[1].str()))
             << "the local carry map " << (*it)[1].str() << " has no site in NetworkCarrySites";
     }
-    // The station carries moved to the entity tables: each field there that holds a LocalCarry in any form (one, an
-    // array of them) is a site, under the member it was (its FieldDecl row's `was`) or, when it never was one, under
-    // its own name.  A field of a struct that an entity row holds counts through the row's field.
+    // The station carries moved to the entity tables: each field there that holds a LocalCarry (one, an array of them,
+    // one in a std container) is a site, under the member it was (its FieldDecl row's `was`) or, when it never was
+    // one, under its own name.  A field of a struct that an entity row holds counts through the row's field.
     const std::string ent_h = readFile(root / "include" / "network" / "state" / "Entities.hpp");
     ASSERT_FALSE(ent_h.empty());
     const auto containerOf = [](const std::string& entity_field) {
@@ -244,7 +244,12 @@ TEST(CarrySites, EveryLocalCarryMapIsASite) {
         return std::string();
     };
     const std::regex opens(R"(^\s*struct\s+(\w+)\s*(?::[^{]*)?\{)");
-    const std::regex field(R"(^\s*std::[^;()]*\bLocalCarry\b[^;()]*>\s+(\w+)\s*(?:\{[^;]*\})?\s*;)");
+    const std::regex field(R"(^\s*(?:std::[^;()]*\bLocalCarry\b[^;()]*>|LocalCarry)\s+(\w+)\s*)"
+                           R"((?:\[\w+\])?\s*(?:\{[^;]*\})?\s*;)");
+    for (const char* form : {"    LocalCarry held;", "    LocalCarry held[3];", "    LocalCarry held{};",
+                             "    std::optional<LocalCarry> held;",
+                             "    std::array<std::optional<LocalCarry>, 3> held{};"})
+        EXPECT_TRUE(std::regex_search(form, field)) << form;
     std::istringstream lines(ent_h);
     std::string holder;   // the struct the line stands in
     std::set<std::string> seen;
