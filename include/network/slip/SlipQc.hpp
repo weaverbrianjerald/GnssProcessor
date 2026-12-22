@@ -13,15 +13,15 @@
  * fills PassABuffers (network/slip/PassASlipScan) and the calls into the drains
  * (network/slip/PassASlipDrains) are driven, stage by stage, by
  * Application::networkPassASlipScan_ (ApplicationNetworkAssembly.cpp, INC-7);
- * the SB_SLIP D0b timer bracket in ApplicationNetwork.cpp wraps that call.
+ * the SB_SLIP D0b timer bracket in ApplicationNetworkEpoch.cpp wraps that call.
  *
  * Threading: the drains, the common-band verdict seam and the IF-TD driver run
  * serially in station order, so their results are deterministic.  The parallel
  * scan fills PassABuffers, one index-addressed slot per station, and the pure
- * helpers below are safe to call from it.  Cross-epoch slip state stays with its
- * owners: detector internals and the per-(station, pair) IF EWMA scale
- * (NetStation::if_pair_scale) persist in NetStation, and the phase-leveling carry
- * map persists in NetworkCarryState.  The functions declared here own no state.
+ * helpers below are safe to call from it.  Cross-epoch slip state stays with its owners: detector internals and
+ * the per-(station, pair) IF EWMA scale (NetStation::if_pair_scale) persist in NetStation, the raw-slip history in
+ * the slip-QC channel (SlipQcChannel::hist), and the phase-leveling carry (net::ArcState::amb) and the bridge pends
+ * in the entity tables (NetworkRunContext::entities).  The functions declared here own no state.
  */
 
 #include "common/Constants.hpp"
@@ -80,10 +80,10 @@ struct IfTdPairPool {
 
 /// @brief Pooled IF-TD centre and robust scale for one signal pair.
 ///
-/// Shared by @ref GnssProcessor::networkSlipIfTdDriver "networkSlipIfTdDriver" and the common-band scope's read-only
-/// flag preview (SPEC_event_harness §14), so the preview cannot drift from the
-/// decision it previews: the common-band verdict is formed before the drains,
-/// while the pooled flag is decided inside the IF-TD driver, which runs after them.
+/// Shared by @ref GnssProcessor::networkSlipIfTdDriver "networkSlipIfTdDriver", the common-band scope's read-only
+/// flag preview (SPEC_event_harness §14) and the reading of the stations' own moves (StationMove.cpp), so none of
+/// them drifts from the decision: the common-band verdict is formed before the MW refloat drain, while the pooled
+/// flag is decided inside the IF-TD driver, which runs after that drain.
 ///
 /// The centre is removed in raw space because the network common mode (frame /
 /// datum wobble) does not depend on elevation.  The scale excludes the
@@ -119,7 +119,7 @@ inline IfTdPairPool ifTdPoolStats(const std::vector<double>& dd,
 
 /// @brief Empirical-Bayes shrunk IF-TD scale for one (station, signal pair).
 ///
-/// Step 3 of @ref GnssProcessor::networkSlipIfTdDriver "networkSlipIfTdDriver", factored out for the same reason as
+/// Step 2 of @ref GnssProcessor::networkSlipIfTdDriver "networkSlipIfTdDriver", factored out for the same reason as
 /// @ref GnssProcessor::ifTdPoolStats "ifTdPoolStats".  The effective scale shrinks from the network pool prior
 /// toward the station-pair's own EWMA as that pair accumulates clean samples, so
 /// a quiet reference station and a noisy modernized-signal station each get
@@ -175,9 +175,9 @@ int ifTdSatCentreRow(const IfTdCentreSample& s);
 
 /// @brief Fit the two-way centring of one IF-TD signal pair's pool.
 ///
-/// Shared by @ref GnssProcessor::networkSlipIfTdDriver "networkSlipIfTdDriver" and the common-band scope's flag preview, so
-/// the preview centres exactly as the decision does.  The polish runs on the
-/// non-reference samples of the satellites with at least @p min_stations of them
+/// Shared by @ref GnssProcessor::networkSlipIfTdDriver "networkSlipIfTdDriver", the satellites' own steps
+/// (SatelliteStep.cpp) and the common-band scope's flag preview, so the preview centres exactly as the decision
+/// does.  The polish runs on the non-reference samples of the satellites with at least @p min_stations of them
 /// (five sweeps of @ref GnssProcessor::medianPolish2Way "medianPolish2Way"); with no such satellite the fit is empty and
 /// every residual is the raw value less nothing, i.e. the one-way pool centres it.
 /// The result does not depend on the order of @p samples.
@@ -211,8 +211,8 @@ double ifTdSatCentred(const IfTdSatCentre& fit, const IfTdCentreSample& s);
 /// @param step_m      The gate's step m (@ref GnssProcessor::IfPhaseSlipDetector::getLastRefFireMedians "IfPhaseSlipDetector::getLastRefFireMedians").
 /// @param ref_sat     The chain's reference satellite.
 /// @param station_sats The non-reference satellites of the chain at the station this epoch.
-/// @return The corrected step (m), or @c std::nullopt when the reference or none of
-///         @p station_sats has a fitted column (the reset then takes the ordinary path).
+/// @return The corrected step (m), or @c std::nullopt when the reference has no fitted column or none
+///         of @p station_sats has one (the reset then takes the ordinary path).
 std::optional<double> ifTdSatCentreRefStep(const IfTdSatCentre& fit, double step_m,
                                            const std::string& ref_sat,
                                            const std::vector<std::string>& station_sats);
@@ -282,7 +282,7 @@ inline bool ifTdSatClockKeeps(const IfTdSatClockVerdict& v, double r, double thr
 /// (@c network.cycle_slip.if_phase_td_sat_clock_event).  The driver takes a pointer to
 /// this and the rule runs only when the pointer is non-null.
 struct IfTdSatClockSink {
-    std::map<std::string, double>& step_m;   ///< Satellite -> its common step (m), for the clock anchor guard; first pair kind wins.
+    std::map<std::string, double>& step_m;   ///< Satellite -> common step (m), for the carry fold and anchor guard; first pair wins.
     SlipQcCounters&                counters; ///< Run-end counters (@c if_td_clock_*).
 };
 
@@ -363,9 +363,9 @@ struct MwAdmitDecision {
 /**
  * @brief The PASS-A MW refloat admission rule (pure).
  *
- * The legacy half reuses the T0 integer-repair gate on a detect-only path whose
- * consumer never applies the integer, so it grades how cleanly a step rounds, not
- * how far the step stands above the noise.  The evidence half tests the second
+ * The legacy half reuses the T0 integer-repair gate on a detect-only path whose refloat
+ * applies no integer (only the delta bridge, relevel_delta_bridge, uses it), so it grades how cleanly a step
+ * rounds, not how far the step stands above the noise.  The evidence half tests the second
  * property directly, and only on lanes where a strong flag means a slip:
  * BIA-corrected lanes are single-differenced against the detector's own MW pivot,
  * so a pivot S-transform re-reference appears there as a synchronous
@@ -485,7 +485,7 @@ struct PassABuffers {
     /// rule with network.cycle_slip.mw_evidence_refloat armed.  Each candidate
     /// carries the WL integer, its fractional confidence and the WL wavelength so
     /// the delta bridge can use them (SPEC_slip_relevel_walk §6).  Never fill it
-    /// from slip_wl_float (candidate-selector-only contract, MwSlipDetector.hpp).
+    /// from slip_wl_float (candidate-selector-only contract, MwSlipTypes.hpp).
     struct MwRefloatCand {
         std::string sat,        ///< Satellite id.
                     sig1,       ///< First phase signal of the MW pair.
@@ -519,15 +519,15 @@ struct PassABuffers {
     struct MwAdmitCounts {
         long long drop_loose{ 0 };            ///< Known integer, residual too loose, refused.
         long long drop_unknown{ 0 };          ///< No usable integer, refused.
-        /// The satellite of each @ref drop_unknown verdict, in detector order (one entry
-        /// per refused pair).  The identity the producer AR search's suspect-corner mask
+        /// The satellite of each @ref drop_unknown verdict, in detector order (one entry per refused detector
+        /// result, so two per uncombined pair).  The identity the producer AR search's suspect-corner mask
         /// stamps (network/ar/ArSuspect.hpp); filled only while that mask is
         /// armed, and read nowhere else.
         std::vector<std::string> drop_unknown_sats;
         long long evidence_admitted{ 0 };     ///< Admitted by the evidence rule alone (knob on).
         long long evidence_would_admit{ 0 };  ///< Knob off; the evidence rule alone would have admitted it.
         long long legacy_admitted{ 0 };       ///< Admitted by the legacy integer gate.
-        /// Detector pairs the network did not form
+        /// Detector results of pairs the network did not form, two per uncombined pair
         /// (`network.cycle_slip.mw_detect_pairs: primary`), because the pair
         /// carries a band outside the constellation's ionosphere-free pin pair.
         /// Zero under the default `all` and on a two-band lineage, so a nonzero
@@ -557,7 +557,7 @@ struct PassABuffers {
 
 /**
  * @brief Common-band scope seam (SPEC_event_harness.md §14): form one verdict per
- *        (station, satellite) for this epoch, before any drain runs.
+ *        (station, satellite) for this epoch, before the MW refloat drain and all later ones (T0 repairs run first).
  *
  * Reads @c PassABuffers::sta_cb_ev (the parallel region's MW silence, MW flags
  * and LLI), previews the network-pooled IF-TD flag read-only so the equal-count
@@ -567,7 +567,7 @@ struct PassABuffers {
  * rows (armed only) and fills the census in @p out.
  *
  * Runs whether or not the knob is armed.  With it off the verdicts are counted
- * (`would_narrow` is what arming would change), but
+ * (`would_narrow`, `lli_narrowed` and `code_outliers` are what arming would change), but
  * @c CommonBandEpoch::narrowed_at stays empty and no event row is written, so the
  * run is byte-identical.
  *
@@ -647,8 +647,8 @@ void networkSlipDrainT0Repairs(const PassABuffers& pa, const GnssConfig& config_
 /**
  * @brief MW-detect / LLI refloat drain: refloat the ambiguities flagged by an
  *        admitted PASS-A wide-lane candidate or by the receiver's own LLI
- *        loss-of-lock bit.  No integer is applied, so a wrong wide-lane integer
- *        cannot bias the gauge.
+ *        loss-of-lock bit.  The refloat applies no integer, so a wrong wide-lane integer cannot bias the gauge;
+ *        only the delta bridge (network.cycle_slip.relevel_delta_bridge) uses the integer, to shift a carried level.
  *
  * Gated inside on network.cycle_slip.mw_detect; call it unconditionally.  The
  * refloat_signal lambda lives in this drain and is deliberately kept separate
@@ -663,7 +663,7 @@ void networkSlipDrainT0Repairs(const PassABuffers& pa, const GnssConfig& config_
  * separate, warm-only counter.  A cold run therefore writes `mw_wl_slip` /
  * `lli_slip` rows with `action=diagnostic`, as the IF-TD driver does, and still
  * feeds the C3c funnel.  The split is numerically inert:
- * markAmbiguityPendingReseed and the @p carry_slipped_ambs insert run under the
+ * markPendingReseed and the @p carry_slipped_ambs insert run under the
  * same conditions as before it.
  *
  * ### The LLI arm is qualified, not excluded
@@ -704,7 +704,7 @@ void networkSlipDrainT0Repairs(const PassABuffers& pa, const GnssConfig& config_
  *                           tallied here.
  * @param qc_cnt             Run-end slip-QC counters, accumulated into.
  * @param se                 Current synced epoch (event rows / log lines).
- * @param traces             Trace unit (T0_mw_detect event rows).
+ * @param traces             Trace unit (T0_mw_detect event rows, and the bridge's T1_if_slip bridge_replace rows).
  * @param log                Run logger.
  *
  * ### Datum-station slip detect (network.cycle_slip.datum_station_detect)
@@ -925,7 +925,7 @@ void networkSlipDrainWindupRestart(const GnssConfig& config_,
  * An arc that re-appears within @c network.phase_leveling_max_gap_s (loader
  * default 120 s) has its pre-gap leveling carry re-injected at converged weight.
  * No time-difference detector can run on a return epoch (MW needs an adjacent
- * predecessor, IF-TD three consecutive epochs), so without this drain the break
+ * predecessor, IF-TD a value at the previous epoch), so without this drain the break
  * is never marked and the carry bridges it.  A stiff zero-q level carried across
  * such a jump does not degrade gracefully: the solve absorbs the tension
  * elsewhere (standing invariant #1; the measured field cases are in §G3/W1).
@@ -934,18 +934,18 @@ void networkSlipDrainWindupRestart(const GnssConfig& config_,
  *
  *  - `shifted`      the raw MW/GF level moved across the break beyond the
  *                   empirical gate.  Always slipped.
- *  - LLI on return  the receiver asserted loss of lock on either band of the
- *                   primary pair at the return epoch
+ *  - LLI on return  the loss-of-lock digit of either band of the primary pair is not
+ *                   zero at the return epoch: any bit, where the LLI drain reads bit 0 only
  *                   (@c SlipQcParams::gap_reentry_lli, default on).  This is the
  *                   receiver's own verdict about the break, and it is the only
  *                   evidence an unmeasurable resumption can carry.
- *  - `!measurable`  no pre-gap dual-band level existed, so nothing could be
+ *  - `!measurable`  the pre-gap row or the return row had no dual-band level, so nothing could be
  *                   checked (@c gap_reentry_unmeasurable, default off, since
  *                   missing evidence is not evidence of a slip).
  *
  * ## The response is the detector response
  *
- * Both bands' ambiguities (and, under `processing.channel_mode: all`, the
+ * Both bands' ambiguities (and, under `processing.channel_mode: all` or `network.second_phase_channel`, the
  * station's other carried phases of those two bands) are treated as a detected
  * slip: the C3c funnel insert under @p carry_invariant; the pending-reseed mark
  * (where the ambiguity column already exists) and a @c free_ambs latch (cause
@@ -968,15 +968,15 @@ void networkSlipDrainWindupRestart(const GnssConfig& config_,
  * The key is therefore built with @c StateKeys::makeAmbiguityKey, the format the
  * PASS-B inject site reads (@c relevel.free_ambs.count({i, key}) over
  * the parameter set's ambiguity keys) and the format the gap-instrumentation arc
- * classification synthesizes, so a freed arc reads @c shifted_fresh there by
- * construction.  The question "is there anything to protect?" is asked of the
+ * classification synthesizes, so a freed arc reads fresh there by construction (`shifted_fresh`, `clean_fresh` or
+ * `unmeas_fresh`, by the break's level verdict).  The question "is there anything to protect?" is asked of the
  * carry: a @ref GnssProcessor::LocalCarry "LocalCarry" entry for (station, satellite, signal) whose
  * @c last_seen_s is still inside @p pl_max_gap_s is what the inject would fold
  * across the break.  An arc with no such entry (or one already past the window)
  * is counted @c gap_reentry_no_carry and left alone, since the inject would not
  * bridge it either.  Under @p carry_invariant every re-entry is treated as
- * protectable: the DD chord test needs @c NetworkInvariantCarryDriver, a
- * @c runNetwork local that does not reach this seam.  That is the conservative
+ * protectable: the DD chord test needs @c NetworkInvariantCarryDriver (@c NetworkRunEngines::carry_driver),
+ * which this seam does not receive.  That is the conservative
  * direction, because the funnel insert is idempotent and an arc with no carried
  * chord simply re-taps fresh.
  *
@@ -1008,14 +1008,14 @@ void networkSlipDrainWindupRestart(const GnssConfig& config_,
  * @param carry_invariant      DD invariant carry vehicle armed.
  * @param carry_warm           The legacy phase-leveling carry is warm (a stale value can
  *                             exist).  Implies @c network.phase_leveling by
- *                             construction (ApplicationNetwork.cpp: `carry_warm = pl_on
+ *                             construction (ApplicationNetworkEpoch.cpp: `carry_warm = pl_on
  *                             && ...`), which is why a null @p relevel under a warm carry
  *                             is counted as a missing free-epoch latch
  *                             (@c gap_reentry_no_relevel), except under
  *                             @p carry_invariant, where the C3c funnel insert is the
  *                             whole response (@c gap_reentry_dd_only).
  * @param carry_slipped_ambs   C3c funnel, inserted into under @p carry_invariant.
- * @param raw                  This epoch's raw-observable evidence (reads @c resumptions).
+ * @param raw                  This epoch's raw evidence (@c resumptions, @c rows; with @p sid also @c sig_resumptions).
  * @param qc                   Knob snapshot (the @c gap_reentry_* fields).
  * @param arcs          The leveling carry (the arc table), read-only: what a re-entry
  *                             threatens, and the source of the drain's "anything
@@ -1042,11 +1042,11 @@ void networkSlipDrainWindupRestart(const GnssConfig& config_,
  * neither tier saw has no verdict and is handled by
  * @c SlipQcParams::ledger_reentry_refloat, which routes it down the unmeasurable
  * path, so it is refloated only when @c gap_reentry_unmeasurable is also armed.
- * The raw loop still runs, and its detections, verdicts and traces are
- * unchanged, but it does not respond.  This drain owns the census of the whole
+ * The raw loop still runs and its verdict counts are unchanged, but it neither responds nor writes its
+ * `reentry_relevel` rows (the ledger loop writes them, `src=ledger`).  This drain owns the census of the whole
  * population (@c ledger_reentry_* in @ref GnssProcessor::SlipQcCounters "SlipQcCounters"), including the arcs it
- * hands to the per-signal tier, so the denominator is counted once, and four
- * dispositions partition it: freed, bridged, no_carry and pivot_skipped.
+ * hands to the per-signal tier (which counts their freed and no_carry itself), so the denominator is counted once,
+ * and four dispositions partition it: freed, bridged, no_carry and pivot_skipped.
  *
  * Because the response key is the ledger arc's own key,
  * @c gap_reentry_unreachable is never incremented on this path and reads 0 when
@@ -1099,7 +1099,7 @@ void networkSlipDrainGapReentry(std::vector<NetStation>& stations,
  * the semi-codeless L1/L2 phases while the civil L5 tracks through re-enters with
  * an adjacent predecessor.  No resumption is written, no time-difference detector
  * covers the return epoch (MW needs an adjacent predecessor of the same pair,
- * IF-TD three consecutive epochs), and the carried ambiguities of the returning
+ * IF-TD a value of the pair at the previous epoch), and the carried ambiguities of the returning
  * phases would fold across the break.  With a third band present this case is
  * the rule rather than the exception, and @c raw_observed carries band 5 even on
  * a dual-frequency run, so the gap is not specific to the triple-frequency
@@ -1130,7 +1130,7 @@ void networkSlipDrainGapReentry(std::vector<NetStation>& stations,
  * Both edges are events (invariant #7): `T0_gap sig_resume` for every per-signal
  * re-entry, clean ones included, so the tier can be audited for what it declined
  * as well as for what it did, and `T0_gap reentry_relevel` with `scope=signal`
- * for each freed signal.
+ * for each signal that had a carry to protect (the row's action says whether it was freed).
  *
  * ## The co-resumed share (@c SlipQcParams::gap_reentry_coresumed_share)
  *
@@ -1331,7 +1331,7 @@ BridgeReplaceOutcome networkSlipBridgeReplace(
  * back the wrong-integer risk of the mw_only variant behind a small propagated σ.
  */
 struct BridgeV3Solve {
-    bool   ok{false};              ///< False when the solve was rejected (every other member is then unspecified).
+    bool   ok{false};              ///< False when the solve was rejected; then only @ref plane_resid_sigma is valid.
     bool   used_gf{false};         ///< Stage 1 took the E1+E4 route (no MW integer).
     double dn1_cyc{0},             ///< Float ambiguity delta of band 1 (cycles).
            dn2_cyc{0};             ///< Float ambiguity delta of band 2 (cycles).
@@ -1440,14 +1440,14 @@ BridgeReplaceOutcome networkSlipBridgeV3Replace(
  *                           byte-identical).  When non-null and the carry is warm,
  *                           every satellite whose reference-path arc is reset here
  *                           is inserted for a per-satellite discontinuity mark at
- *                           its next actual emit (@c NetworkSolPrep drains it
+ *                           its next actual emit (@c networkSolPrep drains it
  *                           through the same mark-and-serialize path as the B1
  *                           retro-bump, so it lands as an @c R record).
  *
  *                           An explicit mark is used instead of the emitter's
- *                           replay-safe bias-jump test, on which eq34_reattach and
- *                           anchor handovers rely without marking (see their
- *                           handover block in SolPrep.cpp).  Most
+ *                           replay-safe bias-jump test, on which eq34_reattach and anchor handovers rely
+ *                           without marking (see their handover block in SolPrep.cpp), except a handover
+ *                           declared under network.phase_datum_held_basis, which is marked too.  Most
  *                           reference-path slips step the emitted bias past the
  *                           jump gate and are caught by that test (the reset
  *                           population of HANDOFF_edge_response_queue.md §1.1).
@@ -1578,10 +1578,10 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
  * entry, co-erase the LOS iono carry or queue the RAIM funnel; that difference
  * is what the comparison measures.
  *
- * Called after the other PASS-A drains, so the free-epoch latch it fills is read
- * by the PASS-B leveling inject of the same epoch.  The T4 block cannot host it:
- * post-fit RAIM runs after that inject, so a free_ambs insert there would be
- * cleared before any site read it.
+ * Called after the gap re-entry drains of PASS A and before the restarts of opened stations, so the free-epoch
+ * latch it fills is read by the PASS-B leveling inject of the same epoch.  The T4 block cannot host it: post-fit
+ * RAIM runs after that inject and after the harvest, and the latch does not outlive the epoch, so a free_ambs
+ * insert there would reach neither.
  *
  * Harness-only: it acts only on a @c free_epoch directive that @c network.inject
  * staged this epoch, and @p arc_free is empty on every run without the injector,
@@ -1603,7 +1603,7 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
  *                           stays open and reaches the run-end never-fired hard
  *                           error.
  * @param se                 This epoch (event rows).
- * @param traces             Trace bundle; one INJECT row per acted arc.
+ * @param traces             Trace bundle; one INJECT row per directive that acted (its ambs token counts the arcs).
  * @param log                Logger.
  * @param relevel            Free-epoch latch, or nullptr when
  *                           @c cycle_slip.relevel_free_epoch is off (then the
@@ -1631,8 +1631,8 @@ struct NetworkRun;
  *
  * The channel (run.engines.slip_qc) carries the knobs, the per-station cross-epoch state, the
  * epoch's raw evidence and the run-end counters into the PASS-A slip seam and the assembly
- * pre-filter; it is sized once so the per-station EWMAs survive the whole run.  Setup builder
- *: called once from Application::runNetwork, in the order
+ * pre-filter; it is sized once so the per-station EWMAs survive the whole run.  Setup builder:
+ * called once from Application::runNetwork, in the order
  * scripts/nom3_designs/EP4_design.md section 2 states.
  *
  * @param run The network run; fills run.engines.slip_qc.params and run.engines.slip_qc.hist.

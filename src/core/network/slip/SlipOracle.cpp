@@ -438,8 +438,8 @@ void networkSlipOracleArm(NetworkRun& run, LogManager& log_manager_) {
     // ---- End of the bindings ----
     // Oracle slip response, simulation only (network.cycle_slip.oracle_relevel,
     // include/network/slip/SlipOracle.hpp): the level-preserving re-level ceiling.
-    // It is constructed only when armed; every drain takes a NetworkSlipOracle*
-    // that stays null otherwise, so the off path is structurally byte-identical.
+    // It is constructed only when armed; the three drains it serves (MW and loss of lock, IF-TD, wind-up restart)
+    // take a NetworkSlipOracle* that stays null otherwise, so the off path is structurally byte-identical.
     // The load throws on a missing or mis-pointed fixture, which is what keeps
     // the oracle off field data.  The throw propagates to runNetwork's caller like
     // any other fatal setup error; a silent zero-repair run instead would be read

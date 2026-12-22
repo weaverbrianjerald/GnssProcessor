@@ -18,17 +18,17 @@ struct NetworkRunEndView;
  *        MW admission, IF-TD pairs and re-seed, datum stations, gaps, re-entry and the IF-TD
  *        reference gate.
  *
- * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
- * beside it in SlipQcRunEnd.cpp, print in this order, each gated on its own knob:
- *   - networkSlipMwRelevelRunEnd: slip QC: MW and LLI detections, the re-level response.
- *   - networkSlipWindupMwRunEnd: slip QC: wind-up census and restart, anchor-slip handover, MW
- *     admission and scope.
- *   - networkSlipBandResponsesRunEnd: slip QC: IF-TD pairs.
- *   - networkIfTdReseedRunEnd: slip QC: the IF-TD post-flag re-seed (slip-ladder defect
- *     2).
- *   - networkSlipDatumStationRunEnd: slip QC: datum-station detection and LLI corroboration.
- *   - networkSlipGapRefGateRunEnd: slip QC: the gap instrument, re-entry (also per signal), the IF-TD reference
- *     gate.
+ * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined in SlipQcRunEnd.cpp, in print order:
+ *   - networkSlipMwRelevelRunEnd: MW and LLI detections, the re-level response.
+ *   - networkSlipMwReflagRunEnd: the MW re-flag census and skip.
+ *   - networkSlipWindupMwRunEnd: wind-up, anchor-slip handover, MW admission (printed on every run), MW pair scope.
+ *   - networkSlipBandResponsesRunEnd: IF-TD pairs.
+ *   - networkIfTdReseedRunEnd: the IF-TD post-flag re-seed.
+ *   - networkIfTdSatClockRunEnd: the IF-TD satellite clock event.
+ *   - networkIfTdSatCentreRunEnd: the IF-TD two-way centring, or the satellites' own steps.
+ *   - networkClockStepReleaseRunEnd: the clock anchor's release on a satellite's own step.
+ *   - networkSlipDatumStationRunEnd: datum-station detection and LLI corroboration.
+ *   - networkSlipGapRefGateRunEnd: the gap instrument, re-entry (row and per signal), the IF-TD reference gate.
  *   - networkSlipGapCoresumedShareRunEnd: the co-resumed share of the per-signal gap re-entry tier.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).

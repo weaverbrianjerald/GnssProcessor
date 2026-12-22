@@ -2,8 +2,8 @@
  * @file PassASlipScan.cpp
  * @brief The PASS A slip scan stages declared in PassASlipScan.hpp.
  *
- * The bodies were cut verbatim from `Application::networkPassASlipScan_`; only the
- * bindings at the head of each stage and the calls between stages are new.
+ * The bodies were first cut from `Application::networkPassASlipScan_` and have been extended here since, for
+ * example by the stations' signal lines, the phase-family line and the band breaks.
  */
 
 #include "network/slip/PassASlipScan.hpp"
@@ -127,22 +127,22 @@ void passAScanStations(const PassAView& v) {
                                          shared_phase_keys, cbadm_admit);
             a_ok[i] = 1;
 
-            // Slip detection (T0): roll this station's MW + GF arcs forward and
-            // collect per-(sat,signal) integer repairs.  Station-local detector
+            // MW slip detection (T0): roll this station's MW arcs forward and collect integer repairs under turbo_edit
+            // (its resolver also rolls GF arcs, every epoch, slips or not) or, under mw_detect alone, the refloat
+            // candidates, the admission census and the common-band evidence.  Station-local detector
             // state, no shared write, safe in the parallel region.  Runs every
-            // epoch (the resolver has to advance its GF arcs even with no slips)
-            // and regardless of the carry warmup, so the adaptive noise floors are
+            // epoch and regardless of the carry warmup, so the adaptive noise floors are
             // warm when the carry activates.  A detection failure costs only this
-            // station's repairs for this epoch, not the station itself.
+            // station's repairs or candidates for this epoch, not the station itself.
             passAScanMw(v, i, st);
 
             // IF-phase triple-difference slip detection: between-satellite,
-            // between-epoch IF-phase OMC.  Station positions are fixed near truth,
-            // so position_sigma_3d = 0 disables the pre-convergence gate (the gate
-            // that keeps this detector staged on other paths), and st.ecef makes
-            // the inter-epoch geometry correction a no-op (Δpos ≡ 0).  Detector
-            // state is station-local, no shared write, safe here.  Best-effort: a
-            // failure costs only this station's flags for this epoch.
+            // between-epoch IF-phase OMC.  Station positions are held, so
+            // position_sigma_3d = 0 disables the pre-convergence gate (the gate
+            // that keeps this detector staged on other paths).  st.ecef makes the inter-epoch geometry correction
+            // zero, except after a move of the held coordinate (moveStationHeldCoordinate, for example the station
+            // verdict's adoption), which it takes out.  Detector state is station-local, no shared write, safe here.
+            // Best-effort: a failure costs only this station's flags for this epoch.
             if (st.if_slip) {
                 try {
                     sta_if_resets[i] = st.if_slip->detect(modeled[i], 0.0, st.ecef);
@@ -207,13 +207,13 @@ void passAMwDetectOnly(const PassAView& v, int i, NetStation& st,
     // Pair scope.  Under 'primary' the network forms
     // only the pair whose two signals both sit on the
     // constellation's ionosphere-free pin bands; on a lineage
-    // that latches one signal per band, that is the station's
-    // latched band-1 / band-2 pair.  A pair carrying any other
+    // that latches one signal per band, that is one pair of the station's latched signals
+    // (bands 1 and 2 on GPS, 1 and 5 on Galileo).  A pair carrying any other
     // band is not formed at all: no candidate, no refloat, and no
     // entry in the common-band scope's evidence below, so the
-    // detector's view of the epoch is the two-band one.  The
-    // band-5 phase keeps LLI, gap re-entry, IF-TD and the band
-    // scope, which is what gate G2 grades (invariant #1).
+    // detector's view of the epoch is the two-band one.  A phase on another band
+    // (band 5 on GPS) keeps LLI, gap re-entry, IF-TD and the
+    // band scope (invariant #1).
     // 'all' (the default) evaluates the lambda to true for
     // every pair, so an unarmed run is byte-identical.
     const bool mw_pairs_primary =
@@ -364,9 +364,9 @@ void passAFoldDropReasons(const PassAView& v) {
 
     // Fold the drop reasons serially, in station order.  The
     // refusal is per satellite, so it expands to that station's arcs of that
-    // satellite that the admitted lifecycle still calls alive (the brief's rule for a
-    // screen whose identity is coarser than an arc).  A station that threw is left
-    // out: its whole epoch is missing, which is a station outage and not a
+    // satellite that the admitted lifecycle still calls alive (the rule for a
+    // screen whose identity is coarser than an arc).  A station without a modelled row (absent, threw, or every
+    // satellite refused) is left out: its whole epoch is missing, which is a station outage and not a
     // per-satellite screen, and the ledger freezes an absent station's arcs.
     if (sid_screens)
         for (int i = i_lo; i < n_sta_total; ++i) {
@@ -412,8 +412,8 @@ void passASecondCode(const PassAView& v) {
         auto& C = ctx.counters.second_code;
         // Per-(satellite, signal): how many present stations support the column at
         // all, and how many of those support it through the canonical code (not a
-        // companion row).  The registration bar is two stations (see the code-bias
-        // column registration below), so a column with >= 2 supporters of which < 2
+        // companion row).  The registration bar is two stations (networkAssemblyRegisterColumns_,
+        // network/driver/ApplicationNetworkAssembly.cpp), so a column with >= 2 supporters of which < 2
         // are canonical is one that the companion rows put on the wire.
         std::map<std::string, std::pair<int, int>> col_support;   // "sat|signal" -> (total, canonical)
         long long isc_alive = 0;
@@ -459,11 +459,11 @@ void passASecondCode(const PassAView& v) {
             C.cells      += static_cast<long long>(cells.size());
             st.scc_cells_prev = cells;
             st.scc_cells      = std::move(cells);
-            // The receiver inter-signal state census, and its reseed test: a state
-            // this station has held before, did not hold last epoch and holds now was
-            // cold-started instead of restored by the receiver code-bias carry.  That
-            // is the one way the second code channel can determine a receiver bias from a single
-            // epoch of code (standing invariant #1's re-coupling edge).
+            // The receiver inter-signal state census, and its return count (isc_reseeds): a state
+            // this station has held before, did not hold last epoch and holds now.  With network.carry_rx_code_bias
+            // PASS B folds its carried value when the carry last saw it within kRxCbMaxGapS (900 s); only an older
+            // one is cold-started from a single epoch of code (standing invariant #1's re-coupling edge).  The count
+            // does not tell the two apart.
             std::set<std::string> isc_now;
             for (const auto& [cb, cb_slot] : st.params.rx_cb) {
                 if (cb.form != ParamForm::Isc) continue;
@@ -501,13 +501,13 @@ void passASecondPhase(const PassAView& v) {
     // decoupling edge) and before any later reader of `modeled`; this block only
     // reads it.
     //
-    // Four tasks.  (1) Republish each station's second-phase cell set for PASS B: the
-    // row-weight seam has the signal and the satellite of every row and no other way
-    // to tell a second phase from the latched one, because the signal-identity layer builds no
+    // Four tasks.  (1) Republish each station's second-phase cell set, which the gap re-entry drain, PASS B and the
+    // epoch's slip and anchor census read: the row-weight seam has the signal and the satellite of every row and no
+    // other way to tell a second phase from the latched one, because the signal-identity layer builds no
     // receiver state to key on.  (2) Count the cells, both cell edges, the arcs born,
     // the live peak, the contributing stations, and the (satellite, signal) columns
-    // that reached the two-station registration bar only through second phases (the
-    // mechanism's thesis as a number).  (3) Count the fallback occurrences: an
+    // with two or more supporting stations of which fewer than two hold it as their
+    // latched phase.  (3) Count the fallback occurrences: an
     // allow-listed band-1 phase reported for a satellite whose band has no latched
     // phase this epoch, which R1 does not add, by design.  (4) Advance the
     // between-channel witness (R8), observatory only.
@@ -519,9 +519,9 @@ void passASecondPhase(const PassAView& v) {
         const auto& allow = config_.networkSecondPhaseSignals();
         const long long now_ep = static_cast<long long>(ctx.counters.n_loop_epochs);
         // Per-(satellite, signal): how many present stations support the column at
-        // all, and how many of those support it as their latched phase.  The
-        // registration bar is two stations, so a column with >= 2 supporters of which
-        // < 2 are latched is one that the second-phase rows put on the wire.
+        // all, and how many of those support it as their latched phase.  Counted below: >= 2 supporters of which < 2
+        // are latched, a column the second-phase rows put on the wire where network.phase_datum_min_stations is 2;
+        // at its default 1 a column with one latched supporter is on the wire without them.
         std::map<std::string, std::pair<int, int>> col_support;
         long long live = 0, contributing = 0;
         for (int i = 0; i < n_sta_total; ++i) {
@@ -695,9 +695,9 @@ void passARawObservables(const PassAView& v) {
     // Shared raw slip observables (docs/record/SPEC_slip_qc_hardening.md §1), computed once
     // per epoch, here: after present[] is final and before both the drains (the LLI corroboration
     // needs the evidence) and the observability pre-filter (a satellite about to be
-    // pruned must still be measured, which is the trace writer's contract).  Nothing
-    // between this point and the trace writer mutates `modeled`, so the relocated
-    // rows are byte-identical.  Skipped entirely when no consumer asked for them
+    // pruned must still be measured, which is the trace writer's contract).  The trace writer
+    // (networkAssemblyPrefilter_) prints the rows formed here, so a change of `modeled` in between (the tracked
+    // a priori, network.apriori_clock_track) does not reach them.  Skipped entirely when no consumer asked for them
     // (qc.utils null: every consumer inert).
     qc.epoch.reset(stations.size());
     if (qc.armed()) {
@@ -760,8 +760,8 @@ void passARawObservables(const PassAView& v) {
                 return l;
             };
         networkComputeRawObservables(modeled, present, n_sta_total, *qc.utils, qc.epoch,
-                                     // The per-signal list: the gap re-entry's per-signal tier and the
-                                     // three-carrier test read it.
+                                     // The per-signal list: the gap re-entry's per-signal tier, the three-carrier test
+                                     // and the row-level gap breaks (network.amb_float_drop_gap_cover) read it.
                                      qc.params.gap_reentry_per_signal || qc.params.three_carrier.armed(),
                                      // The tracker's band signal from the latch,
                                      // with the mismatch cell counted in both
@@ -811,7 +811,7 @@ void passAIonoCsAdvance(const PassAView& v) {
     // qualify pass's empirical gates (mw_step/gf_step) are the slip reset; lost
     // adjacency (gap / first sighting / pair change through the gate) also
     // resets.  Runs before the drains: the authority is detector-independent
-    // evidence, and the harvest reads it post-solve.
+    // evidence.  Its one reader is the level census (networkLevelAuthorityCensus), which runs before the solve.
     if (qc.params.iono_cs) {
         for (int i = 0; i < n_sta_total; ++i) {
             if (!present[i]
@@ -978,11 +978,11 @@ void passACommonBandVerdict(const PassAView& v, CommonBandEpoch& common_band,
     const int i_lo = v.i_lo;
     PassABuffers& pa = v.pa;
 
-    // Common-band scope (SPEC_event_harness §14): one verdict per (station,
-    // satellite) for this epoch, formed here, before either drain, so the MW
-    // refloat, the LLI free and the IF-TD pair refloat all follow the same decision
-    // and their per-epoch union is exactly `implicated` (Study 3's per-epoch
-    // invariant, §Z.2).  Runs armed or not: the census sizes the mechanism before it is
+    // Common-band scope (SPEC_event_harness §14): one verdict per (station, satellite) for this epoch, formed here,
+    // before the drains that ask it, so the MW refloat, the LLI free, the IF-TD pair refloat, the GF jump and the
+    // three-carrier response all follow the same decision and free nothing outside `implicated` (Study 3's per-epoch
+    // invariant, §Z.2).  The wind-up, gap re-entry, injected-free and station-opening drains do not ask it.
+    // Runs armed or not: the census sizes the mechanism before it is
     // armed (invariant #4).  Only the armed run passes a non-null pointer into the
     // drains, so off is byte-identical.
     // The incumbent anchors as the "sat_signal"-keyed map the scope's prefix scan reads

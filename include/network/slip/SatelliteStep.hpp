@@ -2,7 +2,7 @@
 /**
  * @file SatelliteStep.hpp
  * @brief Each satellite's own between-epoch step as the network's phase sees it, read once per epoch and used by the
- *        IF-TD slip test, its common-band preview and the satellite clock anchor's release.
+ *        IF-TD slip test, its common-band preview, the stations' moves and the satellite clock anchor's release.
  *
  * ## What is read
  *
@@ -13,15 +13,15 @@
  * with e the change of a satellite's a priori clock error (and of its orbit's common part).  The station x satellite
  * fit of the pool (@ref GnssProcessor::ifTdSatCentreFit "ifTdSatCentreFit", five sweeps of a median polish over the
  * satellites with at least @ref GnssProcessor::kSatelliteStepMinStations "kSatelliteStepMinStations" non-reference
- * samples) gives e_s as the satellite's own part, up to one constant per constellation.  A satellite that is only
- * ever a station's reference has no sample of its own; it is read as minus the median station part of the stations
- * that share it, when there are at least that many.
+ * samples) gives e_s as the satellite's own part, up to one constant per constellation.  A satellite with fewer, or
+ * with none because it is always a station's reference, is read as minus the median station part of the stations
+ * that share it as reference, when there are at least that many.
  *
- * ## Its two uses
+ * ## Its uses
  *
- *   - **The slip test** (@c network.cycle_slip.if_phase_td_sat_centre, value @c satellite): a value loses its satellite's
- *     part and gets its reference satellite's part back.  The station's part is NOT taken out: it can be that station's
- *     own slip of its reference, which the @c true form of the key swallows.
+ *   - **The slip test, its preview and the stations' moves** (@c network.cycle_slip.if_phase_td_sat_centre, value
+ *     @c satellite): a value loses its satellite's part and gets its reference satellite's part back.  The station's
+ *     part is NOT taken out: it can be that station's own slip of its reference, which the @c true form swallows.
  *   - **The release of the clock anchor** (@c network.clock_anchor_step_release): a satellite whose step about its
  *     constellation's median is beyond the larger of a floor and a multiple of its own ordinary step goes into
  *     @c EpochEvents::Slip::sat_clock_step, the event the anchor already answers.
@@ -118,7 +118,7 @@ SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
 /**
  * @brief A sample's value with the satellites' own steps taken out: dd - part(satellite) + what the chain gets back.
  *
- * A reference's own sample and a sample of a satellite without a part return their raw value.
+ * A reference's own sample, and one of a satellite without a part or read as a reference only, return their raw value.
  *
  * @param f The pair's fit.
  * @param s The sample.

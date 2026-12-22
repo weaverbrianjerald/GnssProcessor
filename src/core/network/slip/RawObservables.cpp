@@ -3,12 +3,12 @@
  * @brief Shared raw cycle-slip observables and the empirical qualification pass
  *        (slip-QC hardening).
  *
- * @ref networkComputeRawObservables carries the arithmetic of the
- * `network.trace_slip_raw` writer in ApplicationNetworkAssembly.cpp unchanged:
- * the same signal selection, sort, formulas and skip conditions.  When the trace
- * is the only consumer, its rows are byte-identical to the former inline
- * computation.  The qualification pass and the helpers after it have no
- * counterpart in the trace writer.
+ * @ref networkComputeRawObservables carries the arithmetic of the former inline
+ * `network.trace_slip_raw` writer (ApplicationNetworkAssembly.cpp): the same formulas
+ * and skip conditions, and by default the same signal selection (the latched signals,
+ * the family codes and the per-signal list are options).  With the trace the only consumer and
+ * the options off, its rows are byte-identical to the former ones.  The helpers below it and
+ * the qualification pass at the end of the file have no counterpart in the trace writer.
  */
 
 #include "network/slip/RawObservables.hpp"
@@ -42,17 +42,17 @@ bool assertsLli(const PppObservation& obs) {
 }  // namespace
 
 // =====================================================================
-// Raw observable computation (verbatim from the former trace writer)
+// Raw observable computation (the former trace writer's arithmetic, with the tracker, family and per-signal options)
 // =====================================================================
 
 namespace {
 
-/// One phase signal of a satellite that the tracker can use this epoch (its raw phase
-/// and the code of the same signal are both reported), parsed once.
+/// One phase signal of a satellite that the tracker can use this epoch (its raw phase and the code paired with it,
+/// the same signal's or, for a family phase, the member's the receiver reports, are both there), parsed once.
 struct PhaseSignal {
     std::string phase;    ///< The phase code, e.g. "L1C".
     SignalId    signal;   ///< Its signal (band digit and attribute), e.g. 1C.
-    std::string code;     ///< The code of the same signal, e.g. "C1C".
+    std::string code;     ///< The code paired with it: "C1C", or "C1X" for a family phase (network.phase_families).
 };
 
 /// Returns the phase signal that this station latched on @p band, among the signals
@@ -137,7 +137,7 @@ void networkComputeRawObservables(const std::vector<std::vector<PppObservation>>
             // this tracker name each band the same way.  A band with no latch,
             // or whose latched phase is not reported this epoch (band 5 on a
             // dual-frequency posture, or a station that lost that channel),
-            // keeps the lexical pick.
+            // keeps the lexical pick; under band_role_only the second kind leaves the pair (below).
             //
             // gap_tracker_key_mismatch is counted in both knob states and
             // compares the latch with the signal the tracker carries.  Off, that
@@ -193,7 +193,7 @@ void networkComputeRawObservables(const std::vector<std::vector<PppObservation>>
                        - (P1_m * inv1 + P2_m * inv2) / (inv1 + inv2);
                     lli2 = obs.lli_flags.count(s2) ? obs.lli_flags.at(s2) : 0;
                     // Inputs of the CS-GF authority: the code GF and the pair's
-                    // dispersive scale γ−1 (QUEUE 8b successor).  These are struct
+                    // dispersive scale γ−1.  These are struct
                     // fields only; the slip_raw trace writer prints an explicit
                     // column list, so a run with the authority off stays
                     // byte-identical.
@@ -385,7 +385,7 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
                 // wide-lane wavelengths: d_mw is still a level change, but it has
                 // no meaning in cycles of the current pair's lane.  The step is
                 // flagged, not suppressed: the slip detectors use it, and a consumer that
-                // converts d_mw into cycles of one lane refuses it (RawVerdict::pair_changed).
+                // converts d_mw into cycles of one lane refuses it (RawSlipVerdict::pair_changed).
                 v.pair_changed = (pit->second.obs.sig1 != r.sig1)
                               || (pit->second.obs.sig2 != r.sig2);
                 v.d_mw = r.mw_m - pit->second.obs.mw_m;
@@ -497,8 +497,8 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
                 g.gap_epochs = epoch_idx - pit->second.epoch_idx - 1;
                 g.measurable = pit->second.obs.dual && r.dual;
                 // The receiver's LLI at the return epoch, carried alongside the
-                // level evidence: it is the only evidence an unmeasurable
-                // resumption has, and it is the response's second gate.
+                // level evidence: the only evidence the slip verdict reads of an unmeasurable
+                // resumption, and the response's second gate.
                 g.lli1       = r.lli1;
                 g.lli2       = r.lli2;
                 if (g.measurable) {
@@ -535,10 +535,10 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
         // keys on the signal instead.  Satellites already reported at (5) are
         // skipped, so each break is counted once, by the tier that can see it.
         //
-        // The row-level response is a required prerequisite: the de-duplication
-        // list `row_resumed` is filled at (5), so with (5) not reached a
-        // whole-satellite gap would be reported by both tiers and answered
-        // twice.  The loader warns about the combination; here the tier does
+        // The row-level collection (5), armed by the gap instrument or by the response, is a
+        // prerequisite: it fills the de-duplication list `row_resumed`, without which a
+        // whole-satellite gap would be reported here as a gap of each of its signals.  The
+        // loader warns when the response is off; with neither key armed the tier does
         // not run.
         if (p.gap_reentry_per_signal && p.collectsResumptions()) {
             const double gate_gf_sig = std::max(p.k_gf * s_gf, p.gf_floor_m);

@@ -314,10 +314,10 @@ void passAGfArcJumpStage(const PassAView& v, RelevelEpochState* relevel_ptr,
     // bands, the 60/77 family (one or two wide-lane cycles), and a slip repeated in
     // the epoch after an IF-TD flag.  Sited after the
     // IF-TD driver, so a band that driver already freed takes only the cause bit (its
-    // response and bridge pend stay as they were), and before the wind-up, gap
-    // re-entry and injected-free drains, like every freeing
-    // site, so this epoch's PASS-B inject and the anchor-slip handover read the latch
-    // it fills.  No-op unless network.cycle_slip.gf_arc_jump.
+    // response and bridge pend stay as they were), and before the wind-up, gap re-entry and injected-free drains.
+    // This epoch's later stages read the latch it fills, among them the chain election, the ring fix, the float
+    // vehicle's drop, the PASS-B inject and, under the prioritized datum only, the anchor-slip handover.  No-op unless
+    // network.cycle_slip.gf_arc_jump.
     networkSlipDrainGfArcJump(qc, stations, present, i_lo, n_sta_total,
                               carry_invariant, carry_warm, carry_slipped_ambs,
                               se, traces, log, relevel_ptr,
@@ -361,9 +361,9 @@ void passAThreeCarrierStage(const PassAView& v, RelevelEpochState* relevel_ptr,
     const int i_lo = v.i_lo;
 
     // ---- Three-carrier slip test ------------------------------------
-    // (include/network/slip/ThreeCarrier.hpp.)  After the GF jump trigger: its flagged set and
-    // the MW, LLI and IF-TD frees above are the L1/L2 detectors of the identification rule, and a
-    // band they already freed takes only the cause bit.  Before the wind-up, gap re-entry and
+    // (include/network/slip/ThreeCarrier.hpp.)  After the GF jump trigger: the LLI and IF-TD frees above are the
+    // L1/L2 detectors of the identification rule (the MW frees and the GF flags are not), and a band
+    // any drain above already freed takes only the cause bit.  Before the wind-up, gap re-entry and
     // injected-free drains, like every freeing site.  No-op unless network.cycle_slip.three_carrier_m.
     networkSlipDrainThreeCarrier(qc, stations, present, i_lo, n_sta_total,
                                  carry_invariant, carry_warm, carry_slipped_ambs,
@@ -431,9 +431,9 @@ void passAGapReentryStage(const PassAView& v, RelevelEpochState* relevel_ptr,
     const int i_lo = v.i_lo;
 
     // ---- Gap re-entry refloat (gap response) ------------------------------
-    // An arc that re-appears within
-    // network.phase_leveling_max_gap_s has no detector covering its return epoch
-    // (MW needs an adjacent predecessor and IF-TD three consecutive epochs), so its
+    // An arc that re-appears within network.phase_leveling_max_gap_s may have no detector covering its return epoch
+    // (MW keeps an arc across at most 120 s, mw::kDefaultMaxGapSeconds; IF-TD tests a return only where the station's
+    // whole constellation was absent, against the last epoch before the absence), so its
     // pre-gap zero-q leveling level would be re-injected across a break that the raw
     // MW/GF evidence (or the receiver's own LLI) says it did not survive.  This drain
     // is the wired slip response: it marks both bands of a slipped re-entry

@@ -1,14 +1,14 @@
 #pragma once
 /**
  * @file PassASlipScan.hpp
- * @brief The PASS A slip scan of one network epoch as named stages: the parallel station
- *        scan with its MW and IF-phase detectors, the serial folds, the second code and
- *        second phase bookkeeping, the shared raw observables, and the MW census.
+ * @brief The PASS A slip scan of one network epoch as named stages: the parallel station scan with its MW and
+ *        IF-phase detectors, the log of the models' signal lines, the serial folds, the second code and second phase
+ *        bookkeeping, the shared raw observables, the datum station's MW detection, the MW census, the slip warm-up
+ *        after a warm resume and the common-band verdict.
  *
  * `Application::networkPassASlipScan_` (ApplicationNetworkAssembly.cpp) builds a
- * @ref GnssProcessor::PassAView "PassAView" once per epoch and calls the stages in order. A stage reads the view,
- * binds the names it uses at its head, and keeps the body of the scan it was cut from.
- * The serial response drains that follow are in PassASlipDrains.hpp.
+ * @ref GnssProcessor::PassAView "PassAView" once per epoch and calls the stages in order; a stage binds its names at
+ * its head.  The stages of PassASlipDrains.hpp run after the MW census, some before this file's warm-up and verdict.
  *
  * Threading: passAScanStations and the stages it calls (passAScanMw, passAMwDetectOnly,
  * passAMwAdmit, passAMwEvidence) run inside an OpenMP region and write only
@@ -67,7 +67,7 @@ struct PassAView {
     int n_sta_total;                            ///< station count
     bool parallel_on;                           ///< the scan runs under OpenMP
     int n_threads;                              ///< OpenMP thread count
-    bool phase_datum_prioritized;               ///< prioritized phase datum (no special pivot)
+    bool phase_datum_prioritized;               ///< prioritized phase datum or eq34 chain (no special pivot station)
     bool carry_invariant;                        ///< invariant-carry vehicle
     bool trace_flag_rates;                       ///< flag-rate tier counters armed
     bool ar_suspect_armed;                       ///< the AR suspect-corner mask is armed
@@ -87,8 +87,8 @@ struct PassAView {
  *        the loop is safe under OpenMP; present[] and exceptions are folded serially by the
  *        stages that follow.
  *
- * @param v The PASS A view of the epoch.  The stations, the modelled rows, the PASS A buffers
- *          (presence flags, caught exceptions, detector results) and, when armed, the drop-reason
+ * @param v The PASS A view of the epoch.  The stations, the modelled rows, the PASS A buffers (presence flags,
+ *          caught exceptions, the models' lines on their signals, detector results) and, when armed, the drop-reason
  *          slots are written, each at the station's own index.
  */
 void passAScanStations(const PassAView& v);
@@ -112,15 +112,15 @@ void passAScanMw(const PassAView& v, int i, NetStation& st);
  * @param v   The PASS A view of the epoch (configuration and buffers).
  * @param i   Station index: the slot of the PASS A buffers that is written.
  * @param st  The station whose MW detector status is read for the evidence.
- * @param mwr The detector's large wide-lane reset results for this station and epoch, one per
- *            flagged (satellite, signal pair).
+ * @param mwr The detector's large wide-lane reset results for this station and epoch: two per flagged
+ *            (satellite, signal pair), one for each of its signals, and at a loss of lock one per phase, no pair named.
  */
 void passAMwDetectOnly(const PassAView& v, int i, NetStation& st,
                        const std::vector<MwSlipResult>& mwr);
 
 /**
- * @brief Admits each MW flag of one station as a refloat candidate, or counts why it was
- *        not. Writes the station's index-addressed census and candidate slots only.
+ * @brief Admits each MW flag of one station as a refloat candidate, or counts why it was not (a known integer of 0
+ *        cycles can be neither). Writes the station's index-addressed census and candidate slots only.
  *
  * @param v          The PASS A view of the epoch (buffers, suspect-corner arming).
  * @param i          Station index: the census and candidate slots that are written.
@@ -174,12 +174,12 @@ void passALogSignalNotes(const PassAView& v);
 void passAFoldPresent(const PassAView& v);
 
 /**
- * @brief Folds the per-station drop reasons (elevation mask, no model) into the arc
- *        ledger, in station order. A station that threw is left out: its whole epoch is
- *        missing, which is an outage and not a per-satellite screen.
+ * @brief Folds the per-station drop reasons (elevation mask, no model) into the epoch's reason buffer
+ *        (NetworkRunContext::reasons), in station order. A station without a modelled row (absent, threw, or every
+ *        satellite refused) is left out: its whole epoch is missing, an outage and not a per-satellite screen.
  *
- * @param v The PASS A view of the epoch: the per-station drop reasons are read and the run's
- *          arc ledger is written.  Does nothing unless the drop-reason writers are armed.
+ * @param v The PASS A view of the epoch: the per-station drop reasons and the arc ledger are read and the reason
+ *          buffer is written; the ledger folds it later.  Does nothing unless the drop-reason writers are armed.
  */
 void passAFoldDropReasons(const PassAView& v);
 
@@ -194,9 +194,9 @@ void passAFoldDropReasons(const PassAView& v);
 void passASecondCode(const PassAView& v);
 
 /**
- * @brief Second-phase-channel bookkeeping for the epoch: republishes each station's
- *        second-phase cell set for PASS B, counts cells, edges and arcs, and advances the
- *        between-channel witness. Serial and station-ordered; skipped entirely when off.
+ * @brief Second-phase-channel bookkeeping for the epoch: republishes each station's second-phase cell set (read by
+ *        the gap re-entry drain, PASS B and the epoch's slip and anchor census), counts cells, edges and arcs, and
+ *        advances the between-channel witness. Serial and station-ordered; skipped entirely when off.
  *
  * @param v The PASS A view of the epoch: the stations' cell sets and witness memory and the run
  *          counters are written, the modelled rows and presence flags are read.
@@ -230,8 +230,8 @@ void passASecondPhaseWitness(const PassAView& v, int i, NetStation& st, const Pp
  *        and before the drains and the observability pre-filter, then qualifies them and
  *        advances the CS-GF authority. Skipped when no consumer asked for them.
  *
- * @param v The PASS A view of the epoch: the slip-QC channel (raw observables, verdicts, history
- *          and counters) is written; the modelled rows and presence flags are read.
+ * @param v The PASS A view of the epoch: the slip-QC channel (raw observables, verdicts, history, counters) and the
+ *          band breaks the float drop reads (slip_ev.relevel) are written; modelled rows and presence flags are read.
  */
 void passARawObservables(const PassAView& v);
 
@@ -279,8 +279,8 @@ void passAFoldMwAdmission(const PassAView& v);
 void passAResumeSlipWarmup(const PassAView& v, bool& mw_carry_warm);
 
 /**
- * @brief Forms the common-band scope verdict for the epoch, before either drain, and adds
- *        its tallies to the run counters. The verdict is formed armed or not.
+ * @brief Forms the common-band scope verdict for the epoch, before the five drains that ask it (MW, LLI, IF-TD, GF
+ *        jump, three-carrier), and adds its tallies to the run counters. The verdict is formed armed or not.
  *
  * @param v                  The PASS A view of the epoch: the scope evidence collected in the scan
  *                           is read, and the run counters are written.

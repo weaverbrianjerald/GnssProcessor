@@ -21,13 +21,13 @@ struct IfSlipTraceRow {
     double           tow{0.0};            ///< The epoch's time of week (s).
     std::string_view station;             ///< The station's name.
     std::string_view sat;                 ///< The satellite ("G05").
-    std::string_view sig1;                ///< The pair's band-1 phase signal.
-    std::string_view sig2;                ///< The pair's band-2 phase signal.
+    std::string_view sig1;                ///< The pair's first phase signal in key order ("L1C", or "L2W" of L2W_L5Q).
+    std::string_view sig2;                ///< The pair's second phase signal ("L2W" or "L5Q").
     double           el{0.0};             ///< Elevation (deg).
     bool             sat_centre{false};   ///< The satellite centring or the stations' moves are armed: dd may differ from dd_raw.
     double           dd{0.0};             ///< The IF step after the satellite centring and the station's move (m).
     double           dd_raw{0.0};         ///< The IF step before them (m).
-    double           med{0.0};            ///< The station-pair median (m).
+    double           med{0.0};            ///< The median of the pair's pool, over every present station (m).
     double           s_pool{0.0};         ///< The pooled scale (m).
     double           ewma_scale{0.0};     ///< The station's EWMA scale before this epoch's update (m).
     long             count{0};            ///< The station's clean-sample count before this epoch's update.

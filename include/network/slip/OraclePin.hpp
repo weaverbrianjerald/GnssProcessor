@@ -39,10 +39,10 @@
  *
  * ## The gauge: why the pin is a two-way fit and not `lambda * N_true`
  *
- * A raw pin `value_abs = λ·N_true` conflicts with the datum.  The network fixes one
- * arc per (satellite, band) family, the anchor, at the level it carried when it was
- * elected, and station-level phase biases are contained in the ambiguities.  In the
- * run's own frame a non-anchor arc's ambiguity column is
+ * A raw pin `value_abs = λ·N_true` conflicts with the datum.  The prioritized datum fixes one arc per (satellite,
+ * band) family, the anchor, at its pin target (`t_sj` below), and the station-level phase biases are contained in
+ * the ambiguities; the eq34 chain fixes every link of a spanning tree (a family's anchor is then its satellite's
+ * parent station) and estimates those biases.  In the run's own frame a non-anchor arc's ambiguity column is
  *
  *     α_rsj = β_sj + u_rj + λ_j · N_rsj
  *
@@ -54,9 +54,9 @@
  *     the station, is not an integer, and is determined by the data, so the pin does
  *     not overwrite it; it is fitted from the run's own carried values;
  *   - `β_sj` is the family's frame term, fixed by the anchor a(s,j) and its enforced
- *     pin target `t_sj` (`NetStation::pinned_amb_targets`; 0 on the prioritized
- *     default, the carried value under a continuous handover; the fit reads it and
- *     does not assume 0):
+ *     pin target `t_sj` (`NetStation::pinned_amb_targets`; 0 on the prioritized default, the
+ *     carried or held value under a continuous handover or the held basis, an integer number of
+ *     wavelengths under the eq34 chain; the fit reads it and does not assume 0):
  *
  *         β_sj = t_sj − λ_j · N_{a s j} − u_{a j}.
  *
@@ -110,7 +110,7 @@
  *
  * The row is independent of the leveling carry: it is applied whether or not the arc
  * has a @ref GnssProcessor::LocalCarry "LocalCarry" entry, whether or not the slip response freed the arc this
- * epoch, and regardless of the whitened local block (`network.phase_leveling_local_block`).
+ * epoch, and regardless of the whitened local block (the float vehicle's, or `network.phase_leveling_local_block`'s).
  * The step runs only where `legacy_local_inject` holds (phase leveling warm).
  */
 
@@ -197,7 +197,7 @@ struct NetworkOraclePin {
         double      value_m{0.0};       ///< The gauge-consistent absolute value the arc is pinned at (m).
         double      sigma_m{1.0e-4};    ///< The prior sigma of the pin row (m).
         std::size_t ev_index{0};        ///< Index of the owning event in @c network.inject.events.
-        int         n_true{0};      ///< The true integer this value encodes (telemetry).
+        int         n_true{0};      ///< The integer this value encodes: the true one, or the frame file's (telemetry).
     };
     std::map<std::tuple<int, std::string, std::string>, Pin> table;  ///< (station index, satellite, signal) -> the pin of this epoch.
 
@@ -212,7 +212,7 @@ struct NetworkOraclePin {
     long long no_column{0};            ///< Table hit at PASS B, but no row was built (column not in this epoch's A_r, or non-finite).
     long long gauge_pinned_skipped{0}; ///< Table hit at PASS B on a gauge-pinned (anchor) arc; never folded.
     long long fit_iters_total{0};      ///< Sum of determination rounds over active epochs.
-    long long fit_iters_last{0};       ///< Determination rounds of the last active epoch (1 = every station resolved directly from the root anchor).
+    long long fit_iters_last{0};       ///< Determination rounds of the last active epoch (a round also uses the offsets it has just resolved).
     double    fit_resid_rms_cyc{0.0};  ///< Last active epoch: rms over pinned arcs of (value_abs − pinned)/λ.
     double    fit_resid_max_cyc{0.0};  ///< Last active epoch: max |…| of the same.
     long long fit_resid_n{0};          ///< Last active epoch: arcs the residual was measurable on.
@@ -228,8 +228,8 @@ struct NetworkOraclePin {
 
     // ---- Chain-frame mode -------------------------------------------------------
     // With network.cycle_slip.oracle_pin_frame_file set, the table is read from the file
-    // (@ref networkOraclePinFrameTable) instead of the anchor-frame fit: under the
-    // integer-recovering chain every tree link is pinned at an integer target,
+    // (@ref networkOraclePinFrameTable) instead of the anchor-frame fit: under the eq34
+    // chain (network.phase_datum_eq34) every tree link is pinned at an integer target,
     // so a chord's absolute ambiguity in the chain's frame is lambda times an integer that
     // the simulator's truth and the tree's targets give offline, and no station term is
     // fitted.  The file's integers stay valid while the frame does: every listed link the
@@ -254,7 +254,7 @@ struct NetworkOraclePin {
     long long   frame_chords{0};          ///< Chords in the file.
     long long   frame_tree_links{0};      ///< Tree links in the file.
     long long   frame_tree_checked{0};    ///< Listed links the chain pins, found at the file's integer (arc-epochs).
-    long long   frame_tree_unpinned{0};   ///< Tree links of the file the chain does not pin, held by the oracle instead (arc-epochs).
+    long long   frame_tree_unpinned{0};   ///< Tree links of the file the chain does not pin, in scope (held) or not (arc-epochs).
     long long   frame_released_slip{0};   ///< Chords released at a true slip (arcs).
     long long   frame_not_carried{0};     ///< Chords in scope with no carried ambiguity this epoch (arc-epochs; pinned all the same).
     double      frame_changed_tow{-1.0};  ///< TOW at which the chain first pinned a listed link off the file's integer; -1: never.
@@ -338,14 +338,14 @@ int networkOraclePinTrueN(const NetworkOraclePin::Truth& t, double now_s);
  * hard error; this is the field-inertness mechanism.  An arc whose wavelength the
  * provider cannot resolve is dropped and counted in the arming log line.
  *
- * @param config_      Run config (reads `network.inject` + `network.cycle_slip.oracle_truth_root`).
+ * @param config_      Run config (reads `network.inject`, `network.cycle_slip.oracle_truth_root` and
+ *                     `network.cycle_slip.oracle_pin_frame_file`, whose targets it indexes too).
  * @param stations     Joint-solve roster, in station-index order.
  * @param log_manager  For the wavelength provider.
  * @param log          Run logger.
  * @return The constructed pin; never null on success.
- * @throws std::runtime_error when no `oracle_pin` event is armed, on a missing root,
- *         a missing or unreadable station file, a malformed row, an unparseable scope,
- *         or a σ that is not positive and finite.
+ * @throws std::runtime_error when no `oracle_pin` event is armed, on a missing root, a missing or malformed station
+ *         or frame file, a frame arc with no truth or no roster station, a bad scope, or a σ not positive and finite.
  */
 std::unique_ptr<NetworkOraclePin> networkOraclePinLoad(
     const GnssConfig& config_,
@@ -365,7 +365,7 @@ std::unique_ptr<NetworkOraclePin> networkOraclePinLoad(
  * @param stations   Roster (names, `pinned_amb_targets`).
  * @param arcs       `ctx.entities.arcs`: the fit's observations
  *                   (@ref GnssProcessor::LocalCarry::value_abs "LocalCarry::value_abs", never `x_lin`).
- * @param anchor_of  `ctx.carry.this_epoch_anchor`: "<sat>_<sig>" -> anchor station name.
+ * @param anchor_of  `ep.events.phase_datum.this_epoch_anchor`: "<sat>_<sig>" -> anchor station name.
  * @param now_s      Continuous-GPS seconds of this epoch.
  * @param active     Indices into @c pin.scopes whose event has started.
  * @return Determination rounds the fit ran (0 when nothing beyond the roots was
@@ -400,7 +400,7 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
 void networkOraclePinEpoch(NetworkRun& run, const NetworkEpoch& ep);
 
 /**
- * @brief Run-end clause (one log line, every counter of @ref GnssProcessor::NetworkOraclePin "NetworkOraclePin").
+ * @brief Run-end clause: every counter of @c NetworkOraclePin in one line (chain-frame mode: @c frame_* in a second).
  *
  * A run with `rows_injected == 0` has measured nothing, and the line states that
  * in-band.
