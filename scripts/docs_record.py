@@ -80,6 +80,8 @@ STAY_FILES = {
     'docs/INDEX.md': 'the entry point (rewritten to the active set)',
     'docs/CONFIG_promotion_ledger.json': 'the config ledger',
     'docs/CONFIG_promotion_ledger.md': 'the ledger view generated from the JSON',
+    'docs/LEFT_OFF.md': 'what was built and is not switched on, generated from the ledger',
+    'docs/branches_left.json': 'the unmerged branches of that page, read by scripts/ledger_render.py',
     'docs/topics/config-ledger.md': 'the ledger\'s own page',
     'docs/rt_seam_manifest.json': 'read by scripts/rt_seamcut.py',
     'docs/refound/NETWORK_REFOUNDING_2026-09-14.md': 'the current program',
@@ -858,7 +860,8 @@ def do_apply(only=None, code=True, date=None):
     changed = update_split_maps(moves)
     if changed:
         run(['git', 'add', '--'] + changed)
-    run([sys.executable, os.path.join(HERE, 'ledger_render.py')])
+    # A key without its state stops the render's second view, not the move: verify reports it.
+    run([sys.executable, os.path.join(HERE, 'ledger_render.py')], check=False)
     pm = load_path_map()
     pm.update(moves)
     for k in list(pm):                      # a chain old -> mid -> new collapses
@@ -870,6 +873,7 @@ def do_apply(only=None, code=True, date=None):
     if first:
         write_inventory(items, INVENTORY)
     run(['git', 'add', '--', PATH_MAP, 'docs/CONFIG_promotion_ledger.md'] +
+        (['docs/LEFT_OFF.md'] if os.path.exists(os.path.join(ROOT, 'docs', 'LEFT_OFF.md')) else []) +
         ([INVENTORY] if first else []))
     _reset_cache()
     print(f'moved {len(moves)} files; re-pointed {n_l} links and {n_p} path strings in '
