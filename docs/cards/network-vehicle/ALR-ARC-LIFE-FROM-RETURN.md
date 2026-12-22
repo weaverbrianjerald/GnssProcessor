@@ -5,14 +5,14 @@
 - **id:** ALR
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-22. An epoch that the arc ledger does not see right after an arc's return (withheld, left out by the decimation, or without rows of the arc's station) made it date the same run a second time. The life stamp read that date, so the chain's kept row let go of a tree edge whose phase never broke. The ledger now writes the start of a run once, at the birth or at the return, and the stamp reads that. A mend without a key (the author, 2026-12-22: "Yes, no switch"): no output of a run of the record moves. Unit cases show it; two planted simulator runs are owed.
+- **summary:** Pre-registered 2026-12-22. An epoch that the arc ledger does not see right after an arc's return (withheld, left out by the decimation, or without rows of the arc's station) made it date the same run a second time. The life stamp read that date, so the chain's kept row let go of a tree edge whose phase never broke. The ledger now writes the start of a run once, at the birth or at the return, and the stamp reads that. A mend without a key (the author, 2026-12-22: "Yes, no switch"): no output of a run of the record moves. Unit cases show it. A second case of the same class is mended with it: what the chain changed at a withheld epoch stays marked until a solution is stored.
 - **dates:** 2026-12-22
 - **knobs / posture:** no key. Read beside it, the row `kept` of `network.phase_datum_eq34_event_rows` and `network.raim_withhold_sigma0`.
 - **code:** branch `net/arc-life-from-return-2026-12-22` from `int/2026-12-01` (`515f052`): `src/core/network/state/ArcLedger.cpp`, `src/core/network/ar/ArcLife.cpp`, `src/core/network/solve/ChainDatum.cpp`; unit cases in `tests/network/test_network_arc_life.cpp` and `test_network_arc_graph_oracles.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_alr`; tools, forecast and outputs `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/arc_life/`.
 - **source:** the reading of the network folders' comments against the code (card [MNR2](../tooling/MNR2-BATCHES-C-ON.md)); the managing session's order of 2026-12-22.
 
-**Outcome.** Pre-registered; no planted run yet. The defect needs three things at once: an arc returns, it is a tree edge, and the ledger does not see its station in the next epoch. In the eighteen reference runs of 2026-12-21 no epoch is withheld; a station misses an accepted epoch 19 times, and one arc meets the sequence there (WIND00NAM G13 L2W, day 146), which is no tree edge, so no output moves. A disturbed day is where it can act: the release of an edge re-reads its integer from an old carry and re-references what hangs below it.
+**Outcome.** Unit cases show both mends, and three pairs of 2 h and one of 6 h are identical in all 50 parts. No run is planted (last section). The defect needs three things at once: an arc returns, it is a tree edge, and the ledger does not see its station in the next epoch. In the eighteen reference runs of 2026-12-21 no epoch is withheld; a station misses an accepted epoch 19 times, and one arc meets the sequence there (WIND00NAM G13 L2W, day 146), which is no tree edge, so no output moves. A disturbed day is where it can act: the release of an edge re-reads its integer from an old carry and re-references what hangs below it.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -103,3 +103,24 @@ dated once by either rule). Right are 2 for day 154 and 8 for day 155 with Galil
 sequence also needs.
 
 New unit cases: an epoch without the station's rows after a return; such epochs in the random test; the cycle search across a withheld epoch after a return; the run-end line, only when the case was met.
+
+## 2026-12-22 (evening): the runs, the plan withdrawn, and a second case of the class
+
+**Unit cases:** 463 cases of the 29 test files the mends touch, 459 passed, 4 skipped by their own conditions, 0 failed (Release, engine sources `79f5eba`; `arc_life/out/mend_tests.out`).
+
+**The record (section 4, item 2):** the engine of `515f052` against the one with the mends, 2 h on the simulator and on 2026 days 144 and 146, and 6 h on the simulator: 50 of 50 parts identical in
+each pair, but for the name of the station position's carry site, which came with another mend (`arc_life/out/pair_*.txt`).
+
+**The planted sequence (section 4, item 3) is not run.** The card census showed that its first forecast is wrong: the sigma0 that `network.raim_withhold_sigma0` judges is a median over the phase rows of
+all stations, so noise at ten of sixty withholds nothing, and the edges aimed at are pinned at 0 when they return, so a release reads 0 again. The unit cases carry this mend.
+
+**A second case of the class, named by the census.** The election makes its tree the incumbent before the solve. When the epoch then ends without a stored solution, the next election finds no change, and
+two marks were lost with the epoch's events:
+
+| what the election changed | who needs to know | before | now |
+|---|---|---|---|
+| satellites re-referenced by a step nobody knows (`eq34_reref`) | the folds of the carried phase biases, which are still in the old frame | known in that epoch only; the next one folded the old value as an ordinary prior | kept in `phase_anchor_reref` until the stash of a stored epoch, as the anchored election has done since August |
+| keys freed by a cut release | the step declaration on the wire | read from the record of the epoch that emits | kept in `chain_release_keys` until the next emission |
+
+In a stored epoch the two sets are the epoch's own, so no run without a withheld epoch changes. On older runs of 2026 day 153 the census counted 10 of 364 and 22 of 350 re-references in withheld epochs.
+Unit case: an election with a release, neither stash nor emission, and the next election.
