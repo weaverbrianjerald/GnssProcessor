@@ -78,8 +78,7 @@ Three forms compile with MSVC and fail, or hang, on Linux. Each was found in thi
 - **The Linux branch of the build file configures**, with GCC and the target system set to
   Linux, on a Windows machine. No MSVC option is left in its commands.
 - **The sources pass GCC's syntax and type check** (GCC 16.2 from MSYS2, on Windows): the 416
-  engine sources, the 20 sources of the programs and the simulator, and 75 of the 632 test
-  sources.
+  engine sources, the 20 sources of the programs and the simulator, and the 632 test sources.
 - **The modules in `env.sh` load on a submit node**, and GCC 14.3 finds the headers of netCDF,
   curl and zlib there.
 
