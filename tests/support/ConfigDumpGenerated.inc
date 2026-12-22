@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1684 dump statements.
+// 656 public const getters without arguments; 1689 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1205,6 +1205,7 @@ add("getNetworkConfig.ring_fix.nn_guard_tol_gf_m", cfg.getNetworkConfig().ring_f
 add("getNetworkConfig.ring_fix.nn_guard_max_if_m", cfg.getNetworkConfig().ring_fix.nn_guard_max_if_m);
 add("getNetworkConfig.ring_fix.entry_revalidate", cfg.getNetworkConfig().ring_fix.entry_revalidate);
 add("getNetworkConfig.ring_fix.resume_response", cfg.getNetworkConfig().ring_fix.resume_response);
+add("getNetworkConfig.ring_fix.network_stop_s", cfg.getNetworkConfig().ring_fix.network_stop_s);
 add("getNetworkConfig.ring_fix.window_monitor", cfg.getNetworkConfig().ring_fix.window_monitor);
 add("getNetworkConfig.ring_fix.lock_alarm", cfg.getNetworkConfig().ring_fix.lock_alarm);
 add("getNetworkConfig.ring_fix.sign_release", cfg.getNetworkConfig().ring_fix.sign_release);
@@ -1386,6 +1387,9 @@ add("getNetworkConfig.sat_phase_bias_drift.level", cfg.getNetworkConfig().sat_ph
         add(p1_ + ".q_m2ps", v1_[i1_].q_m2ps);
     }
 }
+add("getNetworkConfig.clock_anchor_step_release", cfg.getNetworkConfig().clock_anchor_step_release);
+add("getNetworkConfig.clock_anchor_step_release_floor_m", cfg.getNetworkConfig().clock_anchor_step_release_floor_m);
+add("getNetworkConfig.clock_anchor_step_release_k", cfg.getNetworkConfig().clock_anchor_step_release_k);
 add("getNetworkConfig.zwd_birth_prior_sigma_m", cfg.getNetworkConfig().zwd_birth_prior_sigma_m);
 add("getNetworkConfig.zwd_birth_prior_mean_m", cfg.getNetworkConfig().zwd_birth_prior_mean_m);
 add("getNetworkConfig.zwd_climatology_alarm_m", cfg.getNetworkConfig().zwd_climatology_alarm_m);
@@ -1543,6 +1547,7 @@ add("getNetworkConfig.trace_postfit_keyed", cfg.getNetworkConfig().trace_postfit
 add("getNetworkConfig.trace_postfit_rows", cfg.getNetworkConfig().trace_postfit_rows);
 add("getNetworkConfig.trace_station_block", cfg.getNetworkConfig().trace_station_block);
 add("getNetworkConfig.trace_station_pd_null", cfg.getNetworkConfig().trace_station_pd_null);
+add("getNetworkConfig.station_pd_rank_floor", cfg.getNetworkConfig().station_pd_rank_floor);
 add("getNetworkConfig.trace_consumer_sat", cfg.getNetworkConfig().trace_consumer_sat);
 add("getNetworkConfig.disc_mark_scope", cfg.getNetworkConfig().disc_mark_scope);
 add("getNetworkConfig.datum_change_mark_scope", cfg.getNetworkConfig().datum_change_mark_scope);

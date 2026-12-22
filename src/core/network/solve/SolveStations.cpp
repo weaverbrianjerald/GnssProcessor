@@ -16,6 +16,7 @@
 #include "rinex/MultiRinexSync.hpp"
 #include <spdlog/spdlog.h>
 #include <fmt/format.h>
+#include <cmath>   // std::isfinite (the rank-test floor's closest admitted block)
 #include "network/assembly/ParamInventory.hpp"
 #include "network/assembly/MultiGnss.hpp"
 #include "network/solve/StationEntry.hpp"
@@ -62,11 +63,15 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
     // unconditional (free, no output); the knob (trace_station_pd_null) arms the
     // kernel's eigen read and these event rows.
     const bool pd_null_on = nc.trace_station_pd_null;
+    const bool pd_floor_on = nc.station_pd_rank_floor > 0.0;
     int  n_pd_dropped_ep  = 0;
     auto pdDropEvent = [&](const NetStation& sta, const StationAssembly& RA,
                            const char* action) {
         ++ctx.counters.pd_drop_total;
         ++n_pd_dropped_ep;
+        // network.station_pd_rank_floor: the refusals the floor adds to the pivot test.
+        if (pd_floor_on && est.normals().lastStationPdFailure().by_floor)
+            ++ctx.counters.pd_floor_refused;
         if (!pd_null_on) return;
         const auto& f = est.normals().lastStationPdFailure();
         if (!f.valid) {
@@ -150,6 +155,14 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
                 ctx.counters.sen_refuse_family_ep[sta.name] = fam;
         }
         ++ctx.counters.pd_drop_named;
+        // A refusal by the rank-test floor names its ratio and the column of its pivot; any
+        // other rejection's detail is unchanged.
+        if (f.by_floor) {
+            const auto fc = static_cast<std::size_t>(f.floor_col);
+            cols += fmt::format(";floor_ratio={:.3e};floor_col={}", f.floor_ratio,
+                                (f.floor_col >= 0 && fc < names.size()) ? dirName(names[fc])
+                                                                       : std::string("?"));
+        }
         traces.emitEvent(se.time, "TOPOLOGY", "sta_pd_dropped", "", sta.name,
                          f.ev_min, f.d_ref, action,
                          // `statistic` carries ev_min too, but emitEvent formats every
@@ -281,6 +294,17 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
             present[i] = false;
             continue;
 
+        }
+        // network.station_pd_rank_floor: how close an admitted block came to the floor.
+        if (pd_floor_on) {
+            const double r = est.normals().stationPivotRoundingRatio(
+                static_cast<std::size_t>(est_index_of[i]));
+            auto& c = ctx.counters;
+            if (std::isfinite(r) && (c.pd_floor_min_admitted < 0.0 || r < c.pd_floor_min_admitted)) {
+                c.pd_floor_min_admitted = r;
+                c.pd_floor_min_station  = st.name;
+                c.pd_floor_min_tow      = se.time.tow;
+            }
         }
 
         // Phase-leveling carry: fold this station's diagonal carried prior into its

@@ -858,11 +858,13 @@ namespace GnssProcessor {
                 throw std::runtime_error("network.apriori_clock_track requires "
                                          "network.apriori_source sp3_brdc_clock (it tracks the "
                                          "broadcast a priori)");
-            if (!(network_cycle_slip_if_phase_td_ && network_config_->slip_qc.if_phase_td_sat_centre))
+            if (!(network_cycle_slip_if_phase_td_
+                  && network_config_->slip_qc.if_phase_td_sat_centre
+                         == SlipQcConfig::IfTdCentre::StationAndSatellite))
                 throw std::runtime_error("network.apriori_clock_track requires "
                                          "network.cycle_slip.if_phase_td with "
-                                         "network.cycle_slip.if_phase_td_sat_centre (the columns "
-                                         "it follows)");
+                                         "network.cycle_slip.if_phase_td_sat_centre true (the "
+                                         "columns it follows)");
         }
 
         // The fixed-cycle fold's interlocks, here for the reason given for the
@@ -2202,6 +2204,14 @@ namespace GnssProcessor {
             if (rf.resume_response != "off" && rf.resume_response != "release" && rf.resume_response != "revalidate")
                 throw std::runtime_error("network.ring_fix.resume_response must be \"off\", \"release\" or "
                                          "\"revalidate\" (got \"" + rf.resume_response + "\").");
+            rf.network_stop_s = jval<double>(json, "network.ring_fix.network_stop_s", "network_ring_fix_network_stop_s",
+                                             0.0);
+            if (rf.network_stop_s != 0.0 && !(rf.network_stop_s >= 60.0 && rf.network_stop_s <= 86400.0))
+                throw std::runtime_error("network.ring_fix.network_stop_s must be 0 (off) or in [60, 86400] s.");
+            if (rf.network_stop_s > 0.0 && rf.resume_response == "off")
+                throw std::runtime_error("network.ring_fix.network_stop_s puts every held link through the response to a "
+                                         "tracking break: it needs network.ring_fix.resume_response \"release\" or "
+                                         "\"revalidate\".");
             rf.window_monitor = jval<bool>(json, "network.ring_fix.window_monitor", "network_ring_fix_window_monitor",
                                            false);
             rf.lock_alarm = jval<bool>(json, "network.ring_fix.lock_alarm", "network_ring_fix_lock_alarm", false);
@@ -3501,6 +3511,20 @@ namespace GnssProcessor {
                       "of the null eigenvector as parameter labels.  One symmetric "
                       "eigen-decomposition per REJECTED block only; the rejection and the "
                       "station drop are unchanged (measure-only, solve byte-identical).");
+        }
+        // The floor of the station rank test against rounding.  Solve-affecting where a block
+        // lies below it (the station is refused for the epoch); off computes nothing.
+        network_config_->station_pd_rank_floor =
+            jval<double>(json, "network.station_pd_rank_floor", "station_pd_rank_floor", 0.0);
+        {
+            const double f = network_config_->station_pd_rank_floor;
+            if (!(f == 0.0 || (f > 0.0 && f <= 1000.0)))
+                throw std::runtime_error("network.station_pd_rank_floor must be 0 (off) or in (0, 1000].");
+            if (f > 0.0)
+                log->info("Network: network.station_pd_rank_floor {:g} ON: a station block whose "
+                          "smallest LDLT pivot lies below {:g} times the rounding the "
+                          "factorization can carry into it is refused like any rejected block "
+                          "(the same drop, events and return).  Off computes nothing.", f, f);
         }
         // Per-satellite readout of the closed-loop consumer.  Trace-only,
         // measure-only (the harvest reads state the consumer's epoch has already
@@ -7626,10 +7650,24 @@ namespace GnssProcessor {
             // IF-TD two-way centring: the pooled test thresholds the residual of a station x
             // satellite median polish, so a satellite's common between-epoch change (the a
             // priori clock's misfit) is not read as a slip at every station.  Changes the
-            // solve; default off; not fingerprinted.
-            sq.if_phase_td_sat_centre =
-                jval<bool>(json, "network.cycle_slip.if_phase_td_sat_centre",
-                           "network_cycle_slip_if_phase_td_sat_centre", false);
+            // solve; default off; not fingerprinted.  One key, three values: false, true (the
+            // station's part is taken out too) and "satellite" (it is not).
+            sq.if_phase_td_sat_centre = SlipQcConfig::IfTdCentre::None;
+            if (jhas(json, "network.cycle_slip.if_phase_td_sat_centre",
+                     "network_cycle_slip_if_phase_td_sat_centre")) {
+                const nlohmann::json& form =
+                    jsection(json, "network.cycle_slip.if_phase_td_sat_centre",
+                             "network_cycle_slip_if_phase_td_sat_centre");
+                if (form.is_boolean())
+                    sq.if_phase_td_sat_centre = form.get<bool>()
+                                                    ? SlipQcConfig::IfTdCentre::StationAndSatellite
+                                                    : SlipQcConfig::IfTdCentre::None;
+                else if (form.is_string() && form.get<std::string>() == "satellite")
+                    sq.if_phase_td_sat_centre = SlipQcConfig::IfTdCentre::Satellite;
+                else
+                    throw std::runtime_error("network.cycle_slip.if_phase_td_sat_centre must be "
+                                             "false, true or \"satellite\".");
+            }
             sq.if_phase_td_sat_centre_min_stations =
                 jval<int>(json, "network.cycle_slip.if_phase_td_sat_centre_min_stations",
                           "network_cycle_slip_if_phase_td_sat_centre_min_stations", 4);
@@ -7640,13 +7678,28 @@ namespace GnssProcessor {
                            "used.", sq.if_phase_td_sat_centre_min_stations);
                 sq.if_phase_td_sat_centre_min_stations = 4;
             }
-            if (sq.if_phase_td_sat_centre) {
+            if (sq.if_phase_td_sat_centre != SlipQcConfig::IfTdCentre::None) {
                 if (!network_cycle_slip_if_phase_td_)
                     log->warn("Network (IF-TD two-way centring): "
                               "network.cycle_slip.if_phase_td_sat_centre is armed without "
                               "network.cycle_slip.if_phase_td.  No IF-TD detector is built, so "
                               "nothing is centred: the knob is INERT.");
-                else
+                else if (sq.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite) {
+                    log->info("Network (IF-TD satellite steps): ON.  Each satellite's own part of "
+                              "the station x satellite fit of a signal pair's between-epoch "
+                              "double differences (5 or more stations) is taken out of its values "
+                              "and its reference satellite's part put back; the station's part "
+                              "stays in.  A reference-gate reset is kept when the reference's own "
+                              "part explains the station's step.  SOLVE-AFFECTING; not "
+                              "fingerprinted.");
+                    if (sq.if_phase_td_sat_clock_event)
+                        log->warn("Network (IF-TD satellite steps): with "
+                                  "network.cycle_slip.if_phase_td_sat_centre = \"satellite\" the "
+                                  "pooled values no longer carry a satellite's common step, so "
+                                  "network.cycle_slip.if_phase_td_sat_clock_event finds none: a "
+                                  "clock step reaches the clock anchor through "
+                                  "network.clock_anchor_step_release.");
+                } else
                     log->info("Network (IF-TD two-way centring): ON (a satellite column needs "
                               "{} non-reference samples).  Each signal pair's between-epoch "
                               "double differences are median-polished as a station x satellite "
@@ -11006,6 +11059,43 @@ namespace GnssProcessor {
                           "reference its clone keeps the clone withdrawal.  Acts only on a trip; "
                           "not fingerprinted.");
         }
+        // The release of a satellite whose clock the network's phase shows to have
+        // stepped.  Without the anchor there is nothing to release and without the IF-TD detectors no
+        // step is read, so each is refused rather than left silent.
+        network_config_->clock_anchor_step_release =
+            jval<bool>(json, "network.clock_anchor_step_release", "", false);
+        network_config_->clock_anchor_step_release_floor_m =
+            jval<double>(json, "network.clock_anchor_step_release_floor_m", "", 0.02);
+        network_config_->clock_anchor_step_release_k =
+            jval<double>(json, "network.clock_anchor_step_release_k", "", 4.0);
+        if (!(network_config_->clock_anchor_step_release_floor_m > 0.0)
+            || !(network_config_->clock_anchor_step_release_k > 0.0)
+            || !std::isfinite(network_config_->clock_anchor_step_release_floor_m)
+            || !std::isfinite(network_config_->clock_anchor_step_release_k)) {
+            log->error("Network: network.clock_anchor_step_release_floor_m = {} and "
+                       "network.clock_anchor_step_release_k = {} must be finite and > 0.",
+                       network_config_->clock_anchor_step_release_floor_m,
+                       network_config_->clock_anchor_step_release_k);
+            return false;
+        }
+        if (network_config_->clock_anchor_step_release) {
+            if (!network_clock_temporal_anchor_) {
+                log->error("Network: network.clock_anchor_step_release needs "
+                           "network.clock_temporal_anchor: there is no anchor to release.");
+                return false;
+            }
+            if (!network_cycle_slip_if_phase_td_) {
+                log->error("Network: network.clock_anchor_step_release needs "
+                           "network.cycle_slip.if_phase_td: the step is read from its pools.");
+                return false;
+            }
+            log->info("Network (clock anchor): network.clock_anchor_step_release ON.  A satellite "
+                      "whose step in the pooled between-epoch phase is beyond the larger of {:.3f} "
+                      "m and {:.2f} times its own ordinary step folds LOOSE in that epoch and the "
+                      "edge writes the clock mark.  Acts only on a release; not fingerprinted.",
+                      network_config_->clock_anchor_step_release_floor_m,
+                      network_config_->clock_anchor_step_release_k);
+        }
         network_clock_anchor_gauge_free_ =
             jval<bool>(json, "network.clock_anchor_gauge_free",
                        "network_clock_anchor_gauge_free", false);
@@ -12745,6 +12835,7 @@ namespace GnssProcessor {
             note(rx.nn_monitor, "nn_monitor");
             note(rx.entry_revalidate, "entry_revalidate");
             note(rx.resume_response != "off", "resume_response");
+            note(rx.network_stop_s > 0.0, "network_stop_s");
             note(rx.window_monitor, "window_monitor");
             note(rx.lock_alarm, "lock_alarm");
             note(rx.sign_release, "sign_release");

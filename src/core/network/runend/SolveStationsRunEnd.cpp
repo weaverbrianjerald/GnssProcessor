@@ -105,6 +105,20 @@ int networkSolveStationsRunEnd(const NetworkRunEndView& v) {
                       "never reached addStation, or every throw came from a non-PD guard).  "
                       "The rows in network_events.csv carry no direction.", c.pd_drop_total);
     }
+    // --- The rank-test floor against rounding (network.station_pd_rank_floor) ------------
+    // Printed only while it is armed, so an unarmed run's log text is unchanged.
+    if (const double floor = config_.getNetworkConfig().station_pd_rank_floor; floor > 0.0) {
+        const auto& c = ctx.counters;
+        if (c.pd_floor_min_admitted >= 0.0)
+            log->info("Network: rank-test floor {:g}: {} station-epoch(s) refused by the floor "
+                      "(the pivot test passed them); smallest ratio of an admitted block {:.3g} "
+                      "({} at TOW {:.0f}).",
+                      floor, c.pd_floor_refused, c.pd_floor_min_admitted,
+                      c.pd_floor_min_station, c.pd_floor_min_tow);
+        else
+            log->info("Network: rank-test floor {:g}: {} station-epoch(s) refused by the floor; "
+                      "no admitted block was measured.", floor, c.pd_floor_refused);
+    }
     networkStationEntryRunEnd(v);   // the park and the cold entry; silent when both are off
     return 0;
 }
