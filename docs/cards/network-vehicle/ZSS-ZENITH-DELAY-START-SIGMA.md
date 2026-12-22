@@ -13,22 +13,22 @@
   cause of the wrong decisions. Measurement first: no key of its own, nothing built.
 - **dates:** 2026-12-21 (pre-registration: the four cases, the desk tables, the forecast of one causal run; the run,
   the climatology's measured error and the proposal, the same day; the two cold starts at 03:00:00 and what each root
-  station carried, the same day; the identity, the place and the sweep of cold starts, the same day).
+  station carried, the same day; the identity, the place, the sweep of cold starts and the pivot change, the same day).
 - **run dirs (read only):** `D:/GnssProcessorSupport/runs_r50p` (`_rap_S2_BA9_simcut_6`, `_rap_S1_GE9_simcut_6`, the
   network-stop key on; `_rap_F1_ESon_GE9_n153_0612`, `_rap_S5_ESoff_GE9_n153_0612`), `runs_es`
   (`_rap_ESoff_BA9_simcut_6`), `runs_r50eq` (`_rap_ESoff_GE9_simcut_6`), `runs_rr17` (`_rap_BA9_sim_6`,
   `_rap_GE9_sim_6`, the rows of record), `runs_uszs` (`_rap_Z1_BA9_simcut_6`, the causal run; `_rap_C2_BA9_sim_0300`,
-  `_rap_C1_GE9_sim_0300`, the cold starts at 03:00:00; `_rap_X1` to `_rap_X3`, the runs that name the place; `_rap_W_*`,
-  the sweep). Tools and tables: `D:/GnssProcessorSupport/gates/userside_1221/zs_*`.
+  `_rap_C1_GE9_sim_0300`, the cold starts at 03:00:00; `_rap_X1` to `_rap_X6`, the runs that name the place; `_rap_W_*`,
+  the sweep and the four aimed starts). Tools and tables: `D:/GnssProcessorSupport/gates/userside_1221/zs_*`.
 - **source:** the managing session's order of 2026-12-21; the integration session's page
   `D:/GnssProcessorSupport/gates/merge_r50/READ_network_stop.md` with its tables in `ns/`; standing invariants 1 (a
   re-seed from one epoch of code) and 7 (both edges of a mechanism are events).
 
 **Outcome.** Open; the place is found. Information is invented at the epochs in which carried station rows are folded while
 the satellite clocks are loose: each station then counts one common clock step as its own error. That happens after a stop of the
-network, not at a cold start, whose carry waits; a change of a clock pivot meets the same conditions, its harm still under test. Shown by a replica and by runs with existing keys: folding the carry
-early breaks a clean cold start (0 to 299 station-epochs above 4 sigmas), keeping the clock step common mends the stop (24 wrong decisions to 0). Of 20 new cold starts none decides
-a wrong integer. The check that names such epochs is stated below and being built; no repair is written.
+network and after a change of a clock pivot, not at a cold start, whose carry waits. Shown by a replica and by runs with existing keys: folding the carry
+early breaks a clean cold start (0 to 299 station-epochs above 4 sigmas), keeping the clock step common mends the stop (24 wrong decisions to 0), and holding the clocks across a pivot change mends the two cold starts that went
+wrong (45 and 17 to 0). Of 24 new cold starts one decides wrong integers, 15 minutes after a pivot change. The check that names such epochs is stated below and being built; no repair is written.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -423,3 +423,61 @@ starts equal the row of record over their three hours (zenith delays and sigmas,
 starts means an unlucky hour. It is not chance alone, though: 03:00 is the only start whose clock pivot changed in the first 40 minutes. The first wrong decision there, S18-E21 at
 03:39:30, follows that change: S18 stood at 1.9 sigmas at 03:20, 2.5 at 03:25 and 3.7 at 03:30. Runs that test this are named below. The smallest-set count is given only where the audit found a wrong integer.
 Files: `sw_read_1.txt` to `sw_read_3.txt`, `zs_sweep_GE9_a.txt`, `zs_sweep_b.txt`, `zs_sweep_c.txt`, `sw_same.txt`, `ci_loose_times.txt`; runs `runs_uszs/_rap_W_*`.
+
+## 2026-12-21: a change of the clock pivot does the same
+
+When a constellation's clock pivot changes, all its clocks are folded loose for four epochs (`cta_decouple`, reason=datum) while every station's rows are carried: the conditions
+of the stop. In C1 that happened at 03:20:30, 20 minutes after the start. Forecasts first (`FORECAST_zs_loose_clocks.md`), engine m1221r50, files `ci_when.txt`, `sw_read_4.txt`, `zs_aimed.txt`:
+
+| run | pivot change, minutes after the start | station-epochs above 4 sigmas, before / after it | wrong decisions | forecast |
+|---|---|---|---|---|
+| C1, two systems, 03:00 | Galileo 20.5 | 4 / 104 (S18 103) | 45 | |
+| X4: C1 with the clock clone | the same | 5 in the first hour, all S06 | 0 | 0 |
+| X5: C1 with `network.clock_anchor_datum_keep`, which keeps the clocks held across the change | clocks not released | 5 in the first hour, all S06 | 0 | 0 |
+| two systems, 03:05 | Galileo 15.5 | 0 / 0 | 0 | |
+| two systems, 03:10 | Galileo 10.5 | 0 / 42 (S37) | 0 | |
+| GPS, 04:20 | GPS 22.5 | 0 / 6 (S36) | 0 | |
+| GPS, 04:30 | GPS 12.5 | 0 / 207 (S08 153) | 17 | |
+| X6: the 04:30 start with the clocks kept held | clocks not released | 0 in the first hour | 0 | 0 |
+
+The start at 04:30 shows it best. At the change S08 stood at -0.14 m with a stated 0.047 m (2.9 sigmas); 2.5 minutes later at -0.15 m with 0.021 m (7.0 sigmas): the
+error unchanged, the variance down by five. Ten minutes later it stood at 8 sigmas, and at 04:58:00 the first wrong integer was decided, at S21.
+
+The forecast for the four aimed starts was stations above 4 sigmas after the change in at least three and wrong integers in at least two. Found: three, one of them slightly (S36, six epochs), and one. **A pivot
+change in the first 25 minutes put wrong integers into 2 of 5 cold starts; the other 21 cold starts read today have none.** Whether it does harm depends on how far off
+a station happens to stand at that moment, which is why four starts of a kind differ.
+
+**How often it happens.** On this fixture twice in 19 hours for each constellation. On observed global networks not once in the first six hours of 2026 days 143 to 147 and 153 to 155, two postures each
+(16 networks, `ci_pivot_rate.txt`). In the regional network of day 316 (`runs_lap/_rap_LV6_n316_24`, Oregon) 14 times in 24 hours, GPS 9 and Galileo 5, with 4 to 9 clocks each time. A regional
+network loses its pivot satellite every few hours, so the conditions occur there most often. In its settled state they leave no mark: with zenith delays stated at 4 to 8 mm, the variance over the five minutes after
+each of the 14 changes moves by a median factor of 0.82 to 1.20, inside the ordinary five-minute steps of the same run (10 to 90 %: 0.84 to 1.09) but for three (`ci_regional.txt`), one of them downward (0.82, Galileo, minute 180). The harm belongs to a network that has not
+settled, where the old clocks' error is large.
+
+## 2026-12-21: candidates for the repair, none written
+
+The order is that the check names the place first. What the runs above say about each candidate:
+
+| candidate | exists | the stop | a pivot change | cost and doubt |
+|---|---|---|---|---|
+| keep the clocks held across a pivot change (`network.clock_anchor_datum_keep` with `network.handover_stransform_dense`) | yes, default off | no | yes (X5, X6) | both keys unproven on observed days since the chain is armed |
+| fold no carried row while the clocks are loose, as a cold start does | no; small | yes, by analogy: 26 cold starts | no: it would throw away the phase of a settled network | after a stop it drops what three epochs gave |
+| the old clocks as one-epoch columns, only at epochs with loose clocks (the clone, restricted) | the clone yes, default off; the restriction no | yes (X2) | yes (X4) | at held clocks the record finds the clone slightly worse (SCL, 0.033 against 0.025 m); time not measured here |
+
+The third covers every case, a satellite's return included; the first two are cheaper and partial.
+
+## 2026-12-21: the check as reviewed, and what its statement above gets wrong
+
+Four readers and two sceptics read the check before its build and compared it with independent solutions (`covid/scratch/review/`). The section "the identity, stated before the
+code" is corrected as follows.
+
+1. **"The first of the two double counts already in the record (CTU2)" is not seen.** Both double counts of the record were folded beside the station's block, as diagonal priors. Such a
+   statement stays in both systems and reads 1. The run-end table of contributions counts that channel; the reference files fold no carried state on it.
+2. **"A row folded twice"** is seen only when the second copy enters the row's covariance inside the block.
+3. **At a change of the clock pivot** the four loose epochs after it are compared, the epoch of the change is counted and not compared: the engine re-expresses the border's prior after the rows are built,
+   and in the reference's form not exactly. At that epoch the zenith delays' variances of S2 are 1.04 to 1.22 times those of X3, the exact form, at all 60 stations (median 1.12); the
+   difference is gone after half an hour (`ci_pivot_epoch.txt`). There information is lost, not invented.
+4. **A row an event has cut loose from the border** is compared through its whole variance. The engine clears such a row's coefficients and does not always raise its variance; the
+   row then states more than was known. The first version of the check passed over these rows.
+5. **Added:** states a station left that have no row now are counted, not read. The weaker statement for a returning station is in the code.
+
+In the review's ports the honest step equals a batch over the raw observations of both epochs to 1e-6 of the sigma.
