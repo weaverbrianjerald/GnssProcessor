@@ -86,8 +86,12 @@ Engine m1221r50c (sha256[:16] 5d2307984133e08d), runs `D:/GnssProcessorSupport/r
 | Wrong Galileo link-epochs, days 316 and 318 | under 0.03 % | 3,190 to 0 and 1,196 to 0; at most 0.02 and 0.01 % with what the reader leaves out |
 | Wrong GPS link-epochs, day 318 | | 260 to 0 |
 | Galileo held share | within 0.3 points | 86.84 to 87.43 % and 86.86 to 86.93 % |
-| Users, 98 starts | first hold unchanged within 1 minute | paired median 0.00 minutes, no hold lost, hourly medians of the 3D error within 0.3 mm |
+| Users, 98 starts | first hold unchanged within 1 minute | **not a test of the screen** (correction below): paired median 0.00 minutes, no hold lost, hourly medians of the 3D error within 0.3 mm |
 | Time, 45 stations, 24 hours | | 864 against 854 s, 852 against 854 s |
+
+**Correction, 2026-12-22: the receiver runs of this section did not test the screen.** A receiver reads the ionosphere from the network's
+log folder (`network.closed_loop.iono_file_logs`), and in all 98 starts and in the seven E02 runs that folder was the kept run's. Only the clocks
+and biases came from the network with the screen. What the screen does to a receiver is not shown by them.
 
 **ONAB E02, day 316, failed the forecast.** It was decided wrong at 08:47, before the satellite had enough links to be
 tested. When the test could speak, four links stood against two. The screen follows the majority: it released GTPS, cut
