@@ -1,0 +1,150 @@
+/**
+ * @file SatelliteStep.cpp
+ * @brief Implementation of the satellites' own between-epoch steps declared in SatelliteStep.hpp.
+ */
+
+#include "network/slip/SatelliteStep.hpp"
+
+#include "network/driver/RunTypes.hpp"      // NetStation
+#include "network/qc/RobustStats.hpp"       // medianCopy (upper middle), medianMidMean
+#include "slip/IfPhaseSlipDetector.hpp"     // the published jumps and the reference gate's record
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace GnssProcessor {
+
+namespace {
+
+/// The constellation letter of a satellite id; '?' for an empty one (as @ref ifTdSatCentreRow).
+char systemLetter(const std::string& sat) { return sat.empty() ? '?' : sat[0]; }
+
+/// The median satellite part of each constellation.
+std::map<char, double> medianPartBySystem(const std::map<std::string, double>& part) {
+    std::map<char, std::vector<double>> by_sys;
+    for (const auto& [sat, p] : part) by_sys[systemLetter(sat)].push_back(p);
+    std::map<char, double> out;
+    for (auto& [sys, v] : by_sys) out[sys] = medianMidMean(std::move(v));
+    return out;
+}
+
+}  // namespace
+
+SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
+                                  const std::map<int, double>& moved) {
+    SatelliteStepFit out;
+    out.fit = ifTdSatCentreFit(samples, kSatelliteStepMinStations);
+    std::map<std::string, double>& part = out.fit.col;
+    if (part.empty()) return out;
+
+    // Per station chain: its reference, its fitted satellites' parts, and what is left of its values without them.
+    std::map<int, std::string>         reference;
+    std::map<int, std::vector<double>> chain_parts, chain_left;
+    for (const auto& s : samples) {
+        const int row = ifTdSatCentreRow(s);
+        if (s.is_ref) { reference[row] = s.sat; continue; }
+        const auto it = part.find(s.sat);
+        if (it == part.end()) continue;
+        chain_parts[row].push_back(it->second);
+        chain_left[row].push_back(s.dd - it->second);
+    }
+
+    // A satellite that is only ever a reference: minus the median station part of the stations that share it.  The
+    // gate's median is added back first on a chain the gate has moved.
+    std::map<std::string, std::vector<double>> shared;
+    for (const auto& [row, left] : chain_left) {
+        const auto rit = reference.find(row);
+        if (rit == reference.end() || part.count(rit->second)) continue;
+        const auto mit = moved.find(row);
+        shared[rit->second].push_back(medianCopy(left) + (mit != moved.end() ? mit->second : 0.0));
+    }
+    for (const auto& [sat, left] : shared) {
+        if (static_cast<int>(left.size()) < kSatelliteStepMinStations) continue;
+        part[sat]          = -medianCopy(left);
+        out.fit.n_obs[sat] = static_cast<int>(left.size());
+        out.reference_only.insert(sat);
+    }
+
+    const std::map<char, double> typical = medianPartBySystem(part);
+    for (const auto& [row, parts] : chain_parts) {
+        if (moved.count(row)) {
+            out.put_back[row] = medianMidMean(parts);
+            continue;
+        }
+        const auto rit = reference.find(row);
+        const auto pit = rit != reference.end() ? part.find(rit->second) : part.end();
+        // The row key's low byte is the constellation letter.
+        out.put_back[row] = pit != part.end() ? pit->second
+                                              : typical.at(static_cast<char>(row & 0xFF));
+    }
+    return out;
+}
+
+double satelliteStepTakenOut(const SatelliteStepFit& f, const IfTdCentreSample& s) {
+    if (s.is_ref) return s.dd;
+    const auto pit = f.fit.col.find(s.sat);
+    // A satellite below the least number of non-reference samples that was read as a reference elsewhere keeps its raw
+    // value: the fit did not use this sample.
+    if (pit == f.fit.col.end() || f.reference_only.count(s.sat)) return s.dd;
+    const auto bit = f.put_back.find(ifTdSatCentreRow(s));
+    return bit == f.put_back.end() ? s.dd : s.dd - pit->second + bit->second;
+}
+
+SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
+                                      const std::vector<bool>& present, int i_lo, int n_sta_total,
+                                      bool all_pairs) {
+    std::map<std::string, std::vector<IfTdCentreSample>> pool;
+    std::map<std::string, std::map<int, double>>         moved;
+    const auto take = [&](int i, const std::string& sat, const IfPhaseSlipDetector::IfJumpInfo& jp) {
+        if (!jp.valid || !std::isfinite(jp.delta_grad_m) || jp.sig1.empty() || jp.sig2.empty()) return;
+        pool[jp.sig1 + "_" + jp.sig2].push_back({ i, sat, jp.delta_grad_m, jp.is_reference });
+    };
+    for (int i = i_lo; i < n_sta_total; ++i) {
+        const auto k = static_cast<std::size_t>(i);
+        if (!present[k] || !stations[k].if_slip) continue;
+        const IfPhaseSlipDetector& det = *stations[k].if_slip;
+        if (all_pairs)
+            for (const auto& [key, jp] : det.getLastIfJumpsAllPairs()) take(i, key.first, jp);
+        else
+            for (const auto& [sat, jp] : det.getLastIfJumps()) take(i, sat, jp);
+        for (const std::string& key : det.getLastRefRebased()) {
+            std::string sat, sig1, sig2;
+            const auto mit = det.getLastRefFireMedians().find(key);
+            if (mit == det.getLastRefFireMedians().end() || !parseIfPairResetKey(key, sat, sig1, sig2))
+                continue;
+            moved[sig1 + "_" + sig2][ifTdSatCentreRow({ i, sat, 0.0, true })] = mit->second;
+        }
+    }
+    SatelliteStepEpoch out;
+    for (const auto& [pair, samples] : pool) out.pair[pair] = satelliteStepFit(samples, moved[pair]);
+    return out;
+}
+
+std::map<std::string, SatelliteStepRead> satelliteStepReads(const SatelliteStepEpoch& e) {
+    std::map<std::string, SatelliteStepRead> out;
+    for (const auto& [pair, f] : e.pair) {
+        const std::map<char, double> typical = medianPartBySystem(f.fit.col);
+        for (const auto& [sat, part] : f.fit.col) {
+            const int  n  = f.fit.n_obs.at(sat);
+            const auto it = out.find(sat);
+            if (it != out.end() && n <= it->second.n) continue;
+            out[sat] = SatelliteStepRead{ part - typical.at(systemLetter(sat)), n,
+                                          f.reference_only.count(sat) > 0 };
+        }
+    }
+    return out;
+}
+
+SatelliteStepVerdict satelliteStepTest(std::vector<double>& sizes, double step_m, double floor_m,
+                                       double k) {
+    SatelliteStepVerdict v;
+    if (sizes.size() >= kSatelliteStepMinHistory) v.ordinary_m = 1.4826 * medianMidMean(sizes);
+    v.bar_m   = std::max(floor_m, k * v.ordinary_m);
+    v.release = std::abs(step_m) > v.bar_m;
+    sizes.push_back(std::abs(step_m));
+    if (sizes.size() > kSatelliteStepWindow) sizes.erase(sizes.begin());
+    return v;
+}
+
+}  // namespace GnssProcessor

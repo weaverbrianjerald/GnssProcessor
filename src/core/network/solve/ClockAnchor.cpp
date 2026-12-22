@@ -570,7 +570,8 @@ void networkClockAnchorGuard(NetworkRunContext& ctx, const GnssConfig& config_,
     (void)config_;   // the seam signature is uniform across the run loop
     auto& anchor = ctx.carry.clk_anchor;
     // The satellites the IF-TD pools read as a clock event this epoch, with their steps
-    // (empty unless network.cycle_slip.if_phase_td_sat_clock_event is armed).
+    // (empty unless network.cycle_slip.if_phase_td_sat_clock_event or
+    // network.clock_anchor_step_release is armed).
     const std::map<std::string, double>& sat_clock_step = events.slip.sat_clock_step;
     ++ctx.counters.cta_epochs;
 
