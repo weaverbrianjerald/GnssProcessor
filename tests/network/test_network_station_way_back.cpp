@@ -15,7 +15,10 @@
  *   - the third out edge ages: three in seven days, not three in the run;
  *   - the clocks across the week's roll;
  *   - the settle limit from the station-user's start, and from the out edge with the way back off;
- *   - the station memory: the waits and the out edges cross a warm resume; a section written without the key is refused.
+ *   - the station memory: the waits and the out edges cross a warm resume; a section written without the key is refused;
+ *   - the tries without end (network.station_verdict_retry_every_s): refused without the retry and for a short wait;
+ *     after the third failed retry the station is said once and tried again after each failure; a day in ends them; a
+ *     station out again within that day stays on them; the epochs' counters; the memory with and without the key.
  *
  * Suite names StationWayBackKey, StationWayBackRuleSteps, StationWayBackEpochs and StationWayBackMemory are owned
  * solely by this file.
@@ -171,6 +174,82 @@ TEST(StationWayBackRuleSteps, TheWaitsDoubleAndTheThirdFailedRetryAbandonsOnce) 
     EXPECT_FALSE(stationWayBackEpochEnd(r, t + 30.0, kDay).newly_final) << "said once";
 }
 
+TEST(StationWayBackKey, TheTriesWithoutEndAreOffByDefaultAndRefusedWithoutTheRetryOrForAShortWait) {
+    GnssConfig without;
+    ASSERT_TRUE(loadRefWith(armWayBack, without, "every_off"));
+    EXPECT_DOUBLE_EQ(without.getNetworkConfig().station_way_back->every_s, 0.0);
+    GnssConfig on;
+    ASSERT_TRUE(loadRefWith([](nlohmann::json& j) {
+        armWayBack(j);
+        j["network"]["station_verdict_retry_every_s"] = kDay;
+    }, on, "every_on"));
+    EXPECT_DOUBLE_EQ(on.getNetworkConfig().station_way_back->every_s, kDay);
+    GnssConfig no_retry;
+    EXPECT_FALSE(loadRefWith([](nlohmann::json& j) {
+        j["network"]["station_verdict"] = true;
+        j["network"]["station_verdict_return"] = true;
+        j["network"]["station_verdict_retry"] = false;
+        j["network"]["station_verdict_retry_every_s"] = kDay;
+    }, no_retry, "every_no_retry"));
+    for (const double bad : {599.0, -kDay}) {
+        GnssConfig refused;
+        EXPECT_FALSE(loadRefWith([bad](nlohmann::json& j) {
+            armWayBack(j);
+            j["network"]["station_verdict_retry_every_s"] = bad;
+        }, refused, "every_bad")) << bad;
+    }
+}
+
+TEST(StationWayBackRuleSteps, AfterTheThirdFailedRetryTheStationIsTriedWithoutEnd) {
+    net::StationVerdictRecord r = finalAt(kNow - 10800.0, F::Unsettled);
+    double t = kNow;
+    int said = 0;
+    for (int k = 0; k < 40; ++k) {   // the first final edge, three retries, 36 tries past them
+        const StationWayBackEdge e = stationWayBackEpochEnd(r, t, 7200.0, kDay);
+        EXPECT_TRUE(e.newly_final) << k;
+        EXPECT_EQ(e.retry_failed, k > 0) << k;
+        EXPECT_FALSE(e.abandoned) << k;
+        EXPECT_EQ(e.every, k == 3) << "said at the third failed retry, once: " << k;
+        said += e.every ? 1 : 0;
+        EXPECT_DOUBLE_EQ(e.wait_s, k < 3 ? std::ldexp(7200.0, k) : kDay) << k;
+        EXPECT_FALSE(stationWayBackEpochEnd(r, t + 30.0, 7200.0, kDay).newly_final) << "a final edge is read once";
+        EXPECT_FALSE(stationWayBackRetryDue(r, t + e.wait_s - 30.0)) << k;
+        EXPECT_TRUE(stationWayBackRetryDue(r, t + e.wait_s)) << k;
+        t += e.wait_s;
+        stationWayBackStartRetry(r);
+        r.final_out = F::Unsettled;   // the proof fails
+        t += 10800.0;
+    }
+    EXPECT_EQ(said, 1);
+    EXPECT_EQ(r.way.failed, 39);
+}
+
+TEST(StationWayBackRuleSteps, OutAgainAfterATryPastTheThirdGoesOnTheSameWayAndADayInEndsIt) {
+    net::StationVerdictRecord r = finalAt(kNow, F::Unsettled);
+    r.way.failed = 5;
+    r.way.trying = true;
+    EXPECT_FALSE(stationWayBackEpochEnd(r, kNow, 7200.0, kDay).every) << "said at the third, not again";
+    ASSERT_EQ(r.way.failed, 6);
+    stationWayBackStartRetry(r);
+    stationVerdictReturned(r, kNow + kDay);
+    goOut(r, kNow + kDay + 3600.0);   // named again within its first day back
+    StationWayBackEdge e = stationWayBackEpochEnd(r, kNow + kDay + 3600.0, 7200.0, kDay);
+    EXPECT_TRUE(e.retry_failed);
+    EXPECT_EQ(r.way.failed, 7);
+    EXPECT_DOUBLE_EQ(e.wait_s, kDay);
+    stationWayBackStartRetry(r);
+    stationVerdictReturned(r, kNow + 3.0 * kDay);
+    ASSERT_TRUE(stationWayBackProven(r, kNow + 4.0 * kDay)) << "a day in";
+    EXPECT_EQ(r.way.failed, 0);
+    // Out much later and not settled: the first wait again.
+    goOut(r, kNow + 20.0 * kDay);
+    EXPECT_FALSE(stationWayBackEpochEnd(r, kNow + 20.0 * kDay, 7200.0, kDay).newly_final) << "under proof first";
+    r.final_out = F::Unsettled;
+    e = stationWayBackEpochEnd(r, kNow + 20.0 * kDay + 10800.0, 7200.0, kDay);
+    EXPECT_DOUBLE_EQ(e.wait_s, 7200.0);
+    EXPECT_FALSE(e.retry_failed);
+}
+
 TEST(StationWayBackRuleSteps, OutAgainWithinADayOfARetrysReturnIsAFailedRetry) {
     net::StationVerdictRecord r = finalAt(kNow, F::Unsettled);
     ASSERT_TRUE(stationWayBackEpochEnd(r, kNow, kDay).newly_final);
@@ -286,6 +365,95 @@ TEST(StationWayBackEpochs, ARetryWaitsForDataThenPutsTheStationUnderProof) {
     EXPECT_TRUE(rec().way.trying);
     // AAAA, never named, has no record made for it.
     EXPECT_EQ(net::get(fx.ctx().entities.stations, StationId{0}, &net::StationState::verdict), nullptr);
+}
+
+TEST(StationWayBackEpochs, TheTriesWithoutEndAreCountedAndNoStationIsAbandoned) {
+    for (const bool every : {false, true}) {
+        GnssConfig cfg;
+        ASSERT_TRUE(loadRefWith([every](nlohmann::json& j) {
+            armWayBack(j);
+            if (every) j["network"]["station_verdict_retry_every_s"] = 900.0;
+        }, cfg, every ? "tries" : "given_up"));
+        NetworkTestRun fx(cfg);
+        fx.setup().stations.emplace_back();
+        fx.setup().stations.back().name = "AAAA";
+        net::StationVerdictRecord& r =
+            net::put(fx.ctx().entities.stations, StationId{0}, &net::StationState::verdict);
+        r = finalAt(kNow - 10800.0, F::Unsettled);
+        const StationWayBackCounters& c = fx.ctx().counters;
+        // One epoch every 300 s for 24 hours; every proof fails an hour after its start.
+        double proof_s = -1.0;
+        for (double t = kNow; t <= kNow + kDay; t += 300.0) {
+            if (proof_s >= 0.0 && t >= proof_s + 3600.0) {
+                r.final_out = F::Unsettled;
+                proof_s = -1.0;
+            }
+            const SyncedEpoch se = epochAt(t);
+            NetworkEpoch ep(se);
+            const long long before = c.wb_retries;
+            networkStationWayBackOpen(fx.run(), ep, {{"AAAA", std::vector<RinexObservation>(1)}});
+            networkStationWayBackClose(fx.run(), ep);
+            if (c.wb_retries > before) proof_s = t;
+        }
+        // The waits of 1, 2 and 4 hours and three proofs of an hour: the third retry fails after 10 hours.
+        if (every) {
+            EXPECT_EQ(c.wb_abandoned, 0);
+            EXPECT_EQ(c.wb_every, 1);
+            EXPECT_EQ(c.wb_every_tries, 12) << "one every 75 minutes from 10 h 15 min to 24 h";
+            EXPECT_EQ(c.wb_retries, 3 + c.wb_every_tries);
+            EXPECT_GE(r.way.next_retry_s, -1.0);
+        } else {
+            EXPECT_EQ(c.wb_abandoned, 1);
+            EXPECT_EQ(c.wb_every, 0);
+            EXPECT_EQ(c.wb_every_tries, 0);
+            EXPECT_EQ(c.wb_retries, 3);
+            EXPECT_LT(r.way.next_retry_s, 0.0);
+        }
+    }
+}
+
+TEST(StationWayBackMemory, TheTriesWithoutEndCrossAWarmResumeAndTheirKeyIsNamedInTheRefusal) {
+    const auto load = [](bool every, GnssConfig& cfg, const char* tag) {
+        return loadRefWith([every](nlohmann::json& j) {
+            armWayBack(j);
+            j["network"]["station_verdict_fraction"] = true;
+            if (every) j["network"]["station_verdict_retry_every_s"] = kDay;
+        }, cfg, tag);
+    };
+    GnssConfig with, without;
+    ASSERT_TRUE(load(true, with, "mem_every"));
+    ASSERT_TRUE(load(false, without, "mem_retry"));
+    const auto t_with = networkStationMemoryFingerprintTokens(with);
+    const auto t_without = networkStationMemoryFingerprintTokens(without);
+    EXPECT_NE(std::find(t_with.begin(), t_with.end(), "station_verdict_retry_every=1"), t_with.end());
+    ASSERT_EQ(t_with.size(), t_without.size() + 1) << "without the key the tokens are the retry's alone";
+    EXPECT_EQ(std::find(t_without.begin(), t_without.end(), "station_verdict_retry_every=1"), t_without.end());
+
+    const auto resume = [](const GnssConfig& writes, const GnssConfig& reads, net::StationVerdictRecord& back) {
+        NetworkTestRun writer(writes), reader(reads);
+        for (NetworkTestRun* fx : {&writer, &reader}) {
+            fx->setup().stations.emplace_back();
+            fx->setup().stations.back().name = "AAAA";
+        }
+        net::StationVerdictRecord r = finalAt(kNow - 10800.0, F::Unsettled);
+        r.way.trying = true;
+        r.way.failed = 6;
+        stationWayBackEpochEnd(r, kNow, 7200.0, kDay);
+        net::put(writer.ctx().entities.stations, StationId{0}, &net::StationState::verdict) = r;
+        long long n = 0;
+        reader.ctx().carry.resume.station_memory = networkStationMemoryWrite(writer.run(), n);
+        networkStationMemoryRestore(reader.run());
+        const net::StationVerdictRecord* b =
+            net::get(reader.ctx().entities.stations, StationId{0}, &net::StationState::verdict);
+        if (b != nullptr) back = *b;
+        return reader.ctx().counters.station_memory_verdicts_restored;
+    };
+    net::StationVerdictRecord b;
+    EXPECT_EQ(resume(with, with, b), 1);
+    EXPECT_EQ(b.way.failed, 7);
+    EXPECT_EQ(b.way.next_retry_s, kNow + kDay) << "the restart does not start the wait again";
+    EXPECT_EQ(resume(without, with, b), 0) << "a station given up there would wait for nothing here";
+    EXPECT_EQ(resume(with, without, b), 0);
 }
 
 TEST(StationWayBackEpochs, InertWithTheKeyOff) {

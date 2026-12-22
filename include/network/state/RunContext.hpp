@@ -506,6 +506,7 @@ namespace GnssProcessor {
         bool station_verdict_variance{};   ///< Rule V: a station whose post-fit rows grew noisier than its own start goes out (network.station_verdict_variance).
         bool   station_way_back{};           ///< The way back: a station out for good is proven again after a wait (network.station_verdict_retry).
         double way_back_retry_s{86400.0};    ///< Its first wait (s; network.station_verdict_retry_s).
+        double way_back_every_s{0.0};        ///< After the third failed retry: the wait before each further try (s; network.station_verdict_retry_every_s; 0: given up).
         std::filesystem::path station_command_path;   ///< The operator's command file (network.station_verdict_commands; empty: none).
         bool   station_up_check{};       ///< The up check of a settled proof (network.station_verdict_up_check).
         double station_up_bar_m{0.050};  ///< Its bar on the absolute up difference (m; network.station_verdict_up_bar_m).

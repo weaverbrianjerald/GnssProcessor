@@ -808,7 +808,7 @@ enum class StationVerdictFinal : std::uint8_t {
 /// In the snapshot but for @c proof_s (a proof starts again after a warm resume).  Clocks in continuous GPS seconds.
 struct StationWayBack {
     double final_s{-1.0};        ///< The final edge being waited on (-1: not final, or not read yet).
-    double next_retry_s{-1.0};   ///< When it is proven again (-1: no retry set, as when abandoned).
+    double next_retry_s{-1.0};   ///< When it is proven again (-1: no retry set, as when given up).
     int    failed{0};            ///< Failed retries in a row.
     bool   trying{false};        ///< In a retry: its proof, or its return less than a day ago.
     std::array<double, 3> out_history_s{-1.0, -1.0, -1.0};   ///< Its last three out edges, the newest last (-1: none).
