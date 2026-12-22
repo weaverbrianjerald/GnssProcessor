@@ -244,17 +244,6 @@ namespace GnssProcessor {
         }
 
         /**
-         * @brief Whether the BIA product covers this satellite+signal pair.
-         *
-         * @param satellite Satellite identifier (e.g. "G01").
-         * @param signal    RINEX observation code (e.g. "C7Q").
-         * @return True if BIA coverage exists.
-         */
-        bool hasBiasEntry(const std::string& satellite, const std::string& signal) const {
-            return gnss_corrections_.hasBiasEntry(satellite, signal);
-        }
-
-        /**
          * @brief Get read-only access to the internal GnssCorrections instance.
          * @return Const reference to the corrections helper.
          */
