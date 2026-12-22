@@ -1265,7 +1265,7 @@ static int networkPhaseVisibleStepRunEnd(const NetworkRunEndView& v) {
 static int networkStepClassRunEnd(const NetworkRunEndView& v) {
     if (!v.setup.emitter) return 0;
     // The steps of the emitted clocks that the continuity tests read across (NetworkSatSolution::record_step_m):
-    // broadcast record changes, and measured clock steps the producer follows (network.clock_anchor_step_move).
+    // broadcast record changes, and measured clock steps the producer follows (network/solve/ClockStepMove.hpp).
     // Written only when there was one.
     if (v.setup.emitter->recordStepRebases() > 0 || v.setup.emitter->recordChangesUnstepped() > 0)
         v.log->info("Network (known clock steps): {} satellite emission(s) re-based the continuity tests' clock "

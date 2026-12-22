@@ -434,7 +434,7 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // restore raise has set its level noise) and the fold, later in networkSolveGlue, reads too.
     // Inside the SB_PREASM bracket for the reason networkSdEwlAr gives.  No-op off.
     networkClockLevelRestoreRaise(run);   // once, the first leg epoch after a warm resume
-    // A satellite clock step the slip scan measured, on the clock itself (network.clock_anchor_step_move):
+    // A satellite clock step the slip scan measured, on the clock itself (network/solve/ClockStepMove.hpp):
     // before everything that reads the carried clocks, the change of pivot included.  No-op off.
     networkClockStepMove(run, ep);
     // Handover S-transform before the rows (network.handover_stransform_before_rows): a clock-pivot handover's

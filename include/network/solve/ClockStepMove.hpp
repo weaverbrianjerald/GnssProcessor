@@ -1,8 +1,7 @@
 #pragma once
 /**
  * @file ClockStepMove.hpp
- * @brief A satellite clock step the network's phase measured, applied to the clock itself
- *        (@c network.clock_anchor_step_move).
+ * @brief The answer to a satellite clock step the network's phase measured: it is applied to the clock itself.
  *
  * The carried clocks of a constellation are held stiff and measured against one satellite, the clock
  * pivot, whose own clock is pinned.  The pivot has no carried clock that could be let go: a step of its
@@ -10,7 +9,7 @@
  * pivot's own links, from about a decimetre on as a whole cycle on both bands.  The anchor's test cannot
  * see it either, because it takes out what a constellation's clocks have in common.
  *
- * ## What the key does
+ * ## What is done
  *
  * **Every step is read from the stations' phases in the epoch in which it happens**
  * (network/slip/SatelliteStep.hpp), by the stations that were there in the epoch before.  It is large when it
@@ -52,8 +51,17 @@
  * emitter's own bars on.  Nor is a clock mark written for a clock that is let go at its moved value: in the
  * reference files it would step the satellite's phases as well.
  *
- * The steps are applied in the carry before the epoch's rows are built, so an epoch that ends early keeps
- * them, and the next reading runs from that epoch.
+ * **Outages.**  The steps are applied in the carry before the epoch's rows are built, so an epoch that ends early
+ * keeps them.  The next ones are read from the stations whose phase differences run from that epoch.  A pivot that
+ * fewer than five stations read stays where it is, and as soon as five that were away since its last reading are back
+ * they tell what it did meanwhile.  If that many never are, it is read on from there and what it did is lost.
+ *
+ * ## Where it applies
+ *
+ * It is a part of the temporal clock anchor (@c network.clock_temporal_anchor) and has no key of its own.  It is at
+ * work wherever a step can be read, the moved value can be kept and nothing else answers the same step
+ * (@ref GnssProcessor::clockStepMoveOffReason "clockStepMoveOffReason"); a run with held clocks in which it is not
+ * names the reason at its end.  Until a satellite takes a large step nothing changes.
  *
  * What it does not cover: another satellite's step that nothing names, a step under the floor or of a satellite
  * read by fewer than five stations, one in a satellite's first ten epochs or while the satellite itself is away,
@@ -73,12 +81,26 @@
 
 namespace GnssProcessor {
 
+class GnssConfig;
 struct NetworkEpoch;
 struct NetworkRun;
 class NetworkEstimator;
 
 /// Epochs without a large step after which a followed pivot's clock has settled, and the epochs its level before a step is read from.
 inline constexpr std::size_t kPivotSettledEpochs = 10;
+
+/**
+ * @brief Why a run does not apply measured clock steps to its clocks.
+ *
+ * They need held clocks; the exact coupling update (network.carry_coupling_exact_update), with whose stash the value
+ * a pivot is pinned at is kept; and the IF-TD detectors, with a setting that lets their gradients outlive a step over
+ * the slip threshold.  They stay out where something else answers the same step (network.apriori_source brdc_rts,
+ * network.apriori_clock_track) and where the moved value would be lost or carried on wrongly
+ * (network.handover_stransform_before_rows, network.emit_pb_hold, a state snapshot).
+ * @param config The run's configuration, loaded.
+ * @return The reason in words; nullptr where the steps are applied (@c NetworkKnobs::cta_step_move).
+ */
+const char* clockStepMoveOffReason(const GnssConfig& config);
 
 /**
  * @brief Apply this epoch's measured satellite clock steps to the clocks they belong to.
@@ -91,12 +113,13 @@ inline constexpr std::size_t kPivotSettledEpochs = 10;
  * terms of the stations' carried positions and the level monitor's baseline, which that list does not
  * hold.
  *
- * Gate: @c network.clock_anchor_step_move; off, nothing is touched.  On, only the pivots' levels are kept until a
- * satellite takes a large step.
+ * Gate: @c NetworkKnobs::cta_step_move (@ref clockStepMoveOffReason); off, nothing is touched.  On, only the pivots'
+ * levels are kept until a satellite takes a large step.
  * @param run The run (written: the satellites' clock references in the carry, their @c clock_stepped_m, the
- *            constellations' @c pivot_level, the counters @c cta_step_move_*, an event row for each move of a value,
+ *            constellations' @c pivot_level, @c clock_steps_s, the counters @c cta_step_move_*, an event row for each
+ *            move of a value,
  *            each step its stations do not bear out or whose clock is not kept yet, and each following that ends).
- * @param ep  The epoch (read: its time, @c events.slip.sat_step_seen and @c sat_clock_step).
+ * @param ep  The epoch (read: its time and clock, @c events.slip.sat_step_seen and @c sat_clock_step).
  */
 void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep);
 
@@ -124,7 +147,7 @@ int pinMovedPivots(const net::NetworkEntities& entities, const NetworkEstimator&
  * as long as every pivot stands at 0.
  * @param rows The run's constellation rows (written: @c cxu_pivot).
  * @param registered_clock_sats This epoch's registered satellite clocks.
- * @param keep_absent @c network.clock_anchor_step_move.
+ * @param keep_absent Whether a pivot can stand elsewhere than at 0 (@c NetworkKnobs::cta_step_move).
  */
 void dropStashedClockPivots(net::ConstellationTable& rows,
                             const std::vector<std::string>& registered_clock_sats, bool keep_absent);

@@ -11211,57 +11211,9 @@ namespace GnssProcessor {
             }
             log->info("Network (clock anchor): network.clock_anchor_step_release ON.  A satellite "
                       "whose step in the pooled between-epoch phase is beyond the larger of {:.3f} "
-                      "m and {:.2f} times its own ordinary step folds LOOSE in that epoch and the "
-                      "edge writes the clock mark.  Acts only on a release; not fingerprinted.",
-                      network_config_->clock_anchor_step_release_floor_m,
-                      network_config_->clock_anchor_step_release_k);
-        }
-        // A measured satellite clock step applied to the clock itself.  Each condition without which it
-        // would do nothing, or lose what it did, is refused rather than left silent.
-        network_config_->clock_anchor_step_move =
-            jval<bool>(json, "network.clock_anchor_step_move", "", false);
-        if (network_config_->clock_anchor_step_move) {
-            const char* why = nullptr;
-            if (!network_clock_temporal_anchor_ || network_clock_model_)
-                why = "needs network.clock_temporal_anchor, and network.clock_model off, which disarms it: no "
-                      "clock is held, and the solve follows a step by itself.";
-            else if (!network_carry_coupling_exact_update_)
-                why = "needs network.carry_coupling_exact_update: the value a pivot is pinned at is kept with "
-                      "its stash.";
-            else if (!network_cycle_slip_if_phase_td_)
-                why = "needs network.cycle_slip.if_phase_td: a clock's steps are read from its detectors.";
-            else if (!network_config_->slip_qc.if_phase_td_reseed_on_flag
-                     && !network_config_->slip_qc.if_phase_td_sat_clock_event
-                     && network_config_->slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::None)
-                why = "needs one of network.cycle_slip.if_phase_td_reseed_on_flag, if_phase_td_sat_clock_event "
-                      "and if_phase_td_sat_centre: without them a step over the slip threshold erases the gradients "
-                      "it is read from, and the next epoch is not read.";
-            else if (network_apriori_source_ == NetworkAprioriSource::BrdcRts)
-                why = "is refused with network.apriori_source brdc_rts: a change of broadcast record is read as a "
-                      "clock step, and the re-level at the cut-over answers it, so the clock would move twice.";
-            else if (network_apriori_clock_track_)
-                why = "is refused with network.apriori_clock_track: the track has already taken the step out of "
-                      "the modelled range.";
-            else if (network_handover_stransform_before_rows_)
-                why = "is refused with network.handover_stransform_before_rows: a change of pivot detected again "
-                      "after a skipped epoch would leave the new pivot's step out.";
-            else if (network_config_->emit_pb_hold)
-                why = "is refused with network.emit_pb_hold: the hold would carry a pivot's step into its held "
-                      "phase biases, and opens a new generation for a clock that is let go only.";
-            else if (!network_config_->state_snapshot_path.empty())
-                why = "is refused with network.state_snapshot_path: a snapshot has no place for the value a "
-                      "pivot was moved to, and a resume would pin it at 0 again.";
-            if (why != nullptr) {
-                log->error("Network: network.clock_anchor_step_move {}", why);
-                return false;
-            }
-            log->info("Network (clock anchor): network.clock_anchor_step_move ON.  A satellite clock step beyond "
-                      "the larger of {:.3f} m and {:.2f} times the satellite's own ordinary step moves the value its "
-                      "clock is kept at: a clock pivot's pinned value, which nothing else answers and which follows its "
-                      "clock from there until that has settled, and the carried value of another satellite whose step "
-                      "the slip layer names and which is let go for it.  A move that "
-                      "all stations of the network share reads like such steps unless network.station_open_move reads "
-                      "it first.  Nothing changes before a large step; not fingerprinted.",
+                      "m and {:.2f} times its own ordinary step folds LOOSE in that epoch, its value "
+                      "moved by the step first; where steps are not applied to the clocks the edge "
+                      "writes the clock mark instead.  Acts only on a release; not fingerprinted.",
                       network_config_->clock_anchor_step_release_floor_m,
                       network_config_->clock_anchor_step_release_k);
         }
@@ -13751,11 +13703,6 @@ namespace GnssProcessor {
                 throw std::runtime_error(
                     "network.clock_pivot_frame_q refuses network.clock_model (" + armed_by +
                     "the clock model carries no satellite clock in the shared border).");
-            if (network_config_->clock_anchor_step_move)
-                throw std::runtime_error(
-                    "network.clock_anchor_step_move refuses network.clock_model (" + armed_by +
-                    "the clock model disarms the clock anchor, so no clock is held that a step could be "
-                    "applied to).");
             if (network_carry_coupling_clock_clone_)
                 throw std::runtime_error(
                     "network.carry_coupling_clock_clone refuses network.clock_model (" + armed_by +

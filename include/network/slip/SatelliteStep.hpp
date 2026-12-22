@@ -43,12 +43,13 @@
  *
  * ## A step that is applied to the clock itself
  *
- * (@c network.clock_anchor_step_move, network/solve/ClockStepMove.hpp.)  Such a reading must hold what the clock did
- * since the network's previous epoch, no more and no less, and must not miss an epoch.  So the stations that were not
- * there at that epoch are not read: their values run over their absence, a step that is applied already included.  A
- * station's reference counts also when it has no value of its own, as in the epoch after its gate has fired; without it
- * a satellite that the stations have as reference only is not read in the epoch after its step.  And a chain whose
- * reference has just changed says nothing of that reference: its values have lost their common part.
+ * (network/solve/ClockStepMove.hpp.)  Such a reading must hold what the clock did since the epoch its kept value stands
+ * for, no more and no less.  So it is taken from the station chains whose differences run from that very epoch: the
+ * values of a chain that was not there then run over its absence, a step that is applied already included, and those of
+ * a chain that came later miss a part.  A station's reference counts also when it has no value of its own, as in the
+ * epoch after its gate has fired; without it a satellite that the stations have as reference only is not read in the
+ * epoch after its step.  And a chain whose reference has just changed says nothing of that reference: its values have
+ * lost their common part.
  *
  * ## What it cannot see
  *
@@ -165,12 +166,15 @@ std::optional<double> satelliteStepGateBack(const SatelliteStepFit& f, const IfT
  * @param n_sta_total Station count.
  * @param all_pairs   Every band pair (@c network.cycle_slip.if_phase_td_pairs = all) or the first one per satellite.
  * @param left_out    Stations whose samples are not read.
- * @param for_clocks  The steps are applied to the clocks (see the head of this file): one span, every reference.
+ * @param since_s     Set, the steps are read for the clocks themselves (see the head of this file): from the chains whose
+ *                    differences run from this epoch (@c IfPhaseSlipDetector::IfJumpInfo::since_s) alone, every
+ *                    reference counted.  Empty: from every chain, as the slip test pools them.
  * @return The fits by signal pair.
  */
 SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
                                       const std::vector<bool>& present, int i_lo, int n_sta_total,
-                                      bool all_pairs, const std::set<int>& left_out = {}, bool for_clocks = false);
+                                      bool all_pairs, const std::set<int>& left_out = {},
+                                      std::optional<double> since_s = {});
 
 /**
  * @brief One step per satellite: from the pair with the most readings (the first pair on a tie), about the median part of

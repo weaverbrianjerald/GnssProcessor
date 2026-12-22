@@ -530,10 +530,11 @@ struct ClockAnchorCounters {
     long long cta_trip_abs = 0;          ///< decouples: |ê| over network.clock_anchor_abs_m
     long long cta_trip_slip_clk = 0;     ///< decouples: an anchored clock folded LOOSE for a clock event (network.cycle_slip.if_phase_td_sat_clock_event or network.clock_anchor_step_release); 0 with both off
     long long cta_trip_slip_clk_late = 0; ///< trips of the test's backstop: an event satellite whose fold was still anchored (a fold path that did not read the decision); 0 expected, and 0 with both keys off
-    long long cta_step_move_followed = 0; ///< followings of a clock pivot begun at a large step of its clock (network.clock_anchor_step_move)
+    long long cta_step_move_followed = 0; ///< followings of a clock pivot begun at a large step of its clock (network/solve/ClockStepMove.hpp)
     long long cta_step_move_settled = 0; ///< ...and ended: ten epochs without a large step
     long long cta_step_move_pivot = 0;   ///< ...the moves of their pinned values
-    long long cta_step_move_unread = 0;  ///< ...the epochs in which the step of a followed or named pivot was not read (fewer than five stations)
+    long long cta_step_move_read = 0;    ///< (pivot, epoch) in which the step of a clock pivot was read
+    long long cta_step_move_unread = 0;  ///< ...and in which it was not (fewer than five stations)
     long long cta_step_move_ordinary = 0; ///< named steps of a pivot that are no larger than its ordinary ones: left alone
     long long cta_step_move_carried = 0; ///< named large steps applied to the carried value of another satellite
     long long cta_step_move_none = 0;    ///< ...of a satellite whose clock nothing carried yet: nothing to move

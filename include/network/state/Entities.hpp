@@ -238,6 +238,9 @@ struct ChannelState {
 /// Where a clock pivot's own clock stands by its measured steps (network/solve/ClockStepMove.hpp).
 struct PivotLevel {
     std::string         sat;               ///< The pivot.
+    /// The epoch its pinned value stands for (continuous-GPS s): that of its last reading or, before its first, the one
+    /// in which it took the role.
+    double              read_s{0.0};
     /// Its steps added up since it took the role (m, in the sense of the range): the sums after the last ten epochs that
     /// read one, oldest first.
     std::vector<double> sums{0.0};
@@ -272,7 +275,8 @@ struct ConstellationState {
     /// resume.  Was @c NetworkCarryState::cxu_pivot.  ResumeSeeded.
     std::optional<std::pair<std::string, double>> cxu_pivot;
     /// The clock pivot's level by its measured steps, which its pinned value follows for a while after a large one
-    /// (network.clock_anchor_step_move).  Empty unless armed.  ColdStart (the key is refused with a snapshot).
+    /// (network/solve/ClockStepMove.hpp).  Empty where measured steps are not applied to the clocks, a run with a
+    /// snapshot among them.  ColdStart.
     std::optional<PivotLevel> pivot_level;
     /// The clock pivot the stashed posterior was pinned on (the frame the carried
     /// clocks are in).  Recorded at every stash and restored from the snapshot's pivots;
@@ -416,12 +420,12 @@ struct SatelliteState {
     /// Sizes of the satellite's last between-epoch steps in the pooled phase (m), oldest first, at most 60:
     /// its ordinary step, for the clock anchor's release on a step (network.clock_anchor_step_release,
     /// network/slip/SatelliteStep.hpp) and for a step applied to the clock itself
-    /// (network.clock_anchor_step_move).  Empty unless one is armed.  ColdStart: a resumed run reads the bar's
+    /// (network/solve/ClockStepMove.hpp).  Empty where neither reads it.  ColdStart: a resumed run reads the bar's
     /// floor until it has 10 again.
     std::optional<std::vector<double>> clock_step_sizes;
     /// How far this satellite's clock has stepped since its last emission, by the measured steps the producer follows
-    /// (m, in the clock's own sign; network.clock_anchor_step_move): the emitter's continuity tests read across it
-    /// (NetworkSatSolution::record_step_m).  Empty unless armed.  ColdStart (the key is refused with a snapshot).
+    /// (m, in the clock's own sign; network/solve/ClockStepMove.hpp): the emitter's continuity tests read across it
+    /// (NetworkSatSolution::record_step_m).  Empty without such a step.  ColdStart.
     std::optional<double> clock_stepped_m;
     /// The phase-visible frame hold: the satellite's phase-visible correction against the raw a
     /// priori at the previous emitted epoch, holding only that epoch's satellites.  ColdStart.

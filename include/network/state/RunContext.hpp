@@ -891,8 +891,8 @@ namespace GnssProcessor {
         /// (applyClockStransformDense), the diagonal kernel the fallback.  The loader forces it
         /// false without handover_stransform or shared_carry_full_cov.
         bool handover_stransform_dense{};
-        /// network.clock_anchor_step_move: a measured satellite clock step moves the value the clock
-        /// is kept at, a pivot's pinned value included (network/solve/ClockStepMove.hpp).
+        /// A measured satellite clock step moves the value the clock is kept at, a pivot's pinned value
+        /// included (network/solve/ClockStepMove.hpp): wherever clockStepMoveOffReason names nothing against it.
         bool cta_step_move{};
         double cta_step_move_floor_m{};   ///< network.clock_anchor_step_release_floor_m: how far a followed pivot goes before its value moves
         /// network.clock_anchor_datum_keep: the Q3 guard keeps an anchored
@@ -1442,6 +1442,10 @@ namespace GnssProcessor {
         // the plain time-update route for that one epoch (counted).  Empty and unread when off.
         double cxu_stash_s{0.0};                            ///< continuous-GPS s of the stash prev_carry_cov belongs to
         bool   cxu_stash_valid{false};                      ///< the stash was taken this run with the dense block present
+        /// The last epoch whose measured satellite clock steps were applied to the clocks (continuous-GPS s;
+        /// network/solve/ClockStepMove.hpp): the next ones are read from there.  Empty before the first, and in a run
+        /// that does not apply them.  ColdStart.
+        std::optional<double> clock_steps_s;
         // cxu_pivot, pfq_pivot: moved to net::ConstellationState (network/state/Entities.hpp).
         CouplingExactEpoch cxu_epoch;                       ///< this epoch's inputs; ok = false when off or unbuilt
         ClockCloneEpoch    ccl;                             ///< This epoch's clock clones and the rows' copy of cxu_epoch (filter/NetworkClockClone); rebuilt every armed epoch, empty off

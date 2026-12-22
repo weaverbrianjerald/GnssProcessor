@@ -465,7 +465,7 @@ bool coupledRowsOnOwnClockColumn(const NetworkRunContext& ctx, const std::string
 
 /// The decoupling edge: state transition, event and wire mark, in one path.
 /// Returns true when an edge fired (the satellite was ANCHORED).
-/// @p known_step: the clock's value was moved by the step it is let go for (network.clock_anchor_step_move), so the
+/// @p known_step: the clock's value was moved by the step it is let go for (network/solve/ClockStepMove.hpp), so the
 /// emitter reads across it and no mark is written; a mark would step the satellite's phases on the wire too.
 bool decouple(NetworkRunContext& ctx, NetworkRunTraces& traces, const GnssTime& t,
               const std::string& sat, const char* reason,
@@ -1197,14 +1197,18 @@ int networkClockAnchorRunEnd(const NetworkRunEndView& v) {
               c.cta_max_w, ctx.knobs.cta_k,
               c.cta_max_w_sat.empty() ? std::string("(none)") : c.cta_max_w_sat,
               c.cta_max_w_tow);
-    if (ctx.knobs.cta_step_move)
-        log->info("Network (clock steps on the clock itself, network.clock_anchor_step_move): {} following(s) of a "
-                  "clock pivot from a large step on, {} of them settled, their pinned value moved {} time(s) ({} epoch(s) "
-                  "not read); {} named step(s) on the carried value of another satellite; largest {:.3f} m.  Left: {} named "
-                  "step(s) of a pivot no larger than its ordinary ones, {} of a satellite whose clock was not kept yet, {} "
-                  "that its stations do not bear out (a shared move of stations).  Only zeros mean that no pivot took a "
-                  "large step and no other satellite's was named.",
-                  c.cta_step_move_followed, c.cta_step_move_settled, c.cta_step_move_pivot, c.cta_step_move_unread,
+    // Measured clock steps applied to the clocks themselves, or why this run does not apply them.
+    if (!ctx.knobs.cta_step_move)
+        log->info("Network (steps of held clocks): not applied to the clocks in this run, so a step of a clock pivot "
+                  "has no answer: {}.", clockStepMoveOffReason(v.config));
+    else
+        log->info("Network (steps of held clocks): the clock pivots read {} time(s), not read {} (fewer than five "
+                  "stations); {} following(s) from a large step on, {} of them settled, the pinned value moved {} "
+                  "time(s); {} named step(s) on the carried value of another satellite; largest {:.3f} m.  Left: {} "
+                  "named step(s) of a pivot no larger than its ordinary ones, {} of a satellite whose clock was not "
+                  "kept yet, {} that its stations do not bear out (a shared move of stations).",
+                  c.cta_step_move_read, c.cta_step_move_unread,
+                  c.cta_step_move_followed, c.cta_step_move_settled, c.cta_step_move_pivot,
                   c.cta_step_move_carried, c.cta_step_move_max_m, c.cta_step_move_ordinary, c.cta_step_move_none,
                   c.cta_step_move_split);
     if (c.cta_stop_released > 0)

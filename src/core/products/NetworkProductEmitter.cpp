@@ -935,7 +935,7 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
     // record's clock plus the correction) did not move: every stored clock baseline of the satellite is
     // re-based by the step first, so the continuity tests below compare that level across the switch and
     // declare only what remains.  On the precise a priori no record is stamped, and nothing here runs but for the
-    // measured clock steps the producer applied (network.clock_anchor_step_move).
+    // measured clock steps the producer follows (network/solve/ClockStepMove.hpp).
     for (const auto& s : sol.sats)
         if (!s.sat.empty() && s.has_clock && s.record_step_m != 0.0) rebaseRecordStep_(s.sat, s.record_step_m);
 

@@ -25,7 +25,7 @@
  *     off by default and replaces a bad minimum;
  *   - the driver with the value "satellite" of the key (network/slip/SatelliteStep.hpp):
  *     the same four epochs, the two chains the reference gate has moved included;
- *   - the readings that are applied to the clocks (network.clock_anchor_step_move): a station back
+ *   - the readings that are applied to the clocks (network/solve/ClockStepMove.hpp): a station back
  *     from an absence is not read, a satellite every station has as its reference is read in the
  *     epoch after its step, and a chain whose reference has just changed says nothing of it.
  */
@@ -57,6 +57,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -486,7 +487,7 @@ TEST(IfTdSatCentreDriver, TheSatelliteFormRefloatsAReferenceThatAlsoSlipped) {
 
 // --- the loader ------------------------------------------------------------------------
 
-// --- the readings that are applied to the clocks (network.clock_anchor_step_move) ----------------
+// --- the readings that are applied to the clocks (network/solve/ClockStepMove.hpp) ----------------
 
 namespace {
 
@@ -495,9 +496,11 @@ struct ReadingHarness {
     CentreDriverHarness h{ /*on=*/false };
     bool                g01_everywhere{ false };   ///< Every station has G01 as its reference.
     std::size_t         e{ 0 };
+    double              last_s{ 0.0 }, before_s{ 0.0 };   ///< The last epoch and the one before it, by their stamps.
 
     /// The next epoch: @p common reaches every station, a station of @p away misses it, no station sees @p lost.
     void epoch(const BandOffset& common = {}, const std::set<int>& away = {}, const std::string& lost = "") {
+        before_s = std::exchange(last_s, 1.0e9 + 30.0 * static_cast<double>(e));
         for (int i = 0; i < kStations; ++i) {
             h.present[static_cast<std::size_t>(i)] = away.count(i) == 0;
             if (away.count(i)) continue;
@@ -505,14 +508,14 @@ struct ReadingHarness {
             obs.erase(std::remove_if(obs.begin(), obs.end(), [&](const PppObservation& o) { return o.satellite == lost; }),
                       obs.end());
             IfPhaseSlipDetector& det = *h.stations[static_cast<std::size_t>(i)].if_slip;
-            det.setEpochStamp(1.0e9 + 30.0 * static_cast<double>(e));
+            det.setEpochStamp(last_s);
             det.detect(obs);
         }
         ++e;
     }
     std::map<std::string, SatelliteStepRead> read(bool for_clocks) const {
         return satelliteStepReads(satelliteStepEpoch(h.stations, h.present, /*i_lo=*/0, kStations, /*all_pairs=*/false, {},
-                                                     for_clocks));
+                                                     for_clocks ? std::optional<double>(before_s) : std::nullopt));
     }
 };
 

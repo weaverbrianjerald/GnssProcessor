@@ -7,6 +7,8 @@
 #include "network/solve/ClockStepMove.hpp"
 
 #include "common/GnssIdentity.hpp"            // systemOfSat
+#include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
@@ -94,16 +96,46 @@ PivotAnswer readPivot(net::PivotLevel& level, double step_m, bool large, double 
 
 }  // namespace
 
+const char* clockStepMoveOffReason(const GnssConfig& config) {
+    const NetworkConfig& nc = config.getNetworkConfig();
+    if (!config.networkClockTemporalAnchor() || config.networkClockModel())
+        return "no satellite clock is held (network.clock_temporal_anchor is off, or network.clock_model disarms it)";
+    if (!config.networkCarryCouplingExactUpdate())
+        return "the value a pivot is pinned at is kept by network.carry_coupling_exact_update, which is off";
+    if (!config.networkCycleSlipIfPhaseTd())
+        return "the steps are read from the detectors of network.cycle_slip.if_phase_td, which is off";
+    if (!nc.slip_qc.if_phase_td_reseed_on_flag && !nc.slip_qc.if_phase_td_sat_clock_event
+        && nc.slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::None)
+        return "a step over the slip threshold erases the gradients it is read from (network.cycle_slip."
+               "if_phase_td_reseed_on_flag, if_phase_td_sat_clock_event and if_phase_td_sat_centre are all off)";
+    if (config.networkAprioriSource() == NetworkAprioriSource::BrdcRts)
+        return "with network.apriori_source brdc_rts a change of broadcast record reads as a clock step, and the "
+               "re-level at the cut-over answers it";
+    if (config.networkAprioriClockTrack())
+        return "network.apriori_clock_track has taken the steps out of the modelled range";
+    if (config.networkHandoverStransformBeforeRows())
+        return "with network.handover_stransform_before_rows a change of pivot detected again after a skipped epoch "
+               "would leave the new pivot's step out";
+    if (nc.emit_pb_hold)
+        return "network.emit_pb_hold would carry a pivot's step into its held phase biases";
+    if (!nc.state_snapshot_path.empty())
+        return "a snapshot (network.state_snapshot_path) has no place for the value a pivot was moved to";
+    return nullptr;
+}
+
 void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- From the run and the epoch ----
     NetworkRunContext& ctx = run.ctx;
     net::NetworkEntities& entities = ctx.entities;   // written
     NetworkRunTraces& traces = run.traces;
     const GnssTime& t = ep.se.time;
+    const double now_s = ep.clock.pl_now_s;
     const std::map<std::string, double>& sat_clock_step = ep.events.slip.sat_clock_step;
     const std::map<std::string, EpochEvents::Slip::SatelliteStepSeen>& sat_step_seen = ep.events.slip.sat_step_seen;
     // ---- End of the bindings ----
     if (!ctx.knobs.cta_step_move) return;
+    const double before_s   = ctx.carry.clock_steps_s.value_or(now_s);
+    ctx.carry.clock_steps_s = now_s;   // the next steps run from here, whatever becomes of the epoch
 
     const auto row = [&](const std::string& sat, double step, const char* action, const std::string& detail) {
         traces.emitEvent(t, "CLK_ANCHOR", "cta_step_move", sat, "", std::abs(step), std::nullopt, action,
@@ -129,16 +161,19 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     for (const auto& [sys, pivot] : pivots) {
         is_pivot.insert(pivot);
         net::PivotLevel& level = net::put(entities.constellations, sys, &net::ConstellationState::pivot_level);
-        if (level.sat != pivot) {   // another satellite has taken the role
-            level     = net::PivotLevel{};
-            level.sat = pivot;
+        if (level.sat != pivot) {   // another satellite has taken the role, at the epoch before
+            level        = net::PivotLevel{};
+            level.sat    = pivot;
+            level.read_s = before_s;
         }
         const bool named = sat_clock_step.count(pivot) > 0;
         const auto it    = sat_step_seen.find(pivot);
         if (it == sat_step_seen.end()) {
-            if (level.followed || named) ++ctx.counters.cta_step_move_unread;
+            ++ctx.counters.cta_step_move_unread;
             continue;
         }
+        ++ctx.counters.cta_step_move_read;
+        level.read_s = now_s;
         const EpochEvents::Slip::SatelliteStepSeen& seen = it->second;
         if (seen.split) {
             leaveSplit(pivot, seen.step_m);

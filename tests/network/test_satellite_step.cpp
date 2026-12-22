@@ -17,11 +17,11 @@
  *   - fewer than five readings read nothing and leave the raw values;
  *   - the release bar: the floor, the satellite's own ordinary step, and the history it is read from;
  *   - the release stage: the epoch's map, its event row and counters, the first writer kept, off reads nothing;
- *   - with network.clock_anchor_step_move alone it hands every step on, with whether it is large for its clock and borne
- *     out by its stations, and releases nothing;
+ *   - where the steps are applied to the clocks it hands every one on, with whether it is large for its clock and
+ *     borne out by its stations, and releases nothing without its key;
  *   - the loader: the three values of the slip-test key, the defaults, and what is refused.
  * The driver with this form on real detectors, and the readings that are applied to the clocks, are in
- * test_network_iftd_sat_centre.cpp.
+ * test_network_iftd_sat_centre.cpp; the latter through outages in test_clock_step_reading.cpp.
  */
 
 #include <gtest/gtest.h>
@@ -389,7 +389,7 @@ struct Stage {
         const PassAView v{ se, ctx, traces, L.cfg, log, 30.0, 0.0, true, stations, modeled, present, shared,
                            slipped, qc, events.slip, 0, false, 1, false, false, false, false,
                            ctx.entities.arcs, fr, nullptr, 0, pa, false, drops };
-        passAClockStepReleaseStage(v, onePair(satelliteStepFit(pool(10, mixedRef, step, local), {})));
+        passAClockStepReleaseStage(v, satelliteStepReads(onePair(satelliteStepFit(pool(10, mixedRef, step, local), {}))));
         se.time.tow += 30.0;
     }
     int eventRows() {
@@ -423,13 +423,12 @@ TEST(SatelliteStepRelease, AStepBeyondTheBarIsTheAnchorsClockEvent) {
 
 /// Read for the clocks themselves (network/solve/ClockStepMove.hpp): every step with its verdict, no release.  A step is
 /// large only against an ordinary step that is known, and what is large for a quiet clock is not for a noisy one.
-TEST(SatelliteStepRelease, TheStepMoveKeyHandsEveryStepOnWithItsVerdict) {
-    Stage s("move", std::string("    \"carry_conditional_coupling\": true,\n"
-                                "    \"carry_coupling_time_update\": true,\n"
-                                "    \"shared_carry_full_cov\": true,\n"
-                                "    \"carry_coupling_exact_update\": true,\n"
-                                "    \"clock_anchor_step_move\": true,\n"));
-    ASSERT_TRUE(s.L.cfg.getNetworkConfig().clock_anchor_step_move);
+TEST(SatelliteStepRelease, ForTheClocksEveryStepIsHandedOnWithItsVerdict) {
+    Stage s("clocks", std::string("    \"carry_conditional_coupling\": true,\n"
+                                  "    \"carry_coupling_time_update\": true,\n"
+                                  "    \"shared_carry_full_cov\": true,\n"
+                                  "    \"carry_coupling_exact_update\": true,\n"));
+    ASSERT_TRUE(s.ctx.knobs.cta_step_move);
     s.epoch({ { "G04", 0.12 } });
     ASSERT_EQ(s.events.slip.sat_step_seen.count("G04"), 1u);
     EXPECT_FALSE(s.events.slip.sat_step_seen.at("G04").large) << "nothing is known of this clock yet";

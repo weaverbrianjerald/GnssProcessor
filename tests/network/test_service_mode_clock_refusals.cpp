@@ -7,7 +7,7 @@
  * read the raw JSON key at their parse sites, so a service_mode config that pairs either
  * knob with the oscillator the profile arms was accepted and ran a combination the
  * loader refuses everywhere else. Both refusals now run after the profile has settled
- * the oscillator, and so does the one of network.clock_anchor_step_move.
+ * the oscillator.
  */
 
 #include <gtest/gtest.h>
@@ -62,23 +62,6 @@ TEST(ServiceModeClockRefusals, ServiceModeArmedClockModelWithClockCloneIsRefused
     EXPECT_FALSE(r.ok);
     EXPECT_TRUE(contains(r.text, "network.carry_coupling_clock_clone refuses network.clock_model"))
         << r.text;
-    EXPECT_TRUE(contains(r.text, "force-armed by network.service_mode")) << r.text;
-}
-
-TEST(ServiceModeClockRefusals, ServiceModeArmedClockModelWithClockStepMoveIsRefused) {
-    const std::string lines =
-        "    \"clock_temporal_anchor\": true,\n"
-        "    \"shared_carry_full_cov\": true,\n"
-        "    \"carry_conditional_coupling\": true,\n"
-        "    \"carry_coupling_time_update\": true,\n"
-        "    \"carry_coupling_exact_update\": true,\n"
-        "    \"cycle_slip\": { \"if_phase_td\": true, \"if_phase_td_sat_clock_event\": true },\n"
-        "    \"clock_anchor_step_move\": true,\n";
-    const LoadedConfig plain = loadNetworkConfigCapturing("step_plain", lines);
-    EXPECT_TRUE(plain.ok) << plain.text;
-    const LoadedConfig r = loadNetworkConfigCapturing("step_service", lines + "    \"service_mode\": true,\n");
-    EXPECT_FALSE(r.ok);
-    EXPECT_TRUE(contains(r.text, "network.clock_anchor_step_move refuses network.clock_model")) << r.text;
     EXPECT_TRUE(contains(r.text, "force-armed by network.service_mode")) << r.text;
 }
 

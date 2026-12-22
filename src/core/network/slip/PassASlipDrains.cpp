@@ -261,26 +261,53 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
 SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<int>& left_out) {
     const NetworkConfig& nc = v.config_.getNetworkConfig();
     const bool read = nc.slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite
-                   || nc.clock_anchor_step_release || nc.clock_anchor_step_move;
+                   || (nc.clock_anchor_step_release && !v.ctx.knobs.cta_step_move);
     if (!read || !v.config_.networkCycleSlipIfPhaseTd()) return {};
     return satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
-                              nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All, left_out,
-                              /*for_clocks=*/nc.clock_anchor_step_move);
+                              nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All, left_out);
 }
 
-void passAClockStepReleaseStage(const PassAView& v, const SatelliteStepEpoch& steps) {
+std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView& v, const SatelliteStepEpoch& steps,
+                                                                 const std::set<int>& left_out) {
     const NetworkConfig& nc = v.config_.getNetworkConfig();
-    if (!nc.clock_anchor_step_release && !nc.clock_anchor_step_move) return;
+    std::map<std::string, SatelliteStepRead> out;
+    if (!v.ctx.knobs.cta_step_move) {
+        if (nc.clock_anchor_step_release) out = satelliteStepReads(steps);
+        return out;
+    }
+    if (!v.ctx.carry.clock_steps_s) return out;   // the first epoch
+    const double applied_s = *v.ctx.carry.clock_steps_s;
+    const auto   readSince = [&](double since_s) {
+        return satelliteStepReads(satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
+                                                     nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All,
+                                                     left_out, since_s));
+    };
+    out = readSince(applied_s);
+    const net::ConstellationTable& cons = v.ctx.entities.constellations;
+    net::forEach(cons, &net::ConstellationState::pivot_level, [&](System sys, const net::PivotLevel& level) {
+        const auto* pinned = net::get(cons, sys, &net::ConstellationState::cxu_pivot);
+        if (pinned == nullptr || pinned->first != level.sat || level.read_s == applied_s) return;
+        const auto since_its_reading = readSince(level.read_s);
+        const auto it = since_its_reading.find(level.sat);
+        if (it != since_its_reading.end()) out[level.sat] = it->second;
+    });
+    return out;
+}
+
+void passAClockStepReleaseStage(const PassAView& v, const std::map<std::string, SatelliteStepRead>& steps) {
+    const NetworkConfig& nc = v.config_.getNetworkConfig();
+    const bool for_clocks = v.ctx.knobs.cta_step_move;
+    if (!nc.clock_anchor_step_release && !for_clocks) return;
     net::NetworkEntities& entities = v.ctx.entities;   // written: sats
     EpochEvents::Slip& slip_ev = v.slip_ev;            // written
     SlipQcCounters& cnt = v.qc.counters;               // written
-    for (const auto& [sat, s] : satelliteStepReads(steps)) {
+    for (const auto& [sat, s] : steps) {
         std::vector<double>& sizes = net::putSat(entities, sat, &net::SatelliteState::clock_step_sizes);
         const bool ordinary_known = sizes.size() >= kSatelliteStepMinHistory;
         const SatelliteStepVerdict r =
             satelliteStepTest(sizes, s.step_m, nc.clock_anchor_step_release_floor_m,
                               nc.clock_anchor_step_release_k);
-        if (nc.clock_anchor_step_move) {
+        if (for_clocks) {
             const bool beyond = ordinary_known && r.release;
             const bool shared = s.share >= kSatelliteStepShare;
             slip_ev.sat_step_seen[sat] = {s.step_m, beyond && shared, beyond && !shared};

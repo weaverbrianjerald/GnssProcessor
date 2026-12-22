@@ -241,7 +241,7 @@ struct ClockStransformDenseResult {
  * @param p_out    The outgoing pivot (the frame the block is in); empty: nothing is
  *                 appended.
  * @param p_level  The value the outgoing pivot was pinned at (m), which a step of its clock can have
- *                 moved (@c network.clock_anchor_step_move); the caller gives 0 without that key.
+ *                 moved (network/solve/ClockStepMove.hpp); the caller gives 0 where steps are not applied.
  * @return What was done.
  */
 ClockStransformDenseResult applyClockStransformDense(NetworkCarryState& carry, net::NetworkEntities& entities, char c,

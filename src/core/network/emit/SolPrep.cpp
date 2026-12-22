@@ -1426,7 +1426,7 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     if (ctx.carry.ring_fix && ctx.carry.ring_fix->settled_flags_on)
         ringFixStampSettledFlags(sol, *ctx.carry.ring_fix);
 
-    // --- Known clock steps (network.clock_anchor_step_move) ----------------------------------
+    // --- Known clock steps (network/solve/ClockStepMove.hpp) ----------------------------------
     // This satellite's clock has stepped since its last emission, and the producer follows it.  Its users' phases
     // took the same steps, so the emitter's continuity tests read across them and see what is left: the part of a
     // move of the clock's value that was no step of the clock.  After the prunes: what is left here is emitted.
