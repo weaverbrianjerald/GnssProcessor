@@ -404,3 +404,32 @@ error is 1.23 cm and the common shift 1.19 cm. Reading: the stations that stay i
 stated sigma (2 to 3 mm across, 10 mm up) knows nothing of it. The rest, 1.2 to 1.3 cm across and the heights, is not explained by the shift.
 
 The files named without a folder are in `D:/GnssProcessorSupport/gates/station_verdict_r44/`.
+
+## 2026-12-22, seventh part: 2026 day 153 for 24 hours on the armed reference file
+
+Day 153 has five holes in the clock datum station's file. Run `D:/GnssProcessorSupport/runs_rA/_rap_P24_n153_24` (all of list A with the schedule pair, engine m1221r50b), forecast frozen before
+it: `gates/rerun_A_1221/P24_FORECAST.md`. Every point came out as forecast. Beside it the two runs of round 48 with today's rule K (card SVD2):
+
+| run | epochs sent | stations out by rule K | built-in receiver from hour 2: across, up (RMS) | epochs over 10 cm |
+|---|---|---|---|---|
+| `runs_r48p/_rap_W4`, no pair, m1221r48 | 2,510 | KIT300UZB 14:36, BOGT00COL 14:56, CAS100ATA 15:16, HKSL00HKG 21:56, GUAM00GUM 22:56 | 10.25, 7.91 cm | 166 |
+| `runs_r48p/_rap_W4u`, union without the rank floor, m1221r48 | 2,858 | WARK00NZL 07:50, CUSV00THA 09:10, GUAM00GUM 23:10 | 2.12, 3.17 cm | 19 |
+| `runs_rA/_rap_P24_n153_24`, all of list A, m1221r50b | 2,880 | the same three at the same times | 0.76, 2.76 cm | 0 |
+
+WARK00NZL was back at its held coordinate at 08:40 (49.5 minutes), CUSV00THA unsettled at 12:10 (hold, sigma, steady, integers), GUAM00GUM out at the day's end. No coordinate changed.
+
+**CUSV's naming was a false alarm as to a move.** The bars were fixed before the run: the station had not moved if a receiver started there at 12:00 and at 15:00 on the run's products settles within
+1.5 cm across of the held coordinate.
+
+| CUSV00THA as a receiver, start | median offset from the held coordinate, minutes 60 to 180 |
+|---|---|
+| 06:00 | 2.11 cm across, +3.4 up; within about 1 cm to 07:40, then away, 9.9 cm across from 08:40 to 09:00 |
+| 12:00 | 0.21 cm across, -1.9 up |
+| 15:00 | 0.29 cm across, +0.2 up |
+
+At its naming the station's data were disturbed: the receiver started at 06:00 drifts
+away from 07:40 on, with its integers held, and the station's phase residual variance reaches 21 times its own reference that day.
+
+**What the day shows of the return.** A proof that begins in the disturbed hours does not settle in its three hours, and nothing armed starts another: CUSV is out for almost 15 hours, although a receiver started at 12:00 is within
+about 1 cm across from 12:20 on. `network.station_verdict_retry` (card SVD2, "the way back", default off) starts a second proof after a first wait of a day by default
+(`network.station_verdict_retry_s` 86,400). It would have helped here only with a wait of hours, as in its simulator proofs (7,200 s). It has no run on a 2026 day.
