@@ -549,6 +549,10 @@ if(MSVC)
     # unit (the oracle of the absent update solves the normal equations both ways).
     set_source_files_properties(tests/network/test_network_coupling_absent.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_ring_fix_stop_test.cpp: the joint test of the held integers against its own dense solution on random
+    # networks, beside the run fixture's engines, crosses the Debug section limit (C1128).
+    set_source_files_properties(tests/network/test_ring_fix_stop_test.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
     # tests/network/test_handover_stransform_dense.cpp (card SCL B2): the run-context headers plus the
     # explicit eigen-solve and inverse references cross the Debug section limit (C1128).
     set_source_files_properties(tests/network/test_handover_stransform_dense.cpp
