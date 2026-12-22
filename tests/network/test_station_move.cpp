@@ -34,6 +34,7 @@
 #include <gtest/gtest.h>
 
 #include "../support/NetworkTestRun.hpp"
+#include "../support/ReferenceWithoutStationKeys.hpp"
 #include "../support/TestTempDir.hpp"
 
 #include "common/Constants.hpp"
@@ -605,6 +606,7 @@ constexpr int    kMoved    = 2;          // the station of the cases
 bool loadMove(const std::string& tag, const Edit& edit, GnssConfig& cfg, LogManager& log) {
     std::ifstream in(fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json");
     nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
+    gnss_test::withoutStationKeys(j);   // the cases write the state of the station keys themselves
     nlohmann::json& n = j["network"];
     n["station_position_prior"]     = true;
     n["station_position_sigma_h_m"] = 0.003;
