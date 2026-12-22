@@ -26,6 +26,13 @@
  * It is live at the defaults: the ledger is built on every network run, and the carry fields
  * exist whenever the leveling carry does.
  *
+ * ## An epoch withheld right after a return
+ *
+ * The ledger's audit pass runs in accepted epochs.  An arc back at epoch R is Reentered there and becomes Tracking at
+ * the next accepted epoch, which is not R + 1 when that one is withheld.  The stamp therefore reads the start of the
+ * run as the ledger wrote it once, at the birth or at the return (@c ArcRecord::ep_adm_run_start), and not the date of
+ * the state: a withheld epoch does not end a life whose phase never broke.
+ *
  * ## One reader of the carry stamps
  *
  * The arc-graph design binds the life stamp and the search's suspect-corner mask
@@ -135,6 +142,16 @@ const char* arcLifeFieldName(int k);
  * @return The stamp.
  */
 ArcLifeStamp arcLifeStampOf(const ArcRecord* ledger, const LocalCarry* carry, const long long* flag_ep);
+
+/**
+ * @brief Whether the ledger entered Tracking at its last accepted epoch, later than the epoch after the arc's return,
+ *        because the epochs in between were withheld (file banner).
+ *
+ * At the election that follows, a life read from the date of the state would end; the stamp's goes on.
+ * @param r The arc's ledger record.
+ * @return True at that election.
+ */
+bool arcRunDatedAgain(const ArcRecord& r);
 
 /// The keys of one arc in the stamp's sources: the arc ledger and the leveling carry are keyed
 /// by (station index, satellite, phase observation code), the flag map (and the free-epoch

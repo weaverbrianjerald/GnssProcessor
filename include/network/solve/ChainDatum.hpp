@@ -596,6 +596,11 @@ struct ChainDatumCounters {
     long long eq34_kept_not_target = 0;       ///< ...the arc has no previous target
     long long eq34_kept_not_life = 0;         ///< ...the arc has no remembered pin life (not pinned at the last election, or a warm resume)
     long long eq34_kept_not_ended = 0;        ///< ...the arc's pinned life ended (reborn, re-entered after a gap, flagged)
+    /// Of the held edges, those at whose election a life read from the date of the ledger's state would have ended,
+    /// because an epoch was withheld right after the arc's return
+    /// (@ref GnssProcessor::arcRunDatedAgain "arcRunDatedAgain").  An election in a withheld epoch counts the edge
+    /// again.
+    long long eq34_kept_from_return = 0;
     // The pinned lives the chain memory section restored at a warm resume (network.resume_chain_restore): the first
     // election judges each once on this run's own ledger and flags (arcRestoredLifeContinues).  Both stay 0 on a
     // run that restores none; the ended ones are also counted in eq34_kept_not_ended and named at that election.

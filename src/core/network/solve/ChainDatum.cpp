@@ -1653,6 +1653,8 @@ void applyKeptRow(ChainElection& el, const ChainBand& band, const ChainComponent
 
     // Held.  What the as-built draft would have done is tallied and kept for the observatory.
     ++cnt.eq34_kept_held;
+    if (const ArcRecord* r = el.ctx.arc_ledger.find(keys.arc); r != nullptr && arcRunDatedAgain(*r))
+        ++cnt.eq34_kept_from_return;
     if (d.absorbed) ++cnt.eq34_mg_absorbed_held;
     const bool flipped = sat_is_child ? (!was_sat_edge && was_rx_edge) : (!was_rx_edge && was_sat_edge);
     if (flipped) ++cnt.eq34_kept_flipped;
@@ -3477,6 +3479,10 @@ static int networkEq34KeptRowRunEnd(const NetworkRunEndView& v) {
                   "judged {} continuing and {} ended on this run's own ledger and flags (the ended ones are "
                   "among the {} whose pinned life ended).",
                   c.eq34_kept_restored_continued, c.eq34_kept_restored_ended, c.eq34_kept_not_ended);
+    if (c.eq34_kept_from_return > 0)
+        log->info("Network (eq34 kept row): {} of the held were held through an epoch withheld right after the arc's "
+                  "return: a life counts from the return, not from the epoch the ledger next saw the arc.",
+                  c.eq34_kept_from_return);
     return 0;
 }
 
