@@ -6,7 +6,7 @@
  * "processEpoch returns false".  Every early exit in these bodies was
  * already a `return false` in the pre-cut driver, so the relocation is
  * verbatim and the only control-flow change is the appended
- * `return true` — see scripts/rt_seam_verify.py, which proves that
+ * `return true`; see scripts/rt_seam_verify.py, which proved that
  * mechanically against the frozen pre-cut source.
  */
 
