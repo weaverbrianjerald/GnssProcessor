@@ -296,13 +296,26 @@ void networkAmbFloatApplyDrops(
     //     last_seen_s first. The prune keeps its own population (arcs that are gone),
     //     which is still erased. This loop does not test presence, so an absent arc past
     //     the horizon is also dropped and counted here before the prune erases it.
+    //     An arc that was away while the network ran on has a level nobody carried across the absence.  The prune
+    //     erases it after this epoch's harvest, but one that returns in this very epoch still folds it: under
+    //     network.amb_float_drop_jump_by_signal it gives the level up.  An arc seen at the last epoch that carried
+    //     any was not away: the whole network had stopped.  Its receiver went on tracking, the wind-up is walked
+    //     through the stop (network/slip/StopReturn.hpp), and its level comes back at birth strength as without the
+    //     key.  That epoch is read from the carry itself, so a process restarted after a stop is served as well.
+    double last_carried_s = 0.0;
+    if (ctx.knobs.amb_drop_jump_by_signal)
+        net::forEach(ctx.entities.arcs, &net::ArcState::amb, [&](const ArcId&, LocalCarry& lc) {
+            last_carried_s = std::max(last_carried_s, lc.last_seen_s);
+        });
+    long long n_through_stop = 0;
     net::forEach(ctx.entities.arcs, &net::ArcState::amb, [&](const ArcId& id, LocalCarry& lc) {
         const double gap = pl_now_s - lc.last_seen_s;
         if (!(gap > max_gap_s)) return;
-        // Nobody carried the level across so long an absence.  The prune erases the arc after this epoch's harvest,
-        // but one that returns in this very epoch still folds it: under the key it is given up there too.
-        const bool acted = dropAt(lc, id.station.index, net::satKey(id.sat),
-                                  ctx.knobs.amb_drop_jump_by_signal ? kAmbGapFreeVarM2 : 0.0);
+        constexpr double kSameEpochS = 1e-3;   // two times this close are one epoch
+        const bool away = lc.last_seen_s < last_carried_s - kSameEpochS;
+        const bool give_up = ctx.knobs.amb_drop_jump_by_signal && away;
+        if (ctx.knobs.amb_drop_jump_by_signal && !away) ++n_through_stop;
+        const bool acted = dropAt(lc, id.station.index, net::satKey(id.sat), give_up ? kAmbGapFreeVarM2 : 0.0);
         if (acted) ++n_stale;
         else       ++n_idem;
         // Tally a drop that changed the carried prior (as in loop (1)).
@@ -310,6 +323,11 @@ void networkAmbFloatApplyDrops(
             prmRespond(counters.prm_resp, ResponseSite::AmbDropStaleGap);
         note(net::arcTuple(id), lc, AmbDropCause::kStaleGap);
     });
+    if (log && n_through_stop > 0)
+        log->info("Network (returns nobody measured, network.amb_float_drop_jump_by_signal): TOW {:.1f} is the first epoch "
+                  "after {:.0f} s in which the network carried nothing; {} level(s) held at the last epoch before keep "
+                  "their value at birth strength.",
+                  tow, pl_now_s - last_carried_s, n_through_stop);
 
     const long long n = n_free + n_stale;
     if (n > 0) {
