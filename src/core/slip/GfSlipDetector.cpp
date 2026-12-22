@@ -289,7 +289,7 @@ namespace GnssProcessor {
         iono_stable_global_ = (max_ivi < kIviThreshold);
 
         if (!iono_stable_global_) {
-            logger->debug("Ionosphere active: IVI={:.4f} m > threshold {:.4f} m  "
+            logger->debug("Ionosphere active: IVI={:.4f} m > threshold {:.4f} m — "
                           "GF slip detections will be suppressed this epoch",
                           max_ivi, kIviThreshold);
         }
