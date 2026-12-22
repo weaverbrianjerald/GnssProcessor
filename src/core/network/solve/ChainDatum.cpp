@@ -3480,8 +3480,9 @@ static int networkEq34KeptRowRunEnd(const NetworkRunEndView& v) {
                   "among the {} whose pinned life ended).",
                   c.eq34_kept_restored_continued, c.eq34_kept_restored_ended, c.eq34_kept_not_ended);
     if (c.eq34_kept_from_return > 0)
-        log->info("Network (eq34 kept row): {} of the held were held through an epoch withheld right after the arc's "
-                  "return: a life counts from the return, not from the epoch the ledger next saw the arc.",
+        log->info("Network (eq34 kept row): {} of the held were held although the ledger did not see the station in "
+                  "the epoch after the arc's return (withheld, left out by the decimation, or without rows of the "
+                  "station): a life counts from the return, not from the epoch the ledger next saw the arc.",
                   c.eq34_kept_from_return);
     return 0;
 }

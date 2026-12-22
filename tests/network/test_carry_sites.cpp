@@ -564,6 +564,30 @@ void expectOwedMoved(CarryMechanism m, const CarrySiteCounts& counts, bool compl
 
 }  // namespace
 
+// The station position carries one entry an axis: the walk visits each that is set, and the re-level moves each axis's
+// clock term once with network.carry_rebase_complete and none without it.
+TEST(CarrySites, EveryAxisOfTheStationPositionIsWalked) {
+    NetworkCarryState c;
+    net::NetworkEntities c_ent;
+    auto& pos = net::put(c_ent.stations, StationId{0}, &net::StationState::pos);
+    for (int a = 0; a < 3; ++a)
+        pos.enu[static_cast<std::size_t>(a)] =
+            local(0.01 * (a + 1), {term(SharedParamKind::Clock, "G01", "", 1.0 + a, 5.0 + a, 1e-5)});
+    const auto s_prev = [&](int a) { return pos.enu[static_cast<std::size_t>(a)]->coupling.front().s_prev; };
+    int visits = 0;
+    forEachCarriedReference(c, c_ent, carrySiteBit(CarrySite::RxPositionCoupling), [&](const CarriedRef&) {
+        ++visits;
+        return false;
+    });
+    EXPECT_EQ(visits, 3);
+    for (const bool complete : {false, true}) {
+        CarrySiteCounts counts;
+        ephCutoverShiftCarry(c, c_ent, "G01", 0.25, true, &counts, complete);
+        EXPECT_EQ(counts.moved[static_cast<int>(CarrySite::RxPositionCoupling)], complete ? 3 : 0);
+        for (int a = 0; a < 3; ++a) EXPECT_DOUBLE_EQ(s_prev(a), 5.0 + a - (complete ? 0.25 : 0.0)) << a;
+    }
+}
+
 // The owed exemptions are the known gaps: disjoint from the
 // moved sites, never the phase hold's held value, none for the two handover transforms, and the
 // by-design exemptions stay exempt with the knob.

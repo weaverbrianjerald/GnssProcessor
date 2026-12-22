@@ -26,12 +26,13 @@
  * It is live at the defaults: the ledger is built on every network run, and the carry fields
  * exist whenever the leveling carry does.
  *
- * ## An epoch withheld right after a return
+ * ## An epoch the ledger does not see right after a return
  *
- * The ledger's audit pass runs in accepted epochs.  An arc back at epoch R is Reentered there and becomes Tracking at
- * the next accepted epoch, which is not R + 1 when that one is withheld.  The stamp therefore reads the start of the
- * run as the ledger wrote it once, at the birth or at the return (@c ArcRecord::ep_adm_run_start), and not the date of
- * the state: a withheld epoch does not end a life whose phase never broke.
+ * The ledger's audit pass runs in accepted epochs and leaves the arcs of a station without rows as they are.  An arc
+ * back at epoch R is Reentered there and becomes Tracking when the ledger next sees its station, which is not R + 1
+ * when that epoch is withheld, left out by the decimation or without rows of the station.  The stamp therefore reads
+ * the start of the run as the ledger wrote it once, at the birth or at the return (@c ArcRecord::ep_adm_run_start),
+ * and not the date of the state: such an epoch ends no life, after a return as little as in the middle of a run.
  *
  * ## One reader of the carry stamps
  *
@@ -145,7 +146,7 @@ ArcLifeStamp arcLifeStampOf(const ArcRecord* ledger, const LocalCarry* carry, co
 
 /**
  * @brief Whether the ledger entered Tracking at its last accepted epoch, later than the epoch after the arc's return,
- *        because the epochs in between were withheld (file banner).
+ *        because it did not see the station in the epochs in between (file banner).
  *
  * At the election that follows, a life read from the date of the state would end; the stamp's goes on.
  * @param r The arc's ledger record.

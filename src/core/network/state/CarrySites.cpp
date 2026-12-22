@@ -125,7 +125,7 @@ const std::array<CarrySiteSpec, kCarrySites> kSites{{
 }};
 
 // The reasons an exemption gives.  "Owed" exemptions are the gaps of the hand lists this
-// table replaced, which network.carry_rebase_complete moves
+// table replaced and a carry added after them, which network.carry_rebase_complete moves
 // (owedReason below); the others are by design.
 constexpr const char* kOwed =
     "not moved before parameter-registry phase 2 (a gap of the hand-written list; owed to phase 3b)";

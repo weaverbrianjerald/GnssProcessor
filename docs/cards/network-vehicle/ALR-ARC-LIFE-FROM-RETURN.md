@@ -5,14 +5,14 @@
 - **id:** ALR
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-22. An epoch withheld right after an arc's return made the arc ledger date the same run a second time. The life stamp read that date, so the chain's kept row let go of a tree edge whose phase never broke. The ledger now writes the start of a run once, at the birth or at the return, and the stamp reads that. A mend without a key (the author, 2026-12-22: "Yes, no switch"): no run of the record holds the case. Two planted simulator runs show it.
+- **summary:** Pre-registered 2026-12-22. An epoch that the arc ledger does not see right after an arc's return (withheld, left out by the decimation, or without rows of the arc's station) made it date the same run a second time. The life stamp read that date, so the chain's kept row let go of a tree edge whose phase never broke. The ledger now writes the start of a run once, at the birth or at the return, and the stamp reads that. A mend without a key (the author, 2026-12-22: "Yes, no switch"): no output of a run of the record moves. Unit cases show it; two planted simulator runs are owed.
 - **dates:** 2026-12-22
 - **knobs / posture:** no key. Read beside it, the row `kept` of `network.phase_datum_eq34_event_rows` and `network.raim_withhold_sigma0`.
 - **code:** branch `net/arc-life-from-return-2026-12-22` from `int/2026-12-01` (`515f052`): `src/core/network/state/ArcLedger.cpp`, `src/core/network/ar/ArcLife.cpp`, `src/core/network/solve/ChainDatum.cpp`; unit cases in `tests/network/test_network_arc_life.cpp` and `test_network_arc_graph_oracles.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_alr`; tools, forecast and outputs `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/arc_life/`.
 - **source:** the reading of the network folders' comments against the code (card [MNR2](../tooling/MNR2-BATCHES-C-ON.md)); the managing session's order of 2026-12-22.
 
-**Outcome.** Pre-registered; no run yet. The defect needs three things at once: an arc returns, it is a tree edge, and the next epoch is withheld. In the eighteen reference runs of 2026-12-21 no epoch is withheld, so the reference is not touched by it. A disturbed day is where it can act: the release of an edge re-reads its integer from an old carry and re-references what hangs below it.
+**Outcome.** Pre-registered; no planted run yet. The defect needs three things at once: an arc returns, it is a tree edge, and the ledger does not see its station in the next epoch. In the eighteen reference runs of 2026-12-21 no epoch is withheld; a station misses an accepted epoch 19 times, and one arc meets the sequence there (WIND00NAM G13 L2W, day 146), which is no tree edge, so no output moves. A disturbed day is where it can act: the release of an edge re-reads its integer from an old carry and re-references what hangs below it.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -81,3 +81,21 @@ withheld, so none of the 46 was let go. The sequence needs a return on a tree ed
    with it the same edges held and counted; the truth audit not worse.
 
 The forecast with its numbers is written to `arc_life/FORECAST.md` before the runs.
+
+## 2026-12-22 (afternoon): the review before the merge
+
+A reviewer tried to break the mend, and a second reader tested the findings. The code stands: one date a run, never stale, never shared by two runs; the
+three writers and three readers of the date were walked through. **What the text above says is too narrow in one place:** the date also changed
+
+- when the arc's station alone misses the accepted epoch after the return (it has no data in it, or the station build refuses it): the audit
+  leaves the arcs of a station without rows as they are;
+- at every return in a run with `network.epoch_decimation_n` above 1: the ledger's index counts every synchronized epoch, and the epochs left out are not audited.
+
+The mend treats all three alike, which is what the ledger does with an arc in the middle of a run. The comments, the counter's description and the run-end line
+name the three causes now. The record holds the second case once: WIND00NAM G13 L2W on 2026 day 146, back at second 173940, the station without a row at
+173970 and back at 174000. The arc is no tree edge there, and the pair of day 146 (2 h, both engines) is identical in every trace.
+
+Also corrected: the other reader of the state's date is `network/solve/AnchorReentry` (section 2 names a folder that does not hold it), and the run-end line gives a
+count of elections, not the names of the edges.
+
+New unit cases: an epoch without the station's rows after a return; such epochs in the random test; the cycle search across a withheld epoch after a return; the run-end line, only when the case was met.

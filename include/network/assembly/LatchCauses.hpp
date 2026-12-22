@@ -4,8 +4,8 @@
  *        counts by cause that the run-end lines print.
  *
  * One table holds the causes.  The bits of @c RelevelEpochState (network/driver/RunTypes.hpp) are looked up in it by
- * name when the code compiles, and the counts, the names and the words are the table's: a cause without a row does
- * not compile, wherever its bit is declared.
+ * name when the code compiles, and the counts, the names and the words are the table's: a constant that names a cause
+ * without a row does not compile.  A bit written as a number would; a unit case searches the declarations for one.
  */
 #pragma once
 

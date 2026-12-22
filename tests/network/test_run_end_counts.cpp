@@ -28,8 +28,12 @@
 #include <spdlog/spdlog.h>
 
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <numeric>
+#include <regex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -97,6 +101,14 @@ TEST(RunEndCounts, EveryCauseOfTheLatchHasItsRowAndItsBit) {
         {L::kCauseGfJump, 128, "gf_jump"},
         {L::kCauseStationOpen, 256, "station_open"}};
     ASSERT_EQ(static_cast<int>(causes.size()), kLatchCauses - 1);
+    // A bit written as a number would compile and stand in no count: every constant names its row.
+    std::ifstream in(std::filesystem::path(GNSS_PROJECT_ROOT) / "include/network/driver/RunTypes.hpp");
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::regex constant(R"(\bkCause\w+\s*=\s*(latchCauseBit\(\"\w+\"\)|[^;]*);)");
+    std::size_t found = 0;
+    for (std::sregex_iterator it(text.begin(), text.end(), constant), end; it != end; ++it, ++found)
+        EXPECT_EQ((*it)[1].str().rfind("latchCauseBit(", 0), 0u) << (*it)[0].str();
+    EXPECT_EQ(found, causes.size());
     unsigned seen = 0;
     for (const auto& [bit, value, name] : causes) {
         EXPECT_EQ(bit, value) << name;

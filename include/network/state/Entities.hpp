@@ -992,7 +992,8 @@ struct StationAbsentCarry {
 struct StationState {
     Lifecycle seen;  ///< Decision D4; Absent: no owner computes a station presence edge on every run yet.
     /// The station's carried position offsets (network.station_position_prior; the struct documents it).  Written by
-    /// networkHarvestRxPosition, by networkStationPositionRebirth (a verdict's return) and by the earthquake response;
+    /// networkHarvestRxPosition, networkStationPositionRebirth (a verdict's return) and the earthquake response, its
+    /// coupling terms also by the walks that move a carried reference (network/state/CarrySites.hpp);
     /// read by it, by the next block (networkStationPositionBlockCols), its birth step, the verdict and the trace.
     /// ColdStart: a warm resume rebirths every station at its roster coordinate (the frame is
     /// unchanged, each learned offset is learned again); the snapshot fingerprint refuses a

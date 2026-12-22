@@ -93,8 +93,8 @@ struct NetworkRunContext;   // network/state/RunContext.hpp, included in the .cp
  * held ambiguity like the ambiguity (@f$-\Delta b_s - \Delta\delta_r@f$), the last solved
  * phase bias (@c pb_level_prev, "SAT_SIGNAL") like the carried phase bias
  * (@f$+\Delta b_s@f$), and the phase-bias coupling terms on a shifted satellite column in
- * every other coupling map (the in-block slant ionosphere, the gross screen's held ambiguity and
- * held ionosphere, the receiver clock and code bias, the phase colour) by @f$\Delta b_s@f$.
+ * every other coupling map (the in-block slant ionosphere, the gross screen's held ambiguity and held
+ * ionosphere, the receiver clock and code bias, the phase colour, the station position) by @f$\Delta b_s@f$.
  * The phase hold's held value (an emitted value) and an open pin bridge (a root of the chain
  * with a zero shift) are not moved.
  * @param carry     the run's carried state.
@@ -597,7 +597,7 @@ struct ChainDatumCounters {
     long long eq34_kept_not_life = 0;         ///< ...the arc has no remembered pin life (not pinned at the last election, or a warm resume)
     long long eq34_kept_not_ended = 0;        ///< ...the arc's pinned life ended (reborn, re-entered after a gap, flagged)
     /// Of the held edges, those at whose election a life read from the date of the ledger's state would have ended,
-    /// because an epoch was withheld right after the arc's return
+    /// because the ledger did not see the station in the epoch after the arc's return
     /// (@ref GnssProcessor::arcRunDatedAgain "arcRunDatedAgain").  An election in a withheld epoch counts the edge
     /// again.
     long long eq34_kept_from_return = 0;

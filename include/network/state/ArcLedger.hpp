@@ -231,8 +231,9 @@ namespace GnssProcessor {
         long long ep_adm_state_changed{ -1 };       ///< epoch @ref adm_state was entered.
         /// Epoch the current unbroken admitted run counts from: the birth's, or the one after a return from a gap.
         /// Written once a run, at the birth or at the return, and read by the life stamp (network/ar/ArcLife.hpp).
-        /// @ref ep_adm_state_changed is another date when an epoch is withheld right after the return: no withheld
-        /// epoch reaches @c admitEpoch, so Reentered becomes Tracking at a later accepted epoch.
+        /// @ref ep_adm_state_changed is another date when @c admitEpoch does not see the station in the epoch after the
+        /// return (withheld, left out by the decimation, or without rows of the station): Reentered then becomes
+        /// Tracking later.
         long long ep_adm_run_start{ -1 };
         double    t_last_admitted_s{ 0.0 };         ///< continuous GPS seconds of the most recent admitted row.
         int       adm_gap_len_ep{ 0 };              ///< epochs missed by the current or last admitted gap.

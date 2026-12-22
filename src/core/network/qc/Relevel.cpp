@@ -41,7 +41,7 @@ long long ephCutoverShiftCarry(NetworkCarryState& carry, net::NetworkEntities& e
                 case CarrySite::AmbiguityCoupling:
                 case CarrySite::ZwdCoupling:
                 // network.carry_rebase_complete: the clock terms of the other coupling
-                // sites, on the same gate (the station position carry has no site).
+                // sites, on the same gate.
                 case CarrySite::IonoBlockCoupling:
                 case CarrySite::HoldAmbiguityCoupling:
                 case CarrySite::HoldIonoBlockCoupling:
