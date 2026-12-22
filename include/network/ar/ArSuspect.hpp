@@ -14,9 +14,9 @@
  * rung S8, a (4,5) slip: one wide-lane cycle, an IF step of 5 cm, a geometry-free step
  * the free slant ionosphere absorbs) leaves the float formal sigma, the bootstrap rate
  * and the ratio exactly where the clean control has them, so every gate of the search
- * passes and it fixes the wrong integer (docs/refound/ARL_integer_ambiguity_ladder_
- * 2026-10-09.md, section 12).  The slip layer does hold evidence about such arcs, from
- * the slip epoch or a few epochs later, but the search never reads it.
+ * passes and it fixes the wrong integer (section 12 of
+ * docs/record/refound/ARL_integer_ambiguity_ladder_2026-10-09.md).  The slip layer does hold evidence
+ * about such arcs, from the slip epoch or a few epochs later, but the search never reads it.
  *
  * ## The ledger
  *

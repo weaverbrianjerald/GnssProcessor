@@ -107,12 +107,17 @@ namespace GnssProcessor {
          *        failed (BelowMask / NoProduct / NoModel / Eclipsing), so callers
          *        such as the satellite-status trace can distinguish failure modes
          *        instead of one undifferentiated bucket.  nullptr disables tracking.
+         * @param signal_notes Optional list that takes the lines on the choice of signals
+         *        (@ref decideConstellationCanonicals), for a caller that models several
+         *        stations in parallel and logs the lines itself, in the stations' order.
+         *        nullptr: they are written to the main log at once.
          * @return true if at least one observation succeeded.
          */
         bool computeModels(const std::vector<RinexObservation>& observations,
                            PppState& state,
                            std::vector<PppObservation>& modeled_obs,
-                           std::map<std::string, DropReason>* drop_reasons = nullptr);
+                           std::map<std::string, DropReason>* drop_reasons = nullptr,
+                           std::vector<std::string>* signal_notes = nullptr);
 
         /**
          * @brief Compute ionospheric delay for a single observation path.
@@ -1062,8 +1067,11 @@ namespace GnssProcessor {
          * without changing its latch.
          *
          * @param observations Observations for the current epoch.
+         * @param signal_notes Takes the lines a decision writes to the main log; nullptr:
+         *        they are logged at once.
          */
-        void decideConstellationCanonicals(const std::vector<RinexObservation>& observations);
+        void decideConstellationCanonicals(const std::vector<RinexObservation>& observations,
+                                           std::vector<std::string>* signal_notes = nullptr);
 
         // --- Signal selection helpers (decomposed from selectSignals) ---
 

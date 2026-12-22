@@ -28,7 +28,7 @@
  *  - the measurement-admission screen tests observations, not geometry.
  *
  * The 6.10 cm ARP error at JPLM is a measured instance on this network
- * (docs/SPEC_antenna_eccentricity_arp.md).  The ARP-frame fix resolved that instance;
+ * (docs/record/cards/raim-qc/CONGRUENCE-RIDER-C.md).  The ARP-frame fix resolved that instance;
  * this screen addresses the class.
  *
  * The screen estimates, from the station's own post-fit residuals, the 3D

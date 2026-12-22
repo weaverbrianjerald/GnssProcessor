@@ -113,7 +113,8 @@ void passAScanStations(const PassAView& v) {
             st.pstate.epoch_time = se.time;
             if (!st.model->computeModels(
                     it->second, st.pstate, modeled[i],
-                    sid_screens ? &pa_drops[static_cast<std::size_t>(i)] : nullptr)
+                    sid_screens ? &pa_drops[static_cast<std::size_t>(i)] : nullptr,
+                    &pa.sta_signal_notes[static_cast<std::size_t>(i)])
                 || modeled[i].empty())
                 continue;
             // Prioritized: every station (including the former pivot, i=0)
@@ -317,6 +318,17 @@ void passAMwEvidence(const PassAView& v, int i, NetStation& st,
         for (const auto& [code, lli] : obs.lli_flags)
             if (obsTypeOf(code) == ObsType::Phase && (lli & 1))
                 cbev[obs.satellite].lli_signals.insert(code);
+}
+
+void passALogSignalNotes(const PassAView& v) {
+    auto log = v.log;
+    const int n_sta_total = v.n_sta_total;
+    const int i_lo = v.i_lo;
+    const PassABuffers& pa = v.pa;
+
+    for (int i = i_lo; i < n_sta_total; ++i)
+        for (const std::string& line : pa.sta_signal_notes[static_cast<std::size_t>(i)])
+            log->info("{}", line);
 }
 
 void passAFoldPresent(const PassAView& v) {

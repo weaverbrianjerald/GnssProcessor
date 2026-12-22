@@ -163,12 +163,12 @@ static void contractDatum(const NetworkSetupEnv& env, SbasisContract& pending_co
     pending_contract.decl.emit_code_bias        = config_.estimateNetworkSatCodeBias();
     // Self-describe the phase-bias gauge in the on-disk contract (T3b).  Under
     // phase_datum_eq34 the emitted bias references a single-receiver chain,
-    // not a pivot receiver.  The per-solve decl in SolveGlue.cpp
-    // makes the same choice, but that object feeds only buildSharedDatum: the
+    // not a pivot receiver.  The per-solve declaration (networkClockDatumDeclaration in
+    // network/solve/ClockDatum.cpp) makes the same choice, but it feeds only buildSharedDatum: the
     // serialized declaration is this one.  Without this branch the product would declare
     // amb_datum = 0 (PivotReceiverZeroAmbiguity), the legacy single-pivot datum it
     // does not use, and an eq34 wire would contradict itself by also carrying pdr=
-    // (stamped only under eq34) two fields later.  A consumer trusting field 5 would
+    // (stamped only under eq34) among its trailing fields.  A consumer trusting field 5 would
     // build its between-satellite reference on the wrong frame; the enumerator
     // exists so that such a consumer can refuse on "amb_datum differs".  Older eq34
     // wires, written before the eq34 branch, carry that contradiction.  The branch
@@ -202,7 +202,7 @@ static void contractDatum(const NetworkSetupEnv& env, SbasisContract& pending_co
 
 // Resolve the a-priori orbit/clock identity to the resolved SP3 and CLK file
 // basenames (the baseline the emitted clock C0 is a delta against); the config
-// intent alone is "CODFIN00000000" under auto-detect.  (P1-1)
+// intent alone is "CODFIN0000000" under auto-detect.  (P1-1)
 static std::string contractAprioriId(const NetworkSetupEnv& env, const NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
@@ -258,9 +258,9 @@ static void contractEmitterSettings(const NetworkSetupEnv& env, SbasisContract& 
     pending_contract.disc_threshold_m   = NetworkProductEmitter::kDefaultDiscThresholdM;  // same constant as the emitter above (R9)
     // The emitter's construction parameters (the disc threshold above, the
     // clock-disc channel flag, the RTA-11 staleness horizon, and the jump-test and
-    // mark-scope options below) travel in the contract, so a consumer can replay
-    // the file with byte-identical discontinuity counters and no out-of-band
-    // knowledge of the producer's config.  The horizon serializes as an optional
+    // mark-scope options below) travel in the contract, so a replay rebuilds the emitter from the file alone.  Its
+    // discontinuity counters are the producer's, byte for byte, unless an armed rule travels in no field (file banner)
+    // or a mark is scoped to channels, which no R record names.  The horizon serializes as an optional
     // stale= field only when non-zero, so a run with it off writes a
     // byte-identical v2 header.
     pending_contract.emit_clock_disc    = config_.networkEmitClockDisc();
@@ -356,8 +356,8 @@ int networkSetupProductFile(const NetworkSetupEnv& env, NetworkSetupResult& setu
     // NetworkSolutionEpoch the in-memory closed loop consumes, plus this epoch's
     // datum-change flag).  Consumer-side experiments, such as the consumer AR-frame
     // work, can replay the products without re-running the multi-station network:
-    // NetworkProductReader::replay reproduces this store byte-for-byte
-    // (discontinuity counters included).
+    // NetworkProductReader::replay reproduces this store byte-for-byte; the discontinuity counters too when the file
+    // carries them (network.serialize_disc_counters) or the replay can recompute them (file banner).
     auto& prod_path = setup.prod_path;
     // The writer is opened at the first emit, not here, so that the realized
     // per-constellation clock pivots (auto-picked, unknown until the first solve) are

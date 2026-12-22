@@ -491,7 +491,7 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
 
         // ---- (5) Arcs resuming after a tracking break -----------
         // Armed by the instrument (gap_instrument) or by the response
-        // (gap_reentry, docs/SPEC_slip_qc_hardening §G3/W1).  Both consume the
+        // (gap_reentry, docs/record/SPEC_slip_qc_hardening.md §G3/W1).  Both consume the
         // same records; gating the response on the instrument would let turning
         // the instrument off disarm the response without notice.  With both off,
         // the block is not reached and every gap-response output is byte-identical.

@@ -28,6 +28,10 @@ namespace GnssProcessor {
         bool retry{ false };
         /// @c network.station_verdict_retry_s (default 86400, one day): the first wait (s).  At least 600.
         double retry_s{ 86400.0 };
+        /// @c network.station_verdict_retry_every_s (default 0: off): after the third failed retry in a row the station
+        /// is not given up but tried again this long after each failure, without end (s; 86400: once a day).  0, or
+        /// at least 600.  Needs @c network.station_verdict_retry.
+        double every_s{ 0.0 };
         /// @c network.station_verdict_commands (default empty: none): the file of the operator's commands, read while
         /// the network runs (network/qc/StationCommands.hpp).  Needs @c network.station_verdict_retry.  The file may
         /// be absent at the start.
@@ -40,7 +44,8 @@ namespace GnssProcessor {
     /**
      * @brief Parse the way back's keys (@c network.station_verdict_retry*).
      *
-     * Refused (thrown): a wait under 600 s; a command file without the retry.  The interlock with the verdict's return is checked by the caller, which
+     * Refused (thrown): a wait under 600 s; a try without end without the retry, or under 600 s and not 0; a command
+     * file without the retry.  The interlock with the verdict's return is checked by the caller, which
      * has it loaded.
      *
      * @param json The whole configuration.

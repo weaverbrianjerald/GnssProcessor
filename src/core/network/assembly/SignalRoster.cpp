@@ -1498,11 +1498,12 @@ namespace GnssProcessor {
         // by side and never added.
         {
             // The slip writer (phase 4a, S1), on the one set every refloat vehicle
-            // writes.  `relevel.free_ambs` is written by the MW / LLI drains, the
-            // IF-TD tier, the RAIM T3 and T4 responses, the gap re-entry tiers and
-            // the de-weight release, each with the exact (station, ambiguity key)
+            // writes before the solve.  `relevel.free_ambs` is written by PASS A's
+            // drains (the slip detectors, the wind-up restart, the gap re-entry tiers,
+            // the earthquake response), each with the exact (station, ambiguity key)
             // identity, so recording it here is one site instead of a bit added at
-            // every responder.  It also precedes the fold below, as the mask
+            // every responder.  RAIM's refloats act after the solve and are not in it.
+            // It also precedes the fold below, as the mask
             // requires.  A freed arc opens a gap only where the free is followed by
             // the row disappearing; otherwise the bit lands on no gap.
             if (ctx.reasons.armed)

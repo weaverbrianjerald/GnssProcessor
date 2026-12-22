@@ -34,6 +34,7 @@
  */
 
 #include "network/state/CarrySites.hpp"     // CarryMechanism
+#include "network/assembly/LatchCauses.hpp" // the free-epoch latch's causes (the latch tally's rows)
 #include "network/assembly/ParamRegistry.hpp"  // NetworkParamKind, ParamEvent, ResponsePolicy
 
 #include <cstdint>
@@ -58,7 +59,7 @@ struct NetworkRunContext;        // network/state/RunContext.hpp
  */
 enum class ResponseSite : int {
     // --- Ambiguity (local_carry) -------------------------------------------------------
-    AmbDropLatchSlip = 0,  ///< float vehicle: a latched arc dropped, latched by anything but a re-entry response alone (MW, LLI, IF-TD, the event harness's T3/T4 tag, or no recorded cause)
+    AmbDropLatchSlip = 0,  ///< float vehicle: a latched arc dropped, latched by anything but a re-entry response alone (a slip detector, the earthquake response, a test event's free, or no recorded cause)
     AmbDropLatchReentry,   ///< float vehicle: a latched arc dropped, latched only by a re-entry response (gap re-entry, wind-up restart)
     AmbDropStaleGap,       ///< float vehicle: an arc past the gap horizon dropped
     AmbFreeEpochLatch,     ///< leveling vehicle: a latched arc not folded this epoch, latched by anything but a re-entry response alone
@@ -352,28 +353,6 @@ long long carryGapPrune(T& t, M R::*sub, std::optional<V> SR::*f, double now_s,
         }
     return n;
 }
-
-/**
- * @brief The free-epoch latch's causes, counted (the float-ambiguity design, section 1.5: "free-epoch latches
- *        not individually traced").
- *
- * One row per cause bit of @c RelevelEpochState::free_cause, plus the latched keys with no
- * cause recorded: the (station, ambiguity) keys latched this epoch with the bit set, and of
- * those the ones that held a carried entry at the response (the float vehicle's drop pass;
- * the leveling vehicle's inject reads the same set).
- */
-inline constexpr int kLatchCauses = 10;  ///< nine cause bits and "none"
-/// The latch table's row of the earthquake response's route C (bit 8, @c RelevelEpochState::kCauseStationOpen):
-/// written to the run manifest only when the response is on or the row has counts.
-inline constexpr int kLatchCauseStationOpen = 8;
-
-/// @brief Short name of latch cause row @p i (bit order of @c RelevelEpochState, then "none").
-/// @param i Cause row, 0 to @c kLatchCauses - 1 (the last row is "none").
-/// @return The cause's table name (@c "mw", @c "lli", @c "if_td", @c "t4_attrib", @c "t3_consensus",
-///         @c "windup", @c "gap_reentry", @c "gf_jump", @c "station_open", @c "none"); @c "?" for an index out of
-///         range.
-///         Points to a string literal; never null.
-const char* latchCauseName(int i);
 
 /**
  * @brief The @c prm_disp / @c prm_departed index (@c SharedParamKind) of a border kind.

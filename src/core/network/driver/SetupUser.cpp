@@ -89,8 +89,8 @@ int networkSetupClosedLoopUser(const NetworkSetupEnv& env, NetworkSetupResult& s
     if (closed_loop_on) {
         // Reduce the configured (monument-referenced) truth into the ARP frame the
         // consumer estimates in, using the held-out station's own RINEX header.  A
-        // zero eccentricity leaves the value bit-identical, so the current fixture
-        // stations (CIT1, NRMG: 0/0/0) grade exactly as without the reduction.
+        // zero eccentricity leaves the value bit-identical.  The held-out station of the field
+        // reference file, WTZZ00DEU, has its antenna 0.284 m above its marker, so its truth moves.
         if (const RinexParser* cl_parser = sync.parserOf(cl.station.name)) {
             setup.cl_truth_hen = cl_parser->getAntennaDeltaHen();
             setup.cl_truth_arp = Coordinates::markerToArp(setup.cl_truth_arp, setup.cl_truth_hen);

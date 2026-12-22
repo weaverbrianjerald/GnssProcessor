@@ -621,9 +621,9 @@ bool networkClockCloneDenseFold(NetworkRunContext& ctx, EpochWorkspace& ws,
         }
         for (std::size_t e = 0; e < extra.size(); ++e) keys.push_back(extra[e]);
     }
-    // Pivot-frame process noise (network.clock_pivot_frame_q, docs/refound/PFQ_pivot_frame_process_noise_2026-
-    // 10-08.md section 6): two clocks of a constellation share the pinned pivot's walk, which
-    // the C1 fold put between their columns (cov_eff).  (1) A stand-in is a time t-1 state,
+    // Pivot-frame process noise (network.clock_pivot_frame_q, section 6 of
+    // docs/record/refound/PFQ_pivot_frame_process_noise_2026-10-08.md): two clocks of a constellation share the
+    // pinned pivot's walk, which the C1 fold put between their columns (cov_eff).  (1) A stand-in is a time t-1 state,
     // so that pair comes out of every covariance entry with a stood-in clone on either side;
     // between a stood-in clone and a clock folded on its own column the walks' covariance has
     // no place in this factorization and is lost (counted).  (2) The stood-in clocks' walks

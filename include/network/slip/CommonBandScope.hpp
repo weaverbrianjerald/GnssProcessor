@@ -376,8 +376,9 @@ struct SplitRefCount {
 /**
  * @brief Count split-referenced satellites in an anchor incumbent map.
  *
- * Always on and independent of the scope knob: it measures the effect of the
- * anchor clause, so it must read the same on a run with the scope off. Cost is
+ * Run at every anchor election, whatever the scope knob: it measures the effect of the
+ * anchor clause, so it must read the same on a run with the scope off. Under the eq34
+ * chain and the legacy pivot datum no anchor election runs and nothing is counted. Cost is
  * one pass over the map, which holds one entry per anchored (satellite, signal).
  *
  * @param anchor_incumbent  Map from "&lt;sat&gt;_&lt;signal&gt;" to the anchoring

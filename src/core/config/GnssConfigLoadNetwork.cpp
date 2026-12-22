@@ -648,6 +648,13 @@ namespace GnssProcessor {
         if (!std::isfinite(p->retry_s) || p->retry_s < 600.0)
             throw std::runtime_error("network.station_verdict_retry_s must be 600 or more (s): the wait before a "
                                      "station out for good is proven again.");
+        p->every_s = jval<double>(json, "network.station_verdict_retry_every_s", "station_verdict_retry_every_s", 0.0);
+        if (!std::isfinite(p->every_s) || (p->every_s != 0.0 && p->every_s < 600.0))
+            throw std::runtime_error("network.station_verdict_retry_every_s must be 0 (off) or 600 or more (s): the "
+                                     "wait before each further try of a station whose three retries failed.");
+        if (p->every_s > 0.0 && !p->retry)
+            throw std::runtime_error("network.station_verdict_retry_every_s requires network.station_verdict_retry: "
+                                     "it goes on where the retries end.");
         p->commands = jval<std::string>(json, "network.station_verdict_commands", "station_verdict_commands", "");
         if (!p->commands.empty() && !p->retry)
             throw std::runtime_error("network.station_verdict_commands requires network.station_verdict_retry: a "
@@ -9371,9 +9378,14 @@ namespace GnssProcessor {
                                              "network.station_verdict_return: a retry is the return's proof again.");
                 log->info("Network: network.station_verdict_retry ON (the way back): a station out for good (not "
                           "settled, named again, out a third time within 7 days, or moving) is proven again after "
-                          "{:g} s, then after twice that at each failed retry; after the third it is reported and "
-                          "stays out; a station in for a day after its return starts over; the settle limit counts "
-                          "from the station-user's start.", vnc.station_way_back->retry_s);
+                          "{:g} s, then after twice that at each failed retry; {}; a station in for a day after its "
+                          "return starts over; the settle limit counts from the station-user's start.",
+                          vnc.station_way_back->retry_s,
+                          vnc.station_way_back->every_s > 0.0
+                              ? fmt::format("after the third it is reported and tried again {:g} s after each failure, "
+                                            "without end (network.station_verdict_retry_every_s)",
+                                            vnc.station_way_back->every_s)
+                              : std::string("after the third it is reported and stays out"));
                 if (!vnc.station_way_back->commands.empty())
                     log->info("Network: network.station_verdict_commands '{}': the operator's out and return commands, "
                               "read while the network runs.", vnc.station_way_back->commands);
@@ -14338,10 +14350,10 @@ namespace GnssProcessor {
                     network_config_->second_phase_warn_no_per_signal = true;
                     log->warn("Network: network.second_phase_channel is "
                               "armed WITHOUT network.cycle_slip.gap_reentry_per_signal.  The "
-                              "row-level gap re-entry tier keys on the tracker's ONE signal "
-                              "per band, so a second-phase arc's re-entry is answered by the "
-                              "per-signal tier and by nothing else at the row level; without "
-                              "it the only response left is the post-fit T4 attribution "
+                              "row-level gap re-entry tier answers a gap of the whole "
+                              "satellite only; a gap of one second-phase signal, its satellite "
+                              "tracked on, is answered by the per-signal tier, and without it "
+                              "the only response left is the post-fit T4 attribution "
                               "(standing invariant #1).  Armed anyway, counted, and reported "
                               "at run end.");
                 }
