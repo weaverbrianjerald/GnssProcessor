@@ -221,8 +221,8 @@ void networkAmbFloatApplyDrops(
     constexpr unsigned kReentryBits =
         RelevelEpochState::kCauseGap | RelevelEpochState::kCauseWindup;
     // (1) Free-epoch latch: the arcs the slip detectors flagged this epoch. The set is
-    //     left in place because the phase-datum candidacy screen, the anchor-slip
-    //     handover staging and the harvest's statistics guards also read it. Only the
+    //     left in place because the wet delay's event response, the anchor-level hold and
+    //     the harvest's statistics guards read it after this pass. Only the
     //     response to a flag changes here: a bounded drop instead of skipping the inject.
     for (const auto& [sta, amb_key] : relevel.free_ambs) {
         const std::optional<ArcId> arc = net::arcKey(sta, amb_key);
@@ -247,8 +247,8 @@ void networkAmbFloatApplyDrops(
             brk ? ambDropCoverVar(*brk, ctx.knobs.amb_drop_jump_k, ctx.knobs.amb_drop_gap_cover) : 0.0;
         const bool gap_break = brk && brk->kind == BandBreakKind::Gap;
         if (gap_break) ++counters.n_amb_drop_gap_breaks;
-        // A declared break (a slip detector or the gap re-entry response, never a RAIM refloat alone) is a new
-        // unknown: network.amb_float_drop_declared_var_m2 floors its drop whatever the measured size.
+        // A declared break (a slip detector, the gap re-entry or the station-opening response, never a RAIM
+        // refloat alone) is a new unknown: network.amb_float_drop_declared_var_m2 floors its drop whatever its size.
         const auto cz = relevel.free_cause.find({sta, amb_key});
         const unsigned cbits = (cz == relevel.free_cause.end()) ? 0u : cz->second;
         double declared_m2 = 0.0;
@@ -405,8 +405,8 @@ long long networkAmbFloatDeclaredHandover(
         const double delta = in_it->value_abs;
         if (!(std::abs(delta) > 0.0)) {
             // Already in the new basis (Δ = 0): the transform is the identity. Mark the
-            // family handled (the caller does not erase it) and continue. This is the
-            // common case when the same station re-pins itself.
+            // family handled (the caller does not erase it) and continue. A station that
+            // re-pins itself never gets here: it is no handover.
             handled_out.insert({sat, sig});
             ++counters.n_amb_sts_identity;
             continue;
@@ -431,8 +431,8 @@ long long networkAmbFloatDeclaredHandover(
             ++counters.prm_pbhold_unmoved_at_shift;
         // ---- Exactness self-check (the same test networkHandoverStransform makes with
         //      selfcheck_ok).
-        //      The incoming anchor's column now reads 0, which is what its w = 1e10 pin
-        //      asserts.
+        //      The incoming anchor's carried level now reads 0. Its w = 1e10 pin asserts the
+        //      handover's target instead, its level in the outgoing frame.
         const double x_post = in_it->value_abs;
         const bool ok = std::abs(x_post) <= kStsExactTolM;
         if (!ok) ++counters.n_amb_sts_selfcheck_fail;
@@ -493,9 +493,9 @@ void networkAmbFloatDropEpoch(NetworkRun& run, const NetworkEpoch& ep, EpochEven
     networkResponseLatchTally(ctx, events);
     networkAmbFloatApplyDrops(ctx, config_, log, stations, amb_elev_of,
                               se.time.week, se.time.tow, pl_now_s, events);
-    // The wet delay of a station with a slip latch takes its event response here, on the
-    // same latch and before PASS B, so the station's block folds no wet-delay prior this
-    // epoch.  No-op unless the in-block wet-delay carry is armed under this vehicle.
+    // The wet delay of a station with a slip latch takes its event response here, on the same latch and
+    // before PASS B: its carried prior is erased or, with network.zwd_event_inflate_m positive, kept with that
+    // added to its sigma in quadrature.  No-op unless the in-block wet-delay carry is armed under this vehicle.
     networkZwdEventResponse(run, ep, events);
 }
 

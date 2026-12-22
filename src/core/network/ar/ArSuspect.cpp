@@ -15,7 +15,7 @@
 #include "network/state/RunContext.hpp"     // ctx.counters.netar_suspect, ctx.carry.ar_suspect (run end)
 #include "config/GnssConfig.hpp"         // network.ambiguity_resolution (run-end gate)
 #include "config/NetworkConfigTypes.hpp"
-#include "network/ar/ArcLife.hpp"     // carryLifeOf: the one reader of the carry's life fields
+#include "network/ar/ArcLife.hpp"     // carryLifeOf: the carry's life fields, as the arc life stamp reads them
 #include "network/runend/RunEnd.hpp"      // NetworkRunEndView
 #include "network/state/Entities.hpp"     // net::satSignalKey, net::satKey
 
@@ -154,9 +154,9 @@ void arSuspectFoldEpoch(ArSuspectLedger& L, long long now_ep, double now_s, int 
         const int sta = id.station.index;
         const std::string sat = net::satKey(id.sat);
         const CarryLife life = carryLifeOf(lc);
-        // A drop no earlier fold has seen: this epoch's pre-search drop (the latch and the
-        // stale gap), or one on an epoch whose search never ran.  A drop at the previous
-        // fold's own epoch was written after that fold, by RAIM, whose own stamp owns it.
+        // A drop no earlier fold has seen: this epoch's before the search (the latch, the stale gap, a ring-fix
+        // release), or one on an epoch whose search never ran.  A drop at the previous fold's own epoch came after that
+        // fold: from RAIM, whose stamp owns it, or a station opening's ring-fix release, stamped by this epoch's latch.
         if (life.dropped_ep > prev_fold_ep && life.dropped_ep <= now_ep
             && now_ep - life.dropped_ep < window_ep)
             arSuspectNote(L, sta, sat, now_ep, kArSuspectDrop, c);

@@ -12,12 +12,12 @@
  * for Galileo E1/E5a, where a wide-lane cycle moves the narrow lane by only 0.05 cycle.  The chords are the
  * family's links with a float that are neither held nor tree edges.
  *
- * The flag: n of kRingFixTreeEdgeMinChords or more, s above the null's 99.9 %
- * quantile for n (ringFixTreeEdgeQuantile), |m| of kRingFixTreeEdgeMinAbsMean or more, standing at
- * kRingFixTreeEdgeStanding consecutive sampled epochs; it clears at the first sampled epoch the condition fails
- * or the edge has left the tree.  Sampled at every kRingFixTreeEdgeStride-th epoch the ring fix decides, as the
- * desk emulation.  Events TREE_EDGE flag and clear (edge, n, m, s, the reconciling step k, the stations on the
- * child's side); counters in the ring fix's run-end report.
+ * The flag, on n (the crossing chords), m (the circular mean of their remainders) and s (the share of them within
+ * kRingFixTreeEdgeNear of m): n of kRingFixTreeEdgeMinChords or more, s above the null's 99.9 % quantile for n
+ * (ringFixTreeEdgeQuantile), |m| of kRingFixTreeEdgeMinAbsMean or more, standing at kRingFixTreeEdgeStanding
+ * consecutive sampled epochs; it clears at the first sampled epoch the condition fails or the edge has left the tree.
+ * Sampled at every kRingFixTreeEdgeStride-th epoch the ring fix decides, as the null was.  Events TREE_EDGE flag and
+ * clear (edge, n, m, s, the reconciling step k, the stations on the child's side); counters in the run-end report.
  *
  * Under "cut", at each sampled epoch and per family, the flagged edge with the largest n x s is cut at the next
  * election (ringFixTreeEdgeChooseCuts; the request is read by the chain's election through chainArcCut, and its

@@ -12,11 +12,11 @@
  *     residual a one-cycle (1, 1) error leaves on a held link of the pair.  While any link of the class is in an
  *     episode of the form, each link's scale stays at its last value.  With fewer than kRingFixWindowMinOthers other
  *     links behind the class, the sums are not formed and the link-epoch is counted unscaled (no floor);
- *   - the paper's fixed forms O2b, O1 and O2a beside them (today's 30 mm rule is unchanged, in the decision step);
+ *   - the fixed forms O2b, O1 and O2a (RingFixWindowForm) beside them (the 30 mm rule stays, in the decision step);
  *   - share_sta and share_sat: the share of the other held links at the station (and of the satellite at other
  *     stations) whose mean residual over at least 30 min of overlap with the hold reaches 4 mm.
- * An episode of a form opens at its first trip and closes at the hold's end (the first epoch the link is not held:
- * a release, a tree entry, the run's end of the link) or at a new hold of the link.
+ * An episode of a form opens at its first trip and closes at the first epoch at which the link is no held chord (a
+ * release, a tree entry, or a tracking gap the hold outlives; the statistics start anew) or at a new hold of the link.
  *
  * The residual enters at the resolution of network_ring_fix.csv (five decimals of a metre), so an offline replay of
  * that trace reproduces every episode.  Sums start from zero before the hold's first row with a
@@ -74,7 +74,7 @@ struct RingFixWindowEdge {
     double      share_sat{-1.0};   ///< share_sat (-1: none).
     int         n_sat{0};       ///< The satellite neighbours with enough overlap.
     double      age_s{0.0};     ///< At the open: since the decision; at the close: the episode's length (s).
-    const char* cause{""};      ///< At the close: "end" (not held) or "new_hold".
+    const char* cause{""};      ///< At the close: "end" (no held chord this epoch) or "new_hold".
 };
 
 /// One held link-epoch's row of network_ring_fix_window.csv.
@@ -268,9 +268,9 @@ std::vector<RingFixSignClassScale> ringFixSignClassStep(RingFixSignMonitor& S,
 /**
  * @brief The monitor's seam in the decide epoch (after the audit, before the decisions): reads the held links and
  *        their residuals, runs ringFixWindowStep, writes network_ring_fix_window.csv and the RINGFIX window_open /
- *        window_close events (network.ring_fix.window_monitor); runs ringFixSignStep, sets the residual monitor's trip
- *        of each episode that trips and writes the RINGFIX sign_open events (network.ring_fix.sign_release).  Returns
- *        at once with both keys off.
+ *        window_close events (network.ring_fix.window_monitor); before them runs ringFixSignStep, sets the residual
+ *        monitor's trip of each episode that trips, writes the RINGFIX sign_open events (network.ring_fix.sign_release)
+ *        and network_ring_fix_sign.csv (network.ring_fix.trace_sign).  Returns at once with the first two keys off.
  * @param run      The run. Written: run.ctx.carry.ring_fix->window, the links' monitor trips (the sign), run.traces.
  *                 Read: the ring fix's links, run.setup.stations.
  * @param ep       The epoch: ep.se.time, ep.clock.

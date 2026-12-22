@@ -535,7 +535,7 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
     const std::map<net::ArcTuple, const ChainChordCycle*>& cyc_of = chain.cyc_of;
     const auto& rings = chain.rings;
     const std::set<net::ArcTuple>& latched = chain.latched;
-    const std::vector<std::vector<PppObservation>>& modeled = ep.pass_a.modeled;   // the elevations (sign release)
+    const std::vector<std::vector<PppObservation>>& modeled = ep.pass_a.modeled;   // elevations: sign, post-fit monitor
     const bool readings_ahead = ringFixReadingsParallel(run);   // network.parallel_ring_fix_readings, active
     const int n_threads = run.setup.n_threads;
     // ---- End of the bindings ----
@@ -594,7 +594,7 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
                                  filled);
         Eigen::VectorXd resid;
         bool resid_formed = false;
-        // The near-null guard's code rows (network.ring_fix.nn_guard): (satellite, band digit) -> post-fit O - C (m).
+        // Near-null code rows (network.ring_fix.nn_guard, monitor, re-validation): (satellite, band) -> O - C (m).
         std::map<std::pair<std::string, char>, double> code_resid;
         bool code_formed = false;
         // The window test's code rows (network.ring_fix.wl_window_test), formed at the station's first link that asks.
@@ -683,7 +683,7 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
                     o.have_resid = true;
                     o.resid_if_m = (l2s * *r1 - l1s * *r2) / (l2s - l1s);
                     // The sign release's narrow-lane projection, from the residuals at the resolution of
-                    // network_pf_rows.csv, with the line of sight's elevation.
+                    // network_pf_rows.csv, and the elevation, which the post-fit monitor reads as well.
                     if ((rf.sign_release || rf.postfit_monitor) && i < modeled.size()) {
                         for (const PppObservation& m : modeled[i]) {
                             if (m.satellite != r.sat) continue;
@@ -804,7 +804,7 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
     if (!run.ctx.carry.ring_fix) return {};   // the gate, before the bindings read the ring fix's state
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the links, the decision counters
-    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX hold, would_hold, sign_physical, bar_end events
+    NetworkRunTraces& traces = run.traces;          // written: hold, would_hold, wl_window_wait, sign_physical, bar_end
     const std::vector<NetStation>& stations = run.setup.stations;
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
@@ -985,7 +985,7 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
                                                    const RingFixDecideChain& chain, const RingFixDecideAudit& audit) {
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the cascade links and counters, the certified edges
-    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX cascade_hold and cascade_to_tree events
+    NetworkRunTraces& traces = run.traces;          // written: RINGFIX cascade_hold, cascade_to_tree, cascade_cut_*
     const std::vector<NetStation>& stations = run.setup.stations;
     const NetworkEstimator& est = run.engines.est;
     const net::ArcTable& arc_rows = run.ctx.entities.arcs;

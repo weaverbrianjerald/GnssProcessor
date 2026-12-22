@@ -9,8 +9,8 @@
  *
  * A fixed DD is an integer combination of band-arcs.  @ref GnssProcessor::arcgraph::CycleLattice "arcgraph::CycleLattice" keeps the
  * fixed cycles in reduced echelon form with unit pivots, so every cycle in their span has
- * exactly one implied integer.  The ledger is that lattice, the streaks of fixes waiting to
- * enter it, and the epoch of its last step.  It writes nothing the solve reads.
+ * exactly one implied integer.  The ledger is that lattice, the running streak of each fix (offered or not) and the
+ * epoch of its last step.  It reaches the solve only through the ring fix, which refuses an integer it contradicts.
  *
  * ## One ledger epoch, in order
  *
@@ -57,7 +57,7 @@
  * The ledger keeps no stamp of its own.  The arc-life design binds the readers of an arc's life
  * to one record, and the search's reading (@ref GnssProcessor::arcLifeStep "arcLifeStep", network/ar/ArcLife.hpp) is that
  * record, with its echo rule.  Post-fit QC at epoch t (RAIM T3 / T4, the gross-LOS Act) acts
- * after the emission; its stamp is read at t + 1 (counted as late by the fold).
+ * after the emission; its stamp is read at t + 1 (the fold counts RAIM's flag as late; the gross-LOS Act sets none).
  *
  * ## What it writes
  *
@@ -65,7 +65,7 @@
  * @c trace_lattice logs/network_ar_lattice.csv (one row per step, @ref GnssProcessor::kArLatticeHeader "kArLatticeHeader") and
  * logs/network_ar_lattice_events.csv (one row per release and per offer that is not a
  * confirmation, @ref GnssProcessor::kArLatticeEventsHeader "kArLatticeEventsHeader"; graded against truth by
- * scripts/simnet_ar_lattice_grade.py and scripts/simnet_fixed_cycle_grade.py), a warning on an
+ * scripts/simnet_ar_lattice_grade.py and scripts/simnet_fixed_cycle_grade.py); and, traced or not, a warning on an
  * epoch with a contradiction, and the run-end report @ref GnssProcessor::networkArLatticeRunEnd "networkArLatticeRunEnd".  Not
  * snapshotted and not fingerprinted: a resumed leg starts with an empty ledger.
  *
@@ -116,7 +116,7 @@ enum class ArLatticeRelease : std::uint8_t {
     Freed,          ///< This epoch's free-epoch latch holds it (with the latch's cause bits).
     StampChange,    ///< Its life stamp changed, and not as an echo (with the changed fields).
     ReplayCulprit,  ///< The landed within-epoch replay refloated or excluded its line of sight.
-    GrossLos,       ///< This epoch's gross-LOS Decide declared its line of sight or its station.
+    GrossLos,       ///< This epoch's gross-LOS Decide declared its line of sight or station, or cold-refloated it.
     Contradiction,  ///< A fix of this epoch implies another integer: the cycle's arcs released.
     Revalidation,   ///< Its unit failed the float test: the arc two failing units share, else both cycles' arcs, released.
     Acceptance,     ///< Its unit was dropped from a held-solve block that failed acceptance: both cycles' arcs released.
@@ -148,7 +148,7 @@ struct ArLatticeReleaseSpec {
     ArLatticeRelease cause;   ///< The cause (the row's index).
     const char*      name;    ///< Trace, event and run-end name.
     const char*      column;  ///< Its column of network_ar_lattice.csv.
-    const char*      what;    ///< One line for the run end.
+    const char*      what;    ///< What the cause means, for a reader of the table (printed nowhere).
 };
 
 /**
@@ -179,7 +179,7 @@ struct ArLatticeReleaseEvent {
     ArLatticeRelease cause{ArLatticeRelease::Vanished};  ///< Why.
     ArLatticeScope   scope{ArLatticeScope::Arc};         ///< What it acts on.
     ArcId            arc{};             ///< Arc scope: the band-arc.
-    unsigned         change{0};         ///< Arc scope, from the search's reading: the @ref ArcLifeField bits that changed (0 when vanished or first seen).
+    unsigned         change{0};         ///< Arc scope: the reading's changed @ref ArcLifeField bits (0 unless the cause is Freed or StampChange).
     std::uint16_t    free_cause{0};     ///< Arc scope: the free-epoch latch's cause bits for the arc (0 unless freed).
     arcgraph::Cycle  cycle;             ///< Cycle scope: the cycle whose arcs are released.
     ArDdIdentity     dd{};              ///< Cycle scope: the cycle's DD identity.
@@ -218,7 +218,7 @@ struct ArLatticeEpoch {
     double mean_len{0.0};         ///< Mean row length after the epoch (arcs; 0 when empty).
 };
 
-/// A fix waiting to enter the ledger (step 5 of the file banner).
+/// One fix's run of epochs at one integer, kept while the search repeats it, offered or not (step 5 of the banner).
 struct ArFixStreak {
     long long value{0};    ///< The integer of the streak.
     int       epochs{0};   ///< Consecutive epochs at that integer.
@@ -229,7 +229,7 @@ struct ArFixStreak {
 /// search's reading, never a second record here.
 struct ArLatticeState {
     arcgraph::CycleLattice              lattice;          ///< Fixed cycles and their integers, reduced echelon form.
-    std::map<ArDdIdentity, ArFixStreak> streaks;          ///< Fixes waiting for @c persist_ep, by DD identity.
+    std::map<ArDdIdentity, ArFixStreak> streaks;          ///< The running streaks, offered or not, by DD identity.
     long long                           last_step_ep{-1}; ///< Loop epoch of the last step (-1: none yet).
 };
 
@@ -260,7 +260,7 @@ struct ArLatticeEvidence {
 
 /**
  * @brief The epoch's evidence: the landed replay's culprits and this epoch's gross-LOS
- *        Decide (@c ctx.carry.gl_act_declare, @c gl_act_station declared, @c gl_act_cold_refloat;
+ *        Decide (@c events.gross: @c gl_act_declare, @c gl_act_station declared, @c gl_act_cold_refloat;
  *        empty unless @c network.gross_los_emit_exclude split the screen).
  * @param ctx The run context.
  * @param we  The landed replay's culprit sets (@c NetworkSolveGlueResult::we_landed).
@@ -275,7 +275,7 @@ ArLatticeEvidence networkArLatticeEvidence(const NetworkRunContext& ctx, const W
  * An arc a row holds is released when @p arcs has no reading of it (Vanished), reads it as a new
  * life (FirstSeen, Freed, StampChange), or @p ev names its line of sight (ReplayCulprit, then
  * GrossLos).  One release per arc, the first cause in that order; an arc read as None or Echo and
- * named by nothing is kept.  The events carry the reading's change bits and free causes.
+ * named by nothing is kept.  A release for a new life carries the reading's change bits and free causes.
  *
  * @param L    The lattice.
  * @param arcs This search's life readings (@ref GnssProcessor::ArEpochFixes::arcs "ArEpochFixes::arcs").

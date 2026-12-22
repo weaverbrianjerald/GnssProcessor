@@ -184,7 +184,7 @@ RingFixScreenEpoch networkRingFixScreenOpen(const NetworkRun& run, const Network
  * @param run       The run. Written: the ring fix's tree-edge cut requests, the link-ionosphere wire's withdrawn
  *                  marks, run.traces (RINGFIX screen_refuse, screen_release and screen_cut events), the screen's
  *                  counters. Read: run.setup.stations.
- * @param ep        The epoch: ep.se.time, ep.clock.pl_now_s, ep.events.phase_datum.chain.
+ * @param ep        The epoch: ep.se.time, ep.clock.pl_now_s.
  * @param s         The epoch as the decision step left it.
  * @param decisions This epoch's decision events (a named link's next decision is counted).
  */

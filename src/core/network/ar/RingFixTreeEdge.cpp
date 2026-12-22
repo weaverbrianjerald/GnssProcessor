@@ -147,7 +147,7 @@ std::vector<std::size_t> ringFixTreeEdgeChooseCuts(const RingFixTreeEdgeTest& T,
 
 namespace {
 
-/// The family of a pair: its first band's group key, its second band, its wavelengths and its reading.
+/// The family of a pair: its second band, its wavelengths and its reading (kept by its first band's group key).
 struct TreeEdgeFamily {
     std::string sig2;
     double lambda1{0.0};

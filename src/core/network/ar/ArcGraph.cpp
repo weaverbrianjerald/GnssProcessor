@@ -86,7 +86,7 @@ int otherEnd(const ArcGraph& g, int arc, int vertex) {
     return vertex == sv ? kv : sv;
 }
 
-/// One popcount of a 64-bit word, as the tree_basis Prim counts.
+/// The number of set bits of a 64-bit word; BitRows::common sums them to count the satellites two stations share.
 int popcount64(std::uint64_t w) { return static_cast<int>(std::bitset<64>(w).count()); }
 
 /// Satellite bitmasks of a set of stations (64 satellites per word).

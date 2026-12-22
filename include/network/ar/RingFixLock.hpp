@@ -22,8 +22,8 @@
  * error maps to a different fraction at every station) is not one common fraction, and an
  * unsigned reading would fold it into one (2026-12-17, Oregon day 316: on a run whose wet
  * delay walked, the unsigned reading flags 434 of 714 epochs, the signed one 1; on a run with
- * a locked level both flag the same satellites).  The rule is the desk tool's
- * (gates/live_apriori_2026-12-17/locked_sats.py) applied at every epoch.
+ * a locked level both flag the same satellites).  The rule's bounds are those of a desk tool outside this repository
+ * (gates/live_apriori_2026-12-17/locked_sats.py), which reads the unsigned fraction of the trace.
  *
  * Writes RINGFIX lock_on / lock_off events at both edges of a satellite's lock, the count in
  * the live record ("lock") and a run-end line.  Nothing is released and no product changes.
@@ -106,7 +106,7 @@ struct RingFixLockEdge {
     std::string sat;          ///< The satellite.
     bool        on{false};    ///< True: became locked; false: no longer locked.
     double      frac_cyc{0.0};///< Its mean fraction (at the edge on; the last locked epoch's at the edge off).
-    std::size_t n{0};         ///< Float links read at the edge (0 at an edge off where it was not read).
+    std::size_t n{0};         ///< Its float links at the edge (at an edge off also under kRingFixLockMinLinks, or 0).
 };
 
 /**
