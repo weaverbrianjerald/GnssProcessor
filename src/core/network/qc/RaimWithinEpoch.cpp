@@ -1740,7 +1740,9 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
             sos.a_prom = prom;
             sos.a_prom_ep = static_cast<long long>(ctx.counters.n_loop_epochs);
             sos.a_prom_x = x_s;
-            const StationOpenDecision d = networkStationOpenRouteA(run, ep, prom);
+            const StationOpenDecision d = networkStationOpenRouteA(run, ep, prom, [&](int s) {
+                return networkRaimStationMisfit(run, ep, est_index_of, x_s, datum.plan.shared_datum, s);
+            });
             if (d.group && !d.open.empty() && n_adapt >= max_adapt_eff) {
                 ++sos.counters.a_budget_left;
             } else if (d.group && !d.open.empty()) {

@@ -9413,8 +9413,9 @@ namespace GnssProcessor {
                                              "network.station_position_sigma_u_m is, and 0 when it is 0 (up is carried "
                                              "or held for every station alike).");
                 log->info("Network: network.station_open_response ON (the earthquake response): {} or more stations at "
-                          "RAIM's prominence of {:g} in one epoch are opened to {:g} m (up {:g} m) and the epoch solved "
-                          "again (route A); the screen run at that epoch and the next {} names more at {:g} (route B, "
+                          "RAIM's prominence of {:g} in one epoch, their phase residuals larger than their own "
+                          "stated noise allows, are opened to {:g} m (up {:g} m) and the epoch solved again (route A); "
+                          "the screen run at that epoch and the next {} names more at {:g} (route B, "
                           "from the next epoch); {} or more named by one regular sweep at {:g} are opened from the "
                           "next epoch, {} then into the free-epoch latch (route C), a member "
                           "of that group counted only with its offset over 2 cm across and the others at the bar "

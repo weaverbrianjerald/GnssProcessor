@@ -1244,6 +1244,7 @@ add_executable(gnss_tests
     tests/network/test_network_station_commands.cpp
     tests/network/test_network_station_misfit.cpp
     tests/network/test_station_open_response.cpp
+    tests/network/test_station_open_misfit.cpp
     tests/network/test_station_open_since_event.cpp
     tests/network/test_station_memory.cpp
     tests/network/test_station_signal_lines.cpp

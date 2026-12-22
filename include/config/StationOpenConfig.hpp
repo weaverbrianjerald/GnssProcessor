@@ -33,7 +33,8 @@ namespace GnssProcessor {
         /// is never opened by the response (the station verdict takes it).  At least 2.
         int group_min{ 3 };
         /// @c network.station_open_prominence_bar (default 10): RAIM's station prominence at or over which a
-        /// station counts toward route A's group.  Above 0.
+        /// station counts toward route A's group, if its phase residuals are larger than their own stated noise allows
+        /// (stationMisfitStands, network/qc/Raim.hpp).  Above 0.
         double prominence_bar{ 10.0 };
         /// @c network.station_open_screen_bar (default 10): the congruence screen's statistic at or over which a
         /// station is named by route B or is read by route C, whose group counts it only with the screen's

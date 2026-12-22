@@ -27,9 +27,11 @@
  *
  * A group counts the stations at the bar whose positions are held and that are past their first 600 s: an open
  * station is not counted again, and a station in its first 600 s is not counted (its prominence on entry says
- * nothing about a move; it is seen and counted apart).  Route C's group counts a station only when the screen's own
- * estimate of its horizontal offset is also past 2 cm (@ref stationOpenPastFloor, the station return's adoption form
- * of the moved floors): a bar in stated sigmas alone names stations that are loud by habit, three of them in one
+ * nothing about a move; it is seen and counted apart).  Route A counts a station only when its phase
+ * residuals are larger than their own stated noise allows (@ref stationMisfitStands): a prominence says how far a
+ * station stands from the others, not that anything is wrong with it.  Route C's group counts a station only when the
+ * screen's own estimate of its horizontal offset is also past 2 cm (@ref stationOpenPastFloor, the station return's
+ * adoption form of the moved floors): a bar in stated sigmas alone names stations that are loud by habit, three of them in one
  * sweep on observed days with no move, and the up is the screen's weak component.  A station at the bar under that
  * floor is counted apart and, when a group stands, opened with it without the restart.  A regional move that is up
  * only, under 2 cm across, never makes a late group: a sudden one is route A's at its epoch, a slow one the pull's.
@@ -74,6 +76,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -92,6 +95,7 @@ struct NetStation;          // network/driver/RunTypes.hpp
 namespace net { struct StationPositionCarry; }   // network/state/Entities.hpp
 struct CongruenceHit;       // network/qc/Congruence.hpp
 struct GnssTime;            // common/GnssTypes.hpp
+struct StationPhaseMisfit;  // network/qc/Raim.hpp
 
 /// Why a station at the bar was not opened.
 enum class StationOpenRefusal : std::uint8_t {
@@ -173,6 +177,9 @@ struct StationOpenCounters {
     long long a_epochs_1{0};        ///< Of those, epochs with one held station at the bar (no group).
     long long a_epochs_2{0};        ///< ... with two (no group).
     long long a_cold{0};            ///< Station-epochs route A saw at the bar in their first 600 s (not counted).
+    long long a_tested{0};          ///< Epochs with a group by RAIM's ratio alone: its stations were asked for their misfit.
+    long long a_fit{0};             ///< Station-epochs of those groups whose phases fit their own stated noise: left out.
+    long long a_fit_groups{0};      ///< Of the tested epochs, those in which no group was left.
     long long a_groups{0};          ///< Route A groups (3 or more held stations at the bar in one epoch).
     int       a_group_max{0};       ///< The largest route A group.
     long long a_resolves{0};        ///< Route A re-solves that landed.
@@ -253,15 +260,24 @@ struct StationOpenState {
 /**
  * @brief Route A's decision on the epoch's solve (stage 13, the in-epoch step): the group rule on RAIM's prominence.
  *
- * Reads only, except the reading's counters.  The caller re-solves with the decision's stations opened
+ * A prominence is a ratio, a station's effect over the spread of all stations' effects.  Where nearly every row fits by
+ * itself (the network has just given up its held integers, or half its stations came back from a gap) the spread goes to
+ * nothing, and stations that fit well stand far over the bar.  So where the ratio alone makes a group, each of its stations
+ * is asked for its misfit, and one whose phases fit their own stated noise (@ref stationMisfitStands) neither counts nor
+ * is opened.  At every other epoch nobody is asked.  An epoch at which they are is the event @c pos_open_misfit: every
+ * station asked with its misfit, its redundancy and the bar it had to exceed, a star where it did.
+ *
+ * Writes nothing but the reading's counters and that event.  The caller re-solves with the decision's stations opened
  * (@c ws.we_culprits.pos_open) and calls @ref networkStationOpenRouteALanded when the re-solve lands.
- * @param run        The run (the knobs, the station table, the counters: written).
- * @param ep         The epoch (its clock).
+ * @param run        The run (the knobs, the station table; the counters and the traces: written).
+ * @param ep         The epoch (its clock and time).
  * @param prominence RAIM's station prominence on the epoch's solve (@ref networkRaimStationProminence).
+ * @param misfit_of  The misfit of one station on that solve (@ref networkRaimStationMisfit); empty: the ratio alone decides.
  * @return The decision.
  */
 StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch& ep,
-                                             const std::map<int, double>& prominence);
+                                             const std::map<int, double>& prominence,
+                                             const std::function<StationPhaseMisfit(int)>& misfit_of = {});
 
 /**
  * @brief Route A's landing: each opened station's opening written at the epoch's time (the re-solve holds its

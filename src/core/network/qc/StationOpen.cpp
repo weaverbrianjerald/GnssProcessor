@@ -6,7 +6,9 @@
 #include "network/carry/StationPositionPrior.hpp"   // the position records, the pull, the open test
 #include "network/diag/RunTraces.hpp"
 #include "network/qc/Congruence.hpp"      // CongruenceHit (the screen's statistic)
+#include "network/qc/Raim.hpp"            // StationPhaseMisfit and its test
 #include "network/qc/StationReturn.hpp"   // stationPastMovedFloors (the floors of moved)
+#include "network/slip/StationMove.hpp"   // stationMoveLevel
 #include "network/driver/RunTypes.hpp"    // NetStation, StationAssembly
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
@@ -260,7 +262,8 @@ bool stationOpenRejoinStable(const std::vector<std::array<double, 3>>& marks, co
 }
 
 StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch& ep,
-                                             const std::map<int, double>& prominence) {
+                                             const std::map<int, double>& prominence,
+                                             const std::function<StationPhaseMisfit(int)>& misfit_of) {
     NetworkRunContext& ctx = run.ctx;
     if (!ctx.knobs.station_open) return {};
     // ---- From the run and the epoch ----
@@ -274,10 +277,39 @@ StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch
     const bool d_here = sos.d_ep == static_cast<long long>(ctx.counters.n_loop_epochs);
     const int group_min = std::max(1, ctx.knobs.open_group_min - (d_here ? sos.d_opened : 0));
     int frame_n = 0;
-    const std::vector<StationOpenCandidate> cands =
+    std::vector<StationOpenCandidate> cands =
         stationOpenCandidates(ctx, stations, prominence, ctx.knobs.open_prom_bar, now_s, frame_n);
-    const StationOpenDecision d = stationOpenDecide(cands, ctx.knobs.open_prom_bar, group_min, frame_n,
-                                                    ctx.knobs.open_frame_floor);
+    const auto decide = [&] {
+        return stationOpenDecide(cands, ctx.knobs.open_prom_bar, group_min, frame_n, ctx.knobs.open_frame_floor);
+    };
+    StationOpenDecision d = decide();
+    // The ratio alone makes a group: its stations are asked whether anything is wrong with them.
+    if (d.group && misfit_of) {
+        const double level = stationMisfitLevel(
+            stationMoveLevel(ctx.knobs.open_move_false_per_day, ep.clock.dt, /*readings=*/1),
+            static_cast<int>(prominence.size()), ctx.knobs.open_group_min);
+        const int by_ratio = d.held_at_bar;
+        std::string named;
+        const auto fits = [&](const StationOpenCandidate& cand) {
+            if (cand.open || cand.guarded) return false;   // not of the group: refused, with its cause, when one stands
+            const StationPhaseMisfit m = misfit_of(cand.station);
+            double needed = 0.0;
+            const bool stands = stationMisfitStands(m, level, &needed);
+            named += fmt::format("{}{}:{:.3g}/{:.3g}/{:.1f}{}", named.empty() ? "" : "+",
+                                 stations[static_cast<std::size_t>(cand.station)].name, m.misfit, m.redundancy, needed,
+                                 stands ? "*" : "");
+            return !stands;
+        };
+        cands.erase(std::remove_if(cands.begin(), cands.end(), fits), cands.end());
+        d = decide();
+        ++c.a_tested;
+        c.a_fit += by_ratio - d.held_at_bar;
+        if (!d.group) ++c.a_fit_groups;
+        run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open_misfit", "", "", static_cast<double>(d.held_at_bar),
+                             static_cast<double>(group_min), d.group ? "group" : "none",
+                             fmt::format("route=A;by_ratio={};level={:.3g};misfit/redundancy/needed={}", by_ratio, level,
+                                         named));
+    }
     c.a_cold += d.cold;
     if (d.held_at_bar == 1) ++c.a_epochs_1;
     if (d.held_at_bar == 2) ++c.a_epochs_2;
@@ -595,6 +627,9 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
                 c.a_rows_edited, c.a_rewhiten, c.a_rewhiten_fail, c.b_sweeps, c.b_named, c.c_sweeps,
                 c.c_sweeps_1, c.c_sweeps_2, c.c_groups, c.c_group_max, c.c_under_floors, c.c_cold, kGuardS,
                 c.restarts, c.restart_arcs, ctx.knobs.open_c_since_event ? "since_event" : "restart");
+    v.log->info("Network (earthquake response): route A asked at {} epoch(s) with a group by RAIM's ratio alone whether "
+                "its stations' phases misfit beyond their own stated noise: {} station-epoch(s) did not and were left "
+                "out, at {} epoch(s) no group was left.", c.a_tested, c.a_fit, c.a_fit_groups);
     v.log->info("Network (earthquake response): opened by route A {}, B {}, C {} (restarted), {} (members, form "
                 "since_event) and {} (under the horizontal floor); refused: first {:g} s {}, frame "
                 "floor {}, already open {}; {} rejoined, {} closed by the {:g}-hour limit (not settled), {} closed by "
