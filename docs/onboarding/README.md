@@ -102,6 +102,8 @@ These pages are looked up, not read in order.
 | [Event legs](event_legs.md) | Resumed runs from one seed: the tool, the matched null, what a leg can be compared with |
 | [Warm start](warm_start.md) | A network run resumed at a chosen time from a saved state: one command, the checks that say the start is sound, what crosses the seam |
 | [Where new code goes](where_new_code_goes.md) | The decision trees of the network producer and the real-time engine, at full length |
+| [Names in the comments and in the log](names.md) | What `D2`, `Q3`, `IF-TD` or `RTB-7` stand for: a sentence, the key and the file for each; with [the product file, the live service and the user](names_user.md) |
+| [The project's own words](project_words.md) | Arm, posture, seam, gauge and the numbers of steps, in a sentence or two each; worth reading once |
 | [Network dashboard](network_view.md) | One network run on one interactive page in layers (receivers, satellites, slips, stochastic model, ...): making it, making a run that can be viewed, comparing two runs, reading it; the live monitor that follows a running engine |
 | [CLAUDE.md history](claude_md_history.md) | Descriptive and historical text cut from `CLAUDE.md` |
 
