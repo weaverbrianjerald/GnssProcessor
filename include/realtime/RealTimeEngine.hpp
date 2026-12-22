@@ -44,7 +44,6 @@
 #include "math/WlsEstimator.hpp"
 #include "math/TimeUtils.hpp"
 #include "products/SsrCorrectionStore.hpp"   // SsrCorrectionStore + NetworkProducerStatus (RTA-10)
-#include "realtime/PbDiscCarryLedger.hpp"    // Declared-step ambiguity carry ledger
 #include "realtime/AmbLevelCheck.hpp"        // Consumer ambiguity level re-validation
 #include "realtime/InnovationScreen.hpp"     // Consumer pre-update innovation screen
 #include "realtime/UnrecordedSatGate.hpp"    // Consumer rule for satellites without a stream record
@@ -59,7 +58,7 @@
 #include "slip/GfJumpWitness.hpp"              // What the satellite's other phases say to a geometry-free flag
 #include "slip/PairStepDetector.hpp"           // The user's step test on two phases of one frequency
 #include "slip/SlipResetWatch.hpp"             // What a slip test's resets met
-#include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
+#include "realtime/PhaseBiasStep.hpp"         // The reactions to a phase-bias step: their three ledgers
 #include "realtime/DatumHold.hpp"              // The keep-holds check of a datum change (card DHH)
 #include "realtime/WindUpRestartResponse.hpp"  // The response to a wind-up accumulator restart
 #include "realtime/MarkKeep.hpp"               // The keep check of a single-satellite mark (card SMK)
@@ -67,7 +66,6 @@
 #include "realtime/ObsEpochBuffer.hpp"         // The user's buffer between two network epochs (card U1S)
 #include "realtime/PhaseCarry.hpp"             // The user's 1 s carry: anchor, rows, solve, trace rows (card U1S)
 #include "realtime/UnsettledFloat.hpp"         // The float kept through a satellite's unsettled time
-#include "realtime/PbHoldLedger.hpp"         // Held phase-bias generation ledger, the presence edges of held keys
 #include "realtime/DeclaredRoster.hpp"       // The census of the producer's declared signal roster
 #include "realtime/RtStateSnapshot.hpp"      // The filter-state snapshot and the outcome of a staged restore
 #include "realtime/EphemerisJumpLedger.hpp"  // Last-used broadcast record per satellite, range-jump test
@@ -902,7 +900,7 @@ public:
      * @return Const reference to the live counters of the declared-step carry ledger.
      */
     const PbDiscCarryLedger::Counters& pbDiscCarryCounters() const {
-        return pb_disc_carry_.counters();
+        return pb_step_.carry.counters();
     }
 
     // --- Phase-bias step translation readout -------------------
@@ -921,7 +919,7 @@ public:
      * @return Const reference to the live counters of the step-translate ledger.
      */
     const PbStepTranslateLedger::Counters& pbStepTranslateCounters() const {
-        return pb_step_translate_.counters();
+        return pb_step_.translate.counters();
     }
 
     // --- Keep-holds reaction to a datum change (card DHH) ----------
@@ -967,14 +965,14 @@ public:
      *
      * @return Const reference to the live counters of the hold ledger.
      */
-    const PbHoldLedger::Counters& pbHoldCounters() const { return pb_hold_.counters(); }
+    const PbHoldLedger::Counters& pbHoldCounters() const { return pb_step_.hold.counters(); }
 
     /**
      * @brief Run-end counters of the held-key presence edges.
      *
      * @return Const reference to the live counters; they only increase.
      */
-    const PbHoldPresenceCounters& pbHoldPresenceCounters() const { return pb_hold_presence_; }
+    const PbHoldPresenceCounters& pbHoldPresenceCounters() const { return pb_step_.hold_presence; }
 
     // --- Declared signal roster at the consumer -----------
     /**
@@ -1898,28 +1896,7 @@ private:
     /// writeStateSnapshotTo stamps (and checks) that epoch.
     GnssTime  last_processed_epoch_{ 0, 0.0 };
     bool      has_processed_epoch_{ false };
-    /// Per-(sat|signal) applied-bias ledger + carry counters.  Only
-    /// touched by carryOnPhaseBiasDisc_ (the knob-on twin of the reset reaction).
-    /// Not part of the RT snapshot, whose v1 format is unchanged: the first event
-    /// per key after a restore takes the reset (see RtStateSnapshot.hpp).
-    PbDiscCarryLedger pb_disc_carry_;
-    /// Per-(sat|signal) applied-bias ledger + translation counters.
-    /// Only touched by translatePhaseBiasStep_ (the knob-on replacement for the
-    /// reset / carry reactions).  Not part of the RT snapshot, whose v1 format is
-    /// unchanged: the first cell per key after a restore has no (k−1, k) pair, so
-    /// a declared one takes the reset and an undeclared one is a no-op.
-    PbStepTranslateLedger pb_step_translate_;
-    /// Per-(sat|signal) hold-generation memory + the ignore-vs-refloat decision +
-    /// counters.  Only touched by reactToPbHold_, and only for entries
-    /// carrying a nonzero generation, so an unheld product never reaches it.  Not
-    /// part of the RT snapshot, whose v1 format is unchanged: a restored
-    /// consumer's first held entry per key is a first sighting, which re-seats the
-    /// memory without a reset, and the producer's own hold state cold-starts on
-    /// its own resume.
-    PbHoldLedger pb_hold_;
-    /// Presence edges of held keys.  Counted on every consumer of a held
-    /// product; the reaction to them is gated by processing.ssr_pb_hold_presence_flip.
-    PbHoldPresenceCounters pb_hold_presence_;
+    PhaseBiasStepState pb_step_;   ///< The reactions to a phase-bias step: their ledgers.
 
     AmbLevelState amb_level_;   ///< The ambiguity level check; untouched with processing.amb_level_check off.
 

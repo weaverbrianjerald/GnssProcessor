@@ -241,7 +241,7 @@ void RealTimeEngine::carryOnPhaseBiasDisc_(RtEpochContext& ctx) {
                 notePhaseBiasFlip_(obs, code, key, applied_now);
             }
 
-            const auto d = pb_disc_carry_.react(*state_manager_, key, amb_key, bump, flip,
+            const auto d = pb_step_.carry.react(*state_manager_, key, amb_key, bump, flip,
                                                 applied_now_m, basis_nlwl, bssd, reset_std);
             // Any action other than None wrote this key (a carry shifts the value, a
             // refusal resets it), so the level window for this satellite restarts
@@ -274,7 +274,7 @@ void RealTimeEngine::carryOnPhaseBiasDisc_(RtEpochContext& ctx) {
             }
 
             // Update site (after the reaction): the value the coming update applies.
-            pb_disc_carry_.record(key, applied_now_m);
+            pb_step_.carry.record(key, applied_now_m);
             if (bias_age_gate) ssr_phase_bias_applied_[key] = applied_now;
         }
     }
@@ -341,7 +341,7 @@ void RealTimeEngine::translatePhaseBiasStep_(RtEpochContext& ctx) {
             // only the presence edge is translated; any other epoch is recorded only
             //.
             if (claimed && !flip) {
-                pb_step_translate_.record(key, applied_now, applied_now_m);
+                pb_step_.translate.record(key, applied_now, applied_now_m);
                 if (bias_age_gate) ssr_phase_bias_applied_[key] = applied_now;
                 continue;
             }
@@ -353,7 +353,7 @@ void RealTimeEngine::translatePhaseBiasStep_(RtEpochContext& ctx) {
                 notePhaseBiasFlip_(obs, code, key, applied_now);
             }
 
-            const auto d = pb_step_translate_.react(*state_manager_, key, amb_key,
+            const auto d = pb_step_.translate.react(*state_manager_, key, amb_key,
                                                     bump || flip, applied_now, applied_now_m,
                                                     basis_nlwl, bssd, eps_m, reset_std);
             // Every action except None, SkippedEps and RefusedUndeclared wrote this
@@ -398,7 +398,7 @@ void RealTimeEngine::translatePhaseBiasStep_(RtEpochContext& ctx) {
             }
 
             // Update site (after the reaction): the value the coming update applies.
-            pb_step_translate_.record(key, applied_now, applied_now_m);
+            pb_step_.translate.record(key, applied_now, applied_now_m);
             if (bias_age_gate) ssr_phase_bias_applied_[key] = applied_now;
         }
     }
@@ -406,7 +406,7 @@ void RealTimeEngine::translatePhaseBiasStep_(RtEpochContext& ctx) {
 
 void RealTimeEngine::logPbStepTranslateSummary_(const char* tag) {
     if (!config_.ssrPhaseBiasStepTranslate()) return;   // knob off: never printed (byte-identical)
-    const auto& c = pb_step_translate_.counters();
+    const auto& c = pb_step_.translate.counters();
     log_manager_.getLogger("rt_engine")->info(
         "SSR phase-bias STEP translation ({}): cells {} (declared {}) -> "
         "n_pb_translate_declared {} / n_pb_translate_undeclared {}; "
@@ -418,7 +418,7 @@ void RealTimeEngine::logPbStepTranslateSummary_(const char* tag) {
         c.sum_abs_translate_m, c.max_abs_translate_m, c.skipped_eps,
         c.skipped_eps_declared, c.reset_first_sight, c.reset_basis, c.reset_bssd,
         c.reset_unknown_key, c.refused_undeclared, c.no_pair,
-        c.closureHolds() ? "HOLDS" : "BROKEN", pb_step_translate_.size());
+        c.closureHolds() ? "HOLDS" : "BROKEN", pb_step_.translate.size());
 }
 
 /**
@@ -483,7 +483,7 @@ void RealTimeEngine::reactToPbHold_(RtEpochContext& ctx) {
             // the ledger record that it was ignored.
             const bool disc_changed =
                 state_manager_->noteSsrDiscontinuity(key, pb->discontinuity_counter);
-            const auto d = pb_hold_.react(key, pb->hold_generation, disc_changed);
+            const auto d = pb_step_.hold.react(key, pb->hold_generation, disc_changed);
             if (d.action == PbHoldLedger::Action::Refloat) {
                 state_manager_->resetAmbiguity(StateKeys::makeAmbiguityKey(obs.satellite, code), reset_std);
                 noteConsumerSatEvent_(key, "reset_hold_gen");   // consumer satellite trace (no-op unarmed)
@@ -500,7 +500,7 @@ void RealTimeEngine::logPbHoldSummary_(const char* tag) {
     // Printed only when a held entry was seen, so a consumer reading an unheld
     // product is byte-identical.  A run that reports 0 cells here had an inert
     // hold on the producer side, however clean the wire reads.
-    const auto& c = pb_hold_.counters();
+    const auto& c = pb_step_.hold.counters();
     if (c.cells == 0) return;
     log_manager_.getLogger("rt_engine")->info(
         "SSR phase-bias HOLD ({}): cells {} over {} held key(s) -> first_sight {} / held {} / "
@@ -524,9 +524,9 @@ void RealTimeEngine::logPbHoldSummary_(const char* tag) {
  */
 void RealTimeEngine::countPbHoldPresenceEdge_(const std::string& key, bool applied_now,
                                               bool suppressed) {
-    if (!config_.ssrPbHoldPresenceFlip() || !pb_hold_.recorded(key)) return;
-    if (applied_now) ++pb_hold_presence_.appear; else ++pb_hold_presence_.vanish;
-    if (suppressed) ++pb_hold_presence_.suppressed;
+    if (!config_.ssrPbHoldPresenceFlip() || !pb_step_.hold.recorded(key)) return;
+    if (applied_now) ++pb_step_.hold_presence.appear; else ++pb_step_.hold_presence.vanish;
+    if (suppressed) ++pb_step_.hold_presence.suppressed;
 }
 
 /**
@@ -542,8 +542,8 @@ void RealTimeEngine::logPbHoldPresenceSummary(const char* tag) const {
     // Printed only when armed and a held entry was seen, so every other consumer
     // keeps a byte-identical log.  Armed with held keys and 0 edges means no held
     // bias appeared on, or left, a row in use: an inert knob on this wire.
-    if (!config_.ssrPbHoldPresenceFlip() || pb_hold_.counters().cells == 0) return;
-    const auto& c = pb_hold_presence_;
+    if (!config_.ssrPbHoldPresenceFlip() || pb_step_.hold.counters().cells == 0) return;
+    const auto& c = pb_step_.hold_presence;
     log_manager_.getLogger("rt_engine")->info(
         "[RT] SSR phase-bias HOLD presence edges ({}, phase-bias hold): {} (appear {} / vanish {}) "
         "answered by the A5 reaction ({}), {} left alone by the declared roster",
@@ -555,7 +555,7 @@ void RealTimeEngine::logPbHoldPresenceSummary(const char* tag) const {
 
 void RealTimeEngine::logPbDiscCarrySummary_(const char* tag) {
     if (!config_.ssrPhaseBiasDiscCarry()) return;   // knob off: never printed (byte-identical)
-    const auto& c = pb_disc_carry_.counters();
+    const auto& c = pb_step_.carry.counters();
     log_manager_.getLogger("rt_engine")->info(
         "SSR phase-bias declared-step carry ({}): events {} (disc bumps {} + freshness flips {}) "
         "-> pb_disc_carried {} / pb_flip_carried {}; pb_disc_reset_first_sight {} / "
@@ -563,7 +563,7 @@ void RealTimeEngine::logPbDiscCarrySummary_(const char* tag) {
         "closure carried + resets == events: {}; {} keys recorded",
         tag, c.events, c.disc_bumps, c.flips, c.disc_carried, c.flip_carried,
         c.reset_first_sight, c.reset_basis, c.reset_bssd, c.reset_unknown_key,
-        c.closureHolds() ? "HOLDS" : "BROKEN", pb_disc_carry_.size());
+        c.closureHolds() ? "HOLDS" : "BROKEN", pb_step_.carry.size());
 }
 
 }  // namespace GnssProcessor
