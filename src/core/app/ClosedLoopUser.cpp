@@ -919,14 +919,9 @@ int closedLoopUserEnd(ClosedLoopUser& u) {
                                     : fmt::format("week {} tow {:.1f}", u.first_fix_week, u.first_fix_tow),
               u.recent_err3d.size(), recent_rms);
 
-    // The consumer's declared-roster census: the latch against the declaration and the attributed freshness flips.
-    // Printed here because the users never call RealTimeEngine::flush().  Silent on a wire that carries no
-    // declaration and with network.closed_loop.roster_latch off, so a legacy replay's log is unchanged.
-    const char* tag = u.end_tag.c_str();
-    consumer.logRosterConsumerSummary(tag);
-    consumer.logPbHoldPresenceSummary(tag);     // held-key presence edges, silent unless armed
-    consumer.logInnovationScreenSummary(tag);   // pre-update innovation screen, silent unless armed
-    consumer.logStampedRecordSummary(tag);      // stamped-record rule, silent unless it left a satellite out
+    // The engine's own summaries, in the rt_engine log.  Called here because the users never call
+    // RealTimeEngine::flush(); the lines below are this driver's, in the main log.
+    consumer.logUserRunEndReport(u.end_tag.c_str());
     if (u.brdc_records && u.nbp_feed)
         log->info("{}: the wire's stamped broadcast records against the navigation file: {} equal, {} differ, {} "
                   "missing.", who, u.brdc_records_equal, u.brdc_records_differ, u.brdc_records_missing);
@@ -937,16 +932,6 @@ int closedLoopUserEnd(ClosedLoopUser& u) {
         log->info("{}: Galileo source {}: {} Galileo record(s) of another message ignored by the store.", who,
                   LiveEphemerisStore::galileoSourceName(LiveEphemerisStore::getInstance().galileoSource()),
                   LiveEphemerisStore::getInstance().galileoSourceRejected());
-    consumer.logGrossRowTestSummary(tag);       // pre-update gross-error test, silent unless armed
-    consumer.logCodeBiasGapSummary(tag);        // code-bias gap response, silent unless armed
-    consumer.logCarrySummary(tag);              // the cadence and the 1 s carry, silent under every_epoch
-    consumer.logCovAuditSummary(tag);           // covariance audit, silent unless armed
-    consumer.logRxSatCodeBiasSummary(tag);      // receiver-satellite code bias, silent unless armed
-    consumer.logThreeCarrierSummary(tag);       // three-carrier slip test, silent unless armed
-    consumer.logGfJumpSummary(tag);             // geometry-free jump test, silent unless armed
-    consumer.logPairStepSummary(tag);           // pair-step slip test, silent unless armed
-    consumer.logWindUpRestartSummary(tag);      // wind-up restart response and walk, silent unless armed
-    consumer.logUnrecordedGateSummary(tag);     // satellites without a stream record, silent unless armed
     // The phase-visible step test on the user's own emitter (silent unless the file's S line declares discpv=).  A
     // replay from the file's first epoch reproduces the producer's run-end counts of the test.
     if (u.emitter.discPhaseVisibleMinSats() > 0) {
@@ -960,12 +945,6 @@ int closedLoopUserEnd(ClosedLoopUser& u) {
                   pvc.keys_tested, pvc.keys_stepped, pvc.keys_stepped_below_min, pve.legacy_would_step,
                   pve.first_records, pve.returns_fresh, pve.returns_stale, pve.forced, pve.no_clock);
     }
-    consumer.logArObserveSummary(tag);       // observe-mode integer search totals, silent unless armed
-    consumer.logArFixQualitySummary(tag);    // resolver endings and held integers, silent without AR
-    consumer.logReinflateSummary(tag);       // re-inflation summary
-    consumer.logDatumHoldSummary(tag);       // keep-holds reaction (card DHH); silent unarmed
-    consumer.logMarkKeepSummary(tag);        // single-satellite mark keep (card SMK); silent unarmed
-    consumer.logUnsettledFloatSummary(tag);  // the unsettled float; silent unarmed
 
     // Hourly level bands, the summary this series supports (a single Theil-Sen slope over it is invalid).
     log->info("{} hourly bands (hour from first processed epoch):", who);
