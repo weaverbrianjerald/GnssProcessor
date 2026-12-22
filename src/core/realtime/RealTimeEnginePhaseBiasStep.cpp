@@ -120,7 +120,7 @@ void RealTimeEngine::resetOnPhaseBiasDisc(RtEpochContext& ctx) {
                         obs.time);
                     countPbHoldPresenceEdge_(key, applied_now, suppress);
                     if (suppress) {
-                        ++roster_consumer_.flip_suppressed;
+                        ++declared_roster_.counters.flip_suppressed;
                         log->info("{}SSR phase-bias freshness flip ({} -> {}) on {} {}: NOT a "
                                   "staleness: the producer declares no phase-bias family for "
                                   "this signal, so the ambiguity is left alone",

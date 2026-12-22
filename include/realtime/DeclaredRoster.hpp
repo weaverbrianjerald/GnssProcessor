@@ -5,6 +5,8 @@
  */
 #pragma once
 
+#include "products/SignalDeclaration.hpp"
+
 namespace GnssProcessor {
 
 /**
@@ -35,6 +37,17 @@ struct RosterConsumerCounters {
     long long flip_events_suppressed{ 0 };  ///< flips whose ARC row was not written because the per-run cap was reached.
     // --- Responses the declaration changed (C2) --------------------------
     long long flip_suppressed{ 0 };   ///< flips whose reset / re-inflation was withheld by the declared roster.
+};
+
+/// Run state of the user's side of the declared roster.
+struct DeclaredRosterState {
+    /// The producer's declared signal roster as this consumer last read it out
+    /// of the SSR store (RealTimeEngine::refreshDeclaredRoster_).
+    /// @c present is false on every wire that carries none, which leaves every
+    /// use site inert and the engine byte-identical.
+    NetworkSignalDeclaration declaration;
+    bool logged{ false };              ///< one-shot arming / inert line.
+    RosterConsumerCounters counters;   ///< The consumer census.
 };
 
 } // namespace GnssProcessor

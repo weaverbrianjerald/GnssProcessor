@@ -66,7 +66,8 @@
 #include "realtime/ObsEpochBuffer.hpp"         // The user's buffer between two network epochs (card U1S)
 #include "realtime/PhaseCarry.hpp"             // The user's 1 s carry: anchor, rows, solve, trace rows (card U1S)
 #include "realtime/UnsettledFloat.hpp"         // The float kept through a satellite's unsettled time
-#include "realtime/DeclaredRoster.hpp"       // The census of the producer's declared signal roster
+#include "realtime/DeclaredRoster.hpp"       // The producer's declared signal roster as the user reads it
+#include "realtime/DeclaredLevelStep.hpp"    // The answer to a declared code-level step: its run state
 #include "realtime/RtStateSnapshot.hpp"      // The filter-state snapshot and the outcome of a staged restore
 #include "realtime/EphemerisJumpLedger.hpp"  // Last-used broadcast record per satellite, range-jump test
 #include "realtime/ConsumerSatTrace.hpp"     // Per-satellite consumer readout row
@@ -983,7 +984,7 @@ public:
      * @return Const reference to the live counters of the declared-roster consumer.
      */
     const RosterConsumerCounters& rosterConsumerCounters() const {
-        return roster_consumer_;
+        return declared_roster_.counters;
     }
     /**
      * @brief The consumer's latch against the declaration, as the model counted it.
@@ -1809,22 +1810,9 @@ private:
     bool ar_observe_logged_{ false };       ///< One-shot echo of the armed search and its gate.
     bool ar_observe_gate_warned_{ false };  ///< One-shot warning that the chain gate admitted nothing.
 
-    /// The declared code-level step totals last read per satellite
-    /// (reactToDeclaredLevelSteps_ (@c GnssProcessor::RealTimeEngine::reactToDeclaredLevelSteps_)), and its counters.
-    std::map<std::string, SsrCorrectionStore::DeclaredLevelSteps> level_steps_seen_;
-    long long level_step_events_{ 0 };     ///< (sat, epoch) declared code steps above the dead band
-    long long level_step_inflated_{ 0 };   ///< …answered by an inflation
-    long long level_step_refused_{ 0 };    ///< …refused: no ionosphere state, a frozen row, or no ambiguity
-    double    level_step_sigma_sum_{ 0.0 };///< sum of the answered sigmas (m)
-    double    level_step_sigma_max_{ 0.0 };///< largest answered sigma (m)
+    DeclaredLevelStepState level_steps_;   ///< The answer to a declared code-level step.
 
-    /// The broadcast record each satellite used last and the range-jump test
-    /// (reactToEphemerisJumps_ (@c GnssProcessor::RealTimeEngine::reactToEphemerisJumps_)), with its response counters.  Not part of the RT
-    /// snapshot: after a restore, each satellite's first record is a first sighting.
-    EphemerisJumpLedger eph_jump_;
-    long long eph_jump_pivot_{ 0 };        ///< jumps of a between-satellite pivot
-    long long eph_jump_reseeded_sats_{ 0 };///< satellites re-seeded (a pivot jump counts each)
-    long long eph_jump_amb_resets_{ 0 };   ///< ambiguities reset by those re-seeds
+    EphemerisJumpState eph_jump_;   ///< The answer to a broadcast-baseline jump.
 
     /// When true, AR ignores the MW WL feed and runs pure MLAMBDA on the KF float
     /// (closed-loop network-phase-bias validation; see setArIgnoreMwWl).
@@ -1866,13 +1854,7 @@ private:
     // full bias, so the affected constellation's receiver code-bias states are
     // re-inflated on the flip.
     std::map<std::string, bool> ssr_code_bias_applied_;
-    /// The producer's declared signal roster as this consumer last read it out
-    /// of the SSR store (refreshDeclaredRoster_ (@c GnssProcessor::RealTimeEngine::refreshDeclaredRoster_)).
-    /// @c present is false on every wire that carries none, which leaves every
-    /// use site inert and the engine byte-identical.
-    NetworkSignalDeclaration ssr_declared_roster_;
-    bool declared_roster_logged_{ false };   ///< one-shot arming / inert line.
-    RosterConsumerCounters roster_consumer_; ///< The consumer census.
+    DeclaredRosterState declared_roster_;   ///< The producer's declared signal roster, as this user reads it.
     /// Last observed network solution-generation id from the SSR store (RTA-3;
     /// 0 = never seen).  A change of a present id means the producer restarted
     /// and re-realized its whole datum: every phase-bias lump and code-bias level
