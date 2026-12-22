@@ -28,6 +28,7 @@
 #include "network/ar/RingFixHold.hpp"     // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"   // the windowed residual monitor
 #include "network/ar/RingFixLock.hpp"     // the lock alarm
+#include "network/ar/RingFixScreen.hpp"   // the link ionosphere screen
 #include "network/ar/RingFixStop.hpp"     // the stop of the whole network
 #include "network/ar/RingFixStopTest.hpp" // the joint test of the held integers after it
 #include "network/slip/StopReturn.hpp"    // the wind-up walked through it
@@ -502,6 +503,11 @@ static_assert(std::is_same_v<decltype(static_cast<SigRingFixWindowMonitor>(&netw
 using SigRingFixLockAlarm = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&,
                                      const RingFixDecideAudit&);   // measure only: network.ring_fix.lock_alarm
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixLockAlarm>(&networkRingFixLockAlarm)), SigRingFixLockAlarm>);
+using SigRingFixScreenOpen = RingFixScreenEpoch (*)(const NetworkRun&, const NetworkEpoch&);   // network.ring_fix.link_iono_screen
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixScreenOpen>(&networkRingFixScreenOpen)), SigRingFixScreenOpen>);
+using SigRingFixScreenAct = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixScreenEpoch&,
+                                     const std::vector<RingFixEvent>&);
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixScreenAct>(&networkRingFixScreenAct)), SigRingFixScreenAct>);
 using SigRingFixTreeEdgeTest = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&,
                                         const RingFixDecideAudit&);   // card TET: network.ring_fix.tree_edge_test
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixTreeEdgeTest>(&networkRingFixTreeEdgeTest)), SigRingFixTreeEdgeTest>);

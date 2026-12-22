@@ -433,6 +433,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixHold.cpp
     src/core/network/ar/RingFixWindow.cpp
     src/core/network/ar/RingFixLock.cpp
+    src/core/network/ar/RingFixScreen.cpp
     src/core/network/ar/RingFixStop.cpp
     src/core/network/ar/RingFixStopTest.cpp
     src/core/network/ar/RingFixTreeEdge.cpp
@@ -455,6 +456,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/RaimWithinEpoch.cpp
     src/core/network/qc/PostFitSlip.cpp
     src/core/network/qc/CrossSectionTest.cpp
+    src/core/network/qc/LinkIonoScreen.cpp
     src/core/network/qc/PostFitCode.cpp
     src/core/network/qc/WithinEpochCulprits.cpp
     src/core/network/carry/LevelAuthority.cpp
@@ -1334,6 +1336,7 @@ add_executable(gnss_tests
     tests/network/test_snapshot_fingerprint_pins.cpp
     tests/network/test_phase_family.cpp
     tests/network/test_ring_fix_nn_monitor.cpp
+    tests/network/test_link_iono_screen.cpp
     tests/network/test_chain_named_rows.cpp
     tests/network/test_ring_fix_resume.cpp
     tests/network/test_ring_fix_hold_stages.cpp

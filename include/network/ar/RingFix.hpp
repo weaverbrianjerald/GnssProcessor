@@ -175,6 +175,7 @@ enum class RingFixMonitorTrigger : std::uint8_t {
     Sign,      ///< The windowed narrow-lane sign past its limit at consecutive epochs (network.ring_fix.sign_release).
     PostfitGross,  ///< The held-link post-fit monitor's single-epoch tier (network.ring_fix.postfit_monitor).
     PostfitLevel,  ///< The held-link post-fit monitor's level tier (network.ring_fix.postfit_monitor).
+    Neighbours,    ///< Its link ionosphere stands a whole step off its neighbours' (network.ring_fix.link_iono_screen).
 };
 
 /// @brief The trigger's name in events and run-end lines ("residual", "sign").
@@ -204,9 +205,10 @@ enum class RingFixRefuse : std::uint8_t {
     CodeEvent,     ///< Its satellite's code reference moved or its code datum re-seeded within network.ring_fix.code_event_window_s.
     Barred,        ///< Passed the gate at the integers barred on the link until RingFixLink::barred_until_s (a cut of the tree-edge test).
     Settle,        ///< Passed every test (persistence included), the float still moving over its run (network.ring_fix.settle_test).
+    Neighbours,    ///< Would be decided, its link ionosphere a whole step off its neighbours' (network.ring_fix.link_iono_screen).
 };
 /// Number of refusal causes.
-inline constexpr std::size_t kRingFixRefuseCount = 13;
+inline constexpr std::size_t kRingFixRefuseCount = 14;
 
 /**
  * @brief The name of a decision rule ("gated", "plain", "log").
@@ -224,7 +226,7 @@ const char* ringFixReleaseName(RingFixRelease c);
 
 /**
  * @brief The name of a refusal cause ("not_candidate", "no_float", "window", "sigma",
- *        "fraction", "lattice", "persist", "odds", "cap", "wl_fraction", "code_event", "barred").
+ *        "fraction", "lattice", "persist", "odds", "cap", "wl_fraction", "code_event", "barred", "settle", "neighbours").
  * @param c The cause.
  * @return Its name as a static string; "?" for a value outside the enum.
  */
@@ -1054,6 +1056,7 @@ struct RingFixTreeEdgeCut {
     RingFixTreeEdgeCutOutcome outcome{RingFixTreeEdgeCutOutcome::Pending};   ///< What the election did.
     double      cut_s{-1.0};      ///< The election's epoch.
     bool        returned{false};  ///< The link was seen as a chord with a float after the cut.
+    bool        screen{false};    ///< Asked for by the link ionosphere screen, not by the crossing score.
     /// Asked by the test of the held integers after a stop of the network (network/ar/RingFixStopTest.hpp), not by the
     /// tree-edge test: answered there, with its own counters and events, and no integer is barred.
     bool        stop_test{false};
@@ -1642,6 +1645,8 @@ struct NetworkRingFix {
     bool window_monitor{false};             ///< network.ring_fix.window_monitor: the windowed residual monitor (measure only).
     bool lock_alarm{false};                 ///< network.ring_fix.lock_alarm: the lock alarm (measure only).
     RingFixLockAlarm lock;                  ///< Its state and counters (empty with it off).
+    bool link_iono_screen{false};           ///< network.ring_fix.link_iono_screen: a pair off its neighbours' ionosphere is refused or released (network/ar/RingFixScreen.hpp).
+    double link_iono_screen_false_per_day{1.6};   ///< network.ring_fix.link_iono_screen_false_per_day: the refusals a day accepted.
     bool postfit_monitor{false};            ///< network.ring_fix.postfit_monitor: the held-link post-fit monitor (card PSF).
     RingFixPostfitMonitor postfit;          ///< Its state and counters (empty with it off).
     bool settle_test{false};                ///< network.ring_fix.settle_test: a decision waits while its float moves.
@@ -1811,10 +1816,16 @@ void ringFixUnholdLink(RingFixLink& L, double now_s, RingFixUnholdKind kind);
  * released integers: the link is marked physical for its arc) or Other; a chord gap or a later re-level of either
  * band ends a physical mark; a held link's epochs inside a sign bar are counted.
  *
+ * Under network.ring_fix.link_iono_screen the epoch's whole pairs (held, tree edges, and the links that passed every test)
+ * are read together against their neighbours (network/ar/RingFixScreen.hpp): a named link about to be decided is refused
+ * with the cause neighbours and its persistence count starts again; a named held link's trip is set with that trigger.
+ *
  * @param rf     The run state (links and counters written).
  * @param links  This epoch's chords of pair families with their readings.
  * @param now_s  The epoch (continuous GPS seconds).
  * @param resume_edges Optional out: the suspensions' second edges of this epoch (cleared records), for the events.
+ * @param screen Optional: this epoch of the link ionosphere screen, opened with the tree edges.  Written: the held links
+ *               and the links about to be decided, and what the test says of each.  Null, or off: nothing is read.
  * @return One event per decision and per refusal, in the order of @p links.
  */
 /// One held link's input to the post-fit monitor's tiers (@ref ringFixPostfitTiers).
@@ -1862,10 +1873,12 @@ void ringFixPostfitMonitorStep(NetworkRingFix& rf, const std::vector<RingFixDeci
                                const std::set<RingFixLinkId>& reheld, double now_s);
 
 struct RingFixResumeEdge;
+struct RingFixScreenEpoch;   // network/ar/RingFixScreen.hpp
 std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                                             const std::vector<RingFixDecideObs>& links,
                                             double now_s,
-                                            std::vector<RingFixResumeEdge>* resume_edges = nullptr);
+                                            std::vector<RingFixResumeEdge>* resume_edges = nullptr,
+                                            RingFixScreenEpoch* screen = nullptr);
 
 /**
  * @brief The release of one epoch, before PASS B.

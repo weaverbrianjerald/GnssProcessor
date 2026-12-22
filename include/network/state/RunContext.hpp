@@ -63,6 +63,7 @@
 #include "network/slip/OraclePin.hpp"  // NetworkOraclePin (sim-only oracle ambiguity pin)
 #include "network/slip/StopReturn.hpp" // StopReturnState (the wind-up walked through a stop of the network)
 #include "network/ar/RingFix.hpp"      // NetworkRingFix (integer fixing ring by ring)
+#include "network/ar/RingFixScreen.hpp"   // RingFixScreenCounters
 #include "network/solve/Sbasis.hpp"     // NetworkSbasis::Plan (lifecycle-fn params)
 #include "network/assembly/BiasAdmission.hpp" // latched W6 code-bias admission census, ctx.admission (CB-ADM)
 #include "network/carry/Inject.hpp"        // NetworkInjectState: the event-harness fault schedule and ledger
@@ -2550,6 +2551,7 @@ namespace GnssProcessor {
     ///   StationEntryCounters               network/solve/StationEntry.hpp
     ///   StationVerdictCounters             network/qc/StationVerdict.hpp
     ///   StationWayBackCounters             network/qc/StationWayBack.hpp
+    ///   RingFixScreenCounters              network/ar/RingFixScreen.hpp
     ///   StationReturnCheckCounters         network/qc/StationReturnChecks.hpp
     ///   RunTracesCounters                  network/diag/RunTraces.hpp
     ///   ClockAnchorCounters                network/solve/ClockAnchor.hpp
@@ -2646,6 +2648,7 @@ namespace GnssProcessor {
           StationEntryCounters,
           StationVerdictCounters,
           StationWayBackCounters,
+          RingFixScreenCounters,
           StationReturnCheckCounters,
           RunTracesCounters,
           ClockAnchorCounters,

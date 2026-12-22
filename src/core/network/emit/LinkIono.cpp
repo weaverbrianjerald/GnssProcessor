@@ -50,6 +50,7 @@ void linkIonoOpenEpoch(NetworkLinkIonoWire& wire, double epoch_s) {
     if (wire.epoch_s == epoch_s) return;
     wire.epoch_s = epoch_s;
     wire.ring_integer.clear();
+    wire.withdrawn.clear();
     wire.values.clear();
     wire.zwd.clear();
 }
@@ -76,6 +77,7 @@ void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
         if (zwd_armed) ++wire.zwd_counters.withheld;
         wire.values.clear();
         wire.ring_integer.clear();
+        wire.withdrawn.clear();
         wire.zwd.clear();
         return;
     }
@@ -97,9 +99,10 @@ void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
     links.reserve(wire.values.size());
     for (const auto& [i, v] : wire.values) {   // filled only under network.emit_link_iono
         const std::string& name = stations[static_cast<std::size_t>(i)].name;
-        const bool by_ring = wire.ring_integer.count({ i, v.sat }) > 0;
+        const bool withdrawn = wire.withdrawn.count({ i, v.sat }) > 0;   // off its neighbours: no integer mark
+        const bool by_ring = !withdrawn && wire.ring_integer.count({ i, v.sat }) > 0;
         const auto p = pinned.find({ name, v.sat });
-        const bool by_chain = p != pinned.end() && p->second.size() >= 2;
+        const bool by_chain = !withdrawn && p != pinned.end() && p->second.size() >= 2;
         links.push_back({ name, v.sat, v.elevation_deg, v.x_lin + v.x_r, by_ring || by_chain });
         if (by_ring) ++wire.counters.from_ring_fix;
         else if (by_chain) ++wire.counters.from_chain;
