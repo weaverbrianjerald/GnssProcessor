@@ -1071,12 +1071,13 @@ struct RelevelEpochState {
         kCauseMw        = 1,   ///< MW wide-lane integer-jump drain.
         kCauseLli       = 2,   ///< Receiver LLI loss-of-lock drain.
         kCauseIfTd      = 4,   ///< IF-phase time-difference pool drain.
-        kCauseT4Attrib  = 8,   ///< RAIM prominence-attribution erase (T4).
-        kCauseT4Consens = 16,  ///< RAIM per-satellite consensus erase (T3).
+        kCauseT4Attrib  = 8,   ///< An arc a test schedule freed (arc_erase, mode free_epoch); the name is RAIM's attribution erase (T4), which does not write the latch.
+        kCauseT4Consens = 16,  ///< Set by no site; the name is RAIM's consensus erase (T3), which does not write the latch.
         kCauseWindup    = 32,  ///< Wind-up accumulator restart response (§10.4).
         kCauseGap       = 64,  ///< Gap re-entry (§G3-W1): back from a tracking break with a shifted level, an LLI or (gap_reentry_relevel_unmeasurable) no level to compare.
         kCauseGfJump    = 128, ///< Geometry-free jump trigger (network/slip/GfArcJump.hpp) or the three-carrier test (network/slip/ThreeCarrier.hpp).
-        kCauseStationOpen = 256, ///< The earthquake response's route C (network/qc/StationOpen.hpp): every arc of a station opened for a late group, restarted as a detected slip is.
+        kCauseStationOpen = 256, ///< The earthquake response's restart (network/qc/StationOpen.hpp, routes B and C): the arcs of an opened station born since the event, or all of them.
+        kCauseEnd,               ///< Not a cause: stays last.  A new bit above it stops the compile at its counts and names (network/assembly/LatchCauses.hpp).
     };
     /// (station idx, amb key) marked pending-reseed by a detector this epoch.  On the leveling vehicle the inject
     /// skips these, which gives each marked arc its free epoch; on the float vehicle they fold at birth strength.

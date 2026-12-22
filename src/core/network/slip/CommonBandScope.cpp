@@ -521,7 +521,7 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
             // The LLI-only path takes the receiver's bits directly.  It
             // changes only the sibling drains, since the LLI drain already frees
             // exactly the flagged bands.  Both rules receive anchors_sat, so the
-            // anchor clause applies on either path; the always-on
+            // anchor clause applies on either path; the anchor election's
             // split-referenced-satellite census reads what co-location costs.
             const CommonBandVerdict v =
                 lli_only ? networkCommonBandLliVerdict(live, ev, anchors_sat)

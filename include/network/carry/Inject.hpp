@@ -226,7 +226,7 @@ namespace GnssProcessor {
 
     /// What became of a staged anchor-slip handover (one family).
     enum class AnchorSlipOutcome {
-        Inert,        ///< The election passed the family over: coverage-gated, bridged or pruned.
+        Inert,        ///< The election passed the family over (coverage-gated, bridged or pruned), or a scripted handover of the same family took its place.
         NoSuccessor,  ///< The ban left no candidate (the freed anchor was the only tracker): unpinned for the epoch.
         Cold,         ///< Re-hosted with no level to inherit: the successor is pinned at 0 and the gauge re-realizes.
         Continuous    ///< Re-hosted at the successor's own carried level.

@@ -85,6 +85,7 @@
 #include "network/ar/ArCycleBasis.hpp"  // ArEpochFixes, ArArcReading, ArFixedCycle, ArDdIdentity
 #include "network/ar/ArcGraph.hpp"      // arcgraph::CycleLattice, LatticeVerdict
 #include "network/ar/ArcLife.hpp"       // kArcLifeFieldCount
+#include "network/assembly/LatchCauses.hpp"   // kLatchCauses
 
 #include <array>
 #include <cstddef>
@@ -132,7 +133,7 @@ inline constexpr std::size_t kArLatticeReleaseCount = static_cast<std::size_t>(A
 inline constexpr std::size_t kArLatticeVerdictCount = 4;
 
 /// The number of free-epoch latch cause bits (@c RelevelEpochState::kCause*).
-inline constexpr int kArLatticeFreeCauseBits = 9;
+inline constexpr int kArLatticeFreeCauseBits = kLatchCauses - 1;
 
 /// What one release acts on (set by the step that asks for it: the evidence releases arcs, a
 /// contradiction and the fold's refusals the arcs of a cycle, the re-validation either, a seam

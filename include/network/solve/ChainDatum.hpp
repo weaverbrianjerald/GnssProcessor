@@ -212,7 +212,7 @@ void eq34ShiftCarry(NetworkCarryState& carry, net::NetworkEntities& entities,
  * other handover runs the as-built rule and is counted by cause.
  *
  * With the slip row armed (@c "slip") an arc in the epoch's free-epoch latch
- * (@c RelevelEpochState::free_ambs, the arcs a slip detector or a re-entry response flagged, with
+ * (@c RelevelEpochState::free_ambs, the arcs PASS A's drains freed for this epoch, with
  * their cause bits) leaves the tree at the slip epoch.  An incumbent tree edge on such an arc loses
  * its seat and a new edge on one is refused while another route exists; in a pair family this holds
  * when either band's arc is latched, because the bands share one tree.  The old child re-attaches

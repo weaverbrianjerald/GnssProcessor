@@ -17,8 +17,8 @@
  * scripts/nom_epoch_lint.py` (the epoch function's reading, the post-solve write discipline,
  * each group read only after its first writer, the writer banner of network/driver/Epoch.hpp),
  * run before any commit that touches this file, a seam signature or CMakeLists.txt; and
- * tests/network/test_network_epoch_contract.cpp, whose casts pin the spine seams' epoch forms at compile time (all but
- * networkStationEntryCold and networkEmitLinkIono).  Do not add code here; "Where new code goes" in
+ * tests/network/test_network_epoch_contract.cpp, whose casts pin the spine seams' epoch forms at compile time
+ * (a new seam gets its cast there).  Do not add code here; "Where new code goes" in
  * docs/onboarding/07_network_tour.md names the seam for each concern.
  */
 

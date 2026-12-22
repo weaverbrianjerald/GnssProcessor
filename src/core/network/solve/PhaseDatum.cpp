@@ -1271,8 +1271,8 @@ int networkApplyPhaseAnchorCarryReref(
 /**
  * @brief Run-end section: the held S-basis (network.phase_datum_held_basis).
  *
- * The held S-basis: elections against holds, declared handovers, the retired
- * erase and the held property's drift.
+ * The held S-basis: elections against holds, declared handovers, the erase (retired,
+ * or kept by the cold release) and the held property's drift.
  *
  * Gate: returns 0 at once unless `ctx.knobs.pd_held_basis`.
  *
