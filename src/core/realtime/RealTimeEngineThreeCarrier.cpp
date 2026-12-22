@@ -365,6 +365,13 @@ void RealTimeEngine::addThreeCarrierHoldExclusions_(const RtEpochContext& ctx, s
     }
 }
 
+/**
+ * @brief One INFO line with the counters of the user's three-carrier slip test
+ *        (estimation.cycle_slip.three_carrier_m; card L5T2). Silent unless armed. Called at the same tails as
+ *        @c logCodeBiasGapSummary.
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logThreeCarrierSummary(const char* tag) const {
     if (config_.getCycleSlipConfig().three_carrier_m <= 0) return;   // silent unless armed (byte-identical)
     const ThreeCarrierCounters& C = three_carrier_.counters;

@@ -454,6 +454,14 @@ void RealTimeEngine::gfJumpLateResets_(const RtEpochContext& ctx, const std::map
     }
 }
 
+/**
+ * @brief One INFO line with the counters of the user's two-carrier geometry-free jump test
+ *        (estimation.cycle_slip.gf_jump_m; card GFU). Silent unless armed. Called at the same tails as
+ *        @c logThreeCarrierSummary.  With estimation.cycle_slip.gf_jump_witness a second line: what the other
+ *        phases said to each flag.
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logGfJumpSummary(const char* tag) const {
     if (config_.getCycleSlipConfig().gf_jump_m <= 0) return;   // silent unless armed (byte-identical)
     const GfJumpUserCounters& C = gf_jump_.counters;
@@ -509,6 +517,12 @@ void RealTimeEngine::testPairSteps_(const RtEpochContext& ctx, const std::set<st
     pair_step_resets_.end(held);
 }
 
+/**
+ * @brief The run-end line of the user's pair-step test (estimation.cycle_slip.pair_step_cyc).  Silent unless armed;
+ *        a warning when armed and never tested.  Called at the same tails as @c logGfJumpSummary.
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logPairStepSummary(const char* tag) const {
     const CycleSlipConfig& config = config_.getCycleSlipConfig();
     if (!PairStepDetector::armed(config)) return;   // silent unless armed (byte-identical)

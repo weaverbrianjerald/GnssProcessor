@@ -354,6 +354,13 @@ void RealTimeEngine::testGrossRows_(RtEpochContext& ctx) {
     }
 }
 
+/**
+ * @brief One INFO block with the counters of the pre-update gross-error test
+ *        (processing.gross_row_test) and its episode closure. Silent unless armed. Called at
+ *        the same tails as @c logInnovationScreenSummary.
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logGrossRowTestSummary(const char* tag) const {
     if (parseGrossRowMode(config_.getGrossRowTest()) == GrossRowMode::Off) return;   // key off: never printed
     const auto& c = gross_rows_.counters;

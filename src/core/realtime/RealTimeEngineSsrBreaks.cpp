@@ -175,6 +175,13 @@ const PppModel::DeclaredLatchCounters& RealTimeEngine::declaredLatchCounters() c
     return ppp_model_->declaredLatchCounters();
 }
 
+/**
+ * @brief One INFO block with both censuses.  Silent when no
+ *        declaration was ever seen and @c network.closed_loop.roster_latch is off,
+ *        so a consumer of a wire without a declaration prints nothing.
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logRosterConsumerSummary(const char* tag) const {
     if (!ppp_model_) return;   // an engine that was never initialized has no census
     const auto& r = roster_consumer_;
@@ -305,6 +312,15 @@ void RealTimeEngine::resetRxSatCodeBiasOnStep_(const std::string& satellite, con
         flip ? "freshness flip" : "discontinuity");
 }
 
+/**
+ * @brief The receiver-satellite code-bias family on the built-in user
+ *        (network.closed_loop.rx_sat_code_bias; card RSCBU): one INFO line with the family's counters
+ *        and its returns to the prior by kind, then one line per state with its final value and sd
+ *        ("RSCB final <sat> <signal>: value <m>, sd <m>").  Silent unless armed on the derived consumer.
+ *        Called at the same tails as @c logCodeBiasGapSummary.
+ *
+ * @param tag Where the lines come from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logRxSatCodeBiasSummary(const char* tag) const {
     if (!config_.userRxSatCodeBiasArmed() || !state_manager_) return;   // silent unless armed (byte-identical)
     auto log = log_manager_.getLogger("rt_engine");
@@ -552,6 +568,16 @@ void RealTimeEngine::reinflateOnClockDisc(RtEpochContext& ctx) {
         state_manager_->reinflateSystemTimeOffsetVariance(sys, isb_std * isb_std);
 }
 
+/**
+ * @brief Log this consumer's state-manager re-inflation counters.
+ *
+ * One line, "[RT] state re-inflations (<tag>): code_bias raised=N kept=M | isb ... |
+ * iono ... | iono_rate ... | sat_bias ... | sat_phase_bias ... | sat_clock ...", on the
+ * @c rt_engine logger.  A nonzero kept count names a re-inflation that left a larger
+ * current variance in place, where the earlier rule would have lowered it.
+ *
+ * @param tag Where the line comes from ("end of run", "closed loop", "end of replay").
+ */
 void RealTimeEngine::logReinflateSummary(const char* tag) const {
     if (!state_manager_) return;
     log_manager_.getLogger("rt_engine")->info(

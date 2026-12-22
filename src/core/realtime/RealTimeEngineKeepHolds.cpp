@@ -226,6 +226,8 @@ void RealTimeEngine::rebaseStepHistory_(const std::string& sat, std::array<std::
     else if (r == HistoryRebase::Unknown) ++rec_hist_unknown_;
 }
 
+/// One INFO line with the keep-holds counters; silent unless armed.
+/// @param tag Label of the line ("end of run", "end of replay", "closed loop").
 void RealTimeEngine::logDatumHoldSummary(const char* tag) const {
     if (!config_.ssrDatumChangeKeepHolds()) return;   // key off: never printed (byte-identical)
     const auto& c = datum_hold_.counters;
@@ -407,6 +409,8 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
     }
 }
 
+/// One INFO line with the keep-reaction counters; silent unless armed.
+/// @param tag Label of the line ("end of run", "end of replay", "closed loop").
 void RealTimeEngine::logMarkKeepSummary(const char* tag) const {
     if (!config_.ssrMarkKeepUnstepped()) return;   // key off: never printed (byte-identical)
     const auto& c = mark_keep_.counters;
@@ -720,6 +724,8 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
     if (e.p_dirty) state_manager_->setCovariance(e.P);
 }
 
+/// One INFO line with the unsettled-float counters; silent with the key off.
+/// @param tag Label of the line ("end of run", "end of replay", "closed loop").
 void RealTimeEngine::logUnsettledFloatSummary(const char* tag) const {
     if (config_.getNetworkConfig().closed_loop.unsettled_float == "off") return;   // key off: never printed
     const auto& c = unsettled_float_.counters;

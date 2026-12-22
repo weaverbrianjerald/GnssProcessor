@@ -402,6 +402,13 @@ void RealTimeEngine::auditCovariance_(const char* step) {
     kalman_filter_->covAudit().check(step, state_manager_->getCovariance(), state_manager_->getStateLabels());
 }
 
+/**
+ * @brief The covariance audit's run-end line (processing.cov_audit): steps checked, the first step with a
+ *        non-positive variance and with a negative eigenvalue, the smallest eigenvalue, matrices dumped.
+ *        Silent unless armed.  Called at the same tails as @c logCodeBiasGapSummary.
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logCovAuditSummary(const char* tag) const {
     if (!kalman_filter_ || !kalman_filter_->covAudit().armed()) return;   // silent unless armed (byte-identical)
     log_manager_.getLogger("rt_engine")->info("[RT] [{}] {}", tag, kalman_filter_->covAudit().runEndLine());

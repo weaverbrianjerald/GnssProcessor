@@ -529,6 +529,15 @@ void RealTimeEngine::countPbHoldPresenceEdge_(const std::string& key, bool appli
     if (suppressed) ++pb_hold_presence_.suppressed;
 }
 
+/**
+ * @brief Log the held-key presence-edge counters on @c rt_engine.
+ *
+ * Silent when no held entry was ever seen, so a consumer of an unheld product
+ * keeps a byte-identical log.  The replay, which never calls @c flush(), prints it
+ * through @c logUserRunEndReport.
+ *
+ * @param tag Where the line comes from ("end of run", "closed loop", "end of replay").
+ */
 void RealTimeEngine::logPbHoldPresenceSummary(const char* tag) const {
     // Printed only when armed and a held entry was seen, so every other consumer
     // keeps a byte-identical log.  Armed with held keys and 0 edges means no held

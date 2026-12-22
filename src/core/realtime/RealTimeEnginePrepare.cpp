@@ -115,6 +115,12 @@ void RealTimeEngine::dropUnheldStamped(RtEpochContext& ctx) {
     }
 }
 
+/**
+ * @brief One INFO line with the stamped-record rule's counters (satellites, spells, epochs, seconds left out, the
+ *        satellites still left out).  Silent unless the rule left a satellite out.  The replay, which never calls
+ *        @c flush(), prints it through @c logUserRunEndReport.
+ * @param tag Where the line comes from ("end of run", "end of replay").
+ */
 void RealTimeEngine::logStampedRecordSummary(const char* tag) const {
     if (rec_hist_rebased_ > 0 || rec_hist_unknown_ > 0)
         log_manager_.getLogger("rt_engine")->info(

@@ -402,6 +402,16 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
     if (detached) formHeldOutput_();
 }
 
+/**
+ * @brief Log the user's run-end lines on the @c rt_engine logger: the source of its ocean
+ *        tide loading, the lines of the parts that are armed, then the resolver's endings
+ *        and its held census (AmbiguityResolver::fixQualityRunEndLine).
+ *
+ * Printed at the end of a closed-loop run, of a replay and of a live session.  The
+ * resolver's lines are silent when the engine has no resolver (ar_mode 0).
+ *
+ * @param tag Where the line comes from ("closed loop", "end of replay", "end of run").
+ */
 void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (ppp_model_)   // silent with the ocean tide loading off
         logOceanTideSource(log_manager_.getLogger("rt_engine"), fmt::format("[{}] ", tag),
@@ -501,7 +511,15 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
             signal_rules_.third_signal_sat_epochs);
 }
 
-// The phase-colour column's per-satellite run statistics (documented in RealTimeEngine.hpp).
+/**
+ * @brief Add this epoch's posterior of the phase-colour column to the per-satellite run statistics, in either
+ *        form (the user's Gauss-Markov state, estimation.phase_colour_state, or the network key's constant
+ *        column).  Read-only on the filter: the state vector is not touched.  Called from @c writeEpochTraces
+ *        when a colour column is armed at this user (@c GnssConfig::phaseColourColumnArmed); never otherwise.
+ *
+ * @param held True when this epoch's solution was held (the epoch's fix flag: the resolver ran and its fix was
+ *             accepted, the replay's @c ar_success); such epochs are also counted apart.
+ */
 void RealTimeEngine::accumulateUserColourState_(bool held) {
     const Eigen::VectorXd& x = state_manager_->getStateVector();
     for (const auto& [sat, raw_idx] : state_manager_->getPhaseColourStates()) {
@@ -521,7 +539,17 @@ void RealTimeEngine::accumulateUserColourState_(bool held) {
     }
 }
 
-// The phase-colour column per satellite at run end (documented in RealTimeEngine.hpp).
+/**
+ * @brief The phase-colour column per satellite over the run, in either form: one INFO line per satellite
+ *        ("PCOL state <sat>: epochs <n>, mean <mm>, sd <mm>, last <mm>; held epochs <n>, mean <mm>, sd <mm>;
+ *        final <mm>, sd <mm>"), the mean and sd taken over the epochs the satellite carried the column and,
+ *        apart, over those whose solution was held (before the first hold the column sits at its prior), the
+ *        final value and stated sd from the filter when the satellite still carries it at the end.
+ *        Called from @c logArFixQualitySummary when a colour
+ *        column is armed at this user (@c GnssConfig::phaseColourColumnArmed); silent otherwise.
+ *
+ * @param tag Where the lines come from (for example "end of replay").
+ */
 void RealTimeEngine::logUserColourStateSummary_(const char* tag) const {
     auto log = log_manager_.getLogger("rt_engine");
     // Either form of the column: the user's Gauss-Markov state or the network key's constant column.  Per satellite:

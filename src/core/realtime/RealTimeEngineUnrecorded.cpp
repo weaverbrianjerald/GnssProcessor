@@ -379,6 +379,13 @@ void RealTimeEngine::pruneSatelliteStatesForNoSolution_(const std::string& epoch
         epoch_prefix, n_amb, n_iono, n_pairs);
 }
 
+/**
+ * @brief One INFO line with the counters of the rule for satellites without their stream
+ *        records. Silent unless armed. Called at the same tails
+ *        as @c logInnovationScreenSummary.
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logUnrecordedGateSummary(const char* tag) const {
     const bool phase_rule = config_.ssrDropUnrecordedPhaseBias();
     if (!config_.ssrDropUnrecorded() && !phase_rule) return;   // both off: never printed (byte-identical)

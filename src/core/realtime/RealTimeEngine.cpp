@@ -438,9 +438,8 @@ void RealTimeEngine::flush() {
     // The broadcast-baseline jump counters, silent unless armed.
     logEphemerisJumpSummary_("end of run");
     // The declared-roster census, silent unless a declaration was seen or the
-    // 5b knob is armed.  The closed-loop harness and the
-    // replay driver never call flush(), so both call this directly at their
-    // own tails.
+    // 5b knob is armed.  The closed-loop harness and the replay never call
+    // flush(); both print it through logUserRunEndReport.
     logRosterConsumerSummary("end of run");
     logReinflateSummary("end of run");
     // The cadence and the 1 s carry, silent under "every_epoch".

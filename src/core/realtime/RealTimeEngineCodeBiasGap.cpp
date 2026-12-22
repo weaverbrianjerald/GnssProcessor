@@ -361,6 +361,13 @@ void RealTimeEngine::flushCodeBiasGapEvents_() {
     code_bias_gap_.clearEvents();
 }
 
+/**
+ * @brief One INFO line with the counters of the code-bias gap response
+ *        (processing.ssr_code_bias_gap_response). Silent unless armed. Called at the same
+ *        tails as @c logInnovationScreenSummary.
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logCodeBiasGapSummary(const char* tag) const {
     // The first-epoch latch counted on the stream's code biases, before the gap line: the
     // rule decides which code each band carries, the gap response then sees what is left.

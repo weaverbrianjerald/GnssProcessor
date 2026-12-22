@@ -639,6 +639,10 @@ void RealTimeEngine::carryStep_(const std::vector<RinexObservation>& obs, const 
     (held ? carry_.counters.step_held_m : carry_.counters.step_float_m).push_back((x_new - x_old).norm());
 }
 
+/**
+ * @brief The run-end lines of the cadence, its buffer and the carry; silent under "every_epoch".
+ * @param tag Where the lines come from ("end of replay", "end of run").
+ */
 void RealTimeEngine::logCarrySummary(const char* tag) const {
     if (!cadenceAtNetworkEpochs()) return;
     const auto log = log_manager_.getLogger("rt_engine");

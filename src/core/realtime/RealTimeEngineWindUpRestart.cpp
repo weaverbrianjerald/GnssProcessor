@@ -111,6 +111,11 @@ void RealTimeEngine::respondToWindUpRestarts_(RtEpochContext& ctx) {
     ppp_model_->antenna().clearWuRestarts();
 }
 
+/**
+ * @brief The run-end line of the restart response and of the accumulator's walk.  Silent unless armed.  Called
+ *        at the same tails as @c logPairStepSummary.
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logWindUpRestartSummary(const char* tag) const {
     if (!windUpRestartResponseArmed()) return;   // silent unless armed (byte-identical)
     const WindUpRestartCounters& C = wu_restart_counters_;

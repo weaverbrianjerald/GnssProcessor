@@ -229,6 +229,13 @@ void RealTimeEngine::applyInnovationScreen_(const InnovationScreen::Outcome& out
     }
 }
 
+/**
+ * @brief One INFO block with the screen's counters, the epoch-maximum histogram and the
+ *        exclusion-episode closure. Silent unless armed. The closed-loop harness and the
+ *        replay never call @c flush(); both print it through @c logUserRunEndReport.
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logInnovationScreenSummary(const char* tag) const {
     if (!config_.innovationScreen()) return;   // knob off: never printed (byte-identical)
     const auto& c = innovation_screen_.counters();
