@@ -9,7 +9,7 @@
  * nothing here moves, deweights or re-estimates a station coordinate.  Two later steps act on its hits: the
  * station verdict (network.station_verdict, StationVerdict.cpp, on in both reference files) takes a suspect
  * station with @f$t@f$ over 4 out of the network, and the earthquake response
- * (network.station_open_response, StationOpen.cpp, off there) opens station positions.
+ * (network.station_open_response, StationOpen.cpp) opens station positions.
  *
  * ## The fault class the other tiers cannot see
  *
