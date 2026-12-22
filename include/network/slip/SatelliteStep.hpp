@@ -80,6 +80,9 @@ struct SatelliteStepFit {
     std::map<int, double> put_back;
     /// The satellites of @c fit.col that were read as a reference only.
     std::set<std::string> reference_only;
+    /// The epoch most of a satellite's readings run from (the median of @ref IfTdCentreSample::since_s over the
+    /// stations read), for the satellites of @c fit.col.
+    std::map<std::string, double> since_s;
 };
 
 /// @brief The epoch's fits, by signal pair ("L1C_L2W"); empty when nothing that reads them is armed.
@@ -92,6 +95,7 @@ struct SatelliteStepRead {
     double step_m{ 0.0 };           ///< Its part less its constellation's median part (m).
     int    n{ 0 };                  ///< The readings behind it.
     bool   reference_only{ false }; ///< Read from the stations that have it as reference.
+    double since_s{ 0.0 };          ///< The epoch most of the readings run from (continuous GPS seconds).
 };
 
 /// @brief The release test of one satellite's step.

@@ -283,6 +283,9 @@ namespace GnssProcessor {
             /// the post-flag evaluation that a reset leaves out.  Always false
             /// while no driver re-seeds.
             bool after_reseed{ false };
+            /// Content time of the gradient this difference was taken against (continuous GPS seconds): the last
+            /// epoch in which the station stored the chain, so a station back from an absence names the epoch it left.
+            double since_s{ 0.0 };
         };
 
         /**
@@ -730,6 +733,9 @@ namespace GnssProcessor {
         struct ConstellationState {
             /** Previous epoch between-satellite IF OMC gradients keyed by satellite ID. */
             std::map<std::string, double> prev_grad;
+
+            /** Content time of @c prev_grad (continuous GPS seconds). */
+            double prev_s{ 0.0 };
 
             /** Satellites whose prev_grad entry a driver kept after a flag
              *  (@ref reseedSatellite).  Read by the next published sample

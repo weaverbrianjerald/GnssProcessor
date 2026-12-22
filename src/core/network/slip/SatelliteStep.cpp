@@ -74,6 +74,11 @@ SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
         out.reference_only.insert(sat);
     }
 
+    std::map<std::string, std::vector<double>> since;
+    for (const auto& s : samples)
+        if (!left_out.count(s.sta) && part.count(s.sat)) since[s.sat].push_back(s.since_s);
+    for (auto& [sat, times] : since) out.since_s[sat] = medianMidMean(std::move(times));
+
     const std::map<char, double> typical = medianPartBySystem(part);
     for (const auto& [row, parts] : chain_parts) {
         if (moved.count(row)) {
@@ -114,7 +119,7 @@ SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
     std::map<std::string, std::map<int, double>>         moved;
     const auto take = [&](int i, const std::string& sat, const IfPhaseSlipDetector::IfJumpInfo& jp) {
         if (!jp.valid || !std::isfinite(jp.delta_grad_m) || jp.sig1.empty() || jp.sig2.empty()) return;
-        pool[jp.sig1 + "_" + jp.sig2].push_back({ i, sat, jp.delta_grad_m, jp.is_reference });
+        pool[jp.sig1 + "_" + jp.sig2].push_back({ i, sat, jp.delta_grad_m, jp.is_reference, jp.since_s });
     };
     for (int i = i_lo; i < n_sta_total; ++i) {
         const auto k = static_cast<std::size_t>(i);
@@ -145,8 +150,9 @@ std::map<std::string, SatelliteStepRead> satelliteStepReads(const SatelliteStepE
             const int  n  = f.fit.n_obs.at(sat);
             const auto it = out.find(sat);
             if (it != out.end() && n <= it->second.n) continue;
-            out[sat] = SatelliteStepRead{ part - typical.at(systemLetter(sat)), n,
-                                          f.reference_only.count(sat) > 0 };
+            const auto since = f.since_s.find(sat);
+            out[sat] = SatelliteStepRead{ part - typical.at(systemLetter(sat)), n, f.reference_only.count(sat) > 0,
+                                          since != f.since_s.end() ? since->second : 0.0 };
         }
     }
     return out;

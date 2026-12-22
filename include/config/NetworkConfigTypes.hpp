@@ -3037,9 +3037,10 @@ namespace GnssProcessor {
         /// (network/solve/ClockStepMove.hpp).  A clock pivot is followed from its first step beyond the larger of
         /// @ref clock_anchor_step_release_floor_m and @ref clock_anchor_step_release_k times its own ordinary step:
         /// from then on its measured steps are added up at every epoch, and the value it is pinned at moves with it
-        /// whenever it has gone that floor from it, until another satellite takes over.  A named step of any other
-        /// satellite (@c EpochEvents::Slip::sat_clock_step) moves its carried value, and it is let go besides as
-        /// without the key.  Without the key nothing answers a step of a pivot: its
+        /// whenever it has gone that floor from it, until another satellite takes over or its clock is quiet again.
+        /// Such a step of any other satellite, or a named one (@c EpochEvents::Slip::sat_clock_step), moves its
+        /// carried value; a named one lets it go besides as without the key.  Without the key nothing answers a step
+        /// of a pivot: its
         /// clock is pinned, the others are held against it, and the step ends in the pivot's own links, from about a
         /// decimetre on as a whole cycle on both bands.  It closes that gap at every epoch, the epochs of a change of
         /// pivot included, which network.clock_anchor_datum_keep would otherwise leave open.  A pivot that has
@@ -3047,8 +3048,8 @@ namespace GnssProcessor {
         /// network.clock_temporal_anchor, network.carry_coupling_exact_update and network.cycle_slip.if_phase_td;
         /// refused without them, with network.state_snapshot_path, whose records have no place for a moved pivot, and
         /// with four keys under which a step would be answered twice or half: network.apriori_source brdc_rts,
-        /// network.apriori_clock_track, network.handover_stransform_before_rows and network.emit_pb_hold.  Acts from
-        /// such a step on only; not fingerprinted.  Default off: byte-identical.
+        /// network.apriori_clock_track, network.handover_stransform_before_rows and network.emit_pb_hold.  Acts at
+        /// such steps only; not fingerprinted.  Default off: byte-identical.
         bool   clock_anchor_step_move{false};
         /// @c network.zwd_birth_prior_sigma_m: the error of the wet-delay climatology for the whole network at
         /// once (m), e.g. 0.05.  When above 0, a station whose wet delay folds no carried value at an epoch (its

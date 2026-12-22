@@ -11238,10 +11238,10 @@ namespace GnssProcessor {
                 return false;
             }
             log->info("Network (clock anchor): network.clock_anchor_step_move ON.  From a clock pivot's first "
-                      "step beyond the larger of {:.3f} m and {:.2f} times its own ordinary step on, its pinned "
-                      "value follows its measured clock to within that first number, which nothing else does; a "
-                      "named clock step of any other satellite moves its carried value.  Acts from such a step on "
-                      "only; not fingerprinted.",
+                      "step beyond the larger of {:.3f} m and {:.2f} times its own ordinary step until its clock is "
+                      "quiet again, its pinned value follows its measured clock to within that first number, which "
+                      "nothing else does; such a step of any other satellite, or a named one, moves its carried "
+                      "value.  Acts at such steps only; not fingerprinted.",
                       network_config_->clock_anchor_step_release_floor_m,
                       network_config_->clock_anchor_step_release_k);
         }
@@ -13731,6 +13731,11 @@ namespace GnssProcessor {
                 throw std::runtime_error(
                     "network.clock_pivot_frame_q refuses network.clock_model (" + armed_by +
                     "the clock model carries no satellite clock in the shared border).");
+            if (network_config_->clock_anchor_step_move)
+                throw std::runtime_error(
+                    "network.clock_anchor_step_move refuses network.clock_model (" + armed_by +
+                    "the clock model disarms the clock anchor, so no clock is held that a step could be "
+                    "applied to).");
             if (network_carry_coupling_clock_clone_)
                 throw std::runtime_error(
                     "network.carry_coupling_clock_clone refuses network.clock_model (" + armed_by +

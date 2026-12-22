@@ -25,6 +25,7 @@
 #include "common/GnssIdentity.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "math/RobustStats.hpp"
+#include "math/TimeUtils.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -1073,6 +1074,7 @@ namespace GnssProcessor {
             // The post-flag evaluation of a re-seeded gradient: the
             // sample a reset would have left out.
             info.after_reseed = (cs.reseeded.count(sat) > 0);
+            info.since_s      = cs.prev_s;
             // The all-pairs cache is a superset and is always filled; the
             // per-satellite cache holds the first pair only, as with the knob off.
             if (!info.sig1.empty() && !info.sig2.empty())
@@ -1089,6 +1091,7 @@ namespace GnssProcessor {
         // re-seed marks described the gradients being replaced, so they go too.
         cs.prev_grad.clear();
         cs.reseeded.clear();
+        cs.prev_s = TimeUtils::continuousGpsSeconds(current_epoch_);
         for (const auto& [sat, g] : grad_phi_if) {
             bool was_reset = false;
             for (const auto& key : reset_keys)

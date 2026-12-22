@@ -16,9 +16,10 @@
  *
  * **A pivot is followed** from its first step that is large against its own ordinary steps
  * (network/slip/SatelliteStep.hpp: beyond the larger of a floor and a multiple of what this clock does
- * anyway).  From then on, until another satellite takes over, its measured steps are added up at every epoch, the
- * small ones included, and the value it is pinned at moves with it whenever it has gone the floor from it.
- * Nothing else moves:
+ * anyway).  From then on its measured steps are added up at every epoch, the small ones included, and the value
+ * it is pinned at moves with its clock whenever that has gone the floor from it.  The following ends when
+ * another satellite takes over, and when the clock has been quiet for the whole of its history of steps (sixty
+ * epochs); a later large step starts it again.  Nothing else moves:
  *
  *   - the other clocks stay held, a parked one included, and no clock mark is written for them;
  *   - every carried station state keeps its terms on the pivot about the moved value, so the step reaches
@@ -28,18 +29,20 @@
  *
  * Every step from there on, and not the large ones alone: a clock that jitters goes and comes back, its
  * larger steps are the only ones that stand out, and their sum is a walk the clock never made (a metre in
- * eighty minutes for a real one).  Not by every reading either: a quiet clock's readings are noise of a few
- * millimetres, which hours would add up into its value.  And not a clock that has jittered all along: held
- * clocks bear a pivot that goes and comes back; what they do not bear is a step that stays.
+ * eighty minutes for a real one).  Not for ever: the readings of a quiet clock are noise of two millimetres,
+ * which adds up to a few centimetres in hours.  And not a clock that has jittered all along: held clocks bear
+ * a pivot that goes and comes back; what they do not bear is a step that stays.
  *
- * **Another satellite's named step** (@c EpochEvents::Slip::sat_clock_step) moves its carried value, and it is
- * let go besides, as without the key.  At a change of pivot the incoming satellite's step is therefore in the
- * level every clock is re-expressed by; with network.handover_stransform_dense the outgoing pivot joins the
- * carried clocks at its moved value (the diagonal form does not carry it at all).
+ * **Another satellite's large step**, or one the slip layer names (@c EpochEvents::Slip::sat_clock_step), moves
+ * its carried value.  A named one lets the clock go besides, as without the key; one that is not named leaves it
+ * held, at the moved value, where the anchor's test still judges it.  At a change of pivot the incoming
+ * satellite's step is therefore in the level every clock is re-expressed by; with
+ * network.handover_stransform_dense the outgoing pivot joins the carried clocks at its moved value (the diagonal
+ * form does not carry it at all).
  *
  * The steps are applied in the carry before the epoch's rows are built, so an epoch that ends early keeps
  * them.  Each is applied once: a station that comes back from an absence reads every step since it left, so a
- * step read mostly by such stations is not applied (@c cta_step_move_late).
+ * reading whose stations mostly start from before the last one applied is left (@c cta_step_move_late).
  *
  * What it does not cover: a step under the floor or of a satellite read by fewer than five stations, one in a
  * satellite's first ten epochs, one common to a constellation, and a slow drift of the pivot against its a
@@ -69,13 +72,12 @@ class NetworkEstimator;
  * terms of the stations' carried positions and the level monitor's baseline, which that list does not
  * hold.
  *
- * Gate: @c network.clock_anchor_step_move; off, nothing is touched.  On, nothing is touched until a pivot
- * takes a large step or a satellite clock step is named.
+ * Gate: @c network.clock_anchor_step_move; off, nothing is touched.  On, nothing is touched until a satellite
+ * takes a large step or one is named.
  * @param run The run (written: the satellites' clock references in the carry, the constellations'
- *            @c pivot_followed, the counters @c cta_step_move_*, an event row for each step that starts a
- *            following, is large or is another satellite's).
- * @param ep  The epoch (read: its time, @c events.slip.sat_step_seen and @c sat_clock_step, and which
- *            stations see a satellite).
+ *            @c pivot_followed, the satellites' @c clock_step_used_s, the counters @c cta_step_move_*, an event
+ *            row for each move of a value, each step left out and each following that ends quiet).
+ * @param ep  The epoch (read: its time, @c events.slip.sat_step_seen and @c sat_clock_step).
  */
 void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep);
 

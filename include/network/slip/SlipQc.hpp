@@ -146,6 +146,7 @@ struct IfTdCentreSample {
     std::string sat;              ///< Satellite (the table's column).
     double      dd{ 0.0 };        ///< Raw between-epoch double difference (m).
     bool        is_ref{ false };  ///< The chain's reference: identically 0, never fitted.
+    double      since_s{ 0.0 };   ///< Content time the difference was taken against (continuous GPS seconds).
 };
 
 /// @brief The station x satellite decomposition of one IF-TD signal pair's pool

@@ -235,6 +235,13 @@ struct ChannelState {
     std::optional<std::string> last_cb_family_partner;
 };
 
+/// A clock pivot whose pinned value follows its measured clock (network/solve/ClockStepMove.hpp).
+struct PivotFollowed {
+    std::string sat;             ///< The pivot.
+    double      gone_m{0.0};     ///< How far its clock has gone from the pinned value since that moved last (m, in the sense of the range).
+    int         quiet_ep{0};     ///< Epochs since its last large step.
+};
+
 /// One constellation's carried state (step N4b).  The constellation's own fields are keyed
 /// by @c System in letter order (O5); a member keyed below the constellation keeps the string
 /// its old key carried after the constellation, in @ref ConstellationState::channels (O4).
@@ -259,11 +266,10 @@ struct ConstellationState {
     /// pinned value at the stash.  Not snapshotted; seeded from the V rows by the warm
     /// resume.  Was @c NetworkCarryState::cxu_pivot.  ResumeSeeded.
     std::optional<std::pair<std::string, double>> cxu_pivot;
-    /// The clock pivot whose clock its pinned value follows (network.clock_anchor_step_move), and how far that
-    /// clock has gone from the value by its measured steps since the last move (m, in the sense of the range).
-    /// Set at the pivot's first large step, and spent when another satellite takes over.  ColdStart (the key is
+    /// The clock pivot whose pinned value follows its measured clock (network.clock_anchor_step_move): from its
+    /// first large step until another satellite takes over or its clock is quiet again.  ColdStart (the key is
     /// refused with a snapshot).
-    std::optional<std::pair<std::string, double>> pivot_followed;
+    std::optional<PivotFollowed> pivot_followed;
     /// The clock pivot the stashed posterior was pinned on (the frame the carried
     /// clocks are in).  Recorded at every stash and restored from the snapshot's pivots;
     /// unread when network.clock_pivot_frame_q is off.  Was @c NetworkCarryState::pfq_pivot.
@@ -405,9 +411,13 @@ struct SatelliteState {
     std::optional<int> apriori_track_paused;
     /// Sizes of the satellite's last between-epoch steps in the pooled phase (m), oldest first, at most 60:
     /// its ordinary step, for the clock anchor's release on a step (network.clock_anchor_step_release,
-    /// network/slip/SatelliteStep.hpp).  Empty unless armed.  ColdStart: a resumed run reads the bar's floor
-    /// until it has 10 again.
+    /// network/slip/SatelliteStep.hpp) and for a step applied to the clock itself
+    /// (network.clock_anchor_step_move).  Empty unless one is armed.  ColdStart: a resumed run reads the bar's
+    /// floor until it has 10 again.
     std::optional<std::vector<double>> clock_step_sizes;
+    /// The last epoch whose reading of this satellite's step was applied to its clock (continuous GPS seconds;
+    /// network.clock_anchor_step_move): a reading that runs from before it holds that step again.  ColdStart.
+    std::optional<double> clock_step_used_s;
     /// The phase-visible frame hold: the satellite's phase-visible correction against the raw a
     /// priori at the previous emitted epoch, holding only that epoch's satellites.  ColdStart.
     std::optional<PhaseFrameSample> phase_frame_prev;

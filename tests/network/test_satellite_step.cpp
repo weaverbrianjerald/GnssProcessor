@@ -211,6 +211,16 @@ TEST(SatelliteStep, AStepCommonToTheConstellationIsNotSeen) {
     for (const auto& [sat, r] : satelliteStepReads(onePair(f))) EXPECT_LT(std::abs(r.step_m), kTol) << sat;
 }
 
+/// A reading names the epoch most of its stations' differences run from.
+TEST(SatelliteStep, AReadingRunsFromTheEpochMostOfItsStationsNamed) {
+    for (const int n_back : {4, 6}) {   // of ten stations, back from an absence
+        std::vector<IfTdCentreSample> p = pool(10, mixedRef, { { "G04", 0.12 } });
+        for (IfTdCentreSample& s : p) s.since_s = s.sta < n_back ? 400.0 : 970.0;
+        const auto reads = satelliteStepReads(onePair(satelliteStepFit(p, {})));
+        EXPECT_DOUBLE_EQ(reads.at("G04").since_s, n_back == 4 ? 970.0 : 400.0);
+    }
+}
+
 /// The pair with the most readings speaks for a satellite; a tie keeps the first pair.
 TEST(SatelliteStep, TheReadComesFromThePairWithTheMostReadings) {
     SatelliteStepEpoch e;
@@ -397,7 +407,6 @@ TEST(SatelliteStepRelease, AStepBeyondTheBarIsTheAnchorsClockEvent) {
     EXPECT_EQ(sizes->size(), 13u);
 }
 
-/// The pooled clock event rule wrote the satellite's step first: its value stays.
 /// Read for the pivot's following (network/solve/ClockStepMove.hpp): every step with its verdict, no release.  A step is
 /// large only against an ordinary step that is known, and what is large for a quiet clock is not for a noisy one.
 TEST(SatelliteStepRelease, TheStepMoveKeyHandsEveryStepOnAndReleasesNothing) {
@@ -418,11 +427,14 @@ TEST(SatelliteStepRelease, TheStepMoveKeyHandsEveryStepOnAndReleasesNothing) {
     EXPECT_NEAR(seen.at("G06").step_m, 0.12, kTol);
     EXPECT_FALSE(seen.at("G06").large) << "no more than this clock does anyway";
     EXPECT_FALSE(seen.at("G05").large);
+    EXPECT_TRUE(seen.at("G05").quiet);
+    EXPECT_FALSE(seen.at("G06").quiet);
     EXPECT_TRUE(s.events.slip.sat_clock_step.empty()) << "nothing is released";
     EXPECT_EQ(s.eventRows(), 0);
     EXPECT_EQ(s.qc.counters.clock_step_released + s.qc.counters.clock_step_read, 0);
 }
 
+/// The pooled clock event rule wrote the satellite's step first: its value stays.
 TEST(SatelliteStepRelease, AStepAlreadyDeclaredStays) {
     Stage s("declared");
     s.events.slip.sat_clock_step["G04"] = 0.111;
