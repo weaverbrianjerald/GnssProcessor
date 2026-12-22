@@ -746,7 +746,10 @@ public:
      *         contributes @ref kDiscChanAll because it re-declares every channel of
      *         every satellite of that constellation; a @ref markSatDiscontinuity
      *         contributes @ref kDiscChanAll under the legacy @c sat scope and the
-     *         mask the marking sites named under the @c channel scope.
+     *         mask the marking sites named under the @c channel scope.  The clock
+     *         scope of a datum change (@c network.datum_change_mark_scope) is not
+     *         looked at: @ref kDiscChanAll then stands also for a satellite whose
+     *         biases the emission does not declare.
      *
      * @note Valid between the marking calls of an epoch and the @ref emitToStore
      *       that consumes them; @ref emitToStore clears the pending state.
@@ -1326,7 +1329,8 @@ private:
         std::set<std::string> pv_voters{};                                ///< Keys voting this emission
         std::set<std::string> pv_below_min{};                             ///< "const|signal" groups below the minimum
         std::map<std::string, bool> sc_verdict{};                         ///< "sat|signal" -> declared (classified keys only)
-        std::set<std::string> cg_stepped{};                               ///< "sat|signal" keys stepped at this emission (by emitPhaseBias_)
+        /// "sat|signal" keys stepped at this emission (by emitPhaseBias_).
+        std::set<std::string> cg_stepped{};
         std::map<std::string, double> cg_level{};                         ///< "<family>|sat" -> level this emission
         std::map<std::string, std::pair<double, double>> cg_e_now{};      ///< "<family>|sat" -> (E_1, E_2)
         /// "sat|signal" -> (the family, whether the step is the settling one)

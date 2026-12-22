@@ -145,8 +145,8 @@ void RealTimeEngine::resetMandatedSlips_(const RtEpochContext& ctx, const std::v
 /**
  * @brief Cycle-slip detection / repair (MW + TurboEdit + soft-LLI bridge), run pre-estimation.
  *
- * The order: the tests before any reset, the bridge's gap holds, the TurboEdit repair, the default resets,
- * then the responses of the tests.
+ * The order: the tests that run before any reset, the bridge's gap holds, the TurboEdit repair, the default resets,
+ * the responses of those tests, then the pair-step test with its own.
  */
 void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
     auto log = log_manager_.getLogger("rt_engine");
@@ -182,8 +182,8 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
     std::map<std::string, ThreeCarrierLinkEpoch> tc_link;
     std::set<std::string> tc_mw_sats;
     if (tc_armed) threeCarrierTest_(ctx, tc_link);
-    // The geometry-free jump test (card GFU): its test stage before any reset, its response after the resets.  Empty and
-    // untouched with estimation.cycle_slip.gf_jump_m off.
+    // The geometry-free jump test (card GFU): its test stage before any reset, its response after the resets.
+    // Empty and untouched with estimation.cycle_slip.gf_jump_m off.
     const bool gfu_armed = config_.getCycleSlipConfig().gf_jump_m > 0;
     std::map<std::string, GfJumpUserLinkEpoch> gfu_link;
     if (gfu_armed) gfJumpTest_(ctx, gfu_link);

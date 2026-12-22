@@ -1,14 +1,17 @@
 // RT seam gate — ARM C: SBF file replay with TurboEdit + soft-LLI bridge armed.
 //
 // detectAndRepairSlips with its steps turboEditStep_ and resetMandatedSlips_ is
-// the single largest seam, and most of it is unreachable unless turbo_edit_resolver_ and soft_lli_ are
-// non-null: the gap-hold pre-pass, the WL-settle deferral, resolveHolds, the
-// per-signal integer repairs, the reset_sats loop, the code-domain veto, the
-// moot/clean adjudications, and the te_pending / code_clean_signals branches of
-// the default reset loop.  Arm A reaches only the MW mandate path.
+// the single largest seam, and most of it is unreachable unless
+// turbo_edit_resolver_ and soft_lli_ are non-null: the gap-hold pre-pass, the
+// WL-settle deferral, resolveHolds, the per-signal integer repairs, the
+// reset_sats loop, the code-domain veto, the moot/clean adjudications, and the
+// te_pending / code_clean_signals branches of the default reset loop.  Arm A
+// reaches only the MW mandate path.
 //
-// This is the arm that makes the certification of RealTimeEngineSlipQc.cpp and
-// RealTimeEngineTurboEdit.cpp non-vacuous.
+// This arm builds and calls them (RealTimeEngineSlipQc.cpp and
+// RealTimeEngineTurboEdit.cpp).  On this clean fixture resolve() returns empty
+// sets, so the loops over its results run zero times
+// (docs/rt_seam_decomposition.md).
 {
   "extends": "_rtseam_sbf.json",
 

@@ -50,19 +50,19 @@ is; then sort the fields into reference choices and other declarations.}
 \toprule
 Field & Declares & Defined or written at \\
 \midrule
-\texttt{S30000SIM} & the run's reference (clock-datum) station; the pins act on satellite clocks & \texttt{ApplicationNetworkSetup.cpp} line 1485 \\
+\texttt{S30000SIM} & the run's reference (clock-datum) station; the pins act on satellite clocks & \texttt{SetupProductSink.cpp} line 162 \\
 \texttt{1}, \texttt{nominal-wu93} & bias sign convention; phase wind-up model & \texttt{Sbasis.hpp} lines 98 to 108, 215 \\
 \texttt{0} (5th field) & ambiguity datum: ``legacy single pivot and prioritized anchor'' & \texttt{Sbasis.hpp} lines 129 to 132 \\
 \texttt{0} (6th field) & clock datum: one hard satellite clock pin per constellation & \texttt{Sbasis.hpp} lines 162 to 166 \\
 \texttt{1}, \texttt{0} & the network emits its own code biases; code-bias datum id & \texttt{Sbasis.hpp} lines 229, 238 \\
 \texttt{0.05}, \texttt{1} & clock discontinuity threshold (m); discontinuities emitted & \texttt{NetworkProductEmitter.hpp} lines 195 to 207 \\
-the SP3 and CLK names & the a priori orbit and clock; every C record corrects this clock & \texttt{ApplicationNetworkSetup.cpp} lines 1524 to 1566 \\
+the SP3 and CLK names & the a priori orbit and clock; every C record corrects this clock & \texttt{SetupProductSink.cpp} lines 203 to 251 \\
 \texttt{E:E02}, \texttt{G:G01} & realized clock pivots (C $= 0$ at the first epoch) & \texttt{SolPrep.cpp} lines 1176 to 1179 \\
 \texttt{cbjump}, \texttt{atx}, \texttt{oref} & code-bias jump test; antenna file; orbits at the centre of mass & \texttt{NetworkProductEmitter.hpp} lines 222 to 228; \texttt{NetworkProductIO.hpp} lines 270 to 273 \\
 \texttt{discfrac}, \texttt{hsig} & phase jump gate of 0.25 cycle; $\sigma_0$ of the H records & \texttt{NetworkProductEmitter.hpp} lines 238 to 248; \texttt{NetworkProductIO.hpp} lines 238 to 247 \\
 \texttt{cbpin=...} & the ionosphere-free pin pair per system & \texttt{SolPrep.cpp} lines 1118 to 1157 \\
 \texttt{sat\_gf\_datum=broadcast\_tgd} & the geometry-free datum at $c\,T_{GD}$ & \texttt{SolPrep.cpp} lines 1165 to 1172 \\
-\texttt{pbhold=2} & the phase-clock hold (\cref{q:hold}) & \texttt{ApplicationNetworkSetup.cpp} lines 1599 to 1601 \\
+\texttt{pbhold=2} & the phase-clock hold (\cref{q:hold}) & \texttt{SetupProductSink.cpp} lines 276 to 280 \\
 \bottomrule
 \end{tabular}
 \end{center}

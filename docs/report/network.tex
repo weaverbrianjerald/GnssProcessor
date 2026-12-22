@@ -173,7 +173,8 @@ and the teardown.
       \texttt{networkValidateInputs\_} rejects a station with no
       observation \texttt{rinex\_path} before anything is allocated.
       \texttt{networkSetup\_} then walks a table of nineteen stages
-      (\texttt{network/driver/SetupStages.hpp}), which stand in five
+      (\texttt{network/driver/SetupStages.hpp}). The one that sets the
+      threads stands beside the table, the others in five
       files by concern: \texttt{SetupIngest}, \texttt{SetupProducts},
       \texttt{SetupStations}, \texttt{SetupProductSink} and
       \texttt{SetupUser}. They build the station roster and its

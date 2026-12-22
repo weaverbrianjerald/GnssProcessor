@@ -5,7 +5,7 @@
  *        that moved.
  *
  * In the `sat` scope, `markSatDiscontinuity` puts a satellite into one
- * `forced_bump_sats_` set, and `satForced()` is read by the clock, code-bias and
+ * `forced_bump_sats_` set, and `satForced_()` is read by the clock, code-bias and
  * phase-bias emit blocks alike.  A clock-only guard (the Q3 anchor decouple, the
  * CLK-R step test) therefore also declares a phase-bias discontinuity that did not
  * happen; 117 of 390 declarations on RF-0hv were of this kind (CST §7.1).

@@ -253,7 +253,9 @@ unsigned NetworkProductEmitter::pendingMarkChannels(const std::string& sat) cons
     // with the same precedence.  It is a separate copy because satForced_
     // updates the MS tally and the MarkScopeEvent census as side effects;
     // callers run this probe before the emit, so counting here would
-    // double-count there.
+    // double-count there.  It does not look at the clock scope of a datum
+    // change: there it answers every channel, also for a satellite whose
+    // biases datumForcedBias_ and satForced_ leave undeclared.
     unsigned mask = 0u;
     if (!sat.empty()
         && (force_all_bump_ || forced_bump_consts_.count(letterOfSat(sat)) != 0))
