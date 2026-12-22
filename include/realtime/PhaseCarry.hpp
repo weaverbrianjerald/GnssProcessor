@@ -19,7 +19,7 @@
  *
  * This header holds the parts that need no engine: the rows and the weighted least-squares solve with its residual
  * test, the geometry-free bound by elevation, the per-second output row, the run-end counters, and the run state the
- * engine keeps (UserCarryState).  The engine's seam (RealTimeEngineCarry.cpp) builds the rows from its model.
+ * engine keeps (UserCadenceState, UserCarryState).  The engine's seam (RealTimeEngineCarry.cpp) builds the rows from its model.
  */
 
 #include "common/GnssTypes.hpp"
