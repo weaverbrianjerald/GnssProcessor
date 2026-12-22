@@ -56,6 +56,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "../support/ReferenceWithoutStationKeys.hpp"
 #include "../support/TestTempDir.hpp"
 
 namespace fs = std::filesystem;
@@ -185,6 +186,9 @@ protected:
     /// with the stamped records on the wire when @p records) and build what the seam reads.
     void init(bool track, bool records = false) {
         ASSERT_TRUE(loadGoldenWith(kReference, [track, records](nlohmann::json& j) {
+            // The station settings are not these cases' subject, and one of them reads the station's own part of the slip
+            // test's values, which the tracked a priori's centring takes out: the loader refuses the two together.
+            gnss_test::withoutStationKeys(j);
             brdc(j);
             if (track) {
                 j["network"]["apriori_clock_track"] = true;
