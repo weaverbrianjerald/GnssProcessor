@@ -82,6 +82,7 @@ STAY_FILES = {
     'docs/CONFIG_promotion_ledger.md': 'the ledger view generated from the JSON',
     'docs/LEFT_OFF.md': 'what was built and is not switched on, generated from the ledger',
     'docs/branches_left.json': 'the unmerged branches of that page, read by scripts/ledger_render.py',
+    'docs/faults_left.json': 'the unmended faults of that page, read by scripts/ledger_render.py',
     'docs/topics/config-ledger.md': 'the ledger\'s own page',
     'docs/rt_seam_manifest.json': 'read by scripts/rt_seamcut.py',
     'docs/refound/NETWORK_REFOUNDING_2026-09-14.md': 'the current program',

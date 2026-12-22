@@ -31,7 +31,7 @@ def ready(since="2026-12-20", **more):
 
 class WhichKeysNeedAState(unittest.TestCase):
     def names(self, *rows):
-        return [n for n, _e in lr.left_off_entries({"knobs": list(rows)}, [], REFS)]
+        return [n for n, _e in lr.left_off_entries({"knobs": list(rows)}, [], [], REFS)]
 
     def test_a_key_no_reference_file_uses(self):
         self.assertEqual(self.names(row("network.never_set"), row("network.quiet")), ["network.never_set", "network.quiet"])
@@ -52,9 +52,9 @@ class WhichKeysNeedAState(unittest.TestCase):
     def test_values_traces_and_structural_inputs_need_none(self):
         self.assertEqual(self.names(*(row(f"network.{v}", v) for v in ("PARAM", "TRACE", "CORE"))), [])
 
-    def test_every_branch_of_the_list(self):
-        entries = lr.left_off_entries({"knobs": []}, [ready(branch="fix/one")], REFS)
-        self.assertEqual([n for n, _e in entries], ["branch fix/one"])
+    def test_every_branch_and_every_fault_of_the_lists(self):
+        entries = lr.left_off_entries({"knobs": []}, [ready(branch="fix/one")], [{"fault": "late epoch"}], REFS)
+        self.assertEqual([n for n, _e in entries], ["branch fix/one", "fault late epoch"])
 
 
 class WhatAStateMustHold(unittest.TestCase):
@@ -74,7 +74,7 @@ class WhatAStateMustHold(unittest.TestCase):
                              ({"since": ""}, "must be a day"), ({"since": "2026-12-24"}, "ahead of today"),
                              ({"next": " "}, "is empty"), ({"next": "x" * 301}, "one line"),
                              ({"next": "one\ntwo"}, "one line"), ({"kind": "mend"}, '"kind"'), ({"test": ""}, '"test"'),
-                             ({"counted": ""}, '"counted"'), ({"searched": ""}, '"searched"')):
+                             ({"counted": ""}, '"counted"'), ({"searched": ""}, '"searched"'), ({"read": "three times"}, '"read"')):
             with self.subTest(change):
                 found = self.errors(ready(**change))
                 self.assertEqual(len(found), 1, found)
@@ -90,12 +90,14 @@ class ThePage(unittest.TestCase):
                ("network.old", dict(row("network.old", card="docs/cards/slip/ABC-DEF.md"), **ready("2026-12-02", kind="new check"))),
                ("network.asked", dict(row("network.asked"), state="author", since="2026-11-18", next="his word of 11-17 | yes?")),
                ("branch fix/one", {"branch": "fix/one", "state": "in_hand", "since": "2026-12-20", "next": "session a"}),
+               ("fault late epoch", {"fault": "late epoch", "place": "Admit.cpp:177", "state": "to_mend", "since": "2026-12-22",
+                                     "next": "skip it", "read": "twice"}),
                ("network.gone", dict(row("network.gone"), state="remove", since="2026-12-22", next="card GHI"))]
 
     def test_the_first_line_counts_ages_and_warns(self):
         line = lr.waiting_line(self.ENTRIES, DAY)
         self.assertEqual(line, "**ready 2 (oldest 21 days), with the author 1 (oldest 35 days), one run missing 0, in hand 1 "
-                               "(oldest 3 days).** Waiting too long: 1 ready for over 2 days, 1 with the author for over 7 days.")
+                               "(oldest 3 days), found and not mended 1 (oldest 1 days).** Waiting too long: 1 ready for over 2 days, 1 with the author for over 7 days.")
 
     def test_nothing_waits_too_long(self):
         self.assertNotIn("Waiting too long", lr.waiting_line(self.ENTRIES[:1], DAY))
@@ -103,10 +105,11 @@ class ThePage(unittest.TestCase):
     def test_oldest_first_with_kind_card_and_branch(self):
         page = lr.render_left_off(self.ENTRIES, DAY)
         self.assertLess(page.index("`network.old`"), page.index("`network.young`"))
-        self.assertIn("| `network.old` | new check | none | 2026-12-02 | 21 | card ABC section 2 | gates/a/count.txt | 2026-12-22 | "
+        self.assertIn("| `network.old` | new check | none | 2026-12-02 | 21 | card ABC section 2 | gates/a/count.txt | 2026-12-22 |  | "
                       "[ABC-DEF](cards/slip/ABC-DEF.md) |", page)
         self.assertIn("| `network.asked` |  |  | 2026-11-18 | 35 |", page)
         self.assertIn("| branch `fix/one` |", page)
+        self.assertIn("| late epoch: `Admit.cpp:177` |  |  | 2026-12-22 | 1 | skip it | twice |  |", page)
         self.assertIn("his word of 11-17 \\| yes?", page)
         self.assertIn("| remove | 1 |", page)
         self.assertNotIn("network.gone", page)
@@ -133,7 +136,7 @@ class TheRepositorysOwnLedger(unittest.TestCase):
     def test_armed_keys_need_no_state(self):
         rows = [r for r in lr.load()[0]["knobs"] if r["knob"] in ("network.ring_fix.enable", "estimation.cycle_slip.gf_jump_m")]
         self.assertEqual(len(rows), 2)
-        self.assertEqual(lr.left_off_entries({"knobs": rows}, [], lr.reference_files()), [])
+        self.assertEqual(lr.left_off_entries({"knobs": rows}, [], [], lr.reference_files()), [])
 
     def test_check_passes(self):
         self.assertEqual(lr.problems(), [])
