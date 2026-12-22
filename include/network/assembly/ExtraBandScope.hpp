@@ -27,7 +27,7 @@
  * @ref GnssProcessor::networkPinBandsFor "networkPinBandsFor" is also read by network/solve/ClockLevel.cpp.
  *
  * The predicates are pure and are unit-tested directly
- * (tests/test_network_extra_band_scope.cpp); only @ref GnssProcessor::networkPinBandsFor "networkPinBandsFor"
+ * (tests/network/test_extra_band_code_sigma.cpp); only @ref GnssProcessor::networkPinBandsFor "networkPinBandsFor"
  * touches global state, and it only reads the product cache.
  */
 #ifndef GNSS_PROCESSOR_NETWORK_EXTRA_BAND_SCOPE_HPP

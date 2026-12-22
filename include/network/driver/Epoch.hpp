@@ -12,7 +12,7 @@
  * Members in the order the stages fill them.  "Written by" is the authoritative list, and
  * scripts/nom_epoch_lint.py (check V11) proves it against the spine on every run: a writer
  * receives its group as a non-const parameter on its spine line.  By hand,
- * `grep -nE "ep\.pass_a[,)]" src/core/app/ApplicationNetworkEpoch.cpp` lists the spine
+ * `grep -nE "ep\.pass_a[,)]" src/core/network/driver/ApplicationNetworkEpoch.cpp` lists the spine
  * lines that hand the layout to a writer, and `grep -rnE "n?ep\.pass_a\.present" src`
  * every read of `present` through the epoch (a binding, an adapter's forwarding argument, the
  * spine's own store); a writer binds it through its `pass_a` output instead.

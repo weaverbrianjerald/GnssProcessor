@@ -196,7 +196,7 @@ std::unique_ptr<StationUser> makeStationUser(NetworkRun& run, const NetStation& 
         u->engine.reset();
         return u;
     }
-    // As the built-in user is armed (driver/ApplicationNetworkSetup.cpp): direct search on the network-bias float
+    // As the built-in user is armed (driver/SetupUser.cpp): direct search on the network-bias float
     // without the MW wide lane of the bias file; the wire's phase-datum declaration for an observe-mode search; the
     // network's own store.  The SH-VTEC slant ionosphere (closed_loop.consume_network_iono) is evaluated at the
     // built-in user's pierce points alone: a station-user floats its own.
