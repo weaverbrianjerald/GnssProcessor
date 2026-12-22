@@ -11,14 +11,14 @@
   until the operator confirms it. The extension: a proof that reaches its 180 minutes failing on the up sigma alone
   goes on once. Code written, not built; both runs before it are read.
 - **dates in the text:** 2026-12-21 (the two rulings, the desk table, the two forecasts; second part: the rulings on
-  the desk table, the code, the two runs)
+  the desk table, the code, the two runs; third part: the orders on report 02)
 - **knobs / posture:** new, default off: `network.station_verdict_up_check` (the up check),
   `network.station_verdict_up_bar_m` (its bar, 0.05) and `network.station_verdict_extend_s` (the extension, seconds, 0;
   3,600 proposed). No reference file armed (arming is the author's).
 - **code:** branch `qc/verdict-up-at-return-2026-12-21` from `int/2026-12-01` at c99405b, worktree
   `D:/GnssProcessorSupport/worktrees/verdict`. It rides in integration round 50b.
-- **run dirs:** `D:/GnssProcessorSupport/runs_r50v/` (engine of record `gnss_processor_m1221r49_eq.exe`, sha256[:16]
-  c916f7da4d8d11e0).
+- **run dirs:** `D:/GnssProcessorSupport/runs_r50v/` and `runs_msk/` (engine of record
+  `gnss_processor_m1221r49_eq.exe`, sha256[:16] c916f7da4d8d11e0); `runs_r50bp/` (the proofs, for round 50b's engine).
 - **source:** the managing session's two rulings of 2026-12-21. Gate folder
   `D:/GnssProcessorSupport/gates/station_verdict_r44/`: `UP_AT_RETURN_DESK.md` (tools `up_at_return.py`,
   `up_bar_desk.py`), `R50V_FORECASTS.md`, maker `r50v_make.py`.
@@ -199,3 +199,57 @@ observed day.
    h 50 min later at the operator's height with the difference reported.
 6. RQ7 with the extension at 3,600 s: S19, S27, S32, S35 and S45 back 0.5 to 22 minutes past the limit, S48 unsettled as
    before.
+
+## 2026-12-21, third part: the orders on report 02
+
+### The rulings
+
+- **A confirmed coordinate is proven again before the station returns: kept.** Its cost stays as stated above, 1.5 to 3
+  hours between the confirmation and the return.
+- **The station entry's event is renamed** (below), **the mask becomes an item of its own** (below), and the proofs of
+  section 4 are made ready before round 50b's build (below).
+
+### Open row, proposed and not built: the station-user kept running after a refusal
+
+After a refusal the station-user is stopped, and a confirmation starts a new one from nothing. Kept running, it would
+still carry its proof when the operator confirms, and the station could return at the next epoch at which that live proof
+stands: every bar of the settle met at that epoch, on the same offset. The cost of 1.5 to 3 hours would fall to one epoch
+in the usual case. What it needs: a station-user that outlives its own verdict (a new state beside proving and waiting),
+its limit (how long it runs without a confirmation, since each one costs a user's epoch), and a rule for a proof that no
+longer stands when the confirmation comes. Not built: no refusal has occurred outside the simulator.
+
+### The station entry's event is `sta_entry_returned`
+
+Two events shared the name `sta_returned`: the verdict's return after a proof and the station entry's return after a rank
+refusal (`refused_at=` in its detail). The second is renamed, in commit 4e4af4a alone, so that it can be reverted alone.
+
+- **Forecast for round 50b's equality: 0 changed lines in each of the 47 runs of `runs_r49eq`.** Four of them write
+  `network_events.csv` (`_rap_C2`, `_rap_ESoff_GE9_n153_0612`, `_rap_ESoff_GE9_simcut_6`, `_rap_a_BA8N_n146_6`), none with
+  a return after a rank refusal; the other 43 are replays without that file. The equality can therefore not show the new
+  name. Proof `L155` below does: its kept run has one such line (URUM00CHN at 357,360).
+- **Readers:** none by name in `scripts/`, `pyviz/`, netview or the tests. Graders under
+  `D:/GnssProcessorSupport/gates/` that read the station entry's line by the old name, for a run of round 50b or later:
+  `epoch_schedule_2026-12-18/withheld/scan_rank_returns.py` and `wh_grade.py`, `station_position_2026-12-17/spr/spr_read.py`,
+  `merge_1221r49/station_events.py` and `r49i_grade.py`.
+
+### The proofs of section 4, ready
+
+Arms in `runs_r50bp/`, maker `r50b_proofs_make.py` (its `queue EXE` files them as one batch), forecasts
+`R50B_PROOFS_FORECAST.md`; both in the gate folder. Each arm is a copy of a kept run with only the listed keys changed,
+checked key by key.
+
+| arm | base | what it proves |
+| --- | --- | --- |
+| `W5cr` | W5c, 11 hours | refused at 08:32:30, the same coordinate confirmed at 09:00:00, back about 10:50 |
+| `W5ar` | W5a | the right coordinate: unchanged |
+| `W5br` | W5b | a coordinate wrong across: adopted, unchanged |
+| `L155` | 2026 day 155, LCK400IND out by rule K | a station's own coordinate: reported, products unchanged |
+| `L155c` | the same, without the key | the control: the kept run is older than the rule that an up-only offset is not adopted |
+| `RQ7x` | RQ7 | the extension at 3,600 s: five stations back 0.5 to 22 minutes past the limit |
+
+### The mask, 10 degrees against 15, on observed days
+
+Ordered as an item of its own: the 33 observed proofs of the desk table (30 at 22 stations with a right coordinate, 3 at
+LCK4; 2026 days 146, 147, 153, 154 and 155) replayed at both masks, 66 still users on the engine of record. Forecast and
+decision rule, written before the runs: `MASK_FORECAST.md` in the gate folder. The simulator's replays did not read the
+proof's variance ratios; these do.
