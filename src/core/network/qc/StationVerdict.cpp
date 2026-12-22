@@ -937,8 +937,8 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     ? "The return is armed (network.station_verdict_return): its line follows."
                     : "THE RETURN EDGE IS NOT BUILT: a station out stays out to the end of the run.");
     if (ctx.knobs.station_open)
-        v.log->info("Network (station verdict, the earthquake response's shield): {} station-epoch(s) shielded while "
-                    "the response's opening of the station stood or in the hour after it ended, in {} shield(s), "
+        v.log->info("Network (station verdict, the earthquake response's shield): {} station-epoch(s) shielded in the "
+                    "hour from the response's opening of the station, in {} shield(s), "
                     "read as any other; out edges withheld: rule F {}, rule K {}, the pull {}, rule V {}; {} planted "
                     "out edge(s) through a shield (the opening closed).",
                     c.sv_open_shielded, c.sv_open_shield_starts, c.sv_open_withheld_f, c.sv_open_withheld_k,

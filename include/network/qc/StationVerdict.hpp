@@ -290,7 +290,7 @@ struct StationVerdictCounters {
     long long sv_named_again = 0;          ///< Stations out to the end: named again by rule K after a return at the held coordinate.
     long long sv_antenna_like = 0;         ///< Returns at the held coordinate whose settled offset was up-only beyond the vertical floor (never adopted).
     // The earthquake response's shield (network.station_open_response; network/qc/StationOpen.hpp).
-    long long sv_open_shielded = 0;        ///< Station-epochs under the earthquake response's shield (its opening stands or ended less than an hour ago): read as any other, taken out by a plant only.
+    long long sv_open_shielded = 0;        ///< Station-epochs under the earthquake response's shield (less than an hour from its opening): read as any other, taken out by a plant only.
     long long sv_open_shield_starts = 0;   ///< Shields begun (a station's first shielded epoch).
     long long sv_open_withheld_f = 0;      ///< Rule F's out edges the shield withheld (the station stays suspect).
     long long sv_open_withheld_k = 0;      ///< Rule K's namings whose out edge the shield withheld.

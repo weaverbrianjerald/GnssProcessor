@@ -384,7 +384,8 @@ bool stationOpenShields(const NetworkKnobs& k, const net::StationPositionCarry* 
 bool stationOpenCloseByVerdict(NetworkRun& run, const GnssTime& time, int station, double now_s, bool planted) {
     NetworkRunContext& ctx = run.ctx;
     if (!ctx.knobs.station_open) return false;
-    net::StationPositionCarry* pc = net::get(ctx.entities.stations, StationId{station}, &net::StationState::pos);
+    net::StationTable& sta_rows = ctx.entities.stations;   // written: stations
+    net::StationPositionCarry* pc = net::get(sta_rows, StationId{station}, &net::StationState::pos);
     if (pc == nullptr || !pc->opening) return false;
     net::StationPositionOpening& o = *pc->opening;
     if (planted) o.closed_by_plant = true;
