@@ -8,21 +8,24 @@
 - **summary:** Continuation of card [ESU](ESU-EPOCH-SCHEDULE-UNION.md) at the 60 KB bar, for the answer to a stop of the whole network. Two keys,
   default off. The walk (`network.stop_windup_walk`) carries the phase wind-up through the stop from the orbits: every proof asked for
   is read and passed, and the arming is put to the author. The joint test (`network.ring_fix.network_stop_test_level`) keeps the held
-  integers and tests them at the first epoch back: it has a gap where several arcs of one station slipped, whose remedy is written.
-- **dates in the text:** 2026-12-22 (the clock rule's proofs, the walk's last proofs, the remedy)
+  integers and tests them at the first epoch back: it had a gap where several arcs of one station slipped, and the remedy (round 50e)
+  closes it on the day that showed it, at four links released beyond need or not to be told on four days.
+- **dates in the text:** 2026-12-22 (the clock rule's proofs, the walk's last proofs, the remedy and its proofs)
 - **knobs / posture:** `network.stop_windup_walk` (false) and `network.ring_fix.network_stop_test_level` (0), both UNVALIDATED, armed in no
   reference file. The clock rule and the remedy have no key: both act only with the test's level above 0.
-- **code:** the two keys in `int/2026-12-01` since round 50c (2ff0ff3), the clock rule since round 50d (64326ac), the remedy on
-  `net/stop-test-station-2026-12-22` (f891e8c) for round 50e.
-- **run dirs:** `D:/GnssProcessorSupport/runs_ns/` (`_rap_NSe_*` the walk's last proofs, `_rap_NSr_*` the clock rule's; the earlier ones are named on card
-  ESU). Engines `gnss_processor_m1221r50c_eq.exe` (5d2307984133e08d) and `gnss_processor_m1222r50d_eq.exe` (7d47f39e620c72e4).
+- **code:** the two keys in `int/2026-12-01` since round 50c (2ff0ff3), the clock rule since round 50d (64326ac), the remedy
+  since round 50e (65fc056).
+- **run dirs:** `D:/GnssProcessorSupport/runs_ns/` (`_rap_NSe_*` the walk's last proofs, `_rap_NSr_*` the clock rule's, `_rap_NSm_*` the remedy's; the earlier
+  ones are named on card ESU). Engines `gnss_processor_m1221r50c_eq.exe` (5d2307984133e08d), `gnss_processor_m1222r50d_eq.exe` (7d47f39e620c72e4) and
+  `gnss_processor_m1222r50e.exe` (261610bdcc739fe0).
 - **source:** the managing session's orders of 2026-12-22. Gate folder `D:/GnssProcessorSupport/gates/netstop_next_1221/`: `FORECAST_walk_proofs.md`,
-  `FORECAST_rule.md` (both frozen before their runs), `read/walk_proofs.txt`, `read/rule.txt`, the page for the author `STOP_FORM_FOR_THE_AUTHOR.md`.
+  `FORECAST_rule.md`, `FORECAST_remedy.md` (all frozen before their runs), `read/walk_proofs.txt`, `read/rule.txt`, `read/remedy_beds.txt`,
+  `cut/remedy_all.txt`, `cut/kept_truth_remedy.txt`, `cut/urum_zwd_remedy.txt`, the page for the author `STOP_FORM_FOR_THE_AUTHOR.md`.
 
 **Outcome.** Open. The walk is proven: no link kept through a stop was wrong on the simulator or unlike the uncut day on four observed days,
 18 of 18 runs without a stop are identical to the runs of record, and a stop of every station under the armed schedule comes out as on the older one. The
-joint test finds the receivers' real slips and gains for the users, and kept a wrong integer at URUM00CHN on 2026 day 154. The clock rule changes the clocks and
-hardly anything else, and does no harm.
+joint test finds the receivers' real slips and gains for the users. It kept a wrong integer at URUM00CHN on 2026 day 154; the remedy releases it, and the four
+observed days stand at 80 link-epochs unlike the uncut days (415 before, bar 204). The clock rule changes the clocks and hardly anything else, and does no harm.
 
 The first runs, the sixteen users and the four observed days are on card [ESU](ESU-EPOCH-SCHEDULE-UNION.md) (headings of 2026-12-22).
 
@@ -58,3 +61,37 @@ At the station of a named arc, the accepted links whose own arc is unproven (one
 (RINGFIX `stop_unproven`). URUM's pattern rebuilt at the desk (`urum_pattern.py`) gives the run's wrong naming and a power of 0.003 for the link that stayed.
 
 To be read when an engine holds it: the four cut days and the two simulator beds again, with the number of links released beyond need.
+
+## 2026-12-22: the remedy's proofs
+
+Ten networks on m1222r50e (int 65fc056, which differs from round 50d in the network by the remedy and by comments alone), the configurations of round 50c, forecast frozen at 06:05:32.
+All ten exit 0; the arcs named are the same with the same statistics in all ten.
+
+| day | link-epochs at another integer than the uncut day, 03:00 to 06:00: without, with the remedy | released as unproven (power) | beyond need |
+|---|---|---|---|
+| 146 | 1, 1 | SGOC00LKA G19 (0.56) | 1 |
+| 147 | 78, 77 (all MAJU00MHL G06, a decision of 05:21:30) | REYK00ISL G28 (0.003) | 1 |
+| 154 | 336, **2** (HKSL00HKG, the epoch 03:00:00 alone) | URUM00CHN G19 (0.0013), YKRO00CIV G29 (0.59) | 1, and 1 not to be told |
+| 155 | 0, 0 (products identical to the byte) | none | 0 |
+| all | 415, **80** (bar 204) | 4 | 3 and 1 (bar 25) |
+
+"Beyond need": at the uncut day's integer at 03:00:00 in the run without the remedy. URUM G19 has no integer in the uncut run at that epoch and counts as "not to be told"; that its release was needed is shown by what followed. Its own arc did not slip: G06,
+the tree edge it was judged against, did, and nothing could tell the two apart. With G19 released URUM hangs on the edge alone, which at any integer only places the station's receiver bias.
+
+| read | without | with the remedy |
+|---|---|---|
+| URUM's wet delay less the uncut day's at 03:00:00 (its stated sigma) | +1.82 m (0.06 m) | +0.16 m (1.46 m) |
+| the same at 03:30:00 | +0.94 m (0.015 m) | +0.002 m (0.008 m) |
+| station-epochs with a wet delay off by more than 4 sigmas and 5 cm, 03:00 to 04:00, four days | 120, all URUM | 0 |
+| share held, first hour, days 146, 147, 154 | 78.99, 75.95, 74.55 % | 78.82, 75.79, 75.15 % |
+| the two simulator beds | 245 and 472 links kept, 0 wrong | products identical to the byte |
+| four planted slips: links released as unproven beside the planted arc | | 2, 2, 1, 1; the planted edge still unseated at 03:00:30, 0 wrong links but the planted arc's own |
+
+The planted arc's own "wrong" epochs in the engine's audit are the plant: the arc is held again at its new integer, which the simulator's truth does not know.
+
+**What the remedy does not cover.** It acts only at a station of a named arc. Elsewhere an unproven link stays: 174 on the four days, 168 of them at the uncut day's integer and 6 with no integer to compare; 70 and 105 on the simulator beds,
+none wrong. A slip on such a link at a station where nothing is named would still be kept. Releasing every unproven link would have cost those 174 for none found wrong.
+
+**The forecast** missed one point: the share held on day 154 rises by 0.6 point where a fall of up to 0.5 was written, since URUM fixes again sooner.
+
+The bar of 0.8 is the conventional power of reliability testing. It entered the code on 2026-12-21, before the test ran on an observed day; the comment beside it says so on `net/stop-power-words-2026-12-22` (dace575, a comment alone).
