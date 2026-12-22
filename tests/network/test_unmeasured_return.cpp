@@ -376,9 +376,13 @@ TEST(UnmeasuredReturn, AnArcThatReturnsPastTheHorizonGivesUpItsLevelToo) {
 }
 
 // The simulator's stop of one hour: 1,022 levels came back and every one that could be judged was right to 5 cm.  The
-// network was away, not the arcs.  E11 had been missing for four epochs when the network stopped.
-TEST(UnmeasuredReturn, AStopOfTheWholeNetworkKeepsTheLevelsHeldAtItsLastEpoch) {
+// network was away, not the arcs: with the key the epoch after the stop is what it is without it.  G08 was seen at the
+// network's last epoch, E11 had been missing for four epochs then.
+TEST(UnmeasuredReturn, AStopOfTheWholeNetworkKeepsItsLevels) {
     struct Arc { int station; const char* sat; double last_seen_s; };
+    struct Case { double now_s; double g08; double e11_off; double e11_on; int past_horizon; };
+    // After an hour both arcs are past the horizon; after ten minutes only the one that had been missing before.
+    for (const Case& c : {Case{4600.0, 0.36, 0.36, 0.36, 3}, Case{1790.0, 0.02, 0.36, kAmbGapFreeVarM2, 1}})
     for (const bool on : {false, true}) {
         GnssConfig cfg;
         ASSERT_TRUE(load(on, cfg, [](nlohmann::json& j) { j["network"]["phase_leveling_max_gap_s"] = 900.0; }));
@@ -386,16 +390,16 @@ TEST(UnmeasuredReturn, AStopOfTheWholeNetworkKeepsTheLevelsHeldAtItsLastEpoch) {
         for (const Arc& a : {Arc{0, "G08", 1000.0}, Arc{1, "G08", 1000.0}, Arc{1, "E11", 880.0}})
             net::putArc(fx.ctx().entities, net::ArcTuple{a.station, a.sat, "L1C"}, &net::ArcState::amb) =
                 level(0.02, a.last_seen_s);
-        networkAmbFloatApplyDrops(fx.ctx(), fx.config(), fx.run().log, {}, {}, 2313, 270000.0, 4600.0, fx.ep().events);
+        networkAmbFloatApplyDrops(fx.ctx(), fx.config(), fx.run().log, {}, {}, 2313, 270000.0, c.now_s, fx.ep().events);
         const auto var = [&](int station, const char* sat) {
             const LocalCarry* lc =
                 net::getArc(fx.ctx().entities.arcs, net::ArcTuple{station, sat, "L1C"}, &net::ArcState::amb);
             return lc ? lc->var : -1.0;
         };
-        EXPECT_NEAR(var(0, "G08"), 0.36, 1e-9);
-        EXPECT_NEAR(var(1, "G08"), 0.36, 1e-9);
-        EXPECT_NEAR(var(1, "E11"), on ? kAmbGapFreeVarM2 : 0.36, 1e-9);
-        EXPECT_EQ(fx.ctx().counters.n_amb_drop_stale_gap, 3);
+        EXPECT_NEAR(var(0, "G08"), c.g08, 1e-9);
+        EXPECT_NEAR(var(1, "G08"), c.g08, 1e-9);
+        EXPECT_NEAR(var(1, "E11"), on ? c.e11_on : c.e11_off, 1e-9);
+        EXPECT_EQ(fx.ctx().counters.n_amb_drop_stale_gap, c.past_horizon);
     }
 }
 
