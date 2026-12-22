@@ -10,9 +10,9 @@
   while at least four of its satellites are tied to each other through held integers (`kRingFixSettledMinSats`). In a
   regional network few satellites are up: on Oregon's day 316 four Galileo satellites were left, one could not be held,
   and the three others, tied to each other, lost the mark with it for 46 minutes. The card counts how often this
-  happens on the kept runs, reads what the users lose, and states what would falsify the floor as the cause. Desk only,
-  no code.
-- **dates:** 2026-12-21 (pre-registration, before any count, commit 5d87316; results of the same day in section 8).
+  happens on the kept runs, reads what the users lose, and tests the floor as the cause with 21 user replays (section 10).
+  No code.
+- **dates:** 2026-12-21 (pre-registration, before any count, commit 5d87316; results of the same day in section 8); 2026-12-22 (the 21 replays, section 10).
 - **code (read only):** `ringFixLargestSettledSet` (`src/core/network/ar/RingFix.cpp`), its caller
   `networkRingFixDecideSettled` (`src/core/network/ar/RingFixDecide.cpp`), the constant in
   `include/network/ar/RingFix.hpp`, the steps of an unmarked satellite in `products/NetworkProductEmitter`.
@@ -23,8 +23,10 @@
 **Outcome.** Open. The four has no recorded reason. On the networks of record it never acts. On Oregon it takes the mark from
 all of Galileo in 4 of 25 runs of day 316 and 5 of 8 of day 318, for 8 to 56 minutes, never from GPS. In every such spell
 three satellites stayed tied to each other for nearly the whole time. A user cannot hold Galileo until the mark returns: a fixed
-user keeps its GPS integers and stays near 2 cm; a user that starts inside the spell waits 49 to 110 minutes against 6.5 to 15. The floor
-explains the missing Galileo holds, not the whole delay. The replay test of section 9 decides that; it is not run.
+user keeps its GPS integers and stays near 2 cm; a user that starts inside the spell waits 49 to 110 minutes against 6.5 to 15. The replays name
+the floor as the cause of that delay: with the mark kept and the phase counters still, the median first lasting hold falls from 49.0 to 18.5
+minutes. Two thirds of the gain come from the counters alone, which step at every unmarked emission. Three of seven sites keep a delay of
+another cause.
 
 ## 1. Where the four comes from
 
@@ -232,3 +234,43 @@ the GPS side of that product. Cost: 21 user runs, no build, no network run. Not 
 
 A value other than four is not proposed before that test. If the test names the floor, the next step is a key for the
 number, default four, read on both Oregon days and on the first hour of the networks of record.
+
+## 10. The 21 replays (2026-12-22): the floor is the cause, mostly through the stepping counter
+
+Forecast frozen before the copies were made: `SSF_REPLAYS_FORECAST.md`; makers and reader `ssf_make.py`, `ssf_read.py`; output `out_ssf_read.txt`. Runs: `D:/GnssProcessorSupport/runs_ssf/`, seven sites, day 316 of 2026 from
+03:00:00 for three hours, engine m1221r50, every exit code 0. The copies differ from the product of PCE_LP6 only for E23, E31 and E33 from 02:59:30 to 03:45:30.
+
+First lasting hold in minutes (180 = never):
+
+| site | run of record | copy 1: unchanged | copy 2: counters still, marks down | copy 3: counters still, marks up |
+|---|---|---|---|---|
+| CABL | 57.0 | 57.0 | 44.5 | 38.0 |
+| COND | 32.0 | 32.0 | 20.0 | 13.0 |
+| MCSO | 32.5 | 32.5 | 20.0 | 13.5 |
+| OAKR | 40.0 | 40.0 | 20.0 | 13.5 |
+| P381 | 146.0 | 146.0 | 29.0 | 18.5 |
+| TDLS | 180.0 | 180.0 | 180.0 | 180.0 |
+| UKIA | 49.0 | 49.0 | 40.0 | 41.5 |
+| **median** | **49.0** | **49.0** | **29.0** | **18.5** |
+| forecast | | 49.0 | 25 to 40 | 20 or less |
+
+**By the reading fixed in section 9, both of its first two lines are met.** Copy 3 is under 20 minutes: the floor is the cause of the delay. Copy 2 already gives 20.0 of the 30.5 minutes: most of the cost is the restart of the
+Galileo ambiguities at every emission, not the missing mark. Both follow from the floor, since a satellite steps because it is unmarked. Six sites hold earlier on copy 3 and one is unchanged (sign test, one-sided: 1 in 64).
+
+**Not explained by the floor:** TDLS never holds on any copy, and CABL and UKIA still need 38 and 41.5 minutes with the mark kept, against 13 to 18.5 at the other four.
+
+| other forecasts | result |
+|---|---|
+| copy 1 equal to the run of record | met: the trace equal byte for byte at 7 of 7 |
+| first Galileo hold not before 46.0 minutes on copies 1 and 2; with the first hold of all on copy 3 | met: 47.0 at the earliest; the same minute at every site |
+| P381 and TDLS hold within three hours on copy 3 (a guess) | P381 yes, 18.5; **TDLS no** |
+| settled 3D within 5 mm between the copies at the sites that hold on all | met at four; **not at CABL** (1.1 to 1.7 cm) **nor at P381** (6.7 to 1.2 cm, better) |
+
+**Two remedies, neither built.**
+
+1. A key for the number, default four, as section 9 names it. The replays show only that three satellites would have served these seven users in this one spell. They do not show that a set of three is safe elsewhere: with three satellites a
+   wrong integer among them has fewer others to contradict it.
+2. The step at every emission leaves out satellites that are still tied to each other. The reason on record for the step is honesty: the level of a satellite that is not tied is not continuous (ledger, `network.ring_fix.unsettled_steps`). The three
+   satellites of this spell stayed tied; they lost the mark for their number alone. The mark keeps its four, and this gives the larger part of the gain here.
+
+One day, one region, one spell. The second is proposed first, since it does not change which integers a user may trust.
