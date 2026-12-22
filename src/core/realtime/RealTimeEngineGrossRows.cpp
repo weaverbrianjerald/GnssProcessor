@@ -222,7 +222,8 @@ std::vector<std::string> RealTimeEngine::respondToGrossRows_(const std::vector<g
 /// The trace: one row per tested-constellation satellite.
 void RealTimeEngine::writeGrossRowTrace_(const GnssTime& current_time, const std::vector<gross_row::SatInput>& in,
                                          const std::vector<GrossRowSatFacts>& facts,
-                                         const gross_row::EpochVerdict& verdict, const std::set<std::string>& abstaining,
+                                         const gross_row::EpochVerdict& verdict,
+                                         const std::set<std::string>& abstaining,
                                          const std::vector<std::string>& action) {
     auto log = log_manager_.getLogger("rt_engine");
     if (!gross_row_trace_tried_) {

@@ -632,7 +632,8 @@ void NetworkProductEmitter::emitCodeBias_(Emission& e, const NetworkSatSolution&
         const bool have_baseline = (cb_last_it != last_code_bias_.end());
         const bool fresh         = have_baseline && !staleKey_(code_last_seen_s_, key, epoch_s);
         const bool forced        = (!s.sat.empty() && datumForcedBias_(cst, s.sat))
-                                   || satForced_(s.sat, kDiscChanCodeBias);  // per-sat retro-bump on the code channel (B1)
+                                   || satForced_(s.sat, kDiscChanCodeBias);
+                                      // per-sat retro-bump on the code channel (B1)
         // Opt-in magnitude test (network.code_bias_disc_jump_test): the phase
         // jump test applied to code.  It catches value wander under weak
         // separation, which the structural triggers cannot see (they detect
@@ -733,7 +734,8 @@ void NetworkProductEmitter::emitPhaseBias_(Emission& e, const NetworkSatSolution
         const bool have_baseline = (last_it != last_phase_bias_.end());
         const bool fresh         = have_baseline && !staleKey_(phase_last_seen_s_, key, epoch_s);
         const bool forced        = (!s.sat.empty() && datumForcedBias_(cst, s.sat))
-                                   || satForced_(s.sat, kDiscChanPhaseBias); // per-sat retro-bump on the phase channel (B1)
+                                   || satForced_(s.sat, kDiscChanPhaseBias);
+                                      // per-sat retro-bump on the phase channel (B1)
         // A forced datum change (clock-pivot handover or global
         // re-declaration) steps the counter even on a beyond-horizon return,
         // because a consumer with an unbroken carrier arc across the gap still

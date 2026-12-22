@@ -579,7 +579,8 @@ struct GfJointDecisions {
 
 /// Step every present station's dual-band arcs (the test is pure on the arc).  The hybrid form's cold terms are fitted
 /// on the whole network's pool, so every station steps before any decides.
-std::vector<GfStationStep> gfStepStations(SlipQcChannel& qc, const std::vector<bool>& present, int n_live, double now_s) {
+std::vector<GfStationStep> gfStepStations(SlipQcChannel& qc, const std::vector<bool>& present, int n_live,
+                                          double now_s) {
     const GfArcJumpParams& p = qc.params.gf_jump;
     GfArcJumpCounters& C = qc.counters.gf_jump;
     const bool witness_rule = p.witness_k > 0.0;

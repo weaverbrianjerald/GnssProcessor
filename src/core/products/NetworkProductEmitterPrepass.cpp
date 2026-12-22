@@ -362,7 +362,8 @@ void NetworkProductEmitter::markUnsettledSteps_(Emission& e) {
             if (a == s.phase_bias.end() && b == s.phase_bias.end()) continue;   // the family is not emitted
             const bool both = a != s.phase_bias.end() && b != s.phase_bias.end() && a->second.signal_integer
                               && b->second.signal_integer && !continuityGuardLowered_(s.sat + "|" + f.p1)
-                              && !continuityGuardLowered_(s.sat + "|" + f.p2);   // a key the continuity guard holds lowered
+                              && !continuityGuardLowered_(s.sat + "|" + f.p2);
+                              // a key the continuity guard holds lowered
             const std::string k = f.name + "|" + s.sat;
             const auto prev = us_prev_both_.find(k);
             // An unknown previous state (after a warm resume, which does not carry it) counts as not settled;

@@ -52,7 +52,8 @@ namespace {
 struct WireProducts {
     std::unique_ptr<SsrCorrectionStore> store;   ///< Outlives the engine, which holds a non-owning pointer to it.
     std::unique_ptr<NetworkProductTail> tail;
-    std::chrono::steady_clock::time_point last_poll;   ///< Last poll of the tail; throttles the file stat to ~5 Hz.  (RTA-6)
+    /// Last poll of the tail; throttles the file stat to ~5 Hz.  (RTA-6)
+    std::chrono::steady_clock::time_point last_poll;
     /// Content-epoch key (week·604800+tow) of the last producer heartbeat pushed into the store, so each H record is
     /// forwarded once (-1 = none yet).  (RTA-10)
     double         last_status_pushed_s     = -1.0;

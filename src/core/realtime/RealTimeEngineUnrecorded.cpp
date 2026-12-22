@@ -76,8 +76,8 @@ void logUnrecordedEvents(const std::vector<UnrecordedSatGate::Event>& events, st
 
 } // namespace
 
-/// The third-signal rule, before the satellite rule: a third carrier without its phase-bias record leaves its satellite on the
-/// primary two bands, so the satellite rule below never leaves a satellite out for it.
+/// The third-signal rule, before the satellite rule: a third carrier without its phase-bias record leaves its satellite
+/// on the primary two bands, so the satellite rule below never leaves a satellite out for it.
 void RealTimeEngine::dropThirdSignalsWithoutBias_(RtEpochContext& ctx) {
     if (!config_.ssrDropUnrecordedThirdSignal()) return;
     const SsrCorrectionStore& tstore = ssrStore();

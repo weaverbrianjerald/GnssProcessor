@@ -1322,13 +1322,13 @@ private:
         double                      epoch_s;    ///< The epoch's product time (s).
         std::map<std::string, std::set<std::string>> cur_code_satset{};   ///< "const|signal" -> sats
         std::map<std::string, std::vector<char>>     cur_band_tuple{};    ///< "sat" -> sorted distinct band digits
-        std::set<std::string> changed_channels{};                         ///< "const|signal" whose satellite set changed
+        std::set<std::string> changed_channels{};                        ///< "const|signal" whose satellite set changed
         std::set<char> clock_set_changed{};                               ///< Constellations whose clock set changed
         std::map<char, std::set<std::string>> cur_clock_satset{};         ///< Constellation -> sats with a clock
         std::map<std::string, PhaseVisibleVerdict> pv_verdict{};          ///< "sat|signal" -> verdict
         std::set<std::string> pv_voters{};                                ///< Keys voting this emission
         std::set<std::string> pv_below_min{};                             ///< "const|signal" groups below the minimum
-        std::map<std::string, bool> sc_verdict{};                         ///< "sat|signal" -> declared (classified keys only)
+        std::map<std::string, bool> sc_verdict{};                   ///< "sat|signal" -> declared (classified keys only)
         /// "sat|signal" keys stepped at this emission (by emitPhaseBias_).
         std::set<std::string> cg_stepped{};
         std::map<std::string, double> cg_level{};                         ///< "<family>|sat" -> level this emission
@@ -1361,8 +1361,8 @@ private:
     /// The unsettled steps of this emission (network.ring_fix.unsettled_steps).
     void markUnsettledSteps_(Emission& e);
     void emitClock_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);       ///< One clock record.
-    void emitCodeBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);    ///< One code-bias record.
-    void emitPhaseBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);   ///< One phase-bias record.
+    void emitCodeBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);   ///< One code-bias record.
+    void emitPhaseBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);  ///< One phase-bias record.
     /// Drop the forced bumps: a constellation's when one of its satellites was emitted (else it stays pending), a
     /// satellite's in every case.
     void consumeForcedBumps_(const NetworkSolutionEpoch& sol);
