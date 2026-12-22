@@ -1582,7 +1582,7 @@ private:
     void writeStateSnapshot_(RtEpochContext& ctx);      ///< Cadence-gated atomic snapshot write.
     /// Harvests the live filter memory into @p out, stamped at @p at; false with @p why when the layout cannot be
     /// written.
-    bool harvestStateSnapshot_(struct RtStateSnapshot& out, const GnssTime& at,
+    bool harvestStateSnapshot_(RtStateSnapshot& out, const GnssTime& at,
                                const std::string& epoch_prefix, std::string* why);
 
     // =====================================================================
@@ -1869,7 +1869,7 @@ private:
     /// Parsed-but-unapplied snapshot staged by loadStateSnapshotStaged_; applied
     /// or discarded (one-shot) at the top of the first processEpoch.  Never set
     /// unless realtime.state_snapshot_path is non-empty.
-    std::unique_ptr<struct RtStateSnapshot> staged_rt_snap_;
+    std::unique_ptr<RtStateSnapshot> staged_rt_snap_;
     double    rt_snap_last_write_s_{ -1.0 };   ///< Continuous GPS seconds of the last snapshot write (-1 = never).
     bool      rt_snap_layout_warned_{ false }; ///< One-shot warn for an unserializable state layout (unknown dynamic index).
     RtSnapshotRestoreStatus rt_snap_restore_;  ///< Outcome of the one-shot staged resume (Restored, Discarded or NotStaged).
