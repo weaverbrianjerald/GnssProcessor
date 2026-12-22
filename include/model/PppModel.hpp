@@ -328,87 +328,6 @@ namespace GnssProcessor {
         }
 
         /**
-         * @brief Whether the receiver antenna has ATX coverage for a signal.
-         *
-         * @param signal RINEX observation code (e.g. "L5Q").
-         * @param system GNSS system of the observation.
-         * @return True if the antenna model has PCO data for this signal.
-         */
-        bool hasReceiverAtxEntry(const std::string& signal, System system) const {
-            return antenna_.hasReceiverAtxEntry(signal, system);
-        }
-
-        /**
-         * @brief Whether the RINEX receiver antenna type matched an ATX model entry.
-         *
-         * False means every receiver PCO/PCV correction is silently zero for this
-         * station's carrier phase.  The network driver warns at startup and can
-         * exclude the station (network.exclude_unmodeled_antenna_stations).
-         *
-         * @return True iff an ATX entry matches the receiver antenna type.
-         */
-        bool hasReceiverAntennaMatch() const {
-            return antenna_.hasReceiverAntennaMatch();
-        }
-
-        /**
-         * @brief The run-start warning for a receiver antenna with no ATX entry
-         *        (forwards to Antenna::receiverAntennaMissWarning).
-         * @param atx_file The antenna file named in the sentence.
-         * @return The warning sentence, or an empty string when the type matches an entry.
-         */
-        std::string receiverAntennaMissWarning(const std::string& atx_file) const {
-            return antenna_.receiverAntennaMissWarning(atx_file);
-        }
-
-        /**
-         * @brief The route the receiver antenna correction of a signal takes to an
-         *        ATX frequency (forwards to Antenna).
-         * @param signal  RINEX observation code.
-         * @param system  GNSS system of the observation.
-         * @param out_key [out, optional] The ATX frequency key used, empty when none.
-         * @return "exact", "same_system", "cross_system" or "none".
-         */
-        std::string receiverAtxFrequencySource(const std::string& signal, System system,
-                                               std::string* out_key = nullptr) const {
-            return antenna_.receiverAtxFrequencySource(signal, system, out_key);
-        }
-
-        /**
-         * @brief Whether the receiver antenna resolved only via the always-on
-         *        type-preserving radome→NONE fallback (Tier 1).
-         *
-         * True means the PCO/PCV comes from the radome-agnostic "NONE"
-         * calibration of the same physical antenna because the specific radome
-         * code is uncalibrated.  This is standard IGS/EPN practice, with an error
-         * at the mm level.  The network driver reports it as a startup diagnostic.
-         *
-         * @param out_detail [out,optional] Human-readable substitution detail.
-         * @return True iff the antenna matched only through radome→NONE.
-         */
-        bool receiverAntennaViaRadomeFallback(std::string* out_detail = nullptr) const {
-            return antenna_.receiverAntennaViaRadomeFallback(out_detail);
-        }
-
-        /**
-         * @brief Check whether both satellite and receiver ATX entries
-         *        are fully populated for a (sat, signal) pair.
-         *
-         * The AR pipeline uses this to gate WL/NL constraints on signals lacking
-         * strict ATX coverage when require_atx_coverage_for_ar is set.
-         *
-         * @param satellite Satellite identifier (e.g. "G05").
-         * @param signal    RINEX-3 observation code (e.g. "L5Q").
-         * @param system    GNSS system.
-         * @return True iff both sat and rx have finite PCO and PCV.
-         */
-        bool hasFullAtxCoverage(const std::string& satellite,
-                                const std::string& signal,
-                                System system) const {
-            return antenna_.hasFullAtxCoverage(satellite, signal, system);
-        }
-
-        /**
          * @brief Whether a (sat, signal) ATX correction comes from the
          *        frequency-fallback chain rather than exact entries on both sides.
          *
@@ -426,14 +345,6 @@ namespace GnssProcessor {
                                 const std::string& signal,
                                 System system) const {
             return antenna_.wasAtxSubstituted(satellite, signal, system);
-        }
-
-        /**
-         * @brief Access the parsed ATX antenna entries.
-         * @return Const reference to the antenna data vector.
-         */
-        const std::vector<AntennaData>& getAntennas() const {
-            return antenna_.getAntennas();
         }
 
         /**

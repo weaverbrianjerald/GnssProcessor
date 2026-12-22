@@ -240,7 +240,7 @@ void Application::logReceiverAntennaCoverage_() {
     }
 
     // No entry for the type at all: one warning, and nothing per band to add.
-    if (const std::string miss = ppp_model_->receiverAntennaMissWarning(atx_file); !miss.empty()) {
+    if (const std::string miss = ppp_model_->antenna().receiverAntennaMissWarning(atx_file); !miss.empty()) {
         log->warn("{}", miss);
         return;
     }
@@ -257,7 +257,7 @@ void Application::logReceiverAntennaCoverage_() {
         for (const std::string& code : it->second) {
             if (code.size() < 3 || code[0] != 'L' || !seen.insert(code[1]).second) continue;
             std::string key;
-            const std::string route = ppp_model_->receiverAtxFrequencySource(code, sys, &key);
+            const std::string route = ppp_model_->antenna().receiverAtxFrequencySource(code, sys, &key);
             if (route == "none")
                 zero += fmt::format("{}{}", zero.empty() ? "" : ", ", code);
             else if (route != "exact")

@@ -157,8 +157,8 @@ namespace GnssProcessor {
                             System system) {
         const auto pair = IonoFreePairLabel::parse(if_key);  // members as text (ATX lookup)
         if (!pair) return true;
-        return products.ppp_model.hasReceiverAtxEntry(pair->first, system)
-            && products.ppp_model.hasReceiverAtxEntry(pair->second, system);
+        return products.ppp_model.antenna().hasReceiverAtxEntry(pair->first, system)
+            && products.ppp_model.antenna().hasReceiverAtxEntry(pair->second, system);
     }
 
     // ===================================================================
