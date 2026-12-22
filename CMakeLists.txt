@@ -142,6 +142,7 @@ add_library(gnss_core STATIC
     src/core/model/PppModel.cpp
     src/core/model/PppModelSignalSelection.cpp
     src/core/model/PppModelCanonicalSignals.cpp
+    src/core/model/PppModelObservableForming.cpp
     src/core/model/StochasticModel.cpp
     src/core/model/Antenna.cpp
     src/core/model/SatAttitude.cpp
