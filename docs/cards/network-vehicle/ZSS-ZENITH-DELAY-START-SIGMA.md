@@ -626,6 +626,8 @@ The built-in user's first hour after the stop is mixed: 33 mm better on day 146;
 
 **Without the network-stop key ce does harm.** Day 153 on the reference station's schedule and without that key: 1,336 GPS link-epochs differ against 90, Galileo 1,991 against 1,016. The integers from before the stop then enter the first solve after it (142 GPS and 145 Galileo at 10:46:00 in the run without a remedy) and are dropped one epoch
 later. Four loose epochs wash that solve out; clocks held at once keep it.
+The simulator says the same with truth: S2 without that key has 13 wrong held link-epochs and no wrong decision without a remedy, 3,106 and 19 with ce (`runs_ns/_rap_NS0_BA9_simcut_6`, `_rap_NS0c_BA9_simcut_6`, engine 5d2307984133e08d; run by the session that
+builds the stop's second form, the audit lines read again here).
 
 ## 2026-12-22: the candidate
 
