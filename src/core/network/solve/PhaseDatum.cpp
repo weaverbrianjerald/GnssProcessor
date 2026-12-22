@@ -5,15 +5,15 @@
  *        staging and the re-reference carry erase (see the header).
  *
  * The bodies were moved unchanged out of ApplicationNetwork.cpp (INC-8, INC-8b);
- * former lambda captures are explicit parameters (the capture-to-parameter map is in
- * the INC-8 cut spec).
+ * former lambda captures are explicit parameters (the election split is recorded in
+ * docs/record/SPEC_inc8b_election_split.md).
  */
 
 #include "network/carry/Inject.hpp"
 #include "network/solve/PhaseDatum.hpp"
 #include "network/assembly/SharedAdmission.hpp"   // noteWithheldPhaseBias
 
-#include "filter/StateKeySchema.hpp"    // StateKeys::parseSatPhaseBiasKey, parseAmbiguityKey
+#include "filter/StateKeySchema.hpp"    // StateKeys::parseSatPhaseBiasKey, makeAmbiguityKey
 #include "common/GnssIdentity.hpp"      // letterOfSat
 #include "config/GnssConfig.hpp"        // the census reads two knobs (INC-8b)
 #include "common/PppObservation.hpp"    // elevation source for modeled[] (INC-8b)
@@ -29,7 +29,7 @@
 #include "network/runend/RunEnd.hpp"
 #include <memory>
 #include <spdlog/spdlog.h>
-#include "network/assembly/StationBuild.hpp"   // StationBuild, StationCarryFrame
+#include "network/assembly/StationBuild.hpp"   // StationBuild, StationStep
 #include "network/driver/Epoch.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/solve/Estimator.hpp"
@@ -139,13 +139,13 @@ void networkBuildPhaseDatumCandidates(
 
     // (a) Per present station: satellite elevation (from the pruned obs) and the
     //     anchorable keys, which are the per-(sat,signal) phase-bias states this
-    //     station allocated in PASS A.  The ambiguity states are allocated later,
-    //     in PASS B's networkBirthLocalStates, so findAmbiguity cannot be
-    //     tested here (it returns -1 for every key at this point).
+    //     station allocated in PASS A.  findAmbiguity is not tested here: the station's
+    //     parameter set still holds the previous epoch's ambiguities, and the ambiguity of an
+    //     arc new this epoch (-1 here) is allocated later, in PASS B's networkBirthLocalStates.
     //     networkAdmitSharedStates allocates a phase-bias state through the same
     //     usability gate as the row build, so a live phase-bias state implies a
     //     phase row and therefore a pinnable ambiguity in PASS B.  The pin fold's
-    //     own getAmbiguityIndex + h2local check is the final guard: a miss orphans
+    //     own findAmbiguity + h2local check is the final guard: a miss orphans
     //     the key, which the null-space gate catches (withhold, then heal; rare).
     //     usable_keys[i]: "sat_signal" -> "sat|signal|PB".
     std::vector<std::map<std::string, double>>      sat_el(stations.size());
@@ -207,7 +207,7 @@ void networkBuildPhaseDatumCandidates(
             for (const auto& kv : usable_keys[i]) ++n_trk[kv.first];
         // Under network.n3c_ledger_lifecycle a station whose admitted arc of a key is in Gap
         // still counts as tracking it, so a family is not dropped while an arc of it can
-        // return.  Only keys below the bar on present stations alone are looked up.
+        // return.  The gapped arcs are walked only when some key is below the bar on present stations.
         if (gap_ledger != nullptr) {
             std::set<std::string> thin;
             for (const auto& kv : union_keys)
@@ -307,10 +307,10 @@ void networkElectPhaseAnchors(
         PhaseGateDrop* gate_drop,
         AnchorReentry* reentry) {
     const auto& usable_keys = cnd.usable_keys;
-    // Anchor re-entry.  `reentry` is null (the default) on every
-    // unarmed run, so each branch below that tests it is unreachable and the
-    // election is byte-identical.  With only its observe half armed (S2) it reads
-    // and counts and changes nothing.
+    // Anchor re-entry.  The network passes its view on every run, with `observe` and
+    // `restore` false on an unarmed one, so each branch below that tests re_on is
+    // unreachable there and the election is byte-identical.  With only its observe half
+    // armed (S2) it reads and counts and changes nothing.
     const bool re_on      = reentry != nullptr && reentry->observe
                             && reentry->led != nullptr && reentry->state != nullptr;
     const bool re_restore = re_on && reentry->restore;
@@ -376,11 +376,11 @@ void networkElectPhaseAnchors(
         auto jt = it->second.find(i); return jt == it->second.end() ? 0 : jt->second;
     };
 
-    // ---- Ledger usability predicate: one definition, two readers --------------
+    // ---- Ledger usability predicate: one definition, three readers ------------
     // Cold anchor fallback (docs/record/SPEC_event_harness.md §15).  The continuous branch
     // further down decides whether a successor's carried value may serve as the
-    // datum; the candidacy pass asks the same question of every candidate before
-    // one is elected.  Both must read one predicate: a screen that diverged from
+    // datum; the candidacy pass and the held-basis rank ask the same question of every
+    // candidate before one is elected.  All must read one predicate: a screen that diverged from
     // the decision it previews would elect a station the branch then refuses, and
     // the handover would go cold anyway.  The forced-cold directive is part of the
     // predicate: a harness request for a cold handover makes every candidate
@@ -442,8 +442,8 @@ void networkElectPhaseAnchors(
                                 cand_usable->min_age_ep);
     };
 
-    // Candidacy acceptance test, one definition with three readers: the per-family
-    // pass, the satellite clause's joint scoring, and the co-located cold decision.
+    // Candidacy acceptance test, one definition with four readers: the per-family pass, the
+    // satellite clause's joint scoring, the co-located cold count and the usable-elected count.
     // It returns the reason for a refusal so the four skip splits stay a partition
     // of `candidacy_skipped_unusable` (invariant #4: a total without the partition
     // cannot say whether the ledger is thin or the maturity bar too tight).
@@ -498,9 +498,9 @@ void networkElectPhaseAnchors(
     };
     std::map<std::string, SatJoint> sat_joint;
     if (cand_usable && cand_usable->on && cand_usable->satellite_clause) {
-        // The moving families are decided here with the predicate the loop applies
-        // below (sticky ∧ present ∧ tracks ∧ not banned keeps the pin), so the
-        // pre-pass and the loop agree on the population.
+        // The moving families are decided here with the loop's own test (sticky ∧ present ∧
+        // tracks ∧ not banned keeps the pin), except the held basis's flag deposition, which
+        // only the loop applies: a family deposed by a flag is not in this population.
         std::map<std::string, std::set<std::string>> held;   // sat -> stations keeping a pin
         for (const auto& [amb, pbkey] : union_keys) {
             if (hyg.isBridged(amb)) continue;
@@ -582,8 +582,8 @@ void networkElectPhaseAnchors(
     // The sticky continuous targets that survive this election (R2, §5.09).
     // Rebuilt from scratch like new_incumbent, so a key that leaves the union, or
     // whose handover goes cold, drops its target and is pinned in the 0 frame.
-    // Never populated on the handover == nullptr path, which keeps the knob-off
-    // election byte-identical.
+    // The held basis also stores each retained family's frozen value here.  With neither it
+    // nor the handover ledger armed the map stays empty: that election is byte-identical.
     std::map<std::string, double> new_target;
     for (const auto& [amb, pbkey] : union_keys) {
         const auto amb_id = net::satSignalKey(amb);   // "G01_L1C" -> (G01, L1C)
@@ -622,14 +622,14 @@ void networkElectPhaseAnchors(
                     if (present[i] && stations[i].name == it->second
                         && usable_keys[i].count(amb) && !banned_sta(i)) {
                         // With the held basis armed, an incumbent is kept only while it
-                        // still qualifies, so stickiness also asks
-                        // the basis question.  A T4, T3, slip or gross-LOS flag on the
-                        // basis ambiguity deposes the holder here, at the election,
-                        // which runs before PASS B and before any response acts on that
-                        // column: the handover happens first, and the response then
-                        // applies to the former anchor as an ordinary float state.
-                        // Otherwise the response would re-realize the datum
-                        // in place.
+                        // still qualifies, so stickiness also asks the basis question: a
+                        // flag on the basis ambiguity within flag_quiet_ep deposes the holder
+                        // here.  While the column is pinned only a slip response can set the
+                        // flag: RAIM's T4 / T3 stamp unpinned columns, and a gross-LOS
+                        // declaration stamps nothing.  networkAmbFloatDropEpoch stamps a slip
+                        // after its epoch's election, so the holder is deposed one epoch later,
+                        // when PASS B has already re-seeded the column; the same-epoch response
+                        // is network.cycle_slip.anchor_slip_handover.
                         // The incumbent is deposed only by an event on its own basis
                         // column, never by a flag elsewhere at the same station: the
                         // flag test is keyed on (station, this ambiguity key).
@@ -659,7 +659,7 @@ void networkElectPhaseAnchors(
                             // (whether this station still tracks the family this epoch).
                             //
                             // The one cause tested here is therefore a screen flag on the
-                            // incumbent's own basis column (item 4), and keying the test
+                            // incumbent's own basis column, and keying the test
                             // on that column keeps a flag elsewhere at the station from
                             // deposing it.
                             bool flagged = false;
@@ -686,7 +686,7 @@ void networkElectPhaseAnchors(
         // The two sweeps are factored into todayPick() so the candidacy pass below
         // can compute the pick they would make without incrementing their counter
         // twice: first the hygiene-eligible sweep, then the fresh-host fallback
-        // (its `cold_fallback_pins` increment is at the single call site).
+        // (its `cold_fallback_pins` increment is at the one call that takes the pick).
         auto todayPick = [&]() -> std::pair<size_t, bool> {
             auto cit = cand.find(c);
             if (cit == cand.end()) return {static_cast<size_t>(-1), false};
@@ -923,8 +923,8 @@ void networkElectPhaseAnchors(
         // On a handover, and only then, the target is the incoming anchor's own
         // absolute ambiguity estimate in the outgoing frame, taken from the
         // previous epoch's ledger.  Pinning it there reproduces the frame the
-        // outgoing anchor realized, so nothing steps.  A key whose anchor did not
-        // move keeps its 0.0 pin, which keeps a settled network byte-identical.
+        // outgoing anchor realized, so nothing steps.  A key whose anchor did not move keeps
+        // its pin: 0.0 when no handover preceded it, so a settled network is byte-identical.
         const auto  inc = anchor_incumbent.find(amb);
         const bool  is_handover = inc != anchor_incumbent.end()
                                   && inc->second != stations[anchor].name;
@@ -934,9 +934,9 @@ void networkElectPhaseAnchors(
         // A retained incumbent keeps realizing the frame it inherited (R2, §5.09).
         // Otherwise the ledger pin only defers the step by one epoch: the next
         // election re-pins the same anchor at 0 and the family steps at T+1 as it
-        // would have at T (§5.07.3).  The map is populated only by continuous
-        // handovers below, so the knob-off path never finds an entry and stays
-        // byte-identical.
+        // would have at T (§5.07.3).  The map is populated by continuous handovers and by
+        // the held basis, both below, so with both knobs off no entry is found and the
+        // election stays byte-identical.
         if (!is_handover && inc != anchor_incumbent.end()) {
             const auto tgt = anchor_pin_target.find(amb);
             if (tgt != anchor_pin_target.end()) {
@@ -989,11 +989,11 @@ void networkElectPhaseAnchors(
             // birth, var <= ratio × its first-stash conditional variance.  An unknown
             // var_first (a fresh arc that was never carried) is refused.  The
             // absolute ceiling stays as a rail; both refusals are counted separately.
-            // The predicate has two readers: the candidacy pass above previews it
-            // for every candidate, and this branch decides it for the elected one.
-            // Both call `ledgerVerdict`, so the screen and the decision agree.  The
-            // refusal splits below read the same verdict's fields, so
-            // `handover_refused_var` and `handover_refused_ratio` keep their meaning.
+            // The predicate has three readers: the candidacy pass and the held-basis rank
+            // above preview it for every candidate, and this branch decides it for the
+            // elected one.  All call `ledgerVerdict`, so the screens and the decision agree.
+            // The refusal splits below are disjoint: `handover_refused_var` first, then
+            // `handover_refused_ratio`.
             const LedgerVerdict lv = ledgerVerdict(
                     hit != handover->value_abs.end() ? &hit->second : nullptr,
                     dir && dir->cold);            // event harness: forced cold handover
@@ -1048,14 +1048,14 @@ void networkElectPhaseAnchors(
         }
         // ---- Write the basis ledger ---------------------------------------------------
         // Every election that did not re-pin a retained incumbent at its frozen value
-        // sets a new basis (a first sighting or a handover).  The entry freezes `target`
-        // for the new anchor's whole tenure and records the value it replaced, which is
-        // the Δ that is declared to the consumer.  For a continuous handover Δ is ~0 by
-        // construction and the family does not step; for a cold one the new basis is 0
-        // against an outgoing basis of `prev_value`, and the emitted phase bias steps by
-        // that difference.  Both kinds are recorded so every handover is declared: only
-        // the continuous kind is expressible as an S-transform, and a cold handover
-        // otherwise steps the wire with only a carry erase to mark it.
+        // sets a new basis (a first sighting, a handover, or an incumbent without a
+        // matching entry).  The entry freezes `target` for the new anchor's whole tenure
+        // and keeps the value it replaced.  value - prev_value is not the step of the wire:
+        // a continuous handover pins the successor at its own level in the outgoing frame,
+        // so the family does not step although the two values differ; a cold one pins at 0,
+        // and the emitted phase bias steps by the successor's level in that frame.  The caller
+        // traces every handover with the difference and marks the satellite for the consumer
+        // by its own rule (networkPhaseAnchorEpoch, network.phase_datum_held_mark_cold).
         if (held_on) {
             auto& be = (*held->basis)[amb];
             if (!held_this_epoch) {
@@ -1234,9 +1234,9 @@ int networkStageAnchorSlipHandovers(
             ++n;
         }
     };
-    // Both vehicles.  `free_ambs` is the phase-leveling free-epoch latch; on a
-    // carry_invariant lineage that latch is structurally empty (the loader
-    // disarms relevel_free_epoch there) and the DD funnel carries the same pairs.
+    // Both sets.  `free_ambs` is the phase-leveling free-epoch latch.  The slip funnel is
+    // filled only under network.carry_invariant, which needs the eq34 chain, so it is
+    // empty on a run that elects anchors.
     consider(free_ambs);
     consider(carry_slipped_ambs);
     return n;
@@ -1250,14 +1250,14 @@ int networkApplyPhaseAnchorCarryReref(
     if (reref.empty()) return 0;
     // Same erase as eq34 D4 (ChainDatum.cpp): drop the family's per-station
     // ambiguity carries at every station.  The frame stepped, so the carried floats
-    // are stale; they refloat next epoch.
+    // are stale; they refloat in this epoch (PASS B then finds no carry to fold).
     int n_erased = 0;
     net::eraseIf(arcs, &net::ArcState::amb, [&](const ArcId& id, const LocalCarry& lc) {
         if (!reref.count({net::satKey(id.sat), net::signalKey(id.signal)})) return false;
-        // Capture the entry before the erase, for the erase rows of network_amb_state.csv.  This whole-family,
-        // every-station refloat is what network.amb_float_declared_handover replaces with a declared,
-        // exact S-transformation (RF-1_float_ambiguities_design.md §3.6); the captured inventory is the
-        // before/after that arm is graded on.
+        // Capture the entry before the erase, for the erase rows of network_amb_state.csv.  This is a whole-family,
+        // every-station refloat of the families in `reref`: cold handovers, first sightings and armed gate drops.  The
+        // election leaves continuous handovers out, and network.amb_float_declared_handover shifts the carries of those
+        // only (RF-1_float_ambiguities_design.md §3.6), so the families here are erased with that key on too.
         if (erased_out) erased_out->emplace_back(net::arcTuple(id), lc);
         ++n_erased;   // returned; the caller folds it into the retirement census
         return true;
@@ -1283,11 +1283,11 @@ static int networkHeldSbasisRunEnd(const NetworkRunEndView& v) {
     const std::shared_ptr<spdlog::logger>& log = v.log;
 
     // Held S-basis run-end readout; the counters are the ON-path telemetry
-    // (invariant #4).  Four things to check at a glance: the basis was held
-    // (n_held ≫ n_elected); every handover was declared; the network-wide erase is
-    // retired (pa_reref_erase_total reads 0); and the held property never slipped
-    // (value_drift reads 0).  The line logs at error level when either of the last two
-    // is nonzero.
+    // (invariant #4).  To check at a glance: the basis was held (n_held ≫ n_elected), and
+    // the held property never slipped (value_drift reads 0).  The line logs at error level
+    // when value_drift or pa_reref_erase_total is nonzero.  The second is nonzero without a
+    // defect under network.phase_datum_held_cold_release, which keeps the erase for the cold,
+    // first-sighting and gate-drop families.
     if (!ctx.knobs.pd_held_basis) return 0;
     const auto& C = ctx.counters;
     const bool clean = C.n_pb_basis_value_drift == 0
@@ -1308,11 +1308,11 @@ static int networkHeldSbasisRunEnd(const NetworkRunEndView& v) {
              C.n_pb_basis_refuse_flagged, ctx.knobs.pa_flag_quiet_ep,
              C.n_pb_basis_rank_changed,
              ctx.counters.pa_reref_erase_total, C.n_pb_basis_value_drift);
-    // Why the datum moved; the line above says only how often.  The three
-    // deposition causes partition the incumbent losses; `refuse_unusable` and
-    // `elev_fallback` are the composed rank's own evidence: a large fallback count
-    // means the ledger screen found nothing to prefer, the failure mode seen on the
-    // sim bed, visible at run end rather than after a grade.
+    // Why the datum moved; the line above says only how often.  The deposition counts
+    // overlap: an incumbent deposed by a flag also counts as an arc death when no earlier
+    // branch re-hosts it, and the ledger-verdict count reads 0.  `refuse_unusable` and
+    // `elev_fallback` are the composed rank's own evidence: a large fallback count means the
+    // ledger screen found nothing to prefer, visible at run end rather than after a grade.
     log->info("Network (RF-2b election): ledger screen refused {} candidate "
               "evaluation(s) as not usable AS A DATUM; {} election(s) fell back to "
               "elevation-only because NO candidate was usable (each a COLD pin).  "
@@ -1347,8 +1347,8 @@ static int networkDropHealRunEnd(const NetworkRunEndView& v) {
         log->info("Network: prioritized-datum drop-and-heal recovered the gate on {} epoch(s) "
                   "({} near-null phase-bias column(s) soft-anchored).",
                   n_healed_epochs, n_healed_cols);
-    // Attempts of the drop-and-heal, which the success-only line above does not show
-    //.  Gated on attempts, so a run that never reaches the gate-failure path
+    // Attempts of the drop-and-heal, which the success-only line above does not show.
+    // Gated on attempts, so a run that never reaches the gate-failure path
     // (every config without that failure, including the whole golden matrix) prints
     // nothing new.
     if (ctx.counters.n_heal_attempt_epochs > 0) {
@@ -1379,7 +1379,7 @@ static int networkDropHealRunEnd(const NetworkRunEndView& v) {
  * The anchored-union coverage gate and its drop edge.
  *
  * Gate: each section under its own condition, as in the teardown: `n_gated_epochs > 0`;
- * `ctx.counters.n_pd_gate_drop_edges > 0`.
+ * `config_.networkN3cLedgerLifecycle()`; `ctx.counters.n_pd_gate_drop_edges > 0`.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -1430,7 +1430,7 @@ static int networkPhaseDatumGatesRunEnd(const NetworkRunEndView& v) {
     return 0;
 }
 
-// Run-end report of this subsystem: its sections in print order (
+// Run-end report of this subsystem: its sections in print order (the report is
 // declared in network/solve/PhaseDatum.hpp).
 int networkPhaseDatumRunEnd(const NetworkRunEndView& v) {
     return networkRunEndSections(v, {
@@ -1484,12 +1484,12 @@ StationStep networkPhaseDatumPinRows(StationBuild& build) {
 
     // The anchor station(s) fold tight-prior pins on the ambiguities they
     // gauge (the local half of the S-basis): each pinned ambiguity's absolute
-    // value is driven to its integer target, so the estimable phase bias
-    // absorbs this receiver's ambiguity lump (Odijk Eq. 4).  Built into the
-    // anchor's own block, no shared write.  Legacy: the single pivot pins the
-    // whole shared_phase_keys set (target 0).  Prioritized: each station pins
-    // exactly its elected pinned_amb_targets (target 0); the load-bearing
-    // invariant is that the pin lives in the block whose local ambiguity
+    // value is driven to its target, so the estimable phase bias absorbs this
+    // receiver's ambiguity lump (Odijk Eq. 4).  Built into the anchor's own
+    // block, no shared write.  Legacy: the single pivot pins the whole
+    // shared_phase_keys set (target 0).  Prioritized: each station pins exactly its
+    // elected pinned_amb_targets (target 0, or the level it carried when it took over continuously);
+    // the load-bearing invariant is that the pin lives in the block whose local ambiguity
     // column it constrains.  eq34: the spanning-tree edge pins
     // (target 0 or the pin-to-round integer) plus the datum receiver's single
     // RPB pin (δ_{r1,σ} = 0, or the root row's carried value), both in this station's own block.
@@ -1576,7 +1576,7 @@ StationStep networkPhaseDatumPinRows(StationBuild& build) {
             return kPinFolded;
         };
         if (phase_datum_prioritized) {
-            // Audit group key = the election's dr_key, "<cons>|<signal>".
+            // Audit group key = the chain's band text (chainBandText), "<cons>|<signal>".
             // The RPB key carries the system name ("GPS_RPB_L2W"), so it is
             // read back to the constellation the election grouped by.
             for (const auto& [amb_key, target] : st.pinned_amb_targets) {
@@ -1725,8 +1725,8 @@ StationStep networkPhaseDatumPinRows(StationBuild& build) {
                 R.y(m0 + k) = pin_y[k];
             }
             R.row_tags.insert(R.row_tags.end(), pin_tag.begin(), pin_tag.end());
-            // Hard pins only: pd_pin_aware and the total_pins ledger
-            // must not count the soft RPB prior rows as gauge pins.
+            // Hard pins only: the epoch's total_pins count and the row-tag check
+            // (Contributions.cpp) must not count the soft RPB prior rows as gauge pins.
             R.np = n_hard;
         }
     }

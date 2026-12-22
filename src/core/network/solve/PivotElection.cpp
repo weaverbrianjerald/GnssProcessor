@@ -36,7 +36,7 @@ constexpr std::size_t kWindowNodes = 10;
 /// A window whose nodes span more than this (s) straddles a hole in the product and is refused.
 constexpr double kMaxWindowSpanS = 21600.0;
 
-/// Norm bounds (m) of a believable satellite position, as the geometry stage applies.
+/// Norm bounds (m) of a believable satellite position, wider than the geometry stage's (1.9e7 and 4.5e7 m).
 constexpr double kMinPosNorm = 1.0e6;
 constexpr double kMaxPosNorm = 1.0e8;
 

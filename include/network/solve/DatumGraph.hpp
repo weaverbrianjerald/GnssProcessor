@@ -93,15 +93,15 @@
  *
  * ## Cost, and why the support source is `modeled` and not the row stacks
  *
- * The assembled row stacks are the obvious edge source, but @c classifyRow scans
- * every shared column of every row (@c A_s is column-major, so the walk strides
- * badly); the prefit census measures 7.6 ms/epoch at 63 stations doing it, fifteen
- * times the 0.5 ms budget, for a graph that needs no residuals, weights or
+ * The assembled row stacks are the obvious edge source.  They were ruled out when
+ * @c classifyRow still scanned every shared column of every row (7.6 ms/epoch at 63
+ * stations in the prefit census); it reads the row's tag now.  The stacks also hold
+ * the pin, prior and coupling rows, and this graph needs no residuals, weights or
  * Jacobian.  The census walks @c modeled[station] instead: the per-station modeled
  * observation list, whose `observed` map is keyed by full RINEX-3 code and from
  * which the measurement admission screen has already removed every rejected
  * observable.  That is O(\#observations) with the satellite and signal code in hand:
- * about 1300 map entries at 63 stations, against about 7500 rows × 950 columns.
+ * about 1300 map entries at 63 stations, against about 7500 rows.
  *
  * The proxy has one gap: an observable present in `modeled` can still fail to
  * produce a row inside @c networkStationRows.  Edges therefore require that
@@ -329,10 +329,10 @@ struct NetDatumGraphDir {
  *
  * Written only when the census is armed (@c ctx.knobs.dg_on) and cleared at the
  * top of every epoch, so a skipped or withheld epoch never hands a stale
- * observation to the next one.  Bounded: SBC caps its own direction count at
- * @c network.sbasis_complete_max and its per-direction attribution at six
- * participants, so this struct inherits both bounds and does not grow with the
- * network.
+ * observation to the next one.  SBC caps the directions it constrains at
+ * @c network.sbasis_complete_max and each direction's attribution at six
+ * participants; the orphans it skips are handed over beside them and have no
+ * cap of their own.
  */
 struct NetDatumGraphSpectral {
     bool valid{false};      ///< a rank evaluation happened this epoch (false ⇒ the epoch never reached the gate).
@@ -398,14 +398,14 @@ std::vector<std::string> netDatumGraphDetailIds(std::string_view detail, bool x_
  */
 struct NetDatumGraphContingency {
     std::vector<std::string> pred_observed; ///< predicted identities named by ≥1 observed direction; the census explains these.
-    std::vector<std::string> pred_only;     ///< predicted identities no direction named.  With the Kaula prior on, it alone holds these; without it, they are over-prediction (a finding about the predictor).
+    std::vector<std::string> pred_only;     ///< predicted identities no direction named (all, if no direction has any).  With the Kaula prior on, read as where it is load-bearing; else as over-prediction.
     std::vector<std::string> obs_only;      ///< observed directions no prediction named, by identity (or by @c top_label when the direction has none): the weak-support, spectral-only boundary.
     int n_obs_matched{0};                   ///< observed directions naming ≥1 prediction.
 };
 
-/// @brief Event name for a `predicted only` identity.  With the Kaula prior on code biases on, the direction
+/// @brief Event name for a `predicted only` identity.  With the code-bias Kaula prior on, the direction
 /// exists structurally and @c network.cb_kaula_prior holds it above the rank
-/// cutoff, so the cell maps what that prior alone holds; without the prior
+/// cutoff, so the cell maps where that prior is load-bearing; without the prior
 /// nothing lifts it and the same cell is a finding about the predictor.  One
 /// function supplies the label so that it always matches the arming it describes.
 /// @param kp_armed true when the code-bias Kaula prior is armed for the run.

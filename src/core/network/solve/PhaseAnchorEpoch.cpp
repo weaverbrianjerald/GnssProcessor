@@ -20,7 +20,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "common/Constants.hpp"
-#include "common/GnssIdentity.hpp"           // systemOfSat, systemName
+#include "common/GnssIdentity.hpp"           // SatId, SignalId
 #include "network/diag/AmbStateTrace.hpp"   // ambStateNoteErase
 #include "network/ar/AmbFloat.hpp"        // networkAmbFloatDeclaredHandover
 #include "network/solve/AnchorHygiene.hpp"   // networkAnchorHygiene
@@ -86,15 +86,15 @@ void networkPhaseAnchorEpoch(NetworkRun& run, const NetworkEpoch& ep, EpochPassA
         traces.emitEvent(se.time, tier, event, sat, station, statistic, threshold,
                          action, detail);
     };
-    // The final shared phase-bias set, and which station anchors (gauge-pins) each
-    // (sat, signal). Two realizations of the same minimum constraint (exactly one
-    // ambiguity pin per phase-bias freedom):
-    //   Legacy (network.phase_datum_prioritized off): the single pivot's pruned
-    //     phase-bias states are the shared set, each backed by a pivot-receiver pin.
-    //   Prioritized: per (sat, signal), the highest-coverage receiver that tracks it
-    //     with a live ambiguity is elected as its anchor. The anchor is decoupled
-    //     from the clock pivot, so a satellite low or unseen at the clock pivot keeps
-    //     a clean gauge at another station instead of jumping.
+    // The final shared phase-bias set, and which station anchors (gauge-pins) each (sat, signal):
+    //   Legacy (network.phase_datum_prioritized and network.phase_datum_eq34 both off): the single
+    //     pivot's pruned phase-bias states are the shared set, each backed by a pivot-receiver pin.
+    //   Prioritized, without eq34: per (sat, signal), one station that tracks it is elected as its
+    //     anchor (the rules: networkElectPhaseAnchors). The anchor is decoupled from the clock
+    //     pivot, so a satellite low or unseen at the clock pivot keeps a clean gauge at another
+    //     station instead of jumping.
+    //   With eq34: the chain datum pins the edges of a spanning tree and one receiver phase bias
+    //     per connected component (network/solve/ChainDatum.hpp).
     if (!phase_datum_prioritized) {
         shared_phase_keys.clear();
         for (const auto& kv : stations.front().params.shared.sat_phase_bias)
@@ -179,9 +179,9 @@ void networkPhaseAnchorEpoch(NetworkRun& run, const NetworkEpoch& ep, EpochPassA
             }
             // Cold anchor fallback (network.phase_datum_candidacy_usable): the candidacy
             // pass's read-only view. It is built here, not inside the election, because
-            // every member is a run-scope carry object: the freed sets this epoch's
-            // drains just filled, and the leveling carry that the age bar reads
-            // `birth_ep` from. Default-constructed when the knob is off, which
+            // its members point at the caller's own objects: the epoch's freed sets, which
+            // PASS A's drains just filled, and the run's arc table, whose leveling carry holds
+            // the `birth_ep` the age bar reads. Default-constructed when the knob is off, which
             // reproduces the election without the knob.
             AnchorCandidacyUsable cand_usable;
             if (ctx.knobs.pd_candidacy_usable) {
@@ -338,10 +338,10 @@ void networkPhaseAnchorEpoch(NetworkRun& run, const NetworkEpoch& ep, EpochPassA
             }
             // Split-referenced satellite census: how many satellites have per-frequency
             // phase-bias families anchored at different stations, so that their arc levels
-            // walk independently. It is always on and knob-independent, so every arm
-            // measures the same thing and the effect of the common-band slip scope
-            // (network.cycle_slip.common_band_scope) on datum fragmentation is comparable
-            // across arms. It is read here because the election has just
+            // walk independently. It runs at every anchor election whatever the scope knob (not
+            // under the eq34 chain or the legacy datum), so the effect of the common-band slip
+            // scope (network.cycle_slip.common_band_scope) on datum fragmentation is comparable
+            // across the arms of this election. It is read here because the election has just
             // swapped this epoch's anchors into anchor_incumbent, so the map is current.
             // It is pure and O(map), with no contact with the solve: the counters below
             // are its only output.
@@ -389,14 +389,14 @@ void networkPhaseAnchorEpoch(NetworkRun& run, const NetworkEpoch& ep, EpochPassA
             // Anchor-slip handover readback, with identities on both edges: the retired
             // incumbent is the row's station; the successor and the branch are in the
             // detail. A cold outcome is a gauge re-realization, and the row says so. A
-            // directive that found no successor left the family unpinned for the epoch,
-            // and the row says that too.
+            // directive whose ban left no successor leaves the family unpinned for the
+            // epoch and writes no row: it has touched no family, so it counts as inert.
             for (const auto& d : ctx.inject.anchor_now_slip) {
                 if (d.n_families == 0) {
-                    // The family was not in this epoch's union (coverage-gated,
-                    // bridged or pruned). There are no identities to report. It is
-                    // counted so the run-end readout can separate it from a
-                    // handover that happened.
+                    // The election passed the family over (coverage-gated, bridged or
+                    // pruned), or the ban left it no candidate. There are no identities
+                    // to report. It is counted so the run-end readout can separate it
+                    // from a handover that happened.
                     ++ctx.counters.n_anc_slip_inert;
                     continue;
                 }
@@ -471,17 +471,17 @@ void networkPhaseAnchorEpoch(NetworkRun& run, const NetworkEpoch& ep, EpochPassA
             // anchor-reref marking fired this epoch) is unrelated and lets only a
             // fraction of the handovers through.
             //
-            // A handover is declared to the consumer when its basis value changed,
-            // that is, when the emitted phase bias steps. A continuous handover
-            // inherits the outgoing frame by construction (delta = 0), and marking it
-            // would force a consumer reset for a wire that did not move. A cold
-            // handover pins the successor at 0 against an outgoing basis of
-            // `prev_value`, so it steps by exactly that, and the consumer must be told.
-            // Every handover is traced; only a real step is marked, and the row
-            // carries `marked=` so the two populations are separable offline.
+            // A handover has to be declared to the consumer when the emitted phase bias steps.
+            // A continuous handover keeps the outgoing frame, and marking it would force a
+            // consumer reset for a wire that did not move. A cold one pins the successor at 0, so
+            // the family steps by the successor's level in the outgoing frame. Every handover is
+            // traced, and the row carries `marked=`. The rule below decides which are marked: by
+            // default a changed basis value (|value - prev_value| above the tolerance), which marks
+            // continuous handovers and misses a cold one out of a cold tenure; with
+            // network.phase_datum_held_mark_cold, the cold ones only.
             //
             // The mark is a net::Disc::UraRetro bit on the satellite: the retro-bump
-            // queue that NetworkSolPrep drains into markSatDiscontinuity. A mark lands
+            // queue that networkSolPrep drains into markSatDiscontinuity. A mark lands
             // only when the satellite is emitted, so a satellite withheld this epoch stays
             // pending and is marked at its next actual emission, which is the epoch the
             // consumer needs the reset.
@@ -614,7 +614,7 @@ void networkReceiverPhaseBiasAllocation(NetworkRun& run, const NetworkEpoch& ep)
     // station whose sigma keys are all gated allocates no RPB, and that signal's receiver
     // bias stays lumped into its float ambiguities. The set is re-derived each epoch
     // (allocate what is needed, prune the rest), before est.reset() and PASS B, so the
-    // observation equation's +1 RPB coefficient sees the column and splitStation routes
+    // observation equation's +1 RPB coefficient sees the column and networkSplitStation routes
     // it into the local block A_r. A spanning tree touches every vertex, so every
     // RPB-carrying station carries at least one tree-edge pin and its local normal block
     // N_rr stays positive definite. Inert (no allocation) when eq34 is off.

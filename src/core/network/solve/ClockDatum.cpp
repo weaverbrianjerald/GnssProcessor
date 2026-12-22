@@ -76,7 +76,7 @@ SbasisDeclaration networkClockDatumDeclaration(const NetworkRunContext& ctx,
         decl.amb_datum = SbasisDeclaration::AmbDatum::SingleReceiverChain;
     if (clock_brdc_anchored) {
         // Broadcast-anchored clock gauge: buildSharedDatum branches on this to emit
-        // one anchor row per satellite (Δδtˢ → 0, toward its own broadcast a-priori)
+        // one anchor row per satellite (Δδtˢ → 0, toward its own a-priori clock: broadcast, or .CLK under sp3)
         // at weight 1/σ².  The anchors are the datum (no pivot, empty datum, declared
         // dimension 0), and unlike sum-to-zero the frame does not redistribute when
         // membership changes.

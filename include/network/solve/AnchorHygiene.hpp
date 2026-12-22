@@ -42,9 +42,9 @@
  *    re-hosting:
  *      * the incumbent host is always eligible (keeping it is not a reattach, and
  *        blocking it would cause the handover the gate exists to prevent), and
- *      * a first-sighting key (no incumbent, no bridge or hold, and no emitted
- *        realization within `network.eq34_prior_realization_max_gap_s`) is never
- *        gated, so cold start and new satellites are unaffected.
+ *      * a key with no emitted realization within `network.eq34_prior_realization_max_gap_s` is never gated,
+ *        a first sighting or one that still has an incumbent, a bridge or a hold (0 turns this exemption off),
+ *        so cold start, new satellites and the return from a long outage are unaffected.
  *
  *    With no eligible host the key is held out of the anchored set for the epoch.
  *    This is the disposition the coverage gate (`network.phase_datum_min_stations`)

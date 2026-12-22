@@ -1,8 +1,8 @@
 /**
  * @file Sbasis.cpp
- * @brief Implementation of the network producer's minimum-constraint S-basis
- *        (shared clock datum builder + null-space rank gate).  See the header
- *        for the datum derivation.
+ * @brief Implementation of the network producer's minimum-constraint S-basis: the broadcast group delays and
+ *        satellite health, the clock pivot and datum, the code-bias datum rows, the S-basis completion, the
+ *        null-space rank gate and the datum's run-end reports.  See the header for the datum derivation.
  */
 
 #include "network/solve/Sbasis.hpp"
@@ -511,15 +511,15 @@ NetworkSbasis::Plan NetworkSbasis::buildSharedDatum(
     for (auto& [c, sats] : by_const) std::sort(sats.begin(), sats.end());
 
     // --- Broadcast-anchored clock datum (network.clock_datum_broadcast_anchored)
-    // brdc_rts only: each satellite's Δδtˢ (relative to its own broadcast a-priori)
-    // is anchored toward 0 by a soft single-entry constraint row at weight 1/σ².
-    // The anchors are the gauge and are folded before the rank gate.  There is no
-    // pivot (so no handover seam), and unlike sum-to-zero there is no redistribution
-    // when membership changes: the common mode stays bound to the external broadcast
-    // reference, so the absolute clock-product frame does not move.  The rows are
-    // deliberately soft (σ ≈ 3 m, far weaker than the between-satellite data
+    // Each satellite's Δδtˢ (relative to its own a-priori clock: the broadcast clock under
+    // brdc_rts, the precise clock under sp3 with an explicit sigma) is anchored toward 0 by
+    // a soft single-entry constraint row at weight 1/σ².  The anchors are the gauge and are
+    // folded before the rank gate.  There is no pivot (so no handover seam), and unlike
+    // sum-to-zero there is no redistribution when membership changes: the common mode stays
+    // bound to the external clocks, so the absolute clock-product frame does not move.  The rows
+    // are deliberately soft (σ = 3 m by default under brdc_rts, far weaker than the between-satellite data
     // information) so the estimable clock structure stays data-driven; the rank gate
-    // still sees the common mode at about N/σ², far above the relative cutoff.
+    // still sees the common mode at 1/σ² (independent of N), far above the relative cutoff.
     if (decl.isb_datum == SbasisDeclaration::IsbDatum::BroadcastAnchoredPerSatellite) {
         const double sigma = decl.broadcast_anchor_sigma_m;
         if (!(std::isfinite(sigma) && sigma > 0.0)) {
@@ -893,7 +893,7 @@ namespace {
 /// family-difference arm never re-parses "<constellation>|<signal>".
 struct ChannelIdent {
     SignalId    id;     ///< Constellation, band digit, tracking attribute.
-    std::string code;   ///< The RINEX code ("C1X"), the key of the previous-value map.
+    std::string code;   ///< The RINEX code ("C1X"): decides the family and, with the satellite, keys the carry map.
 };
 
 /// One satellite carrying both channels of a family-difference pair.
@@ -1374,7 +1374,7 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
     }
 
     std::vector<Eigen::VectorXd> rows;                 // length-nshared constraint Jacobians
-    std::vector<double>          zs;                   // per-row RHS target (all 0.0 unless code_datum_time_linked)
+    std::vector<double>          zs;                   // per-row RHS target (0.0 unless time-linked or a c*T_GD pin)
 
     // network.code_datum_time_linked: fetch a satellite's previous
     // kept-epoch solved code bias for a signal, the "veteran" reference.  With the
@@ -1414,9 +1414,9 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                 chan_ident.emplace(skey, ChannelIdent{*id, kv.second});
     }
 
-    // (constellation|signal) -> the satellites whose column the geometry-free datum
-    // pinned this epoch.  Used below to suppress the sum-to-zero row of any channel
-    // the datum already fixes completely; see the suppression block.
+    // (constellation|signal) -> the satellites whose column a geometry-free row or the
+    // single-leg hold pinned this epoch.  Read below to suppress the sum-to-zero row of a
+    // channel pinned completely (see the suppression block) and by planFamilyRow's rank guard.
     std::map<std::string, std::set<std::string>> sat_gf_pinned;
 
     // (1) Per-satellite ionosphere-free pin (clock-common gauge).
@@ -1563,10 +1563,10 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
         // post-hold here, so this is the pair the datum realizes on both the held and the
         // re-selected path.  The scratch above cannot serve as the declaration: it
         // is gated on the QC-channel knob emit_clock_disc (default false), and a
-        // product whose run leaves it off would declare no cbpin= token.  The record is
-        // read only by the NetworkSolPrep fill, so the solve and every emitted numeric
-        // value are unchanged; only the S line changes.  It is written below, after the
-        // row is known to have folded (see the record site).
+        // product whose run leaves it off would declare no cbpin= token.  The solve of this
+        // epoch does not read the record; networkSolPrep's declaration, the signal roster, the
+        // ISC verdicts (networkCodeBiasDatumRecord) and the clock-level monitor do.  It is
+        // written below, after the row is known to have folded (see the record site).
         Eigen::VectorXd row = Eigen::VectorXd::Zero(nshared);
         bool row_ok = false;
         double zval = 0.0;   // legacy zero target unless time-linked
@@ -1879,9 +1879,9 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                         // the same amount.
                         //
                         // Where the data do not reach the column, the row still must not
-                        // assert the broadcast value.  Once the family is in the sum-to-zero
-                        // frame, folding c*T_GD on one of its columns is the defect of the suppression block below in
-                        // reverse: an absolute target and a carried level acting on the same
+                        // assert the broadcast value.  Once the family is in the sum-to-zero frame, folding
+                        // c*T_GD on one of its columns would repeat, in reverse, the defect the suppression
+                        // block below prevents: an absolute target and a carried level acting on the same
                         // channel at the same gauge weight.  The column therefore carries its
                         // own previous geometry-free combination when one exists, and at a
                         // first sighting is held with a level row in the channel's own frame
@@ -1916,7 +1916,7 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                             // recorded in sat_gf_pinned: the hold's zero is referred to the
                             // channel's sum-to-zero row, so suppressing that row would
                             // leave the hold without a reference.  The value does not reach
-                            // a consumer (NetworkSolPrep withholds it), because an asserted
+                            // a consumer (networkSolPrep withholds it), because an asserted
                             // bias cannot be told from an estimate by its value alone (the
                             // rule of network.sat_isc_state).
                             Eigen::VectorXd hrow = Eigen::VectorXd::Zero(nshared);
@@ -1942,16 +1942,16 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                             k_ok = true;
                         } catch (...) { krow.setZero(); k_ok = false; }
                         if (k_ok && krow.cwiseAbs().sum() > 0.0) {
-                            // The same c*T_GD by the identity above, except under e2, where
-                            // this row carries its own previous geometry-free combination
-                            // (d_k - d_ref)/(mu_k - 1).  Reusing the pair's carried value
-                            // here would time-link the extra column to a combination it is
-                            // not part of.
-                            // An undetermined extra-band column carries even when the e2
-                            // time link is off: the rule "no absolute
-                            // broadcast-frame value in a sum-to-zero family" belongs to
-                            // sat_gf_extra_band_free, not to the e2 knob (the loader warns
-                            // about the mixed frame that combination leaves).
+                            // The same c*T_GD by the identity above, except under the time link
+                            // (network.sat_gf_datum_time_linked), where this row carries its own
+                            // previous geometry-free combination (d_k - d_ref)/(mu_k - 1).
+                            // Reusing the pair's carried value here would time-link the extra
+                            // column to a combination it is not part of.
+                            // An undetermined extra-band column carries even when that time link
+                            // is off: the rule "no absolute broadcast-frame value in a sum-to-zero
+                            // family" belongs to network.sat_gf_extra_band_free, not to the time
+                            // link's key (the loader warns about the mixed frame that combination
+                            // leaves).
                             // extra_band_carry is set only when both previous values
                             // exist, so the anchored fallback below is unreachable for it.
                             double k_target = target;
@@ -2208,20 +2208,20 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
         if (srow.cwiseAbs().sum() > 0.0) {
             rows.push_back(std::move(srow));
             // A family-difference row is tagged as the sum-to-zero row it
-            // replaces, deliberately.  The "contributions as armed" table and its manifest
-            // record print every kind on every run, armed or not, so a kind of its own
-            // would change every unarmed run's log and manifest, which the
-            // default-path byte-identity rule forbids.  Which row realized each channel
-            // is reported instead by the "CB_DATUM"/"family_row" events at every switch
-            // and by the run-end line (networkCodeDatumFamilyRunEnd); a kind of
-            // its own is a one-line change once a table line on every run is accepted.
+            // replaces, deliberately: a kind of its own would add a line to the
+            // "contributions as armed" table and its manifest record on every run, armed
+            // or not, unless printedOnlyWhenFolded (network/assembly/Contributions)
+            // named it, as it names the kinds declared after that table was fixed.  Which
+            // row realized each channel is reported instead by the "CB_DATUM"/"family_row"
+            // events at every switch and by the run-end line
+            // (networkCodeDatumFamilyRunEnd).
             out.row_kinds.push_back(ContributionKind::CbSumToZero);
             zs.push_back(zval);
         }
     }
     // this_epoch_cb_reseed now holds every satellite whose datum re-referenced this
-    // epoch.  It is not merged into the persistent cb_reseed_disc_pending
-    // here; the caller defers that merge to the emit site (NetworkSolPrep), which
+    // epoch.  It is not merged into the pending marks (net::Disc::CbReseed on the satellite)
+    // here; the caller defers that merge to the emit site (networkSolPrep), which
     // every whole-epoch withhold path skips.  A transient re-seed on a withheld epoch
     // (the frame reverts by the next kept epoch) therefore never enters the pending
     // set and cannot fire a bump without an emitted value step.  This is the emit-only
@@ -2245,8 +2245,8 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
         Eigen::MatrixXd H(static_cast<Eigen::Index>(rows.size()), nshared);
         for (size_t r = 0; r < rows.size(); ++r)
             H.row(static_cast<Eigen::Index>(r)) = rows[r];
-        // Per-row targets: all 0 on the legacy path (byte-identical); the
-        // veteran-referenced and previous-IF values under time-linking.
+        // Per-row targets: 0 except the geometry-free rows' c*T_GD under broadcast_tgd
+        // and, under the time links, the values carried from earlier kept epochs.
         Eigen::VectorXd z(static_cast<Eigen::Index>(rows.size()));
         for (size_t r = 0; r < zs.size(); ++r)
             z(static_cast<Eigen::Index>(r)) = zs[r];
@@ -2623,7 +2623,7 @@ void networkCodePinLegKeptEpoch(
  * and its time link, the inter-signal correction state, the extra-band free columns and
  * the receiver code-bias datum, each under its own knob.
  *
- * Gate: each section under its own condition, as in the teardown:
+ * Gate: each section under its own condition:
  * `config_.getNetworkConfig().w6_iono_constraint == NetworkW6IonoConstraint::None`;
  * `config_.getNetworkConfig().sat_gf_datum != NetworkSatGfDatum::NoneMode`;
  * `config_.getNetworkConfig().sat_gf_datum_time_linked`;

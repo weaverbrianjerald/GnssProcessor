@@ -23,8 +23,8 @@
  * where
  *   - @c x_s is the shared satellite-parameter block (satellite clock, phase
  *     bias, code bias), with the same columns for every station, and
- *   - each @c x_r is station r's private nuisance block (receiver clock, ISB,
- *     ZWD, slant ionosphere, ZD ambiguities).
+ *   - each @c x_r is station r's private nuisance block (receiver clock, ISB, receiver code and phase
+ *     biases, ZWD, slant ionosphere, ZD ambiguities and the other kinds marked local in common/ParamRef.hpp).
  *
  * The station-station off-diagonal blocks are exactly zero: stations couple only
  * through @c x_s, and that sparsity makes the marginalization exact and cheap.
@@ -45,25 +45,25 @@
  * so the eliminations can run in parallel.
  *
  * This mirrors NGS M-PAGES `NgsLsq::NormalEquations::reduce` /
- * `reconstructLocals` (`reference_software/mpages/M-PAGES/Lib/NgsLsq/NgsLsq.cpp`),
+ * `reconstructLocals` (`Lib/NgsLsq/NgsLsq.cpp` of the M-PAGES sources, kept outside this repository),
  * specialized to the network arrowhead: the global block is the shared satellite
  * border, and the per-epoch swept block becomes N independent station blocks.
  *
  * Scope: linear algebra over abstract shared and local blocks.  The kernel owns
  * no GNSS state, no station state, no epoch loop and no `StateKeySchema` keys,
- * and it accumulates no goodness-of-fit, so it reports no error bars.  Its two
- * consumers supply those:
- *   - `NetworkEstimator`, the epoch driver: per-station block assembly, time
- *     update, covariance recovery and the a-posteriori variance factor.
- *   - `NetworkSbasis`: the explicit minimum-constraint datum and the null-space
- *     rank gate (an SVD of the pre-constraint reduced normals; the count of small
- *     singular values must equal the declared S-basis dimension).
+ * and it accumulates no goodness-of-fit, so it reports no error bars.  Around it:
+ *   - `NetworkEstimator` owns the kernel, defines the shared columns, pins the datum and keeps the shared covariance.
+ *   - `NetworkSbasis` chooses the minimum-constraint datum and checks the null space: the count of near-zero
+ *     eigenvalues of the reduced normals before the pins must equal the declared S-basis dimension.  It is
+ *     handed the matrix and does not call the kernel.
+ *   - Other stages supply the design rows (network/assembly), the time update (network/carry,
+ *     network/state) and the a-posteriori variance factor (network/qc).
  *
- * NetworkSbasis drives this kernel in this order: @ref GnssProcessor::NetworkNormalEquations::reduce "reduce"; inspect and
- * constrain a copy of @c reducedSharedNormals / @ref GnssProcessor::NetworkNormalEquations::reducedSharedRhs "reducedSharedRhs" (hard
- * pins or a guarded S-transform); @ref GnssProcessor::NetworkNormalEquations::solveSharedConstrained "solveSharedConstrained"; then
+ * NetworkEstimator::solve drives the kernel: @ref GnssProcessor::NetworkNormalEquations::reduce "reduce"; hard datum pins
+ * on a copy of @c reducedSharedNormals / @ref GnssProcessor::NetworkNormalEquations::reducedSharedRhs "reducedSharedRhs";
+ * @ref GnssProcessor::NetworkNormalEquations::solveSharedConstrained "solveSharedConstrained".  The stages after the solve call
  * @c reconstructStation per station.  Soft physical priors and additive
- * exact-gauge pins on the shared border can also be applied before the reduction
+ * exact-gauge rows on the shared border can be added before or after the reduction
  * through @ref GnssProcessor::NetworkNormalEquations::addSharedInfo "addSharedInfo"; they carry through the Schur reduction unchanged.
  */
 
@@ -99,8 +99,8 @@ namespace GnssProcessor {
  *
  * The reduced shared system can also be inspected and constrained before the
  * solve: after @ref reduce, @ref reducedSharedNormals / @ref reducedSharedRhs
- * expose @f$\tilde N_{ss},\ \tilde u_s@f$, so a `NetworkSbasis` can apply the
- * explicit minimum-constraint datum (W5) to a copy and solve it with
+ * expose @f$\tilde N_{ss},\ \tilde u_s@f$, so `NetworkEstimator::solve` can apply the
+ * datum pins that `NetworkSbasis` chose to a copy and solve it with
  * @ref solveSharedConstrained.
  *
  * @note Not thread-safe across calls on one object: add, reduce and solve form a
@@ -136,9 +136,9 @@ public:
      * memory, the main source of the network producer's memory growth at scale
      * (about 0.5 GB per station over a multi-epoch run).  After a few epochs the
      * pooled buffers reach their high-water size and stop reallocating.
-     * Configuration set through the @c set* methods, the run-cumulative telemetry
-     * (@ref SectionTimers, @ref CarryCovStats) and the last PD-rejection record
-     * (@ref lastStationPdFailure) survive a reset.
+     * Configuration set through the @c set* methods, the run-cumulative telemetry (@ref SectionTimers,
+     * @ref CarryCovStats, @ref StationFormationCounts, @ref ParallelStageCounts) and the last PD-rejection
+     * record (@ref lastStationPdFailure) survive a reset.
      *
      * @param n_shared Dimension of the shared satellite-parameter block for the
      *        new epoch (≥ 0).  The shared normals/RHS are zeroed (buffer reused
@@ -149,8 +149,8 @@ public:
     /**
      * @brief Add a deterministic contribution directly to the shared border.
      *
-     * Used for exact-gauge S-basis constraints and physical priors on the
-     * satellite parameters (network mean, pivot pin, soft bias prior).
+     * Used for S-basis constraint rows and for priors on the satellite parameters (network mean, carried values,
+     * soft bias priors); the pivot pins go onto a copy of the reduced system (@ref NetworkEstimator::applyDatumPins).
      * Accumulates @f$ N_{ss} \mathrel{+}= \Delta N,\ u_s \mathrel{+}= \Delta u @f$.
      * A diagonal info prior @f$ p\,I @f$ with target @c x0 contributes
      * @f$\Delta N = p I,\ \Delta u = p\,x0@f$.
@@ -517,8 +517,8 @@ public:
     struct SumZeroGauge {
         std::vector<std::pair<std::size_t, Eigen::Index>> terms;  ///< (station index, local column)
         /// The shared (border) column this gauge fixes: the satellite phase-bias
-        /// column referenced by the receiver ensemble.  Set by the driver.  The
-        /// column is the gauge (null) direction of the unreduced normals, so after
+        /// column referenced by the receiver ensemble.  Set by the code that builds the gauge (only unit
+        /// tests today).  The column is the gauge (null) direction of the unreduced normals, so after
         /// the rank-1 fold its slot of the shared covariance holds an artificial
         /// gauge-direction variance and phase↔clock/code cross terms, not a
         /// physical uncertainty.  Consumers of the datum-frame conditional
@@ -564,8 +564,8 @@ public:
      * anchor mode, whose local pins enter before the reduction.  A later
      * @ref reduce recompute or @ref reset clears the stored gauges (the rebuilt
      * reduced system does not carry the fold), so call this again after any
-     * re-reduce; the driver does so, as it re-applies the code-bias and clock
-     * constraints on the within-epoch RAIM re-solve.  A gauge with
+     * re-reduce; @ref NetworkEstimator::solve and @ref NetworkEstimator::reducedSharedNormals do so
+     * when gauges are set, which only unit tests do today.  A gauge with
      * @f$\beta\le0@f$ (no valid terms) or a non-finite @f$\beta@f$ or
      * @f$\gamma@f$ is skipped.
      *
@@ -586,8 +586,8 @@ public:
     /// component: the invariant-carry z-store's contribution to the producer solve.
     /// Each of the K rows is a DD ambiguity constraint
     /// @f$z_k=\sum(\text{coeff}\cdot x_{\text{local}})@f$ with signed coefficients on
-    /// four local ambiguity columns (more for higher-order fundamental cycles)
-    /// spanning up to four stations.  The quantity is gauge-free: the receiver and
+    /// four local ambiguity columns of two stations (a longer fundamental cycle has more
+    /// columns and more stations, without a bound).  The quantity is gauge-free: the receiver and
     /// satellite phase biases cancel, so it touches no shared column.  The K carried
     /// DDs have prior mean @c zhat and a dense prior covariance @c Pz.  Fundamental
     /// cycles share tree edges, so the DDs are correlated and the block is folded
@@ -673,7 +673,7 @@ public:
      *        default 1 = serial).  Takes effect only on the serial fold path
      *        (@p n_threads == 1); the driver runs the carry serially over blocks and
      *        asks for within-block parallelism instead.  With @p station_threads > 1,
-     *        the per-station reduction (@f$\Sigma_r C_{L,r}^\top N_{rr}^{-1} C_{L,r}@f$
+     *        the per-station reduction (@f$\Sigma_r C_{L,r} N_{rr}^{-1} C_{L,r}^\top@f$
      *        and the like) is fanned across threads through per-thread partials
      *        combined in ascending thread order: reproducible for a given thread count,
      *        but different from the serial fold at ULP level (the parallel_carry
@@ -1080,12 +1080,12 @@ public:
      *
      * The result is cached: the call is a no-op while the reduction is current (the
      * internal @c reduced_ flag), so two calls in a row give identical results.
-     * @ref addStation, and @ref addStationPrior with a positive weight, mark the
-     * cache stale.  @ref addSharedInfo instead carries its shared-border delta
-     * through the reduction in place and keeps it current, so a post-reduce prior
+     * @ref addStation, @ref commitStation, @ref addStationPrior with a positive weight and
+     * @ref reset mark the cache stale.  @ref addSharedInfo instead carries its shared-border
+     * delta through the reduction in place and keeps it current, so a post-reduce prior
      * (for example the driver's D2 carry-forward, applied between the rank gate and
-     * the solve) does not force a second full per-station Schur pass.  The
-     * per-station LDLᵀ factors are reused; each is computed once, in @ref addStation.
+     * the solve) does not force a second full per-station Schur pass.  The per-station LDLᵀ
+     * factors are reused; each is computed once, in @ref addStation or @ref formStations.
      *
      * @param n_threads Optional fan-out of the per-station Schur loop (default 1 =
      *        serial, bit-identical to the historical loop).  With @p n_threads > 1
@@ -1113,9 +1113,9 @@ public:
      * receives the same fused product-subtractions, in the same order, as in the serial reduce, and
      * each is summed by Eigen's kernel exactly as the whole product sums it, because the split is
      * taken only where Eigen's blocking heuristic gives the block products and the whole product
-     * one depth panel and cuts their row and column panels at multiples of the kernel's 4-row and
-     * 4-column tiles, and the column cut keeps every column in the tile or the remainder it has in
-     * the whole product.  The result is byte-identical
+     * one depth panel and cuts their row panels at multiples of the kernel's row tile (4 rows on SSE2,
+     * 12 on AVX2) and their column panels at multiples of its 4-column tile, and the column cut keeps
+     * every column in the tile or the remainder it has in the whole product.  The result is byte-identical
      * to the serial reduce at any thread count (no per-thread partial sum is formed, unlike the
      * @p n_threads argument of @ref reduce).  The split also requires Eigen pinned to one thread
      * and no enclosing parallel region; a station shape outside the guarantee, or a failure inside
@@ -1143,12 +1143,12 @@ public:
     /**
      * @brief Solve an externally constrained reduced shared system.
      *
-     * The W5 seam: after @ref reduce, a `NetworkSbasis` reads
-     * @ref reducedSharedNormals / @ref reducedSharedRhs, applies the explicit
-     * minimum-constraint datum to a copy (hard pin or guarded S-transform), and
+     * After @ref reduce, @ref NetworkEstimator::solve copies @ref reducedSharedNormals /
+     * @ref reducedSharedRhs, applies the datum pins to the copy
+     * (@ref NetworkEstimator::applyDatumPins; `NetworkSbasis` only chooses the pins), and
      * passes the result here.  The kernel's own reduced system is not modified (so
-     * @ref reconstructStation and a re-solve stay valid), and the datum lives
-     * entirely in W5.  The returned @c x_s is consistent with
+     * @ref reconstructStation and a re-solve stay valid), and the pins exist only
+     * in that copy.  The returned @c x_s is consistent with
      * @ref reconstructStation, which reconstructs the locals against whatever
      * shared solution it is given.
      *
@@ -1219,7 +1219,7 @@ public:
 
     /**
      * @brief The terms of @ref reconstructStation, held apart (the station-local
-     *        attribution of filter/NetworkRhsAttrib reads them).
+     *        attribution of network/qc/RhsAttrib reads them).
      *
      * @f$x_r = N_{rr}^{-1}u_r - N_{rr}^{-1}N_{rs}x_s + c_{\text{sumzero}} + c_{\text{dd}}@f$,
      * each term computed with the cached factor and folds the solve used.
@@ -1501,8 +1501,8 @@ public:
      *        (BlockFormal, Baarda block data snooping; @c docs/record/SPEC_redundancy_census.md
      *        INC-0).
      *
-     * For a row subset @f$B@f$ of one station (the sweep's block is one
-     * @c (station,satellite) LOS across bands, so @f$b=|B|\le 8@f$) this returns
+     * For a row subset @f$B@f$ of one station (one @c (station,satellite) LOS across bands in the block test,
+     * @f$b=|B|\le 8@f$; all usable code and phase rows of the station in the congruence census) this returns
      * @f[
      *   Q_{\tilde e,B} = \big(P^{-1} - A\,N^{-}A^\top\big)_{BB},
      *   \qquad
@@ -1596,7 +1596,7 @@ public:
     Eigen::Index numLocal(std::size_t station) const;
     /// @brief Whether the cached Schur reduction is current.
     /// @return Whether the cached reduction is current (set by @ref reduce, kept
-    ///         current by @ref addSharedInfo, cleared by @ref addStation /
+    ///         current by @ref addSharedInfo, cleared by @ref addStation / @ref commitStation /
     ///         @ref addStationPrior with a positive weight / @ref reset).
     bool isReduced() const { return reduced_; }
 
@@ -1661,8 +1661,8 @@ public:
      * permutation: entry @c k is the pivot of local column @c k as the caller built
      * it, so the caller does not need to know about the pivoting.
      *
-     * Read-only on the cached factor: no factorization, no allocation beyond the
-     * returned vector.  A pivot far below the station's median pivot marks a local
+     * Read-only on the cached factor: no factorization, only a copy of the pivots and of the permutation
+     * beside the returned vector.  A pivot far below the station's median pivot marks a local
      * state that carries almost no information this epoch (the state-side
      * complement of a zero-redundancy row).
      *
@@ -1699,12 +1699,12 @@ public:
 
     /// Per-section wall-clock accumulators + call counts (see @ref sectionTimers).
     struct SectionTimers {
-        double add_station_ms{0.0};    ///< @ref GnssProcessor::NetworkNormalEquations::addStationObservations "addStationObservations": forming @f$A_s^\top W A_s@f$ etc. + the @f$N_{rr}@f$ LDLᵀ factorization (the assembly/scatter primitive).
+        double add_station_ms{0.0};    ///< @c addStationObservations, @c formStations (the wall of the call) and @c commitStation: forming @f$A_s^\top W A_s@f$ etc., the @f$N_{rr}@f$ LDLᵀ factorization and the additions to the shared border.
         double reduce_ms{0.0};         ///< @ref GnssProcessor::NetworkNormalEquations::reduce "reduce": the per-station Schur elimination onto the shared border (timed only on a real recompute).
         double solve_ms{0.0};          ///< @ref GnssProcessor::NetworkNormalEquations::solveSharedConstrained "solveSharedConstrained": the constrained factorization + the point solve for @c x_s.
         double cov_inverse_ms{0.0};    ///< @ref GnssProcessor::NetworkNormalEquations::solveSharedConstrained "solveSharedConstrained": the explicit full inverse for the shared covariance (@f$\tilde N_{ss}^{-1}@f$), the direct cost that the D1 selected-inverse option targets.
-        double cov_consumers_ms{0.0};  ///< The per-station covariance back-propagations (the D1 per-station option): reconstructStation (+ ...Covariance / ...Diag / jointConditionalCovariance / rowRedundancy / stationRegression).  Timed at the @ref NetworkEstimator wrapper layer (via @ref accumulateCovConsumer), so the span also includes that layer's copy of the shared covariance and its datum-column zeroing: the per-call @f$O(n_s^2)@f$ overhead the D1 selected-inverse rewrite removes.
-        std::size_t add_station_calls{0};   ///< #@ref addStationObservations calls timed.
+        double cov_consumers_ms{0.0};  ///< The per-station reads after the solve (the D1 per-station option): reconstructStation, the station, joint and block covariances, rowRedundancy, stationRegression, the copy datumFrameSharedCov returns; not the DD-prior reads of the carry install.  Timed in the @ref NetworkEstimator wrappers, which read the datum frame built once per solve (another datum builds its own).  Stages that compute ahead in parallel book their calls, mostly with 0 ms.
+        std::size_t add_station_calls{0};   ///< #@ref addStationObservations and @ref commitStation calls timed.
         std::size_t reduce_recomputes{0};   ///< \#real @ref reduce recomputes timed (mirrors @ref reduceRecomputeCount but gated on timing).
         std::size_t solve_calls{0};         ///< #@ref solveSharedConstrained calls timed.
         std::size_t cov_consumer_calls{0};  ///< \#covariance-consumer calls timed (all methods above pooled).
@@ -1763,9 +1763,9 @@ public:
     bool perfTiming() const { return perf_timing_; }
 
     /// @brief Add @p ms to @ref SectionTimers::cov_consumers_ms and bump its call count.
-    /// Called by the @ref NetworkEstimator covariance wrappers so the measured span
-    /// includes their copy of the shared covariance and its datum-column zeroing, not
-    /// only this kernel's propagation.  The caller guards on @ref perfTiming; this
+    /// Called by the @ref NetworkEstimator covariance wrappers with the span of their call, and by the
+    /// stages that computed such reads ahead in parallel (carry harvest, iono traces, ring fix, redundancy
+    /// census), mostly with 0 ms.  The caller guards on @ref perfTiming; this
     /// mutates only the (mutable) diagnostic accumulators, hence @c const.
     /// @param ms Wall-clock span of one covariance-consumer call, in milliseconds.
     void accumulateCovConsumer(double ms) const {
@@ -1822,7 +1822,7 @@ public:
         double        d_ref{0.0};        ///< the test's reference scale (median |pivot| when pin-aware, else max)
         double        d_max{0.0};        ///< largest |LDLᵀ pivot|
         double        ev_min{0.0};       ///< smallest eigenvalue of N_rr_r (the null direction's)
-        double        ev_max{0.0};       ///< largest eigenvalue (the block's spectral scale)
+        double        ev_max{0.0};       ///< largest |eigenvalue| (the block's spectral scale)
         int           n_eig_below{0};    ///< \#eigenvalues with |λ| < 1e-12 * ev_max (the multiplicity of the null)
         Eigen::VectorXd null_vec;        ///< unit eigenvector of ev_min, in local column order
         /// The rank-test floor refused the block (@ref setStationPdRankFloor), not the pivot test.

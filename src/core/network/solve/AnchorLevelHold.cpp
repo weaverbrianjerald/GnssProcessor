@@ -80,7 +80,7 @@ LevelDirections anchorLevelDirections(const Eigen::MatrixXd& A_data, const Eigen
         if (in.empty()) { out.refused.emplace_back(sys, LevelHoldSkip::NoColumns); continue; }
         // The one direction of the null space that vanishes outside the constellation's
         // columns: the right singular vector of the basis restricted to those columns whose
-        // singular value is zero.  A column of the basis beyond that restriction's rank is a
+        // singular value is zero.  A column of the basis beyond that restriction's row count is a
         // zero singular value the decomposition does not list; it counts as one.
         Eigen::VectorXd alpha;
         if (outside.empty()) {

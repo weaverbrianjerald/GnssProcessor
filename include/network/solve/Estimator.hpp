@@ -15,10 +15,10 @@
  *      by the caller from each station's single-receiver row builder (the
  *      network applies no receiver-side differencing);
  *   4. @c solve with an explicit minimum-constraint @c Datum.  The reduced
- *      shared satellite system is rank-deficient by the gauge freedoms (overall
- *      clock, the per-constellation phase-bias↔ambiguity datum, ISB), and the
- *      datum pins exactly those.  The pins are applied to a copy of the reduced
- *      system through the kernel's @c solveSharedConstrained seam, so the
+ *      shared satellite system is rank-deficient by one clock gauge per constellation,
+ *      and the datum pins exactly those (the phase-bias↔ambiguity gauges are pinned in
+ *      the station blocks, the code-bias gauges by constraint rows).  The pins are applied to
+ *      a copy of the reduced system through the kernel's @c solveSharedConstrained seam, so the
  *      kernel's own reduced normals never carry them;
  *   5. @ref GnssProcessor::NetworkEstimator::toSolutionEpoch "toSolutionEpoch": map the shared estimate to a @c NetworkSolutionEpoch,
  *      which @c NetworkProductEmitter serializes in IGS-SSR convention.
@@ -72,7 +72,7 @@ enum class SharedParamKind {
 /**
  * @brief Joint multi-station network estimator for one solution epoch.
  *
- * Not thread-safe.  Register layout once, then per epoch: @ref beginEpoch →
+ * Not thread-safe.  Per epoch: @ref reset, register the shared columns, @ref beginEpoch →
  * @ref addStation × N → @ref solve → @ref reconstructStation / @ref toSolutionEpoch.
  */
 class NetworkEstimator {
@@ -133,9 +133,9 @@ public:
      * from the clock's @c "sat|CLK") and labelled @c "CLKC:<sat>".  Its descriptor
      * carries @ref SharedParamKind::Clock with a clone flag, so no switch over the kind
      * meets a new value; every reader that tests the kind for a satellite clock also
-     * tests the flag.  The driver registers clones after every other column, so no
-     * existing column index moves and the clones occupy the last
-     * @ref numClockClones columns.  A clone is never emitted (@ref toSolutionEpoch),
+     * tests the flag.  The driver registers clones after every other column except the shared
+     * history's, so no existing column index moves and the clones are the
+     * @ref numClockClones columns before the history.  A clone is never emitted (@ref toSolutionEpoch),
      * never grouped as a satellite clock of the gauge-free downdate, and never
      * marginalized by the temporal clock anchor's clock refloat (@ref refoldSharedPriorDenseDroppingClocks).
      * @param sat Satellite id whose previous-epoch clock the clone carries.
@@ -260,14 +260,14 @@ public:
      * @brief The identity of a satellite shared column: the reverse of
      *        @ref clockColumn / @ref phaseBiasColumn / @ref codeBiasColumn.
      *
-     * Read by the smoothed-hold clone's marginalization, which spreads a row's clone coefficients
-     * over the border through a column-indexed regression and re-keys them by identity.
+     * Read by the row classification, the clock level monitor, the covariance-identity check and the
+     * smoothed-hold clone's marginalization, which re-keys regressed clone coefficients by identity.
      * @param col          the shared column.
      * @param[out] kind    its kind (Clock, PhaseBias or CodeBias).
      * @param[out] sat     its satellite.
      * @param[out] signal  its signal (empty for a clock).
      * @return false (outputs untouched) for a column out of range, an SH-VTEC column, a
-     *         clock clone or a shared-history column.
+     *         clone of any kind or a shared-history column.
      */
     bool sharedColumnIdentity(Eigen::Index col, SharedParamKind& kind, std::string& sat,
                               std::string& signal) const;
@@ -431,9 +431,9 @@ public:
      * @ref GnssProcessor::NetworkNormalEquations::foldReducedDdPriors "foldReducedDdPriors" fans it across threads instead, with per-thread
      * partials combined in ascending order (ULP-level differences against the
      * serial fold), and column-parallelizes the K×K middle inverse (byte-identical).
-     * Eigen stays pinned to one thread (the driver does not un-pin it around
-     * @ref solve when this is armed), so the per-station OpenMP does not nest with
-     * Eigen's threading.  When armed, @ref solve passes block_threads=1 and
+     * The driver keeps Eigen pinned to one thread around @ref solve, and the kernel un-pins it only
+     * for the @f$GMG^\top@f$ product, outside its OpenMP regions, so the per-station OpenMP does not nest
+     * with Eigen's threading.  When armed, @ref solve passes block_threads=1 and
      * station_threads=@p nthreads to the fold, in place of the @ref setSeamThreads
      * budget.
      * @param nthreads Within-block thread budget (≤ 1 turns it off: the serial or
@@ -451,14 +451,14 @@ public:
      * constant.  The driver calls this once, next to the other estimator knobs,
      * before the epoch loop.
      *
-     * @par One value, three consumers
-     * The gate (@c NetworkSbasis::assertNullSpaceRank), the estimability dump
-     * (@ref dumpEstimabilitySpectrum) and the prioritized drop-and-heal
-     * (@c healNearNullPhaseBias) must agree: the dump describes the gate's
-     * decision, and the drop-and-heal soft-anchors only directions the gate itself
+     * @par One value, every consumer
+     * The gate (@c NetworkSbasis::assertNullSpaceRank), the S-basis completion
+     * (@c networkSbasisCompletion), the estimability dump (@ref dumpEstimabilitySpectrum) and the
+     * prioritized drop-and-heal (@c healNearNullPhaseBias) must agree: the dump counts against the
+     * gate's tolerance, and the drop-and-heal soft-anchors only directions the gate itself
      * counts as null.  At a looser cutoff than the gate, it would put prior
-     * information on weak but real parameters, the near-cutoff fragility for which the
-     * study of network.cb_admission rejected such a prior.  One resolved member
+     * information on weak but real parameters, the near-cutoff fragility for which the study of
+     * network.cb_admission rejected a loose prior (SPEC_cb_admission_card.md section 0).  One resolved member
      * makes that agreement structural rather than a convention.
      *
      * @par Placement rule (binding for any non-default value)
@@ -478,8 +478,8 @@ public:
     void setRankGateTol(double tol) { rank_gate_tol_ = tol; }
 
     /// @brief The resolved rank-gate tolerance (@ref setRankGateTol); @ref kNullSpaceTol
-    /// until the driver sets it.  Read by the gate call sites, the estimability
-    /// dump and the drop-and-heal; no consumer keeps a private tolerance.
+    /// until the driver sets it.  Read by the gate, the S-basis completion, the estimability dump, the
+    /// drop-and-heal, the margin checks of two soft priors and the traces; no consumer keeps its own.
     /// @return The relative eigenvalue tolerance (dimensionless), applied against max(λmax, 1)
     ///         of the reduced shared normals.
     double rankGateTol() const { return rank_gate_tol_; }
@@ -613,8 +613,8 @@ public:
      * @f$K@f$.  Each statistic is an overall test: one wrong unit among @f$K@f$ rows
      * shifts its mean by that unit's non-centrality alone, while the bar grows with
      * @f$K@f$, so a single error that keeps the wide lane (a (1, 1) pair) is
-     * invisible to it at network size.  A test per unit is the
-     * caller's.
+     * invisible to it at network size.  A test per unit is the caller's
+     * (@c fcyc::scoreUnits, network/ar/FixedCycles.hpp).
      */
     struct HeldSolve {
         bool   ok{false};                    ///< The held estimate is accepted: at least one block folded (non-degenerate, non-empty), the held estimate is finite and the float reproduced (@c float_repro_rel ≤ @ref kHeldFloatReproTol).
@@ -739,9 +739,9 @@ public:
      * (@ref zeroPhaseGaugeColumns), since those gauges are exact and carry no
      * random uncertainty, and propagates the result into station @p station's
      * locals via @ref NetworkNormalEquations::reconstructStationCovariance.  The
-     * returned block is @f$\mathrm{Cov}(x_r\mid x_s^{\text{free}})@f$: the
-     * covariance the between-station DD ambiguities are differenced from before
-     * the integer search.
+     * returned block is @f$\mathrm{Cov}(x_r\mid x_s^{\text{free}})@f$.  No stage of the producer
+     * calls this form (a unit test does): the integer searches read
+     * @ref jointConditionalCovariance and @ref blockConditionalCovariances.
      *
      * @param station Index from @ref addStation.
      * @param datum   The same datum passed to @ref solve (its pinned columns).
@@ -859,8 +859,8 @@ public:
      * given the whole shared border, distinct from the marginal that
      * @ref conditionalLocalVarianceDiag returns).  Both are pure functions of the
      * accumulated normals and do not depend on the datum, so no @ref Datum
-     * argument is taken; the driver restricts @f$M_r@f$ to the free
-     * (non-datum-pinned) shared columns itself.  Requires a station already added
+     * argument is taken; the harvest keeps the coefficients on the datum-pinned columns, with
+     * previous variance 0 (@c networkHarvestCouplingRow).  Requires a station already added
      * this epoch; a solve is not required, since the cached @f$N_{rr}@f$ factor
      * exists from @ref addStation.
      *
@@ -944,9 +944,9 @@ public:
      * covariance of @c x_s.  A datum-pinned column carries only the small
      * artificial variance 1/s of the pin scale s used by @ref solve, and no
      * cross-covariance; the datum-frame readouts zero it.  Used by the network driver's between-epoch
-     * carry-forward (the W4-S2b D2 prior): the posterior (value, variance) per
-     * shared parameter seeds the next epoch's prior via @ref
-     * NetworkNormalEquations::addSharedInfo.  Empty until @ref solve is called.
+     * carry-forward: the variance of each shared parameter, or with @c network.shared_carry_full_cov the
+     * covariance block over the carried clocks and biases, goes into the next epoch's prior
+     * (@ref addSharedPrior, @ref addSharedPriorDense).  Empty until @ref solve is called.
      *
      * @return The @ref numShared × @ref numShared symmetric covariance (m² for metre-valued
      *         columns), ordered like the shared columns; a reference, replaced by the next
@@ -1005,9 +1005,9 @@ public:
     /// library default of NetworkSbasis::assertNullSpaceRank sits above the weak
     /// but real directions and miscounts them; 1e-9 lands in the GPS+Galileo gap.
     ///
-    /// The tolerance is a calibration parameter.  This class constant
-    /// (INC-8) is the single source of the default, so an unset
-    /// @c network.rank_gate_tol is byte-identical, and the three consumers read
+    /// The tolerance is a calibration parameter.  This constant holds until the driver calls
+    /// @ref setRankGateTol; the loader states the same 1e-9 as its own default of
+    /// @c network.rank_gate_tol (test_network_rank_gate.cpp checks that they agree), and every consumer reads
     /// @ref rankGateTol.  BeiDou is the reason: BDS adds a weak but real family
     /// layer at ≈1.7e-10 of λmax, about three decades deeper (relatively) than the
     /// GPS+Galileo weakest real direction, so 1e-9 miscounts it as 1e-6 did
@@ -1039,7 +1039,7 @@ public:
         int    declared_dim{0};     ///< declared S-basis dimension for this epoch
         double ev_max{0.0};         ///< largest eigenvalue λmax
         double cutoff{0.0};         ///< the absolute cutoff applied = rankGateTol() · max(λmax, 1)
-        int    n_below{0};          ///< directions with ev < cutoff (what the gate counts)
+        int    n_below{0};          ///< directions below cutoff before the S-basis completion (the gate counts later)
         /// The dumped tail (n_below + 2 directions, at most n_shared), largest ev
         /// first: the order of the warn lines, so a CSV row and a log line match 1:1.
         std::vector<EstimabilityDirection> dirs;
@@ -1067,8 +1067,8 @@ public:
      * @param tow          Epoch GPS time-of-week (log stamp).
      * @param declared_dim Declared datum dimension (NetworkSbasis::Plan).
      * @param col_desc     Driver-format column labels ("CLK|sat", "PB|sat|sig",
-     *                     "CB|sat|sig", "SH|n|m|trig") built by the Assembly
-     *                     column registration when armed; missing or empty
+     *                     "CB|sat|sig", "SH|n|m|trig", "SH2|n|m|trig", "CLKC|sat", "HIST|j")
+     *                     built by the column registration when armed; missing or empty
      *                     entries fall back to "colN".  Intentionally not
      *                     @ref GnssProcessor::NetworkEstimator::sharedColumnLabel "sharedColumnLabel": the formats differ, and the
      *                     trace text is golden-gated.
@@ -1232,10 +1232,10 @@ public:
      * @f$w = A x@f$ (row i of @f$A@f$ is @ref addCloneWalk's @f$a_i@f$ of walk i) has the
      * covariance @p Qw, not a diagonal.  The factor is the pseudo-observation
      * @f$A x = \text{mean}@f$ with that covariance: information @f$A^\top Q_w^{-1} A@f$ and
-     * right-hand side @f$A^\top Q_w^{-1}\,\text{mean}@f$, times @p sign.  A walk that
-     * @ref addCloneWalk would skip is dropped from the factor together with its row and
-     * column of @p Qw.  With an empty @p Qw this is @ref addCloneWalk exactly, and with a
-     * diagonal @p Qw equal to the walks' @c q it folds the same information.
+     * right-hand side @f$A^\top Q_w^{-1}\,\text{mean}@f$, times @p sign.  A walk whose key, clone
+     * or reference clone is not registered, or whose mean is not finite, is dropped from the factor
+     * together with its row and column of @p Qw.  With an empty @p Qw this is @ref addCloneWalk
+     * exactly, and with a diagonal @p Qw equal to the walks' @c q it folds the same information.
      * @param walks the factors (their @c q is ignored when @p Qw is given).
      * @param Qw    the walks' covariance (m^2), symmetric positive definite over the walks
      *              that apply; empty selects the per-walk form.
@@ -1248,8 +1248,8 @@ public:
                                   double sign = 1.0);
 
     /**
-     * @brief The posterior regression of the clock clones on the rest of the border
-     *, the ingredient of the harvest's clone marginalization.
+     * @brief The posterior regression of the clone columns on the rest of the border,
+     *        the ingredient of the harvest's clone marginalization.
      *
      * With shared-history columns registered, the regressed set is
      * Y = [clones; history] (@ref numBorderNuisance rows, in column order), so @c K is
@@ -1286,8 +1286,8 @@ public:
      * per-epoch receiver clock absorbs it identically.  A carry that puts
      * information on it competes with the datum, and the conflict lands on the
      * pivot's observation rows rather than on the estimable between-satellite
-     * differences.  Measured on the wire (3 h, 63 stations), the anchored arm
-     * reduced the common mode Σ|μ| that the clock frame hold drains from 49.4 m to 27.8 m against its
+     * differences.  Measured on the wire (3 h, 63 stations), the anchored arm lowered Σ|μ|, the common mode
+     * that the clock frame hold (@c network.emit_clock_frame_hold) removes, from 49.4 m to 27.8 m against its
      * control: the carry was doing 44 % of the gauge's work.
      *
      * ## The algebra
@@ -1418,17 +1418,17 @@ public:
      * Adds the information form of @p weight·‖@p H x − @p z‖² to the shared
      * normals: @f$N_{ss} \mathrel{+}= w\,H^\top H,\ u_s \mathrel{+}= w\,H^\top z@f$
      * (via @ref NetworkNormalEquations::addSharedInfo).  The network driver uses it
-     * to pin the satellite code-bias gauges the data leaves free: the
-     * per-satellite ionosphere-free combination (so the emitted OSB is pure DCB
-     * and its IF lump stays in the estimable clock) and the per-constellation DCB
-     * sum-to-zero.  They go in as tight but finite rows folded before the
-     * null-space gate, so the reduced shared system carries only the
+     * for the satellite code-bias datum (per satellite the ionosphere-free pin, which leaves the
+     * IF lump in the estimable clock, and the geometry-free rows of @c network.sat_gf_datum; per
+     * (constellation, signal) the sum-to-zero), for the constraint-realized clock datums, for the
+     * S-basis completion and for the soft first-sighting family prior.  All are folded before the
+     * null-space gate; with a clock pivot the reduced shared system then carries only the
      * per-constellation clock deficiency that the explicit @ref Datum pins.
      *
-     * Because these rows pin pure gauge directions (zero data information), any
-     * positive @p weight fixes them exactly without biasing the estimable
-     * (between-satellite) DCB structure.  Call after @ref beginEpoch and before
-     * @ref solve / the rank gate.
+     * A row on a pure gauge direction (zero data information) fixes that direction exactly at any
+     * positive @p weight, without biasing the estimable (between-satellite) structure; a soft row
+     * (the family prior, the broadcast clock anchor) acts as a prior.  Call after @ref beginEpoch
+     * and before @ref solve / the rank gate.
      *
      * @param H      Constraint Jacobian (@c k × @ref numShared).
      * @param z      Constraint target (length @c k; usually 0).
@@ -1482,8 +1482,8 @@ public:
      * ensemble gauges: both are post-reduce Woodbury folds reading the unmodified
      * per-station @f$N_{rr}@f$, and composing them over coupled columns drops the
      * cross term, so @ref solve throws std::logic_error if both are set.  The
-     * phase datum is the pre-reduce tree pins (@ref addStationPrior), which
-     * compose exactly with this fold.  Empty (the default) keeps the off path
+     * phase datum is the pre-reduce tree pins (rows of the station blocks, @c networkPhaseDatumPinRows),
+     * which compose exactly with this fold.  Empty (the default) keeps the off path
      * byte-identical.  Cleared by @ref beginEpoch and by @ref reset, so the driver
      * sets them from the z-store after each @ref beginEpoch.
      *
@@ -1632,7 +1632,7 @@ public:
         return neq_.carryCovStats();
     }
 
-    // --- Reduced-RHS class attribution (diagnostics; filter/NetworkRhsAttrib) ---
+    // --- Reduced-RHS class attribution (diagnostics; network/qc/RhsAttrib) ---
 
     /// One captured shared-info RHS increment: the contribution kind the fold site named
     /// (@ref contributionKind; the attribution's class is a function
@@ -1646,7 +1646,7 @@ public:
      * @brief Arm / disarm the shared-info capture recorder for this epoch.
      *
      * Armed, every shared-info fold (@ref addSharedPrior, @ref addSharedPriorDense,
-     * @ref addSharedPriorClockGaugeFree, @ref addSharedConstraintRows, and the
+     * @ref addSharedPriorClockGaugeFree, @ref addSharedConstraintRows, the clone walks, and the
      * withdraw and re-fold calls) appends its RHS increment under the kind its site
      * named (@ref contributionKind); a constraint-row fold whose site named a kind per
      * row (@ref contributionRowKinds), and a diagonal-prior fold whose site named a kind
@@ -1668,7 +1668,7 @@ public:
     /// @return This epoch's captured shared-info RHS increments (armed builds only).
     const std::vector<AttribCapture>& attribCaptures() const { return attrib_shared_; }
 
-    // --- Contribution kinds of the shared folds ( filter/NetworkContributions) ---
+    // --- Contribution kinds of the shared folds (network/assembly/Contributions) ---
 
     /**
      * @brief Name the kind of the next shared fold.
@@ -1771,7 +1771,7 @@ public:
     /// (@c network.per_const_withhold): σ̂0_c over that constellation's
     /// carried-ambiguity phase rows, plus how many rows backed it.
     struct PerConstSigma0 {
-        double sigma0_c{1.0};  ///< max(1, 1.4826·median r) over the constellation's rows.
+        double sigma0_c{1.0};  ///< max(network.raim_sigma0_floor, 1.4826·median r) over the constellation's rows.
         int    rows{0};        ///< Standardized-residual rows in the constellation's pool.
     };
 
@@ -1826,8 +1826,8 @@ private:
     static std::string key_(const std::string& sat, SharedParamKind kind,
                             const std::string& signal);
     /// The layout key of a prior: the SH key for VtecSh, @c "HIST|j" for a shared-history
-    /// column, @c "sat|CLKC" for a clock clone, key_ (@c GnssProcessor::NetworkEstimator::key_)
-    /// otherwise (the same string as before for every other prior).
+    /// column, cloneKey_ (@c GnssProcessor::NetworkEstimator::cloneKey_) for a clone of any kind, key_
+    /// (@c GnssProcessor::NetworkEstimator::key_) otherwise (the same string as before for every other prior).
     static std::string priorKey_(const SharedPrior& p);
     /// The layout key of a clone (clock clone or border clone): @c "sat|CLKC" for a clock,
     /// @c "sat|PBC|signal" and @c "sat|CBC|signal" for the biases.
@@ -1874,7 +1874,7 @@ private:
     /// registerColumn_ with canonical texts; filled there beside @c index_, cleared by reset().
     std::unordered_map<std::uint64_t, Eigen::Index> index_key_;
     std::vector<ColumnDesc> columns_;             ///< column → descriptor
-    Eigen::Index n_clones_{0};                    ///< clock clone columns registered this epoch; cleared by reset()
+    Eigen::Index n_clones_{0};                    ///< clones of any kind registered this epoch; cleared by reset()
     Eigen::Index n_hist_{0};                      ///< shared-history columns registered this epoch; cleared by reset()
     NetworkNormalEquations neq_{0};               ///< current-epoch arrowhead
     Eigen::MatrixXd shared_cov_;                  ///< covariance of x_s from the last solve() (for the D2 carry-forward prior)
@@ -1932,7 +1932,7 @@ private:
     int seam_threads_{1};                         ///< per-block DD carry-fold fan-out for foldReducedDdPriors() (1 = serial; byte-identical at any count; set by the driver)
     int carry_par_threads_{1};                    ///< network.parallel_carry: within-block per-station fan-out for the fold (1 = off; > 1 gives ULP-level differences on the reduction and stays byte-identical on the middle inverse; set by the driver)
     double dense_fold_kappa_{1e-6};               ///< relative-pivot bound of the dense border fold (network.dense_fold_kappa); 1e-6 = the historical constant, byte-identical (@ref setDenseFoldKappa)
-    double rank_gate_tol_{kNullSpaceTol};         ///< resolved null-space rank-gate tolerance every consumer reads (gate / dump / drop-and-heal; network.rank_gate_tol); defaults to kNullSpaceTol so an unset config is byte-identical (@ref setRankGateTol)
+    double rank_gate_tol_{kNullSpaceTol};         ///< resolved null-space rank-gate tolerance every consumer reads (see @ref rankGateTol; network.rank_gate_tol); defaults to kNullSpaceTol so an unset config is byte-identical (@ref setRankGateTol)
     bool epoch_open_{false};                      ///< set by beginEpoch(), cleared by reset(); registration throws while set
     bool solved_{false};                          ///< set by solve(); blocks further addStation until beginEpoch()
 };
@@ -1962,9 +1962,9 @@ struct NetworkEngineSpec;
 /**
  * @brief Configures the joint estimator once for the run.
  *
- * Thread counts, rank-gate tolerance, dense-fold kappa, the station PD guard and its
- * null-direction trace, and the PD-safe DD fold; the estimator keeps them across its per-epoch
- * reset().  Setup builder: called once from Application::runNetwork, in
+ * Thread counts, rank-gate tolerance, dense-fold kappa, sparse station normals, the station PD
+ * guard with its rank floor and null-direction trace, and the PD-safe DD fold; the estimator keeps
+ * them across its per-epoch reset().  Setup builder: called once from Application::runNetwork, in
  * the order scripts/nom3_designs/EP4_design.md section 2 states.
  *
  * @param run The network run; fills run.engines.est.

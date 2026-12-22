@@ -25,8 +25,8 @@
  * carried values of those columns and @c x_lin this epoch's linearization point.  The row
  * holds the carried part of the station's level at its carried value; a column with no carry
  * (a returning line of sight, an arc the slip response freed or dropped this epoch, a pinned
- * ambiguity) is free in it.  At a handover the successor's hold starts at its own carried
- * level, as its pin value does, and the outgoing station's hold ends when it anchors no family
+ * ambiguity) is free in it.  At a handover the successor's hold starts at its own carried level, as its pin does
+ * under network.phase_datum_handover_continuous, and the outgoing station's hold ends when it anchors no family
  * of the constellation.  With @c network.phase_datum_anchor_level_hold_all_stations the row is
  * built at every station with a level direction, the minimum-constraint completion of every
  * station level.
@@ -41,12 +41,12 @@
  *    (read only, the parallel produce), appends the rows and records what it did in the
  *    station's slot.
  *  - @ref GnssProcessor::networkAnchorLevelHoldTally "networkAnchorLevelHoldTally": the serial tally after the produce: the counters, the
- *    per-station memo and the hold's edges as events (standing invariant 7): @c hold_start,
- *    @c hold_end and, when one station's hold of a constellation ends in the epoch another's
- *    starts, @c hold_handover, all on the @c ANCHOR_LEVEL tier of network_events.csv.
+ *    per-station memo and the hold's edges as events (standing invariant 7), on the @c ANCHOR_LEVEL tier of
+ *    network_events.csv: @c hold_start, @c hold_end and, when one constellation has both in an epoch, @c hold_handover.
  *  - @ref GnssProcessor::networkAnchorLevelHoldRunEnd "networkAnchorLevelHoldRunEnd": the run-end report.
  *
- * Off (@c network.phase_datum_anchor_level_hold false): no row, no record, no event, no line.
+ * Off (@c network.phase_datum_anchor_level_hold false, as in every reference file): no row, record, event or line.
+ * At the field event the hold was built for, the held level still stepped, half as far, and two others twice as far.
  */
 
 #include "common/GnssIdentity.hpp"   // System
@@ -164,7 +164,7 @@ const char* levelHoldSkipName(LevelHoldSkip s);
  * @c ctx.knobs.pd_anchor_level_hold.  For every constellation the station anchors a family of
  * (every constellation with level columns under @c pd_anchor_level_hold_all) it takes the
  * level direction of the block's data rows, restricts it to the columns whose carry is live
- * this epoch (an ambiguity with a leveling-carry entry that is not gauge-pinned, not freed,
+ * this epoch (an ambiguity with a leveling-carry entry inside its horizon that is not gauge-pinned, not freed,
  * not pending a re-seed and not dropped this epoch; a slant ionosphere with its in-block carry
  * inside its horizon; a receiver code bias with its carry inside its horizon) and appends one
  * row at the pins' weight aimed at the carried level.  Records one @ref GnssProcessor::LevelHoldRecord "LevelHoldRecord" per
@@ -207,7 +207,7 @@ void networkAnchorLevelHoldTally(NetworkRunContext& ctx, NetworkRunTraces& trace
  * The subsystem's one row of kNetworkRunEndReports.  Gated on
  * @c ctx.knobs.pd_anchor_level_hold.  Prints the rows built and the station-epochs held by
  * constellation, the columns a row holds by kind and the columns it leaves free by cause, the
- * tenure records that built no row by cause, the edges (starts, ends, handover epochs), the
+ * records that built no row by cause, the edges (starts, ends, handover epochs), the
  * largest innovation and the largest off-constellation loading (the clock-gauge premise).  An
  * armed run that built no row is reported as armed and inert (standing invariant 4).
  *

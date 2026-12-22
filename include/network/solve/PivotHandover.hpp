@@ -5,15 +5,15 @@
  *
  * The network's per-constellation clock gauge is realized by pinning one satellite's
  * clock per constellation (@ref GnssProcessor::NetworkSbasis::buildSharedDatum "NetworkSbasis::buildSharedDatum").  When that pinned
- * pivot satellite changes, the whole constellation's estimable clock / phase-bias /
- * code-bias solution re-references to a new datum, and the emitted product must
+ * pivot satellite changes, the whole constellation's estimable clocks re-reference to a new datum (the phase
+ * and code biases have gauges of their own, which do not change), and the emitted product must
  * signal a discontinuity so that a consumer resets the ambiguities that integrated
  * the old frame.
  *
- * The driver detects this by comparing this epoch's `clock_pivot` map (constellation
- * char → pivot sat) against the previous epoch's.  An adjacent-epoch check alone
- * misses a constellation that drops out of the registered set for one epoch and
- * returns with a different pivot: against the immediately-previous map it reads as a
+ * The clock datum stage of the solve and the handover preview detect this by comparing this epoch's
+ * `clock_pivot` map (constellation char → pivot sat) against that of the last emitted epoch.  That check alone
+ * misses a constellation that is absent from the last emitted epoch and
+ * returns with a different pivot: against that epoch's map it reads as a
  * first sighting and raises no signal (A1).  This helper adds an opt-in second arm
  * that consults a persistent last-ever-pivot map, and records which constellations
  * changed so that the emit bump can be scoped per constellation (A2) instead of
@@ -36,16 +36,16 @@ namespace GnssProcessor {
  *        constellations changed.
  *
  * Two arms:
- *  - **(a) adjacent-epoch (always on):** a constellation present last epoch whose
+ *  - **(a) adjacent (always on):** a constellation of the last emitted epoch whose
  *    pivot differs from @p prev_pivot.
- *  - **(b) vanish-return (opt-in via @p check_last_ever):** a constellation absent
- *    last epoch that returns with a pivot != its last-ever pivot (@p last_pivot, the
- *    persistent merge-updated last-ever-pivot map).  A first-ever sighting (absent
+ *  - **(b) vanish-return (opt-in via @p check_last_ever):** a constellation absent from
+ *    the last emitted epoch that returns with a pivot != its last emitted one (@p last_pivot,
+ *    the persistent merge-updated map).  A first-ever sighting (absent
  *    from both @p prev_pivot and @p last_pivot) is not a change.
  *
  * @param clock_pivot     This epoch's constellation-char → pivot-sat map.
- * @param prev_pivot      The immediately-previous epoch's pivot map.
- * @param last_pivot      Persistent last-ever pivot per constellation (never erased).
+ * @param prev_pivot      The pivot map of the last emitted epoch (replaced at each emission only).
+ * @param last_pivot      Last emitted pivot per constellation (merged at each emission, never erased).
  * @param check_last_ever Enable arm (b) (@c network.pivot_vanish_return_signal).
  * @param[out] changed_consts Leading char of every constellation whose pivot changed.
  * @return true iff any constellation's clock pivot re-referenced this epoch.
@@ -80,8 +80,8 @@ inline bool pivotHandoverSignalled(
  *        datum re-reference (RTA-2, @c network.scoped_handover_response).
  *
  * On a pivot handover the producer invalidates carried cross-epoch state (skips
- * the D2 shared-carry priors, clears the two-state clock oscillators, suppresses
- * the clock-monitor jump baseline).  The legacy response is global; the scoped
+ * the D2 shared-carry priors, clears the two-state clock oscillators, suppresses the clock-monitor jump
+ * baseline, decouples the anchored clocks).  The legacy response is global; the scoped
  * response applies it only to keys of the constellation(s) whose datum changed,
  * using the same @p changed_consts set that @ref GnssProcessor::pivotHandoverSignalled "pivotHandoverSignalled" records
  * for the A2 emit-bump scoping (one source, never re-derived).

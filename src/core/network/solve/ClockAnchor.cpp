@@ -60,8 +60,8 @@ constexpr int kCtaMaxPasses = 3;
 /// admissible.  Below it the satellite's clock column is prior-dominated:
 /// withdrawing its prior would leave a nearly unobservable column, which the
 /// re-solve's relative-pivot guard would reject.  Such a satellite still decouples
-/// and is still marked; only the same-epoch value correction is skipped, and the
-/// skip is logged.
+/// and is still marked; only the same-epoch value correction is skipped.  A warning says so
+/// only when the pass has no other tripped clock to withdraw.
 constexpr double kCtaMinCarryRedundancy = 0.05;
 
 /// Comma-join a satellite set for a log line (fmt/ranges is not pulled in here).
@@ -1021,7 +1021,7 @@ void networkClockAnchorGuard(NetworkRunContext& ctx, const GnssConfig& config_,
         try {
             if (!dense_drop.empty()) {
                 // On a clone epoch the fold was the joint one, so its walk factors
-                // are withdrawn (the clones stay; filter/NetworkClockClone).  Off, the clone
+                // are withdrawn (the clones stay; network/carry/ClockClone.hpp).  Off, the clone
                 // refloat does nothing and returns false.
                 // The gauge-free flag has to match the fold, or the withdrawn block
                 // is not the block that was applied.
@@ -1258,9 +1258,9 @@ int networkClockAnchorRunEnd(const NetworkRunEndView& v) {
                   "re-validation ({} consecutive in-band epochs) and that the staleness "
                   "bound ({:.0f} s) is above this run's epoch spacing.",
                   ctx.knobs.cta_recouple_ep, ctx.knobs.cta_max_gap_s);
-    // Only the fault-class trips (nis, abs) are resolve candidates: a gap, datum or
-    // ext decouple withdraws the prior because the frame or the visibility moved,
-    // emits a fresh solve, and has no anchored value to correct.  Counting those here
+    // Only the fault-class trips (nis, abs) are counted as resolve candidates: a gap, datum,
+    // ext or slip_clk decouple changes the satellite's state alone (no prior is withdrawn, nothing
+    // is re-solved), so a missing re-solve is expected there.  Counting those here
     // would report warped epochs on a quiet run with zero fault trips: a composite
     // denominator makes a working run read as a broken one.  A fault trip the deferral
     // held (network.clock_anchor_defer_coupled) is left out for the same reason: its
@@ -1346,7 +1346,7 @@ void networkFoldColdClockAnchor(NetworkRun& run, const NetworkEpoch& ep, EpochWo
     const std::vector<std::string>& registered_clock_sats = ep.columns.registered_clock_sats;
     const bool   within_epoch_armed = ctx.knobs.within_epoch_armed;   // network.raim_within_epoch
     const double clk_anchor_sigma   = ctx.knobs.clk_anchor_sigma;     // D6-resolved anchor sigma (m)
-    const bool   clock_brdc_anchored = ctx.knobs.clock_brdc_anchored; // brdc_rts: the per-satellite broadcast anchors are the clock gauge (pre-gate); no pivot machinery and no sum-to-zero membership wander
+    const bool   clock_brdc_anchored = ctx.knobs.clock_brdc_anchored; // network.clock_datum_broadcast_anchored: per-satellite a-priori anchors are the clock gauge (pre-gate); no pivot, no membership wander
     auto& cap_priors = ws.cap_priors;
     // ---- End of the bindings ----
     // --- A-priori satellite-clock anchor (cold-start conditioning) ------
@@ -1355,9 +1355,9 @@ void networkFoldColdClockAnchor(NetworkRun& run, const NetworkEpoch& ep, EpochWo
     // the per-epoch joint solve floats it by hundreds of metres at cold start to absorb
     // the clock↔iono↔bias confusion (no carry-forward exists at epoch 1, and from
     // epoch 2 on the carry anchors to that floated value).  A Tikhonov prior pulling
-    // each Δδtˢ toward 0 with σ = initial_std.sat_clock (the documented "Δδtˢ vs
-    // a-priori product clock" quality: sub-metre for precise products, looser for RT
-    // broadcast) regularizes only the ill-conditioned cold-start direction.  The
+    // each Δδtˢ toward 0 at the resolved σ (network.apriori_clock_anchor_sigma_m when set, else 3 m
+    // under network.apriori_source brdc_rts, else filter.initial_std.sat_clock)
+    // regularizes only the ill-conditioned cold-start direction.  The
     // per-constellation clock datum stays fixed by the explicit Datum (a large-weight
     // pin that dominates this soft prior), so the few-metre datum offset that the data
     // determine is kept.  The prior is applied after the gate (like the carry-forward)
@@ -1366,7 +1366,7 @@ void networkFoldColdClockAnchor(NetworkRun& run, const NetworkEpoch& ep, EpochWo
     // walk toward the previous value).  It applies only when σ binds (< 100 m); the
     // loose default (1000 m) leaves the anchor off and the run byte-identical.
     //
-    // Measured scope (305 stations, GPS+Galileo; see [[project_global_sh_iono]]):
+    // Measured scope (305 stations, GPS+Galileo):
     // σ = 0.05 m reduces the cold-start clock-Δ rms from 56 to 2.9 m for about 6
     // epochs, after which the W6 clock↔bias↔ambiguity systematic returns (the data want
     // about 80 m, with information far above the anchor's).  The anchor improves
@@ -1424,14 +1424,14 @@ void networkClockAnchorGuardEpoch(NetworkRun& run, const NetworkEpoch& ep, const
     // ---- End of the bindings ----
     // --- Guarded temporal clock anchor (docs/record/SPEC_clock_temporal_anchor.md) ---
     // Must run here: after the primary solve and before the within-epoch adaptation
-    // below.  A stiff clock prior fighting a real step pushes the tension into the
+    // (networkWithinEpochAdapt, the next stage).  A stiff clock prior fighting a real step pushes the tension into the
     // residuals and raises σ̂0, and the adaptation would then attribute a prior fault to
     // a satellite's or a station's data and drop it.  A prior fault is resolved first,
     // by refloating the prior (never by de-weighting a measurement) and re-solving the
-    // epoch in place, so the assessment below sees the corrected solve and the epoch
+    // epoch in place, so that stage's assessment sees the corrected solve and the epoch
     // emits (adapt-and-emit; a withhold here would be an adaptation failure).
     // clock_refloat_sats is always empty at this call (nothing is inserted before the
-    // within-epoch adaptation below), so the guard's `ext` coupling reads no satellites
+    // within-epoch adaptation), so the guard's `ext` coupling reads no satellites
     // on this path.  No-op, with no state allocation, when off.
     networkClockAnchorGuard(ctx, config_, log, traces, se.time, est, plan, x_s, ws,
                             registered_clock_sats, clock_refloat_sats, datum_changed,
