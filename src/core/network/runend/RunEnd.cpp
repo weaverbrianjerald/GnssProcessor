@@ -300,7 +300,7 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
     {"the LS-VCE carry-variance monitor and factor",
      "network/carry/CarryVceRunEnd.cpp", networkCarryVceRunEnd},
     {"the stations as set up: marker to ARP roster reduction (UPO) and ocean tide loading sources",
-     "network/driver/ApplicationNetworkSetup.cpp", networkStationSetupRunEnd},
+     "network/driver/SetupStations.cpp", networkStationSetupRunEnd},
     {"the parameter model as armed",
      "network/assembly/ParamRegistry.cpp", networkParamModelRunEnd},
     {"the receiver extra-band code delay and parameters as armed (NOM N1)",

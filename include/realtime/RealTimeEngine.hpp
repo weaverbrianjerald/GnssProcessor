@@ -17,6 +17,11 @@
  *      feedRtcmFrame() calls it at each epoch boundary, and flush() processes
  *      the last buffered epoch after the stream ends.
  *   5. Query latest state via getState() / getPosition().
+ *
+ * Layout: the public interface; then, private, the seams of an epoch in the order in which they run, each group with
+ * the sources it stands in; the seams of initialize(), of the user's cadence and of the RTCM input; the run-end lines;
+ * the members by subject.  A private function's reasons and parameters stand at its definition, a feature's run state
+ * is one struct in the feature's own header.
  */
 #pragma once
 
@@ -37,14 +42,12 @@
 #include "products/ProductParser.hpp"
 #include "rinex/RinexParser.hpp"
 #include "rtcm/RtcmParser.hpp"
-#include "rtcm/LockTimeTracker.hpp"
 #include "sbf/SubframeAssembler.hpp"
 #include "filter/StateManager.hpp"
 #include "logging/TraceLogger.hpp"
 #include "math/WlsEstimator.hpp"
 #include "math/TimeUtils.hpp"
 #include "products/SsrCorrectionStore.hpp"   // SsrCorrectionStore + NetworkProducerStatus (RTA-10)
-#include "realtime/PbDiscCarryLedger.hpp"    // Declared-step ambiguity carry ledger
 #include "realtime/AmbLevelCheck.hpp"        // Consumer ambiguity level re-validation
 #include "realtime/InnovationScreen.hpp"     // Consumer pre-update innovation screen
 #include "realtime/UnrecordedSatGate.hpp"    // Consumer rule for satellites without a stream record
@@ -59,7 +62,7 @@
 #include "slip/GfJumpWitness.hpp"              // What the satellite's other phases say to a geometry-free flag
 #include "slip/PairStepDetector.hpp"           // The user's step test on two phases of one frequency
 #include "slip/SlipResetWatch.hpp"             // What a slip test's resets met
-#include "realtime/PbStepTranslateLedger.hpp"  // Every-step ambiguity translation ledger
+#include "realtime/PhaseBiasStep.hpp"         // The reactions to a phase-bias step: their three ledgers
 #include "realtime/DatumHold.hpp"              // The keep-holds check of a datum change (card DHH)
 #include "realtime/WindUpRestartResponse.hpp"  // The response to a wind-up accumulator restart
 #include "realtime/MarkKeep.hpp"               // The keep check of a single-satellite mark (card SMK)
@@ -67,14 +70,19 @@
 #include "realtime/ObsEpochBuffer.hpp"         // The user's buffer between two network epochs (card U1S)
 #include "realtime/PhaseCarry.hpp"             // The user's 1 s carry: anchor, rows, solve, trace rows (card U1S)
 #include "realtime/UnsettledFloat.hpp"         // The float kept through a satellite's unsettled time
-#include "realtime/PbHoldLedger.hpp"         // Held phase-bias generation ledger
+#include "realtime/DeclaredRoster.hpp"       // The producer's declared signal roster as the user reads it
+#include "realtime/DeclaredLevelStep.hpp"    // The answer to a declared code-level step: its run state
+#include "realtime/RtStateSnapshot.hpp"      // The filter-state snapshot and the outcome of a staged restore
 #include "realtime/EphemerisJumpLedger.hpp"  // Last-used broadcast record per satellite, range-jump test
 #include "realtime/ConsumerSatTrace.hpp"     // Per-satellite consumer readout row
 #include "realtime/ArObserve.hpp"            // Observe-mode integer search: rows, counters, wire chain context
-#include "filter/HeldMemory.hpp"             // The detached hold's memory, its test and its trace row
-#include "realtime/EpochCadence.hpp"         // Measured epoch spacing, source of the default data-gap threshold
+#include "realtime/UserColourStat.hpp"       // The run statistics of the user's phase-colour column
+#include "realtime/DetachedHold.hpp"         // The detached hold and the bar on fixing: their run state
+#include "realtime/EpochAdmission.hpp"       // What decides whether an epoch is processed: its run state
+#include "realtime/RtcmIngest.hpp"           // The RTCM input: parser, lock times, the epoch being put together
 #include "realtime/FloatPhaseScale.hpp"      // The receiver's own phase factor on float satellites' phase rows
 #include "realtime/NetworkIonoConstraint.hpp" // The network's slant ionosphere read from a network run's traces (iono_file)
+#include "realtime/NetworkRegionalWire.hpp"   // The regional pair from the wire, the wet-delay seed (cards NIW, RGW)
 #include <Eigen/Dense>
 #include <chrono>
 #include <filesystem>
@@ -93,9 +101,8 @@
 namespace GnssProcessor {
 
 struct NetworkProductRecord;   // products/NetworkProductIO.hpp (the wire source's records, card NIW)
-struct RegionalWireUser;       // realtime/NetworkRegionalWire.hpp (the regional pair from the records, card RGW)
 class SbfParser;               // sbf/SbfParser.hpp (one decoded SBF block)
-class NetworkZwdPrior;         // realtime/NetworkZwdPrior.hpp (the user's wet-delay seed, network.closed_loop.zwd_prior)
+struct TurboEditEpoch;         // realtime/TurboEditEpoch.hpp (what the TurboEdit step decided at one epoch)
 
 /// One RTCM frame decoded for the live user (@ref RealTimeEngine::decodeRtcmFrame).
 struct RtcmLiveFrame {
@@ -123,9 +130,7 @@ public:
     RealTimeEngine(GnssConfig& config, LogManager& log_manager);
 
     /**
-     * @brief Out-of-line (RealTimeEngine.cpp): the staged_rt_snap_ unique_ptr holds a
-     *        forward-declared RtStateSnapshot, so the destructor must be emitted where
-     *        the complete type is visible.
+     * @brief Out-of-line (RealTimeEngine.cpp): the destruction of the owned components is compiled once, there.
      */
     ~RealTimeEngine();
 
@@ -306,7 +311,7 @@ public:
      *        take its weeks from the host clock).
      * @param gps_s Continuous GPS seconds near the stream's first epoch.
      */
-    void seedRtcmTimeAnchor(double gps_s) { rtcm_parser_.seedTimeAnchor(gps_s); }
+    void seedRtcmTimeAnchor(double gps_s) { ingest_.parser.seedTimeAnchor(gps_s); }
 
     /**
      * @brief The header of a receiver without an observation file, from its station entry; read by
@@ -509,12 +514,6 @@ public:
     bool cadenceAtNetworkEpochs() const;
 
     /**
-     * @brief The run-end lines of the cadence, its buffer and the carry; silent under "every_epoch".
-     * @param tag Where the lines come from ("end of replay", "end of run").
-     */
-    void logCarrySummary(const char* tag) const;
-
-    /**
      * @brief Where the SSR orbit overlay reads from when a store is injected via
      *        @ref setSsrStore (RTA-8(a)).
      *
@@ -578,7 +577,7 @@ public:
     const AmbiguityResolution& lastArResult() const { return last_ar_result_; }
 
     /// This epoch's rows of the detached hold's test (@c closed_loop_held_test.csv); empty with the test off.
-    const std::vector<HeldTestTraceRow>& heldTestRows() const { return held_test_rows_; }
+    const std::vector<HeldTestTraceRow>& heldTestRows() const { return held_.test_rows; }
     /// This epoch's rows of the post-fit screen trace (@c closed_loop_postfit_screen.csv); empty with
     /// filter.trace_postfit_screen off and at an epoch whose update did not run.
     const std::vector<PostFitScreenRow>& postFitScreenRows() const { return postfit_screen_rows_; }
@@ -597,10 +596,10 @@ public:
      */
     void setFixingBarred(bool barred);
     /// True while a refused product contract bars fixing (@ref setFixingBarred).
-    bool fixingBarred() const { return fixing_barred_; }
+    bool fixingBarred() const { return fixing_bar_.barred; }
     /// Epochs that reached the integer step under the bar, and satellites whose holds the bar released (run totals).
     /// @return The pair (epochs, satellites).
-    std::pair<long long, long long> fixingBarCounts() const { return { n_fixing_barred_epochs_, n_fixing_bar_released_ }; }
+    std::pair<long long, long long> fixingBarCounts() const { return { fixing_bar_.epochs, fixing_bar_.released_satellites }; }
 
     /**
      * @brief Whether AR ran at the most recent epoch that reached the estimation tail.
@@ -695,7 +694,7 @@ public:
      *
      * @param on Arm (true) or disarm (false) the readout.
      */
-    void setConsumerSatTrace(bool on) { consumer_sat_trace_ = on; }
+    void setConsumerSatTrace(bool on) { consumer_trace_.armed = on; }
 
     /**
      * @brief Hand the consumer the product records (and the producer's heartbeats) its regional pair is read from
@@ -712,8 +711,8 @@ public:
      */
     void setRegionalWireRecords(const std::vector<NetworkProductRecord>* records,
                                 const std::vector<NetworkProducerStatus>* statuses) {
-        regional_records_ = records;
-        regional_statuses_ = statuses;
+        regional_.records = records;
+        regional_.statuses = statuses;
     }
 
     /**
@@ -749,7 +748,7 @@ public:
      *
      * @return Const reference to the engine-owned row buffer.
      */
-    const std::vector<ConsumerSatRow>& consumerSatRows() const { return consumer_sat_rows_; }
+    const std::vector<ConsumerSatRow>& consumerSatRows() const { return consumer_trace_.rows; }
 
     // --- Observe-mode integer search (network.closed_loop.ar_observe) ----
     /**
@@ -773,21 +772,21 @@ public:
      *
      * @param ctx The declarations.
      */
-    void setWireChainContext(const WireChainContext& ctx) { wire_chain_ = ctx; }
+    void setWireChainContext(const WireChainContext& ctx) { ar_observe_.wire_chain = ctx; }
     /**
      * @brief The declarations last set by @ref setWireChainContext.
      *
      * @return Const reference to the engine-held copy; the declare-nothing default until a
      *         context is set.
      */
-    const WireChainContext& wireChainContext() const { return wire_chain_; }
+    const WireChainContext& wireChainContext() const { return ar_observe_.wire_chain; }
 
     /**
      * @brief The observe-mode search of the epoch the most recent @c processEpoch call
      *        completed.
      *
      * Rows, summary and the integer search's own result, written by
-     * observeIntegerSearch_ (@c GnssProcessor::RealTimeEngine::observeIntegerSearch_) and read by the harness right after @c processEpoch
+     * observeIntegerSearch_ and read by the harness right after @c processEpoch
      * returns (the same hand-off as @ref consumerSatRows).  The buffer is cleared at the
      * top of every epoch, so an epoch that ends before the estimation tail, or whose
      * measurement update was not applied, leaves an empty epoch with @c valid false, never
@@ -796,13 +795,13 @@ public:
      *
      * @return Const reference to the engine-owned buffer.
      */
-    const ArObserveEpoch& arObserveEpoch() const { return ar_observe_epoch_; }
+    const ArObserveEpoch& arObserveEpoch() const { return ar_observe_.epoch; }
     /**
      * @brief Run totals of the observe-mode search; all zero with the mode off.
      *
      * @return Const reference to the live totals, accumulated epoch by epoch.
      */
-    const ArObserveCounters& arObserveCounters() const { return ar_observe_counters_; }
+    const ArObserveCounters& arObserveCounters() const { return ar_observe_.counters; }
     /**
      * @brief Log the observe-mode totals as one line on the @c rt_engine logger.
      *
@@ -812,18 +811,6 @@ public:
      * @param tag Where the line comes from ("closed loop", "end of replay").
      */
     void logArObserveSummary(const char* tag) const;
-
-    /**
-     * @brief Log the user's run-end lines on the @c rt_engine logger: the source of its ocean
-     *        tide loading, the lines of the parts that are armed, then the resolver's endings
-     *        and its held census (AmbiguityResolver::fixQualityRunEndLine).
-     *
-     * Printed at the end of a closed-loop run, of a replay and of a live session.  The
-     * resolver's lines are silent when the engine has no resolver (ar_mode 0).
-     *
-     * @param tag Where the line comes from ("closed loop", "end of replay", "end of run").
-     */
-    void logArFixQualitySummary(const char* tag) const;
 
     /**
      * @brief Get the current receiver position (ECEF, meters).
@@ -900,7 +887,7 @@ public:
      * @return True from the epoch that reaches the budget onward; false before that and
      *         whenever the budget is unlimited.
      */
-    bool maxDurationReached() const { return max_duration_reached_; }
+    bool maxDurationReached() const { return admission_.duration_reached; }
 
     // --- Declared-step ambiguity carry readout ------------------
     /**
@@ -918,7 +905,7 @@ public:
      * @return Const reference to the live counters of the declared-step carry ledger.
      */
     const PbDiscCarryLedger::Counters& pbDiscCarryCounters() const {
-        return pb_disc_carry_.counters();
+        return pb_step_.carry.counters();
     }
 
     // --- Phase-bias step translation readout -------------------
@@ -937,7 +924,7 @@ public:
      * @return Const reference to the live counters of the step-translate ledger.
      */
     const PbStepTranslateLedger::Counters& pbStepTranslateCounters() const {
-        return pb_step_translate_.counters();
+        return pb_step_.translate.counters();
     }
 
     // --- Keep-holds reaction to a datum change (card DHH) ----------
@@ -967,21 +954,12 @@ public:
      * @return Const reference to the live counters.
      */
     const MarkKeepCounters& markKeepCounters() const { return mark_keep_.counters; }
-    /// One INFO line with the keep-reaction counters; silent unless armed.
-    /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
-    void logMarkKeepSummary(const char* tag) const;
     /**
      * @brief Run-end counters of the unsettled float (@c network.closed_loop.unsettled_float).  All
      *        zero, and never printed, with the key off.
      * @return Const reference to the live counters.
      */
     const UnsettledFloatCounters& unsettledFloatCounters() const { return unsettled_float_.counters; }
-    /// One INFO line with the unsettled-float counters; silent with the key off.
-    /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
-    void logUnsettledFloatSummary(const char* tag) const;
-    /// One INFO line with the keep-holds counters; silent unless armed.
-    /// @param tag Label of the line ("end of run", "end of replay", "closed loop").
-    void logDatumHoldSummary(const char* tag) const;
 
     // --- Consumer phase-bias hold reaction readout ----------------
     /**
@@ -992,73 +970,16 @@ public:
      *
      * @return Const reference to the live counters of the hold ledger.
      */
-    const PbHoldLedger::Counters& pbHoldCounters() const { return pb_hold_.counters(); }
+    const PbHoldLedger::Counters& pbHoldCounters() const { return pb_step_.hold.counters(); }
 
-    /**
-     * @struct PbHoldPresenceCounters
-     * @brief Presence edges of held phase-bias keys, counted whether or
-     *        not @c processing.ssr_pb_hold_presence_flip is armed.
-     *
-     * A key is "held" here once the hold ledger has recorded it, so an edge that
-     * happens on the epoch the entry leaves the store is still attributed to the
-     * hold.  @c answered counts the edges that took a reaction; with the knob off
-     * it stays 0 and @c appear + @c vanish is the number of full-bias steps the
-     * consumer absorbed unanswered (invariant #7, both edges).
-     */
-    struct PbHoldPresenceCounters {
-        std::size_t appear{ 0 };     ///< Held key applied now, not applied at the previous epoch.
-        std::size_t vanish{ 0 };     ///< Held key applied at the previous epoch, not applied now.
-        std::size_t answered{ 0 };   ///< Edges that took the A5 reaction (knob armed).
-        std::size_t suppressed{ 0 }; ///< Edges left alone by the declared-roster rule.
-    };
     /**
      * @brief Run-end counters of the held-key presence edges.
      *
      * @return Const reference to the live counters; they only increase.
      */
-    const PbHoldPresenceCounters& pbHoldPresenceCounters() const { return pb_hold_presence_; }
-
-    /**
-     * @brief Log the held-key presence-edge counters on @c rt_engine.
-     *
-     * Silent when no held entry was ever seen, so a consumer of an unheld product
-     * keeps a byte-identical log.  Public so the consumer replay driver, which never
-     * calls @ref flush, can print it.
-     *
-     * @param tag Where the line comes from ("end of run", "closed loop", "end of replay").
-     */
-    void logPbHoldPresenceSummary(const char* tag) const;
+    const PbHoldPresenceCounters& pbHoldPresenceCounters() const { return pb_step_.hold_presence; }
 
     // --- Declared signal roster at the consumer -----------
-    /**
-     * @struct RosterConsumerCounters
-     * @brief The consumer's half of the declared signal roster, one named counter per class.
-     *
-     * Every class carries a denominator so that a zero can be interpreted:
-     * @c epochs_declared at 0 means no declaration ever reached the store, which
-     * reads as an inert knob, not as agreement with anything.
-     */
-    struct RosterConsumerCounters {
-        long long epochs{ 0 };            ///< epochs the refresh ran (denominator).
-        long long epochs_declared{ 0 };   ///< of those, with a declaration in the store.
-        long long decl_changes{ 0 };      ///< times the declaration in the store changed.
-
-        // --- Freshness flips, with identity (E3) ----------------------------
-        long long flips{ 0 };             ///< freshness flips seen (denominator).
-        long long flips_phase{ 0 };       ///< of those, on carrier phase biases.
-        long long flips_code{ 0 };        ///< of those, on code biases.
-        long long flip_to_stale{ 0 };     ///< of those, fresh -> stale.
-        long long flip_to_fresh{ 0 };     ///< of those, stale -> fresh.
-        /// The three-way attribution of a flip, in the order the split is read:
-        long long flip_undeclared{ 0 };   ///< the declaration names no family for this signal (structurally absent).
-        long long flip_off_wire{ 0 };     ///< it does, but the store holds no record for this satellite (the family is absent here).
-        long long flip_stale{ 0 };        ///< a record exists and the gate refused it on age: a genuine staleness.
-        long long flip_no_decl{ 0 };      ///< no declaration was held, so the flip cannot be attributed at all.
-        long long flip_events{ 0 };       ///< ARC rows written for the flips (up to a per-run cap; the rest count in flip_events_suppressed).
-        long long flip_events_suppressed{ 0 };  ///< flips whose ARC row was not written because the per-run cap was reached.
-        // --- Responses the declaration changed (C2) --------------------------
-        long long flip_suppressed{ 0 };   ///< flips whose reset / re-inflation was withheld by the declared roster.
-    };
     /**
      * @brief The consumer's declaration census.  On a wire that
      *        carries no declaration (every producer before the declared roster), @c epochs_declared
@@ -1067,7 +988,7 @@ public:
      * @return Const reference to the live counters of the declared-roster consumer.
      */
     const RosterConsumerCounters& rosterConsumerCounters() const {
-        return roster_consumer_;
+        return declared_roster_.counters;
     }
     /**
      * @brief The consumer's latch against the declaration, as the model counted it.
@@ -1076,14 +997,6 @@ public:
      * @return Const reference to the counters held by the engine's PPP model.
      */
     const PppModel::DeclaredLatchCounters& declaredLatchCounters() const;
-    /**
-     * @brief One INFO block with both censuses.  Silent when no
-     *        declaration was ever seen and @c network.closed_loop.roster_latch is off,
-     *        so a consumer of a wire without a declaration prints nothing.
-     *
-     * @param tag Where the line comes from (for example "closed loop", "end of replay").
-     */
-    void logRosterConsumerSummary(const char* tag) const;
 
     // --- Consumer ambiguity level check readout --------------------
     /**
@@ -1101,7 +1014,7 @@ public:
      * @return Const reference to the live counters of the level check.
      */
     const AmbLevelCheck::Counters& ambLevelCheckCounters() const {
-        return amb_level_check_.counters();
+        return amb_level_.check.counters();
     }
     /**
      * @brief This epoch's AMB_LEVEL events (trips and refloats), for the harness to
@@ -1110,14 +1023,14 @@ public:
      *
      * @return Const reference to the engine-owned event buffer of the latest epoch.
      */
-    const std::vector<AmbLevelEvent>& ambLevelEvents() const { return amb_level_events_; }
+    const std::vector<AmbLevelEvent>& ambLevelEvents() const { return amb_level_.events; }
     /**
      * @brief This epoch's full-window evaluations (@c n_amb_level_checks), for the same
      *        drain.  0 on an unarmed engine and on any epoch that did not update.
      *
      * @return The number of full-window level checks run at the latest epoch.
      */
-    uint64_t ambLevelEpochChecks() const { return amb_level_epoch_checks_; }
+    uint64_t ambLevelEpochChecks() const { return amb_level_.epoch_checks; }
 
     // --- Consumer innovation screen readout ------------------------------
     /**
@@ -1137,99 +1050,13 @@ public:
     const InnovationScreen::Counters& innovationScreenCounters() const {
         return innovation_screen_.counters();
     }
-    /**
-     * @brief One INFO block with the screen's counters, the epoch-maximum histogram and the
-     *        exclusion-episode closure. Silent unless armed. The closed-loop harness and the
-     *        replay driver never call @c flush(), so both call this at their own tails.
-     *
-     * @param tag Where the line comes from (for example "closed loop", "end of replay").
-     */
-    void logInnovationScreenSummary(const char* tag) const;
 
-    /**
-     * @brief One INFO line with the counters of the rule for satellites without their stream
-     *        records. Silent unless armed. Called at the same tails
-     *        as @c logInnovationScreenSummary.
-     *
-     * @param tag Where the line comes from (for example "closed loop", "end of replay").
-     */
-    void logUnrecordedGateSummary(const char* tag) const;
-
-    /**
-     * @brief One INFO line with the stamped-record rule's counters (satellites, spells, epochs, seconds left out, the
-     *        satellites still left out).  Silent unless the rule left a satellite out.  The replay driver never calls
-     *        @c flush(), so it calls this at its own tail.
-     * @param tag Where the line comes from ("end of run", "end of replay").
-     */
-    void logStampedRecordSummary(const char* tag) const;
-
-    /**
-     * @brief One INFO block with the counters of the pre-update gross-error test
-     *        (processing.gross_row_test) and its episode closure. Silent unless armed. Called at
-     *        the same tails as @c logInnovationScreenSummary.
-     *
-     * @param tag Where the line comes from (for example "closed loop", "end of replay").
-     */
-    void logGrossRowTestSummary(const char* tag) const;
     /**
      * @brief Run-end counters of the pre-update gross-error test. All zero with the key off.
      *
      * @return Const reference to the live counters.
      */
     const gross_row::GrossRowCounters& grossRowCounters() const { return gross_rows_.counters; }
-
-    /**
-     * @brief One INFO line with the counters of the code-bias gap response
-     *        (processing.ssr_code_bias_gap_response). Silent unless armed. Called at the same
-     *        tails as @c logInnovationScreenSummary.
-     *
-     * @param tag Where the line comes from (for example "closed loop", "end of replay").
-     */
-    void logCodeBiasGapSummary(const char* tag) const;
-
-    /**
-     * @brief The covariance audit's run-end line (processing.cov_audit): steps checked, the first step with a
-     *        non-positive variance and with a negative eigenvalue, the smallest eigenvalue, matrices dumped.
-     *        Silent unless armed.  Called at the same tails as @c logCodeBiasGapSummary.
-     *
-     * @param tag Where the line comes from (for example "closed loop", "end of replay").
-     */
-    void logCovAuditSummary(const char* tag) const;
-
-    /**
-     * @brief The receiver-satellite code-bias family on the built-in user
-     *        (network.closed_loop.rx_sat_code_bias; card RSCBU): one INFO line with the family's counters
-     *        and its returns to the prior by kind, then one line per state with its final value and sd
-     *        ("RSCB final <sat> <signal>: value <m>, sd <m>").  Silent unless armed on the derived consumer.
-     *        Called at the same tails as @c logCodeBiasGapSummary.
-     *
-     * @param tag Where the lines come from (for example "closed loop", "end of replay").
-     */
-    void logRxSatCodeBiasSummary(const char* tag) const;
-
-    /**
-     * @brief Add this epoch's posterior of the phase-colour column to the per-satellite run statistics, in either
-     *        form (the user's Gauss-Markov state, estimation.phase_colour_state, or the network key's constant
-     *        column).  Read-only on the filter: the state vector is not touched.  Called from @c writeEpochTraces
-     *        when a colour column is armed at this user (@c GnssConfig::phaseColourColumnArmed); never otherwise.
-     *
-     * @param held True when this epoch's solution was held (the epoch's fix flag: the resolver ran and its fix was
-     *             accepted, the replay's @c ar_success); such epochs are also counted apart.
-     */
-    void accumulateUserColourState_(bool held);
-
-    /**
-     * @brief The phase-colour column per satellite over the run, in either form: one INFO line per satellite
-     *        ("PCOL state <sat>: epochs <n>, mean <mm>, sd <mm>, last <mm>; held epochs <n>, mean <mm>, sd <mm>;
-     *        final <mm>, sd <mm>"), the mean and sd taken over the epochs the satellite carried the column and,
-     *        apart, over those whose solution was held (before the first hold the column sits at its prior), the
-     *        final value and stated sd from the filter when the satellite still carries it at the end.
-     *        Called from @c logArFixQualitySummary when a colour
-     *        column is armed at this user (@c GnssConfig::phaseColourColumnArmed); silent otherwise.
-     *
-     * @param tag Where the lines come from (for example "end of replay").
-     */
-    void logUserColourStateSummary_(const char* tag) const;
 
     /// @brief The built-in user's returns of receiver-satellite code-bias states to the prior, by kind.
     struct RxSatCodeBiasResets {
@@ -1241,40 +1068,13 @@ public:
     /// @brief The returns by kind of this run (tests, reports).
     const RxSatCodeBiasResets& rxSatCodeBiasResets() const { return rx_sat_cb_resets_; }
 
-    /**
-     * @brief One INFO line with the counters of the user's three-carrier slip test
-     *        (estimation.cycle_slip.three_carrier_m; card L5T2). Silent unless armed. Called at the same tails as
-     *        @c logCodeBiasGapSummary.
-     *
-     * @param tag Where the line comes from (for example "closed loop", "end of replay").
-     */
-    void logThreeCarrierSummary(const char* tag) const;
-
     /// @brief The counters of the user's three-carrier slip test (tests, reports).
     /// @return The test's run counters.
     const ThreeCarrierCounters& threeCarrierCounters() const { return three_carrier_.counters; }
 
-    /**
-     * @brief One INFO line with the counters of the user's two-carrier geometry-free jump test
-     *        (estimation.cycle_slip.gf_jump_m; card GFU). Silent unless armed. Called at the same tails as
-     *        @c logThreeCarrierSummary.  With estimation.cycle_slip.gf_jump_witness a second line: what the other
-     *        phases said to each flag.
-     *
-     * @param tag Where the line comes from (for example "closed loop", "end of replay").
-     */
-    void logGfJumpSummary(const char* tag) const;
-
     /// @brief The counters of the user's geometry-free jump test (tests, reports).
     /// @return The test's run counters.
     const GfJumpUserCounters& gfJumpCounters() const { return gf_jump_.counters; }
-
-    /**
-     * @brief The run-end line of the user's pair-step test (estimation.cycle_slip.pair_step_cyc).  Silent unless armed;
-     *        a warning when armed and never tested.  Called at the same tails as @c logGfJumpSummary.
-     *
-     * @param tag Where the line comes from (for example "closed loop", "end of replay").
-     */
-    void logPairStepSummary(const char* tag) const;
 
     // --- The response to a wind-up accumulator restart (realtime/WindUpRestartResponse.hpp) ----------
     /**
@@ -1293,12 +1093,6 @@ public:
     /// @brief The counters of the restart response and of the accumulator's walk (tests, reports).
     /// @return The run counters.
     const WindUpRestartCounters& windUpRestartCounters() const { return wu_restart_counters_; }
-    /**
-     * @brief The run-end line of the restart response and of the accumulator's walk.  Silent unless armed.  Called
-     *        at the same tails as @c logPairStepSummary.
-     * @param tag Where the line comes from (for example "closed loop", "end of replay").
-     */
-    void logWindUpRestartSummary(const char* tag) const;
 
     /// @brief The counters of the code-bias gap response (tests, reports).
     /// @return The response's run counters.
@@ -1319,8 +1113,8 @@ public:
      *         estimation tail.
      */
     std::optional<GnssTime> lastProcessedEpochTime() const {
-        if (!has_processed_epoch_) return std::nullopt;
-        return last_processed_epoch_;
+        if (!rt_snap_.has_last_epoch) return std::nullopt;
+        return rt_snap_.last_epoch;
     }
 
     /**
@@ -1358,32 +1152,33 @@ public:
     static std::filesystem::path consumerSnapshotHistoryPath(
         const std::filesystem::path& network_snapshot_path, unsigned long long n_emitted);
 
-    /// Outcome of the one-shot staged warm resume (RealTimeEngineStateSnap.cpp),
-    /// so a harness or test can tell a restore from a cold start without parsing
-    /// the log.
-    struct RtSnapshotRestoreStatus {
-        /// What the one-shot staged restore did.
-        enum class Outcome {
-            NotStaged,   ///< No snapshot was staged (path empty, file absent or unparsable); the engine starts cold.
-            Restored,    ///< The staged snapshot was applied at the top of the first processEpoch call.
-            Discarded    ///< The staged snapshot was refused (age, fingerprint or layout gate); the engine starts cold.
-        };
-        Outcome     outcome{ Outcome::NotStaged };  ///< The result of the staged restore; NotStaged until one is attempted.
-        int         week{ 0 };            ///< Snapshot epoch (valid when Restored).
-        double      tow{ 0.0 };           ///< GPS time of week of the snapshot epoch (s; valid when Restored).
-        std::size_t n_states{ 0 };        ///< Snapshot state size (Restored).
-        std::size_t n_dynamic{ 0 };       ///< Snapshot dynamic-state count (Restored).
-        std::string scope;                ///< "core" | "full" (Restored).
-        std::size_t n_latches{ 0 };       ///< Initializer seed latches set by the restore (Restored; card CRS2).
-        std::string reason;               ///< The refusal reason (Discarded).
-    };
     /**
      * @brief The outcome of the one-shot staged warm resume.
      *
      * @return Const reference to the engine-held status: @c NotStaged until a restore is
      *         attempted, then @c Restored or @c Discarded (with the refusal reason).
      */
-    const RtSnapshotRestoreStatus& stateSnapshotRestoreStatus() const { return rt_snap_restore_; }
+    const RtSnapshotRestoreStatus& stateSnapshotRestoreStatus() const { return rt_snap_.restore; }
+
+    // --- The rule of the clock reaction, public for its test ------------------
+    /**
+     * @brief The inter-system biases to re-inflate on a clock re-reference.
+     *
+     * A non-reference constellation's own step re-inflates its own ISB; a reference (GPS)
+     * step re-inflates every allocated non-reference ISB, observed this epoch or not (the
+     * ISB is a difference of two clock datums, and a constellation absent from the step
+     * epoch would otherwise return stale by the whole step).  Returned as a set, so each
+     * ISB is re-inflated at most once per epoch.
+     *
+     * @param reference_stepped A reference-constellation clock re-referenced this epoch.
+     * @param stepped           The non-reference ISB names whose own constellation stepped.
+     * @param allocated         The ISB states the consumer holds, keyed by system name
+     *                          (@c StateManager::getSystemTimeOffsetStates()).
+     * @return The ISB names to re-inflate.
+     */
+    static std::set<std::string> isbReinflationSet(bool reference_stepped,
+                                                   const std::set<std::string>& stepped,
+                                                   const std::map<std::string, size_t>& allocated);
 
 private:
     friend struct AmbLevelArcTestAccess;  ///< Exercises the ALC seam after real reseed/update recovery.
@@ -1410,34 +1205,8 @@ private:
     /// process-wide singleton.  Defined in the .cpp (full type visible there).
     const SsrCorrectionStore& ssrStore() const;
 
-    /// @brief Re-attempt the held obs↔SSR-sync epoch after the SSR stream advances.
-    ///
-    /// Called after an SSR push in @c feedRtcmFrame and from
-    /// @c notifyProductsAdvanced.  Moves @c held_obs_ back through
-    /// @c processEpoch with the sync gate re-evaluated: if the freshest SSR now
-    /// covers the held epoch it is processed, otherwise it is re-held.  No-op
-    /// when nothing is held (the common case and all non-sync runs).
+    /// Re-attempts the held obs↔SSR-sync epoch after the SSR stream advances; no-op when nothing is held.
     void drainHeldObs();
-
-    /// @brief Log the one-line SSR bias attribute-mismatch summary (RTA-13).
-    ///
-    /// Reads @c ssrStore().biasAttributeMismatchCounts() and logs one INFO line
-    /// with per-domain totals + the top offending (sat|signal|domain) keys.
-    /// Silent when no mismatch was ever counted (every clean run).  Called
-    /// periodically from @c processEpoch (every 300 processed epochs) and once
-    /// from @c flush() (end-of-run).
-    void logBiasAttrMismatchSummary(const char* tag);
-
-    /// @brief Log the one-line orbit/clock coherence-echo mismatch summary.
-    ///
-    /// Reads @c orbitEchoMismatchCounts() from the clock-routed store
-    /// (@c clock_store_override_, else the singleton), where GnssCorrections
-    /// tallies them, and logs one INFO line with the total + the top offending
-    /// (sat|reason) keys (reason ∈ noorbit / iod / skew) and whether the
-    /// withhold budget is armed.  Silent when no mismatch was ever counted
-    /// (every clean run).  Called from the same two hooks as the RTA-13 summary:
-    /// periodically from @c processEpoch and once from @c flush() (end-of-run).
-    void logOrbitEchoMismatchSummary(const char* tag);
 
     // =====================================================================
     // processEpoch seams
@@ -1459,10 +1228,8 @@ private:
     //     @c state_manager_ / @c config_ / @c ssrStore() with no plumbing.
     //  2. Each relocated seam opens with an alias preamble reconstructing the
     //     driver's local names (@c log, @c epoch_prefix, @c modeled_obs, …) so
-    //     the body reads as it did in the driver.  This makes the relocation
-    //     mechanically verifiable: @c scripts/rt_seam_verify.py reconstitutes
-    //     each body and asserts a character-exact match against the frozen
-    //     pre-cut source.
+    //     the body reads as it did in the driver.  At the cut this let a script
+    //     check each body against the source it came from (docs/rt_seam_decomposition.md).
     //  3. A seam owns no state.  Cross-seam values travel in @ref RtEpochContext,
     //     which lives on the stack for one @c processEpoch call.
     //  4. @c void seams cannot end the epoch.  @c bool seams return
@@ -1487,12 +1254,12 @@ private:
      *
      * Transport only: it owns nothing that outlives the epoch.  Every value
      * that must survive to the next epoch is a @c RealTimeEngine member
-     * (@c prev_tow_, @c first_epoch_, @c ssr_phase_bias_applied_, …); putting
+     * (@c admission_.prev_tow, @c first_epoch_, @c ssr_phase_bias_applied_, …); putting
      * one of those here instead would silently cold-start it every epoch.
      *
      * The fields are the values that cross a seam boundary within one epoch:
      * the eleven locals that crossed a block boundary in the pre-cut driver,
-     * plus @c pb_hold_handled.  A value that a single seam computes
+     * plus @c pb_hold_handled and @c tc_hold_rows.  A value that a single seam computes
      * and consumes itself stays local to that seam and does not belong here.
      */
     struct RtEpochContext {
@@ -1509,7 +1276,7 @@ private:
         bool   gap_detected{ false };        ///< dt exceeded the data-gap tolerance (drives WLS re-seed).
 
         /// Pre-update epoch boundary + first-epoch flag captured for the aiding
-        /// predict: @c prev_epoch_time_ and @c first_epoch_ are both clobbered
+        /// predict: @c admission_.prev_epoch_time and @c first_epoch_ are both clobbered
         /// before the predict site, but @c predictAided needs the (prev, current]
         /// integration interval and the first-epoch skip.
         GnssTime aiding_t_prev{ 0, 0.0 };
@@ -1527,7 +1294,7 @@ private:
         EpochMeasurement meas_update{};      ///< Committed measurement update (residual/DOP traces read it).
         bool update_applied{ false };        ///< A float update committed; gates AR and the trace "have_applied" flag.
 
-        /// The "sat|code" keys RealTimeEngine::reactToPbHold_ (@c GnssProcessor::RealTimeEngine::reactToPbHold_) already handled
+        /// The "sat|code" keys RealTimeEngine::reactToPbHold_ already handled
         /// this epoch.  A held key is judged afresh every epoch, so the
         /// set is per-epoch and belongs here, not in a member.  The three
         /// phase-bias reactions skip these keys, so exactly one seam reacts per
@@ -1541,226 +1308,35 @@ private:
         std::set<std::string> tc_hold_rows;
     };
 
-    // --- Admission gates (RealTimeEngineAdmit.cpp) ------------------------
-    // The only seams that can end the epoch.  Each returns false to mean
-    // "processEpoch returns false".  Every early exit in them is a
-    // `return false` carried over from the pre-cut driver, so the bodies are
-    // verbatim and the only added code is the final `return true`.
-
+    // --- Admission gates (RealTimeEngineAdmit.cpp) ---
+    // The only seams that can end the epoch: false means "processEpoch returns false".
     /// Real-time obs/wall-clock lag: backlog warn, obs↔SSR hold, skip-to-latest.
     /// Returns false when the epoch is deferred (held for SSR) or dropped (stale).
     bool admitBacklogAndSync(RtEpochContext& ctx);
-
-    /// processing.max_duration_s data-time cutoff; latches @c max_duration_reached_.
+    /// processing.max_duration_s data-time cutoff; latches @c admission_.duration_reached.
     bool gateMaxDuration(RtEpochContext& ctx);
-
-    /// Time step / gap detection; fills @c ctx.dt, @c ctx.gap_detected and the
-    /// aiding capture, and advances @c prev_tow_ / @c prev_epoch_time_.
-    /// Returns false on a non-advancing TOW (duplicate epoch).  The gap threshold is
-    /// @c processing.data_gap_tolerance_s when positive, else 1.5 times the median
-    /// spacing of the accepted epochs (@ref EpochCadence), but at least 1 s (also
-    /// the value until a spacing has been measured).
+    /// Time step and gap detection; fills the context's time step, gap flag and aiding capture.  False on a duplicate
+    /// epoch.
     bool stepTimeAndDetectGap(RtEpochContext& ctx);
-
-    /// Corrections-ready startup gate: defers all estimation until the modeled
-    /// above-mask satellites with broadcast+SSR corrections meet the gate's
-    /// global and per-constellation floors (all of them with
-    /// require_all_above_mask), or until the optional timeout.  Returns false
-    /// while deferring.
+    /// Corrections-ready startup gate: defers all estimation until its floors are met or it times out.  False while
+    /// deferring.
     bool gateCorrectionsReady(RtEpochContext& ctx);
 
-    // --- Observability (RealTimeEngineSsrDiag.cpp) ------------------------
-    void logSsrCoverage(RtEpochContext& ctx);    ///< Per-epoch SSR coverage summary line.
-    void traceSsrConsumer(RtEpochContext& ctx);  ///< Consumer-side SSR-application CSV (L10).
-    /// Harvest this epoch's per-(sat, raw phase signal) rows into
-    /// consumer_sat_rows_ (@c GnssProcessor::RealTimeEngine::consumer_sat_rows_).  Runs at the processEpoch tail
-    /// (post-update, post-AR) so the states and residuals it reads are the
-    /// committed ones; no-op unless consumer_sat_trace_ (@c GnssProcessor::RealTimeEngine::consumer_sat_trace_).
-    void traceConsumerSat_(RtEpochContext& ctx);
-    /// Record what a reaction (an SSR datum-break reaction or the level check)
-    /// did to one key, for this epoch's rows.  @p key is
-    /// "<sat>|<signal>" for the phase/code-bias reactions and "<sat>|CLK" for the
-    /// clock one; repeated actions on one key in one epoch are joined with ';'.
-    /// No-op unless armed.
-    void noteConsumerSatEvent_(const std::string& key, const char* action);
-
-    // --- Ambiguity level re-validation (RealTimeEngineAmbLevel.cpp) --
-    /// Re-validate every dual-frequency satellite's float ambiguities against
-    /// their own windowed code level and, in act mode
-    /// (@c processing.amb_level_check_mode), refloat the ones the code refuses.
-    /// Runs at the estimation tail, after the update / constraints / AR and
-    /// before the CST harvest, so the trip reads this epoch's committed
-    /// innovations and the refloat's variance re-inflation shows on the CST row.
-    /// No-op unless @c processing.amb_level_check.
-    void checkAmbiguityLevel_(RtEpochContext& ctx);
-
-    /**
-     * @brief The covariance audit's checkpoint (processing.cov_audit): records the covariance after the epoch step
-     *        named @p step.  Measure-only; a no-op when the key is off.
-     * @param step Name of the step that ran just before.
-     */
-    void auditCovariance_(const char* step);
-    /// Restart @p sat's level window because a reaction wrote its ambiguity this
-    /// epoch.  No-op unless the check is armed.
-    void noteAmbLevelDisturbed_(const std::string& sat);
-    /// One INFO line with the level-check counters; silent unless armed.
-    void logAmbLevelCheckSummary_(const char* tag);
-
-    // --- Pre-update innovation screen (RealTimeEngineScreen.cpp) ------------
-    /**
-     * @brief Build the epoch's first measurement pass with the innovation screen applied.
-     *
-     * Builds the pass-0 measurement into @c ctx.meas_update, tests every eligible row's
-     * innovation against the predicted state, and in act mode holds the flagged rows out
-     * (adding their keys to @p excluded) and re-floats the ambiguities of persistent
-     * phase rows before building the measurement again. The caller's update loop then
-     * starts from the measurement this left in @c ctx.meas_update.
-     *
-     * @param ctx       Epoch context; @c modeled_obs is read, @c meas_update is written.
-     * @param excluded  Row keys ("<sat>_<signal>") already held out of the update; the
-     *                  screen's exclusions are added so they persist across rebuild passes.
-     * @return false when the screen is off (nothing was built); true when
-     *         @c ctx.meas_update holds the first pass.
-     */
-    bool screenInnovations_(RtEpochContext& ctx, std::set<std::string>& excluded);
-    /// Resolve the screen's knobs from the config onto innovation_screen_ (@c GnssProcessor::RealTimeEngine::innovation_screen_) once.
-    void configureInnovationScreen_();
-    /// Test @p mu against the predicted covariance and return the epoch's decisions.
-    /// Reads the state covariance and the screen's episode ledger; writes only the ledger.
-    InnovationScreen::Outcome evaluateInnovationScreen_(const EpochMeasurement& mu);
-    /// Apply @p out: log every event with its identity, record it on the consumer
-    /// satellite trace, add the exclusions to @p excluded and re-float the ambiguities.
-    /// In observe mode only the logging and the trace run.
-    void applyInnovationScreen_(const InnovationScreen::Outcome& out,
-                                std::set<std::string>& excluded);
-
-    // --- Code-bias gap response (RealTimeEngineCodeBiasGap.cpp) ------------
-    /**
-     * @brief Hand the latch the (satellite, code) pairs whose code bias is on the stream
-     *        at this epoch (network.closed_loop.code_latch_bias_coverage), before
-     *        @c computeModels decides a constellation's canonical signals.  Runs while a
-     *        constellation of the epoch is undecided; the freshness test is the apply
-     *        site's, as in @c observeCodeBiasGaps_.  No-op unarmed.
-     * @param obs The epoch's observations of the active systems.
-     */
+    // --- Before the model: what the stream declares and covers (RealTimeEngineSsrBreaks.cpp,
+    // RealTimeEngineCodeBiasGap.cpp) ---
+    /// Reads the producer's declared signal roster once per epoch, before computeModels, and hands it to the latch.
+    void refreshDeclaredRoster_();
+    /// Before computeModels, while a constellation's signals are undecided: hands the latch the (satellite, code) pairs
+    /// whose code bias is on the stream.  No-op unless network.closed_loop.code_latch_bias_coverage.
     void refreshLatchBiasCoverage_(const std::vector<RinexObservation>& obs);
-    /**
-     * @brief The gap edges of this epoch: for every code signal of a modelled satellite the
-     *        stream corrects, whether its code bias is present; logs and traces each edge.
-     *        Runs with the datum-break reactions, before the update. No-op unarmed.
-     * @param ctx Epoch context; @c modeled_obs and @c current_time are read.
-     */
-    void observeCodeBiasGaps_(RtEpochContext& ctx);
-    /**
-     * @brief Add the code rows without their bias to the update's exclusions (mode full).
-     *        The BSSD pivot's rows are kept in and counted. No-op unless armed in full.
-     * @param excluded Row keys ("<sat>_<signal>") held out of the update (written).
-     */
-    void addCodeBiasGapExclusions_(std::set<std::string>& excluded);
 
-    // --- Three-carrier slip test at the user (RealTimeEngineThreeCarrier.cpp; card L5T2) ---
-    /**
-     * @brief The test stage: every GPS satellite with phase on bands 1, 2 and 5: D, its step, its test against the
-     *        receiver's other three-band satellites, the resolution of the previous epoch's holds.
-     * @param ctx The epoch context (modeled observations, the gap flag).
-     * @param[out] out Per satellite, what the test found this epoch.
-     */
-    void threeCarrierTest_(RtEpochContext& ctx, std::map<std::string, ThreeCarrierLinkEpoch>& out);
-    /**
-     * @brief The response stage (the user's rule; RealTimeEngineThreeCarrier.cpp): resets, holds and events.
-     * @param ctx       The epoch context (its held rows are written).
-     * @param tc        The test stage's results.
-     * @param mw_sats   Satellites with an MW mandate this epoch that was not a code outlier.
-     */
-    void threeCarrierRespond_(RtEpochContext& ctx, const std::map<std::string, ThreeCarrierLinkEpoch>& tc,
-                              const std::set<std::string>& mw_sats);
-    /**
-     * @brief Add the held phase rows to the update's exclusions (a BSSD pivot's rows stand in every single
-     *        difference and are kept).
-     * @param ctx      The epoch context (its held rows).
-     * @param excluded Row keys held out of the update (written).
-     */
-    void addThreeCarrierHoldExclusions_(const RtEpochContext& ctx, std::set<std::string>& excluded);
-    /**
-     * @brief The geometry-free jump test's test stage (card GFU; RealTimeEngineGfJump.cpp): every GPS satellite
-     *        with phase on L1 and L2: its geometry-free step against the arc's last clean step and its
-     *        Melbourne-Wubbena step, each in its own variance or the receiver's small cross-section, and the joint
-     *        decision.  Writes only the test's own arc state, pools and counters.
-     * @param ctx The epoch context (modeled observations, the epoch time, the gap flag).
-     * @param[out] out Per satellite, what the test found this epoch.
-     */
-    void gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJumpUserLinkEpoch>& out);
-    /**
-     * @brief The geometry-free jump test's response stage: a flag resets the satellite's L1 and L2 ambiguities
-     *        (reset, not repair); the held set's edges around each flag are counted with identity.  With
-     *        estimation.cycle_slip.gf_jump_witness the satellite's other phases are asked first (slip/GfJumpWitness.hpp).
-     * @param ctx       The epoch context (epoch prefix).
-     * @param gf        The test stage's results.
-     * @param mw_sats   Satellites with an MW or LLI mandate this epoch (a coincident flag is counted).
-     * @return The satellites reset.
-     */
-    std::set<std::string> gfJumpRespond_(RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
-                                         const std::set<std::string>& mw_sats);
-    /**
-     * @brief One epoch after a reset was withheld: reset the satellites of which a phase broke after all.
-     * @param ctx        The epoch context (epoch prefix, the epoch time).
-     * @param gf         The test stage's results.
-     * @param mw_sats    Satellites with an MW or LLI mandate this epoch (a coincident reset is counted).
-     * @param reset_sats The satellites the test resets this epoch (added to; one in it is not reset twice).
-     */
-    void gfJumpLateResets_(const RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
-                           const std::set<std::string>& mw_sats, std::set<std::string>& reset_sats);
-    /**
-     * @brief The pair-step test and its response (RealTimeEngineGfJump.cpp): where the difference of two phases of one
-     *        frequency steps, the satellite's taken phases are reset, as the geometry-free jump test resets them.
-     *        Every satellite is tested before the first reset.
-     * @param ctx        The epoch context (modeled observations, the epoch time, the gap flag).
-     * @param reset_sats Satellites another test resets this epoch (a coincident reset is counted).
-     */
-    void testPairSteps_(const RtEpochContext& ctx, const std::set<std::string>& reset_sats);
-    /**
-     * @brief The response to a restart of the wind-up accumulator (RealTimeEngineWindUpRestart.cpp): every ambiguity of a
-     *        restarted satellite is reset, every ambiguity of a restarted reference satellite's system
-     *        (@ref windUpRestartTargets); one line per restart with the satellite named, one consumer-trace event per
-     *        ambiguity, and the ledger cleared.  Runs after the slip tests and before the network's step reactions.
-     *        Its arming gate is its first statement: off, the ledger is left as before.
-     * @param ctx The epoch context (the epoch prefix).
-     */
-    void respondToWindUpRestarts_(RtEpochContext& ctx);
-    /// @brief The satellites held at the last census. @return The set, empty without integer resolution.
-    const std::set<std::string>& heldSatellites_() const;
-    /**
-     * @brief What a slip test's reset of a satellite meets.  Resets nothing.
-     * @param sat        The satellite.
-     * @param reset_sats Satellites another test resets this epoch.
-     * @return What it meets, with no ambiguity reset.
-     */
-    SlipReset slipResetMeets_(const std::string& sat, const std::set<std::string>& reset_sats) const;
-    /**
-     * @brief Reset a satellite's phases for a slip test (reset, not repair).
-     * @param sat        The satellite.
-     * @param signals    The phases.
-     * @param reset_sats Satellites another test resets this epoch.
-     * @return What the reset met.
-     */
-    SlipReset resetSlippedPhases_(const std::string& sat, const std::array<std::string, 2>& signals,
-                                  const std::set<std::string>& reset_sats);
-    /**
-     * @brief After the update and before the integer search: test the holds of every
-     *        satellite in its re-validation window against the returned code, re-float a
-     *        satellite whose hold is more than half a wide-lane cycle off, then bar the
-     *        unheld ambiguities of the barred satellites from the search (mode full).
-     *        No-op unarmed.
-     * @param ctx Epoch context; @c modeled_obs and @c current_time are read.
-     */
-    void revalidateCodeBiasGaps_(RtEpochContext& ctx);
-    /// Write this epoch's gap events to the log and the consumer satellite trace, then clear them.
-    void flushCodeBiasGapEvents_();
-
-    // --- Measurement-set conditioning (RealTimeEnginePrepare.cpp; the unrecorded
-    // satellites RealTimeEngineUnrecorded.cpp, the gross rows RealTimeEngineGrossRows.cpp) ---
+    // --- Measurement-set conditioning (RealTimeEnginePrepare.cpp; the unrecorded satellites
+    // RealTimeEngineUnrecorded.cpp, the gross rows RealTimeEngineGrossRows.cpp) ---
+    /// Leaves out every satellite whose stamped broadcast record is not held (stamped-clock wire only).
+    void dropUnheldStamped(RtEpochContext& ctx);
     void dropBroadcastGrade(RtEpochContext& ctx); ///< Drop broadcast-grade sats from the precise solution.
-    void dropUnrecorded(RtEpochContext& ctx);     ///< Leave out sats without their stream records (processing.ssr_drop_unrecorded, ssr_drop_unrecorded_phase_bias).
+    /// Leave out sats without their stream records (processing.ssr_drop_unrecorded, ssr_drop_unrecorded_phase_bias).
+    void dropUnrecorded(RtEpochContext& ctx);
     /// Called by dropUnrecorded: the third carriers without a phase-bias record leave their satellite on the primary
     /// two bands (processing.ssr_drop_unrecorded_third_signal).
     void dropThirdSignalsWithoutBias_(RtEpochContext& ctx);
@@ -1775,41 +1351,13 @@ private:
     std::vector<UnrecordedSatGate::SatState> unrecordedSatStates_(const RtEpochContext& ctx) const;
     /// Set the flip and discontinuity memories of each satellite that dropUnrecorded readmits to its returned records.
     void noteReadmittedSatellites_(const RtEpochContext& ctx, const std::vector<UnrecordedSatGate::Event>& events);
-    /**
-     * @brief Leave out every satellite whose stamped broadcast record the ephemeris store does not hold, on a
-     *        network wire whose clock refers to it (@c SsrCorrectionStore::stampedClockWire, S line "brdc:<nav>" or
-     *        "sp3+brdc:<SP3>|<nav>|ttom").
-     *
-     * Inert unless the clock store declares the wire.  The decisions, edges and counters are
-     * @c StampedRecordGate's (realtime/StampedRecordGate.hpp); this seam asks the stores, erases the satellites left
-     * out (an absence like any other: their states are pruned by the update, they return new) and logs each edge.
-     */
-    void dropUnheldStamped(RtEpochContext& ctx);
-    /**
-     * @brief The pre-update gross-error test of each satellite's code (processing.gross_row_test;
-     *        realtime/GrossRowTest.hpp), right after dropUnrecorded and before the seed, the slip
-     *        detectors and the update.
-     *
-     * Builds each satellite's code prefits (observed minus modelled minus the stream code bias, as
-     * the apply site gates it), the predicted position's variance along its line of sight and, for
-     * the phase half, its L1 phase prefit with the carried ambiguity, ionosphere and phase colour
-     * removed; evaluates the epoch; writes one trace row per satellite
-     * (@c logs/gross_row_test.csv) and the counters; logs each episode edge.  In act mode a declared
-     * satellite without an ambiguity state is erased from the epoch (seeded at its first clean
-     * epoch), and one with carried ambiguities loses its code observables (also from
-     * @c raw_observed, which the slip detectors read).  The phase half never acts.  A no-op with the
-     * key off.
-     *
-     * @param ctx Epoch context; @c modeled_obs is read and, in act mode, written; @c dt and
-     *            @c current_time are read.
-     */
+    /// The solvable floor's teardown: prunes every ambiguity and ionosphere state and the bookkeeping that names them.
+    void pruneSatelliteStatesForNoSolution_(const std::string& epoch_prefix,
+                                            const std::set<std::string>& in_view);
+    /// The pre-update gross-error test of each satellite's code (processing.gross_row_test).
     void testGrossRows_(RtEpochContext& ctx);
-    /// What the gross-row test's response and trace need of a satellite besides its inputs.
-    struct GrossRowSatFacts {
-        std::size_t obs_index{ 0 };   ///< Index into the epoch's modelled set.
-        std::string bands;            ///< "1:+12.345;2:+10.111" (code prefits by band, m).
-        bool        was_reference{ false };
-    };
+    /// What the response and the trace need of a satellite besides its inputs (RealTimeEngineGrossRows.cpp).
+    struct GrossRowSatFacts;
     /// The position covariance after a prediction of @p dt seconds, as the update of this epoch will form it.
     Eigen::Matrix3d predictedPositionCovariance_(double dt) const;
     /// The gross-row test's inputs, one entry per satellite of a CDMA constellation, with @p facts parallel to them.
@@ -1825,160 +1373,73 @@ private:
     void writeGrossRowTrace_(const GnssTime& current_time, const std::vector<gross_row::SatInput>& in,
                              const std::vector<GrossRowSatFacts>& facts, const gross_row::EpochVerdict& verdict,
                              const std::set<std::string>& abstaining, const std::vector<std::string>& action);
-    /**
-     * @brief The solvable floor's teardown: every ambiguity and ionosphere state is pruned, as the
-     *        model prunes a satellite out of view, with the bookkeeping that names them (the
-     *        reference satellites, the resolver's held pairs, the soft-LLI protections).
-     *
-     * Called by dropUnrecorded at each epoch without a corrected solution.  With every satellite
-     * erased the measurement update returns before the model's state pre-pass, so nothing else
-     * prunes; the readmits at the stream's return then seed the states afresh, which is what lets
-     * them set the discontinuity memories to the returned records.  A no-op once the states are
-     * gone (the later epochs of the same spell).
-     * @param epoch_prefix Log prefix of the epoch.
-     * @param in_view      The satellites of the epoch's modelled set (their held pairs are forgotten
-     *                     with those of the resolver's held satellites).
-     */
-    void pruneSatelliteStatesForNoSolution_(const std::string& epoch_prefix,
-                                            const std::set<std::string>& in_view);
-    void seedClockFromWls(RtEpochContext& ctx);   ///< WLS clock seed; runs only with a receiver clock state (not BSSD; see regaugeBssd).
-    void regaugeBssd(RtEpochContext& ctx);        ///< BSSD code/phase re-gauge; BSSD only, so mutually exclusive with the above.
+    /// WLS clock seed; runs only with a receiver clock state (not BSSD; see regaugeBssd).
+    void seedClockFromWls(RtEpochContext& ctx);
+    /// BSSD code/phase re-gauge; BSSD only, so mutually exclusive with the above.
+    void regaugeBssd(RtEpochContext& ctx);
 
-    // --- Slip detection / repair (RealTimeEngineSlipQc.cpp) ---------------
+    // --- Slip detection / repair (RealTimeEngineSlipQc.cpp; TurboEdit RealTimeEngineTurboEdit.cpp) ---
     /// MW / TurboEdit / soft-LLI-bridge cycle-slip detection and repair, run
     /// after the KF predict and before the measurement update.
     void detectAndRepairSlips(RtEpochContext& ctx);
-    /// What the TurboEdit step decided at one epoch, read by the default resets.  Empty with the step off.
-    struct TurboEditEpoch {
-        /// Satellites whose soft-LLI-held ambiguities the bridge integer-repaired this epoch
-        /// (snapshot + dN·λ).  Both the repairs and the default resets skip them.
-        std::set<std::string> soft_lli_repaired;
-        /// Satellites the step handled; the default resets skip their pair slips.
-        std::set<std::string> handled_sats;
-        /// MW-only code-domain events (GF positively stable): per-satellite phase
-        /// signals the resolver adjudicated clean.  The default resets
-        /// skip a non-LLI MW mandate when the mandate's own signal (the amb_key
-        /// suffix) is adjudicated clean.  The test is per mandate signal, the same
-        /// rule as the post-processing CycleSlipManager, so a mandate on a pair
-        /// outside the GF solve (arc in warm-up, per-signal dropout) still resets
-        /// its unadjudicated signal.
-        std::map<std::string, std::set<std::string>> code_clean_signals;
-        /// Satellites with a WL-settle deferral pending (bridged adjudication
-        /// waiting on the post-restart MW mean): mandates suppressed, holds
-        /// kept alive.
-        std::set<std::string> pending_sats;
-    };
     /// Whether @p sat is the between-satellite reference of its constellation; false when undifferenced.
     bool isBssdPivot_(const std::string& sat) const;
-    /**
-     * @brief The TurboEdit joint MW+GF repair and the soft-LLI bridge's resolution, called by detectAndRepairSlips
-     *        (RealTimeEngineTurboEdit.cpp).
-     *
-     * Returns at once without the resolver (@c estimation.cycle_slip.turbo_edit off).
-     *
-     * @param ctx          Epoch context (read).
-     * @param slip_results The MW detector's mandates of the epoch.
-     * @param epoch_now_s  The epoch's continuous GPS time (s).
-     * @param out          What the step decided.
-     */
+    /// The TurboEdit repair and the soft-LLI bridge's resolution; returns at once with estimation.cycle_slip.turbo_edit
+    /// off.
     void turboEditStep_(const RtEpochContext& ctx, const std::vector<MwSlipResult>& slip_results,
                         double epoch_now_s, TurboEditEpoch& out);
-    /**
-     * @brief The default ambiguity reset of every mandate that the TurboEdit step did not handle.
-     *
-     * @param ctx          Epoch context (read).
-     * @param slip_results The MW detector's mandates of the epoch.
-     * @param epoch_now_s  The epoch's continuous GPS time (s).
-     * @param te           What the TurboEdit step decided.
-     * @param tc_link      The three-carrier test's results, by satellite (empty with that test off).
-     * @param tc_mw_sats   Out: the satellites of that test which an MW mandate resets.
-     */
+    /// The default ambiguity reset: each loss of lock that the bridge did not restore, and each pair slip that neither
+    /// the TurboEdit step nor the three-carrier test's code-outlier rule withholds from it.
     void resetMandatedSlips_(const RtEpochContext& ctx, const std::vector<MwSlipResult>& slip_results,
                              double epoch_now_s, const TurboEditEpoch& te,
                              const std::map<std::string, ThreeCarrierLinkEpoch>& tc_link,
                              std::set<std::string>& tc_mw_sats);
 
+    // --- The slip tests it calls (RealTimeEngineThreeCarrier.cpp, card L5T2; RealTimeEngineGfJump.cpp) ---
+    /// The three-carrier test, test stage: the step of each GPS satellite with phase on bands 1, 2 and 5.
+    void threeCarrierTest_(RtEpochContext& ctx, std::map<std::string, ThreeCarrierLinkEpoch>& out);
+    /// The three-carrier test, response stage: resets, holds and events.
+    void threeCarrierRespond_(RtEpochContext& ctx, const std::map<std::string, ThreeCarrierLinkEpoch>& tc,
+                              const std::set<std::string>& mw_sats);
+    /// Adds the phase rows that the three-carrier test holds to the update's exclusions, a reference satellite's
+    /// excepted.
+    void addThreeCarrierHoldExclusions_(const RtEpochContext& ctx, std::set<std::string>& excluded);
+    /// The geometry-free jump test, test stage: the geometry-free and Melbourne-Wubbena steps of each GPS satellite.
+    void gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJumpUserLinkEpoch>& out);
+    /// The geometry-free jump test, response stage: a flag resets the satellite's L1 and L2 ambiguities, unless
+    /// estimation.cycle_slip.gf_jump_witness finds its other phases unbroken.  Returns the satellites reset.
+    std::set<std::string> gfJumpRespond_(RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
+                                         const std::set<std::string>& mw_sats);
+    /// One epoch after a reset was withheld: resets the satellites of which a phase broke after all.
+    void gfJumpLateResets_(const RtEpochContext& ctx, const std::map<std::string, GfJumpUserLinkEpoch>& gf,
+                           const std::set<std::string>& mw_sats, std::set<std::string>& reset_sats);
+    /// The pair-step test and its response: a step between two phases of one frequency resets the satellite's L1 and L2
+    /// ambiguities.
+    void testPairSteps_(const RtEpochContext& ctx, const std::set<std::string>& reset_sats);
+    /// What a slip test's reset of @p sat would meet.  Resets nothing.
+    SlipReset slipResetMeets_(const std::string& sat, const std::set<std::string>& reset_sats) const;
+    /// Resets @p signals of @p sat for a slip test; returns what the reset met.
+    SlipReset resetSlippedPhases_(const std::string& sat, const std::array<std::string, 2>& signals,
+                                  const std::set<std::string>& reset_sats);
+    /// @brief The satellites held at the last census. @return The set, empty without integer resolution.
+    const std::set<std::string>& heldSatellites_() const;
+
+    // --- The restart of the wind-up accumulator (RealTimeEngineWindUpRestart.cpp) ---
+    /// Resets the ambiguities that a restart of the wind-up accumulator concerns; no-op unless armed.
+    void respondToWindUpRestarts_(RtEpochContext& ctx);
+
     // --- SSR datum-break reactions (RealTimeEngineSsrBreaks.cpp; the tests that keep a phase
     // RealTimeEngineKeepHolds.cpp, the phase-bias reactions RealTimeEnginePhaseBiasStep.cpp) ---
-    // Five handlers for a producer that re-realizes its datum.  processEpoch
-    // calls them in declaration order; the phase-bias variants declared between
-    // them are dispatched from resetOnPhaseBiasDisc.  reactToGenerationChange runs
-    // first: it applies the union of the per-signal reactions globally, because a
-    // producer restart re-realizes every bias and level at once and re-seeds the
-    // disc counters at 0, which the per-signal handlers would read as 0→0 (no
-    // change).  All five read the SSR store and do nothing when it holds no SSR
-    // content.
+    // reactToGenerationChange runs first: it resets every ambiguity and re-inflates every receiver code-bias state.
+    // resetOnPhaseBiasDisc dispatches the phase-bias variants.  The SSR reactions do nothing without SSR content.
     void reactToGenerationChange(RtEpochContext& ctx);  ///< Generation-id change → global datum break (RTA-3).
-    void logProducerStatus(RtEpochContext& ctx);        ///< Producer heartbeat → one-shot transition log (RTA-10).
-    void resetOnPhaseBiasDisc(RtEpochContext& ctx);     ///< Phase-bias discontinuity / freshness flip → ambiguity reset.
-    /// What the wire says of one phase bias at this epoch, as the carry and the translation both read it.
-    struct PhaseBiasOnWire {
-        bool   bump;            ///< The disc counter changed (never for a key the hold claimed).
-        bool   applied_now;     ///< The measurement model applies a bias this epoch.
-        double applied_now_m;   ///< The value it applies (m); 0 when it applies none.
-        bool   flip;            ///< It applied one at the last epoch and none now, or the reverse (age gate on).
-    };
-    /// Read it; the disc counter's memory advances here.
-    PhaseBiasOnWire readPhaseBiasOnWire_(const PppObservation& obs, const std::string& code, const std::string& key,
-                                         bool claimed);
-    /// The flip census and its ARC row, as on the reset path; the suppression verdict is not used.
-    void notePhaseBiasFlip_(const PppObservation& obs, const std::string& code, const std::string& key,
-                            bool applied_now);
-    /// Carry twin of resetOnPhaseBiasDisc: with
-    /// processing.ssr_phase_bias_disc_carry armed, resetOnPhaseBiasDisc runs this
-    /// instead of its reset body.  A declared step (disc-counter change) or an A5
-    /// freshness flip translates the ambiguity by −Δ (PbDiscCarryLedger::react);
-    /// refusals take the existing reset.  The ledger's record() is the update
-    /// site: it runs per key after the reaction, with the value the measurement
-    /// update will apply this epoch (the same gated read the model makes).
-    void carryOnPhaseBiasDisc_(RtEpochContext& ctx);
-    /// One INFO line with the carry counters; silent unless armed.
-    void logPbDiscCarrySummary_(const char* tag);
-    /// Step twin of resetOnPhaseBiasDisc / carryOnPhaseBiasDisc_:
-    /// with processing.ssr_phase_bias_step_translate armed, resetOnPhaseBiasDisc
-    /// runs this instead of both.  Every change in the applied phase bias
-    /// (declared or not) beyond pb_step_translate_eps_m translates the ambiguity
-    /// by −Δ (PbStepTranslateLedger::react).  Because it replaces the whole
-    /// reaction, a declared step is translated once, not twice, even with the
-    /// declared-step carry also armed.  Its record() is the update site, per key after
-    /// the reaction.
-    void translatePhaseBiasStep_(RtEpochContext& ctx);
-    /// One INFO line with the translation counters; silent unless armed.
-    void logPbStepTranslateSummary_(const char* tag);
-    /// Keep-holds reaction to a datum change of the network (card DHH,
-    /// @c network.closed_loop.datum_change_keep_holds).  Runs after reactToGenerationChange
-    /// and before the per-signal handlers.  A satellite whose clock counter stepped while
-    /// none of its phase counters did is a satellite of a datum change: each is checked by
-    /// @ref decideDatumHold (drift-corrected step of clock plus phase bias against the
-    /// median of the stepped satellites) and kept or reset; the hold release rule's
-    /// releases in the following kDatumHoldWindowEpochs epochs are counted (re-coupling
-    /// edge).  Its arming gate is its first statement: off, it returns at once.  Only a
-    /// between-satellite differenced user acts; an undifferenced one logs once that it is
-    /// inert.
+    /// Keep-holds reaction to a datum change of the network (network.closed_loop.datum_change_keep_holds).
     void reactToDatumChange_(RtEpochContext& ctx);
-    /// Keep reaction to a single-satellite mark without a product step (card SMK,
-    /// @c network.closed_loop.mark_keep_unstepped).  Runs after reactToDatumChange_ and before
-    /// resetOnPhaseBiasDisc.  A satellite whose phase counter stepped while fewer than half of
-    /// the epoch's satellites did is checked by @ref decideMarkKeep (settled integer flags, and
-    /// the drift-corrected step of clock plus phase bias against the median of the unmarked
-    /// satellites); a kept satellite's counter steps are consumed through
-    /// StateManager::noteSsrDiscontinuity, so the reset path does not see them, and a refused
-    /// one is left to the reset path.  The hold release rule's releases in the following
-    /// kMarkKeepWindowEpochs epochs are counted (re-coupling edge).  Its arming gate is its
-    /// first statement: off, it returns at once.  An undifferenced user, or one with the
-    /// phase-bias carry or step translation armed, logs once that it is inert.
+    /// Keep reaction to a single-satellite mark without a product step (network.closed_loop.mark_keep_unstepped).
     void keepUnsteppedMarks_(RtEpochContext& ctx);
-    /// The float kept through a satellite's unsettled time (@c network.closed_loop.unsettled_float,
-    /// UnsettledFloat.hpp).  Runs after keepUnsteppedMarks_ and before resetOnPhaseBiasDisc.  A pair
-    /// whose counter stepped while its integer flags are not both up, or rose this epoch, is decided
-    /// by @ref decideUnsettledFloat; a kept pair's counter steps are consumed through
-    /// StateManager::noteSsrDiscontinuity, its null direction re-floated and q added on its IF
-    /// functional, and a reset one is left to the reset path.  Both edges are counted.  Its arming
-    /// gate is its first statement: off, it returns at once.  An undifferenced user, one without
-    /// network.require_signal_integer_for_ar, or one with the phase-bias carry or step translation
-    /// armed logs once that it is inert.
+    /// The float kept through a satellite's unsettled time (network.closed_loop.unsettled_float).
     void keepUnsettledFloat_(RtEpochContext& ctx);
-    // Its steps.
+    // The steps of keepUnsettledFloat_:
     struct UnsettledEpoch;   ///< The epoch's values they share (RealTimeEngineKeepHolds.cpp).
     /// The state covariance, read at the epoch's first need of it.
     void loadUnsettledCovariance_(UnsettledEpoch& e) const;
@@ -1993,206 +1454,112 @@ private:
                              const std::string& epoch_prefix);
     /// A pair whose float is kept, or settles: the covariance edit, the consumed counters and the two edges.
     void keepUnsettledPair_(const UnsettledFloatVerdict& v, UnsettledEpoch& e, const std::string& epoch_prefix);
-    /// Reaction to a held phase bias, which resetOnPhaseBiasDisc runs
-    /// ahead of all three reactions above.  It keys on the data, not on a
-    /// consumer knob: a consumer cannot know the producer armed
-    /// @c network.emit_pb_hold, it can only see
-    /// @c SsrPhaseBiasEntry::hold_generation.  For a key whose entry carries a
-    /// nonzero generation the emitted bias is constant within the generation, so
-    /// a discontinuity-counter change carries no value step and is consumed and
-    /// ignored, while a change of the generation itself re-floats the ambiguity
-    /// through the existing reset path.  Every key it handles is recorded in
-    /// @c RtEpochContext::pb_hold_handled and skipped by whichever of the three
-    /// reactions runs next, so each key is still visited once per epoch.  With
-    /// no held entries the set stays empty and all three are byte-identical.
-    /// With @c processing.ssr_pb_hold_presence_flip armed, the downstream reaction
-    /// skips only the claimed key's counter reaction and still answers its A5
-    /// presence edge.
+    /// Re-expresses one step-test history in this epoch's broadcast record (see rebaseHistoryToRecord)
+    /// and counts the outcome.  A no-op on a correction without a record stamp of its own.
+    void rebaseStepHistory_(const std::string& sat, std::array<std::pair<double, double>, 2>& hist, int n,
+                            int& hist_record, int record, double clock_coeff);
+    void logProducerStatus(RtEpochContext& ctx);        ///< Producer heartbeat → one-shot transition log (RTA-10).
+    /// Phase-bias discontinuity / freshness flip → ambiguity reset.
+    void resetOnPhaseBiasDisc(RtEpochContext& ctx);
+    /// Reaction to a held phase bias (SsrPhaseBiasEntry::hold_generation), run by resetOnPhaseBiasDisc ahead of its
+    /// three reactions.
     void reactToPbHold_(RtEpochContext& ctx);
-    /// One INFO line with the hold-reaction counters; silent unless a held entry
-    /// was ever seen.
-    void logPbHoldSummary_(const char* tag);
-    /**
-     * @brief Count one A5 presence edge if it belongs to a held key.
-     *
-     * Called by the three phase-bias reactions at an A5 edge.  Counts only with
-     * @c processing.ssr_pb_hold_presence_flip armed (the off path never reaches a
-     * claimed key's edge) and only for a key the hold ledger has recorded, so an
-     * unheld key's edge is not attributed to the hold.
-     *
-     * @param key         The "<sat>|<signal>" key.
-     * @param applied_now The bias is applied this epoch (an appearance) or not (a vanish).
-     * @param suppressed  The declared-roster rule left the edge alone.
-     */
+    /// In place of the reset and of the carry (processing.ssr_phase_bias_step_translate): every step of the applied
+    /// bias over the bound translates the ambiguity; where that is refused (always on a between-satellite user) a
+    /// declared one resets it.
+    void translatePhaseBiasStep_(RtEpochContext& ctx);
+    /// In place of the reset (processing.ssr_phase_bias_disc_carry): a declared step or a flip translates the
+    /// ambiguity, or resets it where the carry is refused (always on a between-satellite user).
+    void carryOnPhaseBiasDisc_(RtEpochContext& ctx);
+    struct PhaseBiasOnWire;   ///< What the wire says of one phase bias at this epoch (RealTimeEnginePhaseBiasStep.cpp).
+    /// Read it; the disc counter's memory advances here.
+    PhaseBiasOnWire readPhaseBiasOnWire_(const PppObservation& obs, const std::string& code, const std::string& key,
+                                         bool claimed);
+    /// The flip census and its ARC row, as on the reset path; the suppression verdict is not used.
+    void notePhaseBiasFlip_(const PppObservation& obs, const std::string& code, const std::string& key,
+                            bool applied_now);
+    /// Counts one A5 presence edge if it belongs to a held key.
     void countPbHoldPresenceEdge_(const std::string& key, bool applied_now, bool suppressed);
-    void reinflateOnCodeBiasDisc(RtEpochContext& ctx);  ///< Code-bias datum re-reference → rx code-bias re-inflation.
-    /**
-     * @brief The built-in user's receiver-satellite code-bias state of (@p satellite, @p code) back to the prior
-     *        when the stream's code bias of that pair steps (network.closed_loop.rx_sat_code_bias; card RSCBU).
-     *
-     * A reset, not a repair: the published bias the state was the deviation from has changed.  Counted by kind
-     * and logged.  No-op unless armed on the derived consumer or when the pair has no state.
-     *
-     * @param satellite    Satellite ("G05").
-     * @param code         Raw code signal of the stream record ("C1C").
-     * @param flip         True for a freshness flip, false for a discontinuity counter.
-     * @param epoch_prefix The epoch's log prefix.
-     */
-    void resetRxSatCodeBiasOnStep_(const std::string& satellite, const std::string& code, bool flip,
-                                   const std::string& epoch_prefix);
-    void reinflateOnClockDisc(RtEpochContext& ctx);     ///< Clock datum re-reference → scoped ISB re-inflation (A2).
-    /**
-     * @brief Answer a declared code-level step (processing.ssr_level_step_inflate).
-     *
-     * For each satellite of this epoch whose declared step totals in the SSR store moved
-     * since the engine last read them (the first reading only records), the change of
-     * each of its code signals' prediction is -(clock step) + (that signal's code-bias
-     * step), and sigma is the largest.  The engine's covariance then gains
-     * (k sigma)^2 v v^T along the satellite's phase-blind direction v (ionosphere +1,
-     * each phase ambiguity +alpha_f): the direction an undifferenced consumer absorbed the
-     * old code level in, which the next epochs' code rows re-determine while the phase
-     * rows stay as they were.  No-op when unarmed.
-     */
-    void reactToDeclaredLevelSteps_(RtEpochContext& ctx);
-    /**
-     * @brief Answer a broadcast-baseline jump (processing.ephemeris_jump_reseed).
-     *
-     * For each satellite of this epoch whose orbit came from the live broadcast store
-     * (@c PppObservation::live_orbit; an SP3-modelled satellite is not tested), the
-     * broadcast record its geometry uses (the selection @c Geometry makes: the version
-     * matching the SSR orbit IOD when held) is handed to eph_jump_ (@c GnssProcessor::RealTimeEngine::eph_jump_).  A change of the record's orbit or clock content is
-     * logged with both sources and the modelled-range change Δρ.  When |Δρ| exceeds
-     * the threshold, the states that absorbed the old record's range are re-seeded
-     * (reseedAfterEphemerisJump_ (@c GnssProcessor::RealTimeEngine::reseedAfterEphemerisJump_)): the satellite itself, or, when it is a
-     * between-satellite pivot, every other satellite of its constellation, whose
-     * single-differenced states all carry the pivot's range.  Runs before the
-     * measurement update, so this epoch's rows re-determine the states.  No-op when
-     * unarmed.
-     */
-    void reactToEphemerisJumps_(RtEpochContext& ctx);
-    /**
-     * @brief Re-seed one satellite's states after a broadcast-baseline jump.
-     *
-     * Ionosphere (and its rate) and satellite-bias variances are raised to at least
-     * the jump's square, and every ambiguity of the satellite is reset at a standard
-     * deviation of at least the jump (pending a geometry seed).  The state values are
-     * kept: with the raised variance the next update moves them to what the new record
-     * explains.  States that do not exist are skipped by the primitives.
-     *
-     * @param sat    Satellite id.
-     * @param jump_m |Δρ| of the jump (m).
-     * @return The number of ambiguities reset.
-     */
-    int reseedAfterEphemerisJump_(const std::string& sat, double jump_m);
-    /**
-     * @brief The satellites whose states a jump of @p sat re-seeds.
-     *
-     * @p sat alone, unless it is its constellation's between-satellite pivot: then
-     * every satellite of that constellation in @p state_sats except the pivot.
-     *
-     * @param sat        The satellite whose record jumped.
-     * @param is_pivot   @p sat is the pivot of its constellation.
-     * @param state_sats Satellites holding any state (ionosphere, satellite bias or
-     *                   ambiguity) this epoch.
-     * @return The satellites to re-seed.
-     */
-    static std::set<std::string> ephemerisJumpTargets(const std::string& sat, bool is_pivot,
-                                                      const std::set<std::string>& state_sats);
-    /// The broadcast-baseline jump counters at run end (silent unless armed).
-    void logEphemerisJumpSummary_(const char* tag) const;
-public:
-    /**
-     * @brief The inter-system biases to re-inflate on a clock re-reference.
-     *
-     * A non-reference constellation's own step re-inflates its own ISB; a reference (GPS)
-     * step re-inflates every allocated non-reference ISB, observed this epoch or not (the
-     * ISB is a difference of two clock datums, and a constellation absent from the step
-     * epoch would otherwise return stale by the whole step).  Returned as a set, so each
-     * ISB is re-inflated at most once per epoch.
-     *
-     * @param reference_stepped A reference-constellation clock re-referenced this epoch.
-     * @param stepped           The non-reference ISB names whose own constellation stepped.
-     * @param allocated         The ISB states the consumer holds, keyed by system name
-     *                          (@c StateManager::getSystemTimeOffsetStates()).
-     * @return The ISB names to re-inflate.
-     */
-    static std::set<std::string> isbReinflationSet(bool reference_stepped,
-                                                   const std::set<std::string>& stepped,
-                                                   const std::map<std::string, size_t>& allocated);
-
-    /**
-     * @brief Log this consumer's state-manager re-inflation counters.
-     *
-     * One line, "[RT] state re-inflations (<tag>): code_bias raised=N kept=M | isb ... |
-     * iono ... | iono_rate ... | sat_bias ... | sat_phase_bias ... | sat_clock ...", on the
-     * @c rt_engine logger.  A nonzero kept count names a re-inflation that left a larger
-     * current variance in place, where the earlier rule would have lowered it.
-     *
-     * @param tag Where the line comes from ("end of run", "closed loop", "end of replay").
-     */
-    void logReinflateSummary(const char* tag) const;
-private:
-
-    /// Read the producer's declared signal roster out of the SSR store once per
-    /// epoch, before @c computeModels, and hand it to the latch.
-    /// The latch is decided inside that call at a constellation's first
-    /// epoch, so a declaration that arrives later is too late, and the counters
-    /// record that.  No-op on every wire that carries no declaration (every
-    /// producer before the declared roster, every RTCM stream), which keeps a legacy
-    /// consumer byte-identical.
-    void refreshDeclaredRoster_();
-    /// Classify one fresh-to-stale (or stale-to-fresh) freshness flip against the
-    /// declaration and the family's presence on the wire, count it, and write an
-    /// @c ARC event carrying its identity, up to a per-run cap
-    /// (E3).
-    ///
-    /// @param key       "sat|signal" (phase) or "CB|sat|signal" (code).
-    /// @param sat       Satellite id.
-    /// @param signal    RINEX signal.
-    /// @param cons      Constellation display name.
-    /// @param domain    "phase" or "code".
-    /// @param was_fresh The flag's previous value.
-    /// @param now_fresh Its value now.
-    /// @param on_wire   Whether an ungated read finds a record for this key.
-    /// @param t         Epoch time.
-    /// @return true when the flip is absent by declaration (the network declares
-    ///         no family for this signal) and @c network.closed_loop.roster_latch
-    ///         is armed: the one class whose response the declared roster
-    ///         suppresses.  The reset reaction withholds its reset on true; the
-    ///         carry and translation reactions record the flip and keep their
-    ///         own answer.
+    /// Classifies, counts and traces one freshness flip; true when the declared roster withholds the response.
     bool noteFreshnessFlip_(const std::string& key, const std::string& sat,
                             const std::string& signal, const std::string& cons,
                             const char* domain, bool was_fresh, bool now_fresh,
                             bool on_wire, const GnssTime& t);
+    void reinflateOnCodeBiasDisc(RtEpochContext& ctx);  ///< Code-bias datum re-reference → rx code-bias re-inflation.
+    /// Puts the receiver-satellite code-bias state of (@p satellite, @p code) back to its prior when the stream's bias
+    /// steps.
+    void resetRxSatCodeBiasOnStep_(const std::string& satellite, const std::string& code, bool flip,
+                                   const std::string& epoch_prefix);
+    void reinflateOnClockDisc(RtEpochContext& ctx);     ///< Clock datum re-reference → scoped ISB re-inflation (A2).
+    /// Answers a declared code-level step (processing.ssr_level_step_inflate).
+    void reactToDeclaredLevelSteps_(RtEpochContext& ctx);
+    /// Answers a broadcast-baseline jump (processing.ephemeris_jump_reseed).
+    void reactToEphemerisJumps_(RtEpochContext& ctx);
+    /// Re-seeds one satellite's states after a broadcast-baseline jump; returns the number of ambiguities reset.
+    int reseedAfterEphemerisJump_(const std::string& sat, double jump_m);
+    /// The satellites whose states a jump of @p sat re-seeds.
+    static std::set<std::string> ephemerisJumpTargets(const std::string& sat, bool is_pivot,
+                                                      const std::set<std::string>& state_sats);
 
-    // --- Estimation tail (RealTimeEngineEstimate.cpp; the network's atmosphere
-    // RealTimeEngineNetworkAtmosphere.cpp, the detached hold RealTimeEngineDetachedHold.cpp) ---
+    // --- Code-bias gap response (RealTimeEngineCodeBiasGap.cpp) ---
+    // Three places of the epoch: with the reactions above, in the update, before the integer search.
+    /// The gap edges of this epoch: which modelled code signals lack their code bias, on the satellites the stream
+    /// corrects; no-op unarmed.
+    void observeCodeBiasGaps_(RtEpochContext& ctx);
+    /// Adds the code rows without their bias to the update's exclusions (mode full), a reference satellite's excepted.
+    void addCodeBiasGapExclusions_(std::set<std::string>& excluded);
+    /// Before the integer search: tests the holds of the satellites whose code bias returned and re-floats a satellite
+    /// that fails; mode full also bars new fixes of a satellite in a gap or just out of one.  No-op unarmed.
+    void revalidateCodeBiasGaps_(RtEpochContext& ctx);
+    /// Write this epoch's gap events to the log and the consumer satellite trace, then clear them.
+    void flushCodeBiasGapEvents_();
+
+    // --- The update (RealTimeEngineEstimate.cpp; the innovation screen RealTimeEngineScreen.cpp) ---
     void runMeasurementUpdate(RtEpochContext& ctx);     ///< KF update with the outlier / pivot-handover rebuild loop.
-    void applyFloatPhaseScale_(RtEpochContext& ctx);    ///< The receiver's own phase factor on float satellites' phase rows (float_phase_scale).
-    void observeFloatPhaseScale_(RtEpochContext& ctx);  ///< Feeds the committed update's post-fit rows to the phase-factor estimator.
-    /**
-     * @brief Closes the epoch's post-fit screen events (filter.trace_postfit_screen; the arming gate is its first
-     *        statement): the filter's rows, the re-admissions of code rows excluded earlier (the committed update's
-     *        code rows), the held flag from the resolver's held set, and one hold release of its own kind (a
-     *        counter on the resolver and an rt_engine line) per held satellite whose phase row the screen reset.
-     *        Telemetry only: no state, hold or exclusion changes.
-     *
-     * @param ctx The epoch's context (reads the committed update).
-     */
+    /// The receiver's own phase factor on float satellites' phase rows (float_phase_scale).
+    void applyFloatPhaseScale_(RtEpochContext& ctx);
+    /// Builds the epoch's first measurement pass with the innovation screen applied; false when the screen is off.
+    bool screenInnovations_(RtEpochContext& ctx, std::set<std::string>& excluded);
+    /// Resolve the screen's knobs from the config onto innovation_screen_ once.
+    void configureInnovationScreen_();
+    /// Test @p mu against the predicted covariance and return the epoch's decisions.
+    /// Reads the state covariance and the screen's episode ledger; writes only the ledger.
+    InnovationScreen::Outcome evaluateInnovationScreen_(const EpochMeasurement& mu);
+    /// Applies @p out: log, trace, exclusions and re-floats (observe mode: log and trace only).
+    void applyInnovationScreen_(const InnovationScreen::Outcome& out,
+                                std::set<std::string>& excluded);
+    /// Closes the epoch's post-fit screen events (filter.trace_postfit_screen); telemetry only.
     void observePostFitScreen_(RtEpochContext& ctx);
+    /// Feeds the committed update's post-fit rows to the phase-factor estimator.
+    void observeFloatPhaseScale_(RtEpochContext& ctx);
     void applyZwdConstraint(RtEpochContext& ctx);       ///< Soft a-priori ZWD pseudo-observation.
+
+    // --- The network's atmosphere, after the update (RealTimeEngineNetworkAtmosphere.cpp) ---
     void applyNetworkIonoPrior(RtEpochContext& ctx);    ///< Network slant-iono BLUP prior (ionosphere-weighted).
-    void applyNetworkIonoFile_(RtEpochContext& ctx);    ///< The network's slant ionosphere from a network run's traces, between-satellite rows (network.closed_loop.iono_file).
-    void applyNetworkZwdPrior_(RtEpochContext& ctx);    ///< The wet-delay seed from a network run's station wet delays, one row per state birth (network.closed_loop.zwd_prior "seed").
-    /// One row per offered satellite of the file corrections into logs/iono_file_trace.csv (no-op when the trace is not open).
-    void countRegionalPlaneEpoch_(double gps_seconds, bool has_epoch, const IonoFileDecision& dec);   ///< The regional wire's counts of one plane epoch (card RGW, measure only).
+    /// The network's slant ionosphere from a network run's traces, between-satellite rows
+    /// (network.closed_loop.iono_file).
+    void applyNetworkIonoFile_(RtEpochContext& ctx);
+    /// The regional wire's counts of one plane epoch (card RGW, measure only).
+    void countRegionalPlaneEpoch_(double gps_seconds, bool has_epoch, const IonoFileDecision& dec);
+    /// One row per offered satellite of the file corrections into logs/iono_file_trace.csv (no-op when the trace is not
+    /// open).
     void writeIonoFileTrace_(const GnssTime& t, const std::vector<IonoFileCorrection>& corr,
                              const std::map<std::string, IonoFileUserState>& state,
                              const std::map<std::string, double>& elevation, const IonoFileDecision& dec,
                              bool applied);
+    /// The wet-delay seed from a network run's station wet delays, one row per state birth
+    /// (network.closed_loop.zwd_prior "seed").
+    void applyNetworkZwdPrior_(RtEpochContext& ctx);
+
+    // --- The integers (RealTimeEngineEstimate.cpp; the observe search RealTimeEngineArObserve.cpp; the fixing bar and
+    // the detached hold, estimation.ambiguity_resolution.detached_hold, RealTimeEngineDetachedHold.cpp) ---
     void resolveAmbiguities(RtEpochContext& ctx);       ///< Integer ambiguity resolution (MLAMBDA).
-    // --- The detached hold (estimation.ambiguity_resolution.detached_hold, card HRT design (b)) ---
+    /// The observe-mode integer search (network.closed_loop.ar_observe), called first by resolveAmbiguities; writes no
+    /// state.
+    void observeIntegerSearch_(RtEpochContext& ctx);
+    /// The fixing bar of a refused product contract at the integer step: false when not barred; barred, it releases
+    /// every hold at the first epoch under the bar and returns true (the caller skips the search).
+    bool fixingBarredEpoch_(RtEpochContext& ctx);
     /// Drop from the memory every member whose ambiguity restarted or left the state (counted).
     void heldForget_(const std::string& epoch_prefix);
     /// The test of each constellation's held set against the float, traced; under act a set above the level leaves.
@@ -2207,104 +1574,99 @@ private:
     void heldView_(Eigen::VectorXd& x, Eigen::MatrixXd& P) const;
     /// The returns of released sets: same or other integers, minutes without a member (log lines and counters).
     void heldNoteReturns_(double t_s, const std::string& epoch_prefix);
-    /// The run-end line of the detached hold (counts, test, releases, the closure identity).
-    std::string detachedHoldRunEndLine() const;
-    /**
-     * @brief The observe-mode integer search (RealTimeEngineArObserve.cpp), called first by
-     *        resolveAmbiguities (@c GnssProcessor::RealTimeEngine::resolveAmbiguities).
-     *
-     * Self-gated on @c network.closed_loop.ar_observe (derived as
-     * @c GnssConfig::arObserve) and on an applied update.  It forms the epoch's
-     * between-satellite single-difference ambiguities from a copy of the state, searches them
-     * (@ref observeIntegerSearch) and keeps the outcome in @ref arObserveEpoch; it reads the
-     * state, the covariance, the modeled observations and the SSR store and writes none of them,
-     * so with it armed and the AR mode 0 every pre-existing output is bit-identical.
-     * Candidates are the ambiguity states the resolver would pair (same exclusions: a zero
-     * value or variance, an elevation under the AR mask, an unresolvable ambiguity, a
-     * constellation outside the AR set), without the iono-free keys and GLONASS; with
-     * @c network.require_signal_integer_for_ar on they must also be integer-grade on a chain
-     * wire with a component (@ref setWireChainContext).  Like the resolver, the integer
-     * search waits for the 3D position sigma to fall below a bar (the search of an unconverged
-     * float can run for an unbounded time): the larger of
-     * @c estimation.ambiguity_resolution.max_position_sigma_m and 0.20 m, the ceiling the
-     * loader puts on the resolver's own bar for a direct per-band search.  Until then the epoch
-     * records only its float position and is counted as gated.
-     */
-    void observeIntegerSearch_(RtEpochContext& ctx);
-    /// The fixing bar of a refused product contract at the integer step: false when not barred; barred, it releases
-    /// every hold at the first epoch under the bar and returns true (the caller skips the search).
-    bool fixingBarredEpoch_(RtEpochContext& ctx);
-    void writeEpochTraces(RtEpochContext& ctx);         ///< Posterior extract, epoch log line, trace-logger sweep.
 
-    // --- RT filter-state snapshot (RealTimeEngineStateSnap.cpp) -----------
-    // The consumer-side warm start, the complement of RTB-7.  Armed by
-    // realtime.state_snapshot_path; all three are no-ops (byte-identical) with
-    // the path empty.  loadStateSnapshotStaged_ runs at the initialize() tail
-    // and only stages the parsed file.  applyStagedStateSnapshot_ runs at the
-    // top of the first processEpoch, the first point at which the fingerprint
-    // can be checked against the fully armed engine (setSsrStore /
-    // setConsumeNetworkIono run after initialize()) and the age against a real
-    // epoch time.  A refused stage is discarded with a logged reason and the
-    // cold start proceeds unchanged.  writeStateSnapshot_ runs at the
-    // processEpoch tail on the configured data-time cadence.
-    uint64_t rtSnapshotFingerprint_() const;            ///< FNV-1a over the state-meaning config facts.
+    // --- The end of the epoch (RealTimeEngineEstimate.cpp; the ambiguity level check RealTimeEngineAmbLevel.cpp) ---
+    void writeEpochTraces(RtEpochContext& ctx);         ///< Posterior extract, epoch log line, trace-logger sweep.
+    /// The phase-colour column's run statistics (writeEpochTraces).
+    void accumulateUserColourState_(bool held);
+    /// Re-validates the float ambiguities against their own code level (processing.amb_level_check); refloats in act
+    /// mode.
+    void checkAmbiguityLevel_(RtEpochContext& ctx);
+    /// Restart @p sat's level window because a reaction wrote its ambiguity this
+    /// epoch.  No-op unless the check is armed.
+    void noteAmbLevelDisturbed_(const std::string& sat);
+
+    // --- Observability, between the steps above (RealTimeEngineSsrDiag.cpp) ---
+    void logSsrCoverage(RtEpochContext& ctx);    ///< Per-epoch SSR coverage summary line.
+    void traceSsrConsumer(RtEpochContext& ctx);  ///< Consumer-side SSR-application CSV (L10).
+    /// Harvests this epoch's rows of the per-satellite readout, after the update and AR; no-op unless armed.
+    void traceConsumerSat_(RtEpochContext& ctx);
+    /// Records what a reaction did to @p key ("<sat>|<signal>" or "<sat>|CLK"; "<sat>|LVL" and "<sat>|EPH", which no
+    /// row reads) for this epoch's rows; no-op unless armed.
+    void noteConsumerSatEvent_(const std::string& key, const char* action);
+    /// The covariance audit's checkpoint after the step named @p step (processing.cov_audit); measure-only.
+    void auditCovariance_(const char* step);
+
+    // --- RT filter-state snapshot (RealTimeEngineStateSnap.cpp) ---
+    // The consumer-side warm start, armed by realtime.state_snapshot_path: with the path empty the load, the restore
+    // and the cadence write do nothing.  writeStateSnapshotTo uses the harvest and the fingerprint without the path.
     void loadStateSnapshotStaged_();                    ///< Parse + stage the snapshot file (initialize tail).
-    void applyStagedStateSnapshot_(RtEpochContext& ctx);///< One-shot: age/fingerprint gate, layout rebuild, wholesale x/P + baselines restore.
+    /// One-shot: age/fingerprint gate, layout rebuild, wholesale x/P + baselines restore.
+    void applyStagedStateSnapshot_(RtEpochContext& ctx);
     void writeStateSnapshot_(RtEpochContext& ctx);      ///< Cadence-gated atomic snapshot write.
-    /// Harvest the live filter memory into @p out stamped at @p at (the shared
-    /// body of writeStateSnapshot_ and writeStateSnapshotTo).  False
-    /// + @p why when the dynamic layout is unserializable (warned once per run).
-    bool harvestStateSnapshot_(struct RtStateSnapshot& out, const GnssTime& at,
+    /// Harvests the live filter memory into @p out, stamped at @p at; false with @p why when the layout cannot be
+    /// written.
+    bool harvestStateSnapshot_(RtStateSnapshot& out, const GnssTime& at,
                                const std::string& epoch_prefix, std::string* why);
+    uint64_t rtSnapshotFingerprint_() const;            ///< FNV-1a over the state-meaning config facts.
 
     // =====================================================================
     // initialize() seams (RealTimeEngineInit.cpp)
     // =====================================================================
-    // Construction phase, run once before any frame is decoded.  The order is a
-    // dependency chain: initProducts builds the product and RINEX parsers,
-    // initStateManagerAndApriori reads the RINEX header for the a-priori seed,
-    // and initProcessingComponents binds the models and the filter to the
-    // parsers and the StateManager.  seedInitialState() must follow
-    // initProcessingComponents(), which constructs the PppModel it calls
-    // (PppModel::initializeState).  It applies the Earth-centred fallback after
-    // initializeState and before the state-vector sync; a seed written to the
-    // state vector earlier would be overwritten with ppp_state_'s zero position.
-    // On a live stream (no RINEX APPROX POSITION) a zero position makes
-    // computeModels reject every satellite (receiver-position check,
-    // |r| < 1 km), so WLS never runs and the filter cannot bootstrap.
+    // Construction phase, run once before any frame is decoded.  The order is a dependency chain (that file's banner);
+    // seedInitialState() must follow initProcessingComponents().
 
     void armSsrStoreOptions();          ///< Leap-second override + the opt-in process-wide SSR store policies.
-    bool initProducts();                ///< Product/RINEX parsers, antenna seeding, product load + cache. False on cache failure.
+    /// Product/RINEX parsers, antenna seeding, product load + cache. False on cache failure.
+    bool initProducts();
     void initStateManagerAndApriori();  ///< StateManager + the coarse a-priori position seed.
-    void initProcessingComponents();    ///< Models, filter, aiding, WLS, slip detectors + the "not wired into RT" warnings.
+    /// Models, filter, aiding, WLS, slip detectors + the "not wired into RT" warnings.
+    void initProcessingComponents();
+    /// Fills the wire sources' tables and events from the product records, once (cards NIW, RGW).
+    void buildRegionalWire_();
+    /// Logs the regional pair's end once (card RGW: a changed K block or S posture).
+    void logRegionalPairEnd_();
+    /// Reads the network run's traces when network.closed_loop.iono_file is on (throws on a failed read).
+    void initNetworkIonoFile_();
+    /// Reads the network run's station wet delays when network.closed_loop.zwd_prior is "seed" (throws on a failed read
+    /// or a troposphere posture unlike the user's).
+    void initNetworkZwdPrior_();
+    /// The cadence and the 1 s carry (card U1S): opens the carry traces under "network_epochs" (throws with obs-SSR
+    /// sync on).
+    void initCarry_();
     void initAmbiguityResolver();       ///< MLAMBDA resolver setup.
-    /// The receiver class's error scales of the fixing-gate forms from the header's receiver type (silent unless a form is armed).
+    /// The receiver class's error scales of the fixing-gate forms from the header's receiver type (silent unless a form
+    /// is armed).
     void applyReceiverClassScales(AmbiguityResolverConfig& ar_config) const;
-    void initNetworkIonoFile_();        ///< Reads the network run's traces when network.closed_loop.iono_file is on (throws on a failed read).
-    void initNetworkZwdPrior_();        ///< Reads the network run's station wet delays when network.closed_loop.zwd_prior is "seed" (throws on a failed read or a troposphere posture unlike the user's).
-    void initCarry_();                  ///< The cadence and the 1 s carry (card U1S): opens the carry traces under "network_epochs" (throws with obs-SSR sync on).
+    void seedInitialState();            ///< initializeState + the Earth-centred a-priori fallback.
+    void initTraceLoggers();            ///< TraceLogger, the L10 SSR-consumer trace, slip traces.
 
     // =====================================================================
     // The user's cadence and 1 s carry (RealTimeEngineCarry.cpp, card U1S)
     // =====================================================================
-    /// The model terms of one satellite at one time and position that the carry differences.
-    struct CarryModelValue {
-        double          m_m{ 0.0 };            ///< The filter's model without wind-up, receiver clock and ambiguity (IF, m).
-        double          wu_angle_rad{ 0.0 };   ///< The raw wind-up angle (0 when wind-up is off).
-        double          elevation_deg{ 0.0 };
-        Eigen::Vector3d los{ Eigen::Vector3d::Zero() };
-        double          mf_w{ 0.0 };
-    };
+
+    /// Whether @p t is one of the network's epochs (a 30 s grid until the settings are read).
     bool isNetworkEpoch_(const GnssTime& t) const;
+    /// Under "every_epoch": warns once when the observations come faster than the network's interval.
     void cadenceGuard_(const std::vector<RinexObservation>& obs);
+    /// The buffer's bound: the outage bound or the handover's wait, whichever is longer, plus one interval, so a
+    /// network epoch waiting for its records is never folded before it is decided.
+    double cadenceBufferKeep_() const;
+    /// Which satellites the carry may still use at @p obs: loss of lock, a missing second, the geometry-free step; the
+    /// exits go into @p row.
     void carryContinuity_(const std::vector<RinexObservation>& obs, CarryOutputRow& row);
+    struct CarryModelValue;   ///< The model terms the carry differences (RealTimeEngineCarry.cpp).
+    /// The filter's model terms of one satellite at @p st; false when the geometry cannot be computed.
     bool carryModel_(const RinexObservation& o, const CarryPair& p, const PppState& st,
                      CarryModelValue& out) const;
+    /// The position at @p obs carried from the anchor @p a by its phase differences; @p model_failed counts, @p exited
+    /// names the satellites that left.
     CarrySolution carryFrom_(CarryAnchor& a, const std::vector<RinexObservation>& obs, Eigen::Vector3d& x,
                              int& model_failed, std::vector<std::string>* exited);
     /// The anchor of an update at the time of @p epoch (the taken epoch); alive only the satellites without a break
     /// after that time.
     void carryAnchor_(const std::vector<RinexObservation>& epoch);
+    /// One row of closed_loop_carry_spans.csv for each older anchor carried to @p obs (trace_spans only).
     void carrySpans_(const std::vector<RinexObservation>& obs);
     /// A network epoch the filter ran after later seconds (a handover that waits): the counters, the anchor from that
     /// epoch and its update row.
@@ -2315,39 +1677,65 @@ private:
     /// One row of closed_loop_carry.csv at the time of @p obs; @p late_s >= 0 marks an update applied that late.
     void carryWrite_(const std::vector<RinexObservation>& obs, CadenceStep step, const CarryOutputRow& exits,
                      double late_s = -1.0);
-    /// The buffer's bound: the outage bound or the handover's wait, whichever is longer, plus one interval, so a
-    /// network epoch waiting for its records is never folded before it is decided.
-    double cadenceBufferKeep_() const;
-    void buildRegionalWire_();          ///< Fills the wire sources' tables and events from the product records, once (cards NIW, RGW).
-    void ingestSbfNavigation_(const SbfParser& parser);   ///< A decoded SBF block's ephemeris and subframes into the live store.
-    void logRegionalPairEnd_();         ///< Logs the regional pair's end once (card RGW: a changed K block or S posture).
-    void logRegionalWireRunEnd_(const char* tag) const;   ///< The regional wire's and the regional tables' run-end lines (card RGW).
-    void seedInitialState();            ///< initializeState + the Earth-centred a-priori fallback.
-    void initTraceLoggers();            ///< TraceLogger, the L10 SSR-consumer trace, slip traces.
 
     // =====================================================================
     // feedRtcmFrame() seams (RealTimeEngineIngest.cpp)
     // =====================================================================
-    // The observation-buffering loop and the broadcast-ephemeris push stay in
-    // the driver: both call anonymous-namespace helpers (isSystemActive,
-    // refreshGlonassSlots) that are file-local to RealTimeEngine.cpp by design,
-    // and moving those into a new internal header to relocate 51 lines costs
-    // more than leaving the two blocks in place.
+    // The observation-buffering loop and the broadcast-ephemeris push stay in the driver (that file's banner).
 
     /// Push decoded SSR records under the per-stream RTA-8(b) accept policy.
     /// @return the number of records the policy dropped (never pushed).
     std::size_t ingestSsrRecords(RtcmParser& parser, SsrAcceptPolicy accept);
-
     /// Per-frame SSR / ephemeris ingest counters + the obs↔SSR drain trigger.
     void logRtcmIngestCounters(RtcmParser& parser, std::size_t n_ssr_dropped);
-
     /// RTCM 1005/1006 reference-station ARP → filter a-priori seed (RTA-12(3) gated).
     void seedAprioriFromStationCoords(RtcmParser& parser);
+    /// A decoded SBF block's ephemeris and subframes into the live store.
+    void ingestSbfNavigation_(const SbfParser& parser);
+
+    // =====================================================================
+    // Run-end lines: one function a subject, in the file of its subject
+    // =====================================================================
+    // logUserRunEndReport (RealTimeEngineRunEnd.cpp) calls the first group in this order, with the public
+    // logArObserveSummary before logArFixQualitySummary; flush() has an order of its own.  The tag says where a line
+    // comes from ("end of run", "closed loop", "end of replay").  A part that is not armed, or has met nothing, prints
+    // nothing; logArFixQualitySummary and logReinflateSummary always print.
+    void logRosterConsumerSummary(const char* tag) const;    ///< The declared signal roster: both censuses.
+    void logPbHoldPresenceSummary(const char* tag) const;    ///< The presence edges of held phase-bias keys.
+    void logInnovationScreenSummary(const char* tag) const;  ///< The innovation screen.
+    void logStampedRecordSummary(const char* tag) const;     ///< Stamped records not held; the tests' record changes.
+    void logGrossRowTestSummary(const char* tag) const;      ///< The pre-update gross-error test.
+    void logCodeBiasGapSummary(const char* tag) const;       ///< The code latch's coverage, the code-bias gap response.
+    void logCarrySummary(const char* tag) const;             ///< The cadence and the 1 s carry.
+    void logCovAuditSummary(const char* tag) const;          ///< The covariance audit.
+    void logRxSatCodeBiasSummary(const char* tag) const;     ///< The receiver-satellite code-bias states.
+    void logThreeCarrierSummary(const char* tag) const;      ///< The three-carrier slip test.
+    void logGfJumpSummary(const char* tag) const;            ///< The geometry-free jump test.
+    void logPairStepSummary(const char* tag) const;          ///< The pair-step test.
+    void logWindUpRestartSummary(const char* tag) const;     ///< The wind-up restart response, the accumulator's walk.
+    void logUnrecordedGateSummary(const char* tag) const;    ///< Satellites without their stream records.
+    void logArFixQualitySummary(const char* tag) const;      ///< The filter, the integer resolver, the parts it calls.
+    void logReinflateSummary(const char* tag) const;         ///< The state re-inflations, the declared level steps.
+    void logDatumHoldSummary(const char* tag) const;         ///< The keep-holds reaction to a datum change.
+    void logMarkKeepSummary(const char* tag) const;          ///< The keep reaction to a single-satellite mark.
+    void logUnsettledFloatSummary(const char* tag) const;    ///< The float kept through unsettled time.
+    void logAmbLevelCheckSummary_(const char* tag);          ///< The ambiguity level check.
+    void logPbStepTranslateSummary_(const char* tag);        ///< The translation of every phase-bias step.
+    void logPbDiscCarrySummary_(const char* tag);            ///< The carry of a declared phase-bias step.
+    void logEphemerisJumpSummary_(const char* tag) const;    ///< The broadcast-baseline jumps.
+    // Called by logArFixQualitySummary, in this order:
+    void logRegionalWireRunEnd_(const char* tag) const;      ///< The regional wire, the plane's and the seed's tables.
+    std::string detachedHoldRunEndLine() const;              ///< The detached hold.
+    void logUserColourStateSummary_(const char* tag) const;  ///< The phase-colour column per satellite.
+    // Called by flush() and not by the report; the two mismatch counts also every 300 epochs:
+    void logPbHoldSummary_(const char* tag);                 ///< The reaction to held phase biases.
+    void logBiasAttrMismatchSummary(const char* tag);        ///< SSR bias attribute mismatches.
+    void logOrbitEchoMismatchSummary(const char* tag);       ///< Orbit/clock coherence-echo mismatches.
 
     GnssConfig&  config_;
     LogManager&  log_manager_;
 
-    // Processing components (same as Application, but owned here).
+    // --- The processing components (the same as Application's, but owned here) ---
     std::unique_ptr<ProductParser>       product_parser_;
     std::unique_ptr<RinexParser>         rinex_parser_;
     std::optional<StationConfig>         station_header_;   ///< The header of a receiver without a file (setStationHeader).
@@ -2368,187 +1756,63 @@ private:
     std::unique_ptr<SoftLliBridge>       soft_lli_;
     std::unique_ptr<AmbiguityResolver>   ambiguity_resolver_;
     std::unique_ptr<TraceLogger>         trace_logger_;
-    /// Consumer-side SSR-application trace (network.trace_ssr_consumer), L10.  Opened in
-    /// initialize() into the same "logs" dir as the producer traces; one row per modeled
-    /// sat per processed epoch recording correction age / clk-applied / URA R-inflation /
-    /// disc counters.  Never opened when the toggle is off (byte-identical).
-    std::ofstream                        ssr_consumer_trace_;
 
+    // --- The estimate and the run ------------------------------------------------
+    PppState ppp_state_{};
+    Eigen::Vector3d initial_position_{ 0.0, 0.0, 0.0 };
+    uint64_t  epoch_count_{ 0 };
+    bool      first_epoch_{ true };
+
+    // --- The input: the receiver's stream, and which epochs are processed --------
+    RtcmIngestState ingest_;   ///< The RTCM input: the parser, the lock times, the epoch being put together.
     /// Assembles broadcast ephemeris from raw SBF nav subframes (GPSRawCA/
     /// GALRawINAV/BDSRaw); persistent across blocks, feeds LiveEphemerisStore.
     SubframeAssembler                    subframe_assembler_;
+    EpochAdmissionState admission_;   ///< What decides whether an epoch is processed (RealTimeEngineAdmit.cpp).
+    /// Logged once when the a-priori is taken from PVTGeodetic.
+    bool apriori_seeded_from_pvt_{ false };
+    /// Logged once when the a-priori is taken from an RTCM 1005/1006 station ARP.
+    bool apriori_seeded_from_station_{ false };
+    /// Warned once that a decoded 1005/1006 ARP failed the realtime.arp_blunder_gate_m cross-check against the existing
+    /// a-priori or the configured reference position (RTA-12(3)).
+    bool arp_blunder_warned_{ false };
 
-    PppState ppp_state_{};
-    Eigen::Vector3d initial_position_{ 0.0, 0.0, 0.0 };
+    // --- The user's cadence and the 1 s carry ------------------------------------
+    UserCadenceState cadence_;   ///< The user's cadence: its settings, the epochs' buffer, the guard.
+    UserCarryState   carry_;     ///< The 1 s carry between two updates.
+    /// The age of every output row in a live rehearsal (logs/output_age.csv; armed by the live path only).
+    OutputAgeTrace output_age_;
 
+    // --- The SSR stores this engine reads, and what it last saw there ------------
     /// Non-owning SSR store override; nullptr -> process-wide singleton.
     /// Set by setSsrStore() when consume_bias is true, so this is the
     /// bias-routed store that ssrStore() returns.
     const SsrCorrectionStore* ssr_store_override_{ nullptr };
-
     /// The clock-routed store (per setSsrStore's consume_clock), on which
     /// GnssCorrections tallies orbit-echo mismatches.  The
     /// ssr_store_override_ above is bias-routed (consume_bias), so the two differ
     /// under a clock-on/bias-off profile; the echo summary reads this one, since
     /// the bias-routed store never holds a split consumer's mismatches.
     const SsrCorrectionStore* clock_store_override_{ nullptr };
-
-    /// Consume the network slant-iono supply as a tight per-sat prior (see
-    /// @ref setConsumeNetworkIono).  Default false ⇒ processEpoch builds no iono
-    /// pseudo-observation (byte-identical).
-    bool consume_network_iono_{ false };
-
-    /// Most recent epoch's AR result + whether AR ran (closed-loop metrics).
-    AmbiguityResolution last_ar_result_{};
-    bool last_ar_ran_{ false };
-    bool fixing_barred_{ false };                  ///< A refused product contract bars fixing (setFixingBarred).
-    bool fixing_bar_released_{ false };            ///< The holds were released under the current bar.
-    long long n_fixing_barred_epochs_{ 0 };        ///< Epochs that reached the integer step under the bar.
-    long long n_fixing_bar_released_{ 0 };         ///< Satellites whose holds the bar released.
-    HeldMemory held_memory_;                       ///< The detached hold's integers (the only record of a fix).
-    Eigen::VectorXd held_fix_x_;                   ///< The epoch's output: the float conditioned on the memory.
-    Eigen::MatrixXd held_fix_P_;                   ///< Its covariance.
-    bool held_fix_valid_{ false };                 ///< True once an output was formed.
-    std::vector<HeldTestTraceRow> held_test_rows_; ///< This epoch's rows of the test trace.
-    std::vector<PostFitScreenRow> postfit_screen_rows_; ///< This epoch's post-fit screen rows (trace key armed).
-    PostFitScreenLedger postfit_screen_ledger_;   ///< Cross-epoch: code rows out awaiting re-admission, counts.
-    DetachedHoldCounters held_counters_;           ///< Run counters of the detached hold.
-    std::map<char, int> held_above_run_;           ///< Consecutive epochs above the level, per constellation.
-    /// A released set awaiting its satellites' return (after_same / after_other).
-    struct HeldReleaseOpen {
-        char constellation{ 'G' };   ///< Constellation released.
-        double t_s{ 0.0 };           ///< Continuous GPS seconds of the release.
-        HeldMemory released;         ///< The groups released.
-        double t_first_member{ -1.0 };   ///< First epoch with a member of that constellation again (-1: none yet).
-    };
-    std::vector<HeldReleaseOpen> held_releases_open_;   ///< Releases whose return is not yet classified.
-
-    // --- Keep-holds reaction to a datum change (card DHH); touched only when armed ---
-    DatumHoldState datum_hold_;
-
-    // --- Keep reaction to a single-satellite mark (card SMK); touched only when armed ---
-    MarkKeepState mark_keep_;
-
-    // --- The float kept through a satellite's unsettled time; touched only when armed ---
-    UnsettledFloatState unsettled_float_;
-
-    // --- The step-test histories of the three reactions above, across a change of broadcast record ---
-    /// Step-test histories re-expressed in a new broadcast record (realtime/UserReadClock.hpp), and
-    /// record changes whose step was not known (left as they were); logged at run end when nonzero.
-    long long rec_hist_rebased_{ 0 };
-    long long rec_hist_unknown_{ 0 };
-    /// Re-expresses one step-test history in this epoch's broadcast record (see rebaseHistoryToRecord)
-    /// and counts the outcome.  A no-op on a correction without a record stamp of its own.
-    void rebaseStepHistory_(const std::string& sat, std::array<std::pair<double, double>, 2>& hist, int n,
-                            int& hist_record, int record, double clock_coeff);
-
-    // --- Per-satellite consumer readout (network.trace_consumer_sat) ---
-    /// Armed by @ref setConsumerSatTrace.  Gates both the tail harvest and the
-    /// per-key event recording (noteConsumerSatEvent_ (@c GnssProcessor::RealTimeEngine::noteConsumerSatEvent_)), so an unarmed
-    /// engine does no allocation and no map write anywhere on the epoch path.
-    bool consumer_sat_trace_{ false };
-    /// This epoch's harvested rows (cleared at the top of every processEpoch).
-    std::vector<ConsumerSatRow> consumer_sat_rows_;
-    /// This epoch's consumer reactions, "<sat>|<signal>" or "<sat>|CLK" -> the
-    /// action name(s).  Filled by noteConsumerSatEvent_ (@c GnssProcessor::RealTimeEngine::noteConsumerSatEvent_) from the datum-break
-    /// seams (which run before the measurement update) and from the level check
-    /// (at the tail, before the harvest), and drained by traceConsumerSat_ (@c GnssProcessor::RealTimeEngine::traceConsumerSat_);
-    /// cleared with the row buffer.
-    std::map<std::string, std::string> consumer_sat_events_;
-
-    // --- Observe-mode integer search (network.closed_loop.ar_observe) ---
-    /// The latest epoch's search output: cleared by the first admission seam of every epoch
-    /// (admitBacklogAndSync (@c GnssProcessor::RealTimeEngine::admitBacklogAndSync)) and filled by the search stage (@ref arObserveEpoch).
-    ArObserveEpoch ar_observe_epoch_;
-    /// Run totals of the search (printed by @ref logArObserveSummary).
-    ArObserveCounters ar_observe_counters_;
-    /// The receiver's own phase factor (phase_scale_measure, float_phase_scale); untouched with both off.
-    FloatPhaseScale float_phase_scale_;
-    /// The factors applied to the satellites' phase rows this epoch (float_phase_scale; empty otherwise).
-    std::map<std::string, double> float_phase_scale_map_;
-    /// The network run's slant ionosphere and integer flags (network.closed_loop.iono_file); null when off.
-    std::unique_ptr<NetworkIonoFile> iono_file_;
-    /// The wet-delay seed's table, seeded flag and counters (network.closed_loop.zwd_prior "seed"); null when off.
-    /// A member, not epoch context: the seeded flag must survive from epoch to epoch.
-    std::unique_ptr<NetworkZwdPrior> zwd_prior_;
-    /// The product records of the wire sources (network.closed_loop.iono_source and zwd_prior_source "wire", cards
-    /// NIW, RGW): not owned, set by setRegionalWireRecords before initialize; null otherwise.
-    const std::vector<NetworkProductRecord>* regional_records_{ nullptr };
-    /// The cadence and carry settings (network.closed_loop.cadence, carry.*); null before initialize.
-    std::shared_ptr<const UserCarryConfig> carry_cfg_;
-    /// The observation epochs since the last one handed to the filter, with their pending flags ("network_epochs").
-    ObsEpochBuffer cadence_buffer_;
-    UserCarryState carry_;
-    /// The every_epoch guard: the previous epoch's time and whether its one warning has gone out.
-    double cadence_guard_prev_s_{ -1.0 };
-    bool cadence_guard_warned_{ false };
-    /// The producer's H heartbeats of those records (the withheld epochs): not owned; null otherwise.
-    const std::vector<NetworkProducerStatus>* regional_statuses_{ nullptr };
-    /// The wire sources' fill, events and the user's counts of them (card RGW); null unless a wire source is armed.
-    std::unique_ptr<RegionalWireUser> regional_wire_;
-    /// The satellites whose plane correction was active at the previous plane epoch (the re-anchor counter).
-    std::set<std::string> regional_plane_active_;
-    /// The user's span of plane and seed epochs, continuous GPS seconds (the station events; NaN before the first).
-    double regional_plane_first_s_{ std::numeric_limits<double>::quiet_NaN() };
-    double regional_plane_last_s_{ std::numeric_limits<double>::quiet_NaN() };
-    double regional_seed_first_s_{ std::numeric_limits<double>::quiet_NaN() };
-    double regional_seed_last_s_{ std::numeric_limits<double>::quiet_NaN() };
-    /// The file corrections' per-satellite events and counters (network.closed_loop.iono_file).
-    NetworkIonoConstraint iono_file_constraint_;
-    /// East and north offsets of the file's receivers from the consumer's a priori position (plane).
-    IonoFileOffsets iono_file_offsets_;
-    /// The per-satellite trace of the file corrections (logs/iono_file_trace.csv; open only with the key on).
-    std::ofstream iono_file_trace_;
-    /// The age of every output row in a live rehearsal (logs/output_age.csv; armed by the live path only).
-    OutputAgeTrace output_age_;
-    /// What the wire declares about its integer frame (@ref setWireChainContext).
-    WireChainContext wire_chain_;
-    bool ar_observe_logged_{ false };       ///< One-shot echo of the armed search and its gate.
-    bool ar_observe_gate_warned_{ false };  ///< One-shot warning that the chain gate admitted nothing.
-
-    /// The declared code-level step totals last read per satellite
-    /// (reactToDeclaredLevelSteps_ (@c GnssProcessor::RealTimeEngine::reactToDeclaredLevelSteps_)), and its counters.
-    std::map<std::string, SsrCorrectionStore::DeclaredLevelSteps> level_steps_seen_;
-    long long level_step_events_{ 0 };     ///< (sat, epoch) declared code steps above the dead band
-    long long level_step_inflated_{ 0 };   ///< …answered by an inflation
-    long long level_step_refused_{ 0 };    ///< …refused: no ionosphere state, a frozen row, or no ambiguity
-    double    level_step_sigma_sum_{ 0.0 };///< sum of the answered sigmas (m)
-    double    level_step_sigma_max_{ 0.0 };///< largest answered sigma (m)
-
-    /// The broadcast record each satellite used last and the range-jump test
-    /// (reactToEphemerisJumps_ (@c GnssProcessor::RealTimeEngine::reactToEphemerisJumps_)), with its response counters.  Not part of the RT
-    /// snapshot: after a restore, each satellite's first record is a first sighting.
-    EphemerisJumpLedger eph_jump_;
-    long long eph_jump_pivot_{ 0 };        ///< jumps of a between-satellite pivot
-    long long eph_jump_reseeded_sats_{ 0 };///< satellites re-seeded (a pivot jump counts each)
-    long long eph_jump_amb_resets_{ 0 };   ///< ambiguities reset by those re-seeds
-
-    /// When true, AR ignores the MW WL feed and runs pure MLAMBDA on the KF float
-    /// (closed-loop network-phase-bias validation; see setArIgnoreMwWl).
-    bool ar_ignore_mw_wl_{ false };
-
-    uint64_t  epoch_count_{ 0 };
-    bool      first_epoch_{ true };
-
-    // processing.max_duration_s data-time cutoff (0 = unlimited).  The window
-    // is anchored on the first fully processed epoch (deferred warmup epochs
-    // never reach the anchor site), so the budget covers real estimation time.
-    bool      max_duration_anchored_{ false }; ///< True once the cutoff window has been anchored.
-    double    max_duration_anchor_s_{ 0.0 };   ///< Continuous GPS seconds of the first processed epoch.
-    bool      max_duration_reached_{ false };  ///< Latched once the elapsed data-time span hits the limit.
-
-    // Corrections-ready startup gate (estimation.defer_until_corrections_ready).
-    // While armed and unsatisfied, processEpoch defers all estimation (no
-    // predict/update) until the gate's floors on broadcast+SSR above-mask sats
-    // are met or its optional timeout expires (see gateCorrectionsReady).
-    bool      estimation_started_{ false }; ///< Gate passed (ready or timed out); estimation has begun (latched).
-    uint64_t  warmup_epochs_{ 0 };          ///< Count of deferred epochs (throttled progress logging).
-    GnssTime  warmup_start_time_{ 0, 0.0 }; ///< First deferred epoch time (optional timeout fallback).
-
-    bool      apriori_seeded_from_pvt_{ false };  ///< Logged once when the a-priori is taken from PVTGeodetic.
-    bool      apriori_seeded_from_station_{ false }; ///< Logged once when the a-priori is taken from an RTCM 1005/1006 station ARP.
-    bool      arp_blunder_warned_{ false };          ///< Warned once that a decoded 1005/1006 ARP failed the realtime.arp_blunder_gate_m cross-check against the existing a-priori or the configured reference position (RTA-12(3)).
-    bool      warned_ssr_cb_no_ifb_{ false };        ///< Warned once that network code biases are consumed while estimate_ifb is off (no rx code-bias state to absorb a datum re-reference; A5).
+    /// Last observed network solution-generation id from the SSR store (RTA-3;
+    /// 0 = never seen).  A change of a present id means the producer restarted
+    /// and re-realized its whole datum: every phase-bias lump and code-bias level
+    /// at once, with no per-signal disc-counter continuity (a restarted
+    /// producer's counters re-seed at 0, so a warm consumer holding 0 sees 0→0,
+    /// "no change").  The engine reacts with a global datum break: reset all
+    /// ambiguities and re-inflate every receiver code-bias state.  An absent id
+    /// (RTCM streams, pre-RTA-3 products) never triggers it, so those runs are
+    /// byte-identical.
+    uint32_t  last_ssr_generation_id_{ 0 };
+    /// Last observed network-producer epoch-status state from the SSR store's
+    /// heartbeat surface (RTA-10; nullopt = never seen).  Edge trigger for the
+    /// one-shot transition log (ok→withheld_sigma0 etc.): the first sighting
+    /// logs once, then only changes log.  Absent heartbeats (live RTCM streams,
+    /// pre-RTA-10 products, network.emit_epoch_status_record off) never log, so
+    /// the console output for such content is byte-identical.  Gating
+    /// measurement usage on producer status is out of scope here (RTF-9).
+    std::optional<NetworkProducerStatus::State> last_producer_status_;
+    DeclaredRosterState declared_roster_;   ///< The producer's declared signal roster, as this user reads it.
     // Per-(sat|signal) record of whether the SSR phase bias was applied (fresh
     // within the staleness gate) at the previous epoch (A5, P1-4).  Maintained only
     // when the bias staleness gate (enable_ssr_bias_max_age) is on; a fresh↔stale
@@ -2563,112 +1827,39 @@ private:
     // full bias, so the affected constellation's receiver code-bias states are
     // re-inflated on the flip.
     std::map<std::string, bool> ssr_code_bias_applied_;
-    /// The producer's declared signal roster as this consumer last read it out
-    /// of the SSR store (refreshDeclaredRoster_ (@c GnssProcessor::RealTimeEngine::refreshDeclaredRoster_)).
-    /// @c present is false on every wire that carries none, which leaves every
-    /// use site inert and the engine byte-identical.
-    NetworkSignalDeclaration ssr_declared_roster_;
-    bool declared_roster_logged_{ false };   ///< one-shot arming / inert line.
-    RosterConsumerCounters roster_consumer_; ///< The consumer census.
-    /// Last observed network solution-generation id from the SSR store (RTA-3;
-    /// 0 = never seen).  A change of a present id means the producer restarted
-    /// and re-realized its whole datum: every phase-bias lump and code-bias level
-    /// at once, with no per-signal disc-counter continuity (a restarted
-    /// producer's counters re-seed at 0, so a warm consumer holding 0 sees 0→0,
-    /// "no change").  The engine reacts with a global datum break: reset all
-    /// ambiguities and re-inflate every receiver code-bias state.  An absent id
-    /// (RTCM streams, pre-RTA-3 products) never triggers it, so those runs are
-    /// byte-identical.
-    uint32_t  last_ssr_generation_id_{ 0 };
-    // --- RT filter-state snapshot (RealTimeEngineStateSnap.cpp) -----------
-    /// Parsed-but-unapplied snapshot staged by loadStateSnapshotStaged_; applied
-    /// or discarded (one-shot) at the top of the first processEpoch.  Never set
-    /// unless realtime.state_snapshot_path is non-empty.
-    std::unique_ptr<struct RtStateSnapshot> staged_rt_snap_;
-    double    rt_snap_last_write_s_{ -1.0 };   ///< Continuous GPS seconds of the last snapshot write (-1 = never).
-    bool      rt_snap_layout_warned_{ false }; ///< One-shot warn for an unserializable state layout (unknown dynamic index).
-    RtSnapshotRestoreStatus rt_snap_restore_;  ///< Outcome of the one-shot staged resume (Restored, Discarded or NotStaged).
-    /// The epoch the live filter memory is "as of": set at the
-    /// processEpoch tail, just before the cadence-gated snapshot write, so
-    /// writeStateSnapshotTo stamps (and checks) that epoch.
-    GnssTime  last_processed_epoch_{ 0, 0.0 };
-    bool      has_processed_epoch_{ false };
-    /// Per-(sat|signal) applied-bias ledger + carry counters.  Only
-    /// touched by carryOnPhaseBiasDisc_ (the knob-on twin of the reset reaction).
-    /// Not part of the RT snapshot, whose v1 format is unchanged: the first event
-    /// per key after a restore takes the reset (see RtStateSnapshot.hpp).
-    PbDiscCarryLedger pb_disc_carry_;
-    /// Per-(sat|signal) applied-bias ledger + translation counters.
-    /// Only touched by translatePhaseBiasStep_ (the knob-on replacement for the
-    /// reset / carry reactions).  Not part of the RT snapshot, whose v1 format is
-    /// unchanged: the first cell per key after a restore has no (k−1, k) pair, so
-    /// a declared one takes the reset and an undeclared one is a no-op.
-    PbStepTranslateLedger pb_step_translate_;
-    /// Per-(sat|signal) hold-generation memory + the ignore-vs-refloat decision +
-    /// counters.  Only touched by reactToPbHold_, and only for entries
-    /// carrying a nonzero generation, so an unheld product never reaches it.  Not
-    /// part of the RT snapshot, whose v1 format is unchanged: a restored
-    /// consumer's first held entry per key is a first sighting, which re-seats the
-    /// memory without a reset, and the producer's own hold state cold-starts on
-    /// its own resume.
-    PbHoldLedger pb_hold_;
-    /// Presence edges of held keys.  Counted on every consumer of a held
-    /// product; the reaction to them is gated by processing.ssr_pb_hold_presence_flip.
-    PbHoldPresenceCounters pb_hold_presence_;
+    /// Warned once that network code biases are consumed while estimate_ifb is off (no rx code-bias state to absorb a
+    /// datum re-reference; A5).
+    bool warned_ssr_cb_no_ifb_{ false };
 
-    // --- Consumer ambiguity level re-validation --------------------
-    /// The windowed code levels + the two tests + the counters.  Configured once
-    /// on the first armed epoch (@c amb_level_configured_); untouched, and never
-    /// sampled, with @c processing.amb_level_check off.
-    AmbLevelCheck amb_level_check_;
-    bool          amb_level_configured_{ false };   ///< The three knobs have been resolved onto amb_level_check_ (@c GnssProcessor::RealTimeEngine::amb_level_check_).
-    /// This epoch's AMB_LEVEL rows; cleared at the top of @c processEpoch, like
-    /// the CST buffers, and drained by the closed-loop harness afterwards.
-    std::vector<AmbLevelEvent> amb_level_events_;
-    /// This epoch's full-window evaluations, drained with the events.
-    uint64_t amb_level_epoch_checks_{ 0 };
-
-    // --- Consumer pre-update innovation screen ---------------------------
-    /// The statistic, the exclusion episodes and the counters. Configured once on the
-    /// first armed epoch (@c innovation_screen_configured_); untouched with
-    /// @c processing.innovation_screen off. The episodes live across epochs on purpose
-    /// (the streak that triggers a re-float); they are not part of the RT snapshot, so a
-    /// restored consumer starts with no open episode.
-    InnovationScreen innovation_screen_;
+    // --- Which satellites and rows enter the update ------------------------------
     /// The rule for satellites without their stream records: which satellites are left out, across
     /// epochs; decided only when processing.ssr_drop_unrecorded or ssr_drop_unrecorded_phase_bias is armed.
     UnrecordedSatGate unrecorded_gate_;
-    /// The rule for satellites whose stamped broadcast record is not held (stamped-clock wire only): which
-    /// satellites are left out across epochs, with their edges and counters (dropUnheldStamped).
-    StampedRecordGate stamped_gate_;
     /// The last epoch the rule decided had no corrected solution (below the solvable floor); written
     /// by dropUnrecorded each epoch it runs, read by the closed-loop harnesses after the epoch.
     bool no_corrected_solution_{ false };
-    /// Constellations whose one forced handover to a third-carrier pivot was requested (ewl_pivot_handover);
-    /// run state, so the request is made once per constellation.
-    std::set<std::string> ewl_pivot_requested_;
-    SignalRuleState signal_rules_;
-    /// The code-bias gap response: open gaps and re-validation windows live across epochs on
-    /// purpose; not part of the RT snapshot (a restored consumer starts with none open).
-    /// Untouched with processing.ssr_code_bias_gap_response off.
-    CodeBiasGap code_bias_gap_;
-    /// The built-in user's receiver-satellite code-bias returns to the prior, by kind (run state; reset with the
-    /// state manager).  Untouched unless network.closed_loop.rx_sat_code_bias is armed on the derived consumer.
-    RxSatCodeBiasResets rx_sat_cb_resets_{};
-    /// The phase-colour column per satellite over the run (either form): epochs, sum and sum of squares of the
-    /// posterior value (m), and its last value.  Run state, read only by the run-end readout; untouched unless a
-    /// colour column is armed at this user.
-    struct UserColourStat {
-        long long n{ 0 };                                   ///< Epochs carried.
-        double sum{ 0.0 }, sumsq{ 0.0 }, last{ 0.0 };       ///< Over the epochs carried (m).
-        long long n_held{ 0 };                              ///< Of those, epochs whose solution was held.
-        double sum_held{ 0.0 }, sumsq_held{ 0.0 };          ///< Over the held epochs (m).
-    };
-    std::map<std::string, UserColourStat> user_colour_stats_;
+    SignalRuleState signal_rules_;   ///< The rules that leave out single signals (dropUnrecorded).
+    /// The rule for satellites whose stamped broadcast record is not held (stamped-clock wire only): which
+    /// satellites are left out across epochs, with their edges and counters (dropUnheldStamped).
+    StampedRecordGate stamped_gate_;
     /// The pre-update gross-error test: the exclusion episodes (run state, so the edges and the
     /// closure are per run; not part of the RT snapshot), the run counters and the lazily opened
     /// trace.  Untouched with processing.gross_row_test off.
     gross_row::GrossRowState gross_rows_;
+    /// The innovation screen before the update: the statistic, the exclusion episodes and the counters. Configured
+    /// once on the first armed epoch (@c innovation_screen_configured_); untouched with
+    /// @c processing.innovation_screen off. The episodes live across epochs on purpose
+    /// (the streak that triggers a re-float); they are not part of the RT snapshot, so a
+    /// restored consumer starts with no open episode.
+    InnovationScreen innovation_screen_;
+    bool innovation_screen_configured_{ false };   ///< The knobs have been resolved onto innovation_screen_.
+    /// The code-bias gap response: open gaps and re-validation windows live across epochs on
+    /// purpose; not part of the RT snapshot (a restored consumer starts with none open).
+    /// Untouched with processing.ssr_code_bias_gap_response off.
+    CodeBiasGap code_bias_gap_;
+    bool code_bias_gap_configured_{ false };   ///< The knobs have been resolved onto code_bias_gap_.
+
+    // --- The slip tests ----------------------------------------------------------
     /// The user's three-carrier test.  Untouched with estimation.cycle_slip.three_carrier_m off.
     ThreeCarrierUserState three_carrier_;
     /// The user's geometry-free jump test.  Untouched with estimation.cycle_slip.gf_jump_m off.
@@ -2680,71 +1871,73 @@ private:
     bool wu_restart_by_queue_{ false };
     /// The restart response's and the walk's counters.  Untouched unless armed (the walk runs only on a skip).
     WindUpRestartCounters wu_restart_counters_{};
-    bool        code_bias_gap_configured_{ false };   ///< The knobs have been resolved onto code_bias_gap_.
-    bool             innovation_screen_configured_{ false };   ///< The knobs have been resolved onto innovation_screen_ (@c GnssProcessor::RealTimeEngine::innovation_screen_).
-    /// Generations of the two selected ambiguity signals at the last ALC sample.
-    /// StateManager assigns unique IDs across births, resets and translations,
-    /// so this also detects a signal-pair change or removal/rebirth of a key.
-    /// Kept across deferred epochs and missing observations; never snapshotted.
-    std::map<std::string, std::pair<uint64_t, uint64_t>> amb_level_generations_;
-    /// Last observed network-producer epoch-status state from the SSR store's
-    /// heartbeat surface (RTA-10; nullopt = never seen).  Edge trigger for the
-    /// one-shot transition log (ok→withheld_sigma0 etc.): the first sighting
-    /// logs once, then only changes log.  Absent heartbeats (live RTCM streams,
-    /// pre-RTA-10 products, network.emit_epoch_status_record off) never log, so
-    /// the console output for such content is byte-identical.  Gating
-    /// measurement usage on producer status is out of scope here (RTF-9).
-    std::optional<NetworkProducerStatus::State> last_producer_status_;
-    double    prev_tow_{ 0.0 };
-    GnssTime  prev_epoch_time_{ 0, 0.0 };
-    /// Spacings of the epochs accepted so far.  With @c processing.data_gap_tolerance_s
-    /// at 0 the data-gap threshold is 1.5 times their median, at least 1 s; see
-    /// stepTimeAndDetectGap (@c GnssProcessor::RealTimeEngine::stepTimeAndDetectGap).
-    EpochCadence epoch_cadence_;
-    uint64_t  backlog_warn_ctr_{ 0 };          ///< Throttle counter for the obs-backlog warning (every Nth lagging epoch).
 
-    /// Persistent RTCM parser (RTB-1(a)): one per engine, reused for every
-    /// frame from every stream (primary / corrections / ephemeris share the
-    /// GPS timeline).  Persistence keeps the parser's stream-time tracker
-    /// continuous, so mod-week epoch fields are promoted by nearest continuation
-    /// to the last decoded epoch instead of re-anchoring on the host clock every
-    /// frame.  clear() runs at
-    /// the top of feedRtcmFrame (outputs are per-frame; the tracker survives).
-    RtcmParser                      rtcm_parser_;
+    // --- The reactions to a step of the network's products or of a broadcast record ---
+    PhaseBiasStepState  pb_step_;           ///< The reactions to a phase-bias step: their ledgers.
+    DatumHoldState      datum_hold_;        ///< The keep-holds reaction to a datum change (card DHH).
+    MarkKeepState       mark_keep_;         ///< The keep reaction to a single-satellite mark (card SMK).
+    UnsettledFloatState unsettled_float_;   ///< The float kept through a satellite's unsettled time.
+    /// Step-test histories re-expressed in a new broadcast record (realtime/UserReadClock.hpp), and
+    /// record changes whose step was not known (left as they were); logged at run end when nonzero.
+    long long rec_hist_rebased_{ 0 };
+    long long rec_hist_unknown_{ 0 };
+    DeclaredLevelStepState level_steps_;   ///< The answer to a declared code-level step.
+    EphemerisJumpState     eph_jump_;      ///< The answer to a broadcast-baseline jump.
+    /// The receiver-satellite code-bias returns to the prior, by kind (run state; reset with the state manager).
+    /// wide_lane counts wherever the family is estimated (estimation.estimate_rx_sat_code_bias too), disc and flip only
+    /// with network.closed_loop.rx_sat_code_bias armed on the derived consumer.
+    RxSatCodeBiasResets rx_sat_cb_resets_{};
 
-    /// MSM lock-time history for the LLI 0x1 derivation at epoch assembly
-    /// (RTB-3; armed by realtime.msm_lli_from_locktime).  Station key "": this
-    /// engine serves one rover; the multi-station front-end
-    /// (NetworkStreamFrontEnd) keys its own tracker per station.
-    LockTimeTracker                 lock_time_tracker_;
+    // --- The network's atmosphere ------------------------------------------------
+    /// Consume the network slant-iono supply as a tight per-sat prior (see
+    /// @ref setConsumeNetworkIono).  Default false: applyNetworkIonoPrior builds no
+    /// row.  iono_supply_ has a key of its own and builds its rows either way.
+    bool consume_network_iono_{ false };
+    IonoFileSupplyState iono_supply_;   ///< The network's slant ionosphere (network.closed_loop.iono_file).
+    /// The wet-delay seed's table, seeded flag and counters (network.closed_loop.zwd_prior "seed"); null when off.
+    /// A member, not epoch context: the seeded flag must survive from epoch to epoch.
+    std::unique_ptr<NetworkZwdPrior> zwd_prior_;
+    /// The regional pair: the wire's records and fill, the user's spans.  It stands after the two tables that its fill may
+    /// point into, so it is destroyed before them.
+    RegionalWireState regional_;
 
-    // Observation buffer for epoch assembly from streaming frames.
-    GnssTime                        pending_epoch_time_{ 0, 0.0 };
-    std::vector<RinexObservation>   pending_obs_;
+    // --- The integers ------------------------------------------------------------
+    /// Most recent epoch's AR result + whether AR ran (closed-loop metrics).
+    AmbiguityResolution last_ar_result_{};
+    bool last_ar_ran_{ false };
+    /// When true, AR ignores the MW WL feed and runs pure MLAMBDA on the KF float
+    /// (closed-loop network-phase-bias validation; see setArIgnoreMwWl).
+    bool ar_ignore_mw_wl_{ false };
+    FixingBarState    fixing_bar_;   ///< The bar on fixing of a refused product contract.
+    DetachedHoldState held_;         ///< The detached hold.
+    /// Constellations whose one forced handover to a third-carrier pivot was requested (ewl_pivot_handover);
+    /// run state, so the request is made once per constellation.
+    std::set<std::string> ewl_pivot_requested_;
 
-    // Receipt stamps for receive→process latency accounting (RTB-1(b)).
-    // pending_* tracks the first frame that contributed observations to the
-    // epoch being assembled; processing_* is copied for the epoch handed to
-    // processEpoch (valid only on the RTCM assembly path; direct feeds and
-    // held-epoch re-drains have no stamp).  Diagnostics only.
-    std::chrono::steady_clock::time_point pending_epoch_receipt_{};
-    bool                            pending_epoch_receipt_valid_{ false };
-    std::chrono::steady_clock::time_point processing_epoch_receipt_{};
-    bool                            processing_epoch_receipt_valid_{ false };
+    // --- The float ambiguities: their level, the weight of their phase -----------
+    AmbLevelState amb_level_;   ///< The ambiguity level check; only reset at the start with its key off.
+    /// The receiver's own phase factor (phase_scale_measure, float_phase_scale); untouched with both off.
+    FloatPhaseScale float_phase_scale_;
+    /// The factors applied to the satellites' phase rows this epoch (float_phase_scale; empty otherwise).
+    std::map<std::string, double> float_phase_scale_map_;
 
-    // --- obs↔SSR sync (processing.enable_obs_ssr_sync) ---
-    // A complete obs epoch deferred because it ran ahead of the SSR coverage
-    // horizon (freshest SSR content epoch + ssr_max_age).  Keep-latest: a newer
-    // held epoch overwrites the older one (skip-to-latest semantics).  Drained by
-    // drainHeldObs() when an SSR push advances the horizon.  Empty on every
-    // non-sync run, so the feature is fully inert unless enabled.
-    std::vector<RinexObservation>   held_obs_;
-    GnssTime  held_epoch_time_{ 0, 0.0 };       ///< Epoch time of held_obs_ (diagnostics).
-    double    sync_hold_since_s_{ 0.0 };        ///< Wall-clock GPS sec the current hold run began (0 = not holding).
-    bool      sync_outage_{ false };            ///< Latched once a hold exceeds the max-hold budget; cleared when SSR re-covers obs (degraded passthrough while set).
-    bool      processing_synced_epoch_{ false };///< True while draining a held epoch; bypasses skip-to-latest (the held epoch is the intended SSR-aligned target).
-    bool      draining_final_{ false };         ///< True during flush(); bypasses both the obs↔SSR hold and skip-to-latest so the final epoch is never lost.
-    uint64_t  sync_hold_warn_ctr_{ 0 };         ///< Throttle for the obs↔SSR hold debug line.
+    // --- The readouts ------------------------------------------------------------
+    /// Consumer-side SSR-application trace (network.trace_ssr_consumer), L10.  Opened in
+    /// initialize() into the same "logs" dir as the producer traces; one row per modeled
+    /// sat per processed epoch recording correction age / clk-applied / URA R-inflation /
+    /// disc counters.  Never opened when the toggle is off (byte-identical).
+    std::ofstream                        ssr_consumer_trace_;
+    ConsumerSatTraceState consumer_trace_;   ///< The per-satellite readout (network.trace_consumer_sat).
+    ArObserveState        ar_observe_;       ///< The observe-mode integer search (network.closed_loop.ar_observe).
+    std::vector<PostFitScreenRow> postfit_screen_rows_; ///< This epoch's post-fit screen rows (trace key armed).
+    PostFitScreenLedger postfit_screen_ledger_;   ///< Cross-epoch: code rows out awaiting re-admission, counts.
+    /// The phase-colour column per satellite over the run (either form): epochs, sum and sum of squares of the
+    /// posterior value (m), and its last value.  Run state, read only by the run-end readout; untouched unless a
+    /// colour column is armed at this user.
+    std::map<std::string, UserColourStat> user_colour_stats_;
+
+    // --- The filter-state snapshot -----------------------------------------------
+    RtSnapshotState rt_snap_;   ///< The staged resume, its outcome and the last write.
 };
 
 } // namespace GnssProcessor

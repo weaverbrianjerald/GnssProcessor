@@ -69,6 +69,8 @@
 #include "network/qc/CrossSectionTest.hpp"
 #include "realtime/NetworkIonoFile.hpp"
 #include <Eigen/Dense>
+#include <fstream>
+#include <memory>
 #include "realtime/NetworkIonoLocal.hpp"
 #include "realtime/NetworkIonoRowError.hpp"
 #include "realtime/NetworkIonoSameEpoch.hpp"
@@ -506,6 +508,18 @@ private:
     std::map<char, std::vector<IonoSiteResidual>> epoch_residuals_;   ///< error_state: this epoch's site residuals.
     double epoch_t_{ 0.0 };                                            ///< error_state: this epoch's GPS seconds.
     bool primed_{ false };                                             ///< error_state: the correlation time is primed.
+};
+
+/// Run state of the network's slant ionosphere at the user (network.closed_loop.iono_file).
+struct IonoFileSupplyState {
+    /// The network run's slant ionosphere and integer flags (network.closed_loop.iono_file); null when off.
+    std::unique_ptr<NetworkIonoFile> file;
+    /// The file corrections' per-satellite events and counters (network.closed_loop.iono_file).
+    NetworkIonoConstraint constraint;
+    /// East and north offsets of the file's receivers from the consumer's a priori position (plane).
+    IonoFileOffsets offsets;
+    /// The per-satellite trace of the file corrections (logs/iono_file_trace.csv; open only with the key on).
+    std::ofstream trace;
 };
 
 }  // namespace GnssProcessor

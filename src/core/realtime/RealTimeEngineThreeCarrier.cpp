@@ -82,6 +82,12 @@ struct TcUserStep {
 
 }  // namespace
 
+/**
+ * @brief The test stage: every GPS satellite with phase on bands 1, 2 and 5: D, its step, its test against the
+ *        receiver's other three-band satellites, the resolution of the previous epoch's holds.
+ * @param ctx The epoch context (modeled observations, the gap flag).
+ * @param[out] out Per satellite, what the test found this epoch.
+ */
 void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string, ThreeCarrierLinkEpoch>& out) {
     const int m = config_.getCycleSlipConfig().three_carrier_m;
     const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
@@ -275,6 +281,12 @@ void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string
         }
 }
 
+/**
+ * @brief The response stage (the user's rule; RealTimeEngineThreeCarrier.cpp): resets, holds and events.
+ * @param ctx       The epoch context (its held rows are written).
+ * @param tc        The test stage's results.
+ * @param mw_sats   Satellites with an MW mandate this epoch that was not a code outlier.
+ */
 void RealTimeEngine::threeCarrierRespond_(RtEpochContext& ctx, const std::map<std::string, ThreeCarrierLinkEpoch>& tc,
                                           const std::set<std::string>& mw_sats) {
     auto log = log_manager_.getLogger("rt_engine");
@@ -338,6 +350,12 @@ void RealTimeEngine::threeCarrierRespond_(RtEpochContext& ctx, const std::map<st
     }
 }
 
+/**
+ * @brief Add the held phase rows to the update's exclusions (a BSSD pivot's rows stand in every single
+ *        difference and are kept).
+ * @param ctx      The epoch context (its held rows).
+ * @param excluded Row keys held out of the update (written).
+ */
 void RealTimeEngine::addThreeCarrierHoldExclusions_(const RtEpochContext& ctx, std::set<std::string>& excluded) {
     if (ctx.tc_hold_rows.empty()) return;
     const std::set<std::string>& pivots = state_manager_->getFrozenPivotSatellites();
@@ -347,6 +365,13 @@ void RealTimeEngine::addThreeCarrierHoldExclusions_(const RtEpochContext& ctx, s
     }
 }
 
+/**
+ * @brief One INFO line with the counters of the user's three-carrier slip test
+ *        (estimation.cycle_slip.three_carrier_m; card L5T2). Silent unless armed.
+ *        Printed by @c logUserRunEndReport and @c flush().
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logThreeCarrierSummary(const char* tag) const {
     if (config_.getCycleSlipConfig().three_carrier_m <= 0) return;   // silent unless armed (byte-identical)
     const ThreeCarrierCounters& C = three_carrier_.counters;

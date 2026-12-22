@@ -16,7 +16,8 @@
   code, section 8; its decision by one rate, section 9; the reference of a chain the gate moved,
   section 10; the proofs of the fourth route, first on the earlier cases, then on the armed files, section 11);
   2026-12-22 (the observed days and the shaking station NYA2, section 11; the history form, a desk reading, section 12;
-  round 50c's two proofs with the satellites' steps taken out, and the history form on unread afternoons, section 13)
+  round 50c's two proofs with the satellites' steps taken out, and the history form on unread afternoons, section 13;
+  the quiet simulator, twelve hours and users at the moved stations, section 14)
 - **knobs / posture:** new, default off: `network.station_open_route_c_form` (`restart` default, or `since_event`). The
   keys of round 46 (card SPC section 17) unchanged, `network.station_open_response` default off. Section 8, new, default off:
   `network.station_open_move`. Section 9: `network.station_open_move_false_per_day` (0.0288), read only with it. No
@@ -32,7 +33,7 @@
   `D:/GnssProcessorSupport/runs_rr17/_rap_{GE9,BA9}_*_6`; section 7: `D:/GnssProcessorSupport/runs_r49i/`
   (`_rap_I1_quake_wayback`, `_rap_I2_c2_quake`, `_rap_X1_ma_12h`, `_rap_X2_c2_12h`; engine m1221r49, sha256[:16]
   c916f7da4d8d11e0); section 11: `D:/GnssProcessorSupport/runs_r50bm/` and `D:/GnssProcessorSupport/runs_listB/`;
-  section 13: `D:/GnssProcessorSupport/runs_r50cm/`.
+  section 13: `D:/GnssProcessorSupport/runs_r50cm/`; section 14: `D:/GnssProcessorSupport/runs_listB3/`.
 - **source:** the design `D:/GnssProcessorSupport/gates/earthquake_r46/DESIGN_r46b.md` (sections 1 to 6.5, forecasts
   before any run); the readers `r46b_make.py`, `r46b_read.py`, `r46b_pairs.py` beside it; the desk reading
   `.../earthquake_r46/desk_move/` (`FORECAST.md`, `DESK_READING.md`, `td_fit.py`).
@@ -462,3 +463,25 @@ planted two cycles are taken out. The move's statistic gains 0.9 to 2.6 from the
 
 **3. The history form of section 12 on the eight unread afternoons** (`DESK_HISTORY_FORM.md` section 8, forecast first): it opens 80 % of moves from 3.2 cm (the fourth route's test 5.6). At 1e-5 it opens 6 epochs, 4 at NYA2 and 2 at YKRO, where
 0.055 are expected. YKRO's is a disturbance of one minute that GPS alone and Galileo alone both read. Its level is not shown to hold, and it is not proposed for building.
+
+## 14. 2026-12-22: section 11's open items on the armed simulator file
+
+Engine m1221r50c, reference file of int 2ff0ff3 with the response's eleven keys as in section 11. Forecast frozen first (`.../earthquake_r46/listB3/FORECAST_listB3.md`), runs `runs_listB3/`.
+
+**1. Quiet, six hours:** products equal byte for byte to the run without the response (311,546 lines), no opening, no event count different, 0 wrong of 406,710.
+
+**2. The earthquake over twelve hours, with the fourth route:** 16 opened by it and 3 by route B at 02:00:00, nobody later; 0 wrong of 882,733 held link-epochs, 0 distinct (section 7's run without the route: 111, all at S48); no station out; settled between 02:35 and 03:50. In the bar 19 of 20 at 06:25 (S24, moved
+2.0 cm and never opened, 1.1 cm off) and 20 of 20 at 08:55 and 12:25.
+
+**3. Users at the 20 moved stations.** A replay applies no planted event, so each receiver's file was moved with the engine's arithmetic from 02:00:00 on. The same user on three products:
+
+| | verdict alone (E0) | the response with the fourth route (E2) | nothing moved |
+|---|---|---|---|
+| running since 01:31: 3D error from the new place, 02:00 to 03:00, median of the 20 | 4.9 cm | 2.3 cm | 2.3 cm |
+| worse than on the still network by over 1 cm in that hour | 17, up to 8.3 cm | 0, up to 0.5 cm | |
+| started at 03:00: first held link, median and largest | 46.5, 126.5 min | 22.8, 30.5 min | 22.8, 30.5 min |
+
+With the response a user steps with the station in the same epoch and is within 1 cm of its twin on the still network at all but 4 of 10,840 epochs (four single epochs, up to 12 cm, before those users held an integer). The forecast's start times (01:00 and 02:29) were wrong: the rows start at 01:31 and 03:00. So at 02:00 many users were
+still converging, and 13 of 20 were within 10 cm at that epoch on the still network too, where 18 or more were forecast.
+
+**4. A station that moves and returns** (NYA2, section 11): desk page `.../earthquake_r46/desk_move/DESK_MOVE_THAT_RETURNS.md`. It cannot be told from a lasting move before the opening; after it, mostly at the first epoch at rest. An early closing is described there and not proposed for building.

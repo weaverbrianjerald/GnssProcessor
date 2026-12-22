@@ -44,7 +44,7 @@ struct AmbLevelArcTestAccess {
     }
 
     static StateManager& states(RealTimeEngine& e) { return *e.state_manager_; }
-    static const AmbLevelCheck& check(const RealTimeEngine& e) { return e.amb_level_check_; }
+    static const AmbLevelCheck& check(const RealTimeEngine& e) { return e.amb_level_.check; }
 
     static void step(RealTimeEngine& e, std::vector<PppObservation> observations) {
         const std::vector<RinexObservation> raw;

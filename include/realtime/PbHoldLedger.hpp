@@ -1,7 +1,8 @@
 /**
  * @file PbHoldLedger.hpp
  * @brief Consumer reaction to a held satellite phase bias: the per-key generation
- *        memory, the ignore-or-refloat decision and its run-end counters.
+ *        memory, the ignore-or-refloat decision and its run-end counters; and the counters of
+ *        the held keys' presence edges.
  *
  * A producer running @c network.emit_pb_hold freezes the emitted phase bias of
  * each (satellite, signal) at the first value of its generation and keeps
@@ -160,6 +161,23 @@ public:
 private:
     std::map<std::string, std::uint32_t> gen_;  ///< key -> last hold generation seen.
     Counters                             ctr_;
+};
+
+/**
+ * @struct PbHoldPresenceCounters
+ * @brief Presence edges of held phase-bias keys, counted only with
+ *        @c processing.ssr_pb_hold_presence_flip armed (all zero with it off).
+ *
+ * A key is "held" here once the hold ledger has recorded it, so an edge that
+ * happens on the epoch the entry leaves the store is still attributed to the
+ * hold.  Every counted edge took a reaction but those in @c suppressed
+ * (invariant #7, both edges).
+ */
+struct PbHoldPresenceCounters {
+    std::size_t appear{ 0 };     ///< Held key applied now, not applied at the previous epoch.
+    std::size_t vanish{ 0 };     ///< Held key applied at the previous epoch, not applied now.
+    std::size_t answered{ 0 };   ///< Never raised: the edges answered are appear + vanish - suppressed.
+    std::size_t suppressed{ 0 }; ///< Edges left alone by the declared-roster rule.
 };
 
 }  // namespace GnssProcessor

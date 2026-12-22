@@ -5,9 +5,12 @@
  * Runs exactly once, before any frame is decoded.  Ordering is a genuine
  * dependency chain, not a stylistic sequence: the product parsers feed the
  * StateManager's a-priori, which the processing components bind to, which
- * the resolver and the state seed then read.  seedInitialState in
- * particular MUST follow initProcessingComponents; PppModel::initializeState
- * would otherwise clobber the a-priori with ppp_state_'s zero position.
+ * the resolver and the state seed then read.  (initProducts builds the product and RINEX parsers,
+ * initStateManagerAndApriori reads the RINEX header for the a-priori seed, and initProcessingComponents binds the
+ * models and the filter to the parsers and the StateManager.)  seedInitialState in particular MUST follow
+ * initProcessingComponents, which constructs the PppModel it calls.  It applies the Earth-centred fallback after
+ * PppModel::initializeState and before the state-vector sync; a seed written to the state vector earlier would be
+ * overwritten with ppp_state_'s zero position.
  */
 
 #include "realtime/RealTimeEngine.hpp"
@@ -173,11 +176,11 @@ void RealTimeEngine::initStateManagerAndApriori() {
     state_manager_ = std::make_unique<StateManager>(core_state_size, log_manager_, config_);
     // Generation IDs are local to this manager's lifetime. A public initialize()
     // call must not pair a new manager with windows from the previous instance.
-    amb_level_check_ = AmbLevelCheck{};
-    amb_level_configured_ = false;
-    amb_level_generations_.clear();
-    amb_level_events_.clear();
-    amb_level_epoch_checks_ = 0;
+    amb_level_.check = AmbLevelCheck{};
+    amb_level_.configured = false;
+    amb_level_.generations.clear();
+    amb_level_.events.clear();
+    amb_level_.epoch_checks = 0;
     // The innovation screen's exclusion episodes name keys of the previous manager.
     innovation_screen_ = InnovationScreen{};
     innovation_screen_configured_ = false;
@@ -224,7 +227,7 @@ void RealTimeEngine::initStateManagerAndApriori() {
     // syncPppStateToStateVector(); those would overwrite any earlier state-vector
     // write with ppp_state_'s zero position (a live SBF/RTCM stream carries no
     // RINEX APPROX POSITION), so seedInitialState() applies initial_position_ after
-    // them.
+    // the first and before the second.
 }
 
 /**
@@ -354,27 +357,29 @@ void RealTimeEngine::initNetworkIonoFile_() {
     const bool from_wire = cl.iono_source == "wire";
     std::string source_line;
     if (from_wire) {
-        if (regional_records_ == nullptr)
+        if (regional_.records == nullptr)
             throw std::runtime_error("network.closed_loop.iono_source \"wire\": no product records reached the "
                                      "consumer (the replay path passes them; the live paths do not yet)");
         buildRegionalWire_();   // one filler for both wire sources (card RGW)
-        RegionalWireUser& wire = *regional_wire_;
+        RegionalWireUser& wire = *regional_.wire;
         if (wire.growing) {
             // The head only: the rows come at each handover, into the engine's own table (card RGW version 2).
             regionalCheckIonoHead(wire.fill, error);
-            iono_file_ = std::make_unique<NetworkIonoFile>(error.empty() ? std::move(wire.iono) : NetworkIonoFile{});
-            wire.fill.iono = iono_file_.get();
+            iono_supply_.file =
+                std::make_unique<NetworkIonoFile>(error.empty() ? std::move(wire.iono) : NetworkIonoFile{});
+            wire.fill.iono = iono_supply_.file.get();
             source_line = fmt::format("Network iono from the product file (iono_source wire, card NIW), filled at "
                                       "each handover (card RGW version 2): {} receivers with a K position",
                                       wire.fill.iono_with_site.size());
         } else {
             regionalFinishIono(wire.fill, error);
-            iono_file_ = std::make_unique<NetworkIonoFile>(error.empty() ? std::move(wire.iono) : NetworkIonoFile{});
+            iono_supply_.file =
+                std::make_unique<NetworkIonoFile>(error.empty() ? std::move(wire.iono) : NetworkIonoFile{});
             source_line = networkIonoWireRunStartLine(cl.iono_file_stations,
                                                       error.empty() ? wire.fill.iono_counts : NetworkIonoWireCounts{});
         }
     } else {
-        iono_file_ = std::make_unique<NetworkIonoFile>(
+        iono_supply_.file = std::make_unique<NetworkIonoFile>(
             NetworkIonoFile::read(cl.iono_file_logs, cl.iono_file_stations, error));
     }
     if (!error.empty())
@@ -403,16 +408,16 @@ void RealTimeEngine::initNetworkIonoFile_() {
     settings.local_budget.amp_min      = cl.iono_file_local_amp_min;
     for (const auto& [sys, table] : cl.iono_file_sigma_m_by_system)
         settings.sigma_by_system[sys[0]] = table;   // one-letter keys (the loader refused any other)
-    iono_file_constraint_.setSettings(settings);
+    iono_supply_.constraint.setSettings(settings);
     std::map<std::string, std::array<double, 3>> positions;
     for (const auto& station : settings.stations) {
         std::array<double, 3> p{};
-        if (iono_file_->position(station, p)) positions[station] = p;
+        if (iono_supply_.file->position(station, p)) positions[station] = p;
     }
-    iono_file_offsets_ = ionoFileOffsets(cl.station.position_ecef, positions);
-    log->info("{}", from_wire ? source_line : iono_file_->runStartLine());
+    iono_supply_.offsets = ionoFileOffsets(cl.station.position_ecef, positions);
+    log->info("{}", from_wire ? source_line : iono_supply_.file->runStartLine());
     std::string offsets;
-    for (const auto& [station, en] : iono_file_offsets_)
+    for (const auto& [station, en] : iono_supply_.offsets)
         offsets += fmt::format("{}{} {:+.1f} E {:+.1f} N km", offsets.empty() ? "" : ", ", station, en[0], en[1]);
     const std::string sigma_text =
         settings.sigma_form == IonoFileSigmaForm::Epoch
@@ -453,9 +458,9 @@ void RealTimeEngine::initNetworkIonoFile_() {
     }
     // The per-satellite trace, in the run's logs folder (the process's ./logs, as every trace of the run).
     std::filesystem::create_directories("logs");
-    iono_file_trace_.open(std::filesystem::path("logs") / "iono_file_trace.csv");
-    if (iono_file_trace_)
-        iono_file_trace_ << "week,tow,sat,elev_user_deg,elev_net_deg,valid,cause,corr_m,x_m,var_m2,sigma_m,"
+    iono_supply_.trace.open(std::filesystem::path("logs") / "iono_file_trace.csv");
+    if (iono_supply_.trace)
+        iono_supply_.trace << "week,tow,sat,elev_user_deg,elev_net_deg,valid,cause,corr_m,x_m,var_m2,sigma_m,"
                             "innov_m,bound_m,tested,active,reference,applied"
                          << (settings.sigma_form == IonoFileSigmaForm::Epoch
                                  ? ",scale_m,nu,t_crit,spread_m,leverage_u,n_sites,inside,plane_ref" : "")
@@ -609,11 +614,11 @@ void RealTimeEngine::initNetworkZwdPrior_() {
     std::string source_line;
     ZwdPostureCheck posture;
     if (z.fromWire()) {
-        if (regional_records_ == nullptr)
+        if (regional_.records == nullptr)
             throw std::runtime_error("network.closed_loop.zwd_prior_source \"wire\": no product records reached the "
                                      "consumer (the replay path passes them; the live paths do not yet)");
         buildRegionalWire_();   // one filler for both wire sources
-        RegionalWireUser& wire = *regional_wire_;
+        RegionalWireUser& wire = *regional_.wire;
         if (wire.growing) regionalCheckZwdHead(wire.fill, error);   // the head only (card RGW version 2)
         else regionalFinishZwd(wire.fill, error);
         if (!error.empty()) throw std::runtime_error("network.closed_loop.zwd_prior: " + error);
@@ -659,7 +664,8 @@ void RealTimeEngine::initNetworkZwdPrior_() {
     const auto& p = cl.station.position_ecef;
     zwd_prior_->setup(std::move(file), Eigen::Vector3d(p[0], p[1], p[2]), settings);
     // The growing table (card RGW version 2): the handover's filler now writes the seed's own table.
-    if (z.fromWire() && regional_wire_ && regional_wire_->growing) regional_wire_->fill.zwd = &zwd_prior_->growingFile();
+    if (z.fromWire() && regional_.wire && regional_.wire->growing)
+        regional_.wire->fill.zwd = &zwd_prior_->growingFile();
     if (!source_line.empty()) log_manager_.getLogger("rt_engine")->info("{}", source_line);
     log_manager_.getLogger("rt_engine")->info("{}; {}", zwd_prior_->runStartLine(), posture.line);
 }
@@ -672,10 +678,10 @@ void RealTimeEngine::initNetworkZwdPrior_() {
  * heartbeats (the withheld epochs).  The callers check that records reached the engine.
  */
 void RealTimeEngine::buildRegionalWire_() {
-    if (regional_wire_) return;
+    if (regional_.wire) return;
     const ClosedLoopConfig& cl = config_.getNetworkConfig().closed_loop;
-    regional_wire_ = std::make_unique<RegionalWireUser>();
-    RegionalWireUser& wire = *regional_wire_;
+    regional_.wire = std::make_unique<RegionalWireUser>();
+    RegionalWireUser& wire = *regional_.wire;
     if (cl.iono_file && cl.iono_source == "wire") {
         wire.fill.iono = &wire.iono;
         wire.fill.iono_stations.insert(cl.iono_file_stations.begin(), cl.iono_file_stations.end());
@@ -688,14 +694,14 @@ void RealTimeEngine::buildRegionalWire_() {
     // head only; the handover adds each record, in file order, before the filter runs its epoch.
     wire.growing = cl.epoch_wait_s > 0.0;
     if (wire.growing) {
-        if (regional_records_ != nullptr && !regional_records_->empty())
-            regionalAddHead(regional_records_->front(), wire.fill);
+        if (regional_.records != nullptr && !regional_.records->empty())
+            regionalAddHead(regional_.records->front(), wire.fill);
         return;
     }
-    if (regional_records_ != nullptr)
-        for (const NetworkProductRecord& rec : *regional_records_) regionalAddEpoch(rec, wire.fill);
-    if (regional_statuses_ != nullptr)
-        for (const NetworkProducerStatus& st : *regional_statuses_) regionalAddStatus(st, wire.fill);
+    if (regional_.records != nullptr)
+        for (const NetworkProductRecord& rec : *regional_.records) regionalAddEpoch(rec, wire.fill);
+    if (regional_.statuses != nullptr)
+        for (const NetworkProducerStatus& st : *regional_.statuses) regionalAddStatus(st, wire.fill);
     logRegionalPairEnd_();
 }
 
@@ -704,23 +710,23 @@ void RealTimeEngine::buildRegionalWire_() {
  *        whole fill logs it at the start, naming the record's epoch; the growing tables at the handover of that record.
  */
 void RealTimeEngine::logRegionalPairEnd_() {
-    if (!regional_wire_ || !regional_wire_->fill.events.pair_ended || regional_wire_->pair_end_logged) return;
-    regional_wire_->pair_end_logged = true;
-    log_manager_.getLogger("rt_engine")->warn("{}", regionalPairEndLine(regional_wire_->fill.events));
+    if (!regional_.wire || !regional_.wire->fill.events.pair_ended || regional_.wire->pair_end_logged) return;
+    regional_.wire->pair_end_logged = true;
+    log_manager_.getLogger("rt_engine")->warn("{}", regionalPairEndLine(regional_.wire->fill.events));
 }
 
 bool RealTimeEngine::regionalWireGrowing() const {
-    return regional_wire_ != nullptr && regional_wire_->growing;
+    return regional_.wire != nullptr && regional_.wire->growing;
 }
 
 void RealTimeEngine::regionalWireAdd(const NetworkProductRecord& rec) {
     if (!regionalWireGrowing()) return;
-    regionalAddEpoch(rec, regional_wire_->fill);
+    regionalAddEpoch(rec, regional_.wire->fill);
     logRegionalPairEnd_();
 }
 
 void RealTimeEngine::regionalWireAddStatus(const NetworkProducerStatus& status) {
-    if (regionalWireGrowing()) regionalAddStatus(status, regional_wire_->fill);
+    if (regionalWireGrowing()) regionalAddStatus(status, regional_.wire->fill);
 }
 
 } // namespace GnssProcessor

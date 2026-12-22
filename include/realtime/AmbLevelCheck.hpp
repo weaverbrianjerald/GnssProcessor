@@ -85,6 +85,8 @@
 #include <deque>
 #include <map>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace GnssProcessor {
 
@@ -255,6 +257,24 @@ private:
     Config   cfg_{};
     std::map<std::string, Window> win_;
     Counters ctr_{};
+};
+
+/// Run state of the user's level check: reset at the start, else touched only when processing.amb_level_check is on.
+struct AmbLevelState {
+    /// The windowed code levels + the two tests + the counters.  Configured once
+    /// on the first armed epoch (@c configured).
+    AmbLevelCheck check;
+    bool          configured{ false };   ///< The three knobs have been resolved onto @c check.
+    /// This epoch's AMB_LEVEL rows; cleared at the top of @c processEpoch, like
+    /// the CST buffers, and drained by the closed-loop harness afterwards.
+    std::vector<AmbLevelEvent> events;
+    /// This epoch's full-window evaluations, drained with the events.
+    uint64_t epoch_checks{ 0 };
+    /// Generations of the two selected ambiguity signals at the last ALC sample.
+    /// StateManager assigns unique IDs across births, resets and translations,
+    /// so this also detects a signal-pair change or removal/rebirth of a key.
+    /// Kept across deferred epochs and missing observations; never snapshotted.
+    std::map<std::string, std::pair<uint64_t, uint64_t>> generations;
 };
 
 } // namespace GnssProcessor

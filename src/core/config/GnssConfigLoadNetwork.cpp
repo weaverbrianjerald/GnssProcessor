@@ -771,7 +771,7 @@ namespace GnssProcessor {
         logNetworkRxExtraBandDelay_(log);
         loadNetworkClosedLoop_(nw, log);
         // The station verdict's return proves a station as a user of the network's own products, on the built-in
-        // user's form (network/qc/StationUser.hpp): read here, after the closed loop's parse.
+        // user's form (network/qc/StationReturn.hpp): read here, after the closed loop's parse.
         if (network_config_->station_verdict_return && !network_config_->closed_loop.consume_network_products)
             throw std::runtime_error("network.station_verdict_return requires "
                                      "network.closed_loop.consume_network_products: the station out is proven as a "
@@ -4813,7 +4813,7 @@ namespace GnssProcessor {
             // that also sets estimation.ionosphere_weighting.enable = true (every RF-0
             // lineage does, because the loader forces it in the "auto" posture) cannot
             // leave a half-armed constraint behind.  The GIM itself is never loaded on this
-            // branch (ApplicationNetworkSetup), so the flag would be inert, but a flag
+            // branch (network/driver/SetupProducts.cpp), so the flag would be inert, but a flag
             // that reads on while nothing folds is the case invariant #4 describes.
             if (w6_iono_none) iono_weighting_.enabled = false;
             else              iono_weighting_.enabled = true;
@@ -5548,7 +5548,7 @@ namespace GnssProcessor {
             const bool gal_listed = signal_priorities_.count("Galileo") != 0;
             // The network admits observations by processing.active_systems (the synced
             // epochs are stripped of every inactive system right after the sync, in
-            // ApplicationNetworkSetup), so a priority list for an inactive system is
+            // network/driver/SetupIngest.cpp), so a priority list for an inactive system is
             // ignored rather than admitted without its inter-system bias.
             // Ignoring instead of refusing keeps archived GPS-only configs with such a
             // list loadable.  One warning per ignored list.

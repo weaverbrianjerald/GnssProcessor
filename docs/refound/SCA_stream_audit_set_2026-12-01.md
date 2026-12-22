@@ -6,7 +6,7 @@
 - **topic:** wire-contract
 - **status:** open
 - **summary:** One card in place of four cards (six files) of the post-reset program of 2026-11-18 on the correction stream and how the user engine reacts to it: the stream read as a contract (CSC, two files, with the replay fixes built from it), the decision paper on its rulings with the contract body (SRP, two files), the user engine's 28 reactions to stream events (URE) and the design of a per-decision trace of user integer fixing (UHT). The stream replay fixes are in main; the reference files arm the serialized counters and the integer-flag veto through other rulings; the paper's rulings, URE's fix steps and the trace wait for the author. The sibling audit UFA stays open on its own. The four cards are in the record, unchanged.
-- **dates:** 2026-11-18 to 2026-11-21 (the replaced cards); consolidated 2026-12-01
+- **dates:** 2026-11-18 to 2026-11-21 (the replaced cards); consolidated 2026-12-01; an open row of 2026-12-22 (section 6)
 - **source:** the replaced cards (section 5), each commit they name checked as an ancestor of main 98a05f7, the ledger `docs/CONFIG_promotion_ledger.json`, `config/golden/golden_manifest.json` and the reference files `config/golden/golden_{field,sim}_refound.json` read on 2026-12-01, and a search of `src/` for the code facts of section 1; extraction notes `D:/GnssProcessorSupport/gates/cards_consolidate/digest_stream.md`.
 
 **Outcome.** The stream's two integer flags and three discontinuity counters have many writers and few readers. A held user integer is released only by a counter step, a hold-generation change or a generation-id change, never by a flag falling; `wide_lane_integer` has no reader in the engine. The users follow the network's counters only because the counters are serialized (the replay's own recompute disagrees at 33 to 41 % of epochs), which the reference files arm since 2026-11-19. The replay fixes built from the contract read are in main. Of the user's 28 reactions, the generation change is the least instrumented. The rulings and fix steps wait for the author.
@@ -114,3 +114,26 @@ Each moved, whole and unchanged in its text, into `docs/record/refound/` in the 
 | UHT | [UHT_user_hold_trace_2026-11-18.md](../record/refound/UHT_user_hold_trace_2026-11-18.md) | The design of a per-decision trace of user integer fixing for the three short wrong holds. |
 
 Related cards that stay in the working set: [UFA](UFA_user_fixing_audit_2026-11-18.md) (the user fixing audit; open on its own because a source file cites it), the user cards [USC](../cards/user-ar/USC-USER-SATELLITE-WITHOUT-RECORD.md) and [CBG](../cards/user-ar/CBG-USER-CODE-BIAS-GAP.md), and [URS](../cards/user-ar/URS-USER-RESOLVER-STAGES.md) (the user resolver split).
+
+## 6. 2026-12-22: open, two reactions that the satellite trace never shows
+
+Found by the readers of the refactor's batch G (card [MNR2](../cards/tooling/MNR2-BATCHES-C-ON.md)). It is older than the batch
+and no code is changed here.
+
+**What the code says.** A reaction of the user engine to a stream event is noted for the per-satellite trace
+(`closed_loop_sat_trace.csv`, card [CST](../record/refound/CST_consumer_sat_trace_2026-09-15.md)) under a key made of the
+satellite and a name. For each of its rows the trace looks three keys up: the phase signal (column `ev_pb`), its code signal
+(`ev_cb`) and `CLK` (`ev_clk`). Two reactions are noted under a name that is none of the three. Both are in
+`src/core/realtime/RealTimeEngineSsrBreaks.cpp`:
+
+| reaction (number in URE) | name and entry | function |
+| --- | --- | --- |
+| variance raised at a declared level step (C11) | `LVL`, `level_step_inflate` | `reactToDeclaredLevelSteps_` |
+| satellite seeded anew after a jump of its broadcast record (C12) | `EPH`, `eph_jump_reseed` | `reactToEphemerisJumps_` |
+
+**Effect.** At the epoch of such a reaction the three columns read as if nothing had happened. The reactions themselves are not
+touched, and both leave other marks: the level step its run-end counts, the jump its warning line `EPH-JUMP` and its run-end
+line. Both keys (`processing.ssr_level_step_inflate`, `processing.ephemeris_jump_reseed`) are off in the reference files.
+
+**State: open.** The cure is a column for reactions of the whole satellite, or the two entries joined into `ev_clk`. Either
+changes an existing trace, which is what URE 6 and UHT 3 of section 3 ask the author.

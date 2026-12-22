@@ -9,7 +9,7 @@
 *       static-site precondition of the position-uncertainty gating below.  The
 *       detector is compiled (see CMakeLists.txt), and when
 *       `network.cycle_slip.if_phase_td` is set, network setup
-*       (ApplicationNetworkSetup.cpp, called from Application::runNetwork)
+*       (network/driver/SetupStations.cpp, a stage of networkSetup_)
 *       builds one per non-pivot station, or one per station under the
 *       prioritized phase datum.  On that path it runs with deferred flagging:
 *       the driver pools the stations' double differences by signal pair, flags
@@ -431,7 +431,7 @@ namespace GnssProcessor {
          * @par The network.slip_qc defaults table
          * Every field mirrors one member of the network's slip-QC configuration
          * (@c SlipQcConfig, config/GnssConfigTypes.hpp), and network setup copies
-         * each one from there (ApplicationNetworkSetup.cpp), so the values a run
+         * each one from there (network/driver/SetupStations.cpp), so the values a run
          * uses come from the configuration, not from these defaults.  The
          * defaults matter to a default-constructed gate (the unit tests) and must
          * equal the configuration's, or the tests certify a gate the field runs

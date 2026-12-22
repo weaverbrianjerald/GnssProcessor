@@ -84,6 +84,21 @@ void RealTimeEngine::configureInnovationScreen_() {
     innovation_screen_configured_ = true;
 }
 
+/**
+ * @brief Build the epoch's first measurement pass with the innovation screen applied.
+ *
+ * Builds the pass-0 measurement into @c ctx.meas_update, tests every eligible row's
+ * innovation against the predicted state, and in act mode holds the flagged rows out
+ * (adding their keys to @p excluded) and re-floats the ambiguities of persistent
+ * phase rows before building the measurement again. The caller's update loop then
+ * starts from the measurement this left in @c ctx.meas_update.
+ *
+ * @param ctx       Epoch context; @c modeled_obs is read, @c meas_update is written.
+ * @param excluded  Row keys ("<sat>_<signal>") already held out of the update; the
+ *                  screen's exclusions are added so they persist across rebuild passes.
+ * @return false when the screen is off (nothing was built); true when
+ *         @c ctx.meas_update holds the first pass.
+ */
 bool RealTimeEngine::screenInnovations_(RtEpochContext& ctx, std::set<std::string>& excluded) {
     if (!config_.innovationScreen()) return false;
     configureInnovationScreen_();
@@ -147,6 +162,9 @@ InnovationScreen::Outcome RealTimeEngine::evaluateInnovationScreen_(const EpochM
     return innovation_screen_.evaluate(S, mu.innovations, rows);
 }
 
+/// Apply @p out: log every event with its identity, record it on the consumer
+/// satellite trace, add the exclusions to @p excluded and re-float the ambiguities.
+/// In observe mode only the logging and the trace run.
 void RealTimeEngine::applyInnovationScreen_(const InnovationScreen::Outcome& out,
                                             std::set<std::string>& excluded) {
     using K = InnovationScreen::EventKind;
@@ -211,6 +229,13 @@ void RealTimeEngine::applyInnovationScreen_(const InnovationScreen::Outcome& out
     }
 }
 
+/**
+ * @brief One INFO block with the screen's counters, the epoch-maximum histogram and the
+ *        exclusion-episode closure. Silent unless armed. The closed-loop harness and the
+ *        replay never call @c flush(); both print it through @c logUserRunEndReport.
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logInnovationScreenSummary(const char* tag) const {
     if (!config_.innovationScreen()) return;   // knob off: never printed (byte-identical)
     const auto& c = innovation_screen_.counters();

@@ -48,7 +48,7 @@ struct RealtimeDefectTestAccess {
 
     static uint64_t liveFingerprint(const RealTimeEngine& e) { return e.rtSnapshotFingerprint_(); }
     static void stage(RealTimeEngine& e, const RtStateSnapshot& snap) {
-        e.staged_rt_snap_ = std::make_unique<RtStateSnapshot>(snap);
+        e.rt_snap_.staged = std::make_unique<RtStateSnapshot>(snap);
     }
     static void apply(RealTimeEngine& e, double tow) {
         const std::vector<RinexObservation> raw;
@@ -223,7 +223,7 @@ TEST_F(RealtimeDefectTest, UnknownSnapshotKindIsRefusedBeforeAnyStateIsRestored)
     A::apply(*engine, 1030.0);
 
     const auto& st = engine->stateSnapshotRestoreStatus();
-    EXPECT_EQ(st.outcome, RealTimeEngine::RtSnapshotRestoreStatus::Outcome::Discarded);
+    EXPECT_EQ(st.outcome, RtSnapshotRestoreStatus::Outcome::Discarded);
     EXPECT_NE(st.reason.find("unknown dynamic state kind"), std::string::npos) << st.reason;
 
     // Nothing was restored: the cold start proceeds from the manager as it was.
@@ -247,7 +247,7 @@ TEST_F(RealtimeDefectTest, KnownKindsStillRestoreInFullScope) {
     A::apply(*engine, 1030.0);
 
     const auto& st = engine->stateSnapshotRestoreStatus();
-    ASSERT_EQ(st.outcome, RealTimeEngine::RtSnapshotRestoreStatus::Outcome::Restored) << st.reason;
+    ASSERT_EQ(st.outcome, RtSnapshotRestoreStatus::Outcome::Restored) << st.reason;
     EXPECT_EQ(st.scope, "full");
     EXPECT_EQ(sm.getStateSize(), core + 2);
     EXPECT_EQ(sm.getIonosphereStates().count("G01"), 1u);

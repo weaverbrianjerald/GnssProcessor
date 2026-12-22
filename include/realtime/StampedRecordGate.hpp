@@ -22,7 +22,7 @@
  * satellite spent out of view meanwhile).  A satellite left out and not seen stays left out without a second
  * event.  The counters are per satellite: spells, epochs left out and seconds left out (summed at each Back).
  *
- * Pure: the decisions and counters only, unit-tested on hand-built epochs (tests/test_stamped_record_gate.cpp).
+ * Pure: the decisions and counters only, unit-tested on hand-built epochs (tests/test_brdc_wire_user.cpp).
  * The engine side (@c RealTimeEngine::dropUnheldStamped, RealTimeEnginePrepare.cpp) asks the stores, erases the
  * satellites left out and logs the events.
  */

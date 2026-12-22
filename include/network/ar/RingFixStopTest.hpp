@@ -38,8 +38,14 @@
  * The test needs the wind-up walked through the stop (network/slip/StopReturn.hpp; the loader refuses the key without
  * it): restarted accumulators put whole cycles on dozens of arcs at once, which no test of this kind can sort out.
  *
- * What it cannot see is counted: an arc is "unproven" when one cycle on both of its bands would have been found with a
- * probability under @ref kRingFixStopProvenPower.  Its links are held all the same, and the residual monitors watch them.
+ * What it cannot see is counted and named: an arc is "unproven" when one cycle on both of its bands would have been found with a
+ * probability under @ref kRingFixStopProvenPower.  Its link is held all the same, and the residual monitors watch it.
+ *
+ * Not at a station of a named arc.  The arcs are named one at a time, each as if the others were right, so when several arcs of
+ * one station slipped a right one may be named first and a wrong one stay: the station's wet delay, loose after the stop, takes
+ * up what is left between the last two, and no statistic shows it.  There an accepted link whose own arc is unproven is released
+ * as well (@ref RingFixStopTestResult::doubted).  A link whose own arc carries no information at all is not: it takes the place
+ * of a named tree edge, and at any integer it only places a vertex.
  *
  * One case needs no test.  A held link's loop may run through a tree edge whose own arc ended inside the stop (its
  * accumulator was not walked through: the satellite set there and rose again).  The edge's integer is then a new one, the
@@ -51,8 +57,9 @@
  * the event says so.  An epoch withheld or skipped before the test is done leaves it to the next epoch.
  *
  * Events: RINGFIX @c stop_test (one per test: the links, the accepted, the released, the unproven, those still waiting),
- * RINGFIX @c stop_test_released (one per released link: the statistic, its bound and the arc) beside the release's own row
- * (cause resume); RINGFIX @c stop_edge_named (one per named tree edge: the statistic, its bound, the pair, @c unseat or
+ * RINGFIX @c stop_test_released (one per released link: the statistic, its bound and the arc, action @c test; or the power, the
+ * power asked for and the arc, action @c unproven) beside the release's own row (cause resume); RINGFIX @c stop_unproven (one per
+ * unproven arc that stays: the power, the power asked for, @c link or @c edge); RINGFIX @c stop_edge_named (one per named tree edge: the statistic, its bound, the pair, @c unseat or
  * @c links_released), @c stop_edge_unseated (the election's answer: @c deseated, @c in_place or @c gone), @c stop_edge_returned
  * (the arc seen again as an ordinary link) and @c stop_edge_decided (held again through the ring fix's gate, at the old integers or
  * others, or taken back into the tree by a later election).  The counters are in RingFixStopState and on the stop's run-end line.
@@ -99,6 +106,7 @@ struct RingFixStopTestInput {
     int             n_arcs{0};            ///< The number of arcs.
     std::vector<int> own_link;            ///< Per arc, the link whose own arc it is; -1 (and past the end): a tree edge.
     std::vector<RingFixStopTerm> terms;   ///< Every loop's terms.
+    std::vector<int> station;             ///< Per arc, its station.  Empty: no link is doubted for its station's sake.
 };
 
 /// One arc the test named.
@@ -107,7 +115,7 @@ struct RingFixStopNamed {
     double T{0.0};           ///< Its statistic at the round it was named.
     int    dof{0};           ///< Its degrees of freedom (the bands the arc is in).
     int    link{-1};         ///< The link whose own arc it is, released; -1: a tree edge.
-    int    links_through{0}; ///< A tree edge: the accepted links whose loops run through it (never none).
+    int    links_through{0}; ///< A tree edge: the accepted links whose loops run through it.
 };
 
 /// What the joint test decided.
@@ -119,6 +127,8 @@ struct RingFixStopTestResult {
     /// Per arc, the probability that one cycle on both of its bands is found at the level, on the accepted links (-1 for
     /// a named arc and one in none of their loops).
     std::vector<double>             power;
+    /// Links released without being named, in the links' order: their own arc is unproven and an arc of their station was named.
+    std::vector<int>                doubted;
 };
 
 /**
@@ -148,9 +158,10 @@ double ringFixStopPower(double level, int dof, double lambda);
  * releases none.  Two arcs in the same loops have the same statistic: a link's own arc is named before a tree edge, else the
  * one of the lower index.
  *
- * A named tree edge always keeps an accepted link through it, and the named edges stay independent of each other on the accepted
- * links: an arc whose columns the arcs named before it have used up carries no information and is not named.  So the links left
- * can take the places of all of them.
+ * When the naming ends every named tree edge has a link through it that was not named, and the named edges are independent of each
+ * other on those links: an arc whose columns the arcs named before it have used up carries no information and is not named.  So the
+ * links left can take the places of all of them.  The links doubted for their station's sake go after that (with @c in.station);
+ * where one of them was the only one to take an edge's place, the next election answers @c in_place.
  *
  * @param in The links' misfits, covariance and loops.
  * @return The accepted links, the arcs named and the power left.

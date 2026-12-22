@@ -89,6 +89,13 @@ Eigen::Matrix3d RealTimeEngine::predictedPositionCovariance_(double dt) const {
     return p_pos;
 }
 
+/// What the gross-row test's response and trace need of a satellite besides its inputs.
+struct RealTimeEngine::GrossRowSatFacts {
+    std::size_t obs_index{ 0 };   ///< Index into the epoch's modelled set.
+    std::string bands;            ///< "1:+12.345;2:+10.111" (code prefits by band, m).
+    bool        was_reference{ false };
+};
+
 /// One entry per tested-constellation satellite of the epoch's set, in its order.
 std::vector<gross_row::SatInput> RealTimeEngine::grossRowInputs_(const RtEpochContext& ctx,
                                                                  std::vector<GrossRowSatFacts>& facts) const {
@@ -280,6 +287,12 @@ void RealTimeEngine::writeGrossRowTrace_(const GnssTime& current_time, const std
  * satellite with carried ambiguities loses every code observable, also from @c raw_observed, so the
  * seed, the slip detectors and the update see its phase only.  Every epoch re-tests every
  * satellite; the episodes close by a return or a loss, with the closure at run end.
+ *
+ * Runs right after dropUnrecorded and before the seed, the slip detectors and the update (realtime/GrossRowTest.hpp).
+ * Writes one trace row per satellite (@c logs/gross_row_test.csv) and the counters; logs each episode edge.  The phase
+ * half never acts.  A no-op with the key off.
+ *
+ * @param ctx Epoch context; @c modeled_obs is read and, in act mode, written; @c dt and @c current_time are read.
  */
 void RealTimeEngine::testGrossRows_(RtEpochContext& ctx) {
     if (parseGrossRowMode(config_.getGrossRowTest()) == GrossRowMode::Off) return;
@@ -341,6 +354,13 @@ void RealTimeEngine::testGrossRows_(RtEpochContext& ctx) {
     }
 }
 
+/**
+ * @brief One INFO block with the counters of the pre-update gross-error test
+ *        (processing.gross_row_test) and its episode closure. Silent unless armed.
+ *        Printed by @c logUserRunEndReport and @c flush().
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logGrossRowTestSummary(const char* tag) const {
     if (parseGrossRowMode(config_.getGrossRowTest()) == GrossRowMode::Off) return;   // key off: never printed
     const auto& c = gross_rows_.counters;

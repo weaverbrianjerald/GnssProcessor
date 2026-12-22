@@ -270,6 +270,108 @@ TEST(RingFixStopJointTest, TheScaleWidensTheTestAndTheUnprovenArcsAreSeen) {
     EXPECT_LT(wide.power[0], kRingFixStopProvenPower);
 }
 
+/// One station after a stop, as URUM00CHN on 2026 day 154: the tree edge G06 slipped by one cycle on L1, and G11 and G13 of
+/// their own.  The links G12, G13, G11, G19 (0 to 3) hang on the edge (arc 4); the station's wet delay is loose (0.95 m) and the
+/// links' mapping less the edge's is the one read from that run.  Link 4 is a poorly known one at another station (arc 5).
+RingFixStopTestInput manySlipsAtOneStation() {
+    constexpr double kPhaseM = 0.003, kIonoM = 0.1, kWetM = 0.95;
+    const double mapping[4] = {0.036, 0.0, 0.178, 0.266};
+    const double off[4][2] = {{1.0, 0.0}, {1.0, 1.0}, {0.0, 1.0}, {1.0, 0.0}};   // float less held integer
+    const double lambda[2] = {kL1, kL2};
+    const double iono[2] = {-1.0, -(kL2 * kL2) / (kL1 * kL1)};
+    RingFixStopTestInput in;
+    in.w = Eigen::VectorXd::Zero(10);
+    in.Q = Eigen::MatrixXd::Zero(10, 10);
+    for (int i = 0; i < 4; ++i)
+        for (int a = 0; a < 2; ++a) {
+            in.w(2 * i + a) = off[i][a];
+            for (int j = 0; j < 4; ++j)
+                for (int b = 0; b < 2; ++b)   // the link's own arc, the edge in every loop, the wet delay
+                    in.Q(2 * i + a, 2 * j + b) = ((i == j ? 2.0 : 1.0) * ((a == b ? kPhaseM * kPhaseM : 0.0)
+                                                                          + kIonoM * kIonoM * iono[a] * iono[b])
+                                                  + kWetM * kWetM * mapping[i] * mapping[j])
+                                                 / (lambda[a] * lambda[b]);
+        }
+    in.Q(8, 8) = in.Q(9, 9) = 1.0;   // cycles^2
+    for (int j = 0; j < 4; ++j)
+        for (int b = 0; b < 2; ++b) {
+            in.terms.push_back({j, b, j, 1});
+            in.terms.push_back({j, b, 4, -1});
+        }
+    for (int b = 0; b < 2; ++b) in.terms.push_back({4, b, 5, 1});
+    in.n_arcs = 6;
+    in.own_link = {0, 1, 2, 3, -1, 4};
+    in.level = kLevel;
+    return in;
+}
+
+// The arcs are named one at a time.  With three of a station's arcs slipped a right one (G12) is among the named, and one wrong
+// link stays: the wet delay takes up the cycle between it and the edge, and its statistic is far under the bound.
+TEST(RingFixStopJointTest, WithSeveralSlipsAtAStationAWrongLinkStaysUnlessItsStationCounts) {
+    RingFixStopTestInput in = manySlipsAtOneStation();
+    const RingFixStopTestResult blind = ringFixStopJointTest(in);
+    ASSERT_TRUE(blind.valid);
+    ASSERT_EQ(blind.named.size(), 3u);
+    EXPECT_EQ(blind.named[0].arc, 2);
+    EXPECT_EQ(blind.named[1].arc, 0) << "G12 did not slip";
+    EXPECT_EQ(blind.named[2].arc, 1);
+    EXPECT_EQ(blind.kept, (std::vector<char>{0, 0, 0, 1, 1}));
+    EXPECT_LT(blind.max_T_kept, 13.8);
+    EXPECT_GE(blind.power[3], 0.0);
+    EXPECT_LT(blind.power[3], 0.05);
+    EXPECT_TRUE(blind.doubted.empty());
+
+    in.station = {7, 7, 7, 7, 7, 8};
+    const RingFixStopTestResult r = ringFixStopJointTest(in);
+    ASSERT_EQ(r.named.size(), 3u);
+    EXPECT_EQ(r.doubted, (std::vector<int>{3}));
+    EXPECT_EQ(r.kept, (std::vector<char>{0, 0, 0, 0, 1}));
+    EXPECT_LT(r.power[5], kRingFixStopProvenPower) << "unproven too, and kept: nothing was named at its station";
+}
+
+// A proven link of the same station stays.
+TEST(RingFixStopJointTest, AProvenLinkOfANamedArcsStationStays) {
+    RingFixStopTestInput in = ownArcs(3, 0.01);
+    in.w(0) = 1.0;
+    in.station = {1, 1, 1};
+    in.Q(4, 4) = in.Q(5, 5) = 1.0;   // link 2: one cycle would be missed
+    const RingFixStopTestResult r = ringFixStopJointTest(in);
+    ASSERT_EQ(r.named.size(), 1u);
+    EXPECT_EQ(r.named[0].arc, 0);
+    EXPECT_GE(r.power[1], kRingFixStopProvenPower);
+    EXPECT_EQ(r.kept, (std::vector<char>{0, 1, 0}));
+    EXPECT_EQ(r.doubted, (std::vector<int>{2}));
+}
+
+// A link the named arcs left without any information is no doubted one: it takes the named tree edge's place.
+TEST(RingFixStopJointTest, ALinkThatTakesANamedEdgesPlaceIsNotDoubted) {
+    RingFixStopTestInput in;   // two links through one edge (arc 2); the edge slipped, and one of the links by one cycle more
+    in.w = Eigen::VectorXd(4);
+    in.w << 5.0, 3.0, 6.0, 4.0;
+    in.Q = Eigen::MatrixXd::Zero(4, 4);
+    for (int b = 0; b < 2; ++b) {
+        in.Q(b, b) = in.Q(2 + b, 2 + b) = 0.002;
+        in.Q(b, 2 + b) = in.Q(2 + b, b) = 0.001;
+        for (int j = 0; j < 2; ++j) {
+            in.terms.push_back({j, b, j, 1});
+            in.terms.push_back({j, b, 2, 1});
+        }
+    }
+    in.n_arcs = 3;
+    in.own_link = {0, 1, -1};
+    in.station = {1, 1, 1};
+    in.level = kLevel;
+    const RingFixStopTestResult r = ringFixStopJointTest(in);
+    ASSERT_TRUE(r.valid);
+    ASSERT_EQ(r.named.size(), 2u);
+    EXPECT_EQ(r.named[0].arc, 2);
+    EXPECT_EQ(r.kept[0] + r.kept[1], 1);
+    const std::size_t left = r.kept[0] != 0 ? 0 : 1;
+    EXPECT_DOUBLE_EQ(r.power[left], -1.0);
+    EXPECT_TRUE(r.doubted.empty());
+    EXPECT_EQ(r.named[0].links_through, 1);
+}
+
 TEST(RingFixStopJointTest, WithoutAPositiveDefiniteCovarianceNothingIsDecided) {
     RingFixStopTestInput in = ownArcs(2, 0.1);
     in.w(0) = 5.0;
@@ -525,7 +627,10 @@ struct Bed {
     static int col(int s, int b) { return 2 * s + b; }
 
     /// @param off The true integers' departure from the held ones, by (station, satellite index, band).
-    Bed(TestRun& run, double later_s, const std::map<std::tuple<int, int, int>, long long>& off) : r(run), e(run.epoch(later_s, 30.0)) {
+    /// @param sigma_m The phase sigma of an arc, by (station, satellite index); 3 mm without an entry.
+    Bed(TestRun& run, double later_s, const std::map<std::tuple<int, int, int>, long long>& off,
+        const std::map<std::pair<int, int>, double>& sigma_m = {})
+        : r(run), e(run.epoch(later_s, 30.0)) {
         NetworkEstimator& est = r.fx->est();
         est.reset();
         for (int s = 0; s < 2; ++s)
@@ -554,6 +659,7 @@ struct Bed {
                     R.A_s(c, c) = 1.0;
                     R.A_r(c, c) = 1.0;
                     R.y(c) = bias[c] + truth;
+                    if (const auto q = sigma_m.find({st, s}); q != sigma_m.end()) R.w(c) = 1.0 / (q->second * q->second);
                     R.row_tags.push_back(makeRowTag(ContributionKind::DataPhase, kSats[s], kSigs[b]));
                     R.pl_amb.push_back({c, kSats[s], kSigs[b], 0.0, kSats[s] + "_" + kSigs[b]});
                     if (st == 0) {
@@ -637,6 +743,32 @@ TEST(RingFixStopTestStage, TheWrongLinkLeavesTheSolutionAndTheRightOnesStay) {
     EXPECT_EQ(r.rf().counters.resume_released[static_cast<std::size_t>(RingFixResumeClass::Shifted)], 1);
     EXPECT_EQ(r.events({",stop_test,", ",tested,", "links=4 accepted=3 released=1 edges_named=0"}), 1);
     EXPECT_EQ(r.events({",stop_test_released,", "G07", "BBBB00SIM", "arc=BBBB00SIM-G07 dof=2"}), 1);
+}
+
+// At the station of a named link, a link on which a slip would have been missed is released as well, by its own name; the
+// unproven one at the other station stays, and is named in the trace.
+TEST(RingFixStopTestStage, AnUnprovenLinkAtTheStationOfANamedOneIsReleased) {
+    TestRun r("doubted");
+    r.walked(kStopS, {});
+    networkRingFixNetworkStop(r.fx->run(), r.epoch(kStopS, kStopS));
+    Bed bed(r, kStopS, {{{1, 1, 0}, 1}}, {{{1, 0}, 1.0}, {{2, 0}, 1.0}});   // G07 slipped at station 1; G05 is known to 1 m at both
+    ASSERT_EQ(bed.test(), EpochAction::Proceed);
+    EXPECT_FALSE(r.held(1, "G07"));
+    EXPECT_FALSE(r.held(1, "G05"));
+    EXPECT_TRUE(r.held(2, "G05"));
+    EXPECT_TRUE(r.held(2, "G07"));
+    const RingFixStopState& S = r.rf().stop;
+    EXPECT_EQ(S.accepted, 2);
+    EXPECT_EQ(S.released, 2);
+    EXPECT_EQ(S.doubted, 1);
+    EXPECT_EQ(S.unproven_links, 1);
+    EXPECT_EQ(r.rf().counters.resume_released[static_cast<std::size_t>(RingFixResumeClass::Shifted)], 1);
+    EXPECT_EQ(r.rf().counters.resume_released[static_cast<std::size_t>(RingFixResumeClass::Unmeasured)], 1);
+    EXPECT_EQ(r.events({",stop_test_released,", "G07", "BBBB00SIM", ",test,"}), 1);
+    EXPECT_EQ(r.events({",stop_test_released,", "G05", "BBBB00SIM", ",unproven,"}), 1);
+    EXPECT_EQ(r.events({",stop_unproven,", "G05", "CCCC00SIM", ",link,"}), 1);
+    EXPECT_EQ(r.events({",stop_unproven,", "BBBB00SIM"}), 0);
+    EXPECT_EQ(r.events({",stop_test,", ",tested,", "links=4 accepted=2 released=2 edges_named=0", "doubted=1"}), 1);
 }
 
 TEST(RingFixStopTestStage, WithNothingWrongTheSolutionIsThePrimaryOne) {
@@ -1005,6 +1137,7 @@ TEST(RingFixStopTestReport, TheRunEndLineAddsTheTest) {
     s.tests = 2;
     s.accepted = 226;
     s.released = 3;
+    s.doubted = 1;
     s.edges_named = 5;
     s.edges_refused = 1;
     s.edges_unseated = 2;
@@ -1018,7 +1151,7 @@ TEST(RingFixStopTestReport, TheRunEndLineAddsTheTest) {
               "1 stop of the whole network longer than 300 s (the longest 3630 s, the last ended at 03:00); 4 held link(s) and "
               "0 held cascade link(s) answered as after a tracking gap, 6 tree target(s) forgotten.  Test of the held integers "
               "at the level 0.001: 230 link(s) suspended, 22 carried phase bias(es) left out; 2 test(s): 226 accepted, 3 "
-              "released, 1 released with a loop through an ended arc, 0 kept without a test; one cycle would have been missed too "
+              "released (1 of them unproven at a station with a named arc), 1 released with a loop through an ended arc, 0 kept without a test; one cycle would have been missed too "
               "often on 40 accepted link(s) and 9 tree edge(s); 0 epoch(s) not solved again; 0 link(s) still waiting.  Tree edges "
               "named 5: 1 kept at the test with their links released, 2 unseated, 1 kept in place with their links released, 0 "
               "already gone, 1 not answered yet; of the unseated 2 returned as links, 1 held again at the old integers, 0 at "

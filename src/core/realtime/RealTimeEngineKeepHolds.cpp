@@ -49,7 +49,7 @@ namespace GnssProcessor {
  *
  * Under @c network.datum_change_mark_scope "clock" a datum change steps only the clock
  * counters of its constellation; a satellite whose phase counter stepped too is handled by
- * the phase reactions below as before.  For the others the drift-corrected step of the
+ * the phase-bias reactions (RealTimeEnginePhaseBiasStep.cpp) as before.  For the others the drift-corrected step of the
  * satellite's correction per phase signal (@ref keepTestCorrectionM: clock c0 plus phase bias
  * as built, what the row applies under @c network.closed_loop.keep_test_form "applied" and
  * "applied_iono_free") is
@@ -59,6 +59,10 @@ namespace GnssProcessor {
  * keeps its states, the receiver clock takes the common step (reinflateOnClockDisc), a refused one has
  * its ambiguities reset as on a phase discontinuity.  The re-coupling edge is the hold
  * release rule, whose releases are counted for kDatumHoldWindowEpochs epochs.
+ *
+ * Runs after reactToGenerationChange and before the per-signal handlers.  A satellite whose clock counter stepped while
+ * none of its phase counters did is a satellite of a datum change.  The arming gate is the first statement: off, it
+ * returns at once.  Only a between-satellite differenced user acts; an undifferenced one logs once that it is inert.
  */
 void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
     if (!config_.ssrDatumChangeKeepHolds()) return;   // arming gate
@@ -222,6 +226,8 @@ void RealTimeEngine::rebaseStepHistory_(const std::string& sat, std::array<std::
     else if (r == HistoryRebase::Unknown) ++rec_hist_unknown_;
 }
 
+/// One INFO line with the keep-holds counters; silent unless armed.
+/// @param tag Label of the line ("end of run", "end of replay", "closed loop").
 void RealTimeEngine::logDatumHoldSummary(const char* tag) const {
     if (!config_.ssrDatumChangeKeepHolds()) return;   // key off: never printed (byte-identical)
     const auto& c = datum_hold_.counters;
@@ -253,6 +259,11 @@ void RealTimeEngine::logDatumHoldSummary(const char* tag) const {
  * so the reset path leaves it alone; a refused one is reset by the reset path, as without the
  * key.  The re-coupling edge is the hold release rule, whose releases are counted for
  * kMarkKeepWindowEpochs epochs, and the post-fit phase test, which still sees every row.
+ *
+ * Runs after reactToDatumChange_ and before resetOnPhaseBiasDisc.  A satellite whose phase counter stepped while fewer
+ * than half of the epoch's satellites did is checked by @ref decideMarkKeep: settled integer flags, and the step.  The
+ * arming gate is the first statement: off, it returns at once.  An undifferenced user, or one with the phase-bias carry
+ * or step translation armed, logs once that it is inert.
  */
 void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
     if (!config_.ssrMarkKeepUnstepped()) return;   // arming gate
@@ -398,6 +409,8 @@ void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
     }
 }
 
+/// One INFO line with the keep-reaction counters; silent unless armed.
+/// @param tag Label of the line ("end of run", "end of replay", "closed loop").
 void RealTimeEngine::logMarkKeepSummary(const char* tag) const {
     if (!config_.ssrMarkKeepUnstepped()) return;   // key off: never printed (byte-identical)
     const auto& c = mark_keep_.counters;
@@ -654,6 +667,10 @@ void RealTimeEngine::keepUnsettledPair_(const UnsettledFloatVerdict& v, Unsettle
  * Both edges are counted (entering the kept state, settling with the kept float's age, a reset
  * inside unsettled time, a satellite lost while unsettled), and the first search outcomes after a
  * settle are counted for kUnsettledWindowEpochs epochs.
+ *
+ * The arming gate is the first statement: off, it returns at once.  An undifferenced user, one without
+ * network.require_signal_integer_for_ar, or one with the phase-bias carry or step translation armed logs once that it
+ * is inert.
  */
 void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
     const std::string& mode_text = config_.getNetworkConfig().closed_loop.unsettled_float;
@@ -707,6 +724,8 @@ void RealTimeEngine::keepUnsettledFloat_(RtEpochContext& ctx) {
     if (e.p_dirty) state_manager_->setCovariance(e.P);
 }
 
+/// One INFO line with the unsettled-float counters; silent with the key off.
+/// @param tag Label of the line ("end of run", "end of replay", "closed loop").
 void RealTimeEngine::logUnsettledFloatSummary(const char* tag) const {
     if (config_.getNetworkConfig().closed_loop.unsettled_float == "off") return;   // key off: never printed
     const auto& c = unsettled_float_.counters;

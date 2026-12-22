@@ -64,6 +64,14 @@ std::size_t RealTimeEngine::walkWindUpThrough(const std::vector<RinexObservation
     return walked;
 }
 
+/**
+ * @brief The response to a restart of the wind-up accumulator (RealTimeEngineWindUpRestart.cpp): every ambiguity of a
+ *        restarted satellite is reset, every ambiguity of a restarted reference satellite's system
+ *        (@ref windUpRestartTargets); one line per restart with the satellite named, one consumer-trace event per
+ *        ambiguity, and the ledger cleared.  Runs after the slip tests and before the network's step reactions.
+ *        Its arming gate is its first statement: off, the ledger is left as before.
+ * @param ctx The epoch context (the epoch prefix).
+ */
 void RealTimeEngine::respondToWindUpRestarts_(RtEpochContext& ctx) {
     if (!windUpRestartResponseArmed()) return;   // arming gate: off, the ledger is left as before
     const auto& ledger = ppp_model_->antenna().wuRestarts();
@@ -103,6 +111,11 @@ void RealTimeEngine::respondToWindUpRestarts_(RtEpochContext& ctx) {
     ppp_model_->antenna().clearWuRestarts();
 }
 
+/**
+ * @brief The run-end line of the restart response and of the accumulator's walk.  Silent unless armed.
+ *        Printed by @c logUserRunEndReport and @c flush().
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logWindUpRestartSummary(const char* tag) const {
     if (!windUpRestartResponseArmed()) return;   // silent unless armed (byte-identical)
     const WindUpRestartCounters& C = wu_restart_counters_;
