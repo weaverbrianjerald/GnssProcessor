@@ -183,8 +183,9 @@ TEST(LinkIonoScreen, NothingPlantedNothingNamed) {
     EXPECT_EQ(namedOf(s), 0u);
     EXPECT_EQ(countOf(s, LinkIonoState::Stands), p.rows.size());
     EXPECT_NEAR(s.scale_m, 0.010, 0.002);
-    // 24 x 8 links, 8 surfaces of three, 24 offsets, one level shared.
-    EXPECT_DOUBLE_EQ(s.nu, 192.0 - (24.0 + 24.0 - 1.0));
+    // 24 x 8 links, 8 surfaces of three, 24 offsets.  Three of these are shared: the offsets can carry a level, an east
+    // and a north slope common to all satellites as well as the surfaces can.
+    EXPECT_DOUBLE_EQ(s.nu, 192.0 - (8.0 * 3.0 + 24.0 - 3.0));
 }
 
 TEST(LinkIonoScreen, AGalileoPairOneWideLaneOffIsNamedAtItsEpoch) {
