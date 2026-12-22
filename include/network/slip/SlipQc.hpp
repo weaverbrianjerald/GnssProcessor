@@ -594,6 +594,11 @@ struct PassABuffers {
  * @param satellite_steps The satellites' own steps of the epoch, which the flag preview takes out as the
  *                     IF-TD driver does; nullptr unless @c network.cycle_slip.if_phase_td_sat_centre is
  *                     @c "satellite".
+ * @param station_moves The stations' own moves of the epoch, which the flag preview takes out as the IF-TD driver
+ *                     does; nullptr unless @c network.station_open_move is on.
+ * @param own_steps    The epoch's phase-minus-code steps by band (@c RelevelEpochState::band_break): a band that
+ *                     stepped itself is implicated whatever the evidence says (@ref bandsWithOwnStep); nullptr unless
+ *                     @c network.amb_float_drop_jump_by_signal is on.
  */
 void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                                    const GnssConfig& config_,
@@ -607,7 +612,8 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                                    CommonBandEpoch& out,
                                    const std::map<std::pair<int, std::string>, ThreeCarrierLinkEpoch>* three_carrier = nullptr,
                                    const SatelliteStepEpoch* satellite_steps = nullptr,
-                                   const StationMoveEpoch* station_moves = nullptr);
+                                   const StationMoveEpoch* station_moves = nullptr,
+                                   const CommonBandSteps* own_steps = nullptr);
 
 /**
  * @brief Phase-leveling T0 serial repair drain: apply the PASS-A integer slip
@@ -941,7 +947,8 @@ void networkSlipDrainWindupRestart(const GnssConfig& config_,
  *                   evidence an unmeasurable resumption can carry.
  *  - `!measurable`  the pre-gap row or the return row had no dual-band level, so nothing could be
  *                   checked (@c gap_reentry_unmeasurable, default off, since
- *                   missing evidence is not evidence of a slip).
+ *                   missing evidence is not evidence of a slip; implied by
+ *                   @c unmeasured_return_free, which also gives up the old level).
  *
  * ## The response is the detector response
  *

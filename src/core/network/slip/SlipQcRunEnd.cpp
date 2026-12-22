@@ -589,7 +589,7 @@ static int networkSlipGapRefGateRunEnd(const NetworkRunEndView& v) {
                       "nothing is missing); {} ambiguity(ies) fed that funnel.{}",
                       qcc.gap_reentry_verdicts,
                       nc.slip_qc.gap_reentry_lli ? "ON" : "OFF",
-                      nc.slip_qc.gap_reentry_unmeasurable ? "ON" : "OFF",
+                      slip_qc.params.gap_reentry_unmeasurable ? "ON" : "OFF",
                       qcc.gap_reentry_pivot_skipped, qcc.gap_reentry_arcs,
                       qcc.gap_reentry_no_carry,
                       qcc.gap_reentry_state_absent, qcc.gap_reentry_arcs,

@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1704 dump statements.
+// 656 public const getters without arguments; 1705 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1429,6 +1429,7 @@ add("getNetworkConfig.ambiguity_vehicle", cfg.getNetworkConfig().ambiguity_vehic
 add("getNetworkConfig.amb_float_birth_var_m2", cfg.getNetworkConfig().amb_float_birth_var_m2);
 add("getNetworkConfig.amb_float_drop_var_m2", cfg.getNetworkConfig().amb_float_drop_var_m2);
 add("getNetworkConfig.amb_float_drop_jump_k", cfg.getNetworkConfig().amb_float_drop_jump_k);
+add("getNetworkConfig.amb_float_drop_jump_by_signal", cfg.getNetworkConfig().amb_float_drop_jump_by_signal);
 add("getNetworkConfig.amb_float_drop_gap_cover", cfg.getNetworkConfig().amb_float_drop_gap_cover);
 add("getNetworkConfig.amb_float_drop_declared_var_m2", cfg.getNetworkConfig().amb_float_drop_declared_var_m2);
 add("getNetworkConfig.amb_float_drop_floor_after_ep", cfg.getNetworkConfig().amb_float_drop_floor_after_ep);
