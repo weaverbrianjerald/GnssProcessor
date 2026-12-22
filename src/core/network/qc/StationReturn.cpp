@@ -15,6 +15,7 @@
 #include "network/driver/Run.hpp"          // NetworkRun
 #include "network/driver/RunTypes.hpp"     // NetStation, moveStationHeldCoordinate
 #include "network/driver/SetupResult.hpp"
+#include "network/qc/StationReturnChecks.hpp"   // stationReturnUpCheck, stationProofExtend
 #include "network/qc/StationVerdict.hpp"   // stationVerdictReturned, StationVerdictCounters
 #include "network/runend/RunEnd.hpp"
 #include "network/solve/StationEntry.hpp"  // networkStationColdDrop
@@ -100,6 +101,7 @@ bool stationUserProofStep(StationUserProof& p, const StationUserEpoch& e) {
     const bool lasting_hold = p.held_run >= R::kHoldEpochs;
     const bool integers = p.held_run >= R::kIntegerEpochs;
     // (b) the stated sigma.
+    p.last_sigma_enu = e.sigma_enu;
     const bool sigma = e.sigma_enu.x() <= R::kSigmaHM && e.sigma_enu.y() <= R::kSigmaHM && e.sigma_enu.z() <= R::kSigmaUM;
     // (c) the spread of the last complete windows' means.
     bool steady = p.window_means.size() == static_cast<std::size_t>(R::kWindows);
@@ -224,9 +226,10 @@ std::string stationReturnedOffsetText(const Eigen::Vector3d& offset_enu, const E
     return "beyond a floor but within its stated sigmas, not adopted";
 }
 
-bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s, bool from_user_start) {
+bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s, bool from_user_start,
+                                   double extended_s) {
     const double from_s = from_user_start ? rec.way.proof_s : rec.out_s;
-    return from_s >= 0.0 && now_s - from_s - rec.gap_s >= StationUserRule::kSettleLimitS;
+    return from_s >= 0.0 && now_s - from_s - rec.gap_s >= StationUserRule::kSettleLimitS + extended_s;
 }
 
 bool stationPlantedBackDue(const net::StationVerdictRecord& rec, double now_s) {
@@ -273,6 +276,14 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
     const double gap = stationVerdictGapS(c, now_s);
     const bool restart = stationVerdictRestartDue(gap);
     const bool topo = nc.trace_topology;
+    const StationReturnCheckSinks checks{ctx.counters, c.sv_report, traces, se.time, topo};
+    int n_out = 0;   // the stations out at this epoch, for the up check's line
+    if (ctx.knobs.station_up_check)
+        for (std::size_t i = 0; i < stations.size(); ++i)
+            if (const net::StationVerdictRecord* r = net::get(sta_rows, StationId{static_cast<int>(i)},
+                                                              &net::StationState::verdict);
+                r != nullptr && r->state == net::StationVerdictState::Out)
+                ++n_out;
     for (std::size_t i = 0; i < stations.size(); ++i) {
         const int si = static_cast<int>(i);
         const net::StationVerdictRecord* seen = net::get(sta_rows, StationId{si}, &net::StationState::verdict);
@@ -300,30 +311,41 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                              stationVerdictTowOf(rec.planted_back_s)));
             stationPlantedBackStartProof(rec, now_s);
         }
-        // The settle limit, counted from the out edge (with the way back armed, from the station-user's start).
-        if (stationUserSettleLimitReached(rec, now_s, ctx.knobs.station_way_back)) {
+        // The settle limit, counted from the out edge (with the way back armed, from the station-user's start), and
+        // the proof's one extension past it (network.station_verdict_extend_s).
+        const auto running = user_set.users.find(si);
+        StationUser* const u_now = running != user_set.users.end() ? running->second.get() : nullptr;
+        const double extended_s = u_now != nullptr ? u_now->extended_s : 0.0;
+        if (stationUserSettleLimitReached(rec, now_s, ctx.knobs.station_way_back, extended_s)
+            && !stationProofExtend(checks, sta.name, u_now, ctx.knobs.proof_extend_s)) {
             rec.final_out = net::StationVerdictFinal::Unsettled;
             ++c.sv_unsettled;
-            const auto u = user_set.users.find(si);
-            const StationUserProof* proof = u != user_set.users.end() && u->second ? &u->second->proof : nullptr;
+            const double limit_s = R::kSettleLimitS + extended_s;
+            const StationUserProof* proof = u_now != nullptr ? &u_now->proof : nullptr;
             const long long n = proof != nullptr ? proof->epochs : 0;
             const std::string reason = n > 0 ? stationUserBarsText(proof->fail) : std::string("no_solution");
             const double vc = proof != nullptr ? proof->var_code : std::numeric_limits<double>::quiet_NaN();
             const double vp = proof != nullptr ? proof->var_phase : std::numeric_limits<double>::quiet_NaN();
             if (proof != nullptr && (proof->fail & kStationUserBarVariance) != 0u && n > 0) ++c.sv_unsettled_variance;
+            // With the extension armed the edge also names the sigma the proof ended at.
+            const std::string at_sigma =
+                ctx.knobs.proof_extend_s > 0.0 && n > 0
+                    ? fmt::format(";sigma={:.4f},{:.4f},{:.4f}", proof->last_sigma_enu.x(), proof->last_sigma_enu.y(),
+                                  proof->last_sigma_enu.z())
+                    : std::string();
             user_set.users.erase(si);
             c.sv_report.push_back(fmt::format("UNSETTLED {} at tow {:.1f}: its station-user had not settled {:g} s after "
                                               "{} ({} epoch(s) with a solution; failing at the last: {}; "
                                               "variance code {:.3f} phase {:.3f}); {}",
-                                              sta.name, tow, R::kSettleLimitS,
+                                              sta.name, tow, limit_s,
                                               ctx.knobs.station_way_back ? "its start" : "the out edge", n, reason, vc,
                                               vp, ctx.knobs.station_way_back ? "out until its retry"
                                                                              : "out to the end of the run"));
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_unsettled", "", sta.name, now_s - rec.out_s,
-                                 R::kSettleLimitS, "stay_out",
-                                 fmt::format("out_since={:.1f};epochs={};reason={};var_code={:.4f};var_phase={:.4f}",
-                                             stationVerdictTowOf(rec.out_s), n, reason, vc, vp));
+                                 limit_s, "stay_out",
+                                 fmt::format("out_since={:.1f};epochs={};reason={};var_code={:.4f};var_phase={:.4f}{}",
+                                             stationVerdictTowOf(rec.out_s), n, reason, vc, vp, at_sigma));
             continue;
         }
         const auto w = withheld.find(sta.name);
@@ -385,6 +407,12 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
         const double minutes = (now_s - u.start_s) / 60.0;
         const StationUserMove move = stationUserMoveOf(off, sig);
+        // The up check (network.station_verdict_up_check): the operator's coordinate refused, the station stays out.
+        if (ctx.knobs.station_up_check
+            && stationReturnUpCheck(checks, sta.name, u, ctx.knobs.station_up_bar_m, n_out, rec)) {
+            user_set.users.erase(si);
+            continue;
+        }
         // A coordinate the operator gave for this proof (network.station_verdict_commands): the data's word on it.
         std::string on_operator;
         if (rec.way.operator_check) {

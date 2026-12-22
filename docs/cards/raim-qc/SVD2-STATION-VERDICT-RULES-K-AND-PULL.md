@@ -16,7 +16,8 @@
   `qc/verdict-way-back-2026-12-21`)
 - **knobs / posture:** new, default off: `network.station_verdict_fraction` (rule K), `network.station_verdict_pull`
   (the pull), `network.station_verdict_fraction_windows` (rule K's counting windows, default 1). Rule S (measure only,
-  card SVD section 11.4) is deleted. No reference file armed (arming is the author's).
+  card SVD section 11.4) is deleted. Armed since 2026-12-21 in the GPS and Galileo reference files, rule K at two
+  windows and the pull (card SVD, last heading); unset in the GPS-only files.
 - **code:** branch `qc/station-verdict-k-2026-12-18` from `int/2026-12-01` at f82b3b2, worktree
   `D:/GnssProcessorSupport/worktrees/verdict`: a9fe465 (rule K, the pull's stand-in, rule S deleted), 48e04ec (int
   merged), acab121 (ge-port-rows's `net/station-position-2026-12-17` merged: the plant's return time, the pull's
@@ -32,7 +33,7 @@
   forecast with its time, written before the runs; graders `r44_grade.py`, `k_desk.py`, `e8_desk.py`; makers
   `r44_make.py`, `r44b_make.py`, `e8_make.py`).
 
-**Outcome.** Open. Rule K names a station whose integers the ring fix refuses for fraction more than the network's:
+**Outcome.** Open; armed 2026-12-21 (card SVD, last heading). Rule K names a station whose integers the ring fix refuses for fraction more than the network's:
 on the simulator it took out stations planted 5 and 50 cm off 1.2 to 3 hours after the run's start, the
 station-user adopted their offsets within 0.3 cm, and the wrong holds that followed without it did not occur. On the field it names healthy
 stations (7 of 429 station-days at one window, 3 at two). The pull named M3's drifting station, but after an adoption
@@ -662,3 +663,9 @@ changed), forecast in `gates/station_verdict_r44/R48_PLAN.md` section 11 before 
   its five gaps: 10.25 cm, 7.91 cm, 166 epochs).
 
 KIT3, BOGT, CAS1 and HKSL, W4's false names, are not named when the day has no network-wide gap. GUAM is named in both.
+
+## 2026-12-21: continued in card SVD3
+
+Round 50b and after (the up check at a station's return, the proof that goes on once) continue in card
+[SVD3](SVD3-STATION-VERDICT-UP-AT-RETURN.md), as this file approaches the 60 KB bar. It also corrects a sentence above:
+`network.trace_station_return` does not carry the station-user's sigma.

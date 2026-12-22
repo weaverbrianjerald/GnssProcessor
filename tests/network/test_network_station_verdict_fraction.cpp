@@ -43,6 +43,7 @@
 #include "rinex/MultiRinexSync.hpp"
 
 #include "../support/NetworkTestRun.hpp"
+#include "../support/ReferenceWithoutStationKeys.hpp"
 #include "../support/TestTempDir.hpp"
 
 #include <filesystem>
@@ -67,6 +68,7 @@ bool loadRefWith(const std::function<void(nlohmann::json&)>& edit, GnssConfig& c
     const fs::path src = fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json";
     std::ifstream in(src);
     nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
+    gnss_test::withoutStationKeys(j);   // the cases write the state of the station keys themselves
     edit(j);
     const fs::path p = gnss_test::tempDir() / ("gnss_svk_" + tag + ".json");
     { std::ofstream out(p); out << j.dump(2); }

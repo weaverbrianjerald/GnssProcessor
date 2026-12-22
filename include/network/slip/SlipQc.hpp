@@ -287,6 +287,7 @@ struct IfTdSatClockSink {
 };
 
 struct SatelliteStepEpoch;   // network/slip/SatelliteStep.hpp: the satellites' own steps of the epoch
+struct StationMoveEpoch;     // network/slip/StationMove.hpp: the stations' own moves of the epoch
 
 /// Where the IF-TD driver reads the two-way centring's parameter and writes its counters
 /// (@c network.cycle_slip.if_phase_td_sat_centre).  The driver takes a pointer to this and
@@ -601,7 +602,8 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                                    const std::map<std::string, std::string>* anchor_incumbent,
                                    CommonBandEpoch& out,
                                    const std::map<std::pair<int, std::string>, ThreeCarrierLinkEpoch>* three_carrier = nullptr,
-                                   const SatelliteStepEpoch* satellite_steps = nullptr);
+                                   const SatelliteStepEpoch* satellite_steps = nullptr,
+                                   const StationMoveEpoch* station_moves = nullptr);
 
 /**
  * @brief Phase-leveling T0 serial repair drain: apply the PASS-A integer slip
@@ -1506,6 +1508,11 @@ BridgeReplaceOutcome networkSlipBridgeV3Replace(
  *                           band is refused and the pair refloat frees both bands.
  * @param pair_tally         Run-end tally per pair kind (evaluated, flagged, refloated, re-seeded),
  *                           filled whatever the knob state; nullptr skips it.
+ * @param station_moves      The stations' own moves (@c network.station_open_move), or nullptr (the key
+ *                           off).  An arc of a station whose move is taken enters the pool with what the
+ *                           move left of its value (network/slip/StationMove.hpp), and everything below
+ *                           reads that; the trace row keeps the raw double difference and writes the
+ *                           effective centre.
  */
 void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            std::vector<NetStation>& stations,
@@ -1549,7 +1556,8 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            /// the GF trigger's joint or hybrid form (gf_arc_jump_joint_bar, gf_arc_jump_hybrid_m).  Null
                            /// (the form off): nothing recorded.
                            std::map<std::tuple<int, std::string, std::string>,
-                                    std::pair<double, double>>* if_td_sample = nullptr);
+                                    std::pair<double, double>>* if_td_sample = nullptr,
+                           const StationMoveEpoch* station_moves = nullptr);
 
 /**
  * @brief Injected @c free_epoch arc response (event harness, Study 1).

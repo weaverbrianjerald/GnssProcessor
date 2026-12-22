@@ -149,6 +149,7 @@ const PppModel::DeclaredLatchCounters& RealTimeEngine::declaredLatchCounters() c
 }
 
 void RealTimeEngine::logRosterConsumerSummary(const char* tag) const {
+    if (!ppp_model_) return;   // an engine that was never initialized has no census
     const auto& r = roster_consumer_;
     const auto& d = ppp_model_->declaredLatchCounters();
     // Silent when no declaration was ever seen and the knob is off: a consumer of

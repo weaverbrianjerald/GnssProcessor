@@ -316,16 +316,23 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     bool mw_carry_warm = carry_warm;
     passAResumeSlipWarmup(v, mw_carry_warm);
     passAThreeCarrierTestStage(v);  // the three-carrier test: read by the verdict's code-outlier rule
+    // The stations' own moves since the epoch before (network.station_open_move), read first: a moved
+    // station is left out of the satellites' steps.
+    StationMoveEpoch moves = passAStationMoveReadStage(v);
     // The satellites' own between-epoch steps, read once: the preview inside the common-band
     // verdict, the IF-TD driver and the clock anchor's release take the same numbers.  Null for the
     // slip test unless network.cycle_slip.if_phase_td_sat_centre is "satellite".
     const SlipQcConfig& sq_centre = config_.getNetworkConfig().slip_qc;
-    const SatelliteStepEpoch satellite_steps = passASatelliteStepStage(v);
+    const SatelliteStepEpoch satellite_steps = passASatelliteStepStage(v, moves.displaced);
     const SatelliteStepEpoch* slip_test_steps =
         sq_centre.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite ? &satellite_steps
                                                                                 : nullptr;
+    // The moved stations are opened at this epoch, and the preview and the IF-TD driver read what their
+    // moves left of their arcs' values.
+    passAStationMoveSettleStage(v, slip_test_steps, moves);
+    const StationMoveEpoch* station_moves = moves.armed ? &moves : nullptr;
     CommonBandEpoch common_band;
-    passACommonBandVerdict(v, common_band, slip_test_steps);
+    passACommonBandVerdict(v, common_band, slip_test_steps, station_moves);
     const CommonBandEpoch* common_band_ptr = common_band.armed ? &common_band : nullptr;
 
     std::map<net::ArcTuple, RelevelPend> relevel_pend =
@@ -344,7 +351,8 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     IfTdSatCentreSink* sat_centre_ptr =
         sq_centre.if_phase_td_sat_centre != SlipQcConfig::IfTdCentre::None ? &sat_centre_sink
                                                                            : nullptr;
-    passAIfTdStage(v, relevel_ptr, relevel_pend, common_band_ptr, sat_clock_ptr, sat_centre_ptr);
+    passAIfTdStage(v, relevel_ptr, relevel_pend, common_band_ptr, sat_clock_ptr, sat_centre_ptr,
+                   station_moves);
     passAClockStepReleaseStage(v, satellite_steps);   // after the driver: see the stage
     passAGfArcJumpStage(v, relevel_ptr, relevel_pend, common_band_ptr);
     passAThreeCarrierStage(v, relevel_ptr, relevel_pend, common_band_ptr);

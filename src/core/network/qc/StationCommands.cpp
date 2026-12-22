@@ -85,6 +85,10 @@ StationCommandLine parseStationCommand(const std::string& line) {
     c.out = f[1] == "out";
     if (f[2].empty()) return refusedLine("it names no station");
     c.station = f[2];
+    if (f.size() == 7 && f.back() == "confirmed") {
+        c.confirmed = true;
+        f.pop_back();
+    }
     if (f.size() != 3) {
         Eigen::Vector3d x;
         if (c.out) return refusedLine("an out takes a station and a time only");
@@ -215,18 +219,30 @@ void networkStationCommands(NetworkRun& run, const NetworkEpoch& ep) {
                 continue;
             }
             const bool proving = rec.final_out == net::StationVerdictFinal::None && !rec.planted;
-            double moved_m = 0.0;
+            Eigen::Vector3d d = Eigen::Vector3d::Zero();   // the coordinate given less the held one
             if (cmd.ecef) {
                 // The roster's convention: reduced to the antenna reference point as the roster's coordinates were.
                 Eigen::Vector3d x = *cmd.ecef;
                 const RinexParser* parser = run.setup.sync ? run.setup.sync->parserOf(sta.name) : nullptr;
                 if (run.config.networkStationMarkerToArp() && parser != nullptr)
                     x = Coordinates::markerToArp(x, parser->getAntennaDeltaHen());
-                const Eigen::Vector3d d = x - sta.ecef;
-                moved_m = d.norm();
+                d = x - sta.ecef;
+            }
+            const double moved_m = d.norm();
+            // A confirmation is the operator's word on the coordinate the up check refused, and on no other.
+            if (cmd.confirmed && rec.final_out != net::StationVerdictFinal::OperatorRefused) {
+                refuse(said + ": the station has no refused coordinate to confirm", cmd.station);
+                continue;
+            }
+            if (cmd.confirmed && moved_m > kStationSameCoordinateM) {
+                refuse(fmt::format("{}: the coordinate to confirm is {:.4f} m from the refused one", said, moved_m),
+                       cmd.station);
+                continue;
+            }
+            if (cmd.ecef) {
                 moveStationHeldCoordinate(sta, d);
                 rec.way.operator_coord = true;   // the station memory writes the held coordinate (SA)
-                rec.way.operator_check = true;   // the settle says whether the data agree with it
+                rec.way.operator_check = !cmd.confirmed;   // the settle says whether the data agree with it
                 if (ctx.knobs.station_verdict_variance)
                     stationVerdictVarianceRestartReference(ctx.counters, rec, si);
                 ++s.n_coordinate;
@@ -242,6 +258,19 @@ void networkStationCommands(NetworkRun& run, const NetworkEpoch& ep) {
                 rec.way.failed = 0;
                 rec.way.trying = false;
                 rec.way.proof_s = -1.0;
+            }
+            if (cmd.confirmed) {
+                ++ctx.counters.rc_operator_confirmed;
+                ctx.counters.sv_report.push_back(
+                    fmt::format("OPERATOR'S COORDINATE CONFIRMED {} at tow {:.1f} by command {}: the refused coordinate, "
+                                "height {:.4f} m, is taken; proven once more, the station returns at it", cmd.station,
+                                tow, cmd.number, Coordinates::ecefToLlh(sta.ecef).h_m));
+                if (topo)
+                    traces.emitEvent(se.time, "TOPOLOGY", "sta_operator_confirmed", "", cmd.station,
+                                     static_cast<double>(cmd.number), std::nullopt, "prove",
+                                     fmt::format("held_h={:.4f};ecef={:.4f},{:.4f},{:.4f}",
+                                                 Coordinates::ecefToLlh(sta.ecef).h_m, sta.ecef.x(), sta.ecef.y(),
+                                                 sta.ecef.z()));
             }
             ++s.n_return;
             s.report.push_back(

@@ -7,7 +7,7 @@
  * One command a line, its fields separated by commas:
  * @code
  *   <number>,out,<STATION>[,at=<GPS seconds>]
- *   <number>,return,<STATION>[,<x>,<y>,<z>][,at=<GPS seconds>]
+ *   <number>,return,<STATION>[,<x>,<y>,<z>[,confirmed]][,at=<GPS seconds>]
  * @endcode
  * Blank lines and lines starting with '#' are skipped, and a last line without its newline is not read yet (the file may
  * be being written).  The numbers grow: a command is applied once, in order, and a number at or under the last applied
@@ -23,12 +23,20 @@
  *   starting value first.  Settled within the floors, the station returns at it; a horizontal move is adopted at the
  *   learned position, and the event says the operator's coordinate was contradicted; an up-only offset returns the
  *   station at the operator's coordinate.
+ *   With @c network.station_verdict_up_check an up-only offset over @c network.station_verdict_up_bar_m refuses the
+ *   coordinate instead: the station stays out (final reason @c OperatorRefused, no retry) until the next command
+ *   (network/qc/StationReturnChecks.hpp).
+ * - **return with a coordinate and @c confirmed**: the operator's word on a refused coordinate.  Given again, the same
+ *   to @ref kStationSameCoordinateM, it is taken: it is no longer under test, the station is proven once more (its
+ *   data, not its height) and returns at it.  A confirmation is for the coordinate that was refused only: with another
+ *   one, or for a station with none refused, the command is refused.
  *
  * Refused, counted and said once: a malformed line, a station the run does not hold, an @c out for a station already
- * out by the operator, a @c return for a station that is in.  A refused command with a number counts as applied.
+ * out by the operator, a @c return for a station that is in, a confirmation of a coordinate that was not refused.  A
+ * refused command with a number counts as applied.
  *
- * Edges (events of @c network.trace_topology): @c sta_command (applied) and @c sta_command_refused; the out edge is the
- * verdict's @c sta_out.  Needs @c network.station_verdict_retry.  Empty path (default): nothing is read, every output
+ * Edges (events of @c network.trace_topology): @c sta_command (applied), @c sta_command_refused and
+ * @c sta_operator_confirmed (a refused coordinate taken); the out edge is the verdict's @c sta_out.  Needs @c network.station_verdict_retry.  Empty path (default): nothing is read, every output
  * unchanged to the byte.
  */
 
@@ -47,12 +55,17 @@ struct NetworkRun;
 struct NetworkEpoch;
 struct NetworkRunEndView;
 
+/// A coordinate given again is the same one within this (m): the file's four decimals, and the reduction to the
+/// antenna reference point, round far below it.
+inline constexpr double kStationSameCoordinateM = 0.001;
+
 /// One operator's command, as its line says it.
 struct StationCommand {
     long long number{0};      ///< Its number: the commands are applied in growing order, each once.
     bool out{false};          ///< @c out; else @c return.
     std::string station;      ///< The station's name.
     std::optional<Eigen::Vector3d> ecef;   ///< @c return: the coordinate given (ECEF, m, the roster's convention).
+    bool confirmed{false};    ///< @c return with a coordinate: the operator's word on one that was refused.
     double at_s{-1.0};        ///< The time it is applied at (continuous GPS seconds; -1: the next epoch).
 };
 
