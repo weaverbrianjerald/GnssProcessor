@@ -62,6 +62,9 @@ namespace GnssProcessor {
         /// @c network.station_open_response and @c network.cycle_slip.if_phase_td, and not with
         /// @c network.cycle_slip.if_phase_td_sat_centre true, which takes the station's part out of the values.
         bool move{ false };
+        /// @c network.station_open_move_false_per_day (default 0.0288): the false openings a day accepted over the whole
+        /// network, route D's one number.  An epoch's level is its share by time: 1e-5 at 30 s.  Above 0.
+        double move_false_per_day{ 0.0288 };
 
         /// @return True when the response is armed.
         bool armed() const { return response; }
@@ -72,7 +75,8 @@ namespace GnssProcessor {
      *
      * Refused (thrown): a group under 2, a bar not above 0, route B's epochs under 1, an opened sigma not above 0
      * (up: below 0), a frame floor outside (0, 1), a route C form other than "restart" and "since_event", route D
-     * without the response.  The interlocks with the position prior, the in-epoch re-solve, the congruence screen and
+     * without the response, its false openings a day not above 0.  The interlocks with the position prior, the in-epoch
+     * re-solve, the congruence screen and
      * the IF-TD slip test are checked by the caller, which has them loaded.
      *
      * @param json The whole configuration.

@@ -672,6 +672,8 @@ namespace GnssProcessor {
             jval<std::string>(json, "network.station_open_route_c_form", "station_open_route_c_form", "restart");
         p->route_c_since_event = c_form == "since_event";
         p->move = jval<bool>(json, "network.station_open_move", "station_open_move", false);
+        p->move_false_per_day = jval<double>(json, "network.station_open_move_false_per_day",
+                                             "station_open_move_false_per_day", 0.0288);
         const auto need = [](bool ok, const std::string& what) {
             if (!ok) throw std::runtime_error("network.station_open_" + what);
         };
@@ -686,6 +688,8 @@ namespace GnssProcessor {
         need(c_form == "restart" || c_form == "since_event",
              "route_c_form must be \"restart\" or \"since_event\" (got \"" + c_form + "\")");
         need(!p->move || p->response, "move requires network.station_open_response: it opens the station");
+        need(std::isfinite(p->move_false_per_day) && p->move_false_per_day > 0.0,
+             "move_false_per_day must be above 0 (false openings a day over the network)");
         return p;
     }
 
@@ -9330,7 +9334,8 @@ namespace GnssProcessor {
                                                  "station's own part out of those values (false or \"satellite\").");
                     log->info("Network: network.station_open_move ON (route D): a station whose IF-TD values at one "
                               "epoch are one displacement is opened at that epoch, and its arcs keep their integers "
-                              "unless they slipped as well.");
+                              "unless they slipped as well; {:g} false opening(s) a day allowed for over the network.",
+                              so.move_false_per_day);
                 }
             }
         }

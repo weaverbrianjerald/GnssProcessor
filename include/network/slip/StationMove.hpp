@@ -26,13 +26,24 @@
  *
  * ## The decision
  *
- * One function, @ref GnssProcessor::stationMoveDecide "stationMoveDecide", takes a station's fit and the fits of every
- * station at the epoch and says whether the values show a displacement, whether that displacement explains them, which
- * rows slipped on top of it (an arc, or a chain's reference, one at a time), and otherwise the cause.  Slips on several
- * arcs, a step of the reference satellite and noise do not look like a displacement: the residuals say so.  Whatever its
- * bars, enough rows must be left over to tell a displacement from a burst of slips of one size:
- * @ref GnssProcessor::kStationMoveMinDof "kStationMoveMinDof", or
- * @ref GnssProcessor::kStationMoveMinDofLeftOut "kStationMoveMinDofLeftOut" with a row left out.
+ * One function, @ref GnssProcessor::stationMoveDecide "stationMoveDecide", decides on every station of the epoch.
+ *
+ * At a station the displacement's weighted sum of squares over 3 is divided by the variance of what the same fit leaves.
+ * With nothing moved the ratio follows F with 3 and the fit's degrees of freedom, so the station is measured by its own
+ * noise at that epoch and by nothing learned from other days.  Slips on several arcs, a step of the reference satellite
+ * and noise do not look like a displacement: they stay in the residuals and the ratio is small.  With few rows left over
+ * the critical value is large by itself: no least number of rows is set beyond a fit that can be solved and leaves one.
+ *
+ * Rows that slipped on top of a move (an arc, or a chain's reference) are found by reading the ratio with no row left
+ * out, with one and with two, each time the one whose leaving out helps most.  Each reading pays for its choice: its
+ * probability is multiplied by the number of readings and by the number of ways the rows can be chosen.  The smallest is
+ * the station's.
+ *
+ * Over the epoch's n stations the probabilities are sorted, and all up to the largest r with p(r) <= r level / n are
+ * moves (the step-up of Benjamini and Hochberg).  With nothing moved the chance of any opening is the level; with
+ * several stations moved each makes the next easier to see.  The level follows from one key, the false openings a day
+ * accepted over the whole network, and the time the epoch covers (@ref GnssProcessor::stationMoveLevel
+ * "stationMoveLevel").
  *
  * ## What follows
  *
@@ -44,9 +55,10 @@
  * ## With the satellites' own steps (network/slip/SatelliteStep.hpp)
  *
  * The two readings share the values, so they are taken in turn: the moves on the values as they are; the satellites' steps
- * from the stations that show no displacement (a moved station would be read as steps of its satellites); then the
- * moves again on the values without the satellites' steps.  A station read as moved by either has moved; the second
- * reading is taken where it reads one too, so that a satellite's own step is not left in the station's values as a slip.
+ * from the stations not read as moved (a moved station would be read as steps of its satellites); then the moves again on
+ * the values without the satellites' steps.  A station read as moved by either has moved, so the two share the epoch's
+ * level; the second reading is taken where it reads one too, so that a satellite's own step is not left in the station's
+ * values as a slip.
  */
 
 #include <Eigen/Dense>
@@ -65,12 +77,6 @@ struct NetStation;
 struct PppObservation;
 struct SatelliteStepEpoch;
 class GnssConfig;
-
-/// Fewest rows left over after the unknowns for a move to be read, with every row in the fit.
-inline constexpr int kStationMoveMinDof = 5;
-
-/// The same with one or two rows left out: leaving rows out makes a burst of slips look more like a displacement.
-inline constexpr int kStationMoveMinDofLeftOut = 7;
 
 /// Most rows (arcs or references) a fit leaves out.
 inline constexpr int kStationMoveMaxLeftOut = 2;
@@ -120,46 +126,44 @@ struct StationMoveOut {
     int size() const { return static_cast<int>(arcs.size() + refs.size()); }
 };
 
-/// @brief One row or reference read as a slip of its own: what the fit without it says.
-struct StationMoveSlip {
-    double gain{0.0};    ///< What leaving it out takes off the weighted sum of squares (its standardized residual squared).
-    double alone{0.0};   ///< Its residual against the fit without it, in units of its own bar in the slip test.
-};
-
 /// @brief The fit of one station's displacement, with some rows left out.
 struct StationMoveFit {
     Eigen::Vector3d     d{Eigen::Vector3d::Zero()};   ///< The displacement (m), in the axes of the lines of sight.
-    bool                solved{false};  ///< The geometry determines d; else d is zero.
+    bool                solved{false};  ///< The geometry determines d and a row is left over; else d is zero.
     double              move_sum{0.0};  ///< d' N d, N the information of d: the displacement's weighted sum of squares.
     double              left_sum{0.0};  ///< The residuals' weighted sum of squares, the offsets' priors included.
     int                 dof{0};         ///< Rows in the fit less the unknowns.
+    int                 tested{0};      ///< Rows in the fit and references with a prior: what can have slipped on top.
     double              rms_m{0.0};     ///< The residuals' rms over the rows in the fit (m).
     double              worst{0.0};     ///< The largest residual in units of its bar, the tested references included.
     std::vector<double> left_m;         ///< Per row: the value less the displacement and its chain's offset (m).
-    std::vector<StationMoveSlip> arc;   ///< Per row in the fit; zero for the others.
-    std::vector<StationMoveSlip> ref;   ///< Per chain whose reference is tested; zero for the others.
+    /// What leaving an entry out takes off @c left_sum: per row in the fit, and per chain whose reference is tested;
+    /// zero for the others.
+    std::vector<double> arc_gain, ref_gain;
     StationMoveOut      out;            ///< What was left out.
 
     /// @return The post-fit variance factor; infinity when d is not determined.
     double s02() const;
+    /// @return The chance of residuals this large if the slip test's scales were right (chi-square); 1 when d is not
+    ///         determined.  Printed with a move, not a condition of it.
+    double globalP() const;
 };
 
 /// @brief Why a station's values are not read as a move.
 enum class StationMoveCause : std::uint8_t {
     None,             ///< They are.
-    NoDisplacement,   ///< They show none.
-    Residuals,        ///< They show one, and it leaves too much unexplained.
-    FewRows,          ///< One explains them, on too few rows to tell it from a burst of slips.
+    NoDisplacement,   ///< No displacement stands out from what it leaves.
+    FewRows,          ///< The fit cannot be solved, or leaves no row to measure it by.
 };
 
-/// @return The cause's name for the events ("none", "no_displacement", "residuals", "few_rows").
+/// @return The cause's name for the events ("none", "no_displacement", "few_rows").
 const char* stationMoveCauseName(StationMoveCause c);
 
 /// @brief The decision on one station's values at one epoch.
 struct StationMoveDecision {
-    StationMoveFit   fit;                 ///< The fit it ends with, the slips on top left out.
-    double           stat{0.0};           ///< The statistic of the displacement.
-    bool             displaced{false};    ///< The values show a displacement, explained by it or not.
+    StationMoveFit   fit;          ///< The fit of its smallest probability, the slips on top left out.
+    double           stat{0.0};    ///< -log10 of that probability, its choice of rows paid for.
+    double           bar{0.0};     ///< What @c stat had to reach at the epoch (the step-up over its stations).
     StationMoveCause cause{StationMoveCause::NoDisplacement};
 
     /// @return The displacement explains the values: the station moved.
@@ -183,7 +187,7 @@ struct StationMoveReadings {
 struct StationMoveEpoch {
     bool                armed{false};
     StationMoveReadings read;
-    std::set<int>       displaced;   ///< Stations that show a displacement on the values as they are.
+    std::set<int>       displaced;   ///< Stations read as moved on the values as they are.
     /// The values the slip test reads in place of its own, by (station index, satellite, signal pair) (m).
     std::map<std::tuple<int, std::string, std::string>, double> left_m;
 };
@@ -197,18 +201,26 @@ struct StationMoveEpoch {
 StationMoveFit stationMoveFit(const StationMoveInput& in, const StationMoveOut& out = {});
 
 /**
- * @brief The decision: whether a station's values at one epoch are a displacement, and which rows slipped on top of it.
- *
- * The one place that holds the bars.  What it holds now is a FIRST FORM, to be replaced by one whose critical values
- * follow from a stated level, the station's own residuals and the other stations of the same epoch (@p epoch, which the
- * first form does not read).  The fit, the order of the readings, the opening and the events do not depend on the form.
- *
- * @param in    The station's arcs and chains.
- * @param whole Its fit with every row in.
- * @param epoch The same fit of every station at the epoch, this one's included, by station index.
+ * @brief The level of one reading of an epoch: the chance of any false opening it may take.
+ * @param false_per_day False openings a day accepted over the whole network (@c network.station_open_move_false_per_day).
+ * @param dt_s          Seconds since the epoch before (0 at the first: nothing is read there).  An epoch after a gap has
+ *                      the gap's share, so the levels of a day add up to the key at any epoch interval.
+ * @param readings      Readings the epoch takes, which share its level.
+ * @return The level, at most 1.  It counts epochs as independent; how far those of 1 s are is not measured.
  */
-StationMoveDecision stationMoveDecide(const StationMoveInput& in, const StationMoveFit& whole,
-                                      const std::map<int, StationMoveFit>& epoch);
+double stationMoveLevel(double false_per_day, double dt_s, int readings);
+
+/**
+ * @brief The decision: which stations' values at one epoch are a displacement, and which rows slipped on top of it.
+ *
+ * The one place that decides; the file's head states the rule.  The fit, the order of the readings, the opening and the
+ * events do not depend on it.
+ *
+ * @param station Every station of the epoch by index: @c in is read, @c say written.  A station whose fit cannot be
+ *                solved is not one of the epoch's n.
+ * @param level   The chance of any false opening in this reading (@ref stationMoveLevel).
+ */
+void stationMoveDecide(std::map<int, StationMoveReading>& station, double level);
 
 /**
  * @brief Read every present station at one epoch from the detectors' published values.
@@ -222,11 +234,13 @@ StationMoveDecision stationMoveDecide(const StationMoveInput& in, const StationM
  * @param n_sta_total Station count.
  * @param config      The slip test's keys.
  * @param steps       The satellites' own steps to take out of the values first, or nullptr.
+ * @param level       The level of this reading (@ref stationMoveLevel).
  * @return The readings.
  */
 StationMoveReadings stationMoveReadings(const std::vector<NetStation>& stations, const std::vector<bool>& present,
                                         const std::vector<std::vector<PppObservation>>& modeled, int i_lo,
-                                        int n_sta_total, const GnssConfig& config, const SatelliteStepEpoch* steps);
+                                        int n_sta_total, const GnssConfig& config, const SatelliteStepEpoch* steps,
+                                        double level);
 
 /**
  * @brief Settle the epoch's readings with the ones taken without the satellites' steps: every station takes the second,

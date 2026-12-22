@@ -172,10 +172,16 @@ std::string stationMoveDetail(const StationMoveReading& r, const NetStation& st)
     std::string out;
     for (const int k : f.out.arcs) out += (out.empty() ? "" : "+") + r.in.rows[static_cast<std::size_t>(k)].sat;
     for (const std::string& sat : f.out.refs) out += (out.empty() ? "" : "+") + sat + "(reference)";
-    return fmt::format("east_m={:.4f};north_m={:.4f};up_m={:.4f};rms_m={:.4f};worst={:.3f};dof={};arcs={};over_bar={};left_out={};"
-                       "values={}",
-                       enu.x(), enu.y(), enu.z(), f.rms_m, f.worst, f.dof, r.in.rows.size(),
+    return fmt::format("east_m={:.4f};north_m={:.4f};up_m={:.4f};rms_m={:.4f};worst={:.3f};dof={};global_p={:.2g};arcs={};"
+                       "over_bar={};left_out={};values={}",
+                       enu.x(), enu.y(), enu.z(), f.rms_m, f.worst, f.dof, f.globalP(), r.in.rows.size(),
                        r.in.over_bar, out.empty() ? "none" : out, r.steps_out ? "satellite_steps_out" : "own");
+}
+
+/// The level of one reading of the epoch: with the satellites' steps taken out of the slip test there are two.
+double stationMoveReadingLevel(const PassAView& v) {
+    const bool twice = v.config_.getNetworkConfig().slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite;
+    return stationMoveLevel(v.ctx.knobs.open_move_false_per_day, v.dt, twice ? 2 : 1);
 }
 
 }  // namespace
@@ -185,9 +191,9 @@ StationMoveEpoch passAStationMoveReadStage(const PassAView& v) {
     if (!v.ctx.knobs.open_move) return out;
     out.armed = true;
     out.read = stationMoveReadings(v.stations, v.present, v.modeled, v.i_lo, v.n_sta_total, v.config_,
-                                   /*steps=*/nullptr);
+                                   /*steps=*/nullptr, stationMoveReadingLevel(v));
     for (const auto& [s, r] : out.read.station)
-        if (r.say.displaced) out.displaced.insert(s);
+        if (r.say.moved()) out.displaced.insert(s);
     return out;
 }
 
@@ -200,13 +206,14 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
                            const std::string& after = {}) {
         const NetStation& st = stations[static_cast<std::size_t>(s)];
         const StationMoveReading& r = moves.read.station.at(s);
-        v.traces.emitEvent(v.se.time, "STATION_OPEN", name, "", st.name, r.say.stat, std::nullopt, action,
+        v.traces.emitEvent(v.se.time, "STATION_OPEN", name, "", st.name, r.say.stat, r.say.bar, action,
                            before + stationMoveDetail(r, st) + after);
     };
     ++c.d_epochs;
+    c.d_expected += stationMoveLevel(ctx.knobs.open_move_false_per_day, v.dt, /*readings=*/1);
     if (steps)
         stationMoveSettle(moves.read, stationMoveReadings(stations, v.present, v.modeled, v.i_lo, v.n_sta_total,
-                                                          v.config_, steps));
+                                                          v.config_, steps, stationMoveReadingLevel(v)));
 
     // The stations read as moved, and the bursts of slips no move explains.
     std::map<int, double> moved;   // station -> its statistic

@@ -617,11 +617,12 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
         };
         v.log->info("Network (earthquake response, route D): the stations' own moves read from the slip test at {} "
                     "epoch(s), {} station-epoch(s): {} read as a move ({} without the satellites' steps), {} "
-                    "opened ({} again), not taken: {}; {} epoch(s) with a group.  At the opened stations {} arc(s) over "
+                    "opened ({} again; {:.2g} false one(s) allowed for), not taken: {}; {} epoch(s) with a group.  At the "
+                    "opened stations {} arc(s) over "
                     "their bar kept, {} slipped as well, {} reference reset(s) dropped, {} reference(s) slipped as well.  "
                     "Station-epochs with 3 or more arcs over their bar that no move explains: {}.  0 epochs read is inert "
                     "wiring; 0 opened with epochs read is a network at rest.",
-                    c.d_epochs, c.d_station_epochs, c.d_read, c.d_read_steps_out, c.opened_d, c.opened_d_again,
+                    c.d_epochs, c.d_station_epochs, c.d_read, c.d_read_steps_out, c.opened_d, c.opened_d_again, c.d_expected,
                     byCause(c.d_refused), c.d_groups, c.d_arcs_kept, c.d_arcs_slipped, c.d_refs_kept, c.d_refs_slipped,
                     byCause(c.d_unexplained));
     }

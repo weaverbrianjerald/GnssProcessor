@@ -4,18 +4,19 @@
  *        earthquake response, which opens the station at that epoch with its integers kept (network.station_open_move).
  *
  * The fit on built station-epochs:
- *   - the numbers of an independent form of the fit (the one the bars were set with) on the same rows, to nine digits:
+ *   - the numbers of an independent program (its own fit, F's tail and choice of rows) on the same rows, to nine digits:
  *     a move, a move with an arc, with the reference and with both slipped on top, a free chain, a quiet epoch, a burst;
  *   - a planted move of +12, -7 and +3 cm is given back and read; what it leaves is under every bar;
  *   - an arc that slipped on top is the only one over its bar, a reference that did is the only one left out;
- *   - not a move: a quiet epoch, a burst of four slips, a step of the reference satellite (its chain free or not), and
- *     too few arcs (five and seven of one constellation; eight are enough);
+ *   - not a move: a quiet epoch, a burst of four slips, a step of the reference satellite (its chain free or not);
+ *   - few arcs of one constellation: the critical value asks for more by itself, and seven are enough for 14 cm;
  *   - two recorded epochs: URUM 2026 day 155 05:27:00 (a burst) and REYK 01:34:30 (the GPS reference -2.20 m, Galileo
  *     unmoved);
  *   - a satellite's further pair is corrected by the same displacement and takes no part in the fit;
  *   - the reference resets kept and added; the settling with the values without the satellites' steps.
- * The cases say what the decision must do in any form.  The numbers of its first form (its statistic, its rows left out)
- * are in EqualsTheFormTheBarsWereSetWith alone.
+ * The decision over the epoch's stations: the step-up (a move under the bar of one station alone is opened beside others,
+ * a station that cannot be solved is not counted), the level by time and its share of two readings, and the tail against
+ * closed forms.
  * The parts the reading uses: the detector's list of chains whose reference changed; the satellites' steps read without
  * the stations that moved.
  * The PASS A stages on real detectors (eight stations, GPS and Galileo), the slip test after them:
@@ -43,6 +44,7 @@
 #include "config/StationOpenConfig.hpp"
 #include "logging/LogManager.hpp"
 #include "math/Coordinates.hpp"
+#include "math/StudentT.hpp"
 #include "math/TimeUtils.hpp"
 #include "network/carry/StationPositionPrior.hpp"
 #include "network/driver/Epoch.hpp"
@@ -145,11 +147,20 @@ StationMoveInput sky(const std::vector<std::vector<Sat>>& systems, const Eigen::
 const Eigen::Vector3d kMove(0.12, -0.07, 0.03);
 const Eigen::Vector3d kStill(0.0, 0.0, 0.0);
 
-/// The decision on one station alone.
-StationMoveDecision decide(const StationMoveInput& in) {
-    const StationMoveFit whole = stationMoveFit(in);
-    return stationMoveDecide(in, whole, {{0, whole}});
+constexpr double kLevel = 1e-5;   ///< An epoch's level at 30 s with the key's default.
+
+/// The decisions on the stations of one epoch.
+std::vector<StationMoveDecision> decideAll(const std::vector<StationMoveInput>& in, double level = kLevel) {
+    std::map<int, StationMoveReading> station;
+    for (std::size_t i = 0; i < in.size(); ++i) station[static_cast<int>(i)].in = in[i];
+    stationMoveDecide(station, level);
+    std::vector<StationMoveDecision> out;
+    for (const auto& [i, r] : station) out.push_back(r.say);
+    return out;
 }
+
+/// The decision on one station alone.
+StationMoveDecision decide(const StationMoveInput& in) { return decideAll({in}).front(); }
 
 /// The satellites whose value left is over their bar.
 std::set<std::string> overAfter(const StationMoveInput& in, const StationMoveFit& f) {
@@ -209,44 +220,46 @@ StationMoveInput recorded(const std::vector<Recorded>& rows) {
 // The fit
 // ===========================================================================================
 
-TEST(StationMoveFit, EqualsTheFormTheBarsWereSetWith) {
+TEST(StationMoveFit, EqualsAnIndependentProgram) {
     struct Want {
         std::string     name;
         Eigen::Vector3d move;
         Slips           slips;
         bool            gps_free;
-        double          t;
+        double          stat;   ///< -log10 of the probability, the choice of rows paid for
         Eigen::Vector3d d;
         double          s02, rms, worst;
         int             dof;
         double          left_g05;
+        double          global_p;
     };
     const std::vector<Want> cases = {
-        {"move", kMove, {}, false, 1576.39874501, {0.119685234508, -0.0699648655966, 0.0299444623314}, 0.070996800001,
-         0.00201078486498, 0.0615910391954, 10, 0.002952420},
-        {"G05 on top", kMove, {{"G05", 0.107}}, false, 1339.89501548,
+        {"move", kMove, {}, false, 15.8235812357, {0.119685234508, -0.0699648655966, 0.0299444623314}, 0.070996800001,
+         0.00201078486498, 0.0615910391954, 10, 0.002952420, 0.99996501},
+        {"G05 on top", kMove, {{"G05", 0.107}}, false, 13.3018434547,
          {0.119365996643, -0.0692418095662, 0.0289199174878}, 0.0572711527718, 0.00190154264067, 0.0541913087173, 9,
-         0.111216801},
-        {"G01 on top", kMove, {{"G01", 0.214}}, false, 1570.61022528,
+         0.111216801, 0.99996532},
+        {"G01 on top", kMove, {{"G01", 0.214}}, false, 13.014650361,
          {0.119648661396, -0.0700740313688, 0.0293286719332}, 0.0777648097936, 0.0020113856955, 0.0662868635065, 9,
-         0.002859175},
-        {"G05 and G01 on top", kMove, {{"G05", 0.107}, {"G01", -0.321}}, false, 1339.75583656,
+         0.002859175, 0.999872532},
+        {"G05 and G01 on top", kMove, {{"G05", 0.107}, {"G01", -0.321}}, false, 10.7760110713,
          {0.119355441203, -0.0692944067002, 0.0286874442598}, 0.0642337557658, 0.00190721772553, 0.0561555170455, 8,
-         0.111163736},
-        {"GPS free", kMove, {}, true, 1570.61022528, {0.119648661396, -0.0700740313688, 0.0293286719332},
-         0.0777648097936, 0.0020113856955, 0.0662868635065, 9, 0.002859175},
-        {"quiet", kStill, {}, false, 0.008400162644, {-0.000314765492121, 3.51344034386e-05, -5.55376685562e-05},
-         0.070996800001, 0.00201078486498, 0.0615910391954, 10, 0.002952420},
-        {"burst", kStill, {{"G03", 0.484}, {"G05", -0.377}, {"G07", 0.107}, {"E04", 0.863}}, false, 3.22340899493,
-         {-0.0323814394136, 0.100972444845, -0.0431749757675}, 188.886384104, 0.0974884557476, 4.7339217019, 8,
-         -0.253264811},
+         0.111163736, 0.99985202},
+        {"GPS free", kMove, {}, true, 14.19074162, {0.119648661396, -0.0700740313688, 0.0293286719332},
+         0.0777648097936, 0.0020113856955, 0.0662868635065, 9, 0.002859175, 0.999872532},
+        {"quiet", kStill, {}, false, 0.0, {-0.000314765492121, 3.51344034386e-05, -5.55376685562e-05},
+         0.070996800001, 0.00201078486498, 0.0615910391954, 10, 0.002952420, 0.99996501},
+        {"burst", kStill, {{"G03", 0.484}, {"G05", -0.377}, {"G07", 0.107}, {"E04", 0.863}}, false, 0.845332186437,
+         {-0.00973589933883, 0.384107935472, 0.187213431185}, 895.562793325, 0.205160994106, 7.75488515395, 10,
+         -0.177787792, 0.0},
     };
     for (const Want& w : cases) {
         StationMoveInput in = sky({kGps, kGal}, w.move, w.slips);
         in.chains[0].free = w.gps_free;
         const StationMoveDecision s = decide(in);
         const StationMoveFit& f = s.fit;
-        expectClose(s.stat, w.t, w.name + " T");
+        expectClose(s.stat, w.stat, w.name + " stat");
+        EXPECT_NEAR(f.globalP(), w.global_p, 1e-7) << w.name;
         for (int a = 0; a < 3; ++a) expectClose(f.d(a), w.d(a), w.name + " d");
         expectClose(f.s02(), w.s02, w.name + " s02");
         expectClose(f.rms_m, w.rms, w.name + " rms");
@@ -261,7 +274,8 @@ TEST(StationMoveFit, APlantedMoveIsGivenBackAndRead) {
     const StationMoveInput in = sky({kGps, kGal}, kMove, {});
     EXPECT_GE(in.over_bar, kStationMoveTriggerArcs) << "read arc by arc it is a burst of slips";
     const StationMoveDecision s = decide(in);
-    EXPECT_TRUE(s.moved() && s.displaced);
+    EXPECT_TRUE(s.moved());
+    EXPECT_NEAR(s.bar, 5.0, 1e-12) << "one station: the level itself";
     EXPECT_LT((s.fit.d - kMove).norm(), 0.002);
     EXPECT_EQ(s.fit.out.size(), 0);
     EXPECT_TRUE(overAfter(in, s.fit).empty());
@@ -298,34 +312,36 @@ TEST(StationMoveFit, WhatIsNotAMove) {
     StationMoveInput ref = sky({kGps, kGal}, kStill, {{"G01", 2.20}});
     EXPECT_EQ(ref.over_bar, 8);
     const StationMoveDecision s = decide(ref);
-    EXPECT_FALSE(s.displaced);
+    EXPECT_EQ(s.cause, StationMoveCause::NoDisplacement);
     EXPECT_LT(s.stat, 1.0);
-    EXPECT_EQ(s.fit.out.refs, std::set<std::string>{"G01"});
     ref.chains[0].free = true;
-    EXPECT_FALSE(decide(ref).displaced);
+    EXPECT_FALSE(decide(ref).moved());
 }
 
-/// Five and seven arcs of one constellation fit a move and are too few to call it one; eight are enough.
-TEST(StationMoveFit, FewerArcsThanTheLeastNumberAreNotRead) {
+/// Four to six arcs of one constellation fit a move of 14 cm to millimetres and are too few to call it one: with so
+/// little left over the critical value is large.  Seven are enough, and eight with one of them slipped.
+TEST(StationMoveFit, FewArcsAreAskedForMoreByTheCriticalValueAlone) {
     const auto first = [](std::size_t n) { return std::vector<Sat>(kGps.begin(), kGps.begin() + 1 + static_cast<int>(n)); };
-    for (const std::size_t n : {std::size_t{5}, std::size_t{7}}) {
+    const std::map<std::size_t, double> want = {
+        {4, 2.58270280963}, {5, 2.9191483153}, {6, 4.68785981275}, {7, 6.4450428485}, {8, 8.22682465956}};
+    for (const auto& [n, stat] : want) {
         const StationMoveDecision s = decide(sky({first(n)}, kMove, {}));
-        EXPECT_TRUE(s.displaced) << n;
-        EXPECT_LT(s.fit.dof, kStationMoveMinDof) << n;
-        EXPECT_EQ(s.cause, StationMoveCause::FewRows) << n;
+        EXPECT_EQ(s.fit.dof, static_cast<int>(n) - 3) << n;
+        EXPECT_NEAR(s.stat, stat, 1e-6) << n;
+        EXPECT_GT(s.fit.globalP(), 0.5) << n;
+        EXPECT_EQ(s.cause, n >= 7 ? StationMoveCause::None : StationMoveCause::NoDisplacement) << n;
     }
-    const StationMoveDecision s = decide(sky({first(8)}, kMove, {}));
-    EXPECT_EQ(s.fit.dof, 5);
-    EXPECT_TRUE(s.moved());
-    // With a row left out more must be over: the same eight arcs with one slipped are not enough.
-    const StationMoveDecision g = decide(sky({first(8)}, kMove, {{"G05", 0.484}}));
-    EXPECT_EQ(g.fit.out.size(), 1);
-    EXPECT_EQ(g.cause, StationMoveCause::FewRows);
+    const StationMoveInput slipped = sky({first(8)}, kMove, {{"G05", 0.484}});
+    const StationMoveDecision g = decide(slipped);
+    EXPECT_EQ(arcsOut(slipped, g.fit), std::set<std::string>{"G05"});
+    EXPECT_NEAR(g.stat, 5.56363054513, 1e-6);
+    EXPECT_TRUE(g.moved());
     // Three arcs determine nothing.
     const StationMoveDecision three = decide(sky({first(3)}, kMove, {}));
     EXPECT_FALSE(three.fit.solved);
     EXPECT_EQ(three.stat, 0.0);
-    EXPECT_FALSE(three.displaced);
+    EXPECT_EQ(three.cause, StationMoveCause::FewRows);
+    EXPECT_EQ(three.fit.globalP(), 1.0);
 }
 
 TEST(StationMoveFit, TheRecordedBurstAndReferenceStepAreNotMoves) {
@@ -346,16 +362,16 @@ TEST(StationMoveFit, TheRecordedBurstAndReferenceStepAreNotMoves) {
     });
     EXPECT_EQ(urum.over_bar, kStationMoveTriggerArcs) << "three arcs over their bars ask for an explanation";
     const StationMoveDecision u = decide(urum);
-    EXPECT_FALSE(u.moved());
-    EXPECT_LT(u.stat, 10.0);
-    EXPECT_GT(u.fit.rms_m, 0.09);
+    EXPECT_EQ(u.cause, StationMoveCause::NoDisplacement);
+    EXPECT_LT(u.stat, 1.0);
+    EXPECT_LT(u.fit.globalP(), 1e-6) << "what no displacement explains";
     // Its GPS arcs alone: with two rows left out the rest fit one displacement of 5 m, on one row over.
     StationMoveInput gps = urum;
     gps.rows.resize(6);
     gps.chains.resize(1);
     const StationMoveDecision g = decide(gps);
-    EXPECT_TRUE(g.displaced);
-    EXPECT_EQ(g.cause, StationMoveCause::FewRows);
+    EXPECT_EQ(g.cause, StationMoveCause::NoDisplacement);
+    EXPECT_NEAR(g.stat, 0.563618952384, 1e-4);   // the rows above are rounded to a micrometre
 
     // REYK, 2026 day 155 01:34:30: the GPS reference stepped, its chain re-based by the detector.
     StationMoveInput reyk = recorded({
@@ -379,7 +395,7 @@ TEST(StationMoveFit, TheRecordedBurstAndReferenceStepAreNotMoves) {
         EXPECT_EQ(s.cause, StationMoveCause::NoDisplacement) << free;
         EXPECT_LT(s.stat, 2.0) << free;
         EXPECT_LT(s.fit.d.norm(), 0.01) << free;
-        EXPECT_EQ(s.fit.out.refs.size(), free ? 0u : 1u);
+        if (!free) EXPECT_EQ(s.fit.out.refs, std::set<std::string>{"G99"});
     }
 }
 
@@ -414,6 +430,72 @@ TEST(StationMoveFit, AFurtherPairIsCorrectedAndNotFitted) {
     EXPECT_LT(rest, 0.05);
 }
 
+// ===========================================================================================
+// The decision over the epoch's stations
+// ===========================================================================================
+
+/// Ten stations.  A move of 1.4 cm is under the bar of one station in ten and over the bar of two or three together.
+TEST(StationMoveDecide, TheStepUpOverTheEpochsStations) {
+    const StationMoveInput still = sky({kGps, kGal}, kStill, {}), small = sky({kGps, kGal}, 0.1 * kMove, {}),
+                           large = sky({kGps, kGal}, kMove, {});
+    const auto epoch = [&](const std::vector<StationMoveInput>& moved) {
+        std::vector<StationMoveInput> in(10, still);
+        std::copy(moved.begin(), moved.end(), in.begin());
+        return decideAll(in);
+    };
+    const auto count = [](const std::vector<StationMoveDecision>& s) {
+        return std::count_if(s.begin(), s.end(), [](const StationMoveDecision& d) { return d.moved(); });
+    };
+    const std::vector<StationMoveDecision> one = epoch({small});
+    EXPECT_NEAR(one[0].stat, 5.84550929495, 1e-8);
+    EXPECT_NEAR(one[0].bar, 6.0, 1e-12);
+    EXPECT_EQ(count(one), 0);
+    const std::vector<StationMoveDecision> beside = epoch({small, large});
+    EXPECT_NEAR(beside[0].bar, 6.0 - std::log10(2.0), 1e-12);
+    EXPECT_TRUE(beside[0].moved() && beside[1].moved());
+    EXPECT_EQ(count(beside), 2);
+    const std::vector<StationMoveDecision> three = epoch({small, small, small});
+    EXPECT_NEAR(three[0].bar, 6.0 - std::log10(3.0), 1e-12);
+    EXPECT_EQ(count(three), 3);
+    // Alone in its network it is over the bar.
+    EXPECT_TRUE(decide(small).moved());
+    // Stations whose fit cannot be solved are not among the epoch's n.
+    std::vector<StationMoveInput> in = {large, still};
+    in.resize(12, sky({std::vector<Sat>(kGps.begin(), kGps.begin() + 4)}, kStill, {}));
+    const std::vector<StationMoveDecision> few = decideAll(in);
+    EXPECT_NEAR(few[0].bar, 5.0 + std::log10(2.0), 1e-12);
+    EXPECT_TRUE(few[0].moved());
+    EXPECT_EQ(few[5].cause, StationMoveCause::FewRows);
+    // No level, no station; and none at all.
+    EXPECT_EQ(count(decideAll({large, still}, 0.0)), 0);
+    EXPECT_TRUE(decideAll({}).empty());
+}
+
+TEST(StationMoveDecide, TheLevelFollowsTheTimeTheEpochCovers) {
+    EXPECT_NEAR(stationMoveLevel(0.0288, 30.0, 1), 1e-5, 1e-18);
+    EXPECT_NEAR(stationMoveLevel(0.0288, 1.0, 1), 1e-5 / 30.0, 1e-18);
+    EXPECT_NEAR(86400.0 * stationMoveLevel(0.0288, 1.0, 1), 0.0288, 1e-12) << "a day of 1 s epochs adds up to the key";
+    EXPECT_NEAR(stationMoveLevel(0.0288, 30.0, 2), 0.5e-5, 1e-18) << "two readings share it";
+    EXPECT_EQ(stationMoveLevel(0.0288, 0.0, 1), 0.0) << "the first epoch";
+    EXPECT_EQ(stationMoveLevel(0.0288, -30.0, 1), 0.0);
+    EXPECT_EQ(stationMoveLevel(1e6, 86400.0, 1), 1.0);
+}
+
+/// ln I_x(a, b): with a = 1 it is 1 - (1 - x)^b, Student's tail is its case b = 1/2, and far out it stays finite.
+TEST(StationMoveDecide, TheTailAgainstClosedForms) {
+    for (const double x : {1e-9, 1e-3, 0.2, 0.5, 0.9, 0.999})
+        EXPECT_NEAR(StudentT::logIncompleteBeta(1.0, 1.5, x), std::log(-std::expm1(1.5 * std::log1p(-x))), 1e-12) << x;
+    for (const double nu : {1.0, 4.0, 9.0, 33.0})
+        for (const double v : {0.1, 1.0, 5.0, 40.0})
+            EXPECT_NEAR(StudentT::logIncompleteBeta(0.5 * nu, 0.5, nu / (nu + v * v)),
+                        std::log(StudentT::twoSidedTail(v, nu)), 1e-10) << nu << " " << v;
+    EXPECT_NEAR(StudentT::logIncompleteBeta(2.5, 1.5, 0.01), -10.804942179823, 1e-10);
+    EXPECT_NEAR(StudentT::logIncompleteBeta(2.5, 1.5, 0.9), -0.10300844277506, 1e-10);
+    EXPECT_NEAR(StudentT::logIncompleteBeta(30.0, 1.5, 1e-12), -827.09688972127, 1e-8);
+    EXPECT_EQ(StudentT::logIncompleteBeta(2.5, 1.5, 1.0), 0.0);
+    EXPECT_TRUE(std::isinf(StudentT::logIncompleteBeta(2.5, 1.5, 0.0)));
+}
+
 TEST(StationMoveResets, AnExplainedReferenceIsKeptASlippedOneReset) {
     StationMoveReading r;
     r.in = sky({kGps, kGal}, kMove, {});
@@ -440,7 +522,7 @@ TEST(StationMoveResets, AnExplainedReferenceIsKeptASlippedOneReset) {
 TEST(StationMoveSettle, TheReadingWithoutTheStepsIsTakenUnlessItLosesTheMove) {
     const auto reading = [](bool moved, bool steps_out) {
         StationMoveReading r;
-        r.say.cause = moved ? StationMoveCause::None : StationMoveCause::Residuals;
+        r.say.cause = moved ? StationMoveCause::None : StationMoveCause::NoDisplacement;
         r.steps_out = steps_out;
         return r;
     };
@@ -755,6 +837,8 @@ TEST(StationMoveStages, AMovedStationIsOpenedAndNoArcIsRestarted) {
     EXPECT_LT((enu - kBig).norm(), 0.005);
     EXPECT_EQ(on.count().opened_d, 1);
     EXPECT_EQ(on.count().d_epochs, 4);
+    EXPECT_NEAR(on.count().d_expected, 4e-5, 1e-15);
+    EXPECT_NEAR(r.say.bar, std::log10(8.0 / 1e-5), 1e-12) << "one of eight stations";
     EXPECT_EQ(on.count().d_read, 1);
     EXPECT_TRUE(on.count().d_unexplained.empty());
     EXPECT_GE(on.count().d_arcs_kept, kStationMoveTriggerArcs);
@@ -843,6 +927,8 @@ TEST(StationMoveStages, ASatellitesStepAtTheSameEpochIsNoSlipAnywhere) {
     quietThenMove(n, kBig, {}, {{"G04", 0.50}});
     EXPECT_TRUE(n.pos(kMoved).opening.has_value());
     EXPECT_TRUE(n.moves.read.station.at(kMoved).steps_out);
+    EXPECT_NEAR(n.moves.read.station.at(kMoved).say.bar, std::log10(8.0 / 0.5e-5), 1e-12) << "two readings share the level";
+    EXPECT_NEAR(n.count().d_expected, 4e-5, 1e-15);
     EXPECT_TRUE(n.slipped.empty()) << n.slipped.size() << " arc(s) restarted";
     EXPECT_EQ(n.count().opened_d, 1);
 }
@@ -955,6 +1041,10 @@ TEST(StationMoveLoader, OffByDefaultAndTheKnobFollows) {
     GnssConfig on;
     ASSERT_TRUE(loadMove("on", kOn, on, log));
     EXPECT_TRUE(NetworkKnobs::snapshot(on, on.getNetworkConfig()).open_move);
+    EXPECT_EQ(NetworkKnobs::snapshot(on, on.getNetworkConfig()).open_move_false_per_day, 0.0288);
+    GnssConfig rate;
+    ASSERT_TRUE(loadMove("rate", with("station_open_move_false_per_day", 0.5), rate, log));
+    EXPECT_EQ(NetworkKnobs::snapshot(rate, rate.getNetworkConfig()).open_move_false_per_day, 0.5);
 }
 
 TEST(StationMoveLoader, Refused) {
@@ -965,6 +1055,8 @@ TEST(StationMoveLoader, Refused) {
     };
     EXPECT_FALSE(refused("none", kOn));
     EXPECT_TRUE(refused("response", with("station_open_response", false)));
+    EXPECT_TRUE(refused("rate_zero", with("station_open_move_false_per_day", 0.0)));
+    EXPECT_TRUE(refused("rate_negative", with("station_open_move_false_per_day", -1.0)));
     EXPECT_TRUE(refused("td", [](nlohmann::json& j) { j["network"]["cycle_slip"]["if_phase_td"] = false; }));
     EXPECT_TRUE(refused("two_way", [](nlohmann::json& j) { j["network"]["cycle_slip"]["if_phase_td_sat_centre"] = true; }));
     EXPECT_FALSE(refused("satellite", [](nlohmann::json& j) { j["network"]["cycle_slip"]["if_phase_td_sat_centre"] = "satellite"; }));

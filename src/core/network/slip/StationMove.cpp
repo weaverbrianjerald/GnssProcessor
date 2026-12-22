@@ -8,6 +8,8 @@
 #include "common/PppObservation.hpp"
 #include "config/GnssConfig.hpp"
 #include "filter/StateKeySchema.hpp"      // StateKeys::makeAmbiguityKey (the detector's reset keys)
+#include "math/StudentT.hpp"              // the incomplete beta function, for F's tail
+#include "math/TimeUtils.hpp"             // seconds in a day
 #include "network/driver/RunTypes.hpp"    // NetStation
 #include "network/slip/SatelliteStep.hpp"
 #include "network/slip/SlipQc.hpp"        // the slip test's pool statistics, scale and elevation map
@@ -16,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <utility>
@@ -27,12 +30,7 @@ namespace {
 constexpr double kMaxCondition = 1e8;    ///< A geometry past this condition number does not determine d.
 constexpr double kRidge        = 1e-9;   ///< Keeps the normal matrix positive definite in floating point (1/m^2).
 constexpr double kMinRedundancy = 1e-6;  ///< Smallest redundancy a residual is divided by.
-
-// The bars of the decision's first form (stationMoveDecide), and of nothing else.  The first is the tail of quiet days
-// and the second a size in metres: neither is a level of a named distribution, which is what replaces them.
-constexpr double kFirstFormStat  = 100.0;   ///< The statistic a displacement is over.
-constexpr double kFirstFormRmsM  = 0.025;   ///< The largest rms of the residuals (m).
-constexpr double kFirstFormWorst = 0.5;     ///< The largest residual, in units of its arc's own bar.
+constexpr double kMinVariance   = 1e-12; ///< Smallest post-fit variance factor a displacement is divided by.
 
 /// One chain's sums over the rows in the fit, its offset eliminated.
 struct ChainSum {
@@ -100,42 +98,58 @@ StationMoveFit solveMove(const StationMoveInput& in, const std::vector<char>& ke
     // share of a row's own error its fit takes up: the residual against the fit without the row is r / (1 - h).
     std::vector<double> off(sum.size());
     double sq = 0.0;
-    f.ref.resize(sum.size());
+    f.tested = n;
+    f.ref_gain.resize(sum.size());
     for (std::size_t c = 0; c < sum.size(); ++c) {
         off[c] = sum[c].y - sum[c].a.dot(f.d);
         if (sum[c].n == 0 || !(sum[c].p > 0.0)) continue;
-        const double part = std::abs(off[c]) / in.chains[c].ref_thr_m;
         const double red = std::max(kMinRedundancy, 1.0 - sum[c].p * (sum[c].a.dot(C * sum[c].a) + 1.0 / sum[c].w));
         f.left_sum += sum[c].p * off[c] * off[c];
-        f.worst = std::max(f.worst, part);
-        f.ref[c] = { sum[c].p * off[c] * off[c] / red, part / red };
+        f.worst = std::max(f.worst, std::abs(off[c]) / in.chains[c].ref_thr_m);
+        f.ref_gain[c] = sum[c].p * off[c] * off[c] / red;
+        ++f.tested;
     }
     f.left_m.resize(in.rows.size());
-    f.arc.resize(in.rows.size());
+    f.arc_gain.resize(in.rows.size());
     for (std::size_t k = 0; k < in.rows.size(); ++k) {
         const StationMoveRow& r = in.rows[k];
         const ChainSum& c = sum[static_cast<std::size_t>(r.chain)];
         const double left = r.y_m - r.design.dot(f.d) - off[static_cast<std::size_t>(r.chain)];
         f.left_m[k] = left;
         if (!keep[k]) continue;
-        const double w = weightOf(r.sigma_m), part = std::abs(left) / r.thr_m;
+        const double w = weightOf(r.sigma_m);
         const Eigen::Vector3d q = r.design - c.a;
         const double red = std::max(kMinRedundancy, 1.0 - w * (q.dot(C * q) + 1.0 / c.w));
         f.left_sum += w * left * left;
         sq += left * left;
-        f.worst  = std::max(f.worst, part);
-        f.arc[k] = { w * left * left / red, part / red };
+        f.worst       = std::max(f.worst, std::abs(left) / r.thr_m);
+        f.arc_gain[k] = w * left * left / red;
     }
     f.rms_m = std::sqrt(sq / std::max(1, n));
     return f;
 }
 
-/// The entry over its own bar whose leaving out helps most; -1 when none is over it.
-int worstSlip(const std::vector<StationMoveSlip>& s) {
-    int at = -1;
-    for (std::size_t k = 0; k < s.size(); ++k)
-        if (s[k].alone > 1.0 && (at < 0 || s[k].gain > s[static_cast<std::size_t>(at)].gain)) at = static_cast<int>(k);
-    return at;
+/// ln of the chance of a displacement this large over what the fit leaves, with nothing moved: the upper tail of F with 3
+/// and the fit's degrees of freedom, times the readings taken and the ways of choosing the rows left out of @p tested.
+/// Above 0 where that product is over 1.
+double lnMoveP(const StationMoveFit& f, int tested) {
+    const double nu    = f.dof;
+    const double ratio = f.move_sum / 3.0 / std::max(kMinVariance, f.s02());
+    const int    k     = f.out.size();
+    const double ways  = std::lgamma(tested + 1.0) - std::lgamma(k + 1.0) - std::lgamma(tested - k + 1.0);
+    return StudentT::logIncompleteBeta(0.5 * nu, 1.5, nu / (nu + 3.0 * ratio))
+           + std::log(kStationMoveMaxLeftOut + 1.0) + ways;
+}
+
+/// @p f's rows left out with the one more whose leaving out takes most off the residuals; false when nothing is left.
+bool leaveOneMore(const StationMoveInput& in, const StationMoveFit& f, StationMoveOut& out) {
+    const auto arc = std::max_element(f.arc_gain.begin(), f.arc_gain.end());
+    const auto ref = std::max_element(f.ref_gain.begin(), f.ref_gain.end());
+    const double by_arc = arc == f.arc_gain.end() ? 0.0 : *arc, by_ref = ref == f.ref_gain.end() ? 0.0 : *ref;
+    if (!(std::max(by_arc, by_ref) > 0.0)) return false;
+    if (by_arc >= by_ref) out.arcs.insert(static_cast<int>(arc - f.arc_gain.begin()));
+    else                  out.refs.insert(in.chains[static_cast<std::size_t>(ref - f.ref_gain.begin())].ref_sat);
+    return true;
 }
 
 /// One sample of a signal pair's pool: where the detector published it, and its value.
@@ -180,11 +194,23 @@ struct PoolScale {
 
 double StationMoveFit::s02() const { return solved ? left_sum / dof : std::numeric_limits<double>::infinity(); }
 
+double StationMoveFit::globalP() const {
+    if (!solved) return 1.0;
+    // The upper tail of chi-square with a whole number of degrees of freedom: a finite sum.
+    const double h = 0.5 * left_sum;
+    double p    = dof % 2 == 0 ? 0.0 : std::erfc(std::sqrt(h));
+    double term = dof % 2 == 0 ? std::exp(-h) : std::exp(-h) * std::sqrt(h) / std::tgamma(1.5);
+    for (double a = dof % 2 == 0 ? 1.0 : 1.5; a <= 0.5 * dof; a += 1.0) {
+        p += term;
+        term *= h / a;
+    }
+    return std::min(1.0, p);
+}
+
 const char* stationMoveCauseName(StationMoveCause c) {
     switch (c) {
         case StationMoveCause::None:           return "none";
         case StationMoveCause::NoDisplacement: return "no_displacement";
-        case StationMoveCause::Residuals:      return "residuals";
         case StationMoveCause::FewRows:        return "few_rows";
     }
     return "?";
@@ -215,35 +241,53 @@ StationMoveFit stationMoveFit(const StationMoveInput& in, const StationMoveOut& 
     return f;
 }
 
-StationMoveDecision stationMoveDecide(const StationMoveInput& in, const StationMoveFit& whole,
-                                      const std::map<int, StationMoveFit>& /*epoch: not read by the first form*/) {
-    const auto explains = [](const StationMoveFit& f) { return f.rms_m <= kFirstFormRmsM && f.worst <= kFirstFormWorst; };
-    StationMoveDecision s;
-    s.fit = whole;
-    while (!explains(s.fit) && s.fit.out.size() < kStationMoveMaxLeftOut) {
-        const int arc = worstSlip(s.fit.arc), ref = worstSlip(s.fit.ref);
-        if (arc < 0 && ref < 0) break;   // no single row is a slip: the epoch is something else
-        StationMoveOut out = s.fit.out;
-        if (arc >= 0 && (ref < 0 || s.fit.arc[static_cast<std::size_t>(arc)].gain
-                                        >= s.fit.ref[static_cast<std::size_t>(ref)].gain))
-            out.arcs.insert(arc);
-        else
-            out.refs.insert(in.chains[static_cast<std::size_t>(ref)].ref_sat);
-        s.fit = stationMoveFit(in, out);
+double stationMoveLevel(double false_per_day, double dt_s, int readings) {
+    return std::clamp(false_per_day * dt_s / static_cast<double>(TimeUtils::SECONDS_IN_DAY), 0.0, 1.0) / readings;
+}
+
+void stationMoveDecide(std::map<int, StationMoveReading>& station, double level) {
+    // Each station's smallest probability, over no, one and two rows left out.
+    std::vector<double> stats;   // of the stations whose fit can be solved
+    for (auto& [i, r] : station) {
+        StationMoveFit f = stationMoveFit(r.in);
+        const int tested = f.tested;
+        r.say       = {};
+        r.say.fit   = f;
+        r.say.cause = f.solved ? StationMoveCause::NoDisplacement : StationMoveCause::FewRows;
+        double ln_p = std::numeric_limits<double>::infinity();
+        while (f.solved) {
+            if (const double p = lnMoveP(f, tested); p < ln_p) {
+                ln_p      = p;
+                r.say.fit = f;
+            }
+            StationMoveOut out = f.out;
+            if (out.size() == kStationMoveMaxLeftOut || f.dof < 2 || !leaveOneMore(r.in, f, out)) break;
+            f = stationMoveFit(r.in, out);
+        }
+        r.say.stat = std::max(0.0, -ln_p / std::log(10.0));
+        if (r.say.fit.solved) stats.push_back(r.say.stat);
     }
-    s.stat      = s.fit.solved ? s.fit.move_sum / std::max(1.0, s.fit.s02()) : 0.0;
-    s.displaced = s.stat > kFirstFormStat;
-    s.cause     = !s.displaced        ? StationMoveCause::NoDisplacement
-                  : !explains(s.fit)  ? StationMoveCause::Residuals
-                  : s.fit.dof < (s.fit.out.size() == 0 ? kStationMoveMinDof : kStationMoveMinDofLeftOut)
-                      ? StationMoveCause::FewRows
-                      : StationMoveCause::None;
-    return s;
+
+    // The step-up over the epoch's stations: the bar is the one of the largest rank that reaches its own.
+    std::sort(stats.begin(), stats.end(), std::greater<>());
+    const auto barOf = [&](std::size_t rank) {
+        return level > 0.0 ? std::log10(static_cast<double>(stats.size()) / (static_cast<double>(rank) * level))
+                           : std::numeric_limits<double>::infinity();
+    };
+    std::size_t reached = 1;
+    for (std::size_t rank = 1; rank <= stats.size(); ++rank)
+        if (stats[rank - 1] >= barOf(rank)) reached = rank;
+    const double bar = stats.empty() ? std::numeric_limits<double>::infinity() : barOf(reached);
+    for (auto& [i, r] : station) {
+        r.say.bar = bar;
+        if (r.say.fit.solved && r.say.stat > 0.0 && r.say.stat >= bar) r.say.cause = StationMoveCause::None;
+    }
 }
 
 StationMoveReadings stationMoveReadings(const std::vector<NetStation>& stations, const std::vector<bool>& present,
                                         const std::vector<std::vector<PppObservation>>& modeled, int i_lo,
-                                        int n_sta_total, const GnssConfig& config, const SatelliteStepEpoch* steps) {
+                                        int n_sta_total, const GnssConfig& config, const SatelliteStepEpoch* steps,
+                                        double level) {
     StationMoveReadings out;
     const bool all_pairs = config.networkCycleSlipIfPhaseTdPairs() == NetworkIfPhaseTdPairs::All;
     const auto scanned = [&](std::size_t i) { return present[i] && stations[i].if_slip != nullptr; };
@@ -341,10 +385,7 @@ StationMoveReadings stationMoveReadings(const std::vector<NetStation>& stations,
         out.station.emplace(i, std::move(r));
     }
 
-    // Every station's fit first: the decision on one may read the others.
-    std::map<int, StationMoveFit> whole;
-    for (const auto& [i, r] : out.station) whole.emplace(i, stationMoveFit(r.in));
-    for (auto& [i, r] : out.station) r.say = stationMoveDecide(r.in, whole.at(i), whole);
+    stationMoveDecide(out.station, level);
     return out;
 }
 

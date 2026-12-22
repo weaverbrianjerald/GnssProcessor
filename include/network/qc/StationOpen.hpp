@@ -208,6 +208,7 @@ struct StationOpenCounters {
     long long since_arcs{0};        ///< Their arcs born since the event, latched at the opening's first epoch (cause station_open).
     long long since_holds{0};       ///< Holds at their stations decided since the event, released at the decision.
     long long d_epochs{0};          ///< Epochs route D read the stations' moves on (the slip test's values).
+    double    d_expected{0.0};      ///< False openings their levels allow for (@c network.station_open_move_false_per_day).
     long long d_station_epochs{0};  ///< Their station-epochs.
     long long d_read{0};            ///< Of those, read as a move of the station.
     long long d_read_steps_out{0};  ///< ... of them, on the values without the satellites' own steps.

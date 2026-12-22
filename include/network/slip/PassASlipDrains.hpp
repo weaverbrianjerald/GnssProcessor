@@ -82,11 +82,11 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
  * @brief Reads every station's own displacement since the epoch before from the slip test's values
  *        (@c network.station_open_move; network/slip/StationMove.hpp).
  *
- * Sited first of the readings of those values: a station that shows a displacement is left out of the
+ * Sited first of the readings of those values: a station read as moved is left out of the
  * satellites' steps (@ref passASatelliteStepStage).  Nothing is acted on here.
  *
  * @param v The PASS A view of the epoch (the detectors' published jumps and the modelled rows are read).
- * @return The readings and the stations that show a displacement; empty, not @c armed, with the key off.
+ * @return The readings and the stations read as moved; empty, not @c armed, with the key off.
  */
 StationMoveEpoch passAStationMoveReadStage(const PassAView& v);
 
