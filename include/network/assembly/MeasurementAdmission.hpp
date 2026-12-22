@@ -107,9 +107,10 @@
  * arm; `adm_screen` implies it.
  *
  * A rejection withholds the band's observables for the epoch and refloats the arcs
- * behind the hole. To refloat an arc is to discard its carried ambiguity and level
- * and re-seed it, by inserting its key into the slip funnel
- * (@c NetworkSlipFunnel) and marking it pending-reseed.
+ * behind the hole. With `network.carry_invariant` an arc's key enters the slip funnel
+ * (@c NetworkSlipFunnel), whose readers treat the arc as slipped. Under phase leveling
+ * the arc is marked pending-reseed, and its next birth takes a new linearization point.
+ * The mark does not reach the level the leveling carry holds; part 2 says what does.
  *
  *  1. Admission at arc birth and at warm-resume restore. A channel whose |z| exceeds
  *     @c network.adm_bound_m at the epoch its arc would be born is not seeded. On a
@@ -120,17 +121,18 @@
  *     refloat runs on every rejection. The label comes from a record map that is
  *     not serialized, so it can be wrong (the station may have been absent, thin or
  *     satellite-pruned on the resume epoch), and refloating an arc that has no carried
- *     state is a no-op. Without the unconditional refloat, a restored arc
- *     mislabelled as a birth would keep its stiff carried value across the hole.
+ *     state is a no-op. A restored arc mislabelled as a birth is therefore refloated
+ *     too.
  *  2. Mid-arc onset and heal. An established channel that crosses the bound has its
  *     band withheld for the epoch and its arcs refloated. This is reset over repair:
  *     the channel's history is untrusted and nothing bounds the error, so there is
  *     no value to correct toward, only state to discard. A rejected band is
  *     re-tested every epoch. After @c network.adm_heal_ep consecutive in-bound
- *     epochs it is readmitted with a fresh seed; a heal never restores the old
- *     states. The float vehicle's carried level is not reached by the pending-reseed
- *     mark: there `network.amb_float_drop_jump_by_signal` latches the band at its heal
- *     as a return whose break nobody measured, and the drop gives up the old level.
+ *     epochs it is readmitted with a fresh seed. The invariant carry's old states do
+ *     not come back. The leveling carry's old level needs more than the mark: with
+ *     `network.amb_float_drop_jump_by_signal` the heal latches the band as a return
+ *     whose break nobody measured, and the float vehicle's drop gives the level up.
+ *     Without that key it folds again within `network.phase_leveling_max_gap_s`.
  *  3. The absolute-residual census (@c network.adm_trace). Per epoch, the median
  *     over screened stations of each station's worst |z| and the network maximum
  *     |z| go into `network_epoch_status.csv`, and every over-bound cell that no
@@ -404,7 +406,7 @@ struct NetworkMeasurementAdmissionTallies {
     long long withheld_cb_pruned = 0; ///< satellite code-bias (observable-specific bias, OSB) states pruned, so the >= 2-station registration gate is not satisfied by a station whose row this seam removed.
     long long withheld_clk_pruned = 0;///< satellite clock states pruned at a station left with no observable at all for that satellite (the same reason, for the clock column's union).
     long long refloat_ambs = 0;       ///< ambiguity keys newly inserted into the invariant-carry slip funnel (only with carry_invariant).
-    long long refloat_reseeds = 0;    ///< ambiguity keys marked pending-reseed (the phase-leveling feed; only with carry_warm).
+    long long refloat_reseeds = 0;    ///< ambiguity keys marked pending-reseed (only with carry_warm); the mark leaves the carried level, see @ref heal_latches.
     long long heal_latches = 0;       ///< ambiguity keys latched at a heal, whose carried level the drop gives up (network.amb_float_drop_jump_by_signal).
 
     // --- census -------------------------------------------------------------

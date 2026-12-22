@@ -434,10 +434,10 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
             // there is no value to correct toward, only state to discard.  The
             // insertion uses the same funnel as the MW / LLI / IF-TD detections; a
             // parallel reset path would be a second definition of "this arc re-taps
-            // fresh".  Both feeds are written and counted separately: a bare
-            // `markAmbiguityPendingReseed` is a one-shot that PASS B consumes and the
-            // leveling harvest clears, so on a lineage without warm leveling it is
-            // not a refloat at all.
+            // fresh".  Both feeds are written and counted separately.  The mark alone is not a
+            // refloat: networkBirthLocalStates consumes it (a new linearization point) before the
+            // leveling inject reads the carry.  The level that carry holds is dealt with when the
+            // band comes back, at the heal below.
             for (const std::string& b : phase_keys) {
                 const std::string amb = StateKeys::makeAmbiguityKey(obs.satellite, b);
                 if (carry_invariant) {
@@ -718,11 +718,10 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
                         // Readmit through the normal funnel with a fresh seed.  The
                         // band has been out of `observed` for at least heal_ep
                         // epochs, so `networkBirthLocalStates` has already pruned its
-                        // ambiguity and this seam pruned its bias states, but the
-                        // invariant-DD chord is keyed independently of the
-                        // parameter set, so the re-tap is what delivers "a heal never
-                        // restores the old states".  The band is not withheld this
-                        // epoch: that is what admission means.
+                        // ambiguity and this seam pruned its bias states.  The carries are keyed
+                        // independently of the parameter set: the funnel insert below covers the
+                        // invariant-DD chord, and the latch, under its key, the leveling carry's
+                        // level.  The band is not withheld this epoch: that is what admission means.
                         ++ctr.heals;
                         a.admitted  = true;
                         a.clean_run = 0;
