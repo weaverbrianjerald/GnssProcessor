@@ -5,8 +5,8 @@
  * detectAndRepairSlips owns the order of the slip tests; resetMandatedSlips_ is the MW mandate path that every
  * real-time run takes.
  *
- * What else it calls has a file each: the TurboEdit joint MW+GF repair with the soft-LLI gap bridge
- * (RealTimeEngineTurboEdit.cpp), the three-carrier test (RealTimeEngineThreeCarrier.cpp), the
+ * What else it calls has a file each: the TurboEdit joint MW+GF repair with the resolution of the soft loss-of-lock
+ * bridge's holds (RealTimeEngineTurboEdit.cpp), the three-carrier test (RealTimeEngineThreeCarrier.cpp), the
  * geometry-free jump and the pair step (RealTimeEngineGfJump.cpp).  The response to a wind-up restart, which the
  * driver calls next, is RealTimeEngineWindUpRestart.cpp.
  */
@@ -145,8 +145,8 @@ void RealTimeEngine::resetMandatedSlips_(const RtEpochContext& ctx, const std::v
 /**
  * @brief Cycle-slip detection / repair (MW + TurboEdit + soft-LLI bridge), run pre-estimation.
  *
- * Relocated verbatim from the pre-cut RealTimeEngine::processEpoch
- * (frozen lines 1371-1631); see scripts/rt_seam_verify.py.
+ * The order: the tests that run before any reset, the bridge's gap holds, the TurboEdit repair, the default resets,
+ * the responses of those tests, then the pair-step test with its own.
  */
 void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
     auto log = log_manager_.getLogger("rt_engine");
@@ -176,14 +176,14 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
         log->info("{}{}", epoch_prefix, MwSlipDetector::oneBandLockLossText(e));
     const double epoch_now_s = TimeUtils::continuousGpsSeconds(current_time);
 
-    // The three-carrier test (card L5T2): its test stage before any reset, so the default loop below can read a
-    // code outlier; its response after the loop.  Empty and untouched with estimation.cycle_slip.three_carrier_m off.
+    // The three-carrier test (card L5T2): its test stage before any reset, so the default resets can read a
+    // code outlier; its response after them.  Empty and untouched with estimation.cycle_slip.three_carrier_m off.
     const bool tc_armed = config_.getCycleSlipConfig().three_carrier_m > 0;
     std::map<std::string, ThreeCarrierLinkEpoch> tc_link;
     std::set<std::string> tc_mw_sats;
     if (tc_armed) threeCarrierTest_(ctx, tc_link);
-    // The geometry-free jump test (card GFU): its test stage before any reset, its response after the loop.  Empty and
-    // untouched with estimation.cycle_slip.gf_jump_m off.
+    // The geometry-free jump test (card GFU): its test stage before any reset, its response after the resets.
+    // Empty and untouched with estimation.cycle_slip.gf_jump_m off.
     const bool gfu_armed = config_.getCycleSlipConfig().gf_jump_m > 0;
     std::map<std::string, GfJumpUserLinkEpoch> gfu_link;
     if (gfu_armed) gfJumpTest_(ctx, gfu_link);

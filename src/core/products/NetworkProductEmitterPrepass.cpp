@@ -57,7 +57,7 @@ void NetworkProductEmitter::findCodeSetChanges_(Emission& e) {
             changed_channels.insert(chan);
     }
     // Under network.code_disc_skip_set_change (time-linked code datum only) the set change is
-    // counted here and left out of the code-counter rule below.
+    // counted here and left out of the code-counter rule (emitCodeBias_).
     if (code_disc_skip_set_change_)
         code_set_changes_seen_ += static_cast<long long>(changed_channels.size());
 }
@@ -162,10 +162,10 @@ void NetworkProductEmitter::checkDatumScopePurity_(const Emission& e) {
 // verdict up.  Each key's change of its clock less phase bias is read against its
 // baseline: its last emission with a clock (products/PhaseVisibleStepTest.hpp).
 // Not tested, with the edge counted: a key without a clock now or at its previous
-// emission (the legacy test applies to it below), a first record (seeded), a
+// emission (the legacy test in emitPhaseBias_ applies to it), a first record (seeded), a
 // return past the staleness horizon (re-seeded, as the legacy test does) and a key
 // under a forced mark (declared by the mark).  Off (0), nothing here runs and the
-// legacy test below is unchanged.
+// legacy test is unchanged.
 void NetworkProductEmitter::testPhaseVisibleSteps_(Emission& e) {
     if (disc_pv_min_sats_ <= 0) return;
     const NetworkSolutionEpoch& sol = e.sol;
@@ -362,7 +362,8 @@ void NetworkProductEmitter::markUnsettledSteps_(Emission& e) {
             if (a == s.phase_bias.end() && b == s.phase_bias.end()) continue;   // the family is not emitted
             const bool both = a != s.phase_bias.end() && b != s.phase_bias.end() && a->second.signal_integer
                               && b->second.signal_integer && !continuityGuardLowered_(s.sat + "|" + f.p1)
-                              && !continuityGuardLowered_(s.sat + "|" + f.p2);   // a key the continuity guard holds lowered
+                              && !continuityGuardLowered_(s.sat + "|" + f.p2);
+                              // a key the continuity guard holds lowered
             const std::string k = f.name + "|" + s.sat;
             const auto prev = us_prev_both_.find(k);
             // An unknown previous state (after a warm resume, which does not carry it) counts as not settled;

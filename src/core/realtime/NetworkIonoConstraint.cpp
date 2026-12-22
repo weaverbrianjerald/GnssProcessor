@@ -439,7 +439,8 @@ NetworkIonoConstraint::InnovationTest NetworkIonoConstraint::testInnovations_(
                          std::vector<double>(corr.size(), 0.0) };
     std::map<char, std::vector<std::size_t>> cand;
     for (std::size_t i = 0; i < corr.size(); ++i)
-        if (corr[i].valid && state.count(corr[i].sat) && !isPivot(state, corr[i].sat)) cand[corr[i].sat[0]].push_back(i);
+        if (corr[i].valid && state.count(corr[i].sat) && !isPivot(state, corr[i].sat))
+            cand[corr[i].sat[0]].push_back(i);
     for (const auto& [cons, idx] : cand) {
         std::vector<double> u;
         for (const std::size_t i : idx) u.push_back(corr[i].value_m - state.at(corr[i].sat).x_m);
@@ -565,7 +566,8 @@ void NetworkIonoConstraint::recordResults_(const std::vector<IonoFileCorrection>
         r.active = use_[corr[i].sat].active;
         dec.sats.push_back(r);
         if (r.active && r.tested && test.bound[i] > 0.0) {
-            const double z = std::abs(test.innov[i]) * testK_(corr[i]) / test.bound[i];   // innovation over the test's scale
+            // innovation over the test's scale
+            const double z = std::abs(test.innov[i]) * testK_(corr[i]) / test.bound[i];
             IonoFileCounters& cnt = counters_[corr[i].sat[0]];
             auto& by = beyond_by_sat_[corr[i].sat];
             if (z > 2.0) { ++cnt.beyond2; ++by[0]; }

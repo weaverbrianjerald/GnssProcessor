@@ -542,7 +542,8 @@ void gfJumpTrackMax(double abs_r, double& max_m, std::string& max_id,
     max_id = fmt::format("{}|{}@{:.0f}|el={:.1f}", station, sat, tow, el_deg);
 }
 
-/// One station's dual-band arcs stepped at this epoch; @c arcs is parallel to @c stepped under the joint form only.
+/// One station's dual-band arcs stepped at this epoch; @c arcs is parallel to @c stepped under the joint and the hybrid
+/// form (jointArmed), else empty.
 struct GfStationStep {
     bool live{false};
     std::vector<std::pair<const RawSlipObs*, GfArcJumpVerdict>> stepped;
@@ -578,7 +579,8 @@ struct GfJointDecisions {
 
 /// Step every present station's dual-band arcs (the test is pure on the arc).  The hybrid form's cold terms are fitted
 /// on the whole network's pool, so every station steps before any decides.
-std::vector<GfStationStep> gfStepStations(SlipQcChannel& qc, const std::vector<bool>& present, int n_live, double now_s) {
+std::vector<GfStationStep> gfStepStations(SlipQcChannel& qc, const std::vector<bool>& present, int n_live,
+                                          double now_s) {
     const GfArcJumpParams& p = qc.params.gf_jump;
     GfArcJumpCounters& C = qc.counters.gf_jump;
     const bool witness_rule = p.witness_k > 0.0;
@@ -786,8 +788,8 @@ void gfCountJointTest(GfArcJumpCounters& C, const GfJointDecisions& d, std::size
 
 /// The witness rule: a flag within what the station's ionosphere makes by itself
 /// stands only with a second witness on this line of sight at this epoch.  Returns whether the flag stands.
-bool gfFlagWitnessed(SlipQcChannel& qc, int i, const RawSlipObs& row, const GfArcJumpVerdict& v, double abs_r,
-                     double s_sta_m, const std::string& sta_name, const SyncedEpoch& se, NetworkRunTraces& traces) {
+bool gfFlagStands(SlipQcChannel& qc, int i, const RawSlipObs& row, const GfArcJumpVerdict& v, double abs_r,
+                  double s_sta_m, const std::string& sta_name, const SyncedEpoch& se, NetworkRunTraces& traces) {
     const GfArcJumpParams& p = qc.params.gf_jump;
     GfArcJumpCounters& C = qc.counters.gf_jump;
     const auto itd = qc.epoch.if_td_ratio.find({i, row.satellite});
@@ -882,7 +884,7 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
                 continue;
             }
 
-            if (witness_rule && !gfFlagWitnessed(qc, i, row, v, abs_r, s_sta_m, sta_name, se, traces)) continue;
+            if (witness_rule && !gfFlagStands(qc, i, row, v, abs_r, s_sta_m, sta_name, se, traces)) continue;
 
             // A flag: answer it.
             ++C.flags;

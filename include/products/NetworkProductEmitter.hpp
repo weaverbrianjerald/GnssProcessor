@@ -734,9 +734,9 @@ public:
     /**
      * @brief Channel mask of the marks pending for one satellite.
      *
-     * A pure read of the same two sources that @c emitToStore's internal
-     * @c constForced / @c satForced lambdas consult, without their side effects
-     * (no tally, no @ref MarkScopeEvent row).  A caller can therefore ask what is
+     * A pure read of the two sources that @c constForced_ and @c satForced_
+     * consult during an emission, without the tally and the @ref MarkScopeEvent
+     * row that @c satForced_ adds.  A caller can therefore ask what is
      * about to be declared for this satellite before the emit without changing the
      * MS census by a single count.
      *
@@ -746,7 +746,10 @@ public:
      *         contributes @ref kDiscChanAll because it re-declares every channel of
      *         every satellite of that constellation; a @ref markSatDiscontinuity
      *         contributes @ref kDiscChanAll under the legacy @c sat scope and the
-     *         mask the marking sites named under the @c channel scope.
+     *         mask the marking sites named under the @c channel scope.  The clock
+     *         scope of a datum change (@c network.datum_change_mark_scope) is not
+     *         looked at: @ref kDiscChanAll then stands also for a satellite whose
+     *         biases the emission does not declare.
      *
      * @note Valid between the marking calls of an epoch and the @ref emitToStore
      *       that consumes them; @ref emitToStore clears the pending state.
@@ -1310,7 +1313,8 @@ private:
     PhaseVisibleEdges    pv_edges_{};          ///< See phaseVisibleEdges().
 
     // --- One emission (emitToStore), stage by stage; the pre-passes are in NetworkProductEmitterPrepass.cpp ---
-    /// What the pre-passes of one emission hand to its records.
+    /// One emission's inputs and what its passes find.  Most of it is read when the records are written; the satellite
+    /// sets, the voters, the groups below the minimum and cg_e_now become the next emission's baselines.
     struct Emission {
         const NetworkSolutionEpoch& sol;
         SsrCorrectionStore&         store;
@@ -1318,14 +1322,15 @@ private:
         double                      epoch_s;    ///< The epoch's product time (s).
         std::map<std::string, std::set<std::string>> cur_code_satset{};   ///< "const|signal" -> sats
         std::map<std::string, std::vector<char>>     cur_band_tuple{};    ///< "sat" -> sorted distinct band digits
-        std::set<std::string> changed_channels{};                         ///< "const|signal" whose satellite set changed
+        std::set<std::string> changed_channels{};                        ///< "const|signal" whose satellite set changed
         std::set<char> clock_set_changed{};                               ///< Constellations whose clock set changed
         std::map<char, std::set<std::string>> cur_clock_satset{};         ///< Constellation -> sats with a clock
         std::map<std::string, PhaseVisibleVerdict> pv_verdict{};          ///< "sat|signal" -> verdict
         std::set<std::string> pv_voters{};                                ///< Keys voting this emission
         std::set<std::string> pv_below_min{};                             ///< "const|signal" groups below the minimum
-        std::map<std::string, bool> sc_verdict{};                         ///< "sat|signal" -> declared (classified keys only)
-        std::set<std::string> cg_stepped{};                               ///< "sat|signal" keys stepped at this emission
+        std::map<std::string, bool> sc_verdict{};                   ///< "sat|signal" -> declared (classified keys only)
+        /// "sat|signal" keys stepped at this emission (by emitPhaseBias_).
+        std::set<std::string> cg_stepped{};
         std::map<std::string, double> cg_level{};                         ///< "<family>|sat" -> level this emission
         std::map<std::string, std::pair<double, double>> cg_e_now{};      ///< "<family>|sat" -> (E_1, E_2)
         /// "sat|signal" -> (the family, whether the step is the settling one)
@@ -1356,9 +1361,10 @@ private:
     /// The unsettled steps of this emission (network.ring_fix.unsettled_steps).
     void markUnsettledSteps_(Emission& e);
     void emitClock_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);       ///< One clock record.
-    void emitCodeBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);    ///< One code-bias record.
-    void emitPhaseBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);   ///< One phase-bias record.
-    /// Drop the forced bumps that landed at this emission; the others stay pending.
+    void emitCodeBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);   ///< One code-bias record.
+    void emitPhaseBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);  ///< One phase-bias record.
+    /// Drop the forced bumps: a constellation's when one of its satellites was emitted (else it stays pending), a
+    /// satellite's in every case.
     void consumeForcedBumps_(const NetworkSolutionEpoch& sol);
 };
 

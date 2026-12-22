@@ -219,8 +219,8 @@ it. Headers are included with the full prefix, for example
 | `runend` | the run-end report table and its walker, and the driver-level reports |
 
 The product I/O (`NetworkProductIO`, `NetworkProductEmitter`) and `NetworkStateSnapshot`
-stay in `include\products\`: the consumers and the real-time engine include them. The emitter's tests that run
-before an emission are in `NetworkProductEmitterPrepass.cpp`, its state file's block in `NetworkProductEmitterState.cpp`.
+stay in `include\products\`: the consumers and the real-time engine include them. The emitter's passes over
+the whole epoch, which run before an emission's first record, are in `NetworkProductEmitterPrepass.cpp`, its state file's block in `NetworkProductEmitterState.cpp`.
 
 ## One epoch, in eight stages
 
