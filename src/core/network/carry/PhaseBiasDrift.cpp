@@ -14,6 +14,7 @@
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
 #include "network/runend/RunEnd.hpp"
+#include "network/slip/LossOfLock.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 #include "rinex/MultiRinexSync.hpp"       // SyncedEpoch (the epoch's time)
@@ -53,10 +54,10 @@ std::string pickPhase(const PppObservation& o, char band) {
     return {};
 }
 
-/// Loss of lock (RINEX LLI bit 0) on signal @p k.
-bool lossOfLock(const PppObservation& o, const std::string& k) {
+/// Whether signal @p k reports a loss of lock (@p bits: the bits of the digit that count).
+bool lockLostOn(const PppObservation& o, const std::string& k, int bits) {
     const auto it = o.lli_flags.find(k);
-    return it != o.lli_flags.end() && (it->second & 1) != 0;
+    return it != o.lli_flags.end() && lossOfLock(it->second, bits);
 }
 
 double medianOf(std::vector<double> v) {
@@ -160,6 +161,7 @@ void networkPhaseBiasDriftEpoch(NetworkRun& run, const NetworkEpoch& ep) {
     NetworkRunTraces& traces = run.traces;                        // written: the PBDRIFT event rows
     const std::vector<NetStation>& stations = run.setup.stations;
     const long long epoch_idx = run.engines.slip_qc.epoch_idx;
+    const int lli_bits = run.engines.slip_qc.params.lli_bits;
     const std::vector<std::vector<PppObservation>>& modeled = ep.pass_a.modeled;
     const std::vector<bool>& present = ep.pass_a.present;
     const double now_s = ep.clock.pl_now_s;
@@ -183,7 +185,7 @@ void networkPhaseBiasDriftEpoch(NetworkRun& run, const NetworkEpoch& ep) {
                                                 o.raw_observed.at(s2) * Constants::GPS_L2_WAVELENGTH,
                                                 o.raw_observed.at(s5) * Constants::GPS_L5_WAVELENGTH);
             PbDriftArc& a = net::putLos(entities, ii, o.satellite, &net::LosState::pb_drift_arc);
-            const bool lli = lossOfLock(o, s1) || lossOfLock(o, s2) || lossOfLock(o, s5);
+            const bool lli = lockLostOn(o, s1, lli_bits) || lockLostOn(o, s2, lli_bits) || lockLostOn(o, s5, lli_bits);
             const bool continues = a.last_epoch == epoch_idx - 1 && a.sig1 == s1 && a.sig2 == s2 && a.sig5 == s5;
             if (continues && !lli) {
                 pending[o.satellite].push_back({ii, d - a.d_m});

@@ -17,6 +17,7 @@
 #include "network/driver/RunGroups.hpp"   // NetworkRunEndInputs::engines.slip_qc
 #include "network/state/StationParams.hpp"   // the station's parameter set: the ambiguities of the pair
 #include "rinex/MultiRinexSync.hpp"      // SyncedEpoch
+#include "network/slip/LossOfLock.hpp"
 #include "network/slip/SlipQc.hpp"        // NetStation, RelevelEpochState, RelevelPend, SlipQcChannel, commonBandMayFree, NetworkRunTraces
 #include "math/StudentT.hpp"              // the hybrid form's tails
 #include "network/qc/CrossSectionTest.hpp"   // the hybrid form's cold fit (one owner with the post-fit monitor)
@@ -795,7 +796,7 @@ bool gfFlagStands(SlipQcChannel& qc, int i, const RawSlipObs& row, const GfArcJu
     const auto itd = qc.epoch.if_td_ratio.find({i, row.satellite});
     const bool witness =
         (itd != qc.epoch.if_td_ratio.end() && itd->second > kGfArcJumpIfTdWitnessFrac)
-        || row.lli1 != 0 || row.lli2 != 0
+        || lossOfLock(row.lli1 | row.lli2, qc.params.lli_bits)
         || v.mw_dev_m > kGfArcJumpMwWitnessCyc * row.lambda_wl_m;
     if (!gfArcJumpWitnessKeeps(abs_r, s_sta_m, p.witness_k, witness)) {
         ++C.flags_unwitnessed;

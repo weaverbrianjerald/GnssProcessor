@@ -14,6 +14,7 @@
 #include "common/GnssIdentity.hpp"   // systemOfSat, constellationKey
 #include "network/solve/ChainChordTable.hpp"   // chainWavelengthM (the cascade's reference)
 #include "network/solve/ChainVertex.hpp"       // chainVertexIsStation: the rings' vertex keys
+#include "network/slip/LossOfLock.hpp"         // what a loss-of-lock digit means
 #include "network/slip/RawObservables.hpp"     // GapResumption, SigResumption (the resumption class)
 #include "products/NetworkProductEmitter.hpp"   // NetworkSolutionEpoch, the settled flags' records
 
@@ -1112,7 +1113,7 @@ std::vector<RingFixEvent> ringFixReleaseStep(NetworkRingFix& rf,
 // ---- The response to a tracking break of the link's own (network.ring_fix.resume_response) ----
 
 RingFixResumeReading ringFixResumeClassOf(const RingFixLinkId& id, const std::vector<GapResumption>& rows,
-                                          const std::vector<SigResumption>& sigs) {
+                                          const std::vector<SigResumption>& sigs, int lli_bits) {
     RingFixResumeReading shifted, unmeasured, clean;
     shifted.cls = RingFixResumeClass::Shifted;
     unmeasured.cls = RingFixResumeClass::Unmeasured;
@@ -1132,14 +1133,14 @@ RingFixResumeReading ringFixResumeClassOf(const RingFixLinkId& id, const std::ve
         const bool names_link = g.sig1 == id.sig1 || g.sig1 == id.sig2 || g.sig2 == id.sig1 || g.sig2 == id.sig2;
         if (!names_link) continue;
         const bool own_pair = (g.sig1 == id.sig1 && g.sig2 == id.sig2) || (g.sig1 == id.sig2 && g.sig2 == id.sig1);
-        const int lli = ((g.lli1 | g.lli2) & 0x1) != 0 ? 1 : 0;
+        const int lli = lossOfLock(g.lli1 | g.lli2, lli_bits) ? 1 : 0;
         if (g.shifted) note(shifted, any_shifted, g.d_gf, g.gap_epochs, lli);
         else if (!g.measurable || !own_pair) note(unmeasured, any_unmeasured, 0.0, g.gap_epochs, lli);
         else note(clean, any_clean, g.d_gf, g.gap_epochs, lli);
     }
     for (const SigResumption& r : sigs) {
         if (r.station != id.station || r.satellite != id.sat || (r.signal != id.sig1 && r.signal != id.sig2)) continue;
-        const int lli = (r.lli & 0x1) != 0 ? 1 : 0;
+        const int lli = lossOfLock(r.lli, lli_bits) ? 1 : 0;
         if (r.shifted) note(shifted, any_shifted, r.d_gf, r.gap_epochs, lli);
         else if (!r.measurable) note(unmeasured, any_unmeasured, 0.0, r.gap_epochs, lli);
         else note(clean, any_clean, r.d_gf, r.gap_epochs, lli);

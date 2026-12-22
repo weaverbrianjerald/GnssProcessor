@@ -409,6 +409,26 @@ TEST(GapReentryRelevel, LliOnReturnFreesOnlyUnderItsSubKnob) {
     }
 }
 
+// A digit without a loss of lock: 4 is BOC tracking of Galileo E1, which some receivers write at every epoch.  A
+// returning arc whose level did not move is bridged through it; the digits that say lock was lost, or that the half
+// cycle is open, free the arc.
+TEST(GapReentryRelevel, ADigitOfBocTrackingAloneFreesNothing) {
+    const auto freedAt = [](int digit, bool shifted) {
+        Harness h;
+        h.addResumption(/*measurable=*/true, shifted, /*lli1=*/digit, /*lli2=*/0);
+        h.run(false, true, true);
+        EXPECT_EQ(h.freed(kSig1), h.freed(kSig2));
+        EXPECT_EQ(h.counters.gap_reentry_freed_lli, h.freed(kSig1) && !shifted ? 2 : 0) << digit;
+        return h.freed(kSig1);
+    };
+    EXPECT_FALSE(freedAt(0, false));
+    EXPECT_FALSE(freedAt(4, false));
+    for (int digit : {1, 2, 3, 5, 6, 7}) EXPECT_TRUE(freedAt(digit, false)) << digit;
+    // A level that moved frees the arc whatever the digit says.
+    EXPECT_TRUE(freedAt(0, true));
+    EXPECT_TRUE(freedAt(4, true));
+}
+
 // ===========================================================================
 // The two negative controls that bound the population
 // ===========================================================================

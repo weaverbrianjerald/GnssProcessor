@@ -1464,7 +1464,7 @@ namespace GnssProcessor {
         /// receiver that raises it at every epoch (a Leica GR50 on E1) has every such ambiguity reset at every
         /// epoch under 7, and its between-satellite reference changes at every epoch with it.  No decoder of this
         /// code sets bit 2 (RTCM MSM, SBF and the lock-time derivations set bits 0 and 1 only); RINEX passes the
-        /// file's digit through.  The network's slip scan reads bit 0 only.
+        /// file's digit through.  The network's slip scan reads bits 0 and 1 of it (network/slip/LossOfLock.hpp).
         int lli_slip_mask = 3;
         /// @c estimation.cycle_slip.lli_taken_signals_only: a loss-of-lock bit counts only on a phase the user takes.
         /// Without it the Melbourne-Wubbena detector resets every phase ambiguity of a satellite when any phase in
