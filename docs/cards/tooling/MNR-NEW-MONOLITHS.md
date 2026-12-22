@@ -6,13 +6,13 @@
 - **topic:** tooling
 - **status:** open
 - **summary:** Pre-registered 2026-12-21 on the author's order of that day (refactor any new monolith sections), relayed by the managing session: the files and functions under `src/core/` and `include/` that grew large or came to mix several concerns since the reorganization of the network producer ended (`bb9a352`) are measured, ranked and split along the seams of `docs/onboarding/where_new_code_goes.md`. No key, no default, no log or trace text and no number changes.
-- **dates:** 2026-12-21 (survey; pre-registered); 2026-12-21 (batch A committed with its move proofs); 2026-12-21 (rulings on the run-time proof and on batches B to F); 2026-12-21 (batch A's Debug build and unit suite: 0 failed)
+- **dates:** 2026-12-21 (survey; pre-registered); 2026-12-21 (batch A committed with its move proofs); 2026-12-21 (rulings on the run-time proof and on batches B to F); 2026-12-21 (batch A's Debug build and unit suite: 0 failed); 2026-12-21 (batch A on `c99405b`: Release, SBF arms, K1 to K5, the arm `cl26`)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
-- **code:** branch `refactor/monoliths-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/monolith_refactor_b`: batch A on `4a46963` (`3eb9ac2` to `569f48c`), then `int/2026-12-01` at `28a1a7f` merged in (`f04150b`). Batches B to F written early on `refactor/monoliths-d-2026-12-21` (`336c236`, old base, not compiled).
+- **code:** branch `refactor/monoliths-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/monolith_refactor_b`: batch A on `4a46963` (`3eb9ac2` to `569f48c`), then `int/2026-12-01` merged in at `28a1a7f` (`f04150b`) and at `c99405b` (`57465f4`). Batches B to F written early on `refactor/monoliths-d-2026-12-21` (`336c236`, old base, not compiled).
 - **run dirs:** scripts, tables and logs in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`.
 - **source:** the managing session's order of 2026-12-21; the organization directive of 2026-10-08 in `CLAUDE.md` (section "Conventions").
 
-**Outcome.** Survey done 2026-12-21. `src/core/` grew by 31 % since the reorganization while the functions of 300 lines or more went from 83 to 90: the new monoliths are few. First in rank is `networkSetup_` (1,565 to 1,893 lines, 17 setup stages in one body), then four files of the real-time engine that each hold several concepts, the live user, the product emitter's store step and the built-in user's driver. The files with an active writer are listed and wait. Batch A (the real-time engine, moves only: 67 functions into ten new files) is committed with a mechanical proof per commit; it is not yet compiled, tested or compared at run time.
+**Outcome.** Survey done 2026-12-21. `src/core/` grew by 31 % since the reorganization while the functions of 300 lines or more went from 83 to 90: the new monoliths are few. First in rank is `networkSetup_` (1,565 to 1,893 lines, 17 setup stages in one body), then four files of the real-time engine that each hold several concepts, the live user, the product emitter's store step and the built-in user's driver. The files with an active writer are listed and wait. Batch A (the real-time engine, moves only: 67 functions into ten new files) is committed with a mechanical proof per commit. Its Debug suite ran clean on the base before `c99405b`; on `c99405b` its Release build equals round 49's engine in the three SBF arms, the arm `cl26` and the five key-on arms; the 47-run equality is read on the engine of the `PppModel` split, which holds batch A. It enters the integration branch as the first piece of round 50b.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -307,3 +307,31 @@ by mistake: the build wrapper returns 1 under Windows PowerShell when `vswhere` 
 that exit code; its log shows no error. The second attempt reads the log instead. Both Debug trees were removed after the
 suite. The Release build, the three SBF arms, K1 to K5 against their reference set and the 44-run equality are the next
 session's first step.
+
+## 2026-12-21 (evening): batch A's run-time proof on `c99405b`
+
+`int/2026-12-01` at `c99405b` (round 49) is merged into the branch (`57465f4`), without a conflict. The only files changed on
+both sides are `CMakeLists.txt` and `docs/refound/CARDS.md`; none of the engine files batch A moves changed in rounds 46b to 49. The
+move proof was run again on the twelve commits (twelve pass) and on batch A as one commit on top of `c99405b`: 230 functions
+before and after, 67 in another file, no code line gone, 20 new (the ten new files' namespace lines). The epoch lint, the run-state
+check over the whole struct, the configuration dump check and the docs verify pass on `57465f4`.
+
+Release of `57465f4`: `gnss_processor_mnrA.exe`, sha256[:16] 8df8920a893890a3, against round 49's `gnss_processor_m1221r49.exe`
+(c916f7da4d8d11e0). The forecast (every bar equal) was written before the link (`FORECAST.md`).
+
+| bar | result | record |
+|---|---|---|
+| three SBF arms (`sbf`, `sbf_bssd`, `sbf_te`; capture of 2026-06-05) | equal: every CSV to the byte, the console and the logs with times and paths masked | `check_sbf.txt` |
+| the arm `cl26` (P381 on the Oregon network, 2026 day 318, 15:00 to 18:00), both engines captured in one worktree | PASS: the 5 CSVs equal to the byte, every log equal under the masks, 360 epochs each | `check_cl26.txt` |
+| K1 to K5 (2026 days 316, 147, 145) against `runs_r49on` | 0 of 5 differ; the 30 files that are not logs equal to the byte, 637,668 log lines equal with times and paths masked | `check_k.txt` |
+| the 47 equality runs against `runs_r49eq`, all strict | not run on this engine: one equality serves batch A and the split of `PppModel`, whose engine holds batch A. Batch A's own is run only if that one differs | the split's section |
+
+Paths are under `batchA/proof_r49/` of the gates folder. The reference set of K1 to K5 was made again on round 49's engine;
+it equals the set made on round 47's (0 of 5 differ, the same comparison, `k_r47on_r49on.txt`).
+
+The arm `cl26` (`D:/GnssProcessorSupport/gates/rtseam_cl26/README.md`) takes the place of `cl`, whose data are of 2024 and
+which was not run: it drives a generation change, phase-bias, code-bias and clock discontinuities, a clock re-reference and a
+datum change with satellites kept. The Debug suite was not run again on `57465f4`: batch A is the first piece of integration
+round 50b, whose Release, whole Debug suite and equality are the combined check. The three paths no 2026 row drives (the
+three-carrier test, the phase-bias hold reaction, the unrecorded-satellite drop with the third-signal rule) rest on the unit
+suite and the move proof only.
