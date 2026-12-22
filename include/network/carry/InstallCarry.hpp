@@ -85,7 +85,7 @@ void networkInstallCarry(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& e
 
 /// @brief Run-scope counters of InstallCarry, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct InstallCarryCounters {
-    long long n_resume_d5_warmup_epochs = 0;   ///< epochs the D5 innovation gate ran diagnostic-only post-resume (RS-2b)
+    long long n_resume_d5_warmup_epochs = 0;   ///< epochs the D5 innovation gate ran diagnostic-only post-resume
 
     // --- Run tallies of the PD-safe invariant-DD fold.
     // Always on (INC-0) and solve-neutral: the counters are pure reads of a

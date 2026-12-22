@@ -66,14 +66,14 @@
  *
  * ### Scenario kinds: scoped outages, a health flip, a coordinate step
  *
- * Three more shapes complete the fault matrix of card SMX
+ * Three more shapes complete the fault matrix
  * (docs/refound/SMX_scenario_matrix_2026-10-24.md):
  *
  *   * @c outage takes two scopes beyond one satellite at one station.  A
  *     @c signal list ("L1C;L2W") drops only those signals (each phase code with
  *     the code, Doppler and strength observables of its band and tracking
  *     attribute) while the satellite's other signals track through: the
- *     single-signal loss of lock of card L5B's MAJU00MHL event.  @c sat "all"
+ *     loss of lock on a single signal, as seen at MAJU00MHL.  @c sat "all"
  *     drops every satellite of the station (a whole-station outage).  An optional
  *     @c delta_cycles is added to every dropped phase observable from the end of
  *     the window on (the re-acquisition's new integer), and @c flag_lli raises
@@ -96,9 +96,9 @@
  *     @c PppState::position (read by @c computeModels) and the position slots' linearization points, all
  *     three written together here, before the epoch's models are computed.  The
  *     observations are unchanged, so a step of +d is the antenna moving by -d;
- *     card PLANT's planted offsets are the same fault from the first epoch.
+ *     a wrong held coordinate in the station list is the same fault from the first epoch.
  *
- *   * @c code_step (card GLM) adds @c step_m metres to every code observable of one
+ *   * @c code_step adds @c step_m metres to every code observable of one
  *     satellite at one station inside its window, phase untouched: a gross code error on one
  *     line of sight, the input of the gross line-of-sight screen.  It acts on the same site.
  *     With @c sat "all" or a constellation's letter ("G"), @c signal one code ("C1C") and

@@ -1064,7 +1064,7 @@ namespace GnssProcessor {
                   "network_events.csv tier INJECT (network.trace_events).",
                   st.events.size(), n_fired, by_kind, never.size(),
                   st.n_arc_erase_acted, by_mode);
-        // The scenario kinds' two edges (card SMX), printed only when one is scheduled.
+        // The scenario kinds' two edges, printed only when one is scheduled.
         bool any_scenario = false;
         for (const auto& e : st.events)
             any_scenario = any_scenario || e.kind == "sat_health" || e.kind == "station_step"

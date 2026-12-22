@@ -5,7 +5,7 @@
  *
  * The satellite phase bias carries one stiff random walk by default (@c filter.process_noise.sat_phase_bias_q,
  * 1e-12 m^2/s).  The Block IIF L5 phase moves against L1/L2 along the orbit (up to 47 mm in 90 minutes on 2026 day
- * 146, card GL5C step 0), so a held L5 integer on such a satellite puts the motion into the pair's post-fit phase.
+ * 146), so a held L5 integer on such a satellite puts the motion into the pair's post-fit phase.
  * This estimator frees the band-5 phase-bias column of a satellite only while the satellite's own data show the
  * motion, with a rate that follows the measured change; a satellite that shows none (GPS III, the simulator) keeps
  * the stiff rate, so its run is unchanged by construction.
@@ -62,7 +62,7 @@ struct NetworkRun;
 struct NetworkEpoch;
 struct NetworkRunEndView;
 
-/// Two-sided level of the step screen: the false-trip rate stated for the slip tests (card GFI, stage 2: 1 per 1,000
+/// Two-sided level of the step screen: the false-trip rate stated for the slip tests (1 per 1,000
 /// link-epochs), as the three-carrier slip test uses (network/slip/ThreeCarrier.hpp).
 inline constexpr double kPbDriftStepAlpha = 1e-3;
 /// Arcs a satellite needs for a window statistic and a screen median: the smallest set whose median tolerates one

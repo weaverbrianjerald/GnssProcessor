@@ -65,8 +65,8 @@ void networkRxCbPriors(StationCarryFrame& carry);
  *
  * The weight of the chain's existing hard station-local pins (the receiver phase-bias pin and the
  * ambiguity pins of the phase datum, network/solve/PhaseDatum.cpp; @c kAnchorLevelHoldWeight), so
- * the station block carries one hard scale.  Not a tuned value: the row is a pure datum (the
- * third-band datum record, XBD, section 4), so any weight that makes it exact gives the same
+ * the station block carries one hard scale.  Not a tuned value: the row is a pure datum (it
+ * holds a direction the data cannot see), so any weight that makes it exact gives the same
  * estimable solution.
  */
 inline constexpr double kRxGfHardWeight = 1e10;
@@ -82,7 +82,7 @@ struct StationHarvestBlock;                 // network/carry/LocalCarryHarvest.h
 
 /**
  * @brief network.carry_rx_code_bias_in_block: receiver code-bias columns with their regression and
- *        harvest-block row, the L5B family re-seed erase and the 10-sigma step test.
+ *        harvest-block row, the erase after a family's re-seed and the 10-sigma step test.
  *
  * @param run The run: its context (carry, counters, knobs), setup (stations) and engines.
  * @param ep This epoch after the solve (the solution, the assembly, the columns and the clock are
@@ -135,7 +135,7 @@ void networkRxGfDatumTally(NetworkRunContext& ctx, NetworkRunTraces& traces, con
 
 /**
  * @brief network.carry_rx_code_bias: the produce tallies, the diagonal stash (skipped under the
- *        in-block route) with its prior-residual row and L5B erase, then the gap prune. Runs
+ *        in-block route) with its prior-residual row and the same erase, then the gap prune. Runs
  *        outside the warm bracket: the carry works on lineages without phase leveling.
  *
  * @param run The run: its context (carry, counters, knobs), setup (stations) and engines.

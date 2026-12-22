@@ -91,7 +91,7 @@ int networkRxCodeBiasCarryRunEnd(const NetworkRunEndView& v) {
                           "entered a block over the whole run: the knob is inert.");
         }
     }
-    // The receiver geometry-free datum (network.rx_gf_datum birth_prior or hard; the record XBD):
+    // The receiver geometry-free datum (network.rx_gf_datum birth_prior or hard):
     // printed only when armed.  Zero records on an armed run means no receiver DCB column ever
     // existed (the key is then inert, standing invariant 4).
     if (ctx.knobs.rx_gf_datum != NetworkRxGfDatum::PriorRefold) {

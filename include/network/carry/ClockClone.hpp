@@ -89,16 +89,16 @@ struct BorderCloneId {
 };
 
 /// One key moved onto its clone in the rows' epoch by the border-clone mechanism
-/// (docs/refound/BCL_previous_border_on_clones_2026-10-08.md): a walking bias (BCL-a, with a
-/// walk) or a key the exact coupling update would re-attribute (BCL-d, a time t-1 state with no walk).
+/// (docs/refound/BCL_previous_border_on_clones_2026-10-08.md): a walking bias (a bias clone, with a
+/// walk) or a key the exact coupling update would re-attribute (a departed clone, a time t-1 state with no walk).
 struct BorderCloneActive {
     BorderCloneId id;        ///< the key's identity (kind, satellite, signal)
     int          p{-1};      ///< its row of the stashed dense block
     int          s{-1};      ///< its S index in the rows' epoch
     Eigen::Index col{-1};    ///< its clone column
-    double       q{0.0};     ///< BCL-a: the walk variance the rows' epoch removed (m^2); 0 for BCL-d
+    double       q{0.0};     ///< a bias clone's walk variance the rows' epoch removed (m^2); 0 for a departed clone
     double       shat{0.0};  ///< the clone's prior mean: the stashed value the rows use (m)
-    int          route{0};   ///< BCL-d: the CouplingExactDRoute the exact coupling epoch gave it (Present for BCL-a)
+    int          route{0};   ///< a departed clone's CouplingExactDRoute of the rows' epoch (Present for a bias clone)
 };
 
 /// The clock clone's per-epoch state (@c ctx.carry.ccl).  Rebuilt every epoch at the column
@@ -108,13 +108,13 @@ struct ClockCloneEpoch {
     std::map<std::string, ClockCloneActive> active;   ///< satellites on their clone in the rows' epoch
     // Border clones (network.carry_coupling_bias_clone / network.carry_coupling_departed_clone),
     // keyed by sharedCarryKey.  Empty with both knobs off.
-    std::map<std::string, Eigen::Index>      xcol;     ///< BCL clones registered this epoch (biases; clocks the clock clone did not cover)
+    std::map<std::string, Eigen::Index>      xcol;     ///< border clones of this epoch (biases; clocks the clock clone did not cover)
     std::map<std::string, BorderCloneId>     xid;      ///< their identities
-    std::map<std::string, BorderCloneActive> xactive;  ///< BCL-a: bias keys on their clones in the rows' epoch
-    std::map<std::string, BorderCloneActive> xdep;     ///< BCL-d: re-attributed keys on their clones in the rows' epoch
-    std::set<std::string> xreferenced;                 ///< BCL clones with row information at the fold
-    std::set<std::string> xstandin;                    ///< BCL-a: bias clones stood in with a walk factor this epoch
-    std::set<std::string> xdprior;                     ///< BCL-d: clones given the stashed prior with no walk this epoch (any kind)
+    std::map<std::string, BorderCloneActive> xactive;  ///< bias keys on their clones in the rows' epoch
+    std::map<std::string, BorderCloneActive> xdep;     ///< re-attributed keys on their clones in the rows' epoch
+    std::set<std::string> xreferenced;                 ///< border clones with row information at the fold
+    std::set<std::string> xstandin;                    ///< bias clones stood in with a walk factor this epoch
+    std::set<std::string> xdprior;                     ///< clones given the stashed prior with no walk this epoch (any kind)
     CouplingExactEpoch rows_epoch;                    ///< the exact coupling epoch with the active clocks on their clones
     bool rows_on{false};                              ///< PASS B reads @c rows_epoch this epoch
     std::set<std::string> referenced;                 ///< clones with row information at the fold
@@ -192,25 +192,25 @@ struct ClockCloneCounters {
     long long pfq_walk_pairs = 0;      ///< walk pairs given r_p min(dt_a, dt_b), summed
     long long pfq_walk_notpd = 0;      ///< joint walk covariances that did not factor (folded per walk)
     long long pfq_pairs_lost = 0;      ///< pairs between a stood-in clone and a clock on its own column (no place in the factorization)
-    // Border clones (network.carry_coupling_bias_clone, BCL-a; network.carry_coupling_departed_clone,
-    // BCL-d): the clones of the rest of the stashed border.
-    long long bcl_epochs = 0;          ///< epochs with BCL clones registered
-    long long bcl_registered = 0;      ///< BCL clones registered, summed over epochs
+    // Border clones: the clones of the rest of the stashed border, bias clones (network.carry_coupling_bias_clone,
+    // counters bcl_a) and departed clones (network.carry_coupling_departed_clone, counters bcl_d).
+    long long bcl_epochs = 0;          ///< epochs with border clones registered
+    long long bcl_registered = 0;      ///< border clones registered, summed over epochs
     long long bcl_registered_max = 0;  ///< the most registered in one epoch
-    long long bcl_a_active = 0;        ///< BCL-a: bias keys on their clones in the rows' epoch, summed
-    long long bcl_a_screened = 0;      ///< BCL-a: bias keys in S left on their columns (walk below the screen, a seam, a reinit), summed
-    long long bcl_a_standin = 0;       ///< BCL-a: bias clones stood in with a walk factor, summed
-    long long bcl_a_moved = 0;         ///< BCL-a: active bias keys whose carry moved or did not fold after the rows were built
-    long long bcl_d_active[kCouplingExactRoutes]{};   ///< BCL-d: re-attributed keys on their clones in the rows' epoch, by coupling route
+    long long bcl_a_active = 0;        ///< bias keys on their clones in the rows' epoch, summed
+    long long bcl_a_screened = 0;      ///< bias keys in S left on their columns (walk below the screen, a seam, a reinit), summed
+    long long bcl_a_standin = 0;       ///< bias clones stood in with a walk factor, summed
+    long long bcl_a_moved = 0;         ///< active bias keys whose carry moved or did not fold after the rows were built
+    long long bcl_d_active[kCouplingExactRoutes]{};   ///< re-attributed keys on their clones in the rows' epoch, by coupling route
     long long bcl_d_noclone[kCouplingExactRoutes]{};  ///< keys left to the exact re-attribution, by route: no clone, no finite value, an epoch rebuilt without them
-    long long bcl_d_nocarry = 0;       ///< BCL-d: stashed rows with no carried entry (no value to centre a clone on)
-    long long bcl_d_prepare_retry = 0; ///< rows' epochs that did not factor with the BCL-d keys and were rebuilt without them
+    long long bcl_d_nocarry = 0;       ///< stashed rows with no carried entry (no value to centre a clone on)
+    long long bcl_d_prepare_retry = 0; ///< rows' epochs that did not factor with these keys and were rebuilt without them
     long long bcl_d_prior = 0;         ///< clones given the stashed prior with no walk at the fold, summed
     long long bcl_d_fallen = 0;        ///< of those, clones moved in the rows whose key did not fold as decided (any kind)
-    long long bcl_d_bad_row = 0;       ///< BCL-d clones whose row lies outside the block the rows were built on (left without a prior)
-    long long bcl_d_fold_retry = 0;    ///< joint folds that did not factor with the BCL-d priors and were folded without them
-    long long bcl_free = 0;            ///< BCL clones referenced at the fold and left without a prior
-    long long bcl_isolated = 0;        ///< BCL clones idle at the fold, given an isolated prior
+    long long bcl_d_bad_row = 0;       ///< such clones whose row lies outside the block the rows were built on (left without a prior)
+    long long bcl_d_fold_retry = 0;    ///< joint folds that did not factor with these priors and were folded without them
+    long long bcl_free = 0;            ///< border clones referenced at the fold and left without a prior
+    long long bcl_isolated = 0;        ///< border clones idle at the fold, given an isolated prior
     std::vector<double> post_sd;       ///< sqrt(diag B') of each stand-in clone at each harvest (m): the size of the second-order term
     // The smoothed-hold clone rows on the clone epoch (network.emit_pb_hold_smoothed with the clone;
     // pbHoldCloneOnClones / pbHoldCloneMarginalizeClones).
@@ -240,8 +240,8 @@ struct ClockCloneCounters {
  * carried entry, a row @c "sat|CLK" in the stashed dense block and no reinit mark.  The
  * datum-pinned pivot has no stashed row, so it gets none.  Records satellite -> column in
  * @c ctx.carry.ccl (cleared here every armed epoch).  Border clones: then, by key, a clone of
- * every phase and code bias with a stashed row (BCL-a) and of every key that will or may be
- * re-attributed (BCL-d: a clock the clock clone did not cover; without BCL-a, a bias whose column is
+ * every phase and code bias with a stashed row (the bias clones) and of every key that will or may be
+ * re-attributed (departed clones: a clock the clock clone did not cover; without bias clones, a bias whose column is
  * absent, whose phase-bias frame is re-referenced this epoch, or which is parked), in
  * @c ccl.xcol.  No-op off.
  * @param[in,out] ctx  The run context: the knobs, the previous epoch's carried priors and the
@@ -264,9 +264,9 @@ void networkClockCloneRegister(NetworkRunContext& ctx, NetworkEstimator& est,
  * stashed variance), with a registered clone, no reinit mark and no switch-on seam noise,
  * moves onto its clone: column = the clone, @f$Q = 0@f$, mean = the stashed value.  The
  * off-diagonal process noise pairs touching a moved clock are dropped, and the epoch is
- * re-factored.  On a factor failure the rows read the exact coupling epoch (counted).  BCL-a: a
+ * re-factored.  On a factor failure the rows read the exact coupling epoch (counted).  Bias clones: a
  * phase or code bias in S with a registered clone moves the same way, by the same screen.
- * BCL-d: every key the exact coupling epoch puts in D, with a carried entry and a registered
+ * Departed clones: every key the exact coupling epoch puts in D, with a carried entry and a registered
  * clone, joins S on its clone at Q = 0 (mean its carried value), so no term is
  * re-attributed; when that epoch does not factor it is rebuilt without those keys (counted).
  * Resets the previous epoch's rows' epoch first (the prepare's call at its start does only that); a no-op off.
@@ -361,8 +361,8 @@ void networkClockCloneFoldBegin(NetworkRunContext& ctx, NetworkEstimator& est);
  * (the walks are independent in the incoming frame, where the exact walk noise has a
  * common part @f$Q_q@f$) is not added.
  *
- * BCL-a: each bias key on its clone in the rows stands in by the same rule, its walk in
- * the same joint factor (the pivot-frame process noise's pairs stay between clocks).  BCL-d: each key on its
+ * Each bias key on its clone in the rows stands in by the same rule, its walk in
+ * the same joint factor (the pivot-frame process noise's pairs stay between clocks).  Departed clones: each key on its
  * clone in the rows' D set, and each moved clone whose key the fold retires, screens or folds
  * decorrelated, is appended as a time t-1 state: the row and column of the exact coupling epoch's copy of the
  * block, against a current clock of a dense-transformed constellation less the incoming

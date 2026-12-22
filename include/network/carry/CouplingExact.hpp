@@ -451,7 +451,7 @@ double couplingExactCross(const CouplingExactEpoch& ep, const CouplingExactRow& 
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the exact coupling time update (CTU, WSX, SCL, SCL2).
+ * @brief Run-end report: the exact coupling time update.
  *
  * First, whatever the knobs, the warning on coupling terms without a typed identity (if there are
  * any).  The rest returns 0 at once unless `ctx.knobs.carry_cpl_exact`: the exact coupling time

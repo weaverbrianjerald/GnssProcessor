@@ -40,7 +40,7 @@ constexpr double kA1 = kG12 - kG15;
 constexpr double kA2 = -(kG12 - 1.0);
 constexpr double kA5 = kG15 - 1.0;
 
-/// The phase signal of a band in the preference order of card L5T (band 1: C; band 2: W, L, X, S; band 5: Q, X, I).
+/// The phase signal of a band in a fixed order of preference (band 1: C; band 2: W, L, X, S; band 5: Q, X, I).
 std::string pickPhase(const PppObservation& o, char band) {
     static const std::map<char, std::string> kPref = {{'1', "C"}, {'2', "WLXS"}, {'5', "QXI"}};
     const auto it = kPref.find(band);

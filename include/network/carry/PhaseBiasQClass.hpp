@@ -5,7 +5,7 @@
  *
  * One random-walk rate, @c filter.process_noise.sat_phase_bias_q, serves every satellite phase-bias column by
  * default.  A class gives the columns of one block's satellites on one band their own rate: the first entry is GPS
- * Block IIF band 5, whose L5 phase bias moves with the orbit (card L5T addendum 2: a rate out of the shadow, larger
+ * Block IIF band 5, whose L5 phase bias moves with the orbit (measured: a rate out of the shadow, larger
  * and bounded in the shadow hour, the envelope 6.0e-7 m^2/s as L5 phase), while Block III's is flat.  The rate
  * enters the shared carry's time update (the disposition's fold, network/state/CarryDisposition.cpp) and the
  * coupling rows' time update (CouplingRowBuilder::couplingQ), the two places the border phase bias is inflated.

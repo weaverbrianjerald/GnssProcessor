@@ -1039,7 +1039,7 @@ static int networkCouplingCarryRunEnd(const NetworkRunEndView& v) {
 }
 
 /**
- * @brief Run-end section: coupling reinit sources (1g) and gauge projection (1f).
+ * @brief Run-end section: coupling reinit sources and gauge projection.
  *
  * The coupling rows' realization-step reinit sources and their datum-gauge
  * projection.
@@ -1319,8 +1319,8 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
     // The alias lines of networkPassB_ this function reads, verbatim.
     const double pl_max_gap_s  = ctx.knobs.pl_max_gap_s;
     // Record, per folded ambiguity column, the variance the fold actually used and the
-    // route it took, into this station's own StationAssembly (network.trace_amb_state,
-    // RF-1 §7.4).  Measure-only; when off the map is never touched, so the produce loop
+    // route it took, into this station's own StationAssembly
+    // (network.trace_amb_state).  Measure-only; when off the map is never touched, so the produce loop
     // pays one bool test per folded column.
     const bool   amb_state_tr  = ctx.knobs.trace_amb_state;
     const auto&  vce_apply     = ctx.carry.vce_apply;     // carry variance factor α², unity when off (M2 v2)
@@ -1337,7 +1337,7 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
     // the ZWD record on a snapshot-armed run (zwd_capture) is a build step of its own,
     // networkZwdRowCapture.
     const bool   zwd_seam_live = ctx.carry.zwd_seam_ep_left > 0;
-    // The ZWD carry's effective RW q for this epoch's folds (RS-10b,
+    // The ZWD carry's effective RW q for this epoch's folds (see
     // docs/record/SPEC_event_harness.md §21.21).  network.zwd_carry_q is in the warm-resume
     // fingerprint (a continuous carry q must cold-start), while the seam response
     // that borrows its weight is not, by design, so without a separate knob the seam
@@ -1491,14 +1491,14 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
             if (!blk_done) {
                 ++R.pl_blk_fallback;
                 // Record the failed block's dimension so the serial scatter
-                // can warn with identities (RF-1 step 3, design risk #3).
+                // can warn with identities.
                 // Kept here (produce-phase local) rather than logged here:
                 // this loop runs in parallel, and a log from it would come
                 // out in thread order.
                 R.pl_blk_fallback_dim =
                     static_cast<long long>(bc.size());
             }
-            // The block route's fold record (RF-1 §7.4), only on success: a
+            // The block route's fold record, only on success: a
             // fallback re-emits every pending column through networkAmbCarryEmitRow
             // below, which records the route it actually took.  That
             // distinction is design risk #3 (a non-SPD factor changing the

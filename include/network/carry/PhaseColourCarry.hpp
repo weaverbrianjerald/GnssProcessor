@@ -91,7 +91,7 @@ void networkPrunePhaseColour(NetworkRun& run, const NetworkEpoch& ep);
 // ---- End of the harvest half, declarations ----
 
 /**
- * @brief Run-end report: the phase-colour state (LGM).
+ * @brief Run-end report: the phase-colour state.
  *
  * The phase-colour state's edges: births, carried folds, harvests and erases.
  *

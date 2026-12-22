@@ -393,8 +393,8 @@ void networkRxCbPriors(StationCarryFrame& carry) {
         // difference between stations: each (receiver, constellation) has one
         // direction the data cannot see (its slant ionospheres, its DCB, an
         // extra-band IFB and its phase biases moving together), and this prior
-        // is what holds it (an exact rank computation, the third-band datum
-        // record XBD; JNM correction 12).  The prior is folded on every epoch on
+        // is what holds it (shown by an exact rank
+        // computation).  The prior is folded on every epoch on
         // top of the carried posterior, so its information grows with the epoch
         // count and the reported DCB sigma is 10/sqrt(n) (network.rx_gf_datum
         // birth_prior folds it once; hard replaces it by an exact row).  The
@@ -409,7 +409,7 @@ void networkRxCbPriors(StationCarryFrame& carry) {
         if (rx_cb_datum && cb.form == ParamForm::Dcb
             && ctx.knobs.rx_gf_datum != NetworkRxGfDatum::PriorRefold) {
             // network.rx_gf_datum birth_prior or hard: the datum row decided against
-            // whether the carry folds this column this epoch (the record XBD).
+            // whether the carry folds this column this epoch.
             networkRxGfDatumRow(carry, cb, cb_idx, cbcol, cb_key);
         } else if (rx_cb_datum && cb.form == ParamForm::Dcb) {
             const double lam = 1.0 / (rx_cb_datum_sigma * rx_cb_datum_sigma);

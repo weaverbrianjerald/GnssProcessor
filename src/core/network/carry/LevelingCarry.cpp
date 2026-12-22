@@ -94,8 +94,8 @@
 #include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun
 #include "network/carry/LocalCarryHarvest.hpp"   // HarvestBorder, StationHarvestBlock
-#include "network/diag/AmbStateTrace.hpp"   // AmbStateRow / ambStateNoteErase (RF-1 §7.4)
-#include "network/ar/AmbFloat.hpp"       // ambFloatBirthFloor (RF-1 step 4)
+#include "network/diag/AmbStateTrace.hpp"   // AmbStateRow / ambStateNoteErase
+#include "network/ar/AmbFloat.hpp"       // ambFloatBirthFloor
 #include "network/qc/PriorResidual.hpp"    // prior-residual census (SPEC_prior_residual_census)
 #include "network/solve/NormalEquations.hpp"
 #include <spdlog/spdlog.h>
@@ -149,8 +149,8 @@ void networkAmbStateNote(StationCarryFrame& carry, const std::string& sat,
     StationAssembly& R = build.R;
     // The knob this function reads.
     // Record, per folded ambiguity column, the variance the fold actually used and the
-    // route it took, into this station's own StationAssembly (network.trace_amb_state,
-    // RF-1 §7.4).  Measure-only; when off the map is never touched, so the produce loop
+    // route it took, into this station's own StationAssembly
+    // (network.trace_amb_state).  Measure-only; when off the map is never touched, so the produce loop
     // pays one bool test per folded column.
     const bool   amb_state_tr  = ctx.knobs.trace_amb_state;
     // ---- End of the bindings ----
@@ -263,8 +263,8 @@ void networkAmbiguityCarryColumns(StationCarryFrame& carry) {
         if (hit == h2local.end()) continue;  // ambiguity column not in A_r this epoch
         const Eigen::Index col = static_cast<Eigen::Index>(hit->second);
         R.pl_amb.push_back(PlAmb{col, sat, signal, x_lin(amb_idx), key});
-        // The LOS elevation the harvest maps the birth-prior floor with (RF-1
-        // step 4).  Built only when the floor is armed; when off, the map is
+        // The LOS elevation the harvest maps the birth-prior floor
+        // with.  Built only when the floor is armed; when off, the map is
         // never walked and PlAmb keeps its -1 sentinel (read as zenith).
         if (amb_floor_on) {
             const auto ev = amb_elev_of.find(sat);
@@ -547,12 +547,12 @@ void networkHarvestAmbiguityStation(NetworkRun& run, const NetworkEpoch& ep, Har
     auto& n_cpl_stash = ctx.counters.n_cpl_stash;
     const bool   carry_cpl_cond = ctx.knobs.carry_cpl_cond;
     const double pl_max_gap_s = ctx.knobs.pl_max_gap_s;
-    // Birth-prior floor that the stash records in LocalCarry::var_birth (RF-1 §3.3(b)).
+    // Birth-prior floor that the stash records in LocalCarry::var_birth.
     // 0.0 (default) ⇒ var_birth == var_first to the ULP, so the floor has no effect.
     const double amb_birth_var_floor = ctx.knobs.amb_birth_var_floor;
     // The σ-power of the birth floor's elevation mapping is the code weights' power,
-    // because the floor states what a code-determined level is worth (RF-1 step 4,
-    // design §3.3(b)).
+    // because the floor states what a code-determined level
+    // is worth.
     const double amb_elev_power = config_.getCodeElevationPower();
     // Per-arc carry-state trace (network.trace_amb_state).  The stride gates trajectory rows
     // only; an event row (birth / drop / erase) is written on every epoch.  Erase rows come from
@@ -675,7 +675,7 @@ void networkHarvestAmbiguityStation(NetworkRun& run, const NetworkEpoch& ep, Har
                     {static_cast<int>(i), pa.amb_key}) > 0;
             LocalCarry nlc{value_abs, var, pl_now_s, std::move(coupling)};
             nlc.var_first = var_first;
-            // The birth prior in force (RF-1 §3.3(b),
+            // The birth prior in force (§3.3(b) of
             // docs/record/refound/RF-1_float_ambiguities_design.md): var_first floored by
             // the posture's code-noise scale, set once at birth and kept across
             // every re-stash and re-level as var_first is (an erase-and-rebirth
@@ -686,7 +686,7 @@ void networkHarvestAmbiguityStation(NetworkRun& run, const NetworkEpoch& ep, Har
             // is a property of the birth, and the harvest is the only place that
             // sees an arc's first stash.
             // The floor is elevation-mapped as the code row weights are
-            // (σ²(e) = σ²_zen / sin^{2p}(e), RF-1 step 4): a flat zenith floor would
+            // (σ²(e) = σ²_zen / sin^{2p}(e)): a flat zenith floor would
             // be optimistic at the low elevations that hold the metre-plus tail
             // (§24.13 finding 2).  pa.elev_deg is −1 when the floor is unarmed or
             // the station's modeled set had no elevation for this satellite, and
@@ -700,11 +700,11 @@ void networkHarvestAmbiguityStation(NetworkRun& run, const NetworkEpoch& ep, Har
                     : std::max(var_first, amb_floor_los);
             if (oldc == nullptr && amb_floor_los > var_first)
                 ++ctx.counters.n_amb_birth_floored;
-            // The drop stamp (RF-1 §7.2) is written by the drop
+            // The drop stamp is written by the drop
             // (AmbFloat.cpp) and carried forward unchanged by the harvest.
             nlc.dropped_ep =
                 (oldc != nullptr) ? oldc->dropped_ep : 0;
-            // Walk metric (RF-3a, A2).  This is the one site that sees the
+            // Walk metric.  This is the one site that sees the
             // pre-fold carried value and the post-fold stash together, so it is
             // where the amount the first fold after a drop absorbed can be
             // measured.  Measure-only, maintained whenever the vehicle is armed and
@@ -729,7 +729,7 @@ void networkHarvestAmbiguityStation(NetworkRun& run, const NetworkEpoch& ep, Har
             nlc.relevel_s = localCarryStampRelevel(
                 yng_created ? 0.0 : oldc->relevel_s,
                 yng_created, yng_freed, pl_now_s);
-            // The arc's trajectory row (network.trace_amb_state, RF-1 §7.4),
+            // The arc's trajectory row (network.trace_amb_state),
             // written from the one site that sees the pre-stash entry and the
             // post-stash value together.  Measure-only: nothing below is read back,
             // and when off the whole block is unreachable.
@@ -982,8 +982,8 @@ void networkPruneAmbiguities(NetworkRun& run, const NetworkEpoch& ep, EpochEvent
         arc_rows, &net::ArcState::amb, pl_now_s,
         ctx.params.spec(NetworkParamKind::Ambiguity).gap_horizon_s,
         [&](const ArcId& id, const LocalCarry& lc) {
-            // Capture before the erase (RF-1 §7.4, D3).  This is the one
-            // retirement path that design §3.4 keeps as an erase ("this is a
+            // Capture before the erase.  This is the one
+            // retirement path that stays an erase by design ("this is a
             // different arc"), so its inventory is the control against which
             // the three that become bounded drops are read.
             if (amb_state_on) {
