@@ -96,7 +96,7 @@ const FingerprintToken kFingerprintTokens[] = {
     // The phase-family table (network.phase_families): a member's phase is read in under its family identity, so
     // its ambiguities, phase biases and chain groups carry another identity than in a run without the row; a
     // snapshot of a two-family run is never resumed into a one-family run, nor the reverse.  One token per row,
-    // appended only when armed (card NRF section 109.1, amendment 4).
+    // appended only when armed.
     {"network.phase_families", always, [](Scope s) {
          Tokens t;
          for (const std::string& row : s.nc.phase_families) t.push_back("phfam:" + row);
@@ -577,7 +577,7 @@ const FingerprintToken kFingerprintTokens[] = {
     {"network.disc_mark_scope", [](Scope s) { return s.config.getNetworkConfig().disc_mark_scope == "channel"; },
      [](Scope) { return Tokens{"discscope=channel"}; }},
     // The clock scope of a datum change decides which counters a datum change steps, and
-    // those counters are snapshotted emitter state (card DHH).  Appended only when armed.
+    // those counters are snapshotted emitter state.  Appended only when armed.
     {"network.datum_change_mark_scope",
      [](Scope s) { return s.config.getNetworkConfig().datum_change_mark_scope == "clock"; },
      [](Scope) { return Tokens{"dmscope=clock"}; }},
@@ -832,7 +832,7 @@ void networkSnapshotFingerprint(NetworkRunContext& ctx, const GnssConfig& config
     //                           resume_d5_warmup_ep,
     //                           resume_datum_restore,
     //                           resume_emit_restore,
-    //                           resume_hold_restore (card CRS2: the hold writes the wire
+    //                           resume_hold_restore (the hold writes the wire
     //                           only, the solve does not read it),
     //                           resume_station_restore{,_rxcb},
     //                           resume_signal_canon_restore,
@@ -867,16 +867,16 @@ void networkSnapshotFingerprint(NetworkRunContext& ctx, const GnssConfig& config
     //   because the capture block reads ctx.carry after the emit and writes only into
     //   `snap`.  The coupling arithmetic tokens those rows depend on are already in fp
     //   above, so a writer/reader mismatch on the coupling arithmetic cannot occur.
-    //   The same reasoning covers the unconditional Z-row and frame-row captures and
-    //   the emit-layer (state_snapshot_emit_capture), hold (state_snapshot_hold_capture,
-    //   card CRS2; the hold is fingerprinted by nothing because it never reaches the
-    //   solve) and station-layer
-    //   (state_snapshot_station_capture) captures: both add rows under the existing
-    //   header and leave the writer's products and traces byte-identical, and the
-    //   quantities themselves are fingerprinted by the knobs that create them
-    //   (carry_invariant_emit_rebase for the emit layer;
-    //   carry_rx_code_bias and global_vtec_sh.rep_error_tau_s for the two station
-    //   carries), so a writer/reader mismatch on their meaning cannot occur.
+    //   The same reasoning covers the Z rows (in every snapshot) and the captures of the
+    //   frame (state_snapshot_frame_capture, header v2), the emit layer
+    //   (state_snapshot_emit_capture), the hold (state_snapshot_hold_capture) and the
+    //   station layer (state_snapshot_station_capture): each adds rows and leaves the
+    //   writer's products and traces byte-identical.  The two station carries are
+    //   fingerprinted by the knobs that create them (carry_rx_code_bias,
+    //   global_vtec_sh.rep_error_tau_s), so a writer/reader mismatch on their meaning cannot
+    //   occur.  The emit layer and the hold have no term (carry_invariant_emit_rebase and
+    //   emit_pb_hold are not in the table above) and need none: they shape the wire only, and an
+    //   armed restore that finds no such rows, or no engine to take them, says so in the log.
     //
     //   state_snapshot_signal_capture is the same representation
     //   question: CN rows under the existing header, read from the station models after

@@ -1,14 +1,14 @@
 #pragma once
 /**
  * @file WlRunTypes.hpp
- * @brief Run-loop-local helper types taken out of Application::runNetwork so the
- *        solve-region seams (NetworkInstallCarry / NetworkSolveGlue) and the run-timing
+ * @brief Run-loop-local helper types taken out of Application::runNetwork so that the
+ *        epoch function, networkInstallCarry (network/carry/InstallCarry.cpp) and the run-timing
  *        report can name them: the Eigen-thread-pin RAII (CarryEigenScope) and the D0b
  *        section-timer types (SubBlockTimer, the SubBlock enum and kSubBlockNames).  The
  *        definitions are field-for-field the former runNetwork() ones (INC-9b).
  *
- * The file name is historical: it also held the retired MW/WL lane types (
- * WL-2, WL-3 and UWL-1), which were deleted with the lane layer.
+ * The file name is historical: it also held the types of the retired MW/WL lane layer,
+ * which were deleted with that layer.
  */
 
 #include <Eigen/Core>                    // CarryEigenScope: nbThreads / setNbThreads
@@ -52,9 +52,9 @@ struct SubBlockTimer {
 };
 
 /// The D0b sub-blocks of the epoch loop (network.trace_section_timers): the disjoint
-/// brackets the epoch function opens and closes with networkSubBegin / networkSubEnd
-/// (runNetwork's subBegin / subEnd closures until the epoch function replaced them), which tile the loop body
-/// between the assembly wall and the emitted-epoch readout.  The value indexes
+/// brackets the epoch function opens and closes with networkSubBegin / networkSubEnd (runNetwork's subBegin /
+/// subEnd closures until the epoch function replaced them).  The roster's first bracket, the slip scans and the
+/// pre-assembly lie before the assembly wall, the others after it, and some stages in none.  The value indexes
 /// NetworkRunTiming::sub_blocks and @ref GnssProcessor::kSubBlockNames "kSubBlockNames".  Moved here from runNetwork with
 /// its names so the driver's per-epoch line and the run-end ranking
 /// read one table.
@@ -69,20 +69,20 @@ enum SubBlock {
                      //          (net removes the internal solve/reduce)
     SB_INSTALL,      //          carry_driver.installPosterior (DD posterior mean/cov readback)
     SB_NETAR,        //          producer-side network AR, phase 2 (log-only; off in the tier)
-    SB_SOLPREP,      //          toSolutionEpoch + per-sat discontinuity signalling
+    SB_SOLPREP,      //          gross-LOS decision, fixed cycles, ring-fix decisions, toSolutionEpoch + discontinuities
     SB_EMITSTORE,    // block 7: emit re-base + store push + solution CSV
     SB_IONODIAG,     // block 4: iono / ZWD / anchor-info viz traces (per-station recon sweeps)
     SB_DDFRAC,       // block 6: cross-station DD fractional-residual (B5) trace
     SB_SHDEV_VTEC,   // block 4: T5 SH-deviation carry KF + co-estimated VTEC coeff trace
     SB_T1A,          // block 3: T1a SH-field health probe
-    SB_LEVELING,     // block 5: phase-leveling carry harvest + D2/C1 stash
-    SB_RAIM,         // block 2: post-fit network RAIM pass-1/2 + median-polish attribution
+    SB_LEVELING,     // block 5: harvest, stash and prune of the station-local carries
+    SB_RAIM,         // block 2: post-fit network RAIM pass-1/2 + median-polish attribution, gross line-of-sight screen
     SB_CLOCKUPD,     // block 8: two-state clock update + fault QC + retro-flag feed
-    SB_FRAMEDIAG,    // shared-normal spectrum + post-fit sigma0, both off by default (P1-3/P1-4)
+    SB_FRAMEDIAG,    // frame diagnostics and censuses (the FrameDiag observer slot), each off by default
     SB_STASH_STATUS, // block 5/8: D2/C1/SH carry re-stash + VCE fold + epoch-status QC
     SB_ROSTER,       // signal-roster build and arc-ledger advance at the top of the
                      //       epoch, and the disagreement pass after the clock update
-                     //      .  Both brackets accumulate into one
+                     //       with the RosterTail observers.  Both brackets accumulate into one
                      //       entry: they are the same observatory, and the cost of
                      //       interest is what the signal roster adds to an epoch.
     SB_COUNT

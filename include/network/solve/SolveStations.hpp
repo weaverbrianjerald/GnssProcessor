@@ -36,8 +36,8 @@ struct StationAssembly;         // network/driver/RunTypes.hpp
  *               (modeled, read only), pass_a.present (present).
  * @param assembly [in/out] asm_res, est_index_of, total_pins. Bindings: assembly.asm_res (asm_res),
  *                 assembly.est_index_of (est_index_of), assembly.total_pins (total_pins).
- * @return false when the legacy pivot's block was refused (the epoch is then skipped by
- *         networkPassB_).
+ * @return false when the legacy pivot is lost (an H/state mismatch, a failed assembly or a refused
+ *         block); the epoch is then skipped by networkPassB_.
  */
 bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA& pass_a,
                             EpochAssembly& assembly);
@@ -63,11 +63,11 @@ void networkSolveStationsTrack(NetworkRun& run, const NetworkEpoch& ep,
  *
  * The consume installs them after the station's block, and the within-epoch replay installs
  * them again on its fresh system, so the two ask the same question. The priors are folded
- * when the phase-leveling carry is warm or one of the diagonal-only families is armed (the
- * receiver code-bias carry, its datum, an oracle pin: their rows are coalesced into
- * @c carry_cols whether or not the carry is warm, and a gate that built them and then dropped
- * them would leave the run-end clauses reporting folds that never reached the normals) and
- * the station has any.
+ * when the phase-leveling carry is warm or one of the diagonal-only families is armed, and
+ * the station has any. The diagonal rows of the receiver code-bias carry and of its datum enter
+ * @c carry_cols also while the carry is cold (with @c network.station_prior_before_pd the datum's
+ * go to addStation instead); an oracle pin's enter only while it is warm. A gate that built rows and
+ * then dropped them would leave the run-end clauses reporting folds that never reached the normals.
  *
  * @param carry_warm  The phase-leveling carry is warm this epoch.
  * @param rx_cb_on    The receiver code-bias carry is armed.
@@ -103,8 +103,8 @@ struct SolveStationsCounters {
     double      pd_floor_min_admitted = -1.0;     ///< smallest ratio of an admitted block (−1 = none recorded)
     std::string pd_floor_min_station;             ///< …its station
     double      pd_floor_min_tow = 0.0;           ///< …its epoch
-    /// Top-column family census over the named rejections (label prefix:
-    /// "AMB" / "IONO" / "CBIAS" / "ZWD" / "CLK" / "RPB" / "ISB" / "other").  The
+    /// Top-column family census over the named rejections: the state label up to its ':' ("AMB",
+    /// "IONO", "CBIAS", "RPB", "PCOL") or whole ("CLK", "ZWD", "ISB_Galileo", "POS_X"), "other" for none.  The
     /// per-station and persistence analysis is done off the event rows; this
     /// is the run-end one-liner that says which family dominates without opening a
     /// trace.
@@ -128,8 +128,8 @@ struct SolveStationsCounters {
         long long absent_streak = 0;      ///< consecutive consume epochs out of the solve
     };
     std::map<std::string, StationSolveTrack> sta_solve_track;   ///< Per station name: whether it has been in the solve and its current absence streak.
-    long long sta_in_solve_epochs = 0;       ///< number of epochs the above was recorded for (denominator)
-    int       sta_in_solve_min = -1;         ///< min over the run (−1 = never recorded)
+    long long sta_in_solve_epochs = 0;       ///< epochs in the series RunTracesCounters::sta_in_solve_ep (denominator)
+    int       sta_in_solve_min = -1;         ///< smallest in-solve station count of the run (−1 = never recorded)
     double    sta_in_solve_min_tow = 0.0;    ///< …its epoch
     long long sta_readmit_events = 0;        ///< re-entries into the solve after ≥ 1 absent epoch
     long long sta_readmit_max_gap_ep = 0;    ///< longest absence that ended in a readmission

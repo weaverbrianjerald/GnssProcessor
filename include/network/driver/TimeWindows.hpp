@@ -1,9 +1,9 @@
 #pragma once
 /**
  * @file TimeWindows.hpp
- * @brief The network producer's table of time windows: every live window that is counted in
- *        epochs, or that bounds a gap in seconds, owned in one place, in seconds, with the clock
- *        that counts it.
+ * @brief The network producer's table of time windows: eighteen windows that are counted in epochs, or
+ *        that bound a gap in seconds, owned in one place, in seconds, with the clock that counts each.
+ *        Not every such window is in it: the gross line-of-sight screen's, for example, are not.
  *
  * ### What it answers
  *

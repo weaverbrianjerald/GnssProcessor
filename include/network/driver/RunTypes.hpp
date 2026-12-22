@@ -30,7 +30,7 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>          // the invariant step z (std::abs / std::isfinite)
+#include <cmath>          // std::isfinite (rxClockRateUpdate)
 #include <cstdint>        // the freeing-cause bitmask (RelevelEpochState::free_cause)
 #include <limits>
 #include <map>
@@ -47,12 +47,12 @@ namespace GnssProcessor {
 
 /// Per-station runtime bundle: the station's model, its own parameter set, and the
 /// state of its detectors and screens.  The network couples stations only through the shared
-/// satellite border; each station's columns are its own set.  Coordinates are held fixed at
-/// @c ecef.
+/// satellite border; each station's columns are its own set.  The rows are evaluated at the held coordinate
+/// @c ecef; with network.station_position_prior the station's offset about it is estimated.
 struct NetStation {
     std::string                       name;                         ///< The station's name (its roster identifier).
-    Eigen::Vector3d                   ecef{Eigen::Vector3d::Zero()};  ///< The station's fixed coordinates (ECEF, m).
-    bool                              is_pivot{false};              ///< True for the legacy single pivot station, which pins the whole shared set.
+    Eigen::Vector3d                   ecef{Eigen::Vector3d::Zero()};  ///< The station's held coordinate (ECEF, m).
+    bool                              is_pivot{false};              ///< The clock datum station; pins the shared set on the legacy path only.
     /// The station's phase tracking under network.phase_families, as its file declares it ("E:L1X>L1C L5X>L5Q" for a
     /// member read under its identity, "E:L1C L5Q" for the identity itself); empty when the table is not armed.
     std::string                       phase_tracking;
@@ -74,42 +74,42 @@ struct NetStation {
     PppState                          pstate;   ///< The state snapshot handed to the model: position held at @c ecef, epoch time set each epoch.
     // MW cycle-slip arc state, persistent per station.  Built when
     // network.phase_leveling and (network.cycle_slip.turbo_edit or
-    // network.cycle_slip.mw_detect) are on, for non-pivot stations and also for the
-    // pivot under network.phase_datum_prioritized or
-    // network.cycle_slip.datum_station_detect.  Null otherwise, and no MW detection
-    // runs.  The turbo_edit resolver (MW+GF integer repair, for 1 s
+    // network.cycle_slip.mw_detect) are on, for non-pivot stations and also for the pivot under
+    // network.phase_datum_prioritized, under network.phase_datum_eq34 with
+    // network.cycle_slip.unpinned_station_detectors, or under network.cycle_slip.datum_station_detect.
+    // Null otherwise, and no MW detection runs.  The turbo_edit resolver (MW+GF integer repair, for 1 s
     // data) is built only for turbo_edit; under mw_detect the same detector drives a
     // detect-then-refloat with no resolver (a null turbo_edit selects the refloat
     // branch in PASS A).
     std::unique_ptr<MwSlipDetector>   mw_slip;  ///< The station's MW cycle-slip detector; null when no MW detection runs here.
 
     /// SD pre-reduce EWL constraint (docs/record/SPEC_sd_ewl_prereduce.md): per-station
-    /// eligibility tallies for `Application::networkAppendSdEwlRows_`.  They are held
+    /// eligibility tallies for @c networkAppendSdEwlRows (network/ar/SdEwlAr.hpp).  They are held
     /// on the station rather than in a shared accumulator because the row build runs
     /// inside the parallel produce phase; the run-end readout sums them over stations
     /// serially.  Standing invariant #4: a zero `rows_built` with every other counter
     /// also zero means the wiring never ran, which is different from the feature
     /// having no effect.
     struct SdEwlCounters {
-        long long sat_seen{ 0 };                ///< (station, epoch, satellite) visits on a constellation that has an EWL tier; the denominator for every skip counter below.
+        long long sat_seen{ 0 };                ///< (station, epoch, satellite) visits on a constellation with an EWL tier; the denominator of the per-satellite skips below.
         long long rows_built{ 0 };              ///< SD EWL rows appended to this station's block.
         long long rows_capped{ 0 };             ///< eligible rows dropped by max_rows_per_station.
         long long skip_no_detector{ 0 };        ///< st.mw_slip == nullptr (no MW detector at this station, e.g. the clock-datum station on the legacy path, or phase_leveling or the detector off); counted once per station-epoch.
-        long long skip_no_pivot{ 0 };           ///< fewer than two resolved arcs at this station for a constellation ⇒ no between-satellite difference to form.
+        long long skip_no_pivot{ 0 };           ///< groups under two arcs, so no difference (one group per constellation; with fix_enable two, empty counted).
         long long skip_immature{ 0 };           ///< an MW arc exists on a candidate signal pair, but its lagged Welford count is below min_arc_epochs.
         long long skip_no_arc{ 0 };             ///< the detector holds no MW arc on any candidate (band1, band2) signal pair, i.e. the L2/L5 MW does not exist at all.  Distinct from skip_immature by construction: here the pair was never formed.
-        long long skip_frame_recon{ 0 };        ///< the arc is stored SD (bia_corrected) but its group MW pivot arc was absent, so arcZdMean could not rebuild the ZD frame (valid=false at count>0).
+        long long skip_frame_recon{ 0 };        ///< the arc is stored SD (bia_corrected) but its group MW pivot arc was absent, so arcZdMean could not rebuild the ZD frame (valid=false at count>1).
         long long skip_mixed_frame{ 0 };        ///< the two arcs disagree on bia_corrected (satellite-bias cancellation needs a single frame).
         long long skip_missing_amb_col{ 0 };    ///< no (band1, band2) phase-signal pair has both ambiguities in this station's local block this epoch (band untracked, or the arc not estimated).
         long long skip_missing_shared_col{ 0 }; ///< a satellite PB/CB shared column is unregistered this epoch.
         long long skip_missing_code{ 0 };       ///< the arc did not report the code channels its MW consumed, so the satellite code-bias column cannot be named without guessing.
-        long long skip_bad_lambda{ 0 };         ///< non-finite / non-positive wavelength or frequency.
-        long long skip_big_z{ 0 };              ///< |z_SD| exceeded max_abs_z_m.
+        long long skip_bad_lambda{ 0 };         ///< bad or off-tier wavelength or frequency, non-finite z, singular R.
+        long long skip_big_z{ 0 };              ///< the row's residual at x_lin exceeded max_abs_z_m.
         double    sum_var_m2{ 0.0 };            ///< sum of the built rows' pre-whitening SD variances (m^2), for the mean-R readout.
         // --- increment 2b (network.sd_ewl.fix_enable); all zero on the float-only path.
         long long rows_fixed{ 0 };              ///< rows that folded a fixed integer (their four local ambiguity coefficients are absent, not merely small).
         long long rows_float{ 0 };              ///< rows that took the increment-1 float path.  rows_fixed + rows_float == rows_built.
-        long long groups_fixed{ 0 };            ///< whitened all-fixed groups emitted (a fixed and a float group never share one R; see Application.hpp).
+        long long groups_fixed{ 0 };            ///< whitened all-fixed groups emitted (a fixed and a float group never share one R; see SdEwlAr.hpp).
         long long fix_pair_mismatch{ 0 };       ///< an integer was published, but the row settled on an arc of a different tracking-channel pair, so the integer belongs to another bias frame and the row went float.
         long long fix_datum_only{ 0 };          ///< arcs demoted to the float group because their whole fixed group held only datum values (frame choices, no rounding decision).  A hard constraint with no integer information is not worth a removed degree of freedom, and admitting it would make the feature impossible to disarm through its own gates.
         long long fix_lone_arc{ 0 };            ///< exactly one arc of a constellation had an integer, with nothing to difference it against, so it was demoted to the float group.  It keeps the fix sigma floor, which can only deweight.
@@ -147,9 +147,9 @@ struct NetStation {
     std::unique_ptr<TurboEditResolver> turbo_edit;  ///< The MW+GF integer-repair resolver (built only for turbo_edit); null selects the detect-then-refloat branch.
     // IF-phase triple-difference slip detection: persistent per-station
     // between-satellite, between-epoch IF-phase OMC state.  Built when
-    // network.cycle_slip.if_phase_td is on, for non-pivot stations and, under
-    // network.phase_datum_prioritized, for the pivot too; null otherwise (no detection
-    // runs).  Station-local, so parallel-safe with no shared write.
+    // network.cycle_slip.if_phase_td is on, for non-pivot stations and, under network.phase_datum_prioritized
+    // or network.phase_datum_eq34 with network.cycle_slip.unpinned_station_detectors, for the pivot too; null
+    // otherwise (no detection runs).  Station-local, so parallel-safe with no shared write.
     std::unique_ptr<IfPhaseSlipDetector> if_slip;  ///< The station's IF-phase time-difference slip detector; null when no detection runs here.
     // IF-phase slip thresholding: per-signal-pair EWMA of the elevation-normalized
     // robust noise scale for this station, with a clean-sample counter that drives the
@@ -164,20 +164,20 @@ struct NetStation {
     std::map<std::string, IfPairScale> if_pair_scale;  ///< IF pair "sig1_sig2" -> this station's noise scale.
     // Prioritized phase-bias anchor (network.phase_datum_prioritized) and eq34 chain
     // (network.phase_datum_eq34): the "sat_signal" ambiguity keys this station
-    // gauge-pins this epoch, each mapped to its integer pin target (m).  Each such
-    // ambiguity gets the tight-prior (1e10) pin folded into this station's own local
-    // block.  Prioritized: the target is 0, which drives the absolute ambiguity to 0 so
-    // that the phase bias absorbs this receiver's lump.  eq34: one entry per
-    // spanning-tree edge (r, s) rooted at this station, with target 0 on first sighting
-    // and λ·round(carried float) on a re-pin (pin-to-round, so the emitted-bias frame
-    // step is an integer number of cycles, usually 0).  Cleared and rebuilt every epoch
-    // by the serial election (PASS A tail).  Empty on the legacy single-pivot path,
+    // gauge-pins this epoch, each mapped to its pin target (m).  Each such ambiguity gets the
+    // tight-prior (1e10) pin folded into this station's own local block, so that the phase bias absorbs this
+    // receiver's lump.  Prioritized: the target is 0, or the value the anchor inherited at a continuous handover
+    // or holds under network.phase_datum_held_basis.  eq34: one entry per
+    // spanning-tree edge (r, s) rooted at this station, with target 0 on first sighting (the seed round: the
+    // state's rounded value), the previous target where an event row holds the edge, and λ·round(carried float)
+    // on another re-pin (so the emitted-bias frame step is an integer number of cycles, usually 0).  Cleared and
+    // rebuilt every epoch by the serial election (PASS A tail).  Empty on the legacy single-pivot path,
     // where the pivot pins the whole shared set via is_pivot.  A station gauges some
     // (sat, signal) pairs and is an ordinary carry-eligible station for the rest:
     // membership is per (sat, signal), never a station-level role.
     std::map<std::string, double> pinned_amb_targets;  ///< "sat_signal" ambiguity key -> its pin target (m), for the keys this station gauge-pins this epoch.
-    // eq34 only: the "<sys>_RPB_<σ>" receiver-phase-bias keys for which this
-    // station is the datum receiver r1 this epoch, each folded as a 1e10 pin on the
+    // @ref pinned_rpb_keys (declared after the next member), eq34 only: the "<sys>_RPB_<σ>" receiver-phase-bias
+    // keys for which this station is the datum receiver r1 this epoch, each folded as a 1e10 pin on the
     // RPB column in this station's own block (δ_{r1,σ} = the key's target in
     // @ref pinned_rpb_targets, 0 when it has none: the receiver half of the
     // single-receiver-chain gauge).  Cleared and rebuilt every epoch by the chain
@@ -216,8 +216,8 @@ struct NetStation {
     // Per-satellite σ multiplier for this station's phase rows while that line of
     // sight is unvetted: not @c Stable because it re-entered, flickered, degraded or is
     // new, which places it inside the structural window where no time-difference
-    // detector can operate (MW needs Welford history, IF-TD needs three consecutive
-    // epochs, GF is barred by policy at 30 s).  The split at the fold divides the row's
+    // detector can operate (MW needs Welford history, IF-TD and the geometry-free arc trigger need three
+    // consecutive epochs).  The split at the fold divides the row's
     // information by scale².  Code rows are untouched: they are slip-immune, and they
     // are what re-anchors the float.  The key is the satellite rather than the
     // ambiguity key because the demotion is a property of the line of sight: across a
@@ -261,8 +261,8 @@ struct NetStation {
     /// ambiguity is kept.  Rebuilt serially by @c networkSlipTestThreeCarrier before the parallel produce reads it
     /// (station-local, so thread-safe); never populated while the test is off, so the split stays byte-identical.
     std::map<std::string, double> tc_hold_phase_sigma_m;
-    /// Phase rows this station folded at a three-carrier hold sigma over the run (accumulated in the parallel
-    /// produce, summed at run end like @c si_rows_demoted).
+    /// Phase rows this station folded at a three-carrier hold sigma over the run, accumulated in the parallel
+    /// produce.  No report sums it: the test's run-end line prints its own counters.
     long long tc_rows_held{ 0 };
     /// Code rows of an extra-band signal (one whose band is neither band of the
     /// constellation's ionosphere-free pin pair) that this station folded at the scaled
@@ -270,10 +270,10 @@ struct NetStation {
     /// Accumulated inside the parallel produce phase, so it lives per station and is
     /// summed into the run-end report at teardown, like @c gl_rows_deweighted.
     long long eb_rows_deweighted{ 0 };
-    /// Code rows for which the scale could not be decided, because the row's
-    /// constellation has no resolvable ionosphere-free pin pair in the BIA product
-    ///.  Those rows keep their unscaled weight; a nonzero count means the
-    /// knob is partly inert, and the run-end line says so (standing invariant #4).
+    /// Code rows for which the scale could not be decided, because the row's constellation has no
+    /// resolvable ionosphere-free pin pair: none in the BIA product and no stand-in pair
+    /// (estimation.receiver_code_bias_stand_in).  Those rows keep their unscaled weight; a nonzero count
+    /// means the knob is partly inert, and the run-end line says so (standing invariant #4).
     long long eb_rows_no_pin{ 0 };
     /// Phase rows of an extra-band signal this station folded at the scaled sigma over the run
     /// (`network.extra_band_phase_sigma_scale`), kept like @c eb_rows_deweighted.
@@ -289,15 +289,15 @@ struct NetStation {
     /// This epoch's companion cells at this station, as "<satellite>|<signal>" keys
     /// (the shape of @c StateKeys::makeSatBiasKey).  Republished serially from the
     /// PASS-A observations before the parallel PASS-B produce reads it (station-local,
-    /// so thread-safe).  It lets @c Application::networkSplitStation_ tell a
+    /// so thread-safe).  It lets @c networkSplitStation tell a
     /// companion row from a fallback row: both route through the receiver inter-signal
     /// state, and only the companion arrived beside its canonical code.  Empty on every
     /// unarmed posture, so the split never reads it and the assembly is byte-identical.
     std::set<std::string> scc_cells;
     /// The previous epoch's @ref scc_cells, so that the serial sweep can diff the two
     /// and emit the opening and closing edges (standing invariant #7; R7).
-    /// Not cleared between epochs: a station absent this epoch keeps its set, and its
-    /// cells close when it returns without them.
+    /// Replaced at every epoch's sweep: an absent station has no cells, so its cells close
+    /// at the epoch it drops out, and they open again when it returns.
     std::set<std::string> scc_cells_prev;
     /// Receiver inter-signal state keys this station held at the end of the previous
     /// epoch.  A key that is absent here and present now, at a station
@@ -329,7 +329,7 @@ struct NetStation {
     /// This epoch's second-phase cells at this station, as
     /// @c StateKeys::makeSatPhaseBiasKey keys.  Republished serially from the PASS-A
     /// observations before the parallel PASS-B produce reads it (station-local, so
-    /// thread-safe).  It lets @c Application::networkSplitStation_ tell a
+    /// thread-safe).  It lets @c networkSplitStation tell a
     /// second-phase row from the latched one; nothing else distinguishes them, because
     /// the second phase channel builds no receiver state that a row could be keyed on.  Empty
     /// on every unarmed posture, so the split never reads it and the assembly is
@@ -337,8 +337,8 @@ struct NetStation {
     std::set<std::string> spc_cells;
     /// The previous epoch's @ref spc_cells, so that the serial sweep can diff the two
     /// and emit the opening and closing edges (standing invariant #7;
-    /// R7).  Not cleared between epochs: a station absent this epoch keeps its set,
-    /// and its cells close when it returns without them.
+    /// R7).  Replaced at every epoch's sweep: an absent station has no cells, so its cells close
+    /// at the epoch it drops out, and they open again when it returns.
     std::set<std::string> spc_cells_prev;
     /// Every second-phase cell this station has opened during the run
     /// (R7).  The run-end "arcs born" count is its size summed over stations; a
@@ -363,8 +363,8 @@ struct NetStation {
  *
  * The three copies the epoch reads move together: the station's coordinate (the geometry of the
  * diagnostics and screens), the model state @c computeModels evaluates the rows at, and the
- * linearization points of the pinned position slots.  The event injector's coordinate step and the
- * station verdict's adoption of a learned position (network/qc/StationReturn.hpp) move it here.
+ * linearization points of the position slots.  The event injector's coordinate step, the station verdict's
+ * adoption of a learned position, an operator's coordinate and the station memory's restore move it here.
  *
  * @param sta The station (written: @c ecef, @c pstate.position, its position slots' @c x_lin).
  * @param d   The move (ECEF, m).
@@ -391,7 +391,7 @@ inline StationRowContext rowContextOf(const GnssConfig& config, const NetStation
 
 /// One SD extra-wide-lane integer decision for a (station, constellation, satellite),
 /// as published by @ref networkSdEwlAr (increment 2a: Route B plus the A2 DD-to-SD
-/// datum) and consumed by @c Application::networkAppendSdEwlRows_ (increment 2b).
+/// datum) and consumed by @c networkAppendSdEwlRows (increment 2b).
 ///
 /// @c n_cyc is in the r0-anchored frame: it equals the true undifferenced EWL integer
 /// plus a per-station constant, which cancels in the between-satellite difference,
@@ -422,10 +422,10 @@ struct SdEwlFix {
 };
 
 /// What the D2 fold does with one carried border entry this epoch
-/// (section 4.4).  Decided once per epoch, before PASS B, by
-/// @ref GnssProcessor::networkCarryDecide "networkCarryDecide", and read by every consumer of the decision: the exact
-/// coupling update's rows (through @c cxu_epoch), the fold itself and the run-end
-/// tally.  The design's seven names map as: Anchored and Loose (a satellite clock under
+/// (docs/record/refound/PRM_parameter_registry_2026-09-29.md, section 4.4).  Decided once per epoch, before PASS B, by
+/// @ref GnssProcessor::networkCarryDecide "networkCarryDecide", and read by every consumer of the decision, such as the
+/// exact coupling rows (through @c cxu_epoch), the fold itself, the code-bias birth rows, the clock clones, the stash's
+/// carry monitors and the run-end tally.  The design's seven names map as: Anchored and Loose (a satellite clock under
 /// the Q3 anchor), Reinit, Reref and Parked as named; the design's Skipped is split into
 /// @c Held, @c OnOscillator, @c Screened and @c Retired; the design's Departed is the
 /// decision's @c departed flag (a foldable entry whose column left the layout, which the
@@ -487,8 +487,8 @@ inline const char* carryDispositionName(CarryDisposition d) {
 struct CarryFoldDecision {
     CarryDisposition disposition{CarryDisposition::Undecided};  ///< What the fold does with the entry this epoch (Undecided until the decision pass).
     /// The increment over the carried variance before any floor (m^2): q·gap of the kind,
-    /// or for a clock under the armed anchor its own increment (cta_q·dt_sat anchored,
-    /// the legacy q over the gap loose).  0 for the dispositions that do not fold.
+    /// or for a clock under the armed anchor its own increment (its anchored rate times dt_sat when anchored,
+    /// the legacy q over the gap loose).  0 for Reinit and for the dispositions that do not fold.
     double q_applied_m2{0.0};
     double seed_gap_s{0.0};     ///< Seeded: the time since the park (s); 0 otherwise
     bool   anchored{false};     ///< the anchor holds this clock (its floor applies)
@@ -498,7 +498,7 @@ struct CarryFoldDecision {
     bool   has_seam{false};     ///< a switch-on seam's level noise applies (dense fold only)
     double seam_q_m2{0.0};      ///< that noise (m^2)
     /// The interval the increment covers (s) and its rate (m^2/s), q_applied_m2 = rate·dt
-    /// before the pivot-frame process noise term.  Set for a folding disposition.
+    /// before the pivot-frame process noise term.  Set for a folding disposition other than Reinit.
     double dt_applied_s{0.0};
     double rate_m2ps{0.0};      ///< The rate of that increment (m^2/s).
     /// Pivot-frame process noise (network.clock_pivot_frame_q): the pivot's rate this clock's term uses
@@ -525,16 +525,16 @@ struct CarryPrior {
     int             sh_layer{0}; ///< VtecSh shell index (VtecSh only; 0 = legacy layer)
     double          value;       ///< The carried value (the kind's state, in its own units).
     double          var;         ///< The carried posterior variance (the value's units squared).
-    bool            inflate_q{false};  ///< set when the clock monitor flagged this satellite: the next epoch folds it with the large reinit variance instead of the stiff process noise (a soft large-q reinitialization that lets a frozen clock move toward the data while keeping a weak anchor).
+    bool            inflate_q{false};  ///< set when the satellite's clock is flagged for a refloat (clock monitor or model, or RAIM with clock_monitor_couple_raim), on a code bias also by cb_excursion_reinit: the next epoch folds it at the large reinit variance, so a frozen value can move.
     /// Continuous-GPS second at which this entry's shared column left the layout
     /// (0 = live; READMIT continuity, the E2 seed-first re-admission,
     /// network.readmit_seed_horizon_s; SPEC_synthetic_minimum_network §18.4,
     /// SPEC_amb_iono_split_overcount §7 item FIRST).  A parked entry is the satellite's
     /// pre-gap realization, held for the seed horizon.  It is never folded while its
     /// column is absent, it is walked by every frame re-base that walks @c prev_carry,
-    /// and it is excluded from the snapshot.  On re-registration it seeds the column's
-    /// D2 prior at @c var + q·gap, so the Q3 anchor folds the column anchored over the
-    /// true gap instead of tripping `gap` into a code-only loose re-draw, which the
+    /// and the snapshot leaves it out of the live carries' records (network.state_snapshot_park_capture writes it
+    /// apart).  On re-registration it seeds the column's D2 prior at @c var + q·gap, so the Q3 anchor folds the
+    /// column anchored over the true gap instead of tripping `gap` into a code-only loose re-draw, which the
     /// anchor's own re-coupling would then freeze into a tail.
     double          t_park_s{0.0};
     /// This epoch's fold decision: written by
@@ -547,15 +547,15 @@ struct CarryPrior {
 /// Re-admission continuity constants (READMIT).  @c kReadmitMinGapEp: the
 /// re-admission detector's minimum absence in loop epochs (a single withheld epoch
 /// skips the stash for every satellite and must not read as a network-wide
-/// re-admission).  @c kReadmitVerifyWindowS (s): a Q3 nis/abs trip this soon after a
+/// re-admission).  @c kReadmitVerifyWindowS (s): a decoupling of the Q3 anchor, whatever its cause, this soon after a
 /// clock seed is attributed to the seed, meaning the data rejected it (the
 /// mark-if-moved rule of invariant #7).  @c kReadmitSeedK: the standardized-residual
 /// threshold of the stash-side seed-vs-solve check (telemetry only).
 /// Minimum absence of a re-admission, in loop epochs (its row in the table of time windows,
 /// network/driver/TimeWindows.hpp).
 inline constexpr long long kReadmitMinGapEp = networkTimeWindowEpochs(NetworkTimeWindow::ReadmitMinGap);
-/// Window (s) after a clock seed in which a Q3 nis/abs trip is attributed to the seed (its row in
-/// the table of time windows).
+/// Window (s) after a clock seed in which a decoupling of the Q3 anchor, whatever its cause, is attributed to the
+/// seed (its row in the table of time windows).
 inline constexpr double kReadmitVerifyWindowS = networkTimeWindowSeconds(NetworkTimeWindow::ReadmitVerify);
 inline constexpr double    kReadmitSeedK         = 6.0;    ///< Standardized-residual threshold of the stash-side seed-vs-solve check (telemetry only).
 
@@ -587,7 +587,7 @@ inline std::string sharedCarryKey(SharedParamKind kind, const std::string& sat,
 /// mutation (the ephemeris-cutover re-level) without re-indexing.  @c prev_carry
 /// remains the single source of truth for carried values and flags; this block is a
 /// passive covariance side-car.  When it is empty, the fold falls back per key to the
-/// legacy diagonal path (toggle off, warm resume from the v1 snapshot, or a
+/// legacy diagonal path (toggle off, a warm resume that restored no dense border, or a
 /// stash-side non-finite screen).
 struct SharedCarryCov {
     std::map<std::string, std::size_t> row;  ///< identity key → row/col in P
@@ -609,7 +609,7 @@ struct SharedCarryCov {
 /// coefficient but with @c p_prev = 0, because they are exactly known (the datum
 /// re-applies them each epoch).  Keeping them preserves the row's exact gauge
 /// invariance; without them every coupling row observes the clock gauge,
-/// and the W5 null-space gate withholds the rows every epoch.
+/// and the W5 null-space gate withholds every epoch that carries such rows.
 struct CoupledShared {
     SharedParamKind kind{SharedParamKind::Clock};  ///< shared parameter kind
     /// The satellite (Clock/PhaseBias/CodeBias) and signal (PhaseBias/CodeBias) as a typed identity
@@ -692,16 +692,16 @@ inline double rowVarSigma2(double var_eff, const RowVarParts& p) {
 /// block-diagonal by harvest stamp, each block a principal sub-matrix of one posterior,
 /// so it is PD by construction.
 /// @c row0 is the block's first row index within the station's coupling block (block
-/// row k sits at A_s/A_r row @c cpl_row_start + row0 + k).  Empty unless the knob
-/// built a block for this station this epoch.
+/// row k sits at A_s/A_r row @c cpl_row_start + row0 + k).  Empty unless the knob or the
+/// float vehicle (network.ambiguity_vehicle) built a block for this station this epoch.
 struct PlBlockRaw {
     std::vector<CplRowRaw> rows;    ///< per-column ingredients (the departed terms are already folded into @c var_eff)
     Eigen::MatrixXd        Sigma;   ///< n×n joint prior covariance (m²)
     Eigen::Index           row0{0}; ///< offset of the block's first row within the coupling block
 };
 
-/// One station-epoch's harvested conditional cross-covariance block over its carried
-/// ambiguity columns (F3, network.phase_leveling_local_block):
+/// One station-epoch's harvested conditional cross-covariance block over the columns it carries in the
+/// local block, the ambiguities and every other kind folded with them (F3):
 /// C(a,b) = (N_rr⁻¹)_{c_a c_b} = n_{c_a}(c_b), the N_rr⁻¹e_c solve of column a read
 /// at column b.  @ref NetworkNormalEquations::stationRegression already performs that
 /// solve per column for @c cond_var and @c row, so the cross terms are a gather, not
@@ -719,17 +719,17 @@ struct PlHarvestBlock {
     double          stamp_s{0.0}; ///< continuous-GPS seconds of the harvest (diagnostic)
 };
 
-/// One carried-forward ambiguity (phase leveling, increment 1): the float ambiguity's
-/// absolute value, its posterior variance, and the continuous-GPS second at which it
-/// was last seen (for the inter-epoch gap inflation and the stale-carry drop).  Keyed
-/// in @c local_carry by (station index, satellite, signal), so it survives a
-/// satellite leaving and re-entering.
+/// One carried-forward station parameter, first of all the float ambiguity (phase leveling, increment 1): its
+/// absolute value, its posterior variance, and the continuous-GPS second at which it was last seen (for the
+/// inter-epoch gap inflation and the stale-carry drop).  An ambiguity's entry is @c net::ArcState::amb, by
+/// (station, satellite, signal), so it survives a satellite leaving and re-entering; the other carried kinds
+/// (wet delay, slant ionosphere, receiver clock and biases, phase colour, position) hold the same record.
 struct LocalCarry {
     double value_abs;     ///< Carried absolute ambiguity estimate (m).
     double var;           ///< Last-solve posterior variance (m²): the marginal (conditionalLocalVarianceDiag) on the legacy diagonal carry, or, under network.carry_conditional_coupling, the pure conditional @f$(N_{rr}^{-1})_{rr}@f$.
     double last_seen_s;   ///< Continuous-GPS seconds when last stashed (gap inflation).
     std::vector<CoupledShared> coupling{};  ///< The regression on the free shared border.  Empty on the legacy diagonal path, and for a warm-resume-restored entry unless network.resume_coupling_restore rebuilt it from a v3 snapshot's QL/QZ record (§18.12); empty on a v1/v2 file or with the knob off.  An empty coupling injects as a plain diagonal row (a one-epoch degradation).
-    std::shared_ptr<const PlHarvestBlock> blk{};  ///< The harvest cross-covariance block that holds this entry's off-diagonals (F3, network.phase_leveling_local_block).  Null when the knob is off, on the ZWD carry, and for a warm-resume-restored entry; with no block, every pair with this entry is zeroed and counted at inject.
+    std::shared_ptr<const PlHarvestBlock> blk{};  ///< The harvest cross-covariance block that holds this entry's off-diagonals (F3).  Null when the harvest built no block, for a kind carried outside it, after a drop and on a warm-resume-restored entry; with no block, every pair with this entry is zeroed and counted at inject.
     int blk_idx{-1};                              ///< This entry's row and column in @c blk->C (−1 = none; F3).
     double var_first{0.0};                        ///< The arc's first-stash conditional variance (m²; 0 = unknown): set once at birth and kept across re-stashes (an erase-and-rebirth starts it over; a re-level keeps it).  The unfloored σ-scale denominator of network.phase_datum_handover_max_var_ratio; snapshotted only when that knob is armed.
     /// Restored-arc sentinel for @ref birth_ep (SPEC_event_harness §15.4).  A
@@ -762,19 +762,19 @@ struct LocalCarry {
     ///     one epoch of code.
     /// The float vehicle's drop (@c ambFloatDrop in AmbFloat.cpp) also sets it,
     /// because a drop doubts the level.  It is preserved across every ordinary
-    /// re-stash, so the age keeps growing while the arc matures.  Read by the AR suspect
-    /// ledger, the arc life stamp and the amb_state trace.  Not snapshotted (like
-    /// @c birth_s and @c birth_ep): a warm-resume-restored entry reads 0 (unstamped).
-    /// Unlike
-    /// @c birth_s and @c birth_ep it needs no restore sentinel: it is stamped only on
+    /// re-stash, so the age keeps growing while the arc matures.  Read by the AR suspect ledger, the arc life
+    /// stamp, the ring fix (its windows and its holds), the MW re-flag rule, the earthquake response and the
+    /// amb_state trace.  The snapshot's carry records leave it out (like @c birth_s and @c birth_ep), so a restored
+    /// entry reads 0 (unstamped) unless network.resume_chain_restore puts back the stamp of the chain memory section.
+    /// Unlike @c birth_s and @c birth_ep it needs no restore sentinel: it is stamped only on
     /// those events, never on an ordinary re-stash, so a restored entry's 0 survives
     /// every harvest until the arc is actually re-levelled.
     double relevel_s{0.0};
-    /// The birth prior in force for this arc (m²), which a drop restores (RF-1
-    /// §3.3(b), §7.2).  Set at the arc's first stash to the larger of @ref var_first
-    /// and the elevation-mapped floor built from network.amb_float_birth_var_m2
-    /// (@c ambFloatBirthFloor), kept across every re-stash and every re-level like
-    /// @ref var_first, and restarted only by an erase-and-rebirth (which deletes the
+    /// The birth prior in force for this arc (m²), which a drop restores (§3.3(b) and §7.2 of
+    /// docs/record/refound/RF-1_float_ambiguities_design.md, the design named below).  Set at the arc's first
+    /// stash to the larger of @ref var_first and the elevation-mapped floor built from
+    /// network.amb_float_birth_var_m2 (@c ambFloatBirthFloor), kept across every re-stash and every re-level
+    /// like @ref var_first, and restarted only by an erase-and-rebirth (which deletes the
     /// entry).
     ///
     /// It is a separate field from @ref var_first by design.  @c var_first is the
@@ -789,21 +789,21 @@ struct LocalCarry {
     /// §1.4).  Flooring @c var_first in place would silently move the handover ratio's
     /// denominator.
     ///
-    /// Read by the drop (@c ambFloatDrop in AmbFloat.cpp, RF-1 step 4), which
+    /// Read by the drop (@c ambFloatDrop in AmbFloat.cpp), which
     /// runs only under the float vehicle and restores the largest of var_birth,
     /// var_first and the floor.  With the default floor of 0.0 it equals @c var_first
     /// exactly.  Not snapshotted: design §6.1 names it as a field that must join the
     /// warm-resume record when seams come back, or a restored arc cannot be dropped
     /// correctly.
     double var_birth{0.0};
-    /// Number of epochs in which this arc's carried prior was actually folded (RF-1
+    /// Number of epochs in which this arc's carried prior was actually folded (design
     /// §7.4): the abscissa of the D1 variance-trajectory fit (@c log var = a − b·log n
     /// over the first 30 folds) and the bucket key of the D4 σ̂₀(pl)-by-arc-age read.
     ///
     /// It cannot be derived from @c birth_ep: an arc's age counts every epoch since
     /// its first stash, while the fold count skips the epochs in which the carry did
     /// not act (the free-epoch latch, the gap cliff, a pending reseed, a non-finite
-    /// @c x_lin), which are the epochs RF-1 studies.  Incremented at the harvest when
+    /// @c x_lin), which are the epochs the design studies.  Incremented at the harvest when
     /// PASS B recorded a fold for the column this epoch (StationAssembly::amb_state_fold),
     /// preserved across every re-stash, and restarted only by an erase-and-rebirth
     /// (which deletes the entry).
@@ -811,15 +811,15 @@ struct LocalCarry {
     /// Trace support only: maintained while @c network.trace_amb_state is armed and
     /// read by nothing on the solve path, so an unarmed run never touches it.
     long long n_folds{0};
-    /// Loop-epoch index (@c n_loop_epochs) of this arc's last drop (RF-1 §7.2): the
+    /// Loop-epoch index (@c n_loop_epochs) of this arc's last drop (design §7.2): the
     /// re-coupling edge's own clock, distinct from @ref birth_ep.  0 = never dropped.
     /// Written by the float vehicle's drop (@c ambFloatDrop in AmbFloat.cpp),
     /// which also stamps @ref relevel_s, and carried forward unchanged by every
-    /// re-stash.  Nothing in the producer reads it (the unit tests do): the drop's
-    /// trace rows are written at the drop itself, and a repeated drop within one epoch
-    /// is made idempotent by the drop's variance test.
+    /// re-stash.  Read by the arc life stamp (and through it the AR suspect mask), the anchor-level hold (a
+    /// column dropped this epoch stays free) and the gap prune's count; the drop's trace rows are written at the
+    /// drop itself, and a repeated drop within one epoch is made idempotent by the drop's variance test.
     long long dropped_ep{0};
-    /// Per-arc phase of the walk metric (RF-3a A2,
+    /// Per-arc phase of the walk metric (item A1 of
     /// docs/record/refound/RF-3_code_row_qc_2026-09-22.md §4).  A drop sets it to 1.  The next
     /// harvest of the arc records @c |value_abs(after) − value_abs(before)| as the
     /// change that the first fold after the drop absorbed and advances it to 2; the
@@ -828,10 +828,10 @@ struct LocalCarry {
     /// that a run with the drop floor off reports the walk it suffers: a stiff restored
     /// prior lets a large level error through a few metres per epoch over tens of
     /// epochs, while a floored one takes the correction at once.  Not snapshotted, like
-    /// every other RF-1 stamp: a restored entry reads 0, which means no drop pending
+    /// every other stamp of the float vehicle: a restored entry reads 0, which means no drop pending
     /// (the conservative direction).
     int drop_walk_ph{0};
-    /// Shared history (network.carry_coupling_shared_history, filter/NetworkSharedHistory):
+    /// Shared history (network.carry_coupling_shared_history, network/carry/SharedHistory.hpp):
     /// this row's coefficients on the shared-history columns of the compression stamped
     /// @ref shx_stash_s (m; history column j has the prior N(0, 1)).  Valid only when
     /// @ref shx_stash_s equals @ref last_seen_s (the row was stashed at that compression);
@@ -844,22 +844,22 @@ struct LocalCarry {
 };
 
 /// The route through which the PASS-B inject folded a carried ambiguity column this
-/// epoch (RF-1 §7.4): the `route` column of @c network_amb_state.csv.
+/// epoch: the `route` column of @c network_amb_state.csv.
 ///
 /// It is recorded at the inject rather than inferred at the harvest from the knob
 /// posture, because the two can disagree on a single station-epoch:
 /// @c CouplingRowBuilder::buildLocalBlock returns false on a non-SPD factor after its
 /// ridge retry, and the caller falls back to per-column rows.  Under the float_kf
-/// vehicle that fallback changes the vehicle for one station-epoch (design risk #3),
-/// and this column makes it visible per arc rather than only as a run total.
+/// vehicle that fallback changes the vehicle for one station-epoch (risk 3 in section 8 of
+/// RF-1_float_ambiguities_design.md), and this column makes it visible per arc rather than only as a run total.
 enum class AmbFoldRoute {
     None,           ///< No prior was folded for this column this epoch (skipped: freed / stale-gap / pending reseed / no carry / non-finite / gauge-pinned).
     Diag,           ///< A plain diagonal local prior row (Λ, η): the legacy per-column route.
     Block,          ///< A row of the station-wide jointly-whitened local block (F3 / the float_kf vehicle's structural fold).
-    CouplingScalar  ///< A conditional coupling row: +1 on the local column, M_r on the free shared border (the RF-0 route).
+    CouplingScalar  ///< A conditional coupling row: +1 on the local column, M_r on the free shared border.
 };
 
-/// One row of @c network_amb_state.csv, the per-arc carry-state trace (RF-1 §7.4).
+/// One row of @c network_amb_state.csv, the per-arc carry-state trace (RF-1_float_ambiguities_design.md §7.4).
 ///
 /// The fields follow the design's pre-registered header, in its order, so that a
 /// reader (scripts/amb_state_read.py) can parse by name and a grader can reproduce
@@ -877,18 +877,18 @@ struct AmbStateRow {
     double      value_abs_m{0.0};   ///< The carried absolute float ambiguity after this epoch's harvest (m).  On an erase row, the value the entry held when it was deleted.
     double      var_m2{0.0};        ///< The carried posterior variance after this epoch's harvest (m²); the conditional variance under the conditional coupling.
     double      var_first_m2{0.0};  ///< @ref GnssProcessor::LocalCarry::var_first "LocalCarry::var_first": the arc's first-stash variance, unfloored.
-    double      var_birth_m2{0.0};  ///< @ref GnssProcessor::LocalCarry::var_birth "LocalCarry::var_birth": the floored birth prior that the drop restores (RF-1 step 4).
+    double      var_birth_m2{0.0};  ///< @ref GnssProcessor::LocalCarry::var_birth "LocalCarry::var_birth": the floored birth prior that the drop restores.
     double      fold_var_m2{0.0};   ///< The variance the fold used this epoch (0 when @ref folded is false).
     long long   n_folds{0};         ///< @ref LocalCarry::n_folds after this epoch (the D1 abscissa).
     long long   age_ep{0};          ///< Loop epochs since the arc's first stash (−1 = warm-resume-restored; 0 = born this epoch, or an unstamped entry on an erase or drop row).
     long long   age_since_relevel_ep{0}; ///< Epochs since @ref LocalCarry::relevel_s (−1 = unstamped, read as mature; erase rows always carry −1 and drop rows 0).
     bool        folded{false};      ///< Did a carried prior actually act on this column this epoch?
     AmbFoldRoute route{AmbFoldRoute::None}; ///< …and through which route (@ref AmbFoldRoute).
-    std::string event;              ///< "" | birth | drop:\<cause\> | erase:\<cause\> | stransform.
+    std::string event;              ///< "" | birth | drop:\<cause\> | erase:\<cause\>.
 };
 
-/// @brief One carried-ambiguity entry as a warm resume restores it from a snapshot's
-/// `L` / `Z` row.  This is the one place where the restored-arc age convention is
+/// @brief One carried entry as a warm resume restores it from a snapshot's `L` (ambiguity), `Z` (wet delay)
+/// or `RC` (receiver code bias) row.  This is the one place where the restored-arc age convention is
 /// applied.
 ///
 /// The snapshot does not serialize the arc's birth, by design (see
@@ -918,7 +918,7 @@ inline LocalCarry makeRestoredLocalCarry(double value_abs, double var,
 }
 
 /// @brief True when this carried entry is younger than the maturity bar.  One definition
-/// with two readers, both in NetworkPhaseDatum: the held S-basis age gate
+/// with two readers, both in network/solve/PhaseDatum.cpp: the held S-basis age gate
 /// `network.phase_anchor_min_age_ep` and the cold anchor-fallback candidacy bar
 /// `network.phase_datum_candidacy_min_age_ep`.
 ///
@@ -998,7 +998,7 @@ struct MwBridgeCand {
     int         dn_wl{0};         ///< Confident ZD wide-lane integer (cycles).
     double      sigma_wl_cyc{0};  ///< WL confidence (cycles; MW frac, floored).
     double      lambda_wl{0};     ///< WL wavelength (m).
-    bool        consumed{false};  ///< Set when the IF-TD driver bridged it.
+    bool        consumed{false};  ///< Set when the IF-TD driver stored it in the pend of its slip.
 };
 /// One pended slip awaiting its MW wide-lane integer (bridge v2, pend-and-replace;
 /// SPEC_slip_relevel_walk §8.2).  Created at the T1 flag epoch with the pre-slip
@@ -1053,20 +1053,20 @@ struct RelevelPend {
 /// converged weight, and the level channels random-walk.  @c free_ambs is the latched
 /// set of marks that the inject site consults instead of the consumed flag;
 /// @c mw_cands defers the MW drain's confident WL integers to the IF-TD driver for
-/// the float 2×2 delta bridge; @c free_ambs and @c bridged feed the harvest-side VCE
-/// and prior-residual census guard, so that a freed or bridged arc's slip-scale
-/// innovation is never ingested as a clean row.
+/// the float 2×2 delta bridge; the harvest-side VCE and prior-residual census guard reads @c free_ambs, so
+/// that a freed arc's slip-scale innovation is never ingested as a clean row (it reads @c bridged too, which
+/// nothing fills since the pend-and-replace bridge).
 ///
 /// Lifetime: one epoch.  Filled by the PASS-A serial drains, read by the PASS-B
-/// inject and the post-solve harvest, cleared at the next epoch's PASS-A entry.  Not
-/// snapshotted, by design (forward-only response policy; an epoch after a resume
-/// degrades to the pre-fix path, the conservative direction).
+/// inject and the post-solve harvest.  It is a member of the epoch's events (network/driver/Epoch.hpp), so every
+/// epoch starts with an empty one.  Not snapshotted, by design (forward-only response policy; an epoch after a
+/// resume degrades to the pre-fix path, the conservative direction).
 struct RelevelEpochState {
     /// Freeing-cause bits (§7.6(c)).  A bitmask because one (station, amb key) can be
     /// freed by several detectors in the same epoch (an LLI assertion corroborated by an
-    /// MW step marks twice).  The T4 bits name the RAIM erase causes (the injected-free
-    /// drain also tags kCauseT4Attrib); the RAIM path itself never touches
-    /// @c free_ambs (§7.6, confound (1)).
+    /// MW step marks twice).  The T4 bits name the RAIM erase causes, but the RAIM path writes neither
+    /// @c free_ambs nor @c free_cause (§7.6, confound (1)): only the injected-free drain sets
+    /// kCauseT4Attrib, and no site sets kCauseT4Consens.
     enum : std::uint16_t {
         kCauseMw        = 1,   ///< MW wide-lane integer-jump drain.
         kCauseLli       = 2,   ///< Receiver LLI loss-of-lock drain.
@@ -1074,12 +1074,12 @@ struct RelevelEpochState {
         kCauseT4Attrib  = 8,   ///< RAIM prominence-attribution erase (T4).
         kCauseT4Consens = 16,  ///< RAIM per-satellite consensus erase (T3).
         kCauseWindup    = 32,  ///< Wind-up accumulator restart response (§10.4).
-        kCauseGap       = 64,  ///< Gap re-entry response (§G3-W1): the arc came back across a tracking break that, by the raw level or the receiver's LLI, it did not survive.
-        kCauseGfJump    = 128, ///< Arc-scoped geometry-free jump trigger (network/slip/GfArcJump.hpp): the arc's GF step departed from its last clean step.
+        kCauseGap       = 64,  ///< Gap re-entry (§G3-W1): back from a tracking break with a shifted level, an LLI or (gap_reentry_relevel_unmeasurable) no level to compare.
+        kCauseGfJump    = 128, ///< Geometry-free jump trigger (network/slip/GfArcJump.hpp) or the three-carrier test (network/slip/ThreeCarrier.hpp).
         kCauseStationOpen = 256, ///< The earthquake response's route C (network/qc/StationOpen.hpp): every arc of a station opened for a late group, restarted as a detected slip is.
     };
-    /// (station idx, amb key) marked pending-reseed by a detector this epoch.  The
-    /// inject site skips these, which gives each marked arc its free epoch.
+    /// (station idx, amb key) marked pending-reseed by a detector this epoch.  On the leveling vehicle the inject
+    /// skips these, which gives each marked arc its free epoch; on the float vehicle they fold at birth strength.
     std::set<std::pair<int, std::string>> free_ambs;
     /// Cause tag parallel to @c free_ambs (§7.6(c); the same one-epoch lifetime).
     /// Read downstream by the classifiers of a freeing (for example the second-phase
@@ -1087,8 +1087,8 @@ struct RelevelEpochState {
     std::map<std::pair<int, std::string>, std::uint16_t> free_cause;
     /// Deferred MW candidates for the IF-TD-driver delta bridge.
     std::vector<MwBridgeCand> mw_cands;
-    /// Arcs whose carry was delta-bridged this epoch (station, sat, signal), for the
-    /// harvest-side statistics guard (excluded from LS-VCE, relabelled in prires).
+    /// For the harvest-side guard: the arcs whose carry was delta-bridged this epoch (station, sat, signal).  Nothing
+    /// fills it since the pend-and-replace bridge, so no arc is left out of LS-VCE or relabelled in prires by it.
     std::set<std::tuple<int, std::string, std::string>> bridged;
     /// The measured break of each band this epoch, by (station idx, amb key) like @ref free_ambs: the size the
     /// detector measured, read by the float vehicle's drop of a latched arc (network/ar/AmbFloat.hpp).  Filled
@@ -1096,18 +1096,18 @@ struct RelevelEpochState {
     /// under network.amb_float_drop_gap_cover.
     std::map<std::pair<int, std::string>, BandBreak> band_break;
 
-    /// @brief Empties every set and map (called at the next epoch's PASS-A entry).
+    /// @brief Empties every set and map (the unit tests reuse one object; a run's epoch starts with a fresh one).
     void clear() {
         free_ambs.clear(); free_cause.clear(); mw_cands.clear(); bridged.clear(); band_break.clear();
     }
 };
 
-/// One present, carry-eligible (non-pivot) ambiguity this epoch, recorded in
-/// PASS B for the post-solve harvest/stash: its A_r column, identity, and the
-/// linearization point used this epoch (so the absolute value is
-/// @c x_lin + x_r(col) and a carried prior targets @c value_abs − x_lin).
-/// One present phase-colour column of a station-epoch,
-/// recorded in PASS B for the post-solve harvest and the trace.
+/// One present phase-colour column of a station-epoch (network.phase_colour_state), recorded in
+/// PASS B for the post-solve harvest and the trace: its satellite, its A_r column, the
+/// linearization point of the epoch (the column's absolute value after the solve is
+/// @c x_lin + x_r(col)), its elevation, and whether its carried
+/// prior (the stashed value, decayed over the gap) was folded this epoch
+/// or a birth row took its place.
 struct PlPc {
     std::string  sat;          ///< Satellite id (the state's key).
     Eigen::Index col{-1};      ///< A_r column of the state (= h2local[state index]).
@@ -1135,11 +1135,11 @@ struct RpbTraceCol {
 struct PlAmb {
     Eigen::Index col;     ///< A_r column of this ambiguity (= h2local[amb_idx]).
     std::string  sat;     ///< RINEX satellite id.
-    std::string  signal;  ///< RINEX signal / IF combo.
+    std::string  signal;  ///< RINEX phase signal (e.g. L1C).
     double       x_lin;   ///< This epoch's ambiguity linearization point (state value).
     std::string  amb_key; ///< Full ambiguity key (clears a one-shot IF-phase refloat mark post-stash).
     /// This LOS's elevation (degrees) this epoch, or −1 when the station's modeled
-    /// observation set did not carry it (RF-1 step 4).  Recorded at the inject only
+    /// observation set did not carry it.  Recorded at the inject only
     /// when @c network.amb_float_birth_var_m2 is armed (otherwise the map walk is
     /// skipped), and read by the harvest to map the birth-prior floor as the code row
     /// weights are mapped: σ²(e) = σ²_zen / sin^{2p}(e).  A flat zenith floor would be
@@ -1185,25 +1185,25 @@ struct AnchorHandoverLedger {
         double var_first{0.0};  ///< the arc's first-stash conditional variance (m²; 0 = unknown, which the ratio ceiling refuses); the denominator of network.phase_datum_handover_max_var_ratio.
     };
     std::map<std::pair<int, std::string>, Entry> value_abs;  ///< Previous epoch's estimates by (station index, "sat_signal" ambiguity key); see @c Entry.
-    /// True once a harvest has run, so the election can tell "armed but the
-    /// first epoch has no history yet" from "not armed".
+    /// True once a harvest has run.  Nothing in the producer reads it: the election looks its
+    /// successors up in @ref value_abs, which is empty until the first harvest (or a resume) fills it.
     bool primed{false};
 };
 
-/// One entry of the held S-basis (RF-2 item 1): which station's ambiguity realizes a
+/// One entry of the held S-basis (network.phase_datum_held_basis): which station's ambiguity realizes a
 /// (satellite, signal) phase-bias datum, at what constant value, and since when.
 ///
 /// The anchor station's ambiguity for each pinned (satellite, signal) is the S-basis,
-/// held at its value at election rather than carried as a float state.  Under RF-1
+/// held at its value at election rather than carried as a float state.  Under the float vehicle
 /// every ambiguity is a live state, including the one that is the datum; a datum
 /// ambiguity that converges, is dropped and is re-flagged by T4 re-realizes the
 /// phase bias each time, and the consumer has to re-converge through every such
 /// move.  The level vehicle's frozen zero-q anchor supplies this property
 /// implicitly; the held basis supplies it by design.
 ///
-/// @c value is frozen at election.  For a continuous handover it is the successor's
-/// carried level in the outgoing frame, so the family does not step; for a cold one
-/// it is 0, so the family steps by exactly @c prev_value, which item 2 declares.  It
+/// @c value is frozen at election.  For a continuous handover it is the successor's carried level in the
+/// outgoing frame, so the family does not step; for a cold one it is 0, and the family steps by the
+/// successor's level.  The step is declared to the consumer (network/solve/PhaseAnchorEpoch.cpp).  The value
 /// is never re-derived during a tenure, because that re-derivation is the churn the
 /// held basis removes.
 struct PhaseBasisEntry {
@@ -1211,13 +1211,13 @@ struct PhaseBasisEntry {
     double      value{0.0};     ///< The constant the column is pinned at (m), frozen at election.
     long long   elected_ep{0};  ///< Loop epoch of the election that set it (tenure clock).
     bool        cold{false};    ///< True when the election could not inherit a level (value = 0 and the family stepped).
-    double      prev_value{0.0};///< The outgoing basis value this one replaced (m): item 2's Δ.
+    double      prev_value{0.0};///< The outgoing basis value this one replaced (m), for the step's declaration.
     std::string prev_station;   ///< …and the station that held it ("" = first sighting).
 };
 
-/// One anchor handover, reported out of the election for the caller's
-/// @c trace_events rows.  Observational only: emitting it never changes which
-/// station is elected or what target is pinned.  Both edges are in one record by
+/// One anchor handover, reported out of the election to its caller, which writes the @c trace_events rows,
+/// declares the step of a held basis to the consumer and runs the declared carry transform.  Emitting it never
+/// changes which station is elected or what target is pinned.  Both edges are in one record by
 /// design, because a handover with only its incoming half logged is the silent
 /// re-referencing that invariant #7 forbids.
 struct AnchorHandoverEvent {
@@ -1273,7 +1273,7 @@ struct RxClkPred {
 /// @param value_abs Last harvested absolute value (m): x_lin + x_r, never a correction.
 /// @param var       Its harvested conditional variance (m^2).
 /// @param rate      Carried drift (m/s); 0 when unknown or not applicable.
-/// @param rate_var  Its variance (m^2/s^2); the large @c carry_rx_clock_rate_var0 until
+/// @param rate_var  Its variance (m^2/s^2); the large @c carry_rx_clock_rate_var0_m2ps2 until
 ///                  the harvest has folded one increment.
 /// @param gap_s     Elapsed time since @c value_abs was harvested (s).
 /// @param gap_ep    The same gap expressed in epochs (>= 1), for the per-epoch q.
@@ -1294,7 +1294,7 @@ inline RxClkPred rxClockPredict(double value_abs, double var, double rate,
 /// @param rate      [in,out] the drift estimate (m/s).
 /// @param rate_var  [in,out] its variance (m^2/s^2).  A value < 0 on entry means
 ///                  "never updated"; the caller must then pass the configured
-///                  @c carry_rx_clock_rate_var0 instead, because this function
+///                  @c carry_rx_clock_rate_var0_m2ps2 instead, because this function
 ///                  assumes a finished prior.
 /// @param obs_rate  the increment's implied rate, (c_k - c_{k-1}) / dt (m/s).
 /// @param r_rate    that increment's own noise variance, (var_k + var_{k-1} +
@@ -1327,7 +1327,7 @@ struct PlRxClk {
 };
 
 /// Why a (station, constellation) built no anchor-level hold row this epoch
-/// (network/solve/AnchorLevelHold.hpp, card ALD).
+/// (network/solve/AnchorLevelHold.hpp).
 enum class LevelHoldSkip : std::uint8_t {
     None = 0,          ///< A row was built.
     NoColumns,         ///< The block holds no level column of the constellation.
@@ -1340,7 +1340,7 @@ enum class LevelHoldSkip : std::uint8_t {
 
 /// What the anchor-level hold did for one (station, constellation) this epoch: written by
 /// the station step inside the parallel produce, read by the serial tally, which raises the
-/// hold's edges as events and sums the counts (card ALD).
+/// hold's edges as events and sums the counts.
 struct LevelHoldRecord {
     System        sys{System::Unknown};      ///< The constellation.
     bool          tenure{false};             ///< The station anchors at least one phase-bias family of it this epoch.
@@ -1384,17 +1384,17 @@ struct StationAssembly {
     bool             ok{false};            ///< Produced a usable H/A_s/A_r block.
     bool             empty_innov{false};   ///< networkStationRows yielded no rows.
     bool             state_mismatch{false};///< H column count != state size.
-    bool             threw{false};         ///< networkStationRows / splitStation threw.
+    bool             threw{false};         ///< A step of the station's build threw (@c err holds the text).
     Eigen::MatrixXd  A_s,                  ///< Shared-border part of the Jacobian (one row per data or constraint row).
                      A_r;                  ///< Local-nuisance part of the Jacobian (same rows).
     Eigen::VectorXd  w,                    ///< Per-row information weights.
                      y;                    ///< Per-row innovations.
-    int              np{0};                ///< Pivot ambiguity pins folded in (pivot only).
-    std::map<int,int> h2local;             ///< H-column -> A_r-column map (back-substitute the slant-iono nuisance for the viz trace).
+    int              np{0};                ///< Hard gauge pins folded in (ambiguity and, under eq34, phase-bias pins).
+    std::map<int,int> h2local;             ///< Slot index -> A_r column of each estimated slot (later build steps, harvest, traces).
     /// One contribution tag per row of @c A_s / @c A_r, in row order
     /// (network/assembly/Contributions.hpp): every site that appends rows appends their tags in
     /// lockstep, so the row's kind, satellite and signal travel with it.  Every reader that
-    /// asks what a row is reads its tag (filter/NetworkRowClassify).
+    /// asks what a row is reads its tag (network/assembly/RowClassify.hpp).
     std::vector<RowTag> row_tags;
     /// The split's data rows: rows [0, n_data_rows) of the block are the station's
     /// data rows (@c StationDataRows::rows()), everything after them is appended (the tag
@@ -1411,29 +1411,29 @@ struct StationAssembly {
     /// The serial consume folded @c carry_cols through @c addStationPrior (the entries count
     /// as folded contributions only then).
     bool carry_prior_folded{false};
-    /// What the GIM ionosphere row builder did on this station-epoch (
-    /// suspect 4: it was called and silently inert on the golden).
+    /// What the GIM ionosphere row builder did on this station-epoch (a builder that is called and
+    /// adds nothing is visible here).
     GimRowsOutcome gim_rows{GimRowsOutcome::NotCalled};
     /// SD-EWL rows the builder reported this station-epoch (the change of the station's
     /// @c sd_ewl_ctr.rows_built over the call; the tag check compares it with
     /// the @c SdEwl tags).
     long long sd_ewl_rows{0};
-    /// The anchor-level hold of this station-epoch (card ALD): one record per constellation
+    /// The anchor-level hold of this station-epoch: one record per constellation
     /// the step considered, written in the parallel produce, read by the serial tally; and the
     /// rows it appended (the tag check compares it with the @c AnchorLevelHold tags).  Both
     /// empty on every unarmed run.
     std::vector<LevelHoldRecord> level_hold;
     long long level_hold_rows{0};  ///< Rows the anchor-level hold appended this station-epoch.
     /// The station's parameter inventory of this epoch: every state column
-    /// classified, with the disposition networkSplitStation_ gave it.  Written by this
+    /// classified, with the disposition networkSplitStation gave it.  Written by this
     /// station's produce iteration only, drained serially after PASS B
     /// (networkParamInventoryDrain).  Trace class: nothing in the solve reads it.
     StationParamSlot param_inv;
     std::string      err;                  ///< Diagnostic (mismatch detail or exception text).
-    // Phase-leveling carry (increment 1): built in PASS B, consumed serially.
-    std::vector<Eigen::Index> carry_cols;  ///< A_r columns receiving a carried prior (ascending, for determinism).
-    Eigen::VectorXd           carry_dNrr;  ///< Per-column information increment Λ = 1/var_eff.
-    Eigen::VectorXd           carry_dur;   ///< Per-column RHS increment η = Λ·(value_abs − x_lin).
+    // Station diagonal priors: receiver code bias, ring-fix holds, oracle pins; without coupling rows also the carries.
+    std::vector<Eigen::Index> carry_cols;  ///< A_r columns receiving a diagonal prior (ascending, for determinism).
+    Eigen::VectorXd           carry_dNrr;  ///< Per-column information increment Λ = 1/σ² of the prior.
+    Eigen::VectorXd           carry_dur;   ///< Per-column RHS increment η = Λ·(target − x_lin).
     // The station's own datum rows (network.station_prior_before_pd),
     // held apart from the carry above so that they can be handed to addStation and
     // folded into N_rr/u_r before its positive-definiteness test.  Otherwise the test
@@ -1445,7 +1445,7 @@ struct StationAssembly {
     // does not sum.  Empty means nothing to fold early.
     std::vector<Eigen::Index> prior_cols;  ///< A_r columns receiving a pre-PD datum row (ascending).
     Eigen::VectorXd           prior_dNrr;  ///< Per-column information increment Λ = 1/σ².
-    Eigen::VectorXd           prior_dur;   ///< Per-column RHS increment η = Λ·(0 − x_lin).
+    Eigen::VectorXd           prior_dur;   ///< RHS η = Λ·(target − x_lin); target 0, or the carry (rx_gf_datum hard).
     // Conditional coupling rows (network.carry_conditional_coupling).  The
     // appended rows live in A_s/A_r (not in carry_cols), so the within-epoch RAIM
     // refloat must know which rows to withhold.  cpl_row_start = the first A_s/A_r row
@@ -1489,17 +1489,17 @@ struct StationAssembly {
     /// row and term counts, accumulated in the parallel produce phase and folded into
     /// the run totals serially afterwards.  All zero when the knob is off.
     CouplingExactCounters     cxu{};
-    /// Inject-site free-epoch skips taken this station-epoch: the arc had a live carry
-    /// that the latched set suppressed (SPEC_slip_relevel_walk).
+    /// Ambiguity columns of this station-epoch in the latched free set, carried or not (SPEC_slip_relevel_walk).
+    /// The leveling vehicle does not inject them; the float vehicle folds them at birth strength.
     long long                 relevel_free_skips{0};
-    /// Carried leveling priors this station skipped because their gap exceeded
-    /// @c phase_leveling_max_gap_s (SPEC_withhold_era_release §8).  This skip, not the
-    /// post-harvest prune, is the "cliff" mechanism: the entry is not erased, only not
-    /// injected, so the arc solves free and is re-stashed from one epoch of code.
+    /// Carried leveling priors of this station whose gap exceeded @c phase_leveling_max_gap_s at the inject
+    /// (SPEC_withhold_era_release §8).  On the leveling vehicle this skip, not the post-harvest prune, is the
+    /// "cliff" mechanism: the entry is not erased, only not injected, so the arc solves free and is re-stashed
+    /// from one epoch of code.  The float vehicle folds it at birth strength (@c prm_amb_gap_skip counts the skips).
     /// Accumulated per station in the parallel produce phase and folded into the run
     /// counters serially afterwards, like @c relevel_free_skips.
     long long                 inject_stale_skips{0};
-    /// (network/assembly/Responses.hpp): the carried-instance responses
+    /// The carried-instance responses (network/assembly/Responses.hpp)
     /// taken in the parallel produce phase, one per @c ResponseSite, accumulated per
     /// station and folded into @c NetworkServiceCounters::prm_resp serially afterwards,
     /// like @c relevel_free_skips.  Count-only: no decision reads them.
@@ -1538,7 +1538,7 @@ struct StationAssembly {
     /// at most the station's hold-table hits.
     std::vector<std::pair<std::string, std::string>> rfix_skip_arcs[4];
     /// Per folded (sat, signal) ambiguity column of this station-epoch, the variance
-    /// the fold used and the route it took (RF-1 §7.4, @c network.trace_amb_state).
+    /// the fold used and the route it took (@c network.trace_amb_state).
     /// Filled only when the trace is armed; otherwise the map is never touched, and an
     /// unarmed run pays one bool test per column.  Read by the serial harvest, which
     /// owns the row write.  Recorded in the parallel produce phase into this station's
@@ -1550,8 +1550,8 @@ struct StationAssembly {
     std::map<std::pair<std::string, std::string>, std::pair<double, AmbFoldRoute>>
         amb_state_fold;
     /// This station-epoch's jointly whitened leveling-carry block ingredients (F3,
-    /// network.phase_leveling_local_block, SPEC_amb_iono_split_overcount).  Empty when
-    /// the knob is off, when the station had no injectable carried column, or when the
+    /// network.phase_leveling_local_block or the float vehicle, SPEC_amb_iono_split_overcount).  Empty when
+    /// neither is armed, when the station had no injectable carried column, or when the
     /// block's factorization fell back to per-column rows.  Read by the within-epoch
     /// RAIM refloat, which re-whitens the surviving columns (the whitening mixes the
     /// block's rows, so a refloat cannot zero a single output row).  All F3 counts below
@@ -1564,7 +1564,7 @@ struct StationAssembly {
     long long                 pl_blk_col_refused{0};   ///< Block columns dropped by the scalar-row screen (non-finite RHS or σ² ≤ 0; F3).
     long long                 pl_blk_fallback{0};      ///< Block factorization failed after the ridge retry, so this station-epoch emitted per-column rows instead (F3).
     /// Dimension of the block that failed to factorize this station-epoch, 0 when none
-    /// did (RF-1 step 3, design risk #3).  Under the @c float_kf vehicle a fallback is
+    /// did (risk 3 in section 8 of RF-1_float_ambiguities_design.md).  Under the @c float_kf vehicle a fallback is
     /// not the degradation of an optional knob but a change of vehicle for one
     /// station-epoch, so the serial scatter logs it at WARN with the station's identity
     /// and this dimension, and the run-end bar fails the run above 1 % of attempted
@@ -1614,7 +1614,7 @@ struct StationAssembly {
     // The ZWD column carried inside the F3 block (B9-in-block, network.carry_zwd_in_block).
     long long                 pl_blk_zwd_cols{0};           ///< ZWD column admitted into the block build this station-epoch (0 or 1): it passed the scalar screen and became a row of Σ.  A block that then failed to factorize still counts here; read it against @c pl_blk_fallback and @c pl_blk_zwd_fallback_diag, which say how many of those admissions did not end up folded.
     long long                 pl_blk_zwd_fallback_diag{0};  ///< ZWD fell back to the B9 diagonal row this station-epoch (no block, or the block's factorization failed).
-    long long                 pl_blk_zwd_missing_cross{0};  ///< (ambiguity, ZWD) pairs zeroed for a missing harvest cross term: a subset of pl_blk_pair_missing, split out so that the ZWD's own coupling can be read separately.
+    long long                 pl_blk_zwd_missing_cross{0};  ///< (ZWD, other) pairs zeroed for a missing harvest cross term: a subset of pl_blk_pair_missing, split out so that the ZWD's own coupling can be read separately.
     /// True when this station-epoch's ZWD folded through the whitened block
     /// (B9-in-block), so that @c pl_zwd.col names one of the block's local columns and
     /// the block row whose @c cpl_row_local_cols entry equals it is the ZWD row.  The
@@ -1665,8 +1665,8 @@ struct StationAssembly {
     /// network.carry_iono_in_block is on.
     std::vector<std::tuple<std::string, Eigen::Index, double>> pl_iono;
     /// rx-CB carry (docs/record/SPEC_rx_cb_carry.md): present receiver code-bias columns
-    /// (state key, A_r col, x_lin) recorded for the post-solve harvest.  Filled only
-    /// under network.carry_rx_code_bias; same tuple shape as pl_rpb.
+    /// (state key, A_r col, x_lin) recorded for the post-solve harvest.  Filled under network.carry_rx_code_bias
+    /// or network.rx_code_bias_datum (the harvest reads it only under the first); same tuple shape as pl_rpb.
     std::vector<std::tuple<std::string, Eigen::Index, double>> pl_cb;
     // Phase colour (network.phase_colour_state): the present phase-colour columns and the
     // edges of their priors this station-epoch (produce-phase locals, summed serially).
@@ -1682,7 +1682,7 @@ struct StationAssembly {
     long long zwd_birth_fallback_rows{0};  ///< Of those, rows on the fallback mean (no GPT3 value at the station).
     // --- The station position prior (network.station_position_prior; network/carry/StationPositionPrior.hpp) ---
     /// The block's east, north and up columns this epoch (A_r columns; -1: the axis is held or unobserved).
-    /// Written by networkStationPositionBlockCols, read by the birth step and the harvest.
+    /// Written by the birth step (networkStationPositionRows), read by the harvest and by an opening's re-solve.
     std::array<Eigen::Index, 3> pl_pos{{-1, -1, -1}};
     bool pl_pos_present{false};   ///< At least one position column is in this epoch's block (the harvest's record).
     /// Per axis: the carried offset folded this epoch (through the whitened block, or the scalar row
@@ -1704,7 +1704,7 @@ struct StationAssembly {
     std::vector<std::pair<Eigen::Index, RowVarParts>> pos_var_parts;
     /// Per axis, the row of A_s / A_r holding the axis's backstop, return or birth row (-1: none).
     std::array<Eigen::Index, 3> pos_prior_row{{-1, -1, -1}};
-    int pl_cb_datum_rows{0};   ///< Zero-mean DCB prior rows folded this station-epoch (RXCB-DATUM; summed serially).
+    int pl_cb_datum_rows{0};   ///< Receiver DCB datum rows placed this station-epoch (RXCB-DATUM; summed serially).
     /// The receiver geometry-free datum's records, one per DCB column (network.rx_gf_datum
     /// birth_prior or hard; empty under prior_refold).  Summed serially by networkRxGfDatumTally.
     std::vector<RxGfDatumRecord> rx_gf;
@@ -1712,13 +1712,13 @@ struct StationAssembly {
     int pl_cb_innov_skips{0};  ///< rx-CB priors withheld by the innovation gate (receiver-reset response).
     /// Per-row position partial @f$\partial y_i/\partial\delta p@f$ for the station
     /// congruence screen (docs/record/SPEC_redundancy_census.md CG-INC-0), expressed in the
-    /// station's local ENU frame: @c m_data × 3, row-aligned with the first @c m_data
+    /// station's local ENU frame: @c n_data_rows × 3, row-aligned with the first @c n_data_rows
     /// rows of @c A_s / @c A_r / @c w / @c y.
     ///
-    /// The network holds every station coordinate fixed, so @c networkSplitStation_
-    /// drops the three position columns of @c H (they would break @c A_r's
-    /// linear-in-observation invariant; see the A6 guard there), and no other structure
-    /// in the run retains the geometry of a row.  A wrong held coordinate is therefore
+    /// Without network.station_position_prior every coordinate is held, so @c networkSplitStation drops the
+    /// three position columns (its linearity scan throws if one reaches @c A_r), and no other structure
+    /// in the run retains the geometry of a row; with the prior the split keeps them as east, north and up
+    /// offsets, and this block is still the screen's own copy.  Without the prior a wrong held coordinate is
     /// invisible to every other armed tier: median polish removes the station common
     /// effect, per-row w-tests see only what is left after absorption, and the
     /// (station, satellite) block test pools one line of sight while a coordinate error
@@ -1751,7 +1751,7 @@ struct StationAssembly {
     std::vector<std::string>  sd_ewl_trace;
     /// Chain-pin audit (docs/record/SPEC_synthetic_minimum_network.md §14 T1, measured
     /// record §12.8): per (constellation, signal) fold tallies for this station-epoch's
-    /// elected datum pins, keyed `"<cons>|<signal>"` (the election's @c dr_key), with
+    /// elected datum pins, keyed `"<cons>|<signal>"` (the election's band text, @c chainBandText), with
     /// value {folded, miss_state, miss_row} counting @c foldAmb / @c foldRpb outcomes.
     /// Those lambdas return early without a message when the elected ambiguity or RPB
     /// has no state index or no live phase row this epoch, so an armed chain datum that
@@ -1788,7 +1788,7 @@ struct StationAssembly {
 /// Returns false when @c blk.Sigma is not n×n or the factor is non-SPD after the retry
 /// (the caller falls back to per-column rows, or drops the block for a refloat
 /// re-solve); m = 0 returns true with empty outputs.  Header-inline because its two
-/// callers (the builder's primary build and the run-TU refloat re-whiten) must share
+/// callers (the builder's primary build and the within-epoch tier's re-whiten, RaimWithinEpoch.cpp) must share
 /// one codegen, so that the re-whitened survivors are the rows the primary build would
 /// have emitted for that column set.
 ///
@@ -1850,7 +1850,7 @@ inline bool whitenLocalBlock(const PlBlockRaw& blk,
 /// from the clock's Allan / Hadamard deviation.  Over a step @c dt the transition is
 /// Φ = [[1, dt], [0, 1]] and the process-noise covariance is
 ///   Q(dt) = [[q1·dt + q2·dt³/3,  q2·dt²/2], [q2·dt²/2,  q2·dt]].
-/// Carried across epochs in the driver (the @c clock_osc map).  When network.clock_model is
+/// Carried across epochs in the satellite table (@c net::SatelliteState::clock_osc).  When network.clock_model is
 /// on it replaces the scalar random-walk clock carry (var_eff = var + q_clock·dt).  Its
 /// tight, drift-following prediction turns a self-consistent lock-in into a large
 /// normalized innovation (a detectable dynamics fault) rather than a magnitude that no
@@ -1877,7 +1877,7 @@ struct ClockOscPred {
 
 /// Per-satellite state of the guarded temporal clock anchor (
 /// docs/record/SPEC_clock_temporal_anchor.md).  Two states: ANCHORED (the clock's D2 carry
-/// folds at @c network.clock_anchor_q) and LOOSE (it folds at the legacy
+/// folds at @c network.clock_anchor_q, or at its @c network.clock_anchor_q_classes rate) and LOOSE (at the legacy
 /// @c filter.process_noise.sat_clock_q, the behaviour without the anchor, which is
 /// what bounds a decoupled satellite; standing invariant #7).
 ///
@@ -1891,10 +1891,10 @@ struct ClockAnchorSat {
     int    in_band{0};         ///< consecutive in-band epochs accumulated while LOOSE
     bool   anchored{false};    ///< false = LOOSE (born LOOSE; re-validation required)
     bool   ever_anchored{false};  ///< the guard has anchored this satellite before (measure-only: separates a re-coupling from the first engagement in the response count)
-    bool   folded{false};      ///< a clock prior is folded for this satellite this epoch and is still standing (guard eligibility; cleared when the guard withdraws it)
+    bool   folded{false};      ///< a clock prior was folded for this satellite this epoch and has not tripped (guard eligibility; any trip clears it, withdrawn or not)
     bool   folded_anchored{false};  ///< …and it was the ANCHORED variance
     bool   stale_pending{false};    ///< the fold found the carry older than the staleness bound and fell back to the LOOSE variance; the guard owns the state transition, event and mark, so every decoupling edge goes through one path
-    bool   slip_clk_pending{false}; ///< the fold took an ANCHORED satellite LOOSE because the IF-TD pools read a satellite clock event this epoch (network.cycle_slip.if_phase_td_sat_clock_event); the guard owns the state transition, event, wire mark and trip record, as for stale_pending
+    bool   slip_clk_pending{false}; ///< the fold took an ANCHORED satellite LOOSE on a satellite clock event (network.cycle_slip.if_phase_td_sat_clock_event, network.clock_anchor_step_release); the guard owns the state transition, event, wire mark and trip record, as for stale_pending
     double gap_from_s{0.0};         ///< the last fold before the gap that set @c stale_pending (continuous-GPS seconds)
     bool   by_stop{false};          ///< let go by a stop of the whole network alone, its held integers tested (ringFixStopReleasedClock): one in-band epoch re-couples it.  Cleared by the re-coupling, by a failed test and by every other decoupling
     int    phi_withheld_run{0};     ///< consecutive guard epochs up to the last one whose phase trip the clock-share requirement withheld (network.clock_anchor_clock_k); > 0 = a withhold episode is open, and the first epoch without a withhold closes it with an event.  0 with the knob off
@@ -1907,14 +1907,14 @@ enum class ClockStepCause : std::uint8_t {
 };
 
 /// Run state of the guarded temporal clock anchor.  Lives in
-/// NetworkCarryState.  Not snapshotted, by design (an exemption from the three-place
-/// rule): a warm resume is an invariant #1 event (the F1 rule), so every satellite must
-/// re-earn the anchor from LOOSE after a resume rather than inherit a stiffness whose
-/// evidence was not carried across.
+/// NetworkCarryState.  A snapshot holds the per-satellite state only under network.state_snapshot_frame_capture, and
+/// a resume puts it back, the anchored state included, only under network.resume_frame_restore.  Without them
+/// every satellite must re-earn the anchor from LOOSE after a resume (an invariant #1 event, the F1 rule)
+/// rather than inherit a stiffness whose evidence was not carried across.
 struct ClockAnchorState {
     std::map<std::string, ClockAnchorSat> sat;  ///< Per-satellite anchor state, keyed by satellite id.
-    /// Satellites decoupled this epoch (the guard's output for the epoch), consumed by
-    /// the wire-mark queue and the event/counter tier.
+    /// Satellites decoupled this epoch (the guard's output for the epoch), read by the clones of the
+    /// phase-bias hold, the level innovation instrument and the guard's own withhold episodes.
     std::set<std::string> tripped;
     /// The satellites whose clock the guard declared moved this epoch: tripped by the test on
     /// the statistic or the absolute backstop, decoupled because the IF-TD pools read a
@@ -2004,8 +2004,8 @@ inline ClockOscPred clockOscPredict(const ClockOsc& s, double dt, double q1, dou
 // pre-pass and measurement-updated in the serial post-solve harvest via
 // shDevExactUpdate(); the parallel assembly only reads it (find, never insert), so it
 // is race-free by construction.  t_s = 0 marks a never-harvested (cold) entry.  With
-// the carry off, the output is byte-identical.  (The map instance @c sh_dev_carry
-// lives in NetworkCarryState.)
+// the carry off, the output is byte-identical.  (Each line of sight's entry is
+// @c net::LosState::sh_dev, network/state/Entities.hpp.)
 /// @brief The Gauss-Markov deviation carry of one (station, satellite) line of sight.
 struct ShDevCarry {
     double dev{0.0};     ///< Carried deviation (vertical TECU).
@@ -2219,7 +2219,7 @@ struct EpochStatusRow {
     // --- per-epoch carry churn (SPEC_day129_frame_guards P1-1) -----------------
     // The run-end log line reports run totals only, which cannot show whether
     // the churn spiked at a given epoch.  These are the same quantities differenced
-    // per epoch (NetworkInstallCarry).  Appended columns; existing positions are
+    // per epoch (networkInstallCarry).  Appended columns; existing positions are
     // preserved (as for T2d).
     std::optional<long long> n_d5_flags;       ///< Chord rows the post-solve innovation gate flagged this epoch.
     std::optional<long long> n_d5_retaps;      ///< Flagged chord rows re-tapped fresh at install this epoch.
@@ -2304,8 +2304,8 @@ struct EpochStatusRow {
     // byte-identical), blank on an epoch the tier did not assess.  sigma0_first is the
     // pre-adaptation σ̂₀, the null sample that QUEUE item 4 needs on disk (a trip
     // event otherwise carries it only in its detail span).  n_we_refloat_sats is the
-    // tier's own whole-satellite refloat count (n_refloat_sats above counts the
-    // clock-couple set, empty unless clock_monitor_couple_raim).  we_clk_move_* is the
+    // tier's own whole-satellite refloat count (n_refloat_sats above counts the satellites the clock model and the
+    // clock monitor refloat, and RAIM's only with clock_monitor_couple_raim).  we_clk_move_* is the
     // §5.07.2 impulse-channel meter: how far the within-epoch re-solves moved a
     // satellite clock away from the primary solve (0.0 = tier assessed, no re-solve).
     std::optional<double> sigma0_first;         ///< First-assess sigma0 of the within-epoch tier (pre-adaptation).
@@ -2317,22 +2317,22 @@ struct EpochStatusRow {
     std::optional<int>    sv_out;                ///< Stations out after this epoch's verdict.
 };
 
-/// Disposition of a relocated epoch-loop phase, consumed at the runNetwork call site
-/// (decomposition INC-7, plan §Control flow).  SkipEpoch stands for an epoch-loop
-/// `continue`; the site-specific bookkeeping (n_skipped, trace row, epoch-status row,
-/// the prev_week/prev_tow advance) stays inside the relocated body.  StopRun is
-/// reserved for a phase that would `break` out of the loop; none uses it, and the
-/// max-duration break stays in the prologue.
+/// Disposition of an epoch phase, read where the epoch function (Application::networkProcessEpoch_) and the
+/// solve glue call it (decomposition INC-7, plan §Control flow).  SkipEpoch ends the epoch and the run goes
+/// on to the next one; the bookkeeping (n_skipped, trace row, epoch-status row, the prev_week/prev_tow
+/// advance) is done inside the phase's body, or by networkSolveSkip for a stage of the solve glue.  StopRun is
+/// reserved for a phase that would end the run; none uses it, and the
+/// max-duration stop is the admission's (networkAdmitEpoch, network/driver/EpochAdmission.hpp).
 enum class EpochAction { Proceed, SkipEpoch, StopRun };
 
 /// @brief Per-epoch workspace of the network run loop: the RAIM-replay capture channel, the
 /// clock maps and the within-epoch culprit sets, built fresh every epoch.
 ///
-/// @internal Per-epoch workspace of Application::runNetwork (decomposition INC-4).
-/// Constructed fresh at the top of every epoch iteration and never hoisted for
-/// reuse: fresh construction is the per-epoch reset.  Its scope is the RAIM-replay
-/// capture channel, the two clock maps and the T2 culprit sets at the end; other per-epoch
-/// state joins as its consuming blocks move out of the run-loop TU (INC-7/9).
+/// @internal Per-epoch workspace of the epoch function (decomposition INC-4), the member @c ws of
+/// @c NetworkEpoch (network/driver/Epoch.hpp).  Constructed fresh with every epoch and never hoisted for
+/// reuse: fresh construction is the per-epoch reset.  It holds the RAIM-replay capture channel, the S-basis
+/// completion's eigenvalues, the two clock maps, the T2 culprit sets, and the hold rows left out and the pins
+/// loosened by the test of the held integers after a stop of the network.
 ///
 /// RAIM-replay capture channel (network.raim_within_epoch): the within-epoch re-solve
 /// (resolve_dropping) replays the epoch over a fresh beginEpoch(), so every
@@ -2355,31 +2355,31 @@ enum class EpochAction { Proceed, SkipEpoch, StopRun };
 ///     NetworkSbasis::kSbasisCompleteWeight, a compile-time constant, so no weight
 ///     field travels).  rows() == 0 means nothing to re-apply.
 ///   - cap_priors / cap_prior_kinds: the SH-VTEC pre-gate prior
-///     (networkInjectShVtecPrior_), the eq34 reattach-hygiene pin-bridge priors
+///     (networkInjectShVtecPrior), the eq34 reattach-hygiene pin-bridge priors
 ///     (network.phase_datum_time_linked), the drop-and-heal soft anchors
-///     (NetworkPhaseDatum healNearNullPhaseBias, gate-failure path), the
-///     code-bias bound prior (NetworkSolveGlue, network.cb_kaula_prior), the D2 diagonal
-///     carry prior and dense-fallback leftovers (networkInjectD2CarryPrior_), the
-///     two-state clock-model prior (networkInjectClockOscPrior_), and the a-priori
+///     (healNearNullPhaseBias in network/solve/PhaseDatum.cpp, gate-failure path), the
+///     code-bias bound prior (networkFoldCodeBiasKaulaPrior, network.cb_kaula_prior), the D2 diagonal
+///     carry prior and dense-fallback leftovers (networkInjectD2CarryPrior), the
+///     two-state clock-model prior (networkInjectClockOscPrior), and the a-priori
 ///     satellite-clock Tikhonov anchor.  Each writer appends its priors through
 ///     @ref networkCapturePriors with the kind its fold named, so cap_prior_kinds holds
 ///     one kind per entry of cap_priors and the replay's single re-fold of them is
 ///     recorded per kind.
 ///   - cap_dense_keys / cap_dense_cov: the C1 dense shared-carry fold
-///     (networkInjectD2CarryPrior_, dense-success branch only; its non-PD fallback
+///     (networkInjectD2CarryPrior, dense-success branch only; its non-PD fallback
 ///     routes through cap_priors like every diagonal prior).  On a clock clone epoch
 ///     they hold the marginal of the joint fold over the epoch's own columns, which is
 ///     the fold without the clones (the prior that the temporal clock anchor's phase statistic, the phase-visible NEES and
 ///     the smoothed-hold clone read), and the replay folds cap_ccl_* instead.
-///   - cap_ccl_on / cap_ccl_keys / cap_ccl_cov / cap_ccl_walk / cap_ccl_idle: the clock clone's
-///     joint fold (the stand-in block, the clones' walk factors) and the idle clones'
-///     isolated priors (filter/NetworkClockClone); empty and false when off.
-///   - cap_shx: the shared history's priors (filter/NetworkSharedHistory); empty off.
-/// The Q3 clock-anchor guard (NetworkClockAnchor) also edits the capture: before its
+///   - cap_ccl_on / cap_ccl_keys / cap_ccl_cov / cap_ccl_walk / cap_ccl_walkQ / cap_ccl_idle: the clock clone's
+///     joint fold (the stand-in block, the clones' walk factors and their joint covariance) and the idle clones'
+///     isolated priors (network/carry/ClockClone.hpp); empty and false when off.
+///   - cap_shx: the shared history's priors (network/carry/SharedHistory.hpp); empty off.
+/// The Q3 clock-anchor guard (network/solve/ClockAnchor.cpp) also edits the capture: after each successful
 /// re-solve it removes the withdrawn satellites' clock priors from cap_priors (and their
 /// kinds from cap_prior_kinds, in step) and
 /// marginalizes them out of cap_dense_keys / cap_dense_cov (and, on a clock clone
-/// epoch, removes their walk factors from cap_ccl_walk).
+/// epoch, out of cap_ccl_keys / cap_ccl_cov, and removes their walk factors from cap_ccl_walk).
 struct EpochWorkspace {
     Eigen::MatrixXd cap_H;                  ///< The W6 satellite code-bias datum constraint rows (see the writer-site list).
     Eigen::VectorXd cap_z;                  ///< Their targets.
@@ -2401,13 +2401,13 @@ struct EpochWorkspace {
     std::vector<NetworkEstimator::CloneWalk> cap_ccl_walk;         ///< the walk factors
     Eigen::MatrixXd cap_ccl_walkQ;                                 ///< the walks' joint covariance (empty: the per-walk form)
     std::vector<NetworkEstimator::SharedPrior> cap_ccl_idle;       ///< the idle clones' isolated priors
-    std::vector<NetworkEstimator::SharedPrior> cap_shx;            ///< the history columns' N(0, 1) priors (filter/NetworkSharedHistory)
+    std::vector<NetworkEstimator::SharedPrior> cap_shx;            ///< the history columns' N(0, 1) priors (network/carry/SharedHistory)
     /// The eigenvalues of the reduced normals the S-basis completion judged, when it folded
     /// nothing and no clone view stood in (network.sbasis_values_first; else empty).  Read by
     /// the rank gate's first evaluation, on the same matrix.
     Eigen::VectorXd sbc_spectrum;
     /// Two-state clock-model predictions stashed by the prior fold
-    /// (networkInjectClockOscPrior_), consumed by the post-solve normalized-
+    /// (networkInjectClockOscPrior), consumed by the post-solve normalized-
     /// innovation test (T5) later in the same epoch.
     std::map<std::string, ClockOscPred> clk_pred;
     /// Per-satellite folded a-priori clock-anchor information (Λ diagonal), populated
@@ -2472,7 +2472,7 @@ struct PhaseDatumCandidates {
     /// Per station: "sat_signal" -> "sat|signal|PB" (the per-(sat, signal)
     /// phase-bias states this station allocated in PASS A: the anchorable keys).
     std::vector<std::map<std::string, std::string>> usable_keys;
-    /// constellation -> station index -> # satellites tracked at >= pref_elev.
+    /// constellation -> station index -> # satellites tracked at >= network.phase_datum_pref_elev_deg.
     std::map<char, std::map<std::size_t, int>>      cover;
     /// constellation -> candidate station indices (can anchor >= 1 of its keys).
     std::map<char, std::set<std::size_t>>           cand_set;

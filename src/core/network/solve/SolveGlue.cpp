@@ -139,9 +139,9 @@ void networkPreGatePriors(NetworkRun& run, const NetworkEpoch& ep, const SolveDa
     // normals that the gate inspects.  No-op when no bridge is open.
     networkInjectPinBridgePrior(ctx, ws, est, within_epoch_armed, log);
     // Record this epoch's clock-datum verdict for the next election's bridge lifecycle.
-    // A pivot handover re-references every satellite phase bias (the phase observable
-    // ties δtˢ + b_s), so a level harvested before it belongs to the retired frame, and
-    // the bridge drops at the next hygiene pass with reason=datum.  The one-epoch
+    // After a pivot handover the bridge drops at the next hygiene pass with reason=datum.  The
+    // drop is on the safe side: a handover moves the constellation's clocks, and the phase biases
+    // have gauges of their own (network/solve/HandoverStransform.hpp).  The one-epoch
     // exposure is deliberate and bounded: the election commits to the bridge before
     // buildSharedDatum has chosen this epoch's pivots, and the row is soft, so a value
     // one epoch stale is outweighed by the data everywhere except along the gauge
@@ -192,10 +192,10 @@ void networkPostGatePriors(NetworkRun& run, const NetworkEpoch& ep, const SolveD
     // --- Clock-pivot handover S-transform
     // Re-express the changed constellation's carried shared means in the incoming clock
     // datum and mark them for fold release, so the prior below folds instead of being
-    // skipped for one epoch.  It sits immediately before the first fold that reads
-    // prev_carry: every consumer of the carry must see the same frame, and this is the
-    // last point at which that holds by construction rather than by an audit of the seams
-    // in between.  It runs after the ephemeris-cutover re-level so the two re-basings
+    // skipped for one epoch.  It sits just before the D2 carry prior, which folds the carried
+    // clocks.  The coupling rows of PASS B were built before it, on the carry as stashed; under
+    // network.handover_stransform_before_rows the transform runs ahead of PASS B instead and this
+    // call only keeps its books.  It runs after the ephemeris-cutover re-level so the two re-basings
     // compose in the order the carry experienced them: the cutover changes the a-priori
     // the carry is expressed against, and the handover changes the gauge the carry
     // realizes.  With the knob off it only counts the handover edge and the solve is
@@ -226,12 +226,12 @@ EpochAction networkPrimarySolve(NetworkRun& run, const NetworkEpoch& ep, const S
     const NetworkSbasis::Plan& plan = datum.plan;
     // ---- End of the bindings ----
     try {
-        // parallel_carry: all of est.solve() is Eigen-threaded work.  foldReducedDdPriors
-        // spreads its per-station reduction across threads itself (with Eigen pinned), and
-        // its dense GEMMs and the K×K middle inverse run under Eigen's own threading.  So,
+        // parallel_carry: Eigen stays pinned to one thread here.  foldReducedDdPriors spreads
+        // its per-station reduction and the columns of the K×K middle inverse across its own
+        // OpenMP threads, and un-pins Eigen itself around its one large product (G M Gᵀ).  So,
         // unlike the two isolated build/install GEMM stages, solve() is not wrapped in a
-        // CarryEigenScope: an un-pin here would nest the fold's OpenMP inside Eigen's GEMM
-        // threads.
+        // CarryEigenScope: an un-pin here would nest Eigen's threads inside the fold's OpenMP
+        // regions.
         x_s = est.solve(plan.shared_datum);
         // Debug: full-precision solve checksum for differencing A/B arms without print
         // precision loss.  Budgeted by n_cpl_solve_dump; log only.
@@ -266,10 +266,10 @@ NetworkSolveGlueResult networkSolveGlue(NetworkRun& run, const NetworkEpoch& ep,
     networkPostGatePriors(run, ep, datum, clk_model_warm, ws, events);
 
     // A clock-pivot handover re-references the whole shared solution; the forced bump
-    // steps both the phase and the code discontinuity counters at the next emit.  (The
-    // emitter detects the code per-(constellation, signal) sum-to-zero and IF-pin
-    // re-references from the emitted epoch itself, see NetworkProductEmitter; only this
-    // clock-pivot signal is known to the driver alone.)  The emitter datum bump
+    // steps the discontinuity counters at the next emit.  (The emitter detects a code
+    // channel's satellite-set change and a satellite's band change from the emitted epoch
+    // itself, see NetworkProductEmitter; this signal, like the pin re-selections and code-bias
+    // re-seeds that networkSolPrep marks, is known to the driver alone.)  The emitter datum bump
     // (markDatumChange) and the prev_pivot / last_pivot baseline advance are both
     // deferred to the emit site, because the maps must describe the datum of the last
     // emitted product (the consumer's view).  Advancing them here, before the solve,
@@ -288,11 +288,11 @@ NetworkSolveGlueResult networkSolveGlue(NetworkRun& run, const NetworkEpoch& ep,
 
     // Satellites whose carried shared state (clock and coupled phase/code bias) is
     // refloated at the end-of-epoch stash: those flagged by the per-satellite clock
-    // monitor (networkClockQc; it detects a lone lock-in that the σ̂0 RAIM misses) and, only when
-    // clock_monitor_couple_raim is opted in, every satellite the within-epoch or
-    // post-fit RAIM flags, so a slip that leaked into the shared clock reinitializes the
-    // clock as well as the ambiguity.  Empty unless network.clock_monitor, so the stash
-    // is byte-identical when off.
+    // monitor (a lone lock-in that the σ̂0 RAIM misses) or by the clock model's innovation test,
+    // both in networkClockQc, and, only when clock_monitor_couple_raim is opted in, every satellite
+    // the within-epoch or post-fit RAIM flags, so a slip that leaked into the shared clock
+    // reinitializes the clock as well as the ambiguity.  Empty with network.clock_monitor and
+    // network.clock_model both off, so the stash is then byte-identical.
     // Retro-bump / URA-inflate feed: the union of satellites that any QC
     // tier flags this epoch, independent of clock_monitor_couple_raim.
     // clock_refloat_sats captures the RAIM tiers only under the couple opt-in (it drives
@@ -339,7 +339,7 @@ NetworkSolveGlueResult networkSolveGlue(NetworkRun& run, const NetworkEpoch& ep,
 /// live tail can tell "withheld" from "producer died".  Before the deferred product
 /// writer opens (at the first emit) it is buffered in setup.pending_h_pre_open and flushed at
 /// the open, so a leg that opens inside a withhold era still records the era; with no product
-/// path (or a v1 immediate open) there is nothing to flush into.  withheld="*" means the whole
+/// path, or after an open that failed, there is nothing to flush into.  withheld="*" means the whole
 /// epoch.  One statistic per wire: when the census feed is armed every H site carries it;
 /// otherwise the caller passes its own (0.0 when unavailable, the H grammar's sentinel).
 /// @param run    The run: the product writer or setup.pending_h_pre_open is written.

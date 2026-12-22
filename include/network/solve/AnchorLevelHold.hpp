@@ -1,7 +1,7 @@
 #pragma once
 /**
  * @file AnchorLevelHold.hpp
- * @brief An anchor station's level directions held as part of the phase datum (card ALD).
+ * @brief An anchor station's level directions held as part of the phase datum.
  *
  * ### What the hold is
  *
@@ -13,7 +13,7 @@
  * the move on the pinned ambiguities, and the station's level then moves together with the
  * phase biases its pins define: that joint direction is invisible to all data and is closed
  * only by the station's carried coupling, conditionally on the shared state.  A push on the
- * anchor's level is a push on the phase biases it defines (card R1D, the anchor loop).
+ * anchor's level is a push on the phase biases it defines (the anchor loop).
  *
  * The hold closes that direction in the datum itself.  While a station anchors at least one
  * family of a constellation, one local row per such constellation is added beside its pins:
@@ -25,8 +25,8 @@
  * carried values of those columns and @c x_lin this epoch's linearization point.  The row
  * holds the carried part of the station's level at its carried value; a column with no carry
  * (a returning line of sight, an arc the slip response freed or dropped this epoch, a pinned
- * ambiguity) is free in it.  At a handover the successor's hold starts at its own carried
- * level, as its pin value does, and the outgoing station's hold ends when it anchors no family
+ * ambiguity) is free in it.  At a handover the successor's hold starts at its own carried level, as its pin does
+ * under network.phase_datum_handover_continuous, and the outgoing station's hold ends when it anchors no family
  * of the constellation.  With @c network.phase_datum_anchor_level_hold_all_stations the row is
  * built at every station with a level direction, the minimum-constraint completion of every
  * station level.
@@ -41,12 +41,12 @@
  *    (read only, the parallel produce), appends the rows and records what it did in the
  *    station's slot.
  *  - @ref GnssProcessor::networkAnchorLevelHoldTally "networkAnchorLevelHoldTally": the serial tally after the produce: the counters, the
- *    per-station memo and the hold's edges as events (standing invariant 7): @c hold_start,
- *    @c hold_end and, when one station's hold of a constellation ends in the epoch another's
- *    starts, @c hold_handover, all on the @c ANCHOR_LEVEL tier of network_events.csv.
+ *    per-station memo and the hold's edges as events (standing invariant 7), on the @c ANCHOR_LEVEL tier of
+ *    network_events.csv: @c hold_start, @c hold_end and, when one constellation has both in an epoch, @c hold_handover.
  *  - @ref GnssProcessor::networkAnchorLevelHoldRunEnd "networkAnchorLevelHoldRunEnd": the run-end report.
  *
- * Off (@c network.phase_datum_anchor_level_hold false): no row, no record, no event, no line.
+ * Off (@c network.phase_datum_anchor_level_hold false, as in every reference file): no row, record, event or line.
+ * At the field event the hold was built for, the held level still stepped, half as far, and two others twice as far.
  */
 
 #include "common/GnssIdentity.hpp"   // System
@@ -75,7 +75,7 @@ enum class StationStep : std::uint8_t;
 inline constexpr double kAnchorLevelHoldWeight = 1e10;
 
 /// The data-only null-space threshold: an eigenvalue below this fraction of the largest is
-/// null (the threshold of the RHS attribution's level readout, card R1D).
+/// null (the threshold of the RHS attribution's level readout).
 inline constexpr double kAnchorLevelNullTol = 1e-11;
 
 /// The split threshold: a singular value of the null basis restricted to the columns outside
@@ -157,14 +157,14 @@ const char* levelHoldSkipName(LevelHoldSkip s);
 // ---- PASS B station step ----
 
 /**
- * @brief The anchor-level hold rows of one station (card ALD).
+ * @brief The anchor-level hold rows of one station.
  *
  * Step `anchor_level_hold` of kStationBuildSteps (network/assembly/StationBuild.hpp), right
  * after `phase_datum_pins`; its kind: AnchorLevelHold.  Gated on
  * @c ctx.knobs.pd_anchor_level_hold.  For every constellation the station anchors a family of
  * (every constellation with level columns under @c pd_anchor_level_hold_all) it takes the
  * level direction of the block's data rows, restricts it to the columns whose carry is live
- * this epoch (an ambiguity with a leveling-carry entry that is not gauge-pinned, not freed,
+ * this epoch (an ambiguity with a leveling-carry entry inside its horizon that is not gauge-pinned, not freed,
  * not pending a re-seed and not dropped this epoch; a slant ionosphere with its in-block carry
  * inside its horizon; a receiver code bias with its carry inside its horizon) and appends one
  * row at the pins' weight aimed at the carried level.  Records one @ref GnssProcessor::LevelHoldRecord "LevelHoldRecord" per
@@ -202,12 +202,12 @@ void networkAnchorLevelHoldTally(NetworkRunContext& ctx, NetworkRunTraces& trace
 // ---- Run-end report ----
 
 /**
- * @brief Run-end report: the anchor-level hold of the phase datum (card ALD).
+ * @brief Run-end report: the anchor-level hold of the phase datum.
  *
  * The subsystem's one row of kNetworkRunEndReports.  Gated on
  * @c ctx.knobs.pd_anchor_level_hold.  Prints the rows built and the station-epochs held by
  * constellation, the columns a row holds by kind and the columns it leaves free by cause, the
- * tenure records that built no row by cause, the edges (starts, ends, handover epochs), the
+ * records that built no row by cause, the edges (starts, ends, handover epochs), the
  * largest innovation and the largest off-constellation loading (the clock-gauge premise).  An
  * armed run that built no row is reported as armed and inert (standing invariant 4).
  *
