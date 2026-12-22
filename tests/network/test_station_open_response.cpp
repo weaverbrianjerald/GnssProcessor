@@ -37,6 +37,7 @@
 
 #include "../support/CarriedTerms.hpp"     // coupledShared: a carried term with its identity
 #include "../support/NetworkTestRun.hpp"
+#include "../support/ReferenceWithoutStationKeys.hpp"
 #include "../support/TestTempDir.hpp"
 
 #include "atmosphere/GlobalIonosphereMap.hpp"
@@ -110,6 +111,7 @@ bool loadOpen(const Edit& edit, GnssConfig& cfg, const std::string& tag) {
     const fs::path src = fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json";
     std::ifstream in(src);
     nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
+    gnss_test::withoutStationKeys(j);   // the cases write the state of the station keys themselves
     j["network"]["station_position_prior"]     = true;
     j["network"]["station_position_sigma_h_m"] = kSigH;
     j["network"]["station_position_sigma_u_m"] = kSigU;
