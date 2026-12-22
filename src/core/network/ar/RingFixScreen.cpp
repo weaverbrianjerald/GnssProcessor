@@ -240,7 +240,7 @@ void networkRingFixScreenAct(NetworkRun& run, const NetworkEpoch& ep, const Ring
             action = "release";
         } else if (l.role == RingFixScreenRole::Tree) {
             const net::ArcTuple edge{l.id.station, l.id.sat, l.id.sig1};
-            if (T.requests.count(edge) != 0) continue;   // the tree-edge test asks for the same cut
+            if (T.requests.count(edge) != 0) continue;   // asked for already: the tree-edge test or the test after a stop
             if (T.cut.count(edge) != 0) {                // cut a moment ago: the chain's answer has the event window
                 ++tally.cut_waiting;
                 continue;

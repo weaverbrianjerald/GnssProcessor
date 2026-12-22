@@ -308,7 +308,8 @@ bool responseSiteArmed(ResponseSite s, const NetworkKnobs& k, const GnssConfig& 
         case R::AmbPendingReseedSkip: return k.pl_on && !k.carry_invariant;
         case R::AmbT2ReplayFree:
             return k.pl_on && !k.carry_invariant && config.networkRaimWithinEpoch();
-        case R::AmbGapSkip:           return levelInject;
+        // Also the float vehicle's, for an entry from before a stop whose held integers are tested together.
+        case R::AmbGapSkip:           return levelInject || (k.pl_on && !k.carry_invariant && nc.ring_fix.network_stop_test_level > 0.0);
         case R::AmbGapPrune:          return ambCarried;
         case R::AmbRaimDrop:          return k.raim_on && k.pl_on && k.amb_float_kf;
         case R::AmbRaimErase:         return k.raim_on && ambCarried && !k.amb_float_kf;

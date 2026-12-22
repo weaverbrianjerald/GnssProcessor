@@ -6,15 +6,22 @@
  */
 #include <gtest/gtest.h>
 
+#include "../support/NetworkTestRun.hpp"
 #include "../support/TestTempDir.hpp"
 
 #include "common/Constants.hpp"
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
+#include "math/TimeUtils.hpp"
 #include "network/ar/RingFix.hpp"
+#include "network/ar/RingFixHold.hpp"
 #include "network/ar/RingFixScreen.hpp"
+#include "network/driver/Epoch.hpp"
+#include "network/driver/Run.hpp"
 #include "network/qc/LinkIonoScreen.hpp"
+#include "network/solve/ChainFrame.hpp"
+#include "network/state/RunContext.hpp"
 
 #include <spdlog/sinks/ostream_sink.h>
 #include <spdlog/spdlog.h>
@@ -488,6 +495,103 @@ TEST(LinkIonoScreenDecision, WithoutTheScreenNothingChanges) {
         EXPECT_EQ(a.rf.links.at(o.id).held, b.rf.links.at(o.id).held);
         EXPECT_FALSE(b.rf.links.at(o.id).monitor_trip);
     }
+}
+
+// ---- Beside the test after a stop of the network ----
+
+/// A tree edge of station 0 as the screen names it.
+RingFixScreenLink namedEdge(const std::string& sat) {
+    RingFixScreenLink l;
+    l.id = {0, sat, "L1C", "L5Q"};
+    l.role = RingFixScreenRole::Tree;
+    l.group = "E|L1C";
+    l.lambda1 = kL1;
+    l.lambda2 = kE5a;
+    l.reading.state = LinkIonoState::Named;
+    l.reading.off_m = l.reading.step_m = 0.565;
+    return l;
+}
+
+// Both features ask the next election to unseat a tree edge, through one list of requests.  The test after a stop
+// (network.ring_fix.network_stop_test_level) runs inside the solve, before the screen: an edge it asked for keeps its request
+// and is answered in its own counters; an edge the screen alone names is answered in the screen's.
+TEST(LinkIonoScreenAndStopTest, EachRequestIsAnsweredByTheOneThatAskedForIt) {
+    NetworkTestRun fx;
+    fx.setup().stations.resize(2);
+    fx.setup().stations[0].name = "AAAA00SIM";
+    fx.setup().stations[1].name = "BBBB00SIM";
+    fx.ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+    NetworkRingFix& rf = *fx.ctx().carry.ring_fix;
+    rf.link_iono_screen = true;
+    rf.network_stop_test_level = 0.001;
+    const RingFixScreenTally& tally = fx.ctx().counters.link_screen;
+    const net::ArcTuple stop_edge{0, "E05", "L1C"}, screen_edge{0, "E07", "L1C"};
+    const auto epoch = [&fx](double tow) -> NetworkEpoch& {
+        NetworkEpoch& e = fx.newEpoch(GnssTime{2444, tow});
+        e.clock = EpochClock{30.0, TimeUtils::continuousGpsSeconds(e.se.time), true};
+        return e;
+    };
+    const auto act = [&fx](const NetworkEpoch& e, const std::vector<std::string>& sats) {
+        RingFixScreenEpoch s;
+        s.on = true;
+        s.dt_s = 30.0;
+        for (const std::string& sat : sats) s.links.push_back(namedEdge(sat));
+        networkRingFixScreenAct(fx.run(), e, s, {});
+    };
+
+    // The stop test has asked for E05's edge in this epoch's solve; the screen then names it and E07's.
+    NetworkEpoch& e1 = epoch(345600.0);
+    RingFixTreeEdgeCut asked;
+    asked.group = "E|L1C";
+    asked.sig2 = "L5Q";
+    asked.request_s = e1.clock.pl_now_s;
+    asked.stop_test = true;
+    rf.tree_edge.requests[stop_edge] = asked;
+    rf.stop_edges[stop_edge].sig2 = "L5Q";
+    act(e1, {"E05", "E07"});
+    ASSERT_EQ(rf.tree_edge.requests.size(), 2u);
+    EXPECT_TRUE(rf.tree_edge.requests.at(stop_edge).stop_test);
+    EXPECT_FALSE(rf.tree_edge.requests.at(stop_edge).screen);
+    EXPECT_TRUE(rf.tree_edge.requests.at(screen_edge).screen);
+    EXPECT_FALSE(rf.tree_edge.requests.at(screen_edge).stop_test);
+    EXPECT_FALSE(rf.tree_edge.requests.at(screen_edge).have_bar);
+    EXPECT_EQ(tally.named[static_cast<std::size_t>(RingFixScreenRole::Tree)], 2);
+    EXPECT_EQ(tally.cut_requested, 1);
+
+    // The election unseats both.
+    NetworkEpoch& e2 = epoch(345630.0);
+    auto chain = std::make_shared<ChainEpochObs>();
+    chain->armed = true;
+    for (const char* sat : {"E05", "E07"})
+        for (const char* sig : {"L1C", "L5Q"}) {
+            ChainDeseatObs d;
+            d.group = std::string("E|") + sig;
+            d.signal = sig;
+            d.station = 0;
+            d.sat = sat;
+            d.child = std::string("S:") + sat;
+            d.new_parent = "R:1";
+            d.tree_edge_split = true;
+            chain->deseats.push_back(d);
+        }
+    e2.events.phase_datum.chain = chain;
+    networkRingFixHoldTreeEdgeCuts(fx.run(), e2, RingFixChainFacts{});
+    EXPECT_TRUE(rf.tree_edge.requests.empty());
+    EXPECT_EQ(rf.stop.edges_unseated, 1);
+    EXPECT_EQ(tally.cut_deseated, 1);
+    EXPECT_EQ(tally.cut_in_place + tally.cut_gone, 0);
+    EXPECT_EQ(rf.tree_edge.cut.count(stop_edge), 0u);    // the stop test follows its edge itself
+    ASSERT_EQ(rf.tree_edge.cut.count(screen_edge), 1u);
+    EXPECT_EQ(rf.stop_edges.count(stop_edge), 1u);
+
+    // Named again inside the event window, the screen's edge is counted and not cut twice; after it, it is asked for again.
+    act(e2, {"E07"});
+    EXPECT_TRUE(rf.tree_edge.requests.empty());
+    EXPECT_EQ(tally.cut_waiting, 1);
+    act(epoch(345630.0 + rf.window_s), {"E07"});
+    EXPECT_EQ(rf.tree_edge.requests.count(screen_edge), 1u);
+    EXPECT_EQ(tally.cut_requested, 2);
+    EXPECT_EQ(rf.stop.edges_unseated, 1);
 }
 
 // ---- The start and the run end ----

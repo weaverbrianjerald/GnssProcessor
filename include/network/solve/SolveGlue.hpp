@@ -8,7 +8,7 @@
  * networkSolveGlue calls the stages below in this order and hands each the values the earlier
  * ones produced.  The order is load-bearing: the estimator accumulates the folds in this order
  * (its increments are not bit-symmetric), and every later stage reads what an earlier
- * one wrote.  Four stages can end the epoch, five ways; each way is a row of kSolveSkips.
+ * one wrote.  Five stages can end the epoch, five ways; each way is a row of kSolveSkips.
  *
  *  #   stage                         home                              hands on              exit
  *  1   networkCensusSigma0           filter/NetworkPrefitCensus        ctx.carry H sigma0
@@ -22,6 +22,7 @@
  *  9   networkClockModelWarm         filter/NetworkSolveGlue           clk_model_warm
  * 10   networkPostGatePriors         filter/NetworkSolveGlue           est priors, ws
  * 11   networkPrimarySolve           filter/NetworkSolveGlue           x_s                   SolveFailed
+ * 11a  networkRingFixStopTest        network/ar/RingFixStopTest        x_s, ws, ring fix     SolveFailed
  * 12   networkClockAnchorGuardEpoch  filter/NetworkClockAnchor         x_s, ws
  * 13   networkWithinEpochAdapt       filter/NetworkRaimWithinEpoch     WithinEpochOutcome    WeRestoreFailed
  * 14   networkSigma0Ceiling          filter/NetworkRaimWithinEpoch     Sigma0CeilingDecision Sigma0Withheld
@@ -38,6 +39,8 @@
  *    clock-clone view is formed (the gate then judges the clone-marginalized view);
  *  - after the gate, in this order: the ephemeris re-level, the handover S-transform, the D2
  *    carry prior, the clock-oscillator prior, the cold clock anchor (stage 10);
+ *  - stage 11a (the held integers after a stop of the network) replays the epoch, so it runs after
+ *    the primary solve and before every stage that judges the solution;
  *  - stage 12 runs after the solve and before T2, so a prior fault is refloated before T2
  *    attributes it to data;
  *  - stage 14's recorder edge precedes the epoch's SB_FRAMEDIAG consumer; its withhold tail

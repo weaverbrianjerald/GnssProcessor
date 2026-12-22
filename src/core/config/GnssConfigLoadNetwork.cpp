@@ -2237,6 +2237,15 @@ namespace GnssProcessor {
                 throw std::runtime_error("network.ring_fix.network_stop_s puts every held link through the response to a "
                                          "tracking break: it needs network.ring_fix.resume_response \"release\" or "
                                          "\"revalidate\".");
+            rf.network_stop_test_level = jval<double>(json, "network.ring_fix.network_stop_test_level",
+                                                      "network_ring_fix_network_stop_test_level", 0.0);
+            if (rf.network_stop_test_level != 0.0
+                && !(rf.network_stop_test_level > 0.0 && rf.network_stop_test_level <= 0.1))
+                throw std::runtime_error("network.ring_fix.network_stop_test_level must be 0 (off) or in (0, 0.1].");
+            if (rf.network_stop_test_level > 0.0 && !(rf.network_stop_s > 0.0))
+                throw std::runtime_error("network.ring_fix.network_stop_test_level is the second answer to a stop of the "
+                                         "whole network: it needs network.ring_fix.network_stop_s, which says what a stop "
+                                         "is.");
             rf.window_monitor = jval<bool>(json, "network.ring_fix.window_monitor", "network_ring_fix_window_monitor",
                                            false);
             rf.lock_alarm = jval<bool>(json, "network.ring_fix.lock_alarm", "network_ring_fix_lock_alarm", false);
@@ -3804,6 +3813,13 @@ namespace GnssProcessor {
                       "inter-system offset and slant ionospheres would shift together and the "
                       "station be refused); the direction is reborn loose when the second band "
                       "returns.");
+        network_config_->stop_windup_walk =
+            jval<bool>(json, "network.stop_windup_walk", "network_stop_windup_walk", false);
+        if (network_config_->stop_windup_walk)
+            log->info("Network: network.stop_windup_walk ON: at the first epoch after a stop of the "
+                      "whole network of at least estimation.phase_windup_max_gap_s, every live "
+                      "wind-up accumulator is walked through the stop from the orbit products, "
+                      "before any station model is evaluated; an arc whose satellite set ends.");
         network_config_->station_entry_cold =
             jval<bool>(json, "network.station_entry_cold", "station_entry_cold", false);
         if (network_config_->station_entry_cold)
@@ -12835,6 +12851,19 @@ namespace GnssProcessor {
             log->warn("Network: network.trace_chain_datum / network.trace_rpb_states are INERT "
                       "without network.phase_datum_eq34 (there is no chain to observe); "
                       "nothing is written.");
+        // The joint test of the held integers after a stop of the network: what it cannot do without.
+        if (network_config_->ring_fix.network_stop_test_level > 0.0) {
+            if (!network_config_->stop_windup_walk || !accumulate_phase_windup_)
+                throw std::runtime_error(
+                    "network.ring_fix.network_stop_test_level needs network.stop_windup_walk and "
+                    "estimation.accumulate_phase_windup: wind-up accumulators that restart together after a stop put "
+                    "whole cycles on dozens of arcs at once, and the joint test cannot sort them out.");
+            if (!network_raim_within_epoch_)
+                throw std::runtime_error(
+                    "network.ring_fix.network_stop_test_level needs network.raim_within_epoch: its capture of the "
+                    "epoch is what the epoch is solved again from, without the rows under test and then with the "
+                    "accepted ones.");
+        }
         // The ring fix reads the chain's record (its tree, chords and cut releases), which every
         // election writes; an audit file that does not exist is a mis-pointed path, not an empty audit.
         if (network_config_->ring_fix.enable) {
@@ -12842,6 +12871,10 @@ namespace GnssProcessor {
                 throw std::runtime_error(
                     "network.ring_fix.enable needs network.phase_datum_eq34 (the rings are read from the "
                     "chain's record, which the election writes).");
+            if (network_config_->ring_fix.network_stop_test_level > 0.0 && !networkPhaseDatumEq34EventRowArmed("slip"))
+                throw std::runtime_error(
+                    "network.ring_fix.network_stop_test_level needs the chain's slip row (\"slip\" in "
+                    "network.phase_datum_eq34_event_rows): a tree edge the test names is unseated by that row.");
             const std::string& af = network_config_->ring_fix.audit_frame_file;
             if (!af.empty() && !std::filesystem::exists(af))
                 throw std::runtime_error("network.ring_fix.audit_frame_file ('" + af + "') does not exist.");
@@ -12899,6 +12932,7 @@ namespace GnssProcessor {
             note(rx.entry_revalidate, "entry_revalidate");
             note(rx.resume_response != "off", "resume_response");
             note(rx.network_stop_s > 0.0, "network_stop_s");
+            note(rx.network_stop_test_level > 0.0, "network_stop_test_level");
             note(rx.window_monitor, "window_monitor");
             note(rx.lock_alarm, "lock_alarm");
             note(rx.link_iono_screen, "link_iono_screen");

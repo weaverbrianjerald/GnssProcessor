@@ -9,6 +9,7 @@
 
 #include "network/solve/SolveGlue.hpp"
 
+#include "network/ar/RingFixStopTest.hpp"          // stage 11a
 #include "network/assembly/BiasAdmission.hpp"      // stage 6 (and the Kaula prior fold of stage 2)
 #include "network/solve/ClockDatum.hpp"         // stage 3
 #include "network/solve/CodeBiasDatum.hpp"      // stage 2
@@ -279,6 +280,10 @@ NetworkSolveGlueResult networkSolveGlue(NetworkRun& run, const NetworkEpoch& ep,
     // handover until an epoch emits in the new datum.
     Eigen::VectorXd x_s;
     if (networkPrimarySolve(run, ep, datum, x_s) == EpochAction::SkipEpoch)
+        return networkSolveSkip(run, ep, SolveSkip::SolveFailed, SolveSkipFacts::of(datum));
+    // The held integers after a stop of the whole network, tested together; every later stage reads the solution with the
+    // accepted ones.  Returns at once at any other epoch and with the key off.
+    if (networkRingFixStopTest(run, ep, datum, ws, est_index_of, dd_build, x_s) == EpochAction::SkipEpoch)
         return networkSolveSkip(run, ep, SolveSkip::SolveFailed, SolveSkipFacts::of(datum));
 
     // Satellites whose carried shared state (clock and coupled phase/code bias) is

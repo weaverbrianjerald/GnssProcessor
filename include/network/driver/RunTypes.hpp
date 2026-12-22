@@ -1506,7 +1506,7 @@ struct StationAssembly {
     long long                 prm_amb_free_latch{0};          ///< AmbFreeEpochLatch: arcs with a carried entry that the latched free set kept out of the fold, latched by anything but a re-entry response alone (a slip detector, a T4 bit, an unknown bit, or no recorded cause) (leveling vehicle only; under float_kf the arc folds at birth strength).
     long long                 prm_amb_free_latch_reentry{0};  ///< AmbFreeEpochLatchReentry: as @c prm_amb_free_latch, for an arc whose recorded latch cause is non-zero and has no bit outside @c RelevelEpochState::kCauseGap | @c kCauseWindup (gap re-entry, wind-up restart).
     long long                 prm_amb_pending_reseed_skip{0}; ///< AmbPendingReseedSkip: arcs with a carried entry not folded for a pending-reseed mark at the inject (either vehicle).
-    long long                 prm_amb_gap_skip{0};            ///< AmbGapSkip: carried arcs past @c phase_leveling_max_gap_s not folded (leveling vehicle only); the subset of @c inject_stale_skips that skipped.
+    long long                 prm_amb_gap_skip{0};            ///< AmbGapSkip: carried arcs past @c phase_leveling_max_gap_s not folded (the leveling vehicle; the float vehicle only for an entry from before a stop of the network under the joint test); the subset of @c inject_stale_skips that skipped.
     long long                 prm_rxcb_gap_skip{0};           ///< RxcbGapSkip: carried receiver code biases past the 900 s horizon not folded, on either route (RXCB-IN-BLOCK, or the diagonal fold); the gate's variance guard is not counted.
     long long                 prm_rxcb_jump_skip{0};          ///< RxcbJumpSkip: diagonal-route carried receiver code biases withheld by the inject's innovation test (the instances of @c pl_cb_innov_skips).
     long long                 prm_iono_gap_skip{0};           ///< IonoGapSkip: carried slant ionospheres past their horizon not folded: the I-in-block refusal past @c iono_blk_max_gap_s (the instances of @c pl_blk_iono_gap_drop).
@@ -2419,6 +2419,13 @@ struct EpochWorkspace {
     /// reads this member of the same workspace).  Empty at every other time, so the
     /// epoch's primary build withholds nothing.
     WithinEpochCulprits we_culprits;
+    /// The held links' prior rows left out of this epoch's solution, (roster index, satellite, signal): written by the test
+    /// of the held integers after a stop of the network (network/ar/RingFixStopTest.hpp), read by every replay of the
+    /// epoch from then on (networkReplayEpoch and the within-epoch tier's own).  Empty at every other epoch.
+    std::set<std::tuple<int, std::string, std::string>> hold_rows_out;
+    /// The tree edges whose pins are loosened for the rest of this epoch, by the same identity, written and read as
+    /// @ref hold_rows_out: the edges the same test named and the next election unseats.
+    std::set<std::tuple<int, std::string, std::string>> pins_loosened;
 };
 
 /**
