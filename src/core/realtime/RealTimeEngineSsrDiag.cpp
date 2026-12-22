@@ -247,13 +247,13 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
     }
 
     // The detached hold reports its output (the float conditioned on the held integers).
-    const bool held_out = held_fix_valid_ && detachedHoldActive()
-                       && held_fix_x_.size() == static_cast<Eigen::Index>(state_manager_->getStateSize());
-    const Eigen::VectorXd x = held_out ? held_fix_x_ : state_manager_->getStateVector();
+    const bool held_out = held_.fix_valid && detachedHoldActive()
+                       && held_.fix_x.size() == static_cast<Eigen::Index>(state_manager_->getStateSize());
+    const Eigen::VectorXd x = held_out ? held_.fix_x : state_manager_->getStateVector();
     auto stateAt = [&](int idx, double& v, double& var) {
         if (idx < 0 || idx >= static_cast<int>(x.size())) return false;
         v   = x(idx);
-        var = held_out ? held_fix_P_(idx, idx) : state_manager_->getStateVariance(idx);
+        var = held_out ? held_.fix_P(idx, idx) : state_manager_->getStateVariance(idx);
         return true;
     };
 

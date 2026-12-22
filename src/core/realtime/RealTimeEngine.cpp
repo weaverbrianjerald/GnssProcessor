@@ -853,18 +853,18 @@ void RealTimeEngine::logOrbitEchoMismatchSummary(const char* tag) {
 
 Eigen::Vector3d RealTimeEngine::getPosition() const {
     // The detached hold's output: the float conditioned on the held integers (the float itself never holds).
-    if (held_fix_valid_ && state_manager_ && detachedHoldActive()) {
+    if (held_.fix_valid && state_manager_ && detachedHoldActive()) {
         const auto pos = static_cast<Eigen::Index>(state_manager_->getPositionIndex());
-        if (held_fix_x_.size() >= pos + 3) return held_fix_x_.segment<3>(pos);
+        if (held_.fix_x.size() >= pos + 3) return held_.fix_x.segment<3>(pos);
     }
     return ppp_state_.position;
 }
 
 Eigen::Matrix3d RealTimeEngine::getPositionCovariance() const {
     if (!state_manager_) return Eigen::Matrix3d::Zero();
-    if (held_fix_valid_ && detachedHoldActive()) {
+    if (held_.fix_valid && detachedHoldActive()) {
         const auto pos = static_cast<Eigen::Index>(state_manager_->getPositionIndex());
-        if (held_fix_P_.rows() >= pos + 3) return held_fix_P_.block<3, 3>(pos, pos);
+        if (held_.fix_P.rows() >= pos + 3) return held_.fix_P.block<3, 3>(pos, pos);
     }
     return state_manager_->getPositionCovariance();
 }

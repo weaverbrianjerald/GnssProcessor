@@ -356,8 +356,8 @@ void RealTimeEngine::applyStagedStateSnapshot_(RtEpochContext& ctx) {
     // The detached hold's memory, stamped with the restored keys' generations before the seam
     // response below: a seam refloat restarts those keys, so the next forget sweep drops them.
     if (detachedHoldActive()) {
-        held_memory_ = snap->held;
-        for (auto& [key, g] : held_memory_.groups) {
+        held_.memory = snap->held;
+        for (auto& [key, g] : held_.memory.groups) {
             g.anchor_generation = sm.getAmbiguityGeneration(StateKeys::makeAmbiguityKey(g.anchor, g.signal));
             for (auto& [sat, e] : g.sats)
                 e.generation = sm.getAmbiguityGeneration(StateKeys::makeAmbiguityKey(sat, g.signal));
@@ -511,7 +511,7 @@ bool RealTimeEngine::harvestStateSnapshot_(RtStateSnapshot& snap, const GnssTime
     snap.phase_bias_applied = ssr_phase_bias_applied_;
     snap.code_bias_applied  = ssr_code_bias_applied_;
     // The rule for satellites without their stream records (empty unless it acted).
-    if (detachedHoldActive()) snap.held = held_memory_;   // empty unless the detached hold held something
+    if (detachedHoldActive()) snap.held = held_.memory;   // empty unless the detached hold held something
     snap.unrec_dropped  = unrecorded_gate_.dropTimes();
     snap.unrec_recorded = unrecorded_gate_.everRecorded();
     // The initializer's seed latches (card CRS2), under the write knob: a writer without

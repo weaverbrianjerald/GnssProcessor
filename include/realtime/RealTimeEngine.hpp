@@ -73,7 +73,7 @@
 #include "realtime/EphemerisJumpLedger.hpp"  // Last-used broadcast record per satellite, range-jump test
 #include "realtime/ConsumerSatTrace.hpp"     // Per-satellite consumer readout row
 #include "realtime/ArObserve.hpp"            // Observe-mode integer search: rows, counters, wire chain context
-#include "filter/HeldMemory.hpp"             // The detached hold's memory, its test and its trace row
+#include "realtime/DetachedHold.hpp"         // The detached hold and the bar on fixing: their run state
 #include "realtime/EpochCadence.hpp"         // Measured epoch spacing, source of the default data-gap threshold
 #include "realtime/FloatPhaseScale.hpp"      // The receiver's own phase factor on float satellites' phase rows
 #include "realtime/NetworkIonoConstraint.hpp" // The network's slant ionosphere read from a network run's traces (iono_file)
@@ -575,7 +575,7 @@ public:
     const AmbiguityResolution& lastArResult() const { return last_ar_result_; }
 
     /// This epoch's rows of the detached hold's test (@c closed_loop_held_test.csv); empty with the test off.
-    const std::vector<HeldTestTraceRow>& heldTestRows() const { return held_test_rows_; }
+    const std::vector<HeldTestTraceRow>& heldTestRows() const { return held_.test_rows; }
     /// This epoch's rows of the post-fit screen trace (@c closed_loop_postfit_screen.csv); empty with
     /// filter.trace_postfit_screen off and at an epoch whose update did not run.
     const std::vector<PostFitScreenRow>& postFitScreenRows() const { return postfit_screen_rows_; }
@@ -594,10 +594,10 @@ public:
      */
     void setFixingBarred(bool barred);
     /// True while a refused product contract bars fixing (@ref setFixingBarred).
-    bool fixingBarred() const { return fixing_barred_; }
+    bool fixingBarred() const { return fixing_bar_.barred; }
     /// Epochs that reached the integer step under the bar, and satellites whose holds the bar released (run totals).
     /// @return The pair (epochs, satellites).
-    std::pair<long long, long long> fixingBarCounts() const { return { n_fixing_barred_epochs_, n_fixing_bar_released_ }; }
+    std::pair<long long, long long> fixingBarCounts() const { return { fixing_bar_.epochs, fixing_bar_.released_satellites }; }
 
     /**
      * @brief Whether AR ran at the most recent epoch that reached the estimation tail.
@@ -1744,27 +1744,10 @@ private:
     /// Most recent epoch's AR result + whether AR ran (closed-loop metrics).
     AmbiguityResolution last_ar_result_{};
     bool last_ar_ran_{ false };
-    bool fixing_barred_{ false };                  ///< A refused product contract bars fixing (setFixingBarred).
-    bool fixing_bar_released_{ false };            ///< The holds were released under the current bar.
-    long long n_fixing_barred_epochs_{ 0 };        ///< Epochs that reached the integer step under the bar.
-    long long n_fixing_bar_released_{ 0 };         ///< Satellites whose holds the bar released.
-    HeldMemory held_memory_;                       ///< The detached hold's integers (the only record of a fix).
-    Eigen::VectorXd held_fix_x_;                   ///< The epoch's output: the float conditioned on the memory.
-    Eigen::MatrixXd held_fix_P_;                   ///< Its covariance.
-    bool held_fix_valid_{ false };                 ///< True once an output was formed.
-    std::vector<HeldTestTraceRow> held_test_rows_; ///< This epoch's rows of the test trace.
+    FixingBarState fixing_bar_;                    ///< The bar on fixing of a refused product contract.
+    DetachedHoldState held_;                       ///< The detached hold.
     std::vector<PostFitScreenRow> postfit_screen_rows_; ///< This epoch's post-fit screen rows (trace key armed).
     PostFitScreenLedger postfit_screen_ledger_;   ///< Cross-epoch: code rows out awaiting re-admission, counts.
-    DetachedHoldCounters held_counters_;           ///< Run counters of the detached hold.
-    std::map<char, int> held_above_run_;           ///< Consecutive epochs above the level, per constellation.
-    /// A released set awaiting its satellites' return (after_same / after_other).
-    struct HeldReleaseOpen {
-        char constellation{ 'G' };   ///< Constellation released.
-        double t_s{ 0.0 };           ///< Continuous GPS seconds of the release.
-        HeldMemory released;         ///< The groups released.
-        double t_first_member{ -1.0 };   ///< First epoch with a member of that constellation again (-1: none yet).
-    };
-    std::vector<HeldReleaseOpen> held_releases_open_;   ///< Releases whose return is not yet classified.
 
     // --- Keep-holds reaction to a datum change (card DHH); touched only when armed ---
     DatumHoldState datum_hold_;

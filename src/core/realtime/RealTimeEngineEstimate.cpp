@@ -318,7 +318,7 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
     // against the float before any search (no-op with the key off).
     const bool detached = detachedHoldActive();
     if (detached) {
-        held_test_rows_.clear();
+        held_.test_rows.clear();
         heldForget_(epoch_prefix);
         if (update_applied) heldTestAndRelease_(ctx);
     }
