@@ -772,14 +772,14 @@ namespace GnssProcessor {
         /// EWMAs, and the trim census.  Light (≤ n_sta rows per epoch).
         std::ofstream station_factor_trace;
         const std::filesystem::path station_factor_trace_path;   ///< path of network_station_factor.csv
-        /// The internal level-authority census (LV-6; network.level_authority_csgf):
+        /// The internal level-authority census (network.level_authority_csgf):
         /// one FLEET row per epoch (L_cs, MAD, counts, and a00 when the SH channel
         /// exists) and one STA row per qualifying station (the tier-1 mean: the
         /// d_r,GF-class diagnostic and the sampling-matched grading population).
         /// Light (≤ 1 + n_sta rows per epoch).
         std::ofstream level_authority_trace;
         const std::filesystem::path level_authority_trace_path;   ///< path of network_level_authority.csv
-        /// The level-authority census's own per-LOS pierce points (LV-6 G2), in a
+        /// The level-authority census's own per-LOS pierce points, in a
         /// separate file so the census CSV stays byte-identical; opened only inside the
         /// census's own gate.  @see GnssConfig::networkLevelAuthorityLosDump
         std::ofstream level_authority_los_trace;
@@ -841,7 +841,7 @@ namespace GnssProcessor {
         /// per (epoch × constellation) with the tier-1 component multiplicity and its
         /// roster, the tier-2 channel-family predictions, and the predicted-vs-observed
         /// contingency against the epoch's spectral near-null count.  The null-space
-        /// gate and SBC report how many null directions there are; this census says
+        /// gate and the S-basis completion report how many null directions there are; this census says
         /// why, in station and satellite identities, before the gate trips.  Off by
         /// default (byte-identical when off: no file opened, no rows written).
         std::ofstream datum_graph_trace;
@@ -986,7 +986,7 @@ namespace GnssProcessor {
         /// block is ill-conditioned.
         std::ofstream station_block_trace;
         const std::filesystem::path station_block_trace_path;   ///< path of network_station_block.csv
-        /// Per-arc ambiguity carry-state trace (@c network.trace_amb_state; RF-1 §7.4):
+        /// Per-arc ambiguity carry-state trace (@c network.trace_amb_state):
         /// one row per carried (station, satellite, signal) per traced epoch with what
         /// was carried (@c value_abs / @c var / @c var_first / @c var_birth), what was
         /// folded (@c fold_var, @c folded, @c route) and the arc's events (birth / drop /

@@ -59,7 +59,7 @@
  * record names every tier that saw the slip while the response, and any pend that
  * drain created, is left as it was.  A cold carry makes the flag diagnostic.
  *
- * ## The joint form (network.cycle_slip.gf_arc_jump_joint_bar, card GFI)
+ * ## The joint form (network.cycle_slip.gf_arc_jump_joint_bar)
  *
  * At 30 s a disturbed ionosphere moves the geometry-free phase by up to tens of
  * centimetres per epoch, so a bar on |r| alone either fires on the ionosphere or misses
@@ -85,11 +85,11 @@
  * over |n1|, |n2| <= @ref GnssProcessor::kGfArcJumpJointMaxCycles "kGfArcJumpJointMaxCycles"; a term
  * with no scale is left out, and with no term left the line of sight is not tested
  * (counted).  A flag is T above the bar, the one parameter: the (1 - alpha) quantile of
- * T on clean data at a stated false-trip rate alpha (card GFI: 34.8 is alpha = 1e-3 on
+ * T on clean data at a stated false-trip rate alpha (34.8 is alpha = 1e-3 on
  * day 144 of 2026).  The present trigger's floor and multiplier are not read.  Off (0,
  * the default) the trigger is the present one, byte-identical.
  *
- * ## The hybrid form (network.cycle_slip.gf_arc_jump_hybrid_m, card GFI2)
+ * ## The hybrid form (network.cycle_slip.gf_arc_jump_hybrid_m)
  *
  * The same three residuals and the same statistic T, with every scale and its law stated, so the flag is
  * a p-value at alpha = @ref GnssProcessor::kGfArcJumpHybridAlpha "kGfArcJumpHybridAlpha" and no bar is fitted
@@ -187,11 +187,11 @@ inline constexpr std::size_t kGfArcJumpJointStaMinOthers = 4;
 inline constexpr std::size_t kGfArcJumpJointTrailEpochs = 10;
 /// Finite station scales the trailing median needs.
 inline constexpr std::size_t kGfArcJumpJointTrailMin = 3;
-/// The hybrid form's significance level per tested line of sight: the false-trip rate the managing session
-/// set for the GF trigger (card GFI, ruling 2: 1 per 1,000 link-epochs).
+/// The hybrid form's significance level per tested line of sight: the false-trip rate set for the GF
+/// trigger (1 per 1,000 link-epochs).
 inline constexpr double kGfArcJumpHybridAlpha = 1.0e-3;
 /// Integer pairs of the hybrid form's union bound: the pairs nearest no slip, which carry the bound (farther
-/// pairs add tails orders of magnitude smaller; card GFI2).
+/// pairs add tails orders of magnitude smaller).
 inline constexpr std::size_t kGfArcJumpHybridNear = 24;
 /// Other tested lines of sight of the station a cold term needs: the smallest set whose MAD still tolerates
 /// one other slipped line of sight.
@@ -327,7 +327,7 @@ double gfArcJumpSlantFactor(double el_deg);
 
 /**
  * @brief The @p q quantile of @p v with linear interpolation between order statistics (position
- *        q (n - 1)), the rule of the card's replay.
+ *        q (n - 1)), as in the replay that sized the form.
  * @param v The values (taken by value: sorted in place).
  * @param q The probability, in [0, 1].
  * @return The quantile; NaN for an empty sample.
@@ -374,7 +374,7 @@ inline constexpr int kGfArcJumpExactNodes = 4096;
 
 /**
  * @brief The exact null law of the joint statistic T (the largest pair statistic) for the geometry-free and wide-lane
- *        terms (card GFU, the managing session's choice of 2026-12-03 21:06).
+ *        terms.
  *
  * Under the null the standardized terms z_k = y_k / s_k are independent Student t with nu_k degrees of freedom, and
  * T = max over the integer pairs q of 2 a_q . z - |a_q|^2 with a_q = Delta_q / s.  The event T < T_obs is the convex

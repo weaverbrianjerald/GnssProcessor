@@ -17,7 +17,7 @@
 #include "network/solve/PivotHandover.hpp"
 #include "math/Coordinates.hpp"
 #include "network/state/StationParams.hpp"
-#include "network/emit/LinkIono.hpp"   // the link-ionosphere wire's values (card NIW)
+#include "network/emit/LinkIono.hpp"   // the link-ionosphere wire's values
 
 #include <spdlog/spdlog.h>
 #include <fmt/format.h>
@@ -58,7 +58,7 @@ struct IonoDiagRead {
     const std::vector<std::vector<PppObservation>>& modeled;
     bool iono_on, zwd_on, tgrad_on, rx_on;   ///< Which of the traces are open.
     bool wire_on;       ///< The link-ionosphere wire takes this epoch's slant values (network.emit_link_iono).
-    bool zwd_wire_on;   ///< The wire takes this epoch's station wet delays (network.emit_zwd, card RGW).
+    bool zwd_wire_on;   ///< The wire takes this epoch's station wet delays (network.emit_zwd).
     bool time_calls;    ///< Read the clock around the kernel calls (serially, with the timing on).
 };
 
@@ -137,7 +137,7 @@ void ionoRows(const IonoDiagRead& in, std::size_t i, IonoDiagStationRows& rows) 
         // `iono_total_m`, not `iono_m`.
         const double x_lin = params.slots[static_cast<std::size_t>(slot_idx)].x_lin;
         const double iono_total = x_lin + x_r(hit->second);
-        // The wire's L record writes the same elevation and slant at the same rounding (card NIW).
+        // The wire's L record writes the same elevation and slant at the same rounding.
         if (in.iono_on)
             rows.iono += fmt::format("{},{:.3f},{},{},{:.4f},{:.2f},{:.2f},{:.6f},{:.6f}\n",
                                      in.se.time.week, in.se.time.tow, in.stations[i].name, sat_text,
@@ -173,7 +173,7 @@ void zwdRows(const IonoDiagRead& in, std::size_t i, IonoDiagStationRows& rows) {
     const double zwd_m = x_lin + x_r(zcol);
     const double var   = (vard.size() > 0) ? vard(0) : -1.0;
     if (!(var > 0.0) || !std::isfinite(var) || !std::isfinite(zwd_m)) return;
-    // The wire's W record writes the same two numbers at the same rounding (card RGW).
+    // The wire's W record writes the same two numbers at the same rounding.
     if (in.zwd_on)
         rows.zwd += fmt::format("{},{:.3f},{},{:.6f},{:.6e},{}\n", in.se.time.week, in.se.time.tow,
                                 in.stations[i].name, zwd_m, std::sqrt(var),
@@ -325,7 +325,7 @@ void networkIonoDiag(NetworkRun& run, const NetworkEpoch& ep) {
     const std::vector<std::vector<PppObservation>>& modeled = ep.pass_a.modeled;
     const std::vector<std::string>& registered_clock_sats = ep.columns.registered_clock_sats;
     const bool emitted = ep.emitted;
-    NetworkLinkIonoWire& link_iono = setup.link_iono;   // written: the epoch's slant values and wet delays for the wire (cards NIW, RGW)
+    NetworkLinkIonoWire& link_iono = setup.link_iono;   // written: the epoch's slant values and wet delays for the wire
     // ---- End of the bindings ----
     // --- Local aliases ---
     const double clk_anchor_sigma = ctx.knobs.clk_anchor_sigma;
@@ -345,7 +345,7 @@ void networkIonoDiag(NetworkRun& run, const NetworkEpoch& ep) {
     const bool iono_on = iono_trace.is_open(), zwd_on = zwd_trace.is_open(),
                tgrad_on = tgrad_trace.is_open(), rx_on = rx_states_trace.is_open();
     const bool wire_on = ctx.knobs.emit_link_iono && emitted && setup.product_writer != nullptr;
-    const bool zwd_wire_on = ctx.knobs.emit_zwd && emitted && setup.product_writer != nullptr;   // card RGW
+    const bool zwd_wire_on = ctx.knobs.emit_zwd && emitted && setup.product_writer != nullptr;   // the W records
     if (wire_on || zwd_wire_on) linkIonoOpenEpoch(link_iono, linkIonoEpochSeconds(se.time.week, se.time.tow));
     if (iono_on || zwd_on || tgrad_on || rx_on || wire_on || zwd_wire_on) {
         const NetworkNormalEquations& kernel = est.normals();

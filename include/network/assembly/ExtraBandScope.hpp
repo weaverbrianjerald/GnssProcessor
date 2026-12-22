@@ -7,7 +7,7 @@
  * latch), so "the station's primary pair" and "the pair whose two signals are
  * both on the constellation's ionosphere-free pin bands" name the same two
  * signals.  The extra-band scoping uses the same vocabulary: an extra-band signal is one whose
- * band is neither band of the pin pair; on the RF-0hv GPS posture that is band 5
+ * band is neither band of the pin pair; on GPS that is band 5
  * against the pinned L1/L2.
  *
  * The pin pair is the BIA product's satellite clock-reference pair, the same source
@@ -18,9 +18,9 @@
  *
  * Two knobs consume it, both in `network/driver/ApplicationNetworkAssembly.cpp`:
  *
- *  - `network.cycle_slip.mw_detect_pairs` (L5P knob A) scopes which Melbourne-
+ *  - `network.cycle_slip.mw_detect_pairs` scopes which Melbourne-
  *    Wubbena pairs the network forms, in the PASS-A slip scan;
- *  - `network.extra_band_code_sigma_scale` (L5P knob B) scales the code sigma of
+ *  - `network.extra_band_code_sigma_scale` scales the code sigma of
  *    an extra-band signal, where the row weights are formed in
  *    @c Application::networkSplitStation_.
  *
@@ -43,7 +43,7 @@ class GnssConfig;
  * @struct NetworkPinBands
  * @brief The two RINEX band digits of one constellation's ionosphere-free pin pair.
  *
- * Band digits, not band names: '1' and '2' for GPS on the RF-0hv posture, '1'
+ * Band digits, not band names: '1' and '2' for GPS, '1'
  * and '5' for Galileo.  A default-constructed value is invalid and means "this
  * constellation's pin pair could not be resolved"; every consumer treats it as
  * "change nothing", not as "every band is extra".
@@ -85,7 +85,7 @@ NetworkPinBands networkPinBandsFor(char system_char, const GnssConfig* reference
 /**
  * @brief Is @p signal on a band that is neither band of the pin pair?
  *
- * Pure.  The B5D definition of an extra-band signal, applied to one RINEX
+ * Pure.  The definition of an extra-band signal, applied to one RINEX
  * observation code.  An invalid @p pin answers false for every signal: nothing
  * is extra-band when the pin pair is unknown, so a consumer keeps its
  * pre-knob behaviour instead of acting on a guess.

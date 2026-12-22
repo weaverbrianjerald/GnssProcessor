@@ -250,12 +250,12 @@ struct PbHoldCounters {
     long long n_pbh_frz_coupled    = 0;  ///< coupled clock+phase-bias marks whose clock step the mode transferred
     long long smh_bridges          = 0;  ///< switches from a live clone to the phase-clock transfer at a disengagement
     long long smh_held_bridged     = 0;  ///< held emissions on the phase-clock transfer while the key waits for a clone
-    long long smh_reverts          = 0;  ///< held keys switched to LAH's transfer by their clone's death
+    long long smh_reverts          = 0;  ///< held keys switched to the phase-clock transfer by their clone's death
     long long smh_held_smoothed    = 0;  ///< held emissions that wrote the clone's transfer
-    long long smh_held_lah         = 0;  ///< held emissions that wrote LAH's transfer after a revert (the rest of the generation)
+    long long smh_held_lah         = 0;  ///< held emissions on the phase-clock transfer after a revert (rest of the generation)
     long long smh_w_invalid        = 0;  ///< held emissions whose W is void (the parent clock left S this generation)
     std::vector<double> smh_xfer_abs;    ///< |the clone's transfer| per smoothed held emission (m)
-    std::vector<double> smh_diff_abs;    ///< |the clone's transfer - LAH's| per smoothed held emission (m)
+    std::vector<double> smh_diff_abs;    ///< |the clone's - the phase-clock transfer| per smoothed held emission (m)
     std::vector<double> smh_phi_abs;     ///< |Phi| per smoothed held emission (m)
     std::map<std::pair<char, int>, std::pair<double, long long>> smh_r;   ///< (constellation, hour) -> (sum r, count), r = Phi^2 / (W - V_post)
 };

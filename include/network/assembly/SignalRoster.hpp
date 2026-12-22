@@ -25,7 +25,7 @@
  *
  * ### Motivation
  *
- * The SID audit (`runs/_msc/sid_audit_report_2026-09-22.md`, Part A) lists 128 sites
+ * The signal audit (`runs/_msc/sid_audit_report_2026-09-22.md`, Part A) lists 128 sites
  * in 38 files that choose which signal represents a band, under at least nine
  * different rules, including at least six independent implementations of "the two
  * lowest distinct bands" with different tie breaks.  No code compares them.  Part D
@@ -64,7 +64,7 @@
  * The roster and the arc ledger are read by the disagreement counters, the tables
  * and the trace.  With no reader armed, the solve and the wire are byte-identical
  * whether the trace is on or off (standing invariant 6 in both states), and the
- * run-end tables are the on-path telemetry (standing invariant 4).  The SID readers
+ * run-end tables are the on-path telemetry (standing invariant 4).  The ledger-driven tiers
  * read them under their own knobs.
  */
 
@@ -968,7 +968,7 @@ namespace GnssProcessor {
                                 std::vector<NetStation>& stations);
 
     /**
-     * @brief The phase-family table of network.phase_families, typed once (card NRF section 109.1, amendment 1).
+     * @brief The phase-family table of network.phase_families, typed once.
      *
      * Each entry "<constellation>:<member>><identity>" (the loader checks its form) becomes a row of two signals of the
      * constellation; an entry whose codes do not parse as signals of one band is refused with an exception.
@@ -1271,13 +1271,13 @@ namespace GnssProcessor {
     struct NetworkRunEndView;
 
     /**
-     * @brief Run-end report: the signal roster: signals as planned (NOM N3a), the roster and the
-     *        arc ledger (SID phase 1).
+     * @brief Run-end report: the signal roster: signals as planned, the roster and the
+     *        arc ledger.
      *
      * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
      * beside it in SignalRoster.cpp, print in this order, each gated on its own knob:
-     *   - networkSignalRosterPlanRunEnd: signals as planned (NOM N3a).
-     *   - networkSignalRosterLedgerRunEnd: the signal roster and the arc ledger (SID phase 1).
+     *   - networkSignalRosterPlanRunEnd: signals as planned.
+     *   - networkSignalRosterLedgerRunEnd: the signal roster and the arc ledger.
      *
      * @param v The run at its end (network/runend/RunEnd.hpp).
      * @return 0, or the last non-zero verdict of its sections.

@@ -1,7 +1,7 @@
 #pragma once
 /**
  * @file LinkIono.hpp
- * @brief The network's slant ionosphere on the wire (@c network.emit_link_iono, card NIW): the facts one epoch
+ * @brief The network's slant ionosphere on the wire (@c network.emit_link_iono): the facts one epoch
  *        gathers for the product file's @c K and @c L records, and the seam that writes them.
  *
  * Three stages of the epoch supply the facts, each where it already forms them, so the wire carries exactly what the
@@ -16,7 +16,7 @@
  * record per link, with the integer flag the user's file source forms from those traces: the ring fix holds or
  * decides the link, or the chain pins two of its bands.  A withheld epoch writes nothing (it has no product).
  *
- * The station wet delays travel the same way (@c network.emit_zwd, card RGW): the trace stage notes each station's
+ * The station wet delays travel the same way (@c network.emit_zwd): the trace stage notes each station's
  * wet delay and its sigma, the two numbers network_zwd.csv writes, and the seam writes one @c W record per station
  * after the @c L records.  Either key writes the @c K records once; the @c L records need @c network.emit_link_iono
  * and the @c W records @c network.emit_zwd.
@@ -46,13 +46,13 @@ struct NetworkLinkIonoValue {
     double      x_lin{0.0};           ///< The slant state's seed (m, GPS L1); the slant is x_lin + x_r.
 };
 
-/// One station's wet delay of this epoch for the wire, the two numbers of its network_zwd.csv row (card RGW).
+/// One station's wet delay of this epoch for the wire, the two numbers of its network_zwd.csv row.
 struct NetworkZwdWireValue {
     double zwd_m{0.0};   ///< The zenith wet delay (m): the ZWD column's x_lin plus its solved correction.
     double std_m{0.0};   ///< Its formal sigma (m): the square root of the reconstructed variance.
 };
 
-/// Run counters of the wet-delay records (the run-end line of network.emit_zwd, card RGW).
+/// Run counters of the wet-delay records (the run-end line of network.emit_zwd).
 struct NetworkZwdWireCounters {
     long long epochs{0};     ///< Emitted epochs that carried W records.
     long long rows{0};       ///< W records written.
@@ -76,15 +76,15 @@ struct NetworkLinkIonoCounters {
 struct NetworkLinkIonoWire {
     bool   sites_written{false};                                    ///< The K records are in the file.
     bool   sites_again{false};                                      ///< A periodic contract re-broadcast was written this epoch: K follows it (network.emit_epoch_end).
-    long long epoch_ends{0};                                        ///< Z records written (network.emit_epoch_end, card RGW version 2).
+    long long epoch_ends{0};                                        ///< Z records written (network.emit_epoch_end).
     long long k_rebroadcasts{0};                                    ///< K blocks repeated after a periodic re-broadcast.
     double epoch_s{std::numeric_limits<double>::quiet_NaN()};       ///< Continuous GPS seconds of the facts below.
     std::set<std::pair<int, std::string>> ring_integer;             ///< (station, satellite) the ring fix holds or decides this epoch.
     std::set<std::pair<int, std::string>> withdrawn;                ///< (station, satellite) whose integer mark the link ionosphere screen withdraws this epoch.
     std::vector<std::pair<int, NetworkLinkIonoValue>> values;       ///< (station, value) in the trace's order.
-    std::vector<std::pair<int, NetworkZwdWireValue>> zwd;           ///< (station, wet delay) in the trace's order (card RGW).
+    std::vector<std::pair<int, NetworkZwdWireValue>> zwd;           ///< (station, wet delay) in the trace's order.
     NetworkLinkIonoCounters counters;                               ///< Run counters.
-    NetworkZwdWireCounters zwd_counters;                            ///< Run counters of the W records (card RGW).
+    NetworkZwdWireCounters zwd_counters;                            ///< Run counters of the W records.
 };
 
 /**
@@ -106,7 +106,7 @@ double linkIonoEpochSeconds(int week, double tow);
  * @brief Write this epoch's link-ionosphere and wet-delay records (file banner) and drop the epoch's facts.
  *
  * With @c network.emit_epoch_end the epoch ends with its @c Z record, and the stations' @c K records follow a periodic
- * contract re-broadcast of this epoch (card RGW version 2).
+ * contract re-broadcast of this epoch.
  *
  * Self-gated on @c network.emit_link_iono or @c network.emit_zwd.  Runs after the ionosphere trace stage.  On an
  * emitted epoch with an open product file: the @c K records of every station at the first such epoch, then one @c L
@@ -121,7 +121,7 @@ void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep);
 
 /**
  * @brief Run-end report: the link-ionosphere records written (epochs, links, the integer share by source, stations)
- *        and the wet-delay records written (epochs, rows, stations; card RGW), each line only when its key is armed.
+ *        and the wet-delay records written (epochs, rows, stations), each line only when its key is armed.
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
  */

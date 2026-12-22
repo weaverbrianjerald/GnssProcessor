@@ -3390,7 +3390,7 @@ void networkSlipQcConfigure(NetworkRun& run) {
         config_.networkLedgerReentryNoVerdict() == LedgerReentryNoVerdict::Refloat;
     // The GF-row capture needs the qualified raw verdicts (bridge v3 E4).
     sp.bridge_gf           = config_.networkCycleSlipRelevelBridgeGf();
-    // The CS-GF authority has the same need.  The LV-6 census arms its advance:
+    // The CS-GF authority has the same need.  The level census arms its advance:
     // the kernel is instrumentation (SPEC_level_authority_internal §3).  Arming
     // iono_cs flips decisionInstrumentArmed(), so census A/B pairs must pin
     // cycle_slip.gap_instrument in both arms.

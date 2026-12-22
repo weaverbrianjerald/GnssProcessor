@@ -39,7 +39,7 @@
  *     one tag per row in lockstep (@c networkSplitStation_'s data rows, tagged by the
  *     split itself in its weight passes, the pins, the GLONASS anchors, the SH and GIM
  *     ties, the SD-EWL rows, the coupling and whitened block rows through
- *     @c CouplingRowBuilder, the LGM birth rows), and every diagonal prior entry carries
+ *     @c CouplingRowBuilder, the phase-colour birth rows), and every diagonal prior entry carries
  *     its tag through the sort and the coalesce.
  *  2. The end of PASS B (serial): @ref GnssProcessor::networkContributionsStationDrain "networkContributionsStationDrain" counts the rows
  *     and entries of the stations the estimator took, per kind, and checks every
@@ -582,7 +582,7 @@ namespace GnssProcessor {
     struct NetworkRunEndView;
 
     /**
-     * @brief Run-end report: contributions as armed (NOM N2a).
+     * @brief Run-end report: contributions as armed.
      *
      * The table's row for "contributions as armed" and its manifest record;
      * the report is the overload above.

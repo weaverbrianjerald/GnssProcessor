@@ -8,8 +8,8 @@
  * Consumes the prepared @ref GnssProcessor::NetworkSolutionEpoch "NetworkSolutionEpoch" (and the datum-bump / withheld /
  * retro state @ref GnssProcessor::networkSolPrep "networkSolPrep" returned) and finalizes the epoch:
  *   - the emit-layer frame re-base on the emitted phase biases, the
- *     CLK-R clock emission re-base, the RS-4 warm-resume phase-bias seam mark and the
- *     PBH phase-bias hold, all baked into @c sol before the store push so a
+ *     clock emission re-base, the warm-resume phase-bias seam mark and the
+ *     phase-bias hold, all baked into @c sol before the store push so a
  *     NetworkProductIO replay reproduces the emitter disc counters;
  *   - @c emitToStore, the signal-roster declaration, the JT and MS event
  *     drains, and the RTA-5 periodic S-contract re-broadcast;
@@ -121,7 +121,7 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
 void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEpoch& sol);
 
 /**
- * @brief The phase-family members' records (network.phase_families; card NRF section 109.1, point 3 and amendment 3).
+ * @brief The phase-family members' records (network.phase_families).
  *
  * Each member signal's satellite phase-bias record repeats its family identity's (value, sigmas, settled flags, hold
  * generation), so a receiver that tracks the member finds its corrections.  In the codes-shared form
@@ -169,9 +169,9 @@ int networkEmitStoreRunEnd(const NetworkRunEndView& v);
 
 /// @brief Run-scope counters of EmitStore, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct EmitStoreCounters {
-    long long n_pb_seam_keys_tested = 0; ///< phase-bias keys the first post-resume emit compared with a restored baseline, the jump test's own population (RS-4)
-    long long n_pb_seam_keys_over   = 0; ///< of those, keys beyond discThresholdM (RS-4)
-    long long n_pb_seam_marks       = 0; ///< constellations markDatumChange'd by the seam rule; 0 with the knob off, and 0 on a cold start (RS-4)
+    long long n_pb_seam_keys_tested = 0; ///< phase-bias keys the first post-resume emit compared with a restored baseline, the jump test's own population
+    long long n_pb_seam_keys_over   = 0; ///< of those, keys beyond discThresholdM
+    long long n_pb_seam_marks       = 0; ///< constellations markDatumChange'd by the seam rule; 0 with the knob off, and 0 on a cold start
     // Invariant #4 counters for the per-satellite consumer readout (
     // network.trace_consumer_sat).  0 epochs on an armed run means the consumer
     // deferred every epoch (admission gates) and the file is a bare header; 0 rows
@@ -201,7 +201,7 @@ struct EmitStoreCounters {
     long long n_mark_suppressed_by_scope_clk = 0;  ///< …of which the clock channel
     long long n_mark_suppressed_by_scope_cb  = 0;  ///< …of which the code-bias channel
     long long n_mark_suppressed_by_scope_pb  = 0;  ///< …of which the phase-bias channel
-    // --- Clock scope of a datum change (network.datum_change_mark_scope, card DHH) ---
+    // --- Clock scope of a datum change (network.datum_change_mark_scope) ---
     // Both edges of invariant #7 for a datum change: the satellites whose code and phase
     // channels the scope left alone, and those the purity check kept on every channel.
     // All zero with the scope off; a run with a handover that reports 0 scoped events

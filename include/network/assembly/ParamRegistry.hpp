@@ -20,7 +20,7 @@
  *
  * Phase 1 scope (byte-identical by construction): the kinds and descriptors, the single
  * process-noise lookup for the border kinds (@ref GnssProcessor::NetworkParamRegistry::q "NetworkParamRegistry::q"), read by the
- * diagonal and dense folds, the CTU mirror, the anchor and the coupling builder in place
+ * diagonal and dense folds, the exact coupling update's mirror, the anchor and the coupling builder in place
  * of their own per-kind selections, and the "model as armed" table
  * (@ref GnssProcessor::NetworkParamRegistry::modelTable "NetworkParamRegistry::modelTable") written at run start and in the run-end tail.
  * The descriptor states what the configuration arms; it does not move any decision.

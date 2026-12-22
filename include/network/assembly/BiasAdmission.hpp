@@ -158,9 +158,9 @@ struct NetworkBiasAdmission {
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the KP prior and the CB-ADM code-pair admission.
+ * @brief Run-end report: the physical-bound prior on the code biases and the code-pair admission.
  *
- * The admitted-OSB physical-bound prior and the CB-ADM code-pair admission
+ * The admitted-OSB physical-bound prior and the code-pair admission
  * census with its orphan window.
  *
  * Gate: each section under its own condition, as in the teardown:
@@ -190,7 +190,7 @@ struct EpochWorkspace;   // network/driver/RunTypes.hpp
 void networkFoldCodeBiasKaulaPrior(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspace& ws);
 
 /**
- * @brief Stage 6 of the network solve: the one-shot K2 anti-fragility margin of the KP prior
+ * @brief Stage 6 of the network solve: the one-shot margin of the physical-bound prior
  *        against the rank-gate cutoff, logged once.
  * @param run The run: ctx counters (kp_margin_logged) are written; the log.
  */
@@ -212,15 +212,15 @@ void networkCbAdmissionCensus(NetworkRun& run);
 /// @brief Run-scope counters of BiasAdmission, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct BiasAdmissionCounters {
     // Epochs on which the admitted-OSB physical-bound prior was folded, and the
-    // cumulative column count.  Standing invariant #4: an armed KP run with
+    // cumulative column count.  Standing invariant #4: an armed run with
     // n_kp_epochs == 0 means the prior never reached a solve (no registered code
     // columns, or the W6 block never ran), which clean-looking log output would not
     // reveal.
     size_t n_kp_epochs = 0,   ///< Epochs on which the physical-bound prior was folded.
            n_kp_cols = 0;     ///< Cumulative count of prior columns folded over those epochs.
-    bool   kp_margin_logged = false;   ///< one-shot latch for the K2 margin check
+    bool   kp_margin_logged = false;   ///< one-shot latch for the margin check
 
-    // Tallies of the W6 code-bias admission census (CB-ADM; run-end observability).
+    // Tallies of the W6 code-bias admission census (run-end observability).
     // Standing invariant #4: inert wiring is visible only through them, so a BDS-armed
     // on run with n_cb_quarantined_census == 0 is a miswire.  n_cb_late_quarantined
     // counts distinct (sat,signal) keys first seen at the registration site after the

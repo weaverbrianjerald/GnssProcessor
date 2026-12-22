@@ -35,7 +35,7 @@
  * phase on both band digits) is left untouched: its observations pass unchanged.
  * This covers every constellation on its first processed epoch, and structurally
  * Galileo, whose bands are 1/5/7/6 and which has no band-2 canonical.  On the
- * RF-0hv postures this seam was measured on, only GPS is in scope.
+ * GPS and Galileo files this seam was measured on, only GPS is in scope.
  *
  * ### Where it acts, and why there
  *
@@ -298,7 +298,7 @@ namespace GnssProcessor {
     struct NetworkRunEndView;
 
     /**
-     * @brief Run-end report: the canonical-pair admission (CPA).
+     * @brief Run-end report: the canonical-pair admission.
      *
      * The table's row for the canonical-pair admission; the report is the
      * overload above.

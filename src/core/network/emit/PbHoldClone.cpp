@@ -686,7 +686,7 @@ void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& nep) {
             if (a == E.active.end() || a->second.p < 0 || a->second.col < 0) continue;
             clone_of_p[a->second.p] = a->second.col;
         }
-        // BCL-a: the bias clones that stood in with a walk, the same way (empty off).
+        // The bias clones that stood in with a walk, the same way (empty off).
         for (const std::string& key : E.xstandin) {
             const auto a = E.xactive.find(key);
             if (a == E.xactive.end() || a->second.p < 0 || a->second.col < 0) continue;

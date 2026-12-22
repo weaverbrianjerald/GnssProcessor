@@ -110,7 +110,7 @@ void networkPbHold(NetworkRunContext& ctx,
     // step at that epoch is recorded, so the run-end summary states the size of what
     // was not transferred.  The marks pending at this point are the set every marking
     // site of the epoch has left but one: the warm-resume seam declaration reads the
-    // held emission and therefore runs after this seam (EmitStore.cpp, card CRS2), on
+    // held emission and therefore runs after this seam (EmitStore.cpp), on
     // the one epoch it can fire.  emitToStore, which consumes them, follows.
     const std::map<std::string, double> clk_step =
         pbHoldDecommonedClockStep(sol, net::satMap(ctx.entities.sats, &net::SatelliteState::pb_hold_prev_clock_m));
@@ -259,13 +259,13 @@ void networkPbHold(NetworkRunContext& ctx,
             // clock, so c - p stays at its generation-start value.  An epoch without the
             // satellite's clock reuses the last transfer; a generation started without
             // one is held plainly (both counted).
-            // Smoothed hold: a live clone updated this epoch writes LAH's transfer minus the
-            // clone's frame-free passed motion Phi (section 10): the members of the hold
-            // family share LAH's frame and median and differ only by Phi, so a smoothed key
+            // Smoothed hold: a live clone updated this epoch writes the phase-clock transfer minus
+            // the clone's frame-free passed motion Phi: the members of the hold family
+            // share that transfer's frame and median and differ only by Phi, so a smoothed key
             // and a bridged neighbour stay consistent.  A key with no live clone of its
             // generation (not yet born, or killed by the anchor's disengagement) bridges on
-            // LAH's transfer until a clone is born (section 9).  A clone dead of any other
-            // cause reverts the key to LAH's transfer for the rest of the generation.
+            // the phase-clock transfer until a clone is born.  A clone dead of any other
+            // cause reverts the key to that transfer for the rest of the generation.
             // Every switch is continuous.
             bool smh_written = false;
             if (smh_on) {
@@ -299,7 +299,7 @@ void networkPbHold(NetworkRunContext& ctx,
                     const double c_var     = c.var;
                     if (!st.smh_on_clone) {
                         st.smh_on_clone = true;
-                        // LAH's reference continues from the transfer the key reached: a
+                        // The transfer's reference continues from the value the key reached: a
                         // generation started without an emitted clock (no reference yet), or
                         // a bridge still waiting for one, takes it here.
                         if ((!st.frz_ok || st.smh_ref_pending) && has_frz) {
@@ -309,7 +309,7 @@ void networkPbHold(NetworkRunContext& ctx,
                         }
                         st.smh_lah_last = st.frz_last;
                     }
-                    // LAH's transfer, the frame every member shares; an epoch without the
+                    // The phase-clock transfer, the frame every member shares; an epoch without the
                     // satellite's clock reuses the last one.
                     const double lah_m = (st.frz_ok && has_frz) ? fcit->second - st.frz_ref : nan;
                     if (std::isfinite(lah_m)) st.smh_lah_last = lah_m;
@@ -370,12 +370,12 @@ void networkPbHold(NetworkRunContext& ctx,
                             << "clk" << ',' << bcols << '\n';
                     }
                 } else if (!st.smh_reverted) {
-                    // Leaving the clone: LAH's transfer continues with the passed motion
-                    // the clone had reached folded into LAH's reference, so this epoch's
-                    // clock step is transferred as LAH transfers it and C - P stays
-                    // continuous (re-referencing LAH on the last
+                    // Leaving the clone: the phase-clock transfer continues with the passed motion
+                    // the clone had reached folded into its reference, so this epoch's
+                    // clock step is transferred as in that mode and C - P stays
+                    // continuous (re-referencing the transfer on the last
                     // written transfer dropped that step, a step of C - P at every switch).
-                    // Without an LAH reference yet, it is taken at the next emitted clock.
+                    // Without a reference yet, it is taken at the next emitted clock.
                     // A key already on the bridge is continuous as it stands.
                     const bool was_on = st.smh_on_clone;
                     if (was_on) {
@@ -415,7 +415,7 @@ void networkPbHold(NetworkRunContext& ctx,
                     else                 ++ctx.counters.smh_held_bridged;
                 }
                 if (st.smh_ref_pending && has_frz) {
-                    // Continue LAH's transfer from the clone's last one.
+                    // Continue the phase-clock transfer from the clone's last one.
                     st.frz_ref         = fcit->second - st.frz_last;
                     st.smh_ref_pending = false;
                 }

@@ -779,8 +779,8 @@ void passARawObservables(const PassAView& v) {
                                      // receiver's own member code.
                                      ctx.roster.phase_families.empty() ? nullptr
                                                                        : &ctx.roster.phase_families);
-        // The slip layer's watched pairs at one receiver of each tracking mode, once (network.phase_families; card NRF
-        // section 109.1, amendment 5): a family phase read in for a member pairs with the receiver's own code.
+        // The slip layer's watched pairs at one receiver of each tracking mode, once
+        // (network.phase_families): a family phase read in for a member pairs with the receiver's own code.
         if (!ctx.roster.phase_families.empty() && !ctx.roster.phase_family_pairs_logged)
             ctx.roster.phase_family_pairs_logged = networkPhaseFamilyPairsLine(ctx.roster.phase_families, qc.epoch,
                                                                                stations, *v.log);
@@ -805,7 +805,7 @@ void passAIonoCsAdvance(const PassAView& v) {
     SlipQcChannel& qc = v.qc;
     const int n_sta_total = v.n_sta_total;
 
-    // CS-GF authority advance (network.level_authority_csgf, the LV-6 census):
+    // CS-GF authority advance (network.level_authority_csgf, the level census):
     // one recursion step per dual-band LOS from this epoch's
     // qualified verdicts.  Serial and station-ordered, so deterministic.  The
     // qualify pass's empirical gates (mw_step/gf_step) are the slip reset; lost
@@ -833,7 +833,7 @@ void passAIonoCsAdvance(const PassAView& v) {
                     kIonoCsCodeSigmaZenith / std::max(srad, 0.15);
                 auto& cs = net::putLos(entities, i, row.satellite, &net::LosState::iono_cs);
                 networkIonoCsUpdate(cs, i_code, di, adjacent, stepped, sigma);
-                cs.lam1_m = row.lam1_m;   // exact per-pair TECU conversion (LV-6)
+                cs.lam1_m = row.lam1_m;   // exact per-pair TECU conversion
             }
         }
     }

@@ -387,7 +387,7 @@ void networkResponseLatchTally(NetworkRunContext& ctx, const EpochEvents& events
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the declared responses of the carried instances (PRM 3a).
+ * @brief Run-end report: the declared responses of the carried instances.
  *
  * The declared responses of the carried instances, with the
  * `param_responses` manifest record.

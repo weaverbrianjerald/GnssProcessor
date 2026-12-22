@@ -337,7 +337,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             for (const auto& e : ce)
                 if (e.marked) clk_marks.insert(e.sat);
             if (!clk_marks.empty()) {
-                // CLK-R stage 2 is a clock step test: the emitted clock value moved
+                // This is a clock step test: the emitted clock value moved
                 // and nothing says the biases did, so under the per-channel scope
                 // this mark reports the clock channel only.
                 emitter.markSatDiscontinuity(clk_marks,   // R record + per-sat counters (B1 retro path)
@@ -350,7 +350,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
     }
     // Emit-side phase-bias hold (docs/record/refound/PBH_phase_bias_hold_2026-09-19.md §5).
     // It is the last writer of the emitted phase bias; only read-only
-    // steps (the warm-resume seam census below, the SID capture and declaration build)
+    // steps (the warm-resume seam census below, the ledger capture and declaration build)
     // follow it before emitToStore.
     // That position has three consequences: it holds what the emission re-base
     // produced instead of being overwritten by it; it
@@ -368,17 +368,17 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
     const std::vector<PbPreholdSample> pb_prehold = networkPbPreholdSample(ctx, sol);
     networkPbHold(ctx, config_, log, traces, emitter, se, sol);
     networkPbPreholdWrite(ctx, traces, se, pb_prehold, sol, chain_obs);
-    // Warm-resume phase-bias seam declaration (SPEC_event_harness §21.9, RS-4).
-    // The CLK-R rule above marks a resume only when the held-frame clock engine comes
+    // Warm-resume phase-bias seam declaration (SPEC_event_harness §21.9).
+    // The clock re-base above marks a resume only when the held-frame clock engine comes
     // back cold (`epochs == 0`), so a lineage that restores the frame is not marked
     // there.  In that case the clock is continuous across the seam but the phase-bias
     // level need not be, and nothing else (`datum_changed`, an R record) declares it.
     // The census reads the EMITTED phase bias, so it runs after the hold, the last
     // writer of that value, and before emitToStore, which overwrites the emitter's
     // per-key baselines (the previous run's emitted values) that it compares with.
-    // Before card CRS2 it ran ahead of the hold and read the raw estimate; the two
-    // coincided while a resumed hold first-sighted every key at that estimate, and
-    // differ by the hold's whole accumulated deviation (20 m per key, card CRS) once
+    // Ahead of the hold it would read the raw estimate: the two
+    // coincide while a resumed hold first-sights every key at that estimate, and
+    // differ by the hold's whole accumulated deviation (20 m per key was seen) once
     // the hold is restored, a step the wire does not carry: read there, the census
     // declared every resume of a restored hold and its counter steps re-inflated every
     // consumer's inter-system bias and receiver code biases for nothing.
@@ -408,10 +408,10 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
                                          t.max_abs_delta_m));
         }
         if (!pb_marked.empty()) {
-            // Same wiring as the CLK-R mark: the emitter consumes the forced bump inside
+            // Same wiring as the clock re-base's mark: the emitter consumes the forced bump inside
             // emitToStore, so the on-disk E record carries the same constellation set;
             // otherwise a replay diverges from live.  The set is merged onto whatever the
-            // CLK-R block left in *ser_consts_use (`serialized_consts` unless it
+            // clock re-base left in *ser_consts_use (`serialized_consts` unless it
             // re-anchored).
             emitter.markDatumChange(pb_marked);
             pb_ser_consts = *ser_consts_use;
@@ -526,7 +526,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
                                          (e.marked & NetworkProductEmitter::kDiscChanPhaseBias) ? "pb" : ""));
         }
     }
-    // --- Drain the clock scope of a datum change (card DHH) -----------------------
+    // --- Drain the clock scope of a datum change ----------------------------------
     // One DATUM_SCOPE row per satellite of a scoped constellation: "clock_only" with its
     // residual, or "all_channels" with the reason the purity check kept every channel.
     // Empty with network.datum_change_mark_scope off, so this block is a no-op there.
@@ -591,7 +591,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             }
             product_writer->writeContract(pending_contract);
             last_contract_emit_s = pl_now_s;
-            // A periodic re-broadcast takes the stations' K records with it (network.emit_epoch_end, card RGW v2):
+            // A periodic re-broadcast takes the stations' K records with it (network.emit_epoch_end):
             // the link stage writes them in this epoch's block.
             if (due && nc.emit_epoch_end) setup.link_iono.sites_again = true;
             // It takes the epoch's stamped broadcast records with it too (network.emit_brdc_records), so a user that
@@ -671,7 +671,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
                               // above, so the emitter's counters are this epoch's
                               // store-record values.
                               ser_disc_ctrs ? &emitter : nullptr);
-        // The epoch's last record when no link stage follows (network.emit_epoch_end, card RGW version 2); with
+        // The epoch's last record when no link stage follows (network.emit_epoch_end); with
         // network.emit_link_iono or emit_zwd the link stage writes it after its records.
         if (nc.emit_epoch_end && !nc.emit_link_iono && !nc.emit_zwd) {
             product_writer->writeEpochEnd(sol.epoch_time.week, sol.epoch_time.tow);

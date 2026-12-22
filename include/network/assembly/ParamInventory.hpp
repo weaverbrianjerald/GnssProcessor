@@ -384,7 +384,7 @@ namespace GnssProcessor {
         long long est_epochs{0};
         /// Extra-band code rows excluded (zero weight, @c rxIfbExcludedRows): the row's
         /// satellite code bias has no shared column this epoch (held by fewer than two
-        /// stations and pruned, or a CB-ADM sponge), so the row carries an unmodelled
+        /// stations and pruned, or kept as a station-local column), so the row carries an unmodelled
         /// satellite bias of metres.
         long long rows_unregistered{0};
         /// Station-epochs whose governed column had only such rows, so no weighted row
@@ -748,12 +748,12 @@ namespace GnssProcessor {
 
     /**
      * @brief Run-end report: the receiver extra-band code delay and parameters as armed
-     *        (NOM N1).
+     *        (two sections).
      *
      * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
      * beside it in ParamInventory.cpp, print in this order, each gated on its own knob:
      *   - networkRxExtraBandDelayRunEnd: the receiver extra-band code delay.
-     *   - networkParamInventoryTableRunEnd: parameters as armed (NOM N1).
+     *   - networkParamInventoryTableRunEnd: parameters as armed.
      *
      * @param v The run at its end (network/runend/RunEnd.hpp).
      * @return 0, or the last non-zero verdict of its sections.

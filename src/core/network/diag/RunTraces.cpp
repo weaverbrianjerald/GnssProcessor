@@ -16,7 +16,7 @@
 #include "network/state/RunContext.hpp"    // NetworkKnobs / NetworkServiceCounters (INC-4)
 #include "logging/CsvRotator.hpp"       // maybeRotateCsv (P1 rotation, INC-4)
 #include "network/solve/PivotHandover.hpp" // formatPivotMap (health heartbeat, INC-4)
-#include "network/diag/AmbStateTrace.hpp"  // kAmbStateHeader (RF-1 §7.4 carry-state trace)
+#include "network/diag/AmbStateTrace.hpp"  // kAmbStateHeader (the carry-state trace)
 #include "network/state/ArcLedger.hpp"             // the arc ledger's two window constants
 #include "realtime/ConsumerSatTrace.hpp"    // ConsumerSatRow, kConsumerSatTraceHeader
 #include "realtime/ArObserve.hpp"           // ArObserveEpoch, the two observe-mode trace headers and formatters
@@ -733,13 +733,13 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                       station_block_trace_path.string());
     }
     if (nc.trace_amb_state) {
-        // Per-arc carry-state trace (RF-1 §7.4).  One `#` provenance line naming the
+        // Per-arc carry-state trace.  One `#` provenance line naming the
         // object, the fold predicate and the event vocabulary, then the pre-registered
         // header (scripts/amb_state_read.py skips `#` and parses by column name).  The
         // provenance line matters for two reasons: `fold_var_m2` is the variance the
         // fold actually used (not the hand model), and the `drop:` causes on the Level
-        // vehicle record its current response paths in the vocabulary that RF-1's
-        // bounded drop will use, so the RF-0 baseline and an RF-1 arm compare row for
+        // vehicle record its response paths in the vocabulary of the float
+        // vehicle's bounded drop, so runs on the two vehicles compare row for
         // row.
         amb_state_trace.open(amb_state_trace_path);
         if (amb_state_trace)
@@ -1239,7 +1239,7 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     if (config_.networkLevelAuthorityCsgf()) {
         level_authority_trace.open(level_authority_trace_path);
         if (level_authority_trace)
-            // Level-authority census (SPEC_level_authority_internal §3, LV-6).
+            // Level-authority census (SPEC_level_authority_internal §3).
             // FLEET rows: level = the two-tier reduction (per-station
             // information-weighted means, then the fleet median), disp =
             // 1.4826·MAD across station means (never a formal σ; the kernel
@@ -1254,7 +1254,7 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         else
             log->warn("Network: failed to open level-authority census {}",
                       level_authority_trace_path.string());
-        // The census's own sampling (§4, LV-6 G2), so an offline reference field
+        // The census's own sampling (§4), so an offline reference field
         // is reduced through the same IPP set and the same weights instead of a
         // re-derived all-visible one.  It is a separate file because the census
         // CSV above must stay byte-identical for G3.
@@ -1945,7 +1945,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                << (nc.station_prior_before_pd
                        ? std::string("\"station_prior_before_pd\":true,") : std::string())
                // The satellite code-bias datum is the product's frame, so it belongs in
-               // the provenance record (RF-0b / RF-0c / RF-0d): the "zero" and
+               // the provenance record: the "zero" and
                // "broadcast_tgd" frames differ by c*T_GD on every emitted code bias, and
                // under the no-ionosphere-constraint posture the emitted ionosphere and
                // the code biases are meaningful only as a pair.  Emitted only when the
@@ -1962,7 +1962,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                          ? "broadcast_tgd" : "none")
                        : std::string())
                // Which extra-band code columns the product asserted and which it
-               // estimated is part of the frame the two fields above declare (B5D): a
+               // estimated is part of the frame the two fields above declare: a
                // freed band-5 column stands in its channel's sum-to-zero frame while a
                // pinned one stands in the broadcast frame, and the B records look
                // identical.  Emitted only when armed (as for sat_gf_datum above), so an
@@ -2007,7 +2007,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                      nc.extra_band_code_sigma_scale)
                        : std::string())
                // The ambiguity vehicle is part of the product's provenance, so the
-               // manifest records it (RF-1; docs/record/refound/RF-1_float_ambiguities_design.md
+               // manifest records it (docs/record/refound/RF-1_float_ambiguities_design.md
                // §7.1).  Emitted only when the posture is non-default (as for
                // trace_postfit_rows and trace_station_block above), so an unarmed run's
                // manifest bytes are unchanged.
@@ -2029,7 +2029,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                // bytes are unchanged.
                << (config_.networkPhaseDatumHeldBasis()
                        ? std::string("\"phase_datum_held_basis\":true,") : std::string())
-               // The anchor-level hold (card ALD) affects the solve.  Emitted only when
+               // The anchor-level hold affects the solve.  Emitted only when
                // armed, so an unarmed run's manifest bytes are unchanged.
                << (config_.networkPhaseDatumAnchorLevelHold()
                        ? fmt::format("\"phase_datum_anchor_level_hold\":true,"
@@ -2038,14 +2038,14 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                          ? "true" : "false")
                        : std::string())
                // The drop-only floor affects the solve, so the manifest records it
-               // when armed (RF-3a).  Emitted only when armed, so an unarmed run's
+               // when armed.  Emitted only when armed, so an unarmed run's
                // manifest bytes are unchanged.
                << ((nc.amb_float_drop_var_m2 > 0.0)
                        ? fmt::format("\"amb_float_drop_var_m2\":{},",
                                      nc.amb_float_drop_var_m2)
                        : std::string())
                // The warm-up gate changes which epochs an armed floor reaches, so it is
-               // provenance too (RF-3c).  Emitted only when armed.
+               // provenance too.  Emitted only when armed.
                << ((nc.amb_float_drop_floor_after_ep > 0)
                        ? fmt::format("\"amb_float_drop_floor_after_ep\":{},",
                                      nc.amb_float_drop_floor_after_ep)
@@ -2073,7 +2073,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                // bytes are unchanged.
                << (nc.gross_los_screen ? std::string("\"gross_los_screen\":true,")
                                        : std::string())
-               // The four sub-rules of the gross-LOS screen, under the same rule (RF-3b).
+               // The four sub-rules of the gross-LOS screen, under the same rule.
                << ((nc.gross_los_min_rows_rule != NetworkGrossLosMinRowsRule::Fixed
                     || nc.gross_los_bound || nc.gross_los_emit_exclude
                     || nc.gross_los_station_tier)
@@ -2180,15 +2180,15 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                << "\"state_snapshot_carry\":" << (nc.state_snapshot_carry ? "true" : "false") << ','
                << "\"state_snapshot_carry_diagonal\":"
                    << (nc.state_snapshot_carry_diagonal ? "true" : "false") << ','
-               // The linearization-frame carry (RS-2), recorded for the same reason as the
+               // The linearization-frame carry, recorded for the same reason as the
                // diagonal knob: it changes only snapshot bytes, so the manifest is the one
                // place an arm describes itself.  Emitted only when armed, so an unarmed
                // run's manifest bytes are unchanged (as for inject and adm_screen; the
                // decomposition golden hashes this file).
                << (nc.state_snapshot_carry_lin ? std::string("\"state_snapshot_carry_lin\":true,")
                                                : std::string())
-               // The datum-continuity halves (RS-3, SPEC_event_harness §21.7), armed-only
-               // like the RS-2 field directly above: the write half changes only snapshot
+               // The datum-continuity halves (SPEC_event_harness §21.7), armed-only
+               // like the field directly above: the write half changes only snapshot
                // bytes and the read half only a resume, so an unarmed run's manifest bytes
                // are unchanged (the decomposition golden hashes this file) while an armed
                // arm describes itself.
@@ -2198,15 +2198,15 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                      nc.state_snapshot_datum_capture ? "true" : "false",
                                      config_.networkResumeDatumRestore() ? "true" : "false")
                        : std::string())
-               // The emit-layer continuity halves (RS-5, SPEC_event_harness §21.10),
-               // armed-only like the RS-2 / RS-3 pairs above.
+               // The emit-layer continuity halves (SPEC_event_harness §21.10),
+               // armed-only like the pairs above.
                << ((nc.state_snapshot_emit_capture || config_.networkResumeEmitRestore())
                        ? fmt::format("\"state_snapshot_emit_capture\":{},"
                                      "\"resume_emit_restore\":{},",
                                      nc.state_snapshot_emit_capture ? "true" : "false",
                                      config_.networkResumeEmitRestore() ? "true" : "false")
                        : std::string())
-               // The station-layer continuity halves (RS-6, SPEC_event_harness §21.13)
+               // The station-layer continuity halves (SPEC_event_harness §21.13)
                // plus the diagnostic rx-CB sub-switch, so that an attribution leg
                // describes itself; armed-only like the pairs above.
                << ((nc.state_snapshot_station_capture
@@ -2218,7 +2218,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                      config_.networkResumeStationRestore() ? "true" : "false",
                                      config_.networkResumeStationRestoreRxCb() ? "true" : "false")
                        : std::string())
-               // The canonical-signal latch halves (RS-8, SPEC_event_harness §21.16),
+               // The canonical-signal latch halves (SPEC_event_harness §21.16),
                // armed-only like the pairs above.
                << ((nc.state_snapshot_signal_capture
                     || config_.networkResumeSignalCanonRestore())
@@ -2227,9 +2227,9 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                      nc.state_snapshot_signal_capture ? "true" : "false",
                                      config_.networkResumeSignalCanonRestore() ? "true" : "false")
                        : std::string())
-               // The code-bias linearization-point halves (RS-9, SPEC_event_harness
+               // The code-bias linearization-point halves (SPEC_event_harness
                // §21.18): the reference against which the rx-CB inject gate judges the
-               // RS-6-restored carry.  Armed-only like the pairs above.
+               // restored carry.  Armed-only like the pairs above.
                << ((nc.state_snapshot_rxcb_lin_capture
                     || config_.networkResumeRxCbLinRestore())
                        ? fmt::format("\"state_snapshot_rxcb_lin_capture\":{},"
@@ -2237,7 +2237,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                      nc.state_snapshot_rxcb_lin_capture ? "true" : "false",
                                      config_.networkResumeRxCbLinRestore() ? "true" : "false")
                        : std::string())
-               // The phase-bias hold halves (card CRS2), armed-only like the pairs above.
+               // The phase-bias hold halves, armed-only like the pairs above.
                << ((nc.state_snapshot_hold_capture || config_.networkResumeHoldRestore())
                        ? fmt::format("\"state_snapshot_hold_capture\":{},"
                                      "\"resume_hold_restore\":{},",
@@ -2330,7 +2330,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                << "\"state_snapshot_frame_capture\":" << (nc.state_snapshot_frame_capture ? "true" : "false") << ','
                << "\"resume_frame_restore\":" << (config_.networkResumeFrameRestore() ? "true" : "false") << ','
                << "\"resume_slip_warmup_ep\":" << config_.networkResumeSlipWarmupEp() << ','
-               // The post-resume D5 warm-up (RS-2b): emitted only when armed, so an
+               // The post-resume D5 warm-up: emitted only when armed, so an
                // unarmed run's manifest bytes are unchanged (as for inject and
                // adm_screen; the decomposition golden hashes this file).
                << (config_.networkResumeD5WarmupEp() > 0
@@ -2352,7 +2352,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                      nc.slip_qc.gap_reentry_unmeasurable ? "true" : "false")
                        : std::string())
                // The arc-level tracker's per-band signal source.  This
-               // block lists knobs, not counters (the two GRK counters are read
+               // block lists knobs, not counters (its two counters are read
                // from the run-end readout), so the knob is what is
                // recorded here.  It affects the solve through the detections and
                // the gap re-entry response, so an archived logs/ folder has to be
@@ -2455,7 +2455,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                // Emitted only when armed, so an unarmed run's manifest bytes are unchanged.
                << (config_.networkRaimPoolDataRowsOnly()
                        ? std::string("\"raim_pool_data_rows_only\":true,") : std::string())
-               // The prior channel (card RPC) moves refloat decisions too; emitted only when
+               // The prior channel moves refloat decisions too; emitted only when
                // armed, so an unarmed run's manifest bytes are unchanged.
                << (config_.networkRaimPriorChannel()
                        ? std::string("\"raim_prior_channel\":true,") : std::string())
@@ -2803,7 +2803,7 @@ void NetworkRunTraces::closeAll() {
     // Same reason: added after INC-4, and the station-block audit is the graded
     // artifact of a §24.10 station-block arm, so its tail must be flushed at teardown.
     if (station_block_trace.is_open()) station_block_trace.close();
-    // Same reason (RF-1 §7.4): added after INC-4, and the carry-state trace is the
+    // Same reason: added after INC-4, and the carry-state trace is the
     // instrument that step 2 exists to produce, so its tail must be flushed at teardown.
     if (amb_state_trace.is_open()) amb_state_trace.close();
     if (phase_colour_trace.is_open()) phase_colour_trace.close();   // phase colour

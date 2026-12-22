@@ -229,7 +229,7 @@ struct NetworkOraclePin {
     // ---- Chain-frame mode -------------------------------------------------------
     // With network.cycle_slip.oracle_pin_frame_file set, the table is read from the file
     // (@ref networkOraclePinFrameTable) instead of the anchor-frame fit: under the
-    // integer-recovering chain of card IRD every tree link is pinned at an integer target,
+    // integer-recovering chain every tree link is pinned at an integer target,
     // so a chord's absolute ambiguity in the chain's frame is lambda times an integer that
     // the simulator's truth and the tree's targets give offline, and no station term is
     // fitted.  The file's integers stay valid while the frame does: every listed link the

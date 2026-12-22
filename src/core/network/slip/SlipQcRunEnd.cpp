@@ -537,10 +537,10 @@ static int networkSlipDatumStationRunEnd(const NetworkRunEndView& v) {
 }
 
 /**
- * @brief Run-end section: slip QC: the gap instrument, re-entry, GRS, the IF-TD reference gate.
+ * @brief Run-end section: slip QC: the gap instrument, re-entry, the IF-TD reference gate.
  *
- * Slip QC: the gap instrumentation, the GRK tracker key, the SID-3 ledger re-entry and
- * the GRS per-signal re-entry, then the IF-TD reference gate
+ * Slip QC: the gap instrumentation, the arc tracker's key, the ledger-driven re-entry and
+ * the re-entry per signal, then the IF-TD reference gate
  * per chain.
  *
  * Gate: each section under its own condition, as in the teardown:
@@ -670,7 +670,7 @@ static int networkSlipGapRefGateRunEnd(const NetworkRunEndView& v) {
             else
                 log->info("{}", grk_line);
         }
-        // ---- Ledger-driven gap re-entry population (SID phase 3) -------------
+        // ---- Ledger-driven gap re-entry population ---------------------------
         // Printed only when the knob is armed: unarmed, every counter here is zero by
         // construction and a line of zeros would read as a measurement.
         if (slip_qc.params.ledger_reentry) {
@@ -724,10 +724,10 @@ static int networkSlipGapRefGateRunEnd(const NetworkRunEndView& v) {
                       "whole run, so the ledger drove nothing.  Dead wiring, not a "
                       "quiet run."
                     : "");
-            // Attribution of the no-verdict population (SID phase 4a, S1): the reason
+            // Attribution of the no-verdict population: the reason
             // mask of the gap that preceded each return says which screen removed the row
             // while both raw tiers kept seeing the satellite.  Printed only where the
-            // writers are armed, so a run without them keeps the phase-3 line unchanged.
+            // writers are armed, so a run without them keeps the line above unchanged.
             if (!qcc.ledger_reentry_nv_reason.empty()) {
                 std::string sp;
                 for (int b = 0; b < kArcReasonCount; ++b) {
@@ -834,7 +834,7 @@ static int networkSlipGapRefGateRunEnd(const NetworkRunEndView& v) {
                   nc.slip_qc.ref_min_n, rg.suppressed_persistence, rg.suppressed_warmup,
                   rg.reselects);
 
-        // The same tier split per gradient chain (§22.6, REF-FAN).  The aggregate above
+        // The same tier split per gradient chain.  The aggregate above
         // sums every chain into one number, so it cannot say whether arming the
         // additional chains floods the detector or backs it up.  Printed whenever the
         // ref gate is armed, whether or not ref_arm_all is: with that knob off the

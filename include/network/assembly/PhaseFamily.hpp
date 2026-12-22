@@ -1,7 +1,7 @@
 /**
  * @file PhaseFamily.hpp
- * @brief The roster's phase-family table: member phase signals that share a family's identity signal (card NRF section
- *        109, point 1, with the managing session's amendment 1, section 109.1).
+ * @brief The roster's phase-family table: member phase signals that share a family's identity signal
+ *        (network.phase_families).
  *
  * On one constellation's band, a member phase signal (Galileo L1X, the combined E1 tracking) shares its family's identity
  * signal (L1C) in everything the network estimates or emits per signal for the carrier phase: the satellite phase bias,

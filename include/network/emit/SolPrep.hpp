@@ -11,9 +11,9 @@
  *     clock_model), generation time/id, and, in
  *     brdc_rts mode, the per-sat broadcast IODE (clock_iode);
  *   - erase record values the solve did not measure: pinned band-2 companion ISCs
- *     (RF-0f) and held extra-band columns (B5D);
+ *     and held extra-band columns;
  *   - RT0-5 clock-runaway quarantine + RTA-10 per-constellation σ̂0 carve-out, and
- *     the per-satellite GL-2 wire withhold and RF-3b declared-LOS withhold (all
+ *     the withholds of a satellite that is stood down and of a declared line of sight (all
  *     prune @c sol.sats);
  *   - B1 per-sat URA (+ RTB-7 cold-start quality ramp) and B1b per-(sat,signal)
  *     phase-bias σ;

@@ -38,7 +38,7 @@ int networkSolveStationsRunEnd(const NetworkRunEndView& v) {
     const std::shared_ptr<spdlog::logger>& log = v.log;
 
     // --- In-solve station count -------------------------------
-    // Printed unconditionally, unlike the RF-PD readout below: `n_present` in
+    // Printed unconditionally, unlike the readout below: `n_present` in
     // `network_epoch_status.csv` is not the number of stations in the solve, an unarmed
     // run needs that number as much as an armed one, and no other artifact records it.
     // The denominator is printed so that a minimum such as "min 59" can be told apart

@@ -50,7 +50,7 @@ namespace GnssProcessor {
         Eq34RpbPin,               ///< The eq34 datum receiver's receiver phase-bias pin.
         Eq34RpbRankFloor,         ///< The eq34 zero-mean receiver phase-bias rank floor.
         Eq34RpbTimeLink,          ///< The eq34 receiver phase-bias time link toward the carried value.
-        AnchorLevelHold,          ///< An anchoring station's geometry-free level direction held at its carried value beside its pins (network.phase_datum_anchor_level_hold, card ALD).
+        AnchorLevelHold,          ///< An anchoring station's geometry-free level direction held at its carried value beside its pins (network.phase_datum_anchor_level_hold).
         GloIfbAnchor,             ///< Zero-mean anchor rows on the GLONASS per-slot receiver IFB columns.
         GloIonoAnchor,            ///< Zero-mean anchor rows on the GLONASS slant-ionosphere columns.
         SimZeroIono,              ///< Test-only rows tying every slant ionosphere to absolute zero (network.sim_zero_iono_sigma_m; a fixture simulated without ionosphere).
@@ -86,12 +86,12 @@ namespace GnssProcessor {
         // --- Shared rows ---------------------------------------------------------------
         CbIfPin,                  ///< W6 code-bias datum: the per-satellite ionosphere-free pin row.
         CbSatGfPair,              ///< W6 code-bias datum: the per-satellite geometry-free pair row (sat_gf_datum).
-        CbExtraBandHeld,          ///< W6 code-bias datum: an extra-band column held at its own level (B5D).
-        CbExtraGf,                ///< W6 code-bias datum: an extra signal's geometry-free row (ISC asserted zero, RF-0d).
+        CbExtraBandHeld,          ///< W6 code-bias datum: an extra-band column held at its own level.
+        CbExtraGf,                ///< W6 code-bias datum: an extra signal's geometry-free row (ISC asserted zero).
         CbSumToZero,              ///< W6 code-bias datum: the (constellation, signal) sum-to-zero row.
         CbFamilyBirth,            ///< Soft first-sighting family prior on a satellite's inter-family code-bias difference: one row per (satellite, birth), at 1/sigma^2, apart from the gauge rows.
         ClockConstraintRows,      ///< Constraint-realized clock datum rows (sum-to-zero or broadcast-anchored).
-        SbasisCompletion,         ///< S-basis completion rows on the directions the declared datum misses (SBC).
+        SbasisCompletion,         ///< S-basis completion rows on the directions the declared datum misses.
         // --- Shared priors -------------------------------------------------------------
         CbKaula,                  ///< Loose physical-bound prior on the satellite code biases.
         PbHeal,                   ///< Drop-and-heal prior on a near-null phase-bias direction (the rank gate's response).

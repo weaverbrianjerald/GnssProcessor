@@ -116,7 +116,7 @@ struct RawSlipObs {
     /// when sig1 is the higher-frequency band (every GPS pair); the CS-GF advance
     /// skips a row where it is not.
     double gf_denom{0.0};
-    /// Wavelength of sig1 (m), set on every row, dual or not.  The LV-6 census
+    /// Wavelength of sig1 (m), set on every row, dual or not.  The level census
     /// converts to TECU with this per-pair value, since an assumed-L1 constant
     /// mis-scales the (L2, L5) fallback pair by 65 %.  Not traced.
     double lam1_m{0.0};
@@ -155,7 +155,7 @@ struct IonoCsState {
     /// optimistic, and the inject floor covers the difference.
     double var{0.0};
     int    n{0};       ///< Samples since the last reset (0 = not initialized).
-    /// The pair's primary-band wavelength (m), stamped at the advance.  The LV-6
+    /// The pair's primary-band wavelength (m), stamped at the advance.  The level
     /// census converts @ref val with this pair's frequency, never an assumed L1.
     double lam1_m{0.0};
 };
@@ -521,7 +521,7 @@ struct SlipQcParams {
     /// Sub-gate: treat a per-signal re-entry with no usable partner (nothing to
     /// difference the level against on both sides of the break) as slipped.  On by
     /// default, unlike the row-level @c gap_reentry_unmeasurable: a partial
-    /// dropout with no witness is the measured slip case (AB2 §10 to §12), and an
+    /// dropout with no witness is the measured slip case, and an
     /// arc whose satellite stayed present is the one whose carry survives the gap
     /// to be folded.
     bool   gap_reentry_per_signal_unmeasurable{true};
@@ -677,8 +677,8 @@ struct GapReentryLedger {
  * A shared signal that reaches the responder is also counted in the tier's own
  * @ref GapReentryLedger (`verdicts`, `arcs` and the bucket its response landed in),
  * so the tier's closure is unchanged; the buckets below are the share's sub-counts
- * of those, one for one, so the GRS line can be reconciled from the run end alone:
- * GRS `freed_shifted` = the tier's own shifted frees + @ref freed_shifted here, and
+ * of those, one for one, so the tier's line can be reconciled from the run end alone:
+ * its `freed_shifted` = the tier's own shifted frees + @ref freed_shifted here, and
  * likewise for `freed_lli`, `freed_unmeas`, `cold_skipped`, `no_relevel`, `dd_only`
  * and `no_carry`.  Closure, in signals:
  *
@@ -1187,7 +1187,7 @@ struct SlipQcChannel {
  * @param families     The run's phase-family table (network.phase_families): a phase read under its family
  *                     identity's name (Galileo L1C at a receiver that tracks L1X) whose same-name code the
  *                     receiver does not report pairs with the code of the family member it does report (C1X),
- *                     its own code (card NRF section 109.1, point 2).  Null or empty (the default): the
+ *                     its own code.  Null or empty (the default): the
  *                     same-name code only, byte-identical.
  */
 void networkComputeRawObservables(const std::vector<std::vector<PppObservation>>& modeled,

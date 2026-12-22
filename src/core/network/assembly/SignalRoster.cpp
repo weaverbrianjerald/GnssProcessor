@@ -943,7 +943,7 @@ namespace GnssProcessor {
                                 const std::shared_ptr<spdlog::logger>& log,
                                 std::vector<NetStation>& stations) {
         auto& rs = ctx.roster;
-        // The phase-family table, applied at the network's observation intake (card NRF section 109.1).
+        // The phase-family table, applied at the network's observation intake.
         rs.phase_families = signalRosterPhaseFamilies(config_);
         rs.phase_family_codes = !rs.phase_families.empty() && config_.getNetworkConfig().phase_family_codes;
         if (!rs.phase_families.empty()) {
@@ -1317,7 +1317,7 @@ namespace GnssProcessor {
                                         step.adm_gap_len_ep);
                                 }
                                 // The holdoff advances whether or not the trace is
-                                // written, so the ARC rows of the SID readers, which
+                                // written, so the ARC rows of the ledger-driven tiers, which
                                 // share it, are throttled alike in both states of the
                                 // trace switch.
                                 const bool ev = ctx.arc_ledger.eventAllowed(
@@ -1656,7 +1656,7 @@ namespace GnssProcessor {
 
         // --- (a) the arc-level tracker's band signal against modelled_phase ----
         // Counted per row here; the (station, constellation, band) cell census is the
-        // run-end mode of the same rows, the definition the SID audit's 46 cells use (a
+        // run-end mode of the same rows, the definition the signal audit's 46 cells use (a
         // GPS-only posture, where a cell is a (station, band) pair).
         if (raw != nullptr && raw->computed) {
             for (std::size_t i = 0; i < raw->rows.size() && i < rs.by_station.size(); ++i) {
@@ -1715,7 +1715,7 @@ namespace GnssProcessor {
         // --- (d) the stations' ambiguity columns against the ledger -------------
         // The prune is not touched: the comparison reads the surviving key set and
         // looks up each arc in the ledger, and separately counts the gapped arcs
-        // inside the horizon that have lost their state.  The SID audit names that
+        // inside the horizon that have lost their state.  The signal audit names that
         // second number the largest silent death path in the system.
         {
             // The ledger's key orders on the station index first, so each station's
@@ -1795,7 +1795,7 @@ namespace GnssProcessor {
         // phase, alive in the ledger and present in local_carry.  The raw-side count
         // is a different quantity: the roster's arrival site is upstream of the
         // elevation mask and of every admission screen, so a satellite below the mask
-        // is tracked and not carried, and the SID audit's medians are carried ones.
+        // is tracked and not carried, and the signal audit's medians are carried ones.
         {
             std::map<std::string, int> support;
             net::forEachRow(ctx.entities.arcs, &net::ArcState::ledger,   // one row: record and carry (N4f2)
@@ -1860,7 +1860,7 @@ namespace GnssProcessor {
         });
 
         // The carry-side census, driven epoch to epoch by the carry's own re-stash
-        // stamp.  This is the SID audit's population: `network_amb_state.csv` writes
+        // stamp.  This is the signal audit's population: `network_amb_state.csv` writes
         // a row when the harvest stashes an arc, and an entry that stays in the map
         // without being re-stashed leaves no row, so map presence would report almost
         // no gaps.  The stamp is @c LocalCarry::last_seen_s, set at every stash.
@@ -1981,7 +1981,7 @@ namespace GnssProcessor {
         for (const AnchorFirstSighting& fs : re.first_sightings) {
             if (fs.cls == AnchorReentryClass::SameGeneration) ++ctr.anchor_fs_same_gen;
             else if (fs.cls == AnchorReentryClass::NewGeneration) ++ctr.anchor_fs_new_gen;
-            // The identity the SID audit reports this class as lacking: which family,
+            // The identity the signal audit reports this class as lacking: which family,
             // how long it had been without an incumbent, how many of its arcs had
             // just come back, and how the generation test classified it.  Throttled
             // on the ledger's per (station, transition) holdoff, here under station
@@ -2070,7 +2070,7 @@ namespace GnssProcessor {
 
         // Class (a), the cell census: per (station, constellation, band), the dominant
         // tracker signal over the run against that cell's modelled phase.  That is the
-        // SID audit's definition of a mismatched station-band cell, per constellation.
+        // signal audit's definition of a mismatched station-band cell, per constellation.
         std::map<std::tuple<int, System, char>, std::pair<std::string, long long>> mode;
         for (const auto& [k, n] : rs.tracker_rows) {
             const auto cell = std::make_tuple(std::get<0>(k), std::get<1>(k), std::get<2>(k));
@@ -2476,7 +2476,7 @@ namespace GnssProcessor {
     // ---- Run-end reports (generated by scripts/nom_td_cut.py) ----
 
     /**
-     * @brief Run-end section: signals as planned (NOM N3a).
+     * @brief Run-end section: signals as planned.
      *
      * The table's row for "signals as planned" and its manifest record; the
      * report is the overload above.
@@ -2502,9 +2502,9 @@ namespace GnssProcessor {
     }
 
     /**
-     * @brief Run-end section: the signal roster and the arc ledger (SID phase 1).
+     * @brief Run-end section: the signal roster and the arc ledger.
      *
-     * The table's row for the signal roster's run end (SID phase 1); the report is the
+     * The table's row for the signal roster's run end; the report is the
      * overload above.
      *
      * Gate: none of its own: the row calls the report above on every run, as the teardown
@@ -2517,7 +2517,7 @@ namespace GnssProcessor {
         const NetworkRunContext& ctx = v.ctx;
         const std::shared_ptr<spdlog::logger>& log = v.log;
 
-        // Signal-roster run-end (SID phase 1, network/assembly/SignalRoster.cpp): the roster's build
+        // Signal-roster run-end (network/assembly/SignalRoster.cpp): the roster's build
         // census with its bar-0 self-check, every disagreement class with its denominator,
         // and the arc ledger's transitions, horizon and cost.  Written on every network run
         // (its "signals as planned" table is written above, beside the

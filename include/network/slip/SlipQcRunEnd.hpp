@@ -27,7 +27,7 @@ struct NetworkRunEndView;
  *   - networkIfTdReseedRunEnd: slip QC: the IF-TD post-flag re-seed (slip-ladder defect
  *     2).
  *   - networkSlipDatumStationRunEnd: slip QC: datum-station detection and LLI corroboration.
- *   - networkSlipGapRefGateRunEnd: slip QC: the gap instrument, re-entry, GRS, the IF-TD reference
+ *   - networkSlipGapRefGateRunEnd: slip QC: the gap instrument, re-entry (also per signal), the IF-TD reference
  *     gate.
  *   - networkSlipGapCoresumedShareRunEnd: the co-resumed share of the per-signal gap re-entry tier.
  *

@@ -102,7 +102,7 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
  * An extra-band code row carries the satellite's extra-band code bias.  When that bias
  * is a shared column this epoch the column takes it, and the row informs the receiver
  * IFB.  When it is not (the satellite's key is held by fewer than two stations, so
- * PASS A pruned it, or CB-ADM keeps it as a station-local sponge) the row carries the
+ * PASS A pruned it, or the code-pair admission keeps it station-local) the row carries the
  * whole satellite bias, metres, with nothing to take it up: an estimated, carried IFB
  * would integrate a share of it and push it onto the station's other extra-band rows
  * and their ionosphere, and with the IFB term held instead the row closes the

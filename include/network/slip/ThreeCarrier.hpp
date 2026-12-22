@@ -1,7 +1,7 @@
 #pragma once
 /**
  * @file ThreeCarrier.hpp
- * @brief The three-carrier slip test (card L5T): the epoch step of the GPS phase combination free of geometry and of
+ * @brief The three-carrier slip test: the epoch step of the GPS phase combination free of geometry and of
  *        the first-order ionosphere, D = IF(L1,L2) - IF(L1,L5), per (station, satellite) arc with code and phase on
  *        bands 1, 2 and 5, drained in PASS A after the geometry-free jump trigger.
  *
@@ -15,7 +15,7 @@
  * a1 lambda1 n1 + a2 lambda2 n2 + a5 lambda5 n5: 54 mm for (1,0,0), -378 mm for (0,1,0), 321 mm for (0,0,1), and
  * -2.0 mm for (1,1,1): an equal slip on the three carriers is invisible to D (the response below covers it).
  *
- * ## The test (card L5T, section B2 and its addenda)
+ * ## The test
  *
  * Per tested arc, y = D(t) - D(t-1) on adjacent processed epochs, and v = y - med, med the station's leave-one-out
  * median of the other tested arcs' steps at this epoch (at least @ref GnssProcessor::kThreeCarrierMinOthers
@@ -28,18 +28,18 @@
  *     times sqrt(1 + pi / (2n)), Student t with nu and scale factor k fitted to the network's pool of these values at
  *     the epoch (network/qc/CrossSectionTest, the 95 % point over the median).  The raw cross-section, not a
  *     standardized one: on the arcs' first steps (rising satellites at low elevation) it catches more than the forms
- *     standardized by elevation or by signal strength (card L5T, addendum 1).
+ *     standardized by elevation or by signal strength.
  * A flag is p < @ref GnssProcessor::kThreeCarrierAlpha "kThreeCarrierAlpha".  A flagged value never enters the own
- * history.  m is the key's value; derived on 2026 day 144 (card L5T): m = 4 is the smallest m that detects (1,0,0)
+ * history.  m is the key's value; derived on 2026 day 144: m = 4 is the smallest m that detects (1,0,0)
  * at power 0.8 with the one-epoch spike rate's interval reaching alpha.
  *
  * A satellite-wide move of D (the Block IIF L5 bias, largest in the Earth's shadow hour) is common to every station
  * of the satellite and is not removed by the station centre.  It stays under the test: its largest 30 s change was
  * 7 mm against a smallest detectable step of 45 mm, it enters the arc's own variance over the last m values, and
- * the flag rate on the eclipsing IIF links in the shadow window was 2.06 per 1,000 against 1.72 outside (card L5T,
- * 2026-12-02, sat_wide).
+ * the flag rate on the eclipsing IIF links in the shadow window was 2.06 per 1,000 against 1.72 outside
+ * (measured 2026-12-02).
  *
- * ## The response: identification, then a spike is not a step (card L5T, items 1 and 2)
+ * ## The response: identification, then a spike is not a step
  *
  * D says that the arc moved, not which carrier.  The rule is a lookup of which detectors fired on the arc this
  * epoch.  MW carries code; D and IF-TD are phase only:
@@ -50,7 +50,7 @@
  *     MW(1,5): C1; MW(1,2) and MW(2,5): C2; MW(1,5) and MW(2,5): C5; one pair or all three: undecided).  The verdict
  *     means no phase refloat and nothing else: the code row keeps its weight and the existing code screens deal with
  *     a real outlier (leaving the code rows out failed at ignition, where the ambiguities carry no information yet:
- *     17 station blocks rejected at the second epoch of the simulator run, card L5T).
+ *     17 station blocks rejected at the second epoch of the simulator run).
  *   - **L1/L2 detector free of the ionosphere** (IF-TD on L1/L2 or loss of lock: an L1/L2 signal of the arc freed
  *     this epoch with that cause).  The geometry-free trigger is not one: on three carriers its flag with D quiet is
  *     what an ionospheric change looks like ((1,1,1), the lattice point nearest the ionosphere's direction, is the
@@ -131,11 +131,11 @@ struct CommonBandEpoch;
 struct SlipQcChannel;
 struct NetworkRunEndView;
 
-/// Significance level per tested step: the false-trip rate stated for the slip tests (card GFI, ruling 2 of stage 2:
-/// 1 per 1,000 link-epochs).
+/// Significance level per tested step: the false-trip rate stated for the slip tests
+/// (1 per 1,000 link-epochs).
 inline constexpr double kThreeCarrierAlpha = 1e-3;
 /// Other tested arcs of the station a centre and a cold scale need: the smallest set whose MAD still tolerates one
-/// other slipped arc (the jump trigger's hybrid form, card GFI2).
+/// other slipped arc (as the jump trigger's hybrid form).
 inline constexpr std::size_t kThreeCarrierMinOthers = 3;
 /// Two-sided tail probability of the cold fit's quantile point (the 95 % point over the median; the shared routine's
 /// fit point, network/qc/CrossSectionTest).

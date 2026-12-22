@@ -414,7 +414,7 @@ static int networkResumeSnapshotRunEnd(const NetworkRunEndView& v) {
                         "log for the RS-5 line."
                       : "");
     }
-    // The emit-side phase-bias hold across the seam (card CRS2), beside the emit line for
+    // The emit-side phase-bias hold across the seam, beside the emit line for
     // the same reason.  Printed whenever either half is armed; 0 restored under an armed
     // read is the inert case the resume log names.
     if (config_.getNetworkConfig().state_snapshot_hold_capture

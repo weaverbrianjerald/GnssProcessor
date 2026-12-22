@@ -83,7 +83,7 @@ void networkPhaseVisibleMonitor(NetworkRun& run, const NetworkEpoch& ep);
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the phase-visible consistency (PVN).
+ * @brief Run-end report: the phase-visible consistency.
  *
  * The phase-visible consistency diagnostic.
  *

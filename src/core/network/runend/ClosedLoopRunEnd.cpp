@@ -345,7 +345,7 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
                   k.n_mark_suppressed_by_scope, k.n_mark_suppressed_by_scope_clk,
                   k.n_mark_suppressed_by_scope_cb, k.n_mark_suppressed_by_scope_pb);
     }
-    // Clock scope of a datum change (card DHH): the ON-path telemetry, printed only when
+    // Clock scope of a datum change (network.datum_change_mark_scope): the ON-path telemetry, printed only when
     // armed.  "events 0" on a run with a pivot handover means inert wiring.
     if (config_.getNetworkConfig().datum_change_mark_scope == "clock") {
         const auto& k = ctx.counters;

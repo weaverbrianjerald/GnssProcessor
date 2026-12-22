@@ -1,7 +1,7 @@
 #pragma once
 /**
  * @file ResumeRunEnd.hpp
- * @brief Run-end report of the warm resume and the state snapshot (RS-2 to RS-9, section 18.12).
+ * @brief Run-end report of the warm resume and the state snapshot.
  *
  * The run-end report defined in ResumeRunEnd.cpp, one row of kNetworkRunEndReports
  * (network/runend/RunEnd.hpp).
@@ -15,12 +15,12 @@ struct NetworkRunEndView;
 
 /**
  * @brief Run-end report: warm resume: restores (frame, coupling regressors, dense border), then
- *        resume and snapshot (RTB-7, RS-2 to RS-9, the coupling capture).
+ *        resume and snapshot, part by part, and the coupling capture.
  *
  * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
  * beside it in ResumeRunEnd.cpp, print in this order, each gated on its own knob:
  *   - networkResumeRestoreRunEnd: warm-resume restores: frame, coupling regressors, dense border.
- *   - networkResumeSnapshotRunEnd: resume and snapshot: RTB-7, RS-2 to RS-9, the coupling capture.
+ *   - networkResumeSnapshotRunEnd: resume and snapshot, part by part, and the coupling capture.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0, or the last non-zero verdict of its sections.

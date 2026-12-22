@@ -20,7 +20,7 @@
  *  - The emitter's per-family baselines classify a first sighting as
  *    @c find() == end() (@c NetworkProductEmitter::isPhaseFirstSighting and
  *    @c isCodeFirstSighting).  A family whose arcs the ledger already holds is a
- *    return, not a first sighting; the anchor election confuses the two (SID audit).
+ *    return, not a first sighting; the anchor election confuses the two.
  *
  * **E2, the declaration.**  The producer states on the wire, per constellation and
  * RINEX band digit, which phase and code signals it models, which codes are carried
@@ -276,9 +276,9 @@ namespace GnssProcessor {
     struct NetworkRunEndView;
 
     /**
-     * @brief Run-end report: the ledger-driven emission (SID phase 5a).
+     * @brief Run-end report: the ledger-driven emission.
      *
-     * The table's row for the ledger-driven emission (SID phase 5a); the report is the
+     * The table's row for the ledger-driven emission; the report is the
      * overload above.
      *
      * Gate: none of its own: the row calls the report above on every run, as the teardown
