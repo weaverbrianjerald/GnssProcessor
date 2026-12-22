@@ -62,7 +62,7 @@ static std::vector<OceanTideStation> oceanTideStations(const std::vector<NetStat
 }
 
 // Joins names into a comma-separated list for the summary lines.
-static std::string joinNames(const std::vector<std::string>& v) {
+static std::string stationNameList(const std::vector<std::string>& v) {
     std::string s;
     for (size_t i = 0; i < v.size(); ++i) { if (i) s += ", "; s += v[i]; }
     return s;
@@ -602,7 +602,7 @@ static void logAntennaCensus(const NetworkSetupEnv& env, const std::vector<NetSt
             const std::size_t n = (it == by_route.end()) ? 0 : it->second.size();
             t += fmt::format("{}{} {}", t.empty() ? "" : "; ", route, n);
             if (n > 0 && std::string(route) != "exact")
-                t += " [" + joinNames(it->second) + "]";
+                t += " [" + stationNameList(it->second) + "]";
         }
         log->info("Network (receiver ATX source, {}): per station, the route of "
                   "its worst band on the dual pair: {}.  (cross-system fallback {}.)",
@@ -618,7 +618,7 @@ static void logAntennaCensus(const NetworkSetupEnv& env, const std::vector<NetSt
                   "the type-preserving radome→NONE fallback (radome uncalibrated; NONE "
                   "PCO/PCV applied, mm-level): {}",
                   census.radome_fallback_stations.size(), stations.size(),
-                  joinNames(census.radome_fallback_stations));
+                  stationNameList(census.radome_fallback_stations));
     }
     // Tier 2 (network.exclude_unmodeled_antenna_stations): the count of stations
     // dropped because their receiver antenna type is unknown to the ANTEX even after
@@ -627,7 +627,7 @@ static void logAntennaCensus(const NetworkSetupEnv& env, const std::vector<NetSt
     if (!census.excluded_unmodeled_antenna_stations.empty()) {
         log->warn("Network: {} station(s) excluded (unmodeled receiver antenna): {}",
                   census.excluded_unmodeled_antenna_stations.size(),
-                  joinNames(census.excluded_unmodeled_antenna_stations));
+                  stationNameList(census.excluded_unmodeled_antenna_stations));
     } else if (config_.networkExcludeUnmodeledAntennaStations()) {
         log->info("Network: 0 stations excluded (unmodeled receiver antenna) — every "
                   "loaded station's receiver antenna resolved (radome→NONE fallback "
@@ -682,7 +682,7 @@ static void logMarkerToArpCensus(const NetworkSetupEnv& env, const StationRoster
         log->warn("Network: {} of {} loaded station(s) carry NO 'ANTENNA: DELTA "
                   "H/E/N' record and cannot be reduced in either knob state: {}",
                   census.no_ecc_record_stations.size(), stations.size(),
-                  joinNames(census.no_ecc_record_stations));
+                  stationNameList(census.no_ecc_record_stations));
 }
 
 // The stations: each one's parameters, model, row inputs and slip detectors, then what the roster was found to be.
@@ -796,17 +796,17 @@ int networkSetupPhaseFamiliesAsArmed(const NetworkSetupEnv& env, NetworkSetupRes
             }
             log->warn("Network (phase-family intake): {} station(s) had a code renamed: {} from RINEX 2 files [{}], {} from "
                       "RINEX 3 files [{}].", renamed_by_version[0].size() + renamed_by_version[1].size(),
-                      renamed_by_version[0].size(), joinNames(renamed_by_version[0]), renamed_by_version[1].size(),
-                      joinNames(renamed_by_version[1]));
+                      renamed_by_version[0].size(), stationNameList(renamed_by_version[0]), renamed_by_version[1].size(),
+                      stationNameList(renamed_by_version[1]));
             for (std::size_t k = 0; k < families.size(); ++k) {
                 const auto& g = by_row[k];
                 log->warn("Network (phase families as armed): {} {} with member {}: {} receiver(s) track {} [{}]; {} track "
                           "{}, read as {} [{}]; {} declare both [{}].",
                           constellationKey(families[k].member.sys), families[k].identity.obsCode(ObsType::Phase),
                           families[k].member.obsCode(ObsType::Phase), g[0].size(),
-                          families[k].identity.obsCode(ObsType::Phase), joinNames(g[0]), g[1].size(),
+                          families[k].identity.obsCode(ObsType::Phase), stationNameList(g[0]), g[1].size(),
                           families[k].member.obsCode(ObsType::Phase), families[k].identity.obsCode(ObsType::Phase),
-                          joinNames(g[1]), g[2].size(), joinNames(g[2]));
+                          stationNameList(g[1]), g[2].size(), stationNameList(g[2]));
             }
             // A file that declares both a member and its identity keeps both at the intake, so that receiver's member
             // arcs would keep their own name beside the identity's and its member records would be overwritten at the
