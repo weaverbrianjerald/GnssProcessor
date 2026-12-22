@@ -7,10 +7,11 @@
 - **status:** open
 - **summary:** Continuation of card [MNR](MNR-NEW-MONOLITHS.md) at the 60 KB bar, from batch C on: the live user, the stop request, the
   byte sources and the station coordinates in files of their own (C); one owner for equal helpers (D); the long functions by steps
-  (E); the run state of eight engine features as structs (F); the real-time engine's header (G). No key and no default changes, and no
-  printed text or number but for two corner cases of batches E and F (section "batch E"). The rules,
+  (E); the run state of eight engine features as structs (F); the real-time engine's header (G); the comments of three network
+  folders brought in line with the code. No key and no default changes, and no
+  printed text or number but for two corner cases of batches E and F (section "batch E") and five run-end lines (last section). The rules,
   the survey and the ranking stay in card MNR.
-- **dates:** 2026-12-21 (batches C and D: code, proofs, syntax check), 2026-12-22 (batches E, F and G: the same; C and D built in round 50c, E and F in round 50d)
+- **dates:** 2026-12-21 (batches C and D: code, proofs, syntax check), 2026-12-22 (batches E, F and G: the same; C and D built in round 50c, E and F in round 50d, G in round 50e; the comments)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
 - **code (batch C):** branch `refactor/live-user-files-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/refactor_cd`, cut from
   batch B's tip `36dde83`.
@@ -18,6 +19,9 @@
 - **code (batch E):** branch `refactor/long-functions-2026-12-21`, the same worktree, on batch D with `int` `4e04914` merged in.
 - **code (batch F):** branch `refactor/run-state-structs-2026-12-21`, the same worktree, on batch E.
 - **code (batch G):** branch `refactor/engine-header-2026-12-22`, worktree `D:/GnssProcessorSupport/worktrees/refactor_g`, on batch F.
+- **code (the comments):** branches `refactor/comment-words-2026-12-22`, `refactor/entity-descriptions-2026-12-22` (both on `1992665`) and
+  `refactor/comment-words-engine-2026-12-22` (on round 50e), worktrees `refactor_g`, `refactor_cd` and `pppmodel_split`.
+- **code (the stations' first-epoch lines, five run-end lines):** branch `net/station-lines-in-order-2026-12-22`, on round 50e (`65fc056`), worktree `refactor_cd`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_setup6_*` (batch B), `runs_state2_*` (batches C and D), `runs_userEF_*` (fourteen arms for the
   round that takes batches E and F). Scripts, tables and logs: `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`, a folder a batch.
 - **source:** the managing session's orders of 2026-12-21 on batches B to F (card MNR, "the managing session's rulings"), and its
@@ -27,8 +31,9 @@
 `StationInfoFile.cpp` from 1,238 to 913, and four concepts stand in files of their own. Batch D is committed with its proofs and was
 built in round 50c: 24 copies of helpers and ten literals go, and their users name one owner. Both enter the integration branch after batch B,
 in round 50c. Batch E, built in round 50d: twelve long functions are spines of named steps, the longest from
-918 lines to 80, and four more share a helper. Batch F, built in round 50d: 59 members of the engine stand in eight structs, each in its feature's header. Batch G is committed with
-its proofs and is not built: `RealTimeEngine.hpp` goes from 2,750 to 1,943 lines and shows the steps of an epoch in their order.
+918 lines to 80, and four more share a helper. Batch F, built in round 50d: 59 members of the engine stand in eight structs, each in its feature's header. Batch G, built in round 50e:
+`RealTimeEngine.hpp` goes from 2,750 to 1,943 lines and shows the steps of an epoch in their order. The comments of `network/state`, `network/driver`
+and `network/solve` name no card any more; readers found 633 statements in them that the code contradicts, and 632 are mended (not merged yet).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -303,3 +308,119 @@ counter `answered` of the presence edges is never raised, and `gpsToUtcTime` has
 **Not built, not linked, not run.** The members' places in the class change, so the objects cannot be equal; runs are the proof at run time. The same
 29 arms, the state pair and the live user are the bar, with no named line this time. On round 50d's tip the merge is clean and the unity scan sets no
 further source aside.
+
+## 2026-12-22: batch G at run time (round 50e)
+
+Round 50e's engine (`gnss_processor_m1222r50e_eq.exe`, 261610bdcc739fe0) against round 50d's: **0 of 29 arms differ**, as forecast before the engine
+existed (`user_arms/FORECAST.md`, section 10).
+
+- **15 setup arms:** equal line for line (`setup_arms/check_r50e_desk.txt`). A first reading stopped on all fifteen: the copies of the forecast files
+  had other line ends than the round's. Only the line ends differed; the first record is kept (`check_r50e_desk_first.txt`).
+- **14 user, live and network arms:** ten equal line for line; in the four network arms the stations' first-epoch lines stand in another order, as
+  between two runs of one engine (`user_arms/order_r50e.txt`).
+
+The roots `runs_userEF_r50e` and `runs_setup6_r50e` are the next round's reference.
+
+## 2026-12-22: the comments of three network folders
+
+**Why.** Comments carry no card reference (the author, 2026-10-15). A search by the rule's shape (`comments/card_names.py`) finds 1,315 comment lines
+with one in 202 files on round 50e. The names leave folder by folder, reworded in place with the file's line count kept. `network/state`,
+`network/driver` and `network/solve` are done and stand at 0; on their branch 1,040 lines in 164 files are left.
+
+**How a folder is done.** Two commits: the names, then what the readers found. A reader takes a group of files, checks the reworded places and then every
+comment against the code, and gives the place, what is said, what is true, the evidence and a text of the same number of lines. A second reader tries
+to refute each finding. The tables are made from their answers and applied by script (`comments/reword.py`, all or nothing). `network/solve` took eight
+readers and eight second readers, `network/driver` three and three; in `network/state` only the changed paragraphs were read.
+
+**What came out.** In `network/solve` and `network/driver` 604 statements that the code contradicts, one for every 39 lines of comment: 368 about what the
+program does, 236 about names and places. With 29 found in `network/state` that is 633, and 632 are mended. The list with what each said and what is true,
+the twenty that mislead most and eleven findings about the code itself: `comments_against_code/FOR_THE_AUTHOR.md` in the gates folder.
+
+| commits | what |
+|---|---|
+| `62fc006`, `2b56fa2`, `4e93a6f`, `63cf258`, `50a63e7` | `network/state`: names, corrections, and seven comments with a wrong path of a document |
+| `a70929e`, `e6c9aa6` | `network/driver`: 39 places with a name, 227 corrections |
+| `2473db3`, `9208327`, `605c128`, `bd05a0d` | `network/solve`: 126 places with a name, 419 corrections |
+| `e1b0a53` | eleven notes above a function's bindings name the lint that reads them, not a script that checks an old commit |
+| `cf0e76e`, `1802ecb` (branch of their own) | four descriptions stand above the type or function they describe again |
+| `bf056bc` (branch of its own) | five lines of batch G that had brought card names into `RealTimeEngine.hpp` |
+
+**The proofs.** In every commit the code without its comments is the same line for line (`move_proof.py --comments`), the repository's
+`scripts/comment_gate.py` passes on every changed file (same tokens, no key and no document name lost), added and removed lines are equal in number, and
+every changed source compiles by itself (`comments/syntax_*.txt`). The lints pass (`comments/lint_tips.txt`). The two commits that move descriptions change
+no word (`move_proof.py`: gone 0, new 0 but for one empty comment line).
+
+**A check for the rounds** (`comments/new_card_lines.py`): the comment lines a range adds that carry a card's name, without those that were only moved. Rounds 50c
+and 50d: none. Round 50e: five, all of batch G, mended in `bf056bc`.
+
+**Pages for newcomers.** `docs/onboarding/names.md` and `names_user.md` give a sentence, the key and the file for the names that stay in the log and in
+comments, `project_words.md` the words the project uses in a sense of its own: 253 rows on three pages, because one page would pass the 60 KB bar. Seven
+readers wrote them from the code and seven others checked every sentence; a sentence corrected in the first round was read once more by another. The pages
+are made by script from these answers (`comments/page_of_names.py`), which also checks that the loader reads every key named and that every file exists.
+
+**Not done:** the numbers of steps (INC, N4, O, D, RTB), which come after the names; the other network folders; the two headers that wait for the review branch
+of `main` (`NetworkConfigTypes.hpp`, `GnssCorrections.hpp`).
+
+## 2026-12-22: the stations' first-epoch lines in station order
+
+**Why.** Two runs of one engine wrote two different logs. A station's model writes two lines for each constellation at its first epoch, on its choice of signals
+("Canonical signals decided for", "Canonical latch for"), and one at the first epoch after a resume that restores the choice ("Canonical signals audited for"). They
+were logged inside the slip scan's parallel loop: in the threads' order, and without a time when a worker thread wrote them. The strict comparison of the
+four network arms therefore ended with FAILED on a known cause, and a known cause can hide an unknown one (the managing session's order of this day). For the
+third kind the same was found on 2026-11-19 (card NRF, section 125.4; card CAS, item 4 of the exact resume).
+
+**What.** Three commits: `2177e38`, `620c8d1`, `42b0afa`. `PppModel::computeModels` takes an optional list for these lines, as it takes one for the drop reasons;
+without it they are logged at once, as before, which is what every run of one receiver and the network's built-in user do. The scan gives each station its slot of
+`PassABuffers`, and the new stage `passALogSignalNotes` logs them after the loop. No key, no default.
+
+**What moves:** these three kinds of line, of the network's stations, in `main_log.log` and `stdout.txt`. They stand at the same place of the log, in the order of the
+roster, each station's own lines in their old order, all with the epoch's time. Every other line, every product, trace, record and snapshot stays.
+
+**Shown on runs that exist** (`station_lines/` in the gates folder). `in_station_order.py` rewrites a run's logs as the new engine will write them. Round 50c's engine
+had run the four network arms twice: as they ran, 63 to 100 lines a file stand in another place; rewritten, both are equal line by line, in order and with
+their time stamps, 10,551 to 10,613 lines an arm. So, wall-clock figures apart, the order of these lines is all in which two runs of one engine differ there, and the
+rewritten log does not depend on the run it is made from. The rounds' comparison of 50 runs reads the lines as a set and without the time; it cannot see the change.
+
+**Other lines from a parallel loop.** Four readers followed all 17 parallel loops of the engine to every log call they can reach, and a second reader checked each list:
+355 calls in three of the loops, none in the other fourteen. In every run these two kinds, at a resume the third, and nothing else. With a setting that no reference file
+has: the messages of the integer slip repair (`network.cycle_slip.turbo_edit`), one line on the CIO frame (`estimation.enable_cio_frame`), and the refusal of an old
+broadcast record with a live broadcast store. All other calls belong to logs that are off unless `logging.enable_*` switches them on. A search for lines without a time
+inside the epoch loop finds these three kinds and no other in 384 network runs, at most four from each run folder of the drive (7.4 million lines,
+`station_lines/worker_lines_sample.txt`).
+
+**The proofs so far.** Every source that changed or includes one of the three changed headers compiles by itself, 85 of 85 (`station_lines/tip_compile.txt`), the
+extended test as well, and the three lints pass. Five unit cases (`StationSignalLines`): one text, two ways out; a second epoch adds nothing; the comparison with a
+restored choice; the real scan with 24 stations on four threads against one thread; the first scanned station of the legacy datum. **Not built, not run.** The forecast for
+the round that takes it, written before an engine exists: `station_lines/FORECAST.md` (0 of 29 arms differ once the old logs are rewritten; the four network arms run
+twice are equal line by line; no line without a time inside the epoch loop).
+
+## 2026-12-22: five run-end lines name what they counted
+
+**Why.** The readers of the comments found eleven places where the code was wrong and not the sentence (section "the comments of three network folders"). Six of
+them are ordered as one small commit (the managing session, this day): five numbers of the log that cannot be what their line says, and two functions
+missing from the contract test. One of them matters before the earthquake response is armed for the first time.
+
+**What** (`b4db0a4` and, after three readers had tried to refute it, `8d17c08`, on the branch of the stations' lines):
+
+| line | was | is |
+|---|---|---|
+| the chain datum's slip row by cause | eight places for the nine causes of the free-epoch latch: an edge on an arc the earthquake response restarted was in the total and under no cause | nine places; "earthquake response" is the last. The place that only a test schedule's free of an arc fills says so; RAIM's consensus, which nothing sets, is named only when it counts |
+| the common-band report | "split-referenced satellites mean 0.0 / max 0 of 0.0 anchored" on the chain, where nothing is counted | "split-referenced satellites not counted, no anchor election ran"; with an anchor election the line is the old one |
+| the second phase channel's slip census | "freed by any tier", with RAIM's two tiers among the counts, which never write the latch; and "the per-signal tier is the only gap response" | the causes as above, "in the free-epoch latch", RAIM's refloats named as outside it; the row-level tier answers a gap of the whole satellite, the per-signal tier a gap of one signal |
+| the anchor-slip handovers | a handover that found no successor was counted as inert, and its own counter could not rise | counted as what it is; it no longer sets off the warning of dead wiring |
+| the held S-basis | an error, with "RETIRED, must be 0", on a run whose key keeps the erase on purpose (`network.phase_datum_held_cold_release`) | an information that names the key; a drift of the held value stays an error |
+
+The causes of the latch, their number and their words have one home, `network/assembly/LatchCauses.hpp`, which the producer AR's lattice report uses as well. The enum of the causes ends with a
+marker, so a new bit stops the compile until it is counted and named; the first form of the check, against the ninth bit, would have let a tenth pass. The contract test holds
+the form of every function the epoch's spine calls with the epoch.
+
+**What moves in the runs at hand:** the first two lines, once in `main_log.log` and once in `stdout.txt` of every network run on the chain datum: 6 of the round's 50 runs, 10 of the 29 arms.
+The other three lines stand in none of these 79 runs: the second phase channel's key is in no reference file, the handover's is switched off by the loader under the chain, and the held basis
+belongs to the frozen files and the BeiDou file, where its line goes from error to information. No estimate, product, trace, event row, manifest record or snapshot moves.
+
+**Tests:** `tests/network/test_run_end_counts.cpp` (suite `RunEndCounts`, six cases: the words and the level of each line), a case for the ninth cause in the chain's oracle suite, the outcome of a
+handover in `test_anchor_slip_handover.cpp`. **Not built, not run**; every changed source compiles by itself. The forecast and the lines by run: `station_lines/FORECAST.md` and
+`FOR_ROUND_50F.md`; `check_station_order.py` there judges the order of the stations' lines in the round's own runs.
+
+**Of the other findings:** the table of time windows (six windows in epochs are not in it) goes with the plan for a variable rate; code that only tests use is a removal of its
+own; the two bounds for a satellite's position get one name with their folder; the sentence on observers in `docs/onboarding/where_new_code_goes.md` is mended with this card.

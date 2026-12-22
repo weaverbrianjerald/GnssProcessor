@@ -39,13 +39,13 @@ struct WarmResumeCounters {
     // Resume emit-layer restore (network.resume_emit_restore): the re-coupling edge's
     // identities for the emit re-base.  0 under an armed knob means inert: the snapshot
     // carried no ER rows (a writer without network.state_snapshot_emit_capture), this run
-    // builds no emit re-base, or no warm resume happened, and the run-end line says which.
+    // builds no emit re-base, or no warm resume happened; the resume's own warning says which.
     long long n_resume_emit_rebase_keys = 0; ///< emission-frame keys restored into NetworkEmitRebase (ER)
-    // Resume hold restore (network.resume_hold_restore, card CRS2): the re-coupling edge's
+    // Resume hold restore (network.resume_hold_restore): the re-coupling edge's
     // identities for the emit-side phase-bias hold.  0 keys under an armed knob means
     // inert: the snapshot carried no PH rows (a writer without
     // network.state_snapshot_hold_capture, or with the hold off), the hold is off on this
-    // run, or no warm resume happened; the run-end line says which.  The queued clone
+    // run, or no warm resume happened; the resume's own warning says which.  The queued clone
     // births are the smoothed hold's half: 0 with the smoothed hold off is structural.
     long long n_resume_hold_keys          = 0; ///< held keys restored (PH)
     long long n_resume_hold_gen_max       = 0; ///< the largest restored generation (a continued generation above 1 is what a cold resume loses)
@@ -56,13 +56,13 @@ struct WarmResumeCounters {
     // edge's identities for the two station memories.  0 under an armed knob means
     // inert: the snapshot carried no RC / SD rows (a writer without
     // network.state_snapshot_station_capture), the run arms neither carry, a sub-switch
-    // withheld that half, or no warm resume happened; the run-end line says which.
+    // withheld that half, or no warm resume happened; the resume's own warning says which.
     long long n_resume_station_rxcb  = 0; ///< rx-CB carry entries restored (RC)
     long long n_resume_station_shdev = 0; ///< entries of the per-LOS SH deviation carry restored (SD)
     // Resume canonical-signal restore (network.resume_signal_canon_restore).  0 stations
     // under an armed knob means inert: the snapshot carried no CN rows (a writer without
-    // network.state_snapshot_signal_capture) or no warm resume happened, and the
-    // run-end line says which.  The disagree count (PppModel::canonicalAuditDisagreements,
+    // network.state_snapshot_signal_capture) or no warm resume happened; the
+    // resume's own warning says which.  The disagree count (PppModel::canonicalAuditDisagreements,
     // summed in the run-end line) measures the problem directly: it is the number of
     // restored entries that this run's first epoch would have latched differently, i.e.
     // the flips the restore prevents, so a nonzero value confirms the restore acted, and

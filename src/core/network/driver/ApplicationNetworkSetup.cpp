@@ -66,13 +66,13 @@ static int networkSetupParallelism(const NetworkSetupEnv& env, NetworkSetupResul
     // no shared mutable state (product stores are const after load; the
     // per-instance model caches are thread-private; the live SSR/ephemeris
     // singletons are mutex-guarded, and in post-processing they are empty except
-    // for the LiveEphemerisStore that brdc_rts fills from the serial part of the
-    // epoch loop).  The shared-estimator scatter (est.addStation) and everything
-    // downstream of it stay serial, in deterministic station order, so the float
-    // solution is bit-identical to a serial run for any thread count.  Parallelism
-    // is used only above the configured station-count threshold
-    // (network.parallel_min_stations): small networks run serially, with no
-    // fork-join cost, and the internal 3-station fixture is unchanged.
+    // for the LiveEphemerisStore that brdc_rts and sp3_brdc_clock fill from the serial part of the
+    // epoch loop).  The shared-estimator scatter (est.addStation) stays serial, in deterministic station order.  The
+    // stages around and after it are threaded only by keys of their own (network.parallel_station_normals,
+    // parallel_schur_columns, parallel_seam, ...), each built to give the serial result, so the float solution is
+    // bit-identical to a serial run for any thread count; network.parallel_carry, below, is the exception.  Parallelism
+    // is used only above the configured station-count threshold (network.parallel_min_stations): small networks run
+    // serially, with no fork-join cost, and the internal 3-station fixture is unchanged.
     int hw_max_threads = 1;
 #ifdef _OPENMP
     hw_max_threads = omp_get_max_threads();
@@ -102,14 +102,14 @@ static int networkSetupParallelism(const NetworkSetupEnv& env, NetworkSetupResul
     if (seam_on)
         log->info("Network: post-solve carry-fold/D5 seam PARALLEL across {} threads "
                   "(deterministic — byte-identical to the serial fold)", n_threads);
-    // network.parallel_carry: thread the invariant carry's dense per-block algebra
-    // (buildDdPriors W·Pᶻ·Wᵀ, foldReducedDdPriors, installPosterior) through Eigen's
-    // own multi-threaded GEMM.  The seam parallelizes the carry only over its few
-    // blocks; this un-pins Eigen so each block's O(K²–K³) matmul spreads across
-    // cores.  Those stages then run serially over blocks (n_threads = 1), so Eigen
-    // threading does not nest inside the seam's OpenMP.  The dense products are
-    // reassociated, which drifts from the serial result at the ~1e-X ULP level; the
-    // default (off) keeps Eigen pinned and the seam/serial path byte-identical.
+    // network.parallel_carry: thread the invariant carry's dense per-block algebra.  The seam parallelizes the carry
+    // only over its few blocks; here each block's dense work (up to O(K³)) spreads across cores and the blocks run one
+    // after the other, so nothing nests inside the seam's OpenMP.  buildDdPriors (W·Pᶻ·Wᵀ) and installPosterior go
+    // through Eigen's own multi-threaded GEMM, un-pinned around them; foldReducedDdPriors keeps Eigen pinned and
+    // spreads its per-station reduction over OpenMP threads (networkEstimatorConfigure).  The dense products are
+    // reassociated, so the solution differs from the serial one by more than round-off (config/NetworkConfigTypes.hpp,
+    // parallel_carry); on the float vehicle the fold holds no block and the key changes no output.  The default (off)
+    // keeps Eigen pinned and the seam/serial path byte-identical.
     setup.carry_par = parallel_on && nc.parallel_carry;
     const bool carry_par = setup.carry_par;
     if (carry_par)

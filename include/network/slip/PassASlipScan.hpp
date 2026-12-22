@@ -153,6 +153,18 @@ void passAMwEvidence(const PassAView& v, int i, NetStation& st,
                      const std::vector<MwSlipResult>& mwr, const PassAMwPairOk& mw_pair_ok);
 
 /**
+ * @brief Logs what the stations' models wrote on their choice of signals, in station order.
+ *        A model writes these lines inside the parallel scan, at a constellation's first
+ *        epoch; logged there they would stand in the threads' order and carry no time, and two
+ *        runs of one program would print two different logs.
+ *
+ * @param v The PASS A view of the epoch: the scan's per-station lines are read, from the first
+ *          scanned station on, and written to the main log, each station's in the order its
+ *          model wrote them.
+ */
+void passALogSignalNotes(const PassAView& v);
+
+/**
  * @brief Commits present[] from the scan's per-station flags and logs a station whose
  *        geometry threw, in station order.
  *

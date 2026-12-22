@@ -26,11 +26,11 @@ struct SolveDatum;   // network/solve/SolveGlue.hpp
  *        matrix state the gate inspects, constrains each separated extra direction at its
  *        carried level, hands the datum graph census its spectral half, and events the engage,
  *        release, skip and refusal edges.
- * @param run   The run: the estimator is folded; ctx carry (dg_spec, sbc_active_sats) and
- *              counters (n_sbc_*) and the events are written.
+ * @param run   The run: the estimator is folded; ctx carry (dg_spec), the satellite table
+ *              (sbc_active), counters (n_sbc_*) and the events are written.
  * @param ep    The epoch, read: se.
  * @param datum The clock datum (read: plan, datum_changed).
- * @param ws    [in/out] The replay capture (cap_sbc_H, cap_sbc_z).
+ * @param ws    [in/out] The replay capture (cap_sbc_H, cap_sbc_z) and the gate's sbc_spectrum.
  */
 void networkSbasisCompletion(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& datum,
                              EpochWorkspace& ws);
@@ -39,7 +39,7 @@ void networkSbasisCompletion(NetworkRun& run, const NetworkEpoch& ep, const Solv
  * @brief The completion's continuity targets: the carried shared state mapped into this
  *        epoch's columns (clock, code and phase biases, SH coefficients; the phase-bias level
  *        map; the kept-epoch code-bias map).  Zero on a datum re-reference.
- * @param ctx           The run context (read: carry).
+ * @param ctx           The run context (read: carry, entities).
  * @param est           The estimator (read: the column maps).
  * @param datum_changed A clock-pivot handover was signalled this epoch.
  * @return The targets, one per shared column.

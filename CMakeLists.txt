@@ -538,6 +538,10 @@ if(MSVC)
         src/core/network/driver/ApplicationNetworkAssembly.cpp
         src/core/network/qc/RhsAttrib.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
+    # Every source of the library takes the flag, in a plain and in a unity build: two more came to 0.97 of the limit
+    # in Debug.  The four entries above stay, because CMake leaves a source with this property out of the unity
+    # batches: without them the batches of the engine would change.  A new source needs no entry.
+    target_compile_options(gnss_core PRIVATE /bigobj)
 endif()
 target_link_libraries(gnss_core PUBLIC Eigen3::Eigen spdlog::spdlog netCDF::netcdf CURL::libcurl ZLIB::ZLIB)
 if(WIN32)
@@ -587,8 +591,8 @@ message(STATUS "GNSS_PCH: ${GNSS_PCH}")
 # source of its batch, or whose macros leak into the sources after it, is compiled
 # on its own: those of GNSS_UNITY_EXCLUDE, and those scripts/unity_scan.py finds when a
 # unity tree is configured, so that a new collision does not stop the build.  CMake also
-# leaves out on its own the sources with a COMPILE_FLAGS property (the /bigobj files
-# above); the batches need /bigobj.
+# leaves out on its own the sources with a COMPILE_FLAGS property (the four /bigobj files
+# above); the batches need /bigobj, which the whole library has.
 # ---------------------------------------------------------------------------
 option(GNSS_UNITY "Compile gnss_core as unity batches (one translation unit per batch)" OFF)
 set(GNSS_UNITY_BATCH_SIZE 16 CACHE STRING "Sources per unity batch of gnss_core (GNSS_UNITY)")
@@ -641,7 +645,6 @@ if(GNSS_UNITY)
     endforeach()
     list(APPEND GNSS_UNITY_EXCLUDE ${GNSS_UNITY_FOUND})
     set_target_properties(gnss_core PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE ${GNSS_UNITY_BATCH_SIZE})
-    target_compile_options(gnss_core PRIVATE /bigobj)
     set_source_files_properties(${GNSS_UNITY_EXCLUDE} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 endif()
 message(STATUS "GNSS_UNITY: ${GNSS_UNITY} (batch ${GNSS_UNITY_BATCH_SIZE})")
@@ -1242,11 +1245,13 @@ add_executable(gnss_tests
     tests/network/test_station_open_response.cpp
     tests/network/test_station_open_since_event.cpp
     tests/network/test_station_memory.cpp
+    tests/network/test_station_signal_lines.cpp
     tests/network/test_snapshot_fingerprint_pins.cpp
     tests/network/test_phase_family.cpp
     tests/network/test_ring_fix_nn_monitor.cpp
     tests/network/test_link_iono_screen.cpp
     tests/network/test_chain_named_rows.cpp
+    tests/network/test_run_end_counts.cpp
     tests/network/test_ring_fix_resume.cpp
     tests/network/test_ring_fix_hold_stages.cpp
     tests/network/test_ring_fix_plant.cpp

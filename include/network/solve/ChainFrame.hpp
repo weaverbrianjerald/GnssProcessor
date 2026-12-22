@@ -3,7 +3,7 @@
  * @file ChainFrame.hpp
  * @brief The frame observatory of the eq34 chain datum: the chain-event table, the record of
  *        each epoch's tree, the previous epoch's chord table and the run-end census.
- *        Measure-only.
+ *        Measure-only, except the record: the ring fix and the emission read it.
  *
  * ## The frame
  *
@@ -22,23 +22,23 @@
  * arc that stays in the tree keeps its previous pin target and puts no frame step of its own on
  * the frame; the returning row: a vertex that rejoins the tree after an absence takes the cut
  * release and a first-sighting target; the rehost row: a vertex that moves to a new parent
- * edge takes the cut release and keeps the rounded target of its pin; the root row: a new datum
- * receiver pins its receiver phase bias at its carried value and the satellites of its old frame keep
- * their carries; the slip row: an arc in the free-epoch latch leaves the tree at the slip epoch, and
- * a slipped arc no other route can replace takes the cut release); the observatory then
- * records the edge as the election
- * realized it, with the facts the as-built rule drafted next to it, and the cut releases with the
- * keys they declare moved.  The election reads nothing this file writes; every output is a trace
- * row, an event row or a counter, except @ref GnssProcessor::chainDeclaredKeys "chainDeclaredKeys", which the stream's step
- * declaration reads.
+ * edge takes the cut release and keeps the rounded target of its pin (or, onto a link the ring fix holds with its
+ * carry on the held integer, takes that integer and no release, network.ring_fix.rehost_keep_carry); the root row: a
+ * new datum receiver pins its receiver phase bias at its carried value and the satellites of its old frame keep their
+ * carries; the slip row: an arc in the free-epoch latch leaves the tree at the slip epoch, and a slipped arc no other
+ * route can replace takes the cut release; the merge and split row: the side a merge absorbs takes the cut release,
+ * and the new root of a piece that split off is pinned at its carried bias); the observatory then records the edge as
+ * the election realized it, with the facts the as-built rule drafted next to it, and the cut releases with the keys
+ * they declare moved.  The election reads nothing this file writes; every output is a trace row, an event row or a
+ * counter, except @ref GnssProcessor::chainDeclaredKeys "chainDeclaredKeys", which the step declaration reads.
  *
  * ## One epoch, in order
  *
- *  1. Every election (@c networkElectChainDatum) records each tree edge with its legacy facts, each
- *     component, the legacy shift and re-reference sets, and each chord's fundamental cycle into the
- *     epoch's @ref GnssProcessor::ChainEpochObs "ChainEpochObs" (@c EpochEvents::PhaseDatum::chain).  The ring fix and the
- *     stream's step declaration read that record too, so it does not depend on @c network.trace_chain_datum,
- *     which arms only the observatory's traces below.
+ *  1. Every election (@c networkElectChainDatum) records each tree edge with its legacy facts, each component, the
+ *     armed rows' root handovers, cut releases and de-seated edges, the known frame steps and each chord's fundamental
+ *     cycle into the epoch's @ref GnssProcessor::ChainEpochObs "ChainEpochObs" (@c EpochEvents::PhaseDatum::chain); the
+ *     re-referenced keys are beside it (@c eq34_reref).  The ring fix and the stream's step declaration read the record
+ *     too, so it does not depend on @c network.trace_chain_datum, which arms only the observatory's traces below.
  *  2. After the solve and the harvests (the StashTail observer slot), @ref GnssProcessor::networkChainFrameObserve "networkChainFrameObserve"
  *     classifies each edge against the observatory's memory of the last observed epoch (its
  *     vertices, components and chord table), certifies the re-hosts from that chord table, writes
@@ -172,12 +172,12 @@ bool chainEventRowEntryBuilt(const std::string& entry);
 
 /**
  * @brief Whether the integer rule of a row is armed for this run.
- * @param k The run's knob snapshot (@c eq34_row_kept resolves @c kept, @c eq34_row_returning
- *          resolves @c returning, @c eq34_row_rehost resolves both re-host rows, @c eq34_row_root
- *          resolves the root row and @c eq34_row_slip the slip row, and only on the chain).
+ * @param k The run's knob snapshot (@c eq34_row_kept resolves @c kept, @c eq34_row_returning @c returning,
+ *          @c eq34_row_rehost both re-host rows, @c eq34_row_root the root row, @c eq34_row_slip the slip row and
+ *          @c eq34_row_merge_split the merge and the split rows, and only on the chain).
  * @param r The row.
- * @return True when the election applies the row's integer rule; false for a row whose rule is
- *         not built.
+ * @return True when the row's entry is armed (the certified re-host too: its own rule is held and it takes the
+ *         uncertified one's); false otherwise, and always for the birth row, which has no entry.
  */
 bool chainEventRowArmed(const NetworkKnobs& k, ChainEventRow r);
 
@@ -207,8 +207,8 @@ const char* chainWireName(ChainWire w);
 
 /// Why the as-built election set a pin's target and step as it did.
 enum class ChainLegacyCause : std::uint8_t {
-    SameEdge,       ///< The incumbent edge kept: the step is the target difference.
-    FirstSighting,  ///< No incumbent parent edge: the step is the target against the last target or 0.
+    SameEdge,       ///< No other incumbent parent edge, and the arc has a last target: the step is the difference.
+    FirstSighting,  ///< No other incumbent parent edge and no last target: the step is the target against 0.
     RehostCarry,    ///< A new parent edge with a carry at the new host: the step is target minus that carry.
     RehostFramed,   ///< A new parent edge, the step from the new host's own state (seed-round re-host frame).
     RehostCold,     ///< A new parent edge without a carry: an unknown step (the key is re-referenced).
@@ -262,7 +262,7 @@ struct ChainEdgeObs {
     std::string group;          ///< "<constellation key>|<signal>", the election's group key (one per band, also in a pair family).
     std::string sys;            ///< Constellation key ("G", "E", ...).
     std::string signal;         ///< Phase signal of the group (the band this edge is pinned on).
-    std::string family{"signal"};  ///< The election family that grew the edge: "signal" (one band) or "pair" (the constellation's L1/L2 pair).
+    std::string family{"signal"};  ///< The election family that grew the edge: "signal" (one band) or "pair" (two bands on one shared tree).
     int         comp{0};        ///< Component index within the group (the election's order, per band).
     std::string r1;             ///< The component's datum receiver.
     int         station{-1};    ///< The arc's station (roster index).
@@ -283,8 +283,8 @@ struct ChainEdgeObs {
     bool        root_unknown{false};    ///< The satellite's remembered root differs from r1.
     bool        edge_changed{false};    ///< The election saw a new parent edge (the as-built reading unless @ref row_armed).
     // The integer rule of the edge's row and the as-built facts it replaced.
-    bool        row_armed{false};       ///< An event row's integer rule decided this edge (the kept row held it, the returning, rehost or slip row released it, or the root row kept its frame through a root handover).
-    bool        slip_released{false};   ///< The slip row released this edge: its arc is in the free-epoch latch and no other route reached the child.
+    bool        row_armed{false};       ///< An event row decided it: held (kept row), released (returning, rehost, slip or merge row), kept on a held integer (rehost row), or kept through a root handover (root row).
+    bool        slip_released{false};   ///< The slip row released it: the arc slipped or the tree-edge test cut it, with no other route to the child.
     bool        merge_released{false};  ///< The merge and split row released this edge: it joins two trees of the last election.
     bool        absorbed{false};        ///< The merge and split row: the edge lies inside an absorbed side (its ends in one old tree, another than the one the root continues).
     std::string merge_from;             ///< The released edge's child's old root (@ref merge_released).
@@ -315,7 +315,7 @@ struct ChainEdgeObs {
 enum class ChainRootOutcome : std::uint8_t {
     Pinned,      ///< The new root's receiver phase bias is pinned at its carried value.
     NotVertex,   ///< Left as built: the new root was no vertex of the last tree on the band (the old root is unknown).
-    NotKeeper,   ///< Left as built: the component is a split piece other than the one that keeps the old root (with the merge and split row off).
+    NotKeeper,   ///< Left as built: a split piece that does not keep the old root (merge and split row off), or the old root has no piece left.
     NoCarry,     ///< Left as built: the new root has no receiver phase-bias carry inside the horizon.
 };
 
@@ -375,7 +375,7 @@ struct ChainChordCycle {
 enum class ChainReleaseRow : std::uint8_t {
     Returning,  ///< The returning row: a vertex rejoined the tree after an absence.
     Rehost,     ///< The rehost row: a vertex moved to a new parent edge.
-    Slip,       ///< The slip row: the arc is in the free-epoch latch and no other route reached the vertex.
+    Slip,       ///< The slip row: the arc slipped, or the tree-edge test cut it, and no other route reached the vertex.
     Merge,      ///< The merge and split row: the edge joins two trees of the last election.
 };
 
@@ -389,8 +389,8 @@ const char* chainReleaseRowName(ChainReleaseRow r);
 
 /**
  * @brief One cut release of the epoch: an event row (@ref ChainReleaseRow) released a tree edge
- *        (the one that re-attached a vertex after an absence, moved it to a new parent edge, or
- *        kept it on an arc that slipped), with every carry that touches the vertex's moved side.
+ *        (it re-attached a vertex after an absence, moved it to a new parent edge, kept it on an arc that slipped or
+ *        that the tree-edge test cut, or joined two old trees), with every carry that touches the vertex's moved side.
  *
  * The moved side M is the released vertex and its subtree in the epoch's tree on one band.  A
  * subtree vertex that is itself a released vertex opens a release of its own, and the release
@@ -437,8 +437,8 @@ struct ChainDeseatObs {
     std::string  parent;        ///< Vertex key of the old parent.
     double       lambda_m{0.0}; ///< The band's carrier wavelength (0: no integer target).
     double       prev_target_m{std::numeric_limits<double>::quiet_NaN()};  ///< The arc's target at the last election (NaN: none).
-    std::uint16_t cause{0};     ///< Free-epoch cause bits of the arc on this band (0: the latch names it on the family's other band only).
-    bool         band_latched{true};   ///< The latch names the arc on this band (else the family's tree moved it for the other band's slip).
+    std::uint16_t cause{0};     ///< Free-epoch cause bits of the arc on this band (0: the other band is latched, or a tree-edge cut).
+    bool         band_latched{true};   ///< The latch names the arc on this band (else the other band's slip or a tree-edge cut moved it).
     std::string  new_parent;    ///< Vertex key of the old child's parent at this election ("": a root, or no vertex).
     bool         released{false};      ///< An event row released the moved side the old child lies in.
     ChainReleaseRow release_row{ChainReleaseRow::Rehost};   ///< That row (meaningful when @ref released).
@@ -448,19 +448,19 @@ struct ChainDeseatObs {
     bool         tree_edge_split{false};   ///< The edge lost its seat for a cut of the tree-edge test (cause tree_edge_split).
 };
 
-/// The record of one epoch's chain (EpochEvents::PhaseDatum::chain), written by every election; null on an epoch
-/// without one.  The ring fix, the stream's step declaration and the observatory read it.
+/// The record of one epoch's chain (EpochEvents::PhaseDatum::chain), written by every election, null without one.
+/// Readers: the ring fix, the step declaration, the emitted link ionosphere, the pre-hold trace and the observatory.
 struct ChainEpochObs {
     bool armed{false};                        ///< The election recorded this epoch.
     std::vector<ChainEdgeObs>      edges;     ///< Tree edges, in election order.
     std::vector<ChainComponentObs> comps;     ///< Components, in election order.
     std::vector<ChainChordCycle>   chords;    ///< Chords of the tree, per component in arc order.
-    std::vector<ChainReleaseObs>   releases;  ///< The cut releases of the returning, rehost and slip rows, in election order (empty unless one is armed).
+    std::vector<ChainReleaseObs>   releases;  ///< Cut releases of the returning, rehost, slip and merge rows, in election order (empty with none armed).
     std::vector<ChainRootObs>      roots;     ///< The root handovers the root row decided, in election order (empty unless the row is armed).
     std::vector<ChainDeseatObs>    deseats;   ///< The tree edges the slip row de-seated, per family and band in seed order (empty unless the row is armed).
     std::map<std::pair<std::string, std::string>, double> shift_sat;  ///< (sat, signal) -> the legacy known frame step (m).
     std::map<std::pair<int, std::string>, double>         shift_rpb;  ///< (station, receiver phase-bias key) -> its step (m).
-    long long gated_keys{0};                  ///< Usable (station, ambiguity) keys the coverage gate held out of the union.
+    long long gated_keys{0};                  ///< Usable (station, ambiguity) keys the coverage gate or hygiene held out.
     long long soft_pins{0};                   ///< Pins with a sigma multiplier above 1.
     long long bridges{0};                     ///< Shared-side bridge pins.
 };
@@ -503,7 +503,7 @@ struct ChainFrameMemory {
     std::map<std::string, std::map<std::string, int>> vertex_comp;
     /// group -> component index -> datum receiver name.
     std::map<std::string, std::map<int, std::string>> comp_root;
-    /// group -> vertex key -> its parent vertex key at that epoch ("" for a root).
+    /// group -> vertex key -> its parent vertex key at that epoch (a root has no entry).
     std::map<std::string, std::map<std::string, std::string>> vertex_parent;
     /// group -> vertex key -> time (continuous GPS seconds) it was last a vertex.
     std::map<std::string, std::map<std::string, double>> last_seen_s;
@@ -514,8 +514,8 @@ struct ChainFrameMemory {
     /// (station, satellite, signal) -> (chord row, band 1 or 2): the chord table of that epoch.
     std::map<std::tuple<int, std::string, std::string>, std::pair<ChainChordRow, int>> chords;
     /// (station, satellite, signal) -> the as-built target (m) the as-built rule drafted for the arc
-    /// at that epoch, for every arc the kept row held then (@c ChainEdgeObs::row_armed), and the
-    /// realized target for every arc the returning, rehost or slip row released then (the release erased the
+    /// at that epoch, for every arc an event row decided then (@c ChainEdgeObs::row_armed); for an arc the returning,
+    /// rehost, slip or merge row released then it is the realized target instead (the release erased the
     /// old-frame carry the draft read, so the next draft reads the carry of the realized target).
     /// Replaced wholesale at each observed epoch, and
     /// empty while no row is armed.  A held arc keeps its frozen target while the as-built draft may
@@ -641,25 +641,25 @@ bool chainKeptEdgeMoved(const ChainEdgeObs& e, const double* remembered);
  * @brief Classify, trace and remember this epoch's chain (file banner, step 2).
  *
  * Observer of the StashTail slot.  Gate: network.trace_chain_datum (the chain trace and the
- * memory) or network.trace_rpb_states (the receiver phase-bias trace), on an eq34 run.  Writes
- * only its traces, its CHAIN event rows and @ref GnssProcessor::ChainFrameCounters "ChainFrameCounters".  An edge the kept row
- * held, where the as-built rule would have moved it at this election (@ref GnssProcessor::chainKeptEdgeMoved "chainKeptEdgeMoved"),
- * writes a @c kept row: one row, action @c hold, or for an arc that reversed direction two,
- * @c leave (the incumbent orientation) and @c join (this epoch's).  A difference between the
- * as-built target and the frozen one that persists is written once, at the election the
- * as-built target changed.
+ * memory) or network.trace_rpb_states (the receiver phase-bias trace), on an eq34 run.  Writes only its
+ * traces, its CHAIN event rows, @ref GnssProcessor::ChainFrameCounters "ChainFrameCounters" and the ring fix's
+ * counts of reused chord floats.  An edge the kept row held, where the as-built rule would have moved it at this
+ * election (@ref GnssProcessor::chainKeptEdgeMoved "chainKeptEdgeMoved"), writes a @c kept row: one row, action
+ * @c hold, or for an arc that reversed direction two, @c leave (the incumbent orientation) and @c join (this
+ * epoch's).  A difference between the as-built target and the frozen one that persists is written once, at the
+ * election the as-built target changed.
  *
  *
- * An edge the rehost row released (@ref GnssProcessor::ChainEdgeObs::row_armed "ChainEdgeObs::row_armed", classified RehostCertified or
- * RehostUncertified) keeps its @c leave and @c join rows and appends the as-built tokens the
- * returning rows carry (@c legacy_cause, @c legacy_known, @c legacy_pinmove_m, @c legacy_target_cyc).
+ * An edge the rehost row decided, released or kept on an integer the ring fix holds (@c ChainEdgeObs::row_armed,
+ * classified RehostCertified or RehostUncertified), keeps its @c leave and @c join rows and appends the as-built
+ * tokens the returning rows carry (@c legacy_cause, @c legacy_known, @c legacy_pinmove_m, @c legacy_target_cyc).
  *
  * An edge the returning row released (@ref GnssProcessor::ChainEdgeObs::row_armed "ChainEdgeObs::row_armed", classified Returning) writes
  * two @c returning rows, @c leave (the vertex and the parent it had when it was last seen) and
  * @c join (the new edge), each with its @c gap_s, @c child and @c parent.  Each release of the
  * epoch (@ref GnssProcessor::ChainEpochObs::releases "ChainEpochObs::releases") then writes one @c cut_release row (action @c release,
  * with the counts the release took) and one @c declared_keys row per satellite of its moved side
- * (its @c cause token names the row that released: @c returning or @c rehost), which the frame
+ * (its @c cause token names the row that released: @c returning, @c rehost, @c slip or @c merge), which the frame
  * grader reads as the keys the producer declares moved.  A returning edge no row
  * decided writes the one @c join row it always has.
  *
@@ -737,9 +737,9 @@ void networkChainFrameEventRows(NetworkRun& run, const NetworkEpoch& ep, const C
  * Called by @ref GnssProcessor::networkChainFrameObserve "networkChainFrameObserve" with the chain trace
  * armed and an armed record.
  *
- * @param run The run. Written: run.traces (network_chain_frame.csv), the observatory's counters. Read:
- *            run.engines.est, run.setup.stations, run.nc.ambiguity_resolution (the fix's gates), the
- *            lattice.
+ * @param run The run. Written: run.traces (network_chain_frame.csv), the observatory's counters, the ring fix's
+ *            counts of reused chord floats. Read: run.engines.est, run.setup.stations,
+ *            run.nc.ambiguity_resolution (the fix's gates), the lattice, the ring fix's chord floats of the epoch.
  * @param ep  The epoch after the solve: ep.solve (x_s, plan), ep.assembly (asm_res, est_index_of),
  *            ep.se.time.
  * @param obs The epoch's chain record (its chord cycles).
@@ -789,10 +789,10 @@ std::set<std::pair<std::string, std::string>> chainDeclaredKeys(const ChainEpoch
  * first line names the armed rows and says the others ran the as-built rule, and an armed
  * row prints its count of edges under the integer rule, its unknown and fractional counts
  * being the steps as realized, one line counts the kept rows written (the reversed arcs and the
- * hold rows, by the kind of the as-built step), one the returning rows written (the released
- * edges by the kind of the as-built step, the cut releases and the declared keys) and one the
- * rehost rows written (the released edges by the kind of the as-built step, how many the chord
- * table certified, and the cut_release and declared_keys rows of the rehost releases).  The table
+ * hold rows, by the kind of the as-built step), and one line each counts the returning, the rehost, the slip and the
+ * merge rows written: the edges by the kind of the as-built step, the cut releases and the declared keys, on the
+ * rehost line also how many edges the chord table certified, on the slip line the de-seated edges and on the merge
+ * line the split pieces pinned at a carried bias and those left without one.  The table
  * line of a held row says it is held and that its edges took the rule of the entry's built row.
  * With the root row armed one line counts the root handovers it pinned at a carried bias and those
  * it left as built, by outcome.

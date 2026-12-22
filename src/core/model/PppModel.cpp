@@ -294,7 +294,8 @@ bool isRawCodeOrPhaseKey(const std::string& key) {
     bool PppModel::computeModels(const std::vector<RinexObservation>& observations,
                                  PppState& state,
                                  std::vector<PppObservation>& modeled_obs,
-                                 std::map<std::string, DropReason>* drop_reasons) {
+                                 std::map<std::string, DropReason>* drop_reasons,
+                                 std::vector<std::string>* signal_notes) {
         // Record a drop reason for `sat` if the caller supplied a map.  If the
         // same sat fails on a different signal later in the loop, the last reason
         // wins: callers read the map as the final disposition of each sat for
@@ -314,7 +315,7 @@ bool isRawCodeOrPhaseKey(const std::string& key) {
         // each priority-list signal (under the default count rule the
         // most-observed signal wins).  Later epochs skip decided constellations.
         // See the cache member doc for the rationale.
-        decideConstellationCanonicals(observations);
+        decideConstellationCanonicals(observations, signal_notes);
 
         modeled_obs.clear();
         modeled_obs.reserve(observations.size());
