@@ -9,7 +9,8 @@
  * Covered here:
  *   (a) with a list the model writes its lines into it and none into the main log; without one the same lines, word
  *       for word, go to the main log;
- *   (b) a second epoch decides nothing and adds no line;
+ *   (b) a second epoch decides nothing and adds no line; after a resume that restores the choice, the first epoch's
+ *       comparison with it (one line a constellation) goes the same way;
  *   (c) the scan itself, twenty-four stations on four threads: nothing is logged inside its loop, and the stage after
  *       it logs the stations in their order, each station's lines in the order its model wrote them; one thread gives
  *       the same log;
@@ -228,6 +229,22 @@ TEST(StationSignalLines, ASecondEpochAddsNoLine) {
     ASSERT_EQ(notes.size(), 4u);
     net.model(0, 8, &notes);
     EXPECT_EQ(notes.size(), 4u);
+}
+
+TEST(StationSignalLines, TheComparisonWithARestoredChoiceGoesTheSameWay) {
+    Net net(2);
+    std::vector<std::string> notes;
+    net.model(0, 6, &notes);
+    std::vector<NetStation>& stations = net.fx->setup().stations;
+    ASSERT_EQ(stations[1].model->restoreCanonicalSignals(stations[0].model->exportCanonicalSignals()), 8u);
+    const std::vector<std::string> before = net.logged();   // the restore writes its own lines, on the main thread
+
+    notes.clear();
+    net.model(1, 6, &notes);
+    ASSERT_EQ(notes.size(), 2u);
+    EXPECT_EQ(notes[0].rfind("Canonical signals audited for GPS station 'S01' (", 0), 0u) << notes[0];
+    EXPECT_EQ(notes[1].rfind("Canonical signals audited for Galileo station 'S01' (", 0), 0u) << notes[1];
+    EXPECT_EQ(net.logged(), before) << "the comparison was logged inside the model";
 }
 
 // (c) the order of the log is the stations', whatever thread models which station first
