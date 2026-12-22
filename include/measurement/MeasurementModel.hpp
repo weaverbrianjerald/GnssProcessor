@@ -904,7 +904,7 @@ namespace GnssProcessor {
 
         /**
          * @brief The row loop's per-satellite geometry gate: a finite satellite
-         *        position at least 1.9e7 m from the geocentre, a finite range of
+         *        position beyond Constants::SATELLITE_RADIUS_MIN, a finite range of
          *        at least 1.5e7 m, an elevation at or above the mask, a finite
          *        line of sight of norm at least 0.5, and a finite positive wet
          *        mapping function.

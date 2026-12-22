@@ -6,6 +6,7 @@
 
 #include "network/assembly/SharedAdmission.hpp"
 
+#include "common/Constants.hpp"
 #include "common/PppUtils.hpp"
 #include "config/GnssConfig.hpp"
 #include "filter/StateKeySchema.hpp"
@@ -60,7 +61,7 @@ void noteWithheldText(StationParams& set, NetworkParamKind kind, const std::stri
 /// Whether an observation's stored geometry passes the gates the row loop applies, without
 /// logging (the row loop logs).
 bool geometryAdmitted(const GnssConfig& config, const PppObservation& obs) {
-    if (obs.sat_pos.norm() < 1.9e7 || !obs.sat_pos.allFinite()) return false;
+    if (obs.sat_pos.norm() < Constants::SATELLITE_RADIUS_MIN || !obs.sat_pos.allFinite()) return false;
     if (obs.range < 1.5e7 || !std::isfinite(obs.range)) return false;
     if (obs.elevation < config.getElevationMaskDeg()) return false;
     if (obs.los.norm() < 0.5 || !obs.los.allFinite()) return false;
