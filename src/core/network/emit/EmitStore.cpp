@@ -287,6 +287,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             e.sat    = s.sat;
             e.c0_m   = s.clock_c0_m;
             e.forced = clkForced(s.sat);
+            if (ctx.knobs.cta_step_move) e.known_step_m = s.record_step_m;
             ce.push_back(std::move(e));
         }
         if (!ce.empty()) {
@@ -1263,19 +1264,14 @@ static int networkPhaseVisibleStepRunEnd(const NetworkRunEndView& v) {
  */
 static int networkStepClassRunEnd(const NetworkRunEndView& v) {
     if (!v.setup.emitter) return 0;
-    // The broadcast record changes the continuity tests read across (NetworkSatSolution::record_step_m).  Written
-    // only when a record changed, so a run on the precise a priori logs nothing new.  With
-    // network.clock_anchor_step_move the measured clock steps the producer applied are among them.
-    if (v.setup.emitter->recordStepRebases() > 0 && v.ctx.knobs.cta_step_move)
+    // The steps of the emitted clocks that the continuity tests read across (NetworkSatSolution::record_step_m):
+    // broadcast record changes, and measured clock steps the producer follows (network.clock_anchor_step_move).
+    // Written only when there was one.
+    if (v.setup.emitter->recordStepRebases() > 0 || v.setup.emitter->recordChangesUnstepped() > 0)
         v.log->info("Network (known clock steps): {} satellite emission(s) re-based the continuity tests' clock "
-                    "baselines by a clock step the producer knows, a measured one it applied or a broadcast "
-                    "record's change (largest |step| {:.4f} m); each test compared the level a user's phases see.",
-                    v.setup.emitter->recordStepRebases(), v.setup.emitter->recordStepMaxAbsM());
-    else if (v.setup.emitter->recordStepRebases() > 0 || v.setup.emitter->recordChangesUnstepped() > 0)
-        v.log->info("Network (broadcast record changes): {} satellite emission(s) re-based the continuity tests' "
-                    "clock baselines by the record step (largest |step| {:.4f} m); each test compared the level "
-                    "a user reads, the stamped record's clock plus the correction.  {} record change(s) "
-                    "without a known step were read as before.",
+                    "baselines by a step the producer knows, a broadcast record's change or a measured step of the "
+                    "clock itself (largest |step| {:.4f} m); each test compared the level a user reads.  {} record "
+                    "change(s) without a known step were read as before.",
                     v.setup.emitter->recordStepRebases(), v.setup.emitter->recordStepMaxAbsM(),
                     v.setup.emitter->recordChangesUnstepped());
     if (!v.setup.emitter->stepClassArmed()) return 0;

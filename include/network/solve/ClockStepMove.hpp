@@ -46,16 +46,20 @@
  *
  * **The users.**  A clock that steps does so in their phases too, and a change of the a priori product cancels in
  * what they apply, so neither breaks an ambiguity.  The emitter would read such a move as a step of the
- * satellite's phase biases, from about 3 cm on, and declare it; it is told how far each clock was moved since its
- * last emission (@c NetworkSatSolution::record_step_m) and reads across it.  Nor is a clock mark written for a
- * clock that is let go at its moved value: in the reference files it would step the satellite's phases as well.
+ * satellite's phase biases, from about 3 cm on, and declare it; it is told the clock's own steps since the last
+ * emission (@c NetworkSatSolution::record_step_m) and reads across them.  Where the value moves by anything else, to
+ * the middle of its level at the end of a following, that part is no step of the clock and is declared from the
+ * emitter's own bars on.  Nor is a clock mark written for a clock that is let go at its moved value: in the
+ * reference files it would step the satellite's phases as well.
  *
  * The steps are applied in the carry before the epoch's rows are built, so an epoch that ends early keeps
  * them, and the next reading runs from that epoch.
  *
  * What it does not cover: another satellite's step that nothing names, a step under the floor or of a satellite
  * read by fewer than five stations, one in a satellite's first ten epochs or while the satellite itself is away,
- * one common to a constellation, and a slow drift of the pivot against its a priori.  What it cannot tell from a
+ * one common to a constellation, and a slow drift of the pivot against its a priori.  The size of a step is not on
+ * the wire: at a change of pivot in the same epoch or the next, a user's own test of that change still restarts the
+ * satellite's ambiguities.  What it cannot tell from a
  * clock is a move that all the network's stations share, unless their own moves are read first
  * (network.station_open_move).
  */
@@ -89,7 +93,7 @@ inline constexpr std::size_t kPivotSettledEpochs = 10;
  *
  * Gate: @c network.clock_anchor_step_move; off, nothing is touched.  On, only the pivots' levels are kept until a
  * satellite takes a large step.
- * @param run The run (written: the satellites' clock references in the carry, their @c clock_moved_m, the
+ * @param run The run (written: the satellites' clock references in the carry, their @c clock_stepped_m, the
  *            constellations' @c pivot_level, the counters @c cta_step_move_*, an event row for each move of a value,
  *            each step its stations do not bear out or whose clock is not kept yet, and each following that ends).
  * @param ep  The epoch (read: its time, @c events.slip.sat_step_seen and @c sat_clock_step).

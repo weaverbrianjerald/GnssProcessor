@@ -22,7 +22,7 @@
  *     not named does nothing; a satellite whose clock is not kept yet is counted and nothing is created for it;
  *   - a step that its stations do not bear out moves no clock;
  *   - with the key off, and without a step, nothing moves;
- *   - each move writes an event row, and the emission is told how far each clock was moved since its last one;
+ *   - each move writes an event row, and the emission is told each clock's own steps since its last one;
  *   - a step of the pivot reaches the terms on it of every carried station state (ambiguity, zenith
  *     delay, position), and the row each of them builds says the same of the station before and after;
  *   - the recorded pinned value of a constellation that is absent for an epoch stays, with the key;
@@ -427,20 +427,33 @@ TEST(ClockStepMove, AMovedClockIsLetGoWithoutAMark) {
     }
 }
 
-/// The emission is told how far each clock was moved since the last one, an epoch that was not emitted included, once.
-TEST(ClockStepMove, TheEmissionIsToldHowFarEachClockWasMoved) {
+/// The emission is told how far each clock has stepped since the last one, an epoch that was not emitted included, once.
+/// It is the clock's own step, what the users' phases did too, and not the move of the pinned value.
+TEST(ClockStepMove, TheEmissionIsToldTheClocksOwnSteps) {
     Bed b("emission", kKey);
     b.fx.setup().emitter.emplace(0.05, /*emit_clock_disc=*/true);
-    const auto moved = [&b](NetworkEpoch& e) {
+    const auto told = [&b](NetworkEpoch& e) {
         e.solve.x_s = Eigen::VectorXd::Zero(b.fx.est().numShared());
         std::map<std::string, double> m;
         for (const auto& s : networkSolPrep(b.fx.run(), e, e.events).sol.sats) m[s.sat] = s.record_step_m;
         return m;
     };
     b.begin({{"G01", {1.25}}, {"G02", event(0.5)}});   // not emitted
-    EXPECT_EQ(moved(b.begin({{"G02", event(0.25)}})),
+    EXPECT_EQ(told(b.begin({{"G02", event(0.25)}})),
               (std::map<std::string, double>{{"G01", -1.25}, {"G02", -0.75}, {"G03", 0.0}, {"G04", 0.0}}));
-    EXPECT_EQ(moved(b.begin({})), (std::map<std::string, double>{{"G01", 0.0}, {"G02", 0.0}, {"G03", 0.0}, {"G04", 0.0}}));
+    EXPECT_EQ(told(b.begin({})), (std::map<std::string, double>{{"G01", 0.0}, {"G02", 0.0}, {"G03", 0.0}, {"G04", 0.0}}));
+    // a followed pivot's small step, which leaves the value where it is
+    EXPECT_DOUBLE_EQ(told(b.begin({{"G01", small(0.004)}})).at("G01"), -0.004);
+    EXPECT_DOUBLE_EQ(b.pinnedAt(), -1.25);
+
+    Bed c("emission_jitter", kKey);
+    c.fx.setup().emitter.emplace(0.05, /*emit_clock_disc=*/true);
+    c.begin({{"G01", small(0.06)}});
+    NetworkEpoch& e = c.begin({{"G01", {0.50}}});
+    e.solve.x_s = Eigen::VectorXd::Zero(c.fx.est().numShared());
+    EXPECT_NEAR(c.pinnedAt(), -0.53, 1e-12) << "from the middle of its level";
+    for (const auto& s : networkSolPrep(c.fx.run(), e, e.events).sol.sats)
+        EXPECT_DOUBLE_EQ(s.record_step_m, s.sat == "G01" ? -0.50 : 0.0) << s.sat;
 }
 
 TEST(ClockStepMove, OffOrWithoutAStepNothingMoves) {

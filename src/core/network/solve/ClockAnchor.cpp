@@ -612,7 +612,7 @@ void networkClockAnchorGuard(NetworkRunContext& ctx, const GnssConfig& config_,
         if (it == anchor.sat.end() || !it->second.slip_clk_pending) continue;
         ++ctx.counters.cta_trip_slip_clk;
         const auto stp = sat_clock_step.find(sat);
-        const bool known_step = net::getSat(ctx.entities.sats, sat, &net::SatelliteState::clock_moved_m) != nullptr;
+        const bool known_step = net::getSat(ctx.entities.sats, sat, &net::SatelliteState::clock_stepped_m) != nullptr;
         decouple(ctx, traces, se_time, sat, "slip_clk",
                  stp != sat_clock_step.end() ? std::optional<double>(std::abs(stp->second))
                                              : std::optional<double>{},

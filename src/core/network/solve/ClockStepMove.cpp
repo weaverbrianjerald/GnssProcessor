@@ -109,9 +109,12 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
         traces.emitEvent(t, "CLK_ANCHOR", "cta_step_move", sat, "", std::abs(step), std::nullopt, action,
                          fmt::format("step={:.4f};{}", step, detail));
     };
-    const auto noteMove = [&](const std::string& sat, double step) {
-        net::putSat(entities, sat, &net::SatelliteState::clock_moved_m) -= step;
+    const auto noteMove = [&](double step) {
         ctx.counters.cta_step_move_max_m = std::max(ctx.counters.cta_step_move_max_m, std::abs(step));
+    };
+    // What the users' phases did too: the step of the clock, whatever its value does for it.
+    const auto tellEmission = [&](const std::string& sat, double step) {
+        net::putSat(entities, sat, &net::SatelliteState::clock_stepped_m) -= step;
     };
     const auto leaveSplit = [&](const std::string& sat, double step) {   // stations that moved together, not the clock
         ++ctx.counters.cta_step_move_split;
@@ -144,12 +147,13 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
         if (named && !seen.large && !level.followed) ++ctx.counters.cta_step_move_ordinary;
         const PivotAnswer a = readPivot(level, seen.step_m, seen.large, ctx.knobs.cta_step_move_floor_m);
         if (a.starts) ++ctx.counters.cta_step_move_followed;
+        if (level.followed || a.settles) tellEmission(pivot, seen.step_m);
         if (a.move) {
             const long long refs = moveClock(ctx.carry, entities, pivot, a.gone_m);
             level.pinned_m += a.gone_m;
             ++level.moves;
             ++ctx.counters.cta_step_move_pivot;
-            noteMove(pivot, a.gone_m);
+            noteMove(a.gone_m);
             row(pivot, a.gone_m, a.starts ? "follow" : "move",
                 fmt::format("role=pivot;refs={};pinned_at={:.4f}", refs,
                             net::get(entities.constellations, sys, &net::ConstellationState::cxu_pivot)->second));
@@ -175,7 +179,8 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
             continue;
         }
         ++ctx.counters.cta_step_move_carried;
-        noteMove(sat, seen.step_m);
+        noteMove(seen.step_m);
+        tellEmission(sat, seen.step_m);
         row(sat, seen.step_m, "move", fmt::format("role=carried;refs={}", refs));
     }
 }

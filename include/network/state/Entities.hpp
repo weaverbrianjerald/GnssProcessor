@@ -419,10 +419,10 @@ struct SatelliteState {
     /// (network.clock_anchor_step_move).  Empty unless one is armed.  ColdStart: a resumed run reads the bar's
     /// floor until it has 10 again.
     std::optional<std::vector<double>> clock_step_sizes;
-    /// How far measured steps have moved this satellite's clock since its last emission (m, in the clock's own sign;
-    /// network.clock_anchor_step_move): the emitter's continuity tests read across it
+    /// How far this satellite's clock has stepped since its last emission, by the measured steps the producer follows
+    /// (m, in the clock's own sign; network.clock_anchor_step_move): the emitter's continuity tests read across it
     /// (NetworkSatSolution::record_step_m).  Empty unless armed.  ColdStart (the key is refused with a snapshot).
-    std::optional<double> clock_moved_m;
+    std::optional<double> clock_stepped_m;
     /// The phase-visible frame hold: the satellite's phase-visible correction against the raw a
     /// priori at the previous emitted epoch, holding only that epoch's satellites.  ColdStart.
     std::optional<PhaseFrameSample> phase_frame_prev;

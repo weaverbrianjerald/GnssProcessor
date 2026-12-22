@@ -207,6 +207,50 @@ TEST(ClockEmitRebase, GenuineStepPassesThroughAndMarks) {
     EXPECT_EQ(eng.counters().marks, 1);
 }
 
+/// A step the producer knows (a measured step of a satellite's clock that its users' phases took too) passes through
+/// whole, is no jump and has no vote on the frame; what is left beyond it is tested as ever, and so is a return
+/// after a gap.
+TEST(ClockEmitRebase, AKnownStepPassesThroughUnmarkedAndDoesNotVote) {
+    for (const bool hold : {true, false}) {
+        NetworkClockEmitRebase::Config c;
+        c.frame_hold = hold;
+        c.jump_test  = true;
+        c.max_gap_s  = 100.0;
+        c.gap_jump_m = 2.0;
+        NetworkClockEmitRebase eng(c);
+        epoch(eng, 0.0, kBase);
+        // Four of six step by 3 m: enough to carry the median if they voted.
+        const std::map<std::string, double> steps{{"G01", -3.0}, {"G02", -3.0}, {"G03", -3.0}, {"G04", -3.0}};
+        const auto known = [&](double t, double extra) {
+            std::vector<NetworkClockEmitRebase::Entry> es;
+            for (const auto& [sat, v] : shifted(kBase, 0.0, steps)) {
+                NetworkClockEmitRebase::Entry e;
+                e.sat          = sat;
+                e.c0_m         = v + (sat == "G04" ? extra : 0.0);
+                e.known_step_m = steps.count(sat) ? steps.at(sat) : 0.0;
+                es.push_back(e);
+            }
+            std::set<char> ra;
+            eng.rebaseEpoch(es, t, ra);
+            return es;
+        };
+        const auto e1 = known(30.0, 0.0);
+        for (const auto& e : e1) {
+            EXPECT_FALSE(e.marked) << e.sat << hold;
+            EXPECT_NEAR(e.c0_m, kBase.at(e.sat) + (steps.count(e.sat) ? -3.0 : 0.0), 1e-9) << e.sat << hold;
+        }
+        EXPECT_NEAR(eng.frameAccForTest('G'), 0.0, 1e-12);
+        NetworkClockEmitRebase again(c);
+        epoch(again, 0.0, kBase);
+        std::swap(eng, again);
+        EXPECT_TRUE(markedOf(known(30.0, 2.0), "G04")) << "2 m beyond the known step";
+        NetworkClockEmitRebase gap(c);
+        epoch(gap, 0.0, kBase);
+        std::swap(eng, gap);
+        EXPECT_FALSE(markedOf(known(600.0, 0.0), "G01")) << "across a gap";
+    }
+}
+
 TEST(ClockEmitRebase, JumpTestAloneMarksTheRawWire) {
     NetworkClockEmitRebase::Config c;   // frame_hold off
     c.jump_test = true;
