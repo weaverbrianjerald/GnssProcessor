@@ -157,8 +157,8 @@ Six of the 1,022 levels (three links) had already been missing for three to four
 
 **Two defects beside the mend** (found by the documentation session, `gates/latex_docs_1222/CODE_FINDINGS_2.md`):
 
-- *The return test subtracts two different pairs of signals (wire_rt-14).* Covered. With the key the test no longer compares two different pairs. The return counts as unmeasured and its arcs are given up. An arc that had not slipped is given up with them, about six in 48 hours of a network of 58 stations; its own phase minus code, good to a metre, could not have cleared it.
-- *A band that the admission screen has refused enters the solve at full weight in an epoch with fewer than four usable satellites (net_ops-5).* Not covered: the station is skipped before the response, and no let-back is recorded. No kept run holds a case.
+- *The return test subtracts two different pairs of signals (wire_rt-14).* Covered. With the key the test no longer compares two different pairs. The return counts as unmeasured and its arcs are given up. This has a price: on the eight mornings 62 such arcs carry a level, 41 of them are given up already without the key, and 21 more will be with it. Of the 8 that can be judged 3 were right. An arc's own phase minus code, good to a metre, could not have cleared it. The number with the key comes from the proof runs.
+- *A band that the admission screen has refused enters the solve at full weight in an epoch with fewer than four usable satellites (net_ops-5).* No door covers it, so it is mended beside them, without a key: the band stays out, its record is left as it is, and such an epoch counts neither for nor against the heal. No kept run holds a case. Unit case `ARefusedBandStaysOutWhileItsStationRunsLow`.
 
 **Open: a phase that comes back without its code.** The slip tracker reads phase and code together and does not see such a signal (card [SDM](../record/refound/SDM_slip_detector_map_2026-11-18.md), exception E1). None on the eight mornings; 18 on three Oregon days, 15 of them L2W at MDMT00USA. Two of the five that could be judged were 4 and 6 m off (the census's count).
 
