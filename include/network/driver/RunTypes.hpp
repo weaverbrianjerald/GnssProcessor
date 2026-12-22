@@ -15,6 +15,7 @@
 #include "network/carry/CouplingExact.hpp"  // CouplingExactCounters (StationAssembly)
 #include "network/assembly/ParamInventory.hpp" // StationParamSlot (StationAssembly)
 #include "network/assembly/Contributions.hpp" // RowTag, GimRowsOutcome (StationAssembly)
+#include "network/assembly/LatchCauses.hpp"  // latchCauseBit (RelevelEpochState's cause bits)
 #include "network/state/StationParams.hpp"      // StationParams (NetStation::params)
 #include "network/assembly/StationRows.hpp"      // StationRowInputs, StationRowContext (NetStation::rows)
 #include "network/qc/WithinEpochCulprits.hpp" // WithinEpochCulprits (EpochWorkspace::we_culprits)
@@ -1066,19 +1067,30 @@ struct RelevelEpochState {
     /// freed by several detectors in the same epoch (an LLI assertion corroborated by an
     /// MW step marks twice).  The T4 bits name the RAIM erase causes, but the RAIM path writes neither
     /// @c free_ambs nor @c free_cause (§7.6, confound (1)): only the injected-free drain sets
-    /// kCauseT4Attrib, and no site sets kCauseT4Consens.
-    enum : std::uint16_t {
-        kCauseMw        = 1,   ///< MW wide-lane integer-jump drain.
-        kCauseLli       = 2,   ///< Receiver LLI loss-of-lock drain.
-        kCauseIfTd      = 4,   ///< IF-phase time-difference pool drain.
-        kCauseT4Attrib  = 8,   ///< An arc a test schedule freed (arc_erase, mode free_epoch); the name is RAIM's attribution erase (T4), which does not write the latch.
-        kCauseT4Consens = 16,  ///< Set by no site; the name is RAIM's consensus erase (T3), which does not write the latch.
-        kCauseWindup    = 32,  ///< Wind-up accumulator restart response (§10.4).
-        kCauseGap       = 64,  ///< Gap re-entry (§G3-W1): back from a tracking break with a shifted level, an LLI or (gap_reentry_relevel_unmeasurable) no level to compare.
-        kCauseGfJump    = 128, ///< Geometry-free jump trigger (network/slip/GfArcJump.hpp) or the three-carrier test (network/slip/ThreeCarrier.hpp).
-        kCauseStationOpen = 256, ///< The earthquake response's restart (network/qc/StationOpen.hpp, routes B and C): the arcs of an opened station born since the event, or all of them.
-        kCauseEnd,               ///< Not a cause: stays last.  A new bit above it stops the compile at its counts and names (network/assembly/LatchCauses.hpp).
-    };
+    /// kCauseT4Attrib, and no site sets kCauseT4Consens.  Each bit is the place of the cause's row in
+    /// kLatchCauseRows (network/assembly/LatchCauses.hpp), where its count, its name and its words are.
+    /// MW wide-lane integer-jump drain.
+    static constexpr std::uint16_t kCauseMw = latchCauseBit("mw");
+    /// Receiver LLI loss-of-lock drain.
+    static constexpr std::uint16_t kCauseLli = latchCauseBit("lli");
+    /// IF-phase time-difference pool drain.
+    static constexpr std::uint16_t kCauseIfTd = latchCauseBit("if_td");
+    /// An arc a test schedule freed (arc_erase, mode free_epoch); the name is RAIM's attribution erase (T4), which
+    /// does not write the latch.
+    static constexpr std::uint16_t kCauseT4Attrib = latchCauseBit("t4_attrib");
+    /// Set by no site; the name is RAIM's consensus erase (T3), which does not write the latch.
+    static constexpr std::uint16_t kCauseT4Consens = latchCauseBit("t3_consensus");
+    /// Wind-up accumulator restart response (§10.4).
+    static constexpr std::uint16_t kCauseWindup = latchCauseBit("windup");
+    /// Gap re-entry (§G3-W1): back from a tracking break with a shifted level, an LLI or
+    /// (gap_reentry_relevel_unmeasurable) no level to compare.
+    static constexpr std::uint16_t kCauseGap = latchCauseBit("gap_reentry");
+    /// Geometry-free jump trigger (network/slip/GfArcJump.hpp) or the three-carrier test
+    /// (network/slip/ThreeCarrier.hpp).
+    static constexpr std::uint16_t kCauseGfJump = latchCauseBit("gf_jump");
+    /// The earthquake response's restart (network/qc/StationOpen.hpp, routes B and C): the arcs of an opened station
+    /// born since the event, or all of them.
+    static constexpr std::uint16_t kCauseStationOpen = latchCauseBit("station_open");
     /// (station idx, amb key) marked pending-reseed by a detector this epoch.  On the leveling vehicle the inject
     /// skips these, which gives each marked arc its free epoch; on the float vehicle they fold at birth strength.
     std::set<std::pair<int, std::string>> free_ambs;

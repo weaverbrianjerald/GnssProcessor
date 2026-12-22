@@ -12,8 +12,6 @@
 
 #include <array>
 #include <cstddef>
-#include <iterator>   // std::size
-#include <tuple>      // std::tuple_size_v
 
 // The run-end reports at the end of this file:
 #include "network/runend/RunEnd.hpp"
@@ -475,14 +473,9 @@ void networkResponseLatchTally(NetworkRunContext& ctx, const EpochEvents& events
     }
 }
 
-static_assert(RelevelEpochState::kCauseEnd - 1 == 1u << (kLatchCauses - 2),
-              "the latch has a cause bit without a place: raise kLatchCauses and name the bit in the two functions below");
-
 const char* latchCauseName(int i) {
-    static constexpr const char* kNames[] = {"mw", "lli", "if_td", "t4_attrib", "t3_consensus", "windup",
-                                             "gap_reentry", "gf_jump", "station_open", "none"};
-    static_assert(std::size(kNames) == kLatchCauses, "a name for each cause bit, and none");
-    return (i >= 0 && i < kLatchCauses) ? kNames[i] : "?";
+    if (i == kLatchCauses - 1) return "none";
+    return (i >= 0 && i < kLatchCauses) ? kLatchCauseRows[i].name : "?";
 }
 
 void latchCauseCount(std::uint16_t bits, LatchCauseCounts& n) {
@@ -491,15 +484,11 @@ void latchCauseCount(std::uint16_t bits, LatchCauseCounts& n) {
 }
 
 std::string latchCauseWords(const LatchCauseCounts& n) {
-    static constexpr const char* kWords[] = {"MW", "LLI", "IF-TD", "injected by a test event", "RAIM consensus",
-                                             "wind-up restart", "gap re-entry", "GF jump", "earthquake response"};
-    static_assert(std::size(kWords) == std::tuple_size_v<LatchCauseCounts>, "a word for each cause bit");
-    constexpr std::size_t kConsensus = 4;
-    static_assert(RelevelEpochState::kCauseT4Consens == 1u << kConsensus, "the bit nothing sets has moved");
+    constexpr std::size_t kConsensus = latchCausePlace("t3_consensus");   // the bit nothing sets
     std::string out;
     for (std::size_t c = 0; c < n.size(); ++c) {
         if (c == kConsensus && n[c] == 0) continue;
-        out += fmt::format("{}{} {}", out.empty() ? "" : ", ", kWords[c], n[c]);
+        out += fmt::format("{}{} {}", out.empty() ? "" : ", ", kLatchCauseRows[c].words, n[c]);
     }
     return out;
 }

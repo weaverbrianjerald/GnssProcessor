@@ -3,17 +3,62 @@
  * @brief The causes of the free-epoch latch (@c RelevelEpochState::free_cause): their number, their names, and the
  *        counts by cause that the run-end lines print.
  *
- * The bits are declared at @c RelevelEpochState (network/driver/RunTypes.hpp).  A report that counts arcs by what
- * freed them takes its places and its words from here.  A new bit stops the compile until it is counted and named
- * (the checks are at @c latchCauseName and @c latchCauseWords, network/assembly/Responses.cpp).
+ * One table holds the causes.  The bits of @c RelevelEpochState (network/driver/RunTypes.hpp) are looked up in it by
+ * name when the code compiles, and the counts, the names and the words are the table's: a cause without a row does
+ * not compile, wherever its bit is declared.
  */
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace GnssProcessor {
+
+/// One cause of the free-epoch latch.
+struct LatchCauseRow {
+    const char* name;    ///< Its name in the latch table and in the run manifest.
+    const char* words;   ///< Its words in a run-end line (@c latchCauseWords).
+};
+
+/// The causes in the order of their bits: row i is bit 1 << i of @c RelevelEpochState::free_cause.  A new cause is a
+/// row here and a constant at @c RelevelEpochState that names it.
+inline constexpr LatchCauseRow kLatchCauseRows[] = {
+    {"mw", "MW"},
+    {"lli", "LLI"},
+    {"if_td", "IF-TD"},
+    {"t4_attrib", "injected by a test event"},
+    {"t3_consensus", "RAIM consensus"},
+    {"windup", "wind-up restart"},
+    {"gap_reentry", "gap re-entry"},
+    {"gf_jump", "GF jump"},
+    {"station_open", "earthquake response"},
+};
+static_assert(std::size(kLatchCauseRows) <= 16, "RelevelEpochState::free_cause holds 16 bits");
+
+/**
+ * @brief The row of a cause in @ref kLatchCauseRows.
+ * @param name The cause's name.
+ * @return Its row, from 0.  A name without a row throws, which ends the compile where a constant is asked.
+ */
+constexpr int latchCausePlace(std::string_view name) {
+    for (std::size_t i = 0; i < std::size(kLatchCauseRows); ++i)
+        if (name == kLatchCauseRows[i].name) return static_cast<int>(i);
+    throw std::logic_error("a cause of the free-epoch latch has no row in kLatchCauseRows");
+}
+
+/**
+ * @brief The bit of a cause in @c RelevelEpochState::free_cause.
+ * @param name The cause's name in @ref kLatchCauseRows.
+ * @return 1 << its row.
+ */
+constexpr std::uint16_t latchCauseBit(std::string_view name) {
+    return static_cast<std::uint16_t>(1u << latchCausePlace(name));
+}
 
 /**
  * @brief The free-epoch latch's causes, counted (the float-ambiguity design, section 1.5: "free-epoch latches
@@ -24,10 +69,10 @@ namespace GnssProcessor {
  * those the ones that held a carried entry at the response (the float vehicle's drop pass;
  * the leveling vehicle's inject reads the same set).
  */
-inline constexpr int kLatchCauses = 10;  ///< nine cause bits and "none"
-/// The latch table's row of the earthquake response's restarts (bit 8, @c RelevelEpochState::kCauseStationOpen):
+inline constexpr int kLatchCauses = static_cast<int>(std::size(kLatchCauseRows)) + 1;  ///< the causes and "none"
+/// The latch table's row of the earthquake response's restarts (@c RelevelEpochState::kCauseStationOpen):
 /// written to the run manifest only when the response is on or the row has counts.
-inline constexpr int kLatchCauseStationOpen = 8;
+inline constexpr int kLatchCauseStationOpen = latchCausePlace("station_open");
 
 /// @brief Short name of latch cause row @p i (bit order of @c RelevelEpochState, then "none").
 /// @param i Cause row, 0 to @c kLatchCauses - 1 (the last row is "none").
