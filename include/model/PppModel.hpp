@@ -190,26 +190,6 @@ namespace GnssProcessor {
          */
         Model::Geometry& getGeometry() { return geometry_; }
 
-        /**
-         * @brief Enable the phase wind-up diagnostic CSV trace.
-         *
-         * Call once at startup when logging.enable_windup_trace is set.
-         *
-         * @param log_dir Directory where windup_trace.csv will be created.
-         * @return True if the trace file opened successfully.
-         */
-        bool enableWindUpTracing(const std::filesystem::path& log_dir) {
-            return antenna_.enableWindUpTracing(log_dir);
-        }
-
-        /// @brief Arm the per-receiver phase wind-up census.  Telemetry only: the
-        ///        solve is byte-identical with it armed.
-        /// @param wu_gap_s    Accumulator continuity horizon in force (s).
-        /// @param carry_gap_s Phase-leveling carry horizon (s), used only to bucket gaps
-        ///                    between the two horizons; 0 disables that bucketing.
-        void enableWindUpCensus(double wu_gap_s, double carry_gap_s) {
-            antenna_.enableWindUpCensus(wu_gap_s, carry_gap_s);
-        }
         /// @brief The census counters for this model's receiver.
         /// @return Reference to the census (all zero unless @c enableWindUpCensus ran);
         ///         valid for the lifetime of this model.
@@ -238,26 +218,6 @@ namespace GnssProcessor {
             Eigen::Vector3d sat_pos, sat_vel, sun_pos;
             if (!geometry_.getLookBackState(satellite, time, rx_pos, sat_pos, sat_vel, sun_pos)) return false;
             return antenna_.walkWindUp(satellite, system, time, rx_pos, sat_pos, sat_vel, sun_pos);
-        }
-        /// @brief The walk of @ref walkWindUp with the satellite state given (Antenna::walkWindUp).
-        /// @param satellite Satellite identifier.
-        /// @param system    Its constellation.
-        /// @param time      The epoch walked through.
-        /// @param rx_pos    Receiver ECEF position (m).
-        /// @param sat_pos   Satellite ECEF position (m).
-        /// @param sat_vel   Satellite ECEF velocity (m/s).
-        /// @param sun_pos   Sun ECEF position (m).
-        /// @return False, and the accumulator untouched, when the wind-up is off or not accumulated.
-        bool walkWindUpWith(const std::string& satellite, System system, const GnssTime& time,
-                            const Eigen::Vector3d& rx_pos, const Eigen::Vector3d& sat_pos,
-                            const Eigen::Vector3d& sat_vel, const Eigen::Vector3d& sun_pos) {
-            return antenna_.walkWindUp(satellite, system, time, rx_pos, sat_pos, sat_vel, sun_pos);
-        }
-        /// @brief The wind-up accumulator of every satellite this model's receiver has seen
-        ///        (see GnssCorrections::windUpArcs).
-        /// @return One entry per satellite, sorted by identifier; empty in fractional mode.
-        std::vector<std::pair<std::string, GnssCorrections::WindUpArc>> windUpArcs() const {
-            return antenna_.windUpArcs();
         }
         /// @brief The wind-up accumulator's entries exactly as kept, for the snapshot's station
         ///        memory section (see GnssCorrections::windUpRecords).
@@ -331,14 +291,20 @@ namespace GnssProcessor {
         const PppUtils& pppUtils() const { return ppp_utils_; }
 
         /**
-         * @brief The antenna model (receiver and satellite offsets and variations), read-only.
+         * @brief The antenna model (receiver and satellite offsets and variations, the phase wind-up), read-only.
          *
-         * The user's 1 s carry (card U1S) takes each phase signal's offsets and variations from it through the
+         * The user's 1 s carry takes each phase signal's offsets and variations from it through the
          * signal's code twin, which carries no wind-up, so the filter's wind-up accumulator is never touched.
          *
          * @return The model's antenna instance.
          */
         const Antenna& antenna() const { return antenna_; }
+
+        /**
+         * @brief The antenna model, to arm its wind-up trace and census at the start of a run and to walk its accumulator.
+         * @return The model's antenna instance.
+         */
+        Antenna& antenna() { return antenna_; }
 
         /**
          * @brief The stochastic (weighting) model, read-only: the carry weights its rows with the filter's own

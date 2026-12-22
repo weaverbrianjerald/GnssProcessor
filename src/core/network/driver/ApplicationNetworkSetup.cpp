@@ -1115,8 +1115,8 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
         // is the invariant-#1 exposure that blocks arming accumulated mode on a
         // leveling lineage.
         if (config_.traceWindUpCensus())
-            st.model->enableWindUpCensus(config_.phaseWindUpMaxGapS(),
-                                         config_.networkPhaseLevelingMaxGapS());
+            st.model->antenna().enableWindUpCensus(config_.phaseWindUpMaxGapS(),
+                                                   config_.networkPhaseLevelingMaxGapS());
         // Network coverage gate: restrict this station's model to the codes that
         // enough of the whole network tracks (empty allowlist ⇒ no-op, admit all).
         if (!signal_allowlist.empty()) st.model->setSignalAllowlist(signal_allowlist);

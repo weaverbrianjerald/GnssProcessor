@@ -226,7 +226,7 @@ protected:
         const Eigen::Vector3d sat_pos = up * 2.656e7 + east * 4.0e6;
         const Eigen::Vector3d sat_vel = up.cross(east) * 3.0e3;
         const Eigen::Vector3d sun(1.0e11, 9.0e10, 2.0e10);
-        ASSERT_TRUE(model().walkWindUpWith(sat, System::GPS, timeOf(t_s), rx, sat_pos, sat_vel, sun));
+        ASSERT_TRUE(model().antenna().walkWindUp(sat, System::GPS, timeOf(t_s), rx, sat_pos, sat_vel, sun));
     }
 
     /// G05 seen at the last update and again after the skip, nothing between: a restart in the ledger.
@@ -304,7 +304,7 @@ TEST_F(WindUpRestartResponse, ASkipWalkedEveryThirtySecondsKeepsTheArcAndReFloat
     for (double t = kT0 + 30.0; t < kT0 + kSkipS; t += 30.0) meet("G05", t);   // the twenty skipped network epochs
     meet("G05", kT0 + kSkipS);                                                 // the resume
     EXPECT_TRUE(model().wuRestarts().empty());
-    const auto arcs = model().windUpArcs();
+    const auto arcs = model().antenna().windUpArcs();
     ASSERT_EQ(arcs.size(), 1u);
     EXPECT_DOUBLE_EQ(arcs[0].second.start_epoch_s, kT0);   // one arc, from before the skip
     EXPECT_DOUBLE_EQ(arcs[0].second.epoch_s, kT0 + kSkipS);
@@ -325,7 +325,7 @@ TEST_F(WindUpRestartResponse, BeforeTheFirstPositionTheEnginesWalkDoesNothing) {
     std::vector<RinexObservation> epoch{ o };
     EXPECT_EQ(engine->walkWindUpThrough(epoch), 0u);
     EXPECT_EQ(engine->windUpRestartCounters().walk_epochs, 0);
-    EXPECT_TRUE(model().windUpArcs().empty());
+    EXPECT_TRUE(model().antenna().windUpArcs().empty());
 }
 
 }  // namespace GnssProcessor
