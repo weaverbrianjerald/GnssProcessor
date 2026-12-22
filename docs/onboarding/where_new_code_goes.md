@@ -65,8 +65,8 @@ its concern:
   `RealTimeEngineNetworkAtmosphere.cpp`. The detached hold is `RealTimeEngineDetachedHold.cpp`, the re-validation of
   the float ambiguities `RealTimeEngineAmbLevel.cpp`.
 - **New run-end summary of the user's side** → its function in the file of its subject, its call in
-  `logUserRunEndReport` (`RealTimeEngineRunEnd.cpp`), the one list of the replay and the live user. A plain
-  real-time run ends in `RealTimeEngine::flush()`, which keeps a list of its own.
+  `logUserRunEndReport` (`RealTimeEngineRunEnd.cpp`), the one list of the replay, the live user and the network's
+  built-in user. A plain real-time run ends in `RealTimeEngine::flush()`, which keeps a list of its own.
 - **New pre-update row screen or exclusion** (a test of the epoch's innovations against
   the predicted state that holds rows out of the update) → `RealTimeEngineScreen.cpp`
   (the engine side: S from the predicted covariance, exclusion keys, re-float, events,

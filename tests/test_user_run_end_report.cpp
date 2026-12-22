@@ -1,6 +1,6 @@
 /**
  * @file test_user_run_end_report.cpp
- * @brief The run-end report the replay and the live user share (RealTimeEngine::logUserRunEndReport).
+ * @brief The run-end report the users of the network's products share (RealTimeEngine::logUserRunEndReport).
  *
  * The level check, the step translation, the declared-step carry and the broadcast-baseline jumps each write one line
  * at the run end when their own key is on, with the tag of the caller, after the lines the report had before; with the

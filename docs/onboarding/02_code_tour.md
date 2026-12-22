@@ -379,7 +379,7 @@ new code goes:
 | 11 | `RealTimeEngineSsrDiag.cpp` | The per-satellite consumer readout |
 | 12 | `RealTimeEngineStateSnap.cpp` | `writeStateSnapshot_()`: the filter-state snapshot, when configured |
 
-The run end of the replay and of the live user is reported by `logUserRunEndReport()`
+The run end of the replay, the live user and the network's built-in user is reported by `logUserRunEndReport()`
 (`RealTimeEngineRunEnd.cpp`); a plain real-time run reports in `flush()`.
 
 An epoch ends early only by returning false: from an admission gate (rows 2 and 4), or

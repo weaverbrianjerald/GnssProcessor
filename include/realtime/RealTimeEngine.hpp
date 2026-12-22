@@ -369,11 +369,11 @@ public:
      * @brief The run-end report of a user of the network's products: every summary of this engine that such a user
      *        writes, in one order, to the @c rt_engine log.
      *
-     * For the replay and the live user, which never call @ref flush.  Each summary is silent unless its key is on or
-     * its event was counted, so a run with a key off keeps its log.  A new summary of the user's side is one line of
-     * this function.
+     * For the replay, the live user and the network's built-in user, which never call @ref flush.  Each summary is
+     * silent unless its key is on or its event was counted, so a run with a key off keeps its log.  A new
+     * summary of the user's side is one line of this function.
      *
-     * @param tag Where the lines come from (for example "end of replay").
+     * @param tag Where the lines come from (for example "closed loop", "end of replay").
      */
     void logUserRunEndReport(const char* tag);
 

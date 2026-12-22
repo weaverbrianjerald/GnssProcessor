@@ -1,10 +1,12 @@
 /**
  * @file RealTimeEngineRunEnd.cpp
- * @brief The run-end report of a user of the network's products: one list for the replay and the live user.
+ * @brief The run-end report of a user of the network's products: one list for the replay, the live user and the
+ *        network's built-in user.
  *
- * These users end their run in closedLoopUserEnd() (app/ClosedLoopUser.cpp) and never call RealTimeEngine::flush(),
- * the end of a plain real-time run, which reports with a list of its own in another order.  Each summary stands in the
- * file of its subject; this file holds only their order.
+ * The first two end their run in closedLoopUserEnd() (app/ClosedLoopUser.cpp), the third in networkClosedLoopRunEnd
+ * (network/runend/ClosedLoopRunEnd.cpp).  None calls RealTimeEngine::flush(), the end of a plain real-time run, which
+ * reports with a list of its own in another order.  Each summary stands in the file of its subject; this file holds
+ * only their order.
  */
 
 #include "realtime/RealTimeEngine.hpp"
