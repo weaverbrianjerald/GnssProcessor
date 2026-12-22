@@ -32,6 +32,7 @@
 #include "config/UserCarryConfig.hpp"
 #include "config/PaceConfig.hpp"
 #include "config/StationOpenConfig.hpp"
+#include "config/StationWayBackConfig.hpp"
 
 #include <algorithm>
 #include <array>

@@ -10,11 +10,13 @@
 #include "network/diag/RunTraces.hpp"
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "config/StationWayBackConfig.hpp"
 #include "corrections/GnssCorrections.hpp"
 #include "model/PppModel.hpp"
 #include "network/driver/Run.hpp"
 #include "network/driver/RunTypes.hpp"   // moveStationHeldCoordinate
 #include "network/qc/GrossLos.hpp"
+#include "network/qc/StationVerdict.hpp"   // stationVerdictPlantedBackOf
 #include "network/slip/GfArcJump.hpp"
 #include "network/state/Entities.hpp"
 #include "network/slip/RawObservables.hpp"
@@ -72,6 +74,23 @@ bool parseInt(const std::string& s, long long& out) {
     return true;
 }
 
+/// The way back's eight fields at the end of a verdict line @p f, behind their mark "WB" (network.station_verdict_retry).
+bool parseWayBack(const std::vector<std::string>& f, net::StationWayBack& w) {
+    const std::size_t at = f.size() - 8;
+    long long failed = 0, trying = 0, by_operator = 0;
+    if (!parseExact(f[at], w.final_s) || !parseExact(f[at + 1], w.next_retry_s) || !parseInt(f[at + 2], failed)
+        || failed < 0 || !parseInt(f[at + 3], trying))
+        return false;
+    for (std::size_t k = 0; k < 3; ++k)
+        if (!parseExact(f[at + 4 + k], w.out_history_s[k])) return false;
+    if (!parseInt(f[at + 7], by_operator) || by_operator < 0 || by_operator > 3) return false;
+    w.operator_coord = (by_operator & 1) != 0;
+    w.operator_check = (by_operator & 2) != 0;
+    w.failed = static_cast<int>(failed);
+    w.trying = trying != 0;
+    return true;
+}
+
 /// The section fingerprint as the header writes it: 16 lower-case hexadecimal digits.
 std::string fingerprintText(std::uint64_t fp) { return fmt::format("{:016x}", fp); }
 
@@ -119,6 +138,9 @@ std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig&
     if (gnc.station_verdict_pull) t.push_back("station_verdict_pull=1");
     // Rule V: the same field, the same rule of a station named again.  Only when on.
     if (gnc.station_verdict_variance) t.push_back("station_verdict_variance=1");
+    // The way back: a final station waits for a retry, so the verdict lines carry its waits and its last out edges.
+    // The wait's length is not a token: a saved retry time holds under another wait.  Only when on.
+    if (gnc.station_way_back && gnc.station_way_back->armed()) t.push_back("station_verdict_retry=1");
     return t;
 }
 
@@ -276,6 +298,13 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                      if (config.getNetworkConfig().station_verdict_fraction || config.getNetworkConfig().station_verdict_pull
                          || config.getNetworkConfig().station_verdict_variance)
                          os << fmt::format(",{}", r.returned_held ? 1 : 0);
+                     // The way back's eight (network.station_verdict_retry), after a mark that says they are there: the
+                     // field before them is not always written.  Only with it on.
+                     if (config.getNetworkConfig().station_way_back && config.getNetworkConfig().station_way_back->armed())
+                         os << fmt::format(",WB,{},{},{},{},{},{},{},{}", r.way.final_s, r.way.next_retry_s, r.way.failed,
+                                           r.way.trying ? 1 : 0, r.way.out_history_s[0], r.way.out_history_s[1],
+                                           r.way.out_history_s[2],
+                                           (r.way.operator_coord ? 1 : 0) + (r.way.operator_check ? 2 : 0));
                      os << '\n';
                      ++n_records;
                  });
@@ -285,11 +314,16 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
         net::forEach(entities.stations, &net::StationState::verdict,
                      [&](const StationId& si, const net::StationVerdictRecord& r) {
                          const std::size_t i = static_cast<std::size_t>(si.index);
-                         if (i >= stations.size() || r.adoptions <= 0) return;
+                         if (i >= stations.size() || (r.adoptions <= 0 && !r.way.operator_coord)) return;
                          const Eigen::Vector3d& x = stations[i].ecef;
                          os << fmt::format("SA,{},{},{},{}\n", stations[i].name, x.x(), x.y(), x.z());
                          ++n_records;
                      });
+    // The operator's last command applied (SC): a restart reads the file again and applies none twice.
+    if (config.getNetworkConfig().station_way_back && !config.getNetworkConfig().station_way_back->commands.empty()) {
+        os << fmt::format("SC,{}\n", run.ctx.carry.station_commands.last_number);
+        ++n_records;
+    }
     os << "SMEND\n";
     return os.str();
 }
@@ -444,19 +478,26 @@ void networkStationMemoryRestore(NetworkRun& run) {
             long long out_edges = 0, adoptions = 0, final_out = 0, pending = 0, returned_held = 0;
             // 12 fields: build 1's line; 17: with the return's five (network.station_verdict_return); 18: with the
             // one of rule K, the pull and rule V (network.station_verdict_fraction, network.station_verdict_pull,
-            // network.station_verdict_variance).
-            bool ok = (f.size() == 12 || f.size() == 17 || f.size() == 18) && !f[1].empty() && parseInt(f[2], state)
+            // network.station_verdict_variance).  Behind them the way back's eight with their mark
+            // (network.station_verdict_retry), read and taken off first.
+            net::StationWayBack way;
+            std::vector<std::string> sv = f;
+            const bool with_way = sv.size() > 20 && sv[sv.size() - 9] == "WB";
+            const bool way_ok = !with_way || parseWayBack(sv, way);
+            if (with_way) sv.resize(sv.size() - 9);
+            r.way = way;
+            bool ok = way_ok && (sv.size() == 12 || sv.size() == 17 || sv.size() == 18) && !f[1].empty() && parseInt(f[2], state)
                          && state >= 0
                          && state <= 2
                          && parseExact(f[3], r.first_swept_s) && parseInt(f[4], calibrated)
                          && parseExact(f[5], r.suspect_since_s) && parseExact(f[6], r.last_named_s)
                          && parseExact(f[7], r.last_prominence) && parseInt(f[8], chronic)
                          && parseExact(f[9], r.out_s) && parseExact(f[10], r.out_t) && parseInt(f[11], planted);
-            if (ok && f.size() >= 17) {
+            if (ok && sv.size() >= 17) {
                 ok = parseInt(f[12], out_edges) && parseInt(f[13], adoptions) && parseInt(f[14], final_out)
-                     && final_out >= 0 && final_out <= (f.size() == 18 ? 3 : 2) && parseInt(f[15], pending)
+                     && final_out >= 0 && final_out <= (with_way ? 4 : sv.size() == 18 ? 3 : 2) && parseInt(f[15], pending)
                      && parseExact(f[16], r.returned_s);
-                if (ok && f.size() == 18) {
+                if (ok && sv.size() == 18) {
                     ok = parseInt(f[17], returned_held);
                     r.returned_held = returned_held != 0;
                 }
@@ -474,6 +515,15 @@ void networkStationMemoryRestore(NetworkRun& run) {
             r.chronic_reported = chronic != 0;
             r.planted = planted != 0;
             sv_by_station[f[1]] = r;
+            continue;
+        }
+        if (!f.empty() && f[0] == "SC") {
+            long long number = 0;
+            if (f.size() != 2 || !parseInt(f[1], number) || number < 0) {
+                if (n_malformed++ == 0) first_malformed = line;
+                continue;
+            }
+            run.ctx.carry.station_commands.last_number = number;
             continue;
         }
         if (!f.empty() && f[0] == "SA") {
@@ -690,7 +740,12 @@ void networkStationMemoryRestore(NetworkRun& run) {
                 if (first_unknown.empty()) first_unknown = name;
                 continue;
             }
-            net::put(entities.stations, StationId{it->second}, &net::StationState::verdict) = r;
+            net::StationVerdictRecord& rec = net::put(entities.stations, StationId{it->second}, &net::StationState::verdict);
+            rec = r;
+            // A planted station's return time is the configuration's, not the memory's.
+            if (rec.planted && rec.state == net::StationVerdictState::Out)
+                rec.planted_back_s = stationVerdictPlantedBackOf(config.getNetworkConfig().station_verdict_plant, name,
+                                                                 rec.out_s);
             ++n_sv;
         }
     }

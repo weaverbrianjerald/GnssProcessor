@@ -759,6 +759,28 @@ long long networkRingFixForgetStation(NetworkRun& run, const GnssTime& t, int st
     return static_cast<long long>(released.size());
 }
 
+long long networkRingFixReleaseStationSince(NetworkRun& run, const NetworkEpoch& ep, int station, double since_s) {
+    if (!run.ctx.carry.ring_fix) return 0;   // the gate, before the bindings read the ring fix's state
+    // ---- From the run and the epoch ----
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the links, the release counters
+    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX release events
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const GnssTime& t = ep.se.time;
+    const double now_s = ep.clock.pl_now_s;
+    // ---- End of the bindings ----
+    const std::vector<RingFixLinkId> released = ringFixReleaseStationSince(rf, station, since_s, now_s);
+    for (const RingFixLinkId& id : released) {
+        const RingFixLink& L = rf.links.at(id);
+        networkRingFixReopenCarry(run, ep, id, id.sig1, L.stamp1);
+        networkRingFixReopenCarry(run, ep, id, id.sig2, L.stamp2);
+        traces.emitEvent(t, "RINGFIX", "release", id.sat, ringFixStationName(stations, station), std::nullopt,
+                         std::nullopt, ringFixReleaseName(RingFixRelease::Opening),
+                         fmt::format("sig1={} sig2={} n1={} n2={} ring={} held_s={:.0f} event_tow={:.1f}", id.sig1,
+                                     id.sig2, L.n1, L.n2, L.ring, now_s - L.decided_s, std::fmod(since_s, 604800.0)));
+    }
+    return static_cast<long long>(released.size());
+}
+
 void networkRingFixTraceResumeEdges(NetworkRun& run, const NetworkEpoch& ep, const std::vector<RingFixResumeEdge>& edges) {
     // ---- From the run and the epoch ----
     NetworkRunTraces& traces = run.traces;   // written: the RINGFIX release, resume_suspend and resume_clear events

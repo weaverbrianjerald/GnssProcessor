@@ -33,7 +33,10 @@
  *  - the station verdict (@c network.station_verdict): one line @c SV per station with a record (its state
  *    and the evidence of its last edge, and with @c network.station_verdict_return the return's five fields:
  *    out edges, adoptions, the final out, the pending cold entry, the return time): without them a station
- *    out before the seam would return unchecked in the resumed run;
+ *    out before the seam would return unchecked in the resumed run; with @c network.station_verdict_retry the way
+ *    back's eight fields end the line behind the mark @c WB (the final edge, the next retry, the failed retries, a
+ *    retry under way, the last three out edges, a coordinate the operator gave), so a restart does not start a wait
+ *    again; with @c network.station_verdict_commands one line @c SC, the last command applied;
  *  - the held coordinates the return adopted (@c network.station_verdict_return): one line
  *    @c SA,<station>,<x>,<y>,<z> per station with an adoption, the coordinate the run holds at the snapshot:
  *    without them the resumed run would hold the station at the configured coordinate it left.  The return's
