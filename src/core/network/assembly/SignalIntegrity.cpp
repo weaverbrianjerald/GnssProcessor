@@ -264,8 +264,8 @@ void networkSignalIntegrity(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
             // the vet.  The transition sets vet to 0 (demoted), each of the next
             // revet_ep full-band epochs is demoted while the count rises, and full
             // weight resumes the epoch after.  With revet_ep = 3 and 30 s epochs, a
-            // regain at 19:25:30 stays demoted through 19:27:00.  The vet ends when
-            // monitoring begins, not one epoch before.
+            // regain at 19:25:30 stays demoted through 19:27:00.  By then IF-TD (from 19:26:00)
+            // and MW (two time-difference samples at 19:26:30) can test the line of sight.
             if (transition || !full_band) a.vet = 0;
             const bool unvetted = a.vet < revet_ep;
 

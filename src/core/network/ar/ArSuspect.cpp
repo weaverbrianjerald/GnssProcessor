@@ -343,7 +343,7 @@ int networkArSuspectRunEnd(const NetworkRunEndView& v) {
     if (C.stamps[static_cast<std::size_t>(causeIndex(kArSuspectRelevel))] > 0)
         v.log->warn("Network (producer AR suspect-corner mask): {} re-level "
                     "stamp(s) that no drop and no free-epoch latch explains: a writer of "
-                    "LocalCarry::relevel_s the ledger does not know (filter/ArSuspect.hpp).",
+                    "LocalCarry::relevel_s the ledger does not know (network/ar/ArSuspect.hpp).",
                     C.stamps[static_cast<std::size_t>(causeIndex(kArSuspectRelevel))]);
     if (C.dd_reentered_fixed > 0 || C.pairs_reentered_wl_only > 0)
         v.log->info("Network (producer AR suspect-corner mask): the release is "

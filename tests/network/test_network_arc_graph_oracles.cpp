@@ -1,4 +1,4 @@
-// Frozen oracles for filter/NetworkArcGraph (AGT-1 to AGT-4): suite NetworkArcGraphOracle.
+// Frozen oracles for network/ar/ArcGraph (AGT-1 to AGT-4): suite NetworkArcGraphOracle.
 //
 // The module replaces five pieces of legacy graph code.  Before any caller moves (AGT-2 to
 // AGT-4), each replacement is proven decision-identical against a frozen verbatim copy of the

@@ -283,7 +283,7 @@ struct ConstellationState {
     /// tracks and DD identities, which the next search keeps its links from and maps its
     /// basis against.  Written and read at SB_NETAR only.  Empty and untouched unless
     /// network.ambiguity_resolution.cycle_basis.  Not snapshotted and not fingerprinted (the
-    /// search is log-only): a resumed leg rebuilds, counted.  Was
+    /// search by itself changes no product): a resumed leg rebuilds, counted.  Was
     /// @c NetworkCarryState::ar_basis.  ColdStart.
     std::map<ArFamilyKey, ArBasisMemory> ar_basis;
     /// The members keyed below the constellation.

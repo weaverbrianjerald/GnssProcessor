@@ -1116,10 +1116,10 @@ namespace GnssProcessor {
         if (network_config_->slip_qc.gap_reentry)
             log->info("Network (slip-QC response): gap RE-ENTRY refloat ON — an arc that "
                       "re-appears after ≥1 missed processed epoch is marked SLIPPED in that same "
-                      "epoch when the raw MW/GF level shifted across the break{}{}.  No detector "
-                      "covers a return epoch (MW needs an adjacent predecessor, IF-TD three "
-                      "consecutive epochs), so this is the ONLY wired response between such a "
-                      "re-entry and the zero-q leveling carry bridging it (standing invariant "
+                      "epoch when the raw MW/GF level shifted across the break{}{}.  At a return "
+                      "epoch MW and IF-TD may hold no earlier value of the pair to compare with, "
+                      "so without this response the zero-q leveling carry could bridge the "
+                      "break unseen (standing invariant "
                       "#1).  SOLVE-AFFECTING; both bands of the primary pair are freed, never "
                       "repaired — across a loss of lock the slip magnitude is unbounded and "
                       "unknowable.",
@@ -1970,8 +1970,8 @@ namespace GnssProcessor {
                           "forest is closed into one DD per chord of every band (the whole "
                           "cycle lattice, E - V + C per band; fundamental fallbacks counted, "
                           "not searched), one search block per station.  Trace columns "
-                          "cycle_kind, band_only, basis_age_ep, map_state.  Log-only: the "
-                          "products do not change.",
+                          "cycle_kind, band_only, basis_age_ep, map_state.  By itself it moves no product; with "
+                          "trace_lattice and network.ring_fix.enable it feeds the lattice the ring fix's veto reads.",
                           ar.cycle_basis_sticky ? "sticky (incumbent links kept)"
                                                 : "NON-sticky (rebuilt every search)");
             if (!ar.cycle_basis_sticky && !ar.cycle_basis)
@@ -2088,7 +2088,7 @@ namespace GnssProcessor {
         if (network_config_->phase_family_codes && network_config_->phase_families.empty())
             throw std::runtime_error("network.phase_family_codes reads a phase-family member's codes under its "
                                      "identity's names: it needs network.phase_families.");
-        // Integer fixing ring by ring on the eq34 chain (include/network/ar/RingFix.hpp).  The
+        // Integer fixing on the eq34 chain (include/network/ar/RingFix.hpp).  The
         // interlocks with the chain are checked once the chain's keys are read
         // (loadNetworkSignalIntegrity_, after the eq34 keys).
         {
@@ -2728,9 +2728,9 @@ namespace GnssProcessor {
                           "directly; composes EXACTLY with the post-reduce invariant-carry DD "
                           "fold.  The rows are FLOAT; integer decisions come only from "
                           "network.sd_ewl.fix_enable (increments 2a and 2b; the zero-q hold, "
-                          "2c, is not built).  Rows are skipped at the clock-datum station "
-                          "(no MW detector there) and wherever an arc is immature or "
-                          "mixed-BIA-frame; watch the run-end counters.",
+                          "2c, is not built).  Rows are skipped at a station without an MW "
+                          "detector (the clock-datum station can be one) and wherever an arc is "
+                          "immature or mixed-BIA-frame; watch the run-end counters.",
                           se.min_arc_epochs, se.sigma_floor_m,
                           se.max_abs_z_m > 0.0 ? fmt::format("{:.1f} m", se.max_abs_z_m)
                                                : std::string("off"),
@@ -10771,18 +10771,18 @@ namespace GnssProcessor {
                               "reset.");
                 if (si.revet_ep <= 0)
                     log->warn("Network (signal integrity INC-3b): revet_ep = {} — a LOS "
-                              "is STABLE the instant it is full-band again, so the "
-                              "post-transition window in which NO time-difference "
-                              "detector can operate (MW needs 2 samples, IF-TD needs 3 "
-                              "epochs) carries FULL phase weight.  That is the exact "
+                              "is STABLE the instant it is full-band again, so its phase "
+                              "carries FULL weight at the transition epoch and right after "
+                              "it, where IF-TD may have no earlier value of the pair and MW "
+                              "little history.  That is the exact "
                               "hazard this setting exists to close; 3 is the spec default.",
                               si.revet_ep);
                 else
                     log->info("Network (signal integrity INC-3b): re-vet window {} "
-                              "consecutive full-band epoch(s) after ANY transition.  At "
-                              "3 the vet ends exactly when monitoring begins — MW (2 "
-                              "time-difference samples) and IF-TD (3 epochs) are both "
-                              "live for at least one epoch before the phase returns to "
+                              "consecutive full-band epoch(s) after ANY transition.  IF-TD "
+                              "has a value one epoch after the transition and MW two "
+                              "time-difference samples after two, so at 3 both can test the "
+                              "line of sight before its phase returns to "
                               "full weight.",
                               si.revet_ep);
                 // Invariant #1 disclosure, mirroring the eq34 hygiene warning: INC-3's
@@ -12612,11 +12612,11 @@ namespace GnssProcessor {
     bool GnssConfig::validateNetworkLaneLayers_(const nlohmann::json& json,
                                                 const std::shared_ptr<spdlog::logger>& log) {
         // ---- SD pre-reduce EWL: the statistic source must exist. ----
-        // NetStation::mw_slip is constructed only for non-pivot stations and only
-        // when network.phase_leveling && (cycle_slip.mw_detect || turbo_edit).
-        // Without it arcZdMean() is unreachable at every station and the feature is
-        // silently inert, the armed-but-dead case invariant #4 exists to catch, so
-        // the loader warns.
+        // NetStation::mw_slip is constructed at the stations of networkStationNeedsSlipDetectors (at the datum
+        // station also with cycle_slip.datum_station_detect), and only when network.phase_leveling &&
+        // (cycle_slip.mw_detect || turbo_edit).  Without it arcZdMean() is unreachable at every
+        // station and the feature is silently inert, the armed-but-dead case invariant #4
+        // exists to catch, so the loader warns.
         if (network_config_->sd_ewl.enable) {
             const bool det = network_cycle_slip_mw_detect_
                              || network_cycle_slip_turbo_edit_;
@@ -13863,7 +13863,9 @@ namespace GnssProcessor {
                           "cycle-slip REPAIR ENABLED — only confident integer slips (frac ≤ {:.2f}, "
                           "|dN| ≤ {} cyc) shift the carried ambiguity continuously (value += dN·λ); "
                           "less-confident detections are LEFT untouched (BIA-less float-MW false "
-                          "positives dominate).  Non-pivot, raw-per-signal ambiguities only.",
+                          "positives dominate).  Raw-per-signal ambiguities only.  Every station has a detector; "
+                          "station 0, the clock-datum station, only under network.phase_datum_prioritized, or "
+                          "under network.phase_datum_eq34 with network.cycle_slip.unpinned_station_detectors.",
                           network_cycle_slip_turbo_edit_frac_max_,
                           network_cycle_slip_turbo_edit_dn_max_);
             }
@@ -13878,7 +13880,10 @@ namespace GnssProcessor {
                               "a confident wide-lane integer jump (frac ≤ {:.2f}) OR a receiver LLI "
                               "loss-of-lock REFLOATS the carried ambiguity (pending-reseed), never "
                               "applying an integer.  Iono-safe at 30 s (no GF repair).  Complements "
-                              "the IF-phase TD detector; non-pivot only.",
+                              "the IF-phase TD detector.  Every station has a detector; station 0, the "
+                              "clock-datum station, only under network.phase_datum_prioritized, under "
+                              "network.phase_datum_eq34 with network.cycle_slip.unpinned_station_detectors, or "
+                              "with network.cycle_slip.datum_station_detect.",
                               network_cycle_slip_turbo_edit_frac_max_);
             }
             if (network_shared_carry_var_floor_pb_m2_ > 0.0 || network_shared_carry_var_floor_cb_m2_ > 0.0)
@@ -14799,7 +14804,9 @@ namespace GnssProcessor {
                           "elevation-normalized (1/sin el) and per (station, signal-pair): the "
                           "network pool seeds each station-pair, then an EWMA of its own noise "
                           "scale takes over as it accumulates clean samples (shrink κ={:.0f}, "
-                          "α={:.2f}).  Non-pivot only; detection-only (no MW/GF confirm, no "
+                          "α={:.2f}).  Every station has a detector; station 0, the clock-datum station, only "
+                          "under network.phase_datum_prioritized, or under network.phase_datum_eq34 with "
+                          "network.cycle_slip.unpinned_station_detectors.  Detection-only (no MW/GF confirm, no "
                           "integer repair).",
                           network_cycle_slip_if_phase_td_shrink_kappa_,
                           network_cycle_slip_if_phase_td_ewma_alpha_);
@@ -14810,8 +14817,10 @@ namespace GnssProcessor {
                           "(carry_slipped_ambs), so BOTH of its band ambiguities are "
                           "membership-excluded and re-tapped fresh next epoch (the same path the "
                           "MW/LLI coarse detectors take).  Threshold elevation-normalized "
-                          "(1/sin el), per (station, signal-pair); non-pivot only; detection-only "
-                          "(no MW/GF confirm, no integer repair).");
+                          "(1/sin el), per (station, signal-pair).  Every station has a detector; station 0, "
+                          "the clock-datum station, only under network.phase_datum_prioritized, or under "
+                          "network.phase_datum_eq34 with network.cycle_slip.unpinned_station_detectors.  "
+                          "Detection-only (no MW/GF confirm, no integer repair).");
             else
                 log->info("Network producer (IF-phase slip): detection enabled in DIAGNOSTIC-ONLY "
                           "mode — neither network.phase_leveling nor network.carry_invariant is "

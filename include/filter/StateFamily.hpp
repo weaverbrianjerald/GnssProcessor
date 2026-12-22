@@ -104,7 +104,7 @@ namespace GnssProcessor {
      * @brief The process-noise rule of a family (`StateManager::getProcessNoiseMatrix`).
      */
     enum class QRule : std::uint8_t {
-        None,                 ///< No process noise (the network owns the family's prior).
+        None,                 ///< No filter.process_noise field: no noise, or a Gauss-Markov noise of the state's own.
         RandomWalk,           ///< q * dt on the diagonal.
         ObliquityRandomWalk,  ///< q / max(sin^2 el, 0.01) * dt, or the CWNA pair with the rate
                               ///< state; applied on every run that carries slant-ionosphere
@@ -127,7 +127,7 @@ namespace GnssProcessor {
         EstimateSatBiases,         ///< estimation.estimate_sat_biases (user rows; on the network, the OSB).
         NetworkSatPhaseBiases,     ///< The network producer with estimation.estimate_sat_phase_biases.
         NetworkPhaseDatumEq34,     ///< The network producer with network.phase_datum_eq34.
-        NetworkPhaseColour,        ///< network.phase_colour_state.
+        NetworkPhaseColour,        ///< network.phase_colour_state, or estimation.phase_colour_state at the user.
         NetworkSatClocks,          ///< The network producer with estimation.estimate_sat_clocks.
         RxSatCodeBias,             ///< The single-receiver filter, uncombined, with estimation.estimate_rx_sat_code_bias.
         IonoFileErrorState,        ///< network.closed_loop.iono_file with iono_file_error_state.

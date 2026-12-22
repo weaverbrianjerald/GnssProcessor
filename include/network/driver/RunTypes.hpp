@@ -216,9 +216,9 @@ struct NetStation {
     // --- flicker/gap signal integrity (docs/record/SPEC_flicker_gap_integrity.md, INC-2) ---
     // Per-satellite σ multiplier for this station's phase rows while that line of
     // sight is unvetted: not @c Stable because it re-entered, flickered, degraded or is
-    // new, which places it inside the structural window where no time-difference
-    // detector can operate (MW needs Welford history, IF-TD and the geometry-free arc trigger need three
-    // consecutive epochs).  The split at the fold divides the row's
+    // new, which places it inside the window where the time-difference detectors have no value yet or little
+    // history (MW needs Welford history, IF-TD the pair at the previous epoch too, the geometry-free arc trigger
+    // three consecutive epochs).  The split at the fold divides the row's
     // information by scale².  Code rows are untouched: they are slip-immune, and they
     // are what re-anchors the float.  The key is the satellite rather than the
     // ambiguity key because the demotion is a property of the line of sight: across a

@@ -1,6 +1,6 @@
 /**
  * @file test_carry_sites.cpp
- * @brief The carried references of the border (filter/NetworkCarrySites),
+ * @brief The carried references of the border (network/state/CarrySites),
  *        the one traversal over them, and each re-base mechanism's walk through it.
  *
  * The section 5 test: a carried state with every site populated for one satellite, a shift of

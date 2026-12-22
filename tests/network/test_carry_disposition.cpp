@@ -1,7 +1,7 @@
 /**
  * @file test_carry_disposition.cpp
  * @brief The carried border's fold disposition, decided once before PASS B
- *        (filter/NetworkCarryDisposition), and the Q3 anchor's decide / commit split.
+ *        (network/state/CarryDisposition), and the Q3 anchor's decide / commit split.
  *
  * The decision must be the fold's: every clause in the fold's order, the variance the fold
  * forms bit for bit on the variance the caller holds, and the anchor's bookkeeping advanced

@@ -12,7 +12,7 @@
  * every freeing action, or it declines.  Every case here drives that layer
  * directly on a fabricated carry, so the four detector sites that call it
  * (network/slip/SlipQc.cpp) are out of scope.  Their population logic is covered in
- * tests/test_network_slip_qc.cpp, and the hook's contract ("true ⇒ the caller
+ * tests/network/test_network_slip_qc.cpp, and the hook's contract ("true ⇒ the caller
  * frees nothing") is a caller-side property certified by a same-build
  * byte-identity A/B, not by a unit test.
  *

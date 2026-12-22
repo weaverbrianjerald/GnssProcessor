@@ -62,7 +62,7 @@
 #include "network/slip/SlipOracle.hpp"  // NetworkSlipOracle (sim-only oracle slip response)
 #include "network/slip/OraclePin.hpp"  // NetworkOraclePin (sim-only oracle ambiguity pin)
 #include "network/slip/StopReturn.hpp" // StopReturnState (the wind-up walked through a stop of the network)
-#include "network/ar/RingFix.hpp"      // NetworkRingFix (integer fixing ring by ring)
+#include "network/ar/RingFix.hpp"      // NetworkRingFix (integer fixing on the eq34 chain)
 #include "network/ar/RingFixScreen.hpp"   // RingFixScreenCounters
 #include "network/solve/Sbasis.hpp"     // NetworkSbasis::Plan (lifecycle-fn params)
 #include "network/assembly/BiasAdmission.hpp" // code-bias admission census (network.cb_admission), ctx.admission

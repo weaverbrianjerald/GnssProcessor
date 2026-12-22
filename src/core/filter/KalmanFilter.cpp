@@ -159,8 +159,8 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         }
 
         const size_t state_size = state_manager_.getStateSize();
-        // Minimum core size.  Baseline mode carries position (3) and DD
-        // ambiguities only (no clock, tropo, velocity, IMU or ISB states), so its
+        // Minimum core size.  Baseline mode carries position (3), DD ambiguities and, when estimated, the
+        // differential wet delay (no clock, absolute tropo, velocity, IMU or ISB states), so its
         // minimum is 3.  BSSD drops the receiver clock (it cancels in SD), taking
         // the base from 5 (pos+clk+tropo) to 4 (pos+tropo), with no per-system
         // ISB states.

@@ -1758,10 +1758,10 @@ namespace GnssProcessor {
                                 && processing_mode_ != ProcessingMode::PPP_RTK_Network;
         if (estimation_phase_colour_state_)
             log->info("User phase-colour state ON (estimation.phase_colour_state): one Gauss-Markov phase term per "
-                      "satellite with sigma and tau from the user's dose keys network.closed_loop.user_colour_* where "
-                      "set, else network.phase_colour_sigma_zen_m / _tau_s / _elev_floor_deg "
-                      "(configured values: a truth-bed instrument){}",
-                      user_phase_colour_armed_ ? "" : "; armed on the closed-loop consumer only");
+                      "satellite, with sigma, tau and elevation floor {}", user_phase_colour_armed_
+                      ? "at their defaults (this run reads neither network.phase_colour_* nor user_colour_* keys)"
+                      : "from network.closed_loop.user_colour_* where set, else network.phase_colour_sigma_zen_m / "
+                        "_tau_s / _elev_floor_deg; armed on the closed-loop consumer only");
         code_bias_reinflate_std_  = jval<double>(json, "estimation.code_bias_reinflate_std",
                                                 "code_bias_reinflate_std", 0.5);
         clock_disc_isb_reinflate_std_ = jval<double>(json,

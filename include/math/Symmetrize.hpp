@@ -13,7 +13,7 @@
  * Release build carries no aliasing assertion).  Entry (j, i) is written first as the average 0.5 (a + b) of the
  * pair a = M(i, j), b = M(j, i); its mirror (i, j) is then computed from the new value, 0.5 (a + 0.5 (a + b)) =
  * 0.75 a + 0.25 b.  The result keeps one quarter of the input's asymmetry, and its symmetric part is shifted by one
- * eighth of it, 0.375 a + 0.625 b in place of 0.5 a + 0.5 b.  Where the input's round-off asymmetry is small against the
+ * eighth of it, 0.625 a + 0.375 b instead of 0.5 a + 0.5 b.  Where the input's round-off asymmetry is small against the
  * matrix's smallest scaled eigenvalue this is harmless.  Where it is not (a user start on one code per band: position
  * sigma 45 to 73 m, gains of order 5e3 against ambiguity variances of 1e6 m^2, a Joseph round-off asymmetry of 6e-3),
  * the shifted symmetric part is indefinite: the covariance loses positive definiteness, variances reach zero and the

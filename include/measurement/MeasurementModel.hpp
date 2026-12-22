@@ -708,7 +708,7 @@ namespace GnssProcessor {
          * (j) A raw code (uncombined) of a satellite of a constellation in
          * estimation.rx_sat_code_bias_systems whose published bias is applied (.BIA or SSR
          * coverage, the test of (h) reversed) and that the BSSD pivot tracks; never pruned.
-         * A (satellite, signal) has a satellite code-bias state or this one, never both.
+         * A pair that loses its coverage gets the state of row 13 beside this one, until the coverage returns.
          * (k) The store's value, with the store's sigma grown by the random walk over the age
          * of the entry (setRxSatCodeBiasStore).
          *

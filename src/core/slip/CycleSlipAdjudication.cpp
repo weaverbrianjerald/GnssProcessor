@@ -597,7 +597,7 @@ void CycleSlipManager::reinflateSatelliteStates(SlipEpochWork& w, const std::str
     // component for hundreds of epochs.
     //
     // BSSD pivot sats are skipped: PivotManager freezes their
-    // iono and bias states at (0, 0), so a reinflation would
+    // iono and bias states at variance 0, so a reinflation would
     // either do nothing (the diag==0 guard in StateManager)
     // or break the BSSD frame.
     const auto& sr_cfg = config_.getSlipStateReinflationConfig();

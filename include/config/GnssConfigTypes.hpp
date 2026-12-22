@@ -1158,7 +1158,7 @@ namespace GnssProcessor {
      * lock); only the cross-state covariance is removed, so the
      * filter can re-partition cleanly over the next several epochs
      * of measurements.  Pivots are skipped at the StateManager layer
-     * (their frozen (0, 0) row is detected by the diag==0 guard).
+     * (the diag==0 guard detects their frozen rows, of variance 0).
      *
      * All settings live under
      * @c estimation.slip_state_reinflation.{enabled,iono_std_m,sat_bias_std_m}.
@@ -1385,7 +1385,7 @@ namespace GnssProcessor {
         /// @c estimation.cycle_slip.turbo_edit_mw_only_veto.
         bool turbo_edit_mw_only_veto = true;
         /// The three-carrier slip test at the user (@c estimation.cycle_slip.three_carrier_m; card L5T2,
-        /// src/core/realtime/RealTimeEngineSlipQc.cpp).  0 (the default): off, byte-identical.  m > 0: on GPS
+        /// src/core/realtime/RealTimeEngineThreeCarrier.cpp).  0 (the default): off, byte-identical.  m > 0: on GPS
         /// satellites with phase on bands 1, 2 and 5, the epoch step of IF(L1,L2) - IF(L1,L5) is tested at alpha
         /// 1e-3 against the receiver's other three-band satellites, in the satellite's own variance over its last m
         /// unflagged values and before that in the receiver's cross-section; a lone D flag holds the satellite's
@@ -1401,7 +1401,7 @@ namespace GnssProcessor {
         /// @ref three_carrier_m.
         bool three_carrier_code_outlier = false;
         /// The two-carrier geometry-free jump test at the user (@c estimation.cycle_slip.gf_jump_m; card GFU,
-        /// src/core/realtime/RealTimeEngineSlipQc.cpp): the network's hybrid jump test (network/slip/GfArcJump.hpp,
+        /// src/core/realtime/RealTimeEngineGfJump.cpp): the network's hybrid jump test (network/slip/GfArcJump.hpp,
         /// card GFI2) at one receiver on GPS L1/L2.  0 (the default): off, byte-identical.  m > 0: each satellite's
         /// 30 s geometry-free step against its last clean step and its one-epoch Melbourne-Wubbena step are tested
         /// jointly against the integer slips at alpha 1e-3, each term in the satellite's own variance over its last
@@ -2381,7 +2381,7 @@ namespace GnssProcessor {
         bool otl_nodal_corrections{ false };           ///< Apply the 18.6-year nodal amplitude factors f and phase corrections u to the 11 loading constituents, and take the Greenwich argument from UTC instead of GPS time (a 0.15 degree shift on M2). Sub-millimetre to about 1 mm at ocean sites; the IERS HARDISP reference gets the same effect from its admittance side lines. Only used when @c enable_ocean_tide_loading is on. Default off keeps runs byte-identical.
         bool otl_remove_diurnal_translation{ false };  ///< Remove the net translation (a uniform ECEF displacement) of the SIF diurnal loading field, K1 O1 P1 Q1, from the coefficients of each station served by @c otl_from_sif. The SIF loading is relative to the centre of mass; on consumer replays of CODE-based network products the translation is not seen in the data (north-component scale -0.11, 95 % interval -0.75 to +0.27, against 1.19 for the rest of the model, 13 sites in 11 six-hour windows), and it carries 5.7 of the 8.0 mm of north loading at WTZZ00DEU in the 01 to 06 UT window of 2024-129. The table holds for the IGS20 SIF registry (scripts/otl_compare/net_translation.py). Only used with @c otl_from_sif and @c enable_ocean_tide_loading. Default off keeps runs byte-identical.
         bool otl_grid_remove_diurnal_translation{ false };  ///< Take the same translation out of the height of a station that the EOT20 grid serves (@c data_download.nc_path, the fallback for a station without a registry record or BLQ entry). Height alone: the grid holds no east and north loading to take it from. The translation is 10 to 18 mm peak to peak on a day when K1 and O1 add up, as much as the whole grid loading of an inland station. Read only where the grid is the source, with @c enable_ocean_tide_loading on. Default off keeps runs byte-identical.
-        double otl_grid_max_departure_mm{ 0.0 };       ///< Refuse the EOT20 grid for a station where it does not hold a tide [mm of height]: where K2 departs from 0.272 of S2, or P1 from 0.331 of K1, by more than this (otlGridDeparture()). The station then has no loading, as without a source, with one warning. The grid is false by up to 0.5 m in parts of eastern North America. Read only where the grid is the source, with @c enable_ocean_tide_loading on; in [0, 1000]. 0 (the default): off, byte-identical.
+        double otl_grid_max_departure_mm{ 0.0 };       ///< Refuse the EOT20 grid for a station where it does not hold a tide [mm of height]: where K2 departs from 0.272 of S2, or P1 from 0.331 of K1, by more than this (otlGridDeparture()). The station then has no loading, as without a source, with one warning. The grid is false in parts of eastern North America and near the mouth of the Amazon: its S2 amplitude reaches 1.25 m there and stays under 0.03 m everywhere else. Read only where the grid is the source, with @c enable_ocean_tide_loading on; in [0, 1000]. 0 (the default): off, byte-identical.
         bool enable_pole_tide{ true };                 ///< Pole tide displacement (from ERP): IERS 2010 Sec. 7.1.4 rotational deformation.
         bool enable_ocean_pole_tide{ false };          ///< Ocean pole tide load displacement (IERS 2010 Sec. 7.1.5 / Desai 2002), added on top of @c enable_pole_tide.  Requires the opole load grid (files.opt_grid_path or \<data\>/static/opole/).  ~0.1-2 mm; default off keeps runs byte-identical.
         bool enable_atmospheric_loading{ false };      ///< Atmospheric pressure loading (S1/S2 thermal-tide site displacement). Requires per-station S1/S2 load coefficients (files.atm_tide_grid_path or \<data\>/static/apl/). Sun-synchronous, so it does not average out in static daily PPP. Default off keeps runs byte-identical.
@@ -2480,10 +2480,10 @@ namespace GnssProcessor {
     /**
      * @brief Configuration for spdlog file loggers and CSV trace outputs.
      *
-     * Each flag controls whether the corresponding log file or trace CSV
-     * is created and written at runtime.  Defaults are on (except where a
-     * member notes otherwise), so disabling output requires an explicit
-     * opt-out in the JSON config.
+     * Each flag switches one log file or trace CSV on.  A flag that the "logging" section
+     * of the JSON config does not name is off: the loader reads every missing flag as
+     * false, so a config names each output it wants.  The initial values below hold only
+     * for a configuration that was never loaded from a file.
      */
     struct LoggingConfig {
         // --- spdlog file loggers (.log) ---
