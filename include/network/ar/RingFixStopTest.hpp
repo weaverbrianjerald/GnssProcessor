@@ -82,7 +82,8 @@ struct EpochDdBuild;   // network/driver/Epoch.hpp
 struct SolveDatum;     // network/solve/SolveGlue.hpp
 enum class RingFixTreeEdgeCutOutcome : std::uint8_t;   // network/ar/RingFix.hpp
 
-/// An arc is proven when one cycle on both of its bands is found with at least this probability.
+/// An arc is proven when one cycle on both of its bands is found with at least this probability.  0.8 is the conventional power of
+/// reliability testing (one miss in five).  It was fixed before the test was run on any observed day and is fitted to none.
 inline constexpr double kRingFixStopProvenPower = 0.8;
 
 /// The sigma a named tree edge's pins are loosened to for the rest of the epoch (m).  Not taken away: a station attached by the
