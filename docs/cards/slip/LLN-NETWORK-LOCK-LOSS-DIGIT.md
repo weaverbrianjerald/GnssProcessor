@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_alr`; counts `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/comments_against_code/` (`lli_digits.py`, `slip_cases.py`).
 - **source:** the reading of the network folders' comments against the code (card [MNR2](../tooling/MNR2-BATCHES-C-ON.md)); the managing session's order of 2026-12-22.
 
-**Outcome.** Pre-registered; no run yet. By counts on kept runs no product of the record moves: in its eighteen networks no return was freed by such a digit alone; nine rows of `network_events.csv` lose the word `lli` from their cause. In kept networks of Oregon stations 25 ambiguities were freed by it alone, on 2026 days 311, 315 and 316, all on GPS L2; on 2024 day 129 one was (HKSL00HKG E04, a level step of 0.038 m against a bar of 0.117 m).
+**Outcome.** The planted outage shows the case (section "the planted outage"): three links keep their integers, which they lost for 870 s before the mend. The natural case, an Oregon day, is owed. By counts on kept runs no product of the record moves: in its eighteen networks no return was freed by such a digit alone; nine rows of `network_events.csv` lose the word `lli` from their cause. In kept networks of Oregon stations 25 ambiguities were freed by it alone, on 2026 days 311, 315 and 316, all on GPS L2; on 2024 day 129 one was (HKSL00HKG E04, a level step of 0.038 m against a bar of 0.117 m).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -78,3 +78,33 @@ station's data of the epoch, in the batch, the streamed and the live network. Wh
 - New unit cases: the drain and the row verdict with digits 1 to 6; the ring fix's record has no default for the bits any more; a mask without bits 0 and 1 is named in a warning at the start, because no digit
   counts then.
 - Left as it is, named in the header of `LossOfLock.hpp`: the integer slip repair (`network.cycle_slip.turbo_edit`, off in every reference file) takes any digit for a loss of lock.
+
+The second reader of the review confirmed all of it, and brought four things more:
+
+- **The common-band verdict could hold back a band with an open half cycle.** The drain asked that verdict before it freed a flagged band. The verdict takes a lost lock (bit 0) as its evidence,
+  so at an epoch with bit 0 on one band and bit 1 on another it named the first alone, and the second kept its old ambiguity. The drain asks no more: the verdict never exonerates a band with
+  a lost lock, and an open half cycle frees its own band. Unit case.
+- **Section 3 counts the digits of the primary pair only** (`network_slip_raw.csv`). The scan reads every phase of the file. Counted in the observation files themselves, all phases: no digit with bit 1
+  in 270 files of 2026 days 143 to 147, 57 of 2024 day 129 and 45 Oregon files of day 315, nor in the 55 files of day 153 (29.2 million phases; `lli_digits_of_files.py`). So bit 1, which the drain
+  answers since this mend, occurs in no file read. It can come from a live RTCM stream, whose decoder sets it while the half cycle is open.
+- Unit cases for the geometry-free jump (a digit 4 is no second witness) and for a digit tested against 0 under another name.
+- **On the user's side** the jump test and the three-carrier test read bit 0 alone, whatever the mask (`RealTimeEngineGfJump.cpp`, `RealTimeEngineThreeCarrier.cpp`), while the wide-lane detector there reads
+  bits 0 and 1. Older than this card and without harm in any file read; for the user's side to settle.
+
+## 2026-12-22 (afternoon): the planted outage
+
+2026 day 143, 2 h: an outage of four epochs of one Galileo satellite at each of the receivers that write digit 4 on E1, on the engine of `515f052` and on the one with the mend
+(`runs_alr/_rap_gap_old`, `_rap_gap_new`; forecast and result `arc_life/FORECAST.md`, section 3).
+
+| link | change of the level | before the mend | with it |
+|---|---|---|---|
+| WROC00POL E31 | -0.003 m | freed on both bands (`cause=lli`); the integers held for 3,990 s let go | bridged on both bands, the integers stay held |
+| REYK00ISL E05 | +0.001 m | freed on both bands (`cause=lli`); the integers held for 3,450 s let go | bridged on both bands, the integers stay held |
+| WTZR00DEU E05 | +0.004 m | freed on both bands (`cause=lli`); the integers held for 4,380 s let go | bridged on both bands, the integers stay held |
+| HKSL00HKG E23 | -0.012 m | nothing to free | the same |
+
+Before the mend each of the three links gets the same two integers back 870 s after its return: nothing had slipped, and 14 minutes of three integers were lost for a digit that says how the
+satellite is tracked.
+
+HKSL00HKG E23 was forecast as a fourth case and is none: it was the station's tree edge, and an edge held at its pin has no carried value at its return. Still owed: the same network without the outage
+(which arm is nearer to it), and the natural case of the Oregon network on day 315.

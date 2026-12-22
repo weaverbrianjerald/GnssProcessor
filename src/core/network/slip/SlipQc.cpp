@@ -892,11 +892,9 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                 std::string orc_detail;
                 for (const auto& [code, lli] : obs.lli_flags) {
                     if (obsTypeOf(code) != ObsType::Phase || !lossOfLock(lli, qc.lli_bits)) continue;
-                    // The §14 rule always implicates an LLI band, so this guard
-                    // never fires on a band the receiver flagged.  It is here
-                    // because the LLI loop and the MW loop must follow the same
-                    // single verdict (the per-epoch-union invariant).
-                    if (!commonBandMayFree(common_band, i, obs.satellite, code)) continue;
+                    // The common-band verdict is not asked: it never exonerates a band with a lost lock (bit 0), and
+                    // an open half cycle (bit 1) is no evidence to it, so a verdict on another band's lost lock would
+                    // keep this band's old ambiguity over its own report.
                     const auto sa = refloat_signal(i, obs.satellite, code,
                                                    RelevelEpochState::kCauseLli);
                     if (sa.matched)   matched   = true;

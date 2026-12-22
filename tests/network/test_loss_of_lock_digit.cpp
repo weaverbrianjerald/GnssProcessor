@@ -65,7 +65,7 @@ TEST(LossOfLockDigit, TheScanTakesTheConfiguredMask) {
 
 TEST(LossOfLockDigit, NoPlaceOfTheNetworkReadsTheDigitByItself) {
     // A test of a digit's bits, or of a digit against 0, outside the one function: `lli & 1`, `g.lli2 != 0`.  In a
-    // source that names the flags' map, a test of bit 0 under any other name as well: `flag & 0x01`.
+    // source that names the flags' map, the same under another name as well: `flag & 0x01`, `it->second != 0`.
     const std::regex own_test(R"((\blli(_of_sig|[12])?\b|->lli\b|\.lli\b)\s*(\)\s*)*(&\s*(0x)?[0-9]|[!=]=\s*0\b))");
     ASSERT_TRUE(std::regex_search("if (lli & 1)", own_test));
     ASSERT_TRUE(std::regex_search("(g.lli1 != 0 || g.lli2 != 0)", own_test));
@@ -77,6 +77,10 @@ TEST(LossOfLockDigit, NoPlaceOfTheNetworkReadsTheDigitByItself) {
     ASSERT_TRUE(std::regex_search("if (isPhaseKey(key) && (flag & 0x01))", bit_zero));
     ASSERT_TRUE(std::regex_search("(it->second & 1) != 0", bit_zero));
     ASSERT_FALSE(std::regex_search("a.count(k) && 1", bit_zero));
+    const std::regex any_digit(R"((\bflag\b|->second\b)\s*(\)\s*)*[!=]=\s*0\b(?!\.))");
+    ASSERT_TRUE(std::regex_search("if (isPhaseKey(key) && flag != 0)", any_digit));
+    ASSERT_TRUE(std::regex_search("return it != end && it->second != 0;", any_digit));
+    ASSERT_FALSE(std::regex_search("if (it->second != 0.0)", any_digit));
     const std::filesystem::path root(GNSS_PROJECT_ROOT);
     int files = 0;
     for (const char* sub : {"src/core/network", "include/network"})
@@ -95,7 +99,8 @@ TEST(LossOfLockDigit, NoPlaceOfTheNetworkReadsTheDigitByItself) {
                 const std::size_t first = code.find_first_not_of(" \t");
                 if (first == std::string::npos || code[first] == '*') continue;   // empty, or inside a block comment
                 EXPECT_FALSE(std::regex_search(code, own_test)
-                             || (names_the_map && std::regex_search(code, bit_zero)))
+                             || (names_the_map
+                                 && (std::regex_search(code, bit_zero) || std::regex_search(code, any_digit))))
                     << entry.path().filename().string() << ":" << n + 1 << ": " << lines[n]
                     << "\nA place that reads a loss-of-lock digit calls lossOfLock (network/slip/LossOfLock.hpp).";
             }

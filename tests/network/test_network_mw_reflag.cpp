@@ -49,6 +49,7 @@
 #include "logging/LogManager.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/RunTypes.hpp"
+#include "network/slip/CommonBandScope.hpp"
 #include "network/slip/RawObservables.hpp"
 #include "network/slip/SlipQc.hpp"
 #include "network/state/Entities.hpp"
@@ -257,6 +258,7 @@ struct ReflagBed {
     net::ArcTable arcs;
     std::set<std::pair<int, std::string>> funnel;
     RawSlipEpoch raw;                     // not computed: the LLI stays decisive
+    const CommonBandEpoch* common_band{ nullptr };   // the scope's verdicts, off unless a case gives them
     SlipQcParams qc;
     std::vector<RawSlipHistory> hist = std::vector<RawSlipHistory>(1);
     SlipQcCounters cnt;
@@ -326,7 +328,7 @@ struct ReflagBed {
                                   traces, log, nullptr, nullptr, nullptr, nullptr,
                                   &relevel, /*relevel_pend=*/nullptr,
                                   /*bridge_arcs=*/nullptr, /*oracle=*/nullptr,
-                                  /*common_band=*/nullptr, &arcs);
+                                  common_band, &arcs);
         // Another drain's response at this epoch (an IF-TD flag): both bands freed.
         if (sc.other_frees.count(k)) {
             relevel.free_ambs.insert({ 0, kSlipSat + "_L1C" });
@@ -434,7 +436,6 @@ TEST(NetworkMwReflag, OneBandLliOnAYoungArcFreesTheFlaggedBandOnce) {
     EXPECT_DOUBLE_EQ(on.cnt.mw_reflag_delay_max_s, kDtS);
 }
 
-// Both bands flagged and moved, on a young arc: armed, the MW flag frees nothing.
 // The drain reads the digit by the slip scan's bits: lock lost (1) and an open half cycle (2) free the flagged band,
 // the mark of BOC tracking or anti-spoofing (4) alone does not.  No slip here, so the detector stays silent.
 TEST(NetworkMwReflag, TheDrainFreesOnALostLockOrAnOpenHalfCycleOnly) {
@@ -452,6 +453,28 @@ TEST(NetworkMwReflag, TheDrainFreesOnALostLockOrAnOpenHalfCycleOnly) {
     }
 }
 
+// One band loses lock while the other's half cycle opens: the common-band verdict names the first alone, and the drain
+// frees both, each on the receiver's own report.
+TEST(NetworkMwReflag, AnOpenHalfCycleIsFreedBesideAnotherBandsLostLock) {
+    Scenario sc;
+    sc.g03_first = 120;
+    sc.slips     = { Slip{ 128, 0.0, 0.0, { "L2W" }, 1 }, Slip{ 128, 0.0, 0.0, { "L1C" }, 2 } };
+    sc.n_epochs  = 134;
+    CommonBandEpoch scope;
+    scope.armed = true;
+    CommonBandVerdict& v = scope.narrowed_at[{ 0, kSlipSat }];
+    v.outcome    = CommonBandOutcome::LliOnly;
+    v.implicated = { "L2W" };
+    v.narrowed   = true;
+    ReflagBed bed(false, sc);
+    bed.common_band = &scope;
+    ASSERT_TRUE(bed.loaded);
+    bed.run();
+    EXPECT_EQ(bed.freed("L2W"), Epochs{ 128 });
+    EXPECT_EQ(bed.freed("L1C"), Epochs{ 128 });
+}
+
+// Both bands flagged and moved, on a young arc: armed, the MW flag frees nothing.
 TEST(NetworkMwReflag, BothBandLliOnAYoungArcFreesTheArcOnce) {
     Scenario sc;
     sc.g03_first = 120;
