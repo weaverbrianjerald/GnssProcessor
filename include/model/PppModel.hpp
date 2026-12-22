@@ -1437,6 +1437,15 @@ namespace GnssProcessor {
     };
 
     /**
+     * @brief The band name behind each RINEX code and phase prefix, by constellation.
+     *
+     * Free, not a member: the signal selection and the canonical signals of PppModel, two source files, read one table.
+     *
+     * @return Constellation name -> (two-character RINEX prefix, band name) pairs, e.g. "GPS" -> ("C1", "L1").
+     */
+    const std::map<std::string, std::vector<std::pair<std::string, std::string>>>& getSystemToBands();
+
+    /**
      * @brief RINEX band digits activated by a @c FrequencyMode for a constellation.
      *
      * Free so signal-selection logic outside PppModel can use it, most notably

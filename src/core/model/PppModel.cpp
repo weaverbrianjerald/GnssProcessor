@@ -75,19 +75,6 @@ bool isRawCodeOrPhaseKey(const std::string& key) {
         && !isIonoFreePairLabel(key);
 }
 
-/// Maps RINEX observation code prefixes to frequency band names per system.
-const std::map<std::string, std::vector<std::pair<std::string, std::string>>>& getSystemToBands() {
-    static const std::map<std::string, std::vector<std::pair<std::string, std::string>>> table = {
-        {"GPS",     {{"C1", "L1"}, {"L1", "L1"}, {"C2", "L2"}, {"L2", "L2"}, {"C5", "L5"}, {"L5", "L5"}}},
-        {"Galileo", {{"C1", "E1"}, {"L1", "E1"}, {"C5", "E5a"}, {"L5", "E5a"}, {"C7", "E5b"}, {"L7", "E5b"}, {"C6", "E6"}, {"L6", "E6"}, {"C8", "E5"}, {"L8", "E5"}}},
-        {"GLONASS", {{"C1", "G1"}, {"L1", "G1"}, {"C2", "G2"}, {"L2", "G2"}, {"C3", "G3"}, {"L3", "G3"}, {"C4", "G1a"}, {"L4", "G1a"}, {"C6", "G2a"}, {"L6", "G2a"}}},
-        {"BeiDou",  {{"C1", "B1C"}, {"L1", "B1C"}, {"C2", "B1I"}, {"L2", "B1I"}, {"C5", "B2a"}, {"L5", "B2a"}, {"C7", "B2b"}, {"L7", "B2b"}, {"C8", "B2ab"}, {"L8", "B2ab"}, {"C6", "B3"}, {"L6", "B3"}}},
-        {"QZSS",    {{"C1", "L1"}, {"L1", "L1"}, {"C2", "L2"}, {"L2", "L2"}, {"C5", "L5"}, {"L5", "L5"}, {"C6", "L6"}, {"L6", "L6"}}},
-        {"SBAS",    {{"C1", "L1"}, {"L1", "L1"}, {"C5", "L5"}, {"L5", "L5"}}}
-    };
-    return table;
-}
-
 /// Maps system name + FrequencyMode to the target frequency bands for pair formation.
 const std::map<std::string, std::map<FrequencyMode, std::vector<std::string>>>& getBandMap() {
     // FrequencyMode::Independent uses All's candidate band list; the two differ
@@ -178,6 +165,19 @@ std::vector<std::string> activeFrequencyBands(
 }
 
 } // anonymous namespace
+
+/// Maps RINEX observation code prefixes to frequency band names per system.
+const std::map<std::string, std::vector<std::pair<std::string, std::string>>>& getSystemToBands() {
+    static const std::map<std::string, std::vector<std::pair<std::string, std::string>>> table = {
+        {"GPS",     {{"C1", "L1"}, {"L1", "L1"}, {"C2", "L2"}, {"L2", "L2"}, {"C5", "L5"}, {"L5", "L5"}}},
+        {"Galileo", {{"C1", "E1"}, {"L1", "E1"}, {"C5", "E5a"}, {"L5", "E5a"}, {"C7", "E5b"}, {"L7", "E5b"}, {"C6", "E6"}, {"L6", "E6"}, {"C8", "E5"}, {"L8", "E5"}}},
+        {"GLONASS", {{"C1", "G1"}, {"L1", "G1"}, {"C2", "G2"}, {"L2", "G2"}, {"C3", "G3"}, {"L3", "G3"}, {"C4", "G1a"}, {"L4", "G1a"}, {"C6", "G2a"}, {"L6", "G2a"}}},
+        {"BeiDou",  {{"C1", "B1C"}, {"L1", "B1C"}, {"C2", "B1I"}, {"L2", "B1I"}, {"C5", "B2a"}, {"L5", "B2a"}, {"C7", "B2b"}, {"L7", "B2b"}, {"C8", "B2ab"}, {"L8", "B2ab"}, {"C6", "B3"}, {"L6", "B3"}}},
+        {"QZSS",    {{"C1", "L1"}, {"L1", "L1"}, {"C2", "L2"}, {"L2", "L2"}, {"C5", "L5"}, {"L5", "L5"}, {"C6", "L6"}, {"L6", "L6"}}},
+        {"SBAS",    {{"C1", "L1"}, {"L1", "L1"}, {"C5", "L5"}, {"L5", "L5"}}}
+    };
+    return table;
+}
 
     // ===========================================================================
     //  Free function: allowed RINEX band digits for (constellation, FrequencyMode)
