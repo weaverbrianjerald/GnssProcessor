@@ -47,7 +47,7 @@
  *     ids of no modelled constellation, and of SBAS, are counted on every processed epoch
  *     before any model reads its observations.
  *   - BeforeColumns: after networkReceiverPhaseBiasAllocation, before
- *     networkAssemblyRegisterColumns_.  The level-authority census (LV-6) runs after PASS A's
+ *     networkAssemblyRegisterColumns_.  The level-authority census runs after PASS A's
  *     CS-GF advance, before the registration's SkipEpoch (an empty-system epoch still gets its
  *     census row) and upstream of every withhold decision (it measures through withhold eras).
  *   - AfterClockQc: after SB_CLOCKUPD closes, before SB_ROSTER opens.  The phase-visible

@@ -126,8 +126,8 @@ public:
      * "every lane reported" path: a lane counts as present after its first
      * frame for the epoch, while its remaining constellation frames may still
      * be in flight, so dispatching on presence would split epochs at the
-     * multi-constellation boundary.  The budget is the dispatch time (the
-     * card's "T + 0.3-1 s with whoever arrived").  Gate-dropped buckets
+     * multi-constellation boundary.  The budget is the dispatch time (0.3 to 1 s after
+     * the epoch, with whichever stations have arrived).  Gate-dropped buckets
      * (station floor or datum) still advance the monotonic floor.
      *
      * @param now The current instant against which bucket deadlines are compared.

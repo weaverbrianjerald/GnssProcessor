@@ -141,7 +141,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.resume_coupling_restore = config_.networkResumeCouplingRestore();  // coupling rows
     k.resume_datum_restore   = config_.networkResumeDatumRestore();      // datum tree
     k.resume_emit_restore    = config_.networkResumeEmitRestore();       // emit engines
-    k.resume_hold_restore    = config_.networkResumeHoldRestore();       // the phase-bias hold (CRS2)
+    k.resume_hold_restore    = config_.networkResumeHoldRestore();       // the phase-bias hold
     k.resume_chain_restore   = config_.networkResumeChainRestore();      // the chain memory section
     k.resume_station_memory_restore = config_.networkResumeStationMemoryRestore();   // the station memory section
     k.resume_park_restore    = config_.networkResumeParkRestore();       // the parked carries (DP lines)
@@ -428,7 +428,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     // keep the faulted level the cold response erases).  Not fingerprinted, like the
     // screen's other knobs.
     k.gl_cold_bound_m  = (k.gl_on && !k.gl_bound) ? config_.networkGrossLosColdBoundM() : 0.0;
-    // The prior channel (card RPC): the carried-prior rows tested on their own channel.
+    // The prior channel: the carried-prior rows tested on their own channel.
     // ANDed with raim_on (the loader already guarantees it and raim_attribution).
     k.raim_prior_channel = k.raim_on && config_.networkRaimPriorChannel();
     // The RAIM pools restricted to observation phase rows: by their own key, or by the prior
@@ -522,7 +522,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
         // hygiene.
         k.pa_carry_reref = anchored && !k.phase_datum_eq34
                            && config_.networkPhaseAnchorCarryReref();
-        // The anchor-level hold (card ALD): a row beside the anchor election's pins, so it
+        // The anchor-level hold: a row beside the anchor election's pins, so it
         // exists only where that election runs.  The loader refuses it elsewhere; this is
         // the same second guard as the handover knob above.
         k.pd_anchor_level_hold = anchored && !k.phase_datum_eq34

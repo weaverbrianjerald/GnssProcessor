@@ -770,11 +770,11 @@ struct LocalCarry {
     /// those events, never on an ordinary re-stash, so a restored entry's 0 survives
     /// every harvest until the arc is actually re-levelled.
     double relevel_s{0.0};
-    /// The birth prior in force for this arc (m²), which a drop restores (RF-1
-    /// §3.3(b), §7.2).  Set at the arc's first stash to the larger of @ref var_first
-    /// and the elevation-mapped floor built from network.amb_float_birth_var_m2
-    /// (@c ambFloatBirthFloor), kept across every re-stash and every re-level like
-    /// @ref var_first, and restarted only by an erase-and-rebirth (which deletes the
+    /// The birth prior in force for this arc (m²), which a drop restores (§3.3(b) and §7.2 of
+    /// docs/record/refound/RF-1_float_ambiguities_design.md, the design named below).  Set at the arc's first
+    /// stash to the larger of @ref var_first and the elevation-mapped floor built from
+    /// network.amb_float_birth_var_m2 (@c ambFloatBirthFloor), kept across every re-stash and every re-level
+    /// like @ref var_first, and restarted only by an erase-and-rebirth (which deletes the
     /// entry).
     ///
     /// It is a separate field from @ref var_first by design.  @c var_first is the
@@ -789,21 +789,21 @@ struct LocalCarry {
     /// §1.4).  Flooring @c var_first in place would silently move the handover ratio's
     /// denominator.
     ///
-    /// Read by the drop (@c ambFloatDrop in AmbFloat.cpp, RF-1 step 4), which
+    /// Read by the drop (@c ambFloatDrop in AmbFloat.cpp), which
     /// runs only under the float vehicle and restores the largest of var_birth,
     /// var_first and the floor.  With the default floor of 0.0 it equals @c var_first
     /// exactly.  Not snapshotted: design §6.1 names it as a field that must join the
     /// warm-resume record when seams come back, or a restored arc cannot be dropped
     /// correctly.
     double var_birth{0.0};
-    /// Number of epochs in which this arc's carried prior was actually folded (RF-1
+    /// Number of epochs in which this arc's carried prior was actually folded (design
     /// §7.4): the abscissa of the D1 variance-trajectory fit (@c log var = a − b·log n
     /// over the first 30 folds) and the bucket key of the D4 σ̂₀(pl)-by-arc-age read.
     ///
     /// It cannot be derived from @c birth_ep: an arc's age counts every epoch since
     /// its first stash, while the fold count skips the epochs in which the carry did
     /// not act (the free-epoch latch, the gap cliff, a pending reseed, a non-finite
-    /// @c x_lin), which are the epochs RF-1 studies.  Incremented at the harvest when
+    /// @c x_lin), which are the epochs the design studies.  Incremented at the harvest when
     /// PASS B recorded a fold for the column this epoch (StationAssembly::amb_state_fold),
     /// preserved across every re-stash, and restarted only by an erase-and-rebirth
     /// (which deletes the entry).
@@ -811,7 +811,7 @@ struct LocalCarry {
     /// Trace support only: maintained while @c network.trace_amb_state is armed and
     /// read by nothing on the solve path, so an unarmed run never touches it.
     long long n_folds{0};
-    /// Loop-epoch index (@c n_loop_epochs) of this arc's last drop (RF-1 §7.2): the
+    /// Loop-epoch index (@c n_loop_epochs) of this arc's last drop (design §7.2): the
     /// re-coupling edge's own clock, distinct from @ref birth_ep.  0 = never dropped.
     /// Written by the float vehicle's drop (@c ambFloatDrop in AmbFloat.cpp),
     /// which also stamps @ref relevel_s, and carried forward unchanged by every
@@ -819,7 +819,7 @@ struct LocalCarry {
     /// trace rows are written at the drop itself, and a repeated drop within one epoch
     /// is made idempotent by the drop's variance test.
     long long dropped_ep{0};
-    /// Per-arc phase of the walk metric (RF-3a A2,
+    /// Per-arc phase of the walk metric (item A2 of
     /// docs/record/refound/RF-3_code_row_qc_2026-09-22.md §4).  A drop sets it to 1.  The next
     /// harvest of the arc records @c |value_abs(after) − value_abs(before)| as the
     /// change that the first fold after the drop absorbed and advances it to 2; the
@@ -828,7 +828,7 @@ struct LocalCarry {
     /// that a run with the drop floor off reports the walk it suffers: a stiff restored
     /// prior lets a large level error through a few metres per epoch over tens of
     /// epochs, while a floored one takes the correction at once.  Not snapshotted, like
-    /// every other RF-1 stamp: a restored entry reads 0, which means no drop pending
+    /// every other stamp of the float vehicle: a restored entry reads 0, which means no drop pending
     /// (the conservative direction).
     int drop_walk_ph{0};
     /// Shared history (network.carry_coupling_shared_history, filter/NetworkSharedHistory):
@@ -844,7 +844,7 @@ struct LocalCarry {
 };
 
 /// The route through which the PASS-B inject folded a carried ambiguity column this
-/// epoch (RF-1 §7.4): the `route` column of @c network_amb_state.csv.
+/// epoch: the `route` column of @c network_amb_state.csv.
 ///
 /// It is recorded at the inject rather than inferred at the harvest from the knob
 /// posture, because the two can disagree on a single station-epoch:
@@ -856,10 +856,10 @@ enum class AmbFoldRoute {
     None,           ///< No prior was folded for this column this epoch (skipped: freed / stale-gap / pending reseed / no carry / non-finite / gauge-pinned).
     Diag,           ///< A plain diagonal local prior row (Λ, η): the legacy per-column route.
     Block,          ///< A row of the station-wide jointly-whitened local block (F3 / the float_kf vehicle's structural fold).
-    CouplingScalar  ///< A conditional coupling row: +1 on the local column, M_r on the free shared border (the RF-0 route).
+    CouplingScalar  ///< A conditional coupling row: +1 on the local column, M_r on the free shared border.
 };
 
-/// One row of @c network_amb_state.csv, the per-arc carry-state trace (RF-1 §7.4).
+/// One row of @c network_amb_state.csv, the per-arc carry-state trace (RF-1_float_ambiguities_design.md §7.4).
 ///
 /// The fields follow the design's pre-registered header, in its order, so that a
 /// reader (scripts/amb_state_read.py) can parse by name and a grader can reproduce
@@ -877,7 +877,7 @@ struct AmbStateRow {
     double      value_abs_m{0.0};   ///< The carried absolute float ambiguity after this epoch's harvest (m).  On an erase row, the value the entry held when it was deleted.
     double      var_m2{0.0};        ///< The carried posterior variance after this epoch's harvest (m²); the conditional variance under the conditional coupling.
     double      var_first_m2{0.0};  ///< @ref GnssProcessor::LocalCarry::var_first "LocalCarry::var_first": the arc's first-stash variance, unfloored.
-    double      var_birth_m2{0.0};  ///< @ref GnssProcessor::LocalCarry::var_birth "LocalCarry::var_birth": the floored birth prior that the drop restores (RF-1 step 4).
+    double      var_birth_m2{0.0};  ///< @ref GnssProcessor::LocalCarry::var_birth "LocalCarry::var_birth": the floored birth prior that the drop restores.
     double      fold_var_m2{0.0};   ///< The variance the fold used this epoch (0 when @ref folded is false).
     long long   n_folds{0};         ///< @ref LocalCarry::n_folds after this epoch (the D1 abscissa).
     long long   age_ep{0};          ///< Loop epochs since the arc's first stash (−1 = warm-resume-restored; 0 = born this epoch, or an unstamped entry on an erase or drop row).
@@ -1139,7 +1139,7 @@ struct PlAmb {
     double       x_lin;   ///< This epoch's ambiguity linearization point (state value).
     std::string  amb_key; ///< Full ambiguity key (clears a one-shot IF-phase refloat mark post-stash).
     /// This LOS's elevation (degrees) this epoch, or −1 when the station's modeled
-    /// observation set did not carry it (RF-1 step 4).  Recorded at the inject only
+    /// observation set did not carry it.  Recorded at the inject only
     /// when @c network.amb_float_birth_var_m2 is armed (otherwise the map walk is
     /// skipped), and read by the harvest to map the birth-prior floor as the code row
     /// weights are mapped: σ²(e) = σ²_zen / sin^{2p}(e).  A flat zenith floor would be
@@ -1190,11 +1190,11 @@ struct AnchorHandoverLedger {
     bool primed{false};
 };
 
-/// One entry of the held S-basis (RF-2 item 1): which station's ambiguity realizes a
+/// One entry of the held S-basis (network.phase_datum_held_basis): which station's ambiguity realizes a
 /// (satellite, signal) phase-bias datum, at what constant value, and since when.
 ///
 /// The anchor station's ambiguity for each pinned (satellite, signal) is the S-basis,
-/// held at its value at election rather than carried as a float state.  Under RF-1
+/// held at its value at election rather than carried as a float state.  Under the float vehicle
 /// every ambiguity is a live state, including the one that is the datum; a datum
 /// ambiguity that converges, is dropped and is re-flagged by T4 re-realizes the
 /// phase bias each time, and the consumer has to re-converge through every such
@@ -1327,7 +1327,7 @@ struct PlRxClk {
 };
 
 /// Why a (station, constellation) built no anchor-level hold row this epoch
-/// (network/solve/AnchorLevelHold.hpp, card ALD).
+/// (network/solve/AnchorLevelHold.hpp).
 enum class LevelHoldSkip : std::uint8_t {
     None = 0,          ///< A row was built.
     NoColumns,         ///< The block holds no level column of the constellation.
@@ -1340,7 +1340,7 @@ enum class LevelHoldSkip : std::uint8_t {
 
 /// What the anchor-level hold did for one (station, constellation) this epoch: written by
 /// the station step inside the parallel produce, read by the serial tally, which raises the
-/// hold's edges as events and sums the counts (card ALD).
+/// hold's edges as events and sums the counts.
 struct LevelHoldRecord {
     System        sys{System::Unknown};      ///< The constellation.
     bool          tenure{false};             ///< The station anchors at least one phase-bias family of it this epoch.
@@ -1418,7 +1418,7 @@ struct StationAssembly {
     /// @c sd_ewl_ctr.rows_built over the call; the tag check compares it with
     /// the @c SdEwl tags).
     long long sd_ewl_rows{0};
-    /// The anchor-level hold of this station-epoch (card ALD): one record per constellation
+    /// The anchor-level hold of this station-epoch: one record per constellation
     /// the step considered, written in the parallel produce, read by the serial tally; and the
     /// rows it appended (the tag check compares it with the @c AnchorLevelHold tags).  Both
     /// empty on every unarmed run.
@@ -1538,7 +1538,7 @@ struct StationAssembly {
     /// at most the station's hold-table hits.
     std::vector<std::pair<std::string, std::string>> rfix_skip_arcs[4];
     /// Per folded (sat, signal) ambiguity column of this station-epoch, the variance
-    /// the fold used and the route it took (RF-1 §7.4, @c network.trace_amb_state).
+    /// the fold used and the route it took (@c network.trace_amb_state).
     /// Filled only when the trace is armed; otherwise the map is never touched, and an
     /// unarmed run pays one bool test per column.  Read by the serial harvest, which
     /// owns the row write.  Recorded in the parallel produce phase into this station's
@@ -1564,7 +1564,7 @@ struct StationAssembly {
     long long                 pl_blk_col_refused{0};   ///< Block columns dropped by the scalar-row screen (non-finite RHS or σ² ≤ 0; F3).
     long long                 pl_blk_fallback{0};      ///< Block factorization failed after the ridge retry, so this station-epoch emitted per-column rows instead (F3).
     /// Dimension of the block that failed to factorize this station-epoch, 0 when none
-    /// did (RF-1 step 3, design risk #3).  Under the @c float_kf vehicle a fallback is
+    /// did (risk 3 in section 8 of RF-1_float_ambiguities_design.md).  Under the @c float_kf vehicle a fallback is
     /// not the degradation of an optional knob but a change of vehicle for one
     /// station-epoch, so the serial scatter logs it at WARN with the station's identity
     /// and this dimension, and the run-end bar fails the run above 1 % of attempted

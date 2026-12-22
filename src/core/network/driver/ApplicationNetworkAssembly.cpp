@@ -161,8 +161,8 @@ EpochAction Application::networkPassAHead_(NetworkRun& run, const NetworkEpoch& 
     auto emitEpochStatus = [&](const char* disposition, const EpochStatusRow& r) {
         traces.emitEpochStatus(se.time, disposition, r);
     };
-    // CB-ADM phase co-gate feed: the run-latched admitted code-key set (null unless
-    // the flag is armed and the census ran).  It is passed into every
+    // The phase side of the code-bias admission (network.cb_admission): the run-latched set of
+    // admitted code keys (null unless the key is on and the census ran).  It is passed into every
     // networkAdmitSharedStates call, so a signal whose code was quarantined also
     // allocates no phase-bias state, and shared_phase_keys (built from the states)
     // excludes it consistently.  Null: byte-identical.
@@ -255,8 +255,8 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     net::ArcTable& arc_rows = ctx.entities.arcs;   // the leveling carry
     net::NetworkEntities& entities = ctx.entities;   // written: los
     auto& fr_if_slip = ctx.counters.fr_if_slip;
-    // CB-ADM phase co-gate feed (see networkPassAHead_): null unless the flag is
-    // armed and the census ran.  Withholds a quarantined signal's phase-bias state.
+    // The same set of admitted code keys (see networkPassAHead_): null unless network.cb_admission is
+    // on and the census ran.  Withholds a quarantined signal's phase-bias state.
     const std::set<std::string>* cbadm_admit =
         (config_.estimateNetworkSatCodeBias() && ctx.admission.active)
             ? &ctx.admission.admitted : nullptr;
@@ -565,7 +565,7 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
             if (clk_seen.insert(sat).second) registered_clock_sats.push_back(sat);
         }
     }
-    // CB-ADM per-epoch registration decision (on only): an admitted code pair is
+    // The registration of each epoch under network.cb_admission: an admitted code pair is
     // registered only when >= 2 present stations hold its state this epoch (the
     // per-epoch guard).  A single-station code column is confounded with that
     // receiver's clock and goes near-null; registering on window-latched admission
@@ -619,7 +619,7 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
     for (const auto& pk : shared_phase_keys) {
         const auto parts = StateKeys::parseSatPhaseBiasKey(pk);
         if (!parts) continue;
-        // Register every shared_phase_key unconditionally: the CB-ADM phase
+        // Register every shared_phase_key unconditionally: the admission's phase
         // co-gate sits upstream at phase-bias state allocation
         // (networkAdmitSharedStates, cbadm_admitted_code_keys),
         // so shared_phase_keys already excludes a quarantined signal's phase.
@@ -662,7 +662,7 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
     // constraints, the D2 carry-forward and the solution trace.  Empty unless
     // estimate_sat_code_bias.
     //
-    // The default admission gate (CB-ADM off) is per-epoch >=2-station coverage: a
+    // The default admission gate (network.cb_admission off) is per-epoch >=2-station coverage: a
     // single-station code bias is fully confounded with that station's receiver
     // code bias and cannot be separated, so it stays a local nuisance (its sat-bias
     // state is pruned below, and its raw code row folds into the receiver clock /
@@ -674,7 +674,7 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
     // leaving the satellite inter-channel bias).  The datum pins every registered
     // column, including those on a third band.
     //
-    // Under CB-ADM (ctx.admission.active, network.cb_admission on), registration
+    // Under network.cb_admission (ctx.admission.active), registration
     // follows the run-latched census verdict and the per-epoch coverage: an
     // admitted pair registers when >= 2 present stations hold its state this epoch
     // (cbadm_reg_code_keys above), and its state is kept through coverage dips, so
@@ -686,7 +686,7 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
         std::set<std::string> cb_seen;
         NetworkBiasAdmission& adm = ctx.admission;
         if (!adm.active) {
-            // --- CB-ADM off: legacy per-epoch >=2-station gate (byte-identical) ---
+            // --- network.cb_admission off: legacy per-epoch >=2-station gate (byte-identical) ---
             std::map<std::string, int> cb_station_count;   // "sat|signal" -> #stations
             for (size_t i = 0; i < stations.size(); ++i) {
                 if (!present[i]) continue;
@@ -723,7 +723,7 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
             if (pin_leg_known)
                 networkPinLegPublishKnownBiases(ctx, stations, present, removed, registered_code_keys);
         } else {
-            // --- CB-ADM on: run-latched admission, per-epoch >=2 registration and
+            // --- network.cb_admission on: run-latched admission, per-epoch >=2 registration and
             // station-local quarantine.  cbadm_reg_code_keys (computed above the
             // phase loop) is the admitted set restricted to keys with >= 2 present
             // stations this epoch; only those register a shared column.  Every SM

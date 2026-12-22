@@ -31,7 +31,7 @@
 #include "products/SsrCorrectionStore.hpp"
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkProductIO.hpp"            // NetworkProductWriter, SbasisContract
-#include "network/emit/LinkIono.hpp"                // NetworkLinkIonoWire (card NIW)
+#include "network/emit/LinkIono.hpp"                // NetworkLinkIonoWire
 #include "network/emit/BrdcWire.hpp"                // NetworkBrdcRecordWire (the A records)
 #include "realtime/RealTimeEngine.hpp"
 #include "network/qc/StationReturn.hpp"           // StationUserSet (network.station_verdict_return)
@@ -166,7 +166,7 @@ namespace GnssProcessor {
         /// first emit's run count (SolPrep), so that two starts from one snapshot still put a new count on the wire.
         uint32_t       prior_product_run_count = 0;
         /// The network's slant ionosphere and station wet delays on their way to the product file
-        /// (network.emit_link_iono, card NIW; network.emit_zwd, card RGW): the epoch's facts, noted by the ring-fix
+        /// (network.emit_link_iono; network.emit_zwd): the epoch's facts, noted by the ring-fix
         /// and ionosphere stages and written by networkEmitLinkIono, and the run counters.  Untouched with both keys
         /// off.
         NetworkLinkIonoWire link_iono;
