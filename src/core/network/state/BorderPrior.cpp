@@ -808,11 +808,11 @@ void d2FoldLeftovers(D2FoldEpoch& d, const D2DenseSet& set) {
     auto& cap_priors = ws.cap_priors;
     auto& leftovers = set.leftovers;
 
-    // First post-resume fold (§18.12, invariant #7): unless the dense border was
-    // restored from the snapshot's QK/QP records (see networkTryWarmResume),
-    // every carried key misses prev_carry_cov.row here and folds through the legacy
-    // diagonal path while the restored coupling rows are already conditional.  That
-    // asymmetry lasts one epoch; the census measures its size instead of assuming
+    // First post-resume fold (SPEC_synthetic_minimum_network §18.12, invariant #7): unless the dense border was
+    // restored from the snapshot's QK/QP records (network.resume_border_restore or
+    // network.resume_coupling_restore; resumeDenseBorder in WarmResume.cpp), every carried key misses
+    // prev_carry_cov.row here and folds through the legacy diagonal path while the restored coupling rows are
+    // already conditional.  That asymmetry lasts one epoch; the census measures its size instead of assuming
     // it.  It is read here, before the gauge-free / plain addSharedPrior branch
     // below, so the count covers the same population on both fold routes.
     if (ctx.carry.resume.cpl_census)

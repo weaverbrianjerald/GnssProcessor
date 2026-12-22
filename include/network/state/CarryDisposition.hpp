@@ -204,7 +204,7 @@ struct NetworkRunEndView;
  *        fold's dispositions of the carried border.
  *
  * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
- * beside it in CarryDisposition.cpp, print in this order, each gated on its own knob:
+ * beside it in CarryDisposition.cpp, print in this order, the first only with its knob on, the second always:
  *   - networkPivotFrameQRunEnd: the pivot-frame clock noise.
  *   - networkCarryDispositionTableRunEnd: the fold's dispositions of the carried border.
  *

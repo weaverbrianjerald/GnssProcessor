@@ -52,8 +52,8 @@
  * snapshot) are restored too: the uninterrupted run keeps them, so a satellite returning past the
  * continuity horizon takes the restart branch and enters the restart ledger
  * (@c network.cycle_slip.windup_restart_refloat drains it) in both runs alike, where a resumed run
- * without the entry would seed silently.  A section that is absent or refused restores nothing
- * (counted and logged) and the warm resume goes on; a line for a station not in the run, or a
+ * without the entry would seed silently.  When the section is absent or cannot be restored, the whole
+ * warm resume is refused (@ref networkStationMemoryResumeRefusal); a line for a station not in the run, or a
  * malformed line, is refused and counted, and so is every line of a station whose model keeps no
  * accumulator (fractional wind-up).
  */
@@ -126,8 +126,8 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
  * A no-op when nothing was staged.  When the section's header carries this build's version and a
  * fingerprint equal to the run's (@ref networkStationMemoryFingerprint), it puts every record
  * back into its station's model and logs one line with the counts.  Otherwise it restores
- * nothing, and a warning and a counter say so; the warm resume goes on.  The staged text is
- * consumed.
+ * nothing, and a warning and a counter say so (under accumulated wind-up such a resume was
+ * refused before this).  The staged text is consumed.
  *
  * @param[in,out] run The run; writes the stations' wind-up accumulators and the restore's
  *                    counters.
@@ -148,9 +148,9 @@ std::string networkStationMemorySectionRefusal(const std::string& section, const
  *
  * Under accumulated wind-up a resume without the stations' wind-up accumulators restarts every accumulator at its
  * first epoch, while the restored carries and held integers stay in the writer's frame: each one on an arc whose
- * accumulator had passed half a cycle sits one whole turn off.  Releasing the restored holds, or
- * refloating the restored ambiguity carries as wind-up restarts, was tried instead: either left the network holding
- * integers the truth contradicts, and the latter held fewer links than a cold start from its second hour on.  So when
+ * accumulator had passed half a cycle sits one whole turn off.  Two repairs that kept such a resume failed on the
+ * simulator: releasing the restored holds, then also refloating the restored ambiguity carries as wind-up restarts.
+ * Both left integers the truth contradicts, and the second held fewer links than a cold start from hour 2 on.  So when
  * @c network.resume_station_memory_restore is armed under accumulated wind-up and the section is absent or refused,
  * the warm resume is refused whole: under @c network.state_snapshot_require the run stops before its first epoch,
  * otherwise it starts cold at its first epoch (network/state/WarmResume.cpp, resumeCheckStationMemory).
