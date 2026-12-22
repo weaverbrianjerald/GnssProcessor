@@ -38,6 +38,8 @@
 #ifndef GNSS_PROCESSOR_NETWORK_SECOND_PHASE_SCOPE_HPP
 #define GNSS_PROCESSOR_NETWORK_SECOND_PHASE_SCOPE_HPP
 
+#include "network/assembly/LatchCauses.hpp"  // LatchCauseCounts (the slip census by cause)
+
 #include <set>
 #include <string>
 #include <vector>
@@ -166,7 +168,7 @@ int networkSecondPhaseScopeRunEnd(const NetworkRunEndView& v);
 /// @brief Run-scope counters of SecondPhaseScope, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct SecondPhaseScopeCounters {
     /// Run-end telemetry of the second phase channel, including both edges of the
-    /// open-cell set.  The cell classes and the tier census are reduced in serial
+    /// open-cell set.  The cell classes and the slip census are reduced in serial
     /// sweeps; @c rows is summed from the per-station NetStation counters at teardown,
     /// as for the second code.
     ///
@@ -195,18 +197,12 @@ struct SecondPhaseScopeCounters {
         /// premise directly: zero of these means the channel added rows without ever
         /// widening a family's roster.
         long long cols_via_second = 0;
-        // --- Slip census on second-phase arcs, by tier ---
-        // Keyed on RelevelEpochState::kCause*, the producer's own tier vocabulary, so
-        // these cannot drift from what the tiers did.  A tier that reads zero here
-        // while its arcs exist does not screen the second-phase rows.
-        long long slip_arcs = 0;      ///< Second-phase arcs freed by any tier, summed over epochs.
-        long long slip_mw = 0;        ///< ... of those, with the MW wide-lane bit.
-        long long slip_lli = 0;       ///< ... with the receiver LLI bit.
-        long long slip_iftd = 0;      ///< ... with the IF-phase time-difference bit.
-        long long slip_t4 = 0;        ///< ... with the RAIM prominence-attribution (T4) bit.
-        long long slip_t3 = 0;        ///< ... with the RAIM per-satellite consensus (T3) bit.
-        long long slip_windup = 0;    ///< ... with the wind-up restart bit.
-        long long slip_gap = 0;       ///< ... with the gap re-entry bit (either gap tier).
+        // --- Slip census on second-phase arcs, by cause ---
+        // Counted from the free-epoch latch, which the slip tests before the solve fill.  A test
+        // that reads zero here while its arcs exist does not screen the second-phase rows.  RAIM's
+        // refloats act after the solve and are not in the latch.
+        long long slip_arcs = 0;            ///< Second-phase arcs in the latch, summed over epochs.
+        LatchCauseCounts slip_by_cause{};   ///< ... of those, by each cause (RelevelEpochState::kCause*).
         // --- The between-channel witness (observatory: counts, no action) ---
         long long witness_pairs = 0;  ///< (station, satellite) pair-epochs with both band-1 phases and a previous epoch.
         long long witness_jumps = 0;  ///< ... of those, whose epoch-to-epoch change exceeded 0.5 cycles.

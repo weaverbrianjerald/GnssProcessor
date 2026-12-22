@@ -7725,6 +7725,27 @@ TEST(NetworkArcGraphOracle, SlipRowWithNoRehostRowLeavesTheNewEdgeAsBuilt) {
     EXPECT_EQ(slCounters(*bed.ctx)[kSlDeseated], 1);
 }
 
+// The latch's ninth cause: an arc the earthquake response restarted counts under that cause and under no other.
+TEST(NetworkArcGraphOracle, SlipRowCountsAnArcTheEarthquakeResponseFreedUnderThatCause) {
+    LogManager lm;
+    const std::vector<std::string> names{"AAAA", "BBBB"};
+    const double lam = nominalWavelengthOfDigitM(System::GPS, '1');
+    ASSERT_GT(lam, 0.0);
+    const ArcList arcs{{0, "G01"}, {1, "G01"}, {1, "G02"}};
+    KeptBed bed = makeSlipBed(lm, {"kept", "returning", "rehost", "slip"}, 8722, names);
+    ASSERT_TRUE(bed.cfg && bed.ctx);
+    bed.elect(arcsChainEpoch(2, arcs));
+    putPrevTarget(*bed.ctx, 1, "G02", "L1C", 7.0 * lam);
+    const std::map<std::pair<int, std::string>, std::uint16_t> cause{
+        {latchKey(1, "G02"), std::uint16_t{RelevelEpochState::kCauseStationOpen}}};
+    runLiveChainElection(*bed.ctx, *bed.cfg, bed.world, arcsChainEpoch(2, arcs), bed.log, {latchKey(1, "G02")}, 0.0,
+                         cause);
+    EXPECT_EQ(slCounters(*bed.ctx)[kSlReleased], 1);
+    LatchCauseCounts want{};
+    want[static_cast<std::size_t>(kLatchCauseStationOpen)] = 1;
+    EXPECT_EQ(bed.ctx->counters.eq34_sl_by_cause, want);
+}
+
 // A slipped arc with no other route stays in the tree (the second pass admits it) and the row releases it: the moved
 // side takes the slip, at the arc's previous target.  The as-built draft is kept for the observatory.
 TEST(NetworkArcGraphOracle, SlipRowReleasesASlippedEdgeNoOtherRouteCanReplaceAtItsPreviousTarget) {
@@ -8487,21 +8508,21 @@ TEST(NetworkArcGraphOracle, SlipRowDeseatsAndReleasesExactlyTheLatchedEdgesAndEr
             const std::size_t kR = static_cast<std::size_t>(ChainReleaseRow::Returning);
             ASSERT_EQ(ds(kSlDeseated), static_cast<long long>(obs.deseats.size())) << at;
             long long want_family = 0;
-            std::array<long long, 8> want_cause{};
+            LatchCauseCounts want_cause{};
             for (const ChainDeseatObs& d : obs.deseats) {
                 if (!d.band_latched) ++want_family;
-                for (std::size_t c = 0; c < 8; ++c)
+                for (std::size_t c = 0; c < want_cause.size(); ++c)
                     if ((d.cause >> c) & 1u) ++want_cause[c];
             }
             for (const ChainEdgeObs& o : obs.edges) {   // the released edges count under their bits too
                 if (!o.slip_released) continue;
                 const auto fc = cause.find({o.station, StateKeys::makeAmbiguityKey(o.sat, o.signal)});
                 const unsigned bits = fc == cause.end() ? 0u : fc->second;
-                for (std::size_t c = 0; c < 8; ++c)
+                for (std::size_t c = 0; c < want_cause.size(); ++c)
                     if ((bits >> c) & 1u) ++want_cause[c];
             }
             ASSERT_EQ(ds(kSlDeseatedFamily), want_family) << at;
-            for (std::size_t c = 0; c < 8; ++c)
+            for (std::size_t c = 0; c < want_cause.size(); ++c)
                 ASSERT_EQ(ctx.counters.eq34_sl_by_cause[c] - cause0[c], want_cause[c]) << at;
             ASSERT_EQ(ds(kSlReleased), want_released) << at;
             ASSERT_EQ(ds(kSlBirth), want_birth) << at;

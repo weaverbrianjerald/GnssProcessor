@@ -97,10 +97,10 @@ void networkSecondPhaseEpochTail(NetworkRun& run, const NetworkEpoch& ep) {
     if (!config_.networkSecondPhaseRowsActive()) return;   // unarmed: one flag test
     auto& C = ctx.counters.second_phase;
 
-    // (1) Slip census by tier.  `relevel.free_cause` is the producer's per-arc tier
-    //     bitmask.  It is built empty with each epoch, so here it holds this epoch's
-    //     causes from every tier, the post-solve RAIM ones included.  A second-phase
-    //     arc is one whose (satellite, signal) cell is open at that station this epoch.
+    // (1) Slip census by cause.  `relevel.free_cause` holds, per arc, what freed it this
+    //     epoch: the slip tests before the solve.  RAIM's refloats act after the solve and
+    //     do not write it.  A second-phase arc is one whose (satellite, signal) cell is open
+    //     at that station this epoch.
     for (const auto& [key, bits] : relevel_ev.free_cause) {
         const int sta = key.first;
         if (sta < 0 || sta >= static_cast<int>(stations.size())) continue;
@@ -110,13 +110,7 @@ void networkSecondPhaseEpochTail(NetworkRun& run, const NetworkEpoch& ep) {
                 StateKeys::makeSatPhaseBiasKey(net::satKey(id->sat), net::signalKey(id->signal))))
             continue;
         ++C.slip_arcs;
-        if (bits & RelevelEpochState::kCauseMw)        ++C.slip_mw;
-        if (bits & RelevelEpochState::kCauseLli)       ++C.slip_lli;
-        if (bits & RelevelEpochState::kCauseIfTd)      ++C.slip_iftd;
-        if (bits & RelevelEpochState::kCauseT4Attrib)  ++C.slip_t4;
-        if (bits & RelevelEpochState::kCauseT4Consens) ++C.slip_t3;
-        if (bits & RelevelEpochState::kCauseWindup)    ++C.slip_windup;
-        if (bits & RelevelEpochState::kCauseGap)       ++C.slip_gap;
+        latchCauseCount(bits, C.slip_by_cause);
     }
 
     // (2) Anchor census.  A second-phase arc is a phase-datum candidate like any
@@ -181,25 +175,24 @@ int networkSecondPhaseScopeRunEnd(const NetworkRunEndView& v) {
                   config_.networkSecondPhaseSigmaScale(), C.arcs_live_max,
                   C.stations_max, C.fallback_rows, C.cols_via_second, C.anchors);
         // A second-phase arc needs a wired slip response beyond the post-fit
-        // attribution, and this line says whether it has one.  A tier reading zero
+        // attribution, and this line says whether it has one.  A slip test reading zero
         // here while arcs exist does not screen second-phase rows.
         log->info("Network (SECOND PHASE CHANNEL): slip census on "
-                  "second-phase arcs — {} arc-epoch(s) freed by any tier: MW {}, LLI "
-                  "{}, IF-TD {}, T4 attribution {}, T3 consensus {}, wind-up restart "
-                  "{}, gap re-entry {}.  A tier at zero with arcs alive does NOT screen "
-                  "these rows (standing invariant #1); the row-level gap tier keys on "
+                  "second-phase arcs — {} arc-epoch(s) freed before the solve: {}.  A "
+                  "slip test at zero with arcs alive does NOT screen these rows "
+                  "(standing invariant #1); RAIM's refloats act after the solve and are "
+                  "not in this count; the row-level gap tier keys on "
                   "the tracker's ONE signal per band, so the per-signal tier "
                   "(network.cycle_slip.gap_reentry_per_signal, {}) is the only "
                   "row-level gap response a second phase has.",
-                  C.slip_arcs, C.slip_mw, C.slip_lli, C.slip_iftd, C.slip_t4,
-                  C.slip_t3, C.slip_windup, C.slip_gap,
+                  C.slip_arcs, latchCauseWords(C.slip_by_cause),
                   config_.getNetworkConfig().slip_qc.gap_reentry_per_signal
                       ? "armed" : "NOT armed");
         if (C.slip_arcs == 0)
             log->warn("Network (SECOND PHASE CHANNEL): second-phase "
-                      "arcs exist and NO tier ever freed one.  Either the bed is quiet "
-                      "or every row-level response is blind to them; check the per-tier "
-                      "counts against the same tiers' totals for the latched arcs.");
+                      "arcs exist and NO slip test ever freed one.  Either the bed is quiet "
+                      "or every row-level response is blind to them; check the "
+                      "counts by cause against the same tests' totals for the latched arcs.");
         if (config_.getNetworkConfig().second_phase_warn_no_per_signal)
             log->warn("Network (SECOND PHASE CHANNEL): this run was "
                       "armed WITHOUT network.cycle_slip.gap_reentry_per_signal, so the "

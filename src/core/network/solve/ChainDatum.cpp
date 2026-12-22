@@ -1907,15 +1907,13 @@ void applyRehostRow(ChainElection& el, const ChainBand& band, std::size_t ri, co
     d.frame_shiftable = false;
 }
 
-/// Count an edge the slip row acted on under each of the latch's cause bits 0 to 7 for its key (not kCauseStationOpen).
+/// Count an edge the slip row acted on under each cause the latch holds for its key.
 /// @return The bits (0: the latch names the arc on the family's other band only, or a requested cut took the seat).
 std::uint16_t tallySlipCause(ChainElection& el, const std::pair<int, std::string>& key) {
     const auto& free_cause = el.events.slip.relevel.free_cause;
     const auto cz = free_cause.find(key);
     const std::uint16_t cause = cz == free_cause.end() ? std::uint16_t{0} : cz->second;
-    auto& by_cause = el.ctx.counters.eq34_sl_by_cause;
-    for (std::size_t c = 0; c < by_cause.size(); ++c)
-        if ((cause >> c) & 1u) ++by_cause[c];
+    latchCauseCount(cause, el.ctx.counters.eq34_sl_by_cause);
     return cause;
 }
 
@@ -3637,10 +3635,8 @@ static int networkEq34SlipRowRunEnd(const NetworkRunEndView& v) {
                   c.eq34_sl_deseated, c.eq34_sl_deseated_family, c.eq34_sl_released, c.eq34_sl_with_state,
                   c.eq34_sl_arcs, c.eq34_sl_rpb, c.eq34_sl_pb, c.eq34_sl_declared, c.eq34_sl_asbuilt_zero,
                   c.eq34_sl_asbuilt_whole, c.eq34_sl_asbuilt_frac, c.eq34_sl_asbuilt_unknown, c.eq34_sl_birth);
-    log->info("Network (eq34 slip row): de-seated and released edges by the latch's cause bit: MW {}, LLI {}, IF-TD {}, "
-              "RAIM attribution {}, RAIM consensus {}, wind-up restart {}, gap re-entry {}, GF jump {}.",
-              c.eq34_sl_by_cause[0], c.eq34_sl_by_cause[1], c.eq34_sl_by_cause[2], c.eq34_sl_by_cause[3],
-              c.eq34_sl_by_cause[4], c.eq34_sl_by_cause[5], c.eq34_sl_by_cause[6], c.eq34_sl_by_cause[7]);
+    log->info("Network (eq34 slip row): de-seated and released edges by the latch's cause bit: {}.",
+              latchCauseWords(c.eq34_sl_by_cause));
     return 0;
 }
 

@@ -224,6 +224,25 @@ namespace GnssProcessor {
         mutable std::string cand_first_unusable;   ///< First station the usable-first pass skipped (empty when none).
     };
 
+    /// What became of a staged anchor-slip handover (one family).
+    enum class AnchorSlipOutcome {
+        Inert,        ///< The election passed the family over: coverage-gated, bridged or pruned.
+        NoSuccessor,  ///< The ban left no candidate (the freed anchor was the only tracker): unpinned for the epoch.
+        Cold,         ///< Re-hosted with no level to inherit: the successor is pinned at 0 and the gauge re-realizes.
+        Continuous    ///< Re-hosted at the successor's own carried level.
+    };
+
+    /**
+     * @brief Reads the outcome of an anchor-slip handover from what the election filled in.
+     * @param d A directive of @c anchor_now_slip after the election (it names one family).
+     * @return The outcome.
+     */
+    inline AnchorSlipOutcome anchorSlipOutcome(const InjectAnchorDirective& d) {
+        if (d.n_families > 0)
+            return d.n_cold_fallback > 0 ? AnchorSlipOutcome::Cold : AnchorSlipOutcome::Continuous;
+        return d.n_no_successor > 0 ? AnchorSlipOutcome::NoSuccessor : AnchorSlipOutcome::Inert;
+    }
+
     /**
      * @brief A staged @c arc_erase directive, consumed by the RAIM attribution
      *        block (erase modes) or by the PASS-A slip drains (@c free_epoch).
