@@ -12,22 +12,23 @@
   start and for the restart with the satellites' states carried, and whether the zenith delay's error at S05 is the
   cause of the wrong decisions. Measurement first: no key of its own, nothing built.
 - **dates:** 2026-12-21 (pre-registration: the four cases, the desk tables, the forecast of one causal run; the run,
-  the climatology's measured error and the proposal, the same day).
+  the climatology's measured error and the proposal, the same day; the two cold starts at 03:00:00 and what each root
+  station carried, the same day).
 - **run dirs (read only):** `D:/GnssProcessorSupport/runs_r50p` (`_rap_S2_BA9_simcut_6`, `_rap_S1_GE9_simcut_6`, the
   network-stop key on; `_rap_F1_ESon_GE9_n153_0612`, `_rap_S5_ESoff_GE9_n153_0612`), `runs_es`
   (`_rap_ESoff_BA9_simcut_6`), `runs_r50eq` (`_rap_ESoff_GE9_simcut_6`), `runs_rr17` (`_rap_BA9_sim_6`,
-  `_rap_GE9_sim_6`, the rows of record), `runs_uszs` (`_rap_Z1_BA9_simcut_6`, the causal run). Tools and tables: `D:/GnssProcessorSupport/gates/userside_1221/zs_*`.
+  `_rap_GE9_sim_6`, the rows of record), `runs_uszs` (`_rap_Z1_BA9_simcut_6`, the causal run; `_rap_C2_BA9_sim_0300`,
+  `_rap_C1_GE9_sim_0300`, the cold starts at 03:00:00). Tools and tables: `D:/GnssProcessorSupport/gates/userside_1221/zs_*`.
 - **source:** the managing session's order of 2026-12-21; the integration session's page
   `D:/GnssProcessorSupport/gates/merge_r50/READ_network_stop.md` with its tables in `ns/`; standing invariants 1 (a
   re-seed from one epoch of code) and 7 (both edges of a mechanism are events).
 
-**Outcome.** Open. An ordinary cold start is honest on the desk: 0 and 1 of 7,260 station-epochs above four sigmas.
-After the stop with the network-stop key on, 53 of 60 stations are honest on GPS; the excess is S05 (119 of the 122
-station-epochs above four sigmas), whose value is held near its first epoch while its variance falls, where an exact
-filter on the same observations is right in five minutes.
-The causal run (the birth prior at 0.05 on S2's arm) brings S05's first value near the truth: all 24 wrong decisions go,
-no station passes four sigmas, and the over-counting itself is unchanged. Two measured builds are proposed, none made: an
-identity check of the fold, then a climatology prior with its measured covariance.
+**Outcome.** Open. The wrong integers after the network's stop come from zenith delays several stated sigmas off, by
+several routes. S05 (GPS): kept satellite phase biases and a carry folded at once; its value is held near its first epoch
+while its variance falls. The same day started cold at 03:00:00 is clean on GPS, so that defect is the stop's. With two
+systems the four root stations are clean from a cold start, but S18 goes wrong there without any stop (at most 3 distinct
+wrong integers at one epoch, against 14). The birth prior at 0.05 removed all of S05's wrong integers (one run) and left the over-counting. The
+network's settled zenith delays are honest; the slow overconfidence seen at users is the user's own. Nothing built.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -231,3 +232,73 @@ a day, and the settled values carry the networks' own errors.
 Open question for the code's owner: a released entry is folded at 1 m on each band about its old integer after any gap.
 That is true information when the receiver kept tracking and false when it did not; whether the slip latch covers
 every such arc at a stop was not checked.
+
+## 2026-12-21: the same day started cold at 03:00:00
+
+Asked by the integration session's corrected page (`gates/merge_r50/READ_network_stop.md`, sections 5 and 6). S2's and S1's
+arms with the first epoch at 03:00:00 (`network.start_offset_hours` 2.9875), same observations, same engine file
+(m1221r50, 7c01a0ff97a5e6d1): `runs_uszs/_rap_C2_BA9_sim_0300` (GPS, 160 s) and `_rap_C1_GE9_sim_0300` (GPS + Galileo,
+409 s), both exit 0. Forecast written first (`FORECAST_zs_cold0300.md`). Both ran to 09:00, not to 06:30:30 as the
+forecast says: the duration that counts is `processing.max_duration_s`. All files are in `gates/userside_1221/`.
+
+| first hour after 03:00:00 | GPS, stop (S2) | GPS, cold | forecast | two systems, stop (S1) | two systems, cold | forecast |
+|---|---|---|---|---|---|---|
+| rms error over sigma, 0 to 30 min | 0.99 to 1.84 | 0.65 to 1.07 | 0.7 to 1.2 | 0.97 to 1.82 | 0.82 to 1.35 | 0.8 to 1.3 |
+| station-epochs above 4 sigmas, of 7,260 | 122 | 0 | under 10 | 310 | 48 (S18 43, S06 5) | under 30 |
+| distinct wrong integers, most at one epoch | 3 | 0 | 0 | 14 (6 Galileo, 8 GPS) | 3 (2 Galileo, 1 GPS) | 0 |
+| the same, link-epochs of the smallest set | 236 | 0 | | 2,924 | 673 (606 + 67) | |
+
+Distinct wrong integers are the smallest set of links that lets every other cycle close (`ns_cycles.py`; an upper
+bound). The chain's own count of the two-system cold start is 10,014 wrong held link-epochs and 45 decisions. Files:
+`zs_cold0300_dist.txt`, `zs_cyc_C1E.txt`, `zs_cyc_C1G.txt`. The cold rows of the smallest sets run to 09:00, the stop rows to
+06:30:30.
+
+**GPS: the defect belongs to the stop.** S05 stands at 0.1 sigmas after 5 minutes and at most 2.3 at the minutes read,
+against 8.3 and 13.8 after the stop.
+
+**Two systems: both.** None of S05, S26, S30 and S31 goes wrong from the cold start. But S18 does: its zenith delay stands
+at 3.7 and 4.0 sigmas (-0.069/0.019 m at 03:30, -0.054/0.013 at 03:39) before the first wrong decision, S18-E21 at 03:39:30, stated
+sigma 0.155 cycle; the wrong integer then holds it at -0.067/0.006 m, 11 sigmas, at 04:00 (`zs_s18.txt`, `zs_s14.txt`). The start at 00:31:00 of
+the same fixture has no wrong integer. So a start from code can do this without a stop; one start of two on this bed did.
+None of the three readings fixed before the runs fits: "GPS clean, two systems not" was to mean that S30 and S31 come from the start
+itself, and they do not.
+
+## 2026-12-21: what each root station carried at 03:00:00 that a cold start does not have
+
+`zs_root4.py`, `zs_root4.txt`: the stop run beside the cold start on the same observations.
+
+| station (run) | own tree edges to satellites with a kept phase bias | first epoch, stop against cold (error/sigma, m) | what it had that the cold start lacks |
+|---|---|---|---|
+| S05 (S2; also high in S1) | G01, G04 | +1.22/0.722 against +2.41/1.424 | two kept phase biases: half the sigma at the first epoch |
+| S30 (S1) | none | +0.59/0.541 against +0.59/0.542 | nothing at the first epoch; from the second, the carry |
+| S31 (S1) | none | -0.36/0.946 against -0.31/0.949 | nothing at the first epoch; from the second, the carry |
+| S14 (key off) | E10, G05 | -0.05/0.017 against +0.05/0.662 | four held integers, all four wrong |
+
+- **The carry starts at once after a stop, and late after a cold start.** A cold start folds no carry in its first seven
+  epochs (`network.phase_leveling_warmup_epochs` 6, counted in emitted epochs of the run); a stop does not start that count again.
+  After the stop all 60 zenith delays are carried from the second epoch (`zs_carried.txt`). This is why their median sigma falls to 0.25 m
+  within 2 minutes in S1, against 0.66 m from the cold start. S30 and S31 are equal to the cold start at the first epoch and part from it after.
+  That the early carry causes their error is not shown: no run was made with the warm-up repeated, and no key repeats it.
+- **S14 is a different case.** With the key off, 54 of the 338 links held at 03:00:00 are wrong in the audit's frame, among them all four of S14
+  (E11, E18, E36, G29), by whole cycles of wind-up over the stop. That one solve puts S14's zenith delay 5 cm off at a stated
+  1.7 cm (0.000/0.005 m before the stop); the links are released at the next epoch, and the zenith delay is carried on.
+- The first epoch confirms the earlier desk reading: on GPS the same seven stations stand below the cold start's sigma
+  (S13 0.21, S18 0.22, S29 0.26, S08 0.34, S05 0.51, S21 0.53, S16 0.81 of it), the other 53 at 1.00.
+
+## 2026-12-21: a second, slow overconfidence is the user's, not the network's
+
+The verdict session read 25 still users started from code on the simulator (`gates/week_1221/reports/verdict-up_04.md`,
+`gates/station_verdict_r44/out_zwd_read.txt`): none above 4 sigmas in its first 55 minutes, but later the stated sigma of the user's
+zenith delay is about two times too small. The network's own station blocks do not show it (`zs_slow.txt`, 60 stations):
+
+| minutes after the start | 60 | 120 | 180 | 240 |
+|---|---|---|---|---|
+| users at 15 degrees: median error over sigma (0.67 is right) | 1.2 | 1.5 | 1.8 | 2.5 |
+| network, GPS, start 00:31 | 0.60 | 0.63 | 0.69 | 0.63 |
+| network, GPS + Galileo, start 00:31 | 0.71 | 0.59 | 0.60 | 0.69 |
+| network, GPS, start 03:00 | 0.56 | 0.63 | 0.66 | 0.66 |
+| network, GPS + Galileo, start 03:00 | 0.66 | 0.71 | 0.62 | 0.74 |
+
+At 240 minutes the users state a median 0.36 cm for an rms error of 1.15 cm, the network's stations 0.42 to 0.53 cm for 0.43 to 0.53. These
+are two things: a slow one in the user's filter, and the large one after a start of the network. The first has no run here
+and is not explained.
