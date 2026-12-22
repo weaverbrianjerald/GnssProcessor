@@ -71,6 +71,7 @@
 #include "realtime/EphemerisJumpLedger.hpp"  // Last-used broadcast record per satellite, range-jump test
 #include "realtime/ConsumerSatTrace.hpp"     // Per-satellite consumer readout row
 #include "realtime/ArObserve.hpp"            // Observe-mode integer search: rows, counters, wire chain context
+#include "realtime/UserColourStat.hpp"       // The run statistics of the user's phase-colour column
 #include "realtime/DetachedHold.hpp"         // The detached hold and the bar on fixing: their run state
 #include "realtime/EpochAdmission.hpp"       // What decides whether an epoch is processed: its run state
 #include "realtime/RtcmIngest.hpp"           // The RTCM input: parser, lock times, the epoch being put together
@@ -688,7 +689,7 @@ public:
      *
      * @param on Arm (true) or disarm (false) the readout.
      */
-    void setConsumerSatTrace(bool on) { consumer_sat_trace_ = on; }
+    void setConsumerSatTrace(bool on) { consumer_trace_.armed = on; }
 
     /**
      * @brief Hand the consumer the product records (and the producer's heartbeats) its regional pair is read from
@@ -742,7 +743,7 @@ public:
      *
      * @return Const reference to the engine-owned row buffer.
      */
-    const std::vector<ConsumerSatRow>& consumerSatRows() const { return consumer_sat_rows_; }
+    const std::vector<ConsumerSatRow>& consumerSatRows() const { return consumer_trace_.rows; }
 
     // --- Observe-mode integer search (network.closed_loop.ar_observe) ----
     /**
@@ -766,14 +767,14 @@ public:
      *
      * @param ctx The declarations.
      */
-    void setWireChainContext(const WireChainContext& ctx) { wire_chain_ = ctx; }
+    void setWireChainContext(const WireChainContext& ctx) { ar_observe_.wire_chain = ctx; }
     /**
      * @brief The declarations last set by @ref setWireChainContext.
      *
      * @return Const reference to the engine-held copy; the declare-nothing default until a
      *         context is set.
      */
-    const WireChainContext& wireChainContext() const { return wire_chain_; }
+    const WireChainContext& wireChainContext() const { return ar_observe_.wire_chain; }
 
     /**
      * @brief The observe-mode search of the epoch the most recent @c processEpoch call
@@ -789,13 +790,13 @@ public:
      *
      * @return Const reference to the engine-owned buffer.
      */
-    const ArObserveEpoch& arObserveEpoch() const { return ar_observe_epoch_; }
+    const ArObserveEpoch& arObserveEpoch() const { return ar_observe_.epoch; }
     /**
      * @brief Run totals of the observe-mode search; all zero with the mode off.
      *
      * @return Const reference to the live totals, accumulated epoch by epoch.
      */
-    const ArObserveCounters& arObserveCounters() const { return ar_observe_counters_; }
+    const ArObserveCounters& arObserveCounters() const { return ar_observe_.counters; }
     /**
      * @brief Log the observe-mode totals as one line on the @c rt_engine logger.
      *
@@ -1764,26 +1765,9 @@ private:
     void rebaseStepHistory_(const std::string& sat, std::array<std::pair<double, double>, 2>& hist, int n,
                             int& hist_record, int record, double clock_coeff);
 
-    // --- Per-satellite consumer readout (network.trace_consumer_sat) ---
-    /// Armed by @ref setConsumerSatTrace.  Gates both the tail harvest and the
-    /// per-key event recording (noteConsumerSatEvent_ (@c GnssProcessor::RealTimeEngine::noteConsumerSatEvent_)), so an unarmed
-    /// engine does no allocation and no map write anywhere on the epoch path.
-    bool consumer_sat_trace_{ false };
-    /// This epoch's harvested rows (cleared at the top of every processEpoch).
-    std::vector<ConsumerSatRow> consumer_sat_rows_;
-    /// This epoch's consumer reactions, "<sat>|<signal>" or "<sat>|CLK" -> the
-    /// action name(s).  Filled by noteConsumerSatEvent_ (@c GnssProcessor::RealTimeEngine::noteConsumerSatEvent_) from the datum-break
-    /// seams (which run before the measurement update) and from the level check
-    /// (at the tail, before the harvest), and drained by traceConsumerSat_ (@c GnssProcessor::RealTimeEngine::traceConsumerSat_);
-    /// cleared with the row buffer.
-    std::map<std::string, std::string> consumer_sat_events_;
+    ConsumerSatTraceState consumer_trace_;   ///< The per-satellite readout (network.trace_consumer_sat).
 
-    // --- Observe-mode integer search (network.closed_loop.ar_observe) ---
-    /// The latest epoch's search output: cleared by the first admission seam of every epoch
-    /// (admitBacklogAndSync (@c GnssProcessor::RealTimeEngine::admitBacklogAndSync)) and filled by the search stage (@ref arObserveEpoch).
-    ArObserveEpoch ar_observe_epoch_;
-    /// Run totals of the search (printed by @ref logArObserveSummary).
-    ArObserveCounters ar_observe_counters_;
+    ArObserveState ar_observe_;   ///< The observe-mode integer search (network.closed_loop.ar_observe).
     /// The receiver's own phase factor (phase_scale_measure, float_phase_scale); untouched with both off.
     FloatPhaseScale float_phase_scale_;
     /// The factors applied to the satellites' phase rows this epoch (float_phase_scale; empty otherwise).
@@ -1797,10 +1781,6 @@ private:
     UserCarryState carry_;
     /// The age of every output row in a live rehearsal (logs/output_age.csv; armed by the live path only).
     OutputAgeTrace output_age_;
-    /// What the wire declares about its integer frame (@ref setWireChainContext).
-    WireChainContext wire_chain_;
-    bool ar_observe_logged_{ false };       ///< One-shot echo of the armed search and its gate.
-    bool ar_observe_gate_warned_{ false };  ///< One-shot warning that the chain gate admitted nothing.
 
     DeclaredLevelStepState level_steps_;   ///< The answer to a declared code-level step.
 
@@ -1879,12 +1859,6 @@ private:
     /// The phase-colour column per satellite over the run (either form): epochs, sum and sum of squares of the
     /// posterior value (m), and its last value.  Run state, read only by the run-end readout; untouched unless a
     /// colour column is armed at this user.
-    struct UserColourStat {
-        long long n{ 0 };                                   ///< Epochs carried.
-        double sum{ 0.0 }, sumsq{ 0.0 }, last{ 0.0 };       ///< Over the epochs carried (m).
-        long long n_held{ 0 };                              ///< Of those, epochs whose solution was held.
-        double sum_held{ 0.0 }, sumsq_held{ 0.0 };          ///< Over the held epochs (m).
-    };
     std::map<std::string, UserColourStat> user_colour_stats_;
     /// The pre-update gross-error test: the exclusion episodes (run state, so the edges and the
     /// closure are per run; not part of the RT snapshot), the run counters and the lazily opened

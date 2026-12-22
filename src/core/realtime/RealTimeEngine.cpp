@@ -500,9 +500,9 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     // end the epoch, so an epoch the admission gates defer leaves the buffer
     // empty (that epoch produced no consumer solution) instead of handing the
     // harness a stale repeat.  No-op unarmed.
-    if (consumer_sat_trace_) {
-        consumer_sat_rows_.clear();
-        consumer_sat_events_.clear();
+    if (consumer_trace_.armed) {
+        consumer_trace_.rows.clear();
+        consumer_trace_.events.clear();
     }
     // The post-fit screen trace's rows obey the same contract (empty unarmed).
     postfit_screen_rows_.clear();

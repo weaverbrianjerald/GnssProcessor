@@ -59,17 +59,17 @@ void RealTimeEngine::observeIntegerSearch_(RtEpochContext& ctx) {
 
     // The epoch's buffer starts empty (the first admission seam also clears it, so an epoch
     // that never gets here leaves nothing behind either).
-    ar_observe_epoch_ = ArObserveEpoch{};
-    ar_observe_epoch_.time = ctx.current_time;
+    ar_observe_.epoch = ArObserveEpoch{};
+    ar_observe_.epoch.time = ctx.current_time;
     if (!ctx.update_applied || !state_manager_ || !ppp_model_) return;
 
     auto log = log_manager_.getLogger("rt_engine");
     const AmbiguityResolverConfig ar = makeAmbiguityResolverConfig(config_);
     const bool gate = config_.networkRequireSignalIntegerForAr();
-    const WireChainContext& wire = wire_chain_;
+    const WireChainContext& wire = ar_observe_.wire_chain;
 
-    if (!ar_observe_logged_) {
-        ar_observe_logged_ = true;
+    if (!ar_observe_.logged) {
+        ar_observe_.logged = true;
         std::string systems;
         for (const auto& s : ar.ar_active_systems) systems += (systems.empty() ? "" : "+") + s;
         if (systems.empty()) systems = "all";
@@ -148,9 +148,9 @@ void RealTimeEngine::observeIntegerSearch_(RtEpochContext& ctx) {
 
     // A gate that admits nothing because of what the wire declares is a property of the wire, not
     // of an epoch; say so once rather than leave a run of empty epochs unexplained.
-    if (gate && n_cand > 0 && n_eligible == 0 && !ar_observe_gate_warned_
+    if (gate && n_cand > 0 && n_eligible == 0 && !ar_observe_.gate_warned
         && (wire.amb_datum != kWireAmbDatumChain || wire.cmp.empty())) {
-        ar_observe_gate_warned_ = true;
+        ar_observe_.gate_warned = true;
         log->warn("[RT] AR observe: network.require_signal_integer_for_ar is on and none of the "
                   "{} ambiguity states is eligible: the wire declares amb_datum {} (the gate needs "
                   "{}) and {} phase-bias component(s) (cmp=) are known.  An untokenized or golden "
@@ -171,15 +171,15 @@ void RealTimeEngine::observeIntegerSearch_(RtEpochContext& ctx) {
     opt.position_index             = static_cast<int>(state_manager_->getPositionIndex());
     opt.max_position_sigma_m       = std::max(ar.max_position_sigma_m, kPositionSigmaBarFloorM);
     const GnssTime stamp = ctx.current_time;
-    ar_observe_epoch_ = observeIntegerSearch(x, P, candidates, opt);
-    ar_observe_epoch_.time = stamp;
-    accumulateArObserve(ar_observe_counters_, ar_observe_epoch_, n_cand, n_eligible);
+    ar_observe_.epoch = observeIntegerSearch(x, P, candidates, opt);
+    ar_observe_.epoch.time = stamp;
+    accumulateArObserve(ar_observe_.counters, ar_observe_.epoch, n_cand, n_eligible);
 }
 
 void RealTimeEngine::logArObserveSummary(const char* tag) const {
     if (!config_.arObserve()) return;   // off: never printed (byte-identical)
     log_manager_.getLogger("rt_engine")->info(
-        "{}", formatArObserveSummary(ar_observe_counters_, tag, config_.arObserveSearch(),
+        "{}", formatArObserveSummary(ar_observe_.counters, tag, config_.arObserveSearch(),
                                      config_.arObserveDeterminedSigmaCyc(),
                                      config_.networkRequireSignalIntegerForAr()));
 }

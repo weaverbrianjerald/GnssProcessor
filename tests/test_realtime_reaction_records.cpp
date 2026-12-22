@@ -123,9 +123,9 @@ struct ClockDiscReactionTestAccess {
         RealTimeEngine::RtEpochContext ctx{raw};
         ctx.modeled_obs = {obs};
         ctx.current_time = obs.time;
-        e.consumer_sat_events_.clear();
+        e.consumer_trace_.events.clear();
         e.reinflateOnClockDisc(ctx);
-        return e.consumer_sat_events_;
+        return e.consumer_trace_.events;
     }
 };
 

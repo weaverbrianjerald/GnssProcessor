@@ -164,18 +164,18 @@ void RealTimeEngine::traceSsrConsumer(RtEpochContext& ctx) {
 /// clock one; repeated actions on one key in one epoch are joined with ';'.
 /// No-op unless armed.
 void RealTimeEngine::noteConsumerSatEvent_(const std::string& key, const char* action) {
-    if (!consumer_sat_trace_) return;   // unarmed: not even a map write
-    auto& slot = consumer_sat_events_[key];
+    if (!consumer_trace_.armed) return;   // unarmed: not even a map write
+    auto& slot = consumer_trace_.events[key];
     if (slot.empty()) slot = action;
     else { slot += ';'; slot += action; }
 }
 
 /// Harvest this epoch's per-(sat, raw phase signal) rows into
-/// consumer_sat_rows_ (@c GnssProcessor::RealTimeEngine::consumer_sat_rows_).  Runs at the processEpoch tail
+/// consumer_trace_.rows (@c GnssProcessor::RealTimeEngine::consumer_trace_.rows).  Runs at the processEpoch tail
 /// (post-update, post-AR) so the states and residuals it reads are the
-/// committed ones; no-op unless consumer_sat_trace_ (@c GnssProcessor::RealTimeEngine::consumer_sat_trace_).
+/// committed ones; no-op unless consumer_trace_.armed (@c GnssProcessor::RealTimeEngine::consumer_trace_.armed).
 void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
-    if (!consumer_sat_trace_) return;
+    if (!consumer_trace_.armed) return;
 
     const GnssTime& current_time = ctx.current_time;
     const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
@@ -276,7 +276,7 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
         const bool   have_clk = static_cast<bool>(oc) && oc->has_clock;
         const double clk_m    = have_clk ? oc->c0 : 0.0;
         const auto   clk_disc = clk_store.getClockDiscontinuity(sat);
-        const auto   ev_clk   = consumer_sat_events_.find(sat + "|CLK");
+        const auto   ev_clk   = consumer_trace_.events.find(sat + "|CLK");
 
         double iono_v = 0.0, iono_var = 0.0;
         const bool have_iono =
@@ -334,14 +334,14 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
             // What the consumer did with each declaration this epoch: invariant
             // #7's re-coupling edge, read from the consumer's side.
             {
-                const auto it = consumer_sat_events_.find(sat + "|" + sig);
-                if (it != consumer_sat_events_.end()) r.ev_pb = it->second;
+                const auto it = consumer_trace_.events.find(sat + "|" + sig);
+                if (it != consumer_trace_.events.end()) r.ev_pb = it->second;
             }
             if (!code_sig.empty()) {
-                const auto it = consumer_sat_events_.find(sat + "|" + code_sig);
-                if (it != consumer_sat_events_.end()) r.ev_cb = it->second;
+                const auto it = consumer_trace_.events.find(sat + "|" + code_sig);
+                if (it != consumer_trace_.events.end()) r.ev_cb = it->second;
             }
-            if (ev_clk != consumer_sat_events_.end()) r.ev_clk = ev_clk->second;
+            if (ev_clk != consumer_trace_.events.end()) r.ev_clk = ev_clk->second;
 
             {
                 const auto it = innov_of.find(sat + "|" + sig);
@@ -383,7 +383,7 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
                                  r.amb_m, r.amb_var);
             r.have_iono = have_iono; r.iono_m = iono_v; r.iono_var = iono_var;
 
-            consumer_sat_rows_.push_back(std::move(r));
+            consumer_trace_.rows.push_back(std::move(r));
         }
     }
 }

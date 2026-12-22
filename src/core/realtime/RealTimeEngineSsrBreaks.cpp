@@ -155,7 +155,7 @@ bool RealTimeEngine::noteFreshnessFlip_(const std::string& key, const std::strin
         // Record the identity of the flip (satellite, signal, from, to, epoch)
         // on the ARC tier the other lifecycle edges use, for both edges
         // of the gate.
-        if (consumer_sat_trace_)
+        if (consumer_trace_.armed)
             noteConsumerSatEvent_(sat + "|" + signal,
                                   now_fresh ? "flip_to_fresh" : "flip_to_stale");
         auto log = log_manager_.getLogger("rt_engine");
@@ -241,7 +241,7 @@ void RealTimeEngine::reactToGenerationChange(RtEpochContext& ctx) {
             // Record the global reset per ambiguity key, so the per-satellite rows
             // of that epoch show it and a mass reset is not mistaken for an
             // undeclared one.  No-op unarmed.
-            if (consumer_sat_trace_)
+            if (consumer_trace_.armed)
                 for (const auto& k : keys) {
                     const auto parts = StateKeys::parseAmbiguityKey(k);
                     if (!parts) continue;

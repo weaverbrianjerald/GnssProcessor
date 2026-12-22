@@ -26,7 +26,9 @@
  * allocate, does not record an event and does not open a file.
  */
 
+#include <map>
 #include <string>
+#include <vector>
 
 namespace GnssProcessor {
 
@@ -168,5 +170,21 @@ struct ConsumerSatRow {
  * @return The CSV line, newline-terminated.
  */
 std::string formatConsumerSatRow(int week, double tow, const ConsumerSatRow& r);
+
+/// Run state of the per-satellite readout (RealTimeEngineSsrDiag.cpp).
+struct ConsumerSatTraceState {
+    /// Armed by RealTimeEngine::setConsumerSatTrace.  Gates both the tail harvest and the
+    /// per-key event recording (noteConsumerSatEvent_), so an unarmed
+    /// engine does no allocation and no map write anywhere on the epoch path.
+    bool armed{ false };
+    /// This epoch's harvested rows (cleared at the top of every processEpoch).
+    std::vector<ConsumerSatRow> rows;
+    /// This epoch's consumer reactions, "<sat>|<signal>" or "<sat>|CLK" -> the
+    /// action name(s).  Filled by noteConsumerSatEvent_ from the datum-break
+    /// seams (which run before the measurement update) and from the level check
+    /// (at the tail, before the harvest), and drained by traceConsumerSat_;
+    /// cleared with the row buffer.
+    std::map<std::string, std::string> events;
+};
 
 } // namespace GnssProcessor
