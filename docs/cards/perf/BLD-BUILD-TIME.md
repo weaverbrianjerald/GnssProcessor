@@ -6,10 +6,10 @@
 - **topic:** perf
 - **status:** open
 - **summary:** Pre-registered 2026-12-02 on the author's words of that day ("I don't mind taking some time to optimize our processing and analysis when possible."), relayed by the managing session with its reading of the run gate: on 2026-12-02 up to 16:30, 66 builds held 42 of the 74 slot-hours used and 631 data runs held 26; a median build takes 17 to 23 min of wall time against 52 s for a median run. Step 0 measures where a compile spends its time and how far the configuration and network driver headers fan out; step 1 builds a precompiled header of third-party and standard headers behind a CMake option; step 2 measures the debug-information format, the link and a test target of named files; steps 3 and 4 are proposals.
-- **dates:** 2026-12-02 (pre-registered; step 0; step 1, the precompiled header on by default; step 2 and the unity trial, unity batches on by default; step 3 prepared; step 4); 2026-12-04 (the unity batch spread dropped; the Release default of a clone proposed; run gate version 5 built beside the live gate, not switched)
+- **dates:** 2026-12-02 (pre-registered; step 0; step 1, the precompiled header on by default; step 2 and the unity trial, unity batches on by default; step 3 prepared; step 4); 2026-12-04 (the unity batch spread dropped; the Release default of a clone proposed; run gate version 5 built beside the live gate, not switched); 2026-12-21 (where round 50's build time went; the unity configuration leaves the colliding sources out by itself)
 - **knobs / posture:** no configuration key, no generated golden file and no output changes. CMake options: `GNSS_PCH` (on by default since `b72a1cb`), `GNSS_UNITY` with `GNSS_UNITY_BATCH_SIZE` 16 (off by default; `scripts/wt_build.ps1 -Unity`), `GNSS_TEST_FILES` (empty: no target); `GNSS_DEBUG_INFO` and `GNSS_FASTLINK` were measured and removed.
-- **code:** branch `build/compile-time-2026-12-02` from `int/2026-12-01` at `abd4b5a`, worktree `D:/GnssProcessorSupport/worktrees/bld`; the unity trial on `build/unity-2026-12-02` (worktree `bld_unity`, cherry-picked); proposal 1 of step 3 applied for review on `build/netcfg-split-2026-12-02` (worktree `bld_netcfg`); the Release default of a clone proposed on `build/unity-batch-2026-12-04` (worktree `bld_batch`, `7880c6a`).
-- **run dirs:** scripts, logs and readings in `D:/GnssProcessorSupport/gates/bld_2026-12-02/`.
+- **code:** branch `build/compile-time-2026-12-02` from `int/2026-12-01` at `abd4b5a`, worktree `D:/GnssProcessorSupport/worktrees/bld`; the unity trial on `build/unity-2026-12-02` (worktree `bld_unity`, cherry-picked); proposal 1 of step 3 applied for review on `build/netcfg-split-2026-12-02` (worktree `bld_netcfg`); the Release default of a clone proposed on `build/unity-batch-2026-12-04` (worktree `bld_batch`, `7880c6a`); the scan at configuration on `build/faster-rounds-2026-12-21` (worktree `buildtime`, `023edf6`).
+- **run dirs:** scripts, logs and readings in `D:/GnssProcessorSupport/gates/bld_2026-12-02/`; from 2026-12-21 in `D:/GnssProcessorSupport/gates/buildtime_1221/`.
 - **source:** the managing session's order of 2026-12-02 16:36; its tools `D:/GnssProcessorSupport/gates/manager_tools/{gate_kinds,ninja_sessions,gate_day}.py`; the Ninja log of worktree `gl5u`; card [EPC](EPC-ENGINE-EPOCH-COST.md) (the engine's run time).
 
 **Outcome.** An object's time is in the compiler's front end, mostly Eigen template work driven by the project's own headers. A precompiled header of third-party headers (`GNSS_PCH`) cuts a full or configuration-header build by 10 to 20 %; unity batches of `gnss_core` (`GNSS_UNITY`, 26 sources left out, off by default for now) cut the Release builds by a further 42 to 44 % (configuration-header rebuild 384.8 to 216.8 s) and Debug by 28 to 32 %, at about 25 s more for a one-source rebuild. Outputs byte-identical, suite 0 failed for both; the header is on by default. `/Z7` and fast link do not gain. The network section's own header is prepared as a script (36 % fewer objects per network key). Batches of 12 or 24, or the slowest batch spread, do not shorten the build (2026-12-04): on 10 cores it is bound by total work. Run gate version 5 (2026-12-04, built and tested beside the live gate, not switched) holds a line of 600 waiting requests at 6.6 CPU seconds a minute (measured with 600 real requests), against 820 for version 4, which filled all 20 logical processors.
@@ -299,3 +299,33 @@ The 820 CPU s a minute of version 4 is what the machine could give it (1,200 CPU
 - `switch_v5.py` dry runs in a scratch copy of the gate: version 4 to 5 at an empty line with three check requests (a run, a build, a batch), then version 5 to 4 at once with a request and a batch waiting (`dry_rollback_now.py`): both handed over within 1 s of the swap, both finished under version 4 with exit 0, no version 5 ticket in line 10 s after the swap.
 
 **The switch** (on the managing session's word, at an empty line). `py -3.14 D:/GnssProcessorSupport/gates/run_queue/manager_check/gate_v5/switch_v5.py --live` copies the live file to `slots_v4_backup_2026-12-04.py`, waits for an empty line, puts `slots_v5.py` in place with one `os.replace`, checks the checksum and the compilation, lists any earlier-version ticket 5 s later and sends three check requests. Rollback: `--live --rollback` at an empty line, `--live --rollback --now` at once. Rules 12 and 13 of `QUEUE.md` are drafted in `QUEUE_draft_v5.md` and go in at the switch.
+
+## 2026-12-21: where round 50's build time went, and the unity build made to configure itself
+
+Order of 2026-12-21 (the author: "Why are builds so slow?? Do we need a Debug when we already have Release?"). Sources `int/2026-12-01` at `e19ef8f`. The full reading is `D:/GnssProcessorSupport/gates/buildtime_1221/WHERE_THE_TIME_GOES.md`; its scripts are in `tools/`, their outputs in `data/`. It was made from logs on disk, without a build.
+
+**Round 50.** Release `gnss_processor` 963 s, Debug with every target 1,054 s, the suite in four shards 370 s, the self-test 6 s.
+
+| Finding | Figure | Read from |
+| --- | --- | --- |
+| The Release ran 6.5 steps at once on 20 logical processors: its script caps the jobs at 7 while its ticket held three of six slots | 6,143 s of work in 938 s | `.ninja_log` of worktree `round50`; `merge_r50/r50_rel.cmd` |
+| Unity batches are not in use: last built in round 10 (2026-12-05); on `e19ef8f` four pairs of sources collide | 4 pairs | `data/round_builds.txt`; `scripts/unity_scan.py` |
+| A kept tree would have rebuilt most of it | 216 of 418 engine objects, 83 % of the work | `data/incremental.txt` |
+| The same with `NetworkConfigTypes.hpp` untouched | 81 % of the work | `data/header_without.txt` |
+
+**What of this card is in force on 2026-12-21.** In every round build: the precompiled header, the network section's own header, run gate version 5. Not in the rounds: unity batches, the kept integration tree (since round 39), and the `-Plain` Debug build that proves each source carries its own includes (last about round 33, 2026-12-16).
+
+**The output of the unity engines on record.** The run folders of six integration builds of 2026-12-03 and 2026-12-04 hold the runs of the plain and of the unity engine. Compared again, file by file (`data/unity_pairs.txt`): 18 pairs; the six user starts are identical in every file; in the 12 network pairs 36 of 41 files are, all products among them. The other five are the same five in each pair, and field by field (`data/unity_pairs_fields.txt`) they differ only in times, dates, run and configuration paths with the configuration's hash, and the build's label.
+
+**The change (`023edf6`).** The configuration of a unity tree runs `scripts/unity_scan.py --cmake` and compiles the sources it names on their own. Nobody edits `GNSS_UNITY_EXCLUDE` by hand after a merge. A scan that fails stops the configuration. `wt_build.ps1 -Unity` configures on every call.
+
+**The check**, forecast first (`unity_syntax/FORECAST.md`), one gate slot, Release flags, syntax only (`/Zs`):
+
+- The configuration left out `PairStepDetector.cpp`, `NetworkRegionalWire.cpp`, `PacedFrames.cpp` and `OutputAge.cpp`, as forecast.
+- CMake's batches equal the scan's in content and order: 381 sources in 24 batches.
+- All 24 batches compile, 0 errors (`unity_syntax/summary.txt`). A first attempt failed on 23 of 24 with C1041: the check's own command line kept `/Zi` without `/FS`, so that its three compilers wrote one program database. It says nothing about the sources (`unity_syntax/run_attempt1_pdb.log`).
+- A second configuration leaves the batch files untouched and changes no compile command: `build.ninja` differs only in the list of CMake's own module files, and a third equals the second. It costs 13 s (`unity_syntax/markers.log`).
+
+**Not shown:** the link, the build time, the output and the suite of a unity build on these sources. They need a full build. The forecast from this card's ratios (0.43 of the work in Release, 0.65 for the Debug test program), not timed: Release 963 s to about 420 s at 7 jobs and 330 s at 10; Debug 1,054 s to about 720 s.
+
+**Debug or Release for the suite.** Debug stays for now. Two faults of December stopped a Debug suite on an assertion that a Release build does not have (`<vector>` line 1949 in round 21, `<random>` line 2548 on 2026-12-17), both in tests. By the compiler's own headers `_MSVC_STL_HARDENING=1` would show the first in an optimized build and not the second. Section 4 of the page lists what would have to be measured first.
