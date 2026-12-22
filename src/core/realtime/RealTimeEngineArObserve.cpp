@@ -35,7 +35,7 @@ constexpr double kPositionSigmaBarFloorM = 0.20;
 
 /**
  * @brief The observe-mode integer search (RealTimeEngineArObserve.cpp), called first by
- *        resolveAmbiguities (@c GnssProcessor::RealTimeEngine::resolveAmbiguities).
+ *        resolveAmbiguities.
  *
  * Self-gated on @c network.closed_loop.ar_observe (derived as
  * @c GnssConfig::arObserve) and on an applied update.  It forms the epoch's

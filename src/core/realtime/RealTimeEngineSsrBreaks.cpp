@@ -690,7 +690,7 @@ void RealTimeEngine::reactToDeclaredLevelSteps_(RtEpochContext& ctx) {
  * the record's orbit or clock content is
  * logged with both sources and the modelled-range change Δρ.  When |Δρ| exceeds
  * the threshold, the states that absorbed the old record's range are re-seeded
- * (reseedAfterEphemerisJump_ (@c GnssProcessor::RealTimeEngine::reseedAfterEphemerisJump_)): the satellite itself, or, when it is a
+ * (reseedAfterEphemerisJump_): the satellite itself, or, when it is a
  * between-satellite pivot, every other satellite of its constellation, whose
  * single-differenced states all carry the pivot's range.  Runs before the
  * measurement update, so this epoch's rows re-determine the states.  No-op when

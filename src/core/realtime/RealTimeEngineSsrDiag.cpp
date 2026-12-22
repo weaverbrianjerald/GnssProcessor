@@ -171,9 +171,9 @@ void RealTimeEngine::noteConsumerSatEvent_(const std::string& key, const char* a
 }
 
 /// Harvest this epoch's per-(sat, raw phase signal) rows into
-/// consumer_trace_.rows (@c GnssProcessor::RealTimeEngine::consumer_trace_.rows).  Runs at the processEpoch tail
+/// consumer_trace_.rows.  Runs at the processEpoch tail
 /// (post-update, post-AR) so the states and residuals it reads are the
-/// committed ones; no-op unless consumer_trace_.armed (@c GnssProcessor::RealTimeEngine::consumer_trace_.armed).
+/// committed ones; no-op unless consumer_trace_.armed.
 void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
     if (!consumer_trace_.armed) return;
 
