@@ -4655,16 +4655,19 @@ void perturbChainLedger(std::mt19937& rng, const ChainEpoch& e, NetworkRunContex
                 n.adm_generation       = 1;
                 n.adm_state            = GnssProcessor::ArcState::Tracking;
                 n.ep_adm_state_changed = epoch;
+                n.ep_adm_run_start     = epoch;
                 continue;
             }
             if (chance(rng, 0.03)) {   // reborn
                 ++r->adm_generation;
                 r->adm_state            = GnssProcessor::ArcState::Tracking;
                 r->ep_adm_state_changed = epoch;
+                r->ep_adm_run_start     = epoch;
             } else if (chance(rng, 0.03)) {   // a new run, or the gap and the return
                 r->adm_state = r->adm_state == GnssProcessor::ArcState::Tracking
                                    ? GnssProcessor::ArcState::Gap : GnssProcessor::ArcState::Reentered;
                 r->ep_adm_state_changed = epoch;
+                if (r->adm_state == GnssProcessor::ArcState::Reentered) r->ep_adm_run_start = epoch + 1;
             }
             if (chance(rng, 0.01)) net::putAmbFlagEp(ctx.entities, static_cast<int>(i), amb) = epoch;
         }
@@ -5131,6 +5134,67 @@ TEST(NetworkArcGraphOracle, KeptRowHasNoPruneFallbackToZero) {
             EXPECT_EQ(bed.ctx->counters.eq34_kept_held, 0) << what;
         }
         EXPECT_EQ(bed.ctx->counters.eq34_mismatch_epochs, 0) << what;
+    }
+}
+
+TEST(NetworkArcGraphOracle, KeptRowAndAnEpochWithheldRightAfterAnArcsReturn) {
+    // The path A - G01 - B - G02.  The arc B - G02 is away at epochs 4 and 5, back at 6 as a tree edge; the election of
+    // 7 runs and the epoch is withheld, so the roster audit never sees it; 8 and 9 are accepted.  The arc's phase never
+    // broke after 6: the ledger dates its run once, at the return, and every election holds the edge.  The control
+    // dates the run again at 8, where the ledger's state changed, as the stamp read it before: the election of 9 lets
+    // the edge go and reads its target again from the carry of the time before the pin.
+    LogManager lm;
+    const std::vector<std::string> names{"AAAA", "BBBB"};
+    const double lam = nominalWavelengthOfDigitM(System::GPS, '1');
+    ASSERT_GT(lam, 0.0);
+    const ChainEpoch whole = arcsChainEpoch(2, {{0, "G01"}, {1, "G01"}, {1, "G02"}});
+    const ChainEpoch away  = arcsChainEpoch(2, {{0, "G01"}, {1, "G01"}});
+    for (const bool from_return : {false, true}) {
+        const std::string what = from_return ? "dated once" : "the control, dated twice";
+        KeptBed bed = makeKeptBed(lm, true, 8300 + (from_return ? 1 : 0), names);
+        ASSERT_TRUE(bed.cfg && bed.ctx) << what;
+        ASSERT_TRUE(bed.ctx->knobs.eq34_row_kept) << what;
+        const auto& c = bed.ctx->counters;
+        for (long long ep = 1; ep <= 10; ++ep) {
+            const std::string at = what + ", epoch " + std::to_string(ep);
+            const double now_s = 30.0 * static_cast<double>(ep);
+            const bool out = ep == 4 || ep == 5;
+            bed.ctx->arc_ledger.beginEpoch(ep, now_s);
+            if (ep == 9) {
+                // The integer the edge was pinned at, and the stale chord carry the as-built rule re-reads.
+                putPrevTarget(*bed.ctx, 1, "G02", "L1C", 5.0 * lam);
+                putStaleCarry(*bed.ctx, 1, "G02", "L1C", 8.2 * lam);
+                const auto id = net::arcKey({1, "G02", "L1C"});
+                ASSERT_TRUE(id.has_value()) << at;
+                ArcRecord& rec = net::put(bed.ctx->entities.arcs, *id, &net::ArcState::ledger);
+                EXPECT_EQ(rec.ep_adm_run_start, 7) << at;       // the epoch after the return
+                EXPECT_EQ(rec.ep_adm_state_changed, 8) << at;   // Tracking, one accepted epoch late
+                if (!from_return) rec.ep_adm_run_start = rec.ep_adm_state_changed;
+            }
+            const ChainRun r = bed.elect(out ? away : whole, {}, now_s);
+            ASSERT_TRUE(r.events.phase_datum.chain) << at;
+            const ChainEdgeObs* e = keptEdge(*r.events.phase_datum.chain, 1, "G02");
+            ASSERT_EQ(e != nullptr, !out) << at;
+            if (ep == 7 || ep == 8) EXPECT_TRUE(e->row_armed) << at;   // the first election after the return holds it
+            if (ep == 9) {
+                EXPECT_TRUE(e->incumbent_same) << at;
+                EXPECT_EQ(e->row_armed, from_return) << at;
+                EXPECT_NEAR(e->target_m, (from_return ? 5.0 : 8.0) * lam, 1e-12) << at;
+                EXPECT_NEAR(e->pinmove_m, (from_return ? 0.0 : 3.0) * lam, 1e-12) << at;   // three cycles in the frame
+                EXPECT_EQ(e->step_m, from_return ? 0.0 : -e->pinmove_m) << at;
+                EXPECT_EQ(c.eq34_kept_not_ended, from_return ? 0 : 1) << at;
+                EXPECT_EQ(c.eq34_kept_from_return, from_return ? 1 : 0) << at;
+            }
+            if (ep == 10) EXPECT_TRUE(e->row_armed) << at;   // one election only, in the control too
+            if (ep == 7) continue;                           // withheld: no roster audit
+            std::set<ArcLedger::Key> admitted{{0, "G01", "L1C"}, {1, "G01", "L1C"}};
+            if (!out) admitted.insert({1, "G02", "L1C"});
+            std::vector<std::pair<ArcLedger::Key, ArcStep>> steps;
+            bed.ctx->arc_ledger.admitEpoch(admitted, steps);
+        }
+        EXPECT_EQ(c.eq34_kept_not_ended, from_return ? 0 : 1) << what;
+        EXPECT_EQ(c.eq34_kept_from_return, from_return ? 1 : 0) << what;
+        EXPECT_EQ(c.eq34_mismatch_epochs, 0) << what;
     }
 }
 
