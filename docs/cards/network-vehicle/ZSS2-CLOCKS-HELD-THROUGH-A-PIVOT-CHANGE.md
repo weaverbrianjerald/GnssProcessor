@@ -16,8 +16,8 @@
   tables: `D:/GnssProcessorSupport/gates/userside_1221/remedy/` (`make316.py`, `r316_lib.py`, `final316/`).
 - **source:** the managing session's orders of 2026-12-21 and 2026-12-22 ("the one thing missing is what you name, an observed run in which it acts"); card ZSS, section "2026-12-22: the candidate".
 
-**Outcome.** Open; a candidate for arming. In a young network on the simulator the pair ends every wrong decision (28 and 17 become 0), and rule K no longer takes a healthy station out. On day 316 (45 Oregon stations, 24 hours, sixteen changes of pivot, nine with GPS alone)
-all clocks stay held, no held integer differs (0 of 1,626,087 and 0 of 886,794 link-epochs), and users do not move after their first hour. On top of list A nothing gets slower; in the older pairs single satellites are fixed 2 to 9 minutes later. Open: a clock jump of the pivot is not answered today; the keys give up the cover of the epochs after a change.
+**Outcome.** Open; a candidate for arming together with a remedy not built yet. On the simulator the pair ends the wrong decisions of the two young networks that an early change of pivot spoils (28 and 17 become 0). On observed data (day 316, 45 Oregon stations: 24 hours with sixteen changes, and ten young networks) no held integer needed it and none differs; the
+stated accuracy after a change becomes right (worst station 0.32 to 0.96 of its honest variance, then 0.71 to 1.00) and 1 to 2 points more links are fixed in the next hour. Open: a clock jump of the pivot is not answered today at any epoch, and the keys give up the cover of the epochs after a change.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -179,3 +179,24 @@ The anchor's test takes each system's median residual out before it judges a clo
 - **A remedy, by reading, not built,** two places behind one key. (1) The decision that lets a jumping satellite's own clock go is made before the station rows are built (`network/state/CarryDisposition.cpp`, the last argument of `clockAnchorFoldDecide`) and asks for that satellite only; asked for the system's standing pivot as well, every clock measured against it is let
   go in that epoch, and today's gap is closed. (2) At a change, a clock event of the incoming pivot takes the change of reference back to its diagonal form (`network/solve/HandoverStransform.cpp`, the path of `sts_dense_fallback`), which refuses the keep and is today's harmless case. A jumping pivot that hands its role over in the election would come too late: the rows of the
   epoch are built before the election.
+
+## 2026-12-22: ten young networks on observed data
+
+The harm is shown on the simulator only, and in a network that has just started. So day 316's regional network, with list A, was started 15 minutes before each of the ten changes that a fresh start meets (`remedy/young_times.py`: a network takes the first satellite by name as pivot until it sets) and run until 90 minutes after it, as it is and with the
+two keys (`runs_n316/_rap_Y15_<start>`, `_held`; engine m1222r50d, the check on). Judged by the integers of the settled 24-hour network of the same day, free of frames and of the wind-up at restarts (`remedy/observed/read_young.py`). Forecast frozen: `remedy/FORECAST_young.md`.
+
+| reading, ten starts | forecast | as it is | with the two keys |
+|---|---|---|---|
+| starts with integers off that the twin does not have | 1 to 4 / 0 or 1 | **0** (one link for one epoch) | **0** (one link for three epochs) |
+| links off the settled network from the change on | 3 to 30 / a third | 32 on 6 starts | the same 32 |
+| the check in the four epochs after the change, lowest station, by start | 0.5 to 0.9 / 0.85 or more | 0.84 0.80 0.50 0.35 0.48 0.52 0.32 0.37 0.96 0.60 | 0.86 1.00 0.99 0.99 0.96 0.94 0.71 1.00 1.00 0.76 |
+| links with an integer, first, second, third half hour after the change | up by 0 to 3 points | 59.9, 88.4, 89.1 % | 61.6, 89.7, 89.7 % |
+| stations the verdict takes out | 0 to 2 | 0 | 0 |
+
+- **The forecast was wrong on the integers: the fault did no harm in ten observed starts,** although it is there in full: the worst station states a third to a half of its honest variance in six of the ten.
+- With the keys three starts stay below 0.9 (ONAB, ENTR twice): the released phase biases, open row O3 of card ZSS.
+- **The 32 links are not this fault's.** Twenty differ by one cycle on both bands, the signature of the wind-up count at the start of an arc, which the reader's correction misses there. Twelve differ by (3, 4) of Galileo's E1 and E5a: ONAB to E11, E02, E10, E15, E03, E34; YONC to E25, E02; KFRC to E11; GTPS to E05, twice. They stand in both columns, and which network is
+  right was not judged. The ten starts are a test bed for the screens against that pair.
+
+**What follows for an arming.** On observed data the keys improve the stated accuracy after a change and fix 1 to 2 points more links in the hour after it; no integer needed them. They extend a stiff carried prior over an edge without a response to a jump of the pivot, which the project's first standing invariant asks for before a field run. So the
+advice is: the two keys together with the remedy of the section before this one, not before it.
