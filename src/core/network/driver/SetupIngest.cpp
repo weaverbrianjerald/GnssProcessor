@@ -131,6 +131,8 @@ int networkSetupSync(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
         SyncSchedule schedule;
         schedule.union_of_stations = true;
         schedule.min_stations      = nc.epoch_schedule_min_stations;
+        schedule.run_offset_s      = config_.networkStartOffsetHours() * 3600.0;   // the two for the report's counts
+        schedule.run_length_s      = config_.getMaxDuration();
         if (closed_loop_on) schedule.not_keys.insert(cl.station.name);
         sync.setSchedule(std::move(schedule));
     }
