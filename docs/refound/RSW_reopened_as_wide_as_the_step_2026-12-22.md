@@ -5,10 +5,10 @@
 - **id:** RSW
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Opened 2026-12-22 on the managing session's order: after a slip the network must reopen the carried ambiguity as wide as the phase of that signal moved. In 24 networks it did not at 342 arcs, and in the Oregon network such an arc pulls its satellite at every other station: 35 pulls of 1 m and more in eight days, 16 wrong integers after them. One key, `network.amb_float_drop_jump_by_signal`, default off, with the doors as its cases: doors 1 and 2 here, doors 4 to 8 by the session regional-loss. Not proven yet.
-- **source:** `D:/GnssProcessorSupport/gates/band_step_1222/` (count, forecasts, arms); reports slipmove-r50b 15 and 16 and regional-loss 06, 08 and 09 in `D:/GnssProcessorSupport/gates/week_1221/reports/`; card [BER](BER_bad_epoch_response_2026-11-15.md) (the drop that covers its step, section 6)
+- **summary:** Opened 2026-12-22 on the managing session's order: after a slip the network must reopen the carried ambiguity as wide as the phase of that signal moved. In 24 networks it did not at 342 arcs, and in the Oregon network such an arc pulls its satellite at every other station: 35 pulls of 1 m and more in eight days, 16 wrong integers after them. One key, `network.amb_float_drop_jump_by_signal`, default off, with the doors as its cases: doors 1 and 2 here, doors 4 to 8 by the session regional-loss. All are written. Not proven yet.
+- **source:** `D:/GnssProcessorSupport/gates/band_step_1222/` (count, forecasts, arms); reports slipmove-r50b 15 and 16, regional-loss 06, 08 and 09 and cards-census 01, 08 and 10 in `D:/GnssProcessorSupport/gates/week_1221/reports/`; card [BER](BER_bad_epoch_response_2026-11-15.md) (the drop that covers its step, section 6)
 
-**Outcome.** Open. The drop of card BER covers the step of a slipped band, but only a step that somebody recorded and handed to it. Where the record is missing, the arc is reopened to 0.3 to 1 m about its old level, tens or hundreds of metres away, and the network keeps the wrong value too firmly. The ways in which the record gets lost are the doors below. Doors 1 and 2 are written, with their unit cases; door 1's engine is built and its cases pass; no proof run has ended. Doors 4 to 8 are being written on a branch from door 1's commit.
+**Outcome.** Open. The drop of card BER covers the step of a slipped band, but only a step that somebody recorded and handed to it. Where the record is missing, the arc is reopened to 0.3 to 1 m about its old level, tens or hundreds of metres away, and the network keeps the wrong value too firmly. The ways in which the record gets lost are the doors below. Doors 1 and 2 are written, with their unit cases; door 1's engine is built and its cases pass; no proof run has ended. Doors 4 to 8 are written too (section 7), door 8 with a limit for a stop of the whole network (section 10). The proof runs stand in the gate's line.
 
 ## 1. The fault
 
@@ -133,3 +133,31 @@ R2 had two halves. The integer's half was answered on 2026-11-20: a held integer
 The last row is the difference in kind. The older key gives up every level that a detector doubts. This one gives up only a level about which nothing is known.
 
 **The two are not to stay side by side.** Two comparisons decide which one goes, both with their rule frozen before the runs: day 317 for door 1 (`runs_bs/_rap_BD1_n317_24`, `gates/band_step_1222/FORECAST_older_key.md`), and three of the eight mornings for door 6 and the first hour of a start, which card BER left open in its section 17.3 (`runs_um/_rap_UO_n143_6`, `_n144_6`, `_n146_6`, third addendum of `gates/regional_loss_1221/build/FORECAST_doors.md`). If they are the same thing for doors 1 and 6, the older key gives the width and this change keeps its latches. If not, the older key is removed.
+
+## 10. 2026-12-22, afternoon: door 8 after a stop, a class that was missing, and what stays open
+
+From the card census's second reading of this branch (report cards-census 10 of the week) and the managing session's rulings on it.
+
+**Door 8 is limited.** As first written it gave up every level older than the carry's 900 s. After a stop of the whole network of more than 900 s that is every level at once. This works against the wind-up walk armed the same day (`network.stop_windup_walk`), which exists to carry them through. In two kept stops of one hour 1,022 and 953 levels came back, and all 604 that could be judged were right to 3 to 5 cm (the census's count). The rule now asks who was away. An arc missing at the last epoch that carried any gives its level up. An arc seen at that epoch was not away, the network was: its level comes back at birth strength, as without the key. The last epoch is read from the carry itself, so a process restarted after a stop is served as well. The unit case `AStopOfTheWholeNetworkKeepsTheLevelsHeldAtItsLastEpoch` holds it. The simulator's stop of one hour runs with the key and without it.
+
+**A class missing in section 7's table.** Returns that nobody measured and that only the wind-up restart reopens today, to birth strength: 14 with a carried level on the eight mornings, 7 judged, 5 wrong by 2.2 to 4.9 m. The change reaches them through door 7. All classes together: 23 wrong levels of 43 judged.
+
+**Planted returns with a known answer.** 24 returns on the simulator, 36 arcs, with a step and without one, flagged and not flagged (`network.inject`, kind `outage`): one run with the key and one without. Cases, reader and forecast: `gates/regional_loss_1221/build/` (`plan_plant.py`, `plant_read.py`, `FORECAST_doors.md`, fifth addendum).
+
+**Where two of the doors were on file before section 9's table:**
+
+| door | where | since |
+|---|---|---|
+| 5 | card [PRM3](../record/refound/PRM3_responses_2026-10-02.md), the row "pending-reseed": "still dead", the mark only re-seeds a value the solve does not feel | 2026-10-02 |
+| 8 | card [EVL](../record/refound/EVL_event_library_2026-11-18.md), the list's item 6: a past-horizon entry "is still injected, at birth variance, by design" | 2026-11-19 |
+
+**A station held back for one epoch keeps its levels.** Card [MEAS-ADMISSION-IMPL](../record/cards/raim-qc/MEAS-ADMISSION-IMPL.md) says the opposite: it refloats every arc of the station. That was written for the chord carry, which nothing watched during the missing epoch. The float vehicle's levels are watched: the screen holds back the observations from the solve and not from the slip tracker, which reads the raw phases of that epoch and would see a step. In five such cases on kept runs 93 levels came back, 79 could be judged, and none was wrong (the census's count).
+
+**Two defects beside the mend** (found by the documentation session, `gates/latex_docs_1222/CODE_FINDINGS_2.md`):
+
+- *The return test subtracts two different pairs of signals (wire_rt-14).* Covered. With the key the test no longer compares two different pairs. The return counts as unmeasured and its arcs are given up. An arc that had not slipped is given up with them, about six in 48 hours of a network of 58 stations; its own phase minus code, good to a metre, could not have cleared it.
+- *A band that the admission screen has refused enters the solve at full weight in an epoch with fewer than four usable satellites (net_ops-5).* Not covered: the station is skipped before the response, and no let-back is recorded. No kept run holds a case.
+
+**Open: a phase that comes back without its code.** The slip tracker reads phase and code together and does not see such a signal (card [SDM](../record/refound/SDM_slip_detector_map_2026-11-18.md), exception E1). None on the eight mornings; 18 on three Oregon days, 15 of them L2W at MDMT00USA. Two of the five that could be judged were 4 and 6 m off (the census's count).
+
+**Open, small: a measured step of 3 to 4 m.** On day 317 three arcs of MDMT00USA were reopened to 0.6 to 1.3 m after such a step, and their old level still pulled them. The step is split over the two bands with the code's help, and the share of the band that moved came out too small. It is no loss of the record and not part of this change.
