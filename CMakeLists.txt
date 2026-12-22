@@ -239,6 +239,7 @@ add_library(gnss_core STATIC
 	src/core/network/slip/SlipOracle.cpp
 	src/core/network/slip/CommonBandScope.cpp
 	src/core/network/slip/GfArcJump.cpp
+	src/core/network/slip/SatelliteStep.cpp
 	src/core/network/slip/ThreeCarrier.cpp
 	src/core/network/slip/PassASlipScan.cpp
 	src/core/network/slip/PassASlipDrains.cpp
@@ -1250,6 +1251,7 @@ add_executable(gnss_tests
     tests/network/test_network_live_record.cpp
     tests/network/test_network_sat_clock_event.cpp
     tests/network/test_network_iftd_sat_centre.cpp
+    tests/network/test_satellite_step.cpp
     tests/network/test_if_slip_trace_row.cpp
     tests/network/test_network_apriori_clock_track.cpp
     tests/network/test_brdc_clock_no_hold.cpp

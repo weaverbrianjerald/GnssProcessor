@@ -22,7 +22,9 @@
  *   - the driver: a common step of one satellite flags nowhere (it flags at every station with
  *     the knob off), a station slip on top of it is still a slip, a step of the reference
  *     satellite of two stations is kept there by the re-test, and the loader keeps the knob
- *     off by default and replaces a bad minimum.
+ *     off by default and replaces a bad minimum;
+ *   - the driver with the value "satellite" of the key (network/slip/SatelliteStep.hpp, card PCE):
+ *     the same four epochs, the two chains the reference gate has moved included.
  */
 
 #include <gtest/gtest.h>
@@ -35,6 +37,7 @@
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/slip/RawObservables.hpp"
+#include "network/slip/SatelliteStep.hpp"
 #include "network/slip/SlipQc.hpp"
 #include "network/state/StationParams.hpp"
 #include "rinex/MultiRinexSync.hpp"
@@ -322,13 +325,15 @@ struct CentreDriverHarness {
     std::shared_ptr<spdlog::logger> log{ quietLogger() };
     IfTdPairTallies            tally;
     bool                       on;
+    bool                       satellite;     ///< The key's value is "satellite".
     SlipQcCounters             counters;
     std::size_t                resets{ 0 };   ///< Reference reset keys the detectors returned.
 
-    explicit CentreDriverHarness(bool on_) : on(on_) {
+    explicit CentreDriverHarness(bool on_, bool satellite_ = false) : on(on_), satellite(satellite_) {
         const bool ok = loadConfig(on ? "on" : "off",
-                                   iftdConfig(on ? ", \"if_phase_td_sat_centre\": true"
-                                                 : std::string{}),
+                                   iftdConfig(!on ? std::string{}
+                                              : satellite ? ", \"if_phase_td_sat_centre\": \"satellite\""
+                                                          : ", \"if_phase_td_sat_centre\": true"),
                                    config, log_manager);
         EXPECT_TRUE(ok);
         for (int i = 0; i < kStations; ++i) {
@@ -353,8 +358,11 @@ struct CentreDriverHarness {
                           i == local_sta ? local : BandOffset{}));
             resets += pa.sta_if_resets[i].size();
         }
+        const SatelliteStepEpoch steps =
+            satellite ? satelliteStepEpoch(stations, present, /*i_lo=*/0, kStations, /*all_pairs=*/false)
+                      : SatelliteStepEpoch{};
         IfTdSatCentreSink sink{ config.getNetworkConfig().slip_qc.if_phase_td_sat_centre_min_stations,
-                                counters };
+                                counters, /*columns=*/nullptr, satellite ? &steps : nullptr };
         networkSlipIfTdDriver(pa, config, stations, present, /*i_lo=*/0, kStations,
                               /*carry_invariant=*/false, /*carry_warm=*/false,
                               carry_slipped_ambs, /*trace_flag_rates=*/false, fr, se,
@@ -427,6 +435,52 @@ TEST(IfTdSatCentreDriver, AReferenceThatAlsoSlippedIsRefloated) {
     EXPECT_EQ(h.counters.if_td_centre_refsat_refloated, 1);
 }
 
+/// The four epochs above with the value "satellite".
+TEST(IfTdSatCentreDriver, TheSatelliteFormFlagsACommonStepNowhere) {
+    CentreDriverHarness h(/*on=*/true, /*satellite=*/true);
+    h.epoch(0);
+    h.epoch(1);
+    h.epoch(2, clockStep("G04", 0.50));
+    EXPECT_EQ(h.T().flagged, 0);
+    EXPECT_EQ(h.counters.if_td_centre_flags_removed, kStations);
+    EXPECT_EQ(h.counters.if_td_centre_flags_added, 0);
+}
+
+TEST(IfTdSatCentreDriver, TheSatelliteFormStillFlagsAStationSlipOnTopOfTheStep) {
+    CentreDriverHarness h(/*on=*/true, /*satellite=*/true);
+    h.epoch(0);
+    h.epoch(1);
+    h.epoch(2, clockStep("G04", 0.50), l1Slip("G04", 2.0), /*local_sta=*/5);
+    EXPECT_EQ(h.T().flagged, 1);
+}
+
+/// The gate fires at the two stations whose reference stepped and moves their chains: both resets are kept and no value
+/// of the moved chains flags.
+TEST(IfTdSatCentreDriver, TheSatelliteFormKeepsTheMovedChains) {
+    CentreDriverHarness h(/*on=*/true, /*satellite=*/true);
+    h.epoch(0);
+    h.epoch(1);
+    const std::size_t before = h.resets;
+    h.epoch(2, clockStep("G01", 0.50));
+    EXPECT_EQ(h.resets - before, 2u);
+    EXPECT_EQ(h.stations[0].if_slip->getLastRefRebased().size(), 1u) << "the chain was moved";
+    EXPECT_EQ(h.stations[2].if_slip->getLastRefRebased().size(), 0u);
+    EXPECT_EQ(h.counters.if_td_centre_refsat_kept, 2);
+    EXPECT_EQ(h.counters.if_td_centre_refsat_refloated, 0);
+    EXPECT_EQ(h.T().flagged, 0);
+    h.epoch(3);
+    EXPECT_TRUE(h.stations[0].if_slip->getLastRefRebased().empty()) << "the record is the epoch's";
+}
+
+TEST(IfTdSatCentreDriver, TheSatelliteFormRefloatsAReferenceThatAlsoSlipped) {
+    CentreDriverHarness h(/*on=*/true, /*satellite=*/true);
+    h.epoch(0);
+    h.epoch(1);
+    h.epoch(2, clockStep("G01", 0.50), l1Slip("G01", 2.0), /*local_sta=*/0);
+    EXPECT_EQ(h.counters.if_td_centre_refsat_kept, 1);
+    EXPECT_EQ(h.counters.if_td_centre_refsat_refloated, 1);
+}
+
 // --- the loader ------------------------------------------------------------------------
 
 TEST(IfTdSatCentreDriver, ConfigDefaultsOff) {
@@ -434,7 +488,7 @@ TEST(IfTdSatCentreDriver, ConfigDefaultsOff) {
     GnssConfig cfg;
     ASSERT_TRUE(loadConfig("default", iftdConfig(""), cfg, log));
     const SlipQcConfig& sq = cfg.getNetworkConfig().slip_qc;
-    EXPECT_FALSE(sq.if_phase_td_sat_centre);
+    EXPECT_EQ(sq.if_phase_td_sat_centre, SlipQcConfig::IfTdCentre::None);
     EXPECT_EQ(sq.if_phase_td_sat_centre_min_stations, 4);
 }
 
@@ -443,7 +497,8 @@ TEST(IfTdSatCentreDriver, ConfigParsesTheKnobAndReplacesABadMinimum) {
     GnssConfig cfg;
     ASSERT_TRUE(loadConfig("armed", iftdConfig(
         ", \"if_phase_td_sat_centre\": true, \"if_phase_td_sat_centre_min_stations\": 6"), cfg, log));
-    EXPECT_TRUE(cfg.getNetworkConfig().slip_qc.if_phase_td_sat_centre);
+    EXPECT_EQ(cfg.getNetworkConfig().slip_qc.if_phase_td_sat_centre,
+              SlipQcConfig::IfTdCentre::StationAndSatellite);
     EXPECT_EQ(cfg.getNetworkConfig().slip_qc.if_phase_td_sat_centre_min_stations, 6);
     GnssConfig bad;
     ASSERT_TRUE(loadConfig("bad", iftdConfig(

@@ -1,0 +1,412 @@
+/**
+ * @file test_satellite_step.cpp
+ * @brief The satellites' own between-epoch steps (network/slip/SatelliteStep.hpp, card PCE section 11): the reading,
+ *        the value the slip test pools, the release bar, the PASS A release stage and the loader's three keys.
+ *
+ * The between-epoch IF phase double difference of satellite s at station i is
+ * dd_i(s) = e_s - e_ref(i) + (what is station i's alone) + noise.  The reading gives e_s per satellite; the slip test
+ * takes it out and puts the reference's back, so what is left is the station's.
+ *
+ * Covered:
+ *   - a satellite's step is its part, is taken out at every station, and is read about its constellation's median;
+ *   - a slip at one station stays in that station's value at its full size;
+ *   - a step of a station's own reference that no gate caught stays in every value of that station (the value the
+ *     "true" form of the key swallows);
+ *   - a satellite that every station has as its reference is read from their shares, and its step is put back;
+ *   - a chain the reference gate has moved is not corrected twice, and its reference is still read;
+ *   - fewer than five readings read nothing and leave the raw values;
+ *   - the release bar: the floor, the satellite's own ordinary step, and the history it is read from;
+ *   - the release stage: the epoch's map, its event row and counters, the first writer kept, off reads nothing;
+ *   - the loader: the three values of the slip-test key, the defaults, and what is refused.
+ * The driver with this form on real detectors is in test_network_iftd_sat_centre.cpp.
+ */
+
+#include <gtest/gtest.h>
+
+#include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "logging/LogManager.hpp"
+#include "network/diag/RunTraces.hpp"
+#include "network/driver/Epoch.hpp"
+#include "network/slip/PassASlipDrains.hpp"
+#include "network/slip/SatelliteStep.hpp"
+#include "network/state/Entities.hpp"
+#include "network/state/RunContext.hpp"
+#include "rinex/MultiRinexSync.hpp"
+
+#include <spdlog/spdlog.h>
+#include <spdlog/sinks/null_sink.h>
+
+#include <algorithm>
+#include <cmath>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+#include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+
+using namespace GnssProcessor;
+
+namespace {
+
+namespace fs = std::filesystem;
+
+/// A deterministic +-3 mm scatter for cell (i, j).
+double wobble(int i, int j) {
+    static constexpr double w[7] = { 0.0011, -0.0024, 0.0030, -0.0006, 0.0017, -0.0029, 0.0004 };
+    return w[(i * 3 + j * 5) % 7];
+}
+
+constexpr double kTol = 0.008;   ///< The scatter's reach through a few medians.
+
+/// A pool of @p n_sta stations and the satellites G01..G07.  Station i's reference is @p ref(i).  Each value is built
+/// from the satellites' steps @p step (m) as the double difference is, plus @p local of its (station, satellite).
+template <class RefOf>
+std::vector<IfTdCentreSample> pool(int n_sta, RefOf ref, const std::map<std::string, double>& step,
+                                   const std::map<std::pair<int, std::string>, double>& local = {}) {
+    const auto at = [](const auto& m, const auto& k) {
+        const auto it = m.find(k);
+        return it == m.end() ? 0.0 : it->second;
+    };
+    std::vector<IfTdCentreSample> out;
+    for (int i = 0; i < n_sta; ++i) {
+        const std::string r = ref(i);
+        for (int j = 1; j <= 7; ++j) {
+            const std::string sat = "G0" + std::to_string(j);
+            if (sat == r) { out.push_back({ i, sat, 0.0, true }); continue; }
+            const double v = at(step, sat) - at(step, r) + at(local, std::pair{ i, sat })
+                             - at(local, std::pair{ i, r }) + wobble(i, j);
+            out.push_back({ i, sat, v, false });
+        }
+    }
+    return out;
+}
+
+/// Stations 0 and 1 have G01 as their reference, the others G02, so both have a part of their own.
+std::string mixedRef(int i) { return i < 2 ? "G01" : "G02"; }
+
+double leftOf(const SatelliteStepFit& f, const std::vector<IfTdCentreSample>& p, int sta,
+              const std::string& sat) {
+    for (const auto& s : p)
+        if (s.sta == sta && s.sat == sat) return satelliteStepTakenOut(f, s);
+    ADD_FAILURE() << "no sample " << sta << " " << sat;
+    return 0.0;
+}
+
+SatelliteStepEpoch onePair(const SatelliteStepFit& f) {
+    SatelliteStepEpoch e;
+    e.pair["L1C_L2W"] = f;
+    return e;
+}
+
+int row(int sta) { return ifTdSatCentreRow({ sta, "G01", 0.0, false }); }
+
+}  // namespace
+
+// --- the reading and the slip test's value ------------------------------------------------
+
+TEST(SatelliteStep, ACommonStepIsTheSatellitesPartAndLeavesNoValue) {
+    const auto p = pool(10, mixedRef, { { "G04", 0.12 } });
+    const SatelliteStepFit f = satelliteStepFit(p, {});
+    for (const auto& s : p) EXPECT_LT(std::abs(satelliteStepTakenOut(f, s)), kTol) << s.sta << s.sat;
+    const auto read = satelliteStepReads(onePair(f));
+    ASSERT_EQ(read.count("G04"), 1u);
+    EXPECT_NEAR(read.at("G04").step_m, 0.12, kTol);
+    EXPECT_EQ(read.at("G04").n, 10);
+    EXPECT_FALSE(read.at("G04").reference_only);
+    for (const auto& [sat, r] : read)
+        if (sat != "G04") EXPECT_LT(std::abs(r.step_m), kTol) << sat;
+}
+
+TEST(SatelliteStep, AStationSlipKeepsItsFullSize) {
+    const auto p = pool(10, mixedRef, { { "G04", 0.12 } }, { { { 3, "G05" }, 0.214 } });
+    const SatelliteStepFit f = satelliteStepFit(p, {});
+    EXPECT_NEAR(leftOf(f, p, 3, "G05"), 0.214, kTol);
+    EXPECT_LT(std::abs(leftOf(f, p, 3, "G04")), kTol);
+    EXPECT_LT(std::abs(leftOf(f, p, 4, "G05")), kTol);
+}
+
+/// Station 6's reference slips by 2.2 m and no gate catches it: every value of the station carries it, and only of that
+/// station.  The station's part of the fit is the same number, which the "true" form takes out.
+TEST(SatelliteStep, AnUncaughtStepOfAStationsReferenceStaysInItsValues) {
+    const auto p = pool(10, mixedRef, { { "G04", 0.12 } }, { { { 6, "G02" }, 2.20 } });
+    const SatelliteStepFit f = satelliteStepFit(p, {});
+    for (const std::string sat : { "G01", "G03", "G04", "G05", "G06", "G07" }) {
+        EXPECT_NEAR(leftOf(f, p, 6, sat), -2.20, kTol) << sat;
+        EXPECT_LT(std::abs(leftOf(f, p, 5, sat)), kTol) << sat;
+    }
+    for (const auto& s : p)
+        if (s.sta == 6 && !s.is_ref) EXPECT_LT(std::abs(ifTdSatCentred(f.fit, s)), kTol) << "the \"true\" form";
+}
+
+TEST(SatelliteStep, AReferenceNoStationTracksOtherwiseIsReadFromTheStationsSharingIt) {
+    const auto p = pool(8, [](int) { return std::string("G01"); }, { { "G01", 0.09 } });
+    const SatelliteStepFit f = satelliteStepFit(p, {});
+    EXPECT_EQ(f.reference_only.count("G01"), 1u);
+    const auto read = satelliteStepReads(onePair(f));
+    ASSERT_EQ(read.count("G01"), 1u);
+    EXPECT_NEAR(read.at("G01").step_m, 0.09, kTol);
+    EXPECT_EQ(read.at("G01").n, 8);
+    EXPECT_TRUE(read.at("G01").reference_only);
+    for (const auto& s : p) EXPECT_LT(std::abs(satelliteStepTakenOut(f, s)), kTol) << s.sta << s.sat;
+}
+
+/// Four stations share the reference: below the least number, so it has no part, and its step stays in the values.
+TEST(SatelliteStep, AReferenceSharedByFourStationsIsNotRead) {
+    const auto ref = [](int i) { return std::string(i < 4 ? "G01" : "G02"); };
+    auto p = pool(12, ref, { { "G01", 0.09 } });
+    p.erase(std::remove_if(p.begin(), p.end(),
+                           [](const IfTdCentreSample& s) { return s.sat == "G01" && !s.is_ref; }),
+            p.end());
+    const SatelliteStepFit f = satelliteStepFit(p, {});
+    EXPECT_EQ(satelliteStepReads(onePair(f)).count("G01"), 0u);
+    EXPECT_NEAR(leftOf(f, p, 0, "G05"), -0.09, kTol);
+    EXPECT_LT(std::abs(leftOf(f, p, 7, "G05")), kTol);
+}
+
+/// G01 steps by 0.5 m and is the reference of stations 0 and 1, whose gate takes the median out of the chain.  Without
+/// the record of the move the reference's part would be put back into values that no longer lack it.
+TEST(SatelliteStep, AChainTheGateHasMovedIsNotCorrectedTwice) {
+    auto p = pool(10, mixedRef, { { "G01", 0.50 } });
+    for (auto& s : p)
+        if (s.sta < 2 && !s.is_ref) s.dd += 0.50;   // the gate's median, -0.50, taken out
+    const std::map<int, double> moved = { { row(0), -0.50 }, { row(1), -0.50 } };
+    const SatelliteStepFit f = satelliteStepFit(p, moved);
+    for (const auto& s : p) EXPECT_LT(std::abs(satelliteStepTakenOut(f, s)), kTol) << s.sta << s.sat;
+    EXPECT_NEAR(satelliteStepReads(onePair(f)).at("G01").step_m, 0.50, kTol);
+    EXPECT_NEAR(leftOf(satelliteStepFit(p, {}), p, 0, "G05"), 0.50, kTol) << "the double correction";
+}
+
+/// The same with G01 every station's reference: the shares are read with the gate's median put back.
+TEST(SatelliteStep, AReferenceIsReadThroughTheMovedChainsThatShareIt) {
+    auto p = pool(8, [](int) { return std::string("G01"); }, { { "G01", 0.50 } });
+    std::map<int, double> moved;
+    for (int i = 0; i < 8; ++i) moved[row(i)] = -0.50;
+    for (auto& s : p)
+        if (!s.is_ref) s.dd += 0.50;
+    const SatelliteStepFit f = satelliteStepFit(p, moved);
+    EXPECT_NEAR(satelliteStepReads(onePair(f)).at("G01").step_m, 0.50, kTol);
+    for (const auto& s : p) EXPECT_LT(std::abs(satelliteStepTakenOut(f, s)), kTol) << s.sta << s.sat;
+}
+
+TEST(SatelliteStep, FewerThanFiveReadingsReadNothing) {
+    const auto p = pool(4, [](int) { return std::string("G01"); }, { { "G04", 0.12 } });
+    const SatelliteStepFit f = satelliteStepFit(p, {});
+    EXPECT_TRUE(satelliteStepReads(onePair(f)).empty());
+    for (const auto& s : p) EXPECT_EQ(satelliteStepTakenOut(f, s), s.dd);
+}
+
+/// A step that every satellite of the constellation has cancels against the reference: it is in no value and is read nowhere.
+TEST(SatelliteStep, AStepCommonToTheConstellationIsNotSeen) {
+    std::map<std::string, double> all;
+    for (int j = 1; j <= 7; ++j) all["G0" + std::to_string(j)] = 0.194;
+    const SatelliteStepFit f = satelliteStepFit(pool(10, mixedRef, all), {});
+    for (const auto& [sat, r] : satelliteStepReads(onePair(f))) EXPECT_LT(std::abs(r.step_m), kTol) << sat;
+}
+
+/// The pair with the most readings speaks for a satellite; a tie keeps the first pair.
+TEST(SatelliteStep, TheReadComesFromThePairWithTheMostReadings) {
+    SatelliteStepEpoch e;
+    e.pair["L1C_L2W"] = satelliteStepFit(pool(6, mixedRef, { { "G04", 0.10 } }), {});
+    e.pair["L1C_L5Q"] = satelliteStepFit(pool(9, mixedRef, { { "G04", 0.20 } }), {});
+    EXPECT_NEAR(satelliteStepReads(e).at("G04").step_m, 0.20, kTol);
+    e.pair["L1C_L2W"] = satelliteStepFit(pool(9, mixedRef, { { "G04", 0.10 } }), {});
+    EXPECT_NEAR(satelliteStepReads(e).at("G04").step_m, 0.10, kTol);
+}
+
+// --- the bar ------------------------------------------------------------------------------
+
+TEST(SatelliteStep, TheBarIsTheFloorUntilTheHistoryIsLongEnough) {
+    std::vector<double> sizes(9, 0.030);
+    EXPECT_FALSE(satelliteStepTest(sizes, 0.0199, 0.02, 4.0).release);
+    ASSERT_EQ(sizes.size(), 10u);
+    sizes.assign(9, 0.030);
+    const SatelliteStepVerdict v = satelliteStepTest(sizes, -0.021, 0.02, 4.0);
+    EXPECT_TRUE(v.release);
+    EXPECT_EQ(v.bar_m, 0.02);
+    EXPECT_EQ(v.ordinary_m, 0.0);
+}
+
+TEST(SatelliteStep, ANoisyClocksOwnOrdinaryStepRaisesItsBar) {
+    std::vector<double> sizes(20, 0.015);
+    const SatelliteStepVerdict v = satelliteStepTest(sizes, 0.085, 0.02, 4.0);
+    EXPECT_NEAR(v.ordinary_m, 1.4826 * 0.015, 1e-12);
+    EXPECT_NEAR(v.bar_m, 4.0 * 1.4826 * 0.015, 1e-12);
+    EXPECT_FALSE(v.release);
+    EXPECT_TRUE(satelliteStepTest(sizes, -0.095, 0.02, 4.0).release);
+    std::vector<double> quiet(20, 0.001);
+    EXPECT_EQ(satelliteStepTest(quiet, 0.019, 0.02, 4.0).bar_m, 0.02) << "the floor holds for a quiet clock";
+}
+
+TEST(SatelliteStep, TheHistoryKeepsTheLastSixtySizes) {
+    std::vector<double> sizes;
+    for (int k = 0; k < 70; ++k) satelliteStepTest(sizes, k % 2 ? 0.001 * k : -0.001 * k, 1.0, 4.0);
+    ASSERT_EQ(sizes.size(), kSatelliteStepWindow);
+    EXPECT_NEAR(sizes.front(), 0.010, 1e-12);
+    EXPECT_NEAR(sizes.back(), 0.069, 1e-12);
+}
+
+// --- the loader ---------------------------------------------------------------------------
+
+namespace {
+
+/// @p slip goes into network.cycle_slip, @p network into network.
+fs::path writeConfig(const std::string& tag, const std::string& slip, const std::string& network) {
+    const fs::path p = gnss_test::tempDir() / ("satellite_step_cfg_" + tag + ".json");
+    std::ofstream(p) << "{\n"
+        "  \"processing\": {\n"
+        "    \"mode\": \"ppp-rtk-network\",\n"
+        "    \"active_systems\": [ \"GPS\" ],\n"
+        "    \"signal_priorities\": { \"GPS\": \"WC\" }\n"
+        "  },\n"
+        "  \"network\": {\n"
+        "    \"clock_datum_station\": \"AAAA\",\n"
+        "    \"cycle_slip\": { " << slip << " },\n" << network <<
+        "    \"stations\": [\n"
+        "      { \"name\": \"AAAA\", \"position_ecef\": [ -2493304.99, -4655214.79, 3565497.67 ] },\n"
+        "      { \"name\": \"BBBB\", \"position_ecef\": [ -2281621.75, -1453585.08, 5756964.89 ] }\n"
+        "    ]\n"
+        "  }\n"
+        "}\n";
+    return p;
+}
+
+struct Loaded {
+    LogManager log;
+    GnssConfig cfg;
+    bool       ok{ false };
+    Loaded(const std::string& tag, const std::string& slip, const std::string& network = "") {
+        const fs::path p = writeConfig(tag, slip, network);
+        ok = cfg.loadFromJson(p, log);
+        std::error_code ec; fs::remove(p, ec);
+    }
+    SlipQcConfig::IfTdCentre centre() const { return cfg.getNetworkConfig().slip_qc.if_phase_td_sat_centre; }
+};
+
+const std::string kTd = "\"if_phase_td\": true";
+const std::string kAnchor = "    \"clock_temporal_anchor\": true,\n";
+const std::string kRelease = "    \"clock_anchor_step_release\": true,\n";
+
+/// True when the load fails, by a returned false or by a refusal it throws.
+bool refused(const std::string& tag, const std::string& slip, const std::string& network = "") {
+    try { return !Loaded(tag, slip, network).ok; } catch (const std::exception&) { return true; }
+}
+
+}  // namespace
+
+TEST(SatelliteStepConfig, TheSlipTestKeyTakesThreeValues) {
+    EXPECT_EQ(Loaded("none", kTd).centre(), SlipQcConfig::IfTdCentre::None);
+    EXPECT_EQ(Loaded("false", kTd + ", \"if_phase_td_sat_centre\": false").centre(),
+              SlipQcConfig::IfTdCentre::None);
+    EXPECT_EQ(Loaded("true", kTd + ", \"if_phase_td_sat_centre\": true").centre(),
+              SlipQcConfig::IfTdCentre::StationAndSatellite);
+    EXPECT_EQ(Loaded("sat", kTd + ", \"if_phase_td_sat_centre\": \"satellite\"").centre(),
+              SlipQcConfig::IfTdCentre::Satellite);
+    EXPECT_TRUE(refused("text", kTd + ", \"if_phase_td_sat_centre\": \"satelite\""));
+    EXPECT_TRUE(refused("number", kTd + ", \"if_phase_td_sat_centre\": 1"));
+}
+
+TEST(SatelliteStepConfig, TheReleaseIsOffByDefaultAndRefusedWithoutWhatItNeeds) {
+    const Loaded off("off", kTd, kAnchor);
+    ASSERT_TRUE(off.ok);
+    EXPECT_FALSE(off.cfg.getNetworkConfig().clock_anchor_step_release);
+    EXPECT_EQ(off.cfg.getNetworkConfig().clock_anchor_step_release_floor_m, 0.02);
+    EXPECT_EQ(off.cfg.getNetworkConfig().clock_anchor_step_release_k, 4.0);
+    EXPECT_TRUE(Loaded("on", kTd, kAnchor + kRelease).ok);
+    EXPECT_TRUE(refused("no_anchor", kTd, kRelease));
+    EXPECT_TRUE(refused("no_td", "\"if_phase_td\": false", kAnchor + kRelease));
+    EXPECT_TRUE(refused("floor", kTd, kAnchor + kRelease + "    \"clock_anchor_step_release_floor_m\": 0.0,\n"));
+    EXPECT_TRUE(refused("k", kTd, kAnchor + kRelease + "    \"clock_anchor_step_release_k\": -1.0,\n"));
+}
+
+// --- the release stage --------------------------------------------------------------------
+
+namespace {
+
+/// The stage's epoch: a run context, an event trace and the PASS A view over empty station buffers.
+struct Stage {
+    Loaded                                   L;
+    fs::path                                 dir;
+    NetworkRunContext                        ctx;
+    NetworkRunTraces                         traces;
+    SyncedEpoch                              se;
+    std::vector<NetStation>                  stations;
+    std::vector<std::vector<PppObservation>> modeled;
+    std::vector<bool>                        present;
+    std::set<std::string>                    shared;
+    std::set<std::pair<int, std::string>>    slipped;
+    SlipQcChannel                            qc;
+    EpochEvents                              events;
+    FlagRate                                 fr;
+    PassABuffers                             pa{ 0 };
+    std::vector<std::map<std::string, DropReason>> drops;
+    std::shared_ptr<spdlog::logger>          log{ std::make_shared<spdlog::logger>(
+        "test_satellite_step", std::make_shared<spdlog::sinks::null_sink_mt>()) };
+
+    explicit Stage(const std::string& tag, bool on = true)
+        : L(tag, kTd, kAnchor + (on ? kRelease : std::string{})),
+          dir(gnss_test::tempDir() / ("satellite_step_" + tag)),
+          ctx(L.cfg, L.cfg.getNetworkConfig()), traces((fs::create_directories(dir), dir)) {
+        EXPECT_TRUE(L.ok);
+        se.time = GnssTime{ 2426, 172800.0 };
+        traces.events_trace.open(traces.events_trace_path);
+    }
+    ~Stage() { std::error_code ec; traces.events_trace.close(); fs::remove_all(dir, ec); }
+
+    void epoch(const std::map<std::string, double>& step) {
+        const PassAView v{ se, ctx, traces, L.cfg, log, 30.0, 0.0, true, stations, modeled, present, shared,
+                           slipped, qc, events.slip, 0, false, 1, false, false, false, false,
+                           ctx.entities.arcs, fr, nullptr, 0, pa, false, drops };
+        passAClockStepReleaseStage(v, onePair(satelliteStepFit(pool(10, mixedRef, step), {})));
+        se.time.tow += 30.0;
+    }
+    int eventRows() {
+        traces.events_trace.flush();
+        std::ifstream f(traces.events_trace_path);
+        std::string line;
+        int n = 0;
+        while (std::getline(f, line)) n += line.find("clock_step_release") != std::string::npos;
+        return n;
+    }
+};
+
+}  // namespace
+
+TEST(SatelliteStepRelease, AStepBeyondTheBarIsTheAnchorsClockEvent) {
+    Stage s("release");
+    for (int k = 0; k < 12; ++k) s.epoch({});
+    EXPECT_TRUE(s.events.slip.sat_clock_step.empty()) << "quiet epochs release nothing";
+    s.epoch({ { "G04", 0.12 }, { "G06", -0.30 } });
+    ASSERT_EQ(s.events.slip.sat_clock_step.size(), 2u);
+    EXPECT_NEAR(s.events.slip.sat_clock_step.at("G04"), 0.12, kTol);
+    EXPECT_NEAR(s.events.slip.sat_clock_step.at("G06"), -0.30, kTol);
+    EXPECT_EQ(s.qc.counters.clock_step_released, 2);
+    EXPECT_EQ(s.qc.counters.clock_step_read, 13 * 7);
+    EXPECT_NEAR(s.qc.counters.clock_step_max_m, 0.30, kTol);
+    EXPECT_EQ(s.eventRows(), 2);
+    const auto* sizes = net::getSat(s.ctx.entities.sats, "G04", &net::SatelliteState::clock_step_sizes);
+    ASSERT_NE(sizes, nullptr);
+    EXPECT_EQ(sizes->size(), 13u);
+}
+
+/// The pooled clock event rule wrote the satellite's step first: its value stays.
+TEST(SatelliteStepRelease, AStepAlreadyDeclaredStays) {
+    Stage s("declared");
+    s.events.slip.sat_clock_step["G04"] = 0.111;
+    s.epoch({ { "G04", 0.12 } });
+    EXPECT_EQ(s.events.slip.sat_clock_step.at("G04"), 0.111);
+}
+
+TEST(SatelliteStepRelease, OffNothingIsReadOrWritten) {
+    Stage s("off", /*on=*/false);
+    s.epoch({ { "G04", 0.50 } });
+    EXPECT_TRUE(s.events.slip.sat_clock_step.empty());
+    EXPECT_EQ(s.qc.counters.clock_step_read, 0);
+    EXPECT_EQ(s.eventRows(), 0);
+    EXPECT_EQ(net::getSat(s.ctx.entities.sats, "G04", &net::SatelliteState::clock_step_sizes), nullptr);
+}

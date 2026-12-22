@@ -316,8 +316,16 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     bool mw_carry_warm = carry_warm;
     passAResumeSlipWarmup(v, mw_carry_warm);
     passAThreeCarrierTestStage(v);  // the three-carrier test: read by the verdict's code-outlier rule
+    // The satellites' own between-epoch steps, read once: the preview inside the common-band
+    // verdict, the IF-TD driver and the clock anchor's release take the same numbers.  Null for the
+    // slip test unless network.cycle_slip.if_phase_td_sat_centre is "satellite".
+    const SlipQcConfig& sq_centre = config_.getNetworkConfig().slip_qc;
+    const SatelliteStepEpoch satellite_steps = passASatelliteStepStage(v);
+    const SatelliteStepEpoch* slip_test_steps =
+        sq_centre.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite ? &satellite_steps
+                                                                                : nullptr;
     CommonBandEpoch common_band;
-    passACommonBandVerdict(v, common_band);
+    passACommonBandVerdict(v, common_band, slip_test_steps);
     const CommonBandEpoch* common_band_ptr = common_band.armed ? &common_band : nullptr;
 
     std::map<net::ArcTuple, RelevelPend> relevel_pend =
@@ -330,12 +338,14 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
         config_.getNetworkConfig().slip_qc.if_phase_td_sat_clock_event ? &sat_clock_sink : nullptr;
     // The two-way centring sink (its parameter and the slip-QC counters): nullptr when
     // the knob is off, so the driver centres nothing (byte-identical).
-    const SlipQcConfig& sq_centre = config_.getNetworkConfig().slip_qc;
     IfTdSatCentreSink sat_centre_sink{sq_centre.if_phase_td_sat_centre_min_stations, qc.counters,
-                                      ctx.knobs.apriori_track_on ? &slip_ev.sat_centre_col : nullptr};
+                                      ctx.knobs.apriori_track_on ? &slip_ev.sat_centre_col : nullptr,
+                                      slip_test_steps};
     IfTdSatCentreSink* sat_centre_ptr =
-        sq_centre.if_phase_td_sat_centre ? &sat_centre_sink : nullptr;
+        sq_centre.if_phase_td_sat_centre != SlipQcConfig::IfTdCentre::None ? &sat_centre_sink
+                                                                           : nullptr;
     passAIfTdStage(v, relevel_ptr, relevel_pend, common_band_ptr, sat_clock_ptr, sat_centre_ptr);
+    passAClockStepReleaseStage(v, satellite_steps);   // after the driver: see the stage
     passAGfArcJumpStage(v, relevel_ptr, relevel_pend, common_band_ptr);
     passAThreeCarrierStage(v, relevel_ptr, relevel_pend, common_band_ptr);
     passAWindupRestartStage(v, relevel_ptr, relevel_pend);

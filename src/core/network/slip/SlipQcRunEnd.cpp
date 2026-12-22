@@ -21,6 +21,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "model/PppModel.hpp"
 #include "slip/IfPhaseSlipDetector.hpp"
+#include "network/slip/SatelliteStep.hpp"   // kSatelliteStepMinStations
 #include "network/slip/SlipQc.hpp"
 
 #include <algorithm>
@@ -978,21 +979,51 @@ static int networkIfTdSatClockRunEnd(const NetworkRunEndView& v) {
  */
 static int networkIfTdSatCentreRunEnd(const NetworkRunEndView& v) {
     const SlipQcConfig& sq = v.config.getNetworkConfig().slip_qc;
-    if (!v.config.networkCycleSlipIfPhaseTd() || !sq.if_phase_td_sat_centre) return 0;
+    const bool satellite_only = sq.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite;
+    if (!v.config.networkCycleSlipIfPhaseTd()
+        || sq.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::None) return 0;
     const SlipQcCounters& cnt = v.run.engines.slip_qc.counters;
     const auto& h = cnt.if_td_centre_col_hist;
-    v.log->info("Network (IF-TD two-way centring): {} pool(s) centred; {} satellite column(s) "
+    v.log->info("Network (IF-TD {}): {} pool(s) centred; {} satellite column(s) "
                 "fitted (min {} non-reference samples), {} left thin; |column| < 5 mm {}, 5-10 "
                 "mm {}, 10-20 mm {}, 20-50 mm {}, 50-100 mm {}, >= 100 mm {}, largest {:.4f} m.  "
                 "Against the one-way centre at the same thresholds: {} flag(s) removed, {} "
                 "added.  Reference-gate resets re-tested {} = {} kept + {} refloated; {} "
                 "untested (no step or no fitted column, the ordinary path).",
+                satellite_only ? "satellite steps" : "two-way centring",
                 cnt.if_td_centre_pools, cnt.if_td_centre_cols,
-                sq.if_phase_td_sat_centre_min_stations, cnt.if_td_centre_thin,
+                satellite_only ? kSatelliteStepMinStations : sq.if_phase_td_sat_centre_min_stations,
+                cnt.if_td_centre_thin,
                 h[0], h[1], h[2], h[3], h[4], h[5], cnt.if_td_centre_col_max_m,
                 cnt.if_td_centre_flags_removed, cnt.if_td_centre_flags_added,
                 cnt.if_td_centre_refsat_tested, cnt.if_td_centre_refsat_kept,
                 cnt.if_td_centre_refsat_refloated, cnt.if_td_centre_refsat_untested);
+    return 0;
+}
+
+/**
+ * @brief Run-end section: the clock anchor's release on a satellite's own step
+ *        (@c network.clock_anchor_step_release).
+ *
+ * The satellite epochs read and released.  What the anchor did with a release (the @c slip_clk
+ * decouplings and their marks) is in its own report; a released satellite that was loose already
+ * has none.
+ *
+ * Gate: the knob; prints nothing otherwise.
+ *
+ * @param v The run at its end (network/runend/RunEnd.hpp).
+ * @return 0 (this report does not set the exit code).
+ */
+static int networkClockStepReleaseRunEnd(const NetworkRunEndView& v) {
+    const NetworkConfig& nc = v.config.getNetworkConfig();
+    if (!nc.clock_anchor_step_release) return 0;
+    const SlipQcCounters& cnt = v.run.engines.slip_qc.counters;
+    v.log->info("Network (clock anchor release on a satellite's step): {} step(s) read ({} of them "
+                "from a reference's stations only), {} beyond the larger of {:.3f} m and {:.2f} "
+                "ordinary steps, largest {:.4f} m.  0 read means the IF-TD pools were empty.",
+                cnt.clock_step_read, cnt.clock_step_read_reference_only, cnt.clock_step_released,
+                nc.clock_anchor_step_release_floor_m, nc.clock_anchor_step_release_k,
+                cnt.clock_step_max_m);
     return 0;
 }
 
@@ -1082,6 +1113,7 @@ int networkSlipQcRunEnd(const NetworkRunEndView& v) {
         networkIfTdReseedRunEnd,
         networkIfTdSatClockRunEnd,
         networkIfTdSatCentreRunEnd,
+        networkClockStepReleaseRunEnd,
         networkSlipDatumStationRunEnd,
         networkSlipGapRefGateRunEnd,
         networkSlipGapCoresumedShareRunEnd

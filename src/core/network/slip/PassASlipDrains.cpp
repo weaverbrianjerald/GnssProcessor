@@ -158,6 +158,39 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                           qc.params.gf_jump.jointArmed() ? &qc.epoch.if_td_sample : nullptr);
 }
 
+SatelliteStepEpoch passASatelliteStepStage(const PassAView& v) {
+    const NetworkConfig& nc = v.config_.getNetworkConfig();
+    const bool read = nc.slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite
+                   || nc.clock_anchor_step_release;
+    if (!read || !v.config_.networkCycleSlipIfPhaseTd()) return {};
+    return satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
+                              nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All);
+}
+
+void passAClockStepReleaseStage(const PassAView& v, const SatelliteStepEpoch& steps) {
+    const NetworkConfig& nc = v.config_.getNetworkConfig();
+    if (!nc.clock_anchor_step_release) return;
+    net::NetworkEntities& entities = v.ctx.entities;   // written: sats
+    EpochEvents::Slip& slip_ev = v.slip_ev;            // written
+    SlipQcCounters& cnt = v.qc.counters;               // written
+    for (const auto& [sat, s] : satelliteStepReads(steps)) {
+        const SatelliteStepVerdict r =
+            satelliteStepTest(net::putSat(entities, sat, &net::SatelliteState::clock_step_sizes),
+                              s.step_m, nc.clock_anchor_step_release_floor_m,
+                              nc.clock_anchor_step_release_k);
+        ++cnt.clock_step_read;
+        if (s.reference_only) ++cnt.clock_step_read_reference_only;
+        if (!r.release) continue;
+        ++cnt.clock_step_released;
+        if (std::abs(s.step_m) > cnt.clock_step_max_m) cnt.clock_step_max_m = std::abs(s.step_m);
+        slip_ev.sat_clock_step.emplace(sat, s.step_m);
+        v.traces.emitEvent(v.se.time, "T1_if_slip", "clock_step_release", sat, "",
+                           std::abs(s.step_m), r.bar_m, "release",
+                           fmt::format("step={:.4f};ordinary={:.4f};n={};reference_only={}", s.step_m,
+                                       r.ordinary_m, s.n, s.reference_only ? 1 : 0));
+    }
+}
+
 void passAGfArcJumpStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                          std::map<net::ArcTuple, RelevelPend>& relevel_pend,
                          const CommonBandEpoch* common_band_ptr) {
