@@ -529,7 +529,7 @@ void networkPhaseAnchorEpoch(NetworkRun& run, const NetworkEpoch& ep, EpochPassA
                 // With every handover declared and the basis held, the network-wide erase
                 // is not needed: the carries are not stale, they are expressed against a
                 // datum whose move the consumer has been told about. The erase counter is
-                // therefore expected to read 0 on an armed arm. The erase stays in the code
+                // therefore expected to read 0 without the cold release below. The erase stays in the code
                 // so the off path and every other datum realization keep it unchanged.
                 //
                 // Cold release (network.phase_datum_held_cold_release): that premise holds

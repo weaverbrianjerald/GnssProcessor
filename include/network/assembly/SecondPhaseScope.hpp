@@ -128,10 +128,10 @@ struct NetworkRun;              // network/driver/Run.hpp
 struct NetworkEpoch;            // network/driver/Epoch.hpp
 
 /**
- * @brief Epoch tail of the second phase channel: the slip census by tier and the
+ * @brief Epoch tail of the second phase channel: the slip census by cause and the
  *        anchor census.
  *
- * Runs late in the epoch, after every slip tier has written its freeing cause and
+ * Runs late in the epoch, after PASS A's drains have written the freeing causes and
  * after the anchor election, because those are its inputs.  Read-only; every
  * class is a counter.  Returns on its first line unless
  * @c GnssConfig::networkSecondPhaseRowsActive (the `network.second_phase_channel`
@@ -198,9 +198,9 @@ struct SecondPhaseScopeCounters {
         /// widening a family's roster.
         long long cols_via_second = 0;
         // --- Slip census on second-phase arcs, by cause ---
-        // Counted from the free-epoch latch, which the slip tests before the solve fill.  A test
-        // that reads zero here while its arcs exist does not screen the second-phase rows.  RAIM's
-        // refloats act after the solve and are not in the latch.
+        // Counted from the free-epoch latch, which PASS A's drains fill.  A slip test that reads
+        // zero here while its arcs exist does not screen the second-phase rows.  RAIM's refloats
+        // act after the solve and are not in the latch.
         long long slip_arcs = 0;            ///< Second-phase arcs in the latch, summed over epochs.
         LatchCauseCounts slip_by_cause{};   ///< ... of those, by each cause (RelevelEpochState::kCause*).
         // --- The between-channel witness (observatory: counts, no action) ---

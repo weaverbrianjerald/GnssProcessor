@@ -97,8 +97,8 @@ void networkSecondPhaseEpochTail(NetworkRun& run, const NetworkEpoch& ep) {
     if (!config_.networkSecondPhaseRowsActive()) return;   // unarmed: one flag test
     auto& C = ctx.counters.second_phase;
 
-    // (1) Slip census by cause.  `relevel.free_cause` holds, per arc, what freed it this
-    //     epoch: the slip tests before the solve.  RAIM's refloats act after the solve and
+    // (1) Slip census by cause.  `relevel.free_cause` is the free-epoch latch: per arc, what
+    //     PASS A's drains freed it for this epoch.  RAIM's refloats act after the solve and
     //     do not write it.  A second-phase arc is one whose (satellite, signal) cell is open
     //     at that station this epoch.
     for (const auto& [key, bits] : relevel_ev.free_cause) {
@@ -176,28 +176,31 @@ int networkSecondPhaseScopeRunEnd(const NetworkRunEndView& v) {
                   C.stations_max, C.fallback_rows, C.cols_via_second, C.anchors);
         // A second-phase arc needs a wired slip response beyond the post-fit
         // attribution, and this line says whether it has one.  A slip test reading zero
-        // here while arcs exist does not screen second-phase rows.
+        // here while arcs exist does not screen second-phase rows.  Of the two gap tiers,
+        // the row-level one frees every open cell of the satellite on the two bands that
+        // broke, and the per-signal one answers a gap of one signal of a tracked satellite.
+        const SlipQcConfig& sq = config_.getNetworkConfig().slip_qc;
         log->info("Network (SECOND PHASE CHANNEL): slip census on "
-                  "second-phase arcs — {} arc-epoch(s) freed before the solve: {}.  A "
+                  "second-phase arcs — {} arc-epoch(s) in the free-epoch latch: {}.  A "
                   "slip test at zero with arcs alive does NOT screen these rows "
                   "(standing invariant #1); RAIM's refloats act after the solve and are "
-                  "not in this count; the row-level gap tier keys on "
-                  "the tracker's ONE signal per band, so the per-signal tier "
-                  "(network.cycle_slip.gap_reentry_per_signal, {}) is the only "
-                  "row-level gap response a second phase has.",
+                  "not in the latch.  A gap of the whole satellite is answered with its "
+                  "row (network.cycle_slip.gap_reentry_relevel, {}), a gap of one signal "
+                  "alone by the per-signal tier only "
+                  "(network.cycle_slip.gap_reentry_per_signal, {}).",
                   C.slip_arcs, latchCauseWords(C.slip_by_cause),
-                  config_.getNetworkConfig().slip_qc.gap_reentry_per_signal
-                      ? "armed" : "NOT armed");
+                  sq.gap_reentry ? "armed" : "NOT armed",
+                  sq.gap_reentry_per_signal ? "armed" : "NOT armed");
         if (C.slip_arcs == 0)
             log->warn("Network (SECOND PHASE CHANNEL): second-phase "
-                      "arcs exist and NO slip test ever freed one.  Either the bed is quiet "
-                      "or every row-level response is blind to them; check the "
-                      "counts by cause against the same tests' totals for the latched arcs.");
+                      "arcs exist and NONE was ever in the free-epoch latch.  Either the bed "
+                      "is quiet or every response before the solve is blind to them; check the "
+                      "counts by cause against the same tests' totals for the canonical arcs.");
         if (config_.getNetworkConfig().second_phase_warn_no_per_signal)
             log->warn("Network (SECOND PHASE CHANNEL): this run was "
-                      "armed WITHOUT network.cycle_slip.gap_reentry_per_signal, so the "
-                      "only response a second-phase arc's re-entry had is the post-fit "
-                      "T4 attribution (the load-time warning, restated here).");
+                      "armed WITHOUT network.cycle_slip.gap_reentry_per_signal, so a gap "
+                      "of one second-phase signal, its satellite tracked on, had no response "
+                      "but the post-fit T4 attribution (the load-time warning, restated here).");
         if (config_.getNetworkConfig().second_phase_warn_iftd_pairs)
             log->warn("Network (SECOND PHASE CHANNEL): this run was "
                       "armed with the IF-TD tier on and if_phase_td_pairs NOT 'all', so "

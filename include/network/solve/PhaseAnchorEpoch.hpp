@@ -80,7 +80,8 @@ struct PhaseAnchorEpochCounters {
     /// outcome is a gauge re-realization and is never folded into the continuous total.
     /// no_successor: the ban left the family no candidate (the freed anchor was its only tracker),
     /// and it went unpinned for the epoch.
-    /// inert: the election passed the directive's key over (gated, bridged or pruned column).
+    /// inert: the election passed the directive's key over (gated, bridged or pruned column), or a
+    /// scripted handover of the same family took its place (test schedules only).
     /// Armed with staged = 0 on a run whose detectors fired does not prove a quiet network; it is
     /// the first thing to check.  staged > 0 with handed and no_successor both 0 is dead wiring: every
     /// directive was passed over.  handed, no_successor and inert add up to staged.

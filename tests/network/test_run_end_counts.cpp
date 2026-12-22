@@ -211,7 +211,12 @@ TEST(RunEndCounts, TheSecondPhasesSlipsAreCountedByCause) {
     EXPECT_EQ(c.slip_arcs, 1);
     c.cells = 1;   // a run with a second phase prints the census
     const std::string line = bed.line(networkSecondPhaseScopeRunEnd, "slip census on second-phase arcs");
-    EXPECT_TRUE(contains(line, "1 arc-epoch(s) freed before the solve: MW 0, LLI 0, IF-TD 0, injected by a test "
+    EXPECT_TRUE(contains(line, "1 arc-epoch(s) in the free-epoch latch: MW 0, LLI 0, IF-TD 0, injected by a test "
                                "event 0, wind-up restart 0, gap re-entry 1, GF jump 0, earthquake response 1.")) << line;
     EXPECT_FALSE(contains(line, "consensus")) << line;
+    EXPECT_TRUE(contains(line, "(network.cycle_slip.gap_reentry_relevel, NOT armed)")) << line;
+    EXPECT_TRUE(contains(line, "(network.cycle_slip.gap_reentry_per_signal, NOT armed)")) << line;
+    EXPECT_EQ(bed.line(networkSecondPhaseScopeRunEnd, "NONE was ever in the free-epoch latch"), "");
+    c.slip_arcs = 0;
+    EXPECT_NE(bed.line(networkSecondPhaseScopeRunEnd, "NONE was ever in the free-epoch latch"), "");
 }

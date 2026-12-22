@@ -4,8 +4,8 @@
  *        counts by cause that the run-end lines print.
  *
  * The bits are declared at @c RelevelEpochState (network/driver/RunTypes.hpp).  A report that counts arcs by what
- * freed them takes its places and its words from here, so a new cause reaches every report or stops the compile
- * (the checks are at @c latchCauseWords, network/assembly/Responses.cpp).
+ * freed them takes its places and its words from here.  A new bit stops the compile until it is counted and named
+ * (the checks are at @c latchCauseName and @c latchCauseWords, network/assembly/Responses.cpp).
  */
 #pragma once
 
@@ -25,7 +25,7 @@ namespace GnssProcessor {
  * the leveling vehicle's inject reads the same set).
  */
 inline constexpr int kLatchCauses = 10;  ///< nine cause bits and "none"
-/// The latch table's row of the earthquake response's route C (bit 8, @c RelevelEpochState::kCauseStationOpen):
+/// The latch table's row of the earthquake response's restarts (bit 8, @c RelevelEpochState::kCauseStationOpen):
 /// written to the run manifest only when the response is on or the row has counts.
 inline constexpr int kLatchCauseStationOpen = 8;
 
@@ -52,7 +52,8 @@ void latchCauseCount(std::uint16_t bits, LatchCauseCounts& n);
  * @brief The counts in words, for a run-end line: every cause in the order of its bit, a zero included.
  *
  * RAIM's consensus bit is named only when it counts: nothing sets it today, because RAIM's refloats act after the
- * solve and do not pass through the latch.
+ * solve and do not pass through the latch.  Its attribution bit is set by a test schedule's free of an arc
+ * (@c arc_erase, mode @c free_epoch) and by nothing else.
  * @param n The counts.
  * @return "MW 1, LLI 2, IF-TD 3, injected by a test event 4, wind-up restart 6, gap re-entry 7, GF jump 8,
  *         earthquake response 9".

@@ -14340,10 +14340,10 @@ namespace GnssProcessor {
                     network_config_->second_phase_warn_no_per_signal = true;
                     log->warn("Network: network.second_phase_channel is "
                               "armed WITHOUT network.cycle_slip.gap_reentry_per_signal.  The "
-                              "row-level gap re-entry tier keys on the tracker's ONE signal "
-                              "per band, so a second-phase arc's re-entry is answered by the "
-                              "per-signal tier and by nothing else at the row level; without "
-                              "it the only response left is the post-fit T4 attribution "
+                              "row-level gap re-entry tier answers a gap of the whole "
+                              "satellite only; a gap of one second-phase signal, its satellite "
+                              "tracked on, is answered by the per-signal tier, and without it "
+                              "the only response left is the post-fit T4 attribution "
                               "(standing invariant #1).  Armed anyway, counted, and reported "
                               "at run end.");
                 }

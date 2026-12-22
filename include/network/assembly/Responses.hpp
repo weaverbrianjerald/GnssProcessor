@@ -59,7 +59,7 @@ struct NetworkRunContext;        // network/state/RunContext.hpp
  */
 enum class ResponseSite : int {
     // --- Ambiguity (local_carry) -------------------------------------------------------
-    AmbDropLatchSlip = 0,  ///< float vehicle: a latched arc dropped, latched by anything but a re-entry response alone (MW, LLI, IF-TD, the event harness's T3/T4 tag, or no recorded cause)
+    AmbDropLatchSlip = 0,  ///< float vehicle: a latched arc dropped, latched by anything but a re-entry response alone (a slip detector, the earthquake response, a test event's free, or no recorded cause)
     AmbDropLatchReentry,   ///< float vehicle: a latched arc dropped, latched only by a re-entry response (gap re-entry, wind-up restart)
     AmbDropStaleGap,       ///< float vehicle: an arc past the gap horizon dropped
     AmbFreeEpochLatch,     ///< leveling vehicle: a latched arc not folded this epoch, latched by anything but a re-entry response alone
