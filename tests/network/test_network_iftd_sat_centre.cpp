@@ -468,7 +468,7 @@ TEST(IfTdSatCentreDriver, TheSatelliteFormKeepsTheMovedChains) {
     EXPECT_EQ(h.counters.if_td_centre_refsat_kept, 2);
     EXPECT_EQ(h.counters.if_td_centre_refsat_refloated, 0);
     EXPECT_EQ(h.T().flagged, 0);
-    h.epoch(3);
+    h.epoch(3, clockStep("G01", 0.50));   // the clock stays where it stepped to: no new step
     EXPECT_TRUE(h.stations[0].if_slip->getLastRefRebased().empty()) << "the record is the epoch's";
 }
 

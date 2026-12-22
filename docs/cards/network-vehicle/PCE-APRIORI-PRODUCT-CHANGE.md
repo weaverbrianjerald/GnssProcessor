@@ -462,3 +462,36 @@ refloats a day in one regional network, section 9).
    uncaught step of a station's reference stays in that station's values; a reference that no station tracks otherwise is read
    from the stations sharing it; a chain the gate has moved is not corrected twice; the release bar from the floor and from
    the satellite's own history; fewer than 5 readings do nothing.
+
+## 12. A limit found before arming: a move that neighbouring stations share is taken for satellite steps (2026-12-21, desk)
+
+**Finding.** The satellites' parts of section 11 are read from every station. A displacement that all stations of a region share
+has the same form in the fit as a step of each satellite's clock. It is therefore read as satellite steps and taken out of
+the slip test. An earthquake in a regional network would be hidden from the test by this correction, and integers held at the
+moved stations would stand wrong with nothing flagged.
+
+Planted on recorded epochs of the Oregon network (45 stations, 2026 day 316, 12 epochs, 539 station-epochs). A station-epoch
+counts as fired when at least one of its arcs is over its bar in the slip test:
+
+| displacement planted | fired, the test as it is | fired, the satellites' parts taken out |
+|---|---|---|
+| every station 50 cm west, 15 cm down | 539 of 539 | 17 of 539 |
+| every station 10 cm west, 3 cm down | 472 of 539 | 5 of 539 |
+| half the stations 50 cm west, 15 cm down: the moved ones | 264 of 264 | 264 of 264 |
+| the same: the ones that did not move | 3 of 275 | 248 of 275 |
+| none (the epochs as recorded) | 5 of 539 | 5 of 539 |
+
+**Files.** `D:/GnssProcessorSupport/gates/earthquake_r46/desk_move/`: `DESK_EVERY_EPOCH.md` (section "The order against card PCE's
+correction"), the raw tables `every/out_pce_region.txt` and `every/out_pce_ma.txt`, the script `every_pce.py`.
+
+**What this rests on.** A desk calculation on a transcription of `SatelliteStep.cpp` whose arithmetic was checked equal. No engine
+has run it. The proofs of section 11 cannot show it: on the precise clocks of the worldwide networks the satellites' parts are at most
+0.4 cm at ordinary epochs, and no station moves in any of those runs, day 316 included. The clock anchor's release uses the same reading, so a shared
+displacement can release satellites whose clocks did not step. That count was not made.
+
+**Consequence (ruled 2026-12-21 by the managing session).** The two keys, `network.cycle_slip.if_phase_td_sat_centre` with the value
+"satellite" and `network.clock_anchor_step_release`, are not put to the author for arming before this order is in the engine and
+proven: a station's move is read first, and the satellites' parts then come from the other stations. That work is round 50b.
+
+**Triage (standing invariant 3).** Field-inert for the worldwide reference runs, where both keys are off. Field-blocking for a
+regional network with the key on.
