@@ -7,10 +7,11 @@
 - **status:** open
 - **summary:** Continuation of card [MNR](MNR-NEW-MONOLITHS.md) at the 60 KB bar, from batch C on: the live user, the stop request, the
   byte sources and the station coordinates in files of their own (C); one owner for equal helpers (D); the long functions by steps
-  (E); the run state of eight engine features as structs (F); the real-time engine's header (G). No key and no default changes, and no
+  (E); the run state of eight engine features as structs (F); the real-time engine's header (G); the comments of three network
+  folders brought in line with the code. No key and no default changes, and no
   printed text or number but for two corner cases of batches E and F (section "batch E"). The rules,
   the survey and the ranking stay in card MNR.
-- **dates:** 2026-12-21 (batches C and D: code, proofs, syntax check), 2026-12-22 (batches E, F and G: the same; C and D built in round 50c, E and F in round 50d)
+- **dates:** 2026-12-21 (batches C and D: code, proofs, syntax check), 2026-12-22 (batches E, F and G: the same; C and D built in round 50c, E and F in round 50d, G in round 50e; the comments)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
 - **code (batch C):** branch `refactor/live-user-files-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/refactor_cd`, cut from
   batch B's tip `36dde83`.
@@ -18,6 +19,8 @@
 - **code (batch E):** branch `refactor/long-functions-2026-12-21`, the same worktree, on batch D with `int` `4e04914` merged in.
 - **code (batch F):** branch `refactor/run-state-structs-2026-12-21`, the same worktree, on batch E.
 - **code (batch G):** branch `refactor/engine-header-2026-12-22`, worktree `D:/GnssProcessorSupport/worktrees/refactor_g`, on batch F.
+- **code (the comments):** branches `refactor/comment-words-2026-12-22`, `refactor/entity-descriptions-2026-12-22` (both on `1992665`) and
+  `refactor/comment-words-engine-2026-12-22` (on round 50e), worktrees `refactor_g`, `refactor_cd` and `pppmodel_split`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_setup6_*` (batch B), `runs_state2_*` (batches C and D), `runs_userEF_*` (fourteen arms for the
   round that takes batches E and F). Scripts, tables and logs: `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`, a folder a batch.
 - **source:** the managing session's orders of 2026-12-21 on batches B to F (card MNR, "the managing session's rulings"), and its
@@ -27,8 +30,9 @@
 `StationInfoFile.cpp` from 1,238 to 913, and four concepts stand in files of their own. Batch D is committed with its proofs and was
 built in round 50c: 24 copies of helpers and ten literals go, and their users name one owner. Both enter the integration branch after batch B,
 in round 50c. Batch E, built in round 50d: twelve long functions are spines of named steps, the longest from
-918 lines to 80, and four more share a helper. Batch F, built in round 50d: 59 members of the engine stand in eight structs, each in its feature's header. Batch G is committed with
-its proofs and is not built: `RealTimeEngine.hpp` goes from 2,750 to 1,943 lines and shows the steps of an epoch in their order.
+918 lines to 80, and four more share a helper. Batch F, built in round 50d: 59 members of the engine stand in eight structs, each in its feature's header. Batch G, built in round 50e:
+`RealTimeEngine.hpp` goes from 2,750 to 1,943 lines and shows the steps of an epoch in their order. The comments of `network/state`, `network/driver`
+and `network/solve` name no card any more; readers found 633 statements in them that the code contradicts, and 632 are mended (not merged yet).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -303,3 +307,55 @@ counter `answered` of the presence edges is never raised, and `gpsToUtcTime` has
 **Not built, not linked, not run.** The members' places in the class change, so the objects cannot be equal; runs are the proof at run time. The same
 29 arms, the state pair and the live user are the bar, with no named line this time. On round 50d's tip the merge is clean and the unity scan sets no
 further source aside.
+
+## 2026-12-22: batch G at run time (round 50e)
+
+Round 50e's engine (`gnss_processor_m1222r50e_eq.exe`, 261610bdcc739fe0) against round 50d's: **0 of 29 arms differ**, as forecast before the engine
+existed (`user_arms/FORECAST.md`, section 10).
+
+- **15 setup arms:** equal line for line (`setup_arms/check_r50e_desk.txt`). A first reading stopped on all fifteen: the copies of the forecast files
+  had other line ends than the round's. Only the line ends differed; the first record is kept (`check_r50e_desk_first.txt`).
+- **14 user, live and network arms:** ten equal line for line; in the four network arms the stations' first-epoch lines stand in another order, as
+  between two runs of one engine (`user_arms/order_r50e.txt`).
+
+The roots `runs_userEF_r50e` and `runs_setup6_r50e` are the next round's reference.
+
+## 2026-12-22: the comments of three network folders
+
+**Why.** Comments carry no card reference (the author, 2026-10-15). A search by the rule's shape (`comments/card_names.py`) finds 1,315 comment lines
+with one in 202 files on round 50e. The names leave folder by folder, reworded in place with the file's line count kept. `network/state`,
+`network/driver` and `network/solve` are done and stand at 0; on their branch 1,040 lines in 164 files are left.
+
+**How a folder is done.** Two commits: the names, then what the readers found. A reader takes a group of files, checks the reworded places and then every
+comment against the code, and gives the place, what is said, what is true, the evidence and a text of the same number of lines. A second reader tries
+to refute each finding. The tables are made from their answers and applied by script (`comments/reword.py`, all or nothing). `network/solve` took eight
+readers and eight second readers, `network/driver` three and three; in `network/state` only the changed paragraphs were read.
+
+**What came out.** In `network/solve` and `network/driver` 604 statements that the code contradicts, one for every 39 lines of comment: 368 about what the
+program does, 236 about names and places. With 29 found in `network/state` that is 633, and 632 are mended. The list with what each said and what is true,
+the twenty that mislead most and eleven findings about the code itself: `comments_against_code/FOR_THE_AUTHOR.md` in the gates folder.
+
+| commits | what |
+|---|---|
+| `62fc006`, `2b56fa2`, `4e93a6f`, `63cf258`, `50a63e7` | `network/state`: names, corrections, and seven comments with a wrong path of a document |
+| `a70929e`, `e6c9aa6` | `network/driver`: 39 places with a name, 227 corrections |
+| `2473db3`, `9208327`, `605c128`, `bd05a0d` | `network/solve`: 126 places with a name, 419 corrections |
+| `e1b0a53` | eleven notes above a function's bindings name the lint that reads them, not a script that checks an old commit |
+| `cf0e76e`, `1802ecb` (branch of their own) | four descriptions stand above the type or function they describe again |
+| `bf056bc` (branch of its own) | five lines of batch G that had brought card names into `RealTimeEngine.hpp` |
+
+**The proofs.** In every commit the code without its comments is the same line for line (`move_proof.py --comments`), the repository's
+`scripts/comment_gate.py` passes on every changed file (same tokens, no key and no document name lost), added and removed lines are equal in number, and
+every changed source compiles by itself (`comments/syntax_*.txt`). The lints pass (`comments/lint_tips.txt`). The two commits that move descriptions change
+no word (`move_proof.py`: gone 0, new 0 but for one empty comment line).
+
+**A check for the rounds** (`comments/new_card_lines.py`): the comment lines a range adds that carry a card's name, without those that were only moved. Rounds 50c
+and 50d: none. Round 50e: five, all of batch G, mended in `bf056bc`.
+
+**Pages for newcomers.** `docs/onboarding/names.md` and `names_user.md` give a sentence, the key and the file for the names that stay in the log and in
+comments, `project_words.md` the words the project uses in a sense of its own: 253 rows on three pages, because one page would pass the 60 KB bar. Seven
+readers wrote them from the code and seven others checked every sentence; a sentence corrected in the first round was read once more by another. The pages
+are made by script from these answers (`comments/page_of_names.py`), which also checks that the loader reads every key named and that every file exists.
+
+**Not done:** the numbers of steps (INC, N4, O, D, RTB), which come after the names; the other network folders; the two headers that wait for the review branch
+of `main` (`NetworkConfigTypes.hpp`, `GnssCorrections.hpp`).
