@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -1462,19 +1463,23 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
             const double s_pool = pstat.s_pool;
             if (static_cast<int>(samples.size()) < min_pool) ++n_sparse;
 
-            // The jump test's reading: the value without the own steps of its two satellites, less the median of the
-            // pool so read.  A satellite's clock step reaches every station alike and is a slip at none of them; a
-            // slip of one station stays in it whole.
+            // The jump test's reading: the link's own step, the reference satellite's included.  A satellite's clock
+            // step reaches every station alike and is a slip at none of them; a slip of the station's reference is no
+            // slip of its other satellites.  A value the two-way centring or the station's move replaced is read as it
+            // stands, about the pool's median, and the reference has none there.
             if (if_td_sample) {
-                const SatelliteStepFit* own_steps = jump_steps && !sat_centre ? &jump_steps->pair.at(pair) : nullptr;
-                std::vector<double> value;
-                value.reserve(samples.size());
-                for (const auto& s : samples)
-                    value.push_back(own_steps && !s.on_move
-                                        ? satelliteStepTakenOut(*own_steps, { s.sta, s.sat, s.dd, s.is_ref })
-                                        : s.dd);
-                const double centre = own_steps ? ifTdPoolStats(value, pool_el, pool_ref).med : med;
-                for (std::size_t k = 0; k < samples.size(); ++k) samples[k].jump_m = value[k] - centre;
+                std::vector<double> own;
+                if (jump_steps && !sat_centre) {
+                    std::vector<IfTdCentreSample> value;
+                    value.reserve(samples.size());
+                    for (const auto& s : samples) value.push_back({ s.sta, s.sat, s.dd, s.is_ref });
+                    own = satelliteStepLinkOwn(jump_steps->pair.at(pair), value);
+                }
+                for (std::size_t k = 0; k < samples.size(); ++k) {
+                    PairSample& s = samples[k];
+                    if (!own.empty() && !s.on_move) s.jump_m = own[k];
+                    else s.jump_m = s.is_ref ? std::numeric_limits<double>::quiet_NaN() : s.dd - med;
+                }
             }
 
             // Satellite clock event rule.  A satellite clock step reaches the double
@@ -1569,7 +1574,7 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                         double& ratio = (*if_td_ratio)[{sp->sta, sp->sat}];
                         ratio = std::max(ratio, abs_dev / thr);
                     }
-                    if (if_td_sample && !sp->is_ref)
+                    if (if_td_sample && std::isfinite(sp->jump_m))
                         (*if_td_sample)[{sp->sta, sp->sat, pair}] = {sp->jump_m, s_eff * emap};
                     if (sat_centre && !sp->is_ref && !sp->on_move) {
                         // The same threshold against the one-way centre of the raw values.

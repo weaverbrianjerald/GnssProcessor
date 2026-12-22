@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace GnssProcessor {
@@ -34,6 +35,7 @@ std::map<char, double> medianPartBySystem(const std::map<std::string, double>& p
 SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
                                   const std::map<int, double>& moved, const std::set<int>& left_out) {
     SatelliteStepFit out;
+    out.gate_m = moved;
     if (left_out.empty()) {
         out.fit = ifTdSatCentreFit(samples, kSatelliteStepMinStations);
     } else {
@@ -105,6 +107,45 @@ std::optional<double> satelliteStepGateBack(const SatelliteStepFit& f, const IfT
     const auto pit = f.fit.col.find(ref.sat);
     if (pit == f.fit.col.end()) return std::nullopt;
     return gate_m - bit->second + pit->second;   // the chain got its satellites' median part back; its reference's is due
+}
+
+std::vector<double> satelliteStepLinkOwn(const SatelliteStepFit& f, const std::vector<IfTdCentreSample>& samples) {
+    const double kNone = std::numeric_limits<double>::quiet_NaN();
+    std::vector<double> own(samples.size(), kNone);
+    std::map<int, std::vector<std::size_t>> chains;   // station and constellation -> its samples
+    for (std::size_t k = 0; k < samples.size(); ++k) chains[ifTdSatCentreRow(samples[k])].push_back(k);
+    for (const auto& [row, members] : chains) {
+        // A value with what its chain gets back and its satellite's step out.  A step that was not read stays in; one read
+        // from the stations that have the satellite as reference is out as well.
+        const auto put     = f.put_back.find(row);
+        const auto stepped = [&](const IfTdCentreSample& s) {
+            const auto part = f.fit.col.find(s.sat);
+            return s.dd - (part != f.fit.col.end() ? part->second : 0.0) + (put != f.put_back.end() ? put->second : 0.0);
+        };
+        // The chain's values as the gate found them, the reference with its 0.
+        double     back = 0.0;
+        bool       reference_known = true;
+        const auto gate = f.gate_m.find(row);
+        for (const std::size_t k : members) {
+            if (!samples[k].is_ref || gate == f.gate_m.end()) continue;
+            const std::optional<double> b = satelliteStepGateBack(f, samples[k], gate->second);
+            reference_known = b.has_value();
+            back            = b.value_or(0.0);
+        }
+        std::vector<std::pair<std::size_t, double>> value;
+        for (const std::size_t k : members) {
+            if (samples[k].is_ref && !reference_known) continue;
+            value.emplace_back(k, samples[k].is_ref ? 0.0 : stepped(samples[k]) + back);
+        }
+        for (const auto& [k, v] : value) {
+            std::vector<double> others;
+            for (const auto& [j, u] : value)
+                if (j != k) others.push_back(u);
+            if (others.size() >= kLinkOwnStepMinOthers) own[k] = v - medianMidMean(std::move(others));
+            else if (!samples[k].is_ref) own[k] = stepped(samples[k]);
+        }
+    }
+    return own;
 }
 
 SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,

@@ -1267,14 +1267,17 @@ namespace GnssProcessor {
             if (sq.gf_arc_jump_joint_bar > 0.0)
                 log->warn("Network (GF arc jump): JOINT FORM, bar {}: a step flags when the log-likelihood ratio of "
                           "'a slip (n1, n2)' against 'no slip' over the geometry-free step (in the station's "
-                          "disturbance scale), the wide-lane step (in the arc's scale) and the IF-TD centred sample "
-                          "(in its own scale) exceeds the bar; the floor and the multiplier above are not read "
+                          "disturbance scale), the wide-lane step (in the arc's scale) and the link's own "
+                          "ionosphere-free step (in the IF-TD detector's scale; the satellites' own steps, which the "
+                          "test reads itself, are out of it) exceeds the bar; the floor and the multiplier above are not read "
                           "(card GFI).  SOLVE-AFFECTING.", sq.gf_arc_jump_joint_bar);
             if (sq.gf_arc_jump_hybrid_m > 0)
                 log->warn("Network (GF arc jump): HYBRID FORM, m {}: a step flags when the joint statistic's p-value "
                           "is below 1e-3, each term in the line of sight's own variance over its last {} unflagged "
                           "values (Student t, {} degrees of freedom) and, before it holds them, in the station's "
-                          "same-epoch cross-section (Student t fitted on the network's pool); the joint bar, the "
+                          "same-epoch cross-section (Student t fitted on the network's pool); the terms are the "
+                          "geometry-free step, the wide-lane step and the link's own ionosphere-free step, from which "
+                          "the test takes the satellites' own steps itself; the joint bar, the "
                           "floor and the multiplier are not read (card GFI2).  SOLVE-AFFECTING.",
                           sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m);
         }
@@ -7649,6 +7652,10 @@ namespace GnssProcessor {
                           "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_hybrid_m);
                 sq.gf_arc_jump_hybrid_m = 0;
             }
+            if ((sq.gf_arc_jump_hybrid_m > 0 || sq.gf_arc_jump_joint_bar > 0.0) && !network_cycle_slip_if_phase_td_)
+                log->warn("Network (GF arc jump): the joint and hybrid forms take the ionosphere-free step from the "
+                          "detectors of network.cycle_slip.if_phase_td, which is off: they decide on the geometry-free "
+                          "and the wide-lane step alone.");
             sq.three_carrier_m =
                 jval<int>(json, "network.cycle_slip.three_carrier_m",
                           "network_cycle_slip_three_carrier_m", 0);

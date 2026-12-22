@@ -1517,10 +1517,11 @@ BridgeReplaceOutcome networkSlipBridgeV3Replace(
  *                           move left of its value (network/slip/StationMove.hpp), and everything below
  *                           reads that; the trace row keeps the raw double difference and writes the
  *                           effective centre.
- * @param jump_steps         The satellites' own steps of the epoch (@ref GnssProcessor::satelliteStepEpoch "satelliteStepEpoch"),
- *                           taken out of the values written to @p if_td_sample
- *                           (@ref GnssProcessor::satelliteStepTakenOut "satelliteStepTakenOut") and of nothing else; nullptr
- *                           leaves them in.  A value @p sat_centre or @p station_moves replaced is written as it stands.
+ * @param jump_steps         The satellites' own steps of the epoch (@ref GnssProcessor::satelliteStepEpoch "satelliteStepEpoch"):
+ *                           with them @p if_td_sample is given each link's own step
+ *                           (@ref GnssProcessor::satelliteStepLinkOwn "satelliteStepLinkOwn"), the reference satellites'
+ *                           included; nothing else reads them.  nullptr, or a value that @p sat_centre or
+ *                           @p station_moves replaced: the value about the pool's median, none for a reference.
  */
 void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            std::vector<NetStation>& stations,
@@ -1560,7 +1561,7 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            /// (network.cycle_slip.gf_arc_jump_witness_k).  Null (the rule
                            /// off): nothing recorded.
                            std::map<std::pair<int, std::string>, double>* if_td_ratio = nullptr,
-                           /// (station index, satellite, pair) -> the IF-TD value, centred, and its scale,
+                           /// (station index, satellite, pair) -> the link's own IF step and its scale,
                            /// the GF trigger's joint or hybrid form (gf_arc_jump_joint_bar, gf_arc_jump_hybrid_m).  Null
                            /// (the form off): nothing recorded.
                            std::map<std::tuple<int, std::string, std::string>,

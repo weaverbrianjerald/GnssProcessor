@@ -422,10 +422,10 @@ struct RawSlipEpoch {
     /// the satellite's pairs).  Filled by the IF-TD driver only while the GF trigger's witness rule is
     /// armed (network.cycle_slip.gf_arc_jump_witness_k); read by @c networkSlipDrainGfArcJump.
     std::map<std::pair<int, std::string>, double> if_td_ratio;
-    /// (station index, satellite, "sig1_sig2") -> this epoch's IF-TD value without the satellites' own steps, less the
-    /// pool's median (m), and its scale (s_eff times the elevation map, m); no reference satellites.  Filled by the
-    /// IF-TD driver only while the GF trigger's joint or hybrid form is armed (gf_arc_jump_joint_bar,
-    /// gf_arc_jump_hybrid_m); read by @c networkSlipDrainGfArcJump.
+    /// (station index, satellite, "sig1_sig2") -> the link's own between-epoch step of the ionosphere-free phase (m,
+    /// @c satelliteStepLinkOwn) and the IF-TD detector's scale (s_eff times the elevation map, m).  Filled by the IF-TD
+    /// driver only while the GF trigger's joint or hybrid form is armed (gf_arc_jump_joint_bar, gf_arc_jump_hybrid_m);
+    /// read by @c networkSlipDrainGfArcJump.
     std::map<std::tuple<int, std::string, std::string>, std::pair<double, double>> if_td_sample;
     /// True once @ref networkComputeRawObservables has run this epoch (the
     /// consumers' "is there evidence at all" guard).

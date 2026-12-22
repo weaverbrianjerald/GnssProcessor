@@ -1,19 +1,25 @@
 /**
  * @file test_network_gf_jump_satellite_step.cpp
- * @brief The jump test's ionosphere-free reading is free of the satellites' own clock steps
- *        (`networkSlipIfTdDriver`, `if_td_sample` with `jump_steps`).
+ * @brief The jump test's ionosphere-free reading is the link's own step (`satelliteStepLinkOwn`, `networkSlipIfTdDriver`
+ *        with `if_td_sample` and `jump_steps`).
  *
- * A step of a satellite's clock moves the between-epoch ionosphere-free double difference of that satellite at every
- * station, and of every OTHER satellite at a station whose reference it is; the geometry-free phase and the wide lane
- * do not see it.  Until 2026-12-22 the jump test's joint and hybrid forms read it as it stood and would have called a
- * slip at each of them.
+ * The between-epoch ionosphere-free double difference of a link holds more than its own step: a step of the satellite's
+ * clock, at every station; a step of the reference satellite's clock, on every other satellite of a station that has it
+ * as reference; and a slip of the station's reference, on all the station's other satellites.  The geometry-free phase
+ * and the wide lane see the first two not at all.  Until 2026-12-22 the jump test's joint and hybrid forms read the
+ * double difference as it stood, and had no such reading of a reference satellite.
  *
- * Seven stations with real deferred IF-TD detectors, six of them with G01 as reference and the last with G03:
- *   - a step of 0.5 m on G03's clock leaves every reading at every station within a centimetre, the last station's
- *     included, whether or not the reference gate has answered there; with the steps left in, the readings are the step;
- *   - the hybrid form calls the reading with the step in it a slip and the one without it none;
- *   - a slip of one station keeps its whole size, alone and at the epoch of the clock step;
- *   - a satellite seen at fewer than five stations keeps its raw value.
+ * Seven stations with real deferred IF-TD detectors, six of them with G01 as reference and the last with G03.  Each case
+ * runs with a reference gate that takes a common step out of the chain before the pool sees it, and with one that never
+ * fires; the chains it moved are counted:
+ *   - a step of 0.5 m of a satellite's clock is in no reading at any station, whether the satellite is the reference of
+ *     one station or of six; with nothing taken out the readings are the step, and the hybrid form calls them slips;
+ *   - a slip of one link keeps its whole size, alone and at the epoch of a clock step;
+ *   - a slip of a station's reference satellite is the reference's alone;
+ *   - the same at a station with four and with five satellites, and at a station's second epoch (its first has no
+ *     reading);
+ *   - a satellite seen at four stations keeps the step of its clock, which is not read there;
+ *   - with two other satellites at the station the value stands without its middle, and the reference has none.
  */
 
 #include <gtest/gtest.h>
@@ -89,15 +95,21 @@ struct Network {
         "test_gf_jump_satellite_step", std::make_shared<spdlog::sinks::null_sink_mt>())};
     std::map<std::tuple<int, std::string, std::string>, std::pair<double, double>> read;
     int                        g06_stations;   ///< How many stations see G06.
+    int                        local_station{0};   ///< The station @c local reaches.
+    std::size_t                satellites{6};      ///< How many satellites that station sees, the highest first.
+    std::size_t                starts{1};          ///< Its first epoch.
     std::size_t                k{0};
+    std::size_t                chains_moved{0};    ///< The chains the reference gate moved at the last epoch.
 
     explicit Network(bool reference_gate, int g06_stations_ = kStations) : g06_stations(g06_stations_) {
         const fs::path p = gnss_test::tempDir() / "gf_jump_satellite_step_cfg.json";
-        std::ofstream(p) << std::string(R"({"processing": {"mode": "ppp-rtk-network", "active_systems": ["GPS"],
+        std::ofstream(p) << R"({"processing": {"mode": "ppp-rtk-network", "active_systems": ["GPS"],
             "signal_priorities": {"GPS": "WC"}}, "network": {"clock_datum_station": "AAAA",
-            "cycle_slip": {"if_phase_td": true, "if_phase_td_ref_gate": )") + (reference_gate ? "true" : "false") + R"(},
+            "cycle_slip": {"if_phase_td": true},
             "stations": [{"name": "AAAA", "position_ecef": [-2493304.99, -4655214.79, 3565497.67]},
                          {"name": "BBBB", "position_ecef": [-2281621.75, -1453585.08, 5756964.89]}]}})";
+        IfPhaseSlipDetector::RefGateParams gate;
+        if (!reference_gate) gate.floor_frac = 1.0e9;   // no step is ever a candidate
         EXPECT_TRUE(config.loadFromJson(p, log_manager));
         std::error_code ec;
         fs::remove(p, ec);
@@ -107,6 +119,7 @@ struct Network {
             stations.back().params  = startStationParams(config, Eigen::Vector3d::Zero());
             stations.back().if_slip = std::make_unique<IfPhaseSlipDetector>(config, log_manager);
             stations.back().if_slip->setDeferFlagging(true);
+            stations.back().if_slip->setRefGate(gate);
         }
         se.time = GnssTime{2313, 261000.0};
     }
@@ -116,7 +129,7 @@ struct Network {
             {"G01", i == kLast ? 50.0 : 80.0}, {"G02", 70.0}, {"G03", i == kLast ? 85.0 : 40.0},
             {"G04", 35.0}, {"G05", 30.0}, {"G06", 25.0}};
         std::vector<PppObservation> out;
-        for (std::size_t s = 0; s < sats.size(); ++s) {
+        for (std::size_t s = 0; s < (i == local_station ? satellites : sats.size()); ++s) {
             const std::string& sat = sats[s].first;
             if (sat == "G06" && i >= g06_stations) continue;
             PppObservation obs{};
@@ -139,15 +152,20 @@ struct Network {
         return out;
     }
 
-    /// One epoch; @p common reaches every station, @p local the first one only.  @p steps_out: the satellites' own steps
+    /// One epoch; @p common reaches every station, @p local one of them.  @p steps_out: the satellites' own steps
     /// are read and taken out, as the run does while the jump test's joint or hybrid form is armed.
     void epoch(bool steps_out, const Offsets& common = {}, const Offsets& local = {}) {
         se.time.tow += 30.0;
         ++k;
         PassABuffers pa(stations.size());
-        for (int i = 0; i < kStations; ++i)
-            pa.sta_if_resets[static_cast<std::size_t>(i)] =
-                stations[static_cast<std::size_t>(i)].if_slip->detect(observe(i, common, i == 0 ? local : Offsets{}));
+        for (int i = 0; i < kStations; ++i) {
+            const auto u = static_cast<std::size_t>(i);
+            present[u]   = i != local_station || k >= starts;
+            if (present[u])
+                pa.sta_if_resets[u] = stations[u].if_slip->detect(observe(i, common, i == local_station ? local : Offsets{}));
+        }
+        chains_moved = 0;
+        for (const NetStation& st : stations) chains_moved += st.if_slip->getLastRefRebased().size();
         const SatelliteStepEpoch steps = satelliteStepEpoch(stations, present, /*i_lo=*/0, kStations, /*all_pairs=*/false);
         read.clear();
         networkSlipIfTdDriver(pa, config, stations, present, /*i_lo=*/0, kStations, /*carry_invariant=*/false,
@@ -175,21 +193,21 @@ bool calledASlip(double y_if) {
 }  // namespace
 
 TEST(GfJumpSatelliteStep, AStepOfASatellitesClockIsInNoReading) {
-    for (const bool gate : {false, true}) {
-        Network net(gate);
-        net.epoch(true);
-        net.epoch(true);
-        net.epoch(true, clockStep("G03", 0.50));
-        for (int i = 0; i < kStations; ++i)
-            for (const std::string sat : {"G01", "G02", "G03", "G04", "G05", "G06"}) {
-                if (sat == (i == kLast ? "G03" : "G01")) {
-                    EXPECT_EQ(net.read.count({i, sat, kPair}), 0u) << "a reference has no reading: " << i;
-                    continue;
+    // G03 is the reference of one station, G01 of six.
+    for (const std::string stepped : {"G03", "G01"})
+        for (const bool gate : {false, true}) {
+            Network net(gate);
+            net.epoch(true);
+            net.epoch(true);
+            net.epoch(true, clockStep(stepped, 0.50));
+            EXPECT_EQ(net.chains_moved, !gate ? 0u : stepped == "G01" ? 6u : 1u) << stepped;
+            for (int i = 0; i < kStations; ++i)
+                for (const std::string sat : {"G01", "G02", "G03", "G04", "G05", "G06"}) {
+                    EXPECT_NEAR(net.at(i, sat), 0.0, 0.01)
+                        << stepped << " stepped, gate " << gate << ", station " << i << ", " << sat;
+                    EXPECT_FALSE(calledASlip(net.at(i, sat)));
                 }
-                EXPECT_NEAR(net.at(i, sat), 0.0, 0.01) << "gate " << gate << ", station " << i << ", " << sat;
-                EXPECT_FALSE(calledASlip(net.at(i, sat)));
-            }
-    }
+        }
 }
 
 TEST(GfJumpSatelliteStep, WithTheStepsLeftInTheReadingsAreTheStep) {
@@ -209,25 +227,88 @@ TEST(GfJumpSatelliteStep, WithTheStepsLeftInTheReadingsAreTheStep) {
     }
 }
 
-TEST(GfJumpSatelliteStep, ASlipOfOneStationKeepsItsSize) {
+TEST(GfJumpSatelliteStep, ASlipOfOneLinkKeepsItsSizeAndIsNoOthers) {
     const double slip = slipOnL1IonosphereFree(1);
     ASSERT_GT(std::abs(slip), 0.4);
-    for (const double step_m : {0.0, 0.50}) {
+    // G03 is an ordinary satellite of the first station, G01 its reference.
+    for (const std::string slipped : {"G03", "G01"})
+        for (const bool gate : {false, true})
+            for (const double step_m : {0.0, 0.50}) {
+                Network net(gate);
+                net.epoch(true);
+                net.epoch(true);
+                net.epoch(true, clockStep("G04", step_m), slipOnL1(slipped, 1));
+                EXPECT_EQ(net.chains_moved, gate && slipped == "G01" ? 1u : 0u);
+                for (int i = 0; i < kStations; ++i)
+                    for (const std::string sat : {"G01", "G02", "G03", "G04", "G05", "G06"}) {
+                        const bool it = i == 0 && sat == slipped;
+                        EXPECT_NEAR(net.at(i, sat), it ? slip : 0.0, 0.01)
+                            << slipped << " slipped, gate " << gate << ", clock step " << step_m << ", station " << i << ", " << sat;
+                        EXPECT_EQ(calledASlip(net.at(i, sat)), it);
+                    }
+            }
+}
+
+TEST(GfJumpSatelliteStep, AStationWithFourOrFiveSatellitesReadsTheSame) {
+    const double slip = slipOnL1IonosphereFree(1);
+    for (const std::size_t satellites : {4u, 5u})
+        for (const bool gate : {false, true})
+            for (const std::string slipped : {"none", "G03", "G01"}) {
+                Network net(gate);
+                net.satellites = satellites;
+                net.epoch(true);
+                net.epoch(true);
+                net.epoch(true, clockStep("G02", 0.50), slipOnL1(slipped, 1));
+                // With so few satellites the gate also fires on a slip of G03 beside the step of G02, wrongly.
+                EXPECT_EQ(net.chains_moved, gate && slipped != "none" ? 1u : 0u);
+                for (std::size_t s = 1; s <= satellites; ++s) {
+                    const std::string sat = "G0" + std::to_string(s);
+                    EXPECT_NEAR(net.at(0, sat), sat == slipped ? slip : 0.0, 0.01)
+                        << satellites << " satellites, gate " << gate << ", " << slipped << " slipped: " << sat;
+                }
+            }
+}
+
+TEST(GfJumpSatelliteStep, AStationsFirstEpochHasNoReadingAndItsSecondHas) {
+    const double slip = slipOnL1IonosphereFree(1);
+    for (const std::string slipped : {"G03", "G01"}) {
         Network net(/*reference_gate=*/true);
+        net.local_station = 2;
+        net.starts        = 3;
         net.epoch(true);
         net.epoch(true);
-        net.epoch(true, clockStep("G03", step_m), slipOnL1("G03", 1));
-        EXPECT_NEAR(net.at(0, "G03"), slip, 0.01) << "clock step " << step_m;
-        EXPECT_TRUE(calledASlip(net.at(0, "G03")));
-        for (int i = 1; i < kLast; ++i) EXPECT_NEAR(net.at(i, "G03"), 0.0, 0.01) << i << ", clock step " << step_m;
+        EXPECT_TRUE(std::isnan(net.at(2, "G03")));
+        net.epoch(true);
+        for (const std::string sat : {"G01", "G02", "G03"}) EXPECT_TRUE(std::isnan(net.at(2, sat))) << sat;
+        EXPECT_NEAR(net.at(0, "G03"), 0.0, 0.01) << "the other stations read on";
+        net.epoch(true, clockStep("G04", 0.50), slipOnL1(slipped, 1));
+        for (const std::string sat : {"G01", "G02", "G03", "G04", "G05", "G06"})
+            EXPECT_NEAR(net.at(2, sat), sat == slipped ? slip : 0.0, 0.01) << slipped << " slipped: " << sat;
     }
 }
 
-TEST(GfJumpSatelliteStep, ASatelliteSeenAtFourStationsKeepsItsRawValue) {
+TEST(GfJumpSatelliteStep, ASatelliteSeenAtFourStationsKeepsTheStepOfItsClock) {
     Network net(/*reference_gate=*/false, /*g06_stations_=*/4);
     ASSERT_LT(net.g06_stations, kSatelliteStepMinStations);
     net.epoch(true);
     net.epoch(true);
     net.epoch(true, clockStep("G06", 0.50));
     for (int i = 0; i < 4; ++i) EXPECT_NEAR(net.at(i, "G06"), 0.50, 0.01) << i;
+    EXPECT_NEAR(net.at(0, "G02"), 0.0, 0.01);
+}
+
+TEST(GfJumpSatelliteStep, WithTwoOthersTheValueStandsAndTheReferenceHasNone) {
+    // Six stations with four satellites, the last with a reference and two others: too few for its middle.
+    std::vector<IfTdCentreSample> pool;
+    for (int i = 0; i < 6; ++i)
+        for (const std::string sat : {"G01", "G02", "G03", "G04"}) pool.push_back({i, sat, 0.0, sat == "G01"});
+    pool.push_back({6, "G01", 0.0, true});
+    pool.push_back({6, "G02", 0.30, false});
+    pool.push_back({6, "G03", 0.0, false});
+    const std::vector<double> own = satelliteStepLinkOwn(satelliteStepFit(pool, {}), pool);
+    ASSERT_EQ(own.size(), pool.size());
+    EXPECT_NEAR(own[0], 0.0, 1e-12) << "a reference among three others";
+    EXPECT_TRUE(std::isnan(own[pool.size() - 3]));
+    EXPECT_NEAR(own[pool.size() - 2], 0.30, 1e-12);
+    EXPECT_NEAR(own[pool.size() - 1], 0.0, 1e-12);
 }

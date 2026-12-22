@@ -76,11 +76,12 @@
  *   - wide lane: MW minus the median of the arc's previous
  *     @ref GnssProcessor::kGfArcJumpJointMwWindow "kGfArcJumpJointMwWindow" MW values, in their
  *     interquartile range over 1.349;
- *   - ionosphere-free: the IF-TD detector's value without the own steps of its two satellites
- *     (network/slip/SatelliteStep.hpp), less the pool's median, in the detector's scale (s_eff
- *     times the elevation map), absent on the IF-TD reference satellite.  A step of a satellite's
- *     clock reaches every station alike and moves neither of the other two: left in, it would
- *     read as a slip at each of them.
+ *   - ionosphere-free: the link's own step in the IF-TD detector's pool
+ *     (@ref GnssProcessor::satelliteStepLinkOwn "satelliteStepLinkOwn"), in the detector's scale (s_eff
+ *     times the elevation map).  The detector's value holds more than the link's step: a step of a
+ *     satellite's clock reaches every station alike, a slip of the station's reference satellite all
+ *     its others, and neither moves the other two residuals; left in, they would read as slips of
+ *     links that did not slip.  The reference satellite has a step of its own.
  * A slip (n1, n2) moves them by n1 lambda1 - n2 lambda2, lambda_WL (n1 - n2) and its
  * ionosphere-free step, each at the line of sight's own two carriers
  * (@ref GnssProcessor::gfSlipSteps "gfSlipSteps"); the ionosphere moves the geometry-free
@@ -503,7 +504,7 @@ struct GfArcJumpCounters {
     long long joint_no_term{0};      ///< The joint form: tested lines of sight with no scale for any term (no test, no flag).
     long long joint_tests_if{0};     ///< ...of @ref joint_tests, with the ionosphere-free term.
     long long joint_flags_if{0};     ///< Joint flags with the ionosphere-free term (in @ref flags).
-    long long joint_flags_no_if{0};  ///< Joint flags without it (the IF-TD reference satellite or no sample; in @ref flags).
+    long long joint_flags_no_if{0};  ///< Joint flags without it (no sample; in @ref flags).
     long long joint_present_flag{0}; ///< Joint tests the present bar would have flagged.
     long long joint_both{0};         ///< ...of those, flagged by the joint form too.
     long long joint_only{0};         ///< Joint flags the present bar would not have raised.
