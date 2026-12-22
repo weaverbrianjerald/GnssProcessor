@@ -542,7 +542,8 @@ void gfJumpTrackMax(double abs_r, double& max_m, std::string& max_id,
     max_id = fmt::format("{}|{}@{:.0f}|el={:.1f}", station, sat, tow, el_deg);
 }
 
-/// One station's dual-band arcs stepped at this epoch; @c arcs is parallel to @c stepped under the joint form only.
+/// One station's dual-band arcs stepped at this epoch; @c arcs is parallel to @c stepped under the joint and the hybrid
+/// form (jointArmed), else empty.
 struct GfStationStep {
     bool live{false};
     std::vector<std::pair<const RawSlipObs*, GfArcJumpVerdict>> stepped;

@@ -249,11 +249,11 @@ void NetworkProductEmitter::markSatDiscontinuity(const std::set<std::string>& sa
 }
 
 unsigned NetworkProductEmitter::pendingMarkChannels(const std::string& sat) const {
-    // Read-only twin of emitToStore's constForced/satForced pair: the same two
-    // sources with the same precedence.  It is a separate copy, not a
-    // shared helper, because those lambdas update the MS tally and the
-    // MarkScopeEvent census as side effects; callers run this probe before the
-    // emit, so counting here would double-count there.
+    // Read-only twin of constForced_ and satForced_: the same two sources
+    // with the same precedence.  It is a separate copy because satForced_
+    // updates the MS tally and the MarkScopeEvent census as side effects;
+    // callers run this probe before the emit, so counting here would
+    // double-count there.
     unsigned mask = 0u;
     if (!sat.empty()
         && (force_all_bump_ || forced_bump_consts_.count(letterOfSat(sat)) != 0))
@@ -271,7 +271,7 @@ unsigned NetworkProductEmitter::pendingMarkChannels(const std::string& sat) cons
 
 std::map<char, NetworkProductEmitter::PbSeamConstTally>
 NetworkProductEmitter::pbSeamCensus(const NetworkSolutionEpoch& sol) const {
-    // Read-only twin of the phase jump test in emitToStore, kept as a separate copy
+    // Read-only twin of the phase jump test in emitPhaseBias_, kept as a separate copy
     // so that it cannot change any emitted byte: it reproduces the test's population,
     // threshold and key spelling and nothing else.  The OFF run does not call it; the
     // ON run calls it before emitToStore.  The tallied step is the raw ΔPB: the
@@ -286,7 +286,7 @@ NetworkProductEmitter::pbSeamCensus(const NetworkSolutionEpoch& sol) const {
             const std::string key = s.sat + "|" + signal;
             const auto last_it = last_phase_bias_.find(key);
             if (last_it == last_phase_bias_.end()) continue;          // first sighting: nothing to compare
-            if (staleness_horizon_s_ > 0.0) {                          // same staleness probe as staleKey (RTA-11)
+            if (staleness_horizon_s_ > 0.0) {                          // same staleness probe as staleKey_ (RTA-11)
                 const auto seen = phase_last_seen_s_.find(key);
                 if (seen != phase_last_seen_s_.end()
                     && (epoch_s - seen->second) > staleness_horizon_s_)
@@ -407,7 +407,7 @@ void NetworkProductEmitter::rebaseRecordStep_(const std::string& sat, double ste
     record_rebase_max_abs_m_ = std::max(record_rebase_max_abs_m_, std::abs(step_m));
 }
 
-// Product-time stamp of this epoch and the per-channel staleness probe (RTA-11).
+// The per-channel staleness probe on the epoch's product time (RTA-11).
 // On the phase and code channels, a key whose last emit is further back than the
 // horizon skips the value-jump test (and, for code, the structural triggers) and
 // its baseline is overwritten with the new value: a return after a long absence

@@ -182,8 +182,8 @@ std::vector<gross_row::SatInput> RealTimeEngine::grossRowInputs_(const RtEpochCo
     return in;
 }
 
-/// The response (act mode, code half): a declared satellite's code observables leave the epoch; a satellite without an
-/// ambiguity state is put into @p erase_whole.  Returns each entry's action, "none" for most.
+/// The response (act mode, code half): a declared satellite's code observables leave the epoch; a declared satellite
+/// without an ambiguity state is put into @p erase_whole.  Returns each entry's action, "none" for most.
 std::vector<std::string> RealTimeEngine::respondToGrossRows_(const std::vector<gross_row::SatInput>& in,
                                                              const std::vector<GrossRowSatFacts>& facts,
                                                              const gross_row::EpochVerdict& verdict,

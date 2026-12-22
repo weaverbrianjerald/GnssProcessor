@@ -886,7 +886,7 @@ bool closedLoopUserEpoch(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
 
 namespace {
 
-/// Flush the trace files that are open and log what each holds.
+/// Flush the trace files and log how many rows each optional one holds.
 void flushTraces(ClosedLoopUser& u) {
     auto& log = u.log;
     const std::string& who = u.who;

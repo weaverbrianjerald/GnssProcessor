@@ -75,7 +75,8 @@ void RealTimeEngine::turboEditStep_(const RtEpochContext& ctx, const std::vector
     // covariance-restoring repairs to any held ambiguities the bridge
     // resolved this epoch.  This runs before the per-signal repair loop,
     // because x += dN·λ applied to a held satellite's reset value would
-    // be wrong.  Both loops below skip the repaired satellites.  No-op
+    // be wrong.  The per-signal repairs below and the default resets
+    // (resetMandatedSlips_) skip the repaired satellites.  No-op
     // unless something is held (estimation.cycle_slip.turbo_edit_bridge_lli).
     if (soft_lli_ && !soft_lli_->empty()) {
         int n_rep = 0, n_res = 0;
@@ -144,8 +145,8 @@ void RealTimeEngine::turboEditStep_(const RtEpochContext& ctx, const std::vector
     // MW-only code-domain events: MW flagged, but the GF phase was
     // positively stable under trusted conditions, so the event is in the
     // code observable (multipath, NLOS, DLL stress) and not in the phase.
-    // The adjudicated-clean signals are recorded so that the default loop
-    // below skips the mandated phase reset; no state is changed here.  A
+    // The adjudicated-clean signals are recorded so that the default resets
+    // (resetMandatedSlips_) skip the mandated phase reset; no state is changed here.  A
     // real slip vetoed in error is a null-line pair that puts at least
     // |4·λ1| ≈ 0.76 m into the phase innovation at this epoch's update;
     // the KF residual-gate reset (and the MW/TurboEdit arc clear that

@@ -66,12 +66,11 @@ struct WireProducts {
     long long      wire_brdc_inserted        = 0;
 };
 
-/// A non-empty realtime.network_products_path arms a live product-file tail
-/// feeding an SsrCorrectionStore owned here and injected into the engine.  The
-/// processing.network_consumer profile applies the shared consumer couplings
+/// The processing.network_consumer profile applies the shared consumer couplings
 /// (the same source as the closed-loop harness) before the engine is
-/// constructed, so they shape the state vector.  Both default off; without
-/// them the realtime path is byte-identical.
+/// constructed, so they shape the state vector.  It needs a product source, a
+/// non-empty realtime.network_products_path (openWireProducts).  Both default off;
+/// without them the realtime path is byte-identical.
 ///
 /// Returns whether the profile is applied.
 bool applyConsumerProfile(GnssConfig& config, LogManager& log_manager) {
@@ -102,7 +101,8 @@ bool applyConsumerProfile(GnssConfig& config, LogManager& log_manager) {
     return consumer_profile_on;
 }
 
-/// Open the product file's tail and the store it fills, and route the engine's corrections to them.
+/// Open the live tail of the network's product file (realtime.network_products_path) and the SsrCorrectionStore it
+/// fills, both owned by @p wire, and route the engine's corrections to the store.
 void openWireProducts(WireProducts& wire, RealTimeEngine& engine, const GnssConfig& config, bool consumer_profile_on,
                       const std::shared_ptr<spdlog::logger>& log) {
     const auto& rt_config = config.getRealTimeConfig();

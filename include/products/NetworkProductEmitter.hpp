@@ -734,9 +734,9 @@ public:
     /**
      * @brief Channel mask of the marks pending for one satellite.
      *
-     * A pure read of the same two sources that @c emitToStore's internal
-     * @c constForced / @c satForced lambdas consult, without their side effects
-     * (no tally, no @ref MarkScopeEvent row).  A caller can therefore ask what is
+     * A pure read of the two sources that @c constForced_ and @c satForced_
+     * consult during an emission, without the tally and the @ref MarkScopeEvent
+     * row that @c satForced_ adds.  A caller can therefore ask what is
      * about to be declared for this satellite before the emit without changing the
      * MS census by a single count.
      *
@@ -1310,7 +1310,8 @@ private:
     PhaseVisibleEdges    pv_edges_{};          ///< See phaseVisibleEdges().
 
     // --- One emission (emitToStore), stage by stage; the pre-passes are in NetworkProductEmitterPrepass.cpp ---
-    /// What the pre-passes of one emission hand to its records.
+    /// One emission's inputs and what its passes find.  Most of it is read when the records are written; the satellite
+    /// sets, the voters, the groups below the minimum and cg_e_now become the next emission's baselines.
     struct Emission {
         const NetworkSolutionEpoch& sol;
         SsrCorrectionStore&         store;
@@ -1325,7 +1326,7 @@ private:
         std::set<std::string> pv_voters{};                                ///< Keys voting this emission
         std::set<std::string> pv_below_min{};                             ///< "const|signal" groups below the minimum
         std::map<std::string, bool> sc_verdict{};                         ///< "sat|signal" -> declared (classified keys only)
-        std::set<std::string> cg_stepped{};                               ///< "sat|signal" keys stepped at this emission
+        std::set<std::string> cg_stepped{};                               ///< "sat|signal" keys stepped at this emission (by emitPhaseBias_)
         std::map<std::string, double> cg_level{};                         ///< "<family>|sat" -> level this emission
         std::map<std::string, std::pair<double, double>> cg_e_now{};      ///< "<family>|sat" -> (E_1, E_2)
         /// "sat|signal" -> (the family, whether the step is the settling one)
@@ -1358,7 +1359,8 @@ private:
     void emitClock_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);       ///< One clock record.
     void emitCodeBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);    ///< One code-bias record.
     void emitPhaseBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);   ///< One phase-bias record.
-    /// Drop the forced bumps that landed at this emission; the others stay pending.
+    /// Drop the forced bumps: a constellation's when one of its satellites was emitted (else it stays pending), a
+    /// satellite's in every case.
     void consumeForcedBumps_(const NetworkSolutionEpoch& sol);
 };
 
