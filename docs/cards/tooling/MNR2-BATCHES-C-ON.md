@@ -17,7 +17,8 @@
 - **code (batch D):** branch `refactor/shared-helpers-2026-12-21`, the same worktree, on batch C.
 - **code (batch E):** branch `refactor/long-functions-2026-12-21`, the same worktree, on batch D with `int` `4e04914` merged in.
 - **code (batch F):** branch `refactor/run-state-structs-2026-12-21`, the same worktree, on batch E.
-- **run dirs:** `D:/GnssProcessorSupport/runs_userEF_r50c` (thirteen arms for the round that takes batches E and F). Scripts, tables and logs: `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/batchCD/`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_setup6_*` (batch B), `runs_state2_*` (batches C and D), `runs_userEF_*` (thirteen arms for the
+  round that takes batches E and F). Scripts, tables and logs: `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`, a folder a batch.
 - **source:** the managing session's orders of 2026-12-21 on batches B to F (card MNR, "the managing session's rulings"), and its
   order of the same evening on batches C and D.
 
@@ -208,7 +209,8 @@ Branch d's `85ff7a5` to `336c236`, laid on batch E.
 | `e405876` | a cut: `keepUnsettledFloat_` by steps (samples, histories, the kept pair, the reset pair) | |
 
 **The proof of the structs** (`batchF/rename_proof.py`, `rename_proof.txt`). The list of renames is read from the headers: each field has the
-type, the order and the start value of the member it replaces. With the renames applied, every source and test is equal to the new one
+type and the start value of the member it replaces. The order is kept in seven of the eight structs; in `SignalRuleState` it is another,
+and nothing depends on it. With the renames applied, every source and test is equal to the new one
 token for token, and no old name is left in code or tests. The control (`rename_control.txt`) plants 72 faults, 72 are reported.
 `e405876` was proven as batch E's cuts (`batchF/expand_e405876.txt`): 141 of 202 statements in the same order, the other 61 read.
 
@@ -218,15 +220,16 @@ source gains a header that could redirect a call. No change of behaviour. The lo
 as in batch E. The findings were words and are repaired.
 
 Each commit that changes code compiles by itself without the precompiled header (`batchE/tip_syntax.txt`). At the tip `1914948` all 92 sources
-that changed in batches E and F, or include one of nine changed headers, compile (`batchE/tip_compile.txt`; two further headers changed in
-their private part only), and the three lints pass (`tip_lints.txt`). On round 50c's tip the merge is clean and the unity scan sets no further source aside. **Not built, not linked, not run.** The members' places in the class change, so the objects cannot be equal; runs are the proof at
+that changed in batches E and F, or include one of nine changed headers directly, compile (`batchE/tip_compile.txt`), and so do the seven
+further tests that include `NetworkIonoConstraint.hpp`, which gained a function (`tip_compile_more.txt`). `NetworkProductEmitter.hpp`
+changed in its private part only; its other users were not compiled. The three lints pass (`tip_lints.txt`). On round 50c's tip the merge is clean and the unity scan sets no further source aside. **Not built, not linked, not run.** The members' places in the class change, so the objects cannot be equal; runs are the proof at
 run time.
 
 **Arms for the round that takes batches E and F** (`user_arms/`, forecast in `FORECAST.md` there). The planned runs of a round do not reach
 the three signal rules, four outcomes of the unsettled float, the TurboEdit loops, the user's three-carrier test, the 1 s carry, the pair
 form of the file ionosphere, the live run with a product file, the arc-jump drain's joint, hybrid and witness forms, and three tests of the
-emitter. Thirteen short arms do; what each has reached is in `FORECAST.md`. Nine of them ran twice on round 50c's engine: 0
-differ. The round's own engine is to differ in none of the thirteen.
+emitter. Thirteen short arms do. On round 50c's engine each ends as forecast and prints what it is for, and the
+nine user and live arms are equal when they run twice (`check_reach.txt`, `check_ctl.txt`). The round's own engine is to differ in none of the thirteen.
 
-**What comes next for `RealTimeEngine.hpp`:** a design page, `batchF/DESIGN_engine_header.md`. 2,749 lines, 1,868 of them comment; five
+**What comes next for `RealTimeEngine.hpp`:** a design page, `batchF/DESIGN_engine_header.md`. 2,748 lines at `e405876`, 1,868 of them comment; five
 steps with their gains; one choice for the maintainer.
