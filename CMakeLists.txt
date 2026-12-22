@@ -435,6 +435,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixStop.cpp
     src/core/network/ar/RingFixTreeEdge.cpp
     src/core/network/ar/RingFixDecide.cpp
+    src/core/network/ar/RingFixWideLaneWindows.cpp
     src/core/network/ar/RingFixPostfit.cpp
     src/core/network/ar/ArSuspect.cpp
     src/core/network/ar/ArcGraph.cpp
@@ -1363,6 +1364,7 @@ add_executable(gnss_tests
     tests/network/test_cross_section_test.cpp
     tests/network/test_cross_section_small.cpp
     tests/network/test_ring_fix_settle.cpp
+    tests/network/test_ring_fix_wl_windows.cpp
     tests/network/test_network_postfit_code.cpp
     tests/network/test_network_ar_suspect.cpp
     tests/network/test_common_band_scope.cpp

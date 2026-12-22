@@ -2199,6 +2199,16 @@ namespace GnssProcessor {
         /// @c network.ring_fix.wl_frac_max: a bound on the wide lane's fraction at the decision (cycles, in (0, 0.5));
         /// 0 (default): no bound.
         double wl_frac_max{ 0.0 };
+        /// @c network.ring_fix.wl_window_test: a decision's wide lane is tested with the variance its own arc shows:
+        /// five windows of the single-epoch lanes since the ambiguities were born (Student's t, four degrees of
+        /// freedom), scored together with the ionosphere-free row; the pair must beat every other one by the odds of
+        /// @c wl_window_level.  "count" forms and counts it beside the decision and changes nothing; "refuse" refuses
+        /// what does not pass (cause wl_window) and asks again at the next epoch.  Needs rule "gated" or "log".
+        /// "off" (default): not formed, byte-identical.
+        std::string wl_window_test{ "off" };
+        /// @c network.ring_fix.wl_window_level: the wrong lanes accepted in 1,000 decisions, in (0, 1000); the odds
+        /// asked for are 1,000 over it.  Default 1.  Read only with @c wl_window_test on.
+        double wl_window_level{ 1.0 };
         /// @c network.ring_fix.sigma_scale: the odds gate computes the log-odds of N1 and of the wide lane with this
         /// factor times their formal sigmas (in [1, 100]; needs gate "odds").  1 (default): the formal sigmas.
         double sigma_scale{ 1.0 };

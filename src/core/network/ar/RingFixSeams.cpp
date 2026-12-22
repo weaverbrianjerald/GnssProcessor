@@ -465,6 +465,67 @@ void ringFixArmLock(NetworkRingFix& rf, const NetworkConfig& nc, const std::shar
               100.0 * kRingFixLockShare, kRingFixLockSigmas);
 }
 
+/// The window test of a decision's wide lane (network.ring_fix.wl_window_test): its mode and level, named at run start
+/// when on.
+void ringFixArmWlWindow(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
+    const std::string& mode = nc.ring_fix.wl_window_test;
+    rf.wl_window.mode = mode == "refuse" ? RingFixWlWindowMode::Refuse
+                      : mode == "count"  ? RingFixWlWindowMode::Count
+                                         : RingFixWlWindowMode::Off;
+    if (rf.wl_window.mode == RingFixWlWindowMode::Off) return;
+    rf.wl_window.min_log_odds = std::log(1000.0 / nc.ring_fix.wl_window_level);
+    log->warn("Network (ring fix): WINDOW TEST OF THE WIDE LANE ({}): the variance of a link's wide-lane float is read "
+              "from the spread of {} windows of its own arc (Student's t, {} degrees of freedom), and the decision's "
+              "pair must beat every other one, the ionosphere-free row counted in, by odds of {:.0f} ({:g} wrong lane(s) "
+              "accepted in 1,000 decisions); an arc under {} epochs never passes.{}",
+              mode, kRingFixWlWindows, kRingFixWlWindows - 1, std::exp(rf.wl_window.min_log_odds),
+              nc.ring_fix.wl_window_level, kRingFixWlWindows * kRingFixWlWindowMinEpochs,
+              rf.wl_window.mode == RingFixWlWindowMode::Count
+                  ? "  Counted beside the decision: nothing changes."
+                  : "  A decision that does not pass is refused (cause wl_window) and asked again at the next epoch.");
+}
+
+/// The run-end account of the window test (network.ring_fix.wl_window_test); nothing with it off.
+void ringFixWlWindowRunEnd(const NetworkRingFix& rf, const std::shared_ptr<spdlog::logger>& log) {
+    const RingFixWlWindow& W = rf.wl_window;
+    if (W.mode == RingFixWlWindowMode::Off) return;
+    const char* mode = ringFixWlWindowModeName(W.mode);
+    log->info("Network (ring fix, window test, {}): {} link-epoch(s) in the arcs' sums, {} without both codes; sums "
+              "emptied {} time(s) at a birth and {} at a tree edge.  Read {} time(s) with every other test passed: {} "
+              "passed, {} not, {} on an arc too short.",
+              mode, W.epochs_entered, W.epochs_no_code, W.emptied_born, W.emptied_tree, W.read, W.passed, W.not_passed,
+              W.too_young);
+    if (W.read == 0) log->warn("Network (ring fix, window test): on and read NOTHING.");
+    if (W.mode == RingFixWlWindowMode::Count) {
+        log->info("Network (ring fix, window test, count): {} decision(s), {} of them not yet passed by the test for the "
+                  "persistence count.", W.decisions, W.count_not_ready);
+        const auto& T = W.count_truth;
+        if (T[0][0] + T[0][1] + T[1][0] + T[1][1] > 0)
+            log->info("Network (ring fix, window test, count): by the truth, passed: {} right, {} wrong; not yet passed: "
+                      "{} right, {} wrong.", T[1][1], T[1][0], T[0][1], T[0][0]);
+        return;
+    }
+    long long waiting = 0;
+    for (const auto& [id, L] : rf.links)
+        if (L.wl_due_s >= 0.0) ++waiting;
+    std::vector<double> waits = W.waited_s;
+    std::sort(waits.begin(), waits.end());
+    const double median = waits.empty() ? 0.0 : waits[waits.size() / 2];
+    const double longest = waits.empty() ? 0.0 : waits.back();
+    log->info("Network (ring fix, window test, refuse): {} decision(s) made; {} due by the other tests had to wait: {} "
+              "came later on the same lane, {} on another lane, {} never (the arc ended first), {} still wait; the "
+              "waits' median {:.1f} min, longest {:.1f} min.",
+              W.decisions, W.due, W.due_same_lane, W.due_other_lane, W.due_never, waiting, median / 60.0,
+              longest / 60.0);
+    if (W.due != W.due_same_lane + W.due_other_lane + W.due_never + waiting)
+        log->warn("Network (ring fix, window test, refuse): the account of the waiting decisions is OPEN.");
+    if (W.due_truth[0] + W.due_truth[1] > 0)
+        log->info("Network (ring fix, window test, refuse): by the truth, of the decisions that had to wait {} were due "
+                  "on a right pair ({} came right, {} came wrong) and {} on a wrong one ({} came right, {} came wrong).",
+                  W.due_truth[1], W.came_truth[1][1], W.came_truth[1][0], W.due_truth[0], W.came_truth[0][1],
+                  W.came_truth[0][0]);
+}
+
 /// The sign release (network.ring_fix.sign_release): the window monitor's sign part, named at run start when on.
 void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const NetworkSetupResult& setup,
                     const std::shared_ptr<spdlog::logger>& log) {
@@ -575,6 +636,7 @@ void networkRingFixArm(NetworkRun& run) {
     ringFixArmLock(*rf, nc, log);
     ringFixArmTreeEdge(*rf, nc, ctx.knobs.eq34_row_slip, log);
     ringFixArmSign(*rf, nc, run.setup, log);
+    ringFixArmWlWindow(*rf, nc, log);
     ctx.carry.ring_fix = std::move(rf);
 }
 
@@ -787,6 +849,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (c == RingFixRefuse::CodeEvent && !(rf.code_event_window_s > 0.0)) continue;
         if (c == RingFixRefuse::Barred && rf.tree_edge_mode != RingFixTreeEdgeMode::Cut && !rf.sign_release) continue;
         if (c == RingFixRefuse::Settle && !rf.settle_test) continue;
+        if (c == RingFixRefuse::WlWindow && rf.wl_window.mode != RingFixWlWindowMode::Refuse) continue;
         refused += fmt::format("{}{} {}", k ? ", " : "", ringFixRefuseName(c), C.refused[k]);
     }
     long long rel_total = 0;
@@ -921,6 +984,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (St.tested + St.untested == 0)
             log->warn("Network (ring fix, settle test): armed and tested NOTHING (standing invariant 4).");
     }
+    ringFixWlWindowRunEnd(rf, log);
     if (rf.postfit_monitor) {
         const RingFixPostfitMonitor& M = rf.postfit;
         std::string course;

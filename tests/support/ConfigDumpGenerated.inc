@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1695 dump statements.
+// 656 public const getters without arguments; 1697 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1183,6 +1183,8 @@ add("getNetworkConfig.ring_fix.oracle_until_s", cfg.getNetworkConfig().ring_fix.
 add("getNetworkConfig.ring_fix.audit_frame_file", cfg.getNetworkConfig().ring_fix.audit_frame_file);
 add("getNetworkConfig.ring_fix.pairs", cfg.getNetworkConfig().ring_fix.pairs);
 add("getNetworkConfig.ring_fix.wl_frac_max", cfg.getNetworkConfig().ring_fix.wl_frac_max);
+add("getNetworkConfig.ring_fix.wl_window_test", cfg.getNetworkConfig().ring_fix.wl_window_test);
+add("getNetworkConfig.ring_fix.wl_window_level", cfg.getNetworkConfig().ring_fix.wl_window_level);
 add("getNetworkConfig.ring_fix.sigma_scale", cfg.getNetworkConfig().ring_fix.sigma_scale);
 add("getNetworkConfig.ring_fix.max_frac_cyc", cfg.getNetworkConfig().ring_fix.max_frac_cyc);
 add("getNetworkConfig.ring_fix.code_event_window_s", cfg.getNetworkConfig().ring_fix.code_event_window_s);

@@ -2136,6 +2136,19 @@ namespace GnssProcessor {
             rf.wl_frac_max = jval<double>(json, "network.ring_fix.wl_frac_max", "network_ring_fix_wl_frac_max", 0.0);
             if (!(rf.wl_frac_max >= 0.0 && rf.wl_frac_max < 0.5))
                 throw std::runtime_error("network.ring_fix.wl_frac_max must be 0 (no bound) or in (0, 0.5) cycle.");
+            rf.wl_window_test = jval<std::string>(json, "network.ring_fix.wl_window_test",
+                                                  "network_ring_fix_wl_window_test", std::string("off"));
+            if (rf.wl_window_test != "off" && rf.wl_window_test != "count" && rf.wl_window_test != "refuse")
+                throw std::runtime_error("network.ring_fix.wl_window_test must be \"off\", \"count\" or \"refuse\" "
+                                         "(got \"" + rf.wl_window_test + "\").");
+            if (rf.wl_window_test != "off" && rf.rule == "plain")
+                throw std::runtime_error("network.ring_fix.wl_window_test is a test of the decision rule: it needs "
+                                         "network.ring_fix.rule \"gated\" or \"log\".");
+            rf.wl_window_level = jval<double>(json, "network.ring_fix.wl_window_level",
+                                              "network_ring_fix_wl_window_level", 1.0);
+            if (!(rf.wl_window_level > 0.0 && rf.wl_window_level < 1000.0))
+                throw std::runtime_error("network.ring_fix.wl_window_level is the wrong lanes accepted in 1,000 "
+                                         "decisions: it must be above 0 and under 1000.");
             rf.sigma_scale = jval<double>(json, "network.ring_fix.sigma_scale", "network_ring_fix_sigma_scale", 1.0);
             if (!(rf.sigma_scale >= 1.0 && rf.sigma_scale <= 100.0))
                 throw std::runtime_error("network.ring_fix.sigma_scale must be in [1, 100] (a factor on the formal "
@@ -12872,6 +12885,8 @@ namespace GnssProcessor {
             note(rx.held_first_by_life, "held_first_by_life");
             note(!rx.pairs.empty(), "pairs");
             note(rx.wl_frac_max > 0.0, "wl_frac_max");
+            note(rx.wl_window_test != "off", "wl_window_test");
+            note(rx.wl_window_level != 1.0, "wl_window_level");
             note(rx.sigma_scale != 1.0, "sigma_scale");
             note(rx.max_frac_cyc != 0.20, "max_frac_cyc");
             note(rx.code_event_window_s > 0.0, "code_event_window_s");
