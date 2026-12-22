@@ -1,162 +1,32 @@
 /**
  * @file ApplicationNetworkSetup.cpp
- * @brief @internal Setup phases of Application::runNetwork: Phase-0 input
- *        validation, Phases 2-4, the owned product sink, the S-basis contract
- *        and the closed-loop consumer, split out of ApplicationNetwork.cpp
- *        (decomposition step INC-5).  Outputs land in NetworkSetupResult,
- *        filled in place; its header states the address-stability contract.
- *        Each function returns 0 on success; on a fatal setup error it logs the
- *        error and returns 1, which runNetwork returns unchanged.  The include
- *        block is the source TU's, copied whole (the INC-1 precedent); its
- *        pruning was left to the INC-12 cleanup and has not been done, so it
- *        lists unused headers.
- */
-
-/**
- * @file ApplicationNetwork.cpp
- * @brief Implementation of Application::runNetwork (minimum-constraint
- *        S-system PPP-RTK network producer).
+ * @brief @internal The setup of Application::runNetwork: the input validation, the table of the setup's stages and
+ *        the per-station parallelism.
  *
- * This block is a copy of the file header of ApplicationNetwork.cpp; that file
- * holds the current version.
- *
- * runNetwork has its own translation unit, like the other per-mode pipelines
- * (ApplicationBaseline.cpp, ApplicationRealtime.cpp).  The network producer is
- * a joint multi-station estimator: per-station local normals are reduced onto a
- * shared satellite-parameter block by an exact Schur complement, which estimates
- * the estimable satellite clock and satellite phase bias under an explicitly
- * declared minimum-constraint S-basis.  The products are emitted in IGS-SSR
- * convention for the companion PPP_RTK_User consumer.
- *
- * See docs/record/SPEC_sbasis_realization_contract.md §F7 and the approved design plan
- * for the full architecture and the staged build-out (W1..W8).
- *
- * ===========================================================================
- * The live epoch driver (W4-S2b)
- * ===========================================================================
- *
- * Each solution epoch runs the arrowhead estimator end to end:
- *
- *   PASS A (layout)  For each present station, PppModel::computeModels, then
- *       networkAdmitSharedStates pre-allocates the shared
- *       satellite states (per-satellite clock, per-(sat, signal) phase bias)
- *       behind the same usability gate the measurement build uses.  The datum
- *       (pivot) station is processed first, so its usable phase-signal set
- *       restricts the phase-bias columns to those backed by a pivot-receiver
- *       ambiguity pin.  The estimator's shared column layout is then registered:
- *       a clock for every satellite any station sees, and a phase bias for each
- *       signal in the pivot's set.
- *
- *   PASS B (assembly)  For each present station,
- *       networkStationRows produces an undifferenced
- *       H / innovation / R block (no receiver-side differencing,
- *       DifferencingMode::None).  Its columns are split: the satellite clock (−1)
- *       and phase-bias (+1) columns scatter into the shared border A_s; the three
- *       receiver-position columns are dropped (coordinates are held fixed); the
- *       rest form the station's private nuisance block A_r.  The pivot station
- *       also folds tight-prior pins on its own ambiguities.  These pins are the
- *       local half of the S-basis, so the emitted phase bias carries that
- *       pivot-receiver ambiguity lump (Odijk Eq. 4).
- *
- *   Solve  NetworkSbasis builds the shared minimum-constraint datum (one
- *       satellite-clock pin per constellation); the null-space rank gate checks
- *       that the reduced shared system has exactly that deficiency; then
- *       NetworkEstimator::solve produces the shared estimate.
- *       NetworkProductEmitter serializes it into an owned SsrCorrectionStore,
- *       never the process-wide singleton the user side reads, which keeps the
- *       closed loop isolated.
- *
- *   Between epochs (D2)  The shared posterior (value, variance) is carried
- *       forward as a diagonal prior on the next epoch's shared border (dense
- *       with network.shared_carry_full_cov), inflated by the per-parameter
- *       process noise over the epoch gap.
- *
- * Base scope (V1): estimable satellite clock and phase bias, coordinates and
- * orbits fixed, GPS and Galileo, per-band uncombined, float (no network AR).
- * Satellite code bias, atmosphere products, the real-time branch, the GLONASS
- * FCN bias and network QC were planned as later slices (W6/W7/Phase 2); some
- * have landed since, among them satellite code-bias estimation (Phase 3b below)
- * and the broadcast a-priori of the real-time service mode (brdc_rts).  Each
- * station's coordinates must be known (they are held fixed) and its observation
- * RINEX path must be set explicitly in the config: the PathResolver network gate
- * is deferred, so resolveData() serves only products and broadcast navigation.
+ * networkSetup_ walks kNetworkSetupStages in order.  A stage fills its members of NetworkSetupResult in place (that
+ * header states the address-stability contract); it returns 0, or logs the error and returns 1, which runNetwork
+ * returns unchanged.  The stages live in the files of their concern, declared in network/driver/SetupStages.hpp:
+ * SetupIngest.cpp, SetupProducts.cpp, SetupStations.cpp, SetupProductSink.cpp and SetupUser.cpp.
  */
 
 #include "app/Application.hpp"
 
-#include "rinex/MultiRinexSync.hpp"
-#include "products/ProductCache.hpp"
-#include "products/SsrCorrectionStore.hpp"
-#include "products/NetworkProductEmitter.hpp"
-#include "network/emit/EmitRebase.hpp"   // emit-layer frame re-base
-#include "products/NetworkProductIO.hpp"
-#include "products/CombinedCorrectionSigma.hpp"   // combined-correction σ arithmetic (M4)
-#include "products/NetworkStateSnapshot.hpp"   // atomic state snapshot and warm resume (RTB-7)
-#include "products/LiveEphemerisStore.hpp"     // broadcast a-priori store for brdc_rts
-#include "products/RinexNavParser.hpp"         // RINEX-nav → LiveEphemerisStore loader
-#include "network/solve/Estimator.hpp"
-#include "filter/IlsCore.hpp"                 // producer-side network AR (Phase 2+): ils::ilsFix
-#include "network/solve/Sbasis.hpp"
-#include "network/solve/PivotHandover.hpp"   // pivot-handover datum-change detector (A1/A2)
-#include "network/carry/CarryVce.hpp"        // LS-VCE carry-row variance-component monitor (M2)
-#include "network/carry/InvariantCarryDriver.hpp"  // DD cycle-basis invariant carry
-#include "filter/StateKeySchema.hpp"
-#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation, StationAssembly, carry PODs (INC-2)
-#include "network/qc/RobustStats.hpp"   // median/MAD robust attribution helpers (INC-2)
-#include "logging/CsvRotator.hpp"     // size-based rotation of the unbounded service CSVs (P1)
-#include "network/diag/RunTraces.hpp" // trace-stream ownership, open logic, roster, FlagRate (INC-3)
-#include "network/assembly/SignalRoster.hpp" // signalRosterPhaseFamilies (the phase-family intake)
-#include "network/state/RunContext.hpp"    // ctx: knobs, Tier-1 carry state, service counters (INC-4)
-#include "slip/MwSlipDetector.hpp"      // phase-leveling slip repair (T0, Increment 2)
-#include "slip/TurboEditResolver.hpp"   // MW+GF per-signal integer repair (Increment 2)
-#include "slip/IfPhaseSlipDetector.hpp" // IF-phase between-sat/between-epoch slip detection
-#include "network/slip/SlipQc.hpp"       // slip-QC pure helpers: ifElevMap, parseIfPairResetKey (INC-2)
-#include "atmosphere/SphericalHarmonicIonosphere.hpp"
-#include "common/Constants.hpp"
-#include "common/GnssIdentity.hpp"    // systemOfSat, letterOfSat, systemName, ObservableId, SignalId
-#include "common/PppUtils.hpp"        // signal wavelengths for the DD fractional-cycle diagnostic (B5)
-#include "realtime/RealTimeEngine.hpp"
-#include "math/TimeUtils.hpp"
-#include "math/Coordinates.hpp"
+#include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "logging/LogManager.hpp"
+#include "network/driver/SetupResult.hpp"
+#include "network/driver/SetupStages.hpp"
+#include "products/ProductParser.hpp"
 
-#include <Eigen/Dense>
-#include <Eigen/Core>          // Eigen::setNbThreads / nbThreads: Eigen is pinned to one thread inside the per-station OpenMP region, which avoids nested oversubscription and keeps the result deterministic
-#include <fmt/format.h>
+#include <spdlog/spdlog.h>
 
 #ifdef _OPENMP
-#include <omp.h>               // per-station PASS A/B parallelism (gated on station count); pragmas degrade to no-ops when the toolchain lacks /openmp
+#include <omp.h>               // omp_get_max_threads: the per-station parallelism
 #endif
 
 #include <algorithm>
-#include <cmath>
-#include <chrono>
-#include <ctime>
-#include <deque>
-#include <random>
-#include <limits>
-#include <fstream>
-#include <map>
 #include <memory>
-#include <numeric>             // std::iota (netar ILS-cap subset ordering)
-#include <optional>
-#include <set>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <tuple>
 #include <vector>
-#include "network/driver/SetupResult.hpp"
-#include "network/driver/SetupStages.hpp"   // the stages with a file of their own
-#include "network/driver/EpochSchedule.hpp"   // networkEpochScheduleLine
-
-// The run-end reports at the end of this file:
-#include "config/GnssConfig.hpp"
-#include "config/NetworkConfigTypes.hpp"
-#include "network/runend/RunEnd.hpp"
-#include <spdlog/spdlog.h>
-#include "network/driver/Run.hpp"
-#include "network/state/RunContext.hpp"
-#include "network/diag/RunTraces.hpp"
 
 namespace GnssProcessor {
 
