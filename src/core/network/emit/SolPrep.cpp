@@ -689,7 +689,7 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                 {
                     const auto cit = handover_ev.sts_c0.find(c);
                     if (cit != handover_ev.sts_c0.end())
-                        sts_tag = fmt::format(";sts=applied;c0={:.6f};rows={}",
+                        sts_tag = fmt::format(";sts=applied;c0={:.6f};rows_so_far={}",
                                               cit->second, ctx.counters.sts_rows_retained);
                     else if (ctx.knobs.handover_stransform)
                         sts_tag = ";sts=skipped";
