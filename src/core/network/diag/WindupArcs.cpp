@@ -30,7 +30,7 @@ void networkWindupArcsTrace(NetworkRun& run, const NetworkEpoch& ep) {
     const bool anchor = std::llround(t.tow) % std::llround(kWindupArcAnchorS) == 0;
     for (const NetStation& st : stations) {
         if (!st.model) continue;
-        for (const auto& [sat, arc] : st.model->windUpArcs()) {
+        for (const auto& [sat, arc] : st.model->antenna().windUpArcs()) {
             // Only the accumulators this epoch updated (the epoch clock may sit microseconds off).
             if (std::abs(arc.epoch_s - now_s) > 0.5) continue;
             const double start_tow = arc.start_epoch_s - week_s;

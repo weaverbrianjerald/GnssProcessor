@@ -6,13 +6,14 @@
 - **topic:** tooling
 - **status:** open
 - **summary:** Pre-registered 2026-12-21 on the author's order of that day (refactor any new monolith sections), relayed by the managing session: the files and functions under `src/core/` and `include/` that grew large or came to mix several concerns since the reorganization of the network producer ended (`bb9a352`) are measured, ranked and split along the seams of `docs/onboarding/where_new_code_goes.md`. No key, no default, no log or trace text and no number changes.
-- **dates:** 2026-12-21 (survey; pre-registered); 2026-12-21 (batch A committed with its move proofs); 2026-12-21 (rulings on the run-time proof and on batches B to F); 2026-12-21 (batch A's Debug build and unit suite: 0 failed); 2026-12-21 (batch A on `c99405b`: Release, SBF arms, K1 to K5, the arm `cl26`)
+- **dates:** 2026-12-21 (survey; pre-registered); 2026-12-21 (batch A committed with its move proofs); 2026-12-21 (rulings on the run-time proof and on batches B to F); 2026-12-21 (batch A's Debug build and unit suite: 0 failed); 2026-12-21 (batch A on `c99405b`: Release, SBF arms, K1 to K5, the arm `cl26`); 2026-12-21 (the split of `PppModel`: move proofs, Release, run-time bars, the 47-run equality for both, Debug suite)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
 - **code:** branch `refactor/monoliths-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/monolith_refactor_b`: batch A on `4a46963` (`3eb9ac2` to `569f48c`), then `int/2026-12-01` merged in at `28a1a7f` (`f04150b`) and at `c99405b` (`57465f4`). Batches B to F written early on `refactor/monoliths-d-2026-12-21` (`336c236`, old base, not compiled).
+- **code (the split of `PppModel`):** branch `refactor/pppmodel-split-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/pppmodel_split`, cut from batch A's merged tip.
 - **run dirs:** scripts, tables and logs in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`.
 - **source:** the managing session's order of 2026-12-21; the organization directive of 2026-10-08 in `CLAUDE.md` (section "Conventions").
 
-**Outcome.** Survey done 2026-12-21. `src/core/` grew by 31 % since the reorganization while the functions of 300 lines or more went from 83 to 90: the new monoliths are few. First in rank is `networkSetup_` (1,565 to 1,893 lines, 17 setup stages in one body), then four files of the real-time engine that each hold several concepts, the live user, the product emitter's store step and the built-in user's driver. The files with an active writer are listed and wait. Batch A (the real-time engine, moves only: 67 functions into ten new files) is committed with a mechanical proof per commit. Its Debug suite ran clean on the base before `c99405b`; on `c99405b` its Release build equals round 49's engine in the three SBF arms, the arm `cl26` and the five key-on arms; the 47-run equality is read on the engine of the `PppModel` split, which holds batch A. It enters the integration branch as the first piece of round 50b.
+**Outcome.** Survey done 2026-12-21. `src/core/` grew by 31 % since the reorganization while the functions of 300 lines or more went from 83 to 90: the new monoliths are few. First in rank is `networkSetup_` (1,565 to 1,893 lines, 17 setup stages in one body), then four files of the real-time engine that each hold several concepts, the live user, the product emitter's store step and the built-in user's driver. The files with an active writer are listed and wait. Batch A (the real-time engine, moves only: 67 functions into ten new files) is committed with a mechanical proof per commit. Its Debug suite ran clean on the base before `c99405b`; on `c99405b` its Release build equals round 49's engine in the three SBF arms, the arm `cl26` and the five key-on arms; `PppModel` is split into four files (29 functions moved) and 18 of its 25 forwarders are cut, the last five after round 50 and not yet built; the split's engine, which holds batch A, equals round 49's in the same arms and in all 47 runs of the equality, and its whole Debug suite is clean. Both enter the integration branch with round 50b, batch A first, each as its own merge. Batches B to F wait.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -335,3 +336,113 @@ datum change with satellites kept. The Debug suite was not run again on `57465f4
 round 50b, whose Release, whole Debug suite and equality are the combined check. The three paths no 2026 row drives (the
 three-carrier test, the phase-bias hold reaction, the unrecorded-satellite drop with the third-signal rule) rest on the unit
 suite and the move proof only.
+
+## 2026-12-21 (evening): `PppModel` split into four files, and 13 forwarders cut
+
+Branch `refactor/pppmodel-split-2026-12-21`, from `57465f4`. `PppModel.cpp` had 2,672 lines and held four concepts; it now
+holds the construction, the state's start, the epoch loop and the corrections both observation paths share.
+
+| commit | content | proof |
+|---|---|---|
+| `3e83db2` | the RINEX-prefix-to-band table leaves the unnamed namespace and is declared in `PppModel.hpp`: two of the new files read it | body equal; the tool reports the one intended change of scope as a failure |
+| `6497120` | `PppModelSignalSelection.cpp` (991 lines): which signals of one satellite are used this epoch | 13 functions moved, all equal |
+| `bbd0daf` | `PppModelCanonicalSignals.cpp` (636): the one signal that stands for a band over the run, and the declared latch | 9 moved, all equal |
+| `4336738` | `PppModelObservableForming.cpp` (504): observed and modelled values of the selected signals | 7 moved, all equal |
+| `3e9b000` | banner and includes of `PppModel.cpp` (638 lines left); two texts name the new files | comments and includes only |
+| `faf4036`, `64c920e`, `60370ad`, `1874f34`, `f1a7d44` | 13 one-line forwarders cut, one owner a commit; the callers reach `antenna()`, `getCorrections()` and `pppUtils()` | none by comparison: a cut changes its callers, so its proof is the unit suite and the run-time equality |
+
+`antenna()` gains the non-const form `getGeometry()` already has, for the three members that arm or walk the wind-up.
+Of the 25 forwarders surveyed, 13 are cut and 12 remain:
+
+| forwarders | reason |
+|---|---|
+| `windUpRecords`, `restoreWindUpRecords`, `wasAtxSubstituted`, `wuRestarts`, `clearWuRestarts`, `windUpCensus`, `windUpBridgeCounters`, `windUpBridgeEvents` | wait: a caller is in a file with another writer (`StationMemory.cpp`, `PppEpochSteps.cpp`, `SlipQc.cpp`, `SlipQcRunEnd.cpp`) |
+| `setSsrStore`, `setSsrOrbitStore`, `setSsrClockStore` | stay: each sets the geometry's corrections and the model's own together, so it is not a forwarder |
+| `setGlonassSlots` | stays: the one writer of the slot map, while `pppUtils()` is read-only on purpose |
+
+**The band table** (`getSystemToBands`). Its type does not change: a function that returns a reference to a `const std::map`
+held as a constant static inside the function. Before and after, the table is built at the first call, once, under the
+language's lock for such statics; it is neither a compile-time constant nor built at program start. The one change is the
+function's linkage: internal to `PppModel.cpp` before, external in the namespace after, with one definition
+(`PppModelSignalSelection.cpp`) and one declaration. Its four reads are in the bodies of `getAllowedBandDigits`,
+`buildFrequencyBandMap`, `selectUncombinedSignals` and `decideConstellationCanonicals`; no `PppModel` object and no call of
+`getAllowedBandDigits` stands at namespace scope, so nothing reads the table before `main`.
+
+**The non-const `antenna()`.** Four calls use a member that changes the antenna model: `enableWindUpTracing`
+(`PppSetup.cpp` 406), `enableWindUpCensus` (`PppSetup.cpp` 413, `ApplicationNetworkSetup.cpp` 1118) and, in a unit test,
+`walkWindUp` (`test_windup_restart_response.cpp` 229). These are the wind-up trace, census and accumulator that the cut
+forwarders gave before. The other calls through `antenna()` in the program use members declared `const`, and
+`RealTimeEngineCarry.cpp` binds a const reference. A caller that holds a non-const `PppModel` could now change the antenna
+model in other ways; none does.
+
+**Proof at run time and by the suite.** Release of `f1a7d44`, which holds batch A on `c99405b`, against round 49's
+`gnss_processor_m1221r49.exe` (c916f7da4d8d11e0). The forecast was written before the Release was queued (`FORECAST.md`).
+
+| bar | result | record |
+|---|---|---|
+| Release build, every file that includes `PppModel.hpp` | built without an error; 4 compiler warnings, the same four as batch A's build; exe sha256[:16] b7159811373f8d1d | `release.out`, `markers.log` |
+| three SBF arms | equal: every CSV to the byte, every log under the masks | `check_sbf.txt` |
+| the arm `cl26` | PASS: 5 CSVs equal to the byte, every log under the masks, 360 epochs each | `check_cl26.txt` |
+| K1 to K5 against `runs_r49on` | 0 of 5 differ; 30 files that are not logs, 637,668 log lines | `check_k.txt` |
+| the 47 equality runs against `runs_r49eq`, all strict: for batch A and the split together | 0 of 47 differ (43 user runs, 4 networks); 332 files that are not logs, 12 of them differing in timing columns only; 4,608,776 log lines | `check_users.txt`, `check_nets.txt` |
+| whole Debug build and unit suite | 6,949 cases in 1,055 suites: 6,842 passed, 107 skipped, 0 failed. Against batch A's run on the base before: 32 new cases and 2 dropped, all from c99405b, and the same 107 skipped | `debug.out`, `suite/summary.txt` |
+| `gnss_simulator_selftest` | 99 of 99 | `selftest.out` |
+
+Paths are under `split/proof_s/` of the gates folder; move proofs, scripts and the table of callers are in `split/`. The epoch
+lint, the run-state check over the whole struct, the configuration dump check and the docs verify pass on `f1a7d44`. The
+captures of the SBF arms and of `cl26` were made in batch A's worktree beside round 49's, whose configurations and gate
+scripts are the same files. Nothing is renamed: `PppModel` keeps its name until the managing session's word.
+
+## 2026-12-21 (evening): open row, write access through `PppModel::antenna()`
+
+**Open.** Write access to the antenna model is now open to any holder of a non-const `PppModel`, and only review guards it.
+
+| caller | member it uses |
+|---|---|
+| `src/core/app/PppSetup.cpp` 406 | `enableWindUpTracing` |
+| `src/core/app/PppSetup.cpp` 413 | `enableWindUpCensus` |
+| `src/core/network/driver/ApplicationNetworkSetup.cpp` 1118 | `enableWindUpCensus` |
+| `tests/test_windup_restart_response.cpp` 229 | `walkWindUp` |
+
+**How far the access reaches** (read in `Antenna.hpp`, which narrows the sentence "in other ways" of the section above). Six
+public members of `Antenna` change something, all of them the wind-up: `enableWindUpTracing`, `enableWindUpCensus`,
+`clearWuRestarts`, `walkWindUp`, `restoreWindUpRecords` and `setWindUpSatStateProvider`. `PppModel` passed the first five on,
+publicly, before the split (`57465f4`), so only `setWindUpSatStateProvider` is newly open; its one call is inside `PppModel`'s
+own construction. The phase-centre tables have no public member that changes them, and the object cannot be assigned, because
+it holds references.
+
+**For a review.** A new call of one of the six through `antenna()` outside the table is read as a change of who writes the
+wind-up; a new public member of `Antenna` that is not `const` widens the access and is named here. When the five forwarders
+that wait for round 50 are cut, `clearWuRestarts` joins the table with its caller. The row closes when the wind-up state has an
+owner of its own, or when the managing session accepts review as the guard.
+
+## 2026-12-21 (evening): round 50 in both branches, and the five forwarders that waited for it cut
+
+`int/2026-12-01` at `e19ef8f` (round 50) is merged into batch A's branch (`34fb804`), and that tip into the split's (`0340dc0`). The
+one conflict was in `docs/refound/CARDS.md`: the entries of MNR, ESU and PCE are all kept, ESU's in round 50's words. The only
+source-side file changed on both sides is `CMakeLists.txt`.
+
+| check | result | record, under `after_r50/` |
+|---|---|---|
+| the change of each piece against int, before (`c99405b`) and after (`e19ef8f`), code only | the same patch for batch A and for the split (`git patch-id`) | |
+| move proofs of batch A's twelve commits, and batch A as one commit on `e19ef8f` | 13 PASS; 230 functions, 67 moved | `proof/summary.out` |
+| move proofs of the split's five commits | as before: four PASS, `3e83db2` with its one intended change of scope | `proof/summary.out` |
+| epoch lint, run-state check over the whole struct, configuration dump check, docs verify | pass on both branches | `lintA/`, `lintS/` |
+
+`5691470` cuts `windUpCensus`, `wuRestarts`, `clearWuRestarts`, `windUpBridgeCounters` and `windUpBridgeEvents`: sixteen calls in five
+files ask `antenna()`. Of the 25 forwarders surveyed, 18 are cut and 7 remain: `windUpRecords`, `restoreWindUpRecords` and
+`wasAtxSubstituted` wait for files with another writer, and the four setters stay.
+
+| check of the cut | result | record |
+|---|---|---|
+| syntax check without the precompiled header, every source and test file the split changes | 18 files, 0 failed | `syntax_2.txt` |
+| calls of a cut member left, in the split's tree and in its trial merge with each other piece of round 50b that touches code | none | |
+
+The cut is not built and not run: its Release, Debug suite and equality are those of round 50b.
+
+**The open row on `antenna()`** gains the callers of `clearWuRestarts`, one of the six members named there:
+
+| caller | member it uses |
+|---|---|
+| `src/core/network/slip/SlipQc.cpp` 2124 | `clearWuRestarts` |
+| `src/core/realtime/RealTimeEngineWindUpRestart.cpp` 103 | `clearWuRestarts` |

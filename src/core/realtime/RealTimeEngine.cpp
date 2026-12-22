@@ -329,7 +329,7 @@ RtcmLiveFrame RealTimeEngine::decodeRtcmFrame(const std::vector<uint8_t>& frame)
 }
 
 bool RealTimeEngine::receiverAntennaMatched() const {
-    return ppp_model_ && ppp_model_->hasReceiverAntennaMatch();
+    return ppp_model_ && ppp_model_->antenna().hasReceiverAntennaMatch();
 }
 
 std::string RealTimeEngine::receiverAntennaType() const {

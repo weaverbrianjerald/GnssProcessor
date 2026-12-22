@@ -89,7 +89,7 @@ of the 18 pairs _rap_td1b_ref_<x> / _rap_td1b_new_<x> that G-TD certified (card 
     wall-clock GPS` line into stdout.txt.  Evidence: it differs in stdout.txt on 17 of the
     19 pairs, the same-executable pair and 16 of the 18 (zero and cil print none); main_log
     does not carry the rt_engine logger.
-  - Parallel families.  The canonical-signal decision lines of PppModel.cpp (`Canonical
+  - Parallel families.  The canonical-signal decision lines of PppModelCanonicalSignals.cpp (`Canonical
     signals decided for`, `Canonical latch for`, and `Canonical latch FOLLOWS` from the same
     block, not printed on these arms) are written per station from PASS B's produce loop
     (`omp parallel for schedule(dynamic)`), so their order is the thread schedule, and their

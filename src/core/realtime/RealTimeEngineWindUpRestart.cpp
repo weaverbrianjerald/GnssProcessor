@@ -66,7 +66,7 @@ std::size_t RealTimeEngine::walkWindUpThrough(const std::vector<RinexObservation
 
 void RealTimeEngine::respondToWindUpRestarts_(RtEpochContext& ctx) {
     if (!windUpRestartResponseArmed()) return;   // arming gate: off, the ledger is left as before
-    const auto& ledger = ppp_model_->wuRestarts();
+    const auto& ledger = ppp_model_->antenna().wuRestarts();
     if (ledger.empty()) return;
     auto log = log_manager_.getLogger("rt_engine");
     std::vector<WindUpRestartEntry> restarted;
@@ -100,7 +100,7 @@ void RealTimeEngine::respondToWindUpRestarts_(RtEpochContext& ctx) {
         log->info("{}Wind-up restart: {} after {:.0f} s{}: {} ambiguit{} re-floated", ctx.epoch_prefix, t.sat,
                   t.gap_s, what, n, n == 1 ? "y" : "ies");
     }
-    ppp_model_->clearWuRestarts();
+    ppp_model_->antenna().clearWuRestarts();
 }
 
 void RealTimeEngine::logWindUpRestartSummary(const char* tag) const {
