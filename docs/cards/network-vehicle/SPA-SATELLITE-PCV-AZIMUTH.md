@@ -30,7 +30,7 @@
 
 The engine's reading is in the computed range. If another reading is the true one, the residual holds a share of the difference.
 
-- **Eight reference mornings** (`runs_rA/_rap_GE10`, days 143 to 147 and 153 to 155 of 2026), 18,822 link-epochs of E11, E12 and E19: the post-fit ionosphere-free phase holds 16.1 +- 0.7 % of the format's reading less the engine's (24 sigma), 13 to 19 % on every single day.
+- **Eight reference mornings** (`runs_rA/_rap_GE10`, days 143 to 147 and 153 to 155 of 2026), 18,822 link-epochs of E11, E12 and E19: the post-fit ionosphere-free phase holds 16.1 +- 0.7 % of the format's reading less the engine's (24 sigma), 11 to 19 % on every single day.
 - **All of it is there.** A sixth is left in the residual because each link's phase-noise state (4 mm, 171 s) follows the rest. With that state added back (day 143, a run that writes it) the share is 113 +- 9 %, or 83 +- 13 % without freeing a constant per link. The misfit of the three satellites falls from 5.8 to 5.0 mm with the pattern taken out; the other Galileo satellites stand at 5.3.
 - **The control:** the simulator bed was made and is read with the mirrored azimuth. Its share is -3.0 +- 2.0 %: none.
 - **Which reading.** Of the eight ways to lay an azimuth on the body (two directions, four starting points) two explain the residual equally well: the format's, and its mirror image about the X axis, 180 degrees less it. The first generation's table is symmetric about that axis to 0.3 to 0.8 mm, so the phase cannot tell them apart. The format's words can. The engine's reading and the other five fail.
