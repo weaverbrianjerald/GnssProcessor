@@ -287,9 +287,9 @@ static void setupShIonosphere(const NetworkSetupEnv& env, NetworkSetupResult& se
         log->info("Network (SH-iono): a₀₀ physical-band WARN disabled (low ≥ high).");
 }
 
-// --- Latch the broadcast group delays once, for the GF pin's RHS (RF-0c) ---
+// --- Latch the broadcast group delays once, for the right-hand side of the geometry-free pin ---
 // The navigation message is signal in space, not an external product, so reading
-// it here does not reintroduce the external-data dependence that RF-0b removed.
+// it here does not bring back the dependence on external data that the self-contained datum removed.
 // It is parsed independently of `brdc_rts` (that mode concerns the orbit/clock
 // a-priori; this is a datum value) and latched: T_GD is a hardware constant the
 // control segment updates rarely, and a datum that moved mid-run would step the
@@ -460,8 +460,8 @@ int networkSetupIonoAndCodeBias(const NetworkSetupEnv& env, NetworkSetupResult& 
     } else if (config_.estimateNetworkSatCodeBias()
                && config_.getNetworkConfig().w6_iono_constraint
                       == NetworkW6IonoConstraint::None) {
-        // Self-contained W6 posture (RF-0b; docs/record/refound/RF-0_baseline_2026-09-14.md
-        // Finding 2).  It leaves each satellite's geometry-free bias free and lets the
+        // The self-contained code-bias datum (network.w6_iono_constraint = none).
+        // It leaves each satellite's geometry-free bias free and lets the
         // per-(constellation, signal) sum-to-zero rows realize the IGS convention, which
         // makes the posture reachable under processing.frequency_mode = dual.
         //

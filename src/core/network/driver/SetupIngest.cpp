@@ -85,8 +85,8 @@ int networkSetupUserAndApriori(const NetworkSetupEnv& env, NetworkSetupResult& s
     const ClosedLoopConfig& cl = nc.closed_loop;
     setup.closed_loop_on = cl.enable && !cl.station.name.empty();
     const bool closed_loop_on = setup.closed_loop_on;
-    // The handover of network epochs (network.closed_loop.epoch_wait_s, card RGW version 2) belongs to a user that
-    // reads a product file; the built-in user takes each epoch in the run itself, so a wait there would be inert.
+    // The handover of network epochs (network.closed_loop.epoch_wait_s) belongs to a user that reads a product file;
+    // the built-in user takes each epoch in the run itself, so a wait there would be inert.
     if (closed_loop_on && cl.epoch_wait_s > 0.0) {
         log->error("Network: network.closed_loop.epoch_wait_s is for a user that reads the product file (the replay "
                    "path, replay_products_path); the built-in user takes each epoch in the run itself");
@@ -144,14 +144,14 @@ int networkSetupPhaseFamilyIntake(const NetworkSetupEnv& env, NetworkSetupResult
     const NetworkConfig& nc = env.config.getNetworkConfig();
     MultiRinexSync& sync = *setup.sync;
 
-    // The network's phase-family intake (network.phase_families; card NRF section 109.1): at every producer station a
+    // The network's phase-family intake (network.phase_families): at every producer station a
     // family member's phase, Doppler and signal-strength codes are read under the family identity's, so the estimator
     // sees one family per band (one satellite phase bias, one chain group, one ring-fix family); the codes keep their
     // names (their own code biases), the slip layer pairs the phase with the receiver's own code, and the held-out
     // consumer is read as recorded.  No table: nothing is renamed.
     {
         const PhaseFamilyTable families = signalRosterPhaseFamilies(config_);
-        // A triaged deferral (card NRF section 112.3): the streamed ingest does not pass the RINEX parse where the
+        // Not built for a stream: the streamed ingest does not pass the RINEX parse where the
         // intake reads a member's codes under the identity's names, so a streamed network run with the table is
         // refused (field-blocking for real time; inert in post-processing).
         if (!families.empty() && nc.streaming.enable)

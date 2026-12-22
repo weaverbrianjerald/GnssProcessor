@@ -224,7 +224,7 @@ enum class StationOutcome { Built, ExcludedUnmodeledAntenna, Failed };
 
 // --- Marker → ARP roster reduction ----------------------------
 // Marker → antenna-reference-point reduction of the roster's configured
-// coordinates (docs/record/refound/UPO_consumer_up_offset_2026-09-22.md §4).  The
+// coordinates (network.station_marker_to_arp).  The
 // eccentricities are read in both knob states (standing invariant #4: a run
 // with the knob off still reports the size of the error it does not correct);
 // the reduction is applied only when network.station_marker_to_arp is armed.
@@ -747,7 +747,7 @@ int networkSetupPhaseFamiliesAsArmed(const NetworkSetupEnv& env, NetworkSetupRes
     MultiRinexSync& sync = *setup.sync;
     std::vector<NetStation>& stations = setup.stations;   // written
 
-    // --- The phase families as armed (network.phase_families; card NRF section 112.3) ---------------
+    // --- The phase families as armed (network.phase_families) ---------------
     // From the table and the parse alone: per row, the receivers that track the identity, those that track the member
     // (read in under the identity's name) and those whose files declare both (refused below); each receiver's tracking
     // is kept on its station for the stations trace, so the true tracking signal is not lost.

@@ -94,7 +94,7 @@ int networkSetupEmitter(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
                           nc.disc_mark_scope == "channel",   // per-channel mark scope
                           config_.networkDiscPhaseVisible() ? kPhaseVisibleMinSats : 0);  // discpv=
     NetworkProductEmitter& emitter = *setup.emitter;
-    emitter.setDatumMarkClockScope(nc.datum_change_mark_scope == "clock");   // card DHH, dmscope=
+    emitter.setDatumMarkClockScope(nc.datum_change_mark_scope == "clock");   // dmscope=
     emitter.setCodeDiscSkipSetChange(config_.networkCodeDiscSkipSetChange());  // cbsetskip=
     if (nc.emit_wander_term) {
         emitter.armWanderTerm();
@@ -198,9 +198,9 @@ static void contractDatum(const NetworkSetupEnv& env, SbasisContract& pending_co
     }
 }
 
-    // Resolve the a-priori orbit/clock identity to the resolved SP3 and CLK file
-    // basenames (the baseline the emitted clock C0 is a delta against); the config
-    // intent alone is "CODFIN00000000" under auto-detect.  (P1-1)
+// Resolve the a-priori orbit/clock identity to the resolved SP3 and CLK file
+// basenames (the baseline the emitted clock C0 is a delta against); the config
+// intent alone is "CODFIN00000000" under auto-detect.  (P1-1)
 static std::string contractAprioriId(const NetworkSetupEnv& env, const NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
@@ -288,14 +288,14 @@ static void contractStreamContents(const NetworkSetupEnv& env, const NetworkSetu
     // consumer on another mode is caught by checkContract instead of absorbing
     // the whole-cycle frame difference into its ambiguities.
     pending_contract.windup_mode = windUpModeOf(config_);
-    // The product carries the network's slant ionosphere (liono=1, the K and L records; card NIW).
+    // The product carries the network's slant ionosphere (liono=1, the K and L records).
     pending_contract.link_iono = nc.emit_link_iono;
     // The product carries the station wet delays (zwd=1, the K and W records) and the troposphere posture they
-    // are residuals to (tropo=<a priori>/<mapping>/<gradients>, the labels of gnss_config.log; card RGW).  The
+    // are residuals to (tropo=<a priori>/<mapping>/<gradients>, the labels of gnss_config.log).  The
     // gradients are the stations' own columns (network.estimate_tropo_gradients), not the single receiver's
     // key, which sets only the consumer's layout.
     pending_contract.zwd = nc.emit_zwd;
-    // The product ends each emitted epoch with a Z record (zend=1; card RGW version 2).
+    // The product ends each emitted epoch with a Z record (zend=1).
     pending_contract.epoch_end = nc.emit_epoch_end;
     // The C records carry the satellites' wander term (wnd=1, the wnd= token).
     pending_contract.wander_term = nc.emit_wander_term;
@@ -320,11 +320,11 @@ static void contractStreamContents(const NetworkSetupEnv& env, const NetworkSetu
         pending_contract.h_sigma0_source = "pc";
 }
 
-    // The deferred writer opens (and truncates) only at the first emit, so a run
-    // that emits no epochs would leave a previous run's complete product file at
-    // this path for a downstream consumer to replay unnoticed.  Remove any
-    // existing file now, as a truncate at startup would.  Its run count is read first: at a resume, the
-    // first emit numbers its run after the larger of it and the snapshot's (network.emit_generation_id).
+// The deferred writer opens (and truncates) only at the first emit, so a run
+// that emits no epochs would leave a previous run's complete product file at
+// this path for a downstream consumer to replay unnoticed.  Remove any
+// existing file now, as a truncate at startup would.  Its run count is read first: at a resume, the
+// first emit numbers its run after the larger of it and the snapshot's (network.emit_generation_id).
 static void removeStaleProductFile(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
     const GnssConfig& config_ = env.config;
     const std::shared_ptr<spdlog::logger>& log = env.log;
