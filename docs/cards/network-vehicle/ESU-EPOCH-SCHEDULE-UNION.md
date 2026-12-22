@@ -14,13 +14,14 @@
   from a station's rank test, not from the schedule; the floor of that test (`network.station_pd_rank_floor` 10) removes them, every
   forecast met. The answer to a stop of the whole network (`network.ring_fix.network_stop_s` 300) does its part and leaves the network worse
   after the stop: off, no candidate. Both built default off in round 50. Its second form (the wind-up walked through the stop,
-  the held integers kept and tested together) is written on a branch, two keys, default off, not run.
+  the held integers kept and tested together; two keys, default off, round 50c) keeps 245 and 472 integers through the simulator's stop, all right, finds
+  every planted slip and gains for 14 and 16 of 16 users in the first hour; no observed data yet (last heading).
 - **dates:** 2026-12-18 (the desk page, the build, the plain suite, this card, the pre-check); 2026-12-21 (the proofs, the
   withheld epochs, the stop of the whole network, the floor of the rank test, the proofs of the floor and of the stop on m1221r50).
 - **knobs / posture:** new, default off: `network.epoch_schedule` (ledger UNVALIDATED),
   `network.epoch_schedule_min_stations` (default 2, ledger PARAM), `network.station_pd_rank_floor` and
   `network.ring_fix.network_stop_s` (both 0). The pair `network.epoch_schedule` union with `network.station_pd_rank_floor` 10 is armed since
-  2026-12-21 in the 14 reference files (last heading); `network.ring_fix.network_stop_s` in none.
+  2026-12-21 in the 14 reference files (heading of that evening); `network.ring_fix.network_stop_s` in none.
   The second form of the stop: `network.stop_windup_walk` (false) and `network.ring_fix.network_stop_test_level` (0), both UNVALIDATED, in none.
 - **code:** branch `net/epoch-schedule-2026-12-18` at 00c11dc (from int 38b8336), merged into the integration round
   `round/r47-2026-12-18` (31a55b9), in `int/2026-12-01` at 28a1a7f. `rinex/MultiRinexSync` (the union path, `SyncSchedule`, `SyncScheduleReport`),
@@ -40,7 +41,7 @@ with `union` three gaps of day 153 no longer cost the integers (held rows 122,38
 test that admitted VOIM00MDG on rounding; with the floor every epoch is emitted, as if the station were absent. Held integers pass a stop of the whole network
 over 900 s. The key that releases them was run and is worse: 1,534 wrong held link-epochs against 13 on the GPS-only simulator, because a
 station's zenith delay after a start from code is worse than its stated sigma. A second form, which keeps the integers and tests them
-together, is written and not run.
+together, keeps none wrong on the simulator and gains for its users; no observed data yet.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -550,3 +551,28 @@ pair. Forecasts before the runs: `PAIR_FORECAST.md` and `PAIR_GPS_FORECAST.md` i
 **Left open.** CEDU 9.3 to 15.0 mm in one hour of day 153; the pair was not run on a regional network; the rows of record move at the rerun only if a day has a hole.
 
 The proof that nothing else moved: `D:/GnssProcessorSupport/gates/arming_A_1221/commit/scope_pair.txt`. No code changes, no loader default moves.
+
+## 2026-12-22: the first runs of the stop's second form, and a rule for the clocks
+
+Engine m1221r50c (`gnss_processor_m1221r50c_eq.exe`, 5d2307984133e08d). Forecasts frozen before each set of runs; everything is in `D:/GnssProcessorSupport/gates/netstop_next_1221/` (`FORECAST_first_runs.md`, `FORECAST_users_S2.md`,
+`FORECAST_users_S1.md`, `read/`, `truth/`), the runs in `D:/GnssProcessorSupport/runs_ns/`. Beds S2 (simulator, GPS) and S1 (two systems), source stopped from 01:59:30 to 03:00:00.
+
+| after the stop | S2: key off / walk alone / both keys | S1: the same |
+|---|---|---|
+| held links at 03:00:00 (wrong) | 169 (13) / 177 (0) / 245 (0) | 338 (54) / 356 (0) / 472 (0) |
+| wrong held link-epochs to 06:30:30 | 13 / 0 / 0 of 147,000 | 2,791 / 0 / 0 of 265,312 |
+| share held, 03:00 to 06:30 | 78.5 / 81.2 / 87.8 % | 78.0 / 82.8 / 88.5 % |
+| station-epochs of the zenith delay above 4 sigmas | 11 / 0 / 0 | 251 / 0 / 0 |
+
+- **Planted slips** (S2, one cycle inside the stop): a held link and a tree edge, each on L1 and on both bands, are named with statistics 677, 35.7, 712 and 31.8 against 13.8. The link alone is released; the edge is unseated at the next epoch with none of its 54 links lost;
+  both are held again 15 minutes later one cycle off. No right link was released in any run.
+- **Users.** 16 stations as replay users on each product, paired, by a rule written before the runs (12 of 16 on one side). Both keys against the key off, first hour: 14 of 16 better on S2 (median -188 mm; 197 against 383), 16 of 16 on S1 (-159 mm; 43 against 212). Second
+  hour: 14 of 16 on S2 (-4 mm); 9 of 16 on S1, not shown. The built-in user alone read 639 against 423 mm in S2's first hour and 37 against 26 mm in S1's second: after a stop one user is one draw.
+- **Not shown:** observed data; a stop after which few integers survive; one cycle on both bands on the 70 (S2) and 105 (S1) links counted as unproven.
+
+**The remedy of card ZSS beside it** (the clocks held again at once, as three keys). With both keys or the walk alone nothing changes but the clocks. With the stop's keys off it does harm on S2 (3,106 wrong held link-epochs against 13) and is mixed on S1 (1,755 against 2,791, but
+416 station-epochs above 4 sigmas against 251): the clocks are tied at once to a first solve that holds wrong integers.
+
+**The rule** (`ringFixStopReleasedClock`, no key of its own). With the joint test armed, a satellite clock the stop alone made too old for the clock anchor is held again after its first in-band epoch, not after four, once the held integers of the stop were tested. A clock let go by its own
+step, one of a satellite that was away longer than the anchor's bound besides the stop, and one that fails its first test wait as configured. Written and compiled for errors only; not built. What it should change, and the proposed runs on four observed days with the stop cut in, are in
+`FORECAST_rule.md` of the same folder.
