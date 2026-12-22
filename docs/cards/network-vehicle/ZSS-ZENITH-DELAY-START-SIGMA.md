@@ -639,3 +639,5 @@ builds the stop's second form, the audit lines read again here).
 | stop of the network | `network.clock_anchor_recouple_epochs` 1, only together with `network.ring_fix.network_stop_s` | exists; the key also shortens the wait of a single clock let go by the step test. A form for the stop alone (a clock released by the gap is held again after one quiet epoch) is a few lines at `solve/ClockAnchor.cpp:904` and belongs to the stop's second form |
 
 Not cured by it: the released phase biases (O3), and the loss at ordinary epochs.
+
+**The first part continues on card [ZSS2](ZSS2-CLOCKS-HELD-THROUGH-A-PIVOT-CHANGE.md),** which holds its proof on sixteen observed changes of pivot (day 316).
