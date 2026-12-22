@@ -201,12 +201,17 @@ void networkRingFixScreenAct(NetworkRun& run, const NetworkEpoch& ep, const Ring
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
     // ---- End of the bindings ----
-    // A named link's next decision closes its case, at the pair that was named or at another.
+    // A named link's next decision closes its case.  Its numbers alone do not say whether the pair is another one: an
+    // arc that restarts is numbered afresh.  Whether the new pair stood the test at this epoch does not depend on them.
     for (const RingFixEvent& ev : decisions) {
         if (ev.kind != RingFixEvent::Kind::Hold) continue;
         const auto it = tally.pending.find(ev.id);
         if (it == tally.pending.end()) continue;
         ++(it->second == std::make_pair(ev.gate.n1, ev.gate.n2) ? tally.again_same : tally.again_other);
+        tally.again_stood += std::any_of(s.links.begin(), s.links.end(), [&ev](const RingFixScreenLink& l) {
+            return l.role == RingFixScreenRole::Candidate && l.reading.state == LinkIonoState::Stands
+                   && !(l.id < ev.id) && !(ev.id < l.id);
+        });
         tally.pending.erase(it);
     }
     // The cuts older than the ring fix's event window are forgotten, so an edge named again is cut again.  Under the
@@ -302,10 +307,12 @@ std::vector<std::string> ringFixScreenRunEndText(const RingFixScreenTally& t, co
     out.push_back(fmt::format(
         "Named: {} decision(s) refused, {} held link(s) released, {} tree-edge-epoch(s) with {} cut(s) asked (moved to "
         "another edge {}, released in place {}, gone before the election {}) and {} within the event window of the last "
-        "cut. Decided again: {} at the pair named, {} at another; {} not since.",
+        "cut. Decided again: {} at the numbers named, {} at others (another pair, or an arc numbered afresh since); {} "
+        "of them stood the test, {} could not be tested; {} not since.",
         t.named[role(RingFixScreenRole::Candidate)], t.named[role(RingFixScreenRole::Held)],
         t.named[role(RingFixScreenRole::Tree)], t.cut_requested, t.cut_deseated, t.cut_in_place, t.cut_gone,
-        t.cut_waiting, t.again_same, t.again_other, t.pending.size()));
+        t.cut_waiting, t.again_same, t.again_other, t.again_stood, t.again_same + t.again_other - t.again_stood,
+        t.pending.size()));
     out.push_back(fmt::format("Refused at zero: {} link-epoch(s), named or not, where the levels allow for {:.1f} with "
                               "nothing wrong; the rest is the ionosphere's own structure, passed over because no whole "
                               "step fits it.", t.refused, t.expected));

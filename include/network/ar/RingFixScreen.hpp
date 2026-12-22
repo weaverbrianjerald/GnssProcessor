@@ -116,8 +116,9 @@ struct RingFixScreenTally {
     long long cut_deseated{0};                            ///< Cuts that moved the satellite or station to another edge.
     long long cut_in_place{0};                            ///< Cuts with no other route: released with an unknown step.
     long long cut_gone{0};                                ///< Cuts whose edge had left the tree by itself.
-    long long again_same{0};                              ///< Named links decided later at the pair that was named.
-    long long again_other{0};                             ///< Named links decided later at another pair.
+    long long again_same{0};                              ///< Named links decided later at the numbers that were named.
+    long long again_other{0};                             ///< ...at others: another pair, or an arc renumbered since.
+    long long again_stood{0};                             ///< Of both: at a pair that stood the test at that epoch.
     long long truth_right{0};                             ///< Simulation only: link-epochs named at their true pair.
     long long truth_wrong{0};                             ///< Simulation only: link-epochs named at another pair.
     std::map<RingFixLinkId, std::pair<long long, long long>> pending;   ///< Named links not decided since: the pair named.
