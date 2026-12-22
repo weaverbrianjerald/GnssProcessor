@@ -4,8 +4,10 @@
  * @brief The text of a saved state: the comma-separated line, the strict field parsers, the time stamp and the
  *        replacement of the file in one step.
  *
- * One owner for the writers and readers of the state files (products/NetworkStateSnapshot, realtime/RtStateSnapshot)
- * and of the state blocks inside them (the product emitter's, the carried covariance's).
+ * Used by the state files (products/NetworkStateSnapshot, realtime/RtStateSnapshot), by the product emitter's block in them
+ * and by the carried covariance's.  Some readers keep their own: the chain memory's and the station memory's blocks
+ * (network/state/ChainMemory, StationMemory) the splitter and the number parsers, and the emitter its integer parser,
+ * which refuses a value outside int.
  */
 #include <cstdint>
 #include <filesystem>
@@ -23,14 +25,16 @@ std::vector<std::string> splitCsv(const std::string& line);
 
 /// @brief Strict full-consumption double parse (round-trips fmt's shortest form).
 /// @param s The field.
-/// @param v Out: the value; written on failure too.
-/// @return False when the field is empty, holds anything else, or is out of range.
+/// @param v Out: the value; without meaning on failure.
+/// @return False when the field is empty, when anything follows the number, or when the number is out of range.  Blanks
+///         and a '+' before the number are accepted.
 bool parseD(const std::string& s, double& v);
 
 /// @brief Strict full-consumption signed-integer parse; parameters and return as @c parseD.
 bool parseI(const std::string& s, long long& v);
 
-/// @brief Strict full-consumption unsigned-integer parse (no sign); parameters and return as @c parseD.
+/// @brief Strict full-consumption unsigned-integer parse; a field whose first character is '-' is refused.  Parameters and
+///        return as @c parseD.
 bool parseU(const std::string& s, unsigned long long& v);
 
 /// @brief Strict 0/1 flag parse.

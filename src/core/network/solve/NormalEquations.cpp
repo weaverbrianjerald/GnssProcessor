@@ -547,10 +547,10 @@ DdMiddleInverse ddMiddleInversePdSafe(const Eigen::MatrixXd& PzB, Eigen::Index K
 }
 
 // --- Section timers (network.trace_section_timers, tier D0) ------------------
-// RAII accumulator with no overhead when disabled.  With @p on false it takes no
-// timestamp and touches nothing, so an unarmed run makes no clock reads and is
-// numerically byte-identical; with @p on true it adds its scope's wall-clock ms to
-// @p acc on destruction.  Used only by the instrumented kernel primitives below.
+// The kernels below time their scopes with ScopedAccum (network/driver/ScopedAccum.hpp):
+// off, it takes no timestamp and touches nothing, so an unarmed run makes no clock
+// reads and is numerically byte-identical.  PerfClock and perfMsSince serve the two
+// timers of the solve that are started and read by hand.
 using PerfClock = std::chrono::steady_clock;
 
 inline double perfMsSince(PerfClock::time_point t0) {
