@@ -449,7 +449,9 @@ a station happens to stand at that moment, which is why four starts of a kind di
 
 **How often it happens.** On this fixture twice in 19 hours for each constellation. On observed global networks not once in the first six hours of 2026 days 143 to 147 and 153 to 155, two postures each
 (16 networks, `ci_pivot_rate.txt`). In the regional network of day 316 (`runs_lap/_rap_LV6_n316_24`, Oregon) 14 times in 24 hours, GPS 9 and Galileo 5, with 4 to 9 clocks each time. A regional
-network loses its pivot satellite every few hours, and all its stations share the same clocks, so it is where this fault would act most often. Not measured there.
+network loses its pivot satellite every few hours, so the conditions occur there most often. In its settled state they leave no mark: with zenith delays stated at 4 to 8 mm, the variance over the five minutes after
+each of the 14 changes moves by a median factor of 0.82 to 1.20, inside the ordinary five-minute steps of the same run (10 to 90 %: 0.84 to 1.09) but for three (`ci_regional.txt`), one of them downward (0.82, Galileo, minute 180). The harm belongs to a network that has not
+settled, where the old clocks' error is large.
 
 ## 2026-12-21: candidates for the repair, none written
 
@@ -462,3 +464,20 @@ The order is that the check names the place first. What the runs above say about
 | the old clocks as one-epoch columns, only at epochs with loose clocks (the clone, restricted) | the clone yes, default off; the restriction no | yes (X2) | yes (X4) | at held clocks the record finds the clone slightly worse (SCL, 0.033 against 0.025 m); time not measured here |
 
 The third covers every case, a satellite's return included; the first two are cheaper and partial.
+
+## 2026-12-21: the check as reviewed, and what its statement above gets wrong
+
+Four readers and two sceptics read the check before its build and compared it with independent solutions (`covid/scratch/review/`). The section "the identity, stated before the
+code" is corrected as follows.
+
+1. **"The first of the two double counts already in the record (CTU2)" is not seen.** Both double counts of the record were folded beside the station's block, as diagonal priors. Such a
+   statement stays in both systems and reads 1. The run-end table of contributions counts that channel; the reference files fold no carried state on it.
+2. **"A row folded twice"** is seen only when the second copy enters the row's covariance inside the block.
+3. **At a change of the clock pivot** the four loose epochs after it are compared, the epoch of the change is counted and not compared: the engine re-expresses the border's prior after the rows are built,
+   and in the reference's form not exactly. At that epoch the zenith delays' variances of S2 are 1.04 to 1.22 times those of X3, the exact form, at all 60 stations (median 1.12); the
+   difference is gone after half an hour (`ci_pivot_epoch.txt`). There information is lost, not invented.
+4. **A row an event has cut loose from the border** is compared through its whole variance. The engine clears such a row's coefficients and does not always raise its variance; the
+   row then states more than was known. The first version of the check passed over these rows.
+5. **Added:** states a station left that have no row now are counted, not read. The weaker statement for a returning station is in the code.
+
+In the review's ports the honest step equals a batch over the raw observations of both epochs to 1e-6 of the sigma.
