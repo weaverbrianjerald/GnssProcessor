@@ -39,7 +39,8 @@ sooner by 8 minutes in the median, no worse in place, and loses one healthy stat
 wait of two hours brought a station out by a false alarm back after 6.4 hours instead of 14.8 (day 153); its arming is
 before the author. The tries without end are built, default off, and came out as forecast in three simulator days.
 Written as a test, the up check's 5 cm is a level of 1 %, and none of the 30 observed proofs changes. Rule V names nobody in
-626 station-days without a fault: under 0.48 % a station-day.
+626 station-days without a fault: under 0.48 % a station-day. Rule K's names do not come from the wet delay's rate, and
+a station that returns leaves the frame set until a restart: the rejoin is ruled, its test is built, and nothing calls it (sixteenth part).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -571,3 +572,28 @@ Read: the eight mornings on the files armed on 2026-12-22 (`runs_rB/_rap_GE11_*`
 - **Not from the ratios' own scatter.** It is narrow (robust sigma 0.23 to 0.32 of ln phase, 0.14 to 0.17 of ln code) and would say "never"; the windows that pass are bursts.
 - **Both bars are needed:** the phase bar alone, twice in a row, would have named 16 station-days, the code bar alone two.
 - **What it finds:** the planted tenfold noise passes both bars by a factor of 2.10 in its weakest pair; a fivefold fault is not named.
+
+## 2026-12-22, sixteenth part: seven points of the card census, read at the desk
+
+Source: `D:/GnssProcessorSupport/gates/week_1221/reports/cards-census_11.md` and `cards-census_12.md`. No run and no build; nothing armed. The tools are in `gates/station_verdict_r44/`.
+
+**1. Rule K's names do not come from a wet delay held too stiff.** The network's rate, `network.zwd_carry_q` 5e-8, is the walk of the simulator's own air (card ZTL, section 4.3), so the question was fair. Page `RULE_K_AFTER_STOPS.md`, section 4b.
+
+- Of five named stations two had a quiet wet delay (WARK00NZL 11 mm in 30 minutes, HKSL00HKG 13 mm; one sigma of the walk is 9.5), three a fast one (CUSV00THA 47, GUAM00GUM 36, MAJU00MHL 33). At CUSV the refusals began 40 minutes before it moved.
+- The refused links stand 23 to 54 mm from an integer at every elevation up to 75 degrees. A wet delay wrong by e leaves e / sin(elevation), so e would have to be more than 10 cm; the held links of the same stations show 0 to 5 mm in most windows, 10 mm in the worst (`zwd_cause.py`).
+- Over 11 beginnings of refusals the wet delay does not lead (`zwd_lead.py`). The two go together all the same: refusals are 13 times as frequent where it moves by more than three sigmas.
+- On observed days it moves by 0.50 to 0.71 sigma of the walk in 30 minutes, on the simulator by 0.92; it runs away (over 3.29 sigmas) once in 141 station-hours against once in 135 (`zwd_burst.py`). The rate is not too tight.
+
+**2. A station that returns leaves the set that holds the coordinate frame, to the end of the run** (`frame=out`; card SPC, "not built: the rejoin rule"). On the eight mornings one of 54 (MAJU00MHL), in day 153's 24 hours two (WARK00NZL, CUSV00THA), four in the run with a fault laid over LEIJ00DEU. An estimate from these few days: about ten different stations in a week, most of them in the tropics.
+What the frame condition removes is 0.001 mm an epoch in the median, so the loss is slow; a set that shrinks to the quiet mid latitudes is one-sided. **The rule that takes a station back is ruled** (the author, 2026-12-17: "Yes, the network should adopt a position it has learned itself") **and its test is built** for stations the earthquake response opens (`stationOpenRejoinStable`); a station back from its proof does not ask it.
+Asked at the desk it would have passed after 33 to 84 minutes (`rejoin_desk.py`). It belongs before the tries without end and serves the second try as well.
+
+**3. An adopted coordinate is held tighter than it is known.** It is born at the station-user's stated sigma (`StationReturn.cpp`, the adoption), 2 to 3 mm across, while the proof is off by 5.9 mm in the median (tenth part). The constant part belongs there too. Side effect to weigh: the pull's bar at that station rises from 2 to 3 cm.
+
+**4. That constant part may not be a number from past days.** The author, on jump triggers (card GFI2): they have to suit new stations and real time, "so we don't get to learn from previous historical days". A source from the same run is on file and untested (card PCD, "the stations near it"): each network station knows its position and forms the same residual every epoch, so the network could state the part itself, all day.
+
+**5. Part of rule K's evidence is made by the sign release** (`network.ring_fix.sign_release`). By the census's count, one reader: 124 links released in five days, 73 of 76 fixed again on the same integers. Without those links rule K would name nobody on the eight mornings, but it would also find 7 of 12 stations moved at once and not S18. A trade, not a gain.
+
+**6. The proof's phase bound holds on more stations.** The to-do of card SVD, "read again before the return key is armed": 39 different observed proofs at 23 stations, largest phase ratio 0.282 (GAMB00PYF, day 146) for the bound of 0.38, largest code ratio 0.45 for 3.0. Closed.
+
+**7. What proves the second try on the reference files.** Its two simulator proofs (card SVD2, runs W1 and W2) rest on rule V, which took the noisy station out there. That rule is off in the reference files, and no armed rule names such a station. What stands is one observed day and one station: 2026 day 153, CUSV00THA, taken out by rule K at 09:10:00, tried again at 14:10:30, back at 15:31:00. The same holds for the three simulator runs of the eleventh part.
