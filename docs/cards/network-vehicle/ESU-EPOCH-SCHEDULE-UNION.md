@@ -15,7 +15,8 @@
   forecast met. The answer to a stop of the whole network (`network.ring_fix.network_stop_s` 300) does its part and leaves the network worse
   after the stop: off, no candidate. Both built default off in round 50. Its second form (the wind-up walked through the stop,
   the held integers kept and tested together; two keys, default off, round 50c) keeps 245 and 472 integers through the simulator's stop, all right, finds
-  every planted slip and gains for 14 and 16 of 16 users in the first hour; no observed data yet (last heading).
+  every planted slip and gains for 14 and 16 of 16 users in the first hour; on four observed days the walk alone is clean, and the test keeps a wrong integer
+  at one station (last heading).
 - **dates:** 2026-12-18 (the desk page, the build, the plain suite, this card, the pre-check); 2026-12-21 (the proofs, the
   withheld epochs, the stop of the whole network, the floor of the rank test, the proofs of the floor and of the stop on m1221r50).
 - **knobs / posture:** new, default off: `network.epoch_schedule` (ledger UNVALIDATED),
@@ -41,7 +42,7 @@ with `union` three gaps of day 153 no longer cost the integers (held rows 122,38
 test that admitted VOIM00MDG on rounding; with the floor every epoch is emitted, as if the station were absent. Held integers pass a stop of the whole network
 over 900 s. The key that releases them was run and is worse: 1,534 wrong held link-epochs against 13 on the GPS-only simulator, because a
 station's zenith delay after a start from code is worse than its stated sigma. A second form, which keeps the integers and tests them
-together, keeps none wrong on the simulator and gains for its users; no observed data yet.
+together, keeps none wrong on the simulator; on four observed days its walk alone is clean and its test has a gap (several slips at one station).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -608,3 +609,23 @@ step, one of a satellite that was away longer than the anchor's bound besides th
 |---|---|---|---|
 | S1 | **A satellite clock's age is stamped when the clock is folded, not when the epoch is kept.** When the first epoch back is folded and then skipped (the solve fails, so the guard that lets the old clocks go never runs), the next epoch takes the hour-old clock as 30 s old and folds it at the anchored variance | `src/core/network/solve/ClockAnchor.cpp:426` (the stamp), `:367` (the age read from it) | read in the code, seen in no run. A unit case shows it: `ClockAnchorStop.DISABLED_AClockFoldedInASkippedEpochKeepsItsAge` |
 | S2 | **A satellite new to the network after the stop is marked as interrupted at every epoch until its first settled integer.** On S2 G12 for 39 epochs (03:00:00 to 03:19:00) and G25 for 68 (03:15:00 to 03:48:30), with every key alike | `src/core/products/NetworkProductEmitter.cpp:1187`; the armed rule `network.ring_fix.unsettled_steps` | **not a defect but the price of an armed rule:** the phase bias still moves, and the mark says so. A user re-floats the satellite's two phases at each mark, so for those 20 and 34 minutes it gives the user code only: one or two of 8 to 9 satellites on S2 |
+
+## 2026-12-22, night: four observed days with the stop cut in; the test has a gap
+
+2026 days 146, 147, 154, 155, GPS, 02:00:00 to 02:59:30 taken out of the file that sets the epochs (the user-side session's bed, card ZSS), engine m1221r50c, read against the same day uncut. No truth: a difference means that one of the two runs is wrong, and agreement does not prove an integer right.
+Forecast `FORECAST_cut_days.md`, figures `cut/TABLE.txt`, runs `runs_ns/_rap_NSd<day>_{0,w,t}`.
+
+| link-epochs at another integer than the uncut day, 03:00 to 06:00 | 146 | 147 | 154 | 155 | all |
+|---|---|---|---|---|---|
+| the stop's keys off | 65 | 917 | 767 | 5 | 1,754 |
+| the walk alone | 0 | 264 | 0 | 0 | 264 |
+| walk and test | 1 | 78 | 337 | 0 | 416 |
+| the old key (every link released); with card ZSS's three keys | 1; 1 | 461; 147 | 581; 0 | 56; 56 | 1,099; 204 |
+
+- Links kept at 03:00:00 unlike the uncut day: 20 of 492 with the keys off, 0 of 519 with the walk alone, 1 of 835 with both. Day 147's differences of both forms are one station, MAJU.
+- The test named 12 links and 4 tree edges with statistics from 20.8 to 3.6 million. All had slipped, lost lock or hung on an arc that had, but SGOC G11 (day 154, 22.5), held again at the same integer by 03:15.
+- **The forecast is broken** (bar 204 in all). At URUM on day 154 the tree edge G06 slipped by one L1 cycle, G11 and G13 slipped too. The test names one arc at a time and took the innocent G12 first, then G13 and G11; G19 and the edge were left, one L1 cycle apart, and the zenith delay, loose after
+  the stop, took it up (1.82 m off at a stated 0.062 m). The wrong integer was held to 03:33:00, wrong decisions at URUM followed to 05:14:30.
+- **Proposed, not written:** at a station where the test names an arc, the accepted links counted as unproven are released with it.
+
+The user side's reader started accumulators at the ring fix's first row, three minutes late, and named 205 right link-epochs on the simulator; `read_integers_exact.py` corrects it (its count for day 154 with the three keys falls from 70 to 0). The page for the author is `STOP_FORM_FOR_THE_AUTHOR.md` in the same folder.

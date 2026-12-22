@@ -15,7 +15,8 @@
   slip test's step; round 49's twelve-hour run with the station verdict and its two controls, section 7; the fourth route's
   code, section 8; its decision by one rate, section 9; the reference of a chain the gate moved,
   section 10; the proofs of the fourth route, first on the earlier cases, then on the armed files, section 11);
-  2026-12-22 (the observed days and the shaking station NYA2, section 11; the history form, a desk reading, section 12)
+  2026-12-22 (the observed days and the shaking station NYA2, section 11; the history form, a desk reading, section 12;
+  round 50c's two proofs with the satellites' steps taken out, and the history form on unread afternoons, section 13)
 - **knobs / posture:** new, default off: `network.station_open_route_c_form` (`restart` default, or `since_event`). The
   keys of round 46 (card SPC section 17) unchanged, `network.station_open_response` default off. Section 8, new, default off:
   `network.station_open_move`. Section 9: `network.station_open_move_false_per_day` (0.0288), read only with it. No
@@ -25,12 +26,13 @@
   (`int/2026-12-01` at 28a1a7f merged, no file changes). Engine `gnss_processor_m1221r46b.exe` (e4e123a, sha256[:16]
   03cb207d0c4adc02). Sections 8 and 9: branch `net/slip-reads-move-2026-12-21` (f2ffbb9), merged in round 50b
   (engine `gnss_processor_m1221r50b.exe`, sha256[:16] c6816564b4b96742, section 11); section 10 on the same branch
-  (7fa5c9e), in no engine yet.
+  (7fa5c9e), in round 50c's engine (`gnss_processor_m1221r50c_eq.exe`, sha256[:16] 5d2307984133e08d, section 13).
 - **run dirs:** `D:/GnssProcessorSupport/runs_rq/` (`_rap_RQ_{Ma,M35r,M35s,M25r,M25s,MLr,MLs,Ba,Bcf,Bdv,Be7on,Be8on,
   Bcon,Bdron,TMa}_*_6` and the users `_rap_RQG{S,L}_Ma_*`), the null of the desk reading read on
   `D:/GnssProcessorSupport/runs_rr17/_rap_{GE9,BA9}_*_6`; section 7: `D:/GnssProcessorSupport/runs_r49i/`
   (`_rap_I1_quake_wayback`, `_rap_I2_c2_quake`, `_rap_X1_ma_12h`, `_rap_X2_c2_12h`; engine m1221r49, sha256[:16]
-  c916f7da4d8d11e0); section 11: `D:/GnssProcessorSupport/runs_r50bm/` and `D:/GnssProcessorSupport/runs_listB/`.
+  c916f7da4d8d11e0); section 11: `D:/GnssProcessorSupport/runs_r50bm/` and `D:/GnssProcessorSupport/runs_listB/`;
+  section 13: `D:/GnssProcessorSupport/runs_r50cm/`.
 - **source:** the design `D:/GnssProcessorSupport/gates/earthquake_r46/DESIGN_r46b.md` (sections 1 to 6.5, forecasts
   before any run); the readers `r46b_make.py`, `r46b_read.py`, `r46b_pairs.py` beside it; the desk reading
   `.../earthquake_r46/desk_move/` (`FORECAST.md`, `DESK_READING.md`, `td_fit.py`).
@@ -421,3 +423,42 @@ Oregon's broadcast clocks (15.6), 10.7 on GPS only (over 100); quiet epochs open
 22,475. A station's usual variance persists from day to day (0.05 in its logarithm on two systems); an earlier version of
 the page said otherwise, from a search range that was too narrow, and is corrected there. Not built. The form was chosen
 on these days, so an unread day has to come first, and NYA2's motion is of the size it would open.
+
+## 13. 2026-12-22: round 50c, the move read with the satellites' steps taken out
+
+Engine m1221r50c_eq, which holds section 10's change; both proofs with `network.cycle_slip.if_phase_td_sat_centre` "satellite". Forecast frozen before the first run (`.../earthquake_r46/proofs_r50c/FORECAST_r50c.md`), runs `runs_r50cm/`.
+
+**1. The case of section 10's gap.** The planted earthquake does not reach it: the gate resets four references there and moves none of their chains to a new base. Twelve stations of the armed simulator file are therefore moved by 25 cm toward or away
+from a reference that 13 to 17 other stations see, one station every 15 minutes; at the last four that satellite's clock steps by 20 cm as well.
+
+| | engine without the change (m1221r50b) | with it | with it, four of the references slip by two cycles |
+|---|---|---|---|
+| opened at their epoch | 12 of 12 | 12 of 12 | 12 of 12 |
+| references restarted | 12, none of them slipped | **0** | **4, those that slipped** |
+| other arcs restarted; still stations opened | 0; 0 | 0; 0 | 0; 0 |
+| back in the bar at the end | 12 of 12 | 12 of 12 | 12 of 12 |
+| wrong link-epochs of the audit | 0 | 0 | 9,395, the planted cycles alone |
+
+Without the change a restarted reference is held again after 14.5 minutes, and four of them leave the chain's tree. Held integers free of frames: 0 of 404,658 differ between the two engines, and 0 of 406,054 between the slip run and its twin once the
+planted two cycles are taken out. The move's statistic gains 0.9 to 2.6 from the tested reference.
+
+**2. Oregon on broadcast clocks.** The runs of days 316 and 318 (24 hours, 45 stations) with the position prior and the response's keys; each station moved by 10 cm and put back 11 h 37 min 30 s later, 90 moves a day, one an epoch. The desk's reading of every move was frozen first.
+
+| day 316 / 318 | raw values | with the satellites' steps out |
+|---|---|---|
+| opened at their epoch, of 90 (desk) | 59 / 58 (58 / 57) | **74 / 72** (74 / 74) |
+| as the desk names them, of 90 | 89 / 87 | 90 / 88 |
+| opened by the fourth route anywhere else | 0 / 0 | 0 / 0 |
+| opened later by routes A, B and C | 8 / 3 | 0 / 0 |
+| an hour later from the planted place, median across, up | 0.4, 0.5 / 0.8, 0.7 cm | 0.4, 0.4 / 0.5, 0.5 cm |
+
+- 15 moves a day are gained; one is lost over the two days (P154, day 318 15:19:00). Both its readings stand just under the bar: 6.74 and 6.81 where 6.95 is needed. In this form the slip test learns a station's noise from values without the satellites'
+  steps. The raw reading beside it uses the same noise, which is 1.7 times too small for its GPS L1/L2 values (1.1 for Galileo L1/L5, medians over stations). With the raw run's noise both readings would have opened it (7.55 and 7.96). One move of 180; nothing is changed for it.
+- In the raw runs routes A, B and C open eleven stations, in three groups. Ten of them stood 8 to 10 cm from their antenna in the network, because an earlier move had not been read: the older routes find part of the backlog, 30 seconds to 10.6 hours
+  late. With the satellites' steps out no such group forms.
+- The other miss against the desk is at the bar (ONTO, day 318 08:05:00, 7.06 on the desk).
+- 16 and 18 moves of 10 cm stay unread. The verdict is not armed in these files, so such a station stays 10 cm off.
+- Not shown: a region that moves together, GPS only, and what users gain.
+
+**3. The history form of section 12 on the eight unread afternoons** (`DESK_HISTORY_FORM.md` section 8, forecast first): it opens 80 % of moves from 3.2 cm (the fourth route's test 5.6). At 1e-5 it opens 6 epochs, 4 at NYA2 and 2 at YKRO, where
+0.055 are expected. YKRO's is a disturbance of one minute that GPS alone and Galileo alone both read. Its level is not shown to hold, and it is not proposed for building.
