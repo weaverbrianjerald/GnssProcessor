@@ -68,6 +68,7 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     NetworkRunTraces& traces = run.traces;
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
+    const double tag_tolerance_s = run.nc.epoch_sync_tolerance_s;
     const std::map<std::string, double>& sat_clock_step = ep.events.slip.sat_clock_step;
     const std::map<std::string, EpochEvents::Slip::SatelliteStepSeen>& sat_step_seen = ep.events.slip.sat_step_seen;
     // ---- End of the bindings ----
@@ -77,10 +78,11 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
         traces.emitEvent(t, "CLK_ANCHOR", "cta_step_move", sat, "", std::abs(step), std::nullopt, action,
                          fmt::format("step={:.4f};{}", step, detail));
     };
-    // Whether a reading holds a step that is applied already: most of its stations were away when one was.
+    // Whether a reading holds a step that is applied already: most of its stations were away when one was.  It runs
+    // from the stations' own time tags, which lie within the sync tolerance of the epoch's.
     const auto late = [&](const std::string& sat, const EpochEvents::Slip::SatelliteStepSeen& seen) {
         const double* used_s = net::getSat(entities.sats, sat, &net::SatelliteState::clock_step_used_s);
-        if (used_s == nullptr || seen.since_s >= *used_s - 1e-6) return false;
+        if (used_s == nullptr || seen.since_s + tag_tolerance_s + 1e-6 >= *used_s) return false;
         ++ctx.counters.cta_step_move_late;
         row(sat, seen.step_m, "skip", fmt::format("read_over_s={:.0f};applied_s_ago={:.0f}", now_s - seen.since_s,
                                                   now_s - *used_s));
@@ -104,7 +106,7 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
         }
         const auto it = sat_step_seen.find(pivot);
         if (it == sat_step_seen.end()) {
-            if (followed != nullptr) ++ctx.counters.cta_step_move_unread;
+            if (followed != nullptr || sat_clock_step.count(pivot) > 0) ++ctx.counters.cta_step_move_unread;
             continue;
         }
         const EpochEvents::Slip::SatelliteStepSeen& seen = it->second;

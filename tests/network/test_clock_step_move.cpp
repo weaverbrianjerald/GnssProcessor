@@ -438,8 +438,8 @@ TEST(ClockStepMove, AStepIsAppliedOnce) {
         b.begin({{sat, {1.25, true, false, false, /*span_s=*/60.0}}});
         EXPECT_DOUBLE_EQ(level(), -1.25) << "read again by stations that were away";
         EXPECT_EQ(b.counters().cta_step_move_late, 1);
-        b.begin({{sat, {0.75, true, false, false, /*span_s=*/60.0}}});
-        EXPECT_DOUBLE_EQ(level(), -2.0) << "it runs from the epoch of the step itself";
+        b.begin({{sat, {0.75, true, false, false, /*span_s=*/60.005}}});
+        EXPECT_DOUBLE_EQ(level(), -2.0) << "it runs from the epoch of the step itself, by station tags 5 ms before it";
     }
 }
 

@@ -533,7 +533,7 @@ struct ClockAnchorCounters {
     long long cta_step_move_followed = 0; ///< followings of a clock pivot begun at a large step of its clock (network.clock_anchor_step_move)
     long long cta_step_move_rested = 0;  ///< ...and ended because the clock was quiet again
     long long cta_step_move_pivot = 0;   ///< ...the moves of their pinned values, each when the clock had gone the floor from it
-    long long cta_step_move_unread = 0;  ///< ...the epochs in which a followed pivot's step was not read (fewer than five stations)
+    long long cta_step_move_unread = 0;  ///< ...the epochs in which the step of a followed or named pivot was not read (fewer than five stations)
     long long cta_step_move_ordinary = 0; ///< named steps of a pivot that are no larger than its ordinary ones: left alone
     long long cta_step_move_carried = 0; ///< steps applied to the carried value of another satellite (a named one lets it go besides)
     long long cta_step_move_none = 0;    ///< ...of a satellite whose clock nothing carried yet: nothing to move
