@@ -8,12 +8,16 @@
  * rows on the uncombined path (processing.uncombined_enabled, forced on for the
  * PPP-RTK family and the baseline modes).
  *
- * Decomposed into focused helpers:
- *  - Signal selection:   buildFrequencyBandMap, selectUncombinedSignals,
- *                        selectIonoFreePairs, selectSingleSignalFallback.
- *  - Shared corrections: computeBaseModeledValue, computePoleTideProjection.
- *  - Observation paths:  processIonoFreeObservation / processIonoFreePair,
- *                        processUncombinedObservation.
+ * This file: the construction, the state's start, one epoch over all satellites
+ * (computeModels) and the corrections both observation paths share
+ * (computeBaseModeledValue, computePoleTideProjection).  The other members:
+ *  - PppModelSignalSelection.cpp:   which signals of one satellite are used
+ *                                   (selectSignals and what it calls).
+ *  - PppModelCanonicalSignals.cpp:  which channel stands for a band over the run,
+ *                                   and the signals the network declares.
+ *  - PppModelObservableForming.cpp: observed and modelled values of the selected
+ *                                   signals (processIonoFreeObservation,
+ *                                   processUncombinedObservation).
  *
  * External data come from ProductParser and RinexParser.
  */
@@ -27,19 +31,15 @@
 #include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
 #include "math/Coordinates.hpp"
-#include "measurement/MeasurementModel.hpp"
-#include "measurement/StateInitializer.hpp"    // systemToClockRefChar
-#include "math/TimeUtils.hpp"
 #include "products/ProductCache.hpp"
 #include "products/LiveEphemerisStore.hpp"
-#include "network/assembly/SecondCodeScope.hpp"   // secondCodeCompanions
-#include "network/assembly/SecondPhaseScope.hpp"  // secondPhaseCompanions
-#include <algorithm>
-#include <cctype>
+#include <cmath>
 #include <filesystem>
-#include <fstream>
+#include <map>
 #include <set>
-#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace GnssProcessor {
 
