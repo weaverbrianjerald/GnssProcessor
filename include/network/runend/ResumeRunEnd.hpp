@@ -18,7 +18,7 @@ struct NetworkRunEndView;
  *        resume and snapshot, part by part, and the coupling capture.
  *
  * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
- * beside it in ResumeRunEnd.cpp, print in this order, each gated on its own knob:
+ * beside it in ResumeRunEnd.cpp, print in this order, every line under its own condition:
  *   - networkResumeRestoreRunEnd: warm-resume restores: frame, coupling regressors, dense border.
  *   - networkResumeSnapshotRunEnd: resume and snapshot, part by part, and the coupling capture.
  *

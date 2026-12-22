@@ -68,15 +68,15 @@ void networkDdFrac(NetworkRun& run, const NetworkEpoch& ep) {
     // and walks every station's ambiguity key map, so the map is read off the election
     // that ran instead of being re-derived (a second derivation could disagree with the
     // datum).  It sits outside the DD-fractional gate below on purpose: that block is
-    // stride-decimated and stream-gated, while the anchor map is small (bounded by the
-    // gauge freedoms, satellites x signals, not by station pairs) and the partition
-    // needs it on every processed epoch.  The sticky tree re-elects often, and the
-    // grader takes the per-arc mode, which needs the full sequence.
+    // stride-decimated and stream-gated, while the anchor map is small (one row per gauge pin:
+    // for each signal one per satellite, under the chain about one per satellite and one per
+    // station) and the partition needs it on every processed epoch.  The sticky tree re-elects
+    // often, and the grader takes the per-arc mode, which needs the full sequence.
     //
     // The two outputs are complementary: the DD-fractional emit skips pinned
-    // ambiguities (the networkIsGaugePinned continue below), so no satellite appears
-    // both as a graded DD member and as its own anchor on the same signal.  The two
-    // files together cover the gauge, each ambiguity in one of them (GLONASS aside).
+    // ambiguities (the networkIsGaugePinned continue below), so no (station, satellite, signal)
+    // ambiguity is in both files.  A satellite pinned at one station is still a DD member
+    // through its other stations, so a satellite can be in both.
     if (traces.phase_anchor_trace.is_open()) {
         for (std::size_t i = 0; i < stations.size(); ++i) {
             if (est_index_of[i] < 0) continue;
@@ -173,8 +173,8 @@ void networkDdFrac(NetworkRun& run, const NetworkEpoch& ep) {
         // fewer than 2 stations) is erased, so a returning satellite re-enters at age 1 and does not
         // inherit its pre-gap seniority.  A returned reference's newborn legs re-reference the whole
         // trace and read as a network-wide episode, which the `oldest` policy avoids.  The map is
-        // maintained under both policies (network.trace_dd_fractional_ref = lowest | oldest), so the
-        // `lowest` default reports its own switch rate; it touches no solve input.
+        // maintained under both policies (network.trace_dd_fractional_ref = lowest | oldest) and read
+        // under `oldest` only: the switch count compares ddfrac_ref_prev.  It touches no solve input.
         // The channel cell of a pool key (constellation key, signal).
         net::ConstellationTable& cons_rows = ctx.entities.constellations;
         const auto chanSys = [&](const std::string& ck) {

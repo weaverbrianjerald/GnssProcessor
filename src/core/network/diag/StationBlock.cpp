@@ -250,9 +250,9 @@ void networkStationBlock(NetworkRun& run, const NetworkEpoch& ep) {
 
     // Cadence: one row set per emitted epoch, for emissions 1..20 and every 60th
     // thereafter.  The gate keys on n_emitted rather than on the seam running
-    // (C1/R11): an epoch withheld by the observability gate or the A4 sigma0
-    // ceiling still reaches this group, and auditing it would mix
-    // withheld epochs into a trace that describes the wire.  sb_last_emitted keeps
+    // (C1/R11), so the trace describes the wire.  An epoch withheld by the
+    // observability gate or the A4 sigma0 ceiling ends at the solve glue and does
+    // not reach this group.  sb_last_emitted keeps
     // a repeated emission count from writing twice.
     const std::size_t ne = ctx.counters.n_emitted;
     if (ne == 0 || ne == ctx.counters.sb_last_emitted) return;
@@ -276,11 +276,11 @@ void networkStationBlock(NetworkRun& run, const NetworkEpoch& ep) {
         Eigen::MatrixXd Nrr;
         Eigen::VectorXd x_r;
         try {
-            // Rebuilt from the cached LDL^T factor, so the station priors folded
-            // through NetworkEstimator::addStationPrior (the leveling carry, the F3
-            // block, the pivot pins) are included.  They are the only structural
-            // difference between the two vehicles' blocks, which is why the audit
-            // reads this matrix.
+            // Rebuilt from the cached LDL^T factor, so the diagonal carried priors folded
+            // through NetworkEstimator::addStationPrior are included beside the rows of
+            // A_r, such as the F3 block and the gauge pins.  The carried priors are the
+            // only structural difference between the two vehicles' blocks, which is why
+            // the audit reads this matrix.
             Nrr = est.normals().stationLocalNormals(ei);
             x_r = est.reconstructStation(ei, x_s);
         } catch (...) {
@@ -298,8 +298,8 @@ void networkStationBlock(NetworkRun& run, const NetworkEpoch& ep) {
         const StationBlockAudit::Spectrum sp = StationBlockAudit::spectrum(Nrr, labels);
         if (!sp.ok) { ++ctx.counters.sb_decomp_failed; continue; }
 
-        // The ZWD column, located through getTropoIndex + h2local rather than a
-        // carry-gated flag (see networkIonoDiag's L7 block for the same reason).
+        // The ZWD column, located through StationParams::zwd + h2local rather than a
+        // carry-gated flag (see zwdRows in network/diag/IonoDiag.cpp for the same reason).
         Eigen::Index zcol = -1;
         if (stations[i].params.zwd >= 0) {
             const auto zhit = R.h2local.find(stations[i].params.zwd);

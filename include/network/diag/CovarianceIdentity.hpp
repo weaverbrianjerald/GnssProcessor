@@ -4,9 +4,9 @@
  * @brief The covariance identity check (@c network.trace_covariance_identity): what enters an epoch
  *        as prior must carry the joint covariance the last epoch left, plus the stated noise.
  *
- * The filter hands an epoch's posterior to the next one in two parts: the border (the satellite
- * clocks and biases) as one dense block, and each station's carried states (the wet delay, the
- * float ambiguities, the receiver phase biases, the phase colour) as rows conditional on the border.
+ * The filter hands an epoch's posterior to the next one in two parts: the border (the satellite clocks and biases) as
+ * one dense block, and the station's carried states, those the run arms (wet delay, float ambiguities, receiver phase
+ * and code biases, phase colour, position offset, receiver clock, slant ionosphere), as rows conditional on the border.
  * When the border moves by its process noise, each row is moved to the new border by itself, exactly:
  * every single row keeps its variance and its covariance with every border state.  The covariance
  * between two rows is not kept, although every row of every station contains the same error of
@@ -27,7 +27,7 @@
  * The honest step.  With P the border covariance the last epoch left, Q the noise the fold applied
  * and F = (P + Q)^-1 over the carried columns, the part of the old border's error that the new
  * border does not know has covariance B = P - P F P.  The honest step gives the rows of all stations
- * one common copy of it: one extra border column per clock that took noise and per border state that left,
+ * one common copy of it: at most one extra border column per border state (a clock or a bias) that took noise or left,
  * with covariance B, which the engine's form replaces by an independent copy per row.  Everything else is
  * the engine's own.  Noise at or below 1e-8 m^2 and steps at or below 1e-10 m^2 are left out: an honest fold
  * reads 1 within about 3 % at 30 s epochs, less exactly after a gap.

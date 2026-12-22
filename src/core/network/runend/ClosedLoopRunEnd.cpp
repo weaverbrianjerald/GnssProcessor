@@ -79,11 +79,11 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
         std::string(cl.consumer_undifferenced ? "UNDIFFERENCED" : "BSSD")
         + " user / " + product_label;
 
-    // Verdict led by the fix rate.  WL-only AR does not fix the narrow lane, so the
-    // post-fix position stays at the WL-float level (metres) even on a good product;
-    // the WL fix rate, not the position, is the recovery metric.  A marginal result is
-    // flagged with a pointer to the A/B baseline knob, so a degraded run is not read
-    // as a clean pass.
+    // Verdict led by the fix rate.  A wide-lane-only user (network.closed_loop.ar_wl_only, the default) does not fix
+    // the narrow lane, so its position stays at the wide-lane float level (metres) even on a good product and the fix
+    // rate is its recovery metric.  Both reference files set that key false: their user fixes the narrow lane too,
+    // although the text below still says "WL".  A marginal result is flagged with a pointer to the A/B baseline knob,
+    // so a degraded run is not read as a clean pass.
     std::string verdict;
     if (cl_ar_fixed == 0)
         verdict = "NO integers recovered — inspect closed_loop_trace.csv / SSR coverage";

@@ -53,9 +53,9 @@ struct EpochEvents;             // network/driver/Epoch.hpp
  * under its former name.
  *
  * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx),
- *            run.traces (traces), run.setup (setup), run.engines.carry_vce (carry_vce_est),
- *            run.engines.prires (prires_est). Read: run.config (config_), run.log (log),
- *            run.engines.est (est).
+ *            run.traces (traces), run.engines.carry_vce (carry_vce_est),
+ *            run.engines.prires (prires_est). Read: run.setup (setup; its models and stations),
+ *            run.config (config_), run.log (log), run.engines.est (est).
  * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se), ep.solve.x_s
  *           (x_s), ep.assembly.asm_res (asm_res), ep.assembly.est_index_of (est_index_of),
  *           ep.pass_a.modeled (modeled), ep.solve.datum_changed (datum_changed),

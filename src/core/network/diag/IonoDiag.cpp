@@ -106,7 +106,7 @@ Eigen::VectorXd varianceTimed(const IonoDiagRead& in, std::size_t slot,
 // --- Network-estimated slant ionosphere (viz trace) -----------------
 // Back-substitute the station's local nuisance block (the slant iono states live there) and emit
 // one row per satellite at the measured elevation/azimuth, so the pyviz viewer can map each value
-// to its ionospheric pierce point.  Gated by network.trace_ionosphere.
+// to its ionospheric pierce point.  The rows need network.trace_ionosphere, the wire's values network.emit_link_iono.
 void ionoRows(const IonoDiagRead& in, std::size_t i, IonoDiagStationRows& rows) {
     Eigen::VectorXd x_r;
     try {
@@ -152,8 +152,8 @@ void ionoRows(const IonoDiagRead& in, std::size_t i, IonoDiagStationRows& rows) 
 // reconstructed correction) and its datum-conditioned formal σ (the instrument for
 // border-station σ sharpening).  Independent of the carry: the ZWD column is located via
 // the station's parameter set and h2local, not R.pl_zwd_present, which is set only when
-// the ZWD carry (network.carry_zwd) or snapshot capture is active (a lookup through it
-// would emit no rows on a run with neither).
+// the ZWD carry (network.carry_zwd), its window after a warm resume (network.zwd_seam_reseed)
+// or snapshot capture is active (a lookup through it would emit no rows on a run with none).
 void zwdRows(const IonoDiagRead& in, std::size_t i, IonoDiagStationRows& rows) {
     const StationParams& params = in.stations[i].params;
     if (params.zwd < 0) return;                      // no ZWD state
@@ -222,18 +222,18 @@ void tgradRows(const IonoDiagRead& in, std::size_t i, IonoDiagStationRows& rows)
 // (GnssConfigLoadNetwork.cpp, where estimate_sat_code_bias promotes estimate_ifb_): an
 // explicit receiver DCB state per (station, RINEX code), without which the receiver GF
 // code lump rides inside the slant ionosphere and pulls against the spherical-harmonic
-// (SH) field.  No other output exports those columns as estimates; they appear only
-// as prior-residual census labels carrying standardized residuals.  Without this
+// (SH) field.  No other trace exports those columns as estimates: elsewhere they are prior-residual
+// census labels, and RC rows of a state snapshot (network.state_snapshot_station_capture).  Without this
 // trace, the receiver term (ι̃ = ι + d̄_r,GF − d_GF^s) cannot be graded against the
 // injected receiver-bias truth that the synthetic fixture provides.
 //
 // Same construction as the ZWD block above: reconstructStation for the value,
-// conditionalLocalVarianceDiag for the datum-conditioned σ, and the column located via
-// the parameter set's clock and receiver code biases + h2local rather than any
+// reconstructStationCovarianceDiag for the datum-conditioned σ, and the column located via
+// the parameter set's clock, receiver code biases and ISBs + h2local rather than any
 // carry-gated flag.  A carry-gated lookup would emit no rows on a cold run, which would
 // read as "the states do not exist".
 //
-// One conditionalLocalVarianceDiag call per station covers all of that station's
+// One reconstructStationCovarianceDiag call per station covers all of that station's
 // receiver columns: the cost is in the conditioning, and the returned diagonal is
 // per requested column either way.
 void rxStateRows(const IonoDiagRead& in, std::size_t i, IonoDiagStationRows& rows) {
@@ -385,7 +385,7 @@ void networkIonoDiag(NetworkRun& run, const NetworkEpoch& ep) {
     // Checks that the estimable network clock is determined by the data, not by the
     // a-priori code product it is softly anchored to.  anchor_info is the constant
     // Tikhonov pull (1/σ²); total_info is the reduced-normals diagonal on the clock
-    // column (data + carry prior + datum pin).  The legacy anchor/total fraction
+    // column (data + carry prior + anchor, no datum pin).  The legacy anchor/total fraction
     // misleads for a locked-in (carry-dominated) clock: the large carry information
     // shrinks the fraction and reads as data-dominated for a column that is in fact
     // defined by its own past.  The denominator is therefore decomposed: the
@@ -409,9 +409,9 @@ void networkIonoDiag(NetworkRun& run, const NetworkEpoch& ep) {
             const auto cpi = clk_prior_info.find(sat);
             const double carry_info = (cpi != clk_prior_info.end()) ? cpi->second : 0.0;
             // Data information = everything that is neither the carry prior nor the
-            // anchor.  For a pivot, total_info also holds the datum pin, so its
-            // decomposition is pin-dominated and says nothing about data dominance;
-            // the is_pivot column flags those rows.
+            // anchor.  The solve applies the clock datum pins to a copy of these normals,
+            // so a pivot's total_info holds no pin either; the is_pivot column marks the
+            // clock the datum fixes.
             const double data_info = std::max(0.0, total_info - carry_info - anchor_info);
             const double denom_ad  = anchor_info + data_info;
             const double anchor_frac_data = (denom_ad > 0.0) ? (anchor_info / denom_ad) : 0.0;
