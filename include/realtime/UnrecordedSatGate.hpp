@@ -45,6 +45,9 @@
  * (the corrections-ready gate's @c min_satellites), the epoch has no corrected solution: every
  * satellite is left out of it, and the first and last such epochs of a run of them are the edges
  * NoSolutionBegin and NoSolutionEnd.  A stopped stream is the extreme case.
+ *
+ * The file also holds the run state of three other rules of @c RealTimeEngine::dropUnrecorded, which leave out
+ * single signals and not whole satellites (@ref SignalRuleState).
  */
 
 #include <array>
