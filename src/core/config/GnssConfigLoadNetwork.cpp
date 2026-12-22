@@ -52,6 +52,7 @@
 #include "config/PaceConfig.hpp"
 #include "config/StationOpenConfig.hpp"
 #include "config/StationWayBackConfig.hpp"
+#include "config/StationReturnConfig.hpp"
 #include "config/UserZwdPriorConfig.hpp"
 #include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
@@ -651,6 +652,24 @@ namespace GnssProcessor {
         if (!p->commands.empty() && !p->retry)
             throw std::runtime_error("network.station_verdict_commands requires network.station_verdict_retry: a "
                                      "command's return is a proof as a retry is.");
+        return p;
+    }
+
+    // The return's two additions (network.station_verdict_up_check with its bar network.station_verdict_up_bar_m,
+    // network.station_verdict_extend_s); the interlock with the verdict's return is checked by the network section,
+    // after that key's parse.
+    std::shared_ptr<const NetworkStationReturnConfig> loadNetworkStationReturnConfig(const nlohmann::json& json) {
+        auto p = std::make_shared<NetworkStationReturnConfig>();
+        p->up_check = jval<bool>(json, "network.station_verdict_up_check", "station_verdict_up_check", false);
+        p->up_bar_m = jval<double>(json, "network.station_verdict_up_bar_m", "station_verdict_up_bar_m", p->up_bar_m);
+        p->extend_s = jval<double>(json, "network.station_verdict_extend_s", "station_verdict_extend_s", 0.0);
+        if (!std::isfinite(p->up_bar_m) || p->up_bar_m <= 0.0)
+            throw std::runtime_error("network.station_verdict_up_bar_m must be a positive number (m): the up "
+                                     "difference between a settled proof and the held height that the up check "
+                                     "reports or refuses.");
+        if (!std::isfinite(p->extend_s) || p->extend_s < 0.0)
+            throw std::runtime_error("network.station_verdict_extend_s must be 0 (off) or a positive number (s): how "
+                                     "long a proof goes on past its settle limit when only its up sigma fails.");
         return p;
     }
 
@@ -9290,6 +9309,24 @@ namespace GnssProcessor {
                 if (!vnc.station_way_back->commands.empty())
                     log->info("Network: network.station_verdict_commands '{}': the operator's out and return commands, "
                               "read while the network runs.", vnc.station_way_back->commands);
+            }
+            // The return's two additions (network/qc/StationReturnChecks.hpp): they read its proof.
+            vnc.station_return = loadNetworkStationReturnConfig(json);
+            if (vnc.station_return->armed()) {
+                if (!vnc.station_verdict || !vnc.station_verdict_return)
+                    throw std::runtime_error("network.station_verdict_up_check and network.station_verdict_extend_s "
+                                             "require network.station_verdict and network.station_verdict_return: they "
+                                             "read the return's proof.");
+                if (vnc.station_return->up_check)
+                    log->info("Network: network.station_verdict_up_check ON (the up check): a proof that settles with "
+                              "no horizontal move and more than {:g} m (network.station_verdict_up_bar_m) from the "
+                              "held height is reported with both heights; an operator's coordinate it contradicts so "
+                              "is refused, the station out until the operator confirms it or gives another.",
+                              vnc.station_return->up_bar_m);
+                if (vnc.station_return->extend_s > 0.0)
+                    log->info("Network: network.station_verdict_extend_s {:g}: a proof at its settle limit that fails "
+                              "on its stated up sigma alone goes on for this long more, once.",
+                              vnc.station_return->extend_s);
             }
             // The earthquake response (network/qc/StationOpen.hpp): it opens positions the prior carries, re-solves in
             // the in-epoch step and reads the congruence screen, so it is refused without any of the three.

@@ -33,6 +33,7 @@ const char* stationVerdictFinalText(net::StationVerdictFinal f) {
         case net::StationVerdictFinal::Unstable: return "unstable";
         case net::StationVerdictFinal::NamedAgain: return "named_again";
         case net::StationVerdictFinal::Operator: return "operator";
+        case net::StationVerdictFinal::OperatorRefused: return "operator_refused";
     }
     return "none";
 }
@@ -84,7 +85,10 @@ StationWayBackEdge stationWayBackEpochEnd(net::StationVerdictRecord& rec, double
             if (rec.way.trying && rec.final_out == F::None) rec.final_out = F::NamedAgain;
         }
     }
-    if (rec.final_out == F::None || rec.final_out == F::Operator || rec.way.final_s >= 0.0) return e;
+    // Out by the operator's word, or waiting for it: no retry.
+    if (rec.final_out == F::None || rec.final_out == F::Operator || rec.final_out == F::OperatorRefused
+        || rec.way.final_s >= 0.0)
+        return e;
     e.newly_final = true;
     rec.way.final_s = now_s;
     e.retry_failed = rec.way.trying;
@@ -207,16 +211,17 @@ int networkStationWayBackRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
     if (!ctx.knobs.station_way_back) return 0;
     const StationWayBackCounters& c = ctx.counters;
-    std::string waiting, abandoned, by_operator;
+    std::string waiting, abandoned, by_operator, refused;
     for (std::size_t i = 0; i < v.setup.stations.size(); ++i) {
         const net::StationVerdictRecord* rec =
             net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::verdict);
         if (rec == nullptr || rec->state != net::StationVerdictState::Out
             || rec->final_out == net::StationVerdictFinal::None)
             continue;
-        std::string& list = rec->final_out == net::StationVerdictFinal::Operator ? by_operator
-                            : rec->way.next_retry_s >= 0.0                        ? waiting
-                                                                                  : abandoned;
+        std::string& list = rec->final_out == net::StationVerdictFinal::Operator          ? by_operator
+                            : rec->final_out == net::StationVerdictFinal::OperatorRefused ? refused
+                            : rec->way.next_retry_s >= 0.0                                ? waiting
+                                                                                          : abandoned;
         list += (list.empty() ? "" : " ") + v.setup.stations[i].name;
     }
     v.log->info("Network (station verdict, the way back): ARMED (network.station_verdict_retry), the first wait {:g} s. "
@@ -228,6 +233,9 @@ int networkStationWayBackRunEnd(const NetworkRunEndView& v) {
                 StationWayBackRule::kProvenS, c.wb_abandoned, StationWayBackRule::kMaxFailed,
                 waiting.empty() ? "none" : waiting, abandoned.empty() ? "none" : abandoned,
                 by_operator.empty() ? "none" : by_operator);
+    if (!refused.empty())
+        v.log->info("Network (station verdict, the way back): out until the operator's next command, their given "
+                    "coordinate refused by the up check: {}.", refused);
     for (const std::string& line : c.wb_report) v.log->info("Network (station verdict, the way back): {}", line);
     return 0;
 }

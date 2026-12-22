@@ -79,6 +79,7 @@
 #include "network/solve/StationEntry.hpp"   // StationEntryCounters
 #include "network/qc/StationVerdict.hpp"    // StationVerdictCounters
 #include "network/qc/StationWayBack.hpp"    // StationWayBackCounters
+#include "network/qc/StationReturnChecks.hpp"   // StationReturnCheckCounters
 #include "network/qc/StationCommands.hpp"   // StationCommandState (NetworkCarryState::station_commands)
 #include "network/solve/ClockAnchor.hpp"                     // ClockAnchorCounters
 #include "network/solve/ClockDatum.hpp"                      // ClockDatumCounters
@@ -499,6 +500,9 @@ namespace GnssProcessor {
         bool   station_way_back{};           ///< The way back: a station out for good is proven again after a wait (network.station_verdict_retry).
         double way_back_retry_s{86400.0};    ///< Its first wait (s; network.station_verdict_retry_s).
         std::filesystem::path station_command_path;   ///< The operator's command file (network.station_verdict_commands; empty: none).
+        bool   station_up_check{};       ///< The up check of a settled proof (network.station_verdict_up_check).
+        double station_up_bar_m{0.050};  ///< Its bar on the absolute up difference (m; network.station_verdict_up_bar_m).
+        double proof_extend_s{0.0};      ///< A proof at its limit on the up sigma alone goes on for this long, once (s; network.station_verdict_extend_s; 0: off).
         /// The earthquake response (network.station_open_response, config/StationOpenConfig.hpp) with the position
         /// prior on: a group of stations that moved together is opened (network/qc/StationOpen.hpp).
         bool station_open{};
@@ -2537,6 +2541,7 @@ namespace GnssProcessor {
     ///   StationEntryCounters               network/solve/StationEntry.hpp
     ///   StationVerdictCounters             network/qc/StationVerdict.hpp
     ///   StationWayBackCounters             network/qc/StationWayBack.hpp
+    ///   StationReturnCheckCounters         network/qc/StationReturnChecks.hpp
     ///   RunTracesCounters                  network/diag/RunTraces.hpp
     ///   ClockAnchorCounters                network/solve/ClockAnchor.hpp
     ///   ClockDatumCounters                 network/solve/ClockDatum.hpp
@@ -2632,6 +2637,7 @@ namespace GnssProcessor {
           StationEntryCounters,
           StationVerdictCounters,
           StationWayBackCounters,
+          StationReturnCheckCounters,
           RunTracesCounters,
           ClockAnchorCounters,
           ClockDatumCounters,

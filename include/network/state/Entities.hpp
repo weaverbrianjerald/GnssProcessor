@@ -800,6 +800,7 @@ enum class StationVerdictFinal : std::uint8_t {
     Unstable = 2,    ///< Out for the third time in the run, or named by the pull after a return (a moving station, network.station_verdict_pull).
     NamedAgain = 3,  ///< Named by rule K or rule V after a return at its held coordinate; with the way back armed also out by any rule within a day of a retry's return.
     Operator = 4,    ///< Out by the operator's command (network.station_verdict_commands): no proof, no retry.
+    OperatorRefused = 5,   ///< The operator's coordinate refused by the up check (network.station_verdict_up_check): no retry, until the operator confirms it or gives another.
 };
 
 /// The way back of a station the verdict holds out for good (network.station_verdict_retry,
