@@ -13,22 +13,22 @@
   cause of the wrong decisions. Measurement first: no key of its own, nothing built.
 - **dates:** 2026-12-21 (pre-registration: the four cases, the desk tables, the forecast of one causal run; the run,
   the climatology's measured error and the proposal, the same day; the two cold starts at 03:00:00 and what each root
-  station carried, the same day).
+  station carried, the same day; the identity, the place and the sweep of cold starts, the same day).
 - **run dirs (read only):** `D:/GnssProcessorSupport/runs_r50p` (`_rap_S2_BA9_simcut_6`, `_rap_S1_GE9_simcut_6`, the
   network-stop key on; `_rap_F1_ESon_GE9_n153_0612`, `_rap_S5_ESoff_GE9_n153_0612`), `runs_es`
   (`_rap_ESoff_BA9_simcut_6`), `runs_r50eq` (`_rap_ESoff_GE9_simcut_6`), `runs_rr17` (`_rap_BA9_sim_6`,
   `_rap_GE9_sim_6`, the rows of record), `runs_uszs` (`_rap_Z1_BA9_simcut_6`, the causal run; `_rap_C2_BA9_sim_0300`,
-  `_rap_C1_GE9_sim_0300`, the cold starts at 03:00:00). Tools and tables: `D:/GnssProcessorSupport/gates/userside_1221/zs_*`.
+  `_rap_C1_GE9_sim_0300`, the cold starts at 03:00:00; `_rap_X1` to `_rap_X3`, the runs that name the place; `_rap_W_*`,
+  the sweep). Tools and tables: `D:/GnssProcessorSupport/gates/userside_1221/zs_*`.
 - **source:** the managing session's order of 2026-12-21; the integration session's page
   `D:/GnssProcessorSupport/gates/merge_r50/READ_network_stop.md` with its tables in `ns/`; standing invariants 1 (a
   re-seed from one epoch of code) and 7 (both edges of a mechanism are events).
 
-**Outcome.** Open. The wrong integers after the network's stop come from zenith delays several stated sigmas off, by
-several routes. S05 (GPS): kept satellite phase biases and a carry folded at once; its value is held near its first epoch
-while its variance falls. The same day started cold at 03:00:00 is clean on GPS, so that defect is the stop's. With two
-systems the four root stations are clean from a cold start, but S18 goes wrong there without any stop (at most 3 distinct
-wrong integers at one epoch, against 14). The birth prior at 0.05 removed all of S05's wrong integers (one run) and left the over-counting. The
-network's settled zenith delays are honest; the slow overconfidence seen at users is the user's own. Nothing built.
+**Outcome.** Open; the place is found. Information is invented at the epochs in which carried station rows are folded while
+the satellite clocks are loose: each station then counts one common clock step as its own error. That happens after a stop of the
+network, not at a cold start, whose carry waits; a change of a clock pivot meets the same conditions, its harm still under test. Shown by a replica and by runs with existing keys: folding the carry
+early breaks a clean cold start (0 to 299 station-epochs above 4 sigmas), keeping the clock step common mends the stop (24 wrong decisions to 0). Of 20 new cold starts none decides
+a wrong integer. The check that names such epochs is stated below and being built; no repair is written.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -302,3 +302,124 @@ zenith delay is about two times too small. The network's own station blocks do n
 At 240 minutes the users state a median 0.36 cm for an rms error of 1.15 cm, the network's stations 0.42 to 0.53 cm for 0.43 to 0.53. These
 are two things: a slow one in the user's filter, and the large one after a start of the network. The first has no run here
 and is not explained.
+
+## 2026-12-21: the identity, stated before the code
+
+Ordered by the managing session: a measure-only check, default off, that names the epoch, the station and the rows at which the
+recursion invents information.
+
+**What must hold.** Epoch k leaves a joint covariance of everything that is carried: the border (satellite clocks, phase
+biases, code biases) and each station's zenith delay, ambiguities, receiver phase biases and phase colour. What epoch k+1 takes in as its prior must
+be that joint covariance plus the noise the engine states for the step. Anything tighter is information nobody measured.
+
+**The form as ordered cannot see this fault.** The order named the zenith delay with the clock differences of its satellites. The engine moves each
+carried row to the new border by itself, and exactly: every single row keeps its right variance and its right covariance
+with every clock. Only the covariance between two rows is lost (`carry/CouplingExact.hpp`, "the time-update covariance between rows is
+dropped"). A zenith delay is one row, so that ratio is 1 whatever is lost. Checked on a replica of the recursion with the fixture's own
+GPS observations: 1.0000 at every station and epoch, the faulty ones included (`covid/desk_stop_station_q4.txt`). Even all rows of one station
+together are not enough: with the covariance kept inside each station the fault stays (replica, form "cross").
+
+**The form that sees it: one honest step.** At the end of epoch k+1 the check asks what variance each station's zenith delay would have if the prior had been
+exactly epoch k's joint covariance plus the stated noise, with the same data, pins and holds of epoch k+1.
+
+> ratio = the engine's variance of the zenith delay after epoch k+1 / the variance after one honest step from epoch k
+
+1 is honest. Below 1 the step invented information; above 1 it lost some. On the replica the lowest station reads 0.37, 0.45 and 0.70 at the three epochs
+with loose clocks after the stop, and 1.000 at every epoch with held clocks.
+
+**How the honest step is formed.** With P the border's covariance left by epoch k, Q the noise the fold applied, and F the inverse of P + Q over the carried columns, the part of the old border's
+error that the new border does not know has the covariance B = P - P F P. Every carried row of every station contains that same error, times its own
+coefficients. The engine gives each row its own copy. The honest step gives all rows of all stations one common copy: a few extra columns shared by the
+stations, with covariance B, eliminated after the solve. Nothing else differs from the engine's own normals.
+
+| | read from | when |
+|---|---|---|
+| the border's covariance left, and the noise the fold applied | the copy the row update itself uses (`cxu_epoch`) | epoch k+1, still epoch k's |
+| each station's covariance and coefficients left | the estimator, copied by the check at the end of epoch k | epoch k |
+| the rows as they entered | the station's carried block before whitening (`pl_blk`) | epoch k+1 |
+| data, pins, holds, the border's prior | the normals of the accepted solve | epoch k+1 |
+
+The check runs in the observer slot after the last solve (AfterClockQc). It writes its own trace, counters and events and nothing the solve reads.
+
+**What it prints.** Per epoch and station: rows entered, rows matched with what epoch k left, rows dropped, rows of an older epoch, the engine's sigma, the honest
+sigma, the ratio, and the three rows (station, satellite, kind) that state most of the excess. Per epoch: how many clocks were loose, the lowest ratio over the satellites' clocks, the
+lowest over the stations. At the end of the run: station-epochs read, how many below 0.8 and 0.5, and the lowest with its epoch and station.
+
+**What else it catches,** besides a stop: a change of a constellation's clock pivot (its clocks are folded loose for four epochs); a satellite that returns or is born again
+(its clock is loose); a row folded twice; a row whose variance was scaled or lost its coefficients on the border, the first of the two double counts already in the
+record (CTU2, the receiver code bias). For a station that returns after a gap the reference of the last epoch does not exist; there
+the check reads the weaker statement that a station's covariance given the border cannot have shrunk while it was away.
+
+**What it does not see.** A wrong value; a noise that is stated too small; a statement repeated as new data at every epoch (the integer holds, the
+code-bias datum rows, a refolded birth prior: the second double count in the record). It is one step, not the sum of many: an error of 1 % an epoch reads 0.99.
+
+**The two leads of the first reading, now read in the code.** (1) "The relation of S05's delay against the G01 and G04 clocks counted on both sides of the fold": it is
+not. An ambiguity pinned as a tree edge gets no carried row and is not harvested (`carry/LevelingCarry.cpp:258`). (2) "A released link keeps its old integer at 1 m on each band and is folded past the
+900 s horizon": it is, 624 entries at the stop on S2 (`ar/RingFixHold.cpp:829`, `ar/AmbFloat.cpp:292`). It is not this fault: the exact filter with the same memory stays honest (S05 +0.33/0.535 m at the second epoch, `zs_memrun.txt`).
+
+## 2026-12-21: the place, found at the desk and by three runs
+
+**Carried rows folded while the satellite clocks are loose.** A clock folded loose gets 0.03 m2 of noise an epoch instead of 8.7e-7. The old clock's error is then no longer
+known to the new border, all of it goes into the rows, and each station counts it as an error of its own. Sixty stations then average down one
+error as if it were sixty. The epochs in question, from `network_events.csv`:
+
+| when the clocks are loose | carried rows folded in the same epochs |
+|---|---|
+| start of a run, epochs 2 to 5 | none: the first are folded at epoch 8 (`network.phase_leveling_warmup_epochs` 6) |
+| after the stop, 03:00:30 to 03:01:30 | yes, at all 60 stations; the stop does not start the warm-up again |
+| after a change of the clock pivot, four epochs | yes, at all stations |
+
+**The replica** (`covid/perrow_replica.py`: 60 stations, GPS, the fixture's observations after the stop, an exact joint filter beside the engine's form; it draws its own spanning tree):
+
+| S05, error/sigma (m) | engine, S2 | replica, engine's form | replica, exact |
+|---|---|---|---|
+| 03:00:00 | +1.22/0.722 | +1.08/0.725 | +1.08/0.725 |
+| 03:00:30 | +1.05/0.371 | +0.80/0.397 | +0.30/0.583 |
+| 03:01:00 | +1.10/0.213 | +0.62/0.274 | +0.16/0.482 |
+| 03:01:30 | +1.07/0.150 | +0.73/0.226 | -0.05/0.401 |
+| 03:02:00 | +1.00/0.136 | +0.64/0.204 | -0.05/0.336 |
+| 03:05:00 | +0.79/0.095 | +0.75/0.134 | +0.04/0.140 |
+
+Files `covid/replica_stop_q4.txt`, `covid/desk_stop_station_q4.txt`. With the clocks held from the second epoch the engine's form never states less than 1.00 of the exact variance (`replica_stop_l1.txt`).
+
+**The runs,** forecasts first (`FORECAST_zs_loose_clocks.md`), engine m1221r50 (7c01a0ff97a5e6d1), keys that exist already:
+
+| run | change | station-epochs above 4 sigmas in the first hour, of 7,260 | wrong decisions | forecast |
+|---|---|---|---|---|
+| C2, GPS, cold start | | 0 | 0 | |
+| X1 | C2 with the warm-up at 0: the carry folds while the clocks are loose | 299 | 11 | over 50; 1 or more |
+| S2, GPS, stop | | 122 | 24 | |
+| X2 | S2 with the clock clone (`network.carry_coupling_clock_clone`), which keeps the old clocks as columns for one epoch; it needs `network.handover_stransform_dense` | 10 (S53, 4.3 at most) | 0 | under 10; 0 |
+| X3 | S2 with `network.handover_stransform_dense` alone, the control of X2 | 122 | 24 | as S2 |
+
+S05 in X2: +0.60/0.532, +0.48/0.393, +0.28/0.299, +0.24/0.236 m at the four epochs from 03:00:30, -0.01/0.014 at 15 minutes (S2: +0.42/0.056).
+Held link-epochs right: 159,864 in X2, 126,764 in S2. In X1 the stations that fail are S28, S21, S06, S19 and S05: S21 ends the hour at +0.19/0.006 m, 34 sigmas.
+So the same fault can be made in a clean cold start and removed from the stop. Files: `zs_X1_dist.txt`, `zs_X2_dist.txt`, `ci_read_1.txt`.
+
+**In the record already.** The loss is known and was accepted for held clocks: card CTU section 4; card SCL sections 4 and 4.1 (variance ratio 0.163 at 16 stations on the unit network at 1.5e-4 m2 an
+epoch); card WSX asks for a check like this one. The largest clock noise ever tried with the shipped form is 6e-4 m2 an epoch; a loose clock gets 50 times
+that, and no one had read a covariance there (`covid/notes_record.md`, section 2).
+
+## 2026-12-21: how often a cold start decides a wrong integer
+
+Ordered by the managing session. The rows of record (two systems and GPS only) started cold at ten times of the fixture's day, three hours each, engine m1221r50; all 20 runs exit 0. Both 00:31:00
+starts equal the row of record over their three hours (zenith delays and sigmas, 21,600 rows each, largest difference 0).
+
+| start | two systems: station-epochs above 4 sigmas in the first hour, of 7,260 | wrong decisions | GPS: above 4 sigmas | wrong decisions | first change of a clock pivot, minutes after the start |
+|---|---|---|---|---|---|
+| 00:31 | 1 (S42) | 0 | 0 | 0 | Galileo 169.5 |
+| 02:00 | 0 | 0 | 0 | 0 | Galileo 80.5, GPS 162.5 |
+| 03:00 (C1, C2) | 48 (S18 43, S06 5) | 45: 3 distinct | 0 | 0 | **Galileo 20.5**, GPS 102.5 |
+| 04:00 | 0 | 0 | 0 | 0 | GPS 42.5 |
+| 06:00 | 0 | 0 | 0 | 0 | none in three hours |
+| 08:00 | 0 | 0 | 4 (S32) | 0 | none |
+| 10:00 | 0 | 0 | 0 | 0 | none |
+| 12:00 | 0 | 0 | 0 | 0 | none |
+| 14:00 | 0 | 0 | 0 | 0 | GPS 161.0 |
+| 16:00 | 0 | 0 | 3 (S07) | 0 | GPS 41.0, Galileo 85.0 |
+| 18:00 | 7 (S31) | 0 | 0 | 0 | none |
+
+**One start hour of eleven with two systems, none of eleven with GPS.** The forecast (two of ten new two-system starts wrong, likely one to four) was too dark: none was. By the rule fixed before the runs, 0 of the new
+starts means an unlucky hour. It is not chance alone, though: 03:00 is the only start whose clock pivot changed in the first 40 minutes. The first wrong decision there, S18-E21 at
+03:39:30, follows that change: S18 stood at 1.9 sigmas at 03:20, 2.5 at 03:25 and 3.7 at 03:30. Runs that test this are named below. The smallest-set count is given only where the audit found a wrong integer.
+Files: `sw_read_1.txt` to `sw_read_3.txt`, `zs_sweep_GE9_a.txt`, `zs_sweep_b.txt`, `zs_sweep_c.txt`, `sw_same.txt`, `ci_loose_times.txt`; runs `runs_uszs/_rap_W_*`.
