@@ -28,7 +28,7 @@ namespace GnssProcessor {
         /// @c network.station_verdict_up_bar_m (default 0.05): the up check's bar on the absolute up difference (m).
         /// Of 30 proofs of 2026 field days at 22 stations with a right coordinate (LCK400IND apart) the RMS is
         /// 1.77 cm and the largest 3.80 cm; the one wrong operator's height on record (8 cm, the simulator) read
-        /// 7.22 cm (gates/station_verdict_r44/UP_AT_RETURN_DESK.md).  Read with @ref up_check only.
+        /// 7.22 cm, so the bar stands about midway between the two.  Read with @ref up_check only.
         double up_bar_m{ 0.050 };
         /// @c network.station_verdict_extend_s (default 0: none): a proof that reaches the settle limit failing on
         /// its stated up sigma alone goes on for this long more, once (s).  Needs
