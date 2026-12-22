@@ -5,12 +5,15 @@
 
 #include "network/slip/SatelliteStep.hpp"
 
+#include "math/StudentT.hpp"
+#include "math/TimeUtils.hpp"              // SECONDS_IN_DAY
 #include "network/driver/RunTypes.hpp"      // NetStation
 #include "network/qc/RobustStats.hpp"       // medianCopy (upper middle), medianMidMean
 #include "slip/IfPhaseSlipDetector.hpp"     // the published jumps and the reference gate's record
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace GnssProcessor {
@@ -61,18 +64,22 @@ SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
     // A satellite that is only ever a reference: minus the median station part of the stations that share it.  The
     // gate's median is added back first on a chain the gate has moved.
     std::map<std::string, std::vector<double>> shared;
+    std::map<std::string, double>              free;   // the degrees of freedom of each satellite's misfits, before its own part
     for (const auto& [row, left] : chain_left) {
         if (left_out.count(row >> 8) || new_reference.count(row)) continue;   // the row key's high part is the station
         const auto rit = reference.find(row);
         if (rit == reference.end() || part.count(rit->second)) continue;
         const auto mit = moved.find(row);
         shared[rit->second].push_back(medianCopy(left) + (mit != moved.end() ? mit->second : 0.0));
+        free[rit->second] += 1.0;
     }
     if (for_clocks)   // the few stations that have such a satellite as an ordinary one tell of it as well
         for (const auto& s : samples) {
             if (s.is_ref || left_out.count(s.sta) || part.count(s.sat)) continue;
             const auto cit = chain_left.find(ifTdSatCentreRow(s));
-            if (cit != chain_left.end()) shared[s.sat].push_back(medianCopy(cit->second) - s.dd);
+            if (cit == chain_left.end()) continue;
+            shared[s.sat].push_back(medianCopy(cit->second) - s.dd);
+            free[s.sat] += 1.0;
         }
     for (const auto& [sat, left] : shared) {
         if (static_cast<int>(left.size()) < kSatelliteStepMinStations) continue;
@@ -87,7 +94,25 @@ SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
     for (const auto& s : samples) {
         if (s.is_ref || left_out.count(s.sta) || out.reference_only.count(s.sat)) continue;
         const auto it = part.find(s.sat);
-        if (it != part.end()) out.misfit[s.sat].push_back(s.dd - it->second - chain.at(ifTdSatCentreRow(s)));
+        if (it == part.end()) continue;
+        const int row = ifTdSatCentreRow(s);
+        out.misfit[s.sat].push_back(s.dd - it->second - chain.at(row));
+        free[s.sat] += 1.0 - 1.0 / static_cast<double>(chain_left.at(row).size());   // the chain's part has taken one of its values
+    }
+
+    if (for_clocks) {   // the parts' standard errors, each value held at three times the larger of its satellite's scale and all satellites'
+        std::vector<double> all;
+        for (const auto& [sat, off] : out.misfit)
+            for (const double m : off) all.push_back(std::abs(m));
+        const double common = all.empty() ? 0.0 : 1.4826 * medianMidMean(std::move(all));
+        for (const auto& [sat, off] : out.misfit) {
+            std::vector<double> sizes;
+            for (const double m : off) sizes.push_back(std::abs(m));
+            const double held = 3.0 * std::max(common, 1.4826 * medianMidMean(sizes));
+            double       sum  = 0.0;
+            for (const double size : sizes) sum += std::pow(std::min(size, held), 2);
+            out.se_m[sat] = 1.2533 * std::sqrt(sum / std::max(1.0, free[sat] - 1.0) / static_cast<double>(off.size()));
+        }
     }
 
     const std::map<char, double> typical = medianPartBySystem(part);
@@ -183,7 +208,8 @@ std::map<std::string, SatelliteStepRead> satelliteStepReads(const SatelliteStepE
                                                  [step](double off) { return std::abs(off) <= 0.5 * std::abs(step); });
                 share = static_cast<double>(agree) / static_cast<double>(mit->second.size());
             }
-            out[sat] = SatelliteStepRead{ step, n, f.reference_only.count(sat) > 0, share };
+            SatelliteStepRead& read = out[sat] = SatelliteStepRead{ step, n, f.reference_only.count(sat) > 0, share };
+            if (const auto se = f.se_m.find(sat); se != f.se_m.end()) read.se_m = se->second;
         }
     }
     return out;
@@ -198,6 +224,34 @@ SatelliteStepVerdict satelliteStepTest(std::vector<double>& sizes, double step_m
     sizes.push_back(std::abs(step_m));
     if (sizes.size() > kSatelliteStepWindow) sizes.erase(sizes.begin());
     return v;
+}
+
+ClockStepNoise clockStepNoise(const std::vector<double>& sizes, double se_m, int n, double epochs) {
+    if (sizes.empty()) return {};
+    const double held = 3.0 * std::max(1.4826 * medianMidMean(sizes), se_m);
+    double       sum  = 0.0;
+    for (const double size : sizes) sum += std::pow(std::min(size, held), 2);
+    const double m  = static_cast<double>(sizes.size());
+    const double o2 = sum / m * std::max(1.0, epochs);
+    const double s2 = se_m * se_m;
+    const double nu = o2 * o2 / m + s2 * s2 / std::max(1, n - 1);
+    return { std::sqrt(o2 + s2), nu > 0.0 ? (o2 + s2) * (o2 + s2) / nu : m };
+}
+
+double clockStepLevel(double dt_s, int tests) {
+    return std::clamp(kClockStepFalsePerDay * dt_s / static_cast<double>(TimeUtils::SECONDS_IN_DAY), 0.0, 0.5)
+           / std::max(1, tests);
+}
+
+bool isClockStep(double step_m, const ClockStepNoise& noise, double level) {
+    if (!(noise.nu > 0.0)) return false;
+    if (!(noise.size_m > 0.0)) return step_m != 0.0;
+    return StudentT::twoSidedTail(std::abs(step_m) / noise.size_m, noise.nu) < level;
+}
+
+double clockStepBar(const ClockStepNoise& noise, double level) {
+    if (!(noise.nu > 0.0) || !(level > 0.0)) return std::numeric_limits<double>::infinity();
+    return noise.size_m * StudentT::twoSidedQuantile(level, noise.nu);
 }
 
 }  // namespace GnssProcessor

@@ -16,6 +16,9 @@
  *   - a chain the reference gate has moved is not corrected twice, and its reference is still read;
  *   - fewer than five readings read nothing and leave the raw values;
  *   - the release bar: the floor, the satellite's own ordinary step, and the history it is read from;
+ *   - the bar of a step that is applied to the clocks: Student's t at one accepted rate, whatever the epoch interval and
+ *     the number of pivots; the noise as two estimated variances with their degrees of freedom; a clock with few or no
+ *     earlier readings;
  *   - the release stage: the epoch's map, its event row and counters, the first writer kept, off reads nothing;
  *   - where the steps are applied to the clocks it hands every one on, with whether it is large for its clock and
  *     borne out by its stations, and releases nothing without its key;
@@ -45,6 +48,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <set>
@@ -437,6 +441,9 @@ TEST(SatelliteStepRelease, ForTheClocksEveryStepIsHandedOnWithItsVerdict) {
     const auto& seen = s.events.slip.sat_step_seen;
     EXPECT_NEAR(seen.at("G04").step_m, 0.12, kTol);
     EXPECT_TRUE(seen.at("G04").large);
+    EXPECT_GT(seen.at("G04").noise.size_m, 0.0003) << "ten stations with 1 to 3 mm of scatter";
+    EXPECT_LT(seen.at("G04").noise.size_m, 0.006) << "its own first step of 12 cm is held";
+    EXPECT_GT(seen.at("G06").noise.size_m, 0.08) << "a clock that jitters by 10 cm";
     EXPECT_NEAR(seen.at("G06").step_m, 0.12, kTol);
     EXPECT_FALSE(seen.at("G06").large) << "no more than this clock does anyway";
     EXPECT_FALSE(seen.at("G05").large);
@@ -451,6 +458,46 @@ TEST(SatelliteStepRelease, ForTheClocksEveryStepIsHandedOnWithItsVerdict) {
     EXPECT_TRUE(s.events.slip.sat_clock_step.empty()) << "nothing is released";
     EXPECT_EQ(s.eventRows(), 0);
     EXPECT_EQ(s.qc.counters.clock_step_released + s.qc.counters.clock_step_read, 0);
+}
+
+/// The level is the epoch's share of one false step in a hundred days, whatever the epoch interval and the number of pivots.
+TEST(ClockStepTest, TheLevelIsAnEpochsShareOfTheAcceptedRate) {
+    EXPECT_NEAR(clockStepLevel(30.0, 2), 0.01 * 30.0 / 86400.0 / 2.0, 1e-18);
+    EXPECT_DOUBLE_EQ(clockStepLevel(30.0, 0), clockStepLevel(30.0, 1));
+    EXPECT_DOUBLE_EQ(clockStepLevel(15.0, 1), clockStepLevel(30.0, 2)) << "twice the readings a day, either way";
+    EXPECT_EQ(clockStepLevel(0.0, 1), 0.0) << "the first epoch";
+}
+
+/// The noise is the root of two estimated variances, and its degrees of freedom are those of their sum.
+TEST(ClockStepTest, TheNoiseIsTwoVariancesWithTheirDegreesOfFreedom) {
+    const std::vector<double> quiet(60, 0.001);
+    const ClockStepNoise n = clockStepNoise(quiet, /*se_m=*/0.001, /*n=*/12, /*epochs=*/1.0);
+    EXPECT_NEAR(n.size_m, 0.001 * std::sqrt(2.0), 1e-12);
+    EXPECT_NEAR(n.nu, 4.0 / (1.0 / 60.0 + 1.0 / 11.0), 1e-9);
+    const ClockStepNoise late = clockStepNoise(quiet, 0.001, 12, /*epochs=*/4.0);
+    EXPECT_NEAR(late.size_m, 0.001 * std::sqrt(5.0), 1e-12) << "four epochs of the clock's own steps, one reading's error";
+    std::vector<double> stepped = quiet;
+    stepped.back() = 1.0;
+    EXPECT_LT(clockStepNoise(stepped, 0.001, 12, 1.0).size_m, 1.2 * n.size_m) << "one step does not become the ordinary";
+    EXPECT_NEAR(clockStepBar({ 1.0, 10.0 }, clockStepLevel(30.0, 2)), 9.90, 0.01);
+    EXPECT_TRUE(isClockStep(1.001 * clockStepBar(n, 1e-6), n, 1e-6));
+    EXPECT_FALSE(isClockStep(-0.999 * clockStepBar(n, 1e-6), n, 1e-6));
+}
+
+/// Without an earlier reading nothing is a step; with few the degrees of freedom are few and the bar is high by itself.
+TEST(ClockStepTest, AClockWithFewReadingsHasAHighBar) {
+    EXPECT_FALSE(isClockStep(100.0, clockStepNoise({}, 0.001, 12, 1.0), 1e-6));
+    double before = std::numeric_limits<double>::infinity();
+    for (const std::size_t m : { 1, 3, 10, 60 }) {
+        const double bar = clockStepBar(clockStepNoise(std::vector<double>(m, 0.001), 0.001, 12, 1.0), clockStepLevel(30.0, 2));
+        EXPECT_LT(bar, before) << m;
+        before = bar;
+    }
+    EXPECT_LT(before, 0.010) << "60 readings of 1 mm";
+    EXPECT_GT(clockStepBar(clockStepNoise({ 0.001 }, 0.001, 12, 1.0), clockStepLevel(30.0, 2)), 0.040) << "one";
+    const std::vector<double> quiet(60, 0.001);
+    EXPECT_GT(clockStepBar(clockStepNoise(quiet, 0.003, 5, 1.0), 1.7e-6), 2.0 * clockStepBar(clockStepNoise(quiet, 0.003, 25, 1.0), 1.7e-6))
+        << "five stations say less than twenty-five, at the same standard error";
 }
 
 /// The pooled clock event rule wrote the satellite's step first: its value stays.

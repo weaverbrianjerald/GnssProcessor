@@ -11212,8 +11212,8 @@ namespace GnssProcessor {
             log->info("Network (clock anchor): network.clock_anchor_step_release ON.  A satellite "
                       "whose step in the pooled between-epoch phase is beyond the larger of {:.3f} "
                       "m and {:.2f} times its own ordinary step folds LOOSE in that epoch, its value "
-                      "moved by the step first where its stations bear it out; otherwise the edge "
-                      "writes the clock mark.  Acts only on a release; not fingerprinted.",
+                      "moved by the step first; where that cannot be (four cases, in the key's text) "
+                      "the edge writes the clock mark.  Acts only on a release; not fingerprinted.",
                       network_config_->clock_anchor_step_release_floor_m,
                       network_config_->clock_anchor_step_release_k);
         }

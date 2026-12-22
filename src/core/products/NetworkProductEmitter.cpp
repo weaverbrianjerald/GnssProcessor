@@ -397,13 +397,13 @@ void NetworkProductEmitter::rebaseRecordStep_(const std::string& sat, double ste
     }
     // The continuity guard's levels (E_1, E_2) at the last emission, on the families' nominal wavelengths.
     for (const UnsettledFamily& f : us_families_) {
-        const auto it = cg_prev_e_.find(f.name + "|" + sat);
-        if (it == cg_prev_e_.end()) continue;
         const double l1 = nominalWavelengthM(classifySignalForSat(sat, f.p1).band);
         const double l2 = nominalWavelengthM(classifySignalForSat(sat, f.p2).band);
         if (!(l1 > 0.0 && l2 > 0.0)) continue;
-        it->second.first  += step_m / l1;
-        it->second.second += step_m / l2;
+        if (const auto it = cg_prev_e_.find(f.name + "|" + sat); it != cg_prev_e_.end()) {
+            it->second.first  += step_m / l1;
+            it->second.second += step_m / l2;
+        }
         // ... and the reference of the running flagged run, whose level (f1 E_1 - f2 E_2) / (f1 - f2) moves by this.
         if (const auto run = cg_run_.find(f.name + "|" + sat); run != cg_run_.end() && run->second.n > 0)
             run->second.ref += step_m / l1 + step_m / l2;

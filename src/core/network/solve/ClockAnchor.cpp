@@ -1204,9 +1204,9 @@ int networkClockAnchorRunEnd(const NetworkRunEndView& v) {
                   clockStepMoveOffReason(v.config));
     else
         log->info("Network (steps of held clocks): the clock pivots read {} time(s), not read {} (fewer than five "
-                  "stations), read on after a gap {}; {} following(s) from a large step on, {} of them settled, the "
-                  "pinned value moved {} "
-                  "time(s); {} named step(s) on the carried value of another satellite; largest {:.3f} m.  Left: {} "
+                  "stations), read on after a gap {}; {} following(s) from a step beyond its own noise on, {} of them "
+                  "settled, the pinned value moved {} time(s); {} named step(s) on the carried value of another "
+                  "satellite; largest {:.3f} m.  Left: {} "
                   "named step(s) of a pivot no larger than its ordinary ones, {} of a satellite whose clock was not "
                   "kept yet, {} that its stations do not bear out (a shared move of stations).",
                   c.cta_step_move_read, c.cta_step_move_unread, c.cta_step_move_lost,

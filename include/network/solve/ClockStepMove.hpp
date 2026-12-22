@@ -13,15 +13,15 @@
  *
  * **Every step is read from the stations' phases in the epoch in which it happens**
  * (network/slip/SatelliteStep.hpp), by the stations that were there in the epoch before.  It is large when it
- * is beyond the larger of a floor (2 cm) and a multiple of the satellite's own ordinary step, and when three
- * quarters of its stations bear it out: a clock steps by the same amount at every station, a move that
- * neighbouring stations share, an earthquake for one, does not.
+ * is more than its own noise allows at one accepted rate of false steps (@c isClockStep: with a precise a priori from 1 to
+ * 3 cm on), and when three quarters of its stations bear it out: a clock steps by the same amount at every
+ * station, a move that neighbouring stations share, an earthquake for one, does not.
  *
  * **The pivot.**  Its first large step moves the value it is pinned at, and every reference to its clock with
  * it.  From then on its steps are added up at every epoch, the small ones included, and the value moves again
- * whenever the clock has gone the floor from it.  Once ten epochs have passed without a large step the clock has
- * settled and the value is left alone, at the middle of its level over those epochs if it has had to move
- * again.  Nothing else moves:
+ * when one is large or when their sum since its last move is more than their noise added up, by the same bar.
+ * Once ten epochs have passed without a large step the clock has settled and the value is left alone, at the
+ * middle of its level over those epochs if it has had to move again.  Nothing else moves:
  *
  *   - the other clocks stay held, a parked one included, and no clock mark is written for them;
  *   - every carried station state keeps its terms on the pivot about the moved value, so the step reaches
@@ -53,10 +53,11 @@
  *
  * **Outages.**  The steps are applied in the carry before the epoch's rows are built, so an epoch that ends early
  * keeps them.  Each satellite is read from its own last reading on, by the stations whose phase differences run from
- * that epoch.  One that fewer than five stations read stays where it is; when five that were away since then are back
- * in one epoch, they tell what it did meanwhile.  If they come back one after another, or after more than the anchor's
- * longest gap (network.clock_anchor_max_gap_s), it is read on from the last epoch and what it did is lost, which the
- * run's end counts for the pivots.  Nor is a step read across a stop of the whole network longer than that gap: every
+ * that epoch.  A held one that fewer than five stations read stays where it is; when five that were away since then are
+ * back in one epoch, they tell what it did meanwhile.  If they come back one after another, or after more than the
+ * anchor's longest gap (network.clock_anchor_max_gap_s), it is read on from the last epoch and what it did is lost, which
+ * the run's end counts for the pivots.  So is what a pivot did while the clocks let go at its change were still loose:
+ * they have taken it.  Nor is a step read across a stop of the whole network longer than that gap: every
  * clock has been let go by then, and the phases have changed by more than the clocks, by whole cycles of their wind-up
  * for instance.
  *
@@ -67,8 +68,8 @@
  * (@ref GnssProcessor::clockStepMoveOffReason "clockStepMoveOffReason"); a run with held clocks in which it is not
  * names the reason at its end.  Until a satellite takes a large step nothing changes.
  *
- * What it does not cover: another satellite's step that nothing names, a step under the floor or of a satellite
- * read by fewer than five stations, one in a satellite's first ten epochs or while the satellite itself is away,
+ * What it does not cover: another satellite's step that nothing names, a step within its noise or of a satellite
+ * read by fewer than five stations, one at a satellite's first reading or while the satellite itself is away,
  * one common to a constellation, and a slow drift of the pivot against its a priori.  The size of a step is not on
  * the wire: at a change of pivot in the same epoch or the next, a user's own test of that change still restarts the
  * satellite's ambiguities.  What it cannot tell from a

@@ -8,8 +8,8 @@
  * Covered:
  *   - a large step of the pivot moves the value it is pinned at and its own baseline, and nothing of
  *     another satellite;
- *   - from then on its ordinary steps are added up, and the value moves when they reach the floor (2 cm by
- *     default); after ten epochs without a large step the following ends: a clock that stepped once keeps the
+ *   - from then on its ordinary steps are added up, and the value moves when their sum is more than their noise
+ *     added up; after ten epochs without a large step the following ends: a clock that stepped once keeps the
  *     value of its step, one that went on moving is left at the middle of its last ten levels; readings that
  *     lean to one side for hours are not added up into the value;
  *   - the level before the step is the middle of the ten epochs before it, not the last one;
@@ -48,6 +48,7 @@
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
 #include "network/emit/SolPrep.hpp"
+#include "network/slip/SatelliteStep.hpp"
 #include "network/solve/ClockAnchor.hpp"
 #include "network/solve/ClockStepMove.hpp"
 #include "network/solve/Estimator.hpp"
@@ -152,10 +153,19 @@ std::shared_ptr<spdlog::logger> quietLog() {
     return std::make_shared<spdlog::logger>("clock_step_move_test", sink);
 }
 
+constexpr double kBar = 0.01;   ///< What a single reading of the one pivot has to exceed to be more than its noise (m).
+
+/// A noise that makes kBar the bar of a 30 s epoch with one pivot.
+ClockStepNoise barNoise() {
+    ClockStepNoise unit{1.0, 10.0};
+    unit.size_m = kBar / clockStepBar(unit, clockStepLevel(30.0, 1));
+    return unit;
+}
+
 /// One satellite's step in an epoch, as the slip scan reads it.
 struct Step {
     double                m{0.0};           ///< The step in the sense of the range.
-    bool                  large{true};      ///< Beyond this clock's own bar.
+    bool                  large{true};      ///< Beyond its own noise.
     bool                  split{false};     ///< Not borne out by its stations.
     std::optional<double> named{};          ///< A rule of the slip layer names it, with this size.
     bool                  late{false};      ///< Read from the epoch before the last one, after an outage.
@@ -222,7 +232,7 @@ struct Bed {
         NetworkEpoch& e = fx.newEpoch(tag);
         e.clock = EpochClock{30.0, now(), true};
         for (const auto& [sat, s] : steps) {
-            e.events.slip.sat_step_seen[sat] = {s.m, s.large && !s.split, s.split, now() - (s.late ? 60.0 : 30.0)};
+            e.events.slip.sat_step_seen[sat] = {s.m, s.large && !s.split, s.split, now() - (s.late ? 60.0 : 30.0), barNoise()};
             if (s.named) e.events.slip.sat_clock_step[sat] = *s.named;
         }
         clockAnchorBeginEpoch(fx.ctx());
@@ -292,30 +302,21 @@ TEST(ClockStepMove, ALargeStepOfThePivotMovesThePinnedValueAndNothingElse) {
     EXPECT_DOUBLE_EQ(b.counters().cta_step_move_max_m, 1.25);
 }
 
-/// A followed pivot's small readings are added up beside its value, which moves by all of it at the floor of 2 cm.
-TEST(ClockStepMove, SmallStepsAreAddedUpToTheFloor) {
+/// A followed pivot's small readings are added up beside its value, which moves by all of it when their sum is more than
+/// their noise added up: here 1 cm a reading, so 1 cm for one, 2 cm for four.
+TEST(ClockStepMove, SmallStepsAreAddedUpToTheirNoise) {
     Bed b("band");
     b.begin({{"G01", {0.30}}});
     EXPECT_DOUBLE_EQ(b.pinnedAt(), -0.30);
-    for (const double mm : {3.0, -4.0, 5.0, 8.0, 7.0}) {   // 19 mm in all
+    for (const double mm : {3.0, -4.0, 5.0, 8.0, 7.0}) {   // 19 mm in five readings, whose noise allows 22
         b.begin({{"G01", small(mm / 1000.0)}});
         EXPECT_DOUBLE_EQ(b.pinnedAt(), -0.30);
     }
-    b.begin({{"G01", small(0.002)}});
-    EXPECT_NEAR(b.pinnedAt(), -0.321, 1e-12);
-    b.begin({{"G01", small(0.015)}});
-    EXPECT_NEAR(b.pinnedAt(), -0.321, 1e-12) << "counted from the last move";
+    b.begin({{"G01", small(0.006)}});   // 25 mm in six, which allow 24.5
+    EXPECT_NEAR(b.pinnedAt(), -0.325, 1e-12);
+    b.begin({{"G01", small(0.009)}});
+    EXPECT_NEAR(b.pinnedAt(), -0.325, 1e-12) << "counted from the last move";
     EXPECT_EQ(b.counters().cta_step_move_pivot, 2);
-}
-
-/// The floor is the release's own setting.
-TEST(ClockStepMove, TheFloorIsTheReleasesSetting) {
-    Bed b("floor", "    \"clock_anchor_step_release_floor_m\": 0.05,\n");
-    b.begin({{"G01", {0.30}}});
-    b.begin({{"G01", small(0.04)}});
-    EXPECT_DOUBLE_EQ(b.pinnedAt(), -0.30);
-    b.begin({{"G01", small(0.02)}});
-    EXPECT_NEAR(b.pinnedAt(), -0.36, 1e-12);
 }
 
 /// A clock that stepped once has settled after ten epochs, at the value its step gave it.  From then on its readings,
@@ -372,7 +373,7 @@ TEST(ClockStepMove, OnlyALargeStepStartsTheFollowing) {
     EXPECT_DOUBLE_EQ(b.pinnedAt(), 0.0);
     EXPECT_EQ(b.counters().cta_step_move_ordinary, 1);
     b.begin({{"G01", {0.50}}});
-    b.begin({{"G01", small(0.019)}});
+    b.begin({{"G01", small(0.009)}});
     EXPECT_NEAR(b.pinnedAt(), -0.575, 1e-12) << "from the middle of the two levels before it";
     b.begin({});   // not read this epoch
     EXPECT_EQ(b.counters().cta_step_move_unread, 1);
@@ -384,6 +385,24 @@ TEST(ClockStepMove, OnlyALargeStepStartsTheFollowing) {
     b.begin({{"G01", small(0.002)}});
     EXPECT_DOUBLE_EQ(b.pinnedAt(), 0.0) << "what its first turn left is spent";
     EXPECT_EQ(b.counters().cta_step_move_followed, 1);
+}
+
+/// G02 takes the role.  Without network.clock_anchor_datum_keep the other clocks are let go for the change and take what
+/// G02 does until they are held again, so a step of it that is read late, from an epoch before that, is left and counted.
+TEST(ClockStepMove, AStepReadLateIsLeftWhereTheOtherClocksWereLoose) {
+    for (const bool keep : {false, true}) {
+        Bed b(keep ? "late_kept" : "late_loose", keep ? "    \"clock_anchor_datum_keep\": true,\n" : "");
+        b.begin({{"G01", small(0.0)}, {"G02", small(0.0)}});
+        b.pin("G02", 0.0);
+        const Step late{0.30, true, false, {}, /*late=*/true};
+        b.begin({{"G02", small(0.0)}});
+        b.begin({{"G02", late}});
+        EXPECT_NEAR(b.pinnedAt(), keep ? -0.30 : 0.0, 1e-12) << keep;
+        EXPECT_EQ(b.counters().cta_step_move_lost, keep ? 0 : 1) << keep;
+        for (int k = 0; k < 4; ++k) b.begin({{"G02", small(0.0)}});   // the clocks are held again
+        b.begin({{"G02", late}});
+        EXPECT_NEAR(b.pinnedAt(), keep ? -0.60 : -0.30, 1e-12) << keep;
+    }
 }
 
 TEST(ClockStepMove, TwoConstellationsAreFollowedApart) {
@@ -437,7 +456,7 @@ TEST(ClockStepMove, AMovedClockIsLetGoWithoutAMark) {
 /// included, once.  It is the clock's own steps, what the users' phases did too, and not the move of the pinned value;
 /// while the value stands nothing is told, and nothing of a step that was read late.
 TEST(ClockStepMove, TheEmissionIsToldTheClocksOwnSteps) {
-    Bed b("emission");
+    Bed b("emission", "    \"clock_anchor_datum_keep\": true,\n");
     b.fx.setup().emitter.emplace(0.05, /*emit_clock_disc=*/true);
     const auto told = [&b](NetworkEpoch& e) {
         e.solve.x_s = Eigen::VectorXd::Zero(b.fx.est().numShared());
@@ -450,14 +469,14 @@ TEST(ClockStepMove, TheEmissionIsToldTheClocksOwnSteps) {
               (std::map<std::string, double>{{"G01", -1.25}, {"G02", -0.75}, {"G03", 0.0}, {"G04", 0.0}}));
     EXPECT_EQ(told(b.begin({})), (std::map<std::string, double>{{"G01", 0.0}, {"G02", 0.0}, {"G03", 0.0}, {"G04", 0.0}}));
     // a followed pivot's small steps: told when the value moves, all of them
-    EXPECT_DOUBLE_EQ(told(b.begin({{"G01", small(0.015)}})).at("G01"), 0.0);
+    EXPECT_DOUBLE_EQ(told(b.begin({{"G01", small(0.009)}})).at("G01"), 0.0);
     EXPECT_DOUBLE_EQ(b.pinnedAt(), -1.25);
-    EXPECT_NEAR(told(b.begin({{"G01", small(0.010)}})).at("G01"), -0.025, 1e-12);
-    EXPECT_NEAR(b.pinnedAt(), -1.275, 1e-12);
+    EXPECT_NEAR(told(b.begin({{"G01", small(0.008)}})).at("G01"), -0.017, 1e-12);
+    EXPECT_NEAR(b.pinnedAt(), -1.267, 1e-12);
     // read late: the values move, and nothing is told
     EXPECT_EQ(told(b.begin({{"G01", {0.30, true, false, {}, /*late=*/true}}, {"G02", {0.30, true, false, 0.30, /*late=*/true}}})),
               (std::map<std::string, double>{{"G01", 0.0}, {"G02", 0.0}, {"G03", 0.0}, {"G04", 0.0}}));
-    EXPECT_NEAR(b.pinnedAt(), -1.575, 1e-12);
+    EXPECT_NEAR(b.pinnedAt(), -1.567, 1e-12);
     EXPECT_EQ(b.counters().cta_step_move_carried, 3);
 
     Bed c("emission_jitter");

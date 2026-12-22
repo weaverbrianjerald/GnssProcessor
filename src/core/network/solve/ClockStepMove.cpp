@@ -70,17 +70,20 @@ struct PivotAnswer {
 };
 
 /// Add a reading to a pivot's level and say what it asks for; the caller moves the value.
-PivotAnswer readPivot(net::PivotLevel& level, double step_m, bool large, double floor_m) {
+/// @param bar_m What a single reading has to exceed to be more than its noise (m).
+PivotAnswer readPivot(net::PivotLevel& level, double step_m, bool large, double bar_m) {
     PivotAnswer a;
     a.starts = large && !level.followed;
     if (a.starts) {
         level.followed = true;
         level.moves    = 0;
         level.pinned_m = medianMidMean(level.sums);   // where the clock stood before the step
+        level.bar_m2   = 0.0;
     }
     level.sums.push_back(level.sums.back() + step_m);
     if (level.sums.size() > kPivotSettledEpochs) level.sums.erase(level.sums.begin());
     if (!level.followed) return a;
+    level.bar_m2 += bar_m * bar_m;   // noise adds up by its squares
     level.settled_ep = large ? 0 : level.settled_ep + 1;
     a.settles        = level.settled_ep >= static_cast<int>(kPivotSettledEpochs);
     if (a.settles) {   // a value that has had to move again goes to the middle of these epochs
@@ -89,8 +92,9 @@ PivotAnswer readPivot(net::PivotLevel& level, double step_m, bool large, double 
         a.move         = level.moves > 1;
     } else {
         a.gone_m = level.sums.back() - level.pinned_m;
-        a.move   = std::abs(a.gone_m) >= floor_m;
+        a.move   = large || std::abs(a.gone_m) > std::sqrt(level.bar_m2);
     }
+    if (a.move) level.bar_m2 = 0.0;
     return a;
 }
 
@@ -130,6 +134,7 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     NetworkRunTraces& traces = run.traces;
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
+    const double dt = ep.clock.dt;
     const std::map<std::string, double>& sat_clock_step = ep.events.slip.sat_clock_step;
     const std::map<std::string, EpochEvents::Slip::SatelliteStepSeen>& sat_step_seen = ep.events.slip.sat_step_seen;
     // ---- End of the bindings ----
@@ -137,8 +142,9 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     const std::optional<double> before_s = ctx.carry.clock_steps_s;
     ctx.carry.clock_steps_s = now_s;   // the next steps run from here, whatever becomes of the epoch
 
-    const auto row = [&](const std::string& sat, double step, const char* action, const std::string& detail) {
-        traces.emitEvent(t, "CLK_ANCHOR", "cta_step_move", sat, "", std::abs(step), std::nullopt, action,
+    const auto row = [&](const std::string& sat, double step, const EpochEvents::Slip::SatelliteStepSeen& seen, const char* action,
+                         const std::string& detail) {   // the statistic beside the reading's own noise
+        traces.emitEvent(t, "CLK_ANCHOR", "cta_step_move", sat, "", std::abs(step), seen.noise.size_m, action,
                          fmt::format("step={:.4f};{}", step, detail));
     };
     const auto noteMove = [&](double step) {
@@ -150,15 +156,16 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     const auto tellEmission = [&](const std::string& sat, double step) {
         if (step != 0.0) net::putSat(entities, sat, &net::SatelliteState::clock_stepped_m) -= step;
     };
-    const auto leaveSplit = [&](const std::string& sat, double step) {   // stations that moved together, not the clock
-        ++ctx.counters.cta_step_move_split;
-        row(sat, step, "skip", "split=1");
+    const auto leaveSplit = [&](const std::string& sat, const EpochEvents::Slip::SatelliteStepSeen& seen) {
+        ++ctx.counters.cta_step_move_split;   // stations that moved together, not the clock
+        row(sat, seen.step_m, seen, "skip", "split=1");
     };
 
     // --- The pivots: each is followed from its first large step until its clock has settled.
     std::vector<std::pair<System, std::string>> pivots;
     net::forEach(entities.constellations, &net::ConstellationState::cxu_pivot,
                  [&](System sys, const std::pair<std::string, double>& pinned) { pivots.emplace_back(sys, pinned.first); });
+    const double          level_of_one = clockStepLevel(dt, static_cast<int>(pivots.size()));
     std::set<std::string> is_pivot;
     for (const auto& [sys, pivot] : pivots) {
         is_pivot.insert(pivot);
@@ -177,12 +184,19 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
         const EpochEvents::Slip::SatelliteStepSeen& seen = it->second;
         const double* const last_read = net::getSat(entities.sats, pivot, &net::SatelliteState::clock_read_s);
         if (last_read != nullptr && seen.since_s > *last_read) ++ctx.counters.cta_step_move_lost;
+        // A change of pivot lets the other clocks go unless network.clock_anchor_datum_keep holds them.  While they are
+        // loose they take what the pivot does, so a late reading that reaches back there would apply it again.
+        if (isLate(seen) && !ctx.knobs.cta_datum_keep && level.readings <= ctx.knobs.cta_recouple_ep) {
+            ++ctx.counters.cta_step_move_lost;
+            continue;
+        }
+        ++level.readings;
         if (seen.split) {
-            leaveSplit(pivot, seen.step_m);
+            leaveSplit(pivot, seen);
             continue;
         }
         if (named && !seen.large && !level.followed) ++ctx.counters.cta_step_move_ordinary;
-        const PivotAnswer a = readPivot(level, seen.step_m, seen.large, ctx.knobs.cta_step_move_floor_m);
+        const PivotAnswer a = readPivot(level, seen.step_m, seen.large, clockStepBar(seen.noise, level_of_one));
         if (a.starts) {
             ++ctx.counters.cta_step_move_followed;
             level.told_m = level.sums.back() - seen.step_m;
@@ -196,13 +210,13 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
             ++level.moves;
             ++ctx.counters.cta_step_move_pivot;
             noteMove(a.gone_m);
-            row(pivot, a.gone_m, a.starts ? "follow" : "move",
+            row(pivot, a.gone_m, seen, a.starts ? "follow" : "move",
                 fmt::format("role=pivot;refs={};pinned_at={:.4f}", refs,
                             net::get(entities.constellations, sys, &net::ConstellationState::cxu_pivot)->second));
         }
         if (a.settles) {
             ++ctx.counters.cta_step_move_settled;
-            row(pivot, a.gone_m, "settle", fmt::format("role=pivot;moves={}", level.moves));
+            row(pivot, a.gone_m, seen, "settle", fmt::format("role=pivot;moves={}", level.moves));
         }
     }
 
@@ -212,18 +226,18 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
         const auto it = sat_step_seen.find(sat);
         if (is_pivot.count(sat) > 0 || it == sat_step_seen.end()) continue;
         const EpochEvents::Slip::SatelliteStepSeen& seen = it->second;
-        if (seen.split) leaveSplit(sat, seen.step_m);
+        if (seen.split) leaveSplit(sat, seen);
         if (!seen.large) continue;
         const long long refs = moveClock(ctx.carry, entities, sat, seen.step_m);
         if (refs == 0) {   // no clock of this satellite is kept yet: its first epoch reads the new level
             ++ctx.counters.cta_step_move_none;
-            row(sat, seen.step_m, "skip", "not_kept_yet=1");
+            row(sat, seen.step_m, seen, "skip", "not_kept_yet=1");
             continue;
         }
         ++ctx.counters.cta_step_move_carried;
         noteMove(seen.step_m);
         if (!isLate(seen)) tellEmission(sat, seen.step_m);
-        row(sat, seen.step_m, "move", fmt::format("role=carried;refs={}", refs));
+        row(sat, seen.step_m, seen, "move", fmt::format("role=carried;refs={}", refs));
     }
     for (const auto& [sat, seen] : sat_step_seen) {   // each is read on from here, applied or left
         (void)seen;

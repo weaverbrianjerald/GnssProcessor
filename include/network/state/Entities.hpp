@@ -238,11 +238,13 @@ struct ChannelState {
 /// Where a clock pivot's own clock stands by its measured steps (network/solve/ClockStepMove.hpp).
 struct PivotLevel {
     std::string         sat;               ///< The pivot.
+    int                 readings{0};       ///< Its readings since it took the role.
     /// Its steps added up since it took the role (m, in the sense of the range): the sums after the last ten epochs that
     /// read one, oldest first.
     std::vector<double> sums{0.0};
     double              pinned_m{0.0};     ///< The sum its pinned value stands for, while it is followed.
     double              told_m{0.0};       ///< The sum up to which the emission knows its steps, while it is followed.
+    double              bar_m2{0.0};       ///< The bars of the readings since its value moved last, squared and added up (m2), while it is followed.
     int                 settled_ep{0};     ///< Epochs read since its last large step, while it is followed.
     int                 moves{0};          ///< Moves of its pinned value since the following began.
     bool                followed{false};   ///< Its pinned value follows its clock.

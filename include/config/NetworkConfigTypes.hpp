@@ -3030,15 +3030,13 @@ namespace GnssProcessor {
         /// cause is a change of the a priori clock product at midnight.  Needs network.clock_temporal_anchor and
         /// network.cycle_slip.if_phase_td (refused without them).  Not seen: a step under the bar, a satellite with
         /// fewer than 5 readings, a step common to a constellation.  Changes the solve on a release only; not
-        /// fingerprinted.  Default off: the steps are read for the clock pivots
-        /// alone.
+        /// fingerprinted.  Default off: the steps are still read, and applied to
+        /// the clock pivots and to a satellite that the pooled clock event rule names.
         bool   clock_anchor_step_release{false};
-        /// @c network.clock_anchor_step_release_floor_m: smallest step that is released (m); above 0.  With the release
-        /// off as well: smallest step of a clock pivot that its pinned value answers.
+        /// @c network.clock_anchor_step_release_floor_m: smallest step that is released (m); above 0.
         double clock_anchor_step_release_floor_m{0.02};
         /// @c network.clock_anchor_step_release_k: the bar in ordinary steps of the satellite (1.4826 times the median
-        /// size of its last 60, read once there are 10; the floor alone before); above 0.  With the release off as well:
-        /// the same bar for a clock pivot.
+        /// size of its last 60, read once there are 10; the floor alone before); above 0.
         double clock_anchor_step_release_k{4.0};
         /// @c network.zwd_birth_prior_sigma_m: the error of the wet-delay climatology for the whole network at
         /// once (m), e.g. 0.05.  When above 0, a station whose wet delay folds no carried value at an epoch (its

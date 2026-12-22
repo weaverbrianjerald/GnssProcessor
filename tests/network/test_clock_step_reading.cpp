@@ -86,6 +86,13 @@ const std::string kApplied =
     "    \"carry_coupling_exact_update\": true,\n"
     "    \"cycle_slip\": { \"if_phase_td\": true, \"if_phase_td_sat_centre\": \"satellite\" },\n";
 
+/// The clocks stay held through a change of pivot.
+const std::string kKeep =
+    "    \"scoped_handover_response\": true,\n"
+    "    \"handover_stransform\": true,\n"
+    "    \"handover_stransform_dense\": true,\n"
+    "    \"clock_anchor_datum_keep\": true,\n";
+
 std::set<int> stationsFrom(int first, int last) {
     std::set<int> s;
     for (int i = first; i <= last; ++i) s.insert(i);
@@ -150,6 +157,7 @@ struct Net {
         for (int k = 0; k < 11; ++k) epoch();   // a step is large against at least ten earlier ones
         EXPECT_EQ(pinned(System::GPS), 0.0);
         EXPECT_EQ(pinned(System::Galileo), 0.0);
+        EXPECT_EQ(counters().cta_step_move_followed, 0) << "none of the quiet readings is a step";
     }
 
     void pin(const std::string& sat) {
@@ -289,12 +297,14 @@ TEST(ClockStepReading, APartialOutageBeyondTheAnchorsGapTellsNothing) {
 /// G04 takes the role while too few stations are there to read it, and steps in the next epoch.  Its pinned value stands
 /// for its clock at its own last reading, from where the six that come back tell the step.
 TEST(ClockStepReading, ASatelliteThatTookTheRoleInTheOutageIsReadFromItsOwnLastReading) {
-    Net n("new_role");
-    n.epoch({}, stationsFrom(4, 9));
-    n.pin("G04");
-    n.epoch({{"G04", 0.06}}, stationsFrom(4, 9));
-    n.epoch();
-    EXPECT_NEAR(n.pinned(System::GPS), -0.06, kTol);
+    for (const bool held : {true, false}) {   // through the change, by network.clock_anchor_datum_keep
+        Net n("new_role", kApplied + (held ? kKeep : std::string{}));
+        n.epoch({}, stationsFrom(4, 9));
+        n.pin("G04");
+        n.epoch({{"G04", 0.06}}, stationsFrom(4, 9));
+        n.epoch();
+        EXPECT_NEAR(n.pinned(System::GPS), held ? -0.06 : 0.0, held ? kTol : 0.0) << "clocks that were loose have taken it";
+    }
 }
 
 /// An ordinary satellite steps by 6 cm in the epoch in which six stations are away.  On their return the release names it.

@@ -52,6 +52,23 @@
  * fired; without it a satellite that the stations have as reference only is not read in the epoch after its step.  And
  * a chain whose reference has just changed says nothing of that reference: its values have lost their common part.
  *
+ * Such a reading is a step when it is larger than its own noise allows; no fixed size enters.  The noise is the root of two
+ * estimated variances: o^2, the mean square of the satellite's last m readings (at most 60; over several epochs times their
+ * number), and s^2, the squared standard error of this one, from what its n stations leave of it.  So the reading over its
+ * noise follows Student's t with the degrees of freedom of such a sum (Welch and Satterthwaite),
+ *
+ *     nu = (o^2 + s^2)^2 / (o^4 / m + s^4 / (n - 1)),
+ *
+ * and it is a step beyond that t at one accepted rate of false steps (@ref GnssProcessor::kClockStepFalsePerDay
+ * "kClockStepFalsePerDay").  With few earlier readings or few stations nu is small and the bar high by itself, so no least
+ * number of either is set; without any earlier reading nothing is a step, because nothing is known of what this clock
+ * does anyway.  Values that stand out (a station's slip, an earlier step) enter both variances held at three times the
+ * median-based scale.  The reading's error is in both variances, on the safe side.
+ *
+ * Checked, not fitted: 56,366 ordinary readings of two observed networks stay inside the derived curve at every level (5 %
+ * found 0.5 %, 1 % found 0.03 %, 0.1 % found 0.004 %, none beyond); of the 31 steps of 2 cm and more at two changes of the
+ * daily clock file 27 are found.  Not checked on a broadcast a priori.
+ *
  * ## What it cannot see
  *
  * A step common to a whole constellation (it is the same for a satellite and its reference), and a satellite with fewer
@@ -84,6 +101,11 @@ inline constexpr std::size_t kSatelliteStepMinHistory = 10;
 /// Least share of a satellite's readings that lie nearer to its step than to none, for the step to be its clock's.
 inline constexpr double kSatelliteStepShare = 0.75;
 
+/// False steps a day accepted over all the clocks that are tested, the network's pivots: one in a hundred days.  A false
+/// one moves a pivot's value by about a centimetre and has it followed for ten epochs, which no user sees; a real one that is
+/// missed at this rate is of 1 to 3 cm, where one from about 5 cm on does harm (network/solve/ClockStepMove.hpp).
+inline constexpr double kClockStepFalsePerDay = 0.01;
+
 /// @brief The satellites' own parts of one IF-TD signal pair's pool at one epoch.
 struct SatelliteStepFit {
     /// The pool's station x satellite fit.  @c col holds every satellite read this epoch, the ones read as a reference
@@ -99,6 +121,9 @@ struct SatelliteStepFit {
     /// How far each reading of a satellite of @c fit.col is off its part (m): a sample less its satellite's and its
     /// station chain's part, or a sharing chain's part plus the one of a satellite read as a reference only.
     std::map<std::string, std::vector<double>> misfit;
+    /// Read for the clocks: the standard error of a satellite's part (m), that of a median: 1.2533 times the root mean square
+    /// of its misfits over the root of their number, over the degrees of freedom that the chains' own parts leave.
+    std::map<std::string, double> se_m;
 };
 
 /// @brief The epoch's fits, by signal pair ("L1C_L2W"); empty when nothing that reads them is armed.
@@ -113,6 +138,7 @@ struct SatelliteStepRead {
     bool   reference_only{ false }; ///< Read from the stations that have it as reference.
     double share{ 0.0 };            ///< Share of the readings that lie nearer to the step than to none.
     double since_s{ 0.0 };          ///< The epoch the differences behind it run from, when it is read for the clocks (continuous-GPS s).
+    double se_m{ 0.0 };             ///< Its standard error when it is read for the clocks (m).
 };
 
 /// @brief The release test of one satellite's step.
@@ -204,5 +230,46 @@ std::map<std::string, SatelliteStepRead> satelliteStepReads(const SatelliteStepE
  */
 SatelliteStepVerdict satelliteStepTest(std::vector<double>& sizes, double step_m, double floor_m,
                                        double k);
+
+/// @brief The noise of a reading that is applied to a clock (this file's head).
+struct ClockStepNoise {
+    double size_m{ 0.0 };   ///< The root of the two estimated variances (m).
+    double nu{ 0.0 };       ///< Their degrees of freedom together; 0 when no earlier reading is known.
+};
+
+/**
+ * @brief The noise of a reading, from the satellite's earlier ones and from its stations.
+ * @param sizes  The sizes of the satellite's earlier readings (m), @ref kSatelliteStepWindow at most.
+ * @param se_m   The reading's standard error (m).
+ * @param n      The stations behind it.
+ * @param epochs The epochs it runs over (1 unless it is read late).
+ * @return The noise; @c nu is 0 without an earlier reading.
+ */
+ClockStepNoise clockStepNoise(const std::vector<double>& sizes, double se_m, int n, double epochs);
+
+/**
+ * @brief The level of one reading: its share of @ref kClockStepFalsePerDay.
+ * @param dt_s  Seconds the epoch covers (since the epoch before), so the rate holds at every epoch interval.
+ * @param tests The clocks tested in the epoch; fewer than one counts as one.
+ * @return The two-sided level.
+ */
+double clockStepLevel(double dt_s, int tests);
+
+/**
+ * @brief Whether a reading is more than its own noise allows.
+ * @param step_m The reading (m).
+ * @param noise  Its noise.
+ * @param level  The two-sided level (@ref clockStepLevel).
+ * @return True beyond Student's t at that level; false without an earlier reading.
+ */
+bool isClockStep(double step_m, const ClockStepNoise& noise, double level);
+
+/**
+ * @brief What a reading of this noise has to exceed to be a step.
+ * @param noise The noise.
+ * @param level The two-sided level.
+ * @return The size (m); infinite without an earlier reading.
+ */
+double clockStepBar(const ClockStepNoise& noise, double level);
 
 }  // namespace GnssProcessor

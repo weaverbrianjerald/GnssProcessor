@@ -152,8 +152,9 @@ std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView
  * satellites' step histories, a @c clock_step_release event row each and the run-end counters.
  *
  * Where the run applies measured clock steps to its clocks (@c NetworkKnobs::cta_step_move) every step read also
- * goes into the epoch's @c sat_step_seen, with whether it is large for its clock (against at least
- * @ref kSatelliteStepMinHistory earlier steps) and whether its stations bear it out (@ref kSatelliteStepShare);
+ * goes into the epoch's @c sat_step_seen, with its own noise, whether it is more than that allows (@ref isClockStep at the
+ * level of the network's pivots), and whether its stations bear it out (@ref kSatelliteStepShare).  That test is not the
+ * release's own;
  * without the release nothing else is written then but the histories.
  *
  * @param v     The PASS A view of the epoch.

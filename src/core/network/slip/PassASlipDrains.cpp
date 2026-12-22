@@ -30,6 +30,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 
 namespace GnssProcessor {
 
@@ -307,16 +308,20 @@ void passAClockStepReleaseStage(const PassAView& v, const std::map<std::string, 
     net::NetworkEntities& entities = v.ctx.entities;   // written: sats
     EpochEvents::Slip& slip_ev = v.slip_ev;            // written
     SlipQcCounters& cnt = v.qc.counters;               // written
+    int pivots = 0;
+    net::forEach(std::as_const(entities.constellations), &net::ConstellationState::cxu_pivot, [&](System, const auto&) { ++pivots; });
+    const double level = clockStepLevel(v.dt, pivots);
     for (const auto& [sat, s] : steps) {
         std::vector<double>& sizes = net::putSat(entities, sat, &net::SatelliteState::clock_step_sizes);
-        const bool ordinary_known = sizes.size() >= kSatelliteStepMinHistory;
+        const double epochs = v.dt > 0.0 ? std::max(1.0, (v.pl_now_s - s.since_s) / v.dt) : 1.0;   // the reading runs over
+        const ClockStepNoise noise = for_clocks ? clockStepNoise(sizes, s.se_m, s.n, epochs) : ClockStepNoise{};
         const SatelliteStepVerdict r =
             satelliteStepTest(sizes, s.step_m, nc.clock_anchor_step_release_floor_m,
                               nc.clock_anchor_step_release_k);
         if (for_clocks) {
-            const bool beyond = ordinary_known && r.release;
+            const bool beyond = isClockStep(s.step_m, noise, level);
             const bool shared = s.share >= kSatelliteStepShare;
-            slip_ev.sat_step_seen[sat] = {s.step_m, beyond && shared, beyond && !shared, s.since_s};
+            slip_ev.sat_step_seen[sat] = {s.step_m, beyond && shared, beyond && !shared, s.since_s, noise};
         }
         if (!nc.clock_anchor_step_release) continue;
         ++cnt.clock_step_read;
