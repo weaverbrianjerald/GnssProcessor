@@ -5,6 +5,7 @@
  */
 
 #include "network/ar/RingFixHold.hpp"
+#include "network/ar/RingFixStopTest.hpp"   // networkRingFixStopEdgeAnswered
 
 #include "config/GnssConfig.hpp"                // getCodeElevationPower (the release floor's mapping)
 #include "common/GnssIdentity.hpp"              // SatId, SignalId, ArcId (the plant's crossing count)
@@ -418,10 +419,19 @@ void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const R
     const std::vector<NetStation>& stations = run.setup.stations;
     const net::ArcTable& arc_rows = run.ctx.entities.arcs;
     const SlipQcChannel& qc = run.engines.slip_qc;   // the epoch's gap resumptions (network.ring_fix.resume_response)
+    const double windup_horizon_s = run.config.phaseWindUpMaxGapS();
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
     // ---- End of the bindings ----
     const bool resume_on = rf.resume_response != RingFixResumeResponse::Off;
+    // A link that waits for the joint test after a stop of the network (network.ring_fix.network_stop_test_level) has no
+    // carried level to compare: its entries' stamps are taken as the baseline until it is tested.  Its return is the
+    // test's to judge, not the resume response's, as long as its wind-up is still carried from the walk.
+    const bool windup_carried = now_s - rf.stop.last_stop_s < windup_horizon_s;
+    for (const RingFixLinkId& id : rf.stop_pending) {
+        const auto L = rf.links.find(id);
+        if (L != rf.links.end() && L->second.held) L->second.rebase_stamps = true;
+    }
     std::map<RingFixLinkId, RingFixHoldObs> obs;
     for (const auto& [id, L] : rf.links) {
         // The held links, and the suspended ones of network.ring_fix.resume_response "revalidate" (none with it off).
@@ -444,7 +454,8 @@ void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const R
         o.carry_ok = c1 != nullptr && c2 != nullptr;
         o.stamp1 = c1 != nullptr ? c1->relevel_s : 0.0;
         o.stamp2 = c2 != nullptr ? c2->relevel_s : 0.0;
-        if (resume_on) o.resume = ringFixResumeClassOf(id, qc.epoch.resumptions, qc.epoch.sig_resumptions);
+        if (resume_on && !(windup_carried && rf.stop_pending.count(id) != 0))
+            o.resume = ringFixResumeClassOf(id, qc.epoch.resumptions, qc.epoch.sig_resumptions);
         obs[id] = o;
     }
     // The response to a tracking break of the link's own, in its epoch and before the release step, which then
@@ -512,6 +523,11 @@ void networkRingFixHoldTreeEdgeCuts(NetworkRun& run, const NetworkEpoch& ep, con
                     : deseated   ? RingFixTreeEdgeCutOutcome::Deseated
                                  : RingFixTreeEdgeCutOutcome::Gone;
         req.cut_s = now_s;
+        if (req.stop_test) {   // the stop test's request: its own counters and events, nothing re-opened and nothing barred
+            const bool still_seated = facts.tree.count(edge) != 0;
+            networkRingFixStopEdgeAnswered(run, ep, edge, in_place || still_seated ? RingFixTreeEdgeCutOutcome::InPlace : req.outcome);
+            continue;
+        }
         ++(in_place ? T.in_place : deseated ? T.deseated : T.gone);
         const int hour = rf.t0_s >= 0.0 ? static_cast<int>(std::floor((now_s - rf.t0_s) / 3600.0)) : 0;
         ++T.cuts_by_hour[req.group][hour];
@@ -707,6 +723,9 @@ void networkRingFixHoldInherit(NetworkRun& run, const NetworkEpoch& ep, const Ri
             // A link the tree-edge test cut in this epoch: its old targets are the integers the cut refuses.
             const auto cut = rf.tree_edge.cut.find({sta, sat, s1});
             if (cut != rf.tree_edge.cut.end() && cut->second.cut_s == now_s) continue;
+            // A tree edge the stop test named and this election unseated returns as an ordinary link, not at its old pins.
+            const auto unseated = rf.stop_edges.find({sta, sat, s1});
+            if (unseated != rf.stop_edges.end() && unseated->second.unseated_s == now_s) continue;
             const double k1 = sigs.at(s1), k2 = sigs.at(s2);
             if (std::abs(k1 - std::round(k1)) > 1e-6 || std::abs(k2 - std::round(k2)) > 1e-6) continue;
             RingFixInheritCand c;

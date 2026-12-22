@@ -1054,6 +1054,24 @@ struct RingFixTreeEdgeCut {
     RingFixTreeEdgeCutOutcome outcome{RingFixTreeEdgeCutOutcome::Pending};   ///< What the election did.
     double      cut_s{-1.0};      ///< The election's epoch.
     bool        returned{false};  ///< The link was seen as a chord with a float after the cut.
+    /// Asked by the test of the held integers after a stop of the network (network/ar/RingFixStopTest.hpp), not by the
+    /// tree-edge test: answered there, with its own counters and events, and no integer is barred.
+    bool        stop_test{false};
+};
+
+/// A tree edge the test after a stop of the network named (network/ar/RingFixStopTest.hpp), until its story ends: from the
+/// naming over the election that unseats it to its next hold as an ordinary link.
+struct RingFixStopEdge {
+    std::string sig2;             ///< The pair's band-2 signal (band 1 is in the key).
+    double      T{0.0};           ///< Its statistic,
+    double      bound{0.0};       ///< ...the level's bound,
+    double      named_s{-1.0};    ///< ...and when it was named (continuous GPS seconds).
+    bool        have_pins{false}; ///< Both its pins were whole numbers of cycles:
+    long long   n1{0};            ///< ...on band 1,
+    long long   n2{0};            ///< ...and on band 2.
+    RingFixTreeEdgeCutOutcome outcome{RingFixTreeEdgeCutOutcome::Pending};   ///< What the election did.
+    double      unseated_s{-1.0}; ///< That election's epoch.
+    bool        returned{false};  ///< The arc was seen as an ordinary link after it.
 };
 
 /// The test's run state and counters.
@@ -1584,6 +1602,14 @@ struct NetworkRingFix {
     RingFixResumeResponse resume_response{RingFixResumeResponse::Off};
     /// A time without an epoch longer than this is a tracking gap for every held link (network.ring_fix.network_stop_s; s; 0: off).
     double      network_stop_s{0.0};
+    /// The level of the joint test of the held integers after such a stop (network.ring_fix.network_stop_test_level; 0: no
+    /// test, every held link is released).
+    double      network_stop_test_level{0.0};
+    /// The held links that wait for that test: suspended at the stop, taken back or released at the epoch they are seen
+    /// again (network/ar/RingFixStopTest.hpp).  Empty without the test and outside a stop's aftermath.
+    std::set<RingFixLinkId> stop_pending;
+    /// The tree edges that test named and an election is asked to unseat, (station, satellite, band-1 signal) -> the edge.
+    std::map<std::tuple<int, std::string, std::string>, RingFixStopEdge> stop_edges;
     RingFixStopState stop;                  ///< The stage's clock and counters (network/ar/RingFixStop.hpp; empty with it off).
     bool        reattach{false};            ///< The re-attachment is armed (network.ring_fix.reattach).
     /// (family, satellite) -> when the satellite became unsettled and untied (continuous GPS seconds).
@@ -2318,6 +2344,21 @@ long long ringFixWindupBranch(double w);
  * @param tow     Time of week (s).
  */
 void ringFixTruthObserve(RingFixTruth& T, int station, const std::string& sat, double tow);
+
+/**
+ * @brief Carry a (receiver, satellite)'s wind-up branch over a stop of the whole network for as long as the producer walked
+ *        its accumulator (network/slip/StopReturn.hpp), so that the audit and the producer end an arc at the same time.
+ *
+ * Acts on the last branch when it was live at the walk's start (last seen no more than @ref kRingFixArcGapS before it):
+ * its last epoch becomes the last time walked.  @ref ringFixTruthObserve then continues it or starts a new branch by its
+ * own rule.
+ * @param T        The truth.
+ * @param station  Roster index.
+ * @param sat      Satellite.
+ * @param from_tow The epoch the accumulator held before the walk (time of week, s).
+ * @param to_tow   The last time walked (time of week, s); not above @p from_tow: nothing to do.
+ */
+void ringFixTruthWalked(RingFixTruth& T, int station, const std::string& sat, double from_tow, double to_tow);
 
 /**
  * @brief The producer's true integer of an arc at an epoch.

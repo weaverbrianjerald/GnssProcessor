@@ -1529,6 +1529,13 @@ void ringFixTruthObserve(RingFixTruth& T, int station, const std::string& sat, d
     list.push_back(b);
 }
 
+void ringFixTruthWalked(RingFixTruth& T, int station, const std::string& sat, double from_tow, double to_tow) {
+    const auto it = T.branches.find({station, sat});
+    if (it == T.branches.end() || it->second.empty() || !(to_tow > from_tow)) return;
+    RingFixTruth::Branch& b = it->second.back();
+    if (b.last_tow <= to_tow && std::abs(from_tow - b.last_tow) <= kRingFixArcGapS) b.last_tow = to_tow;
+}
+
 bool ringFixTruthN(const RingFixTruth& T, int station, const std::string& sat, const std::string& signal,
                    double now_s, double tow, long long& n) {
     // A slip stamped at an epoch is in that epoch's observation; the epoch's clock can sit a few
