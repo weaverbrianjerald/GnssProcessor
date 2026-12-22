@@ -1895,6 +1895,8 @@ struct ClockAnchorSat {
     bool   folded_anchored{false};  ///< …and it was the ANCHORED variance
     bool   stale_pending{false};    ///< the fold found the carry older than the staleness bound and fell back to the LOOSE variance; the guard owns the state transition, event and mark, so every decoupling edge goes through one path
     bool   slip_clk_pending{false}; ///< the fold took an ANCHORED satellite LOOSE because the IF-TD pools read a satellite clock event this epoch (network.cycle_slip.if_phase_td_sat_clock_event); the guard owns the state transition, event, wire mark and trip record, as for stale_pending
+    double gap_from_s{0.0};         ///< the last fold before the gap that set @c stale_pending (continuous-GPS seconds)
+    bool   by_stop{false};          ///< let go by a stop of the whole network alone, its held integers tested (ringFixStopReleasedClock): one in-band epoch re-couples it.  Cleared by the re-coupling, by a failed test and by every other decoupling
     int    phi_withheld_run{0};     ///< consecutive guard epochs up to the last one whose phase trip the clock-share requirement withheld (network.clock_anchor_clock_k); > 0 = a withhold episode is open, and the first epoch without a withhold closes it with an event.  0 with the knob off
 };
 

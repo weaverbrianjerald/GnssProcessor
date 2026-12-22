@@ -64,6 +64,7 @@ struct RingFixStopState {
     long long stops{0};             ///< Stops of the whole network longer than the key.
     double    longest_s{0.0};       ///< The longest of them (s).
     double    last_stop_s{-1.0};    ///< The first epoch after the last of them (continuous GPS seconds).
+    double    last_from_s{-1.0};    ///< The last epoch before the last of them (continuous GPS seconds).
     long long links{0};             ///< Held pair links answered (released or suspended).
     long long cascade_links{0};     ///< Held cascade links released.
     long long targets{0};           ///< Tree targets forgotten (per station, satellite and signal).
@@ -71,6 +72,9 @@ struct RingFixStopState {
     /// Set at a stop, cleared when the test of the first epoch solved after it is done.  An epoch withheld or skipped in
     /// between leaves it set, so the next one is tested as the first.
     bool      first_test_open{false};
+    /// The last stop is answered: its held links were tested together, or none was there to test.  False while the first
+    /// test is open, and from a test that could not be made on.  Read by @ref ringFixStopReleasedClock.
+    bool      last_tested{false};
     long long suspended{0};         ///< Held links kept through a stop for the test.
     long long phase_biases{0};      ///< Carried satellite phase biases left out of the first epochs back.
     long long tests{0};             ///< Epochs with a test (the first epoch back; later ones for stations back later).
@@ -148,6 +152,23 @@ void networkRingFixStopRelease(NetworkRun& run, const NetworkEpoch& ep, const st
  * @return True when the entry was last seen before the last stop's end.
  */
 bool ringFixStopEntryEnded(const NetworkRingFix& rf, double last_seen_s);
+
+/**
+ * @brief Whether the last stop of the whole network, and nothing else, made a carried satellite clock too old.
+ *
+ * The clock anchor lets a clock go when it was not folded for longer than @c network.clock_anchor_max_gap_s.  After a stop
+ * that is every clock, and none of them has an event of its own.  The time the satellite itself was away, before and after
+ * the stop, has to be within the same bound, so a satellite that had set or came back late is not one of them.  With the
+ * joint test only, and only once the stop is answered: an untested integer from before the stop would be held on to by the
+ * clocks as well.
+ *
+ * @param rf          The run state.
+ * @param last_fold_s The clock's last fold before the gap (continuous GPS seconds).
+ * @param now_s       The epoch (continuous GPS seconds).
+ * @param max_gap_s   @c network.clock_anchor_max_gap_s.
+ * @return True when the stop alone let the clock go.
+ */
+bool ringFixStopReleasedClock(const NetworkRingFix& rf, double last_fold_s, double now_s, double max_gap_s);
 
 /**
  * @brief The response of the held links to a stop of the whole network (network.ring_fix.network_stop_s).

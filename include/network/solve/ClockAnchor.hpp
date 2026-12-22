@@ -76,6 +76,13 @@
  *    adds information without stepping the emitted value, so a consumer has nothing
  *    to reset.
  *
+ *    One exception: a stop of the whole network makes every carried clock too old, with no
+ *    event of any clock.  Four loose epochs then fold the carried station rows beside loose
+ *    clocks, and each station counts the clocks' common step as its own error.  With the joint
+ *    test of the held integers after a stop (@c network.ring_fix.network_stop_test_level), a
+ *    clock the stop alone let go (@ref GnssProcessor::ringFixStopReleasedClock "ringFixStopReleasedClock") re-couples after its
+ *    first in-band test.  One that fails it, and one let go for any other reason, waits as above.
+ *
  * ## Per-satellite elapsed time
  *
  * The driver's `dt` is the inter-epoch gap, and every skip path advances it while the
@@ -533,6 +540,8 @@ struct ClockAnchorCounters {
     long long cta_datum_kept = 0;           ///< anchored clocks kept engaged at a dense-transformed handover (no datum decouple)
     long long cta_datum_kept_refused = 0;   ///< armed datum decouples the keep rule refused (no dense edge, no row, a loose fold)
     long long cta_recouples = 0;         ///< re-coupling edges: a loose satellite re-earned the anchor
+    long long cta_stop_released = 0;     ///< the share of cta_trip_gap that a stop of the whole network let go alone (network.ring_fix.network_stop_test_level); 0 without the test
+    long long cta_stop_recouples = 0;    ///< ...of those, re-coupled after their first in-band epoch
     long long cta_marks = 0;             ///< per-sat wire discontinuities queued at a decoupling edge
     double    cta_max_w = 0.0;           ///< largest |w| seen (any disposition)
     double    cta_max_w_tow = 0.0;       ///< …its epoch
