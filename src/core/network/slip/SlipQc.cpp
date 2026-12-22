@@ -339,7 +339,7 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
     // Two signals, neither of which uses the geometry-free ionosphere, so both stay
     // valid at the 30 s product rate (unlike the TurboEdit MW+GF integer repair):
     //   (a) a wide-lane jump admitted in PASS A (sta_mw_refloat): a confident integer, or the evidence rule's flag;
-    //   (b) the receiver's own LLI loss-of-lock flag (bit 0) on a carried signal,
+    //   (b) the receiver's own loss-of-lock digit (lossOfLock) on a carried signal,
     //       which the receiver sets on a cycle slip or re-acquisition and which
     //       also marks real slips that MW and IF cannot see.
     // Either one refloats the affected ambiguity (marks it pending-reseed so PASS B

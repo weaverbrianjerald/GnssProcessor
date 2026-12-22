@@ -276,7 +276,7 @@ struct NetworkSignalIntegrityTallies {
     /// The carry one level up (phase leveling, invariant DD) can bridge an
     /// outage; the gap classifier measures that, and this tally does not duplicate it.
     long long reentry_amb_state_live = 0;
-    /// Re-entry epochs with LLI bit 0 set on a phase observable.
+    /// Re-entry epochs at which a phase observable's digit reports a loss of lock (@c lossOfLock).
     long long lli_at_reentry = 0;
     /// Of those, re-entries whose ambiguity key reached a refloat funnel.  This can
     /// fall below @c lli_at_reentry by construction.  The MW/LLI drain matches an LLI
