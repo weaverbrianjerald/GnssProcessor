@@ -24,6 +24,7 @@
 #include "math/TimeUtils.hpp"           // continuousGpsSeconds (the MW re-flag's epoch clock)
 #include "network/qc/RobustStats.hpp"   // medianPolish2Way (the IF-TD two-way centring)
 #include "network/slip/IfSlipTraceRow.hpp"   // ifSlipTraceRowAppend (network_if_slip.csv)
+#include "network/slip/StationMove.hpp"      // stationMoveValue
 #include "network/slip/SatelliteStep.hpp"    // satelliteStepTakenOut (the satellites' own steps)
 #include "network/state/StationParams.hpp"   // the station's parameter set: the ambiguities the drains free
 #include "rinex/MultiRinexSync.hpp"     // SyncedEpoch (se.time in log/event rows)
@@ -1096,7 +1097,8 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            IfTdSatCentreSink* sat_centre,
                            std::map<std::pair<int, std::string>, double>* if_td_ratio,
                            std::map<std::tuple<int, std::string, std::string>,
-                                    std::pair<double, double>>* if_td_sample) {
+                                    std::pair<double, double>>* if_td_sample,
+                           const StationMoveEpoch* station_moves) {
     // Alias block (INC-6 migration mechanic).
     const auto& sta_if_resets   = pa.sta_if_resets;
     auto&       if_slip_trace   = traces.if_slip_trace;
@@ -1281,11 +1283,12 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
         // under `first`, where there is one chain per system.
         // `after_reseed` marks the evaluation a re-seed restored (the epoch after a
         // flag; always false with the re-seed off).
-        // `dd_raw` is set only under the two-way centring, which replaces `dd` by the
-        // centred value; the trace row reads it there.
+        // `dd_raw` is set only under the two-way centring and the stations' moves, which
+        // replace `dd`; the trace row reads it there.  `on_move`: `dd` is what the
+        // station's move left.
         struct PairSample { int sta; std::string sat, sig1, sig2; double dd, el, lambda;
                             bool is_ref; std::string state_key; bool after_reseed;
-                            double dd_raw{ 0.0 }; };
+                            double dd_raw{ 0.0 }; bool on_move{ false }; };
         std::map<std::string, std::vector<PairSample>> by_pair;
         for (int i = i_lo; i < n_sta_total; ++i) {
             if (!present[i] || !stations[i].if_slip) continue;
@@ -1377,6 +1380,16 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                 centre_fit.emplace(pair, std::move(fit));
             }
         }
+
+        // The stations' own moves (null: the key is off).  An arc of a station whose move is
+        // taken enters the pool with what the move left of its value, so an arc that only
+        // moved with its station is no slip and one that slipped as well is.
+        if (station_moves)
+            for (auto& [pair, samples] : by_pair)
+                for (PairSample& s : samples) {
+                    if (!sat_centre) s.dd_raw = s.dd;
+                    s.dd = stationMoveValue(station_moves, s.sta, s.sat, pair, s.dd, &s.on_move);
+                }
 
         // Satellite clock event rule (null sink: the knob is off and none of this runs).
         // n_clk_kept counts the arcs the rule kept this epoch (flag samples and
@@ -1541,7 +1554,7 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                     }
                     if (if_td_sample && !sp->is_ref)
                         (*if_td_sample)[{sp->sta, sp->sat, pair}] = {sp->dd - med, s_eff * emap};
-                    if (sat_centre && !sp->is_ref) {
+                    if (sat_centre && !sp->is_ref && !sp->on_move) {
                         // The same threshold against the one-way centre of the raw values.
                         const bool raw_flag =
                             std::abs(sp->dd_raw - centre_raw_med[pair]) > thr;
@@ -1623,7 +1636,9 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                                   // a slip repeated there.  Absent with the re-seed
                                   // off, so those rows keep the pre-knob text.
                                   + (sp->after_reseed ? std::string{";post_flag"}
-                                                      : std::string{}));
+                                                      : std::string{})
+                                  // A slip on top of the station's own move.
+                                  + (sp->on_move ? std::string{";on_move"} : std::string{}));
                         // Bridge v2, flagged path: create the pend (or refresh it;
                         // refloat_pair above just voided any stale one) with the
                         // pre-slip capture and this δIF.  A station whose IF-TD
@@ -1743,7 +1758,7 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                         row.sig1       = sp->sig1;
                         row.sig2       = sp->sig2;
                         row.el         = sp->el;
-                        row.sat_centre = sat_centre != nullptr;
+                        row.sat_centre = sat_centre != nullptr || station_moves != nullptr;
                         row.dd         = sp->dd;
                         row.dd_raw     = sp->dd_raw;
                         row.med        = med;

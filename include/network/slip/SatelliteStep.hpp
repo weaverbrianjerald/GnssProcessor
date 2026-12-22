@@ -32,6 +32,12 @@
  * sees them, so the reference's part is out already, and with it the median part of the station's satellites.  Only the
  * latter is put back there.  For the reading of a reference-only satellite the gate's median is added back first.
  *
+ * ## A station that moved
+ *
+ * A move of a station (network/slip/StationMove.hpp) is in every value of its arcs, and several moved stations would be
+ * read as steps of their satellites.  Such stations are left out of the reading; their values still lose the parts read
+ * from the others.
+ *
  * ## What it cannot see
  *
  * A step common to a whole constellation (it is the same for a satellite and its reference), and a satellite with fewer
@@ -99,10 +105,12 @@ struct SatelliteStepVerdict {
  * @param samples The pair's samples from every present station, reference samples included.
  * @param moved   The chains whose reference gate moved the values this epoch, with the median it took out (m), keyed by
  *                @ref ifTdSatCentreRow.
+ * @param left_out Stations whose samples are not read (they have a @c put_back like any other).
  * @return The fit; empty parts when no satellite has @ref kSatelliteStepMinStations non-reference samples.
  */
 SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
-                                  const std::map<int, double>& moved);
+                                  const std::map<int, double>& moved,
+                                  const std::set<int>& left_out = {});
 
 /**
  * @brief A sample's value with the satellites' own steps taken out: dd - part(satellite) + what the chain gets back.
@@ -123,11 +131,12 @@ double satelliteStepTakenOut(const SatelliteStepFit& f, const IfTdCentreSample& 
  * @param i_lo        First station of the scan.
  * @param n_sta_total Station count.
  * @param all_pairs   Every band pair (@c network.cycle_slip.if_phase_td_pairs = all) or the first one per satellite.
+ * @param left_out    Stations whose samples are not read.
  * @return The fits by signal pair.
  */
 SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
                                       const std::vector<bool>& present, int i_lo, int n_sta_total,
-                                      bool all_pairs);
+                                      bool all_pairs, const std::set<int>& left_out = {});
 
 /**
  * @brief One step per satellite: from the pair with the most readings (the first pair on a tie), about the median part of

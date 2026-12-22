@@ -56,6 +56,12 @@ namespace GnssProcessor {
         /// first epoch.  "since_event": only the arcs born since the event's epoch do, as at every other opening
         /// by routes B and C (network/qc/StationOpen.hpp).  Any other value refused.
         bool route_c_since_event{ false };
+        /// @c network.station_open_move (default false): route D.  A station whose displacement since the epoch before
+        /// is read from the IF-TD slip test's values (network/slip/StationMove.hpp) is opened at that epoch, and its
+        /// arcs are tested on what the move left: they keep their integers unless they slipped as well.  Needs
+        /// @c network.station_open_response and @c network.cycle_slip.if_phase_td, and not with
+        /// @c network.cycle_slip.if_phase_td_sat_centre true, which takes the station's part out of the values.
+        bool move{ false };
 
         /// @return True when the response is armed.
         bool armed() const { return response; }
@@ -65,8 +71,9 @@ namespace GnssProcessor {
      * @brief Parse the earthquake response's keys (@c network.station_open_*).
      *
      * Refused (thrown): a group under 2, a bar not above 0, route B's epochs under 1, an opened sigma not above 0
-     * (up: below 0), a frame floor outside (0, 1), a route C form other than "restart" and "since_event".  The interlocks with the position prior, the in-epoch re-solve and
-     * the congruence screen are checked by the caller, which has them loaded.
+     * (up: below 0), a frame floor outside (0, 1), a route C form other than "restart" and "since_event", route D
+     * without the response.  The interlocks with the position prior, the in-epoch re-solve, the congruence screen and
+     * the IF-TD slip test are checked by the caller, which has them loaded.
      *
      * @param json The whole configuration.
      * @return The settings (off without the keys); never null.

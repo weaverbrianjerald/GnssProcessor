@@ -671,6 +671,7 @@ namespace GnssProcessor {
         const std::string c_form =
             jval<std::string>(json, "network.station_open_route_c_form", "station_open_route_c_form", "restart");
         p->route_c_since_event = c_form == "since_event";
+        p->move = jval<bool>(json, "network.station_open_move", "station_open_move", false);
         const auto need = [](bool ok, const std::string& what) {
             if (!ok) throw std::runtime_error("network.station_open_" + what);
         };
@@ -684,6 +685,7 @@ namespace GnssProcessor {
              "frame_floor must be in (0, 1)");
         need(c_form == "restart" || c_form == "since_event",
              "route_c_form must be \"restart\" or \"since_event\" (got \"" + c_form + "\")");
+        need(!p->move || p->response, "move requires network.station_open_response: it opens the station");
         return p;
     }
 
@@ -9318,6 +9320,18 @@ namespace GnssProcessor {
                           "but takes it out on no rule (a plant does, and closes the opening).",
                           so.group_min, so.prominence_bar, so.sigma_h_m, so.sigma_u_m, so.route_b_epochs - 1,
                           so.screen_bar, so.group_min, so.screen_bar, so.frame_floor);
+                if (so.move) {
+                    if (!networkCycleSlipIfPhaseTd())
+                        throw std::runtime_error("network.station_open_move requires network.cycle_slip.if_phase_td: it "
+                                                 "reads a station's move from that test's values.");
+                    if (vnc.slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::StationAndSatellite)
+                        throw std::runtime_error("network.station_open_move does not run with "
+                                                 "network.cycle_slip.if_phase_td_sat_centre true, which takes the "
+                                                 "station's own part out of those values (false or \"satellite\").");
+                    log->info("Network: network.station_open_move ON (route D): a station whose IF-TD values at one "
+                              "epoch are one displacement is opened at that epoch, and its arcs keep their integers "
+                              "unless they slipped as well.");
+                }
             }
         }
 

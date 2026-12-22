@@ -16,10 +16,11 @@
 #include "network/carry/Inject.hpp"           // the injected free_epoch directive
 #include "config/GnssConfig.hpp"
 #include "filter/StateKeySchema.hpp"           // StateKeys::makeAmbiguityKey (the slip mask)
+#include "math/Coordinates.hpp"                // the axes of a station's move
 #include "math/TimeUtils.hpp"                  // TimeUtils::continuousGpsSeconds (the slip mask)
 #include "network/ar/RingFix.hpp"              // NetworkRingFix: the slip mask's arc and counters
 #include "network/diag/RunTraces.hpp"          // the mask's event row
-#include "network/qc/StationOpen.hpp"          // StationOpenCounters (route C's restart)
+#include "network/qc/StationOpen.hpp"          // StationOpenCounters (route C's restart), route D
 #include "network/state/StationParams.hpp"     // markPendingReseed
 #include <cmath>
 #include <fmt/format.h>
@@ -97,7 +98,8 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                     std::map<net::ArcTuple, RelevelPend>& relevel_pend,
                     const CommonBandEpoch* common_band_ptr,
                     IfTdSatClockSink* sat_clock_ptr,
-                    IfTdSatCentreSink* sat_centre_ptr) {
+                    IfTdSatCentreSink* sat_centre_ptr,
+                    const StationMoveEpoch* station_moves) {
     const SyncedEpoch& se = v.se;
     NetworkRunContext& ctx = v.ctx;
     NetworkRunTraces& traces = v.traces;
@@ -155,16 +157,107 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                           qc.params.gf_jump.witness_k > 0.0 ? &qc.epoch.if_td_ratio : nullptr,
                           // The GF trigger's joint form: null unless
                           // network.cycle_slip.gf_arc_jump_joint_bar or _hybrid_m armed the run.
-                          qc.params.gf_jump.jointArmed() ? &qc.epoch.if_td_sample : nullptr);
+                          qc.params.gf_jump.jointArmed() ? &qc.epoch.if_td_sample : nullptr,
+                          // The stations' own moves: null unless network.station_open_move armed the run.
+                          station_moves);
 }
 
-SatelliteStepEpoch passASatelliteStepStage(const PassAView& v) {
+namespace {
+
+/// The text of a station's move for its event.
+std::string stationMoveDetail(const StationMoveReading& r, const NetStation& st) {
+    const StationMoveFit& f = r.say.fit;
+    const Coordinates::Llh llh = Coordinates::ecefToLlh(st.ecef);
+    const Eigen::Vector3d enu = Coordinates::enuToEcefMatrix(llh.lat_rad, llh.lon_rad).transpose() * f.d;
+    std::string out;
+    for (const int k : f.out.arcs) out += (out.empty() ? "" : "+") + r.in.rows[static_cast<std::size_t>(k)].sat;
+    for (const std::string& sat : f.out.refs) out += (out.empty() ? "" : "+") + sat + "(reference)";
+    return fmt::format("east_m={:.4f};north_m={:.4f};up_m={:.4f};rms_m={:.4f};worst={:.3f};dof={};arcs={};over_bar={};left_out={};"
+                       "values={}",
+                       enu.x(), enu.y(), enu.z(), f.rms_m, f.worst, f.dof, r.in.rows.size(),
+                       r.in.over_bar, out.empty() ? "none" : out, r.steps_out ? "satellite_steps_out" : "own");
+}
+
+}  // namespace
+
+StationMoveEpoch passAStationMoveReadStage(const PassAView& v) {
+    StationMoveEpoch out;
+    if (!v.ctx.knobs.open_move) return out;
+    out.armed = true;
+    out.read = stationMoveReadings(v.stations, v.present, v.modeled, v.i_lo, v.n_sta_total, v.config_,
+                                   /*steps=*/nullptr);
+    for (const auto& [s, r] : out.read.station)
+        if (r.say.displaced) out.displaced.insert(s);
+    return out;
+}
+
+void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* steps, StationMoveEpoch& moves) {
+    if (!moves.armed) return;
+    NetworkRunContext& ctx = v.ctx;
+    StationOpenCounters& c = ctx.carry.station_open.counters;   // written
+    const std::vector<NetStation>& stations = v.stations;
+    const auto event = [&](const char* name, int s, const char* action, const std::string& before = {},
+                           const std::string& after = {}) {
+        const NetStation& st = stations[static_cast<std::size_t>(s)];
+        const StationMoveReading& r = moves.read.station.at(s);
+        v.traces.emitEvent(v.se.time, "STATION_OPEN", name, "", st.name, r.say.stat, std::nullopt, action,
+                           before + stationMoveDetail(r, st) + after);
+    };
+    ++c.d_epochs;
+    if (steps)
+        stationMoveSettle(moves.read, stationMoveReadings(stations, v.present, v.modeled, v.i_lo, v.n_sta_total,
+                                                          v.config_, steps));
+
+    // The stations read as moved, and the bursts of slips no move explains.
+    std::map<int, double> moved;   // station -> its statistic
+    for (const auto& [s, r] : moves.read.station) {
+        ++c.d_station_epochs;
+        if (r.say.moved()) {
+            ++c.d_read;
+            if (r.steps_out) ++c.d_read_steps_out;
+            moved[s] = r.say.stat;
+        } else if (r.in.over_bar >= kStationMoveTriggerArcs) {
+            const char* why = stationMoveCauseName(r.say.cause);
+            ++c.d_unexplained[why];
+            event("arcs_unexplained", s, "none", fmt::format("cause={};", why));
+        }
+    }
+
+    const StationOpenDecision d =
+        networkStationOpenRouteD(ctx, stations, v.traces, v.se.time, v.pl_now_s, moved);
+    for (const auto& [s, refusal] : d.refused) {   // the slip test's own answer stays
+        const char* why = stationOpenRefusalName(refusal);
+        ++c.d_refused[why];
+        event("station_move_refused", s, "refuse", fmt::format("cause={};", why));
+    }
+    for (const int s : d.open) {
+        const StationMoveReading& r = moves.read.station.at(s);
+        int kept = 0, slipped = 0;
+        for (std::size_t k = 0; k < r.in.rows.size(); ++k) {
+            const StationMoveRow& row = r.in.rows[k];
+            const double left = r.say.fit.left_m[k];
+            moves.left_m[{ s, row.sat, row.pair }] = moves.read.median_m.at(row.pair) + left;
+            if (std::abs(left) > row.thr_m) ++slipped;
+            else if (std::abs(row.seen_m) > row.thr_m) ++kept;
+        }
+        const auto [refs_kept, refs_added] = stationMoveResets(r, v.pa.sta_if_resets[static_cast<std::size_t>(s)]);
+        c.d_arcs_kept += kept;
+        c.d_arcs_slipped += slipped;
+        c.d_refs_kept += refs_kept;
+        c.d_refs_slipped += static_cast<long long>(r.say.fit.out.refs.size());
+        event("station_move", s, "open", {},
+              fmt::format(";arcs_kept={};arcs_slipped={};references_kept={};references_added={}", kept, slipped, refs_kept,
+                          refs_added));
+    }
+}
+
+SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<int>& left_out) {
     const NetworkConfig& nc = v.config_.getNetworkConfig();
     const bool read = nc.slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite
                    || nc.clock_anchor_step_release;
     if (!read || !v.config_.networkCycleSlipIfPhaseTd()) return {};
     return satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
-                              nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All);
+                              nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All, left_out);
 }
 
 void passAClockStepReleaseStage(const PassAView& v, const SatelliteStepEpoch& steps) {
