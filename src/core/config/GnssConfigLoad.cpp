@@ -3253,6 +3253,7 @@ namespace GnssProcessor {
             model_corrections_.enable_relativistic_correction   = mc.value("enable_relativistic_correction", true);
             model_corrections_.enable_shapiro_delay             = mc.value("enable_shapiro_delay", true);
             model_corrections_.enable_solid_earth_tide          = mc.value("enable_solid_earth_tide", true);
+            model_corrections_.solid_tide_iers_2007_sign        = mc.value("solid_tide_iers_2007_sign", false);
             model_corrections_.enable_ocean_tide_loading        = mc.value("enable_ocean_tide_loading", true);
             model_corrections_.otl_from_sif                     = mc.value("otl_from_sif", false);
             model_corrections_.otl_nodal_corrections            = mc.value("otl_nodal_corrections", false);
@@ -3304,6 +3305,9 @@ namespace GnssProcessor {
             model_corrections_.enable_phase_windup            ? "on" : "off",
             model_corrections_.enable_code_phase_bias        ? "on" : "off",
             model_corrections_.enable_atx_frequency_fallback  ? "on" : "off");
+        if (model_corrections_.solid_tide_iers_2007_sign)
+            log->info("Solid Earth tide: the second step's east part takes the sign of the IERS correction of 2007{}",
+                model_corrections_.enable_solid_earth_tide ? "" : " (no effect: enable_solid_earth_tide is off)");
         if (model_corrections_.otl_from_sif || model_corrections_.otl_nodal_corrections
             || model_corrections_.otl_remove_diurnal_translation
             || model_corrections_.otl_grid_remove_diurnal_translation

@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1703 dump statements.
+// 656 public const getters without arguments; 1704 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -179,6 +179,7 @@ add("getModelCorrections.enable_higher_order_ionosphere", cfg.getModelCorrection
 add("getModelCorrections.enable_relativistic_correction", cfg.getModelCorrections().enable_relativistic_correction);
 add("getModelCorrections.enable_shapiro_delay", cfg.getModelCorrections().enable_shapiro_delay);
 add("getModelCorrections.enable_solid_earth_tide", cfg.getModelCorrections().enable_solid_earth_tide);
+add("getModelCorrections.solid_tide_iers_2007_sign", cfg.getModelCorrections().solid_tide_iers_2007_sign);
 add("getModelCorrections.enable_ocean_tide_loading", cfg.getModelCorrections().enable_ocean_tide_loading);
 add("getModelCorrections.otl_from_sif", cfg.getModelCorrections().otl_from_sif);
 add("getModelCorrections.otl_nodal_corrections", cfg.getModelCorrections().otl_nodal_corrections);
