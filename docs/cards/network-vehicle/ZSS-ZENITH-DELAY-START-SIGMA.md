@@ -481,3 +481,62 @@ code" is corrected as follows.
 5. **Added:** states a station left that have no row now are counted, not read. The weaker statement for a returning station is in the code.
 
 In the review's ports the honest step equals a batch over the raw observations of both epochs to 1e-6 of the sigma.
+
+## 2026-12-21: three numbers above corrected
+
+1. **The two-system cold start at 03:00:00 (C1) has at most 2 distinct wrong integers at one epoch and 498 link-epochs in the smallest sets, not 3 and 673.** The link S36-E26 (175 link-epochs) is not wrong. The
+   counting tool took the whole cycles of wind-up at the first epoch the trace shows the link (03:03:00, -0.501 cycle), the engine at the first epoch it sees the satellite (03:00:00, -0.494 cycle); the
+   rounding turns over in between. The engine's own audit calls the link right. What is left hangs on S18 alone (`remedy/SIM_README.md`, section 5).
+2. **Its first wrong decision is at 03:39:00.** 03:39:30 is the first epoch the link is held.
+3. **The regional network of day 316 keeps its clocks loose far longer than the reference:** its `network.clock_anchor_recouple_epochs` is 60, not 4, so a whole constellation is loose beside carried rows at 841 of its
+   2,880 epochs. The reading that its settled variances show no mark holds for the five minutes after each change, and it was read under that key.
+
+## 2026-12-21: which remedy is exact, which loses and which invents
+
+Ordered by the managing session. The replica was run in the engine's form up to the event, with the start as the engine makes it (clocks loose at epochs 2 to 5, first carried rows at epoch 8). From that ONE state each form was continued for 40
+epochs and compared with the honest continuation: the whole joint covariance moved with the same clock noise as the form. Below 1 is information invented, above 1 information lost
+(`remedy/exactness.py`, `exactness_stop.txt`, `exactness_stop_e.txt`, `exactness_pivot.txt`; GPS, 60 stations). A second reader's own code gives the same numbers to two digits (`remedy/challenge/exact/`).
+
+| form | after the stop: lowest, median at epoch 10, highest | stations below 0.95 at the worst epoch | after a change of pivot 12.5 minutes into a start: the same | stations below 0.95 |
+|---|---|---|---|---|
+| none: every row its own copy of the clock step | **0.19**, 2.07, 20.5 | 22 | **0.32**, 1.82, 7.4 | 20 |
+| (a) the warm-up again: no carried row for seven folds | 1.43, 10.1, 55 | 0 | 2.10, 55, 648 | 0 |
+| (b) the clone: the old clocks stay as columns for one epoch | 1.00, 1.06, 1.12 | 0 | **0.74**, 1.10, 1.41 | 10 |
+| (c) the clocks stay held through the change of pivot | does not act | | 1.00, 1.22, 9.6 | 0 |
+| (e) the clocks held again at once (`network.clock_anchor_recouple_epochs` 1) | 1.00, 1.25, 22 | 0 | **0.35**, 1.71, 8.3 | 20 |
+| (b) with (c) | as (b) | 0 | 0.92, 1.00, 1.09; 1.00 for the first five epochs | 1, at epoch 40 |
+
+- **(a) forgets.** Nothing can be counted twice when nothing is carried. It is honest and the most wasteful: the median sigma goes from 96 mm back to 900 mm at a change of pivot and stands at 217 mm 14 epochs later, where the honest value is 46.
+- **(b) keeps the step common while it enters**, whatever loosened the clocks. The fold is exact. The harvest after it is not: it stores each station's rows given the new border alone, and what two stations still share about the old clocks is dropped
+  there. After a stop that share is small and dropping it errs on the safe side. With mature rows and four loose folds in a row it does not, and some stations state too little.
+- **(c) removes the reason.** The satellites' clocks have not moved, only the reference; with the exact change of frame the loose noise has nothing to express. It does nothing at a stop.
+- **(e) is the same thought after a stop:** the rows are first folded at the second epoch back, and from there the clocks are held. At a change of pivot one loose fold stays.
+- **What none of the events shows:** at held clocks every row's private copy of the small step loosens it a little at every epoch: without any loose fold (form (e) at the stop) the median variance is 1.2 times the honest one after eight epochs, 2.0 after 20 and 4.8 after 40. That is lost in every run today. Only (b)
+  stops it, which is why the clone settles about twice as fast; and card HFT, section 7, stopped a weaker form of the same (`network.carry_coupling_exact_cross`) on observed days, because the loosening lets a float move when its first value was poor.
+
+## 2026-12-21: the check on its first run
+
+Built (branch `qc/covariance-identity-2026-12-21`, 710741c, engine `gnss_processor_covid1221.exe`, 548a7ef7e356c345), 81 of 81 named tests. **It changes nothing:** S2 run again with the key on (`runs_uszs/_rap_V1_S2_check`) gives S2's
+products and all 24 other common traces to the byte, and S2's events but for the check's own 13 rows (`covid/v1_whole.txt`). 592 of 600 epochs compared, 35,520 station-epochs, 49 s of the run's time.
+
+| epoch | clocks | lowest ratio | stations below 0.8 | forecast |
+|---|---|---|---|---|
+| 03:00:30 | 30 loose | S05 0.486 (0.371 m stated, 0.532 honest) | 4 | S05 0.35 to 0.6 |
+| 03:01:00 | 30 loose | S05 0.445 | 5 | below 0.8 |
+| 03:01:30 | 30 loose | S05 0.627 | 2 | below 0.8 |
+| 04:43:00 to 04:44:30, after the GPS change of pivot | 30 loose | S43 0.973 | 0 | below 0.8: **wrong** |
+| all others, 34,500 station-epochs | held | S42 0.451 at 00:35:30 | 2 | nothing below 0.95: **wrong, 10 are** |
+
+- The stop is named as it was said, epoch, station and links (S05's G27, G31, G09).
+- The change of pivot at 04:42:30 falls into a settled network whose delays are stated at 4 to 7 mm. There it leaves no mark, which agrees with the reading above that the harm belongs to a network that has not settled.
+- **The ten station-epochs with held clocks are a third form of the fault, and nobody had it on the list.** In all ten a satellite leaves the station whose link defined the satellite's phase bias in the chain's tree: nine times it is re-hosted with an unknown
+  integer step, once it leaves the whole network. The bias goes out of the border, every row of that station had a coefficient on it, and each row takes the bias's error as its own. Of 141 re-hosts with held clocks, 101 had a known step (lowest ratio 0.999); of the 40 with an
+  unknown step the station hung from the satellite in 21 (lowest 1.000) and the satellite from the station in 19 (9 below 0.95) (`covid/rehost_why.py`). One station, one epoch each.
+
+## 2026-12-21: open rows
+
+| | what | evidence | not known |
+|---|---|---|---|
+| O1 | **The change of pivot in the engine's own form loses 4 to 22 % of the zenith delays' information**, half an hour long. With `network.handover_stransform_dense` it does not | S2 against X3 at 04:42:30: variances 1.040 to 1.215 times, median 1.115, at all 60 stations; median 1.037 after five minutes; gone after 30; the delays differ by up to 4.6 mm (`ci_pivot_epoch.txt`) | whether it costs an integer or a user anything |
+| O2 | **An event response that cuts a carried row loose from the border clears its coefficients and leaves its variance.** The variance kept is the one GIVEN the border (`ar/AmbFloat.cpp:50-104`; the same in `qc/GrossLos.cpp:261-267`, key off), so the row then states less than was known | day 146 (`runs_es/_rap_ESk_GE9_n146_6`): 3,463 such rows folded, 168 at exactly the variance they were left with, 79 with less than the phase bias of their own satellite alone; day 153: 4,343, 118 and 49; most in the first ten minutes (`covid/scratch/review/lens_reads_drops2.py`) | its effect on a decision; the check counts such rows (`cut`) and reads them through their whole variance |
+| O3 | **A satellite whose bias hung from a station leaves it by an unknown step** (above) | ten station-epochs in S2, lowest 0.45 | how often on observed days; `network.carry_coupling_departed_clone` was built for departed states and is parked (card BCL) |
