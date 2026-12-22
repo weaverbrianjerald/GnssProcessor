@@ -58,7 +58,7 @@ enum class LinkIonoState : std::uint8_t {
     FewLinks,     ///< Not tested: three links or fewer on its satellite.
     LoneStation,  ///< Not tested: no other link at its station.
     WideScale,    ///< Not tested: the critical value reaches half a step.
-    NotTold,      ///< Not named: with one other link let go it would no longer be refused.
+    NotTold,      ///< Not named: with one other link let go it would no longer be refused, or the fit rests on it.
     Split,        ///< Not named: as many links of its station or satellite named as standing.
 };
 /// Number of states.

@@ -75,12 +75,12 @@ std::map<KeyT, double> robustProminence(const std::map<KeyT, double>& eff) {
 
 /// One post-fit RAIM phase row's contribution to a per-station variance factor
 /// (QUEUE item 4 R2, `SPEC_t3_null_derivation.md` §7.5): the weighted squared
-/// residual, the row's Baarda redundancy, and the same standardized statistic
-/// the network σ̂₀ pool uses (for the outlier trim).
+/// residual, the row's Baarda redundancy, and |v|·√w for the outlier trim.  The network
+/// σ̂₀ pool divides that statistic by √r_i under B2 and by the phase scale; the trim does not.
 struct StationFactorRow {
     double wv2;    ///< w·v² (numerator contribution)
     double ri;     ///< per-row Baarda redundancy r_i (denominator contribution)
-    double r_std;  ///< |v|·√w (÷√r_i under B2): the pooled statistic, for trimming
+    double r_std;  ///< |v|·√w, for trimming (never divided by √r_i)
 };
 
 /**
@@ -88,7 +88,7 @@ struct StationFactorRow {
  *        σ̂²_sta = Σ w·v² / Σ r_i over the station's post-fit RAIM rows
  *        (QUEUE item 4 R2; the §7.5 form with redundancy in the denominator).
  *
- * Rows whose pooled statistic exceeds @p trim_above are excluded from both
+ * Rows whose |v|·√w exceeds @p trim_above are excluded from both
  * sums.  A spiking row (the T3 detection population) must not set the slow
  * per-station scale, or a single slip would read as a station-scale departure;
  * §7.5 notes that the untrimmed form is outlier-sensitive and that the choice of
@@ -97,7 +97,7 @@ struct StationFactorRow {
  * @p trim_above ≤ 0 disables the trim.
  *
  * @param rows       The station's post-fit RAIM phase rows.
- * @param trim_above Trim bar on each row's pooled statistic @c r_std (in sigma units); rows above it
+ * @param trim_above Trim bar on each row's |v|·√w, @c r_std (in sigma units); rows above it
  *                   leave both sums.  Zero or negative disables the trim.
  * @return the variance factor (≈1 when the stochastic model matches the data), or
  *         -1 as a sentinel when the station has no checkable redundancy this

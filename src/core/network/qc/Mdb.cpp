@@ -88,9 +88,9 @@ NetworkMdbStats networkMdbStats(std::vector<double>& v) {
     NetworkMdbStats s;
     const std::size_t n = v.size();
     if (n == 0) return s;
-    // Median: the upper median for even n, the convention of the other robust
-    // statistics in the network producer (stationPrefitCensus, the RAIM sigma0
-    // pool, the clock QC pools), so every median column uses the same one.
+    // Median: the upper median for even n, as in stationPrefitCensus, the RAIM sigma0
+    // pool and the clock QC pools.  Not every median of the producer is: medianMidMean
+    // (RobustStats.hpp) and the congruence readout average the two middle values.
     const std::size_t im = n / 2;
     std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(im), v.end());
     s.med = v[im];

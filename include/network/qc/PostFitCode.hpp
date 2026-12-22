@@ -3,8 +3,8 @@
  * @file PostFitCode.hpp
  * @brief The post-fit code test of the within-epoch tier (network.raim_postfit_code):
  *        a line of sight whose code rows stand out of the same epoch's code rows has its code rows left out of the
- *        epoch's re-solve, so a gross code error never moves the product, and the gross line-of-sight screen's emit
- *        edge marks the satellite at that epoch.
+ *        epoch's re-solve, so a gross code error never moves the product.  Leaving the rows out sets no mark, and the
+ *        gross line-of-sight screen's later declaration of that line of sight owes none either.
  *
  * ## What it answers
  * A re-entering or band-losing line of sight can bring code rows tens of metres off into the solve at full weight:
@@ -83,10 +83,10 @@ struct PostFitCodeCounters {
     long long cold_epochs{0};   ///< Epochs on the cold tail.
     long long left_out{0};      ///< Lines of sight whose code rows were left out.
     long long rebuilds{0};      ///< Re-solves the test launched.
-    long long budget_left{0};   ///< Lines of sight beyond the critical value when the re-solve budget ran out.
+    long long budget_left{0};   ///< Epochs left with a line of sight beyond the critical value, the budget spent.
     double    max_v{0.0};       ///< Largest statistic left out.
     long long quiet_onsets{0};  ///< Screen declarations of lines of sight already left out (their onset unmarked).
-    long long returned{0};      ///< Lines of sight taken back after a code-out (the next epoch's test passed).
+    long long returned{0};      ///< Lines of sight left out at one epoch and not at the next, whatever its test read.
 };
 
 /// The test's run state.

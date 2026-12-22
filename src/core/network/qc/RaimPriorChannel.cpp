@@ -76,7 +76,7 @@ RaimPriorSubject raimPriorSubjectOf(const StationAssembly& R, Eigen::Index row,
             else if (codeBiasKeyAt(s.cb_key))
                 s.kind = RaimPriorSubjectKind::RxCodeBias;
             break;
-        default:   // the wet delay and the receiver clock in the block: no response here
+        default:   // wet delay, receiver clock, receiver phase bias, station position: no response here
             break;
     }
     return s;

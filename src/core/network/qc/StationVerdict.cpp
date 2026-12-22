@@ -40,7 +40,7 @@ namespace GnssProcessor {
 
 namespace {
 
-/// The time of week of a planted verdict for @p name at @p tow, if one of @p plants names it ("STATION@tow").
+/// Whether one of @p plants takes @p name out at @p tow, to half a second ("STATION@tow" or "STATION@out@back").
 bool plantedAt(const std::vector<std::string>& plants, const std::string& name, double tow) {
     for (const std::string& p : plants) {
         const std::size_t at = p.find('@');
@@ -86,7 +86,7 @@ double medianOf(std::vector<double> v) {
     return n % 2 == 1 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
 }
 
-/// The out edge's report line and event, the same for rule F, a planted verdict and rule K; with the return armed,
+/// The out edge's report line and event, the same for every rule and a planted verdict; with the return armed,
 /// a third out edge keeps the station out to the end.  @p value and @p bar are the event's value and threshold.
 void writeOutEdge(StationVerdictCounters& c, NetworkRunTraces& traces, const GnssTime& time, bool topo, bool returns,
                   net::StationVerdictRecord& rec, const std::string& name, const std::string& how,

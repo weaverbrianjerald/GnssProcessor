@@ -33,9 +33,9 @@
  *     row therefore carries both the formal columns (`mdb_med_m`, `mdb_p95_m`,
  *     `mdb_max_m`) and the scaled ones (`mdb_scaled_*_m`, the formal value times
  *     @f$\hat\sigma_{0,f}@f$), the per-family empirical inflation measured by the
- *     post-fit @f$\hat\sigma_0@f$ pass (@c network.trace_postfit_sigma0).  When that
- *     pass is not armed, or its pool for this family is empty (the normal state of
- *     the phase pool under free ambiguities), the scaled columns are blank and
+ *     post-fit @f$\hat\sigma_0@f$ pass (any of `network.trace_postfit_sigma0`, `_keyed`, `_rows`).  When that pass
+ *     is not armed, the class has no pool, its pool is empty or its @f$\hat\sigma_0@f$ is zero (the normal
+ *     state of the phase pool under free ambiguities), the scaled columns are blank and
  *     `sigma0_src` starts with `absent`.  They are never filled with the formal value or
  *     with 1.0: a scaled column equal to the formal one would be indistinguishable
  *     from a calibrated answer.
@@ -437,7 +437,7 @@ struct NetworkMdbScale {
  *
  * Four reasons for an absent scale, each written distinctly rather than as a
  * single blank:
- *  - `absent_no_pf`: the post-fit pass is not armed (`network.trace_postfit_sigma0`);
+ *  - `absent_no_pf`: the post-fit pass is off (none of `network.trace_postfit_{sigma0,keyed,rows}`) or pooled no row;
  *  - `absent_no_pool_for_class`: @c obs_other / @c iono_sh_row have no pool by
  *    construction (an SH tie row's misfit is a known artifact: the single-layer
  *    field leaves 70 to 90 % of them above 3σ, and pooling it would dominate the

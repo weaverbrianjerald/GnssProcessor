@@ -181,7 +181,7 @@ std::filesystem::path rinexPathOf(const NetworkConfig& nc, const std::string& na
 
 /// Makes the station-user of @p sta: the built-in user's engine on the derived configuration of a still user at the
 /// station, reading the network's own store as the built-in user does.  A user whose engine fails to initialize keeps
-/// a null engine (counted; the station then stays out until the settle limit).
+/// a null engine (counted; the station then ends unsettled at the settle limit).
 std::unique_ptr<StationUser> makeStationUser(NetworkRun& run, const NetStation& sta, double now_s) {
     const GnssConfig& config = run.config;
     const NetworkConfig& nc = config.getNetworkConfig();
@@ -431,7 +431,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             // now (an injected step during the proof moves it), so the station is held where its user settled.
             moveStationHeldCoordinate(sta, pos - heldArp(run.config, *run.setup.sync, sta));
             ++rec.adoptions;
-            // The edge a reader of the station's coordinate (the position prior) sees at this epoch and after.
+            // The adoption's time, in the record only: the position prior learns of the return at the cold entry.
             rec.adopted_s = now_s;
             // Rule V: the station's noise is read against windows after the move.
             if (ctx.knobs.station_verdict_variance) stationVerdictVarianceRestartReference(c, rec, si);

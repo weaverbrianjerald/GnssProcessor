@@ -8,8 +8,8 @@
  * forward-only readout with no stored state and no effect on the solve (the
  * redundancy-census and rhs_attrib precedent), so a replay leg from a shared
  * snapshot with only the census armed remains a valid A/B against an unarmed
- * control.  It adds no gate, deweight, exclusion or refloat;
- * @c prior_residual_report_sigma is a trace threshold that nothing reads back.
+ * control.  It adds no gate, deweight, exclusion or refloat.  @c prior_residual_report_sigma is a trace threshold;
+ * its one reader outside the census declares an event (networkCodePinLegKeptEpoch, the single-leg code pin).
  *
  * ## The statistic
  *
@@ -31,7 +31,7 @@
  * @f[ D\{\hat e\} = \frac{p^2}{p+d} = r\cdot\text{fold\_var},\qquad r = 1 - wv, @f]
  * with @f$w = 1/\text{fold\_var}@f$.  This @f$r@f$ is the partial redundancy that
  * @ref GnssProcessor::NetworkCarryVce::addRow "NetworkCarryVce::addRow" already forms from its @c (post_var_m2, fold_var_m2)
- * arguments (@c CarryVce.hpp:266): LASER's dispersion and the VCE's
+ * arguments (network/carry/CarryVce.hpp): LASER's dispersion and the VCE's
  * partial redundancy are the same quantity.  The census needs no new algebra, no
  * new solve and no covariance sweep.  Where the VCE pools these numbers into a
  * variance component, the census tests them row by row and measures the power of
@@ -112,7 +112,7 @@
  *                           {n - m + l} @f]
  * The network's within-epoch @f$\hat\sigma_0@f$ is a robust median of
  * standardized data-row residuals (the @c assess lambda in
- * @c SolveGlue.cpp).  It is the right statistic for RAIM attribution and
+ * @c RaimWithinEpoch.cpp).  It is the right statistic for RAIM attribution and
  * stays unchanged, but by construction it cannot see tension absorbed by the
  * carried priors, which are the largest constraint population in the solve by
  * orders of magnitude.  The rider adds two running sums per side and one
@@ -181,7 +181,7 @@ namespace GnssProcessor {
  */
 enum class PriorResidualLabel : int {
     Clean     = 0,  ///< Nothing fired.  A high |t| here is a miss: a stale stiff prior with no wired response, the standing invariant #1 gap the census looks for.
-    Responded = 1,  ///< An independent mechanism already fired (pending reseed, slip refloat, D5, RAIM exclusion, rx-CB innovation withhold).  The positive control: a statistic with power must show a shifted |t| distribution here.
+    Responded = 1,  ///< An independent mechanism already fired (pending reseed, freed or bridged slip, rx-CB innovation withhold).  The positive control: a statistic with power must show a shifted |t| distribution here.
     Frame     = 2   ///< A datum handover, eq34 or anchored-election re-reference, inflated-q reinit or Q3 anchor refloat.  A frame step, not noise, and an invariant #7 re-coupling edge whose |t| measures how much the edge moves.
 };
 /// Number of @ref PriorResidualLabel values: the size of every per-label array.
@@ -233,7 +233,7 @@ inline const char* priorResidualCorrobName(PriorResidualCorrob c) {
  *
  *  - `pl`: a per-(station, satellite) ambiguity; the domain is that one pair.
  *  - `zwd`, `rxcb`: receiver-level; the domain is that station's satellites.
- *  - `pb`, `cb`: satellite-level (no station); the domain is the stations that
+ *  - `pb`, `cb`, `clk`: satellite-level (no station); the domain is the stations that
  *    measured that satellite this epoch.
  */
 struct PriorResidualEvidence {
@@ -363,7 +363,7 @@ public:
         long long n_raw_formal= 0;   ///< of those, rows reported raw formal (t == s, flagged) because sigma0 is below warm-up or the fold variance is not reconstructible.
         long long n_r_clamped = 0;   ///< folded rows whose partial redundancy was clamped to the numerical [eps,1] range.  On a label ladder the clamp truncates |t| (reads low) and never inflates it; every row of an rneg ladder is clamped up from r < 0, and its |t| is inflated (see @ref rnegRunLadder).
         /// Rows with post_var > fold_var, i.e. r < 0: the coupling-carry case
-        /// documented on @ref NetworkCarryVce::addRow (CarryVce.hpp:266),
+        /// documented on @ref NetworkCarryVce::addRow (network/carry/CarryVce.hpp),
         /// where the harvested posterior is a conditional variance that can
         /// legitimately exceed the prior.  Such a prior/posterior pair does not
         /// describe one fold.
@@ -483,7 +483,7 @@ public:
 
     /// One row of the census, as handed over by a feed site.
     struct Input {
-        std::string_view family;     ///< "pl" / "pb" / "cb" / "zwd" / "rxcb"; ignored when not requested.
+        std::string_view family;     ///< "pl" / "pb" / "cb" / "zwd" / "rxcb" / "clk"; ignored when not requested.
         std::string_view sat;        ///< satellite id ("G10"); empty for a station-level prior.
         std::string_view signal;     ///< signal / carry key; empty when not applicable.
         int    station   = -1;       ///< app station index; -1 for a shared (satellite-level) prior.
@@ -571,7 +571,7 @@ public:
         double    r_prior = 0.0;   ///< Σ r over those same rows (the partial redundancy the census already forms).
         long long n_prior = 0;     ///< rows behind the two sums above.
         long long n_prior_unfolded = 0;///< census rows skipped: the prior did not enter this epoch's solve, so it is not a constraint and moves neither sum.
-        long long n_prior_nominal  = 0;///< census rows skipped: the fold variance is a nominal recompute the mechanism never used, so w = 1/fold_var does not describe the fold (the `cta_refloat` and rx-CB `gap` populations).
+        long long n_prior_nominal  = 0;///< census rows skipped: folded, but with a nominal fold variance the mechanism never used (0 in the network: `cta_refloat` and rx-CB `gap` rows are unfolded and count above).
         long long n_prior_rneg     = 0;///< census rows skipped: post_var > fold_var, a (prior, posterior) pair that does not describe one fold.  The numerator term is real and the redundancy is not; admitting one without the other is the bias the rider exists to remove.
         /// @brief Zero every sum and exclusion counter.
         void reset() { *this = GlobalSums{}; }
@@ -691,7 +691,7 @@ public:
     /// @return the requested family list (run-end "armed but never ran" check).
     const std::vector<std::string>& families() const { return families_; }
     /// @brief Map a family name to its index.
-    /// @param f Family name ("pl", "pb", "cb", "zwd", "rxcb").
+    /// @param f Family name ("pl", "pb", "cb", "zwd", "rxcb", "clk").
     /// @return the resolved family index, or -1 when not requested.
     int familyIndex(std::string_view f) const {
         for (std::size_t i = 0; i < families_.size(); ++i)
@@ -699,7 +699,7 @@ public:
         return -1;
     }
     /// @brief Whether a family is requested.
-    /// @param f Family name ("pl", "pb", "cb", "zwd", "rxcb").
+    /// @param f Family name ("pl", "pb", "cb", "zwd", "rxcb", "clk").
     /// @return true when @p f is one of the requested families.
     bool wants(std::string_view f) const { return familyIndex(f) >= 0; }
     /** @brief Per-row report threshold. @return Threshold on @f$|t|@f$ in sigma0 units; 0 disables reporting. */
@@ -717,7 +717,7 @@ public:
      * @brief Install the raw-observable evidence resolver (INC-3).
      *
      * Injected rather than plumbed, so the accumulator stays a pure numeric leaf
-     * (its unit test installs its own, or none) and the five feed sites do not
+     * (its unit test installs its own, or none) and the four feed sites do not
      * each need a @c SlipQcChannel parameter.  Called at most once per run;
      * never called when @c corroborate is off.
      *
@@ -980,8 +980,8 @@ public:
         //  * unfolded:    not a constraint this epoch;
         //  * var_nominal: the fold variance is a recompute the mechanism never
         //                 used, so w = 1/fold_var does not describe the fold and
-        //                 both sums would be wrong (this is also the `cta_refloat`
-        //                 population, whose null dispersion is undefined);
+        //                 both sums would be wrong (the `cta_refloat` clocks and the rx-CB
+        //                 `gap` rows are nominal too, but unfolded: the first skip takes them);
         //  * r_negative:  post_var > fold_var is a (prior, posterior) pair that
         //                 does not describe one fold.  Its w·ê² is a real
         //                 weighted residual and its redundancy is not, and
@@ -1029,10 +1029,10 @@ public:
      * this costs a multiply and two adds and needs no covariance access, no
      * reconstruct and no sweep.
      *
-     * The pool is the RAIM pool, not the whole system.  That walk visits the
-     * phase rows of carried ambiguities at the stations RAIM walks (the pivot
-     * station is skipped unless `network.phase_datum_prioritized` is on); it does
-     * not visit the code rows, the constraint rows or the stations RAIM skips.
+     * The pool is the RAIM pool, not the whole system.  That walk visits the phase rows of carried ambiguities at
+     * the stations RAIM walks (the pivot station only under `network.phase_datum_prioritized` or `phase_datum_eq34`)
+     * and no code row.  With `network.raim_prior_channel` and `network.raim_pool_data_rows_only` both off it also
+     * takes the coupling, block carried-prior and SD-EWL rows that clear 0.5 on an ambiguity column.
      * @f$\sum r_{data}@f$ here is therefore not @f$n - \mathrm{rk}\,A@f$ of the
      * network, and @f$\hat\sigma_0^2@f$ is a variance component over
      * (RAIM phase rows ∪ census prior rows).  Every readout says so; it is not
@@ -1231,10 +1231,10 @@ public:
      *
      * Called once per drained epoch by the emission seam, after every feed.
      * Kept separate from @ref beginEpoch on purpose: the run sums accumulate for
-     * every epoch that fed rows (so a withheld epoch is never lost from the
-     * pooled estimate), while the per-epoch quantiles below cover the epochs
+     * every epoch that fed rows, while the per-epoch quantiles below cover the epochs
      * that were actually written out, the population a reader of
-     * `network_epoch_status.csv` can check them against.
+     * `network_epoch_status.csv` can check them against.  The two are the same epochs today:
+     * a withheld epoch ends before the census advances and feeds no row.
      */
     void recordEpochGlobal() {
         if (!global_on_) return;
@@ -1384,8 +1384,8 @@ struct NetStation;          // network/driver/RunTypes.hpp   (included in the .c
  * @brief Drain this epoch's census into the traces, the events and the counters.
  *
  * Call once per censused epoch, after every family's feed and before the
- * epoch-status row is written: from @ref GnssProcessor::networkStashStatus "networkStashStatus", between the pb/cb
- * feed and the L1 trace block.  That is the only point at which all five feeds
+ * epoch-status row is written: from @ref GnssProcessor::networkStashStatus "networkStashStatus", after its own
+ * feed (pb, cb, clk) and before the L1 trace block.  That is the only point at which all the feeds
  * have run and the epoch-status row has not yet been emitted; called from the
  * driver instead, it would publish the census columns one epoch late.  (For the
  * same reason @ref GnssProcessor::networkStashCarry "networkStashCarry" is called from that seam rather than from
@@ -1393,17 +1393,17 @@ struct NetStation;          // network/driver/RunTypes.hpp   (included in the .c
  *
  * Writes the per-(family x label) ladder rows of `network_prior_residual.csv`,
  * the PRIORRES-tier rows of `network_events.csv` (rate-limited per cell by
- * @c network.prior_residual_event_holdoff_ep), the @c ctx.carry.ep_prires_*
- * epoch-status scalars and the @c ctx.counters.prires_* run totals.  It reads
- * nothing the solve can see and changes nothing.
+ * @c network.prior_residual_event_holdoff_ep), the epoch-status scalars of
+ * @c events.status (@c ep_prires_*, @c ep_s0g_*) and the @c ctx.counters.prires_* and @c s0g_* run totals.
+ * It reads nothing the solve can see and changes nothing.
  *
- * @param ctx      Run context (event-holdoff memory, epoch scalars, counters).
+ * @param ctx      Run context (the event-holdoff clocks of the line-of-sight table, counters).
  * @param config_  Full configuration (@c network.prior_residual_*).
  * @param log      Main run logger (one-shot degradation warnings).
  * @param traces   Run traces (the CSV + event sinks).
  * @param se       This synced epoch (week/tow stamp).
  * @param stations Station roster; resolves a row's station index to its name.
- * @param prires   The accumulator, drained (its per-epoch buffer is consumed).
+ * @param prires   The accumulator; its reported rows stay in place, for networkCodePinLegKeptEpoch to read.
  * @param events   The epoch's events; written: status (the census scalars the epoch-status row reads).
  */
 void networkPriorResidualEmit(NetworkRunContext& ctx, const GnssConfig& config_,
