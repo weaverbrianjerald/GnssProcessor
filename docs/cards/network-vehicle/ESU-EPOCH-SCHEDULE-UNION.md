@@ -23,7 +23,7 @@
   `network.epoch_schedule_min_stations` (default 2, ledger PARAM), `network.station_pd_rank_floor` and
   `network.ring_fix.network_stop_s` (both 0). The pair `network.epoch_schedule` union with `network.station_pd_rank_floor` 10 is armed since
   2026-12-21 in the 14 reference files (heading of that evening); `network.ring_fix.network_stop_s` in none.
-  The second form of the stop: `network.stop_windup_walk` (false) and `network.ring_fix.network_stop_test_level` (0), both UNVALIDATED, in none.
+  The second form of the stop: `network.stop_windup_walk` true in the 14 files since 2026-12-22 (card ESU2); `network.ring_fix.network_stop_test_level` (0) in none.
 - **code:** branch `net/epoch-schedule-2026-12-18` at 00c11dc (from int 38b8336), merged into the integration round
   `round/r47-2026-12-18` (31a55b9), in `int/2026-12-01` at 28a1a7f. `rinex/MultiRinexSync` (the union path, `SyncSchedule`, `SyncScheduleReport`),
   `network/driver/EpochSchedule` (the run-start line, the observer, the counters, the run-end report), the loader in

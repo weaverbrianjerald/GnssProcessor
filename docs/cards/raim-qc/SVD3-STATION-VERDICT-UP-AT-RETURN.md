@@ -518,3 +518,16 @@ No new run. Pages `gates/station_verdict_r44/SIGMA_OF_THE_PROOF.md` (section 4) 
   (6.0 against 5.7 mm an axis). It is not the distance to the network: 23 European receivers at minute 60 are off by 3.2 mm an axis with European stations in the network and by 3.3 with none within 1,655 km, and the two errors differ by 0.8 mm. Multipath and air are not separated.
 - **The seventh naming:** S18000SIM in `runs_uszs/_rap_LA_C1` (the user-side session's run: the clock reference changes 20 minutes after the start). Four wrong integers, taken 03:39 to 04:00 while the clocks were loose, are released by 04:57; the station's own values stay bent and 5 of 12 links are refused; rule K takes it out at 05:10:00,
   and in that epoch the last wrong integer of the network ends. It is back after 2 h 17 min. The retry would not have helped: its proof settled within the three hours. With the clocks kept tied through the change nobody is named.
+
+## 2026-12-22, thirteenth part: what a running service does when a key of the way back is switched
+
+**Correction to the eleventh part and to the message of 737e500,** after a second reader of round 50f's code. Both say that a state written without the key is "not read" with it. What is refused is the whole saved state, not the stations' part alone.
+
+- **What happens.** `network.station_verdict_retry` and `network.station_verdict_retry_every_s` each put a mark into the fingerprint of the stations' memory when they are on. A run that resumes with `network.resume_station_memory_restore` under accumulated wind-up compares that fingerprint before it restores anything
+  (`resumeCheckStationMemory`; unit cases `ResumeStationMemoryGate`). If it differs, nothing of the saved state is used and the run starts cold. With `network.state_snapshot_require` on it stops with an error. The reason is the wind-up: without the stations' accumulators the restored integers would sit whole turns off.
+- **What a running service does.** It switches these keys at a planned cold start and not in passing. The network then converges again for about an hour (day 153, built-in receiver: 108 cm in the median of the first hour, 2.1 cm in the second). Its users get a new generation number and fix their integers again.
+- **What to do before that start.** Two things are forgotten with the saved state. A station held out is in the network again and has to be named anew. A coordinate the return adopted is back at the configured value, so it has to be entered in the station list first: `station_adopted.csv` is written when the run ends, and the program does not read it.
+- **What costs nothing.** Changing a length, `network.station_verdict_retry_s` or `network.station_verdict_retry_every_s` between two values above 0. Neither is part of the fingerprint, and a retry time already saved holds.
+- **Not affected.** The reference files, which save and resume no state; and a run that resumes without the stations' memory, which never reads it.
+
+The same holds for every key of the station verdict that puts a mark there: the verdict, its return, rule K, the pull and rule V.

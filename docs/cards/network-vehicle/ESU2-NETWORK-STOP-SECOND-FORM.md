@@ -6,13 +6,13 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Continuation of card [ESU](ESU-EPOCH-SCHEDULE-UNION.md) at the 60 KB bar, for the answer to a stop of the whole network. Two keys,
-  default off. The walk (`network.stop_windup_walk`) carries the phase wind-up through the stop from the orbits: every proof asked for
-  is read and passed, and the arming is put to the author. The joint test (`network.ring_fix.network_stop_test_level`) keeps the held
+  loader default off. The walk (`network.stop_windup_walk`) carries the phase wind-up through the stop from the orbits: every proof asked for
+  is read and passed, and it is armed since 2026-12-22 in the 14 reference files (last heading). The joint test (`network.ring_fix.network_stop_test_level`) keeps the held
   integers and tests them at the first epoch back: it had a gap where several arcs of one station slipped, and the remedy (round 50e)
   closes it on the day that showed it, at four links released beyond need or not to be told on four days.
-- **dates in the text:** 2026-12-22 (the clock rule's proofs, the walk's last proofs, the remedy and its proofs)
-- **knobs / posture:** `network.stop_windup_walk` (false) and `network.ring_fix.network_stop_test_level` (0), both UNVALIDATED, armed in no
-  reference file. The clock rule and the remedy have no key: both act only with the test's level above 0.
+- **dates in the text:** 2026-12-22 (the clock rule's proofs, the walk's last proofs, the remedy and its proofs, the arming of the walk)
+- **knobs / posture:** `network.stop_windup_walk` true in the 14 reference files since 2026-12-22 (loader default false);
+  `network.ring_fix.network_stop_test_level` 0, UNVALIDATED, armed in no reference file. The clock rule and the remedy have no key: both act only with the test's level above 0.
 - **code:** the two keys in `int/2026-12-01` since round 50c (2ff0ff3), the clock rule since round 50d (64326ac), the remedy
   since round 50e (65fc056).
 - **run dirs:** `D:/GnssProcessorSupport/runs_ns/` (`_rap_NSe_*` the walk's last proofs, `_rap_NSr_*` the clock rule's, `_rap_NSm_*` the remedy's; the earlier
@@ -22,7 +22,7 @@
   `FORECAST_rule.md`, `FORECAST_remedy.md` (all frozen before their runs), `read/walk_proofs.txt`, `read/rule.txt`, `read/remedy_beds.txt`,
   `cut/remedy_all.txt`, `cut/kept_truth_remedy.txt`, `cut/urum_zwd_remedy.txt`, the page for the author `STOP_FORM_FOR_THE_AUTHOR.md`.
 
-**Outcome.** Open. The walk is proven: no link kept through a stop was wrong on the simulator or unlike the uncut day on four observed days,
+**Outcome.** Open; the walk armed 2026-12-22 in the 14 reference files (last heading), the joint test not. The walk is proven: no link kept through a stop was wrong on the simulator or unlike the uncut day on four observed days,
 18 of 18 runs without a stop are identical to the runs of record, and a stop of every station under the armed schedule comes out as on the older one. The
 joint test finds the receivers' real slips and gains for the users. It kept a wrong integer at URUM00CHN on 2026 day 154; the remedy releases it, and the four
 observed days stand at 80 link-epochs unlike the uncut days (415 before, bar 204). The clock rule changes the clocks and hardly anything else, and does no harm.
@@ -95,3 +95,25 @@ none wrong. A slip on such a link at a station where nothing is named would stil
 **The forecast** missed one point: the share held on day 154 rises by 0.6 point where a fall of up to 0.5 was written, since URUM fixes again sooner.
 
 The bar of 0.8 is the conventional power of reliability testing. It entered the code on 2026-12-21, before the test ran on an observed day; the comment beside it says so on `net/stop-power-words-2026-12-22` (dace575, a comment alone).
+
+## 2026-12-22: the walk armed
+
+**Armed:** `network.stop_windup_walk` true in the 14 reference files of the integer-fixing posture: golden_field_refound, golden_sim_refound, golden_field_gps_refound, golden_sim_gps_refound, golden_field_n143..n147_refound and
+golden_field_gps_n143..n147_refound. Not in the frozen and BeiDou lineages. No code and no loader default changes.
+
+By the author's words, "Yes, let's activate everything" (2026-12-22, about 07:52, relayed by the managing session), read back to him as three armings: the earthquake response, the wind-up carried through a network stop, and the second try of a
+station's test. The page he had: `D:/GnssProcessorSupport/gates/netstop_next_1221/STOP_FORM_FOR_THE_AUTHOR.md`, key 1.
+
+**Not in it: the joint test.** `network.ring_fix.network_stop_test_level` and `network.ring_fix.network_stop_s` stay 0. So nearly every held link is still let go in the second epoch back, as before (on the four cut days with GPS alone
+10 of 140, then 0 of 140, 125 and 125 were held after it). What the walk changes: the accumulators keep their whole cycles, so the integers held in the first epoch back and those decided later count from the same angle.
+
+**Verified by** the two headings above on the walk and the runs named on card [ESU](ESU-EPOCH-SCHEDULE-UNION.md); the ledger's row has the numbers. A saved state written before the arming is resumed after it: neither the snapshot's fingerprint nor
+those of the chain memory and the stations' memory hold the key.
+
+**Not shown, and to do.**
+- The rerun of the record on the armed files. Expected identical: no run of it has a stop.
+- Two systems on observed days with a stop: the joint test's last proofs run the walk alone beside it on four days.
+- Stops of other lengths than one hour, and a program that was down and resumes from its saved state.
+- The two reference files of the 2024 day have no run with the key: runs are on 2026 days only.
+
+The page for the commit: `D:/GnssProcessorSupport/gates/netstop_next_1221/ARM_READY.md`. Branch `arm/list-B-walk-retry-2026-12-22`.

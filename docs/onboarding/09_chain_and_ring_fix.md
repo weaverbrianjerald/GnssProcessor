@@ -143,7 +143,7 @@ decided chord is held from the next epoch's PASS B. Its stages
 
 **A stop of the whole network.** The resumption records above need a missed processed epoch, and a stop of the whole network processes none: the epoch index goes on by one and no record exists. With `network.ring_fix.network_stop_s` above 0 (`networkRingFixNetworkStop`, `ar/RingFixStop.cpp`), the first epoch more than that many seconds after the last one puts every held link through `ringFixResumeStep` with the reading `unmeasured`, before the election. The held cascade links are released with them (cause `resume`) and the last epoch's tree targets are forgotten, so a former tree edge is not held at them. Events: RINGFIX `network_stop`, one per stop, and the response's own rows.
 
-**The second answer to a stop: the integers kept and tested.** Two keys, both off. With `network.stop_windup_walk`
+**The second answer to a stop: the integers kept and tested.** Two keys: the first is armed in the reference files, the test's is off. With `network.stop_windup_walk`
 (`networkStopReturn`, `slip/StopReturn.cpp`) every wind-up accumulator that was live before the stop is walked through it from the orbits,
 before any station model of the first epoch back reads it, so the held integers keep their whole cycles; an arc whose satellite was at
 the horizon ends. With `network.ring_fix.network_stop_test_level` above 0 the stop releases only the links of ended arcs. The others wait (`stop_pending`):
