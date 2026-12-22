@@ -347,3 +347,23 @@ Run manifest: 0 new keys (`network_run_manifest.json` lists none of the verdict'
 the config ledger). Declared state fields: 0 (the operator's refusal is a new value of an existing field, the counters are a
 base of the service counters). Run-end lines: 0 (the new report is silent unless a key is armed). The number of run-end
 reports goes from 102 to 103: another piece that adds one meets it at the merge.
+
+## 2026-12-21, fifth part: a wrong label in the eight-day table, and the station keys' reach
+
+**Correction.** The eight-day table of 2026-12-18 (`gates/station_verdict_r44/E8_TABLE_FOR_THE_AUTHOR.md`) and card SVD2's
+section on it (`docs/cards/raim-qc/SVD2-STATION-VERDICT-RULES-K-AND-PULL.md`, "POHN apart: its GPS-only start of day 146")
+call half of the receiver starts "GPS-only". The label is wrong: the case files of all 476 receiver runs and all 24 networks
+use GPS and Galileo (`out_aa_systems.txt`). The two halves are the 3-hour start from 03:00 and the 5-hour start from 01:00.
+The numbers stand. The note is written here because card SVD2 is at the size bar.
+
+**What follows.** No run on disk has a station key on with GPS alone: of 250 runs with the prior or the verdict on, 76
+observed and 174 on the simulator, every one uses two systems (`out_aa_never.txt`). A desk reading of rule K at two windows
+on the GPS-only networks of record, without the prior, names 9 station-days in 432 and one station on the simulator whose
+coordinate is right; the same reading on the two-system networks names 3 and none (`out_aa_k_gps.txt`, `out_aa_k_ge.txt`). The
+station keys are therefore proposed for the GPS and Galileo reference files only (`gates/arming_A_1221/A_station.md`).
+
+**The eight days after rounds 44c and 48** (`out_aa_days.txt`, `out_aa_length.txt`, `out_aa_shift.txt`). Days 143, 144, 145, 146,
+154 and 155 were run again and equal the table's networks to the byte. Days 147 and 153 were not run again at six hours; over
+their first six hours the 24-hour runs with and without the later start of rule K are equal to the byte, with the table's events.
+
+The outputs named here are in `gates/station_verdict_r44/` unless another folder is given.
