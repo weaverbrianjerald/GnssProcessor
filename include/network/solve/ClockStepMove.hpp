@@ -54,7 +54,10 @@
  * **Outages.**  The steps are applied in the carry before the epoch's rows are built, so an epoch that ends early
  * keeps them.  The next ones are read from the stations whose phase differences run from that epoch.  A pivot that
  * fewer than five stations read stays where it is, and as soon as five that were away since its last reading are back
- * they tell what it did meanwhile.  If that many never are, it is read on from there and what it did is lost.
+ * they tell what it did meanwhile.  If that many never are, or only after more than the anchor's longest gap
+ * (network.clock_anchor_max_gap_s), it is read on from there and what it did is lost.  Nor is a step read across a stop
+ * of the whole network longer than that: every clock has been let go by then, and the phases have changed by more than
+ * the clocks, by whole cycles of their wind-up for instance.
  *
  * ## Where it applies
  *

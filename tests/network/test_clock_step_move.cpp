@@ -691,7 +691,8 @@ TEST(ClockStepMove, WhereTheMeasuredStepsAreApplied) {
     EXPECT_TRUE(contains(off("track", kBase
                                           + "    \"cycle_slip\": { \"if_phase_td\": true, \"if_phase_td_sat_centre\": true },\n"
                                             "    \"apriori_source\": \"sp3_brdc_clock\",\n"
-                                            "    \"emit_pb_hold\": true, \"emit_pb_hold_smoothed\": true,\n"
+                                            "    \"emit_pb_hold\": true, \"emit_pb_hold_phase_clock\": true,\n"
+                                            "    \"apriori_clock_track_phase_clock_hold\": true,\n"
                                             "    \"apriori_clock_track\": true,\n"),
                          "network.apriori_clock_track"));
 }

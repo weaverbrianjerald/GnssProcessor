@@ -18,6 +18,7 @@
  *     read when they are back;
  *   - a constellation is missing at one epoch: what its own pivot did meanwhile and a step of the other pivot in the epoch
  *     of the return are both read;
+ *   - a stop of the whole network: read across up to the anchor's longest gap, and not beyond it;
  *   - a run that does not apply the steps: the release takes the slip test's reading.
  */
 
@@ -289,6 +290,22 @@ TEST(ClockStepReading, AMissingConstellationHidesNeitherItsOwnStepNorAnothers) {
     n.epoch();
     EXPECT_NEAR(n.pinned(System::GPS), -0.50, kTol);
     EXPECT_NEAR(n.pinned(System::Galileo), 0.40, kTol);
+}
+
+/// The whole network stops and the pivot's phases come back 0.107 m off, a cycle of wind-up on both bands or a step of the
+/// clock.  While the clocks are held through the stop it is the clock's; after a longer one they have been let go, and
+/// nothing is moved.  The next step is read as ever.
+TEST(ClockStepReading, AcrossAStopNothingIsReadBeyondTheAnchorsGap) {
+    for (const int missed : {3, 4}) {   // 120 s and 150 s from epoch to epoch
+        Net n("stop", kApplied + "    \"clock_anchor_max_gap_s\": 120.0,\n");
+        n.e += missed;
+        n.epoch({{"G01", 0.107}});
+        EXPECT_NEAR(n.pinned(System::GPS), missed == 3 ? -0.107 : 0.0, missed == 3 ? kTol : 0.0) << missed;
+        EXPECT_EQ(n.clocks.empty(), missed == 4);
+        const double before = n.pinned(System::GPS);
+        n.epoch({{"G01", 0.50}});
+        EXPECT_NEAR(n.pinned(System::GPS), before - 0.50, kTol) << missed;
+    }
 }
 
 /// In a run that does not apply the steps (here one with a snapshot) the release takes the slip test's reading.

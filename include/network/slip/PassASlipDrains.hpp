@@ -129,8 +129,9 @@ SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<in
  * clock's value stands for (network/slip/SatelliteStep.hpp): since the last epoch whose steps were applied
  * (@c NetworkCarryState::clock_steps_s) or, for a clock pivot that was not read in that one, since its own last reading
  * (@c net::PivotLevel::read_s), when enough chains run from there.  A carried clock needs no such second reading: it is
- * estimated anew at every epoch.  Elsewhere the release takes the slip test's reading.  Sited beside that one, before the
- * IF-TD driver restarts gradients.
+ * estimated anew at every epoch.  Over more than the anchor's longest gap (network.clock_anchor_max_gap_s) nothing is
+ * read: no clock is held that long without news, and the phase differences then hold more than the clocks.  Elsewhere the
+ * release takes the slip test's reading.  Sited beside that one, before the IF-TD driver restarts gradients.
  *
  * @param v        The PASS A view of the epoch (the detectors' published jumps and the run's state are read).
  * @param steps    The slip test's reading (@ref passASatelliteStepStage).

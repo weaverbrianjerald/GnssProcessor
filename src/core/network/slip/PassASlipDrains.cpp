@@ -277,7 +277,9 @@ std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView
     }
     if (!v.ctx.carry.clock_steps_s) return out;   // the first epoch
     const double applied_s = *v.ctx.carry.clock_steps_s;
-    const auto   readSince = [&](double since_s) {
+    const auto   readSince = [&](double since_s) -> std::map<std::string, SatelliteStepRead> {
+        // Longer than this no clock is held, and the phases hold more than the clocks (the wind-up of an absence).
+        if (v.ctx.knobs.cta_max_gap_s > 0.0 && v.pl_now_s - since_s > v.ctx.knobs.cta_max_gap_s) return {};
         return satelliteStepReads(satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
                                                      nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All,
                                                      left_out, since_s));
