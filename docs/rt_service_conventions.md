@@ -268,6 +268,8 @@ starting with `'L'` from `observed`/`modeled`/`variances`/`zenith_variances`** a
 > per-epoch feed cursor in `ApplicationNetwork.cpp` ("Card 8 (replay parity)"), availability via the one shared
 > `navAvailabilityGpsSeconds` in `app/NetworkSetupResult.hpp` (BDS toc shifted BDT→GPS scale).  The toc proxy is
 > conservative by up to one fit half-window — records roll slightly LATER than live, never prematurely.
+> *(2026-12-22: these sites are now `SetupProducts.cpp` (`stageBroadcastRecords`), `EpochAdmission.cpp` and
+> `network/driver/SetupResult.hpp`.)*
 
 **Card 6 — ephemeris-cutover re-level (D3).**  **LANDED MECHANISM:** `networkEphCutoverRelevel` in
 `include/filter/NetworkRelevel.hpp` / `src/core/filter/NetworkRelevel.cpp`, relocated verbatim out of

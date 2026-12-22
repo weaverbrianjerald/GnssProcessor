@@ -41,8 +41,8 @@ namespace GnssProcessor {
 
 namespace {
 
-/// Wait for the product file's first complete record(s), up to 15 minutes; empty when the time is out or a stop is
-/// requested, with the seconds waited in @p waited_s.
+/// Wait for the product file's first complete record(s), up to 15 minutes.  Empty when a look finds none and the time
+/// is out or a stop is requested; @p waited_s then holds the seconds waited.
 std::vector<NetworkProductRecord> waitForHead(NetworkProductTail& tail, const std::string& path,
                                               const std::shared_ptr<spdlog::logger>& log, double& waited_s) {
     constexpr double kHeadWaitS = 900.0;

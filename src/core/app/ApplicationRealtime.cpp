@@ -172,8 +172,9 @@ void openWireProducts(WireProducts& wire, RealTimeEngine& engine, const GnssConf
     }
 }
 
-/// The contract's key: a receipt with another key is checked again.  Six fields that the check compares are not in it
-/// (discfrac, discpv, discscope, dmscope, cbsetskip, pbhold): a receipt that changes only one of them is not checked.
+/// The contract's key: a receipt with another key is checked again.  Eight fields that the check compares are not in it
+/// (discfrac, discpv, discscope, dmscope, cbsetskip, pbhold and the pin pairs cbpin and gfpin): a receipt that changes
+/// only one of them is not checked.
 std::string contractFp(const SbasisContract& c) {
     // The identity fields (frame/cepoch/atx/oref) are part of the key, so a
     // producer restart with a different frame or ATX counts as a contract
