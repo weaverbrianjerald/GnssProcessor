@@ -11,7 +11,7 @@
   conditioning as the output (key `estimation.ambiguity_resolution.detached_hold`), and the release and entry test
   on the float at alpha 1e-5 with a measure mode (key `estimation.ambiguity_resolution.hold_test`). Both default off.
   Pre-registered 2026-12-04 before any run of the build was read.
-- **dates in the text:** 2026-12-04 (order, build, pre-registration, results of runs (a) to (d), the census follow-up, pre-registration of the one held set without a memory and its results, section 6; the unrecorded rule's arm on B and the jump test's cost, section 6.2)
+- **dates in the text:** 2026-12-04 (order, build, pre-registration, results of runs (a) to (d), the census follow-up, pre-registration of the one held set without a memory and its results, section 6; the unrecorded rule's arm on B and the jump test's cost, section 6.2); 2026-12-22 (an open row on the test's trace, section 7)
 - **knobs / posture:** two new keys, default off, ledger UNVALIDATED: `estimation.ambiguity_resolution.detached_hold`,
   `estimation.ambiguity_resolution.hold_test` (off, measure, act; needs the first). Nothing armed in any generated
   file.
@@ -548,3 +548,31 @@ reference row of record is now `agu3_r9` (engine m1204r9, sha256[:16] 6dddb87753
 armed). Under the reference-free count its held share after minute 60 is 97.50 % (median of starts) and 80.49 %
 (pooled), with 0 whole-set epochs (33 on `ugr_r8x`), and its positions are equal as text to `ugr_r8x` at 85 of 85
 starts.
+
+## 7. 2026-12-22: open, the test's trace at an epoch without a test
+
+Found by the readers of the refactor's batch G (card [MNR2](../tooling/MNR2-BATCHES-C-ON.md)). It is older than the batch, the
+batch does not change it, and no code is changed here.
+
+**What the code says.** The rows of the test (`RealTimeEngine::heldTestRows`) are emptied in one place, the fixing step
+`RealTimeEngine::resolveAmbiguities` (`src/core/realtime/RealTimeEngineEstimate.cpp`), and there only behind its return for an
+epoch at which fixing is barred. The user (`src/core/app/ClosedLoopUser.cpp`) writes the rows to `closed_loop_held_test.csv`
+after every observation epoch that was not carried. Two kinds of epoch therefore repeat the rows of the last tested epoch under
+a new time:
+
+1. An epoch at which fixing is barred, because the running check of the product's S line refused the product
+   (`network.closed_loop.contract_check_running`).
+2. An epoch the engine turns away ahead of the fixing step (its corrections have not arrived, it is too old, its time is that of
+   the epoch before, no satellite can be modelled). There the fixing columns of `closed_loop_trace.csv` are those of the last
+   fixing step as well (`lastArRan`, `lastArResult`), and the user counts the epoch in its hour bands.
+
+**What it touches.** The traces and the user's own counts. The test, the memory and the position do not read these rows.
+
+**What the runs show.** Neither case occurs in the runs at hand. The one run of round 50d that writes the test's trace
+(`runs_r50d_k/_rap_K2_147_scrz`, 917 rows at 532 epochs) has no epoch with the rows of the epoch before. In the 73 user runs of
+that round (31,693 rows of `closed_loop_trace.csv`) no row has the position of the row before, as an epoch turned away would.
+
+| point | state |
+| --- | --- |
+| The test's trace: rows only for an epoch with a test | open; it changes a trace of the paused real-time work, so it waits for the author |
+| The fixing columns of the main trace at an epoch turned away | open, the same decision |
