@@ -6,7 +6,8 @@ sources of GNSS_UNITY_EXCLUDE and those with a COMPILE_FLAGS property.  Two sour
 declare, in the same named namespace, a name with internal linkage: a function or variable in an unnamed namespace or
 declared static, a namespace-scope const or constexpr variable (internal in C++17), a type or alias in an unnamed
 namespace.  A source that includes windows.h (directly, or through curl/curl.h or winsock2.h) is reported too: its
-macros reach the sources after it.  The check reads the sources and CMakeLists.txt only, and takes seconds.
+macros reach the sources after it.  The check reads the sources and CMakeLists.txt only, and takes seconds.  With
+--cache FILE what it found in each source is kept in FILE, and the next run reads only the sources changed since.
 
     python scripts/unity_scan.py                 check the batches as CMakeLists.txt makes them; exit 1 on a collision
     python scripts/unity_scan.py --suggest       also the sources to add to GNSS_UNITY_EXCLUDE until none is left
@@ -23,12 +24,56 @@ have itself (the plain build's job: scripts/wt_build.ps1 -Plain).
 import argparse
 import functools
 import os
+import pickle
 import re
 import sys
 
 KW = {'if', 'for', 'while', 'switch', 'return', 'sizeof', 'decltype', 'static_assert', 'alignof', 'catch', 'operator',
       'template', 'typename', 'noexcept', 'requires'}
-LEAKY = re.compile(r'^\s*#\s*include\s*<(windows|winsock2|ws2tcpip|curl/curl)\.h>', re.M)
+LEAKY = re.compile(r'^[ \t]*#[ \t]*include\s*<(windows|winsock2|ws2tcpip|curl/curl)\.h>', re.M)
+
+_before, _now = {}, {}     # (function, path, arguments): ((size, time stamp), result), of the last run and of this one
+
+
+def per_file(f):
+    """A function of one file's text: its result is taken from the last run (load) while size and time stamp of the file
+    are the same, the rule by which Ninja judges a file too."""
+    @functools.wraps(f)
+    def g(path, *args):
+        key = (f.__name__, path, *args)
+        if key not in _now:
+            st = os.stat(path)
+            mark, last = (st.st_size, st.st_mtime_ns), _before.get(key)
+            _now[key] = last if last and last[0] == mark else (mark, f(path, *args))
+        return _now[key][1]
+    return g
+
+
+def _version():
+    """What a kept result depends on besides its file: Python and these scripts."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    return sys.version, *(open(os.path.join(here, s), encoding='utf-8').read() for s in ('unity_scan.py', 'unity_tests.py'))
+
+
+def load(cache):
+    """The results of the last run, unless the file is missing, damaged or of other scripts: then every file is read."""
+    try:
+        with open(cache, 'rb') as f:
+            version, kept = pickle.load(f)
+        if version == _version():
+            _before.update(kept)
+    except Exception:
+        pass
+
+
+def save(cache):
+    """Written beside and renamed, so a run that is stopped leaves the last file whole.  Without it the next run is slower, no more."""
+    try:
+        with open(cache + '.new', 'wb') as f:
+            pickle.dump((_version(), _now), f)
+        os.replace(cache + '.new', cache)
+    except OSError as e:
+        print(f'the results of this scan are not kept: {e}', file=sys.stderr)
 
 
 def cmake_lists(root):
@@ -67,26 +112,30 @@ def strip(text):
     return re.sub(r"'(?:\\.|[^'\\\n])'", "''", text)
 
 
+@per_file
 def declarations(path, every=False):
     """(kind, name, named-namespace scope) of the names a source declares that its batch neighbours see: those with
     internal linkage, or with `every` the types, aliases and functions of its named namespaces as well."""
     raw = read(path)
-    macros = set(re.findall(r'^\s*#\s*define\s+(\w+)', raw, re.M)) - set(re.findall(r'^\s*#\s*undef\s+(\w+)', raw, re.M))
+    macros = set(re.findall(r'^[ \t]*#[ \t]*define\s+(\w+)', raw, re.M)) - set(re.findall(r'^[ \t]*#[ \t]*undef\s+(\w+)', raw, re.M))
     macros = {m for m in macros if not m.endswith(('_HPP', '_H', '_HPP_', '_H_'))}
-    text = re.sub(r'^\s*#[^\n]*(?:\\\n[^\n]*)*', '', strip(raw), flags=re.M)
-    found, stack, start = [], [], 0
+    text = re.sub(r'^[ \t]*#[^\n]*(?:\\\n[^\n]*)*', '', strip(raw), flags=re.M)
+    found, stack, start, inside = [], [], 0, 0     # inside: the open braces that are no namespace's
     for m in re.finditer('[{};]', text):
         i, c = m.start(), m.group()
-        at_ns = all(s[0] in ('ns', 'anon') for s in stack)
+        if inside:
+            inside += (c == '{') - (c == '}')
+            start = i + 1
+            continue
         anon = any(s[0] == 'anon' for s in stack)
         scope = '::'.join(s[1] for s in stack if s[0] == 'ns')
         piece = text[start:i].strip()
         if c == '{':
             mns = re.search(r'\bnamespace\s*([\w:]*)\s*$', piece)
-            if mns and at_ns:
+            if mns:
                 stack.append(('ns', mns.group(1)) if mns.group(1) else ('anon',))
             else:
-                if at_ns and piece:
+                if piece:
                     h = re.sub(r'^.*;', '', piece).strip()
                     mt = re.match(r'(?:template\s*<.*>\s*)?(?:struct|class|union|enum(?:\s+class)?)\s+(\w+)', h, re.S)
                     if mt and (anon or every):
@@ -100,11 +149,11 @@ def declarations(path, every=False):
                         mv = re.search(r'[\w>*&]\s+([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*=?\s*$', h)      # X a = {..}; X a{..};
                         if mv:
                             found.append(('variable', mv.group(1), scope))
-                stack.append(('other',))
+                inside = 1
         elif c == '}':
             if stack:
                 stack.pop()
-        elif at_ns and piece:
+        elif piece:
             mu = re.match(r'using\s+namespace\s+([\w:]+)$', piece)
             ma = re.match(r'(?:template\s*<.*>\s*)?using\s+(\w+)\s*=', piece, re.S)
             head = piece.split('=')[0]
@@ -161,11 +210,16 @@ def main():
     ap.add_argument('--batch', type=int)
     ap.add_argument('--suggest', action='store_true')
     ap.add_argument('--cmake', action='store_true')
+    ap.add_argument('--cache')
     a = ap.parse_args()
+    if a.cache:
+        load(a.cache)
     sources, exclude, flagged, size = cmake_lists(a.root)
     flagged &= set(sources)
     size = a.batch or size
     decl = {s: declarations(os.path.join(a.root, s)) for s in sources if s not in flagged}
+    if a.cache:
+        save(a.cache)
     out = exclude | flagged
     blist = batches(sources, out, size)
     hits = collisions(blist, decl)

@@ -14,6 +14,8 @@ A file that includes windows.h stays alone.  The check reads the sources and CMa
 
     python scripts/unity_tests.py [--root <worktree>] [--batch N]     the batches, one a line
     python scripts/unity_tests.py --cmake                             the same as a CMake list: name|file|file;name|...
+    ... --cache FILE                                                  keep what each file holds; the next run reads only
+                                                                      the files changed since (unity_scan.py)
 
 CMakeLists.txt runs it with --cmake when GNSS_UNITY_TESTS is on.  A batch is named after its first file, so a new test
 file renames none.  It is a scan, not a compiler: a file that does not compile in its batch goes to ALONE.  A batch
@@ -45,18 +47,25 @@ def test_files(root):
     return [s for s in block.replace('"', ' ').split() if s.startswith('tests/')]
 
 
+@unity_scan.per_file
+def names(path):
+    """Of a test file: what it declares, its `using namespace` lines, the names it imports, all names it mentions."""
+    code = unity_scan.strip(unity_scan.read(path))
+    found, _ = unity_scan.declarations(path, True)
+    declares = {name for kind, name, _ in found if kind != 'using-namespace'} - GTEST
+    declares |= {e.split('=')[0].strip() for body in ENUM.findall(code) for e in body.split(',')} - {''}
+    directives = frozenset((name, scope) for kind, name, scope in found if kind == 'using-namespace')
+    imports = {n.rsplit('::', 1)[1]: n.lstrip(':') for n in re.findall(r'\busing\s+([\w:]*::\w+)\s*;', code)}
+    imports |= {n: x.lstrip(':') for n, x in re.findall(r'\bnamespace\s+(\w+)\s*=\s*([\w:]+)\s*;', code)}
+    return declares, directives, imports, {sys.intern(w) for w in re.findall(r'[A-Za-z_]\w*', code)}
+
+
 class TestFile:
     def __init__(self, root, path):
-        code = unity_scan.strip(unity_scan.read(os.path.join(root, path)))
-        found, windows = unity_scan.declarations(os.path.join(root, path), every=True)
+        full = os.path.join(root, path)
         self.path = path
-        self.alone = windows or path in ALONE
-        self.declares = {name for kind, name, _ in found if kind != 'using-namespace'} - GTEST
-        self.declares |= {e.split('=')[0].strip() for body in ENUM.findall(code) for e in body.split(',')} - {''}
-        self.directives = frozenset((name, scope) for kind, name, scope in found if kind == 'using-namespace')
-        self.imports = {n.rsplit('::', 1)[1]: n.lstrip(':') for n in re.findall(r'\busing\s+([\w:]*::\w+)\s*;', code)}
-        self.imports |= {n: x.lstrip(':') for n, x in re.findall(r'\bnamespace\s+(\w+)\s*=\s*([\w:]+)\s*;', code)}
-        self.mentions = set(re.findall(r'[A-Za-z_]\w*', code))
+        self.alone = unity_scan.declarations(full, True)[1] or path in ALONE
+        self.declares, self.directives, self.imports, self.mentions = names(full)
         self.headers = headers(root, path)
         self.network = STATE_HEADER in self.headers
         self.strange = set()     # the headers it does not include that have a name it declares
@@ -68,8 +77,10 @@ class TestFile:
                    and all(o.imports.get(name, x) == x for name, x in self.imports.items()) for o in batch)
 
 
-def surface(code):
+@unity_scan.per_file
+def surface(path):
     """The names a header has at namespace scope: outside every brace but those of namespaces and plain enums."""
+    code = unity_scan.strip(unity_scan.read(path))
     text, level, start = [], [], 0
     for m in re.finditer('[{};]', code):
         piece, start = code[start:m.start()], m.end()
@@ -83,11 +94,16 @@ def surface(code):
     return set(re.findall(r'[A-Za-z_]\w*', ' '.join(text)))
 
 
+@unity_scan.per_file
+def quoted(path):
+    return INCLUDE.findall(unity_scan.read(path))
+
+
 @functools.lru_cache(maxsize=None)
 def includes(root, path):
     """The project's headers a file includes directly."""
     found = []
-    for name in INCLUDE.findall(unity_scan.read(os.path.join(root, path))):
+    for name in quoted(os.path.join(root, path)):
         for base in (os.path.dirname(path), 'include', 'tests'):
             q = os.path.normpath(os.path.join(base, name)).replace('\\', '/')
             if os.path.exists(os.path.join(root, q)):
@@ -111,7 +127,7 @@ def batches(root, size):
     files, result = [TestFile(root, p) for p in test_files(root)], []
     declared, where = set().union(*(f.declares for f in files)), {}
     for h in set().union(*(f.headers for f in files)):
-        for name in declared & surface(unity_scan.strip(unity_scan.read(os.path.join(root, h)))):
+        for name in declared & surface(os.path.join(root, h)):
             where.setdefault(name, set()).add(h)
     if not os.path.exists(os.path.join(root, STATE_HEADER)):
         print(f'unity_tests.py: no {STATE_HEADER}; the batches work, but are slower to compile', file=sys.stderr)
@@ -131,8 +147,13 @@ def main():
     ap.add_argument('--root', default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     ap.add_argument('--batch', type=int, default=8)
     ap.add_argument('--cmake', action='store_true')
+    ap.add_argument('--cache')
     a = ap.parse_args()
+    if a.cache:
+        unity_scan.load(a.cache)
     result = [[f.path for f in b] for b in batches(a.root, a.batch)]
+    if a.cache:
+        unity_scan.save(a.cache)
     named = [(re.sub(r'\W', '_', b[0][len('tests/'):-len('.cpp')]), b) for b in result]
     if a.cmake:
         print(';'.join('|'.join([name] + b) for name, b in named if len(b) > 1))

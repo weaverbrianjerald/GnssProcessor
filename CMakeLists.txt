@@ -634,7 +634,7 @@ set(GNSS_UNITY_EXCLUDE
 if(GNSS_UNITY)
     execute_process(
         COMMAND ${Python_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/scripts/unity_scan.py
-                --root ${CMAKE_SOURCE_DIR} --batch ${GNSS_UNITY_BATCH_SIZE} --cmake
+                --root ${CMAKE_SOURCE_DIR} --batch ${GNSS_UNITY_BATCH_SIZE} --cmake --cache ${CMAKE_BINARY_DIR}/unity_scan.cache
         OUTPUT_VARIABLE GNSS_UNITY_FOUND OUTPUT_STRIP_TRAILING_WHITESPACE
         RESULT_VARIABLE GNSS_UNITY_SCAN_RC)
     if(NOT GNSS_UNITY_SCAN_RC EQUAL 0)
@@ -1394,6 +1394,7 @@ endif()
 option(GNSS_UNITY_TESTS "Compile the test files of gnss_tests in batches" ${GNSS_UNITY_TESTS_DEFAULT})
 if(GNSS_UNITY_TESTS)
     execute_process(COMMAND ${Python_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/scripts/unity_tests.py --cmake
+            --cache ${CMAKE_BINARY_DIR}/unity_tests.cache
         OUTPUT_VARIABLE GNSS_TEST_BATCHES OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
     foreach(test_batch IN LISTS GNSS_TEST_BATCHES)
         string(REPLACE "|" ";" test_batch "${test_batch}")
