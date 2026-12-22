@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1703 dump statements.
+// 656 public const getters without arguments; 1704 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -190,6 +190,7 @@ add("getModelCorrections.enable_ocean_pole_tide", cfg.getModelCorrections().enab
 add("getModelCorrections.enable_atmospheric_loading", cfg.getModelCorrections().enable_atmospheric_loading);
 add("getModelCorrections.enable_satellite_pco", cfg.getModelCorrections().enable_satellite_pco);
 add("getModelCorrections.enable_satellite_pcv", cfg.getModelCorrections().enable_satellite_pcv);
+add("getModelCorrections.satellite_pcv_azimuth_from_y", cfg.getModelCorrections().satellite_pcv_azimuth_from_y);
 add("getModelCorrections.enable_receiver_pco", cfg.getModelCorrections().enable_receiver_pco);
 add("getModelCorrections.enable_receiver_pcv", cfg.getModelCorrections().enable_receiver_pcv);
 add("getModelCorrections.receiver_antenna_type_override", cfg.getModelCorrections().receiver_antenna_type_override);

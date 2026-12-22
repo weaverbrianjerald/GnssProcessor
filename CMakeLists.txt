@@ -1101,6 +1101,7 @@ add_executable(gnss_tests
     tests/test_clk_header_end.cpp
     tests/test_klobuchar_header_only.cpp
     tests/test_antenna_satellite_index.cpp
+    tests/test_satellite_pcv_azimuth.cpp
     tests/test_path_resolver_bias_file.cpp
     tests/test_ocean_grid_path.cpp
     tests/test_windup_census_config.cpp

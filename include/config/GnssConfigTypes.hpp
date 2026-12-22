@@ -2389,6 +2389,7 @@ namespace GnssProcessor {
         // --- Antenna phase centre ---
         bool enable_satellite_pco{ true };             ///< Satellite antenna phase centre offset.
         bool enable_satellite_pcv{ true };             ///< Satellite antenna phase centre variation.
+        bool satellite_pcv_azimuth_from_y{ false };    ///< Azimuth at which a satellite's PCV table is read.  True counts it from the body Y axis toward X (0 along +Y, 90 along +X), as the ANTEX 1.4 format defines it; false counts it from X toward Y, the mirror image.  A table without azimuth sectors reads the same either way.  A network, the users of its products and a simulated data set must share one setting: ambiguities, satellite phase biases and clocks absorb most of a mismatch.  Default false, the reading of every run and simulated data set made before the key.
         bool enable_receiver_pco{ true };              ///< Receiver antenna phase centre offset.
         bool enable_receiver_pcv{ true };              ///< Receiver antenna phase centre variation.
         std::string receiver_antenna_type_override{ "" };  ///< Receiver antenna type when no RINEX header supplies one (live SBF/RTCM). Format "MODEL RADOME", e.g. "LEIAR25         NONE". Empty = use RINEX header (which always wins). Real-time path only.
