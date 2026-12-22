@@ -682,8 +682,8 @@ NetworkInvariantCarryDriver::buildDdPriors(const std::vector<GroupInput>& groups
                 ++counters_.comp_kc_hist[bkt];
             }
             Eigen::MatrixXd W;
-            {   // Times the dense-K² change-of-basis projection (W · Pᶻ_old · Wᵀ, W·z_old), the
-                // materialization that the factored (A+U S Uᵀ) store of INC-C2 removes (INC-C0).
+            {   // Timed with the products below (W · Pᶻ_old · Wᵀ, W·z_old) in one accumulator, the dense-K² change
+                // of basis: this block builds W and counts the swaps and the per-chord marginalizations (INC-C0).
                 ScopedAccum _bp(perf_timing_, &perf_timers_.basis_project_ms);
                 W = Eigen::MatrixXd::Zero(K, n_old);
                 for (Eigen::Index i = 0; i < K; ++i)
@@ -858,7 +858,7 @@ void NetworkInvariantCarryDriver::installPosterior(
     // next epoch, the counters and carried_ are bit-identical to the serial install for any
     // thread count.  The serial path (n_threads == 1, the default) has its own install body
     // below; keep the two install bodies in lockstep.
-    // D5 v3 corroboration gate (Cfg::innov_corroborate).  Called only after a chord has
+    // D5 v3 corroboration gate (Config::innov_corroborate).  Called only after a chord has
     // tripped the k·σ̂₀ test; returns true when the re-tap is to be suppressed.
     //
     // Suppression requires positive evidence of continuity: membership of innov_flat_ means
@@ -869,7 +869,7 @@ void NetworkInvariantCarryDriver::installPosterior(
     // innovation size.
     //
     // Ordering contract: the σ̂₀ accumulator (inflation_->addRow) is fed before this is
-    // consulted at both call sites, so suppression never censors the calibration input.  The
+    // consulted at its one call site (d5Gate), so suppression never censors the calibration input.  The
     // D5 v2 requirement that above-threshold rows are fed into σ̂₀ holds whether or not the
     // re-tap happens.
     const double corr_backstop2 =
@@ -883,7 +883,7 @@ void NetworkInvariantCarryDriver::installPosterior(
         ++counters_.innov_suppressed;
         return true;
     };
-    // With Cfg::innov_carried_only armed, a chord without an informative prior is not gated
+    // With Config::innov_carried_only armed, a chord without an informative prior is not gated
     // (D5 v5).
     //
     // The test is |v_i| > k·σ̂₀·√Cov(v)_ii, where Cov(v) is the H0 covariance of the
@@ -1126,7 +1126,7 @@ void NetworkInvariantCarryDriver::installPosterior(
  * The PD-safe invariant-DD fold (INC-0 and INC-1/2): folded and inert blocks and
  * the block rebirths; on a carry_invariant run that never folded, the zero-fold line.
  *
- * Gate: prints under `ctx.knobs.carry_invariant && ctx.counters.ddfold_epochs > 0`.
+ * Gate: `ctx.knobs.carry_invariant`: the fold's totals with `ddfold_epochs > 0`, else the zero-fold warning.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -1194,8 +1194,8 @@ static int networkCarryDdFoldRunEnd(const NetworkRunEndView& v) {
     } else if (ctx.knobs.carry_invariant) {
         // Zero-fold branch of the run-end summary (SPEC §3, "Run-end summary always").
         // The gate above is `ddfold_epochs > 0`, and that counter advances only on an
-        // accepted install whose fold saw blocks (NetworkInstallCarry, under
-        // `if (fs.blocks > 0)`).  Zero is reachable with no fault at all: buildCarryDdPriors
+        // accepted install whose fold saw blocks (networkInstallCarry, under
+        // `if (fs.blocks > 0)`).  Zero is reachable with no fault at all: networkBuildCarryDdPriors
         // emits nothing when there is no shared datum or no foldable chord, and the fold
         // returns early before it tallies.  Without this branch a carry_invariant run could
         // print no INC-0 line, and d5_nonpos_var_rows (read out only in the block above)

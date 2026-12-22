@@ -46,7 +46,7 @@ void networkClockCloneRegister(NetworkRunContext& ctx, NetworkEstimator& est,
     // Border clones: after the clock clone's clocks.  BCL-a clones every phase and code bias with a
     // stashed row; BCL-d clones the keys that will (or may) be re-attributed: a clock that
     // the clock clone did not cover (reinit-marked, or its column absent) and, without BCL-a, a bias whose
-    // column is absent, whose phase-bias frame is re-referenced or held, or which is parked.
+    // column is absent, whose phase-bias frame is re-referenced this epoch, or which is parked.
     // The routes are final only at the decision, after this layout; a clone registered for a
     // key that then folds is idle and takes an isolated prior.
     if (ctx.knobs.carry_cpl_bclone || ctx.knobs.carry_cpl_dclone) {
@@ -211,8 +211,8 @@ void networkClockClonePrepare(NetworkRunContext& ctx,
         ced.shat_s = Eigen::Map<const Eigen::VectorXd>(sd.data(), static_cast<Eigen::Index>(sd.size()));
     }
     if (E.active.empty() && E.xactive.empty() && dep.empty()) return;
-    // The off-diagonal process noise is the seam's (a moved clock carries none), but a pair
-    // touching a moved clock would put a walk on a clone; drop it.
+    // The off-diagonal process noise is a switch-on seam's (a moved clock carries none) or the pivot frame's
+    // (network.clock_pivot_frame_q).  A pair touching a moved key would put a walk on a clone; drop it.
     const auto dropPairs = [](CouplingExactEpoch& e) -> long long {
         if (e.q_off.empty()) return 0;
         const Eigen::Index n = e.nS();
@@ -1052,7 +1052,7 @@ ClockCloneHarvest networkClockCloneHarvestBegin(NetworkRunContext& ctx,
     ClockCloneHarvest h;
     // Shared history: Y = the clones and the shared-history columns (numBorderNuisance equals
     // numClockClones off), and the rows' conditional variance is deferred to the history's
-    // compression (filter/NetworkSharedHistory).
+    // compression (network/carry/SharedHistory.hpp).
     if (!ctx.knobs.carry_cpl_clone || est.numBorderNuisance() == 0) return h;
     h.shx = ctx.knobs.carry_cpl_shx;
     ClockCloneCounters& C = ctx.counters.ccl;

@@ -115,9 +115,9 @@ void networkSlantIonoBlockColumns(StationCarryFrame& carry) {
     // carried per-LOS slant-iono columns join the F3 jointly whitened local block.  Conjoined with
     // pl_blk_on as for the ZWD, and here the conjunction is load-bearing: the carry has
     // no diagonal fallback row (a diagonal per-LOS iono prior over-counts the band
-    // priors), so off the block path there is nothing to do.  The loader
-    // already disables the arm without phase_leveling + phase_leveling_local_block;
-    // this is the live half of that gate.
+    // priors), so off the block path there is nothing to do.  The loader already disables the arm without
+    // phase_leveling, a local block (phase_leveling_local_block or the float_kf vehicle) and the conditional
+    // coupling, or with carry_invariant; this is the live half of that gate.
     const bool   iono_blk_on   = ctx.knobs.iono_blk_on;
     const double iono_blk_q    = ctx.knobs.iono_blk_q_m2;      // m² at L1, per epoch
     const double iono_blk_gap_s = ctx.knobs.iono_blk_max_gap_s;
@@ -216,13 +216,13 @@ void networkHarvestSlantIonoBlock(NetworkRun& run, const NetworkEpoch& ep, Harve
     //       * the coupling row is harvested: an in-block column is folded like an
     //         ambiguity, border regression included, which makes the prior exact
     //         given the border;
-    //       * the value is absolute (x_lin + x_r).  network_ionosphere.csv writes
-    //         x_r alone and is not frame-complete; a carry that is not
-    //         frame-complete would re-inject a correction against a moved
+    //       * the value is absolute (x_lin + x_r), the iono_total_m column of
+    //         network_ionosphere.csv and not its iono_m (x_r alone); a carry that is
+    //         not frame-complete would re-inject a correction against a moved
     //         linearization point.
-    //     A LOS whose harvest fails keeps blk = nullptr, so every pair with it is
-    //     zeroed and counted (n_pl_blk_iono_missing_cross), which is the safe
-    //     degrade.
+    //     A LOS whose harvest fails keeps its last entry, whose block is an older
+    //     harvest's (or none), so every pair of it with a column stashed now is zeroed
+    //     and counted (n_pl_blk_iono_missing_cross), which is the safe degrade.
     if (!iono_blk_on) return;
     net::LosTable& los_rows = ctx.entities.los;   // the I-in-block carries
     net::NetworkEntities& entities = ctx.entities;   // written: los
@@ -264,8 +264,8 @@ void networkHarvestSlantIonoBlock(NetworkRun& run, const NetworkEpoch& ep, Harve
             const auto key = std::make_pair(static_cast<int>(i), isat);
             LocalCarry ent{value_abs, var, pl_now_s, std::move(coupling)};
             // birth_ep / birth_s / var_first survive a re-stash and restart only
-            // on an erase-and-rebirth (a RAIM-attribution erase, or a gap prune): the ambiguity
-            // carry's rule, applied through the ambiguity carry's own helper, so
+            // on an erase-and-rebirth (a RAIM attribution, the gross line-of-sight screen, the
+            // station's second band back or cold entry, a gap prune): the ambiguity carry's rule and helper, so
             // the age of an iono carry means the same thing.  (This map is not
             // snapshotted, so it never sees a restored sentinel; the shared helper
             // keeps the rule correct if it ever is.)

@@ -15,9 +15,9 @@
  * keeps the shared uncertainty shared:
  *
  * - Registration: each satellite clock with a row in the stashed dense block gets a clone
- *   column @f$c_s(t-1)@f$, registered after every other column
- *   (@ref GnssProcessor::networkClockCloneRegister "networkClockCloneRegister"), so no existing index moves and the clones are the
- *   last columns.
+ *   column @f$c_s(t-1)@f$, registered after every other column but the shared history's
+ *   (@ref GnssProcessor::networkClockCloneRegister "networkClockCloneRegister"), so no existing index moves and
+ *   only history columns follow the clones.
  * - The rows' epoch: a copy of the exact coupling epoch with each clock whose walk is positive on
  *   its clone at @f$Q=0@f$ (@ref GnssProcessor::networkClockClonePrepare "networkClockClonePrepare"); a row's harvested clock
  *   coefficient stays where it was harvested.  The exact coupling epoch itself is unchanged: the
@@ -118,7 +118,7 @@ struct ClockCloneEpoch {
     CouplingExactEpoch rows_epoch;                    ///< the exact coupling epoch with the active clocks on their clones
     bool rows_on{false};                              ///< PASS B reads @c rows_epoch this epoch
     std::set<std::string> referenced;                 ///< clones with row information at the fold
-    std::set<std::string> standin;                    ///< clones folded as stand-ins (with a walk factor) this epoch
+    std::set<std::string> standin;                    ///< stand-in clones (an incoming pivot's has no walk factor)
     bool gate_counted{false};                         ///< the gate view's census was taken this epoch
     /// The smoothed-hold clone's regression this epoch (@c NetworkEstimator::cloneConditional at the
     /// smoothed hold's update, which precedes the harvest), kept for the harvest's
@@ -155,14 +155,14 @@ struct ClockCloneCounters {
     long long registered = 0;          ///< clones registered, summed over epochs
     long long registered_max = 0;      ///< the most clones registered in one epoch
     long long rows_epochs = 0;         ///< epochs whose rows read the clone epoch
-    long long active = 0;              ///< clones on their clone in the rows' epoch, summed
+    long long active = 0;              ///< clocks on their clones in the rows' epoch, summed
     long long prepare_unfactored = 0;  ///< clone epochs that did not factor (the rows read the exact coupling epoch)
-    long long q_off_dropped = 0;       ///< off-diagonal process-noise pairs dropped for touching a cloned clock
+    long long q_off_dropped = 0;       ///< off-diagonal process-noise entries dropped at a moved key (two per pair)
     long long gate_epochs = 0;         ///< epochs the gate view was formed
     long long gate_referenced = 0;     ///< clones with row information at the gate (first evaluation), summed
     long long gate_idle = 0;           ///< clones with no row information at the gate, summed (dropped from the view)
     long long gate_null_dirs = 0;      ///< directions of the referenced clones' block with no information (dropped)
-    long long gate_failed = 0;         ///< gate views not formed (eigensolve failure): the gate read the full border
+    long long gate_failed = 0;         ///< gate views not formed (failed eigensolve, non-finite view): full border read
     long long fold_epochs = 0;         ///< epochs the joint fold ran
     long long fold_standin = 0;        ///< clones folded as stand-ins with a walk factor, summed
     long long fold_free = 0;           ///< referenced clones left without a prior (their clock folded on its own column, or not at all)
@@ -202,7 +202,7 @@ struct ClockCloneCounters {
     long long bcl_a_standin = 0;       ///< BCL-a: bias clones stood in with a walk factor, summed
     long long bcl_a_moved = 0;         ///< BCL-a: active bias keys whose carry moved or did not fold after the rows were built
     long long bcl_d_active[kCouplingExactRoutes]{};   ///< BCL-d: re-attributed keys on their clones in the rows' epoch, by coupling route
-    long long bcl_d_noclone[kCouplingExactRoutes]{};  ///< BCL-d: re-attributed keys with a carried entry and no registered clone (its exact coupling route), by route
+    long long bcl_d_noclone[kCouplingExactRoutes]{};  ///< keys left to the exact re-attribution, by route: no clone, no finite value, an epoch rebuilt without them
     long long bcl_d_nocarry = 0;       ///< BCL-d: stashed rows with no carried entry (no value to centre a clone on)
     long long bcl_d_prepare_retry = 0; ///< rows' epochs that did not factor with the BCL-d keys and were rebuilt without them
     long long bcl_d_prior = 0;         ///< clones given the stashed prior with no walk at the fold, summed
@@ -215,7 +215,7 @@ struct ClockCloneCounters {
     // The smoothed-hold clone rows on the clone epoch (network.emit_pb_hold_smoothed with the clone;
     // pbHoldCloneOnClones / pbHoldCloneMarginalizeClones).
     long long smh_epochs = 0;          ///< epochs the smoothed hold's rows advanced on the clone epoch
-    long long smh_moved = 0;           ///< clocks on their clones in those epochs, summed
+    long long smh_moved = 0;           ///< keys on their clones in those epochs, summed (clocks, and cloned biases)
     long long smh_partial = 0;         ///< of those epochs, ones whose stood-in set was smaller than the rows' clone set
     long long smh_kept_unfolded = 0;   ///< clocks the temporal clock anchor's refloat unfolded that stayed on their (stood-in) clones
     long long smh_unfactored = 0;      ///< clone epochs of the smoothed hold that did not factor (its rows then die unfactored)
@@ -234,7 +234,7 @@ struct ClockCloneCounters {
 };
 
 /**
- * @brief Register this epoch's clock clones, after every other column.
+ * @brief Register this epoch's clock clones, after every other column but the shared history's.
  *
  * Armed and with a valid stash stamp: one clone per registered satellite clock that has a
  * carried entry, a row @c "sat|CLK" in the stashed dense block and no reinit mark.  The
@@ -242,13 +242,13 @@ struct ClockCloneCounters {
  * @c ctx.carry.ccl (cleared here every armed epoch).  Border clones: then, by key, a clone of
  * every phase and code bias with a stashed row (BCL-a) and of every key that will or may be
  * re-attributed (BCL-d: a clock the clock clone did not cover; without BCL-a, a bias whose column is
- * absent, whose phase-bias frame is re-referenced or held, or which is parked), in
+ * absent, whose phase-bias frame is re-referenced this epoch, or which is parked), in
  * @c ccl.xcol.  No-op off.
  * @param[in,out] ctx  The run context: the knobs, the previous epoch's carried priors and the
  *                     stashed dense block are read; @c ctx.carry.ccl and the clone counters are
  *                     written.
  * @param[in,out] est  The estimator on which the clone columns are registered, after every
- *                     other column.
+ *                     other column but the shared history's.
  * @param registered_clock_sats  Satellites (ids) whose clock column is registered this epoch;
  *                     only these can receive a clock clone.
  * @param events The epoch's events, read: the chain election's re-referenced (sat, signal) set.
@@ -269,7 +269,7 @@ void networkClockCloneRegister(NetworkRunContext& ctx, NetworkEstimator& est,
  * BCL-d: every key the exact coupling epoch puts in D, with a carried entry and a registered
  * clone, joins S on its clone at Q = 0 (mean its carried value), so no term is
  * re-attributed; when that epoch does not factor it is rebuilt without those keys (counted).
- * Always resets the previous epoch's rows' epoch; a no-op beyond that when off.
+ * Resets the previous epoch's rows' epoch first (the prepare's call at its start does only that); a no-op off.
  * @param[in,out] ctx  The run context: the exact coupling epoch (@c ctx.carry.cxu_epoch) and the
  *                     registered clones are read; the rows' epoch and the active sets in
  *                     @c ctx.carry.ccl and the clone counters are written.
@@ -299,8 +299,8 @@ void networkClockClonePrepare(NetworkRunContext& ctx,
  * @param est  The estimator whose reduced shared normals and border nuisance column counts are
  *             read.
  * @param[out] out the view (left untouched when false is returned).
- * @return false when off, when no clone is registered, or when the eigensolve fails; the
- *         caller then reads @c est.reducedSharedNormals() as before.
+ * @return false when off, when neither a clone nor a history column is registered, or when the eigensolve fails or
+ *         the view is not finite; the caller then reads @c est.reducedSharedNormals() as before.
  */
 bool networkClockCloneGateView(NetworkRunContext& ctx, NetworkEstimator& est,
                                Eigen::MatrixXd& out);
@@ -345,7 +345,7 @@ void networkClockCloneFoldBegin(NetworkRunContext& ctx, NetworkEstimator& est);
  * marginal (the exact coupling epoch's prior) for their readers.
  *
  * A constellation the dense S-transform re-expressed this epoch
- * (@c NetworkCarryState::sts_dense, @c network.handover_stransform_dense) is not a
+ * (@c EpochEvents::Handover::sts_dense, @c network.handover_stransform_dense) is not a
  * re-expression for this test when nothing else moved its entries between the decision and
  * the transform.  The clones are time-(t-1) states in the outgoing frame and the epoch's
  * columns are in the incoming one, so the prior is the law of @f$(y_C, S y + w)@f$: the
@@ -575,7 +575,7 @@ void networkClockCloneHarvestBlock(ClockCloneHarvest& h, std::size_t est_idx,
 void networkClockCloneHarvestEnd(ClockCloneHarvest& h, NetworkRunContext& ctx);
 
 /**
- * @brief The run-end line of the clock clone and its INERT warning (invariant 4).  No-op off.
+ * @brief The clock clone's run-end lines (one for each part in use) and INERT warnings (invariant 4).  No-op off.
  * @param ctx  The run context: the clone counters and the knobs are read.
  * @param log  The network logger the lines are written to.
  */
@@ -584,7 +584,7 @@ void networkClockCloneRunEnd(const NetworkRunContext& ctx,
 
 /// @brief Run-scope counters of ClockClone, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct ClockCloneRunCounters {
-    ClockCloneCounters ccl{};              ///< clock-clone run totals (filter/NetworkClockClone)
+    ClockCloneCounters ccl{};              ///< clock-clone run totals (network/carry/ClockClone.hpp)
 };
 
 }  // namespace GnssProcessor

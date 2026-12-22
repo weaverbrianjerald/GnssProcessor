@@ -2,9 +2,9 @@
  * @file RxCodeBiasCarryRunEnd.cpp
  * @brief Run-end report of the receiver code-bias carry family (rx-CB carry, H-wire census sigma0).
  *
- * The carry is harvested in network/carry/RxCodeBiasCarry.cpp and folded by the assembly and
- * the solve glue; it has no seam of its own.  The table that orders the reports is
- * network/runend/RunEnd.cpp.
+ * The carry is folded by its station steps and harvested in network/carry/RxCodeBiasCarry.cpp (on the
+ * in-block route the local-block step of network/carry/Coupling.cpp folds it).  The table that orders the
+ * reports is network/runend/RunEnd.cpp.
  */
 
 #include "network/carry/RxCodeBiasCarryRunEnd.hpp"

@@ -19,9 +19,9 @@
  * (0.2851, -1.5457, 1.2606).  Its 30 s step y is screened against the satellite's median step over its stations at
  * the epoch: |y - median| over its scale (the stated step sigma, or 1.4826 MAD of the epoch's deviations when
  * larger) beyond the two-sided normal quantile at @ref GnssProcessor::kPbDriftStepAlpha "kPbDriftStepAlpha" ends the
- * arc (a slip or a spike: never summed).  A loss of lock on any of the three phases, a missed epoch or a signal change
- * ends it too.  An arc continuous over the whole window gives its change, the sum of its steps inside the window
- * (D(now) - D(now - W): the station noise telescopes).
+ * arc (a slip or a spike: never summed).  A loss of lock on any of the three phases, a missed epoch, a signal change
+ * or an epoch with fewer than kPbDriftMinLinks steps of the satellite ends it too.  An arc continuous over the whole
+ * window gives its change, the sum of its steps inside the window (D(now) - D(now - W): the station noise telescopes).
  *
  * Per satellite, with n >= @ref GnssProcessor::kPbDriftMinLinks "kPbDriftMinLinks" such arcs: C the mean change over
  * them.  Null: white phase noise at the stated sigma, sigma_D = phase_std_m sqrt(a1^2 + a2^2 + a5^2) / a5 per epoch,
@@ -122,7 +122,7 @@ struct PhaseBiasDriftCounters {
     long long pbd_sat_epochs_tested{0};///< Satellite-epochs with a window statistic.
     long long pbd_rejects{0};          ///< ...of which rejected.
     long long pbd_steps{0};            ///< Arc steps screened.
-    long long pbd_steps_cut{0};        ///< ...of which beyond the screen (the arc restarts).
+    long long pbd_steps_cut{0};        ///< ...of which cut (the arc restarts): beyond the screen, or too few steps.
     long long pbd_arcs_reset{0};       ///< Arcs restarted for a loss of lock, a gap or a signal change.
     long long pbd_revalidated{0};      ///< Held band-5 cascade links released at an entry (cause "drift").
 };

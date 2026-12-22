@@ -5,7 +5,7 @@
  *        (`network.level_authority_csgf`; `docs/record/SPEC_level_authority_internal.md`; LV-6).
  *
  * Measure-only.  Reduces the mature CS-GF states of the current epoch
- * (`ctx.carry.iono_cs`, looked up from the `modeled[i]` rows; the map itself is
+ * (`net::LosState::iono_cs`, looked up from the `modeled[i]` rows; the field is
  * not pruned and is never iterated) to one fleet level L_cs(t) in vertical TECU
  * through the two-tier robust reduction (`levelAuthorityReduce`), and traces it
  * beside the per-station means (the d_r,GF-class diagnostic).  Nothing is folded
