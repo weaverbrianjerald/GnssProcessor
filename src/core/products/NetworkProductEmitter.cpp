@@ -404,6 +404,9 @@ void NetworkProductEmitter::rebaseRecordStep_(const std::string& sat, double ste
         if (!(l1 > 0.0 && l2 > 0.0)) continue;
         it->second.first  += step_m / l1;
         it->second.second += step_m / l2;
+        // ... and the reference of the running flagged run, whose level (f1 E_1 - f2 E_2) / (f1 - f2) moves by this.
+        if (const auto run = cg_run_.find(f.name + "|" + sat); run != cg_run_.end() && run->second.n > 0)
+            run->second.ref += step_m / l1 + step_m / l2;
     }
     ++record_rebases_;
     record_rebase_max_abs_m_ = std::max(record_rebase_max_abs_m_, std::abs(step_m));

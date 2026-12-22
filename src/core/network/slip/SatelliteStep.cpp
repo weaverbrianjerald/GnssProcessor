@@ -33,7 +33,7 @@ std::map<char, double> medianPartBySystem(const std::map<std::string, double>& p
 
 SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
                                   const std::map<int, double>& moved, const std::set<int>& left_out,
-                                  const std::set<int>& new_reference) {
+                                  const std::set<int>& new_reference, bool for_clocks) {
     SatelliteStepFit out;
     if (left_out.empty()) {
         out.fit = ifTdSatCentreFit(samples, kSatelliteStepMinStations);
@@ -68,6 +68,12 @@ SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
         const auto mit = moved.find(row);
         shared[rit->second].push_back(medianCopy(left) + (mit != moved.end() ? mit->second : 0.0));
     }
+    if (for_clocks)   // the few stations that have such a satellite as an ordinary one tell of it as well
+        for (const auto& s : samples) {
+            if (s.is_ref || left_out.count(s.sta) || part.count(s.sat)) continue;
+            const auto cit = chain_left.find(ifTdSatCentreRow(s));
+            if (cit != chain_left.end()) shared[s.sat].push_back(medianCopy(cit->second) - s.dd);
+        }
     for (const auto& [sat, left] : shared) {
         if (static_cast<int>(left.size()) < kSatelliteStepMinStations) continue;
         part[sat]          = -medianCopy(left);
@@ -157,7 +163,7 @@ SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
     }
     SatelliteStepEpoch out;
     for (const auto& [pair, samples] : pool)
-        out.pair[pair] = satelliteStepFit(samples, moved[pair], left_out, new_reference[pair]);
+        out.pair[pair] = satelliteStepFit(samples, moved[pair], left_out, new_reference[pair], for_clocks);
     return out;
 }
 

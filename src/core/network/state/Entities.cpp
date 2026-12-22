@@ -563,6 +563,8 @@ const std::vector<FieldDecl> kSatelliteFields = {
      nullptr, &satRows<&A::clock_step_sizes>},
     {"clock_stepped_m", "", Persist::ColdStart, "", "", nullptr,
      nullptr, &satRows<&A::clock_stepped_m>},
+    {"clock_read_s", "", Persist::ColdStart, "", "", nullptr,
+     nullptr, &satRows<&A::clock_read_s>},
     {"phase_frame_prev", "", Persist::ColdStart, "", "", nullptr, nullptr,
      &satRows<&A::phase_frame_prev>},
     {"disc_pending", "clk_anchor_disc_pending", Persist::Pending, "", "", nullptr, nullptr,

@@ -134,7 +134,7 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     const std::map<std::string, EpochEvents::Slip::SatelliteStepSeen>& sat_step_seen = ep.events.slip.sat_step_seen;
     // ---- End of the bindings ----
     if (!ctx.knobs.cta_step_move) return;
-    const double before_s   = ctx.carry.clock_steps_s.value_or(now_s);
+    const std::optional<double> before_s = ctx.carry.clock_steps_s;
     ctx.carry.clock_steps_s = now_s;   // the next steps run from here, whatever becomes of the epoch
 
     const auto row = [&](const std::string& sat, double step, const char* action, const std::string& detail) {
@@ -144,9 +144,11 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     const auto noteMove = [&](double step) {
         ctx.counters.cta_step_move_max_m = std::max(ctx.counters.cta_step_move_max_m, std::abs(step));
     };
-    // What the users' phases did too: the step of the clock, whatever its value does for it.
+    // The users' phases took the clock's step too, so the emitter reads across it when the value moves by it.  Not across
+    // one that was read late, after an outage: their phases took it at an epoch that is on the wire already.
+    const auto isLate = [&](const EpochEvents::Slip::SatelliteStepSeen& seen) { return before_s && seen.since_s < *before_s; };
     const auto tellEmission = [&](const std::string& sat, double step) {
-        net::putSat(entities, sat, &net::SatelliteState::clock_stepped_m) -= step;
+        if (step != 0.0) net::putSat(entities, sat, &net::SatelliteState::clock_stepped_m) -= step;
     };
     const auto leaveSplit = [&](const std::string& sat, double step) {   // stations that moved together, not the clock
         ++ctx.counters.cta_step_move_split;
@@ -161,10 +163,9 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     for (const auto& [sys, pivot] : pivots) {
         is_pivot.insert(pivot);
         net::PivotLevel& level = net::put(entities.constellations, sys, &net::ConstellationState::pivot_level);
-        if (level.sat != pivot) {   // another satellite has taken the role, at the epoch before
-            level        = net::PivotLevel{};
-            level.sat    = pivot;
-            level.read_s = before_s;
+        if (level.sat != pivot) {   // another satellite has taken the role
+            level     = net::PivotLevel{};
+            level.sat = pivot;
         }
         const bool named = sat_clock_step.count(pivot) > 0;
         const auto it    = sat_step_seen.find(pivot);
@@ -173,17 +174,23 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
             continue;
         }
         ++ctx.counters.cta_step_move_read;
-        level.read_s = now_s;
         const EpochEvents::Slip::SatelliteStepSeen& seen = it->second;
+        const double* const last_read = net::getSat(entities.sats, pivot, &net::SatelliteState::clock_read_s);
+        if (last_read != nullptr && seen.since_s > *last_read) ++ctx.counters.cta_step_move_lost;
         if (seen.split) {
             leaveSplit(pivot, seen.step_m);
             continue;
         }
         if (named && !seen.large && !level.followed) ++ctx.counters.cta_step_move_ordinary;
         const PivotAnswer a = readPivot(level, seen.step_m, seen.large, ctx.knobs.cta_step_move_floor_m);
-        if (a.starts) ++ctx.counters.cta_step_move_followed;
-        if (level.followed || a.settles) tellEmission(pivot, seen.step_m);
+        if (a.starts) {
+            ++ctx.counters.cta_step_move_followed;
+            level.told_m = level.sums.back() - seen.step_m;
+        }
+        if (isLate(seen)) level.told_m += seen.step_m;
         if (a.move) {
+            tellEmission(pivot, level.sums.back() - level.told_m);
+            level.told_m = level.sums.back();
             const long long refs = moveClock(ctx.carry, entities, pivot, a.gone_m);
             level.pinned_m += a.gone_m;
             ++level.moves;
@@ -215,8 +222,12 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
         }
         ++ctx.counters.cta_step_move_carried;
         noteMove(seen.step_m);
-        tellEmission(sat, seen.step_m);
+        if (!isLate(seen)) tellEmission(sat, seen.step_m);
         row(sat, seen.step_m, "move", fmt::format("role=carried;refs={}", refs));
+    }
+    for (const auto& [sat, seen] : sat_step_seen) {   // each is read on from here, applied or left
+        (void)seen;
+        net::putSat(entities, sat, &net::SatelliteState::clock_read_s) = now_s;
     }
 }
 

@@ -6,13 +6,17 @@
  *
  * Ten stations with real detectors see six GPS and five Galileo satellites.  A step of a satellite's clock is in the
  * phases of every station from then on.  Each epoch runs the slip test's reading, the clocks' reading, the release stage
- * and the seam that moves the clocks.  G01 and E01 are the pivots, pinned at 0; no station has them as its reference.
+ * and the seam that moves the clocks.  G01 and E01 are the pivots, pinned at 0; unless a case says so, no station has
+ * them as its reference.
  *
  * Covered:
  *   - a step of a pivot moves its pinned value by minus the step, and not the other pivot's;
  *   - three stations miss the epoch of the step: on their return their differences still hold it, and it is not read
  *     again; the slip test's own reading takes them in as before;
- *   - six miss it, and the four that stay are too few: the six tell it when they are back;
+ *   - six miss it, and the four that stay are too few: the six tell it when they are back in one epoch, and not when they
+ *     come one after another or after more than the anchor's longest gap; the run's end counts what is lost;
+ *   - the same for a satellite that has taken the role meanwhile, and for an ordinary one, which the release then names;
+ *   - four stations have the pivot as their reference and four as an ordinary satellite: read by all eight;
  *   - all but one miss it, and the lone station's epochs end before the clocks are reached: the same;
  *   - none of the stations of the epoch before is there: nothing is read, no step twice, and what the clock does then is
  *     read when they are back;
@@ -82,6 +86,12 @@ const std::string kApplied =
     "    \"carry_coupling_exact_update\": true,\n"
     "    \"cycle_slip\": { \"if_phase_td\": true, \"if_phase_td_sat_centre\": \"satellite\" },\n";
 
+std::set<int> stationsFrom(int first, int last) {
+    std::set<int> s;
+    for (int i = first; i <= last; ++i) s.insert(i);
+    return s;
+}
+
 /// The stations and the run's state, epoch by epoch.
 struct Net {
     LogManager                      log_manager;
@@ -96,11 +106,16 @@ struct Net {
     std::set<std::string>                          shared;
     std::set<std::pair<int, std::string>>          slipped;
     std::vector<std::map<std::string, DropReason>> drops{static_cast<std::size_t>(kStations)};
+    std::set<int>                                  pivot_high;       ///< The stations that have G01 as their reference.
     Steps                                          clock;            ///< What each clock has done so far (m, in the range).
     int                                            e{0};             ///< The epochs so far.
     std::map<std::string, SatelliteStepRead>       slip_test, clocks;   ///< The last epoch's two readings.
 
-    explicit Net(const std::string& tag, const std::string& keys = kApplied) {
+    /// @param tag  Names the configuration's file.
+    /// @param keys The run's settings beyond the bed's.
+    /// @param high The stations that have G01 as their reference from the first epoch on.
+    explicit Net(const std::string& tag, const std::string& keys = kApplied, std::set<int> high = {})
+        : pivot_high(std::move(high)) {
         const fs::path p = gnss_test::tempDir() / ("clock_step_reading_" + tag + ".json");
         {
             std::ofstream f(p);
@@ -137,6 +152,10 @@ struct Net {
         EXPECT_EQ(pinned(System::Galileo), 0.0);
     }
 
+    void pin(const std::string& sat) {
+        net::put(fx->ctx().entities.constellations, System::GPS, &net::ConstellationState::cxu_pivot) = {sat, 0.0};
+    }
+    const ClockAnchorCounters& counters() { return fx->ctx().counters; }
     double pinned(System sys) {
         return net::get(fx->ctx().entities.constellations, sys, &net::ConstellationState::cxu_pivot)->second;
     }
@@ -153,7 +172,8 @@ struct Net {
             o.satellite = sat;
             o.system    = sat[0] == 'G' ? System::GPS : System::Galileo;
             o.time      = GnssTime{kWeek, kTow0 + 30.0 * e};
-            o.elevation = sat == "E02" || sat == (i % 2 ? "G02" : "G03") ? 80.0 : 30.0 + 3.0 * k;
+            o.elevation = sat == "G01" && pivot_high.count(i) ? 88.0
+                        : sat == "E02" || sat == (i % 2 ? "G02" : "G03") ? 80.0 : 30.0 + 3.0 * k;
             o.los       = Eigen::Vector3d(0.0, 0.0, 1.0);
             o.sat_pos   = Eigen::Vector3d::Zero();
             o.rx_pos_linearization = Eigen::Vector3d::Zero();
@@ -199,12 +219,6 @@ struct Net {
     }
 };
 
-std::set<int> stationsFrom(int first, int last) {
-    std::set<int> s;
-    for (int i = first; i <= last; ++i) s.insert(i);
-    return s;
-}
-
 }  // namespace
 
 TEST(ClockStepReading, AStepOfAPivotMovesItsPinnedValue) {
@@ -214,8 +228,8 @@ TEST(ClockStepReading, AStepOfAPivotMovesItsPinnedValue) {
     EXPECT_EQ(n.pinned(System::Galileo), 0.0);
     n.epoch();
     EXPECT_NEAR(n.pinned(System::GPS), -0.50, kTol);
-    EXPECT_EQ(n.fx->ctx().counters.cta_step_move_read, 2 * 13) << "two pivots, every epoch but the first";
-    EXPECT_EQ(n.fx->ctx().counters.cta_step_move_unread, 0);
+    EXPECT_EQ(n.counters().cta_step_move_read, 2 * 13) << "two pivots, every epoch but the first";
+    EXPECT_EQ(n.counters().cta_step_move_unread + n.counters().cta_step_move_lost, 0);
 }
 
 /// The three that were away bring the step again in their differences; the clocks are read from the others.
@@ -243,7 +257,69 @@ TEST(ClockStepReading, AStepNotReadInItsEpochIsReadWhenEnoughStationsAreBack) {
     EXPECT_NEAR(n.pinned(System::GPS), -0.50, kTol);
     n.epoch();
     EXPECT_NEAR(n.pinned(System::GPS), -0.50, kTol);
-    EXPECT_EQ(n.fx->ctx().counters.cta_step_move_unread, 2 * 2) << "both pivots, two epochs";
+    EXPECT_EQ(n.counters().cta_step_move_unread, 2 * 2) << "both pivots, two epochs";
+    EXPECT_EQ(n.counters().cta_step_move_lost, 0);
+}
+
+/// The six come back three by three: a station's differences run from the pivot's last reading in its own first epoch only,
+/// and neither three tell the step.  The pivot is read on, and the loss is counted.
+TEST(ClockStepReading, StationsThatComeBackOneAfterAnotherDoNotTellIt) {
+    Net n("three_by_three");
+    n.epoch({{"G01", 0.50}}, stationsFrom(4, 9));
+    n.epoch({}, stationsFrom(7, 9));
+    EXPECT_EQ(n.clocks.count("G01"), 0u) << "four stations of one span and three of another";
+    n.epoch();
+    EXPECT_EQ(n.clocks.at("G01").n, 7);
+    EXPECT_EQ(n.pinned(System::GPS), 0.0);
+    EXPECT_EQ(n.counters().cta_step_move_lost, 2) << "both pivots were not read twice and are read on";
+}
+
+/// Six stations are away for longer than the clocks are held without news, and come back with their phases a cycle off on
+/// both bands, as a wind-up count that starts anew leaves them: nothing is moved.
+TEST(ClockStepReading, APartialOutageBeyondTheAnchorsGapTellsNothing) {
+    Net n("long_outage", kApplied + "    \"clock_anchor_max_gap_s\": 120.0,\n");
+    for (int k = 0; k < 4; ++k) n.epoch({}, stationsFrom(4, 9));
+    n.epoch({{"G01", 0.107}});
+    EXPECT_EQ(n.clocks.count("G01"), 0u);
+    EXPECT_EQ(n.pinned(System::GPS), 0.0);
+    n.epoch({{"G01", 0.50}});
+    EXPECT_NEAR(n.pinned(System::GPS), -0.50, kTol) << "read on from the epoch before";
+}
+
+/// G04 takes the role while too few stations are there to read it, and steps in the next epoch.  Its pinned value stands
+/// for its clock at its own last reading, from where the six that come back tell the step.
+TEST(ClockStepReading, ASatelliteThatTookTheRoleInTheOutageIsReadFromItsOwnLastReading) {
+    Net n("new_role");
+    n.epoch({}, stationsFrom(4, 9));
+    n.pin("G04");
+    n.epoch({{"G04", 0.06}}, stationsFrom(4, 9));
+    n.epoch();
+    EXPECT_NEAR(n.pinned(System::GPS), -0.06, kTol);
+}
+
+/// An ordinary satellite steps by 6 cm in the epoch in which six stations are away.  On their return the release names it.
+TEST(ClockStepReading, TheReleaseNamesAStepOfTheOutageAtTheReturn) {
+    Net n("release", kApplied + "    \"clock_anchor_step_release\": true,\n");
+    ASSERT_TRUE(n.fx->ctx().knobs.cta_step_move);
+    n.epoch({{"G05", 0.06}}, stationsFrom(4, 9));
+    EXPECT_EQ(n.fx->ep().events.slip.sat_clock_step.count("G05"), 0u);
+    n.epoch();
+    ASSERT_EQ(n.fx->ep().events.slip.sat_clock_step.count("G05"), 1u);
+    EXPECT_NEAR(n.fx->ep().events.slip.sat_clock_step.at("G05"), 0.06, kTol);
+}
+
+/// Four stations have G01 as their reference and four as an ordinary satellite: neither kind alone is enough.
+TEST(ClockStepReading, StationsOfBothKindsReadAPivotTogether) {
+    Net n("both_kinds", kApplied, stationsFrom(0, 3));
+    n.epoch({}, {8, 9});
+    EXPECT_EQ(n.clocks.at("G01").n, 8);
+    EXPECT_EQ(n.slip_test.count("G01"), 0u) << "the slip test counts the kinds apart, as before";
+    n.epoch({{"G01", 0.50}}, {8, 9});
+    EXPECT_NEAR(n.clocks.at("G01").step_m, 0.50, kTol);
+    EXPECT_DOUBLE_EQ(n.clocks.at("G01").share, 1.0);
+    EXPECT_NEAR(n.pinned(System::GPS), -0.50, kTol);
+    n.epoch({}, {8, 9});
+    EXPECT_NEAR(n.pinned(System::GPS), -0.50, kTol);
 }
 
 /// If the six never come back, the pivot is read on by the stations there are, and the step is lost.

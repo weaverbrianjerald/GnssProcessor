@@ -46,10 +46,11 @@
  * (network/solve/ClockStepMove.hpp.)  Such a reading must hold what the clock did since the epoch its kept value stands
  * for, no more and no less.  So it is taken from the station chains whose differences run from that very epoch: the
  * values of a chain that was not there then run over its absence, a step that is applied already included, and those of
- * a chain that came later miss a part.  A station's reference counts also when it has no value of its own, as in the
- * epoch after its gate has fired; without it a satellite that the stations have as reference only is not read in the
- * epoch after its step.  And a chain whose reference has just changed says nothing of that reference: its values have
- * lost their common part.
+ * a chain that came later miss a part.  A satellite that fewer than @ref GnssProcessor::kSatelliteStepMinStations
+ * "kSatelliteStepMinStations" stations have as an ordinary one is read from those and the ones that have it as their
+ * reference together.  A reference counts also when it has no value of its own, as in the epoch after its gate has
+ * fired; without it a satellite that the stations have as reference only is not read in the epoch after its step.  And
+ * a chain whose reference has just changed says nothing of that reference: its values have lost their common part.
  *
  * ## What it cannot see
  *
@@ -92,7 +93,8 @@ struct SatelliteStepFit {
     /// reference satellite's part (its constellation's median part when the reference was not read), or, on a chain the
     /// reference gate has moved, the median part of the chain's satellites.
     std::map<int, double> put_back;
-    /// The satellites of @c fit.col that were read as a reference only.
+    /// The satellites of @c fit.col that were read from the stations that have them as reference (for the clocks, with the
+    /// few others beside them), not by the fit.
     std::set<std::string> reference_only;
     /// How far each reading of a satellite of @c fit.col is off its part (m): a sample less its satellite's and its
     /// station chain's part, or a sharing chain's part plus the one of a satellite read as a reference only.
@@ -110,6 +112,7 @@ struct SatelliteStepRead {
     int    n{ 0 };                  ///< The readings behind it.
     bool   reference_only{ false }; ///< Read from the stations that have it as reference.
     double share{ 0.0 };            ///< Share of the readings that lie nearer to the step than to none.
+    double since_s{ 0.0 };          ///< The epoch the differences behind it run from, when it is read for the clocks (continuous-GPS s).
 };
 
 /// @brief The release test of one satellite's step.
@@ -128,11 +131,14 @@ struct SatelliteStepVerdict {
  *                @ref ifTdSatCentreRow.
  * @param left_out Stations whose samples are not read (they have a @c put_back like any other).
  * @param new_reference Chains that say nothing of their reference: it has just changed (keyed by @ref ifTdSatCentreRow).
+ * @param for_clocks    Read for the clocks themselves: a satellite with too few non-reference samples for the fit is read
+ *                      from those and the chains that share it as reference together.
  * @return The fit; empty parts when no satellite has @ref kSatelliteStepMinStations non-reference samples.
  */
 SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
                                   const std::map<int, double>& moved,
-                                  const std::set<int>& left_out = {}, const std::set<int>& new_reference = {});
+                                  const std::set<int>& left_out = {}, const std::set<int>& new_reference = {},
+                                  bool for_clocks = false);
 
 /**
  * @brief A sample's value with the satellites' own steps taken out: dd - part(satellite) + what the chain gets back.

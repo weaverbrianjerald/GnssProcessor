@@ -45,19 +45,20 @@
  *
  * **The users.**  A clock that steps does so in their phases too, and a change of the a priori product cancels in
  * what they apply, so neither breaks an ambiguity.  The emitter would read such a move as a step of the
- * satellite's phase biases, from about 3 cm on, and declare it; it is told the clock's own steps since the last
- * emission (@c NetworkSatSolution::record_step_m) and reads across them.  Where the value moves by anything else, to
- * the middle of its level at the end of a following, that part is no step of the clock and is declared from the
- * emitter's own bars on.  Nor is a clock mark written for a clock that is let go at its moved value: in the
- * reference files it would step the satellite's phases as well.
+ * satellite's phase biases, from about 3 cm on, and declare it; when a value moves it is told the clock's own steps
+ * behind the move (@c NetworkSatSolution::record_step_m) and reads across them.  The rest it declares from its own
+ * bars on: a move to the middle of a level, and a step that was read late, after an outage, which the users' phases
+ * took at an epoch that was emitted without it.  Nor is a clock mark written for a clock that is let go at its moved
+ * value and told: in the reference files it would step the satellite's phases as well.
  *
  * **Outages.**  The steps are applied in the carry before the epoch's rows are built, so an epoch that ends early
- * keeps them.  The next ones are read from the stations whose phase differences run from that epoch.  A pivot that
- * fewer than five stations read stays where it is, and as soon as five that were away since its last reading are back
- * they tell what it did meanwhile.  If that many never are, or only after more than the anchor's longest gap
- * (network.clock_anchor_max_gap_s), it is read on from there and what it did is lost.  Nor is a step read across a stop
- * of the whole network longer than that: every clock has been let go by then, and the phases have changed by more than
- * the clocks, by whole cycles of their wind-up for instance.
+ * keeps them.  Each satellite is read from its own last reading on, by the stations whose phase differences run from
+ * that epoch.  One that fewer than five stations read stays where it is; when five that were away since then are back
+ * in one epoch, they tell what it did meanwhile.  If they come back one after another, or after more than the anchor's
+ * longest gap (network.clock_anchor_max_gap_s), it is read on from the last epoch and what it did is lost, which the
+ * run's end counts for the pivots.  Nor is a step read across a stop of the whole network longer than that gap: every
+ * clock has been let go by then, and the phases have changed by more than the clocks, by whole cycles of their wind-up
+ * for instance.
  *
  * ## Where it applies
  *
@@ -118,9 +119,9 @@ const char* clockStepMoveOffReason(const GnssConfig& config);
  *
  * Gate: @c NetworkKnobs::cta_step_move (@ref clockStepMoveOffReason); off, nothing is touched.  On, only the pivots'
  * levels are kept until a satellite takes a large step.
- * @param run The run (written: the satellites' clock references in the carry, their @c clock_stepped_m, the
- *            constellations' @c pivot_level, @c clock_steps_s, the counters @c cta_step_move_*, an event row for each
- *            move of a value,
+ * @param run The run (written: the satellites' clock references in the carry, their @c clock_stepped_m and
+ *            @c clock_read_s, the constellations' @c pivot_level, @c clock_steps_s, the counters @c cta_step_move_*, an
+ *            event row for each move of a value,
  *            each step its stations do not bear out or whose clock is not kept yet, and each following that ends).
  * @param ep  The epoch (read: its time and clock, @c events.slip.sat_step_seen and @c sat_clock_step).
  */

@@ -238,13 +238,11 @@ struct ChannelState {
 /// Where a clock pivot's own clock stands by its measured steps (network/solve/ClockStepMove.hpp).
 struct PivotLevel {
     std::string         sat;               ///< The pivot.
-    /// The epoch its pinned value stands for (continuous-GPS s): that of its last reading or, before its first, the one
-    /// in which it took the role.
-    double              read_s{0.0};
     /// Its steps added up since it took the role (m, in the sense of the range): the sums after the last ten epochs that
     /// read one, oldest first.
     std::vector<double> sums{0.0};
     double              pinned_m{0.0};     ///< The sum its pinned value stands for, while it is followed.
+    double              told_m{0.0};       ///< The sum up to which the emission knows its steps, while it is followed.
     int                 settled_ep{0};     ///< Epochs read since its last large step, while it is followed.
     int                 moves{0};          ///< Moves of its pinned value since the following began.
     bool                followed{false};   ///< Its pinned value follows its clock.
@@ -423,10 +421,14 @@ struct SatelliteState {
     /// (network/solve/ClockStepMove.hpp).  Empty where neither reads it.  ColdStart: a resumed run reads the bar's
     /// floor until it has 10 again.
     std::optional<std::vector<double>> clock_step_sizes;
-    /// How far this satellite's clock has stepped since its last emission, by the measured steps the producer follows
-    /// (m, in the clock's own sign; network/solve/ClockStepMove.hpp): the emitter's continuity tests read across it
+    /// The measured steps of this satellite's clock that its value has moved by since its last emission (m, in the
+    /// clock's own sign; network/solve/ClockStepMove.hpp): the emitter's continuity tests read across them
     /// (NetworkSatSolution::record_step_m).  Empty without such a step.  ColdStart.
     std::optional<double> clock_stepped_m;
+    /// The last epoch in which the step of this satellite's clock was read for the clocks themselves (continuous-GPS s;
+    /// network/solve/ClockStepMove.hpp): the next one is read from there.  Empty where steps are not applied to the
+    /// clocks.  ColdStart.
+    std::optional<double> clock_read_s;
     /// The phase-visible frame hold: the satellite's phase-visible correction against the raw a
     /// priori at the previous emitted epoch, holding only that epoch's satellites.  ColdStart.
     std::optional<PhaseFrameSample> phase_frame_prev;

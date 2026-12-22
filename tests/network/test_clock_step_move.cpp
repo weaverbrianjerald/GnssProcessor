@@ -21,7 +21,8 @@
  *     not named does nothing; a satellite whose clock is not kept yet is counted and nothing is created for it;
  *   - a step that its stations do not bear out moves no clock;
  *   - without a step, and in a run that does not apply the steps, nothing moves;
- *   - each move writes an event row, and the emission is told each clock's own steps since its last one;
+ *   - each move writes an event row, and the emission is told the clock's own steps behind each move since its last one,
+ *     and none that was read late;
  *   - a step of the pivot reaches the terms on it of every carried station state (ambiguity, zenith
  *     delay, position), and the row each of them builds says the same of the station before and after;
  *   - the recorded pinned value of a constellation that is absent for an epoch stays;
@@ -73,6 +74,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -156,6 +158,7 @@ struct Step {
     bool                  large{true};      ///< Beyond this clock's own bar.
     bool                  split{false};     ///< Not borne out by its stations.
     std::optional<double> named{};          ///< A rule of the slip layer names it, with this size.
+    bool                  late{false};      ///< Read from the epoch before the last one, after an outage.
 };
 
 /// GPS with the pivot G01 pinned at 0 and G02 to G04 carried and held since the epoch before; five stations.  A
@@ -219,7 +222,7 @@ struct Bed {
         NetworkEpoch& e = fx.newEpoch(tag);
         e.clock = EpochClock{30.0, now(), true};
         for (const auto& [sat, s] : steps) {
-            e.events.slip.sat_step_seen[sat] = {s.m, s.large && !s.split, s.split};
+            e.events.slip.sat_step_seen[sat] = {s.m, s.large && !s.split, s.split, now() - (s.late ? 60.0 : 30.0)};
             if (s.named) e.events.slip.sat_clock_step[sat] = *s.named;
         }
         clockAnchorBeginEpoch(fx.ctx());
@@ -415,20 +418,24 @@ TEST(ClockStepMove, AStepOfACarriedClockMovesItsCarriedValueAndLetsItGo) {
 }
 
 /// The mark that a released clock gets on the wire would step the satellite's phases: none is written for a clock that was
-/// moved by the step it is let go for, and one is for a clock that is let go only.
+/// moved by the step it is let go for, and one is for a clock that is let go only or moved by a step read late.
 TEST(ClockStepMove, AMovedClockIsLetGoWithoutAMark) {
-    for (const bool large : {true, false}) {
-        Bed b(large ? "mark_moved" : "mark_named");
-        const NetworkEpoch& e = b.begin({{"G02", large ? event(0.5) : small(0.15, 0.15)}});
-        b.solve(e, {0.0, large ? 0.5 : 0.85, -0.5, 2.0});
-        EXPECT_EQ(b.counters().cta_trip_slip_clk, 1) << large;
-        EXPECT_FALSE(b.fx.ctx().carry.clk_anchor.sat.at("G02").anchored) << large;
-        EXPECT_EQ(b.counters().cta_marks, large ? 0 : 1) << large;
+    const Step late{0.5, true, false, 0.5, /*late=*/true};
+    for (const auto& [what, step, marks] : {std::tuple{"moved", event(0.5), 0}, std::tuple{"named", small(0.15, 0.15), 1},
+                                            std::tuple{"late", late, 1}}) {
+        Bed b(std::string("mark_") + what);
+        b.begin({});
+        const NetworkEpoch& e = b.begin({{"G02", step}});
+        b.solve(e, {0.0, 1.0 - step.m, -0.5, 2.0});
+        EXPECT_EQ(b.counters().cta_trip_slip_clk, 1) << what;
+        EXPECT_FALSE(b.fx.ctx().carry.clk_anchor.sat.at("G02").anchored) << what;
+        EXPECT_EQ(b.counters().cta_marks, marks) << what;
     }
 }
 
-/// The emission is told how far each clock has stepped since the last one, an epoch that was not emitted included, once.
-/// It is the clock's own step, what the users' phases did too, and not the move of the pinned value.
+/// The emission is told the steps a clock's value has moved by since the last one, an epoch that was not emitted
+/// included, once.  It is the clock's own steps, what the users' phases did too, and not the move of the pinned value;
+/// while the value stands nothing is told, and nothing of a step that was read late.
 TEST(ClockStepMove, TheEmissionIsToldTheClocksOwnSteps) {
     Bed b("emission");
     b.fx.setup().emitter.emplace(0.05, /*emit_clock_disc=*/true);
@@ -442,9 +449,16 @@ TEST(ClockStepMove, TheEmissionIsToldTheClocksOwnSteps) {
     EXPECT_EQ(told(b.begin({{"G02", event(0.25)}})),
               (std::map<std::string, double>{{"G01", -1.25}, {"G02", -0.75}, {"G03", 0.0}, {"G04", 0.0}}));
     EXPECT_EQ(told(b.begin({})), (std::map<std::string, double>{{"G01", 0.0}, {"G02", 0.0}, {"G03", 0.0}, {"G04", 0.0}}));
-    // a followed pivot's small step, which leaves the value where it is
-    EXPECT_DOUBLE_EQ(told(b.begin({{"G01", small(0.004)}})).at("G01"), -0.004);
+    // a followed pivot's small steps: told when the value moves, all of them
+    EXPECT_DOUBLE_EQ(told(b.begin({{"G01", small(0.015)}})).at("G01"), 0.0);
     EXPECT_DOUBLE_EQ(b.pinnedAt(), -1.25);
+    EXPECT_NEAR(told(b.begin({{"G01", small(0.010)}})).at("G01"), -0.025, 1e-12);
+    EXPECT_NEAR(b.pinnedAt(), -1.275, 1e-12);
+    // read late: the values move, and nothing is told
+    EXPECT_EQ(told(b.begin({{"G01", {0.30, true, false, {}, /*late=*/true}}, {"G02", {0.30, true, false, 0.30, /*late=*/true}}})),
+              (std::map<std::string, double>{{"G01", 0.0}, {"G02", 0.0}, {"G03", 0.0}, {"G04", 0.0}}));
+    EXPECT_NEAR(b.pinnedAt(), -1.575, 1e-12);
+    EXPECT_EQ(b.counters().cta_step_move_carried, 3);
 
     Bed c("emission_jitter");
     c.fx.setup().emitter.emplace(0.05, /*emit_clock_disc=*/true);

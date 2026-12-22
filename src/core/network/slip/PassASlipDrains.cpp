@@ -277,21 +277,25 @@ std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView
     }
     if (!v.ctx.carry.clock_steps_s) return out;   // the first epoch
     const double applied_s = *v.ctx.carry.clock_steps_s;
-    const auto   readSince = [&](double since_s) -> std::map<std::string, SatelliteStepRead> {
+    const auto   readSince = [&](double since_s) {
+        std::map<std::string, SatelliteStepRead> reads;
         // Longer than this no clock is held, and the phases hold more than the clocks (the wind-up of an absence).
-        if (v.ctx.knobs.cta_max_gap_s > 0.0 && v.pl_now_s - since_s > v.ctx.knobs.cta_max_gap_s) return {};
-        return satelliteStepReads(satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
-                                                     nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All,
-                                                     left_out, since_s));
+        if (v.ctx.knobs.cta_max_gap_s > 0.0 && v.pl_now_s - since_s > v.ctx.knobs.cta_max_gap_s) return reads;
+        reads = satelliteStepReads(satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
+                                                      nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All,
+                                                      left_out, since_s));
+        for (auto& [sat, read] : reads) read.since_s = since_s;
+        return reads;
     };
     out = readSince(applied_s);
-    const net::ConstellationTable& cons = v.ctx.entities.constellations;
-    net::forEach(cons, &net::ConstellationState::pivot_level, [&](System sys, const net::PivotLevel& level) {
-        const auto* pinned = net::get(cons, sys, &net::ConstellationState::cxu_pivot);
-        if (pinned == nullptr || pinned->first != level.sat || level.read_s == applied_s) return;
-        const auto since_its_reading = readSince(level.read_s);
-        const auto it = since_its_reading.find(level.sat);
-        if (it != since_its_reading.end()) out[level.sat] = it->second;
+    // The clock of a satellite that was not read in that epoch stands where its last reading left it.
+    std::map<double, std::map<std::string, SatelliteStepRead>> earlier;
+    net::forEach(v.ctx.entities.sats, &net::SatelliteState::clock_read_s, [&](const SatId& id, double read_s) {
+        if (read_s == applied_s) return;
+        const auto [reads, fresh] = earlier.try_emplace(read_s);
+        if (fresh) reads->second = readSince(read_s);
+        const auto it = reads->second.find(net::satKey(id));
+        if (it != reads->second.end()) out[it->first] = it->second;
     });
     return out;
 }
@@ -312,7 +316,7 @@ void passAClockStepReleaseStage(const PassAView& v, const std::map<std::string, 
         if (for_clocks) {
             const bool beyond = ordinary_known && r.release;
             const bool shared = s.share >= kSatelliteStepShare;
-            slip_ev.sat_step_seen[sat] = {s.step_m, beyond && shared, beyond && !shared};
+            slip_ev.sat_step_seen[sat] = {s.step_m, beyond && shared, beyond && !shared, s.since_s};
         }
         if (!nc.clock_anchor_step_release) continue;
         ++cnt.clock_step_read;
