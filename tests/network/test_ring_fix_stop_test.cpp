@@ -438,6 +438,9 @@ TEST(RingFixStopSuspend, TheLivingArcsWaitAndTheEndedOnesAreReleased) {
     EXPECT_EQ(S.suspended, 3);
     EXPECT_EQ(S.phase_biases, 1);
     EXPECT_EQ(S.targets, 1);
+    EXPECT_DOUBLE_EQ(S.last_from_s, r.now(0.0));
+    EXPECT_DOUBLE_EQ(S.last_stop_s, r.now(kStopS));
+    EXPECT_FALSE(S.last_tested);   // answered by the test, not by the seam before it
     EXPECT_EQ(r.rf().counters.resume_released[static_cast<std::size_t>(RingFixResumeClass::Unmeasured)], 1);
     EXPECT_EQ(r.events({",network_stop,", ",test,", "links=1", "suspended=3 phase_biases=1"}), 1);
     EXPECT_EQ(r.events({",release,", ",resume,", "class=unmeasured"}), 1);
@@ -630,6 +633,7 @@ TEST(RingFixStopTestStage, TheWrongLinkLeavesTheSolutionAndTheRightOnesStay) {
     EXPECT_EQ(S.edges_named, 0);
     EXPECT_EQ(S.unproven_links, 0);
     EXPECT_EQ(S.untested, 0);
+    EXPECT_TRUE(S.last_tested);
     EXPECT_EQ(r.rf().counters.resume_released[static_cast<std::size_t>(RingFixResumeClass::Shifted)], 1);
     EXPECT_EQ(r.events({",stop_test,", ",tested,", "links=4 accepted=3 released=1 edges_named=0"}), 1);
     EXPECT_EQ(r.events({",stop_test_released,", "G07", "BBBB00SIM", "arc=BBBB00SIM-G07 dof=2"}), 1);
@@ -938,6 +942,7 @@ TEST(RingFixStopTestStage, WithoutAFloatTheIntegersAreKeptAndCountedUntested) {
     EXPECT_EQ(bed.test(), EpochAction::Proceed);
     EXPECT_LT((bed.x_s - primary).cwiseAbs().maxCoeff(), 1e-12);
     EXPECT_EQ(r.rf().stop.untested, 4);
+    EXPECT_FALSE(r.rf().stop.last_tested);   // the clocks are not held beside integers nothing has tested
     EXPECT_EQ(r.rf().stop.accepted, 0);
     EXPECT_TRUE(r.held(1, "G05"));
     EXPECT_TRUE(r.rf().stop_pending.empty());

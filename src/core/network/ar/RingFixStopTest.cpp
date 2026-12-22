@@ -490,13 +490,15 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         const auto L = rf.links.find(*it);
         it = (L == rf.links.end() || !L->second.held) ? rf.stop_pending.erase(it) : std::next(it);
     }
-    if (rf.stop_pending.empty()) {
+    if (rf.stop_pending.empty()) {   // no held integer from before the stop is in this solve
+        if (first_back) S.last_tested = true;
         S.first_test_open = false;
         return EpochAction::Proceed;
     }
     const bool walked = walk.last_stop_s == S.last_stop_s;   // the last stop is one the wind-up was walked through
     const StopLinks under = linksUnderTest(rf, chain, asm_res, est_index_of, first_back && walked ? &walk.through : nullptr);
     if (under.ids.empty() && under.broken.empty()) {   // none is seen again yet
+        if (first_back) S.last_tested = true;
         S.first_test_open = false;
         return EpochAction::Proceed;
     }
@@ -565,6 +567,7 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     }
 
     S.first_test_open = false;
+    S.last_tested = tested && (first_back || S.last_tested);
 
     // ---- The two edges, as events ----
     const std::set<RingFixLinkId> out(rejected.begin(), rejected.end());

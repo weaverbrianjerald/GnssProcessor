@@ -92,6 +92,13 @@ bool ringFixStopEntryEnded(const NetworkRingFix& rf, double last_seen_s) {
     return rf.network_stop_test_level > 0.0 && last_seen_s < rf.stop.last_stop_s;
 }
 
+bool ringFixStopReleasedClock(const NetworkRingFix& rf, double last_fold_s, double now_s, double max_gap_s) {
+    const RingFixStopState& S = rf.stop;
+    if (!(rf.network_stop_test_level > 0.0) || !S.last_tested) return false;
+    if (!(last_fold_s > 0.0) || last_fold_s > S.last_from_s || now_s < S.last_stop_s) return false;
+    return (S.last_from_s - last_fold_s) + (now_s - S.last_stop_s) <= max_gap_s;
+}
+
 void networkRingFixStopRelease(NetworkRun& run, const NetworkEpoch& ep, const std::vector<RingFixLinkId>& ids,
                                RingFixResumeClass cls) {
     if (!run.ctx.carry.ring_fix || ids.empty()) return;   // the gate
@@ -197,6 +204,8 @@ void networkRingFixNetworkStop(NetworkRun& run, const NetworkEpoch& ep) {
     ++S.stops;
     S.longest_s = std::max(S.longest_s, *gap_s);
     S.last_stop_s = now_s;
+    S.last_from_s = now_s - *gap_s;
+    S.last_tested = false;
     S.links += answered;
     S.cascade_links += cascades;
     S.targets += targets;

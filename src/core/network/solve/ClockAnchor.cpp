@@ -13,6 +13,8 @@
 #include "config/GnssConfig.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "network/carry/ClockClone.hpp"      // networkClockCloneRefloat
+#include "network/ar/RingFix.hpp"            // NetworkRingFix::stop (a clock let go by a stop of the network)
+#include "network/ar/RingFixStop.hpp"        // ringFixStopReleasedClock
 #include "network/solve/PivotHandover.hpp"   // datumChangeAffectsKey
 #include "network/assembly/Responses.hpp"       // prmRespond / ResponseSite
 #include "common/GnssIdentity.hpp"           // systemOfSat; phase-space statistic: band wavelengths
@@ -32,6 +34,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "network/driver/Epoch.hpp"        // NetworkEpoch (the solve stages)
 #include "network/driver/Run.hpp"          // NetworkRun
@@ -408,7 +411,10 @@ void clockAnchorFoldCommit(NetworkRunContext& ctx, const std::string& sat,
     // The decoupling edge is detected by the decision because it decides the variance; the
     // state transition, the event and the wire mark belong to the guard.
     if (f.slip_clk)        st.slip_clk_pending = true;
-    else if (f.decoupled)  st.stale_pending    = true;
+    else if (f.decoupled) {
+        st.stale_pending = true;
+        st.gap_from_s    = st.t_last;   // overwritten below
+    }
     if (f.anchored) {
         if (f.floor_hit) ++ctx.counters.cta_floor_hits;
         ++ctx.counters.cta_folded_anchored;
@@ -468,6 +474,7 @@ bool decouple(NetworkRunContext& ctx, NetworkRunTraces& traces, const GnssTime& 
     const bool was_anchored = st.anchored;
     st.anchored = false;
     st.in_band  = 0;
+    st.by_stop  = false;
     if (!was_anchored) return false;   // already LOOSE: no edge, nothing to mark
     // One ANCHORED -> LOOSE edge of one satellite, whatever the cause
     // (gap, datum, ext, statistic): every decoupling edge goes through this path.
@@ -582,9 +589,18 @@ void networkClockAnchorGuard(NetworkRunContext& ctx, const GnssConfig& config_,
         const auto it = anchor.sat.find(sat);
         if (it == anchor.sat.end() || !it->second.stale_pending) continue;
         ++ctx.counters.cta_trip_gap;
+        // A stop of the whole network is no event of a clock: one it alone let go re-couples after one in-band epoch.
+        // The fold has stamped this epoch into t_last.
+        const bool by_stop = ctx.carry.ring_fix
+                          && ringFixStopReleasedClock(*ctx.carry.ring_fix, it->second.gap_from_s,
+                                                      it->second.t_last, ctx.knobs.cta_max_gap_s);
         decouple(ctx, traces, se_time, sat, "gap", std::nullopt,
                  ctx.knobs.cta_max_gap_s,
-                 "carried clock older than the staleness bound");
+                 std::string("carried clock older than the staleness bound") + (by_stop ? ";by_stop=1" : ""));
+        if (by_stop) {
+            it->second.by_stop = true;
+            ++ctx.counters.cta_stop_released;
+        }
     }
     // A satellite clock event the fold already took LOOSE (clockAnchorFoldDecide): the edge
     // is declared here, once, with the step as its statistic.  The prior that met the step
@@ -899,9 +915,9 @@ void networkClockAnchorGuard(NetworkRunContext& ctx, const GnssConfig& config_,
                 // whether the event is over, not whether the clock is quiet at 2 cm
                 // (the re-seed and the next anchored pass answer that).
                 ClockAnchorSat& st = anchor.sat[r.sat];
-                if (bad_nis || bad_abs || forced) { st.in_band = 0; continue; }
+                if (bad_nis || bad_abs || forced) { st.in_band = 0; st.by_stop = false; continue; }
                 ++st.in_band;
-                if (st.in_band >= std::max(1, ctx.knobs.cta_recouple_ep)) {
+                if (st.by_stop || st.in_band >= std::max(1, ctx.knobs.cta_recouple_ep)) {
                     // A re-coupling is a LOOSE -> ANCHORED edge of a
                     // satellite the guard anchored before.  A satellite is born LOOSE, so
                     // its first engagement takes this path too (cta_recouples counts it)
@@ -912,6 +928,8 @@ void networkClockAnchorGuard(NetworkRunContext& ctx, const GnssConfig& config_,
                     st.anchored = true;
                     st.in_band  = 0;
                     ++ctx.counters.cta_recouples;
+                    const bool by_stop = std::exchange(st.by_stop, false);
+                    if (by_stop) ++ctx.counters.cta_stop_recouples;
                     if (prm_recouple)
                         prmRespond(ctx.counters.prm_resp, ResponseSite::ClkAnchorRecouple);
                     // Not marked on the wire: re-engaging a prior whose mean is the
@@ -922,9 +940,9 @@ void networkClockAnchorGuard(NetworkRunContext& ctx, const GnssConfig& config_,
                     // posterior variance instead of resuming a steady-state tight one.
                     traces.emitEvent(se_time, "CLK_ANCHOR", "cta_recouple", r.sat, "",
                                      aw, k, "reengage",
-                                     fmt::format("in_band={};reseed_var={:.3e}",
-                                                 std::max(1, ctx.knobs.cta_recouple_ep),
-                                                 r.post_var));
+                                     fmt::format("in_band={};reseed_var={:.3e}{}",
+                                                 by_stop ? 1 : std::max(1, ctx.knobs.cta_recouple_ep),
+                                                 r.post_var, by_stop ? ";by_stop=1" : ""));
                 }
             }
         }
@@ -1175,6 +1193,10 @@ int networkClockAnchorRunEnd(const NetworkRunEndView& v) {
               c.cta_max_w, ctx.knobs.cta_k,
               c.cta_max_w_sat.empty() ? std::string("(none)") : c.cta_max_w_sat,
               c.cta_max_w_tow);
+    if (c.cta_stop_released > 0)
+        log->info("Network (guarded temporal clock anchor): {} of the gap trip(s) by a stop of the whole network alone, its "
+                  "held integers tested; {} of these clocks held again after their first in-band epoch in place of {}.",
+                  c.cta_stop_released, c.cta_stop_recouples, std::max(1, ctx.knobs.cta_recouple_ep));
     if (ctx.knobs.cta_space != 0) {
         // The phase-space statistic beside the clock statistic.
         // In shadow mode the clock statistic decided; in phase mode the phase one did.
