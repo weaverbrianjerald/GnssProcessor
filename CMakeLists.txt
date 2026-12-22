@@ -1383,6 +1383,26 @@ target_link_libraries(gnss_tests PRIVATE GTest::GTest GTest::Main gnss_core)
 if(MSVC)
     target_compile_options(gnss_tests PRIVATE /bigobj)
 endif()
+# The test files in batches, each compiled as one translation unit (GNSS_UNITY_TESTS, on in a Debug tree with GNSS_UNITY,
+# the one that builds the tests; OFF in place of ON below switches it off everywhere).  scripts/unity_tests.py chooses
+# the batches, so that no file meets a name of its neighbours; a file it gives no batch compiles on its own.  Most
+# batches need /bigobj.
+set(GNSS_UNITY_TESTS_DEFAULT OFF)
+if(GNSS_UNITY AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(GNSS_UNITY_TESTS_DEFAULT ON)
+endif()
+option(GNSS_UNITY_TESTS "Compile the test files of gnss_tests in batches" ${GNSS_UNITY_TESTS_DEFAULT})
+if(GNSS_UNITY_TESTS)
+    execute_process(COMMAND ${Python_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/scripts/unity_tests.py --cmake
+        OUTPUT_VARIABLE GNSS_TEST_BATCHES OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    foreach(test_batch IN LISTS GNSS_TEST_BATCHES)
+        string(REPLACE "|" ";" test_batch "${test_batch}")
+        list(POP_FRONT test_batch test_batch_name)
+        set_source_files_properties(${test_batch} PROPERTIES UNITY_GROUP ${test_batch_name})
+    endforeach()
+    set_target_properties(gnss_tests PROPERTIES UNITY_BUILD ON UNITY_BUILD_MODE GROUP)
+endif()
+message(STATUS "GNSS_UNITY_TESTS: ${GNSS_UNITY_TESTS}")
 # Inject the absolute path to the data/ tree so fixture-backed tests can
 # locate real product files (SP3, RINEX, etc.) without hard-coded paths.
 target_compile_definitions(gnss_tests PRIVATE

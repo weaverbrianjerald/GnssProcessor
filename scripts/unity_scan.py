@@ -21,6 +21,7 @@ does not see a collision through a macro defined in a header, an overload that o
 have itself (the plain build's job: scripts/wt_build.ps1 -Plain).
 """
 import argparse
+import functools
 import os
 import re
 import sys
@@ -53,6 +54,11 @@ def cmake_lists(root):
     return sources, exclude, flagged, int(mb.group(1)) if mb else 16
 
 
+@functools.lru_cache(maxsize=None)
+def read(path):
+    return open(path, encoding='utf-8', errors='replace').read()
+
+
 def strip(text):
     text = re.sub(r'//[^\n]*', '', text)
     text = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
@@ -61,16 +67,16 @@ def strip(text):
     return re.sub(r"'(?:\\.|[^'\\\n])'", "''", text)
 
 
-def declarations(path):
-    """(kind, name, named-namespace scope) of the names a source declares that its batch neighbours see."""
-    raw = open(path, encoding='utf-8', errors='replace').read()
+def declarations(path, every=False):
+    """(kind, name, named-namespace scope) of the names a source declares that its batch neighbours see: those with
+    internal linkage, or with `every` the types, aliases and functions of its named namespaces as well."""
+    raw = read(path)
     macros = set(re.findall(r'^\s*#\s*define\s+(\w+)', raw, re.M)) - set(re.findall(r'^\s*#\s*undef\s+(\w+)', raw, re.M))
     macros = {m for m in macros if not m.endswith(('_HPP', '_H', '_HPP_', '_H_'))}
     text = re.sub(r'^\s*#[^\n]*(?:\\\n[^\n]*)*', '', strip(raw), flags=re.M)
     found, stack, start = [], [], 0
-    for i, c in enumerate(text):
-        if c not in '{};':
-            continue
+    for m in re.finditer('[{};]', text):
+        i, c = m.start(), m.group()
         at_ns = all(s[0] in ('ns', 'anon') for s in stack)
         anon = any(s[0] == 'anon' for s in stack)
         scope = '::'.join(s[1] for s in stack if s[0] == 'ns')
@@ -83,15 +89,15 @@ def declarations(path):
                 if at_ns and piece:
                     h = re.sub(r'^.*;', '', piece).strip()
                     mt = re.match(r'(?:template\s*<.*>\s*)?(?:struct|class|union|enum(?:\s+class)?)\s+(\w+)', h, re.S)
-                    if mt and anon:
+                    if mt and (anon or every):
                         found.append(('type', mt.group(1), scope))
                     elif not mt and (h.endswith((')', 'const', 'noexcept', 'override')) or re.search(r'\)\s*->\s*[\w:<>, ]+$', h)):
                         mf = re.search(r'([A-Za-z_]\w*)\s*\((?:[^()]|\([^()]*\))*\)\s*(?:const)?\s*(?:noexcept)?\s*(?:->.*)?$', h, re.S)
                         if mf and mf.group(1) not in KW and '::' not in h[:mf.start(1)][-2:]:
-                            if anon or re.match(r'(?:template\s*<.*?>\s*)?(?:inline\s+)?static\b', h, re.S):
+                            if anon or every or re.match(r'(?:template\s*<.*?>\s*)?(?:inline\s+)?static\b', h, re.S):
                                 found.append(('function', mf.group(1), scope))
-                    elif re.search(r'=\s*$', h) and (anon or re.search(r'\b(static|constexpr|const)\b', h)):
-                        mv = re.search(r'([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*=\s*$', h)
+                    elif '(' not in h and (anon or re.search(r'\b(static|constexpr|const)\b', h)):
+                        mv = re.search(r'[\w>*&]\s+([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*=?\s*$', h)      # X a = {..}; X a{..};
                         if mv:
                             found.append(('variable', mv.group(1), scope))
                 stack.append(('other',))
@@ -104,7 +110,7 @@ def declarations(path):
             head = piece.split('=')[0]
             if mu:
                 found.append(('using-namespace', mu.group(1), scope))
-            elif ma and anon:
+            elif ma and (anon or every):
                 found.append(('alias', ma.group(1), scope))
             elif not piece.startswith(('using', 'typedef', 'extern', 'friend', 'template', 'namespace')):
                 internal = anon or re.match(r'(?:inline\s+)?static\b', piece) or (
