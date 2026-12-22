@@ -129,9 +129,9 @@ Eigen::MatrixXd denseJacobian(const StationDataRows& rows);
  * @brief The lookup of a station's parameter set for the observation equation.
  *
  * Answers for a parameter with the index of its slot and the slot's linearization point; a
- * parameter the set does not hold (the receiver phase clock and the troposphere gradients of
- * the single-receiver filter, a satellite signal the station was not given) has a negative
- * column.
+ * parameter the set does not hold (the receiver phase clock, the troposphere gradients unless
+ * network.estimate_tropo_gradients is on, a satellite signal the station was not given) has a
+ * negative column.
  */
 class NetView {
 public:
@@ -165,8 +165,8 @@ struct StationRowInputs {
     /// The receiver code-bias parameter of a code signal.  Its frequency helper keeps the
     /// default GLONASS channel table, the helper the seeds have always scaled by.
     ReceiverBiasResolver rx_bias;
-    /// Per constellation name, the phase signals that may have a satellite phase-bias
-    /// parameter; a constellation or an empty map admits every signal.
+    /// Per constellation name, the phase signals that may have a satellite phase-bias parameter;
+    /// a constellation absent from the map, or an empty map, admits every signal.
     std::map<std::string, std::set<std::string>> phase_bias_allowlist;
     /// Logging, for the rules that report (the stored-geometry check, the seeds).
     LogManager*          log_manager;

@@ -2,9 +2,9 @@
  * @file ZwdCarry.cpp
  * @brief Zenith wet delay (ZWD) carry: the between-epoch prior on each station's wet delay and the unconditional record of its ZWD column for snapshots.
  *
- * Each station has one ZWD state. When the carry (network.carry_zwd), the post-resume seam
- * window (network.zwd_seam_reseed) or snapshot capture is active, the harvest stores each
- * station's posterior after the solve in net::StationState::zwd (value, variance, time of the
+ * Each station has one ZWD state. When the carry (network.carry_zwd), the post-resume seam window
+ * (network.zwd_seam_reseed) or snapshot capture is active, and the phase-leveling carry is past its warm-up, the
+ * harvest stores each station's posterior after the solve in net::StationState::zwd (value, variance, time of the
  * stash and, with network.carry_conditional_coupling, its regression on the shared border).
  * When the carry or the seam window is active, the next epoch's station build turns that entry
  * into a prior on the ZWD column, with the variance grown by a random walk over the time since
@@ -13,9 +13,9 @@
  * The file has four parts:
  * - Station build steps (networkZwdRowCapture, networkZwdCarryPrior). They run in the parallel
  *   per-station produce of PASS B (networkPassB_) and write only their own station's slot.
- * - The event response of the float vehicle's in-block route (zwdSlipLatchStations,
- *   zwdEventDrop, networkZwdEventResponse). It runs serially: before PASS B for a slip latch,
- *   and inside the post-fit RAIM for a per-arc attribution.
+ * - The event response of the float vehicle's in-block route (zwdSlipLatchStations, zwdEventRespond,
+ *   networkZwdEventResponse). It runs serially: before PASS B for a slip latch, and inside the post-fit RAIM for a
+ *   per-arc attribution or a prior-channel flag; the harvest notes its re-coupling (zwdNoteRecouple).
  * - The harvest (networkHarvestZwd, networkZwdSeamWindowStep). It runs serially after the solve and
  *   is called by networkHarvestLocalCarries (network/carry/LocalCarryHarvest.hpp).
  * - The run-end report (networkZwdSeamRunEnd).
@@ -128,9 +128,9 @@ StationStep networkZwdRowCapture(StationBuild& build) {
     // fresh ZWD rows even without the carry. Record only: there is no carry lookup
     // and no fold, and the state vector is read as a copy, so the solve is unchanged.
     // Skipped when the carry step (networkZwdCarryPrior) already recorded the same
-    // fields (R.pl_zwd_present). It sits outside that step's legacy_local_inject
-    // gate on purpose, so the capture also works during the phase-leveling warmup
-    // window and on runs without phase leveling.
+    // fields (R.pl_zwd_present). It sits outside that step's legacy_local_inject gate, so the record is also made in
+    // the phase-leveling warmup window and without phase leveling; the harvest that stashes it runs in neither
+    // (networkHarvestLocalCarries calls networkHarvestZwd only when carry_warm), so no row is captured there.
     if (!(zwd_capture && !R.pl_zwd_present)) return StationStep::Next;
     const int tropo_idx = st.params.zwd;   // -1: the station has no wet-delay column
     if (tropo_idx >= 0) {
@@ -184,8 +184,8 @@ void networkZwdCarryPrior(StationCarryFrame& carry) {
     // row, which would repeat a station-common direction that every carried
     // ambiguity row already asserts. Conjoined with pl_blk_on, so a station-epoch
     // on the per-column route is never touched and keeps the diagonal ZWD row.
-    // The loader disables the knob (with a warning) unless carry_zwd and
-    // phase_leveling_local_block are both on; this is the live half of that gate.
+    // The loader disables the knob (with a warning) without carry_zwd, phase_leveling, the coupling carry and a local
+    // block (phase_leveling_local_block or the float_kf vehicle), or with carry_invariant; this is its live half.
     const bool   zwd_blk_on    = ctx.knobs.zwd_blk_on;
     const net::StationTable& sta_rows = ctx.entities.stations;   // read-only: the parallel produce
     // ---- End of the bindings ----
@@ -232,15 +232,15 @@ void networkZwdCarryPrior(StationCarryFrame& carry) {
                                     R.pl_zwd_injected = true;   // a carry prior was actually folded
                                 }
                             }
-                            // A diagonal ZWD row emitted while the in-block route is
-                            // armed is a fallback. Either the station had no block
-                            // this epoch (no carried ambiguities, or the carry is
-                            // not warm for the ambiguity half), or the block's
-                            // factorization failed after the ridge retry
-                            // (n_pl_blk_fallback attributes which). The behaviour
-                            // falls back to the plain diagonal carry, never to
-                            // "no ZWD memory", but it is not the route under test,
-                            // so it is counted.
+                            // A ZWD row emitted here while the in-block route is armed
+                            // is a fallback, and a scalar coupling row: that route
+                            // needs the coupling carry. Either the station built no
+                            // block this epoch (no other carried column, or the legacy
+                            // datum's pivot station), or the block's factorization
+                            // failed after the ridge retry (n_pl_blk_fallback says
+                            // which). The behaviour falls back to the per-column carry,
+                            // never to "no ZWD memory", but it is not the route under
+                            // test, so it is counted.
                             if (zwd_blk_on && R.pl_zwd_injected)
                                 ++R.pl_blk_zwd_fallback_diag;
                         }
@@ -335,10 +335,10 @@ void networkZwdEventResponse(NetworkRun& run, const NetworkEpoch& ep, const Epoc
     const RelevelEpochState& relevel = events.slip.relevel;
     // ---- End of the bindings ----
     if (!ctx.knobs.zwd_event_on) return;
-    // The decoupling edge for a slip latch: the station's carried wet delay is erased before
-    // PASS B builds its block, so the column folds no prior this epoch (its birth state: the
-    // column has no a priori row), and this epoch's harvest re-creates the entry from this
-    // epoch's posterior. The re-coupling edge is that entry's first fold, counted and
+    // The decoupling edge for a slip latch, before PASS B builds the station's block. With
+    // network.zwd_event_inflate_m the carried wet delay is kept and its variance raised. At 0 it is erased, so the
+    // column folds no carried prior this epoch (at most the birth row), and this epoch's harvest re-creates the
+    // entry from this epoch's posterior; that entry's first fold is the re-coupling edge, counted and
     // identified at the harvest (zwdNoteRecouple) from the record the erase opens.
     for (const int i : zwdSlipLatchStations(relevel)) {
         const double inflate_m = ctx.knobs.zwd_event_inflate_m;
@@ -382,8 +382,8 @@ void networkHarvestZwd(NetworkRun& run, const NetworkEpoch& ep, HarvestBorder& b
     // on which station-epochs have a block. When off, `cols` is untouched and
     // PlHarvestBlock::C has no ZWD column.
     const bool   zwd_blk_on  = ctx.knobs.zwd_blk_on;
-    // Capture: a run that writes snapshots records the ZWD posterior every epoch,
-    // so every snapshot carries ZWD rows.
+    // Capture: a run that writes snapshots records the ZWD posterior at every epoch this harvest runs (phase leveling
+    // on and past its warmup), so a snapshot written after that carries ZWD rows.
     const bool   zwd_capture   = ctx.knobs.zwd_capture;
     // Seam window (network.zwd_seam_reseed): open for a bounded run of epochs after
     // a warm resume.
@@ -442,9 +442,9 @@ void networkHarvestZwd(NetworkRun& run, const NetworkEpoch& ep, HarvestBorder& b
             var = (vard.size() > 0) ? vard(0) : -1.0;
         }
         if (!(var > 0.0) || !std::isfinite(var)) continue;
-        // Prior-residual census row for the ZWD carry. The ZWD carry has no slip,
-        // jump or innovation screen of its own, so this census is how its prior is
-        // checked against the posterior. `folded` is recorded directly
+        // Prior-residual census row for the ZWD carry. Off the float vehicle the ZWD carry has no slip, jump or
+        // innovation screen of its own, so this census is how its prior is checked against the posterior; on it the
+        // event response acts at a slip latch and at RAIM flags. `folded` is recorded directly
         // (R.pl_zwd_injected, set by the PASS B injector) and needs no reproduction.
         // The prior is read before the stash below overwrites it. The row is gated
         // on an inject-capable epoch (carry on or seam window open), so a
@@ -497,10 +497,10 @@ void networkHarvestZwd(NetworkRun& run, const NetworkEpoch& ep, HarvestBorder& b
         // Both edges of the event response at the harvest, read before the stash replaces
         // the entry (measure-only: nothing on the solve path reads the record).  A station
         // with no entry has it re-created here, and its record stamps the creation (a station
-        // with no open record is a first sighting).  A station with an entry closes its open
-        // edge at the entry's first fold, or re-couples after an absence within the horizon;
-        // the fold's step (this posterior minus the carried value) over the folded prior's
-        // sigma is the re-coupling's normalized step.
+        // with no open record is a first sighting).  A station with an entry closes the open edge of an entry
+        // re-created here at its first fold (the edge an inflation opened stays open), or re-couples after an
+        // absence within the horizon; the fold's step (this posterior minus the carried value) over the folded
+        // prior's sigma is the re-coupling's normalized step.
         if (zwd_event_on) {
             const int sta = static_cast<int>(i);
             const LocalCarry* zprev = net::get(sta_rows, StationId{sta}, &net::StationState::zwd);
@@ -534,9 +534,9 @@ void networkHarvestZwd(NetworkRun& run, const NetworkEpoch& ep, HarvestBorder& b
         // equals `var`, the pure conditional). The stash then points at the same
         // PlHarvestBlock as the ambiguity entries, so next epoch's inject pairs
         // ZWD with ambiguity by pointer equality, as it pairs ambiguity with
-        // ambiguity. A ZWD whose harvest failed above does not reach here: its
-        // entry keeps blk = nullptr, and every pair with it is zeroed and counted
-        // (pl_blk_zwd_missing_cross), which is the safe degrade.
+        // ambiguity. A ZWD whose harvest failed above does not reach here: its last
+        // entry stays, with an older harvest's block (or none), so every pair of it with a column
+        // stashed now is zeroed and counted (pl_blk_zwd_missing_cross), which is the safe degrade.
         if (zblk && zcross.size() == zblk->C.rows()) {
             const Eigen::Index zrow = zblk->C.rows() - 1;   // the appended column
             zblk->C.row(zrow) = zcross.transpose();

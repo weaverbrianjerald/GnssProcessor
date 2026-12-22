@@ -9,8 +9,8 @@
  * @c network.state_snapshot_chain_capture the snapshot carries that memory as one section of its
  * own, from its header line @c CHAIN,v2,<fingerprint> through @c CHEND, in four parts, each written
  * and read by its owner:
- *  - the broadcast group-delay latch and the window it was latched over (the setup's
- *    @c sat_gf_target_m), lines @c GW and @c GD, here;
+ *  - the broadcast group-delay latch (the setup's @c sat_gf_target_m, lines @c GD) and the writing run's
+ *    processing window (line @c GW), here;
  *  - the chain's memories in the entity tables (the vertices seen in earlier trees, the last
  *    election's tree roots, the root row's pinned receiver phase-bias targets, the pinned lives
  *    of the tree edges, the arcs' anchor ages, the leveling carries' re-level stamps, the
@@ -26,11 +26,11 @@
  *
  * With @c network.resume_chain_restore a warm resume stages the section and
  * @ref networkChainMemoryRestore puts each part back before the first epoch, when the section's
- * fingerprint matches the run's; the leg then uses the saved latch in place of latching over its
- * own window, and its first election judges each restored pinned life on the leg's own ledger and
+ * fingerprint matches the run's; the leg then uses the saved latch in place of the one it has latched over its own
+ * window, and its first election judges each restored pinned life on the leg's own ledger and
  * flags.  A section that is absent or refused restores nothing (counted and logged) and the warm
- * resume goes on.  Run counters are not saved (each leg reports its own), nor is the near-null
- * monitor's measure-only state.
+ * resume goes on.  Not saved: the run counters; the ring fix's near-null, window and post-fit monitors; its settle,
+ * wide-lane window and tree-edge tests; and, per link, the bar on released integers and the marks of a sign release.
  */
 
 #include <cstdint>
@@ -51,7 +51,7 @@ struct NetworkRun;
  * step-class pairs, whose order indexes the emitter's step baselines.
  *
  * @param config The configuration.
- * @return One token per key or list entry, in a fixed order.
+ * @return One token per group of keys, optional key or list entry, in a fixed order.
  */
 std::vector<std::string> networkChainMemoryFingerprintTokens(const GnssConfig& config);
 
@@ -65,7 +65,7 @@ std::uint64_t networkChainMemoryFingerprint(const GnssConfig& config);
 /**
  * @brief Write the chain memory section of the snapshot (network.state_snapshot_chain_capture).
  *
- * Called by the snapshot writer after the epoch's emit; reads the run and changes nothing.
+ * Called by the snapshot writer after the epoch's emit, and by the restore for network.resume_chain_dump; read-only.
  *
  * @param run The run: its configuration (the header's fingerprint), the setup's latch, the entity
  *            tables, the ring fix and the emitter.

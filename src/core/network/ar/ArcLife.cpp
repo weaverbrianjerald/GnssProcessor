@@ -7,7 +7,7 @@
 
 #include "network/ar/ArcLife.hpp"
 
-#include "network/state/RunContext.hpp"     // ctx.arc_ledger, ctx.entities.arcs (the leveling carry), the station table (amb_flag_ep)
+#include "network/state/RunContext.hpp"     // ctx.entities.arcs (ledger record, leveling carry), the station table (amb_flag_ep)
 #include "network/state/ArcLedger.hpp"          // ArcRecord, ArcState
 #include "network/driver/RunTypes.hpp"    // LocalCarry
 #include "network/state/Entities.hpp"     // net::ambKey

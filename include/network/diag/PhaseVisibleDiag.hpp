@@ -18,7 +18,7 @@
  *    is graded offline (the sim's true @f$D@f$ is constant within a phase-datum era).
  *
  * Seam contract: a free function over the run context that owns no state; the open window
- * lives in @c ctx.carry, the run totals in @c ctx.counters.  The solve and every product are
+ * and the run totals live in @c ctx.counters.  The solve and every product are
  * untouched; with the knob off the seam returns before reading anything.
  */
 #ifndef GNSSPROCESSOR_NETWORK_PHASE_VISIBLE_DIAG_HPP
@@ -83,7 +83,7 @@ void networkPhaseVisibleMonitor(NetworkRun& run, const NetworkEpoch& ep);
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the phase-visible consistency (PVN).
+ * @brief Run-end report: the phase-visible consistency.
  *
  * The phase-visible consistency diagnostic.
  *

@@ -112,15 +112,15 @@ StationStep networkGlonassAnchorRows(StationBuild& build) {
     //       only the sum IFB + alpha*I, leaving I_s free);
     //   (2) the {IFB(k)} <-> GLONASS-ISB common mode, unanchored unless a
     //       central-channel k=0 satellite is up (GLONASS has only ~2-3).
-    // One loose zero-mean prior row is appended per GLONASS per-slot IFB
-    // column and per GLONASS per-satellite iono column to regularize exactly
-    // those directions.  This is product-safe: the emitted satellite clock
+    // One loose prior row is appended per GLONASS per-slot IFB column and per
+    // GLONASS per-satellite iono column, holding it at its linearization value (its seed),
+    // to regularize exactly those directions.  This is product-safe: the emitted satellite clock
     // depends only on the data-determined IFB+alpha*I sum (and the
     // cross-station consensus), never on how this unobservable split is
-    // resolved, so anchoring the split toward zero does not perturb the
-    // shared clock.  Weight 1.0 (sigma 1 m) sits well above the kernel's
-    // relative PD floor (1e-12 * d_max, d_max ~ the 1e10 pivot ambiguity
-    // pins), so even the pivot block stays PD.  Built into the station's own
+    // resolved, so anchoring the split at the seeds does not perturb the
+    // shared clock.  Weight 1.0 (sigma 1 m) sits well above the kernel's relative PD floor (1e-12 of
+    // the largest pivot, ~ the 1e10 ambiguity pins, or of the median pivot under
+    // network.station_pd_pin_aware), so even the pivot block stays PD.  Built into the station's own
     // block (no shared write); inert for stations without GLONASS and when
     // the flag is off.
     if (!(config_.enableGlonassNetwork())) return StationStep::Next;

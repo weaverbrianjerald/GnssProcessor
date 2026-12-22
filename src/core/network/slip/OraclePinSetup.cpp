@@ -29,8 +29,8 @@ void networkOraclePinArm(NetworkRun& run, LogManager& log_manager_) {
     // holds the float ambiguities in scope at the fixture's true integers so the
     // remaining error can be located.  It is constructed only when such an event
     // is armed; every call site tests the pointer, so the off path is structurally
-    // byte-identical.  As for the slip oracle above, the load throws on a missing
-    // or mis-pointed fixture: a silently degraded pin would report the model's
+    // byte-identical.  As for the slip oracle (network/slip/SlipOracle.cpp), the load throws
+    // on a missing or mis-pointed fixture: a silently degraded pin would report the model's
     // error budget without the ambiguities held, which would be read as the
     // ceiling the pin exists to measure.
     bool any_pin = false;

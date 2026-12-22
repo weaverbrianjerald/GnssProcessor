@@ -5,7 +5,7 @@
  */
 
 #include "network/ar/RingFix.hpp"
-#include "network/ar/RingFixWindow.hpp"  // ringFixSignBand (the elevation bands)
+#include "network/ar/RingFixWindow.hpp"  // nothing of it is used here (ringFixSignBand: RingFixPostfit.cpp)
 #include "network/ar/RingFixScreen.hpp"  // the link ionosphere screen of the epoch's whole pairs
 #include "network/qc/CrossSectionTest.hpp"   // the settle test's robust standardization and tail
 #include "network/ar/ArcGraph.hpp"   // arcgraph::Dsu, the components of the settled flags
@@ -503,8 +503,8 @@ void ringFixWlRead(NetworkRingFix& rf, RingFixLink& L, const RingFixDecideObs& o
     L.wl_run_n2 = ev.gate.n2;
 }
 
-/// Refuse mode, a link not decided at this epoch: when the other tests alone would have decided it, its decision is
-/// due from here on.  Noted once an arc, and reported with the epoch's refusal.
+/// Refuse mode, a link not decided at this epoch: when the tests before the window test have passed for the persistence
+/// count, its decision is due from here on.  Noted once an arc, and reported with the epoch's refusal.
 void ringFixWlNoteDue(NetworkRingFix& rf, RingFixLink& L, const RingFixDecideObs& o, RingFixEvent& ev, double now_s) {
     RingFixWlWindow& W = rf.wl_window;
     if (W.mode != RingFixWlWindowMode::Refuse || L.wl_due_s >= 0.0 || L.wl_due_run < rf.persist_epochs) return;
@@ -842,7 +842,7 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                 }
             }
             // The moving averages of the chord's code residuals, the near-null signature (network.ring_fix.nn_guard,
-            // and network.ring_fix.entry_revalidate, which reads it at a cut).
+            // nn_monitor, and network.ring_fix.entry_revalidate, which reads it at a cut and at a kept re-host).
             if ((rf.nn_guard || rf.entry_revalidate || rf.nn_monitor) && o.have_code && std::isfinite(o.code_gf_m)
                 && std::isfinite(o.code_if_m)) {
                 ++L.nn_n;
@@ -900,13 +900,13 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                 refuse(RingFixRefuse::Lattice);
                 continue;
             }
-            // A bar on the integers (a cut of the tree-edge test): the pair stays refused until the bar ends.
+            // A bar on the integers (a tree-edge cut's or a sign release's): the pair stays refused until the bar ends.
             if (now_s < L.barred_until_s && ev.gate.n1 == L.barred_n1 && ev.gate.n2 == L.barred_n2) {
                 refuse(RingFixRefuse::Barred);
                 continue;
             }
-            // The window test of the wide lane (network.ring_fix.wl_window_test), read where every other test of the
-            // epoch has passed: the persistence count then runs over epochs at which both agree.
+            // The window test of the wide lane (network.ring_fix.wl_window_test), read where the tests before it have
+            // passed; in refuse mode the persistence count then runs over epochs at which both agree.
             if (rf.wl_window.mode != RingFixWlWindowMode::Off) {
                 ringFixWlRead(rf, L, o, ev);
                 if (rf.wl_window.mode == RingFixWlWindowMode::Refuse && !ev.wl_window.pass) {
@@ -938,7 +938,7 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                 refuse(RingFixRefuse::Persist);
                 continue;
             }
-            // The wide lane's own bound, last: a refusal here names a link every other test would decide.
+            // The wide lane's own bound, after the persistence count; the settle test, the screen and the cap follow.
             if (rf.wl_frac_max > 0.0 && ev.gate.frac_wl > rf.wl_frac_max) { refuse(RingFixRefuse::WlFraction); continue; }
             if (rf.settle_test) {   // tested after the loop, against the epoch's other candidates
                 settle_pending.push_back({&o, ev, settle_idx});
@@ -1055,7 +1055,7 @@ std::vector<RingFixEvent> ringFixReleaseStep(NetworkRingFix& rf,
         RingFixRelease cause = RingFixRelease::Gap;
         if (it != obs.end()) {
             const RingFixHoldObs& o = it->second;
-            if (L.rebase_stamps && o.carry_ok) {   // a cut release erased its carried entries
+            if (L.rebase_stamps && o.carry_ok) {   // its carried entries were erased, re-opened or missing
                 L.stamp1 = o.stamp1;
                 L.stamp2 = o.stamp2;
                 L.rebase_stamps = false;

@@ -35,9 +35,9 @@
  *   sigma_hat_post = target_g / α²_g                        -> 1 at convergence
  * ```
  *
- * @c sigma_hat_post is LASER's @f$\hat\sigma_i^2@f$, the variance of unit weight
- * of group g under the weights the solve used, and is emitted per group per epoch
- * as the slide prescribes (@c network_carry_vce_apply.csv).
+ * @c sigma_hat_post is LASER's @f$\hat\sigma_i^2@f$ formed on the factor after this epoch's step, the one the next
+ * epoch's folds use: a step that neither the slew nor a clamp clips makes it 1 whatever the data say.  It is
+ * emitted per group per epoch (@c network_carry_vce_apply.csv).
  *
  * ## The redundancy belongs in the target
  *
@@ -107,9 +107,9 @@
  * No deflation below the hand floors.  No measurement-side R adaptation: adaptive
  * q on the measurement side was falsified, and this class acts on the
  * prediction side only.  No per-satellite factors: factors are pooled per
- * constellation.  No Rate component: the field is
- * always rate-frozen by constant-gap collinearity, so only the Floor is scaled.
- * No BIQUUE.
+ * constellation.  No factor of its own for the Rate component: the field is
+ * always rate-frozen by constant-gap collinearity, so one factor scales the whole fold variance (the carried
+ * variance, q times the gap and the floor alike).  No BIQUUE.
  *
  * ## Isolation / testing
  *
@@ -155,7 +155,7 @@ public:
     /// Why a group did not step this epoch (@c kNone, whose name is "", means it stepped).
     enum class Freeze : int {
         kNone = 0,
-        kEpochDirty,   ///< the epoch was contaminated (datum handover / reref storm).
+        kEpochDirty,   ///< the caller marked the epoch contaminated: a clock-pivot handover (StashStatus.cpp).
         kWarmup,       ///< the group is below @c carry_vce_apply_min_rows effective rows with redundancy (@c n_eff_r).
         kNoTarget      ///< the monitor could not form a positive, finite target.
     };
@@ -166,7 +166,7 @@ public:
         char        sys    = '\0';    ///< RINEX constellation letter (G/E/C/R…); '\0' = pooled.
         double      alpha2 = 1.0;     ///< the live variance factor (≥ 1 by construction).
         double      target = 1.0;     ///< last formed robust_var_r / hand_fold_var_r.
-        double      sigma_hat_post = 1.0; ///< LASER's σ̂² under the weights actually used = target/α².
+        double      sigma_hat_post = 1.0; ///< LASER's σ̂² = target/α², with the α² after this epoch's step.
         double      robust_floor = 0.0;   ///< monitor readback (m²), uncorrected for redundancy, for the trace.
         double      hand_fold_var = 0.0;  ///< monitor readback (m²), for the trace.
         double      robust_var_r = 0.0;   ///< monitor readback (m²): the target's numerator.
@@ -183,7 +183,7 @@ public:
         long long   n_slew_up    = 0; ///< steps clipped by the slew limiter, inflating.
         long long   n_slew_down  = 0; ///< steps clipped by the slew limiter, deflating.
         long long   n_ceiling_ep = 0; ///< epochs spent pinned at @c carry_vce_apply_max.
-        long long   n_unit_ep    = 0; ///< epochs spent pinned at 1 (target below the hand floor).
+        long long   n_unit_ep    = 0; ///< stepped epochs at 1 (target at or below 1: the hand fold variance suffices).
         double      alpha2_max   = 1.0; ///< largest α² reached over the run.
     };
 
@@ -238,7 +238,7 @@ public:
     /**
      * @brief Whether a carry family is scaled by this instance.
      * @param family_slot @ref Family value (a slot outside 0 to @c kNumFamilies - 1 is never wanted).
-     * @return true when @p family (slot) is scaled by this instance.
+     * @return true when the family of @p family_slot is scaled by this instance.
      */
     bool wants(int family_slot) const {
         return any_ && family_slot >= 0 && family_slot < kNumFamilies

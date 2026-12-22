@@ -402,7 +402,7 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
     // Iono in the local block: the station's present per-LOS iono columns become
     // block indices n_amb … n_amb+k−1, appended before the ZWD so the ZWD keeps
     // its invariant that the appended column is the last row.  Every per-column
-    // solve below then gathers (N_rr⁻¹)_{c_a, icol} at no extra cost, the same
+    // solve of the kinds' harvests (networkHarvestColumn) then gathers (N_rr⁻¹)_{c_a, icol} at no extra cost, the same
     // gather that already covers the ambiguity-ambiguity terms.  R.pl_iono is
     // PASS B's record of what it pushed, so a station whose block was never built
     // keeps `cols` as it was.
@@ -411,7 +411,7 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
     if (iono_in_cols)
         for (const auto& t : R.pl_iono) cols.push_back(std::get<1>(t));
     // ZWD in the local block: the station's ZWD column becomes the block's last index,
-    // so every per-column solve below gathers its
+    // so every per-column solve of the kinds' harvests gathers its
     // (N_rr⁻¹)_{c_a, zcol} cross term at no extra cost, the same gather that
     // already covers the ambiguity-ambiguity terms.  It is appended after the
     // ambiguity columns so the pl rows keep their indices `a`; networkHarvestZwd
@@ -420,7 +420,7 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
     // Receiver clock in the local block: the station's receiver-clock (and ISB)
     // columns become the next block indices, appended after the iono columns and
     // before the ZWD so the ZWD keeps its last-row invariant.  Every per-column
-    // solve below then gathers (N_rr⁻¹)_{c_a, rcol} at no extra cost.
+    // solve of the kinds' harvests then gathers (N_rr⁻¹)_{c_a, rcol} at no extra cost.
     const Eigen::Index rxclk_row0 = static_cast<Eigen::Index>(cols.size());
     const bool rxclk_in_cols = rxclk_blk_on && !R.pl_rxclk.empty();
     if (rxclk_in_cols)
@@ -461,7 +461,7 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
     } catch (...) { return sb; }
     // Local block (network.phase_leveling_local_block or the float_kf vehicle): this
     // station-epoch's harvest cross-covariance block C(a,b) = (N_rr⁻¹)_{c_a c_b} over
-    // `cols`.  One shared_ptr per station-epoch, filled row by row below from
+    // `cols`.  One shared_ptr per station-epoch, filled row by row by the kinds' harvests from
     // each column's own n_c solve (the gather stationRegression already performs),
     // and referenced by every entry stashed at this harvest.  It is re-stashed
     // whole every epoch from the posterior, so Σ does not drift across epochs; the

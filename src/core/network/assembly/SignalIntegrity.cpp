@@ -189,8 +189,8 @@ void networkSignalIntegrity(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
                 for (const std::string& b : cur) {
                     auto mit = a.missing_since.find(b);
                     if (mit != a.missing_since.end()) {
-                        // A reference band is back and the LOS never went away, so
-                        // the producer registered no gap for it.  This is the flicker
+                        // A reference band is back and the LOS never went away.  While another phase tracked on, the
+                        // row-level gap tier registered nothing (the per-signal tier may have).  This is the flicker
                         // case (the design case in SignalIntegrity.hpp).
                         regained.insert(b);
                         a.missing_since.erase(mit);
@@ -291,8 +291,8 @@ void networkSignalIntegrity(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
                     // ambiguity column would enter that block carrying no information
                     // and trip the per-station positive-definiteness (PD) guard,
                     // turning a per-arc demotion into a whole-station exclusion.
-                    // Erasing the observable makes the column all-zero, and the
-                    // unobservable-state drop in networkSplitStation removes it.
+                    // With the observable erased, PASS B's births prune the ambiguity before
+                    // the split; it is born again at the first epoch its phase is back.
                     // raw_observed is left untouched: the slip detectors own it, have
                     // already run this epoch, and must keep seeing the true tracking
                     // state.
@@ -339,7 +339,7 @@ void networkSignalIntegrity(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
                 // The keys are built from this epoch's bands and are not gated on a
                 // live ambiguity in the parameter set.  `networkBirthLocalStates`
                 // prunes every ambiguity whose phase observable is absent, with no
-                // grace epoch (except keys held by the soft-LLI / gap bridge), so a
+                // grace epoch (at a present station; an absent one keeps its set), so a
                 // re-entering LOS and a regained band normally have no state at this
                 // point.  Gating on one would make every counter below read zero and
                 // every insertion a no-op while the log stayed clean.  The funnel is
@@ -386,13 +386,13 @@ void networkSignalIntegrity(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
                         if (any_marked) ++ctr.lli_at_reentry_funnelled;
                     }
                 } else if (state == SignalIntegrityState::FlickerRegain && refloat_on) {
-                    // FlickerRegain: reset unconditionally.  No detector can see a
-                    // flicker (MW and geometry-free (GF) both need the same dual pair
-                    // on both sides of the step, and the missing band breaks that),
-                    // so `any_marked` is expected false and is not consulted.
+                    // FlickerRegain: reset unconditionally.  No time-difference detector can see a
+                    // flicker (MW and geometry-free (GF) both need the same dual pair on both sides of the
+                    // step, and the missing band breaks that); the per-signal gap tier can, and answers through
+                    // the free-epoch latch, which `any_marked` does not read, so it is not consulted.
                     long long n_ins = 0, n_seed = 0;
                     for (const std::string& amb : amb_keys) {
-                        // Same gating as the MW / LLI drain (network/slip/SlipQc.cpp).
+                        // Same gates as the MW / LLI drain (SlipQc.cpp), which also fills the free-epoch latch.
                         // The raw set is written too: a band that vanished and came
                         // back is a raw observable event.  With
                         // estimation.global_vtec_sh.rep_error_d5_keep on, the spherical

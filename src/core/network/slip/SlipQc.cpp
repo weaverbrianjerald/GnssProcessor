@@ -8,9 +8,9 @@
  * The first three drains were moved here from the SB_SLIP block of
  * ApplicationNetwork.cpp at decomposition INC-6 (see
  * docs/record/network_decomposition_plan.md).  The PASS-A parallel scan that fills
- * PassABuffers, and the calls into the drains below, live in
- * Application::networkPassASlipScan_ (ApplicationNetworkAssembly.cpp, INC-7);
- * the SB_SLIP D0b timer bracket in ApplicationNetwork.cpp wraps that call.
+ * PassABuffers is in network/slip/PassASlipScan.cpp and the calls into the drains below in
+ * network/slip/PassASlipDrains.cpp; Application::networkPassASlipScan_ (ApplicationNetworkAssembly.cpp) drives both
+ * and calls the T0 repair drain itself, all inside the SB_SLIP D0b timer bracket of ApplicationNetworkEpoch.cpp.
  * The three relocated drains open with a short alias block that binds the
  * former runNetwork() local names (buffer slots, trace stream, event
  * forwarder), so the relocated code reads with its original names.
@@ -337,13 +337,13 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
     // MW detector (mw_detect) → refloat: the iono-safe complement to the IF-phase TD.
     // Two signals, neither of which uses the geometry-free ionosphere, so both stay
     // valid at the 30 s product rate (unlike the TurboEdit MW+GF integer repair):
-    //   (a) a confident wide-lane integer jump collected in PASS A (sta_mw_refloat);
+    //   (a) a wide-lane jump admitted in PASS A (sta_mw_refloat): a confident integer, or the evidence rule's flag;
     //   (b) the receiver's own LLI loss-of-lock flag (bit 0) on a carried signal,
     //       which the receiver sets on a cycle slip or re-acquisition and which
     //       also marks real slips that MW and IF cannot see.
     // Either one refloats the affected ambiguity (marks it pending-reseed so PASS B
-    // re-estimates it from this epoch's data) and never applies an integer, so a
-    // wrong wide-lane integer cannot bias the gauge.  Serial and station-ordered,
+    // re-estimates it from this epoch's data) and applies no integer, so a wrong wide-lane integer cannot bias
+    // the gauge; only the delta bridge below uses the integer, to shift a carried level.  Serial and station-ordered,
     // hence deterministic.  The refloat matters only when the carry is warm; cold,
     // the detection is diagnostic (the free per-epoch estimate needs no reseed).
     // On the legacy pivot datum refloat_signal never touches stations[0], whose
@@ -505,8 +505,8 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
         int n_mw = 0, n_lli = 0, n_lli_supp = 0;
         std::string mw_detail;
         // --- Bridge v2 pend sweep (once per epoch, serial): expire stale pends
-        // and replace the ones whose MW integer arrived in the same epoch as the
-        // T1 flag (their corroborating free re-level was harvested last epoch).
+        // and replace the ones whose MW integer arrived in the same epoch as the T1 flag or, under relevel_bridge_gf,
+        // that hold a GF row (their corroborating free re-level was harvested last epoch).
         const bool bridge_v2 = relevel_pend && bridge_arcs
                             && carry_warm
                             && config_.networkCycleSlipRelevelDeltaBridge();
@@ -664,7 +664,7 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
             }
         for (int i = (datum_active ? 0 : i_lo); i < n_sta_total; ++i) {
             if (!present[i]) continue;
-            // (a) confident wide-lane integer slips detected in PASS A.  A satellite
+            // (a) wide-lane slips admitted in PASS A (a confident integer, or the evidence rule).  A satellite
             // can slip on several signal-pairs at once (multi-freq); refloat every
             // band but count, log and emit once per (station, satellite).
             std::set<std::string> mw_done;
@@ -1138,19 +1138,19 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
     //     elevation.  Flag if |dd_i − med| exceeds it.
     //  4. A flagged arc has its detector gradient reset (a fresh arc next epoch,
     //     whatever the carry state); under if_phase_td_reseed_on_flag the gradient is
-    //     kept instead as the next epoch's origin, so that epoch is still evaluated
-    //.  When the carry is warm, both band
+    //     kept instead as the next epoch's origin, so that epoch is still evaluated.
+    //     An arc the satellite clock event rule keeps is left alone.  When the carry is warm, both band
     //     ambiguities are marked pending-reseed so PASS B refloats them (less any
-    //     band the band scope or the common-band scope keeps).  Clean survivors
+    //     band the common-band scope keeps).  Clean survivors
     //     then update the station-pair EWMA; slips are excluded, so the scale does
     //     not absorb the events it has to catch.
     //
     // The detector's own reference-satellite common-mode slip keys, which the
     // per-pair pool cannot see, are folded in too.  Thresholds are deliberately
-    // loose; the sharper pass is left to a post-estimation phase validation that
-    // is not built yet.  Serial and station-ordered, hence deterministic.  On the
-    // legacy datum the pivot has no detector; under the prioritized datum every
-    // station has one.
+    // loose; the sharper pass is the post-fit RAIM on the phase residuals
+    // (network/qc/Raim.hpp).  Serial and station-ordered, hence deterministic.  On the
+    // legacy datum the pivot has no detector; under the prioritized datum every station has one, and under the eq34
+    // chain the former pivot has one only with network.cycle_slip.unpinned_station_detectors.
     if (config_.networkCycleSlipIfPhaseTd()) {
         const double k_mad        = config_.networkCycleSlipIfPhaseTdKMad();
         const double floor_frac   = config_.networkCycleSlipIfPhaseTdFloorFrac();
@@ -1162,16 +1162,16 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
         // pair per satellite (its first two distinct phase bands).  Every other
         // pair is then unwatched, and the equal-count case that the common-band
         // scope's IF-TD veto exists to close stays open on all of them.  `all`
-        // evaluates every pair, each on its own gradient chain in the detector and
-        // its own pool here (`by_pair` is already keyed by pair kind), so the first
-        // pair's samples, centre, scale and thresholds are unchanged and the new
-        // pairs are a pure addition.
+        // evaluates every pair, each on its own gradient chain in the detector and in the
+        // pool of its pair kind here.  `by_pair` is keyed by the pair label alone, so a first
+        // pair keeps its samples, centre, scale and thresholds unless an added pair has the
+        // same label (GPS L1C_L5Q joins the pool of Galileo's L1C_L5Q).
         const bool iftd_all_pairs =
             config_.networkCycleSlipIfPhaseTdPairs() == NetworkIfPhaseTdPairs::All;
 
         // Post-flag re-seed (slip-ladder defect 2): a flag keeps the
         // satellite's flag-epoch gradient instead of restarting its chain, so the next
-        // epoch has a double difference (see step 4 below).
+        // epoch has a double difference (step 4 above).
         const bool reseed_on_flag =
             config_.getNetworkConfig().slip_qc.if_phase_td_reseed_on_flag;
 
@@ -1799,9 +1799,9 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
             }
         }
 
-        // Delta bridge: candidates whose (station, sat, pair) met no IF-TD sample
-        // this epoch are counted as unpaired; their bands stay in the free set
-        // (safe fallback).
+        // Delta bridge: the candidates no pend took this epoch are counted as unpaired: no flagged IF-TD sample of
+        // their (station, sat, pair), a flag that made no pend, or the twin of the candidate a pend took (the MW
+        // detector gives one per band).  Their bands stay in the free set (safe fallback).
         if (bridge_on)
             for (const auto& c : relevel->mw_cands)
                 if (!c.consumed) ++bridge_cnt->bridge_fallback_unpaired;
@@ -2031,8 +2031,8 @@ void networkSlipDrainWindupRestart(const GnssConfig& config_,
             // usually left the model set: its ambiguity column was pruned with the
             // gap, and PASS B's pre-pass re-creates it only after this drain.  A walk
             // of the live ambiguity map alone then matches nothing while the PASS-B
-            // inject folds the leveling carry across the step (
-            // on the 6 h field arm all 28 restarts inside the carry horizon matched
+            // inject folds the leveling carry across the step (measured
+            // on a 6 h field arm: all 28 restarts inside the carry horizon matched
             // no live column).  The live columns stay the target when the arc kept
             // them; otherwise the target is the (station, satellite)'s leveling carry
             // entries still inside the carry horizon, on the synthesised key the
@@ -2115,8 +2115,8 @@ void networkSlipDrainWindupRestart(const GnssConfig& config_,
                 ++qc_cnt.wu_restart_cold;
             } else {
                 // Warm, inside the carry horizon, and nothing to free: no live
-                // column and no leveling carry entry inside the horizon (an arc
-                // that never reached the carry, or one the band scope kept whole).
+                // column and no usable leveling carry entry inside the horizon (an arc
+                // that never reached the carry, or one the arc ledger calls dead).
                 // Counted apart from the responses, so a run whose restarts all
                 // land here reads as unanswered rather than answered (invariant
                 // #4).
@@ -2337,8 +2337,8 @@ GapArcOutcome gapReentryRespondArc(
     // measurement pre-pass (networkBirthLocalStates) re-creates
     // it only after this drain, so a walk would match and free nothing.  This is
     // the key format the PASS-B inject site reads and the one the gap-reentry arc
-    // classification synthesizes, so a freed arc reads `shifted_fresh` there by
-    // construction.
+    // classification synthesizes, so a freed arc reads fresh there by construction
+    // (`shifted_fresh`, `clean_fresh` or `unmeas_fresh`, by the break's level verdict).
     const std::string amb_key = StateKeys::makeAmbiguityKey(satellite, sig);
 
     // "Is there anything to protect?" is a question about the carry.  A
@@ -2354,9 +2354,9 @@ GapArcOutcome gapReentryRespondArc(
         }
     }
     // Under carry_invariant the DD chord test would need
-    // NetworkInvariantCarryDriver, a runNetwork local that does not
-    // reach this seam (ctx carries carry_sat_vertex / carry_group_id,
-    // not the driver).  So every re-entry is treated as protectable
+    // NetworkInvariantCarryDriver (run.engines.carry_driver), which this seam
+    // does not receive (the entity tables hold only its vertex and group ids,
+    // carry_vertex and group_id).  So every re-entry is treated as protectable
     // there, the conservative direction: the C3c funnel insert is
     // idempotent, and an arc with no carried chord re-taps fresh, as it
     // would have anyway.  The cost is that gap_reentry_no_carry cannot
@@ -2479,8 +2479,8 @@ const RawSlipObs* gapReentryFindRow(const RawSlipEpoch& raw, int i,
 }
 
 /// The phase signals of @p row that are present with a matching code, or an
-/// empty set when the row carries no per-signal list (the per-signal tier
-/// unarmed).  An empty set is passed to the responder as a null pointer, which
+/// empty set when the row carries no per-signal list (neither the per-signal tier nor
+/// the three-carrier test armed).  An empty set is passed to the responder as a null pointer, which
 /// keeps the broader unreachable count instead of reporting a zero.
 std::set<std::string> gapReentryPresentSignals(const RawSlipObs* row) {
     std::set<std::string> out;
@@ -2661,7 +2661,7 @@ const CoresumedGroup* coresumedShareFor(const CoresumedGroups& groups, int i,
     return &it->second;
 }
 
-/// True when an earlier drain of this epoch (the MW, LLI, IF-TD or wind-up drain)
+/// True when an earlier drain of this epoch (MW, LLI, IF-TD, GF jump, three-carrier or wind-up)
 /// already put the ambiguity of (@p i, @p satellite, @p sig) in the free set.  The
 /// share then has nothing to add: the set is idempotent, and a second response
 /// would only count the arc twice and trace it twice.  Always false without the
@@ -2791,9 +2791,9 @@ void networkSlipDrainGapReentry(std::vector<NetStation>& stations,
         }
         const GapCause primary = g.shifted ? GapCause::Shifted
                                            : (lli_set ? GapCause::Lli : GapCause::Unmeas);
-        // With the ledger armed, this tier's detections,
-        // verdicts and traces are everything above, unchanged so an A/B can still
-        // read what the raw tier saw, and the response moves to the ledger loop
+        // With the ledger armed, this tier's verdict counts are everything above,
+        // unchanged so an A/B can still read what the raw tier judged; the response
+        // and its `reentry_relevel` rows move to the ledger loop
         // below.
         if (ledger_driven) continue;
         bool voided_pends = false;
@@ -2807,8 +2807,8 @@ void networkSlipDrainGapReentry(std::vector<NetStation>& stations,
         // --- Extra channels of the same two bands (R3) --------
         // This tier keys on the satellite and frees the tracker's one phase per band.
         // That is the whole modelled set on a one-channel-per-band posture, but not
-        // under `processing.channel_mode: all`: there the station also carries every
-        // other admitted phase attribute of those bands, each an ordinary float arc
+        // under `processing.channel_mode: all` or `network.second_phase_channel`: there the station also carries
+        // other admitted phase attributes of those bands, each an ordinary float arc
         // with its own carried level, and a whole-row gap takes all of them down
         // together.  The per-signal tier cannot pick them up either, because it
         // skips by construction every satellite this tier already owns
@@ -3368,8 +3368,8 @@ void networkSlipQcConfigure(NetworkRun& run) {
     sp.gap_reentry_lli         = sq.gap_reentry_lli;
     sp.gap_reentry_unmeasurable = sq.gap_reentry_unmeasurable;
     // Per-signal rider of the same response.  It also arms the
-    // per-signal half of the compute and qualify passes, so a run with it off
-    // never builds or reads a per-signal list.
+    // per-signal half of the compute and qualify passes; the three-carrier test arms the
+    // compute half too, so only a run with both off builds no per-signal list.
     sp.gap_reentry_per_signal  = sq.gap_reentry_per_signal;
     sp.gap_reentry_per_signal_unmeasurable = sq.gap_reentry_per_signal_unmeasurable;
     // The co-resumed share of the per-signal tier: a verdict on one returning
@@ -3382,15 +3382,15 @@ void networkSlipQcConfigure(NetworkRun& run) {
     sp.tracker_modeled_first   = sq.tracker_modeled_first;
     // With the ledger re-entry armed, the response's population is the arc
     // ledger's admitted lifecycle, and the raw tiers become the verdict source,
-    // looked up per arc.  The loader already refuses the knob without the roster, the roster
-    // read and the row-level response, so no interlock is re-tested here.
+    // looked up per arc.  The loader already disarms the knob without the roster read (network.roster_tracker)
+    // or the row-level response, and the roster is built on every run, so no interlock is re-tested here.
     // Unarmed, both drains stay on their raw-driven path.
     sp.ledger_reentry          = config_.networkLedgerReentry();
     sp.ledger_reentry_refloat  =
         config_.networkLedgerReentryNoVerdict() == LedgerReentryNoVerdict::Refloat;
     // The GF-row capture needs the qualified raw verdicts (bridge v3 E4).
     sp.bridge_gf           = config_.networkCycleSlipRelevelBridgeGf();
-    // The CS-GF authority has the same need.  The LV-6 census arms its advance:
+    // The CS-GF authority has the same need.  The level census arms its advance:
     // the kernel is instrumentation (SPEC_level_authority_internal §3).  Arming
     // iono_cs flips decisionInstrumentArmed(), so census A/B pairs must pin
     // cycle_slip.gap_instrument in both arms.
@@ -3419,12 +3419,12 @@ void networkSlipQcArmWavelengthProvider(NetworkRun& run, LogManager& log_manager
     SlipQcChannel& slip_qc = run.engines.slip_qc;
     auto& slip_raw_trace       = traces.slip_raw_trace;
     // ---- End of the bindings ----
-    // Wavelength provider for the raw-slip path, gated on the streams openAll just
-    // opened.  It is built here because it needs log_manager_, which the traces
-    // unit does not hold.  The raw-slip provider serves three consumers (the trace, the LLI qualification and the gap classifier) and is built when any
-    // of them is armed, per spec §1: "compute once per epoch when any consumer
-    // needs it".  With none armed it stays null and the raw-observable path is
-    // skipped.
+    // Wavelength provider for the raw-slip path.  It is built here because it needs log_manager_, which the traces
+    // unit does not hold, and after openAll, which opens the raw-slip trace.  It serves every consumer that
+    // SlipQcParams::anyConsumer lists (the trace, the LLI qualification, the gap instrument, the two gap re-entry
+    // tiers, the GF-row capture, the CS-GF authority, the GF jump trigger and the three-carrier test), per spec §1:
+    // "compute once per epoch when any consumer needs it".  The test of the trace's stream is true also when the
+    // stream was never opened (no failure is set), so the provider is built, and the rows formed, on every run.
     if (slip_qc.params.anyConsumer(static_cast<bool>(slip_raw_trace)))
         slip_qc.utils = std::make_unique<PppUtils>(log_manager_);
 }

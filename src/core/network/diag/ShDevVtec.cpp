@@ -80,7 +80,7 @@ void networkShDevVtec(NetworkRun& run, const NetworkEpoch& ep) {
     // accumulates at the true rate (the per-LOS iono temporal-accumulation
     // channel).  Carried in vertical TECU via the layer-0 mapping (elevation-
     // stationary).
-    // Insertions happen only here (serial), never in the assembly.
+    // Insertions happen here and at a warm resume (both serial), never in the assembly.
     if (sh_dev_on) {
         const auto& iwh = config_.getIonosphereWeightingConfig();
         const double Re_h = shc.earth_radius_km * 1000.0;
@@ -296,8 +296,8 @@ void networkShDevCarryAge(NetworkRun& run, const NetworkEpoch& ep) {
     // subject to the erase-policy split below.  The funnel's per-signal keys project to the
     // satellite (union semantics; an LLI single-band event still resets the
     // per-sat state).  The funnel is filled before this stage runs, so the erase
-    // lands in the epoch the slip was seen and a corrupted pre-slip deviation never
-    // constrains a post-slip row.
+    // lands in the epoch the slip was seen.  Every producer of the funnel inserts under
+    // network.carry_invariant only: without it the funnel is empty and no slip erases a deviation.
     if (!sh_dev_on) return;
     std::set<std::string> slipped_los;   // "STATION|SAT" projection of the funnel
     std::set<std::string> raw_los;       // the raw-detector-confirmed subset
@@ -321,8 +321,8 @@ void networkShDevCarryAge(NetworkRun& run, const NetworkEpoch& ep) {
     net::eraseIf(los_rows, &net::LosState::sh_dev, [&](const LosId& id, ShDevCarry& dc) {
         const double dt = now_s - dc.t_s;
         if (!slipped_los.empty() && slipped_los.count(nameKey(id))) {
-            // Erase-policy split: a
-            // raw-confirmed slip (MW/LLI/IF-TD this epoch) aliases n·λ into
+            // Erase-policy split: a raw-confirmed slip (the funnel's raw subset: every
+            // PASS A drain and the integrity and admission refloats) aliases n·λ into
             // the GF iono, so the pre-slip deviation is invalid and is erased.
             // A re-tap from the previous epoch's innovation gate alone (97 % have no raw observable
             // step) is iono tension the deviation exists to absorb: keep the

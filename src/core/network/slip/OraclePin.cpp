@@ -952,7 +952,7 @@ void networkOraclePinPriors(StationCarryFrame& carry) {
     // The alias lines of networkPassB_ this function reads, verbatim.
     auto& stations = setup.stations;
     const bool phase_datum_prioritized = ctx.knobs.phase_datum_prioritized;
-    // Simulation-only oracle ambiguity pin (filter/NetworkOraclePin): this epoch's
+    // Simulation-only oracle ambiguity pin (network/slip/OraclePin): this epoch's
     // pin table, built serially before PASS B and only read here.  A const pointer,
     // null on every run with no `oracle_pin` event armed, so the produce loop's pin
     // block is unreachable when off (standing invariant #6).
@@ -962,9 +962,9 @@ void networkOraclePinPriors(StationCarryFrame& carry) {
     const bool   opin_on = (opin_table != nullptr) && !opin_table->empty();
     // ---- End of the bindings ----
 
-    // --- Simulation-only oracle ambiguity pin (filter/NetworkOraclePin) --
-    // One diagonal local prior row per pinned ambiguity column, of the same
-    // shape as pl_emit_row's diagonal branch: a real (Λ, η) pair, never an
+    // --- Simulation-only oracle ambiguity pin (network/slip/OraclePin) --
+    // One diagonal local prior row per pinned ambiguity column, of the same shape as
+    // networkAmbCarryEmitRow's diagonal branch: a real (Λ, η) pair, never an
     // `x_lin` shift (docs/record/SPEC_lane_slip_response.md §7.2: a shift of x_lin
     // alone is an exact solve no-op, which is why the pin does not also
     // write LocalCarry::value_abs).

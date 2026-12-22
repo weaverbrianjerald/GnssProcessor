@@ -38,20 +38,20 @@
  *
  *   uncheckable (@f$r_i < \varepsilon@f$)  ×  large centred innovation (@f$s_i > S@f$)
  *
- * Neither half alone suffices.  Healthy single-frequency risers are uncheckable
- * with small @f$s@f$ and are kept.  Storm extremes
- * carry large @f$s@f$ on healthy @f$r@f$, and the redundant network absorbs and
+ * It is read only on the row classes of network.prefit_event_classes (code, sh and other by default, not phase).
+ * Neither half alone suffices.  Healthy single-frequency risers are uncheckable with small @f$s@f$ and are kept.
+ * Storm extremes carry large @f$s@f$ on healthy @f$r@f$, and the redundant network absorbs and
  * localizes them.  The intersection identifies a parked error with a very small
  * false-positive surface, and it fires for as long as the cell stays parked,
  * before the discharge.
  *
  * ## The two censuses
  *
- *  - **Row redundancy:** per station and data class, the row count, the
- *    redundancy mass @f$\sum r_i@f$, the uncheckable count, and among uncheckable
- *    rows the largest centred @f$s_i@f$ with its (station, satellite, class)
- *    identity.  The cross-flag emits a `REDUNDANCY` / `uncheckable_hot_cell`
- *    event, rate-limited per cell.
+ *  - **Row redundancy:** over all swept data rows, per epoch the row count, the uncheckable count and
+ *    the largest centred @f$s_i@f$ on an uncheckable row; for the run the two counts, the redundancy
+ *    mass @f$\sum r_i@f$ and that largest @f$s_i@f$ with its (station, satellite, class) identity.
+ *    Nothing is kept per station or per class.  The cross-flag emits a `REDUNDANCY` /
+ *    `uncheckable_hot_cell` event, rate-limited per cell.
  *  - **Unobservable locals:** the state-side complement.  Local columns
  *    whose @f$N_{rr}@f$ LDLᵀ pivot is below a relative floor carry no information
  *    this epoch.  The one-observation-one-state case appears in the row census instead, as
@@ -73,9 +73,9 @@
  *    largest centred @f$s@f$ exceeds it gets a targeted single-station sweep at
  *    the next epoch (about 2 to 5 ms).  The cheap tier detects a large deviation;
  *    the redundancy sweep then tests whether that row is checkable.
- *  - A flight-recorder trip epoch (an armed `network.rhs_attrib_tow` window)
- *    always forces a full sweep, so the attribution dump and the redundancy
- *    census describe the same epoch.
+ *  - A flight-recorder trip epoch (an armed `network.rhs_attrib_tow` window, or a trip raised this epoch under
+ *    `network.rhs_attrib_on_trip`) always forces a full sweep, so the attribution dump and the census describe
+ *    the same epoch.  The earthquake response (`network.station_open_response`) asks for full sweeps too.
  *
  * ## Reading the numbers on an unconverged run
  *
@@ -90,12 +90,12 @@
  *    innovation about 0, but at a station whose receiver clock is not yet
  *    absorbed into the linearization point the station's other phase rows sit at
  *    the clock offset (tens to hundreds of km for receivers with unsteered
- *    clocks).  The fresh arc is then the outlier against its station's median,
- *    at r = 0 exactly, and it cross-flags.  On the same cold start this gave
- *    0.11 % of data rows as hot cells.
+ *    clocks).  The fresh arc is then the outlier against its station's median, at r = 0 exactly.
+ *    It cross-flags only when network.prefit_event_classes names phase (0.11 % of data rows on the
+ *    same cold start); by default an uncheckable phase row is counted and never cross-flagged.
  *
  * Both statements are true of a converging system (the cell is uncheckable and
- * is far from its station's common mode), so they are not suppressed here.  The
+ * is far from its station's common mode); beyond that class rule they are not suppressed here.  The
  * thresholds are calibrated for, and the field gates run on, a converged warm
  * leg; a cold smoke exercises the wiring, not the alarm.
  *
@@ -141,8 +141,8 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * does no census work.
  *
  * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx),
- *            run.traces (traces). Read: run.config (config_), run.log (log),
- *            run.setup.stations (stations), run.engines.est (est).
+ *            run.traces (traces). Read: run.config (config_), run.log (log), run.setup.stations (stations),
+ *            run.setup.parallel_on and run.setup.n_threads (same names), run.engines.est (est).
  * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se),
  *           ep.solve.plan.shared_datum (plan_datum), ep.assembly.asm_res (asm_res),
  *           ep.assembly.est_index_of (est_index_of), ep.solve.x_s (x_s),
@@ -165,11 +165,11 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  *     this epoch).
  *   - @c x_s = ep.solve.x_s: The epoch's accepted post-fit shared solution. The census itself
  *     does not read it (@f$r_i@f$ depends on the geometry alone), but the block-Baarda
- *     (BlockFormal) and congruence riders on this sweep need
- *     the post-fit residual @f$y - A_s x_s - A_r x_r@f$. The census forms it once per swept
- *     station and passes it to both, and the riders inherit the census's stride and escalation
+ *     (BlockFormal), congruence and variance-factor riders on this sweep need
+ *     the post-fit residual @f$y - A_s x_s - A_r x_r@f$. The census forms it for each swept
+ *     station and passes it to all three, and the riders inherit the census's stride and escalation
  *     schedule instead of adding their own. The binding is the final accepted solution,
- *     after any within-epoch re-solve; an empty vector disarms both riders.
+ *     after any within-epoch re-solve; an empty vector disarms the three riders.
  *   - @c rhs_trip_pending = ep.events.qc.rhs_trip_pending: A trip reason raised earlier this
  *     epoch (non-empty forces a full sweep).
  * @param events The epoch's events; writes census (the epoch-status scalars and the hits).
@@ -265,8 +265,8 @@ inline bool isUncheckableHotCell(double r, double s, double eps, double hot_sigm
  *               sweeps and a run does not wait `stride` epochs for its first
  *               measurement.
  * @param stride @c network.redundancy_census_stride (≤ 0 ⇒ escalation-only).
- * @param trip   A flight-recorder trip epoch, which always forces a full sweep
- *               so the attribution dump and the census describe the same epoch.
+ * @param trip   A flight-recorder trip epoch, or one the earthquake response asks for (its screen on
+ *               demand): always a full sweep, so the attribution dump and the census describe one epoch.
  * @return True when this pass runs the full sweep: a trip epoch, or a stride phase pass
  *         (@p ep a multiple of a positive @p stride).  False sweeps only the stations the cheap
  *         tier flagged on the previous epoch.
@@ -306,8 +306,8 @@ std::vector<Eigen::Index> unobservableLocalColumns(const Eigen::VectorXd& pivots
  *
  * Read from the station's parameter set through the assembly's state-index to local-column
  * map (@c h2local).  The labels: @c iono:\<sat\>, @c amb:\<key\> (the ambiguity's state key,
- * "G05_L1C"), @c rxcb:\<key\>, @c rpb:\<key\>, @c zwd and @c rx_clock.  A column nothing here
- * names (an inter-system bias, a phase colour) is absent: the census reports it by position
+ * "G05_L1C"), @c rxcb:\<key\>, @c rpb:\<key\>, @c zwd, @c tgrad:n, @c tgrad:e and @c rx_clock.  A column nothing
+ * here names (an inter-system bias, a phase colour, a position offset) is absent: the census reports it by position
  * (@c loc<column>).
  *
  * @param R   The station's assembly of the epoch.
@@ -350,9 +350,9 @@ struct RedundancyCensusCounters {
     // assertion.
     long long redun_passes = 0;             ///< seam invocations (the denominator for everything else).
     long long redun_sweeps = 0;             ///< epochs on which at least one station was swept.
-    long long redun_sweeps_full = 0;        ///< of those, stride/trip full sweeps.
-    long long redun_sweeps_targeted = 0;    ///< of those, escalation-driven single-station sweeps.
-    long long redun_sweeps_trip = 0;        ///< of the full sweeps, those forced by a flight-recorder trip epoch.
+    long long redun_sweeps_full = 0;        ///< of those, full sweeps (stride, trip or the earthquake response).
+    long long redun_sweeps_targeted = 0;    ///< of those, sweeps of only the stations escalated the epoch before.
+    long long redun_sweeps_trip = 0;        ///< of the full sweeps, those on a trip epoch (the stride may match too).
     long long redun_station_sweeps = 0;     ///< (station, epoch) pairs swept: the real cost unit.
     long long redun_pre_stations = 0;       ///< of the swept stations, those whose kernels the parallel pre-pass computed (network.parallel_redundancy_census).
     long long redun_escalate_flagged = 0;   ///< (station, epoch) latches raised by the free tier: the escalation's opportunity count.

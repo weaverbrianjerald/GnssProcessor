@@ -55,7 +55,7 @@ std::vector<std::string> secondPhaseCompanions(
     std::vector<std::string> out;
     // With no latched phase this epoch the band has no canonical row, so there is
     // nothing for a phase to be second to.  An allow-listed phase that arrives is the
-    // fallback case, which the caller counts and does not add.
+    // fallback case: it is not added, and the PASS A slip scan counts it.
     if (selected_phase.empty()) return out;
     for (const std::string& sig : allow_list) {
         if (sig == selected_phase) continue;                  // the canonical phase itself
@@ -140,10 +140,10 @@ int networkSecondPhaseScopeRunEnd(const NetworkRunEndView& v) {
     const std::vector<NetStation>& stations = v.setup.stations;
 
     // ---- Second phase channel (network.second_phase_channel) ------
-    // Run-end line, printed only when armed, for the same reason as the second code
-    // channel's: a second-phase row looks like the latched one in every trace and on
-    // the wire, and the effect is which satellite families reach the registration bar,
-    // so the run states it here.  The row count accumulates inside the parallel produce
+    // Run-end line, printed only when armed.  The contributions table counts the
+    // second-phase rows (data_phase_second) and the events trace names each cell's edges (tier
+    // SPC); how many satellite columns reach the registration bar only through them is
+    // stated here alone.  The row count accumulates inside the parallel produce
     // phase and is kept per station; it is summed here, before the block reads it.
     if (!config_.networkSecondPhaseRowsActive()) return 0;
     auto C = ctx.counters.second_phase;   // a local copy: the row sum below is this report's own

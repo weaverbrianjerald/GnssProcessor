@@ -4,8 +4,8 @@
  *        information ratio.
  *
  * See FrameDiag.hpp for the derivation and the row-classification rules.
- * All three functions are measure-only: they read the solved system and write CSV
- * rows, events and counters.
+ * All three functions only read the normals or the solved system and write CSV rows, events and counters.  The station
+ * verdict's rule V, when armed, acts on one of the results: the variance windows networkPostfitSigma0 fills.
  */
 
 #include "network/diag/FrameDiag.hpp"
@@ -88,9 +88,9 @@ void networkShSpectrum(NetworkRun& run, const NetworkEpoch& ep) {
     if (!ctx.knobs.trace_sh_spectrum) return;   // arming gate
     if (!traces.sh_spectrum_trace.is_open()) return;
 
-    // reducedSharedNormals() is the cached Schur complement the datum rank gate
-    // tested this epoch.  By the post-solve call site the reduction has already
-    // happened, so this is a cache read, not a second reduce.
+    // reducedSharedNormals() is the cached Schur complement of the accepted solve: what the rank gate tested plus the
+    // priors folded after it (networkPostGatePriors), added by addSharedInfo to the cached reduction in place.  By the
+    // post-solve call site the reduction has already happened, so this is a cache read, not a second reduce.
     const Eigen::MatrixXd& Nss = est.reducedSharedNormals();
     const Eigen::Index n = Nss.rows();
     if (n <= 0) return;
@@ -156,10 +156,10 @@ void networkShSpectrum(NetworkRun& run, const NetworkEpoch& ep) {
     }
     for (int f = 0; f < kFamilyCount; ++f) o << ',' << fmt::format("{:.6f}", mass[f]);
     for (int f = 0; f < kFamilyCount; ++f) o << ',' << span[f];
-    // The absolute null-space cutoff the rank gate applies this epoch
-    // (rankGateTol · max(λmax,1)).  Without it ev_min cannot be interpreted: these
-    // are the pre-datum reduced normals (solve() applies the datum to a copy), so the
-    // smallest eigenvalues legitimately include the declared gauge freedoms.  A small
+    // An absolute null-space cutoff in the rank gate's form (rankGateTol · max(λmax,1)), with the λmax of this matrix,
+    // which holds the priors folded after the gate; the gate's own cutoff used the λmax before them.
+    // Without it ev_min cannot be interpreted: these are pre-datum normals (solve() applies the datum to a copy),
+    // so the smallest eigenvalues can include declared gauge freedoms.  A small
     // λ_min is meaningful only relative to this cutoff.
     o << ',' << fmt::format("{:.9e}", est.rankGateTol() * std::max(ev_max, 1.0));
     o << '\n';
@@ -257,7 +257,7 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
     };
 
     std::vector<double> pool_all, pool_code, pool_phase;
-    // The station verdict's network variance ratio (measure only) reads each station's rows here.
+    // The station verdict's network variance ratio reads each station's rows here; rule V, when armed, acts on it.
     const bool net_var = ctx.knobs.station_verdict;
     const double now_s = static_cast<double>(se.time.week) * 604800.0 + se.time.tow;
     // A network-wide gap starts the verdict again: rows from before it are not read with rows after it.  The verdict

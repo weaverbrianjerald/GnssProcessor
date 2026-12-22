@@ -16,10 +16,10 @@ struct NetworkRunEndView;
 /**
  * @brief Run-end report: the closed-loop integer-recovery harness.
  *
- * The closed-loop integer-recovery harness of the held-out consumer: the mode, the fix
- * rate, the position error and the verdict, the producer's per-mechanism lines (CST, JT, PBH,
- * LAH, SMH, SCL, SMD, MS) and the consumer's (CC, PBT, ALC, PBH), and the consumer's
- * three summaries, which go to the rt_engine logger.
+ * The closed-loop integer-recovery harness of the held-out consumer: the mode, the fix rate, the position error, the
+ * verdict and the trace files; the producer's lines of the phase-bias hold, the mark scope and the datum-change scope,
+ * the consumer's of the ambiguity level check, the held phase biases and its snapshots, each only when armed or met;
+ * and the consumer's own run-end report (RealTimeEngine::logUserRunEndReport), which goes to the rt_engine logger.
  *
  * Gate: returns 0 at once unless `closed_loop_on && consumer`.
  *

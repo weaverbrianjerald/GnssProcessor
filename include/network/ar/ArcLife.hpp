@@ -14,11 +14,11 @@
  * |------------------|----------------------------------------|--------------------------------------------|-------|
  * | `adm_generation` | the arc ledger's admitted side         | the roster audit pass, after SB_NETAR      | a birth (first admission, or after a death) |
  * | `adm_run_start`  | the arc ledger's admitted side         | the same pass                              | a re-entry after a gap (a bridged gap is a new life) |
- * | `has_carry`      | @c LocalCarry (ctx.entities.arcs)  | the leveling harvest; the erases           | an erase (T4 / T3, gap prune) |
+ * | `has_carry`      | @c LocalCarry (ctx.entities.arcs)  | the leveling harvest; the erases           | an erase, whatever its cause  |
  * | `birth_ep`       | @c LocalCarry                          | the harvest's first stash                  | an erase and rebirth |
  * | `dropped_ep`     | @c LocalCarry                          | the float vehicle's drop (SB_PREASM; RAIM) | a drop |
  * | `relevel_s`      | @c LocalCarry                          | the first stash, a drop, the harvest re-stash of a latched arc | a re-level |
- * | `flag_ep`        | @c NetworkCarryState::amb_flag_ep      | the free set, T3 / T4, gross-LOS           | a screen flag (written only under @c network.phase_datum_held_basis) |
+ * | `flag_ep`        | @c net::StationState::amb_flag_ep      | the free set, RAIM T3 / T4                 | a screen flag (written only under @c network.phase_datum_held_basis) |
  *
  * Equal stamps mean the integer is continuous as far as these owners know.  The stamp is
  * read, never stored here: a caller that compares lives keeps the earlier stamp (the
@@ -63,7 +63,7 @@ struct ArcRecord;           // network/state/ArcLedger.hpp
 struct LocalCarry;          // network/driver/RunTypes.hpp
 struct NetworkRunContext;   // network/state/RunContext.hpp
 
-/// The life fields of one @c LocalCarry entry (the one reader of them; file banner).
+/// The life fields of one @c LocalCarry entry, as the life stamp and the suspect-corner mask read them (file banner).
 struct CarryLife {
     long long birth_ep{0};    ///< @c LocalCarry::birth_ep: loop epoch of the arc's first stash (restarted by an erase and rebirth).
     double    birth_s{0.0};   ///< @c LocalCarry::birth_s: its continuous-GPS second.
@@ -86,7 +86,7 @@ struct ArcLifeStamp {
     long long birth_ep{0};        ///< @c LocalCarry::birth_ep (erase and rebirth).
     long long dropped_ep{0};      ///< @c LocalCarry::dropped_ep (the float vehicle's drop).
     double    relevel_s{0.0};     ///< @c LocalCarry::relevel_s (creation, drop, the free-epoch latch's re-stash).
-    long long flag_ep{-1};        ///< @c NetworkCarryState::amb_flag_ep (free set, T3 / T4, gross-LOS); -1 = never flagged.
+    long long flag_ep{-1};        ///< @c net::StationState::amb_flag_ep (free set, RAIM T3 / T4); -1 = never flagged.
 };
 
 /**
@@ -136,9 +136,9 @@ const char* arcLifeFieldName(int k);
  */
 ArcLifeStamp arcLifeStampOf(const ArcRecord* ledger, const LocalCarry* carry, const long long* flag_ep);
 
-/// The keys of one arc in the stamp's sources: the arc ledger and the leveling carry are keyed
-/// by (station index, satellite, phase observation code), the flag map (and the free-epoch
-/// latch) by (station index, ambiguity key "G05_L1C").
+/// The keys of one arc in the stamp's sources: (station index, satellite, phase observation code), which
+/// @c net::arcKey turns into the arc table's ArcId (the ledger's record and the leveling carry), and (station
+/// index, ambiguity key "G05_L1C") for the station's flag map (and the free-epoch latch).
 struct ArcLifeKeys {
     std::tuple<int, std::string, std::string> arc;  ///< Ledger and carry key.
     std::pair<int, std::string>               amb;  ///< Flag-map and free-latch key.

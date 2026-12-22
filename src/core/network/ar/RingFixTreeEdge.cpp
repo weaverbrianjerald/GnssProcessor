@@ -1,6 +1,6 @@
 /**
  * @file RingFixTreeEdge.cpp
- * @brief The tree-edge test of the chain (network.ring_fix.tree_edge_test; card TET).  The statistic, the flag
+ * @brief The tree-edge test of the chain (network.ring_fix.tree_edge_test).  The statistic, the flag
  *        and their order are documented in network/ar/RingFixTreeEdge.hpp.
  */
 #include "network/ar/RingFixTreeEdge.hpp"
@@ -45,7 +45,7 @@ const char* ringFixTreeEdgeCutOutcomeName(RingFixTreeEdgeCutOutcome o) {
 }
 
 double ringFixTreeEdgeQuantile(bool wide_lane, int n) {
-    // Bins of n: 5 to 7, 8 to 11, 12 to 19, 20 to 39, 40 and more (card TET, results, "The null").
+    // Bins of n: 5 to 7, 8 to 11, 12 to 19, 20 to 39, 40 and more (the null: at this function's declaration).
     static constexpr double kNarrow[5] = {1.000, 1.000, 0.933, 0.850, 0.729};
     static constexpr double kWide[5] = {1.000, 1.000, 0.889, 0.897, 0.700};
     const int bin = n < 8 ? 0 : n < 12 ? 1 : n < 20 ? 2 : n < 40 ? 3 : 4;
@@ -54,7 +54,7 @@ double ringFixTreeEdgeQuantile(bool wide_lane, int n) {
 
 int ringFixTreeEdgeStep(double m, double lambda1, double lambda2) {
     if (!(lambda2 > lambda1) || !(lambda1 > 0.0)) return 0;
-    // As card TET's tool: the first k in -2..2 that minimises |wrap(m + k K)|, K = f2 / (f1 - f2) = lambda1 / (lambda2 - lambda1).
+    // The first k in -2..2 that minimises |wrap(m + k K)|, K = f2 / (f1 - f2) = lambda1 / (lambda2 - lambda1).
     const double g = lambda1 / (lambda2 - lambda1);
     int best = -2;
     double best_abs = 2.0;
@@ -147,7 +147,7 @@ std::vector<std::size_t> ringFixTreeEdgeChooseCuts(const RingFixTreeEdgeTest& T,
 
 namespace {
 
-/// The family of a pair: its first band's group key, its second band, its wavelengths and its reading.
+/// The family of a pair: its second band, its wavelengths and its reading (kept by its first band's group key).
 struct TreeEdgeFamily {
     std::string sig2;
     double lambda1{0.0};

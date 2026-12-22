@@ -5,7 +5,7 @@
  * @brief The shared history (@c network.carry_coupling_shared_history,
  *        docs/record/refound/SCL2_level_residue_under_the_clone_2026-10-06.md, sections 4, 5, 6 and 9).
  *
- * The clock clone (B1, filter/NetworkClockClone) marginalizes the clones out of every
+ * The clock clone (B1, network/carry/ClockClone) marginalizes the clones out of every
  * carried row at the harvest, one station at a time: each row takes the clones' conditional
  * variance @f$r_C^\top B' r_C@f$ on its own diagonal (and within a station on the F3 block),
  * and the cross-station half of that shared term is dropped.  One epoch's dropped piece is
@@ -133,13 +133,13 @@ struct SharedHistoryCounters {
 
 /// The carry map a noted entry was written to (@ref GnssProcessor::networkSharedHistoryNoteEntry "networkSharedHistoryNoteEntry").
 enum class SharedHistoryMap : int {
-    Amb = 0,   ///< @c local_carry, key (station, satellite, signal)
-    Zwd,       ///< @c zwd_carry, key station
-    Iono,      ///< @c iono_blk_carry, key (station, satellite)
-    RxClk,     ///< @c rx_clk_carry, key (station, kind)
-    RxCb,      ///< @c rx_cb_carry, key (station, code-bias key)
-    RxPb,      ///< @c rpb_carry, key (station, receiver phase-bias key), the in-block route
-    Pc,        ///< @c pc_carry, key (station, satellite)
+    Amb = 0,   ///< @c net::ArcState::amb, key (station, satellite, signal)
+    Zwd,       ///< @c net::StationState::zwd, key station
+    Iono,      ///< @c net::LosState::iono_blk, key (station, satellite)
+    RxClk,     ///< @c net::StationSignalState::rx_clk, key (station, kind)
+    RxCb,      ///< @c net::StationSignalState::rx_cb, key (station, code-bias key)
+    RxPb,      ///< @c net::StationSignalState::rpb, key (station, receiver phase-bias key), the in-block route
+    Pc,        ///< @c net::LosState::pc, key (station, satellite)
 };
 
 /// One epoch's harvest-side record (@ref networkSharedHistoryHarvestBegin).
@@ -264,8 +264,8 @@ void sharedHistoryRowTerms(const SharedHistoryState& shx, const LocalCarry& lc,
  *
  * Armed, with a compression held of the stash the rows' epoch belongs to
  * (@c ctx.carry.cxu_stash_s; otherwise nothing is registered and the rows marginalize):
- * each kept direction that at least one carried row references (a valid nonzero
- * coefficient of that compression in any of the seven carry maps) gets column
+ * each kept direction that at least one row references (a valid nonzero coefficient of that
+ * compression in any of the seven carry maps, or in a live clone row of the smoothed hold) gets column
  * @c "HIST|j"; an unreferenced one is counted and not registered.  No-op off.
  * @param[in,out] ctx  The run context: the carry maps and the held compression are read;
  *                     @c ctx.carry.shx (the registered columns) and the counters are written.
@@ -310,8 +310,8 @@ void networkSharedHistoryReplayFold(const NetworkRunContext& ctx, const EpochWor
 SharedHistoryHarvest networkSharedHistoryHarvestBegin(NetworkRunContext& ctx,
                                                       const ClockCloneHarvest& h);
 
-/// @brief Note where a harvested row's entry was written: call after each of the six
-/// carry-map writes of the harvest.  No-op when @p H is inert.
+/// @brief Note where a harvested row's entry was written: called after the harvest's write to each of the seven
+/// maps of @ref SharedHistoryMap (the position offsets' harvest does not call it).  No-op when @p H is inert.
 /// @param[in,out] H  The epoch's harvest record: a handle is appended to @c H.handles.
 /// @param est_idx  The estimator station index of the row.
 /// @param col      The row's local column in that station's block.
@@ -331,9 +331,9 @@ void networkSharedHistoryNoteEntry(SharedHistoryHarvest& H, std::size_t est_idx,
  *        coefficients and stamp written, its remainder added to its variance, the
  *        within-station remainder added to the F3 blocks B1 registered, the cross-station
  *        remainder dropped and counted, and the compression's stamp and width stored for
- *        the next epoch.  On a failed compression every row takes B1's per-station term
- *        (counted).  Call in place of @c networkClockCloneHarvestEnd's role (that function
- *        returns at once under X2).  No-op when @p H is inert.
+ *        the next epoch.  On a failed compression every row takes the clone's per-station term
+ *        (counted).  Takes the place of @c networkClockCloneHarvestEnd, which then returns at once.  With @p H
+ *        inert and the knob on, the held compression is dropped and the hold rows take their per-row term; no-op off.
  * @param H     This epoch's harvest record: the handles of the noted entries, read.
  * @param h     B1's harvest record: the rows' Y coefficients (@c rc), the conditional covariance
  *              of Y (@c B) and the registered F3 blocks, whose covariances are raised in place.
@@ -351,9 +351,9 @@ void networkSharedHistoryHarvestEnd(SharedHistoryHarvest& H, const ClockCloneHar
  * kept its Y coefficients pending at this epoch's update (@c PbHoldCloneShx::rc, stamped with
  * @c n_loop_epochs) is projected onto @p X's kept directions (@ref GnssProcessor::sharedHistoryProject "sharedHistoryProject"): its
  * history coefficients are stamped @p now_s (emitted with the history columns at the next
- * update) and its remainder is added to its variance.  With @p X null or not formed, or a
- * width mismatch, the row takes the per-row term instead (B1's form, counted as a projection
- * failure).  The rows never steer the compression.  No-op unless the shared history and the
+ * update) and its remainder is added to its variance.  With @p X null or not formed (counted in
+ * @c hold_nocomp_end), or on a width mismatch or a non-finite result (@c hold_proj_failed), the row takes
+ * the per-row term instead.  The rows never steer the compression.  No-op unless the shared history and the
  * smoothed hold are both armed.
  * @param[in,out] ctx  The run context: the hold rows' variances and history records are
  *              updated, the counters are written.
@@ -365,9 +365,9 @@ void networkSharedHistoryProjectHoldRows(NetworkRunContext& ctx, const SharedHis
 
 /**
  * @brief Amendment A1: give every hold row still pending at epoch @p ep the per-row term
- *        (B1's form, counted as a projection failure).  Called at the hold's re-harvest,
- *        after the harvest's end, so a row whose epoch never reached the compression (an
- *        early-returning harvest) keeps its marginal; a no-op when every row was projected.
+ *        (counted in @c hold_nocomp_unreached).  Called at the start of the hold's update, with the previous
+ *        epoch, and at its re-harvest, after the harvest's end, so a row whose epoch never reached the compression
+ *        (an early-returning harvest) keeps its marginal; a no-op when every row was projected.
  * @param[in,out] ctx  The run context: the pending hold rows' variances and history records
  *                     are updated, the counters are written.
  * @param ep  The loop epoch (@c n_loop_epochs): a row pending from this epoch or an earlier one
@@ -386,7 +386,7 @@ void networkSharedHistoryRunEnd(const NetworkRunContext& ctx,
 
 /// @brief Run-scope counters of SharedHistory, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct SharedHistoryRunCounters {
-    SharedHistoryCounters shx{};           ///< shared-history run totals (filter/NetworkSharedHistory)
+    SharedHistoryCounters shx{};           ///< shared-history run totals (network/carry/SharedHistory)
 };
 
 }  // namespace GnssProcessor

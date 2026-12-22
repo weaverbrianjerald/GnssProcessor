@@ -14,14 +14,14 @@ namespace GnssProcessor {
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: trace close: the estimability RUN row, then every trace stream closed.
+ * @brief Run-end report: trace close: the estimability RUN row, then the trace streams closed.
  *
- * Writes the RUN row of network_estimability.csv (the rank-gate tolerance and the run's
- * gate totals; a no-op with the trace off) and closes every trace stream. Prints
- * nothing. It is the table's first row: after it no report may write to a trace stream,
- * which drops a write silently once closed.
+ * Writes the RUN row of network_estimability.csv (the rank-gate tolerance and the run's gate totals; a no-op with the
+ * trace off) and closes the streams NetworkRunTraces::closeAll lists; the others close in that object's destructor,
+ * after the run end. It is the table's first row: after it no report may write to a trace stream, which drops a write
+ * silently once closed.
  *
- * Gate: prints always.
+ * Gate: none; it runs at every run end and prints nothing.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -34,7 +34,7 @@ int networkTraceCloseRunEnd(const NetworkRunEndView& v);
  * Appends the run manifest's `complete` record, which stays the manifest's last line;
  * prints nothing.
  *
- * Gate: prints always.
+ * Gate: network.write_run_manifest (default off), tested by the writer; without it nothing is written.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).

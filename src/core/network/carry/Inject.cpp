@@ -42,13 +42,13 @@ namespace GnssProcessor {
             return tow >= ev.tow - kTowGuard;
         }
 
-        /// @brief True when a windowed event (@c outage) is still inside its window.
+        /// @brief True while a windowed event (@c outage, @c doppler_scale) is inside its window.
         bool inWindow(const NetworkInjectEvent& ev, double tow) {
             return started(ev, tow) && tow < ev.tow + ev.duration_s - kTowGuard;
         }
 
-        /// @brief True while a held kind (@c sat_health, @c station_step) is in force:
-        ///        from its tow, for @c duration_s, or to the run end when that is 0.
+        /// @brief True while a held kind (@c sat_health, @c station_step, @c code_step, @c noise, @c antenna_move)
+        ///        is in force: from its tow, for @c duration_s, or to the run end when that is 0.
         bool held(const NetworkInjectEvent& ev, double tow) {
             return started(ev, tow)
                    && (ev.duration_s <= 0.0 || tow < ev.tow + ev.duration_s - kTowGuard);
@@ -159,7 +159,7 @@ namespace GnssProcessor {
          *
          * The three copies the epoch reads move together: the station's coordinate (the
          * geometry of the diagnostics and screens), the model state @c computeModels
-         * evaluates the rows at, and the linearization points of the pinned position slots.
+         * evaluates the rows at, and the linearization points of the position slots.
          */
         void moveHeldCoordinate(NetStation& sta, const Eigen::Vector3d& d) {
             moveStationHeldCoordinate(sta, d);   // network/driver/RunTypes.hpp: the one owner of the move
@@ -216,7 +216,7 @@ namespace GnssProcessor {
             h.sats[sat] = std::move(steps);
         }
 
-        /// @brief True on the first epoch at or after the event's tow.
+        /// @brief True from the event's tow on until its onset has been logged (@p already).
         bool isOnsetEpoch(const NetworkInjectEvent& ev, double tow, bool already) {
             return !already && started(ev, tow);
         }
@@ -232,9 +232,9 @@ namespace GnssProcessor {
          * A phase code whose wavelength does not resolve is left unchanged and
          * not counted, so the count includes only observables that moved.
          *
-         * Shared by @c sat_clock_step (all stations, one satellite) and
-         * @c rx_clock_step (one station, all satellites): the two kinds differ
-         * only in which index they sweep, which is the duality between a
+         * Shared by @c sat_clock_step (all stations, one satellite), @c rx_clock_step (one station, all
+         * satellites) and @c antenna_move (one station, each satellite its own range change).  The two
+         * clock steps differ only in which index they sweep, which is the duality between a
          * satellite-clock jump and a receiver-clock jump.
          *
          * @return Observables actually moved.
@@ -616,7 +616,7 @@ namespace GnssProcessor {
         auto& st = ctx.inject;
 
         // The staged directives live for one epoch; a directive that survived its
-        // epoch would act again at every later election.  All three vectors are
+        // epoch would act again at every later election.  All five vectors are
         // cleared here, ahead of the armed guard, because `anchor_now_slip` is
         // staged by the production anchor-slip handover
         // (network.cycle_slip.anchor_slip_handover), which also runs on unarmed
@@ -943,8 +943,8 @@ namespace GnssProcessor {
         }
 
         // --- closing edges (the re-coupling edge, invariant #7) ----------------------
-        // The first epoch at or after the end of an outage window, a health flag or a
-        // coordinate step: one "released" row each, and the coordinate moves back.
+        // The first epoch at or after the end of an event with a positive duration (outage, health flag, code step,
+        // noise, Doppler scale, antenna move, coordinate step): one "released" row each; the coordinate moves back.
         for (std::size_t i = 0; i < st.events.size(); ++i) {
             const auto& e = st.events[i];
             if (!st.onset_logged[i] || st.release_logged[i] || !ended(e, tow)) continue;
@@ -1016,9 +1016,9 @@ namespace GnssProcessor {
                         }
                 }
                 st.arc_erase_now.push_back(std::move(a));
-                // The ledger entry is closed by the consumer (the T4 block for
-                // every erase mode, the PASS-A drain for free_epoch), so a
-                // directive that no seam could act on still reaches the
+                // The ledger entry is closed by the consumer.  The PASS-A drain (free_epoch) closes it only when
+                // it matched an ambiguity; the T4 block (every erase mode) closes it whenever the station is in
+                // the solve, also with no ambiguity of the satellite there.  An entry left open reaches the
                 // never-fired hard error.
             } else if (e.kind == "fixed_cycle_plant") {
                 // Re-staged at every epoch until the fixed-cycle seam closes the ledger
@@ -1026,8 +1026,8 @@ namespace GnssProcessor {
                 st.fixed_cycle_plant_now.push_back(InjectFixedCyclePlant{
                     e.station, e.sat, e.signal, std::llround(e.delta_cycles), i});
             } else if (e.kind == "ring_fix_plant") {
-                // Re-staged at every epoch until the ring fix's hold epoch fires it: at the
-                // first epoch at which the ring fix holds a link of the station and satellite.
+                // Re-staged at every epoch until the ring fix's hold epoch fires it: at the first epoch at which the
+                // ring fix holds a link of the station and satellite, or (mode to_tree) such a link enters the tree.
                 st.ring_fix_plant_now.push_back(InjectRingFixPlant{
                     e.station, e.sat, std::llround(e.delta_cycles), i, e.mode == "to_tree", e.mode == "chord"});
             }
@@ -1064,7 +1064,7 @@ namespace GnssProcessor {
                   "network_events.csv tier INJECT (network.trace_events).",
                   st.events.size(), n_fired, by_kind, never.size(),
                   st.n_arc_erase_acted, by_mode);
-        // The scenario kinds' two edges (card SMX), printed only when one is scheduled.
+        // The scenario kinds' two edges, printed only when one is scheduled.
         bool any_scenario = false;
         for (const auto& e : st.events)
             any_scenario = any_scenario || e.kind == "sat_health" || e.kind == "station_step"
@@ -1120,8 +1120,8 @@ namespace GnssProcessor {
         const std::shared_ptr<spdlog::logger>& log = v.log;
 
         // Event harness run-end (network/carry/Inject.cpp): the clause, and the hard error
-        // for a schedule that never fired.  Read before the zero-emit guard so an armed but
-        // silent schedule is reported even on a run that also produced nothing.
+        // for every event that never fired.  Read before the zero-emit guard so an armed but
+        // silent event is reported even on a run that also produced nothing.
         const int inject_rc = networkInjectRunEnd(ctx, log);
         return inject_rc;
     }

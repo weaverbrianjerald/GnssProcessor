@@ -69,8 +69,8 @@
  *     acceptance, or in a degenerate block, releases the arcs of its cycles
  *     (@ref GnssProcessor::fcyc::foldReleases "fcyc::foldReleases"), through the ledger's one release function.
  *  7. **The edges**: each folded unit's onset and offset (with the cause of the offset), and
- *     the late post-fit flags (RAIM T3 / T4 and the gross-LOS Act act after the emission, so a
- *     flag on an arc of a unit folded at t is read through the life stamp at t + 1).
+ *     the late post-fit flags (RAIM T3 / T4 act after the emission, so their flag on an arc of a
+ *     unit folded at t is read through the life stamp at t + 1; the gross-LOS Act sets no flag).
  *
  * Every verdict on a cycle releases its arcs, never the rows behind it alone
  * (network/ar/ArLattice.hpp): other rows can hold one of its arcs and would otherwise keep that
@@ -78,7 +78,7 @@
  *
  * ## What the tests cannot see
  *
- * Steps 2 and 6 see a wrong integer only where the float disagrees with it.  A slip no detector
+ * The per-unit test and block acceptance see a wrong integer only if the float disagrees with it.  A slip no detector
  * flags leaves the zero-q float carry on the wrong integer, so v is small and both tests pass it.
  * On the S8 twin without the slip fixes the stale pair is held 64 epochs and
  * folded at 63, its T at most 8.6 against a bar of 27.6: the search fixes the stale integer for
@@ -131,7 +131,7 @@ struct WithinEpochCulprits;  // network/qc/WithinEpochCulprits.hpp
 namespace fcyc {
 
 /// One fold unit: a DD identity with an integer in both bands of a pair family (file banner,
-/// step 1 of each source).
+/// step 1 of source epoch, step 3 of source lattice).
 struct Unit {
     int       l1{-1};     ///< Index in @ref ArEpochFixes::floats of the shorter-wavelength band's DD.
     int       l2{-1};     ///< Index of the longer-wavelength band's DD (its twin).
@@ -344,14 +344,14 @@ struct BlockFigures {
 struct UnitFate {
     UnitAction   action{UnitAction::UnitRefused};  ///< What became of it.
     int          block{-1};   ///< Its block at the deciding pass (-1 when never placed).
-    int          pass{-1};    ///< The deciding pass (-1 when never placed).
-    BlockFigures fig;         ///< Its block's figures at that pass (zero when never placed or the block degenerate).
+    int          pass{-1};    ///< The deciding pass (-1 when kept out of every pass; 0 for an unplaced unit).
+    BlockFigures fig;         ///< Its block's figures at that pass (zero when not placed, degenerate or after a throw).
 };
 
 /// The knobs of one fold, read once per epoch from the configuration.
 struct FoldKnobs {
     double sigma_cyc{0.003};    ///< Hold sigma (cycles).
-    double gate_alpha{1e-4};    ///< Block acceptance probability.
+    double gate_alpha{1e-4};    ///< Block acceptance: chance of refusing a right block (bar chi2_K(1 - gate_alpha)).
     int    max_iter{3};         ///< Drop-and-refold passes.
     double max_shift_m{0.5};    ///< Shift bound (m).
 };
@@ -360,7 +360,7 @@ struct FoldKnobs {
 struct EpochFold {
     std::vector<UnitFate>       fate;       ///< Per unit.
     FoldPlan                    plan;       ///< The plan of the last pass.
-    NetworkEstimator::HeldSolve held;       ///< The held solve of the last pass (its @c x_s is the float unless accepted).
+    NetworkEstimator::HeldSolve held;       ///< The last pass's held solve (@c x_s is the held estimate only if @c ok).
     std::vector<BlockFigures>   blocks;     ///< The last pass's blocks (degenerate ones zero).
     bool        accepted{false};            ///< A held solve with at least one folded block passed every guard.
     int         passes{0};                  ///< Held solves run.
@@ -371,8 +371,8 @@ struct EpochFold {
 /**
  * @brief Fold the scored units into a held solve with acceptance (file banner, steps 3 to 5).
  *
- * Places every unit that passed its test, solves, and refuses the epoch on a throw, a refused
- * float reproduction, a non-finite held estimate or a shift beyond the bound.  Each block whose
+ * Places every unit that passed its test and is neither released nor lapsed, solves, and refuses the epoch
+ * on a throw, a refused float reproduction, a non-finite held estimate or a shift beyond the bound.  Each block whose
  * own statistic exceeds its bar drops its unit of largest T and the units are refolded, up to
  * @c max_iter passes; at the last pass a block that still fails drops all its units (left
  * float) and the rest are folded once more.  A block's own statistic depends on its rows alone,
@@ -428,7 +428,7 @@ struct FixedCycleState {
 struct FixedCycleCounters {
     long long epochs{0};            ///< Seam calls with the fold armed.
     long long epochs_searched{0};   ///< ...of those, with the cycle basis built (the search ran).
-    long long epochs_with_pair{0};  ///< ...of those, with at least one unit (a pair determined in both bands).
+    long long epochs_with_pair{0};  ///< ...of those, with a unit (a pair fixed in both bands or implied by the ledger).
     long long held_solves{0};       ///< Epochs with an accepted held solve.
     long long emitted{0};           ///< Emit: epochs whose held solve was handed to solution prep and the emitter.
     long long passes{0};            ///< Held solves run, over every pass.
@@ -444,7 +444,7 @@ struct FixedCycleCounters {
     std::vector<double> chi2_ratio;     ///< Per folded block of an accepted solve: chi2 / chi2_expect.
     std::vector<double> expect_per_dof; ///< ...: chi2_expect / K.
     std::vector<double> block_k;        ///< ...: K.
-    std::vector<double> repro;          ///< float_repro_rel of every held solve run.
+    std::vector<double> repro;          ///< float_repro_rel of each epoch's last held solve (none after a throw).
     std::vector<double> shift_m;        ///< max_shift_m of every accepted held solve.
     std::vector<double> units_per_epoch;///< Folded units per accepted epoch.
     std::vector<double> seam_ms;        ///< Seam cost per epoch with a pair (ms).
@@ -487,12 +487,12 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  *            (est), run.setup.stations (stations).
  * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se), ep.solve.x_s
  *           (x_s), ep.solve.plan.shared_datum (datum), ep.ar_fixes (fixes), ep.solve.we_landed
- *           (we).
+ *           (we), ep.events (events).
  *
  * The former parameters, by binding:
  *   - @p ctx = run.ctx: [in,out] run context: @c carry.ar_lattice, @c carry.fixed_cycles,
  *     @c counters.fixed_cycles, @c counters.netar_lattice, @c inject (a planted integer);
- *     reads @c counters.n_loop_epochs and the gross-LOS lists.
+ *     reads @c counters.n_loop_epochs and @c knobs.gl_emit_exclude (the gross-LOS lists are @c ep.events.gross).
  *   - @p config_ = run.config: The run configuration (the knobs).
  *   - @p log = run.log: "main_log".
  *   - @p traces = run.traces: Trace-stream owner: the fold's files, the ledger's files,
@@ -519,7 +519,7 @@ FixedCycleEmission networkFixedCycles(NetworkRun& run, const NetworkEpoch& ep);
  * float reproduction and the shift, the cost; under source lattice also the units implied,
  * the re-validation's trips, the edges and the late post-fit flags.  Warns (standing
  * invariant 4) when the held solves differ from the epochs with a pair, when armed and nothing
- * was ever held, on any kernel error, float mismatch or degenerate block, and (source lattice)
+ * was ever held, on any kernel error, float mismatch, non-finite estimate or degenerate block, and (source lattice)
  * when no unit was ever implied.
  *
  * Gate: returns 0 at once unless the fold is armed.

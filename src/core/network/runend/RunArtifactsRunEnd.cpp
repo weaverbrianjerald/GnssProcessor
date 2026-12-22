@@ -37,10 +37,10 @@ int networkTraceCloseRunEnd(const NetworkRunEndView& v) {
     NetworkRunTraces& traces = v.traces;
     const NetworkEstimator& est = v.run.engines.est;
 
-    // The run-wide rank-gate telemetry goes into network_estimability.csv, the one
-    // artifact a trace-armed run adds, and not into a new run-end log line: golden
-    // comparisons byte-compare the log text, and an unarmed control run has to keep
-    // identical text.  No-op with the trace off.
+    // The run-wide rank-gate telemetry goes into network_estimability.csv, the one artifact a trace-armed run adds, and
+    // not into a new run-end log line: golden comparisons byte-compare the log text.  The rank gate's own report
+    // (networkRankGateRunEnd) logs its totals too, but only when network.rank_gate_tol is not its default 1e-9 (both
+    // reference files set 1e-11).  No-op with the trace off.
     traces.writeEstimabilityRunRow(ctx.counters, est.rankGateTol());
     traces.closeAll();   // closes the streams listed in NetworkRunTraces::closeAll; the rest close in its destructor
     return 0;
