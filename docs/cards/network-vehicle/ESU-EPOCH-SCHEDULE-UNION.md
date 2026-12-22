@@ -491,3 +491,28 @@ pair. Forecasts before the runs: `PAIR_FORECAST.md` and `PAIR_GPS_FORECAST.md` i
 **Left open.** CEDU 9.3 to 15.0 mm in one hour of day 153; the pair was not run on a regional network; the rows of record move at the rerun only if a day has a hole.
 
 The proof that nothing else moved: `D:/GnssProcessorSupport/gates/arming_A_1221/commit/scope_pair.txt`. No code changes, no loader default moves.
+
+## 2026-12-21, night: each file is read from its own first epoch (open row, not built)
+
+Found by reading the code after the union's start line gave 723 grid epochs under the floor on day 147. That count is right: the epochs
+(08:39:30 to 14:40:30) are VOIM00MDG's alone, whose file of that day begins at 08:39:30, and all lie after the run's end. Record:
+`D:/GnssProcessorSupport/gates/rerun_A_1221/PARAGRAPH_under_floor.md`; the count made again from the observation files of eight days: `out/under_floor.csv` there.
+
+**What the code does.** With `processing.max_duration_s` set, each station's file is read from the file's own first epoch for the start offset, the run's
+length and 60 s more (`network/driver/ApplicationNetworkSetup.cpp`, the parse window; the cut is in `rinex/RinexParser.cpp`). The run itself counts from the
+schedule's first epoch.
+
+**Open row.** A file that begins more than 60 s before the schedule's first epoch ends too early: the station is absent for the last part of the run,
+by its lead less 60 s, although its file has the data.
+
+- With `union` this needs one producer station other than the datum station, or the held-out consumer, whose file begins alone before all others: the first
+  epoch that the datum station or two producer stations hold starts the schedule.
+- With `datum_station` (the loader default, and the frozen and BeiDou lineages) a late start of the datum station's file is enough: every
+  station whose file begins at the usual time is then cut short by that delay less 60 s.
+- The station's epochs are missing, not wrong. A run without a length limit reads whole files and is not concerned.
+- Neither case occurred on days 143 to 147 and 153 to 155 of 2026: no network file begins before 00:00:00, and the datum station's begins there.
+
+**With a start offset the window is right.** The offset is part of the length read from each file, and the run skips the same offset from the schedule's first
+epoch, so the files are read to 60 s past the run's end, under the same condition on a file's first epoch as without an offset.
+
+**What would close it.** The window counted from one time for all files. It is not built; no order is given.
