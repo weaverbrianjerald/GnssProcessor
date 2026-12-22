@@ -777,7 +777,7 @@ class SifTruth(TruthSource):
                          ) -> Tuple[Optional["_SifPeriodicBlock"], str]:
         """The periodic block that supplies the seasonal term at ``year``, and the case.
 
-        Port of ``selectPeriodicBlock`` in ``StationInfoFile.cpp`` (the NGS M-PAGES
+        Port of ``selectPeriodicBlock`` in ``StationCoordinates.cpp`` (the NGS M-PAGES
         v1.2 rule).  Blocks are taken in start order (file order for equal starts).
         The first block whose window covers ``year`` (start <= year < end) wins, so
         overlapping windows are not summed.  With none covering: before the first

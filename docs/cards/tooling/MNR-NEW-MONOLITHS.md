@@ -6,14 +6,15 @@
 - **topic:** tooling
 - **status:** open
 - **summary:** Pre-registered 2026-12-21 on the author's order of that day (refactor any new monolith sections), relayed by the managing session: the files and functions under `src/core/` and `include/` that grew large or came to mix several concerns since the reorganization of the network producer ended (`bb9a352`) are measured, ranked and split along the seams of `docs/onboarding/where_new_code_goes.md`. No key, no default, no log or trace text and no number changes.
-- **dates:** 2026-12-21 (survey; pre-registered); 2026-12-21 (batch A committed with its move proofs); 2026-12-21 (rulings on the run-time proof and on batches B to F); 2026-12-21 (batch A's Debug build and unit suite: 0 failed); 2026-12-21 (batch A on `c99405b`: Release, SBF arms, K1 to K5, the arm `cl26`); 2026-12-21 (the split of `PppModel`: move proofs, Release, run-time bars, the 47-run equality for both, Debug suite)
+- **dates:** 2026-12-21 (survey; pre-registered); 2026-12-21 (batch A committed with its move proofs); 2026-12-21 (rulings on the run-time proof and on batches B to F); 2026-12-21 (batch A's Debug build and unit suite: 0 failed); 2026-12-21 (batch A on `c99405b`: Release, SBF arms, K1 to K5, the arm `cl26`); 2026-12-21 (the split of `PppModel`: move proofs, Release, run-time bars, the 47-run equality for both, Debug suite); 2026-12-21 (batch B: code, proofs and syntax check, not built)
 - **knobs / posture:** none. No configuration key, no ledger row, no reference file changes.
 - **code:** branch `refactor/monoliths-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/monolith_refactor_b`: batch A on `4a46963` (`3eb9ac2` to `569f48c`), then `int/2026-12-01` merged in at `28a1a7f` (`f04150b`) and at `c99405b` (`57465f4`). Batches B to F written early on `refactor/monoliths-d-2026-12-21` (`336c236`, old base, not compiled).
 - **code (the split of `PppModel`):** branch `refactor/pppmodel-split-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/pppmodel_split`, cut from batch A's merged tip.
+- **code (batch B):** branch `refactor/network-setup-2026-12-21`, worktree `D:/GnssProcessorSupport/worktrees/network_setup`, cut from the split's tip `d2b880b`.
 - **run dirs:** scripts, tables and logs in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/`.
 - **source:** the managing session's order of 2026-12-21; the organization directive of 2026-10-08 in `CLAUDE.md` (section "Conventions").
 
-**Outcome.** Survey done 2026-12-21. `src/core/` grew by 31 % since the reorganization while the functions of 300 lines or more went from 83 to 90: the new monoliths are few. First in rank is `networkSetup_` (1,565 to 1,893 lines, 17 setup stages in one body), then four files of the real-time engine that each hold several concepts, the live user, the product emitter's store step and the built-in user's driver. The files with an active writer are listed and wait. Batch A (the real-time engine, moves only: 67 functions into ten new files) is committed with a mechanical proof per commit. Its Debug suite ran clean on the base before `c99405b`; on `c99405b` its Release build equals round 49's engine in the three SBF arms, the arm `cl26` and the five key-on arms; `PppModel` is split into four files (29 functions moved) and 18 of its 25 forwarders are cut, the last five after round 50 and not yet built; the split's engine, which holds batch A, equals round 49's in the same arms and in all 47 runs of the equality, and its whole Debug suite is clean. Both enter the integration branch with round 50b, batch A first, each as its own merge. Batches B to F wait.
+**Outcome.** Survey done 2026-12-21. `src/core/` grew by 31 % since the reorganization while the functions of 300 lines or more went from 83 to 90: the new monoliths are few. First in rank is `networkSetup_` (1,565 to 1,893 lines, 17 setup stages in one body), then four files of the real-time engine that each hold several concepts, the live user, the product emitter's store step and the built-in user's driver. The files with an active writer are listed and wait. Batch A (the real-time engine, moves only: 67 functions into ten new files) is committed with a mechanical proof per commit. Its Debug suite ran clean on the base before `c99405b`; on `c99405b` its Release build equals round 49's engine in the three SBF arms, the arm `cl26` and the five key-on arms; `PppModel` is split into four files (29 functions moved) and 18 of its 25 forwarders are cut, the last five after round 50 and not yet built; the split's engine, which holds batch A, equals round 49's in the same arms and in all 47 runs of the equality, and its whole Debug suite is clean. Both enter the integration branch with round 50b, batch A first, each as its own merge. Batch B (`networkSetup_` as a table of nineteen stages in five files) is committed with its proofs and is not built; its build and equality follow round 50b. Batches C to F wait.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -446,3 +447,80 @@ The cut is not built and not run: its Release, Debug suite and equality are thos
 |---|---|
 | `src/core/network/slip/SlipQc.cpp` 2124 | `clearWuRestarts` |
 | `src/core/realtime/RealTimeEngineWindUpRestart.cpp` 103 | `clearWuRestarts` |
+
+## 2026-12-21 (evening): batch B, `networkSetup_` as a table of nineteen stages
+
+Branch `refactor/network-setup-2026-12-21`, from the split's tip `d2b880b`: branch d's `c2cce33` to `98cb79b` laid on it one by
+one, with the five lines the split of `PppModel` had changed (four calls that now ask `antenna()`), then three commits of
+comments. `networkSetup_` was one body of 1,893 lines. It is now a loop over the table `kNetworkSetupStages`, twelve lines
+long. The stages are declared in `include/network/driver/SetupStages.hpp` and stand in five files by concern. The longest
+function left has 124 lines.
+
+| commit | class | content | proof |
+|---|---|---|---|
+| `d3bd1a5` | cut | `networkSetup_` becomes nineteen stage functions and their table | expansion, below |
+| `4ddb1d3` | move, change of scope | 18 stages lose `static` and are declared in `SetupStages.hpp` | bodies equal; the tool reports the 18 intended changes of scope as a failure |
+| `e25c95d` | move, follows its cut | `SetupIngest.cpp`: roster, sync, window, satellite health | 8 functions moved, all equal |
+| `11a5380` | move, follows its cut | `SetupProducts.cpp`: a priori products, ionosphere and code-bias datum inputs | 3 moved, all equal |
+| `bd0c171` | move, follows its cut | `SetupStations.cpp`: coverage gates, station build, summaries, their run-end reports | 10 moved, all equal |
+| `1b49718` | move, follows its cut | `SetupProductSink.cpp`: the emitter, the product file and its contract | 2 moved, all equal |
+| `2120c07` | move, follows its cut | `SetupUser.cpp`: the built-in user | 2 moved, all equal |
+| `85273f0` | cut | the station stage as one build per station, by steps | expansion |
+| `5f01272` | cut (rename) | `joinNames` of these stages is `stationNameList`: another file has a `joinNames` | expansion |
+| `90c6560` | cut | the a priori and ionosphere stages by steps | expansion |
+| `23fb4b8` | cut | the emitter and product-file stages by steps | expansion |
+| `5e7c741` | comments, includes | the banner and includes of `ApplicationNetworkSetup.cpp` (192 lines left) | equal with comments set aside |
+| `b002655` | comments | twelve comments that cited a card say the thing itself; two lose an old indentation | equal with comments set aside |
+| `d89ed12`, `f8ad0a8` | comments | how a stage fails, what the stages share outside the setup's result, three banners that claimed too much, and comments that a cut or a move had left beside the wrong thing | equal with comments set aside |
+
+The five moves follow the cut that made their functions: the one place where the order "moves first" cannot hold.
+
+**The cuts, proven as one.** A cut cannot pass the character comparison. `expand_proof.py` puts every stage and step back in
+place, in the order they are called, and compares the statements in order with the old body. Of its 892 statements 821 stand in
+the new code in the same order. The 71 others were read one by one. They are the bindings at the head of a stage; a parser taken by
+reference where it was a pointer; `st.name` for `cfg.name`, which it was just set from; guards and branches written as early
+returns; the enumerator behind a `bool`; locals that became fields with the same type and default; and blocks that lost their
+braces. The old body has 22 `return 1` and one `return 0`, its last statement, so no stage can pass on where the old setup stopped. It has no
+static and no `try`. The six functions beside it, and the lambda that became `stationNameList`, are equal token for token. Twelve
+faults put into scratch copies, one at a time, were all reported (`expand_control.txt`).
+
+**The independent check.**
+Seven agents each read one part of the batch at `b002655`. They were told to refute that the behaviour is the same, and were not
+told the result above. An eighth tried to refute their findings, and a ninth looked for what they had not examined. None found a
+change of behaviour. The ninth made a second proof, independent of the first: both programs as graphs of statements and branches,
+each step entered where it is called (`review/tools/critic/`). The graphs are equal at every commit of the batch: 595 nodes for the
+setup, and 136 for the build of one station, with `st.name` read as `cfg.name` in nine places. The comparison was repeated here up to
+`f8ad0a8`, and a refusal made to pass on in a scratch copy makes the graphs differ.
+
+The agents reported 19 findings, several of them the same one. One is on the optional unity build (below). The others stand in
+comments and pages. Some were statements of the batch's own that were not true of the code: one said that a replay rebuilds the producer's emitter from the contract, while six of its rules
+travel in no field. Others were comments that a cut or a move had left pointing at the wrong place. `d89ed12` and `f8ad0a8` correct
+all that stand in the batch's files.
+
+| check | result | record under `batchB/replay/` |
+|---|---|---|
+| move proofs, plain and with comments set aside | as in the table | `proof/` |
+| epoch lint, run-state check over the whole struct, configuration dump check, after each commit | all pass; an undeclared entity write put into `SetupStations.cpp` of a scratch copy fails the epoch lint, so the new files are in its view | `lints.txt`, `lints_2.txt`, `lints_3.txt`, `lint/` |
+| syntax check without the precompiled header, one slot, every source the batch changes | 6 files, 0 failed at `d89ed12`; the one code commit after it changes comments only | `syntax_B2.txt` |
+| trial merge with round 50b's assembled branch (`72450cf`) and with int (`d6ee868`) | no conflict; the six sources come through unchanged, and `CMakeLists.txt` is the only file of the batch that the round also changes | |
+
+**Left out.** `075f1a8` names the new files where 18 other files named the old one (comments and two onboarding pages).
+`Application.hpp` and `GnssCorrections.hpp` among them have another writer, so it waits. The independent check found more such
+pointers in living pages, script comments and configuration notes; all are listed, with the place each should name now, in
+`batchB/OWED_POINTERS.md` of the gates folder. None is executed.
+
+**For a unity build.** The five new sources move the later files to other batches of 16. The scan (`scripts/unity_scan.py`) names
+no collision at the batch's tip that int `e19ef8f` does not have already, and none in a file of this batch
+(`unity_tip_vs_int.txt`).
+
+**Not done.** The batch is not built, not linked and not run. Its Release, the Debug suite, the SBF arms, `cl26`, K1 to K5 and the
+equality follow round 50b's merge, on the managing session's word; the batch then takes `int/2026-12-01` in first.
+
+**What those bars can see.** Of all of them only the four network runs of the equality enter the setup, and no unit test calls a
+stage. The four runs print 29 of the 99 messages in the six files (`log_reach.txt`). They print none of the broadcast a priori
+(`brdc_rts`, `sp3_brdc_clock`), of the network's own ionosphere field, of the external map, of the coverage gates and of the
+satellite health, and no refusal. For these the comparisons above are the only proof, unless short arms are added.
+
+## 2026-12-21: continued in card MNR2
+
+Batches C to F and the two large headers continue in card [MNR2](MNR2-BATCHES-C-ON.md): this file is close to the 60 KB bar.

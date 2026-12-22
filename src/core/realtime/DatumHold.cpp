@@ -5,22 +5,14 @@
 
 #include "realtime/DatumHold.hpp"
 
+#include "math/RobustStats.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <map>
 #include <utility>
 
 namespace GnssProcessor {
-
-namespace {
-
-double medianOf(std::vector<double> v) {
-    std::sort(v.begin(), v.end());
-    const std::size_t n = v.size();
-    return (n % 2) ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
-}
-
-} // namespace
 
 double datumHoldExtraSigmaM(double dt1_s, double dt2_s) {
     if (!(dt1_s > 0.0) || !(dt2_s > 0.0)) return 0.0;
@@ -44,7 +36,7 @@ std::vector<DatumHoldVerdict> decideDatumHold(const std::vector<DatumHoldSample>
         if (s.has_step && !overLine(s)) groups[{s.constellation, s.signal}].push_back(s.step_m);
     std::map<std::pair<char, std::string>, double> median;
     for (const auto& [key, v] : groups)
-        if (static_cast<int>(v.size()) >= min_sats) median[key] = medianOf(v);
+        if (static_cast<int>(v.size()) >= min_sats) median[key] = RobustStats::median(v);
 
     // Each satellite: its first refusal over its samples, else kept with its largest residual.
     std::map<std::string, DatumHoldVerdict> out;

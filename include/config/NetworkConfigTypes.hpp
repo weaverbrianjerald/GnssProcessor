@@ -2343,6 +2343,16 @@ namespace GnssProcessor {
         /// is where the wind-up accumulation restarts.  Needs resume_response.  In [60, 86400]; 0 (default): off,
         /// byte-identical.  Events and a run-end line.
         double network_stop_s{ 0.0 };
+        /// @c network.ring_fix.network_stop_test_level: the second answer to such a stop, in place of the resume response
+        /// (network/ar/RingFixStopTest.hpp): the held integers are kept, suspended at the first epoch back and tested together
+        /// on their joint covariance in that epoch's solve.  One arc at a time is tested at this level (a chi-square of one
+        /// degree of freedom per band): a named link is released, a named tree edge gives up its pins and is unseated by the next
+        /// election while its links stay, and the accepted links are in the epoch's solution.  The carried satellite phase biases are left out of that epoch, and after a stop longer
+        /// than the leveling carry's horizon the ionosphere-free slip detectors start anew (their difference would span the
+        /// stop).  Needs @c network_stop_s, @c network.stop_windup_walk (accumulators that restart together put whole cycles
+        /// on dozens of arcs, which the test cannot sort out), @c network.raim_within_epoch (its capture is what the epoch
+        /// is solved again from) and the chain's slip row, which unseats the edge.  In (0, 0.1]; 0 (default): off, byte-identical.  Events, counters and a run-end line.
+        double network_stop_test_level{ 0.0 };
         /// @c network.ring_fix.window_monitor: the windowed residual monitor of held links, measure only (card NRF
         /// section 132): on every held link the scaled sums in the robust scale of the other links of its class over
         /// the trailing hour (station class and network receiver class), the fixed forms O2b, O1 and O2a beside them,
@@ -2359,6 +2369,21 @@ namespace GnssProcessor {
         /// record ("lock"), a run-end line.  Nothing is released and no product changes.  False (default): off,
         /// byte-identical.
         bool lock_alarm{ false };
+        /// @c network.ring_fix.link_iono_screen: the link ionosphere screen (network/ar/RingFixScreen.hpp).  Every
+        /// epoch, the slant ionosphere of every link with a whole pair (held, a tree edge, or about to be decided, at
+        /// the pair it would take) against the surface of its neighbours on the same satellite, the link left out of the
+        /// fit and of its scale: Student's t on the epoch alone.  A link is named when zero is refused and a whole step
+        /// of its pair is not (Galileo E1/E5a 0.565 m, the pair (3, 4), which the ionosphere-free phase cannot see).  A
+        /// named decision is refused, a named hold released by the monitor's path, a named tree edge cut at the next
+        /// election; no pair is moved.  A link whose neighbours are too far for a step to show is not tested, so a
+        /// global network is left as it is.  RINGFIX screen_refuse / screen_release / screen_cut events, a run-end
+        /// report.  Needs rule "gated", order "certain" and the chain's slip row.  False (default): off, byte-identical.
+        bool link_iono_screen{ false };
+        /// @c network.ring_fix.link_iono_screen_false_per_day: the refusals of zero a day accepted over the whole
+        /// network with nothing wrong.  An epoch's level is its share of the day by the seconds since the epoch before,
+        /// divided among the links it tests, so the rate is the same at every epoch interval and network size.  Default
+        /// 1.6: 1e-6 a link and epoch on 45 stations at 30 s.  Above 0.  Read only with link_iono_screen.
+        double link_iono_screen_false_per_day{ 1.6 };
         /// @c network.ring_fix.sign_release: the sign release of held links (card HLA).  The window monitor forms, on
         /// every held link, the narrow-lane projection of its two post-fit phase residuals, its trailing 30-minute
         /// mean within the hold and z against the robust scale of the other held links' means of its elevation band
@@ -4422,6 +4447,21 @@ namespace GnssProcessor {
          * @c network.trace_topology.  Default off: byte-identical.
          */
         bool station_single_band_park{ false };
+        /**
+         * @brief The phase wind-up walked through a stop of the whole network
+         *        (@c network.stop_windup_walk; network/slip/StopReturn.hpp).
+         *
+         * The accumulated wind-up restarts from the raw angle after a gap of
+         * @c estimation.phase_windup_max_gap_s, which loses the whole cycles.  When no epoch reaches
+         * the network for that long, every accumulator restarts in the same epoch and the integers
+         * held around the chain's loops are wrong by those cycles.  On, at the first epoch after
+         * such a stop every accumulator that was live before it is walked through the stop from the
+         * orbit products alone, before any station model is evaluated, and holds the value it would
+         * hold had every epoch been processed.  An arc whose satellite was at the horizon during the
+         * stop, or without an orbit, ends there and restarts as before.  Events and a run-end line.
+         * Inert without @c estimation.accumulate_phase_windup.  Default off: byte-identical.
+         */
+        bool stop_windup_walk{ false };
         /**
          * @brief A station's entry after an absence from the solve is a re-coupling with a
          *        cold entry (@c network.station_entry_cold).

@@ -11,6 +11,7 @@
 
 #include "network/emit/LedgerEmit.hpp"
 
+#include "network/driver/ScopedAccum.hpp"
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
 #include "network/diag/RunTraces.hpp"
@@ -21,7 +22,6 @@
 #include <fmt/format.h>
 
 #include <algorithm>
-#include <chrono>
 #include <map>
 #include <set>
 #include <string>
@@ -38,22 +38,6 @@
 namespace GnssProcessor {
 
 namespace {
-
-/// One scoped wall-clock accumulator, the pattern the roster seam uses.
-class Stopwatch {
-public:
-    explicit Stopwatch(double& sink)
-        : sink_(sink), t0_(std::chrono::steady_clock::now()) {}
-    ~Stopwatch() {
-        sink_ += std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - t0_).count();
-    }
-    Stopwatch(const Stopwatch&) = delete;
-    Stopwatch& operator=(const Stopwatch&) = delete;
-private:
-    double& sink_;
-    std::chrono::steady_clock::time_point t0_;
-};
 
 /// Order a (signal -> station count) tally into the declaration's preference
 /// order: support descending, lexical tie break.  Both halves are stated because
@@ -178,7 +162,7 @@ void networkLedgerEmitCapture(NetworkRunContext& ctx,
     auto& le = ctx.ledger_emit;
     if (!le.armed) return;
     auto& ctr = ctx.counters.le;
-    Stopwatch watch(ctr.capture_ms);
+    ScopedAccum watch(true, &ctr.capture_ms);
 
     le.epoch.clear();
     le.epoch_valid = true;
@@ -228,7 +212,7 @@ void networkLedgerEmitFold(NetworkRun& run, const NetworkEpoch& nep) {
     auto& le = ctx.ledger_emit;
     if (!le.armed || !le.epoch_valid) return;
     auto& ctr = ctx.counters.le;
-    Stopwatch watch(ctr.fold_ms);
+    ScopedAccum watch(true, &ctr.fold_ms);
     le.epoch_valid = false;
 
     const ArcLedger& led = ctx.arc_ledger;

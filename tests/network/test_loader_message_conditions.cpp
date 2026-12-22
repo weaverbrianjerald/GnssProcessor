@@ -247,6 +247,25 @@ TEST(LoaderMessages, Eq34EventRowMergeSplitIsArmedWithItsTextWithTheRootRowOnly)
     EXPECT_TRUE(contains(all.text, "eq34 EVENT ROWS ON (kept, returning, rehost, root, slip, merge_split)")) << all.text;
 }
 
+// The test of the held integers after a stop of the network unseats a tree edge through the chain's slip row: refused on a
+// ring fix whose chain runs without that row, accepted with it.
+TEST(LoaderMessages, TheStopTestNeedsTheChainsSlipRow) {
+    const auto load = [](const std::string& tag, const std::string& rows) {
+        return loadNetworkConfigCapturing(
+            "stop_test_" + tag,
+            kFloatChain + eventRows(rows)
+                + "    \"raim_within_epoch\": true,\n    \"stop_windup_walk\": true,\n"
+                  "    \"ring_fix\": { \"enable\": true, \"resume_response\": \"release\", \"network_stop_s\": 300.0, "
+                  "\"network_stop_test_level\": 0.001 },\n",
+            "  \"estimation\": { \"accumulate_phase_windup\": true },\n");
+    };
+    const LoadedConfig without = load("no_row", "[\"kept\"]");
+    EXPECT_FALSE(without.ok);
+    EXPECT_TRUE(contains(without.text, "network_stop_test_level needs the chain's slip row")) << without.text;
+    const LoadedConfig with = load("row", "[\"kept\", \"slip\"]");
+    EXPECT_FALSE(contains(with.text, "network_stop_test_level needs the chain's slip row")) << with.text;
+}
+
 // The slip row: armed on the chain, with its text and its report, alone or beside the earlier rows, and cleared with the
 // chain off.  A snapshot does not drop it: it reads the one-epoch latch and keeps no target.
 TEST(LoaderMessages, Eq34EventRowSlipIsArmedWithItsTextOnTheChainOnly) {

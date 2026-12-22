@@ -1,5 +1,6 @@
 #include "products/PhaseStepClassTest.hpp"
 
+#include "common/Constants.hpp"
 #include "products/PhaseVisibleStepTest.hpp"
 
 #include <cmath>
@@ -7,7 +8,7 @@
 namespace GnssProcessor {
 
 namespace {
-constexpr double kSpeedOfLight = 299792458.0;
+constexpr double kSpeedOfLight = Constants::SPEED_OF_LIGHT;
 }
 
 void stepClassLevels(double clock_m, double p1_m, double p2_m, double b1_m, double b2_m,

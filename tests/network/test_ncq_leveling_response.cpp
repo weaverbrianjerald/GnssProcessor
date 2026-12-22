@@ -532,3 +532,23 @@ TEST(NcqLevelingResponse, OnTheFloatVehicleAReturnPastTheHorizonFoldsAtItsDroppe
     EXPECT_EQ(f.slot().inject_stale_skips, 1);
     EXPECT_EQ(f.slot().prm_amb_gap_skip, 0);
 }
+
+// The float vehicle after a stop of the whole network whose held integers are tested together
+// (network.ring_fix.network_stop_test_level): an entry past the horizon from before the stop is not folded and is counted
+// as a gap skip; one inside the horizon is, and so is the first without the test.
+TEST(NcqLevelingResponse, OnTheFloatVehicleAnEntryFromBeforeATestedStopIsNotFolded) {
+    for (const double level : {0.001, 0.0}) {
+        LevelingFixture f(kFloatVehicle, level > 0.0 ? "float_stop" : "float_stop_off");
+        f.ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+        f.ctx().carry.ring_fix->network_stop_test_level = level;
+        f.ctx().carry.ring_fix->stop.last_stop_s = f.now_s;
+        f.carry(0, 10.05, kBirth, kHorizon + 100.0);
+        f.carry(1, f.x_lin(1) + 0.05, kVar, 30.0);
+        f.inject();
+        ASSERT_EQ(f.pend.size(), level > 0.0 ? 1u : 2u);
+        EXPECT_EQ(f.pend.back().col, 1);
+        EXPECT_EQ(f.slot().inject_stale_skips, 1);
+        EXPECT_EQ(f.slot().prm_amb_gap_skip, level > 0.0 ? 1 : 0);
+        EXPECT_NE(f.carried(0), nullptr) << "the inject never erases";
+    }
+}

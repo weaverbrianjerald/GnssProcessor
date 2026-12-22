@@ -84,6 +84,7 @@
 #include "network/assembly/MultiGnss.hpp"
 #include "network/slip/OraclePin.hpp"
 #include "network/ar/RingFix.hpp"
+#include "network/ar/RingFixScreen.hpp"   // networkRingFixScreenRunEnd
 #include "network/assembly/ParamInventory.hpp"
 #include "network/assembly/ParamRegistry.hpp"
 #include "network/carry/PhaseColourCarry.hpp"
@@ -121,6 +122,7 @@
 #include "network/slip/ThreeCarrier.hpp"
 #include "network/slip/SlipOracle.hpp"
 #include "network/slip/SlipQcRunEnd.hpp"
+#include "network/slip/StopReturn.hpp"
 
 namespace GnssProcessor {
 
@@ -138,6 +140,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/runend/SolveStationsRunEnd.cpp", networkSolveStationsRunEnd},
     {"the epoch schedule: the union's epochs, those without the clock datum station, their spans and returns",
      "network/driver/EpochSchedule.cpp", networkEpochScheduleRunEnd},
+    {"the stops of the whole network: the wind-up accumulators walked through them, the arcs that ended",
+     "network/slip/StopReturn.cpp", networkStopReturnRunEnd},
     {"the observability rank gate and the datum-direction ratio",
      "network/solve/RankGate.cpp", networkRankGateRunEnd},
     {"S-basis completion (SBC)",
@@ -236,6 +240,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/slip/OraclePin.cpp", networkOraclePinRunEnd},
     {"the ring fix: decisions, holds, releases and the audit",
      "network/ar/RingFixSeams.cpp", networkRingFixRunEnd},
+    {"the ring fix: the link ionosphere screen",
+     "network/ar/RingFixScreen.cpp", networkRingFixScreenRunEnd},
     {"the in-run band-5 phase-bias drift",
      "network/carry/PhaseBiasDrift.cpp", networkPhaseBiasDriftRunEnd},
     {"the sim-only oracle slip response",

@@ -10,6 +10,7 @@
 
 #include "realtime/RealTimeEngine.hpp"
 
+#include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
 #include "common/SignalBand.hpp"
 #include "filter/StateKeySchema.hpp"
@@ -101,7 +102,7 @@ SlipReset RealTimeEngine::resetSlippedPhases_(const std::string& sat, const std:
 namespace {
 
 constexpr double kGfuNaN = std::numeric_limits<double>::quiet_NaN();
-constexpr double kGfuC   = 299792458.0;
+constexpr double kGfuC   = Constants::SPEED_OF_LIGHT;
 constexpr double kGfuF1  = 1575.42e6;   ///< GPS L1 (the network statistic's integer signatures are GPS L1/L2)
 constexpr double kGfuF2  = 1227.60e6;   ///< GPS L2
 

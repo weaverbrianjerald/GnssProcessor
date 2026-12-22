@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 656 public const getters without arguments; 1697 dump statements.
+// 656 public const getters without arguments; 1701 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1208,8 +1208,11 @@ add("getNetworkConfig.ring_fix.nn_guard_max_if_m", cfg.getNetworkConfig().ring_f
 add("getNetworkConfig.ring_fix.entry_revalidate", cfg.getNetworkConfig().ring_fix.entry_revalidate);
 add("getNetworkConfig.ring_fix.resume_response", cfg.getNetworkConfig().ring_fix.resume_response);
 add("getNetworkConfig.ring_fix.network_stop_s", cfg.getNetworkConfig().ring_fix.network_stop_s);
+add("getNetworkConfig.ring_fix.network_stop_test_level", cfg.getNetworkConfig().ring_fix.network_stop_test_level);
 add("getNetworkConfig.ring_fix.window_monitor", cfg.getNetworkConfig().ring_fix.window_monitor);
 add("getNetworkConfig.ring_fix.lock_alarm", cfg.getNetworkConfig().ring_fix.lock_alarm);
+add("getNetworkConfig.ring_fix.link_iono_screen", cfg.getNetworkConfig().ring_fix.link_iono_screen);
+add("getNetworkConfig.ring_fix.link_iono_screen_false_per_day", cfg.getNetworkConfig().ring_fix.link_iono_screen_false_per_day);
 add("getNetworkConfig.ring_fix.sign_release", cfg.getNetworkConfig().ring_fix.sign_release);
 add("getNetworkConfig.ring_fix.postfit_monitor", cfg.getNetworkConfig().ring_fix.postfit_monitor);
 add("getNetworkConfig.ring_fix.settle_test", cfg.getNetworkConfig().ring_fix.settle_test);
@@ -1563,6 +1566,7 @@ add("getNetworkConfig.emit_pb_hold_phase_clock", cfg.getNetworkConfig().emit_pb_
 add("getNetworkConfig.emit_pb_hold_smoothed", cfg.getNetworkConfig().emit_pb_hold_smoothed);
 add("getNetworkConfig.station_prior_before_pd", cfg.getNetworkConfig().station_prior_before_pd);
 add("getNetworkConfig.station_single_band_park", cfg.getNetworkConfig().station_single_band_park);
+add("getNetworkConfig.stop_windup_walk", cfg.getNetworkConfig().stop_windup_walk);
 add("getNetworkConfig.station_entry_cold", cfg.getNetworkConfig().station_entry_cold);
 add("getNetworkConfig.station_verdict", cfg.getNetworkConfig().station_verdict);
 add("getNetworkConfig.station_verdict_plant", cfg.getNetworkConfig().station_verdict_plant);

@@ -6,7 +6,7 @@
  * dependency chain, not a stylistic sequence: the product parsers feed the
  * StateManager's a-priori, which the processing components bind to, which
  * the resolver and the state seed then read.  seedInitialState in
- * particular MUST follow initProcessingComponents — PppModel::initializeState
+ * particular MUST follow initProcessingComponents; PppModel::initializeState
  * would otherwise clobber the a-priori with ppp_state_'s zero position.
  */
 

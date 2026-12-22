@@ -79,6 +79,26 @@ inline constexpr double kWeCodeLeaveOutWeightScale = 1.0e-6;
  */
 int networkWeCodeLeaveOut(const StationAssembly& R, const std::set<std::string>& sats, Eigen::VectorXd& w);
 
+/**
+ * @brief Solve the epoch again from its captured blocks, without the hold rows of @c ws.hold_rows_out.
+ *
+ * The replay of the within-epoch tier, for a stage before it: every station the epoch holds is added again over a fresh
+ * arrowhead, the captured shared system is folded again and the system is solved.  Needs the capture, so
+ * @c network.raim_within_epoch.
+ *
+ * @param run          The run: the estimator is rebuilt.
+ * @param ep           The epoch (read).
+ * @param datum        The clock datum (read: plan).
+ * @param ws           [in/out] The capture and the hold rows left out (read; the clone replay reads its own slots).
+ * @param est_index_of [in/out] The station-slot map, rebuilt.
+ * @param dd_build     [in/out] The DD carry build, rewritten.
+ * @param x_s          [out] The solution; unchanged on a failure.
+ * @param why          [out] On a failure, where and why.
+ * @return False when the system could not be rebuilt or solved: the estimator is then unusable until a replay succeeds.
+ */
+bool networkReplayEpoch(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& datum, EpochWorkspace& ws,
+                        std::vector<int>& est_index_of, EpochDdBuild& dd_build, Eigen::VectorXd& x_s, std::string& why);
+
 /// The culprit the adaptation loop drops next: its granularity and identity.
 struct WeChoice {
     /// Granularity of the culprit: @c Arc a single (station, satellite) arc, @c Sat a whole

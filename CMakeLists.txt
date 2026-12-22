@@ -170,12 +170,19 @@ add_library(gnss_core STATIC
     src/core/app/PppRunEnd.cpp
     src/core/app/ApplicationBaseline.cpp
     src/core/app/ApplicationRealtime.cpp
+    src/core/app/StopRequest.cpp
+    src/core/app/ApplicationClosedLoopLive.cpp
     src/core/network/driver/ApplicationNetwork.cpp
     src/core/network/driver/ApplicationNetworkEpoch.cpp
     src/core/network/driver/Run.cpp
     src/core/network/driver/EpochAdmission.cpp
     src/core/network/driver/EpochSchedule.cpp
     src/core/network/driver/ApplicationNetworkSetup.cpp
+    src/core/network/driver/SetupIngest.cpp
+    src/core/network/driver/SetupProducts.cpp
+    src/core/network/driver/SetupStations.cpp
+    src/core/network/driver/SetupProductSink.cpp
+    src/core/network/driver/SetupUser.cpp
     src/core/app/ApplicationConsumerReplay.cpp
     src/core/app/ClosedLoopUser.cpp
     src/core/network/driver/ApplicationNetworkAssembly.cpp
@@ -244,6 +251,7 @@ add_library(gnss_core STATIC
 	src/core/network/slip/GfArcJump.cpp
 	src/core/network/slip/SatelliteStep.cpp
 	src/core/network/slip/StationMove.cpp
+	src/core/network/slip/StopReturn.cpp
 	src/core/network/slip/ThreeCarrier.cpp
 	src/core/network/slip/PassASlipScan.cpp
 	src/core/network/slip/PassASlipDrains.cpp
@@ -256,6 +264,7 @@ add_library(gnss_core STATIC
     src/core/products/ProductResolver.cpp
     src/core/products/PathResolver.cpp
     src/core/products/StationInfoFile.cpp
+    src/core/products/StationCoordinates.cpp
     src/core/products/SsrCorrectionStore.cpp
     src/core/products/SignalDeclaration.cpp
     src/core/products/NetworkProductEmitter.cpp
@@ -267,12 +276,14 @@ add_library(gnss_core STATIC
     src/core/network/emit/ClockEmitRebase.cpp
     src/core/products/NetworkProductIO.cpp
     src/core/products/NetworkStateSnapshot.cpp
+    src/core/products/StateText.cpp
     src/core/products/LiveEphemerisStore.cpp
     src/core/products/BrdcClockApriori.cpp
     src/core/realtime/NtripClient.cpp
     src/core/realtime/NtripCredentials.cpp
     src/core/realtime/TcpClient.cpp
     src/core/realtime/RtcmStreamReader.cpp
+    src/core/realtime/RealtimeStream.cpp
     src/core/network/driver/StreamAligner.cpp
     src/core/network/driver/StreamFrontEnd.cpp
     src/core/network/driver/Pace.cpp
@@ -432,7 +443,9 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixHold.cpp
     src/core/network/ar/RingFixWindow.cpp
     src/core/network/ar/RingFixLock.cpp
+    src/core/network/ar/RingFixScreen.cpp
     src/core/network/ar/RingFixStop.cpp
+    src/core/network/ar/RingFixStopTest.cpp
     src/core/network/ar/RingFixTreeEdge.cpp
     src/core/network/ar/RingFixDecide.cpp
     src/core/network/ar/RingFixWideLaneWindows.cpp
@@ -454,6 +467,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/RaimWithinEpoch.cpp
     src/core/network/qc/PostFitSlip.cpp
     src/core/network/qc/CrossSectionTest.cpp
+    src/core/network/qc/LinkIonoScreen.cpp
     src/core/network/qc/PostFitCode.cpp
     src/core/network/qc/WithinEpochCulprits.cpp
     src/core/network/carry/LevelAuthority.cpp
@@ -535,6 +549,10 @@ if(MSVC)
     # tests/network/test_network_coupling_absent.cpp: the estimator, the exact update and the harvest border in one
     # unit (the oracle of the absent update solves the normal equations both ways).
     set_source_files_properties(tests/network/test_network_coupling_absent.cpp
+        PROPERTIES COMPILE_FLAGS "/bigobj")
+    # tests/network/test_ring_fix_stop_test.cpp: the joint test of the held integers against its own dense solution on random
+    # networks, beside the run fixture's engines, crosses the Debug section limit (C1128).
+    set_source_files_properties(tests/network/test_ring_fix_stop_test.cpp
         PROPERTIES COMPILE_FLAGS "/bigobj")
     # tests/network/test_handover_stransform_dense.cpp (card SCL B2): the run-context headers plus the
     # explicit eigen-solve and inverse references cross the Debug section limit (C1128).
@@ -675,8 +693,10 @@ message(STATUS "GNSS_PCH: ${GNSS_PCH}")
 # compiled once a batch instead of once a source.  A source whose internal names
 # (an unnamed namespace, static, namespace-scope constants) collide with another
 # source of its batch, or whose macros leak into the sources after it, is compiled
-# on its own (GNSS_UNITY_EXCLUDE).  CMake also leaves out on its own the sources
-# with a COMPILE_FLAGS property (the /bigobj files above); the batches need /bigobj.
+# on its own: those of GNSS_UNITY_EXCLUDE, and those scripts/unity_scan.py finds when a
+# unity tree is configured, so that a new collision does not stop the build.  CMake also
+# leaves out on its own the sources with a COMPILE_FLAGS property (the /bigobj files
+# above); the batches need /bigobj.
 # ---------------------------------------------------------------------------
 option(GNSS_UNITY "Compile gnss_core as unity batches (one translation unit per batch)" OFF)
 set(GNSS_UNITY_BATCH_SIZE 16 CACHE STRING "Sources per unity batch of gnss_core (GNSS_UNITY)")
@@ -684,6 +704,7 @@ set(GNSS_UNITY_EXCLUDE
     # BEGIN unity exclusions
     # windows.h (directly, or through curl/curl.h or winsock2.h): its macros leak
     src/core/app/ApplicationRealtime.cpp
+    src/core/app/StopRequest.cpp
     src/core/realtime/TcpClient.cpp
     src/core/common/CurlGlobalGuard.cpp
     src/core/products/DataDownloader.cpp
@@ -715,6 +736,18 @@ set(GNSS_UNITY_EXCLUDE
     # END unity exclusions
 )
 if(GNSS_UNITY)
+    execute_process(
+        COMMAND ${Python_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/scripts/unity_scan.py
+                --root ${CMAKE_SOURCE_DIR} --batch ${GNSS_UNITY_BATCH_SIZE} --cmake
+        OUTPUT_VARIABLE GNSS_UNITY_FOUND OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE GNSS_UNITY_SCAN_RC)
+    if(NOT GNSS_UNITY_SCAN_RC EQUAL 0)
+        message(FATAL_ERROR "scripts/unity_scan.py failed (${GNSS_UNITY_SCAN_RC}): the unity batches are not checked")
+    endif()
+    foreach(unity_source IN LISTS GNSS_UNITY_FOUND)
+        message(STATUS "GNSS_UNITY: compiled on its own, its internal names collide in its batch: ${unity_source}")
+    endforeach()
+    list(APPEND GNSS_UNITY_EXCLUDE ${GNSS_UNITY_FOUND})
     set_target_properties(gnss_core PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE ${GNSS_UNITY_BATCH_SIZE})
     target_compile_options(gnss_core PRIVATE /bigobj)
     set_source_files_properties(${GNSS_UNITY_EXCLUDE} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
@@ -1319,6 +1352,7 @@ add_executable(gnss_tests
     tests/network/test_snapshot_fingerprint_pins.cpp
     tests/network/test_phase_family.cpp
     tests/network/test_ring_fix_nn_monitor.cpp
+    tests/network/test_link_iono_screen.cpp
     tests/network/test_chain_named_rows.cpp
     tests/network/test_ring_fix_resume.cpp
     tests/network/test_ring_fix_hold_stages.cpp
@@ -1329,6 +1363,8 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_window.cpp
     tests/network/test_network_ring_fix_lock.cpp
     tests/network/test_network_ring_fix_stop.cpp
+    tests/network/test_network_stop_return.cpp
+    tests/network/test_ring_fix_stop_test.cpp
     tests/network/test_ring_fix_tree_edge.cpp
     tests/network/test_ring_fix_time_keys.cpp
     tests/network/test_held_first_by_life.cpp

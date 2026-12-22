@@ -4,6 +4,8 @@
  */
 #include "realtime/MarkKeep.hpp"
 
+#include "math/RobustStats.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -16,12 +18,6 @@
 namespace GnssProcessor {
 
 namespace {
-
-double median(std::vector<double> v) {
-    std::sort(v.begin(), v.end());
-    const std::size_t n = v.size();
-    return (n % 2 == 1) ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
-}
 
 /// Continued fraction of the regularized incomplete beta function (modified Lentz).
 double betaContinuedFraction(double a, double b, double x) {
@@ -110,11 +106,11 @@ std::vector<MarkKeepVerdict> decideMarkKeep(const std::vector<MarkKeepSample>& s
     std::map<Group, Scale> scale;
     for (const auto& [g, v] : ref) {
         if (static_cast<int>(v.size()) < min_sats) continue;
-        const double m = median(v);
+        const double m = RobustStats::median(v);
         std::vector<double> dev;
         dev.reserve(v.size());
         for (double x : v) dev.push_back(std::abs(x - m));
-        const double sigma = 1.4826 * median(dev);
+        const double sigma = 1.4826 * RobustStats::median(dev);
         if (!(sigma > 0.0)) continue;   // zero spread: no scale, no test
         scale[g] = { m, sigma, static_cast<int>(v.size()) };
     }
@@ -163,11 +159,11 @@ struct RobustScale { double median; double sigma; int n; };
 /// The group's scale; empty with fewer than @p min_sats values or a zero spread (no test).
 std::optional<RobustScale> robustScale(const std::vector<double>& v, int min_sats) {
     if (static_cast<int>(v.size()) < min_sats) return std::nullopt;
-    const double m = median(v);
+    const double m = RobustStats::median(v);
     std::vector<double> dev;
     dev.reserve(v.size());
     for (double x : v) dev.push_back(std::abs(x - m));
-    const double sigma = 1.4826 * median(dev);
+    const double sigma = 1.4826 * RobustStats::median(dev);
     if (!(sigma > 0.0)) return std::nullopt;
     return RobustScale{ m, sigma, static_cast<int>(v.size()) };
 }
@@ -334,8 +330,8 @@ MarkKeepVerdict decideIonoFreeSatellite(const std::string& sat, const std::vecto
         const auto m2 = ref.per_signal.find({ p2.constellation, p2.signal });
         if (m1 == ref.per_signal.end() || m2 == ref.per_signal.end()) refuse(MarkKeepRefusal::NoScale);
         else {
-            v.wide_lane_cyc = (p1.step_m - median(m1->second)) / p1.wavelength_m
-                            - (p2.step_m - median(m2->second)) / p2.wavelength_m;
+            v.wide_lane_cyc = (p1.step_m - RobustStats::median(m1->second)) / p1.wavelength_m
+                            - (p2.step_m - RobustStats::median(m2->second)) / p2.wavelength_m;
             if (std::abs(v.wide_lane_cyc) > kMarkKeepWideLaneLineCyc) refuse(MarkKeepRefusal::WideLane);
         }
         v.under_floor = under_floor;

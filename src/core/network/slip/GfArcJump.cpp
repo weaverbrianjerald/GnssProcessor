@@ -9,6 +9,7 @@
 
 #include "network/slip/GfArcJump.hpp"
 
+#include "common/Constants.hpp"
 #include "network/driver/SetupResult.hpp"   // NetworkSetupResult::stations (run-end names)
 #include "common/GnssIdentity.hpp"       // LosId (RawSlipEpoch::gf_jump_flagged)
 #include "config/GnssConfig.hpp"
@@ -100,7 +101,7 @@ namespace {
 /// The same frequencies as the raw observables (the network's GPS pair); built once.
 const std::vector<std::array<double, 5>>& gfArcJumpJointGrid() {
     static const std::vector<std::array<double, 5>> grid = [] {
-        constexpr double c = 299792458.0, f1 = 1575.42e6, f2 = 1227.60e6;
+        constexpr double c = Constants::SPEED_OF_LIGHT, f1 = 1575.42e6, f2 = 1227.60e6;
         const double l1 = c / f1, l2 = c / f2, lwl = c / (f1 - f2);
         const double g1 = f1 * f1 / (f1 * f1 - f2 * f2), g2 = f2 * f2 / (f1 * f1 - f2 * f2);
         std::vector<std::array<double, 5>> g;
