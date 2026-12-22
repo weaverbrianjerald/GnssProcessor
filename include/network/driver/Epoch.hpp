@@ -188,7 +188,8 @@ struct EpochEvents {
         /// The re-entry response's per-arc record (observatory: the solve does not read it).
         ArcReentryOutcomeMap sid_reentry_outcome;
         /// The satellites the IF-TD pools read as a satellite clock event this epoch, each with its
-        /// common step (m) (network.cycle_slip.if_phase_td_sat_clock_event); empty with the knob off.
+        /// common step (m): the pooled rule (network.cycle_slip.if_phase_td_sat_clock_event) and the
+        /// release on a satellite's own step (network.clock_anchor_step_release); empty with both off.
         /// Read by the clock anchor guard, which decouples an anchored one in the same epoch.
         std::map<std::string, double> sat_clock_step;
         /// The IF-TD two-way centring's column of each satellite this epoch (m), from the pool
