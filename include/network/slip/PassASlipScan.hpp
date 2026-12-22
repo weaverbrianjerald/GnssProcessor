@@ -274,7 +274,11 @@ void passAResumeSlipWarmup(const PassAView& v, bool& mw_carry_warm);
  *                           is read, and the run counters are written.
  * @param[out] common_band   This epoch's common-band verdicts (@c armed says whether the scope is
  *                           armed); the drains receive a pointer to it only when it is armed.
+ * @param satellite_steps    The satellites' own steps of the epoch when the IF-TD test takes them out
+ *                           (@ref passASatelliteStepStage), else nullptr: the flag preview reads the
+ *                           values the decision will.
  */
-void passACommonBandVerdict(const PassAView& v, CommonBandEpoch& common_band);
+void passACommonBandVerdict(const PassAView& v, CommonBandEpoch& common_band,
+                            const SatelliteStepEpoch* satellite_steps = nullptr);
 
 } // namespace GnssProcessor

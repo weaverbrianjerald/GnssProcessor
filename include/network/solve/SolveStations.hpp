@@ -97,6 +97,12 @@ struct SolveStationsCounters {
     long long pd_drop_pivot_abort = 0;  ///< epochs lost because the rejected station was the legacy pivot
     int       pd_drop_max_ep = 0;       ///< largest per-epoch drop count over the run
     double    pd_drop_max_ep_tow = 0.0; ///< …its epoch
+    /// --- The rank-test floor against rounding (network.station_pd_rank_floor), counted only
+    /// while it is armed: the refusals it adds, and how close an admitted block came to it.
+    long long   pd_floor_refused = 0;             ///< station-epochs refused by the floor (the pivot test passed)
+    double      pd_floor_min_admitted = -1.0;     ///< smallest ratio of an admitted block (−1 = none recorded)
+    std::string pd_floor_min_station;             ///< …its station
+    double      pd_floor_min_tow = 0.0;           ///< …its epoch
     /// Top-column family census over the named rejections (label prefix:
     /// "AMB" / "IONO" / "CBIAS" / "ZWD" / "CLK" / "RPB" / "ISB" / "other").  The
     /// per-station and persistence analysis is done off the event rows; this

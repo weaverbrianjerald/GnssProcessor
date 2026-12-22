@@ -286,6 +286,8 @@ struct IfTdSatClockSink {
     SlipQcCounters&                counters; ///< Run-end counters (@c if_td_clock_*).
 };
 
+struct SatelliteStepEpoch;   // network/slip/SatelliteStep.hpp: the satellites' own steps of the epoch
+
 /// Where the IF-TD driver reads the two-way centring's parameter and writes its counters
 /// (@c network.cycle_slip.if_phase_td_sat_centre).  The driver takes a pointer to this and
 /// centres only when the pointer is non-null.
@@ -295,6 +297,11 @@ struct IfTdSatCentreSink {
     /// Where the epoch's columns go, satellite -> column (m) of the pool with the most
     /// non-reference samples; null unless @c network.apriori_clock_track reads them.
     std::map<std::string, double>* columns = nullptr;
+    /// The satellites' own steps of the epoch, for the value @c "satellite" of the key: a sample
+    /// then loses its satellite's part and gets its reference satellite's back
+    /// (@ref GnssProcessor::satelliteStepTakenOut "satelliteStepTakenOut").  Null: the value @c true, the station's part
+    /// taken out as well.
+    const SatelliteStepEpoch* steps = nullptr;
 };
 
 /// @brief Parse an IfPhaseSlipDetector reset key ("G01_L1C_L2W") into the satellite and
@@ -579,6 +586,9 @@ struct PassABuffers {
  *                     @ref GnssProcessor::commonBandMayFree "commonBandMayFree".
  * @param three_carrier The three-carrier test's per-link results this epoch (its code-outlier rule), or nullptr
  *                     while the test is off (the branch is then unreachable: byte-identical).
+ * @param satellite_steps The satellites' own steps of the epoch, which the flag preview takes out as the
+ *                     IF-TD driver does; nullptr unless @c network.cycle_slip.if_phase_td_sat_centre is
+ *                     @c "satellite".
  */
 void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                                    const GnssConfig& config_,
@@ -590,7 +600,8 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                                    const std::shared_ptr<spdlog::logger>& log,
                                    const std::map<std::string, std::string>* anchor_incumbent,
                                    CommonBandEpoch& out,
-                                   const std::map<std::pair<int, std::string>, ThreeCarrierLinkEpoch>* three_carrier = nullptr);
+                                   const std::map<std::pair<int, std::string>, ThreeCarrierLinkEpoch>* three_carrier = nullptr,
+                                   const SatelliteStepEpoch* satellite_steps = nullptr);
 
 /**
  * @brief Phase-leveling T0 serial repair drain: apply the PASS-A integer slip
@@ -1471,7 +1482,10 @@ BridgeReplaceOutcome networkSlipBridgeV3Replace(
  *                           with @ref GnssProcessor::ifTdSatCentreRefStep "ifTdSatCentreRefStep" against the gate's physical floor
  *                           (@c if_phase_td_ref_floor_frac times the IF wavelength): within
  *                           it, a @c refsat_centre_keep row and the arcs are kept; beyond
- *                           it, the ordinary refloat with a @c centre_step token.
+ *                           it, the ordinary refloat with a @c centre_step token.  With the
+ *                           sink's @c steps set (the value @c "satellite") the sample enters the
+ *                           pool as @ref GnssProcessor::satelliteStepTakenOut "satelliteStepTakenOut" instead and the
+ *                           epoch's own fit is read; the rest is the same.
  * @param relevel            Free-epoch latch (the refloat fills @c free_ambs and @c free_cause), or
  *                           nullptr when @c cycle_slip.relevel_free_epoch is off.
  * @param bridge_arcs        The leveling carry (the arc table), read at a flag to capture the

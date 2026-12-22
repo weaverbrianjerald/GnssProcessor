@@ -1087,6 +1087,14 @@ struct SlipQcCounters {
     long long if_td_centre_refsat_kept{0};      ///< ...kept: the satellites' common changes explain the step.
     long long if_td_centre_refsat_refloated{0}; ///< ...refloated: a slip remains after the clock part is removed.
     long long if_td_centre_refsat_untested{0};  ///< Resets with no recorded step or no fitted column: the ordinary path.
+
+    // --- Clock anchor release on a satellite's own step (network.clock_anchor_step_release) ---
+    // All zero with the knob off.  Armed, 0 steps read is inert wiring; releases with no slip_clk
+    // decoupling in the clock anchor's own report are satellites that were loose already.
+    long long clock_step_read{0};                 ///< Satellite epochs whose step was read.
+    long long clock_step_read_reference_only{0};  ///< ...of those, read from the stations that have the satellite as reference.
+    long long clock_step_released{0};             ///< Satellite epochs beyond the bar.
+    double    clock_step_max_m{0.0};              ///< Largest released step (m).
 };
 
 /**
