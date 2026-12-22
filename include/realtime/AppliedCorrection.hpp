@@ -4,7 +4,7 @@
  * @brief The satellite correction a phase row applies, as one number: the quantity whose step the
  *        user's step tests read.
  *
- * Three tests of the user engine (RealTimeEngineSsrBreaks.cpp) follow a satellite's products from
+ * Three tests of the user engine (RealTimeEngineKeepHolds.cpp) follow a satellite's products from
  * epoch to epoch and ask whether they stepped: the keep-holds check of a datum change
  * (DatumHold.hpp), the keep check of a single-satellite mark (MarkKeep.hpp) and the float kept
  * through a satellite's unsettled time (UnsettledFloat.hpp).  What can harm the user is a step of

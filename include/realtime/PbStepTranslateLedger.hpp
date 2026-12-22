@@ -133,7 +133,7 @@ public:
      *
      * One translation per (key, epoch): the caller visits each key once, and this
      * function makes at most one @c StateManager::shiftAmbiguity call, the same
-     * value-only call the declared-step carry makes (RealTimeEngineSsrBreaks.cpp).
+     * value-only call the declared-step carry makes (RealTimeEnginePhaseBiasStep.cpp).
      */
     Decision react(StateManager& sm, const std::string& key, const std::string& amb_key,
                    bool declared, bool applied_now, double applied_now_m,

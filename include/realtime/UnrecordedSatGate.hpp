@@ -26,7 +26,7 @@
  * This gate holds the decisions and their counters and nothing else: it is pure, so the edges are
  * unit-tested on hand-built epochs (tests/test_unrecorded_sat_gate.cpp,
  * tests/test_unrecorded_sat_gate_edges.cpp).  The engine side (@c RealTimeEngine::dropUnrecorded,
- * RealTimeEnginePrepare.cpp) asks the store for each modelled satellite's records with the freshness
+ * RealTimeEngineUnrecorded.cpp) asks the store for each modelled satellite's records with the freshness
  * tests of the apply sites, erases the satellites the gate leaves out and logs the events.
  *
  * Edges (standing invariant 7: an exclusion is an event at both edges).  A satellite seen without its

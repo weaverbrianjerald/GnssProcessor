@@ -15,7 +15,7 @@
  *
  * The response re-floats (resets) every ambiguity of a restarted satellite, and every ambiguity of a restarted
  * reference satellite's system.  This file holds the choice of the ambiguities, as a plain value function tested
- * without an engine; the engine seam (@c RealTimeEngine::respondToWindUpRestarts_, RealTimeEngineSlipQc.cpp) reads
+ * without an engine; the engine seam (@c RealTimeEngine::respondToWindUpRestarts_, RealTimeEngineWindUpRestart.cpp) reads
  * the ledger, resets what this function names, logs one line per restart with the satellite named, and clears the
  * ledger.  The network's own response to the same ledger is @c network.cycle_slip.windup_restart_refloat.
  */

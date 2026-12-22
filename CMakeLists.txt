@@ -276,9 +276,19 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngineAdmit.cpp
     src/core/realtime/RealTimeEngineSsrDiag.cpp
     src/core/realtime/RealTimeEnginePrepare.cpp
+    src/core/realtime/RealTimeEngineUnrecorded.cpp
+    src/core/realtime/RealTimeEngineGrossRows.cpp
     src/core/realtime/RealTimeEngineSlipQc.cpp
+    src/core/realtime/RealTimeEngineThreeCarrier.cpp
+    src/core/realtime/RealTimeEngineGfJump.cpp
+    src/core/realtime/RealTimeEngineWindUpRestart.cpp
     src/core/realtime/RealTimeEngineSsrBreaks.cpp
+    src/core/realtime/RealTimeEngineKeepHolds.cpp
+    src/core/realtime/RealTimeEnginePhaseBiasStep.cpp
     src/core/realtime/RealTimeEngineEstimate.cpp
+    src/core/realtime/RealTimeEngineNetworkAtmosphere.cpp
+    src/core/realtime/RealTimeEngineDetachedHold.cpp
+    src/core/realtime/RealTimeEngineAmbLevel.cpp
     src/core/realtime/RealTimeEngineInit.cpp
     src/core/realtime/RealTimeEngineIngest.cpp
     src/core/realtime/RealTimeEngineStateSnap.cpp
