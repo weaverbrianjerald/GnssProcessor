@@ -5,30 +5,28 @@
 - **id:** ZSS
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-21 at the managing session's order, on a finding of the integration session: on
-  the simulator runs with a one-hour stop of the whole network, the wrong integer decisions after the stop are one
-  error of one cycle each, below one station whose zenith delay stands 5 to 14 times its stated sigma wrong after the
-  restart from code. The card asks whether a start from code states an honest sigma, separately for an ordinary cold
-  start and for the restart with the satellites' states carried, and whether the zenith delay's error at S05 is the
-  cause of the wrong decisions. Measurement first: no key of its own, nothing built.
+- **summary:** Pre-registered 2026-12-21 at the managing session's order, on a finding of the integration session: after a
+  one-hour stop of the simulated network one station's zenith delay stood 5 to 14 times its stated sigma wrong and wrong
+  integers followed. The place is found (carried station rows folded while the satellite clocks are loose), a measure-only
+  check names it (`network.trace_covariance_identity`, branch `qc/covariance-identity-2026-12-21`), and the remedies are
+  compared on the simulator and on observed 2026 days. The candidate is made of existing keys and nothing is armed.
 - **dates:** 2026-12-21 (pre-registration: the four cases, the desk tables, the forecast of one causal run; the run,
   the climatology's measured error and the proposal, the same day; the two cold starts at 03:00:00 and what each root
-  station carried, the same day; the identity, the place, the sweep of cold starts and the pivot change, the same day).
+  station carried, the same day; the identity, the place, the sweep of cold starts and the pivot change, the same day);
+  2026-12-22 (the check's first runs, the remedies side by side, observed days, the candidate).
 - **run dirs (read only):** `D:/GnssProcessorSupport/runs_r50p` (`_rap_S2_BA9_simcut_6`, `_rap_S1_GE9_simcut_6`, the
   network-stop key on; `_rap_F1_ESon_GE9_n153_0612`, `_rap_S5_ESoff_GE9_n153_0612`), `runs_es`
   (`_rap_ESoff_BA9_simcut_6`), `runs_r50eq` (`_rap_ESoff_GE9_simcut_6`), `runs_rr17` (`_rap_BA9_sim_6`,
   `_rap_GE9_sim_6`, the rows of record), `runs_uszs` (`_rap_Z1_BA9_simcut_6`, the causal run; `_rap_C2_BA9_sim_0300`,
   `_rap_C1_GE9_sim_0300`, the cold starts at 03:00:00; `_rap_X1` to `_rap_X6`, the runs that name the place; `_rap_W_*`,
-  the sweep and the four aimed starts). Tools and tables: `D:/GnssProcessorSupport/gates/userside_1221/zs_*`.
+  the sweep and the four aimed starts; `_rap_V*`, the check; `_rap_R_*`, the remedies), `runs_zrem` (observed days). Tools and tables: `D:/GnssProcessorSupport/gates/userside_1221/zs_*`.
 - **source:** the managing session's order of 2026-12-21; the integration session's page
   `D:/GnssProcessorSupport/gates/merge_r50/READ_network_stop.md` with its tables in `ns/`; standing invariants 1 (a
   re-seed from one epoch of code) and 7 (both edges of a mechanism are events).
 
-**Outcome.** Open; the place is found. Information is invented at the epochs in which carried station rows are folded while
-the satellite clocks are loose: each station then counts one common clock step as its own error. That happens after a stop of the
-network and after a change of a clock pivot, not at a cold start, whose carry waits. Shown by a replica and by runs with existing keys: folding the carry
-early breaks a clean cold start (0 to 299 station-epochs above 4 sigmas), keeping the clock step common mends the stop (24 wrong decisions to 0), and holding the clocks across a pivot change mends the two cold starts that went
-wrong (45 and 17 to 0). Of 24 new cold starts one decides wrong integers, 15 minutes after a pivot change. The check that names such epochs is stated below and being built; no repair is written.
+**Outcome.** Open; the place is found and a remedy is named. Information is invented where carried station rows are folded while the satellite clocks are loose: each station then counts one common clock step as its own error. That happens after a stop of the
+network and after a change of a clock pivot. The remedy is to keep the clocks held at both, with keys that exist: on the simulator 24, 85, 26 and 17 wrong decisions become 0 and no zenith delay stands above 4 sigmas; after stops cut into four observed days wrong link-epochs
+fall from 1,099 to 274, but only with the network-stop key on. The clock clone, exact after a stop, is stopped by an observed day. Nothing is armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -540,3 +538,102 @@ products and all 24 other common traces to the byte, and S2's events but for the
 | O1 | **The change of pivot in the engine's own form loses 4 to 22 % of the zenith delays' information**, half an hour long. With `network.handover_stransform_dense` it does not | S2 against X3 at 04:42:30: variances 1.040 to 1.215 times, median 1.115, at all 60 stations; median 1.037 after five minutes; gone after 30; the delays differ by up to 4.6 mm (`ci_pivot_epoch.txt`) | whether it costs an integer or a user anything |
 | O2 | **An event response that cuts a carried row loose from the border clears its coefficients and leaves its variance.** The variance kept is the one GIVEN the border (`ar/AmbFloat.cpp:50-104`; the same in `qc/GrossLos.cpp:261-267`, key off), so the row then states less than was known | day 146 (`runs_es/_rap_ESk_GE9_n146_6`): 3,463 such rows folded, 168 at exactly the variance they were left with, 79 with less than the phase bias of their own satellite alone; day 153: 4,343, 118 and 49; most in the first ten minutes (`covid/scratch/review/lens_reads_drops2.py`) | its effect on a decision; the check counts such rows (`cut`) and reads them through their whole variance |
 | O3 | **A satellite whose bias hung from a station leaves it by an unknown step** (above) | ten station-epochs in S2, lowest 0.45 | how often on observed days; `network.carry_coupling_departed_clone` was built for departed states and is parked (card BCL) |
+
+## 2026-12-22: what the exactness table does not see
+
+A reader rebuilt the table with separate code (agreement to two decimals), then put the engine's own tree, noises, holds and releases into the replica; that version gives the stated variances of the engine within about 2 % at nearly all
+stations (`remedy/challenge/exact/`). Three corrections follow.
+
+1. **At a change of pivot a second door opens.** The old pivot satellite leaves the solve with its tree edges, and the phase datum releases what hung on them: at 03:20:30 24 satellite phase biases and most of that system's carried ambiguities. Every row that stays takes the
+   released biases' error as its own copy: open row O3, at every change of pivot. Neither the held clocks nor the clone covers it. Against the honest step the lowest station at the Galileo change reads 0.71 with the clocks held (X5), 0.79 with the clone (X4), 0.63 with
+   both; at the GPS change of the 04:30 start 0.98 with the clocks held. The engine's output shows the fall: S45 from 25 to 21 mm in that one epoch, S54 from 17 to 13 (`remedy/door2.py`). No wrong decision is known from it. The check counts that epoch and does not compare it.
+2. **Without a remedy it is worse than the table says:** 0.19 of the honest variance at the 04:30 start (S08), not 0.32.
+3. **The clone's 0.74 after a change of pivot** comes from the replica's phase noise and tree. With the engine's it is 0.99 for ten epochs, then 0.79 at one station. After the stop the clone is exact in the engine too (X2, 0.98 to 1.02).
+
+Over hours the clone is not exact: on the unit network of card SCL2 (gate U1) it states 0.28 of the exact variance of the clock level after 600 epochs at the held rate, the engine's form 0.42.
+
+Found beside it, cause not looked for: after each cold start on the simulator all 60 zenith delays share an offset of 20 to 64 mm for about half an hour, in every run read and in no form's stated sigma (`remedy/challenge/exact/common_offset.txt`).
+
+## 2026-12-22: the check on the two-system stop and on a cold start with an early change of pivot
+
+S1 and C1 (two hours) with the key on (`_rap_V2_S1_check`, `_rap_V3_C1_check`); S1's products and 25 common traces equal its own run's to the byte. The last column ranks the stations by the product of their ratios over the loose epochs, lowest first.
+
+| run, event | lowest ratio | stations below 0.8, epoch by epoch | the station the wrong integers hang on, its rank of 60 | first wrong decision |
+|---|---|---|---|---|
+| S2, stop | S05 0.445 | 4, 5, 2 | S05: 1 | 03:24:00 |
+| S1, stop | S24 0.360 | 10, 11, 3 | S05: 2, S26: 3 (both above 4 sigmas in the first hour) | |
+| S1, Galileo change of pivot at 03:20:30 | S34 0.367 | 7, 5, 0, 0 | S31: 2 | 03:33:00 |
+| C1, the same change | S09 0.482 | 6, 5, 0, 0 | S18: 2 | 03:39:00 |
+
+So the check names the station behind the wrong integers 11 to 22 minutes before the first of them. S30, the second root of S1, stands 17th and 12th: it is not named. With held clocks 19 of 33,720 station-epochs of S1 and 4 of 12,900 of C1 are below 0.95, again
+where a satellite whose bias hung from the station leaves by an unknown step (S1: 12 of 26 such re-hosts, lowest 0.386, and 2 of 31 where the station hung from the satellite, lowest 0.832; all 186 with a known step at 0.999 or above). After its last review one counter was corrected (states lost at a station
+without any row); 14 of 14 cases (f25673a).
+
+## 2026-12-22: the remedies side by side
+
+Engine m1221r50 (7c01a0ff97a5e6d1); arms, readers and forecasts in `remedy/` (`FORECAST_remedies.md`, `SIM_README.md`, `sim_table.py`). Remedies: (b) and (c) as above; **ce** is (c) with `network.clock_anchor_recouple_epochs` 1, the clocks held through a change of pivot and
+held again at once after a stop; bc is the clone with (c). Each event from its epoch to the end of the run.
+
+| event | remedy | wrong decisions | station-epochs above 4 sigmas, first hour / whole window | held share, hour 1 / 2, % | median sigma after 30 min, mm | rms of error over sigma then |
+|---|---|---|---|---|---|---|
+| stop, GPS (S2) | none | 24 | 122 / 229 | 11.7 / 77.1 | 25.3 | 1.84 |
+| | cold start at the same second (C2) | 0 | 0 / 0 | 19.9 / 86.0 | 25.8 | 1.02 |
+| | (b), the same as bc | 0 | 10 / 10 | 37.4 / 92.0 | 11.8 | 1.27 |
+| | **ce** | 0 | **0 / 0** | 16.0 / 84.7 | 25.4 | 0.84 |
+| stop, two systems (S1) | none | 85 | 310 / 928 | 13.5 / 81.9 | 19.2 | 1.82 |
+| | bc | 0 | 14 / 14 | 39.9 / 91.0 | 7.4 | 1.28 |
+| | **ce** | 0 | **0 / 0** | 20.2 / 87.1 | 19.0 | 1.01 |
+| change of pivot at 03:20:30 (C1) | none | 26 | 85 / 151 | 52.4 / 90.7 | 5.9 | 1.35 |
+| | (b) | 0 | 0 / 0 | 66.5 / 91.3 | 4.4 | 0.94 |
+| | (c) | 0 | 1 / 1 | 54.1 / 91.3 | 5.4 | 0.98 |
+| | **ce** | 0 | **0 / 0** | 55.2 / 91.3 | 5.3 | 0.99 |
+| change of pivot at 04:42:30, start 04:30 | none | 17 | 173 / 207 | 20.9 / 78.9 | 17.9 | 2.46 |
+| | (c) | 0 | 0 / 0 | 23.7 / 81.4 | 17.2 | 1.17 |
+| | **ce** | 0 | **0 / 0** | 24.5 / 82.1 | 17.3 | 1.17 |
+
+Every remedy ends the wrong integers. The clone settles about twice as fast and states its delays a little too surely; the held clocks leave no station above 4 sigmas anywhere. The ordinary six hours with ce (two systems, list A on) equal their twin: 0 wrong, held share within 0.8 point,
+the user within 2 mm from the second hour on. **Remedy (a)** has no key: `carry_warm` must not simply go false in mid-run, because it also switches off the hold rows, the slip latch and both RAIM tiers. Written as a patch, not compiled: 213 lines of code, refused beside `network.station_position_prior`,
+which list A arms (`remedy/warmup_restart.md`). A short pause of 270 or 630 s does no harm on the simulator, with or without a remedy.
+
+## 2026-12-22: observed days
+
+**The clone is stopped by day 154.** Twins are the rerun's networks with list A; integers free of frames, the measures of card HFT, section 7.
+
+| GPS only, 6 h | integers that differ from the twin | link-epochs over 4 sigmas off every integer, hours 2 to 6 | decisions over 3 sigmas off | against the arm |
+|---|---|---|---|---|
+| day 154, twin | | 50 on 6 links | 4 of 934 | |
+| day 154, bc | 35 on SGOC-G19, 17 more not attributable (SGOC-G24, G21) | **2,053** on 23 links | 16 of 978 | the phase contradicts SGOC-G24 from 00:59 to 01:33 |
+| day 154, ce | 0 of 192,957 | 51 on 6 | 3 of 932 | nothing |
+| days 146 and 147, ce | 0 and 0 | 2,184 and 670 (twins 2,180 and 672) | as the twins | nothing |
+
+It is December's harm at December's station, for December's reason: the clone also takes away the loosening at ordinary epochs that lets a poorly started float move. The simulator cannot show it. Two armed pieces of list A stand aside while the clone is on: `network.coupling_absent_update` and
+`network.parallel_carry_harvest`; it costs 14 to 18 % more processor time.
+
+**ce changes nothing where nothing happens.** Two systems, day 146: 0 of 388,009 integers differ; day 153 with the union schedule: 0 of 475,585, rule K takes out one station in both; built-in user within 0.6 mm from the second hour on. **No observed network of these has a change of pivot**: day 153's pivot stays through the
+holes, because the pivot is a satellite and the reference station is no part of the choice. So (c) has not been seen at a change of pivot on observed data.
+
+**The stop on observed days.** The simulator's stop (01:59:30 to 03:00:00, `network.ring_fix.network_stop_s` 300) cut into four days, GPS only, each read against the same day uncut, the wind-up at the restart taken out (`remedy/make_cut.py`, `cut_sum.txt`):
+
+| after 03:00:00 | none | ce |
+|---|---|---|
+| link-epochs held on another integer than the uncut day: 146, 147, 154, 155 | 1, 461, 581, 56 | 1, 147, 70, 56 |
+| together | **1,099** of 443,449 on 25 links | **274** of 442,102 on 6 links |
+| link-epochs over 4 sigmas off every integer | 1,582 | 595 |
+| held share of the first hour, % | 29.3, 28.9, 13.9, 23.1 | 31.6, 28.2, 13.8, 19.1 |
+
+Day 153 with its own three stops and the same key, two systems (round 50's S5): link-epochs off every integer 11,912 to 1,412; integers that differ from the network that did not stop 184 to 378 (Galileo, five links for three) and 58 to 49 (GPS), of 21 % and 4 % more held in both.
+The built-in user's first hour after the stop is mixed: 33 mm better on day 146; 17, 117 and 269 mm worse on 154, 147 and 155.
+
+**Without the network-stop key ce does harm.** Day 153 on the reference station's schedule and without that key: 1,336 GPS link-epochs differ against 90, Galileo 1,991 against 1,016. The integers from before the stop then enter the first solve after it (142 GPS and 145 Galileo at 10:46:00 in the run without a remedy) and are dropped one epoch
+later. Four loose epochs wash that solve out; clocks held at once keep it.
+
+## 2026-12-22: the candidate
+
+**The satellite clocks stay held as long as nothing has happened to a satellite.** A change of reference and a stop of the network are not events of a clock.
+
+| | keys | state |
+|---|---|---|
+| change of the clock pivot | `network.clock_anchor_datum_keep`, `network.handover_stransform_dense` | exist, act only there, cost nothing measured, leave all of list A in force; the second also ends the loss of open row O1. No harm on record; never run with a pivot satellite that fails, never seen on observed data |
+| stop of the network | `network.clock_anchor_recouple_epochs` 1, only together with `network.ring_fix.network_stop_s` | exists; the key also shortens the wait of a single clock let go by the step test. A form for the stop alone (a clock released by the gap is held again after one quiet epoch) is a few lines at `solve/ClockAnchor.cpp:904` and belongs to the stop's second form |
+
+Not cured by it: the released phase biases (O3), and the loss at ordinary epochs.
