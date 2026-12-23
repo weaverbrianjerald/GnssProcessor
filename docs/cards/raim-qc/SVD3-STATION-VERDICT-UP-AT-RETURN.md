@@ -597,3 +597,5 @@ Asked at the desk it would have passed after 33 to 84 minutes (`rejoin_desk.py`)
 **6. The proof's phase bound holds on more stations.** The to-do of card SVD, "read again before the return key is armed": 39 different observed proofs at 23 stations, largest phase ratio 0.282 (GAMB00PYF, day 146) for the bound of 0.38, largest code ratio 0.45 for 3.0. Closed.
 
 **7. What proves the second try on the reference files.** Its two simulator proofs (card SVD2, runs W1 and W2) rest on rule V, which took the noisy station out there. That rule is off in the reference files, and no armed rule names such a station. What stands is one observed day and one station: 2026 day 153, CUSV00THA, taken out by rule K at 09:10:00, tried again at 14:10:30, back at 15:31:00. The same holds for the three simulator runs of the eleventh part.
+
+**Added 2026-12-22, to point 4 of the sixteenth part.** The up check's level of 1 % (fourteenth part) uses such a constant as well: 1.49 cm in height, from 30 proofs of past days. Without it the bar stays a plain bound of 5 cm with no level attached. The author's page on the check says so and leaves it to the author.

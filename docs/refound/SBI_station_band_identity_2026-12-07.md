@@ -296,3 +296,13 @@ DJIG00DJI on day 145: its Galileo D5 times 1.08696, from 03:00:00 for 300 s.
 5. The corrections of the other satellites move by at most 1.8 mm.
 
 The two satellites that hung on DJIG were re-hosted at the park's own epoch (E08 to SYOG, E32 to YKRO), and neither counted as returning.
+
+## 2026-12-22: the position a station learned stays through a park, and that is meant
+
+A reading of the code (finding other-3, `D:/GnssProcessorSupport/gates/latex_docs_1222/CODE_FINDINGS_2.md`) noted that the park of a whole station erases everything the station carries but its position offset (`network.station_position_prior`), and proposed to erase it too. **It gets no mend.**
+
+- The ruling of 2026-12-18 (card [SPC](../cards/network-vehicle/SPC-STATION-POSITION-CONSTRAINT.md), "the re-birth serves every return of a station to the solve") says that the position comes back at the coordinate it had, held plus learned. The position belongs to the station, not to the measurements that left.
+- The size speaks for it as well (`gates/week_1221/reports/cards-census_19.md`): the one fault traced moved the offset by 0.01 mm, and erasing it would lose the 2.5 mm that the station had learned.
+- No run read parks a whole station. The parks on record are Galileo's alone.
+
+Only the comment above the park in `BandIdentity.cpp` was wrong ("nothing crosses the park"). It is corrected on the branch `fix/refused-datum-receiver-2026-12-22`.
