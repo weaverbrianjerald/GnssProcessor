@@ -1,0 +1,53 @@
+# SPA: the azimuth at which a satellite's phase-center table is read
+
+**STATUS**
+
+- **id:** SPA
+- **topic:** network-vehicle
+- **status:** open
+- **summary:** Registered 2026-12-22. The ANTEX format counts a satellite antenna's azimuth from the body Y axis toward X. The engine counted it from X toward Y, the mirror image, in the network, at every user and in the simulator. Galileo's first satellites feel it (E11, E12, E19: up to 9.3 mm on E5a), GPS not at all. Eight finished networks follow the format's reading at 24 sigma. The mend is `model_corrections.satellite_pcv_azimuth_from_y`, default off. Owed: the record's two-system days with it.
+- **dates in the text:** 2026-12-22
+- **knobs / posture:** `model_corrections.satellite_pcv_azimuth_from_y` (default false, UNVALIDATED, in no reference file) and the simulator recipe's `corrections.sat_pcv_azimuth_from_y` (default false).
+- **code:** `Antenna::satellitePcvAzimuth` and its one use in `Antenna::getAntennaCorrection`, the snapshot fingerprint's row, `sim/EphemerisProvider`; the products' word in `products/NetworkProductIO` (`satellitePcvAzimuthFromY`, `checkContract`). Unit file `tests/test_satellite_pcv_azimuth.cpp`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_rA` (read), `D:/GnssProcessorSupport/runs_pcv` (the runs with the mend).
+- **source:** finding F4 of `gates/latex_docs_1222/CODE_FINDINGS.md` and the managing session's order of 2026-12-22; desk scripts `pcv_*.py`, `FORECAST_satellite_azimuth.md` and report `orbit-design_12.md`.
+
+**Outcome.** Open. The code and the format disagree, the observations side with the format, and the key is built default off. The three satellites hold integers on 83.6 % of their link-epochs against 89.3 % for the other Galileo satellites, and most of the Galileo holds the post-fit phase contradicts sit on them. The simulator's fixture was made with the mirrored reading and cancels it, so the simulator files keep the key off until a fixture is made anew.
+
+## 1. The fault
+
+- **The format** (ANTEX 1.4, section 3): for a satellite antenna the azimuth counts clockwise from the Y axis toward the X axis, looking along the negative Z axis. That is `atan2(x, y)`: 0 along +Y, 90 degrees along +X.
+- **The code** (`model/Antenna.cpp`): `atan2(y, x)` on the same axes (Z toward the Earth, X on the Sun's side, Y completing the set, `model/SatAttitude.cpp`). Its angle is 90 degrees less the format's: the table is read in mirror image. M-PAGES reads `atan2(x, y)` on the same axes (`Lib/Ephemeris/SatCoords.cpp`).
+- **One function serves all:** the network producer, the user in post-processing and in real time, the baseline and the simulator. The receiver side is right.
+- **Which tables:** in `igs20.atx` those of all 33 Galileo and 5 of the 6 QZSS satellites have azimuth sectors that matter. GPS, GLONASS, BeiDou and NavIC tables have none.
+
+| Galileo, nadir 0 to 13 degrees | E1 | E5a | ionosphere-free |
+|---|---|---|---|
+| E11, E12, E19, E20 (the first generation) | 1.0 to 1.3 mm rms, 4.8 at most | 2.8 to 3.0, 9.3 at most | 5.7 to 6.4, 22 at most |
+| the other 29 | 0.1 to 0.4, 1.4 at most | 0.0 to 0.6, 1.4 at most | 0.1 to 1.0, 3.6 at most |
+
+## 2. What the observations say (finished networks, no new run)
+
+The engine's reading is in the computed range. If another reading is the true one, the residual holds a share of the difference.
+
+- **Eight reference mornings** (`runs_rA/_rap_GE10`, days 143 to 147 and 153 to 155 of 2026), 18,822 link-epochs of E11, E12 and E19: the post-fit ionosphere-free phase holds 16.1 +- 0.7 % of the format's reading less the engine's (24 sigma), 11 to 19 % on every single day.
+- **All of it is there.** A sixth is left in the residual because each link's phase-noise state (4 mm, 171 s) follows the rest. With that state added back (day 143, a run that writes it) the share is 113 +- 9 %, or 83 +- 13 % without freeing a constant per link. The misfit of the three satellites falls from 5.8 to 5.0 mm with the pattern taken out; the other Galileo satellites stand at 5.3.
+- **The control:** the simulator bed was made and is read with the mirrored azimuth. Its share is -3.0 +- 2.0 %: none.
+- **Which reading.** Of the eight ways to lay an azimuth on the body (two directions, four starting points) two explain the residual equally well: the format's, and its mirror image about the X axis, 180 degrees less it. The first generation's table is symmetric about that axis to 0.3 to 0.8 mm, so the phase cannot tell them apart. The format's words can. The engine's reading and the other five fail.
+- **The other 29 Galileo satellites:** 3.6 +- 2.7 % where 16 would be the full pattern. The azimuth part of their tables (0.3 mm) is not seen in the phase under either reading. The mend should neither help nor harm there.
+
+## 3. The key
+
+`model_corrections.satellite_pcv_azimuth_from_y`, default false, identical output with it off.
+
+- **Who must agree.** A network, every user of its products and the simulator's fixture must be on one setting. Ambiguities, satellite phase biases and the phase-noise state absorb most of a mismatch. Stored network products made before the key need false at the user.
+- **The products say it.** With the key on, a network writes `satpcvaz=y` on its contract line (the S line, beside the wind-up mode) and names it in the file's legend. With the key off not a byte of a product changes. A user, in replay or live, compares the word with its own setting. On a mismatch, whichever side has the key, it warns as for the other shared conventions ("S-basis contract MISMATCH") and goes on.
+- **The simulator.** The fixture of the reference file (`simnet60_quiet_col_24h`) carries the mirrored reading, with E11, E12 and E19 in it. The simulator files keep the key off until a fixture is made anew with the recipe's `corrections.sat_pcv_azimuth_from_y`.
+- **A state snapshot** is not resumed across the key: its fingerprint takes the key when it is on.
+- **Unit cases:** E11's own E5a table read at +X, +Y, -X and -Y of the body under both settings, the direction where both agree, a table without azimuth sectors, the default, the fingerprint; the products' word written and read, a file without the key equal byte for byte, and the user's warning in both directions.
+
+## 4. What is owed
+
+1. The record's two-system mornings with and without the mend, networks and receivers on one setting. The forecast is frozen before the runs (`FORECAST_satellite_azimuth.md`). The runs do not wait for a build: an antenna file whose satellite tables are laid out in mirror image gives today's engine the format's reading, exactly.
+2. When an engine with the key exists: one network with the key against the same network on that file, products equal but for the word on the contract line and in the legend.
+3. The simulator's fixture made anew, if the key is armed.

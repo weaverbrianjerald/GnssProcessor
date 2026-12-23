@@ -33,6 +33,11 @@ std::string windUpModeOf(const GnssConfig& config) {
     return config.accumulatePhaseWindUp() ? kWindUpModeAccumulated : kWindUpModeFractional;
 }
 
+bool satellitePcvAzimuthFromY(const GnssConfig& config) {
+    const auto& mc = config.getModelCorrections();
+    return mc.enable_satellite_pcv && mc.satellite_pcv_azimuth_from_y;
+}
+
 namespace {
 
 /// Split @p line on ',' into raw fields (no trimming; RINEX obs codes and sat
@@ -530,6 +535,8 @@ struct LineAssembler {
                             // ahead of the ':' pivot fallback, like the other
                             // key=value tokens.
                             c.windup_mode = f[k].substr(7);
+                        } else if (f[k].rfind("satpcvaz=", 0) == 0) {
+                            c.sat_pcv_azimuth_from_y = (f[k].substr(9) == "y");  // the satellite PCV tables' azimuth
                         } else if (f[k].rfind("galsrc=", 0) == 0) {
                             c.galileo_source = f[k].substr(7);   // Galileo message of a brdc: wire, verbatim
                         } else if (f[k].rfind("brdcfeed=", 0) == 0) {
@@ -863,6 +870,10 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
     // token skips it.
     if (!contract.windup_mode.empty())
         out_ << ",wumode=" << contract.windup_mode;
+    // The satellite PCV tables were read at the azimuth the ANTEX format defines; written only when so, and a file
+    // without the token is of the mirror image.
+    if (contract.sat_pcv_azimuth_from_y)
+        out_ << ",satpcvaz=y";
     // The Galileo message of a broadcast orbit and clock a priori (network.brdc_galileo_source); written only when set.
     if (!contract.galileo_source.empty())
         out_ << ",galsrc=" << contract.galileo_source;
@@ -993,6 +1004,7 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
          // The code set-change skip, declared only on a stream whose contract arms it (as dmscope=).
          << ((contract && contract->code_disc_skip_set_change) ? "[,cbsetskip=1]" : "")
          << "[,pbhold=<1|2|3>][,wumode=<off|fractional|accumulated>]"
+         << ((contract && contract->sat_pcv_azimuth_from_y) ? "[,satpcvaz=y]" : "")
          << ((contract && contract->link_iono) ? "[,liono=1]" : "")
          << ((contract && contract->zwd) ? "[,zwd=1][,tropo=<a priori>/<mapping>/<gradients>]" : "")
          << ((contract && contract->epoch_end) ? "[,zend=1]" : "")
@@ -1343,6 +1355,14 @@ bool NetworkProductReader::checkContract(const SbasisContract& file,
         note(fmt::format("windup_mode: file '{}' vs expected '{}' (a different carrier-phase "
                          "frame, absorbed by the ambiguities and invisible in the residuals)",
                          file.windup_mode, expected.windup_mode));
+    // The azimuth of the satellite PCV tables, compared in both directions: a file without the token was made with the
+    // mirror image.  The two sides then model one signal of a satellite with an azimuth-dependent table differently,
+    // and the consumer's ambiguities, clocks and phase-noise states absorb most of it.
+    if (file.sat_pcv_azimuth_from_y != expected.sat_pcv_azimuth_from_y)
+        note(fmt::format("sat_pcv_azimuth_from_y: file {} vs expected {} (the satellite antenna's phase-center tables are "
+                         "read at mirrored azimuths on the two sides; model_corrections.satellite_pcv_azimuth_from_y must "
+                         "be the network's)",
+                         file.sat_pcv_azimuth_from_y, expected.sat_pcv_azimuth_from_y));
     if (file.decl.amb_datum != expected.decl.amb_datum)       note("amb_datum differs");
     if (file.decl.isb_datum != expected.decl.isb_datum)       note("isb_datum differs");
     if (file.decl.emit_code_bias != expected.decl.emit_code_bias)

@@ -3268,6 +3268,7 @@ namespace GnssProcessor {
             model_corrections_.enable_atmospheric_loading       = mc.value("enable_atmospheric_loading", false);
             model_corrections_.enable_satellite_pco             = mc.value("enable_satellite_pco", true);
             model_corrections_.enable_satellite_pcv             = mc.value("enable_satellite_pcv", true);
+            model_corrections_.satellite_pcv_azimuth_from_y     = mc.value("satellite_pcv_azimuth_from_y", false);
             model_corrections_.enable_receiver_pco              = mc.value("enable_receiver_pco", true);
             model_corrections_.enable_receiver_pcv              = mc.value("enable_receiver_pcv", true);
             model_corrections_.enable_phase_windup              = mc.value("enable_phase_windup", true);
@@ -3309,6 +3310,8 @@ namespace GnssProcessor {
         if (model_corrections_.solid_tide_iers_2007_sign)
             log->info("Solid Earth tide: the second step's east part takes the sign of the IERS correction of 2007{}",
                 model_corrections_.enable_solid_earth_tide ? "" : " (no effect: enable_solid_earth_tide is off)");
+        if (model_corrections_.satellite_pcv_azimuth_from_y)
+            log->info("Satellite PCV tables: azimuth counted from the body Y axis toward X (satellite_pcv_azimuth_from_y)");
         if (model_corrections_.otl_from_sif || model_corrections_.otl_nodal_corrections
             || model_corrections_.otl_remove_diurnal_translation
             || model_corrections_.otl_grid_remove_diurnal_translation

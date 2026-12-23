@@ -721,6 +721,12 @@ const FingerprintToken kFingerprintTokens[] = {
     // Their prior changes the same station blocks; appended only with the gradients armed.
     {"network.tropo_gradient_prior_sigma_m", [](Scope s) { return s.nc.estimate_tropo_gradients; },
      [](Scope s) { return Tokens{fmt::format("tgrad_prior:{}", s.nc.tropo_gradient_prior_sigma_m)}; }},
+    // The azimuth of the satellite PCV tables moves the modelled phase of a link by millimetres, and the
+    // carried phase biases and ambiguities hold the reading they were estimated with, so a resume across
+    // the key has to cold-start.  Appended only when armed, so every existing fingerprint is unchanged.
+    {"model_corrections.satellite_pcv_azimuth_from_y",
+     [](Scope s) { return s.config.getModelCorrections().satellite_pcv_azimuth_from_y; },
+     [](Scope) { return Tokens{"satpcvaz:y"}; }},
 };
 
 /**
