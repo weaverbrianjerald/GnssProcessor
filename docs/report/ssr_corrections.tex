@@ -1,53 +1,75 @@
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
-\section{Real-time SSR corrections}\label{sec:ssr}
+\section{Orbit, clock, and bias corrections}\label{sec:ssr}
 % ============================================================
-%  Real-time corrections: the SSR-to-observation mapping
+%  Corrections in State Space Representation: from the records of a
+%  stream or of the network to the observation equations of a user.
+%  Order: what an orbit and a clock correction do, when they apply,
+%  what the user does with the biases, and the message formats.
 % ============================================================
 
-The real-time engine consumes network corrections in \emph{State Space
-Representation} (SSR): per-satellite, per-signal refinements to the
-broadcast orbit, clock and hardware biases. They arrive as RTCM~3.x
-messages (legacy 1057--1068 and 1240--1270) or in the IGS-SSR
-\texttt{4076} repackaging \cite{rtcm10403,igsssr}. Each SSR quantity
-refines one term already present in
-\dcref{eq:obs-code}{the undifferenced code equation} and
-\dcref{eq:obs-phase}{the undifferenced phase equation} of the
-Foundations document, and none introduces a new state. SSR is what
-distinguishes the precise real-time mode from broadcast-only
-operation: with SSR applied, $\sLight\,\mathrm{d}t^\sat$ and $\satpos$
-are centimetre-grade, and the satellite biases $B^\sat_\sigl,
-b^\sat_\sigl$ are \emph{known} instead of absorbed into the ambiguity.
-This document describes the user-side application of the corrections. The
-same store receives a third-party IGS-RTS stream and the products of the
-engine's own network estimator (\dcref{sec:net}{the Network mode
-document}), so the application mathematics below does not depend on their
-source.
+The \emph{State Space Representation} (SSR) splits the errors of a satellite into separate corrections for its orbit, its
+clock, and the bias of each signal. A \emph{user} is a receiver that applies these corrections as known values in its
+observation model. The corrections arrive as \emph{records}, each for one satellite and one kind of correction.
+\Cref{tab:ssr-records} lists the kinds of records and the quantities that they change in \dcref{eq:obs-code}{the code
+equation} and \dcref{eq:obs-phase}{the phase equation}.
 
-Decoded records are cached per satellite in
-\texttt{products/SsrCorrectionStore}: a process-wide singleton for the
-live stream, or a caller-owned instance for the closed-loop user of the
-network (\Cref{sec:ssr-netuser}). The orbit is applied in
-\texttt{model/ModelGeometry}, the clock in
-\texttt{corrections/GnssCorrections} and the biases in
-\texttt{measurement/ObservationEquation}. Each queries the store and falls
-back to broadcast-only when it holds nothing usable. In post-processing the store is
-empty, so every equation below reduces to the broadcast-only observation
-model. The streaming and decoding layer (RTCM frame parsing, the
-per-satellite mutex-guarded cache, the real-time push loop) is described in
-\dcref{sec:rt}{the Real-time engine document}. This document covers only
-the store-driven correction mathematics, which does not depend on how the
-records arrived. There is no \texttt{enable\_ssr} flag: SSR is applied
-whenever the store holds a usable record.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Record & Quantity & Described in \\
+\midrule
+% orbit and clock
+orbit & satellite position $\satpos$, and with it the range $\geomrange^\sat_\rx$ and the line of sight $\los^\sat_\rx$
+  & \Cref{sec:ssr-orbit} \\
+clock, high-rate clock & satellite clock $\sLight\,\mathrm{d}t^\sat$ & \Cref{sec:ssr-clock} \\
+% biases
+code bias & satellite code bias $B^\sat_\sigl$ & \Cref{sec:ssr-bias} \\
+phase bias & satellite phase bias $b^\sat_\sigl$ & \Cref{sec:ssr-bias} \\
+% accuracy
+accuracy & variance of the observation, as an option & \Cref{sec:ssr-variance} \\
+\bottomrule
+\end{tabular}
+\caption{Correction records and the quantities that they change.}
+\label{tab:ssr-records}
+\end{table}
 
-\subsection{Orbit correction: refines $\geomrange^\sat_\rx$}
+Records come from two sources. A correction stream carries them in the SSR messages of the RTCM standard
+\cite{rtcm10403}, here called \emph{RTCM-SSR}, or in message 4076 of the International GNSS Service (IGS) \cite{igsssr},
+called \emph{IGS-SSR}. The network estimator emits clocks, biases, and accuracies for its users (\dcref{sec:net-wire}{the
+chapter on the emitted product}). The equations of this chapter hold for both sources. \dcref{sec:net-user}{The chapter on
+the user of the network's corrections} describes how a user of the network responds to missing records, gross errors, and
+steps.
 
-The orbit message carries a delta in the satellite's
-radial, along-track and cross-track (RAC) frame, referenced to the
-broadcast ephemeris of issue $\mathrm{IODE}$. The frame is built from
-the broadcast position $\satpos_{\mathrm{brdc}}$ and velocity
-$\satvel_{\mathrm{brdc}}$ (\texttt{products/SsrCorrectionStore.cpp}):
+\paragraph{The store.}
+The engine keeps the latest record of each kind for every satellite in the \emph{correction store}. All correction
+streams of a run fill one store (\dcref{sec:rt-sync}{the section on corrections and time alignment}). A user of the network
+reads the network's records from a store of its own. One of these users, the \emph{built-in user}, is part of the network
+run itself.
+
+An orbit or clock record is \emph{valid} up to its age limit (\Cref{sec:ssr-iod}). A bias record has such a limit only when
+a setting gives it one (\Cref{sec:ssr-bias}). The model applies every valid record that passes the rules of this chapter
+and has no switch of its own. Settings of the stream (\dcref{sec:rt-flow}{the section on streams}) and of the network's
+user (\dcref{sec:ssr-netuser}{the section on its configuration}) decide which records reach the store.
+
+Without such a record the model uses its \emph{base}, the uncorrected orbit and clock. In post-processing the base is
+usually a precise product. In real time it is usually a broadcast record, the parameters of orbit and clock that the
+satellite transmits (\dcref{sec:products}{the chapter on orbits and clocks}). For a user of the network it is the
+network's a~priori orbit and clock.
+\codenote{\texttt{SsrCorrectionStore} in \texttt{products/SsrCorrectionStore.cpp},
+\texttt{RealTimeEngine::ingestSsrRecords} in \texttt{realtime/RealTimeEngineIngest.cpp},
+\texttt{RealTimeEngine::setSsrStore} in \texttt{realtime/RealTimeEngine.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Orbit correction}\label{sec:ssr-orbit}
+
+An orbit record holds a correction $\bm{\delta}_{\mathrm{rac}} = (\delta_r,\delta_a,\delta_c)^\Tr$ and its rate
+$\dot{\bm{\delta}}_{\mathrm{rac}}$. Their components lie along the radial, along-track, and cross-track (RAC) axes of the
+satellite. The Earth-fixed position $\satpos_{\mathrm{brdc}}$ and velocity $\satvel_{\mathrm{brdc}}$ of the broadcast
+orbit define these axes:
 \begin{equation}
 \racA = \frac{\satvel_{\mathrm{brdc}}}{\lVert\satvel_{\mathrm{brdc}}\rVert},
 \quad
@@ -57,98 +79,131 @@ $\satvel_{\mathrm{brdc}}$ (\texttt{products/SsrCorrectionStore.cpp}):
 \racR = \racA\times\racC .
 \label{eq:ssr-rac-frame}
 \end{equation}
-The RAC delta is propagated to the query epoch with its rate term and
-rotated into ECEF. With $\delta t = t - t_{\mathrm{SSR}}$ the age of the
-correction relative to the content epoch of the orbit record,
-$\bm{\delta}_{\mathrm{rac}} = (\delta_r,\delta_a,\delta_c)^\Tr$
-its components and $\dot{\bm{\delta}}_{\mathrm{rac}}$ their rate,
+The correction is the broadcast position minus the precise position. The model moves it to the emission time, turns it into
+the Earth-fixed frame, and subtracts it:
 \begin{empheq}[box=\fbox]{equation}
 \satpos
 \;=\;
 \satpos_{\mathrm{brdc}}
 \;-\;
 \big[\,\racR\;\;\racA\;\;\racC\,\big]
-\big(\bm{\delta}_{\mathrm{rac}} + \dot{\bm{\delta}}_{\mathrm{rac}}\,\delta t\big).
+\big(\bm{\delta}_{\mathrm{rac}} + \dot{\bm{\delta}}_{\mathrm{rac}}\,\tau\big).
 \label{eq:ssr-orbit}
 \end{empheq}
-The subtraction follows the RTCM sign convention
-$\bm{\delta} = \text{broadcast} - \text{precise}$
-(\texttt{products/SsrCorrectionStore.cpp}). If the broadcast velocity or
-the position-velocity cross product is degenerate, the frame is
-undefined and the broadcast position is returned unchanged. The
-corrected $\satpos$ enters $\geomrange^\sat_\rx = \lVert\satpos -
-\rxpos_\rx\rVert$ and the line-of-sight $\los^\sat_{\hat{\rx}}$ of the
-Foundations document unchanged. The orbit correction therefore acts on no
-observation equation directly, only on the geometry
-(\dcref{sec:obs}{the observation-geometry section}) that feeds it.
+The time $\tau$ counts from the reference time of the record, which \Cref{eq:ssr-t0} gives. The corrected position enters
+the range and the line of sight (\dcref{sec:obs-geometry}{the section on geometry and emission time}).
 
-The delta is applied only when its $\mathrm{IODE}$ matches that of the
-broadcast ephemeris from which the baseline orbit was evaluated
-(\Cref{eq:ssr-iode-gate}). Over a product orbit the gate compares with the
-IODE of the orbit node nearest in time; SP3 nodes carry none, so the gate
-passes. On a live ephemeris cutover, the baseline
-position is re-referenced to the ephemeris \emph{version} against which
-the SSR delta was issued, so the satellite does not drop to broadcast
-grade (\texttt{model/ModelGeometry.cpp}, via
-\texttt{LiveEphemerisStore::computeSatellitePV} with the SSR IODE).
-The clock is queried against the same broadcast ephemeris, so the
-broadcast clock's \emph{radial} component cancels consistently against
-\Cref{eq:ssr-clock}. The decoded RAC scale factors are those of
-RTCM~10403.3: the radial $\delta_r$ is a $22$-bit two's-complement field at
-$0.1$\,mm, along-track and cross-track are at $0.4$\,mm, and the rates are
-at $1$ and $4\,\mu$m/s respectively (\texttt{rtcm/RtcmSsrDecoder.cpp}).
+\deviation{For a geostationary satellite IGS-SSR defines the axes with the velocity in a frame that does not rotate
+\cite{igsssr}. The code takes the Earth-fixed velocity, which is close to zero for such a satellite, and obtains other
+axes. The resulting error in the range is typically a quarter of the along-track or cross-track correction. At times it
+equals the whole along-track correction. The broadcast orbit of a geostationary BeiDou satellite has a much larger error
+(\dcref{sec:prod-kepler}{the section on broadcast orbits}).}
 
-The orbit record also carries a \emph{reference point} for the corrected
-$\satpos$. Legacy RTCM SSR corrects to the satellite antenna phase centre
-(APC); IGS-SSR~\texttt{4076} and the network product correct to the centre
-of mass (CoM) (\texttt{rtcm/RtcmSsrDecoder.cpp}). Under
-\texttt{realtime.honor\_ssr\_reference\_point} (default OFF,
-byte-identical) the geometry records whether the applied overlay was
-APC-referenced (\texttt{ModelGeometry::ssrOrbitApcApplied}). \texttt{PppModel} then omits its own
-satellite-PCO term on that geometry, so the phase-centre offset already
-contained in the orbit correction is not counted twice.
+\paragraph{Reference time.}
+An orbit or clock message carries an epoch time $t_{\mathrm e}$ and an update interval $U$ between \SI{1}{s} and
+\SI{3}{h}. Its reference time $t_0$ lies half an interval after the epoch time, except with the shortest interval
+\cite{igsssr}:
+\begin{equation}
+t_0 =
+\begin{cases}
+t_{\mathrm e} + \tfrac12\,U, & U > \SI{1}{s},\\
+t_{\mathrm e},               & U \le \SI{1}{s},
+\end{cases}
+\qquad
+\tau = t - t_0 .
+\label{eq:ssr-t0}
+\end{equation}
+Here $t$ is the emission time of the signal. The records of the network declare no interval, so their reference time is the
+epoch time.
 
-\subsection{Clock correction: refines $-\sLight\,\mathrm{d}t^\sat$}
+\paragraph{Reference point.}
+The orbit of a stream describes either the center of mass of the satellite or its antenna phase center. The provider
+chooses the point and announces it outside the messages. The IGS, for example, puts it into the name of the stream, with
+SSRC for the center of mass and SSRA for the phase center.
 
-The clock message carries a quadratic polynomial in the time since the
-reference epoch, optionally augmented by an additive high-rate delta
-$\delta C_{\mathrm{hr}}$. The total satellite-clock correction, in metres, is
+The model takes every corrected position for the center of mass and then applies the offset of the phase center. It
+therefore needs a stream that refers to the center of mass. With the other kind it counts the offset twice, an error of
+0.6 to \SI{1.5}{m} for GPS and Galileo. \texttt{realtime.honor\_ssr\_reference\_point} (default off) leaves the offset out
+for an orbit that the decoder has marked as a phase-center orbit.
+
+\deviation{The decoder marks an orbit by its format, every RTCM-SSR orbit as phase center and every IGS-SSR orbit as center
+of mass. Both formats can carry both kinds. The setting therefore helps only with an RTCM-SSR stream that refers to the
+phase center, and it harms one that refers to the center of mass. It also drops the difference between the offsets of two
+bands, up to \SI{0.5}{m} for GPS.}
+
+\codenote{\texttt{SsrCorrectionStore::applyOrbitToPosition} in \texttt{products/SsrCorrectionStore.cpp},
+\texttt{ssrReferenceTime} in \texttt{rtcm/RtcmTypes.hpp}, \texttt{Geometry::getSatellitePV} in
+\texttt{model/ModelGeometry.cpp}, \texttt{PppModel::computeBaseModeledValue} in \texttt{model/PppModel.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Clock correction}\label{sec:ssr-clock}
+
+A clock record holds the coefficients $C_0$, $C_1$, and $C_2$ of a polynomial in the time $\tau$ since its reference time
+(\Cref{eq:ssr-t0}). A \emph{high-rate clock}, which a provider sends more often, adds the term $\delta C_{\mathrm{hr}}$.
+The correction in meters is
 \begin{equation}
 \Delta C^\sat(t)
 \;=\;
-C_0 + C_1\,\delta t + C_2\,\delta t^{2} + \delta C_{\mathrm{hr}},
-\qquad \delta t = t - t_{\mathrm{SSR}},
+C_0 + C_1\,\tau + C_2\,\tau^{2} + \delta C_{\mathrm{hr}} .
 \label{eq:ssr-clock-poly}
 \end{equation}
-converted to seconds (\texttt{SsrCorrectionStore::applyClockToBias}) and
-\emph{added} to the baseline clock
-(\texttt{corrections/GnssCorrections.cpp}):
+The model adds it to the base clock:
 \begin{empheq}[box=\fbox]{equation}
 \sLight\,\mathrm{d}t^\sat
 \;=\;
 \sLight\,\mathrm{d}t^\sat_{\mathrm{base}}
 \;+\;
-\Delta C^\sat(t),
+\Delta C^\sat(t).
 \label{eq:ssr-clock}
 \end{empheq}
-where $\mathrm{d}t^\sat_{\mathrm{base}}$ is the precise CLK sample
-(post-processing) or the broadcast clock polynomial (live mode,
-\texttt{products/LiveEphemerisStore}). The term enters both
-undifferenced observation equations through $-\sLight\,\mathrm{d}t^\sat$,
-identically on code and phase. The high-rate clock is added to the
-polynomial and does not replace it
-(\texttt{corrections/GnssCorrections.cpp}); it is subject to its own
-freshness test in the store. The $C_2$ field is a
-$27$-bit two's-complement quantity at $2\times10^{-8}$\,m/s$^2$. The time
-base of the polynomial is the record's content epoch (the provider's
-reference epoch), not its arrival time.
+The base $\mathrm{d}t^\sat_{\mathrm{base}}$ comes from a precise clock product if one covers the epoch, and otherwise from
+the broadcast record. The corrected clock enters code and phase alike, through the term $-\sLight\,\mathrm{d}t^\sat$. The
+network emits $C_0$ alone. With \texttt{network.clock\_model} (default off) it also emits the drift $C_1$.
 
-\subsection{IOD gate at correction-set boundaries}\label{sec:ssr-iod}
+\paragraph{Broadcast grade.}
+A satellite is at \emph{broadcast grade} when its clock is the broadcast polynomial without a correction. The error of such
+a clock can reach meters and changes with time, and a float ambiguity would absorb only its constant part. The model
+therefore keeps the code of the satellite and removes its phase.
 
-Orbit and clock corrections are deltas against a specific
-broadcast ephemeris, so they are applied only when the SSR record's
-$\mathrm{IODE}$ matches that of the broadcast ephemeris from which the
-baseline orbit/clock was evaluated:
+A network that starts from broadcast clocks keeps the phase, because it estimates the satellite clocks itself
+(\dcref{sec:prod-brdc-apriori}{the section on broadcast records in the network}). The real-time engine can also leave out
+every satellite at broadcast grade (\dcref{sec:rt-epoch}{the section on one epoch of the engine}).
+\codenote{\texttt{GnssCorrections::getSatelliteClockCorrection} in \texttt{corrections/GnssCorrections.cpp},
+\texttt{SsrCorrectionStore::applyClockToBias} in \texttt{products/SsrCorrectionStore.cpp},
+\texttt{PppModel::computeModels} in \texttt{model/PppModel.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Pairing of messages}\label{sec:ssr-pairing}
+
+Every message carries the \emph{IOD-SSR}, an issue number of the solution that it comes from. A provider changes this
+number together with the configuration of the solution \cite{igsssr}, so orbits and clocks with different numbers do not
+belong together. The correction store combines the orbit and clock records of a satellite by four rules:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item A \emph{combined} message contains orbit and clock. While it is valid, it takes precedence over separate messages.
+\item A separate clock message waits for its orbit. It applies only together with a valid orbit record of the same
+      IOD-SSR.
+\item A high-rate clock refines one clock message. It applies when the two have the same IOD-SSR and its epoch lies in the
+      update interval of the clock message.
+\item A clock of the network applies on its own. The network estimated it on the a~priori orbit, which the user loads as
+      well.
+\end{enumerate}
+Rule 2 matters after an outage, when a clock can arrive before its orbit. A corrected clock on the uncorrected broadcast
+orbit would leave the orbit error in the range. The same rule keeps out every clock of a stream without orbits.
+The store does not compare the IOD-SSR of a bias record, so a bias applies with any number.
+
+\deviation{In an IGS-SSR orbit or combined message the IOD-SSR stands before the flag of the coordinate frame
+\cite{igsssr}. The decoder reads the flag first, as in RTCM-SSR, and obtains a wrong number unless the IOD-SSR is 0. No
+separate clock of such a stream then matches its orbit, and the model applies none of them.}
+
+\codenote{\texttt{SsrCorrectionStore::getOrbitClock} in \texttt{products/SsrCorrectionStore.cpp}, \texttt{decodeSsrHeader}
+in \texttt{rtcm/RtcmSsrDecoder.cpp}, \texttt{ssrUpdateIntervalSeconds} in \texttt{rtcm/RtcmTypes.hpp}}
+
+% ------------------------------------------------------------
+\subsection{Issue of data and age limits}\label{sec:ssr-iod}
+
+An orbit or clock correction of a stream belongs to one broadcast record of the satellite. The \emph{issue of data} (IODE)
+names this record. The model applies a correction only when its issue agrees with that of the broadcast record, or when one
+of the two is unknown:
 \begin{equation}
 \text{apply}
 \;\Longleftrightarrow\;
@@ -156,168 +211,122 @@ baseline orbit/clock was evaluated:
 \;\vee\;
 \big(\mathrm{IODE}_{\mathrm{SSR}} < 0\big)
 \;\vee\;
-\big(\mathrm{IODE}_{\mathrm{brdc}} = \mathrm{IODE}_{\mathrm{SSR}}\big),
+\big(\mathrm{IODE}_{\mathrm{brdc}} = \mathrm{IODE}_{\mathrm{SSR}}\big).
 \label{eq:ssr-iode-gate}
 \end{equation}
-The gate is permissive when either side is unknown
-(\texttt{SsrCorrectionStore::iodeMatches},
-\texttt{products/SsrCorrectionStore.hpp}). A combined orbit+clock
-record (RTCM 1060/1066, IGS-SSR sub-type~3) takes precedence over separate
-messages because it guarantees a single shared $\mathrm{IODE}$
-(\texttt{products/SsrCorrectionStore.cpp}). The two overlays gate on
-separate anchors: the orbit delta on the record's orbit
-\texttt{iode} (\texttt{model/ModelGeometry.cpp}), the clock polynomial on
-a distinct \texttt{clock\_iode} field
-(\texttt{corrections/GnssCorrections.cpp}). For a standard stream,
-\texttt{clock\_iode} inherits the orbit anchor in \texttt{getOrbitClock},
-so the two coincide and \eqref{eq:ssr-iode-gate} is a single gate. Only a
-network clock that stamps its own clock IODE (the \texttt{brdc\_rts} clock
-mode) makes them differ. At a correction-set boundary (the provider switches to a new
-ephemeris reference, hence a new $\mathrm{IODE}$), the gate
-\eqref{eq:ssr-iode-gate} declines the mismatched record until the matching
-broadcast ephemeris is available. This avoids a discontinuous jump in
-$\satpos$ or $\sLight\,\mathrm{d}t^\sat$.
+A negative value stands for an unknown issue. SP3 orbits and GLONASS broadcast records have no issue in the engine, so
+every correction passes there, even one that belongs to another record.
 
-The two sides of \eqref{eq:ssr-iode-gate} are compared in the IGS-SSR
-convention. A \texttt{4076} message carries an 8-bit $\mathrm{IODE}$ field
-for every constellation. A legacy Galileo message carries the full 10-bit
-IODnav, and the decoder keeps its low 8 bits
-(\texttt{normalizeSsrIode} in \texttt{rtcm/RtcmSsrDecoder.cpp}). The
-broadcast side converts its record in the same way
-(\texttt{LiveEphemerisStore::ssrIode}): the GPS and QZSS IODE as broadcast,
-the low 8 bits of the Galileo IODnav, and
-$\lfloor t_{oe}/720\rfloor \bmod 240$ for BeiDou, with $t_{oe}$ the
-seconds of week of the ephemeris reference time in BDT. The BeiDou
-broadcast AODE is a different quantity and is not used.
+The \emph{ephemeris store} holds the current and the previous broadcast record of a satellite
+(\dcref{sec:prod-selection}{the section on this store}). The engine evaluates the record that the correction names, so the
+corrections continue when the satellite changes its record. When the ephemeris store does not hold the named record, the
+model applies no correction. This is the usual case after a change of a BeiDou record, because the store then drops the old
+one.
 
-Records older than \texttt{max\_age\_s}
-(\texttt{processing.ssr\_max\_age\_s}, default $30$\,s) are treated as
-absent. The age is that of the record's receive time relative to the
-query epoch, and the test is symmetric: a record dated more than
-the same limit ahead of the observation (a desynchronised
-live stream) is also rejected. The stale-hold rule extends this
-binary clock gate to three stages
-(\texttt{SsrCorrectionStore::classifyClockAge}). With
-\texttt{processing.ssr\_clock\_stale\_hold\_factor}~$f>1$, a clock aged in
-$(\texttt{max\_age\_s},\,f\cdot\texttt{max\_age\_s}]$ is \emph{StaleHeld}.
-It is still applied, extrapolated over the full age: the code evaluates
-the whole polynomial \eqref{eq:ssr-clock-poly}, of which
-$C_0 + C_1\,\delta t$ is the dominant part. The variance of the consuming
-rows grows by $q\,\delta t^{3}/3$, the zero-order-hold variance of a clock
-that wanders with density $q$ (\texttt{network.ura\_staleness\_q2}, which
-defaults to \texttt{network.clock\_model\_q2}; $1.5\times10^{-7}$\,m$^2$/s$^3$
-is used when it is zero;
-\texttt{measurement/MeasurementModelVariance.cpp}). A record beyond the
-hold window is \emph{Rejected}. The default $f=0$ reduces the rule
-to the plain fresh-or-absent gate (byte-identical).
+IGS-SSR carries the issue in eight bits, and the ephemeris store converts its own issue to this form
+(\dcref{eq:prod-ssr-iode-map}{the conversion of the issue}). RTCM-SSR sends the issue of a Galileo record in ten bits, of
+which the decoder keeps the low eight. The corrections of Galileo refer to the I/NAV record \cite{igsssr}. The ephemeris
+stream should therefore carry the I/NAV message and no F/NAV message (\dcref{sec:rt-eph}{the section on broadcast
+ephemerides}).
 
-\paragraph{Orbit-coherence echo.}
-A network clock in the \texttt{brdc\_rts} mode is estimated against one
-orbit update, and the radial error of the broadcast orbit is absorbed one for
-one into that clock. A user that applies a different orbit update receives a
-range bias of decimetres to metres that residual tests do not detect. The
-network therefore echoes the identity of the orbit it used (its IOD-SSR and
-content epoch) on each clock record, and the user compares it with the orbit it
-applies (\texttt{SsrCorrectionStore::classifyOrbitEcho}). The verdict is one
-of: no echo stamped, match, no applied orbit, IOD-SSR mismatch, or
-content-epoch skew beyond a budget. Every verdict other than a match is
-counted per satellite. The clock is withheld only when
-\texttt{processing.network\_consumer.orbit\_clock\_max\_skew\_s} is positive
-(default $0$: count only), so a stream that stamps no echo is unaffected.
+\paragraph{Issue of the clock.}
+A clock message does not name a broadcast record. The correction store gives the clock of a stream the issue of its orbit.
+A network that starts from broadcast clocks stamps each emitted clock with the issue of the record that the clock corrects,
+and the user evaluates this record. A user that reads the product file leaves out every satellite whose stamped record it
+does not hold.
 
-\subsection{Satellite biases: refine $-B^\sat_\sigl$ and $-b^\sat_\sigl$}
+\paragraph{Age limits.}
+The age of a record is the epoch of the observations minus the time at which the record arrived. The decoder takes this
+time from the host clock and converts it to GPS time. A record of the network counts as received at the epoch of its
+solution.
 
-SSR delivers \emph{observable-specific biases} (OSB): one value per
-(satellite, RINEX-3 signal) pair, in metres. They are applied as a
-known additive correction to the modelled observable, with no
-state and no Jacobian column
-(the \texttt{SsrBias} term built by \texttt{addSsrBias} in
-\texttt{measurement/ObservationEquation.cpp}). The code OSB refines
-$B^\sat_\sigl$ in the undifferenced code equation:
+An orbit or clock record is valid up to an age of \texttt{processing.ssr\_max\_age\_s} (default \SI{30}{s}, reference value
+\SI{20}{s}). The limit acts in both directions. The model also rejects a record that arrived after the epoch of the
+observations by more than this limit.
+
+\texttt{processing.ssr\_clock\_stale\_hold\_factor} (default 0, off) keeps an expired clock in use. With a factor above 1
+the clock applies until its age reaches the factor times the limit. Its polynomial runs on, and the variance of the
+observations grows meanwhile (\Cref{sec:ssr-variance}).
+
+\deviation{The factor does not extend the life of an orbit record. The expired clock of a stream therefore applies on the
+uncorrected broadcast orbit, against rule 2 of \Cref{sec:ssr-pairing}.}
+
+\codenote{\texttt{SsrCorrectionStore::iodeMatches} and \texttt{SsrCorrectionStore::clockHoldWindow} in
+\texttt{products/SsrCorrectionStore.hpp}, \texttt{LiveEphemerisStore::pickForSsr} in
+\texttt{products/LiveEphemerisStore.cpp}, \texttt{normalizeSsrIode} in \texttt{rtcm/RtcmSsrDecoder.cpp},
+\texttt{RealTimeEngine::dropUnheldStamped} in \texttt{realtime/RealTimeEnginePrepare.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Satellite biases}\label{sec:ssr-bias}
+
+A bias record holds one value in meters for each signal of the satellite. A stream sends the value $w^\sat_\sigl$ that a
+user adds to its observation \cite{igsssr}. The decoder stores this value with the opposite sign, which gives the bias as
+the observation contains it:
+\begin{equation}
+\tilde B^\sat_\sigl = -\,w^\sat_\sigl \quad\text{for a code},
+\qquad
+\tilde b^\sat_\sigl = -\,w^\sat_\sigl \quad\text{for a phase}.
+\label{eq:ssr-bias-sign}
+\end{equation}
+The network emits its biases in this form too. In the reference configurations they are its estimates
+$\bar B^\sat_\sigl$ and $\bar b^\sat_\sigl$ (\dcref{sec:obs-shared}{the section on the shared observation equation}). In
+the code equation the stored code bias is the marked term:
 \begin{empheq}[box=\fbox]{equation}
 \code^\sat_{\rx,\sigl}
 =
 \geomrange^\sat_\rx + \sLight(\mathrm{d}t_\rx - \mathrm{d}t^\sat)
 + \sLight\,\delta t^{(g)}_\rx + T^\sat_\rx + \mu_\sigl I^\sat_{\rx,1}
-+ B_{\rx,\sigl} \underbrace{-\,B^\sat_\sigl}_{\text{SSR OSB}}
-+ \varepsilon^\code,
++ B_{\rx,\sigl} \underbrace{-\,B^\sat_\sigl}_{\tilde B^\sat_\sigl}
+{}+ \varepsilon^\code .
 \label{eq:ssr-code-bias}
 \end{empheq}
-and the phase OSB refines $b^\sat_\sigl$ in the undifferenced phase
-equation:
+The phase equation contains the stored phase bias in the same way:
 \begin{empheq}[box=\fbox]{equation}
 \phaseo^\sat_{\rx,\sigl}
 =
 \geomrange^\sat_\rx + \sLight(\mathrm{d}t_\rx - \mathrm{d}t^\sat)
 + \sLight\,\delta t^{(g)}_\rx + T^\sat_\rx - \mu_\sigl I^\sat_{\rx,1}
 + \lambda_\sigl N^\sat_{\rx,\sigl}
-+ b_{\rx,\sigl} \underbrace{-\,b^\sat_\sigl}_{\text{SSR OSB}}
-+ \varepsilon^\phaseo .
++ b_{\rx,\sigl} \underbrace{-\,b^\sat_\sigl}_{\tilde b^\sat_\sigl}
+{}+ \varepsilon^\phaseo .
 \label{eq:ssr-phase-bias}
 \end{empheq}
-The stored value is the satellite bias as it is present in the
-observation (the underbraced term), so it is added to the clean model
-prediction with sign $+1$
-(\texttt{kSatBiasSign} in \texttt{measurement/ObservationEquation.hpp}),
-the constant that is also the partial of the network estimator's satellite
-code-bias and phase-bias states. Code and phase share it. The sign relating
-the value a provider sends to the stored value is fixed in the bias bodies of
-\texttt{rtcm/RtcmSsrDecoder.cpp}. It can be confirmed only empirically
-against a provider's stream: float ambiguity fractions that cluster near one
-half instead of zero indicate an inverted constant. The value enters the
-predicted observable as the \texttt{SsrBias} term of the observation
-equation, summed with the receiver clock, troposphere, ionosphere,
-estimated code and phase biases and the ambiguity.
-Biases are queried per \emph{raw} signal only: an ionosphere-free
-composite key such as \texttt{C1W\_C5X} returns zero (code) or
-\texttt{nullopt} (phase) and is skipped, consistent with the uncombined
-parameterisation. The code OSB is a $14$-bit field at $0.01$\,m, the
-phase OSB a $20$-bit field at $0.1$\,mm
-(\texttt{rtcm/RtcmSsrDecoder.cpp}).
+The model adds the stored value to the predicted observation. The phase bias and the clock correction together change the
+predicted phase by $\tilde b^\sat_\sigl - \Delta C^\sat$.
 
-The 5-bit signal identifier of each bias is translated through the SSR
-table (\texttt{RtcmSignalMap::ssrToRinexSuffix}), which differs from the MSM
-table that numbers the cells of an observation message. GPS L1 C/A is SSR
-identifier $0$ and L2 Z-tracking is $11$, against MSM identifiers $2$ and
-$10$; only a few identifiers coincide (Galileo E1 C is $2$ in both)
-(\texttt{rtcm/RtcmSignalMap.hpp}). A bias whose identifier has no entry for
-its constellation is dropped by the decoder, and a bias read through the
-wrong table would be applied to the rows of another signal.
+\paragraph{Signals.}
+The correction store looks up a bias by its exact RINEX signal. The phase biases of two signals on one band can differ by a
+fraction of a cycle, and with the wrong bias the ambiguity would not be an integer. The network of the reference
+configurations therefore emits a bias for each signal that it models (\dcref{sec:net-wire-pb}{the section on the emitted
+biases}).
 
-By default the application path has no age gate: the bias
-is loaded whenever the store carries the exact RINEX signal key (or, for
-code only and with the optional band fallback
-\texttt{processing.ssr\_bias\_band\_fallback} armed, a same-band
-sibling key; phase never falls back, to preserve the integer property). A
-lookup that misses the exact key while a same-band sibling exists is counted
-per satellite, signal and domain, whether or not the fallback resolves it.
-The optional staleness gate (\texttt{processing.enable\_ssr\_bias\_max\_age},
-default OFF) measures the age of the bias record against the observation
-epoch. Its limit is \texttt{ssr\_bias\_stale\_hold\_factor}~$\times$
-\texttt{processing.ssr\_bias\_max\_age\_s}; the factor defaults to 2 and the
-maximum age defaults to the clock maximum age, hence $30$\,s. Below that limit the
-last value stays applied at full weight across staleness gaps, so a
-provider update interval near the maximum age produces no model step; a
-bias older than the limit is dropped (\texttt{measurement/ObservationEquation.cpp}).
-The derived configuration of the closed-loop user and the standalone
-\texttt{network\_consumer} profile arm the gate under bias consumption unless the
-configuration sets the key explicitly.
-The consequence of the application path for the state vector, avoiding a
-redundant estimated bias on the same row, is the subject of the next
-subsection.
+In a real-time run \texttt{processing.ssr\_bias\_band\_fallback} (default off) lets a code take the bias of another signal
+on its band. A phase always needs the bias of its own signal. The log counts the lookups that fail although the band has the
+bias of another signal. Plain PPP combines two signals into one ionosphere-free observation, which receives no bias from the
+store.
 
-\subsection{Satellite-bias state gate and SSR code biases}\label{sec:ssr-satbias-gate}
+\paragraph{Age limit.}
+By default a bias does not expire. \texttt{processing.enable\_ssr\_bias\_max\_age} (default off) gives it an age limit, the
+value of \texttt{processing.ssr\_bias\_max\_age\_s} times \texttt{processing.ssr\_bias\_stale\_hold\_factor} (default 2).
+The first of these two keys takes the value of \texttt{processing.ssr\_max\_age\_s} unless the configuration sets it.
 
-The uncombined model can also \emph{estimate} a per-(satellite, signal)
-code-bias state (\texttt{estimation.estimate\_sat\_biases}; see
-\dcref{sec:state}{the state-vector section}). The estimated state and a
-known SSR code OSB both enter the code row with unit coefficient, so
-allowing both for the same (\sat, \sigl) is redundant: the stream already
-fixes the satellite code bias, and a free state collinear with it is
-nearly unobservable and absorbs noise. State allocation therefore consults
-both correction sources before creating a sat-bias state
-(\texttt{MeasurementModel::ensureRequiredStates} in
-\texttt{measurement/MeasurementModelStates.cpp}):
+For a user of the network the limit is on unless its configuration says otherwise. The built-in user of the reference
+configurations therefore applies a bias up to an age of \SI{40}{s}.
+\codenote{\texttt{decodeCodeBiasBody} and \texttt{decodePhaseBiasBody} in \texttt{rtcm/RtcmSsrDecoder.cpp},
+\texttt{addSsrBias} in \texttt{measurement/ObservationEquation.cpp}, \texttt{kSatBiasSign} in
+\texttt{measurement/ObservationEquation.hpp}, \texttt{SsrCorrectionStore::getPhaseBias} in
+\texttt{products/SsrCorrectionStore.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Signals with and without a published bias}\label{sec:ssr-satbias-gate}
+
+The bias of a signal is \emph{published} when the correction store or the bias file supplies it. The filter of a user treats
+signals with and without a published bias differently. The network needs no such rules. It estimates the satellite biases
+itself and takes none from a stream, because the same quantity would then count twice.
+
+\paragraph{Code.}
+With \texttt{estimation.estimate\_sat\_biases} (default off) the filter estimates satellite code biases. A signal with a
+published bias needs no such state, so the filter creates a state only for a signal without one:
 \begin{equation}
 \text{create sat-bias}(\sat,\sigl)
 \;\Longleftrightarrow\;
@@ -325,379 +334,267 @@ both correction sources before creating a sat-bias state
 \;\wedge\;
 \neg\,\mathrm{hasSsrCB}(\sat,\sigl)
 \;\wedge\;
-\mathrm{pivotCovers}(\sat,\sigl),
+\mathrm{pivotCovers}(\sat,\sigl).
 \label{eq:ssr-satbias-gate}
 \end{equation}
-where $\mathrm{hasBIA}$ tests the static \texttt{.BIA} product
-(\texttt{biaCoversSignal}, from \texttt{GnssCorrections::hasBiasEntry}),
-$\mathrm{hasSsrCB}$ tests the live stream
-(\texttt{SsrCorrectionStore::hasCodeBias}, surfaced as
-\texttt{ssrCoversCodeSignal} in \texttt{measurement/MeasurementModelRow.cpp})
-and $\mathrm{pivotCovers}$ is the band gate of between-satellite
-differencing (\texttt{signalCoveredByPivot}): only signals that the pivot
-satellite tracks are observable in a single difference, and a state created
-for another signal would be seeded against an unconverged state vector, so
-its creation waits until the signal is usable. On a GLONASS FDMA signal that carries a
-per-slot inter-frequency-bias state, no sat-bias state is created either,
-because the two would be collinear. The gate rests on two design points:
-\begin{itemize}[leftmargin=*]
-  \item \textbf{Presence, not magnitude.} \texttt{hasCodeBias} tests
-        whether the key is \emph{present} in the per-signal map, which
-        differs from \texttt{getCodeBias}~$\neq 0$: a provider's
-        present-but-zero entry still defines that signal's datum, so the
-        estimator must not re-estimate it. The two queries agree by
-        construction, including the optional same-band fallback, so a
-        covered signal is never both estimated and SSR-corrected on one
-        row. With the staleness gate armed, the presence test uses the
-        same age limit as the application path; otherwise it ignores age.
-  \item \textbf{Per-signal, not global.} IGS streams are partial (for
-        example, Galileo E1 covered and E5a/E5b not). The gate keys on the
-        exact (\sat, \sigl) pair. A signal the stream does not carry keeps
-        its estimated state, its only available code correction, while a
-        covered signal on the same satellite is left to the OSB. A strict
-        per-epoch prune (\texttt{pruneSatBiasStatesExcept}) drops the state
-        when SSR coverage arrives mid-arc and re-creates it (warm-restarted
-        from the stashed cache) if coverage later disappears.
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item $\mathrm{hasBIA}$ is true when the bias file covers the signal (\dcref{sec:obsphys-bias}{the section on satellite
+      biases}). With \texttt{model\_corrections.bias\_coverage\_requires\_apply} (default off, on in the reference
+      configurations) the file counts only while the model applies its biases.
+\item $\mathrm{hasSsrCB}$ is true when the correction store has a valid code bias for the signal. A value of zero counts
+      here, because a provider can take a signal as the datum of its biases and then sends zero for it \cite{igsssr}.
+\item $\mathrm{pivotCovers}$ matters in a \emph{differenced} filter, which subtracts the pivot satellite from every other
+      one (\dcref{sec:bssd}{the section on this difference}). It is true when the pivot tracks the signal, because the
+      signal forms no difference otherwise. In an undifferenced filter it is always true.
 \end{itemize}
-In post-processing the live store is empty, so
-$\mathrm{hasSsrCB}$ is always false and the gate reduces to the
-static-\texttt{.BIA} test.
+The rule acts per signal, because a stream can carry the bias of one band and lack that of another. When a bias arrives, the
+filter drops the state and stores its value. The state can return with this value when the bias disappears
+(\dcref{sec:estinfra-init}{the section on state seeds}).
 
-\paragraph{Exemption of the network estimator.} When the engine is the
-network estimator (\texttt{ProcessingMode::PPP\_RTK\_Network}), the roles
-are reversed: it \emph{estimates} the satellite code and phase biases as
-states and emits them as a product (\dcref{sec:net}{the Network mode
-document}). Importing SSR biases there would count them twice and make
-those states unobservable. Both the application
-path \eqref{eq:ssr-code-bias}, \eqref{eq:ssr-phase-bias}
-(\texttt{addSsrBias} adds no term) and the $\mathrm{hasSsrCB}$ branch of the
-state gate \eqref{eq:ssr-satbias-gate} (\texttt{ssrCoversCodeSignal} returns
-false) are therefore disabled for the network, whose own admission owns the
-satellite code-bias states. The network's emitter
-(\texttt{products/NetworkProductEmitter.cpp}, called from
-\texttt{network/emit/EmitStore.cpp}) pushes the
-estimated clocks and code and phase biases into a separate store instance,
-which closes the loop against a user at a test station
-(\dcref{sec:net-closedloop}{the closed-loop section of the Network mode
-document}).
+For GLONASS the filter can estimate a receiver code bias per frequency channel. It then creates no satellite bias for the
+same signals, because the data could not separate the two. On a signal with a published bias the filter can estimate how
+much its own receiver differs from this bias (\dcref{sec:state-families}{the receiver-satellite code bias}).
 
-\paragraph{Integer recoverability via consistent phase biases.}
-Removing $b^\sat_\sigl$ restores the integer property of
-$N^\sat_{\rx,\sigl}$ stated in the phase observation equation of the
-Foundations document. With the satellite phase bias known, the remaining
-non-integer part of the ambiguity is the receiver phase bias
-$b_{\rx,\sigl}$ alone, which cancels under between-satellite
-single differencing $\bsd{\,\cdot\,}$
-(\dcref{sec:diff}{the differencing section}). The result is an
-integer single-difference ambiguity admissible to AR. This defines a
-\emph{consistent} phase-bias product in operational terms: the provider
-must generate $b^\sat_\sigl$ on the same network datum whose integer
-property the rover then uses. The phase-bias message therefore carries
-three metadata fields per signal that AR depends on
-(\texttt{rtcm/RtcmTypes.hpp}): an integer-preservation indicator, a
-two-bit wide-lane integer indicator, and a four-bit \emph{discontinuity
-counter}. The message header carries two further one-bit indicators, the
-dispersive-bias and the Melbourne-W\"ubbena consistency indicators. They are
-read once, after the solution identifier and before the satellite count, and
-copied onto every record of the message (\texttt{decodeSsrHeader} in
-\texttt{rtcm/RtcmSsrDecoder.cpp}); they are not repeated in the satellite
-block. This holds for the legacy messages \texttt{1265} to \texttt{1270} and
-for \texttt{4076}. A decoder that reads them per satellite shifts the count
-and every block after the first. The satellite block also holds a yaw angle
-($9$ bits, $180/256$ degrees per unit) and a yaw rate ($8$ bits, $180/8192$
-degrees per second per unit), which are stored and not used.
+\paragraph{Phase.}
+A published phase bias makes the ambiguity $N^\sat_{\rx,\sigl}$ an integer again in differences between satellites, which
+cancel the receiver bias $b_{\rx,\sigl}$. In a filter with one ambiguity per signal, two settings decide which ambiguities
+the user may fix:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item With \texttt{bias\_coverage\_requires\_apply} the model must apply a phase bias to the signal, from the file or from
+      the store. Without this setting only an entry in the bias file counts, even one that the model does not apply. A user
+      of a stream therefore needs the setting to fix integers.
+\item With \texttt{network.require\_signal\_integer\_for\_ar} (default off, on in the reference configurations) a bias from
+      the store must also carry the \emph{integer flag}. A network that fixes integers raises this flag once it has settled
+      the integers of the satellite (\dcref{sec:net-ringfix-user}{the section on the flags for the user}).
+\end{itemize}
+A phase record also carries a discontinuity counter, which \Cref{sec:ssr-pbstep} uses. The decoder keeps further fields that
+the model does not read: a wide-lane indicator, two consistency indicators, and the yaw angle of the satellite with its
+rate.
 
-\subsection{Phase-bias steps and the user's ambiguities}\label{sec:ssr-pbstep}
+\deviation{IGS-SSR sends the yaw angle with which a user should compute the phase wind-up \cite{igsssr}. The code takes the
+angle of its own attitude model (\dcref{sec:obsphys-windup}{the section on phase wind-up}). Where the two differ, for
+example while a satellite turns at noon or in the shadow of the Earth, the phase is wrong by up to half a cycle.}
 
-A phase bias that changes between correction sets moves the term that the
-model adds to every phase row of the satellite. Let $\tilde{b}^\sat_\sigl$ be
-the applied bias (zero when none is applied, which includes a bias dropped by
-the staleness gate) and $A^\sat_\sigl = \lambda_\sigl N^\sat_{\rx,\sigl}$ the
-float ambiguity state in metres. The predicted phase carries
-$\tilde{b}^\sat_\sigl + A^\sat_\sigl$, both with coefficient $+1$. A change
-$\Delta = \tilde{b}_k - \tilde{b}_{k-1}$ between consecutive epochs carries no
-information about the position, and the phase model stays consistent only if
-the ambiguity absorbs it exactly:
+\codenote{\texttt{MeasurementModel::ensureSatCodeBiasStates} in \texttt{measurement/MeasurementModelStates.cpp},
+\texttt{codeBiasPublished} and \texttt{phaseBiasCoveredForAr} in \texttt{measurement/MeasurementModelRow.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Phase-bias steps}\label{sec:ssr-pbstep}
+
+The predicted phase contains the sum of the applied bias $\tilde b^\sat_\sigl$ and the float ambiguity
+$\lambda_\sigl N^\sat_{\rx,\sigl}$. A step of the bias alone moves the prediction away from the observed phase, and the
+old ambiguity no longer fits. Two events \emph{signal} a step to the user:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The provider or the network declares the step with a new value of the discontinuity counter.
+\item The bias passes its age limit, or a phase without a valid bias receives one. The applied term then changes by the
+      whole bias. The user watches for this event only when the age limit of \Cref{sec:ssr-bias} is on.
+\end{itemize}
+
+\paragraph{Reset.}
+By default the user \emph{resets} the ambiguity at a signaled step. The reset clears the covariances of the ambiguity and
+restores its initial variance. The ambiguity then takes a new value from the phase of the same epoch
+(\dcref{sec:estinfra-init}{the section on state seeds}). In a differenced filter the reset of a pivot ambiguity also starts
+a handover to another satellite (\dcref{sec:estinfra-pivot-dist}{the section on the handover}).
+
+The built-in user of the reference configurations first tests whether the correction of the satellite moved. If it did not,
+the satellite keeps its ambiguities although a counter changed (\dcref{sec:net-wire-consumer}{the section on steps of the
+corrections}). A phase bias that the network holds constant follows a rule of its own (\dcref{sec:net-wire-hold}{the section
+on the phase-bias hold}).
+
+\deviation{With the wide-lane basis (\dcref{sec:state-families}{the section on dynamic states}) the filter has no ambiguity
+per signal. The reset looks for one and finds none, so a signaled step leaves the ambiguities as they are.}
+
+\paragraph{Shift.}
+Two settings shift the ambiguity in place of the reset, so that it keeps its convergence. Let $\slipd{\tilde b}^\sat_\sigl$
+be the change of the applied bias since the last epoch. The shift is
 \begin{equation}
-A^\sat_\sigl \;\leftarrow\; A^\sat_\sigl - \Delta,
+\lambda_\sigl N^\sat_{\rx,\sigl} \;\leftarrow\; \lambda_\sigl N^\sat_{\rx,\sigl} - \slipd{\tilde b}^\sat_\sigl,
 \qquad \text{covariance unchanged.}
 \label{eq:ssr-pb-translate}
 \end{equation}
-
-A step is signalled in two ways. An incremented \emph{discontinuity counter}
-(\texttt{StateManager::noteSsrDiscontinuity}) declares that the provider's
-bias jumped, which breaks the integer connection of that arc. Under the
-staleness gate, a bias that changes between applied and dropped (a freshness
-flip) steps the model term without any counter. A step can also occur with no
-declaration. The user reacts in \texttt{RealTimeEngine::resetOnPhaseBiasDisc},
-in this order.
-\begin{enumerate}[leftmargin=*, itemsep=0pt]
-\item A bias whose store entry carries a nonzero hold generation (the
-      network's phase-bias hold) is claimed first by \texttt{reactToPbHold\_}.
-      Its answer, including the presence edges of a held bias, is in
-      \dcref{sec:net-wire-consumer}{the user's answer in the event-response
-      section}.
-\item With \texttt{processing.ssr\_phase\_bias\_step\_translate} (default OFF)
-      every step with $|\Delta|$ above
-      \texttt{processing.ssr\_phase\_bias\_step\_translate\_eps\_m} (default
-      $5$\,mm) is translated by \eqref{eq:ssr-pb-translate}, declared or not
-      (\texttt{PbStepTranslateLedger}). Inside the band the filter absorbs the
-      move as noise and nothing is written.
-\item Otherwise, with \texttt{processing.ssr\_phase\_bias\_disc\_carry}
-      (default OFF), a declared step is translated by
-      \eqref{eq:ssr-pb-translate} (\texttt{PbDiscCarryLedger}). A counter
-      change and a freshness flip on one key in one epoch are one event and
-      one translation.
-\item Otherwise the ambiguity is reset: the state is re-seeded from code at
-      the configured ambiguity $\sigma$ (\texttt{StateManager::resetAmbiguity}).
-\end{enumerate}
-Both translations record, for every (satellite, signal), the value the model
-applied at the previous update, read as the model reads it (age-gated when the
-staleness gate is armed), so $\Delta$ is the step the phase row actually took.
-The declared-step carry reads an unapplied bias as zero, so a freshness flip
-is translated by the whole bias. The every-step translation needs an applied
-value on both sides and sends a declared flip to the reset. Both fall back to
-the reset, with each reason counted, when the key has no recorded value (a
-first sighting, or the first event after a restore), when the ambiguity basis
-is narrow-lane and wide-lane (the shift would need the basis transform), when
-the user is between-satellite differenced (its states are differences) or
-when the ambiguity key is not in the state. The every-step translation counts
-an undeclared step in these classes without resetting. Each event takes
-exactly one counted outcome, and the run-end counters close. The record of
-applied values is not part of the filter-state snapshot, so the first
-declared step per key after a warm restore takes the reset
-(\dcref{sec:rt-snapshot}{the filter-state snapshot section}).
-
-Both settings are off in the reference configurations
-(\texttt{config/golden/golden\_field\_refound.json} and
-\texttt{config/golden/golden\_sim\_refound.json}) and carry the ledger
-verdict KEEP\_OFF. The declared-step carry is exact and does not move the
-emitted product, but failed two of five bars in its re-grade
-(\texttt{docs/record/refound/CC-arm\_pb\_disc\_carry\_rf0hv\_2026-09-15.md}). The
-every-step translation was superseded by the network's phase-bias hold,
-which changes what the product declares
-(\texttt{docs/record/refound/PBH\_phase\_bias\_hold\_2026-09-19.md};
-\dcref{sec:net-wire-pb}{the emitted phase bias}). The reset is the phase-bias
-counterpart of the orbit and clock IOD gate \eqref{eq:ssr-iode-gate}: both
-protect state continuity across correction-set boundaries, one by declining a
-mismatched delta, the other by resetting the dependent ambiguity. A change of
-the network's solution-generation id, and a re-reference of its code-bias or
-clock datum, are answered by resets and re-inflations described in
-\dcref{sec:rt-epoch}{the per-epoch update of the Real-time engine document}.
-
-\subsection{GLONASS}\label{sec:ssr-glonass}
-
-GLONASS SSR is decoded and stored in the same way as the CDMA
-constellations. The legacy block (orbit 1063, clock 1064, code bias
-1065, combined 1066, URA 1067, high-rate clock 1068, phase bias 1266)
-and the IGS-SSR \texttt{4076} subtypes in the GLONASS
-message-indicator band ($\mathrm{IM}=41$--$47$) both map onto the
-same orbit, clock and bias structures
-(\texttt{rtcm/RtcmSsrDecoder.cpp}). The orbit, clock and bias
-equations above apply unchanged; nothing in
-\Cref{eq:ssr-orbit,eq:ssr-clock,eq:ssr-code-bias,eq:ssr-phase-bias} is
-constellation-specific.
-
-The GLONASS-specific difference is the time tag of the legacy messages;
-the correction mathematics is shared. Legacy GLONASS SSR (\texttt{1063} to
-\texttt{1068} and \texttt{1266}) carries its content epoch as a 17-bit
-time-of-day field (DF389, seconds since the start of the
-GLONASS\,UTC(SU)$+3$\,h day) instead of a 20-bit GPS time of week, and its
-satellite identifiers have 5 bits. IGS-SSR~\texttt{4076} uses one layout for
-every constellation (6-bit satellite identifier, 8-bit IOD, 20-bit
-GPS-aligned time of week), so the conversion applies to the legacy messages
-only. The decoder converts the legacy field to the GPS time scale through
-\texttt{TimeUtils::glonassTodToGpsTime}
-(\texttt{rtcm/RtcmSsrDecoder.cpp}), resolving the day from the parser's
-last known GPS stream time. Without that conversion the SSR epoch would
-be $\{0,0\}$; the store would then drop every GLONASS record as stale or
-IOD-mismatched (the \texttt{max\_age\_s} gate that accompanies
-\eqref{eq:ssr-iode-gate}), and the satellite would fall back to broadcast
-grade without any error. After conversion, the per-record content
-epoch drives $\delta t = t - t_{\mathrm{SSR}}$ in
-\Cref{eq:ssr-orbit,eq:ssr-clock} as for GPS. Whether the
-resulting GLONASS observable then \emph{contributes} to a
-between-satellite-differenced solution is a separate estimator-side
-option (the FDMA per-channel receiver delay does not cancel in SD); see
-\dcref{sec:diff}{the differencing section}.
-
-\subsection{Ionosphere: $\mu_\sigl I^\sat_{\rx,1}$ off the stream, via the slant channel}
-
-The SSR standard defines a global VTEC spherical-harmonic message
-(IGS-SSR IM\,$=201$) and regional STEC products, but this engine decodes
-neither. The IGS-SSR classifier rejects IM\,$=201$ as unsupported
-(\texttt{rtcm/RtcmSsrDecoder.cpp}), so nothing on an RTCM stream writes the
-slant-iono state $I^\sat_{\rx,1}$. For a user of an RTCM stream, the
-ionospheric term $\mu_\sigl I^\sat_{\rx,1}$ is therefore informed only by
-(i) the per-satellite iono \emph{state} estimated by the filter and
-(ii) the optional GIM/IONEX deterministic prior
-(\texttt{atmosphere/GlobalIonosphereMap}, an independent VTEC$\to$STEC
-mapping unrelated to the SSR stream).
-
-The store has a dedicated undifferenced slant-iono channel
-(\texttt{SsrSlantIono}, via \texttt{SsrCorrectionStore::pushSlantIono} /
-\texttt{getSlantIono}) that closes the atmosphere loop outside the RTCM
-stream. When the network estimates a spherical-harmonic VTEC field, its emit
-seam (\texttt{network/emit/EmitStore}) evaluates the field
-(\dcref{sec:atmos-shvtec}{the co-estimated VTEC field}) at the user's pierce
-points and pushes a per-LOS slant delay and $1\sigma$. The user
-(\texttt{RealTimeEngine::applyNetworkIonoPrior}, run after the measurement
-update and before AR) folds each fresh record into an ionosphere-weighted
-(BLUP) pseudo-observation on the matching slant-iono state
-(\texttt{KalmanFilter::applyPseudoObservation}), with innovation
-$I^{\mathrm{net}}_i - \hat{I}_i$ and $\jacH$ selecting the states. This is the
-ionosphere-weighted constraint that makes single-epoch AR feasible. The
-fold is gated by \texttt{network.closed\_loop.consume\_network\_iono}
-(default OFF: no rows are built and the update is byte-identical). It admits a
-value only when the network refreshed it in the current epoch
-(\texttt{max\_age}~$=\tfrac12$ the epoch spacing, or 30\,s when the spacing
-is unknown), so a satellite the network did not re-supply floats instead
-of inheriting a stale delay.
-
-The reference configurations estimate no spherical-harmonic field (the slant
-ionosphere is free per line of sight), so the supply is gated on a model that
-is never built and the channel stays empty, although the reference
-configurations carry the setting as true by lineage. The ledger verdict of the
-setting is KEEP\_OFF (\texttt{docs/CONFIG\_promotion\_ledger.json};
-\texttt{docs/refound/AB1\_sh\_consumer\_product\_2026-09-20.md}). The channel
-has no record in the product file either, so the offline replay and the
-file-tail user cannot receive it; the setting is inert there and draws a
-warning.
-
-Three properties of the channel follow from the field and are not chosen
-by the user. The supply covers GPS and Galileo only: GLONASS is
-excluded from the SH field, so a user's GLONASS slant states float.
-When a second shell is armed, the pushed value is the \emph{sum} over
-shells, each evaluated at its own pierce geometry, so the user does not
-depend on the layer model. The per-LOS $\sigma$ is the field's
-representativeness floor (\dcref{eq:atmos-sh-sigma}{the SH
-representativeness sigma}). Under \texttt{network.iono\_supply\_formal\_sigma}
-(default OFF, byte-identical) it is root-sum-squared with the SH
-coefficients' \emph{formal} $\sigma$, propagated through the same weighted
-basis, and the supply is skipped for a satellite that has no estimated
-satellite code bias (OSB) in the current network solution.
-
-At the user the rows are not independent. They are folded as a
-per-constellation common-mode block with the noise structure of
-\dcref{eq:atmos-gim-R}{the GIM iono-weighting covariance}: rows of one
-constellation share the variance \texttt{common\_mode\_sigma\_m}$^2$ in
-addition to their own diagonal variance. Frozen BSSD
-pivots, and any slant state with zero variance, are excluded for the reason
-given there: the common-mode block absorbs the datum offset of the
-\emph{remaining} rows, so the datum satellite must not appear as a
-measurement.
-
-A standardised STEC product on the stream remains open: the in-process
-channel is a closed-loop store hand-off, not an IGS-SSR or RTCM message
-that a user of a third-party stream can decode.
-
-\subsection{The user of the network's corrections}\label{sec:ssr-netuser}
-
-The network's products reach a user engine in three ways: the in-process
-closed loop, in which the network's emit seam fills an owned store each
-epoch; the offline replay of a recorded product file
-(\texttt{network.closed\_loop.replay\_products\_path}); and, in a real-time
-run, a tail of a growing product file
-(\texttt{realtime.network\_products\_path}). The first two are described in
-\dcref{sec:net-closedloop}{the closed-loop section of the Network mode
-document}. Each gives the engine an owned \texttt{SsrCorrectionStore}
-(\texttt{RealTimeEngine::setSsrStore}) in place of the process-wide one.
-
-The configuration of the user is derived from the configuration of the network
-by \texttt{GnssConfig::\allowbreak deriveClosedLoopConsumerConfig}. The
-standalone profile \texttt{processing.\allowbreak network\_consumer} applies
-the same couplings (\texttt{applyNetwork\allowbreak ConsumerCouplings}). The
-derived configuration differs from that of the network in these respects.
 \begin{itemize}[leftmargin=*, itemsep=0pt]
-\item The processing mode is the single-receiver PPP-RTK user. Estimation of
-      satellite clocks, satellite phase biases, satellite code biases and the
-      network ionosphere is switched off, because the corrections supply them.
-\item Residual satellite code biases are estimated only when the user does not
-      take the network clock (\texttt{estimate\_sat\_biases} is the negation of
-      clock consumption). When no satellite-bias state is estimated, the variance
-      of a code row on a signal that neither a \texttt{.BIA} entry nor the
-      stream covers is multiplied by the ordinary user factor $100$
-      (\texttt{no\_bia\_code\_downweight}), in place of the weight the network
-      gives it.
-\item The undifferenced user applies no observation differencing. The phase
-      biases are applied to the raw float \eqref{eq:ssr-phase-bias}, and AR
-      forms between-satellite differences at fix time, which cancels the
-      receiver phase bias. AR is direct per-band MLAMBDA without the
-      Melbourne-W\"ubbena wide lane (\texttt{ar\_wl\_only} false, after which
-      the driver sets \texttt{ar\_ignore\_mw\_wl}), and starts only once the
-      position $\sigma$ is below $0.2$\,m. The reference configurations run
-      this user float (\texttt{network.closed\_loop.ar\_mode} 0).
-\item The bias staleness gate is armed under consumption unless the
-      configuration sets the key explicitly.
-\item Settings that act on the network's own solution (the canonical-signal
-      rule, the extra-band code weight, the second code and phase channels) are
-      pinned to neutral values, so that a case moves the network and leaves its
-      user unchanged.
+\item \texttt{processing.ssr\_phase\_bias\_disc\_carry} (default off) shifts at every signaled step. A bias that the model
+      does not apply counts as zero.
+\item \texttt{processing.ssr\_phase\_bias\_step\_translate} (default off) shifts at every step above a threshold, signaled
+      or not. It ignores every smaller step, and it needs an applied bias at this epoch and at the last one. The threshold
+      is \texttt{processing.ssr\_phase\_bias\_step\_translate\_eps\_m} (default \SI{5}{mm}). When both settings are on, only
+      this one acts.
 \end{itemize}
-The user's answers to the network's declarations are the phase-bias reactions
-of \Cref{sec:ssr-pbstep} and the datum-break reactions of
-\dcref{sec:rt-epoch}{the per-epoch update of the Real-time engine document}.
+Both settings need the bias of the last epoch and an undifferenced filter with one ambiguity per signal. When one of these
+is missing, the user resets the ambiguity at a signaled step and does nothing at any other step.
 
-\subsection{Provenance and code pointers}\label{sec:ssr-plumbing}
+\deviation{Both settings read the step of the bias alone. The predicted phase contains the bias minus the clock correction.
+When both step by the same amount, the prediction does not move, and the shift puts the whole step into the ambiguity by
+mistake.}
 
-Both transports map onto the same internal correction structures
-(\texttt{rtcm/RtcmTypes.hpp}) through a single decoder
-(\texttt{rtcm/RtcmSsrDecoder.cpp}). Legacy RTCM uses per-constellation
-six-message blocks (orbit, clock, code bias, combined orbit+clock, URA,
-high-rate clock) and a separate phase-bias block (1265--1270).
-IGS-SSR~\texttt{4076} repackages the same payloads under a
-message indicator (IM). Its \emph{tens} place ($\lfloor\mathrm{IM}/10
-\rfloor$) selects the constellation (GPS\,$2x$, GLONASS\,$4x$,
-Galileo\,$6x$, QZSS\,$8x$, BeiDou\,$10x$, SBAS\,$12x$), and its
-\emph{ones} place ($\mathrm{IM}\bmod 10$) selects the subtype
-($1$=orbit, $2$=clock, $3$=combined, $4$=high-rate, $5$=code bias,
-$6$=phase bias, $7$=URA). This subtype ordering differs from the legacy
-SSR block ordering, so the legacy mapping is not reused
-(\texttt{RtcmSsrDecoder.cpp}). A \texttt{4076} message uses one set of field
-widths for every constellation (6-bit satellite identifier, 8-bit IOD, 20-bit
-GPS-aligned time of week), where the legacy blocks use per-constellation
-widths. Applying the legacy Galileo or BeiDou width to a \texttt{4076} message
-would over-read the IOD by two bits and shift every later field. RTCM counts
-SBAS satellites from $1$ at PRN~120, and the decoders name identifier $n$ as
-S$(n+19)$, so PRN~120 is S20 as in RINEX and SBF
-(\texttt{rtcm/RtcmSatId.hpp}). VTEC (IM\,$201$) and
-NavIC (IM\,$141$--$147$) are rejected by the message-indicator
-classifier before the header is parsed, so they return
-\texttt{ok = false} with an empty header. For this reason the ionospheric
-term receives no SSR contribution from the stream (the
-\texttt{SsrSlantIono} store channel of the ionosphere subsection is
-unaffected).
+\codenote{\texttt{RealTimeEngine::resetOnPhaseBiasDisc} in \texttt{realtime/RealTimeEnginePhaseBiasStep.cpp},
+\texttt{PbDiscCarryLedger::react} in \texttt{realtime/PbDiscCarryLedger.cpp}, \texttt{PbStepTranslateLedger::react} in
+\texttt{realtime/PbStepTranslateLedger.cpp}, \texttt{StateManager::resetAmbiguity} in \texttt{filter/StateManager.cpp}}
 
-The correction definitions
-\Cref{eq:ssr-orbit,eq:ssr-clock,eq:ssr-iode-gate} are implemented in the
-static, deterministic \texttt{applyOrbitToPosition} / \texttt{applyClockToBias} /
-\texttt{iodeMatches} members of \texttt{products/SsrCorrectionStore}, the
-interface this document describes. The stateful streaming layer
-(the mutex-guarded per-satellite cache with freshness gating on receive
-time, the \texttt{RealTimeEngine::feedRtcmFrame} push loop, and the
-obs$\leftrightarrow$SSR synchronisation that bounds how far the obs
-stream may run ahead of lagging corrections) is described in
-\dcref{sec:rt}{the Real-time engine document}. It is kept separate so that
-the correction mathematics can be analysed and tested in isolation. The
-estimator-side warm-up gate
-\texttt{estimation.defer\_until\_corrections\_ready.enabled}
-(\texttt{src/core/config/GnssConfigLoad.cpp}; default OFF, real-time only) defers
-estimation until a quorum of satellites is centimetre-grade from broadcast
-plus SSR (by default at least 5 in total and 4 per constellation). The
-filter then seeds code and phase together, instead of cold-starting on
-metre-grade broadcast clocks and fixing a contaminated
-ionosphere/bias/ambiguity partition.
+% ------------------------------------------------------------
+\subsection{Variance of a corrected row}\label{sec:ssr-variance}
 
-The store also carries a per-epoch \emph{heartbeat} of the network
-(\texttt{NetworkProducerStatus}). It lets a user distinguish ``the
-network withheld this epoch'' from ``the network stopped'': a withheld
-epoch still writes its status line, although it publishes no corrections.
-The token set of the product file is forward-compatible: an unrecognised
-token from a newer network maps to \texttt{State::Unknown} and is reported,
-never fatal (\texttt{NetworkProducerStatus::parseState} / \texttt{stateName},
-declared in the store's header). The token \texttt{withheld\_sh} is retained
-so that archived product files parse; the spherical-harmonic health gate that
-wrote it was deleted from the network, and no current product contains it.
+Each code or phase observation enters the update as one \emph{row} with the variance $\sigma^2$ of
+\dcref{eq:noise-model}{the observation noise}. The corrections have errors of their own, and a user can add their stated
+uncertainty to this variance:
+\begin{equation}
+\sigma^2_{\mathrm{row}}
+  = \sigma^2 + u^2 + \tfrac13\,q\,a^3 + \sigma_b^2 .
+\label{eq:ssr-row-variance}
+\end{equation}
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item $u$ is the accuracy that the source states for the satellite, its \emph{user range accuracy} (URA). A stream marks an
+      unknown accuracy with zero, which adds nothing.
+\item $\tfrac13\,q\,a^3$ is the variance that a clock gains in the time $a$ when its rate follows a random walk of density
+      $q$. The time $a$ counts from the epoch of the satellite's latest record. With the default density the sigma of this
+      term is \SI{37}{mm} after \SI{30}{s}. The term always applies to an expired clock that the hold factor of
+      \Cref{sec:ssr-iod} keeps in use.
+\item $\sigma_b$ is the sigma of the phase bias. It enters phase rows only.
+\end{itemize}
+
+\paragraph{Combined sigma.}
+Separate terms treat the errors of the clock and the bias as independent. Soon after a satellite rises, both values are
+uncertain, but their errors nearly cancel in the difference that a row contains. Separate terms then give the satellite too
+little weight. A user can replace them by the single term $\sigma_c^2\,(1 + \kappa a^2)$, where $\sigma_c$ is the network's
+sigma of clock and bias together. The aging coefficient $\kappa$ comes from the product file. This form suits a user that
+applies the network's biases but not its clocks. When the user applies both, the loader warns.
+
+\paragraph{Settings.}
+\Cref{tab:ssr-variance-keys} lists the settings of these terms. In the reference configurations the network states its
+accuracy, but the user does not read it.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Setting & Default & Reference & Meaning \\
+\midrule
+% what the user adds
+\multicolumn{4}{@{}l}{\emph{User}} \\
+\texttt{consume\_ura} & off & off & adds $u^2 + \tfrac13\,q\,a^3$ \\
+\texttt{ura\_staleness\_q2} & \num{1.5e-7} & \num{1.5e-7} & density $q$ in \si{m^2/s^3} \\
+\texttt{consume\_phase\_bias\_sigma} & off & off & adds $\sigma_b^2$ \\
+\texttt{closed\_loop.consume\_combined\_sigma} & off & off & adds $\sigma_c^2\,(1 + \kappa a^2)$ in place of these terms \\
+\addlinespace
+% what the network states
+\multicolumn{4}{@{}l}{\emph{Network}} \\
+\texttt{emit\_ura} & off & on & states $u$ \\
+\texttt{emit\_phase\_bias\_sigma} & off & off & states $\sigma_b$ \\
+\texttt{emit\_combined\_sigma} & off & off & states $\sigma_c$ \\
+\texttt{combined\_sigma\_agek} & 0 & 0 & states $\kappa$ \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the variance terms, with the prefix \texttt{network}.}
+\label{tab:ssr-variance-keys}
+\end{table}
+
+\paragraph{Code without a bias.}
+\texttt{estimation.no\_bia\_code\_downweight} (default 100, reference value 1) multiplies the variance of a code row whose
+satellite bias is neither published nor estimated. The reference value holds for the network, and every user of a network
+takes 100 (\dcref{sec:ssr-netuser}{the configuration of the user}). At the built-in user of the reference configurations only the code of a pivot satellite
+takes this factor. Every other code without a bias stays out of the update (\dcref{sec:user-cbgap}{the section on a missing
+code bias}).
+\codenote{\texttt{rowVariance} in \texttt{measurement/MeasurementModelVariance.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Messages and fields}\label{sec:ssr-plumbing}
+
+One decoder reads both formats and turns them into the same records.
+
+\paragraph{Messages.}
+RTCM-SSR has a message number for each content and constellation. All messages of IGS-SSR have the number 4076, and a second
+number inside the message takes this role (\Cref{tab:ssr-messages}). The decoder skips the NavIC messages and the ionosphere
+message of IGS-SSR. A user of a stream therefore estimates every slant delay itself.
+
+\begin{table}[!htb]
+\centering
+\footnotesize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & GPS & GLONASS & Galileo & QZSS & SBAS & BeiDou \\
+\midrule
+% message numbers of RTCM-SSR
+\multicolumn{7}{@{}l}{\emph{Message number of RTCM-SSR}} \\
+orbit                    & 1057 & 1063 & 1240 & 1246 & 1252 & 1258 \\
+clock                    & 1058 & 1064 & 1241 & 1247 & 1253 & 1259 \\
+code bias                & 1059 & 1065 & 1242 & 1248 & 1254 & 1260 \\
+combined orbit and clock & 1060 & 1066 & 1243 & 1249 & 1255 & 1261 \\
+accuracy                 & 1061 & 1067 & 1244 & 1250 & 1256 & 1262 \\
+high-rate clock          & 1062 & 1068 & 1245 & 1251 & 1257 & 1263 \\
+phase bias               & 1265 & 1266 & 1267 & 1268 & 1269 & 1270 \\
+\addlinespace
+% second numbers of IGS-SSR
+\multicolumn{7}{@{}l}{\emph{Second number of IGS-SSR}} \\
+orbit                    & 21 & 41 & 61 & 81 & 121 & 101 \\
+clock                    & 22 & 42 & 62 & 82 & 122 & 102 \\
+combined orbit and clock & 23 & 43 & 63 & 83 & 123 & 103 \\
+high-rate clock          & 24 & 44 & 64 & 84 & 124 & 104 \\
+code bias                & 25 & 45 & 65 & 85 & 125 & 105 \\
+phase bias               & 26 & 46 & 66 & 86 & 126 & 106 \\
+accuracy                 & 27 & 47 & 67 & 87 & 127 & 107 \\
+\addlinespace
+% widths of two fields in RTCM-SSR
+\multicolumn{7}{@{}l}{\emph{Width in RTCM-SSR, in bits}} \\
+satellite number         & 6 & 5 & 6  & 4 & 6 & 6 \\
+issue of data            & 8 & 8 & 10 & 8 & 9 & 10 \\
+\bottomrule
+\end{tabular}
+\caption{Message numbers, and widths of the satellite number and the issue of data.}
+\label{tab:ssr-messages}
+\end{table}
+
+\paragraph{Fields.}
+In IGS-SSR the satellite number has 6 bits and the issue of data 8 bits for every constellation. The other fields have the
+widths and units of \Cref{tab:ssr-fields} in both formats. All of them but the yaw angle are signed. The accuracy is a
+number of six bits. Its upper three bits give $m$ and its lower three $v$, and the sigma is $3^{m}(1+v/4)-1$ in
+millimeters.
+
+\begin{table}[!htb]
+\centering
+\footnotesize
+\begin{tabular}{@{}lrlrl@{}}
+\toprule
+ & \multicolumn{2}{c}{Value} & \multicolumn{2}{c}{Rate} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Field & Bits & Unit & Bits & Unit \\
+\midrule
+% orbit
+radial correction $\delta_r$ & 22 & \SI{0.1}{mm} & 21 & \SI{0.001}{mm/s} \\
+along-track and cross-track corrections $\delta_a$, $\delta_c$ & 20 & \SI{0.4}{mm} & 19 & \SI{0.004}{mm/s} \\
+\addlinespace
+% clock
+clock $C_0$, with its rate $C_1$ & 22 & \SI{0.1}{mm} & 21 & \SI{0.001}{mm/s} \\
+clock $C_2$ & 27 & \SI{2e-5}{mm/s^2} & & \\
+high-rate clock $\delta C_{\mathrm{hr}}$ & 22 & \SI{0.1}{mm} & & \\
+\addlinespace
+% biases
+code bias & 14 & \SI{10}{mm} & & \\
+phase bias & 20 & \SI{0.1}{mm} & & \\
+yaw angle & 9 & $180/256$ degree & 8 & $180/8192$ degree per second \\
+\bottomrule
+\end{tabular}
+\caption{Widths and units of the correction fields.}
+\label{tab:ssr-fields}
+\end{table}
+
+A message gives its epoch as a GPS time of week. The GLONASS messages of RTCM-SSR give a time of day, which the decoder
+converts (\dcref{sec:rt-time}{the section on stream time}).
+
+\deviation{An RTCM-SSR orbit or combined message of BeiDou or SBAS names the broadcast record by two numbers, its reference
+time and an issue or check code. The decoder takes the first for the issue and goes on without reading the second, so every
+later field of these messages is wrong. IGS-SSR has only one number.}
+
+\paragraph{Signals.}
+A bias message names each signal by a number of five bits. The numbering is not that of an observation message. GPS L1~C/A,
+for example, is 0 in a bias message and 2 in an observation message. The decoder drops a bias whose number has no signal in
+its table.
+
+\deviation{The decoder uses one table of signal numbers for both formats. The table lacks some numbers of IGS-SSR
+\cite{igsssr}, for example those of the RINEX signals 1S and 1L on GPS (3 and 4). The decoder drops these biases.}
+
+\codenote{\texttt{decodeLegacy} and \texttt{decodeIgs4076} in \texttt{rtcm/RtcmSsrDecoder.cpp}, \texttt{ssrToRinexSuffix} in
+\texttt{rtcm/RtcmSignalMap.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

@@ -1,0 +1,6 @@
+E,2313,271230,339,0,0,1,E
+E,2313,276150,503,0,0,1,G
+271230.000,PIVOT,handover,E03,E:E02->E03;adjacent;sts=applied;c0=0.081786;rows=124
+276150.000,PIVOT,handover,G02,G:G01->G02;adjacent;sts=applied;c0=-1.896538;rows=283
+2024-05-08 03:20:30.000 Datum change: 6 satellite(s) of a clock-only step, 6 kept, 0 refused; holds re-validated over the next 20 epochs.
+2024-05-08 04:42:30.000 Datum change: 8 satellite(s) of a clock-only step, 8 kept, 0 refused; holds re-validated over the next 20 epochs.

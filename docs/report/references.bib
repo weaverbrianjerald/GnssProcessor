@@ -1,6 +1,6 @@
-% Starter bibliography for GnssProcessor: Mathematical Reference.
-% Add new entries here as the document grows; keep keys stable so
-% in-text \cite calls don't churn.
+% Bibliography of the GnssProcessor Mathematical Reference and of the workbook.
+% Keys stay stable, because both documents cite them.  Titles keep the spelling of
+% the published paper.
 
 @book{teunissen2017handbook,
   editor    = {Teunissen, P. J. G. and Montenbruck, O.},
@@ -13,11 +13,11 @@
 }
 
 @book{subirana2013gnss,
-  author    = {Subirana, J. Sanz and Zornoza, J. M. Juan and Hern{\'a}ndez-Pajares, M.},
+  author    = {{Sanz Subirana}, J. and {Juan Zornoza}, J. M. and Hern{\'a}ndez-Pajares, M.},
   title     = {{GNSS} Data Processing, Volume {I}: Fundamentals and Algorithms},
   publisher = {ESA Communications},
   year      = {2013},
-  series    = {{ESA TM-23/I}},
+  series    = {{ESA TM-23/1}},
   address   = {Noordwijk, The Netherlands},
 }
 
@@ -32,14 +32,16 @@
   doi     = {10.1007/BF00863419},
 }
 
-@article{teunissen1985generalised,
-  author  = {Teunissen, P. J. G.},
-  title   = {Generalized inverses, adjustment, the datum problem and {S}-transformations},
-  journal = {Optimization and Design of Geodetic Networks},
-  year    = {1985},
-  pages   = {11--55},
+@incollection{teunissen1985generalised,
+  author    = {Teunissen, P. J. G.},
+  title     = {Zero Order Design: Generalized Inverses, Adjustment, the Datum Problem and {S}-Transformations},
+  booktitle = {Optimization and Design of Geodetic Networks},
+  editor    = {Grafarend, E. W. and Sans{\`o}, F.},
   publisher = {Springer},
-  address = {Berlin, Heidelberg},
+  address   = {Berlin, Heidelberg},
+  year      = {1985},
+  pages     = {11--55},
+  doi       = {10.1007/978-3-642-70659-2_3},
 }
 
 @phdthesis{deJonge1998processing,
@@ -75,17 +77,6 @@
   pages   = {3227--3246},
   doi     = {10.1029/95JB03048},
 }
-
-@article{boehm2006vmf1,
-  author  = {Boehm, J. and Werl, B. and Schuh, H.},
-  title   = {Troposphere mapping functions for {GPS} and very long baseline interferometry from {European} {Centre} for {Medium}-{Range} {Weather} {Forecasts} operational analysis data},
-  journal = {Journal of Geophysical Research: Solid Earth},
-  year    = {2006},
-  volume  = {111},
-  number  = {B2},
-  doi     = {10.1029/2005JB003629},
-}
-
 @article{klobuchar1987ionospheric,
   author  = {Klobuchar, J. A.},
   title   = {Ionospheric time-delay algorithm for single-frequency {GPS} users},
@@ -108,13 +99,15 @@
   doi     = {10.1002/j.2161-4296.2009.tb01750.x},
 }
 
-@article{odijk2003fast,
-  author  = {Odijk, D.},
-  title   = {Fast precise {GPS} positioning in the presence of ionospheric delays},
-  journal = {Publications on Geodesy},
-  year    = {2003},
+@book{odijk2003fast,
+  author    = {Odijk, Dennis},
+  title     = {Fast precise {GPS} positioning in the presence of ionospheric delays},
+  series    = {Publications on Geodesy},
+  number    = {52},
   publisher = {Netherlands Geodetic Commission},
-  number  = {52},
+  address   = {Delft, The Netherlands},
+  year      = {2002},
+  doi       = {10.54419/hgkyde},
 }
 
 @inproceedings{melbourne1985case,
@@ -134,16 +127,6 @@
   pages     = {403--412},
   address   = {Rockville, MD, USA},
 }
-
-@article{hatanaka2008compression,
-  author  = {Hatanaka, Y.},
-  title   = {A compression format and tools for {GNSS} observation data},
-  journal = {Bulletin of the Geographical Survey Institute},
-  year    = {2008},
-  volume  = {55},
-  pages   = {21--30},
-}
-
 @article{rauch1965,
   author  = {Rauch, H. E. and Tung, F. and Striebel, C. T.},
   title   = {Maximum likelihood estimates of linear dynamic systems},
@@ -155,10 +138,10 @@
   doi     = {10.2514/3.3166},
 }
 
-@article{yunck1993coping,
+@incollection{yunck1993coping,
   author    = {Yunck, Thomas P.},
   title     = {Coping with the atmosphere and ionosphere in precise satellite and ground positioning},
-  journal   = {Environmental Effects on Spacecraft Positioning and Trajectories},
+  booktitle = {Environmental Effects on Spacecraft Positioning and Trajectories},
   series    = {Geophysical Monograph Series},
   volume    = {73},
   pages     = {1--16},
@@ -233,12 +216,12 @@
 @article{hoque2008estimate,
   author  = {Hoque, M. Mainul and Jakowski, Norbert},
   title   = {Estimate of higher order ionospheric errors in {GNSS} positioning},
-  journal = {GPS Solutions},
+  journal = {Radio Science},
   year    = {2008},
-  volume  = {12},
-  number  = {2},
-  pages   = {87--97},
-  doi     = {10.1007/s10291-007-0069-5},
+  volume  = {43},
+  number  = {5},
+  pages   = {RS5008},
+  doi     = {10.1029/2007RS003817},
 }
 
 @manual{iers2010,
@@ -250,7 +233,6 @@
   publisher    = {Verlag des Bundesamts f{\"u}r Kartographie und Geod{\"a}sie},
   address      = {Frankfurt am Main},
   year         = {2010},
-  isbn         = {3-89888-989-6},
 }
 
 @article{desai2002ocean,
@@ -270,7 +252,6 @@
   title     = {Development of the Low-Cost {RTK}-{GPS} Receiver with an Open Source Program Package {RTKLIB}},
   booktitle = {International Symposium on GPS/GNSS},
   address   = {Jeju, Korea},
-  pages     = {4--6},
   year      = {2009},
 }
 
@@ -323,8 +304,8 @@
   title        = {{SOFA} Tools for Earth Attitude},
   author       = {{IAU SOFA Board}},
   organization = {International Astronomical Union, Standards of Fundamental Astronomy ({SOFA})},
-  year         = {2021},
-  note         = {Software version 18; \url{http://www.iausofa.org/}},
+  year         = {2023},
+  note         = {Release 2023-10-11; \url{http://www.iausofa.org/}},
 }
 
 % --- Linear algebra supplement (linear_algebra.tex) ---
@@ -381,6 +362,7 @@
   volume  = {90},
   number  = {1},
   pages   = {15--44},
+  doi     = {10.1007/s00190-015-0854-9},
 }
 
 @book{baarda1968testing,
@@ -410,6 +392,7 @@
   volume  = {7},
   number  = {3},
   pages   = {409},
+  doi     = {10.1137/1007077},
 }
 
 @article{markley1988attitude,
@@ -430,6 +413,7 @@
   volume  = {111},
   number  = {B3},
   pages   = {B03405},
+  doi     = {10.1029/2005JB003806},
 }
 
 @book{kaplan2017understanding,
@@ -470,4 +454,170 @@
   year      = {1993},
   volume    = {18},
   pages     = {91--98},
+}
+
+% --- Methods named in the text or the code -------------------------------------
+
+@article{chang2005mlambda,
+  author  = {Chang, X.-W. and Yang, X. and Zhou, T.},
+  title   = {{MLAMBDA}: a modified {LAMBDA} method for integer least-squares estimation},
+  journal = {Journal of Geodesy},
+  year    = {2005},
+  volume  = {79},
+  number  = {9},
+  pages   = {552--565},
+  doi     = {10.1007/s00190-005-0004-x},
+}
+
+@article{teunissen1998success,
+  author  = {Teunissen, P. J. G.},
+  title   = {Success probability of integer {GPS} ambiguity rounding and bootstrapping},
+  journal = {Journal of Geodesy},
+  year    = {1998},
+  volume  = {72},
+  number  = {10},
+  pages   = {606--612},
+  doi     = {10.1007/s001900050199},
+}
+
+@article{blewitt1990automatic,
+  author  = {Blewitt, Geoffrey},
+  title   = {An automatic editing algorithm for {GPS} data},
+  journal = {Geophysical Research Letters},
+  year    = {1990},
+  volume  = {17},
+  number  = {3},
+  pages   = {199--202},
+  doi     = {10.1029/GL017i003p00199},
+}
+
+@article{hartinger1999sigma,
+  author  = {Hartinger, H. and Brunner, F. K.},
+  title   = {Variances of {GPS} phase observations: the {SIGMA}-$\varepsilon$ model},
+  journal = {GPS Solutions},
+  year    = {1999},
+  volume  = {2},
+  number  = {4},
+  pages   = {35--43},
+  doi     = {10.1007/PL00012765},
+}
+
+@article{montenbruck2026improved,
+  author  = {Montenbruck, Oliver and Duan, Bingbing and Steigenberger, Peter and Hugentobler, Urs},
+  title   = {Improved attitude modeling for {GPS III} satellites in the eclipse season},
+  journal = {Advances in Space Research},
+  year    = {2026},
+  volume  = {77},
+  number  = {4},
+  pages   = {4901--4908},
+  doi     = {10.1016/j.asr.2025.12.111},
+}
+
+@article{dilssner2010gps,
+  author  = {Dilssner, Florian},
+  title   = {{GPS IIF-1} satellite: antenna phase center and attitude modeling},
+  journal = {Inside GNSS},
+  year    = {2010},
+  volume  = {5},
+  number  = {6},
+  pages   = {59--64},
+}
+
+@article{kuang2017observed,
+  author  = {Kuang, Da and Desai, Shailen and Sibois, Aurore},
+  title   = {Observed features of {GPS} {Block IIF} satellite yaw maneuvers and corresponding modeling},
+  journal = {GPS Solutions},
+  year    = {2017},
+  volume  = {21},
+  number  = {2},
+  pages   = {739--745},
+  doi     = {10.1007/s10291-016-0562-9},
+}
+
+@article{teunissen2021generalized,
+  author  = {Teunissen, P. J. G. and Khodabandeh, A. and Psychas, D.},
+  title   = {A generalized {Kalman} filter with its precision in recursive form when the stochastic model is misspecified},
+  journal = {Journal of Geodesy},
+  year    = {2021},
+  volume  = {95},
+  number  = {9},
+  pages   = {108},
+  doi     = {10.1007/s00190-021-01562-0},
+}
+
+@article{hou2025generalized,
+  author  = {Hou, Pengyu and Zhang, Baocheng},
+  title   = {A generalized least-squares filter designed for {GNSS} data processing},
+  journal = {Journal of Geodesy},
+  year    = {2025},
+  volume  = {99},
+  number  = {1},
+  pages   = {3},
+  doi     = {10.1007/s00190-024-01927-1},
+}
+
+@article{khodabandeh2015analytical,
+  author  = {Khodabandeh, A. and Teunissen, P. J. G.},
+  title   = {An analytical study of {PPP-RTK} corrections: precision, correlation and user-impact},
+  journal = {Journal of Geodesy},
+  year    = {2015},
+  volume  = {89},
+  number  = {11},
+  pages   = {1109--1132},
+  doi     = {10.1007/s00190-015-0838-9},
+}
+
+@article{hartdavis2021eot20,
+  author  = {Hart-Davis, Michael G. and Piccioni, Gaia and Dettmering, Denise and Schwatke, Christian and Passaro, Marcello and Seitz, Florian},
+  title   = {{EOT20}: a global ocean tide model from multi-mission satellite altimetry},
+  journal = {Earth System Science Data},
+  year    = {2021},
+  volume  = {13},
+  number  = {8},
+  pages   = {3869--3884},
+  doi     = {10.5194/essd-13-3869-2021},
+}
+
+@article{ray2003barometric,
+  author  = {Ray, R. D. and Ponte, R. M.},
+  title   = {Barometric tides from {ECMWF} operational analyses},
+  journal = {Annales Geophysicae},
+  year    = {2003},
+  volume  = {21},
+  number  = {8},
+  pages   = {1897--1910},
+  doi     = {10.5194/angeo-21-1897-2003},
+}
+
+@article{altamimi2023itrf2020,
+  author  = {Altamimi, Zuheir and Rebischung, Paul and Collilieux, Xavier and M{\'e}tivier, Laurent and Chanard, Kristel},
+  title   = {{ITRF2020}: an augmented reference frame refining the modeling of nonlinear station motions},
+  journal = {Journal of Geodesy},
+  year    = {2023},
+  volume  = {97},
+  number  = {5},
+  pages   = {47},
+  doi     = {10.1007/s00190-023-01738-w},
+}
+
+@article{askne1987estimation,
+  author  = {Askne, J. and Nordius, H.},
+  title   = {Estimation of tropospheric delay for microwaves from surface weather data},
+  journal = {Radio Science},
+  year    = {1987},
+  volume  = {22},
+  number  = {3},
+  pages   = {379--386},
+  doi     = {10.1029/RS022i003p00379},
+}
+
+@article{lagler2013gpt2,
+  author  = {Lagler, K. and Schindelegger, M. and B{\"o}hm, J. and Kr{\'a}sn{\'a}, H. and Nilsson, T.},
+  title   = {{GPT2}: Empirical slant delay model for radio space geodetic techniques},
+  journal = {Geophysical Research Letters},
+  year    = {2013},
+  volume  = {40},
+  number  = {6},
+  pages   = {1069--1073},
+  doi     = {10.1002/grl.50288},
 }
