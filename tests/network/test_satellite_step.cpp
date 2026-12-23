@@ -471,33 +471,96 @@ TEST(ClockStepTest, TheLevelIsAnEpochsShareOfTheAcceptedRate) {
 /// The noise is the root of two estimated variances, and its degrees of freedom are those of their sum.
 TEST(ClockStepTest, TheNoiseIsTwoVariancesWithTheirDegreesOfFreedom) {
     const std::vector<double> quiet(60, 0.001);
-    const ClockStepNoise n = clockStepNoise(quiet, /*se_m=*/0.001, /*n=*/12, /*epochs=*/1.0);
+    const ClockStepNoise n = clockStepNoise(quiet, /*se_m=*/0.001, /*se_free=*/11.0, /*epochs=*/1.0);
     EXPECT_NEAR(n.size_m, 0.001 * std::sqrt(2.0), 1e-12);
     EXPECT_NEAR(n.nu, 4.0 / (1.0 / 60.0 + 1.0 / 11.0), 1e-9);
-    const ClockStepNoise late = clockStepNoise(quiet, 0.001, 12, /*epochs=*/4.0);
+    const ClockStepNoise late = clockStepNoise(quiet, 0.001, 11.0, /*epochs=*/4.0);
     EXPECT_NEAR(late.size_m, 0.001 * std::sqrt(5.0), 1e-12) << "four epochs of the clock's own steps, one reading's error";
     std::vector<double> stepped = quiet;
     stepped.back() = 1.0;
-    EXPECT_LT(clockStepNoise(stepped, 0.001, 12, 1.0).size_m, 1.2 * n.size_m) << "one step does not become the ordinary";
+    EXPECT_LT(clockStepNoise(stepped, 0.001, 11.0, 1.0).size_m, 1.2 * n.size_m) << "one step does not become the ordinary";
     EXPECT_NEAR(clockStepBar({ 1.0, 10.0 }, clockStepLevel(30.0, 2)), 9.90, 0.01);
     EXPECT_TRUE(isClockStep(1.001 * clockStepBar(n, 1e-6), n, 1e-6));
     EXPECT_FALSE(isClockStep(-0.999 * clockStepBar(n, 1e-6), n, 1e-6));
 }
 
-/// Without an earlier reading nothing is a step; with few the degrees of freedom are few and the bar is high by itself.
+/// Without an earlier reading nothing is a step; with few the degrees of freedom are few and the bar is high, however small
+/// those few came out.
 TEST(ClockStepTest, AClockWithFewReadingsHasAHighBar) {
-    EXPECT_FALSE(isClockStep(100.0, clockStepNoise({}, 0.001, 12, 1.0), 1e-6));
+    EXPECT_FALSE(isClockStep(100.0, clockStepNoise({}, 0.001, 11.0, 1.0), 1e-6));
     double before = std::numeric_limits<double>::infinity();
     for (const std::size_t m : { 1, 3, 10, 60 }) {
-        const double bar = clockStepBar(clockStepNoise(std::vector<double>(m, 0.001), 0.001, 12, 1.0), clockStepLevel(30.0, 2));
+        const double bar = clockStepBar(clockStepNoise(std::vector<double>(m, 0.001), 0.001, 11.0, 1.0), clockStepLevel(30.0, 2));
         EXPECT_LT(bar, before) << m;
         before = bar;
     }
     EXPECT_LT(before, 0.010) << "60 readings of 1 mm";
-    EXPECT_GT(clockStepBar(clockStepNoise({ 0.001 }, 0.001, 12, 1.0), clockStepLevel(30.0, 2)), 0.040) << "one";
+    EXPECT_GT(clockStepBar(clockStepNoise({ 0.001 }, 0.001, 11.0, 1.0), clockStepLevel(30.0, 2)), 0.040) << "one";
+    EXPECT_EQ(clockStepNoise({ 0.0001 }, 0.001, 29.0, 1.0).nu, 1.0) << "one small one does not leave the word to the thirty stations";
+    EXPECT_EQ(clockStepNoise(std::vector<double>(5, 0.0), 0.001, 29.0, 1.0).nu, 5.0);
     const std::vector<double> quiet(60, 0.001);
-    EXPECT_GT(clockStepBar(clockStepNoise(quiet, 0.003, 5, 1.0), 1.7e-6), 2.0 * clockStepBar(clockStepNoise(quiet, 0.003, 25, 1.0), 1.7e-6))
+    EXPECT_GT(clockStepBar(clockStepNoise(quiet, 0.003, 4.0, 1.0), 1.7e-6), 2.0 * clockStepBar(clockStepNoise(quiet, 0.003, 24.0, 1.0), 1.7e-6))
         << "five stations say less than twenty-five, at the same standard error";
+}
+
+/// Where the noise is not known, or comes out as nothing, no reading is a step.
+TEST(ClockStepTest, WithoutANoiseNothingIsAStep) {
+    const std::vector<double> quiet(60, 0.001);
+    for (const ClockStepNoise& n : { clockStepNoise(quiet, 0.0, 0.0, 1.0), clockStepNoise(std::vector<double>(60, 0.0), 0.0, 11.0, 1.0) }) {
+        EXPECT_FALSE(isClockStep(0.5, n, 1e-6));
+        EXPECT_TRUE(std::isinf(clockStepBar(n, 1e-6)));
+    }
+}
+
+/// The standard error of a satellite's part, by hand.  Seven chains leave its part by +-2 mm, three each way and one by nothing:
+/// the median part is right, and the error is 1.2533 times the root of 6 x (2 mm)^2 over the degrees of freedom, over root seven.
+TEST(ClockStepTest, TheStandardErrorOfAPartFromEitherKindOfStation) {
+    const double off[7] = { 0.002, -0.002, 0.002, -0.002, 0.002, -0.002, 0.0 };
+    const auto expected = [](double free) { return 1.2533 * std::sqrt(6.0 * 0.002 * 0.002 / free / 7.0); };
+    const auto chain = [](std::vector<IfTdCentreSample>& v, int sta, const std::string& ref, double common) {
+        v.push_back({ sta, ref, 0.0, true });
+        for (const char* sat : { "G11", "G12", "G13", "G14" }) v.push_back({ sta, sat, common, false });
+    };
+    std::vector<IfTdCentreSample> ordinary, reference, mixed;
+    for (int i = 0; i < 7; ++i) {
+        chain(ordinary, i, "G01", 0.0);          // G05 is an ordinary satellite, one of five on each chain
+        ordinary.push_back({ i, "G05", off[i], false });
+        chain(reference, i, "G05", -off[i]);     // G05 is the reference of every chain
+        chain(mixed, i, i < 4 ? "G05" : "G01", i < 4 ? -off[i] : 0.0);   // of four, and an ordinary one of the other three
+        if (i >= 4) mixed.push_back({ i, "G05", off[i], false });
+    }
+    const SatelliteStepFit a = satelliteStepFit(ordinary, {}, {}, {}, /*for_clocks=*/true);
+    EXPECT_NEAR(a.fit.col.at("G05"), 0.0, 1e-12);
+    EXPECT_NEAR(a.se_free.at("G05"), 7.0 * 4.0 / 5.0 - 1.0, 1e-9) << "each chain's own part takes a fifth of a value";
+    EXPECT_NEAR(a.se_m.at("G05"), expected(4.6), 1e-9);
+    for (const auto* samples : { &reference, &mixed }) {
+        const SatelliteStepFit f = satelliteStepFit(*samples, {}, {}, {}, true);
+        EXPECT_NEAR(f.fit.col.at("G05"), 0.0, 1e-12);
+        EXPECT_NEAR(f.se_free.at("G05"), 6.0, 1e-9);
+        EXPECT_NEAR(f.se_m.at("G05"), expected(6.0), 1e-9);
+    }
+}
+
+/// One satellite beside the reference on every chain: the chains' own parts take every value, nothing is left to tell an error
+/// from, and the satellite is not read for its clock.  With two on a chain half of what is left is nothing, and the error is not.
+TEST(ClockStepTest, AChainWithOneSatelliteTellsNoError) {
+    std::vector<IfTdCentreSample> one, two;
+    for (int i = 0; i < 6; ++i) {
+        const double v = 0.001 * (i - 2);
+        for (auto* samples : { &one, &two }) {
+            samples->push_back({ i, "G01", 0.0, true });
+            samples->push_back({ i, "G05", v, false });
+        }
+        two.push_back({ i, "G06", -0.5 * v, false });
+    }
+    SatelliteStepEpoch e;
+    e.pair["L1C_L2W"] = satelliteStepFit(one, {}, {}, {}, /*for_clocks=*/true);
+    EXPECT_EQ(e.pair["L1C_L2W"].se_m.count("G05"), 0u);
+    EXPECT_EQ(satelliteStepReads(e).count("G05"), 0u);
+    e.pair["L1C_L2W"] = satelliteStepFit(one, {});
+    EXPECT_EQ(satelliteStepReads(e).count("G05"), 1u) << "the slip test's reading is as before";
+    e.pair["L1C_L2W"] = satelliteStepFit(two, {}, {}, {}, true);
+    EXPECT_GT(satelliteStepReads(e).at("G05").se_m, 0.0001);
 }
 
 /// The pooled clock event rule wrote the satellite's step first: its value stays.

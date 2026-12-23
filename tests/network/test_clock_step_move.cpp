@@ -387,22 +387,55 @@ TEST(ClockStepMove, OnlyALargeStepStartsTheFollowing) {
     EXPECT_EQ(b.counters().cta_step_move_followed, 1);
 }
 
-/// G02 takes the role.  Without network.clock_anchor_datum_keep the other clocks are let go for the change and take what
-/// G02 does until they are held again, so a step of it that is read late, from an epoch before that, is left and counted.
+/// G02 takes the role, and the other clocks are let go for the change (or not, by network.clock_anchor_datum_keep).  While
+/// they are loose they take what G02 does, so its step that is read late, over an epoch in which they were, is left and counted.
+/// What decides is whether they were loose, not the key: the keep can be refused.
 TEST(ClockStepMove, AStepReadLateIsLeftWhereTheOtherClocksWereLoose) {
     for (const bool keep : {false, true}) {
         Bed b(keep ? "late_kept" : "late_loose", keep ? "    \"clock_anchor_datum_keep\": true,\n" : "");
-        b.begin({{"G01", small(0.0)}, {"G02", small(0.0)}});
+        const Step late{0.30, true, false, {}, /*late=*/true};   // it runs over the epoch before this one
+        const auto next = [&](bool held, const std::map<std::string, Step>& steps) {   // the anchor's state after the last epoch
+            for (const auto& [sat, value] : b.carried) {
+                ClockAnchorSat& st = b.fx.ctx().carry.clk_anchor.sat[sat];
+                st.anchored = held;
+                st.t_last   = b.now();
+            }
+            b.begin(steps);
+        };
+        next(true, {{"G01", small(0.0)}, {"G02", small(0.0)}});
         b.pin("G02", 0.0);
-        const Step late{0.30, true, false, {}, /*late=*/true};
-        b.begin({{"G02", small(0.0)}});
-        b.begin({{"G02", late}});
-        EXPECT_NEAR(b.pinnedAt(), keep ? -0.30 : 0.0, 1e-12) << keep;
-        EXPECT_EQ(b.counters().cta_step_move_lost, keep ? 0 : 1) << keep;
-        for (int k = 0; k < 4; ++k) b.begin({{"G02", small(0.0)}});   // the clocks are held again
-        b.begin({{"G02", late}});
-        EXPECT_NEAR(b.pinnedAt(), keep ? -0.60 : -0.30, 1e-12) << keep;
+        next(true, {});
+        next(true, {{"G02", late}});
+        EXPECT_NEAR(b.pinnedAt(), -0.30, 1e-12) << "held all along";
+        next(false, {{"G02", small(0.0)}});
+        next(false, {});
+        next(false, {{"G02", late}});
+        EXPECT_NEAR(b.pinnedAt(), -0.30, 1e-12) << "loose in the epoch it runs over";
+        EXPECT_EQ(b.counters().cta_step_move_loose, 1);
+        next(true, {});
+        next(true, {{"G02", late}});
+        EXPECT_NEAR(b.pinnedAt(), -0.60, 1e-12) << "held again since the epoch it runs from, the first one of them";
+        EXPECT_EQ(b.counters().cta_step_move_loose, 1);
+        EXPECT_EQ(b.counters().cta_step_move_late, 2);
+        EXPECT_EQ(b.counters().cta_step_move_late_quiet, 0);
     }
+}
+
+/// The first epochs of a new pivot, the clocks loose, in which it is not read: they count as well, across the change of role.
+TEST(ClockStepMove, TheLooseEpochsOfAnEarlierTurnCountToo) {
+    Bed b("late_turns");
+    const auto loose = [&](const std::map<std::string, Step>& steps) {
+        for (const auto& [sat, value] : b.carried) b.fx.ctx().carry.clk_anchor.sat[sat].anchored = false;
+        b.begin(steps);
+    };
+    b.pin("G02", 0.0);
+    loose({{"G04", small(0.0)}});
+    loose({});
+    b.pin("G04", 0.0);
+    for (const auto& [sat, value] : b.carried) b.fx.ctx().carry.clk_anchor.sat[sat].anchored = true;
+    b.begin({{"G04", {0.30, true, false, {}, /*late=*/true}}});
+    EXPECT_EQ(b.pinnedAt(), 0.0);
+    EXPECT_EQ(b.counters().cta_step_move_loose, 1);
 }
 
 TEST(ClockStepMove, TwoConstellationsAreFollowedApart) {

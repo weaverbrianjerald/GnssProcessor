@@ -116,6 +116,8 @@ struct Net {
     std::set<int>                                  pivot_high;       ///< The stations that have G01 as their reference.
     Steps                                          clock;            ///< What each clock has done so far (m, in the range).
     int                                            e{0};             ///< The epochs so far.
+    int                                            last_e{-1};       ///< The last one the network saw.
+    bool                                           held{true};       ///< The clocks are held after the last epoch.
     std::map<std::string, SatelliteStepRead>       slip_test, clocks;   ///< The last epoch's two readings.
 
     /// @param tag  Names the configuration's file.
@@ -154,7 +156,7 @@ struct Net {
         net::ConstellationTable& cons = fx->ctx().entities.constellations;
         net::put(cons, System::GPS, &net::ConstellationState::cxu_pivot)     = {"G01", 0.0};
         net::put(cons, System::Galileo, &net::ConstellationState::cxu_pivot) = {"E01", 0.0};
-        for (int k = 0; k < 11; ++k) epoch();   // a step is large against at least ten earlier ones
+        for (int k = 0; k < 11; ++k) epoch();   // the noise of a reading, from eleven earlier ones
         EXPECT_EQ(pinned(System::GPS), 0.0);
         EXPECT_EQ(pinned(System::Galileo), 0.0);
         EXPECT_EQ(counters().cta_step_move_followed, 0) << "none of the quiet readings is a step";
@@ -205,7 +207,14 @@ struct Net {
         for (const auto& [sat, m] : steps) clock[sat] += m;
         NetworkEpoch& ep = fx->newEpoch(GnssTime{kWeek, kTow0 + 30.0 * e});
         const double  now_s = TimeUtils::continuousGpsSeconds(ep.se.time);
-        ep.clock = EpochClock{30.0, now_s, true};
+        const double  dt = 30.0 * (last_e < 0 ? 1 : e - last_e);   // from the last epoch the network saw, as in the engine
+        last_e   = e;
+        ep.clock = EpochClock{dt, now_s, true};
+        for (const char* sat : {"G01", "G02", "G03", "G04", "G05", "G06", "E01", "E02", "E03", "E04", "E05"}) {
+            ClockAnchorSat& st = fx->ctx().carry.clk_anchor.sat[sat];
+            st.anchored = held;
+            st.t_last   = now_s - dt;
+        }
         std::vector<NetStation>& stations = fx->setup().stations;
         PassABuffers pa(stations.size());
         for (int i = 0; i < kStations; ++i) {
@@ -215,7 +224,7 @@ struct Net {
             stations[ui].if_slip->setEpochStamp(now_s);
             pa.sta_if_resets[ui] = stations[ui].if_slip->detect(observe(i, lost));
         }
-        const PassAView v{ep.se, fx->ctx(), fx->traces(), cfg, log, 30.0, now_s, /*carry_warm=*/true, stations, modeled,
+        const PassAView v{ep.se, fx->ctx(), fx->traces(), cfg, log, dt, now_s, /*carry_warm=*/true, stations, modeled,
                           present, shared, slipped, qc, ep.events.slip, kStations, false, 1, false, false, false, false,
                           fx->ctx().entities.arcs, fr, nullptr, /*i_lo=*/0, pa, false, drops};
         const SatelliteStepEpoch steps_seen = passASatelliteStepStage(v, {});
@@ -301,6 +310,7 @@ TEST(ClockStepReading, ASatelliteThatTookTheRoleInTheOutageIsReadFromItsOwnLastR
         Net n("new_role", kApplied + (held ? kKeep : std::string{}));
         n.epoch({}, stationsFrom(4, 9));
         n.pin("G04");
+        n.held = held;
         n.epoch({{"G04", 0.06}}, stationsFrom(4, 9));
         n.epoch();
         EXPECT_NEAR(n.pinned(System::GPS), held ? -0.06 : 0.0, held ? kTol : 0.0) << "clocks that were loose have taken it";
@@ -384,8 +394,13 @@ TEST(ClockStepReading, AMissingConstellationHidesNeitherItsOwnStepNorAnothers) {
 TEST(ClockStepReading, AcrossAStopNothingIsReadBeyondTheAnchorsGap) {
     for (const int missed : {3, 4}) {   // 120 s and 150 s from epoch to epoch
         Net n("stop", kApplied + "    \"clock_anchor_max_gap_s\": 120.0,\n");
+        const ClockStepNoise ordinary = n.fx->ep().events.slip.sat_step_seen.at("G04").noise;
         n.e += missed;
         n.epoch({{"G01", 0.107}});
+        if (missed == 3) {
+            EXPECT_GT(n.fx->ep().events.slip.sat_step_seen.at("G04").noise.size_m, 1.4 * ordinary.size_m)
+                << "four epochs of the clock's own steps, though this one covers them all";
+        }
         EXPECT_NEAR(n.pinned(System::GPS), missed == 3 ? -0.107 : 0.0, missed == 3 ? kTol : 0.0) << missed;
         EXPECT_EQ(n.clocks.empty(), missed == 4);
         const double before = n.pinned(System::GPS);

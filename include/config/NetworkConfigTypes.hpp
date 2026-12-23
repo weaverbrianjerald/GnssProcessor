@@ -3024,9 +3024,9 @@ namespace GnssProcessor {
         /// own ordinary step the satellite enters @c EpochEvents::Slip::sat_clock_step, and the anchor answers as it
         /// answers a pooled clock event: the clock folds loose in that epoch, its value moved by the step first
         /// (network/solve/ClockStepMove.hpp), and the emitter reads across it.  In four cases the edge writes the clock
-        /// mark instead: a step that fewer than three quarters of the stations bear out, one of the satellite's first
-        /// ten, one that was read late after an outage, and a run that does not apply steps to its clocks
-        /// (clockStepMoveOffReason).  The usual
+        /// mark instead: a step within its own noise there (few stations, or few earlier readings of the satellite), which
+        /// moves no value, one that fewer than three quarters of the stations bear out, one that was read late after an
+        /// outage, and a run that does not apply steps to its clocks (clockStepMoveOffReason).  The usual
         /// cause is a change of the a priori clock product at midnight.  Needs network.clock_temporal_anchor and
         /// network.cycle_slip.if_phase_td (refused without them).  Not seen: a step under the bar, a satellite with
         /// fewer than 5 readings, a step common to a constellation.  Changes the solve on a release only; not

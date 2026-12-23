@@ -1445,6 +1445,9 @@ namespace GnssProcessor {
         /// network/solve/ClockStepMove.hpp): the next ones are read from there.  Empty before the first, and in a run
         /// that does not apply them.  ColdStart.
         std::optional<double> clock_steps_s;
+        /// The interval that epoch covered (s): the shorter of it and the present one is what the satellites' earlier
+        /// readings were taken at.  0 before the first.  ColdStart.
+        double clock_steps_dt_s{0.0};
         // cxu_pivot, pfq_pivot: moved to net::ConstellationState (network/state/Entities.hpp).
         CouplingExactEpoch cxu_epoch;                       ///< this epoch's inputs; ok = false when off or unbuilt
         ClockCloneEpoch    ccl;                             ///< This epoch's clock clones and the rows' copy of cxu_epoch (filter/NetworkClockClone); rebuilt every armed epoch, empty off

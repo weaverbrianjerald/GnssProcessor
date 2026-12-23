@@ -311,10 +311,13 @@ void passAClockStepReleaseStage(const PassAView& v, const std::map<std::string, 
     int pivots = 0;
     net::forEach(std::as_const(entities.constellations), &net::ConstellationState::cxu_pivot, [&](System, const auto&) { ++pivots; });
     const double level = clockStepLevel(v.dt, pivots);
+    // The interval the earlier readings were taken at: across a stop of the network this epoch's is longer.
+    const double before_dt  = v.ctx.carry.clock_steps_dt_s;
+    const double regular_dt = before_dt > 0.0 ? std::min(v.dt, before_dt) : v.dt;
     for (const auto& [sat, s] : steps) {
         std::vector<double>& sizes = net::putSat(entities, sat, &net::SatelliteState::clock_step_sizes);
-        const double epochs = v.dt > 0.0 ? std::max(1.0, (v.pl_now_s - s.since_s) / v.dt) : 1.0;   // the reading runs over
-        const ClockStepNoise noise = for_clocks ? clockStepNoise(sizes, s.se_m, s.n, epochs) : ClockStepNoise{};
+        const double epochs = regular_dt > 0.0 ? std::max(1.0, (v.pl_now_s - s.since_s) / regular_dt) : 1.0;   // the reading runs over
+        const ClockStepNoise noise = for_clocks ? clockStepNoise(sizes, s.se_m, s.se_free, epochs) : ClockStepNoise{};
         const SatelliteStepVerdict r =
             satelliteStepTest(sizes, s.step_m, nc.clock_anchor_step_release_floor_m,
                               nc.clock_anchor_step_release_k);

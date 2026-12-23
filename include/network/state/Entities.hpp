@@ -238,7 +238,9 @@ struct ChannelState {
 /// Where a clock pivot's own clock stands by its measured steps (network/solve/ClockStepMove.hpp).
 struct PivotLevel {
     std::string         sat;               ///< The pivot.
-    int                 readings{0};       ///< Its readings since it took the role.
+    /// The last epoch into which the constellation's other clocks went without being held (continuous-GPS s; 0: none), of
+    /// an earlier pivot's turn as well: they took what the pivot did then.
+    double              loose_s{0.0};
     /// Its steps added up since it took the role (m, in the sense of the range): the sums after the last ten epochs that
     /// read one, oldest first.
     std::vector<double> sums{0.0};

@@ -536,7 +536,10 @@ struct ClockAnchorCounters {
     long long cta_step_move_read = 0;    ///< (pivot, epoch) in which the step of a clock pivot was read
     long long cta_step_move_unread = 0;  ///< ...and in which it was not (fewer than five stations)
     long long cta_step_move_lost = 0;    ///< ...and in which it was read on from a later epoch than its last reading: what it did in between is not known
-    long long cta_step_move_ordinary = 0; ///< named steps of a pivot that are no larger than its ordinary ones: left alone
+    long long cta_step_move_loose = 0;   ///< late readings of a pivot left because the other clocks were loose meanwhile and took what it did
+    long long cta_step_move_late = 0;    ///< late readings of a pivot added to its level...
+    long long cta_step_move_late_quiet = 0; ///< ...and those of them within their own noise, which is large where few stations are back
+    long long cta_step_move_ordinary = 0; ///< named steps of a pivot within their own noise: left alone
     long long cta_step_move_carried = 0; ///< named large steps applied to the carried value of another satellite
     long long cta_step_move_none = 0;    ///< ...of a satellite whose clock nothing carried yet: nothing to move
     long long cta_step_move_split = 0;   ///< steps that fewer than three quarters of the satellite's stations bear out, not applied: stations that moved together

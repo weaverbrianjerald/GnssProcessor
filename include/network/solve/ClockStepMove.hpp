@@ -14,8 +14,10 @@
  * **Every step is read from the stations' phases in the epoch in which it happens**
  * (network/slip/SatelliteStep.hpp), by the stations that were there in the epoch before.  It is large when it
  * is more than its own noise allows at one accepted rate of false steps (@c isClockStep: with a precise a priori from 1 to
- * 3 cm on), and when three quarters of its stations bear it out: a clock steps by the same amount at every
- * station, a move that neighbouring stations share, an earthquake for one, does not.
+ * 3 cm on where ten stations and more see the satellite, from more with fewer, @ref
+ * GnssProcessor::kClockStepFalsePerDay "kClockStepFalsePerDay"), and when three quarters of its stations bear it out: a
+ * clock steps by the same amount at every station, a move that neighbouring stations share, an earthquake for one, does
+ * not.
  *
  * **The pivot.**  Its first large step moves the value it is pinned at, and every reference to its clock with
  * it.  From then on its steps are added up at every epoch, the small ones included, and the value moves again
@@ -56,8 +58,8 @@
  * that epoch.  A held one that fewer than five stations read stays where it is; when five that were away since then are
  * back in one epoch, they tell what it did meanwhile.  If they come back one after another, or after more than the
  * anchor's longest gap (network.clock_anchor_max_gap_s), it is read on from the last epoch and what it did is lost, which
- * the run's end counts for the pivots.  So is what a pivot did while the clocks let go at its change were still loose:
- * they have taken it.  Nor is a step read across a stop of the whole network longer than that gap: every
+ * the run's end counts for the pivots.  A late reading of a pivot is left, too, when the other clocks were loose in an
+ * epoch it runs over, after a change of pivot for one: they have taken what the pivot did.  Nor is a step read across a stop of the whole network longer than that gap: every
  * clock has been let go by then, and the phases have changed by more than the clocks, by whole cycles of their wind-up
  * for instance.
  *

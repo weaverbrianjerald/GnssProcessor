@@ -32,6 +32,14 @@ std::map<char, double> medianPartBySystem(const std::map<std::string, double>& p
     return out;
 }
 
+/// The sum of the sizes' squares, a size over @p held counted as that; all as they are where half of them and more are nothing
+/// (a scale of nothing says nothing of the others).
+double sumOfSquaresHeldAt(const std::vector<double>& sizes, double held) {
+    double sum = 0.0;
+    for (const double size : sizes) sum += std::pow(held > 0.0 ? std::min(size, held) : size, 2);
+    return sum;
+}
+
 }  // namespace
 
 SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
@@ -100,6 +108,7 @@ SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
         free[s.sat] += 1.0 - 1.0 / static_cast<double>(chain_left.at(row).size());   // the chain's part has taken one of its values
     }
 
+    out.for_clocks = for_clocks;
     if (for_clocks) {   // the parts' standard errors, each value held at three times the larger of its satellite's scale and all satellites'
         std::vector<double> all;
         for (const auto& [sat, off] : out.misfit)
@@ -108,10 +117,11 @@ SatelliteStepFit satelliteStepFit(const std::vector<IfTdCentreSample>& samples,
         for (const auto& [sat, off] : out.misfit) {
             std::vector<double> sizes;
             for (const double m : off) sizes.push_back(std::abs(m));
+            const double left = free[sat] - 1.0;   // the satellite's own part takes one
+            if (!(left > 1e-9)) continue;
             const double held = 3.0 * std::max(common, 1.4826 * medianMidMean(sizes));
-            double       sum  = 0.0;
-            for (const double size : sizes) sum += std::pow(std::min(size, held), 2);
-            out.se_m[sat] = 1.2533 * std::sqrt(sum / std::max(1.0, free[sat] - 1.0) / static_cast<double>(off.size()));
+            out.se_m[sat]     = 1.2533 * std::sqrt(sumOfSquaresHeldAt(sizes, held) / left / static_cast<double>(off.size()));
+            out.se_free[sat]  = left;
         }
     }
 
@@ -200,6 +210,8 @@ std::map<std::string, SatelliteStepRead> satelliteStepReads(const SatelliteStepE
             const int  n  = f.fit.n_obs.at(sat);
             const auto it = out.find(sat);
             if (it != out.end() && n <= it->second.n) continue;
+            const auto se = f.se_m.find(sat);
+            if (f.for_clocks && se == f.se_m.end()) continue;
             const double step  = part - typical.at(systemLetter(sat));
             const auto   mit   = f.misfit.find(sat);
             double       share = 0.0;
@@ -209,7 +221,10 @@ std::map<std::string, SatelliteStepRead> satelliteStepReads(const SatelliteStepE
                 share = static_cast<double>(agree) / static_cast<double>(mit->second.size());
             }
             SatelliteStepRead& read = out[sat] = SatelliteStepRead{ step, n, f.reference_only.count(sat) > 0, share };
-            if (const auto se = f.se_m.find(sat); se != f.se_m.end()) read.se_m = se->second;
+            if (se != f.se_m.end()) {
+                read.se_m    = se->second;
+                read.se_free = f.se_free.at(sat);
+            }
         }
     }
     return out;
@@ -226,16 +241,14 @@ SatelliteStepVerdict satelliteStepTest(std::vector<double>& sizes, double step_m
     return v;
 }
 
-ClockStepNoise clockStepNoise(const std::vector<double>& sizes, double se_m, int n, double epochs) {
-    if (sizes.empty()) return {};
-    const double held = 3.0 * std::max(1.4826 * medianMidMean(sizes), se_m);
-    double       sum  = 0.0;
-    for (const double size : sizes) sum += std::pow(std::min(size, held), 2);
-    const double m  = static_cast<double>(sizes.size());
-    const double o2 = sum / m * std::max(1.0, epochs);
-    const double s2 = se_m * se_m;
-    const double nu = o2 * o2 / m + s2 * s2 / std::max(1, n - 1);
-    return { std::sqrt(o2 + s2), nu > 0.0 ? (o2 + s2) * (o2 + s2) / nu : m };
+ClockStepNoise clockStepNoise(const std::vector<double>& sizes, double se_m, double se_free, double epochs) {
+    if (sizes.empty() || !(se_free > 0.0)) return {};
+    const double held  = 3.0 * std::max(1.4826 * medianMidMean(sizes), se_m);
+    const double m     = static_cast<double>(sizes.size());
+    const double o2    = sumOfSquaresHeldAt(sizes, held) / m * std::max(1.0, epochs);
+    const double s2    = se_m * se_m;
+    const double terms = o2 * o2 / m + s2 * s2 / se_free;
+    return { std::sqrt(o2 + s2), terms > 0.0 ? std::min(m, (o2 + s2) * (o2 + s2) / terms) : m };
 }
 
 double clockStepLevel(double dt_s, int tests) {
@@ -244,13 +257,12 @@ double clockStepLevel(double dt_s, int tests) {
 }
 
 bool isClockStep(double step_m, const ClockStepNoise& noise, double level) {
-    if (!(noise.nu > 0.0)) return false;
-    if (!(noise.size_m > 0.0)) return step_m != 0.0;
+    if (!(noise.nu > 0.0) || !(noise.size_m > 0.0)) return false;
     return StudentT::twoSidedTail(std::abs(step_m) / noise.size_m, noise.nu) < level;
 }
 
 double clockStepBar(const ClockStepNoise& noise, double level) {
-    if (!(noise.nu > 0.0) || !(level > 0.0)) return std::numeric_limits<double>::infinity();
+    if (!(noise.nu > 0.0) || !(noise.size_m > 0.0) || !(level > 0.0)) return std::numeric_limits<double>::infinity();
     return noise.size_m * StudentT::twoSidedQuantile(level, noise.nu);
 }
 

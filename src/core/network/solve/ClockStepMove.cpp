@@ -140,7 +140,8 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- End of the bindings ----
     if (!ctx.knobs.cta_step_move) return;
     const std::optional<double> before_s = ctx.carry.clock_steps_s;
-    ctx.carry.clock_steps_s = now_s;   // the next steps run from here, whatever becomes of the epoch
+    ctx.carry.clock_steps_s    = now_s;   // the next steps run from here, whatever becomes of the epoch
+    ctx.carry.clock_steps_dt_s = dt;
 
     const auto row = [&](const std::string& sat, double step, const EpochEvents::Slip::SatelliteStepSeen& seen, const char* action,
                          const std::string& detail) {   // the statistic beside the reading's own noise
@@ -156,6 +157,18 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     const auto tellEmission = [&](const std::string& sat, double step) {
         if (step != 0.0) net::putSat(entities, sat, &net::SatelliteState::clock_stepped_m) -= step;
     };
+    // Whether the other clocks of a pivot's constellation go into this epoch without being held, by their state after the last
+    // one: a change of pivot lets them all go (unless network.clock_anchor_datum_keep holds them), a long stop as well.
+    const auto othersLoose = [&](System sys, const std::string& pivot) {
+        const double gap_s = ctx.knobs.cta_max_gap_s;
+        int there = 0, held = 0;
+        for (const auto& [sat, st] : ctx.carry.clk_anchor.sat) {
+            if (sat == pivot || systemOfSat(sat) != sys || (gap_s > 0.0 && now_s - st.t_last > gap_s)) continue;
+            ++there;
+            if (st.anchored) ++held;
+        }
+        return 2 * held < there || there == 0;
+    };
     const auto leaveSplit = [&](const std::string& sat, const EpochEvents::Slip::SatelliteStepSeen& seen) {
         ++ctx.counters.cta_step_move_split;   // stations that moved together, not the clock
         row(sat, seen.step_m, seen, "skip", "split=1");
@@ -170,10 +183,12 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     for (const auto& [sys, pivot] : pivots) {
         is_pivot.insert(pivot);
         net::PivotLevel& level = net::put(entities.constellations, sys, &net::ConstellationState::pivot_level);
+        const double loose_s = level.loose_s;   // before this epoch
         if (level.sat != pivot) {   // another satellite has taken the role
             level     = net::PivotLevel{};
             level.sat = pivot;
         }
+        level.loose_s = othersLoose(sys, pivot) ? now_s : loose_s;
         const bool named = sat_clock_step.count(pivot) > 0;
         const auto it    = sat_step_seen.find(pivot);
         if (it == sat_step_seen.end()) {
@@ -184,13 +199,12 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
         const EpochEvents::Slip::SatelliteStepSeen& seen = it->second;
         const double* const last_read = net::getSat(entities.sats, pivot, &net::SatelliteState::clock_read_s);
         if (last_read != nullptr && seen.since_s > *last_read) ++ctx.counters.cta_step_move_lost;
-        // A change of pivot lets the other clocks go unless network.clock_anchor_datum_keep holds them.  While they are
-        // loose they take what the pivot does, so a late reading that reaches back there would apply it again.
-        if (isLate(seen) && !ctx.knobs.cta_datum_keep && level.readings <= ctx.knobs.cta_recouple_ep) {
-            ++ctx.counters.cta_step_move_lost;
+        // Loose clocks take what the pivot does, so a late reading that runs over an epoch in which they were would apply it
+        // again.
+        if (isLate(seen) && loose_s > seen.since_s) {
+            ++ctx.counters.cta_step_move_loose;
             continue;
         }
-        ++level.readings;
         if (seen.split) {
             leaveSplit(pivot, seen);
             continue;
@@ -201,7 +215,11 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
             ++ctx.counters.cta_step_move_followed;
             level.told_m = level.sums.back() - seen.step_m;
         }
-        if (isLate(seen)) level.told_m += seen.step_m;
+        if (isLate(seen)) {
+            level.told_m += seen.step_m;
+            ++ctx.counters.cta_step_move_late;
+            if (!seen.large) ++ctx.counters.cta_step_move_late_quiet;
+        }
         if (a.move) {
             tellEmission(pivot, level.sums.back() - level.told_m);
             level.told_m = level.sums.back();
