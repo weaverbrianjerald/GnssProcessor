@@ -1,69 +1,50 @@
 % ============================================================
-%  Worked example: estimability in a two-receiver network
-%
-%  A fully numerical, noise-free demonstration of the rank
-%  deficiency / minimum-constraint datum / lumping material in
-%  the Network-mode section (\dcref{sec:net-sbasis}{the minimum-constraint datum section of the Network-mode document}).  Smallest
-%  non-trivial case: two receivers, four satellites, code-only
-%  clocks first, then carrier phase to show why the satellite
-%  phase bias is estimable only across stations.
-%
-%  Mirrors tests/network/test_network_estimator.cpp in structure: the
-%  same code and phase rows, the same clock pin and the same pivot
-%  ambiguity pins.  Every number of the example was recomputed
-%  against a dense solve of the same system.
-%
-%  Standalone-compilable subfile (shares gnssreport.sty via the
-%  subfiles package, as network.tex does).  Wired into the
-%  combined volume after \subfile{network} in main.tex.
+%  Worked example: the null directions and the datum of a network
+%  with two receivers and four satellites, first with code, then
+%  with carrier phase.  Every number follows exactly from the
+%  stated truth.  The workbook in docs/onboarding/workbook repeats
+%  the numbers and cites the titles "Two datum choices, same fit",
+%  "What is invariant", and "Adding carrier phase".
 % ============================================================
 \documentclass[main.tex]{subfiles}
 \begin{document}
-\ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
+\ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\
+\today\end{center}}{}
 
 \section{Worked example: estimability in a two-receiver network}
 \label{sec:net-example}
 
-This section works the rank deficiency and minimum-constraint datum of
-\dcref{sec:net-sbasis}{the minimum-constraint datum section of the Network-mode document}
-through numerically on the smallest network that shows the structure: two
-receivers $\rxset = \{A, B\}$ and four satellites $\sat \in \{1,2,3,4\}$.
-Everything not needed for the estimability argument is removed. Positions
-are known, so the geometric range drops out; a single frequency is used;
-the troposphere and ionosphere are absent; the data are noise-free. Every
-number below is therefore exact, and the gauge freedoms are visible by
-inspection. The subject of the example is the null space of the system,
-not its size.
+A network estimates satellite clocks and biases and emits them as corrections for its users. The data determine only
+some combinations of its parameters, the \emph{estimable} ones. This example finds them by hand for a network of two
+receivers. \dcref{sec:net-sbasis}{The section on rank defects} treats the general case.
 
-\subsection{Code only: clocks and one gauge freedom}
+The receivers $\rxset = \{A, B\}$ track four satellites $\sat \in \{1,2,3,4\}$ of one constellation on one frequency.
+The positions are known, the atmosphere is absent, and the data have no noise, so every number is exact.
+\Cref{sec:net-example-code} uses the code alone and shows why the clocks need a reference. \Cref{sec:net-example-phase}
+adds the carrier phase. It shows what an emitted phase bias contains and which ambiguities are whole numbers.
+
+\subsection{Code only}
 \label{sec:net-example-code}
 
-With geometry removed, the single-frequency pseudorange of
-\dcref{sec:obs}{the observation-equations section} collapses to a
-difference of two clock lumps,
+Without geometry and atmosphere \dcref{eq:obs-code}{the code equation} is a difference of two clocks:
 \begin{equation}
 \code^\sat_\rx \;=\; a_\rx \;-\; g^\sat,
 \qquad
 a_\rx := \sLight\,\mathrm{d}t_\rx + B_\rx,
 \quad
-g^\sat := \sLight\,\mathrm{d}t^\sat + B^\sat,
+g^\sat := \sLight\,\mathrm{d}t^\sat + B^\sat .
 \label{eq:ex-code-model}
 \end{equation}
-where $a_\rx$ is the receiver clock and $g^\sat$ the satellite clock. On
-a single frequency the receiver and satellite \emph{code biases}
-$B_\rx, B^\sat$ are inseparable from the respective clocks, so each
-``clock'' here is a clock\,+\,code-bias lump. With one band, the
-$\mathrm{IF}$-vs-$\mathrm{DCB}$ split of
-\dcref{sec:net-phasebias}{the satellite phase-bias section of the Network-mode document}
-does not arise. The system has $|\rxset| + |\{\sat\}| = 2 + 4 = 6$
-unknowns and $2 \times 4 = 8$ observations.
+On one frequency the data cannot separate a clock from its code bias. The receiver clock $a_\rx$ and the satellite clock
+$g^\sat$ therefore contain the biases $B_\rx$ and $B^\sat$. With two frequencies the biases need a reference of their
+own (\dcref{sec:net-cbdatum}{the code-bias datum}). The system has six unknowns and eight observations.
 
-The ground truth (metres) is
+The true values in meters are
 \begin{equation*}
 a_A = 5,\quad a_B = 3,\qquad
 g^1 = 2,\quad g^2 = -1,\quad g^3 = 4,\quad g^4 = 0.5,
 \end{equation*}
-and \Cref{eq:ex-code-model} maps it to the eight pseudoranges
+and \Cref{eq:ex-code-model} gives the eight pseudoranges
 \begin{center}
 \begin{tabular}{@{}lcccc@{}}
 \toprule
@@ -75,17 +56,15 @@ $\rx = B$ & $1$ & $4$ & $-1$ & $2.5$ \\
 \end{tabular}
 \end{center}
 
-\paragraph{The deficiency from two directions.}
-\emph{(i) Invariance.} Adding a constant $\kappa$ to all six unknowns,
-$a_\rx \mapsto a_\rx + \kappa$ and $g^\sat \mapsto g^\sat + \kappa$,
-leaves every difference $a_\rx - g^\sat$, and therefore every
-observation, unchanged. The truth above and the shifted set
-$\{15,13,12,9,14,10.5\}$ fit the data identically. The data determine
-clock differences only, never absolute clocks.
+\paragraph{Null direction.}
+A constant $\kappa$ added to all six unknowns changes no difference $a_\rx - g^\sat$ and therefore no observation. Such
+a change of the unknowns is a \emph{null direction}, or \emph{gauge freedom}, of the system. With $\kappa = 10$ the
+truth becomes $\{15, 13, 12, 9, 14, 10.5\}$, which fits the data equally well. The data thus determine differences of
+clocks, but no absolute clock.
 
-\emph{(ii) Singular normals.} With the unknowns ordered as
-$\bm{x} = [\,a_A, a_B, g^1, g^2, g^3, g^4\,]^\Tr$ and unit weights,
-the normal matrix $\bm{N} = \bm{A}^\Tr\bm{A}$ is
+\paragraph{Singular normal matrix.}
+The normal equations $\bm{N}\bm{x} = \bm{u}$ show the same freedom. With the unknowns in the order $\bm{x} = [\,a_A,
+a_B, g^1, g^2, g^3, g^4\,]^\Tr$ and unit weights their matrix is
 \begin{equation}
 \bm{N} =
 \begin{bmatrix}
@@ -97,18 +76,16 @@ the normal matrix $\bm{N} = \bm{A}^\Tr\bm{A}$ is
 -1 & -1 & \phantom{-}0 & \phantom{-}0 & \phantom{-}0 & \phantom{-}2
 \end{bmatrix},
 \qquad
-\bm{N}\,\bm{1} = \bm{0},
+\bm{N}\,\bm{1} = \bm{0} .
 \label{eq:ex-code-normals}
 \end{equation}
-a $6\times6$ matrix of rank $5$. The all-ones vector
-$\bm{1} = [1,1,1,1,1,1]^\Tr$ is an exact null vector (every row sums to
-zero), and it is the common-shift direction of view~(i). The system
-$\bm{N}\bm{x} = \bm{u}$ has no unique solution without one added
-constraint, a \emph{datum}.
+Every row sums to zero. The vector $\bm{1}$ of ones, which is the common shift, is therefore a null vector, and the
+$6\times6$ matrix has the rank $5$. The equations have a unique solution only with one added constraint, the
+\emph{datum} or \emph{S-basis}.
 
 \paragraph{Two datum choices, same fit.}
-Pinning one clock removes the gauge. Two natural choices give different
-parameter values, and both fit the eight observations exactly:
+The simplest constraint \emph{pins} one clock, which means that it holds the clock at zero. Two natural choices give
+different values, and both fit the eight observations exactly:
 \begin{center}
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
@@ -119,114 +96,87 @@ $g^1 \equiv 0$ (reference satellite) & $3$ & $\phantom{-}1$ & $\phantom{-}0$ & $
 \bottomrule
 \end{tabular}
 \end{center}
-Under $a_A \equiv 0$, every satellite-clock estimate comes out as
-$\hat g^\sat = g^\sat - a_A^{\text{true}}$: the reference receiver's
-clock is absorbed into all of them. The estimated ``satellite clock'' is
-the physical clock shifted by the chosen datum. This offset is the
-\emph{lumping}, and the user must account for it. For this reason the
-network declares its datum in the emitted product
-(\dcref{sec:net-closedloop}{the emitted-product section of the Network-mode document}).
+With $a_A \equiv 0$ every satellite clock comes out as $\hat g^\sat = g^\sat - a_A$, the true clock less the true clock
+of receiver $A$. A user of these clocks absorbs the common shift in its own receiver clock. A change of the datum moves
+the shift, so the network declares its datum in the product (\dcref{sec:net-closedloop}{the section on the emitted
+product}).
 
 \paragraph{What is invariant.}
-The estimable quantities (combinations annihilated by the null vector
-$\bm{1}$, i.e.\ differences) are identical in both bases:
+An estimable combination has the same value in every datum, because the common shift does not change it. Differences of
+clocks are estimable:
 \begin{center}
 \begin{tabular}{@{}lccc@{}}
 \toprule
-estimable quantity & $a_A \equiv 0$ & $g^1 \equiv 0$ & (truth) \\
+estimable quantity & $a_A \equiv 0$ & $g^1 \equiv 0$ & truth \\
 \midrule
 $a_A - a_B$  & $2$  & $2$  & $2$ \\
 $g^2 - g^1$  & $-3$ & $-3$ & $-3$ \\
 $g^3 - g^1$  & $2$  & $2$  & $2$ \\
-$a_B - g^4$  & $2.5$ & $2.5$ & ($=\code^4_B$) \\
+$a_B - g^4$  & $2.5$ & $2.5$ & $2.5$ \\
 \bottomrule
 \end{tabular}
 \end{center}
-The absolute values are a convention; the differences are physical.
-This is the S-system of \cite{teunissen1985generalised} in six
-parameters.
+The change from one datum to another is an \emph{S-transformation} \cite{teunissen1985generalised}. Here it adds $3$ to
+all six values of the first datum.
 
-\begin{remark}[Why the network cannot difference]
-The double difference of this code-only model is
-$\dd{\code^{\sat,1}_{AB}} = (\code^1_A - \code^\sat_A) - (\code^1_B -
-\code^\sat_B)$. The between-satellite step gives $g^\sat - g^1$ for both
-receivers, so the between-receiver step yields exactly $\bm{0}$. Double
-differencing eliminates the entire model: DD removes clocks, and here the
-model contains nothing else
-(\dcref{sec:diff}{the differencing section}). A DD user estimates
-nothing. The network estimator instead keeps the clocks and pins one
-datum. This degeneracy is, in miniature, the reason a network estimator
-exists.
-\end{remark}
+\paragraph{Double differences.}
+The difference between satellites, $\code^\sat_\rx - \code^1_\rx = g^1 - g^\sat$, is the same at both receivers. The
+\emph{double difference}, which subtracts one receiver from the other, is therefore zero. A filter on double differences
+has nothing left to estimate here (\dcref{sec:dd}{the baseline modes}). The network emits the satellite clocks, so it
+keeps the clocks as parameters and pins one.
 
-\subsection{Adding carrier phase: the satellite phase bias needs the network}
+\subsection{Adding carrier phase}
 \label{sec:net-example-phase}
 
-The single-frequency carrier phase, with the same clock lumps, is
+The carrier phase adds a satellite term and an ambiguity to the two clocks:
 \begin{equation}
-\phaseo^\sat_\rx \;=\; a_\rx - g^\sat \;+\; b^\sat \;+\; N^\sat_\rx,
+\phaseo^\sat_\rx \;=\; a_\rx - g^\sat \;+\; b^\sat \;+\; N^\sat_\rx .
 \label{eq:ex-phase-model}
 \end{equation}
-where $b^\sat$ is the satellite phase bias, the quantity the network
-emits, and $N^\sat_\rx$ is the float ambiguity (in metres). The receiver
-phase bias and the receiver code-minus-phase offset are constant per
-receiver and are absorbed into $N^\sat_\rx$. The satellite bias $b^\sat$
-stays explicit because the network emits it. It enters with the partial
-$+1$, as the network's rows carry a satellite bias
-(\dcref{sec:obs-shared}{the one-equation section}), so it has the sign of
-the term as it appears in the observation, that is $-b^\sat_\sigl$ of
-\dcref{eq:obs-phase}{the carrier-phase equation}. The truth is extended
-with
-\begin{align*}
-b^1 &= 0.10, & b^2 &= -0.20, & b^3 &= 0.05, & b^4 &= 0.15, \\
-N^\sat_A &: 10,\ -5,\ 20,\ 8, & & & N^\sat_B &: 12,\ -3,\ 18,\ 9, & &
-\end{align*}
-giving the eight carrier-phase observations
+Both clocks contain a code bias, but \dcref{eq:obs-phase}{the phase equation} has a phase bias in its place. The two new
+terms absorb the differences:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The satellite term $b^\sat = B^\sat - b^\sat_\sigl$ is the code bias less the phase bias of the satellite. The
+      network estimates its satellite phase biases with this sign (\dcref{sec:obs-shared}{the section on the one
+      equation}).
+\item The ambiguity $N^\sat_\rx$ is in meters. It holds a whole number of wavelengths and the \emph{receiver term}
+      $b_{\rx,\sigl} - B_\rx$, which is the same for every satellite.
+\end{itemize}
+The example takes a wavelength of \SI{1}{\metre} and receiver terms of zero, so the true ambiguities are whole numbers.
+The first three lines of the table give the true values. \Cref{eq:ex-phase-model} then gives the eight phases, all in
+meters:
 \begin{center}
 \begin{tabular}{@{}lcccc@{}}
 \toprule
-$\phaseo^\sat_\rx$ & $\sat=1$ & $\sat=2$ & $\sat=3$ & $\sat=4$ \\
+& $\sat=1$ & $\sat=2$ & $\sat=3$ & $\sat=4$ \\
 \midrule
-$\rx = A$ & $13.10$ & $0.80$ & $21.05$ & $12.65$ \\
-$\rx = B$ & $13.10$ & $0.80$ & $17.05$ & $11.65$ \\
+satellite term $b^\sat$ & $\phantom{-}0.10$ & $-0.20$ & $\phantom{-}0.05$ & $\phantom{-}0.15$ \\
+ambiguity $N^\sat_A$ & $10$ & $-5$ & $20$ & $8$ \\
+ambiguity $N^\sat_B$ & $12$ & $-3$ & $18$ & $9$ \\
+\midrule
+% phases
+phase $\phaseo^\sat_A$ & $13.10$ & $\phantom{-}0.80$ & $21.05$ & $12.65$ \\
+phase $\phaseo^\sat_B$ & $13.10$ & $\phantom{-}0.80$ & $17.05$ & $11.65$ \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\paragraph{Counting: one receiver vs.\ two.}
-The code fixes the clocks, so per satellite the phase contributes
-$b^\sat + N^\sat_\rx$. With one receiver this is a single equation
-$b^\sat + N^\sat_A$ in two unknowns. The satellite phase bias is then
-inseparable from that receiver's ambiguity, and the equation carries no
-redundancy. With two receivers there are two equations,
+\paragraph{One receiver or two.}
+The code determines every difference $a_\rx - g^\sat$. A phase observation then gives the sum of a satellite term and an
+ambiguity. Receiver $A$ alone gives $b^\sat + N^\sat_A$, one equation in two unknowns, and cannot separate them. Two
+receivers give
 \begin{equation}
-b^\sat + N^\sat_A, \qquad b^\sat + N^\sat_B,
+b^\sat + N^\sat_A, \qquad b^\sat + N^\sat_B
 \label{eq:ex-phase-pair}
 \end{equation}
-in three unknowns $(b^\sat, N^\sat_A, N^\sat_B)$: rank $2$, one
-deficiency per satellite. The estimable two-dimensional space contains
-the \emph{between-receiver single-difference ambiguity}
-$\brd{N^\sat_{AB}} = N^\sat_A - N^\sat_B$. This quantity does not exist
-with one receiver, and it is the integer a user resolves
-(\dcref{sec:diff}{the differencing section}). The second receiver gives
-$b^\sat$ an identity shared across stations.
+in the three unknowns $b^\sat$, $N^\sat_A$, and $N^\sat_B$. The second receiver makes the difference $N^\sat_B -
+N^\sat_A$ estimable. One null direction per satellite remains: a constant added to $b^\sat$ and subtracted from both
+ambiguities changes no observation.
 
 \paragraph{Datum and solution.}
-The joint code\,+\,phase system has a $1$-dimensional clock gauge (as
-before) plus one phase-bias$\leftrightarrow$ambiguity gauge per
-satellite: $b^\sat \mapsto b^\sat + c_\sat$, $N^\sat_\rx \mapsto
-N^\sat_\rx - c_\sat$ for all $\rx$. The minimum-constraint datum used
-here has two parts. The first is the clock pin $a_A \equiv 0$. It is
-S-transform-equivalent to the reference-\emph{satellite} clock pin
-$g^1 \equiv 0$ that the estimator's S-basis declares
-(\dcref{sec:net-sbasis}{the minimum-constraint datum section of the Network-mode document}):
-in its default pin mode the shared-block gauge pins one satellite clock
-per constellation, not a receiver clock (the optional
-\texttt{network.clock\_datum\_sum\_to\_zero} and
-\texttt{network.clock\_datum\_broadcast\_anchored} modes replace the
-pin). The second part is the set of reference-receiver ambiguity pins
-$N^\sat_A \equiv 0$ for every $\sat$: the local datum on the pivot
-receiver, folded into station $A$'s rows. The solution is
+Code and phase together have five null directions, the common shift of the clocks and one per satellite. The example
+removes them with the pins $a_A \equiv 0$ and $N^\sat_A \equiv 0$ for every satellite. The clocks keep their values for
+$a_A \equiv 0$ from \Cref{sec:net-example-code}, and the phase gives
 \begin{center}
 \begin{tabular}{@{}lcccc@{}}
 \toprule
@@ -238,53 +188,58 @@ $\hat N^\sat_B = N^\sat_B - N^\sat_A$ & $2$ & $2$ & $-2$ & $1$ \\
 \bottomrule
 \end{tabular}
 \end{center}
-with the clocks unchanged from \Cref{sec:net-example-code}. The fit
-checks directly, e.g.\
-$\hat{\phaseo}^3_B = a_B - g^3 + \bar b^3 + \hat N^3_B
-   = -2 -(-1) + 20.05 + (-2) = 17.05$, matching the observation.
+The fit is exact. For satellite 3 at receiver $B$ the sum $\hat a_B - \hat g^3 + \bar b^3 + \hat N^3_B = -2 - (-1) +
+20.05 + (-2) = 17.05$ is the observed phase. The network estimator pins the clock of one satellite per constellation in
+place of $a_A$ (\dcref{sec:net-pivot}{the clock datum}). The two choices differ by an S-transformation.
 
-\paragraph{Reading the result.}
-The solution shows two properties.
+The emitted bias carries the datum. Satellite 1 has the satellite term \SI{0.10}{\metre}, and the network emits
+\SI{10.10}{\metre}. The difference is the true ambiguity $N^1_A$, which the datum sets to zero
+\cite{odijk2016estimability}.
+
+\paragraph{Integer ambiguities.}
+The four values of $\hat N^\sat_B$ are whole numbers only because the receiver terms are zero. Receiver terms of
+\SI{0.30}{\metre} at $A$ and \SI{-0.20}{\metre} at $B$ would lower all four by \SI{0.50}{\metre}, to $1.5$, $1.5$,
+$-2.5$, and $0.5$. This amount is the same for every satellite, so the double difference removes it:
+\begin{equation}
+\dd{N^{\sat,1}_{BA}} = \bigl(N^\sat_B - N^\sat_A\bigr) - \bigl(N^1_B - N^1_A\bigr) .
+\label{eq:ex-dd}
+\end{equation}
+It is a whole number of wavelengths for any receiver terms, here $0$, $-4$, and $-1$ for the satellites 2, 3, and 4. The
+network and its users therefore \emph{fix} double differences, which means that they hold them at whole numbers.
+\dcref{sec:net-ringfix}{The chapter on integer fixing} and \dcref{sec:ar}{the chapter on integer ambiguities} explain
+how. In a larger network a longer closed path of observations can take the place of a double difference
+(\dcref{sec:net-carry-cycles}{the cycle-space section}).
+
+\paragraph{Chain datum.}
+By default the network estimator pins all ambiguities of one station, as the example does with receiver $A$
+(\dcref{sec:net-anchors}{the section on anchors}). The reference configurations use the \emph{chain datum}
+(\dcref{sec:net-phasedatum}{the network chapter}). It gives the receiver term a parameter $\delta_\rx$ of its own. Its
+pins follow a \emph{spanning tree}, a set of observations that connects all receivers and satellites without a closed
+path.
+
+In the example the clock pin $a_A \equiv 0$ stays. The chain datum adds pins at zero on the receiver term $\delta_A$,
+the four ambiguities of $A$, and $N^1_B$. The clocks and the emitted biases keep their values. The former values $2$,
+$2$, $-2$, and $1$ of $\hat N^\sat_B$ split into $\hat\delta_B = 2$ and the ambiguities $0$, $0$, $-4$, and $-1$.
+Outside the tree the ambiguities are thus the double differences of \Cref{eq:ex-dd}. With receiver terms of
+\SI{0.30}{\metre} and \SI{-0.20}{\metre} they would be the same whole numbers, and $\hat\delta_B$ would be $1.5$.
+
+\paragraph{User of the network.}
+A user recovers whole numbers too, provided that its clocks and biases come from one datum. Take a user $u$ with the
+ambiguities $4$, $9$, $-2$, and $6$. They come out as $N^\sat_u - N^\sat_A$, here $-6$, $14$, $-22$, and $-2$. Their
+differences against satellite 1 are $20$, $-16$, and $4$. These stay whole numbers for any receiver term of the user or
+of $A$.
+
+\paragraph{Unit tests.}
+Two tests solve networks of this kind with the network's estimator:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
-\item \emph{The lump dominates the emitted bias.} The physical
-      satellite phase bias of satellite~$1$ is $b^1 = 0.10$~m, while the
-      emitted estimable bias is $\bar b^1 = 10.10$~m: it has absorbed
-      receiver~$A$'s ambiguity ($10$~m) for that satellite. This is
-      Odijk's $\bar b^\sat = b^\sat + (\text{pivot-receiver
-      ambiguity})$ (\dcref{sec:net-phasebias}{the satellite phase-bias section of the Network-mode document},
-      Eq.~4/9) in numbers. A user recovers integers only by removing
-      the same lumped quantity, so the datum of the network and the
-      integer recovery of the user must belong to one S-system.
-\item \emph{The network makes the integer estimable.} The estimable
-      $\hat N^\sat_B = N^\sat_B - N^\sat_A = \brd{N^\sat_{AB}}$ is the
-      between-receiver single-difference ambiguity, the quantity an RTK
-      user fixes to an integer. It is absent from a single-receiver
-      problem; the second station introduces it. The satellite phase
-      bias becomes a definite, transferable number at the cost of
-      pinning one reference ambiguity, and it carries that pin.
+\item \texttt{RecoversSyntheticTruthUpToSTransform} has four receivers, five satellites, and a random truth. It pins
+      $g^1$ and every ambiguity of the first receiver. The solution matches the estimable combinations of the truth
+      within \SI{e-6}{\metre}.
+\item \texttt{Eq34ChainDatumUserDdInteger} uses the chain datum on a network in which no receiver sees every satellite.
+      The emitted phase biases less the true satellite terms differ between satellites by whole numbers.
 \end{itemize}
-
-Up to the geometry and the second frequency it omits, this
-four-satellite, two-receiver instance has the structure of the synthetic
-network on which the estimator core is tested. The
-\texttt{RecoversSyntheticTruthUpToSTransform} test
-(\texttt{tests/network/test\_network\_estimator.cpp}) builds rows of this
-shape (four receivers and five satellites, from a seeded random truth),
-with the code row $a_\rx - g^\sat$ and the phase row
-$a_\rx - g^\sat + b^\sat + N^\sat_\rx$ of this section. It pins the
-reference-satellite clock datum $g^1 \equiv 0$ (S-transform-equivalent to
-the $a_A \equiv 0$ used above) through \texttt{NetworkEstimator::solve},
-and pins the pivot receiver's ambiguities with tight-prior rows of
-information $10^{10}$ in that station's block. It asserts recovery of the
-satellite clocks $g^\sat - g^1$, the lumped phase bias
-$b^\sat + N^\sat_A$, the receiver clocks $a_\rx - g^1$ and the
-ambiguities $N^\sat_\rx - N^\sat_A$ to $10^{-6}$~m: the lumped $\bar b^\sat$
-and the single-difference ambiguities above, not the unobservable
-physical $b^\sat$. Two further tests of the file vary the datum on the
-same network: a second, independent gauge pinned beside the clock pin,
-and the anchor-free sum-to-zero phase gauge, whose result is a pure
-S-transform of the pin datum (the between-receiver differences equal the
-truth).
+\codenote{\texttt{NetworkEstimator::solve} in \texttt{network/solve/Estimator.cpp}, both tests in
+\texttt{tests/network/test\_network\_estimator.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

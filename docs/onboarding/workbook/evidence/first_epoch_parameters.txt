@@ -1,0 +1,27 @@
+class                                kind               estimated_border estimated_local
+satellite clock, GPS                 sat_clock                       506               0
+satellite clock, Galileo             sat_clock                       388               0
+satellite phase bias, GPS L1C        sat_phase_bias                  506               0
+satellite phase bias, GPS L2W        sat_phase_bias                  506               0
+satellite phase bias, Galileo L1C    sat_phase_bias                  388               0
+satellite phase bias, Galileo L5Q    sat_phase_bias                  388               0
+satellite code bias, GPS C1C         sat_code_bias                   506               0
+satellite code bias, GPS C2W         sat_code_bias                   506               0
+satellite code bias, Galileo C1C     sat_code_bias                   388               0
+satellite code bias, Galileo C5Q     sat_code_bias                   388               0
+ambiguity, GPS L1C                   ambiguity                         0             506
+ambiguity, GPS L2W                   ambiguity                         0             506
+ambiguity, Galileo L1C               ambiguity                         0             388
+ambiguity, Galileo L5Q               ambiguity                         0             388
+zenith wet delay                     zwd                               0              60
+slant ionosphere, GPS                slant_iono                        0             506
+slant ionosphere, Galileo            slant_iono                        0             388
+receiver clock                       rx_clock                          0              60
+inter-system bias, Galileo           rx_clock.isb                      0              60
+receiver phase bias, GPS L1C         rx_phase_bias                     0              60
+receiver phase bias, GPS L2W         rx_phase_bias                     0              60
+receiver phase bias, Galileo L1C     rx_phase_bias                     0              60
+receiver phase bias, Galileo L5Q     rx_phase_bias                     0              60
+phase colour, GPS                    phase_colour                      0             506
+phase colour, Galileo                phase_colour                      0             388
+receiver position                    rx_position                       0             180

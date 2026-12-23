@@ -423,15 +423,14 @@ The edited component is built first, then the full volume:
 
 ```powershell
 cd docs\report
-python ..\..\scripts\gen_report_tables.py   # once per clone: writes the git-ignored generated\ tables
+python ..\..\scripts\gen_report_tables.py   # refreshes the git-ignored generated\ tables
 latexmk stochastic_qc.tex                   # ~1 min; the new paragraph is then proof-read in stochastic_qc.pdf
 latexmk main.tex                            # the combined reference, a few minutes
 cd ..\..
 ```
 
-> **Trap:** on a fresh clone `latexmk main.tex` stops with
-> ``File `generated/processing_modes.tex' not found`` until `gen_report_tables.py` has
-> run once. If a failed build leaves `main.pdf` deleted, it is restored with
+> **Trap:** the tables in `generated\` are not in git. On a fresh clone `latexmk` writes them
+> itself, which needs Python. If a failed build leaves `main.pdf` deleted, it is restored with
 > `git restore docs/report/main.pdf` and the build is repeated.
 
 **Check:** no `undefined` references. `findstr /c:"undefined" docs\report\stochastic_qc.log`

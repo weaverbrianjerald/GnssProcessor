@@ -1,100 +1,34 @@
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
-\section{Terrestrial Reference Frames, Epochs, and Datum Transformation}\label{sec:trf}
+\section{Terrestrial frames and station coordinates}\label{sec:trf}
 % ============================================================
-%  Frame vs epoch; Helmert similarity and its rate field;
-%  ITRF/NAD83/NATRF2022 parameter sets; the NGS SIF occupation
-%  model; a fully numerical CORV worked example.
+%  Frame and epoch of a station coordinate: the station model,
+%  the Station Information Files, the coordinates the engine
+%  starts from, the Helmert transformation, NATRF2022, the
+%  deformation model, and the worked example CORV.
+%  The step from the marker to the antenna reference point is in
+%  frames_time.tex (sec:frame-arp).  The estimated offset of a
+%  network station is in network_stations.tex (sec:sta-position).
 % ============================================================
+\providecommand{\helmT}{\bm{T}}          % translation of a Helmert transformation
+\providecommand{\helmE}{\bm{E}}          % matrix of its small rotations
+\providecommand{\stavel}{\bm{v}}         % velocity of a station
+\providecommand{\eulerv}{\bm{\omega}}    % rotation vector of a tectonic plate
+\providecommand{\refep}{t_0}             % reference epoch
 
-% --- Doc-local symbols ---------------------------------------------------
-% NOTE: gnssreport.sty is the single source of truth for shared notation.
-% Everything below is scoped to this component; nothing here is global,
-% and no shared macro (\rxpos, \Tr, \dt, \los, ...) is redefined.
-\newcommand{\helmT}{\bm{T}}                      % Helmert translation (m)
-\newcommand{\helmE}{\bm{E}}                      % linearised rotation matrix
-\newcommand{\stavel}{\bm{v}}                     % station velocity (m/yr)
-\newcommand{\eulerv}{\bm{\omega}}                % Euler (plate rotation) vector
-\newcommand{\epo}{t}                             % coordinate epoch
-\newcommand{\refep}{t_0}                         % parameter reference epoch
+A station coordinate consists of three numbers, a frame, and an epoch. Two operations change it (\Cref{fig:trf-grid}):
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item A \emph{station velocity} changes the epoch and keeps the frame (\Cref{sec:trf-motion}).
+\item A \emph{Helmert transformation} changes the frame and keeps the epoch (\Cref{sec:trf-helmert}).
+\end{itemize}
+The velocity of a station differs from frame to frame. Neither operation can replace the other, except at a station on a
+rigid plate \eqref{eq:trf-plate}.
 
-A terrestrial coordinate is three numbers, a frame, and an epoch.  The
-engine works in ITRF at the epoch of observation, so the frame and the
-epoch are usually implicit.  They become explicit when a result is
-compared with a national datum, a published datasheet, or a passive
-mark.  Changing the frame and changing the epoch are different
-operations, and mixing them up produces decimetre-level offsets.  The
-rule is:
-
-\begin{empheq}[box=\fbox]{equation}
-\textbf{Frames take a Helmert. Epochs take a velocity.}
-\label{eq:trf-rule}
-\end{empheq}
-
-\Cref{sec:trf-rule,sec:trf-veltrans,sec:trf-plate} develop the rule and
-its one exception.  \Cref{sec:trf-conv,sec:trf-params} give the sign
-conventions and the published parameter sets.  \Cref{sec:trf-natrf}
-covers NATRF2022.  \Cref{sec:trf-sif,sec:trf-arp} cover the NGS Site
-Information File and the monument-to-ARP offset.
-\Cref{sec:trf-engine} states where the engine reads station coordinates
-and how a weekly SINEX supplies roster coordinates.  \Cref{sec:trf-corv}
-is a numerical example at CORV, and \Cref{sec:trf-defmodel} compares the
-NGS deformation model with station velocities.
-
-% ============================================================
-\subsection{Frame versus epoch}\label{sec:trf-rule}
-
-A Helmert similarity (seven parameters, or fourteen with their linear
-rates) maps frame $A$ to frame $B$ \emph{at the same epoch}.  It
-describes how two realisations differ in origin, orientation, and
-scale.  It says nothing about how the ground moves.
-
-The fourteen-parameter form is
-\begin{equation}
-p(\epo) \;=\; p_0 \;+\; \dot{p}\,(\epo-\refep),
-\qquad p \in \{\helmT,\,s,\,\bm{\varepsilon}\},
-\label{eq:trf-14p}
-\end{equation}
-and the rates $\dot{p}$ are rates \emph{of the parameters}: the drift of
-one frame relative to the other.  They are not station velocities.
-Evaluating \eqref{eq:trf-14p} at epoch $\epo$ gives the transformation
-from $A$ to $B$ at that epoch.  It does not move the coordinate through
-time.
-
-Moving a coordinate between epochs requires information about the site:
-\begin{equation}
-\bm{x}(\epo) \;=\; \bm{x}(\refep) \;+\; \stavel\,(\epo-\refep)
-              \;+\; \bm{d}_{\mathrm{per}}(\epo)
-              \;+\; \bigl[\bm{d}_{\mathrm{PSD}}(\epo)-\bm{d}_{\mathrm{PSD}}(\refep)\bigr],
-\label{eq:trf-propagate}
-\end{equation}
-with $\stavel$ a station velocity, $\bm{d}_{\mathrm{per}}$ the periodic
-(annual $+$ semiannual) terms of one block (\Cref{sec:trf-sif}), and
-$\bm{d}_{\mathrm{PSD}}$ the post-seismic deformation accumulated since
-the earthquakes.  The reference epoch $\refep$ is that of the selected
-occupation record.  The reference
-coordinate $\bm{x}(\refep)$ is the model position with
-$\bm{d}_{\mathrm{PSD}}(\refep)$ already in it (the SIF coordinates at
-$2020.0$ exceed the ITRF2020 secular positions by that amount), so only the
-change since the reference epoch is added.  The post-seismic term is the
-sum over earthquakes $e$ of the logarithmic and exponential relaxations
-since the event epoch $t_e$, evaluated per local east, north and up
-component and zero for $t \le t_e$:
-\begin{equation}
-\bm{d}_{\mathrm{PSD}}(t) \;=\; \sum_{e}\Big[\sum_{j}A^{\log}_{e,j}\,
-   \ln\!\Big(1+\frac{t-t_e}{\tau^{\log}_{e,j}}\Big)
- \;+\;\sum_{j}A^{\exp}_{e,j}\Big(1-e^{-(t-t_e)/\tau^{\exp}_{e,j}}\Big)\Big].
-\label{eq:trf-psd}
-\end{equation}
-The bracketed change in \eqref{eq:trf-propagate} is zero at $\refep$, and
-an event after $\refep$ enters in full.
-\texttt{resolveStation\allowbreak Coordinate} and
-\texttt{tools/sif\_\allowbreak propagate} implement this form.  The three site terms
-are observed or modelled.  A transformation parameter set does not
-contain them, so a transformation that appears to handle an epoch
-change is using the rigid-plate approximation of \Cref{sec:trf-plate}.
-
+The station CORV in Oregon, the example of \Cref{sec:trf-corv}, shows the size of both. Ten years of velocity move its
+coordinate by \SI{0.11}{m}. The change from the International Terrestrial Reference Frame
+ITRF2020~\cite{altamimi2023itrf2020} to NAD83(2011), the national datum of the United States, moves it by \SI{1.45}{m}.
+NATRF2022, the third frame in the figure, will replace NAD83(2011) in North America (\Cref{sec:trf-natrf}).
 
 \begin{figure}[htbp]
 \centering
@@ -102,99 +36,259 @@ change is using the rigid-plate approximation of \Cref{sec:trf-plate}.
   fr/.style={proc, minimum width=31mm, minimum height=9mm},
   lbl/.style={font=\footnotesize, fill=white, inner sep=1.5pt}]
   % rows = frames, columns = epochs
-  \node[fr, very thick]           (N10) {NAD83(2011)\\{\footnotesize 2010.00}};
+  \node[fr, very thick]           (N10) {NAD83(2011)\\{\footnotesize 2010.0}};
   \node[fr, right=of N10]         (N20) {NAD83(2011)\\{\footnotesize 2020.0}};
   \node[fr, below=of N10]         (I10) {ITRF2020\\{\footnotesize 2010.0}};
   \node[fr, below=of N20, very thick] (I20) {ITRF2020\\{\footnotesize 2020.0}};
   \node[fr, right=of I20]         (It)  {ITRF2020\\{\footnotesize $t$}};
-  \node[fr, below=of I20]         (T20) {NATRF2022\\{\footnotesize 2020.00}};
+  \node[fr, below=of I20]         (T20) {NATRF2022\\{\footnotesize 2020.0}};
   \node[fr, below=of It]          (Tt)  {NATRF2022\\{\footnotesize $t$}};
   % epoch changes: velocity (horizontal)
   \draw[flow, <->, very thick] (I10) -- node[lbl] {$\stavel$} (I20);
   \draw[flow, <->] (I20) -- node[lbl] {$\stavel$} (It);
   \draw[flow, <->] (N10) -- node[lbl] {$\stavel_{\mathrm{NAD83}}$} (N20);
-  \draw[flow, <->] (T20) -- node[lbl] {$\stavel-\eulerv\times\bm{x}$} (Tt);
-  % frame changes: Helmert / Euler pole (vertical)
-  \draw[flow, <->, very thick] (I10) -- node[lbl] {Helmert(2010.0)} (N10);
-  \draw[flow, <->] (I20) -- node[lbl] {Helmert(2020.0)} (N20);
-  \draw[flow, <->] (It)  -- node[lbl] {Euler pole $(t-2020)$} (Tt);
-  \draw[double, double distance=1.5pt, semithick] (I20) -- node[lbl] {$\equiv$} (T20);
+  \draw[flow, <->] (T20) -- node[lbl] {$\stavel-\eulerv\times\rxpos$} (Tt);
+  % frame changes: Helmert, plate rotation (vertical)
+  \draw[flow, <->, very thick] (I10) -- node[lbl] {Helmert at 2010.0} (N10);
+  \draw[flow, <->] (I20) -- node[lbl] {Helmert at 2020.0} (N20);
+  \draw[flow, <->] (It)  -- node[lbl] {rotation $\eulerv\,(t-2020.0)$} (Tt);
+  \draw[double, double distance=1.5pt, semithick] (I20) -- node[lbl] {identical} (T20);
   % axes
-  \node[note, above=3mm of N10, xshift=31mm] {epoch change $\longleftrightarrow$ station velocity};
-  \node[note, rotate=90, anchor=south] at ([xshift=-5mm]$(N10.west)!0.5!(I10.west)$) {frame change $\updownarrow$ Helmert};
+  \node[note, above=3mm of N20] {change of the epoch};
+  \node[note, rotate=90, anchor=south] at ([xshift=-5mm]I10.west) {change of the frame};
 \end{tikzpicture}
-\caption{Frames (rows) and epochs (columns).  Vertical moves change the
-frame at a fixed epoch; horizontal moves change the epoch within a frame
-and need a station velocity.  Heavy lines mark the worked example of
-\Cref{sec:trf-corv}, from ITRF2020 at 2020.0 to NAD83(2011) at 2010.00.
-Because NAD83 rotates with the plate, $\stavel_{\mathrm{NAD83}}$ is
-small on the stable interior and larger at the plate margins
-(\Cref{sec:trf-plate}).}
+\caption{Frames (rows) and epochs (columns) of a station coordinate, with the worked example of \Cref{sec:trf-corv} in
+heavy lines.}
 \label{fig:trf-grid}
 \end{figure}
 
-% ============================================================
-\subsection{Transforming a velocity}\label{sec:trf-veltrans}
+The engine performs only the first operation (\Cref{sec:trf-motion,sec:trf-sif,sec:trf-engine}). The later sections give the
+equations for a comparison of its results with a national datum.
 
-Differentiating the linearised transformation with respect to time gives
+The working frame is that of the satellite orbits. The header of the orbit file names it, and the engine does not check this
+name. In the reference configurations it is IGS20, the realization of ITRF2020 by the International GNSS Service (IGS). A
+position that the engine estimates refers to the frame of the orbits and to the epoch of the observations. A position that it
+holds fixed, such as the reference station of a baseline, must refer to the same frame and epoch.
+\codenote{\texttt{ProductParser::parseSp3} in \texttt{products/ProductParser.cpp}}
+
+% ============================================================
+\subsection{Motion of a station}\label{sec:trf-motion}
+
+A coordinate $\rxpos_0$ refers to a reference epoch $\refep$. The station model moves it to another epoch $t$ with three
+displacements:
 \begin{equation}
-\stavel_B \;=\; \stavel_A \;+\; \dot{\helmT}
-              \;+\; \dot{s}\,\bm{x} \;+\; \dot{\helmE}\,\bm{x}.
-\label{eq:trf-veltrans}
+\rxpos(t) \;=\; \rxpos_0 \;+\; \stavel\,(t-\refep)
+              \;+\; \bm{d}_{\mathrm{per}}(t)
+              \;+\; \bigl[\bm{d}_{\mathrm{PSD}}(t)-\bm{d}_{\mathrm{PSD}}(\refep)\bigr].
+\label{eq:trf-propagate}
 \end{equation}
-Three properties of \eqref{eq:trf-veltrans} matter in practice.
+Here $\stavel$ is the linear velocity of the station and $\bm{d}_{\mathrm{per}}$ its seasonal displacement. The
+post-seismic displacement $\bm{d}_{\mathrm{PSD}}$ accumulates after an earthquake. Epochs are decimal years. The coordinate
+$\rxpos_0$ contains no seasonal displacement, but it does contain $\bm{d}_{\mathrm{PSD}}(\refep)$. The model therefore adds
+only the change of this term since $\refep$.
 
-\paragraph{The rate field is rigid.}  The added terms
-$\dot{\helmT} + \dot{s}\bm{x} + \dot{\helmE}\bm{x}$ depend on the
-station's \emph{position} only, not on its motion.  This was checked by
-transforming fictitious stations at one position with different
-velocities: the added velocity was identical to the micron.  The rates
-of a fourteen-parameter set are therefore a rigid velocity field, just
-as the seven parameters are a rigid displacement field.
-
-\paragraph{Propagation and transformation commute, with one condition.}
-Propagating in frame $A$ and then transforming gives the same result as
-transforming and then propagating in frame $B$, to $0.000$~mm, provided
-each propagation uses the velocity expressed in its own frame.  That
-velocity comes from \eqref{eq:trf-veltrans}.
-
-\paragraph{Using the wrong frame's velocity is a large error.}
-Propagating a NAD83(2011) coordinate with an ITRF velocity costs about
-$20$~mm/yr at CORV, or $203$~mm per decade.  No single-epoch check
-reveals it.  The error exceeds every geophysical correction of
-\dcref{sec:sitedisp}{the Site Displacement document} combined.
-
-% ============================================================
-\subsection{The rigid-plate approximation}\label{sec:trf-plate}
-
-The parameter rates can stand in for a station velocity in one case.
-A plate-fixed frame is built so that stations on the rigid plate do not
-move in it.  Setting $\stavel_B = \bm{0}$ in \eqref{eq:trf-veltrans}
-gives
+\paragraph{Seasonal term.}
+The seasonal displacement is a sum of sinusoids along the axes of the Earth-fixed frame:
 \begin{equation}
-\stavel_A \;=\; -\bigl(\dot{\helmT} + \dot{s}\,\bm{x}
-                        + \dot{\helmE}\,\bm{x}\bigr).
-\label{eq:trf-plate}
+\bm{d}_{\mathrm{per}}(t) \;=\; \sum_{f}\Big[\bm{A}^{\cos}_{f}\cos\big(\omega_f(t-t_b)\big)
+  + \bm{A}^{\sin}_{f}\sin\big(\omega_f(t-t_b)\big)\Big],
+\qquad \omega_f = \frac{2\pi}{P_f}.
+\label{eq:trf-periodic}
 \end{equation}
-The right-hand side is then a \emph{modelled} rigid-plate velocity, and
-\eqref{eq:trf-14p} is being used as a one-term deformation model.
+The periods $P_f$ are one year and half a year. The vectors $\bm{A}^{\cos}_{f}$ and $\bm{A}^{\sin}_{f}$ hold the amplitudes,
+and $t_b$ is the reference epoch of the station file. The term does not vanish at $t_b$, where its length is \SI{0.65}{mm}
+at CORV and \SI{3.18}{mm} at the station CHZZ.
 
-The approximation is as good as the assumption.  On stable North
-America the horizontal velocity relative to the plate is
-$1$--$2$~mm/yr, so \eqref{eq:trf-plate} costs $1$--$3$~cm per decade.
-At a plate margin it fails.  CORV sits on the deforming Cascadia
-margin, and the fourteen-parameter-only reconstruction of
-\Cref{sec:trf-corv} misses by $104$~mm per decade.
+\paragraph{Post-seismic term.}
+An earthquake $e$ at time $t_e$ starts a relaxation of the ground. The model describes it in east, north, and up with
+logarithmic and exponential terms:
+\begin{equation}
+\bm{d}_{\mathrm{PSD}}(t) \;=\; \sum_{e}\Big[\sum_{j}A^{\log}_{e,j}\,
+   \ln\!\Big(1+\frac{t-t_e}{\tau^{\log}_{e,j}}\Big)
+ \;+\;\sum_{j}A^{\exp}_{e,j}\Big(1-e^{-(t-t_e)/\tau^{\exp}_{e,j}}\Big)\Big].
+\label{eq:trf-psd}
+\end{equation}
+The equation holds for each of the three components, with amplitudes $A$ and relaxation times $\tau$ of their own. The sum
+contains the earthquakes with $t_e<t$. The engine rotates the result into the Earth-fixed frame.
 
+\paragraph{Covariance.}
+The covariance of position and velocity at $\refep$ has the blocks $\bm{C}_{rr}$, $\bm{C}_{rv}$, and $\bm{C}_{vv}$. After
+the time $\dt=t-\refep$ the covariance of the coordinate is
+\begin{equation}
+\bm{C}_{rr}(t) \;=\; \bm{C}_{rr}
+   \;+\; \dt\,\bigl(\bm{C}_{rv} + \bm{C}_{rv}^{\Tr}\bigr)
+   \;+\; \dt^{2}\,\bm{C}_{vv}.
+\label{eq:trf-covprop}
+\end{equation}
+The equation neglects the uncertainty of the seasonal and post-seismic terms. The engine computes this covariance but does
+not use it.
+\codenote{\texttt{resolveStationCoordinate} in \texttt{products/StationCoordinates.cpp}}
 
 % ============================================================
-\subsection{Rotation-sign conventions}\label{sec:trf-conv}
+\subsection{Station Information Files}\label{sec:trf-sif}
 
-Two rotation conventions are in use, and the sources cited here use
-both.  The NGS / EPSG:1056 \emph{coordinate frame} form, linearised for
-small rotations, is
+The \emph{Station Information Files} (SIF) of the U.S.\ National Geodetic Survey (NGS) hold station models of this form. The
+file \texttt{igs20\_SIF.json} contains 597 stations of the IGS, and \texttt{ncn20\_SIF.json} contains 2640 stations of the
+NOAA CORS Network. Both give the coordinates of the \emph{marker}, the survey mark of a station, in ITRF2020 at the
+reference epoch 2020.0. The engine expects the files under \texttt{static/sif/} of the data root
+(\texttt{files.internal\_data\_root}). They are not part of the repository, and no script downloads them.
+
+A station has one coordinate record per \emph{occupation}. A new occupation starts when the coordinate jumps, for example
+at a change of the antenna. The files also hold the seasonal and post-seismic terms, the history of antennas and
+receivers, and coefficients for ocean loading and the ocean pole tide.
+
+\paragraph{Loading.}
+\texttt{processing.enable\_station\_info} (default off) loads the files for three uses: the position of a receiver in
+post-processing, ocean loading, and the ocean pole tide. \texttt{model\_corrections.otl\_from\_sif} (default off, on in the
+real-data reference configuration) loads them for ocean loading alone (\dcref{sec:sitedisp}{the chapter on site
+displacement}). The loader reads the files that \texttt{files.station\_info\_path} and \texttt{files.station\_info\_paths} name.
+Without these keys it reads every JSON file under \texttt{static/sif/}.
+
+\paragraph{Search by name.}
+The engine finds a station by its name. This is the marker name in the observation file or, for the coordinate of a network
+station, the name in the configuration. Three comparisons follow in this order until one matches:
+\begin{enumerate}[leftmargin=*, itemsep=1pt]
+\item the name with the nine-character identifier of a station,
+\item the name with its DOMES number, the site number of the IERS,
+\item the first four characters of the name with those of the identifier.
+\end{enumerate}
+The third comparison can find the wrong station, because a station that the files lack may share its four characters with a
+distant one. The engine therefore accepts such a match only within \SI{10}{km} of the approximate position of the receiver.
+Without this position it accepts the match only if the name has exactly four characters.
+
+\paragraph{Choice of the records.}
+Coordinate records and blocks of seasonal terms have separate windows in time. A window includes its start and excludes its
+end. For an epoch $t$ the engine chooses by \Cref{tab:trf-sif-rules} and skips coordinate records with the flag
+\texttt{DO\_NOT\_USE}.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Epoch $t$ & Coordinate record & Seasonal block \\
+\midrule
+inside a window & record of this window & block of this window, the earliest if two overlap \\
+before the first window & record with the nearest midpoint & first block \\
+between two windows & record with the nearest midpoint & last block before the gap \\
+after the last window & record with the nearest midpoint & last block \\
+\bottomrule
+\end{tabular}
+\caption{Choice of the coordinate record and of the seasonal block.}
+\label{tab:trf-sif-rules}
+\end{table}
+
+Outside every window the engine extrapolates the model. It logs the years between the epoch and the chosen window, and
+whether the antenna or the receiver changed in between. The seasonal term continues with its phase unchanged.
+
+A window without an end counts as ending in the year 9000, so its midpoint lies far in the future. An epoch in the gap
+before such a window therefore always takes the older record. At the station CMBB00USA the two records differ by
+\SI{0.71}{m}.
+
+\paragraph{Height error at five stations.}
+\Cref{eq:trf-propagate} assumes that the reference coordinate contains the post-seismic displacement. In the IGS file the
+heights of five stations do not contain it: IQQE00CHL, MTKA00JPN, SAMO00WSM, TSK200JPN, and WGTT00NZL. Their evaluated
+heights differ from a weekly IGS solution of May 2024 by 35 to \SI{96}{mm}. At the other 38 stations of this solution with a
+post-seismic term, the difference stays below \SI{10}{mm}.
+\codenote{\texttt{GnssConfig::loadFilesSection\_} in \texttt{config/GnssConfigLoad.cpp}, \texttt{StationInfoFile::find} in
+\texttt{products/StationInfoFile.cpp}, \texttt{selectOccupation} and \texttt{selectPeriodicBlock} in
+\texttt{products/StationCoordinates.cpp}}
+
+% ============================================================
+\subsection{Station coordinates in the engine}\label{sec:trf-engine}
+
+\Cref{tab:trf-sources} lists the coordinates that the engine starts from. A receiver takes the first of its sources that
+exists. The last column names the point to which a source refers. Every position state refers to the \emph{antenna reference
+point} (ARP), so the engine moves a marker coordinate to the ARP. \dcref{sec:frame-arp}{The section on the antenna reference
+point} describes this step and its setting for the network.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Receiver & Source & Epoch & Point \\
+\midrule
+Receiver in post-processing & \texttt{receiver.reference\_position\_ecef} & as given & ARP \\
+ & SIF, with \texttt{processing.enable\_station\_info} & first observation & marker \\
+ & header of the observation file & as given & marker \\
+\addlinespace
+Network station & \texttt{network.stations[].position\_ecef} & as given & marker \\
+ & SIF, with \texttt{network.use\_sif\_coordinates} & noon of the run date & marker \\
+\addlinespace
+Test station, truth & \texttt{network.closed\_loop.station.position\_ecef} & as given & marker \\
+\addlinespace
+Baseline reference & \texttt{baseline.reference.position\_ecef} & as given & ARP \\
+ & station pair named by \texttt{baseline\_fixture} & as given & ARP \\
+\addlinespace
+Baseline rover & \texttt{baseline.rovers[].position\_ecef} & as given & ARP \\
+ & header of the observation file & as given & marker \\
+\bottomrule
+\end{tabular}
+\caption{Sources of station coordinates.}
+\label{tab:trf-sources}
+\end{table}
+
+The offset of the ARP from the marker comes from the header of the observation file. When a receiver in post-processing
+starts from the SIF and the header has no such record, the antenna history of the SIF supplies the offset. When both give
+one, the header counts, and the log reports a difference above \SI{1}{mm}. The real-time engine takes its position from the
+configuration, a stream, or a header, but not from the SIF (\dcref{sec:rt-apriori}{the section on the a~priori position}).
+
+\paragraph{Velocity of a configured position.}
+With \texttt{receiver.enable\_itrf\_velocity} (default off) the engine moves \texttt{receiver.reference\_position\_ecef} to
+the epoch of the first observation. The key \texttt{receiver.reference\_position\_epoch\_year} gives the epoch of the
+position, and \texttt{receiver.reference\_velocity\_ecef} gives its velocity in meters per year. The date of the first
+observation comes from the observation file, so a position on a live stream stays as given.
+\codenote{\texttt{Application::initializePosition} in \texttt{app/PppSetup.cpp}, \texttt{reduceSifCoordinateToArp} in
+\texttt{products/StationCoordinates.cpp}, \texttt{PppModel::initializeState} in \texttt{model/PppModel.cpp},
+\texttt{GnssConfig::getReferencePositionEcefAtEpoch} in \texttt{config/GnssConfig.cpp},
+\texttt{Application::baselineRoverApriori\_} in \texttt{app/ApplicationBaseline.cpp}}
+
+\paragraph{Network stations.}
+The network evaluates its models at the coordinates of its stations. These coordinates and the orbits define the frame of
+its solution. In the reference configurations the network also estimates a small offset of every station. It subtracts the
+mean change of these offsets, so the frame stays where the coordinates put it (\dcref{sec:sta-position}{the section on the
+constrained station position}).
+
+The real-data reference configuration contains coordinates of the run date. At 48 of its 57 stations they come from the
+ITRF2020 solution of the IGS stations, moved to this date with the station velocity. At the other nine this solution lies 2
+to \SI{6}{cm} off the daily solutions of the IGS, so the configuration takes the mean of five daily solutions there.
+
+With \texttt{network.use\_sif\_coordinates} (default off) a station without \texttt{position\_ecef} takes its coordinate from
+the SIF. One of the two settings of \Cref{sec:trf-sif} must load the files. The run date is the day in
+\texttt{data\_download.year} and \texttt{data\_download.doy}. The loader rejects a configuration in which a station has no
+coordinate.
+
+\paragraph{Coordinates for a configuration.}
+The IGS publishes station solutions as SINEX files, which the engine does not read. Two scripts take
+\texttt{position\_ecef} from such a file:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \texttt{scripts/resolve\_itrf\_ecef.py} prints the coordinate at a date from the positions and velocities of the
+  ITRF2020 solution. It applies no post-seismic term.
+\item \texttt{scripts/roster\_from\_sinex.py} takes the coordinates of a weekly solution, which refer to the middle of the
+  week. A station that the solution lacks keeps its coordinate. So does a station that would move by more than \SI{1}{km},
+  because the solution then holds another station with the same code. \texttt{scripts/rapid\_arm.py make -{}-roster} writes
+  the result into a copy of a configuration.
+\end{itemize}
+
+\paragraph{Declared frame.}
+\texttt{network.frame\_id} and \texttt{network.coord\_epoch} (both default empty) name the frame and the epoch of the
+coordinates in the contract of the product (\dcref{sec:net-wire-contract}{the section on the product file}). The engine does
+not test these labels against the coordinates. When a coordinate came from the SIF, an empty epoch becomes the run date.
+\texttt{network.coord\_age\_warn\_years} (default 0, off) warns when the declared epoch lies more than this number of years
+before the run date.
+\codenote{\texttt{GnssConfig::loadNetworkRosterAndDatum\_} in \texttt{config/GnssConfigLoadNetwork.cpp},
+\texttt{resolveRosterCoordinate} in \texttt{products/StationCoordinates.cpp}, \texttt{reduceMarkerToArp} in
+\texttt{network/driver/SetupStations.cpp}, \texttt{networkSetupClosedLoopUser} in \texttt{network/driver/SetupUser.cpp}}
+
+% ============================================================
+\subsection{Helmert transformation}\label{sec:trf-helmert}
+
+Two frames differ in their origin, their orientation, and their scale. A Helmert transformation describes the difference
+with a translation $\helmT$, three small rotations $\bm{\varepsilon}=(\varepsilon_x,\varepsilon_y,\varepsilon_z)$, and a
+scale difference $s$. It maps a position $\rxpos_A$ in frame $A$ to frame $B$ at the same epoch:
 \begin{equation}
-\bm{x}' \;=\; \bm{x} \;+\; \helmT \;+\; s\,\bm{x} \;+\; \helmE\,\bm{x},
+\rxpos_B \;=\; \rxpos_A \;+\; \helmT \;+\; s\,\rxpos_A \;+\; \helmE\,\rxpos_A,
 \qquad
 \helmE \;=\;
 \begin{bmatrix}
@@ -204,491 +298,265 @@ small rotations, is
 \end{bmatrix}.
 \label{eq:trf-cf}
 \end{equation}
-The IERS / IGN \emph{position vector} form is identical except that
-$\helmE$ carries the opposite sign throughout; equivalently,
-$\bm{\varepsilon} \to -\bm{\varepsilon}$.
+The equation is linear in the small parameters. It takes the rotations in radians, while tables give them in
+milliarcseconds (mas). One milliarcsecond is $4.848\times10^{-9}$ radians and moves a point on the Earth's surface by up to
+\SI{31}{mm}.
 
-Using one convention's parameters in the other convention's matrix
-applies the rotation backwards.  For a rotation angle $\theta$ and a
-position of magnitude $L$ the error is $2\lvert\theta\rvert L$, twice
-the size of omitting the rotation.  The same holds for the rate field
-of \Cref{sec:trf-veltrans}.  A rate field derived here with the wrong
-convention came out exactly negated, a $\sim\!35$~mm/yr error at CORV
-where the true field is $\sim\!20$~mm/yr.  Check the sign of a rate
-field against a station of known velocity; a plausible magnitude is not
-evidence of a correct sign.
+\paragraph{Sign of the rotations.}
+\Cref{eq:trf-cf} follows the \emph{coordinate frame} convention, which the NGS uses. The IERS and the French mapping agency
+IGN, which computes the ITRF, use the \emph{position vector} convention. Its matrix $\helmE$ has the opposite sign.
+Parameters read in the wrong convention turn the position backward, so the error is twice the rotation term. Between
+ITRF2020 and NAD83(2011) it is \SI{1.8}{m} at CORV.
+
+\paragraph{Fourteen parameters.}
+Frames drift against each other. Each of the seven parameters therefore has a value $p_0$ at a reference epoch $\refep$ and
+a rate $\dot p$:
+\begin{equation}
+p(t) \;=\; p_0 \;+\; \dot{p}\,(t-\refep),
+\qquad p \in \{\helmT,\,s,\,\bm{\varepsilon}\}.
+\label{eq:trf-14p}
+\end{equation}
+The rates describe the drift between the frames. The motion of a station within a frame is a separate quantity, its
+velocity. A transformation at epoch $t$ takes the parameters $p(t)$ and a coordinate at the same epoch.
+
+\paragraph{Velocity.}
+The time derivative of \eqref{eq:trf-cf} transforms a velocity:
+\begin{equation}
+\stavel_B \;=\; \stavel_A \;+\; \dot{\helmT}
+              \;+\; \dot{s}\,\rxpos \;+\; \dot{\helmE}\,\rxpos .
+\label{eq:trf-veltrans}
+\end{equation}
+The equation leaves out the products of a parameter with the velocity, which are of the order of nanometers per year. The
+added terms depend on the position alone. At CORV the wrong sign of the rotations changes the velocity by \SI{40}{mm} per
+year.
+
+\paragraph{Order of the operations.}
+The order of the two operations does not matter, provided that each step uses the velocity of its own frame. At CORV the
+velocities in ITRF2020 and NAD83(2011) differ by \SI{20}{mm} per year. A NAD83(2011) coordinate that moves with the ITRF2020
+velocity is therefore \SI{203}{mm} off after ten years. A comparison at one epoch does not show this error.
+
+\paragraph{Rigid plate.}
+A plate-fixed frame such as NAD83(2011) turns with its tectonic plate, so a station on a rigid plate stands still in it.
+With $\stavel_B=\bm{0}$, \Cref{eq:trf-veltrans} gives the velocity of this station in frame $A$ from the parameter rates
+alone:
+\begin{equation}
+\stavel_A \;=\; -\bigl(\dot{\helmT} + \dot{s}\,\rxpos
+                        + \dot{\helmE}\,\rxpos\bigr).
+\label{eq:trf-plate}
+\end{equation}
+This approximation can replace a missing station velocity where the plate is rigid. Even in the stable interior of North
+America, stations move horizontally by about \SI{2}{mm} per year in NAD83(2011). With their vertical motion, the
+approximation misses 2 to \SI{4}{cm} in ten years. At CORV, on the deforming margin of the plate, it misses \SI{104}{mm}.
 
 % ============================================================
-\subsection{Published parameter sets and their composition}\label{sec:trf-params}
+\subsection{Published parameter sets}\label{sec:trf-params}
 
-\Cref{tab:trf-params} lists the three sets the tooling uses.  The first
-is in position-vector convention and the other two are in
-coordinate-frame convention.  The IGN rotations are zero, so the
-composition below can add the sets without converting between the
-conventions of \Cref{sec:trf-conv}.
+\Cref{tab:trf-params} lists three published parameter sets. Their EPSG codes belong to a public registry of frames and
+transformations. The library PROJ reads this registry and applies the third set between ITRF2020 and NAD83(2011).
 
 \begin{table}[htbp]
 \centering
-\small
-\caption{Published Helmert parameter sets.  ITRF2020$\to$ITRF2014 is
-IGN's, in position-vector convention; the two NAD83 sets are NGS/EPSG,
-in coordinate-frame convention.  Rotations $\bm{\varepsilon}$ in
-milliarcseconds.}
-\label{tab:trf-params}
-\begin{tabular}{llll}
+\footnotesize
+\begin{tabular}{@{}llrrrrrr@{}}
 \toprule
-& \textbf{ITRF2020$\to$ITRF2014} & \textbf{ITRF2014$\to$NAD83(2011)} & \textbf{ITRF2020$\to$NAD83(2011)} \\
-& IGN, position-vector & NGS MYCS2, EPSG:8970 & EPSG:10334 (pre-composed) \\
-& $\refep=2015.0$ & $\refep=2010.0$, coord-frame & $\refep=2010.0$, coord-frame \\
+ & & \multicolumn{2}{c}{ITRF2020} & \multicolumn{2}{c}{ITRF2014} & \multicolumn{2}{c}{ITRF2020} \\
+ & & \multicolumn{2}{c}{to ITRF2014} & \multicolumn{2}{c}{to NAD83(2011)} & \multicolumn{2}{c}{to NAD83(2011)} \\
 \midrule
-$T_x$ & $-1.4$ mm            & $1.00530$ m      & $1.00390$ m \\
-$T_y$ & $-0.9$ mm            & $-1.90921$ m     & $-1.90961$ m \\
-$T_z$ & $+1.4$ mm            & $-0.54157$ m     & $-0.54117$ m \\
-$s$   & $-0.42$ ppb          & $0.36891$ ppb    & $-0.05109$ ppb \\
-$\varepsilon_x$ & $0$        & $26.78138$ mas   & $26.78138$ mas \\
-$\varepsilon_y$ & $0$        & $-0.42027$ mas   & $-0.42027$ mas \\
-$\varepsilon_z$ & $0$        & $10.93206$ mas   & $10.93206$ mas \\
+Source & & \multicolumn{2}{c}{IGN} & \multicolumn{2}{c}{NGS, \texttt{EPSG:8970}} &
+  \multicolumn{2}{c}{NGS, \texttt{EPSG:10334}} \\
+Sign of the rotations & & \multicolumn{2}{c}{position vector} & \multicolumn{2}{c}{coordinate frame} &
+  \multicolumn{2}{c}{coordinate frame} \\
+Reference epoch $\refep$ & & \multicolumn{2}{c}{2015.0} & \multicolumn{2}{c}{2010.0} & \multicolumn{2}{c}{2010.0} \\
 \midrule
-$\dot{T}_x$ & $0.0$ mm/yr    & $0.00079$ m/yr   & $0.00079$ m/yr \\
-$\dot{T}_y$ & $-0.1$ mm/yr   & $-0.00060$ m/yr  & $-0.00070$ m/yr \\
-$\dot{T}_z$ & $+0.2$ mm/yr   & $-0.00144$ m/yr  & $-0.00124$ m/yr \\
-$\dot{s}$   & $0$            & $-0.07201$ ppb/yr& $-0.07201$ ppb/yr \\
-$\dot{\varepsilon}_x$ & $0$  & $0.06667$ mas/yr & $0.06667$ mas/yr \\
-$\dot{\varepsilon}_y$ & $0$  & $-0.75744$ mas/yr& $-0.75744$ mas/yr \\
-$\dot{\varepsilon}_z$ & $0$  & $-0.05133$ mas/yr& $-0.05133$ mas/yr \\
+Parameter & Unit & $p_0$ & $\dot p$ & $p_0$ & $\dot p$ & $p_0$ & $\dot p$ \\
+\midrule
+$T_x$           & mm & $-1.4$ & $0.0$ & $1005.30$ & $0.79$ & $1003.90$ & $0.79$ \\
+$T_y$           & mm & $-0.9$ & $-0.1$ & $-1909.21$ & $-0.60$ & $-1909.61$ & $-0.70$ \\
+$T_z$           & mm & $1.4$ & $0.2$ & $-541.57$ & $-1.44$ & $-541.17$ & $-1.24$ \\
+$s$             & $10^{-9}$ & $-0.42$ & $0$ & $0.36891$ & $-0.07201$ & $-0.05109$ & $-0.07201$ \\
+$\varepsilon_x$ & mas & $0$ & $0$ & $26.78138$ & $0.06667$ & $26.78138$ & $0.06667$ \\
+$\varepsilon_y$ & mas & $0$ & $0$ & $-0.42027$ & $-0.75744$ & $-0.42027$ & $-0.75744$ \\
+$\varepsilon_z$ & mas & $0$ & $0$ & $10.93206$ & $-0.05133$ & $10.93206$ & $-0.05133$ \\
 \bottomrule
 \end{tabular}
+\caption{Published Helmert parameters $p_0$ and their rates $\dot p$ per year.}
+\label{tab:trf-params}
 \end{table}
 
-PROJ applies the pre-composed EPSG:10334 set for
-\texttt{EPSG:9988}$\to$\texttt{EPSG:6317}, with
-\texttt{t\_epoch}$=2010$ and the \texttt{coordinate\_frame} convention.
-It can be rebuilt from the other two sets in two steps:
-
-\begin{enumerate}[leftmargin=*]
-\item \textbf{Run the IGN set to the NGS epoch.}  Evaluate
-      \eqref{eq:trf-14p} at $2010.0$ from its own $\refep=2015.0$:
-      $\helmT(2010) = \helmT(2015) + \dot{\helmT}\cdot(-5)
-       = (-1.4,\,-0.4,\,+0.4)$~mm.
-\item \textbf{Add term by term} to the NGS set at its native $2010.0$.
+The third set is the sum of the other two:
+\begin{enumerate}[leftmargin=*, itemsep=1pt]
+\item Move the first set to the reference epoch of the second with \eqref{eq:trf-14p}. This gives
+  $\helmT(2010.0)=(-1.4,\,-0.4,\,0.4)$~mm.
+\item Add the parameters and the rates of the two sets term by term.
 \end{enumerate}
+The sum equals \texttt{EPSG:10334} in every published digit. Without step 1 it is wrong by \SI{0.5}{mm} in $T_y$ and
+\SI{1.0}{mm} in $T_z$. In general both sets must use the same sign convention. Here the convention of the first set has no
+effect, because its rotations are zero.
 
-The result matches PROJ's set: the largest difference over the fourteen
-parameters is $4\times10^{-15}$ in the respective units.  Adding the
-sets is valid because the cross terms of the exact composition are
-below a micron at Earth radius.  The rotation-times-translation term
-$\bm{\Omega}\helmT$ is $\sim\!0.3$~\si{\micro\metre} and the
-rotation-squared term $\Omega_1\Omega_2 R$ is
-$\sim\!0.1$~\si{\micro\metre}.  The two-step chain and the pre-composed
-set agree to $0.0000$~mm at $2010.0$, $2015.0$, and $2020.0$.
+In PROJ an EPSG code names a frame together with the kind of its coordinates (\Cref{tab:trf-epsg}).
 
-Two conditions apply.  First, both sets must be in the same rotation
-convention before they are added.  That step is unnecessary here only
-because the IGN rotations are zero.  Second, step~1 is required: adding
-the IGN set at its own $2015.0$ reference epoch introduces a $0.5$~mm
-error in $Y$ and $1.0$~mm in $Z$.
-
-The EPSG codes are ITRF2020 \texttt{9988} /
-\texttt{9990} / \texttt{9989} (geocentric XYZ, 2D, 3D), ITRF2014
-\texttt{7789} / \texttt{9000} / \texttt{7912}, and NAD83(2011)
-\texttt{6317} / \texttt{6318} / \texttt{6319}.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Frame & $x$, $y$, $z$ & Latitude, longitude & Latitude, longitude, height \\
+\midrule
+ITRF2020 & 9988 & 9990 & 9989 \\
+ITRF2014 & 7789 & 9000 & 7912 \\
+NAD83(2011) & 6317 & 6318 & 6319 \\
+\bottomrule
+\end{tabular}
+\caption{EPSG codes of the frames.}
+\label{tab:trf-epsg}
+\end{table}
 
 % ============================================================
 \subsection{NATRF2022}\label{sec:trf-natrf}
 
-NATRF2022, the North American frame of NSRS2022, is ITRF2020 rotated
-about the North America Euler pole.  It has no translation and no
-scale.  The two frames are identical at epoch $2020.00$ and separate as
-the plate moves.  With $\eulerv$ the Euler vector, positive
-counter-clockwise under the right-hand rule,
+NATRF2022 is the North American frame of the new National Spatial Reference System of the United States. It equals ITRF2020
+at the epoch 2020.0 and then turns with the North American plate, without translation or change of scale:
 \begin{align}
-\bm{x}_{\mathrm{NATRF}}(\epo)
-  &= \bm{x}_{\mathrm{ITRF2020}}(\epo)
-     \;-\; (\eulerv \times \bm{x})\,(\epo - 2020.0),
+\rxpos_{\mathrm{NATRF}}(t)
+  &= \rxpos_{\mathrm{ITRF2020}}(t)
+     \;-\; (\eulerv \times \rxpos)\,(t - 2020.0),
      \label{eq:trf-natrf-pos}\\
-\stavel_{\mathrm{NATRF}} &= \stavel_{\mathrm{ITRF2020}} - \eulerv \times \bm{x}.
+\stavel_{\mathrm{NATRF}} &= \stavel_{\mathrm{ITRF2020}} - \eulerv \times \rxpos .
      \label{eq:trf-natrf-vel}
 \end{align}
+Here $\eulerv$ is the rotation vector of the plate in the right-hand sense, in radians per year. Stations in the stable
+interior of the plate reveal a wrong sign. With the right one, most of them have a horizontal velocity below \SI{2}{mm} per
+year in NATRF2022. The wrong one gives more than \SI{20}{mm} per year. PROJ 9.5.1 does not know NATRF2022, so a program has
+to apply \eqref{eq:trf-natrf-pos} itself.
 
-The NGS \textsc{beta} EPP2022 Euler poles are, in mas/yr,
-$\eulerv_{\mathrm{NA}} = (0.046,\,-0.704,\,-0.047)$, with the companion
-plates $\eulerv_{\mathrm{PA}} = (-0.409,\,1.063,\,-2.188)$,
-$\eulerv_{\mathrm{CA}} = (-0.056,\,-0.957,\,0.589)$, and
-$\eulerv_{\mathrm{MA}} = (-8.089,\,5.937,\,2.159)$ for PATRF2022,
-CATRF2022, and MATRF2022 respectively.  These are \textsc{beta} values
-from \url{https://beta.ngs.noaa.gov/NATRF2022/}.  Fetch the current
-values before production use.
+Three more frames follow other plates in the same way. \Cref{tab:trf-poles} lists the rotation vectors of the NGS model
+EPP2022. They come from the beta page \url{https://beta.ngs.noaa.gov/NATRF2022/} of December 22, 2026, and the NGS may still
+change them.
 
-The sign of \eqref{eq:trf-natrf-vel} was checked on stable-interior
-stations, whose plate-fixed velocity must be near zero.  The NATRF2022
-velocities, ENU in mm/yr, are AMC4 $(-0.49,\,1.01,\,-1.17)$,
-GODN $(-0.12,\,0.47,\,-1.49)$, TXAU $(-0.34,\,1.73,\,-0.52)$,
-WES2 $(0.07,\,-0.03,\,-0.12)$, and MIA3 $(0.28,\,0.90,\,0.56)$.  A sign
-error would double the plate rate, giving $20$--$30$~mm/yr here.
-
-PROJ 9.5.1 has no NATRF2022 CRS, so the caller must apply
-\eqref{eq:trf-natrf-pos} directly.
-
-% ============================================================
-\subsection{SIF occupations and the datasheet convention}\label{sec:trf-sif}
-
-The NGS Site Information File (SIF) gives ITRF2020 coordinates at epoch
-$2020.0$ from the MYCS3 solution.  A station can have several
-\textbf{occupation} windows, each with its own reference coordinate,
-velocity and reference epoch ($2020.0$ in the bundled files, except four
-flagged site-log records at $2010.0$;
-\texttt{tools/sif\_propagate/README.md}).  An occupation boundary is an equipment change or a known
-offset, so the coordinate series is discontinuous there.  Two
-consequences follow.
-
-\paragraph{The datasheet convention.}  NGS produces a datasheet's
-NAD83(2011) epoch-$2010.00$ coordinate as follows.  Take the
-\emph{latest} occupation.  Propagate its reference coordinate back ten
-years with its linear velocity and \textbf{no} periodic term.  Apply
-the fourteen-parameter transformation of \Cref{sec:trf-params} at
-$2010.0$.  This recipe reproduces the datasheet to $0.4$~mm at CORV
-(PID AH2488) and $0.6$~mm at CHZZ (PID AJ6961).  In
-\texttt{tools/sif\_propagate} it is the \texttt{-{}-datasheet} option.
-
-\paragraph{The engine convention.}  \texttt{resolveStationCoordinate},
-and \texttt{tools/sif\_propagate} by default, select the occupation that
-\emph{covers the requested epoch}; when no usable window covers it, the
-window whose midpoint is nearest is extrapolated and the result says
-how far and whether an antenna or receiver change lies in the gap.  A
-coordinate for an observation
-session must describe the equipment installed at that time.  At CORV a
-request for $2010.0$ uses the 1998--2019 occupation and differs from the
-datasheet by $32.8$~mm.  Of that, $\delta U = -32.4$~mm is the jump at
-the 2019-07-24 antenna change (ASH700936E\_C $\to$ TRM59800.99 SCIS).
-Both coordinates are correct for their purpose.  One rule follows:
-
-\begin{remark}
-The difference of two resolved coordinates across an occupation break
-is \emph{not} a velocity.  It includes the equipment offset, which is
-often the larger part.
-\end{remark}
-
-\paragraph{The seasonal term is one block, chosen by the epoch.}
-A station carries periodic blocks, each with a window, a reference epoch
-$t_b$ and sinusoids of periods $P_f$ (annual and semiannual) in ECEF
-$x$, $y$ and $z$.  The
-seasonal displacement is that of a single block, chosen by the epoch
-alone and not by the occupation:
-\begin{equation}
-\bm{d}_{\mathrm{per}}(t) \;=\; \sum_{f}\Big[\bm{A}^{\cos}_{f}\cos\big(\omega_f(t-t_b)\big)
-  + \bm{A}^{\sin}_{f}\sin\big(\omega_f(t-t_b)\big)\Big],
-\qquad \omega_f = \frac{2\pi}{P_f}.
-\label{eq:trf-periodic}
-\end{equation}
-The blocks are taken in start order.  The first block whose window
-covers the epoch applies; before the first window, the first block; at
-or after the end of the last window, the last block; inside a gap, the
-block that ended last.  This is the rule of NGS M-PAGES v1.2
-(\texttt{PeriodicMotion::computeDisplacement}), implemented by
-\texttt{selectPeriodicBlock}.  Overlapping windows are not summed, and
-the file order of the blocks is irrelevant.  Outside its window the
-block continues on the phase of its own reference epoch, so the seasonal
-term does not fall to zero where the linear term goes on.  The rule
-replaced a sum over the covering blocks, under which a station whose
-last segment had closed lost its seasonal term at once, a step of up to
-several millimetres.  The result carries which case applied
-(\texttt{SifPeriodicReach}: covered, before first, after last, in gap),
-the signed distance outside the block, and its window.
-
-\paragraph{Periodic terms are a constant offset at whole-year epochs.}
-The SIF annual and semiannual terms are referenced to the reference
-epoch of the block.  A whole number of years from that epoch,
-$\cos = 1$ and $\sin = 0$, so the terms add a fixed vector: $0.65$~mm at
-CORV, $1.73$~mm at NEWP, $3.18$~mm at CHZZ.  The offset cancels in a
-difference between two such epochs but not in an absolute comparison.
-Published coordinates exclude it, so a propagated coordinate that
-includes it differs from the datasheet by these amounts.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Frame & Plate & $\omega_x$ & $\omega_y$ & $\omega_z$ \\
+\midrule
+NATRF2022 & North America & $0.046$ & $-0.704$ & $-0.047$ \\
+PATRF2022 & Pacific & $-0.409$ & $1.063$ & $-2.188$ \\
+CATRF2022 & Caribbean & $-0.056$ & $-0.957$ & $0.589$ \\
+MATRF2022 & Mariana & $-8.089$ & $5.937$ & $2.159$ \\
+\bottomrule
+\end{tabular}
+\caption{Rotation vectors of the plates in mas per year, beta version.}
+\label{tab:trf-poles}
+\end{table}
 
 % ============================================================
-\subsection{Monument versus ARP}\label{sec:trf-arp}
+\subsection{Deformation model}\label{sec:trf-defmodel}
 
-A datasheet comparison must also use the same reference point.  SIF and
-datasheet coordinates refer to the \textbf{monument} (ground reference
-point, GRP).  The engine's position state and the NGS CORS coordinate
-files refer to the \textbf{ARP}.  The offset between them is the RINEX
-\texttt{ANTENNA: DELTA H/E/N} eccentricity, which the SIF publishes as
-\texttt{ARP\_MINUS\_GRP\_ENU}.  The reduction is developed in
-\dcref{sec:frame-arp}{the marker/ARP section of the Coordinate Frames
-document}.
+A survey mark without observations over several years has no velocity of its own, so a model has to supply one. The NGS model
+IFDM2022 gives east, north, and up velocities in ITRF2020 on a global grid of $0.1^\circ$, with standard deviations. In the
+stable interior of North America its horizontal velocity is the motion of the rigid plate.
 
-At CORV, $\delta H = 1.521$~m, and both comparisons close:
-\begin{itemize}[leftmargin=*]
-\item SIF monument $+\,1.521$~m Up versus the published ITRF2020 ARP
-      $(-2498424.007,\,-3802820.797,\,4454737.751)$: $0.3$~mm.
-\item Datasheet $+\,1.521$~m Up versus the published NAD83(2011) ARP
-      $(-2498423.096,\,-3802822.020,\,4454737.741)$: $0.5$~mm.
-\end{itemize}
-Omitting this step at CORV gives an obvious $1.5$~m height error.  The
-harder case is a site with an eccentricity of a few centimetres, where
-the error is small enough to go unnoticed.
-
-% ============================================================
-\subsection{Station coordinates in the engine}\label{sec:trf-engine}
-
-\paragraph{The SIF registry and the single-receiver a~priori.}
-The SIF subsystem is off by default (\texttt{processing.enable\_station\_info}).
-The registry is read from \texttt{files.station\_info\_path} or
-\texttt{files.station\_info\_paths}, or, when neither is set, from every
-JSON file under \texttt{static/sif/} of the data root.  A station is
-found by its nine-character identifier, its DOMES number or its
-four-character prefix.  A prefix match is a candidate only: it is
-accepted when the receiver's approximate position lies within
-\SI{10}{\kilo\metre} of the candidate, or, without a position, for a bare
-four-character key
-(\texttt{StationInfoFile::find}, \texttt{SIF\_MAX\_PREFIX\_DISTANCE\_M}).
-With the subsystem on and the marker resolved, the single-receiver
-a~priori position is the SIF coordinate at the first observation epoch,
-with the periodic and post-seismic terms, reduced from the monument to
-the ARP by \texttt{reduceSifCoordinateToArp}: through the RINEX
-\texttt{ANTENNA: DELTA H/E/N} record when the header carries one, and
-otherwise through the \texttt{ARP\_MINUS\_GRP\_ENU} of the SIF antenna
-window covering the epoch.  A disagreement of the two eccentricities
-above \SI{1}{\milli\metre} is reported and the RINEX value is applied.  A
-configured reference position takes precedence over the SIF seed.  The
-reduction is the one of \dcref{sec:frame-arp}{the marker/ARP section of
-the Coordinate Frames document}.
-
-\paragraph{The network roster.}
-With \texttt{network.use\_sif\_coordinates}, a roster station that has no
-\texttt{position\_ecef} takes the SIF coordinate at the run date
-(\texttt{data\_download.year} and \texttt{doy}), through
-\texttt{resolveRosterCoordinate}.  An explicit \texttt{position\_ecef}
-always wins.  The declared coordinate epoch defaults to the propagation
-date.  An extrapolated occupation and an extrapolated periodic block are
-each reported per station, so a coordinate that is held fixed for a run
-carries its own warning when it rests on a window that closed.  The
-resolved roster coordinate is a monument coordinate and takes the
-reduction of \texttt{network.station\_marker\_to\_arp} like any other.
-
-\paragraph{Roster coordinates from an IGS weekly SINEX.}
-No engine setting reads a SINEX.  A weekly combined SINEX holds one
-marker position per station, at the middle of the week, and no velocity
-rows.  \texttt{scripts/roster\_from\_sinex.py} reads it and writes, for
-every roster station the file holds, the marker coordinate of the
-solution that covers the epoch.  A station the file lacks keeps its
-configured coordinate and is named, and a SINEX position more than
-\SI{1}{\kilo\metre} from the configured one is refused as a reused
-station code.  \texttt{scripts/rapid\_arm.py make -{}-roster} splices
-the result into \texttt{network.stations[].position\_ecef} of a case
-configuration, so the engine sees ordinary configured coordinates.  The
-SIF evaluator and the weekly SINEX agree within \SI{3.1}{\milli\metre}
-per horizontal component at seven of the eight stations of the real-data roster
-with an active post-seismic term
-(\texttt{tools/sif\_propagate/README.md}).  Replacing the roster by its
-SINEX coordinates moved the emitted satellite clocks by 5 to
-\SI{7}{\milli\metre} RMS and no test station by more than
-\SI{2.4}{\milli\metre}
-(\texttt{docs/record/refound/SNXB\_sinex\_roster\_arms\_2026-10-19.md}); nothing is
-armed, and a coordinate-source setting was not built.
+At 2370 stations of the NOAA CORS Network in North America, the median difference between the grid and the velocity of the
+station is \SI{1.5}{mm} per year. Mixing the two sources in one network therefore distorts it by about \SI{1.5}{cm} in ten
+years.
 
 % ============================================================
 \subsection{Worked example: CORV}\label{sec:trf-corv}
 
-This example works every step above with numbers, at the monument,
-using the latest occupation (2019-08-04 to open).
-\texttt{tools/sif\_propagate/corv\_worked\_example.py} reproduces it.
-% The reproducer reads the IFDM2022 grids from data/static/ifdm2022/
-% (git-ignored; downloaded from the beta NCAT Downloads tab).
-
-
-\begin{figure}[htbp]
-\centering
-\begin{tikzpicture}[node distance=15mm and 9mm,
-  st/.style={io, text width=70mm, minimum height=11mm},
-  op/.style={font=\footnotesize, align=left, anchor=west},
-  chk/.style={proc, text width=38mm, minimum height=9mm}]
-  \node[st]              (S1) {\textbf{ITRF2020}, 2020.0 \hfill{\footnotesize SIF}\\
-        {\footnotesize $-2498423.4121\;\;{-}3802819.8917\;\;4454736.6830$}};
-  \node[st, below=of S1] (S2) {\textbf{ITRF2020}, 2010.0\\
-        {\footnotesize $-2498423.3133\;\;{-}3802819.9155\;\;4454736.7162$}};
-  \node[st, below=of S2] (S3) {\textbf{ITRF2014}, 2010.0\\
-        {\footnotesize $-2498423.3136\;\;{-}3802819.9143\;\;4454736.7147$}};
-  \node[st, below=of S3] (S4) {\textbf{NAD83(2011)}, 2010.00\\
-        {\footnotesize $-2498422.5017\;\;{-}3802821.1141\;\;4454736.6736$}};
-  \draw[flow] (S1) -- node[op, xshift=2mm] {velocity $\times\,(-10$ yr)\\$(-9.88,\,+2.38,\,-3.31)$ mm/yr} (S2);
-  \draw[flow] (S2) -- node[op, xshift=2mm] {Helmert at 2010.0\\$\helmT=(-1.4,-0.4,+0.4)$ mm,\; $s=-0.42$ ppb} (S3);
-  \draw[flow] (S3) -- node[op, xshift=2mm] {Helmert at $\refep=2010.0$\\fourteen-parameter set, \Cref{sec:trf-params}} (S4);
-  % checks
-  \node[chk, right=of S4]  (P) {PROJ \texttt{EPSG:10334}\\{\footnotesize $0.0$ mm}};
-  \node[chk, below=4mm of P] (D) {NGS datasheet AH2488\\{\footnotesize $0.4$ mm}};
-  \draw[feedback] (S4.east) -- (P.west);
-  \draw[feedback] (S4.east) -- ++(4mm,0) |- (D.west);
-  % monument -> ARP
-  \node[chk, right=of S1] (A1) {$+\,1.521$ m Up $=$ ARP\\{\footnotesize NGS CORS file: $0.3$ mm}};
-  \node[chk, below=4mm of D] (A4) {$+\,1.521$ m Up $=$ ARP\\{\footnotesize NGS CORS file: $0.5$ mm}};
-  \draw[feedback] (S1) -- (A1);
-  \draw[feedback] (S4.east) -- ++(4mm,0) |- (A4.west);
-\end{tikzpicture}
-\caption{The CORV worked example, modern $\to$ legacy, at the monument
-(metres).  Solid arrows are the computation; dashed arrows are
-independent checks, with the 3-D closure.  The antenna reference point
-lies $1.521$~m above the monument (RINEX \texttt{DELTA H}).}
-\label{fig:trf-corv}
-\end{figure}
-
-\paragraph{Starting point (SIF, ITRF2020 @ 2020.0).}
-$\bm{x} = (-2498423.4121,\,-3802819.8917,\,4454736.6830)$~m,
-$h = 105.5881$~m; velocity in ECEF
-$(-9.8836,\,2.3812,\,-3.3134)$~mm/yr, i.e.\ ENU
-$(-9.57,\,-4.77,\,+0.12)$~mm/yr.
-
-\paragraph{Step 2a: propagate to 2010.0 in ITRF2020.}
-$\bm{x} - 10\stavel = (-2498423.3133,\,-3802819.9155,\,4454736.7162)$~m;
-the station moved $106.9$~mm.
-
-\paragraph{Step 2b: ITRF2020 $\to$ ITRF2014 at 2010.0.}
-With $\helmT = (-1.4,\,-0.4,\,+0.4)$~mm (the IGN set run to $2010.0$)
-and $s = -0.42$~ppb:
-$(-2498423.3136,\,-3802819.9143,\,4454736.7147)$~m.
-
-\paragraph{Step 2c: ITRF2014 $\to$ NAD83(2011) at 2010.0.}
-Translation $(1.00530,\,-1.90921,\,-0.54157)$~m; rotation term
-$(-0.19247,\,0.71082,\,0.49885)$~m; scale term
-$(-0.00092,\,-0.00140,\,0.00164)$~m.  Result
-$(-2498422.5017,\,-3802821.1141,\,4454736.6736)$~m.  PROJ gives the
-same result ($0.0$~mm).
-
-\paragraph{Closure against the datasheet.}  NGS datasheet AH2488 gives
-$\varphi = 44^\circ\,35'\,07.91300''$~N,
-$\lambda = 123^\circ\,18'\,16.51681''$~W, $h = 105.953$~m, i.e.\
-$(-2498422.5015,\,-3802821.1143,\,4454736.6734)$~m.  Hand computation
-minus datasheet is $\delta E = -0.3$, $\delta N = +0.2$,
-$\delta U = +0.1$~mm, which is $0.4$~mm in three dimensions.
-
-\paragraph{The reverse direction.}  Going from the datasheet to ITRF2020
-at $2020.00$, which is also NATRF2022 at that epoch
-(\Cref{sec:trf-natrf}), requires ten years of station velocity.  The
-miss against the SIF coordinate depends on the source of that velocity:
+The NGS publishes the coordinates of a station in a \emph{datasheet}. They refer to the marker, in NAD83(2011) at the epoch
+2010.0. Three steps reproduce the datasheet of CORV (identifier AH2488) from the SIF:
+\begin{enumerate}[leftmargin=*, itemsep=1pt]
+\item Take the latest coordinate record. At CORV its window starts on August 4, 2019.
+\item Move the coordinate from 2020.0 to 2010.0 with the linear velocity alone, without the seasonal term.
+\item Transform it to NAD83(2011) with the parameters at 2010.0.
+\end{enumerate}
+\Cref{tab:trf-corv-steps} gives the numbers. The result agrees with the datasheet to \SI{0.4}{mm} and with PROJ in every
+printed digit.
 
 \begin{table}[htbp]
-\centering\small
-\caption{CORV reverse reconstruction: miss against the SIF coordinate by
-velocity source.  The last row is the rigid-plate approximation of
-\Cref{sec:trf-plate}, which does not hold at CORV.}
-\label{tab:trf-corv-reverse}
-\begin{tabular}{lll}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrrr@{}}
 \toprule
-\textbf{Velocity source} & \textbf{3D miss} & \textbf{Dominant component} \\
+ & $x$ & $y$ & $z$ \\
 \midrule
-SIF velocity                       & $0.4$~mm   & $\delta E = 0.3$ \\
-IFDM2022 grid $(-8.68,-4.78,+0.04)$ mm/yr ENU & $9.3$~mm & $\delta E = 9.2$ \\
-\textsc{beta} NCAT                 & $9.6$~mm   & $\delta E\,6.9$, $\delta N\,-5.4$, $\delta U\,4.0$ \\
-14-parameter only ($\stavel_{\mathrm{NAD83}} := \bm{0}$) & $104.2$~mm & $\delta E\,-54.6$, $\delta N\,-88.2$, $\delta U\,10.4$ \\
+\textbf{ITRF2020, 2020.0} (SIF) & $-2498423.4121$ & $-3802819.8917$ & $4454736.6830$ \\
+$-10\,\stavel$ & $+0.0988$ & $-0.0238$ & $+0.0331$ \\
+\textbf{ITRF2020, 2010.0} & $-2498423.3133$ & $-3802819.9155$ & $4454736.7162$ \\
+$\helmT + s\,\rxpos$, ITRF2020 to ITRF2014 & $-0.0004$ & $+0.0012$ & $-0.0015$ \\
+\textbf{ITRF2014, 2010.0} & $-2498423.3136$ & $-3802819.9143$ & $4454736.7147$ \\
+$\helmT$, ITRF2014 to NAD83(2011) & $+1.0053$ & $-1.9092$ & $-0.5416$ \\
+$\helmE\,\rxpos$ & $-0.1925$ & $+0.7108$ & $+0.4988$ \\
+$s\,\rxpos$ & $-0.0009$ & $-0.0014$ & $+0.0016$ \\
+\textbf{NAD83(2011), 2010.0} & $-2498422.5017$ & $-3802821.1141$ & $4454736.6736$ \\
+\midrule
+NGS datasheet AH2488 & $-2498422.5015$ & $-3802821.1143$ & $4454736.6734$ \\
 \bottomrule
 \end{tabular}
+\caption{CORV from ITRF2020 at 2020.0 to NAD83(2011) at 2010.0, in meters at the marker.}
+\label{tab:trf-corv-steps}
 \end{table}
 
-\paragraph{The same point in four frames.}  CORV velocity, ENU mm/yr:
-ITRF2020 $(-9.57,\,-4.77,\,0.12)$; plate motion $\eulerv\times\bm{x}$
-$(-13.20,\,-13.12,\,-0.04)$; NATRF2022 $(3.63,\,8.35,\,0.17)$;
-NAD83(2011) $(5.49,\,8.80,\,-1.05)$.  The NATRF2022 velocity is what
-remains after removing rigid North America.  At a deforming margin it
-is not small: a NATRF2022 coordinate at CORV moves
-$(21.8,\,50.1,\,1.0)$~mm by $2026.0$ and $(36.3,\,83.5,\,1.7)$~mm by
-$2030.0$ from its $2020.00$ value.  A plate-fixed coordinate is not a
-static one.
+\paragraph{Two records of one station.}
+Step 1 differs from the rule of the engine, which takes the record that covers the epoch (\Cref{tab:trf-sif-rules}). At 2010.0
+this would be the record of 1998 to 2019. It lies \SI{32.8}{mm} from the latest one, almost entirely in height, because the
+station changed its antenna on July 24, 2019. The difference between coordinates from two records is therefore not a
+velocity.
 
+\paragraph{Marker and ARP.}
+The ARP of CORV lies \SI{1.521}{m} above the marker. The NGS publishes coordinates of the ARP in both frames. After the step
+to the ARP, the SIF coordinate agrees with them to \SI{0.3}{mm} and the datasheet to \SI{0.5}{mm}.
 
-\begin{figure}[htbp]
+\paragraph{Reverse direction.}
+The way from the datasheet to ITRF2020 at 2020.0 needs ten years of velocity. \Cref{tab:trf-corv-reverse} shows the error for
+three sources of this velocity, at CORV and at AMC4, a station in Colorado in the stable interior of the plate. The first two
+rows transform the coordinate at 2010.0 and then add the motion. The last row transforms it at 2020.0, as if it had not moved
+in NAD83(2011). CORV starts from its datasheet. AMC4 starts from its own SIF record, so its error in the first row is zero.
+
+\begin{table}[htbp]
 \centering
-\begin{tikzpicture}[node distance=5mm and 11mm,
-  tool/.style={proc, text width=46mm, minimum height=10mm},
-  res/.style={io, minimum width=17mm, minimum height=9mm},
-  hd/.style={font=\small\bfseries, align=center}]
-  \node[tool]                 (A) {PROJ $+$ \texttt{sif\_propagate}\\{\footnotesize station velocity (SIF)}};
-  \node[tool, below=of A]     (B) {PROJ $+$ IFDM2022 grid\\{\footnotesize model velocity}};
-  \node[tool, below=of B]     (C) {NCAT (beta)\\{\footnotesize model velocity (IFDM2022)}};
-  \node[tool, below=of C]     (D) {PROJ only\\{\footnotesize no velocity (parameter rates)}};
-  \node[io, left=of $(B.west)!0.5!(C.west)$, minimum height=14mm] (src) {NAD83(2011)\\2010.00};
-  \foreach \n in {A,B,C,D} \draw[flow] (src.east) -- ++(4mm,0) |- (\n.west);
-  \node[res, right=of A] (A1) {0.4};  \node[res, right=4mm of A1] (A2) {0.0};
-  \node[res, right=of B] (B1) {9.3};  \node[res, right=4mm of B1] (B2) {11.8};
-  \node[res, right=of C] (C1) {9.6};  \node[res, right=4mm of C1] (C2) {17.1};
-  \node[res, right=of D, fill=black!12] (D1) {\textbf{104.2}}; \node[res, right=4mm of D1] (D2) {26.1};
-  \foreach \n in {A,B,C,D} \draw[flow] (\n.east) -- (\n1.west);
-  \node[hd, above=2mm of A1] {CORV\\{\footnotesize\mdseries margin}};
-  \node[hd, above=2mm of A2] {AMC4\\{\footnotesize\mdseries interior}};
-  \node[hd, above=2mm of A]  {ten years supplied by};
-  \node[note, below=2mm of $(D1.south)!0.5!(D2.south)$, align=center] {miss at ITRF2020 $\equiv$ NATRF2022, 2020.00 [mm]};
-\end{tikzpicture}
-\caption{Legacy $\to$ modern, NAD83(2011) epoch 2010.00 to
-ITRF2020 $\equiv$ NATRF2022 epoch 2020.00, by four routes.  PROJ is the
-inverse of \texttt{EPSG:10334}, evaluated at 2010.0 (at 2020.0 in the
-last row, where it stands alone).  The number is
-the 3-D miss against the SIF coordinate at 2020.0.  CORV starts from NGS
-datasheet AH2488; AMC4 (Colorado Springs, single occupation) starts from
-its SIF-derived 2010.00 coordinate, so its first row is zero by
-construction.}
-\label{fig:trf-tools}
-\end{figure}
+\footnotesize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Source of the velocity & CORV & AMC4 \\
+\midrule
+SIF velocity of the station & $0.4$ & $0.0$ \\
+velocity grid IFDM2022 (\Cref{sec:trf-defmodel}) & $9.3$ & $11.8$ \\
+none, parameter rates alone \eqref{eq:trf-plate} & $104.2$ & $26.1$ \\
+\bottomrule
+\end{tabular}
+\caption{Distance to the SIF coordinate in ITRF2020 at 2020.0, in mm.}
+\label{tab:trf-corv-reverse}
+\end{table}
 
-% ============================================================
-\subsection{Deformation models and validation}\label{sec:trf-defmodel}
+\paragraph{Velocity in three frames.}
+A plate-fixed coordinate still moves where the plate deforms (\Cref{tab:trf-corv-vel}). Between 2020.0 and 2026.0 the
+NATRF2022 coordinate of CORV moves \SI{22}{mm} east and \SI{50}{mm} north.
 
-A passive mark has no observed velocity, so a model must supply one.
-NGS supplies IFDM2022 with \textsc{beta} NCAT.  It is a global
-$0.1^\circ$ ENU velocity grid with per-node standard deviations, in
-ITRF2020 (\texttt{epsg:9990}), plus 33 earthquake displacement grids.
-It was compared with SIF velocities at 21 stations in CONUS, Alaska,
-and British Columbia, using one occupation per station:
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & East & North & Up \\
+\midrule
+ITRF2020 & $-9.57$ & $-4.77$ & $0.12$ \\
+North American plate, $\eulerv\times\rxpos$ & $-13.20$ & $-13.12$ & $-0.04$ \\
+NATRF2022 & $3.63$ & $8.35$ & $0.17$ \\
+NAD83(2011) & $5.49$ & $8.80$ & $-1.05$ \\
+\bottomrule
+\end{tabular}
+\caption{Velocity of CORV and of the rigid plate at CORV, in mm per year.}
+\label{tab:trf-corv-vel}
+\end{table}
 
-\begin{itemize}[leftmargin=*]
-\item $\lVert \stavel_{\mathrm{IFDM}} - \stavel_{\mathrm{SIF}} \rVert$:
-      median $1.34$~mm/yr, maximum $3.11$~mm/yr.
-\item The grid's formal $\sigma$ is optimistic by roughly a factor of
-      two (median ratio $2.1$, up to $5.9$ in the stable interior).
-      The comparison is \emph{in-sample}, because the grid was built
-      from these CORS.  A passive mark should expect a larger error.
-\item In the stable interior the IFDM horizontal velocity equals the
-      EPP2022 plate motion to $0.01$~mm/yr.  The model assigns zero
-      intraplate velocity there.
-\item Velocity spread across a single grid cell is $0.03$--$0.05$~mm/yr
-      in the interior and up to $3.7$~mm/yr in the Aleutians.
-      Interpolation error matters only where the field is steep.
-\end{itemize}
-
-NCAT's transformation from NAD83(2011) at $2010.00$ to NATRF2022 at
-$2020.00$ was compared with the SIF coordinate at $2020.0$.  The mean
-difference is $(+4.9,\,-6.1,\,-1.3)$~mm and the median 3D difference is
-$18$~mm, within NCAT's stated uncertainty of about $2$~cm for most
-stations.  The small mean confirms that NATRF2022 and ITRF2020 coincide
-at $2020.00$ to a few millimetres, as \Cref{sec:trf-natrf} requires.
-Five stations are outliers: FAIR $115$, SNI1 $82$, AB02 $78$, KYW1 $61$,
-and HOLP $43$~mm.  Four of them lie inside IFDM earthquake displacement
-grids.  The SIF represents those events as occupation \emph{breaks}
-rather than PSD terms, so the two sources model them differently.  This
-attribution rests on grid coverage only.  The displacement magnitudes
-were not evaluated, and KYW1 is unexplained.
-
-\paragraph{Limitations of \textsc{beta} NCAT.}  It offers only fixed
-epochs: NAD83(2011) at $2010.00$ and NATRF2022 at $2020.00$.  Its
-offline CLI performs coordinate \emph{conversions} only, not datum
-transformations.  Its XYZ input is rounded to $1$~mm.  The post-seismic
-terms of both tools are untested here, because no station in the
-comparison has a PSD term.
-
-\paragraph{Mixing velocity sources.}  Within NSRS2022 the deformation
-model is the convention, so using IFDM (or HTDP) for a passive mark is
-correct by definition.  The risk is mixing sources.  A network that
-propagates its CORS with SIF velocities and its marks with grid
-velocities introduces a $1$--$2$~mm/yr difference between the two
-groups, which distorts the network over a decade.  The grid also gives
-only a diagonal covariance, and an optimistic one by the ratio above.
-SIF propagation gives the full
-\begin{equation}
-\bm{C}_{xx}(\epo) \;=\; \bm{C}_{xx}
-   \;+\; \Delta\epo\,\bigl(\bm{C}_{xv} + \bm{C}_{xv}^{\Tr}\bigr)
-   \;+\; \Delta\epo^{2}\,\bm{C}_{vv},
-\label{eq:trf-covprop}
-\end{equation}
-including the position--velocity cross-covariance, which dominates
-\eqref{eq:trf-covprop} at short $\Delta\epo$ and which the grid does not
-provide.
+\paragraph{Tools.}
+The program in \texttt{tools/sif\_propagate} evaluates the station model without the engine. Its option
+\mbox{\texttt{-{}-datasheet}} performs the first two steps of the example, but it keeps the post-seismic term, which CORV does
+not have. The script \texttt{corv\_worked\_example.py} in the same folder computes the numbers for CORV with the packages
+\texttt{pyproj} and \texttt{h5py}. It reads the velocity grid of \Cref{sec:trf-defmodel} from \texttt{data/static/ifdm2022/}
+and \texttt{ncn20\_SIF.json} from a path fixed in the script.
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

@@ -1,286 +1,430 @@
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
-\section{Observation Model Physics: Antenna, Attitude, Relativity, and Range Corrections}\label{sec:obsphys}
+\section{Antennas, attitude, and range corrections}\label{sec:obsphys}
 % ============================================================
-%  Deterministic per-observation corrections beyond geometry
-%  and atmosphere: antenna PCO/PCV, satellite attitude, carrier
-%  wind-up, relativity, Shapiro, Sagnac, and group-delay/bias
-%  realisation of the abstract B/b terms.
+%  The modeled value of an observation: rotation of the Earth
+%  during the flight, relativity, attitude of the satellites,
+%  antennas, phase wind-up, and the satellite biases of a product.
+%
+%  Sources, relative to src/core/ and include/:
+%    model/        PppModel, PppModelObservableForming, ModelGeometry,
+%                  SatAttitude, Antenna, Planetary
+%    corrections/  GnssCorrections, WindUpGapBridge
+%    network/      slip/StopReturn, driver/SetupStations
+%  Other chapters hold the emission time (sec:obs-geometry), the
+%  atmosphere (sec:atmos), the tides (sec:sitedisp), and the broadcast
+%  group delay as a datum of the network (sec:net-cbdatum).
 % ============================================================
+\providecommand{\bodyx}{\hat{\bm{x}}^{\sat}}          % body axis x, on the side of the Sun
+\providecommand{\bodyy}{\hat{\bm{y}}^{\sat}}          % body axis y, along the solar panels
+\providecommand{\bodyz}{\hat{\bm{z}}^{\sat}}          % body axis z, toward the Earth
+\providecommand{\bodyC}{\bm{C}^{\sat}}                % body frame to Earth-fixed frame
+\providecommand{\sundir}{\hat{\bm{e}}_{\odot}}        % unit vector from the satellite to the Sun
+\providecommand{\orbn}{\hat{\bm{n}}}                  % normal of the orbit plane
+\providecommand{\losd}{\bm{\ell}}                     % unit vector from the satellite to the receiver
+\providecommand{\yawnom}{\psi_{\mathrm{nom}}}         % nominal yaw
+\providecommand{\yawact}{\psi_{\mathrm{act}}}         % yaw under a law
+\providecommand{\dipS}{\bm{D}^{\sat}}                 % effective dipole of the satellite antenna
+\providecommand{\dipR}{\bm{D}_{\rx}}                  % effective dipole of the receiver antenna
+\providecommand{\wuraw}{\Delta\varphi}                % wind-up angle in (-pi, pi]
+\providecommand{\wuacc}{\Delta\varphi^{\mathrm{acc}}} % accumulated wind-up angle
+\providecommand{\wulim}{T_{\mathrm{wu}}}              % longest gap the accumulator bridges
 
-% doc-local macros (defined in the body, never in a section title)
-\newcommand{\bframe}{\bm{F}}                       % satellite body-frame matrix [i_s j_s k_s]
-\newcommand{\isun}{\hat{\bm{x}}_\sat}              % sat body +X (toward Sun)
-\newcommand{\jcross}{\hat{\bm{y}}_\sat}            % sat body +Y (cross-track)
-\newcommand{\knad}{\hat{\bm{k}}_\sat}              % sat body +Z (nadir / boresight)
-\newcommand{\esun}{\hat{\bm{e}}_\odot}            % unit Sun direction
-\newcommand{\pco}{\bm{p}}                          % phase-centre offset vector
-\newcommand{\dipS}{\bm{D}_\sat}                    % satellite effective dipole
-\newcommand{\dipR}{\bm{D}_\rx}                     % receiver effective dipole
-\newcommand{\winddphi}{\Delta\varphi}             % signed wind-up angle (rad)
+Every observation equation starts from a \emph{modeled value}, the part of the observation that the engine computes
+from products and fixed models. The estimated parameters come on top of it (\dcref{sec:obs-shared}{the section on the
+shared observation equation}). This chapter derives the terms of the modeled value that depend on the satellite, the
+antennas, and the path of the signal. It begins with the path and the satellite clock. The attitude of the satellite
+comes next, because the antenna corrections and the phase wind-up need it.
 
-This document covers the \emph{deterministic} corrections of the
-observation model, other than geometry, the atmosphere, and the streamed
-SSR overlay.  \dcref{sec:obs}{The Foundations observation equations}
-(\dcref{eq:obs-code}{the undifferenced code equation} and
-\dcref{eq:obs-phase}{the undifferenced phase equation}) introduce the
-satellite and receiver hardware biases $B^\sat_\sigl,\,b^\sat_\sigl,
-\,B_{\rx,\sigl},\,b_{\rx,\sigl}$ only as symbols.
-\dcref{sec:obs-geometry}{The observation-geometry section} gives the
-geometric range $\geomrange^\sat_\rx$ and its linearisation.  This
-document supplies every other deterministic term between the raw
-measurement and the modelled range:
-\begin{itemize}
-\item the antenna phase-centre geometry, and the satellite attitude
-      frame it depends on;
-\item the carrier-phase wind-up;
-\item the relativistic clock and propagation corrections;
-\item the Sagnac (Earth-rotation) frame correction;
-\item the bias terms, realised through broadcast group delays and the
-      precise \texttt{.BIA} product.
-\end{itemize}
-The streamed SSR overlay corrects the same terms in real time and is
-described in \dcref{sec:ssr}{the SSR corrections document}.  The two
-mechanisms differ in frames, sign conventions, and gating, and the
-differences are noted where they matter.
+\subsection{Modeled value}\label{sec:obsphys-model}
 
-\texttt{PppModel::computeBaseModeledValue} in
-\texttt{model/PppModel.cpp} assembles every term below into one modelled
-observable.  Both the iono-free-pair and the uncombined observation
-paths call it.  It adds the terms to the geometric range from
-\texttt{model/ModelGeometry.cpp}.  For the code observable the sum is
+The modeled value of receiver $\rx$, satellite $\sat$, and signal $\sigl$ is the sum
 \begin{equation}
-\hat{\code}^\sat_{\rx,\sigl}
-=
-\geomrange^\sat_\rx
-\;-\;\sLight\,\mathrm{d}t^\sat
-\;-\;\sLight\,\delta t_{\mathrm{rel}}
-\;+\;T^\sat_\rx
-\;+\;A^\sat_{\rx,\sigl}
-\;+\;B_{\mathrm{grp}}
-\;+\;S^\sat_\rx
-\;+\;d_{\mathrm{atm}}
-\;+\;d_{\mathrm{tide}},
+z^{\sat,\mathrm{mod}}_{\rx,\sigl}
+= \geomrange^\sat_\rx
+- \sLight\,\mathrm{d}t^\sat
+- \sLight\,\delta t_{\mathrm{rel}}
++ \mfh(\elev^\sat_\rx)\,\zhd_\rx
++ A^\sat_{\rx,\sigl}
++ B_{\mathrm{grp}}
++ S^\sat_\rx
++ d_{\mathrm{tide}}
++ d_{\mathrm{atm}}
++ d_{\mathrm{ion}} .
 \label{eq:obsphys-assembly}
 \end{equation}
-where $T^\sat_\rx$ is the a~priori slant hydrostatic delay (the wet delay
-and the gradients are estimated;
-\dcref{sec:atmos}{the Atmosphere document}), $A^\sat_{\rx,\sigl}$ is the total antenna correction
-(\Cref{sec:obsphys-antenna}), $\delta t_{\mathrm{rel}}$ the periodic
-relativistic clock term (\Cref{sec:obsphys-rel}), $S^\sat_\rx$ the
-Shapiro delay (\Cref{sec:obsphys-shapiro}), $B_{\mathrm{grp}}$ the
-deterministic code/phase bias (\Cref{sec:obsphys-bias}), and
-$d_{\mathrm{atm}},\,d_{\mathrm{tide}}$ the loading/site-displacement
-terms documented in \dcref{sec:sitedisp}{the site-displacement
-document}.  The Sagnac correction (\Cref{sec:obsphys-sagnac}) is part of
-$\geomrange^\sat_\rx$ and is not added separately; the reason is given
-below.  The signs in \eqref{eq:obsphys-assembly} follow the return
-statement of \texttt{PppModel::computeBaseModeledValue}
-(\texttt{model/PppModel.cpp}): the satellite clock and relativistic terms
-are \emph{subtracted}, and the antenna, Shapiro, loading and tide terms
-are \emph{added}.
+\Cref{tab:obsphys-terms} names each term, its setting, and the place of its derivation. Every processing mode computes
+the sum with the same functions. A phase differs from a code in three terms. It also contains the wind-up, its
+bias $B_{\mathrm{grp}}$ is a phase bias, and its higher-order ionosphere $d_{\mathrm{ion}}$ has another sign and size.
+The terms $d_{\mathrm{tide}}$ and $d_{\mathrm{atm}}$ are displacements of the receiver along the line of sight
+(\dcref{eq:sitedisp-projection}{the projection of a displacement}).
 
-% ============================================================
-\subsection{Satellite attitude: the body frame}\label{sec:obsphys-attitude}
-% ============================================================
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{5.1cm}l>{\raggedright\arraybackslash}p{2.7cm}@{}}
+\toprule
+Symbol & Term & Setting & Default & Derivation \\
+\midrule
+% path
+$\geomrange^\sat_\rx$ & range with Earth rotation & none & always & \Cref{sec:obsphys-sagnac} \\
+% satellite clock
+$\sLight\,\mathrm{d}t^\sat$ & satellite clock & none & always & \dcref{sec:products}{orbits and clocks} \\
+$\sLight\,\delta t_{\mathrm{rel}}$ & periodic part of the clock & \texttt{enable\_relativistic\_correction} & on &
+  \Cref{sec:obsphys-rel} \\
+% troposphere
+$\mfh\,\zhd_\rx$ & hydrostatic delay & \texttt{enable\_troposphere} & on & \dcref{sec:atmos-zhd}{atmosphere} \\
+\addlinespace
+% antennas
+$A^\sat_{\rx,\sigl}$ & satellite antenna & \texttt{enable\_satellite\_pco},\newline \texttt{enable\_satellite\_pcv} & on &
+  \Cref{sec:obsphys-antenna} \\
+ & receiver antenna & \texttt{enable\_receiver\_pco},\newline \texttt{enable\_receiver\_pcv} & on &
+  \Cref{sec:obsphys-antenna} \\
+ & phase wind-up & \texttt{enable\_phase\_windup} & on & \Cref{sec:obsphys-windup} \\
+\addlinespace
+% bias and gravity
+$B_{\mathrm{grp}}$ & satellite bias of a product & \texttt{enable\_code\_phase\_bias} & on & \Cref{sec:obsphys-bias} \\
+$S^\sat_\rx$ & Shapiro delay & \texttt{enable\_shapiro\_delay} & on & \Cref{sec:obsphys-shapiro} \\
+\addlinespace
+% tides
+$d_{\mathrm{tide}}$ & solid Earth tide & \texttt{enable\_solid\_earth\_tide} & on &
+  \dcref{sec:sitedisp-set}{site displacement} \\
+ & ocean tide loading & \texttt{enable\_ocean\_tide\_loading} & on & \dcref{sec:sitedisp-otl}{site displacement} \\
+% pole tides
+ & pole tide & \texttt{enable\_pole\_tide} & on & \dcref{sec:sitedisp-pt}{site displacement} \\
+ & ocean pole tide & \texttt{enable\_ocean\_pole\_tide} & off & \dcref{sec:sitedisp-opt}{site displacement} \\
+% atmospheric tide
+$d_{\mathrm{atm}}$ & atmospheric tide & \texttt{enable\_atmospheric\_loading} & off &
+  \dcref{sec:sitedisp-apl}{site displacement} \\
+\addlinespace
+% ionosphere
+$d_{\mathrm{ion}}$ & higher-order ionosphere & \texttt{enable\_higher\_order\_ionosphere} & off &
+  \dcref{sec:atmos-higher}{atmosphere} \\
+\bottomrule
+\end{tabular}
+\caption{Terms of the modeled value. The settings belong to \texttt{model\_corrections}.}
+\label{tab:obsphys-terms}
+\end{table}
 
-The satellite phase-centre offset, the phase-centre variation, and the
-carrier wind-up are all defined in the \emph{spacecraft body frame}, so
-that frame is constructed first.
-The engine uses the IGS/ANTEX convention: a right-handed orthonormal
-triad $(\isun,\jcross,\knad)$ with $+Z$ toward the Earth's centre
-(nadir / antenna boresight), $+X$ in the Sun--satellite--Earth plane
-pointing toward the Sun, and $+Y$ completing the triad along the solar-panel
-(cross-track) axis (\texttt{model/SatAttitude.cpp},
-\texttt{model/Antenna.cpp}).
+Both reference configurations switch the bias product off, because the network estimates the satellite biases. The
+simulated one also switches ocean tide loading off, because its data contain none. The other settings of the table keep
+their defaults. \dcref{tab:gen-model-corrections}{A generated table in the appendix} lists every switch of
+\texttt{model\_corrections}.
+\codenote{\texttt{PppModel::computeBaseModeledValue} in \texttt{model/PppModel.cpp},
+\texttt{PppModel::processIonoFreePair} and \texttt{PppModel::processUncombinedObservation} in
+\texttt{model/PppModelObservableForming.cpp}, which add the pole tides and the higher-order ionosphere}
 
-\paragraph{Nominal yaw-steering.}
-With $\satpos$ the satellite ECEF position and
-$\esun=(\bm{r}_\odot-\satpos)/\lVert\bm{r}_\odot-\satpos\rVert$ the unit
-direction to the Sun, the nadir axis and the cross-track axis are
+% ------------------------------------------------------------
+\subsection{Rotation of the Earth during the flight}\label{sec:obsphys-sagnac}
+
+The signal of a GPS satellite travels for 67 to \SI{86}{ms}, and the Earth-fixed frame turns during this time. The orbit
+gives the position $\satpos_{\mathrm{em}}$ of the satellite at the emission time, in the frame of that time
+(\dcref{sec:obs-geometry}{the section on the emission time}). The engine rotates it into the frame of the reception
+time:
+\begin{empheq}[box=\fbox]{equation}
+\satpos
+=
+\bm{R}_z(\omega_\oplus\tau)\,\satpos_{\mathrm{em}},
+\qquad
+\bm{R}_z(\vartheta)
+=
+\begin{bmatrix}
+\cos\vartheta & \sin\vartheta & 0\\
+-\sin\vartheta & \cos\vartheta & 0\\
+0 & 0 & 1
+\end{bmatrix} .
+\label{eq:obsphys-sagnac}
+\end{empheq}
+Here $\tau=\lVert\satpos_{\mathrm{em}}-\rxpos_\rx\rVert/\sLight$ is the time of flight, and
+$\omega_\oplus=7.2921151467\times10^{-5}$~rad/s is the rotation rate of the Earth. The vector $\bm{\omega}_\oplus$ of
+the later sections has this length and points along the $z$ axis.
+
+The range $\geomrange^\sat_\rx=\lVert\satpos-\rxpos_\rx\rVert$ and the line of sight use the rotated position. For GPS
+the rotation changes the range by up to \SI{40}{m}, which is the \emph{Sagnac effect}. \Cref{eq:obsphys-assembly} needs
+no separate term for it. The geometry stage also logs its first-order form $(\omega_\oplus/\sLight)(x^\sat y_\rx-y^\sat
+x_\rx)$, which no model uses.
+\codenote{\texttt{Geometry::computeSatelliteGeometry} in \texttt{model/ModelGeometry.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Relativistic terms}\label{sec:obsphys-rel}
+
+\paragraph{Periodic clock term.}
+On an eccentric orbit the speed and the height of a satellite vary, and the rate of its clock varies with them. The
+clock offset therefore has a periodic part \cite{subirana2013gnss}:
+\begin{empheq}[box=\fbox]{equation}
+\delta t_{\mathrm{rel}}
+\;=\;
+-\,\frac{2\,(\satpos_{\mathrm{em}}\cdot\satvel)}{\sLight^{2}} .
+\label{eq:obsphys-rel}
+\end{empheq}
+It reaches \SI{6.9}{m} in range for a GPS satellite with an eccentricity of 0.01. The engine takes the position
+and the Earth-fixed velocity $\satvel$ at the emission time, both before the rotation \eqref{eq:obsphys-sagnac}. The
+inertial velocity would give the same product, because the two differ by
+$\bm{\omega}_\oplus\times\satpos_{\mathrm{em}}$, which is orthogonal to $\satpos_{\mathrm{em}}$.
+
+By convention a precise clock product leaves the periodic part out. The broadcast clock of GPS, Galileo, BeiDou, and
+QZSS leaves it out as well (\dcref{sec:prod-bclock}{the section on the broadcast clock}). The modeled value therefore
+contains the term $-\sLight\,\delta t_{\mathrm{rel}}$ with either clock.
+\deviation{The broadcast clock parameters of GLONASS contain the periodic part already \cite{glonassicd2008}. The code
+adds it to this clock as well and counts it twice, an error of up to \SI{0.7}{m} at an eccentricity of 0.001.}
+
+\paragraph{Shapiro delay.}\label{sec:obsphys-shapiro}
+The gravity of the Earth delays the signal. With the geocentric distances $r^\sat=\lVert\satpos\rVert$ of the satellite
+and $r_\rx=\lVert\rxpos_\rx\rVert$ of the receiver, the delay is \cite{subirana2013gnss}
+\begin{empheq}[box=\fbox]{equation}
+S^\sat_\rx
+\;=\;
+\frac{2\,GM}{\sLight^{2}}\,
+\ln\!\frac{r^\sat + r_\rx + \geomrange^\sat_\rx}
+          {r^\sat + r_\rx - \geomrange^\sat_\rx} ,
+\qquad
+GM = 3.986005\times10^{14}\,\mathrm{m^3/s^2} .
+\label{eq:obsphys-shapiro}
+\end{empheq}
+Here $GM$ is the gravitational parameter of the Earth. For a GPS satellite the delay is \SI{1.3}{cm} at the zenith and
+\SI{1.9}{cm} at the horizon.
+\codenote{\texttt{GnssCorrections::computeRelativisticCorrection} and \texttt{GnssCorrections::computeShapiroDelay} in
+\texttt{corrections/GnssCorrections.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Satellite attitude}\label{sec:obsphys-attitude}
+
+Three corrections depend on the orientation of the satellite: the offset of its antenna phase center, the variation of
+this center, and the phase wind-up (\Cref{sec:obsphys-antenna,sec:obsphys-windup}). The engine takes all three from one
+model of the satellite's body frame. The axes are those of ANTEX, the exchange format for antenna files:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item $\bodyz$ points to the center of the Earth, along the axis of the antenna.
+\item $\bodyy$ lies along the rotation axis of the solar panels.
+\item $\bodyx$ completes the right-handed frame, on the side of the Sun.
+\end{itemize}
+
+\paragraph{Nominal yaw.}
+A satellite turns about $\bodyz$ to keep its solar panels facing the Sun. The angle of this turn is the \emph{yaw}. With
+the position $\bm{r}_\odot$ of the Sun, the unit vector from the satellite to the Sun is
+$\sundir=(\bm{r}_\odot-\satpos)/\lVert\bm{r}_\odot-\satpos\rVert$. The nominal frame is
 \begin{equation}
-\knad = -\,\frac{\satpos}{\lVert\satpos\rVert},
+\bodyz = -\,\frac{\satpos}{\lVert\satpos\rVert},
 \qquad
-\jcross = \frac{\knad\times\esun}{\lVert\knad\times\esun\rVert},
+\bodyy = \frac{\bodyz\times\sundir}{\lVert\bodyz\times\sundir\rVert},
 \qquad
-\isun = \jcross\times\knad,
+\bodyx = \bodyy\times\bodyz .
 \label{eq:obsphys-yaw-frame}
 \end{equation}
-in the operand order of \texttt{SatAttitude::compute}
-(\texttt{model/SatAttitude.cpp}).  One model serves the satellite PCO and
-PCV and the wind-up: the antenna path
-(\texttt{Antenna::getAntennaCorrection}) and the wind-up
-(\texttt{GnssCorrections::windUpGeometry}) both take the frame from
-\texttt{SatAttitude}, so the two cannot disagree on the mode selection or
-on the sign conventions.  Forming $\jcross$ first and then
-$\isun=\jcross\times\knad$ is the Gram--Schmidt orthogonalisation of the
-Sun direction against nadir.  By the
-$\bm{a}\times(\bm{b}\times\bm{c})$ identity,
+The axis $\bodyx$ points along the part of $\sundir$ that is orthogonal to $\bodyz$. The matrix
 \begin{equation}
-\isun = \jcross\times\knad
-      = (\knad\times\esun)\times\knad
-      = \esun - \knad\,(\knad\cdot\esun),
-\label{eq:obsphys-xsun-gramschmidt}
-\end{equation}
-so $\isun$ is the normalised component of $\esun$ orthogonal to nadir.
-The $+X$ axis therefore points toward the Sun as far as the nadir
-constraint allows, as the ANTEX convention requires.  The body-frame
-matrix with these three columns,
-\begin{equation}
-\bframe = \big[\,\isun\;\;\jcross\;\;\knad\,\big],
+\bodyC = \big[\,\bodyx\;\;\bodyy\;\;\bodyz\,\big]
 \label{eq:obsphys-bodyframe-matrix}
 \end{equation}
-is orthonormal, so its inverse is its transpose.  This is used below to
-rotate a body-frame offset into ECEF.
+turns a vector from the body frame into the Earth-fixed frame, and its transpose turns the vector back.
 
-\paragraph{Sun elevation and the mode switch.}
-Non-nominal attitude (eclipse seasons, the noon and midnight yaw turns)
-depends on the Sun's elevation above the orbital plane, $\beta$.  The orbit
-plane is inertial, so the orbit angular-momentum (normal) unit vector
-$\hat{\bm{n}}=(\satpos\times\satvel_{\mathrm{I}})/\lVert\satpos\times\satvel_{\mathrm{I}}\rVert$
-is formed from the inertial velocity
-$\satvel_{\mathrm{I}} = \satvel_{\mathrm{ECEF}} + \bm{\omega}_\oplus\times\satpos$
-(\texttt{SatAttitude::inertialVelocity}, the inverse of
-\dcref{eq:prod-vel-ecef}{the product-evaluation velocity transform}),
+\paragraph{Sun elevation and orbit angle.}
+A satellite leaves the nominal yaw in three situations: in a fast turn near orbit noon or midnight, in the shadow of the
+Earth, and in orbit-normal flight. Two angles describe them (\Cref{fig:obsphys-orbit}). The \emph{Sun elevation} $\beta$
+is the angle between the Sun direction and the orbit plane, positive on the side of the orbit normal $\orbn$. The
+\emph{orbit angle} $\zeta$ counts along the motion from orbit midnight, the point opposite the Sun. At orbit noon it is
+$\pi$. The orbit plane is fixed in space, so $\orbn$ follows from the inertial velocity $\satvel_{\mathrm{I}}$:
 \begin{empheq}[box=\fbox]{equation}
-\beta = \arcsin\!\big(\hat{\bm{n}}\cdot\esun\big).
+\beta = \arcsin\big(\orbn\cdot\sundir\big),
+\qquad
+\orbn = \frac{\satpos\times\satvel_{\mathrm{I}}}{\lVert\satpos\times\satvel_{\mathrm{I}}\rVert},
+\qquad
+\satvel_{\mathrm{I}} = \satvel + \bm{\omega}_\oplus\times\satpos .
 \label{eq:obsphys-beta}
 \end{empheq}
-Forming $\satpos\times\satvel_{\mathrm{ECEF}}$ instead removes
-$\satpos\times(\bm{\omega}_\oplus\times\satpos)$ from the normal, a vector
-of 29 to 59\,\% of $\lVert\satpos\times\satvel_{\mathrm{I}}\rVert$ at GPS and
-Galileo orbits, which tilts the normal by tens of degrees.  The
-conversion applies when
-\texttt{estimation.enable\_sun\_frame\_correction} is set
-(\dcref{sec:frame-sunmoon}{the Sun and Moon section of the Coordinate
-Frames document}); with it off, the ECEF velocity is used as before, bit for
-bit.  The noon-turn model below always converts.  The angle is signed by
-the projection of the Sun direction onto the $+(\satpos\times\satvel)$
-normal (\texttt{SatAttitude::computeBeta}).  With the conversion on, it
-agrees with an independent computation (SP3 positions rotated to the
-inertial frame and an almanac Sun,
-\texttt{scripts/attitude\_beta\_check.py}) to $0.01^\circ$, with no sign
-mismatch, on seven GPS satellites over a day.  The mode selector
-(\texttt{SatAttitude::determineMode}) keeps GPS, GLONASS and Galileo in
-yaw-steering unconditionally, and switches BeiDou and QZSS to
-orbit-normal attitude below a constellation-specific $\beta$ threshold
-($4.0^\circ$ BeiDou, $20.0^\circ$ QZSS,
-\texttt{model/SatAttitude.cpp}).  The threshold compares the signed
-$\beta$, as NGS M-PAGES does.  In orbit-normal mode the $+Y$ axis is
-pinned to the orbit normal, $\jcross=\hat{\bm{n}}$, and the triad is
-re-orthogonalised $\isun=\jcross\times\knad$, $\jcross=\knad\times\isun$.
-The axes are those of the positive orbit normal in every orbit-normal
-case; the QZSS label \texttt{OrbitNormalNegative} serves traces only.  The
-legacy default path also forces a hard-coded list of BeiDou-2 GEO
-PRNs (C01--C05, C59, C60) into orbit-normal mode whatever the value of
-$\beta$.  The $\beta$-driven table is active only when
-\texttt{processing.enable\_orbit\_normal\_attitude} is set (default off).
-With the flag off the result is bit-identical to the earlier inline frame
-(\texttt{model/Antenna.cpp}, \texttt{model/SatAttitude.cpp}).  The
-wind-up takes the same frame but keeps only the BeiDou-2 GEO
-orbit-normal rule and yaw-steers every other satellite whatever that
-flag says; the flag moves the PCO frame alone.  Without a Sun direction
-the frame is built from the velocity direction about the nadir axis
-(\texttt{SatAttitude::velocityFrame}), and a Sun collinear with nadir
-falls back to $\jcross\propto\knad\times\hat{\bm{v}}$.
+The Earth-fixed velocity $\satvel$ comes from the orbit (\dcref{eq:prod-vel-ecef}{the velocity equation of the orbit
+chapter}). In place of $\satvel_{\mathrm{I}}$ it would tilt the normal by up to $30^\circ$ for GPS and by up to
+$36^\circ$ for Galileo.
 
-\paragraph{Nominal yaw steering for Galileo and the other systems.}
-GPS, GLONASS and Galileo satellites carry the nominal frame
-\eqref{eq:obsphys-yaw-frame} at every $\beta$.  The model has no
-manoeuvre law for Galileo or GLONASS, no eclipse or midnight turn for any
-system, and no yaw bias.  A Galileo satellite in the Earth's shadow is
-therefore excluded upstream when
-\texttt{processing.exclude\_eclipsing\_satellites} is set (default off,
-on in the reference configurations), and the nominal frame is used
-otherwise.
+An analytic series gives the position of the Sun (\dcref{sec:frame-sunmoon}{the section on the Sun and the Moon}).
+\texttt{estimation.enable\_sun\_frame\_correction} (default off, on in the real-data reference configuration) removes a
+precession that the rotation to the Earth-fixed frame would otherwise apply twice. Without it $\beta$ is wrong by up to
+about $0.35^\circ$, and near $\beta=0$ a modeled turn can go the wrong way.
 
-\paragraph{GPS noon turn.}
-Near the orbit noon at small $|\beta|$ the nominal yaw would need a rate
-above what the attitude controller of a GPS Block~IIF or IIR satellite
-delivers.  The satellite then yaws at its maximum rate and rejoins the
-nominal yaw afterwards \cite{kouba2009simplified}.  With $\mu$ the orbit angle from the orbit
-midnight ($0$ at midnight, $\pi$ at noon) and $\dot\mu$ the mean orbit
-rate $0.00836^\circ/\mathrm{s}$, the nominal yaw about the nadir axis,
-measured from the velocity direction, is
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\footnotesize]
+\def\orb{2.35}\def\ear{0.56}
+\fill[black!9] (0,\ear) rectangle (-3.3,-\ear);
+\draw[black!45] (0,\ear) -- (-3.3,\ear) (0,-\ear) -- (-3.3,-\ear);
+\draw (0,0) circle (\orb);
+\draw[line width=2.2pt] (166.1:\orb) arc (166.1:193.9:\orb);
+\draw[line width=2.2pt, blue!60] (0:\orb) arc (0:13.7:\orb);
+\draw[fill=blue!6] (0,0) circle (\ear) node {Earth};
+\draw[black!45] (180:\ear) -- (180:\orb) (238:\ear) -- (238:\orb);
+\draw[-{Stealth[length=2mm]}] (180:1.35) arc (180:238:1.35);
+\node at (209:1.62) {$\zeta$};
+\fill (238:\orb) circle (2pt);
+\draw[-{Stealth[length=2mm]}, semithick] (238:\orb) -- ++(328:1.0) node[below right=-1pt] {motion};
+\draw[-{Stealth[length=2mm]}, semithick] (238:\orb) -- ++(58:0.75) node[right=1pt] {$\bodyz$};
+\node[left] at (-3.35,0) {midnight, $\zeta=0$};
+\node[above left, inner sep=1pt] at (163:2.5) {shadow, $\lvert\zeta\rvert<\zeta_e$};
+\node[right=3pt] at (0:\orb) {noon, $\zeta=\pi$};
+\node[right=3pt] at (12:\orb) {noon turn};
+\foreach \y in {-1.5,-1.1} \draw[-{Stealth[length=2mm]}, black!70] (3.4,\y) -- (4.6,\y);
+\node[right, black!70] at (4.6,-1.3) {to the Sun};
+\end{tikzpicture}
+\caption{Orbit of a GPS satellite at $\beta=0$, seen from the side of $\orbn$. The satellite moves counterclockwise. The
+thick arcs mark the shadow and the noon turn of Block~IIF.}
+\label{fig:obsphys-orbit}
+\end{figure}
+
+\paragraph{Noon turn.}
+The yaw is the angle about $\bodyz$ from the inertial velocity to $\bodyx$. Its nominal value follows from $\beta$ and
+$\zeta$:
 \begin{equation}
-\psi_{\mathrm{nom}} = \operatorname{atan2}\!\big(-\tan\beta,\;\sin\mu\big),
+\yawnom = \operatorname{atan2}\!\big(-\tan\beta,\;\sin\zeta\big) .
 \label{eq:obsphys-yaw-nominal}
 \end{equation}
-and its rate peaks at noon at $\dot\mu/\lvert\tan\beta\rvert$.  With
-$\dot\psi_{\max}$ the controller limit ($0.11^\circ/\mathrm{s}$ for Block~IIF,
-$0.20^\circ/\mathrm{s}$ for Block~IIR, IIR-A, IIR-B and IIR-M, chosen from
-the block named in the ATX satellite type), no turn occurs when
-$\lvert\beta\rvert\ge\beta_0 = \arctan(\dot\mu/\dot\psi_{\max})$, that is
-$4.35^\circ$ and $2.39^\circ$.  Below $\beta_0$ the satellite follows
-$\psi_{\mathrm{nom}}$ until the nominal rate reaches $\dot\psi_{\max}$, at
-the orbit angle $x_s$ before noon with $c=\cos x_s$ the positive root of
+At a small $\beta$ this value changes by almost $180^\circ$ around noon and around midnight. Its rate peaks there at
+$\dot\zeta/\lvert\tan\beta\rvert$, where $\dot\zeta=0.00836^\circ/\mathrm{s}$ is the mean orbit rate of GPS. A satellite
+that can turn no faster than $\dot\psi_{\max}$ cannot follow when
+$\lvert\beta\rvert<\beta_0=\arctan(\dot\zeta/\dot\psi_{\max})$.
+
+\texttt{processing.enable\_noon\_turn\_attitude} (default off, on in the real-data reference configuration) models the
+noon turn of two generations of GPS satellites, Block~IIF and Block~IIR \cite{kouba2009simplified}. The limits are
+$\dot\psi_{\max}=0.11^\circ/\mathrm{s}$ and $\beta_0=4.35^\circ$ for Block~IIF, and $0.20^\circ/\mathrm{s}$ and
+$2.39^\circ$ for Block~IIR. The satellite follows $\yawnom$ until the nominal rate reaches $\dot\psi_{\max}$. This
+happens at an orbit angle $x_s$ before noon, and $\cos x_s$ is the positive root of
 \begin{equation}
-\dot\psi_{\max}\,c^{2} + \dot\mu\,\lvert\tan\beta\rvert\,c
- - \dot\psi_{\max}\,(1+\tan^{2}\beta) = 0 ,
+\dot\psi_{\max}\cos^{2}x_s + \dot\zeta\,\lvert\tan\beta\rvert\cos x_s
+ - \dot\psi_{\max}\,(1+\tan^{2}\beta) = 0 .
 \label{eq:obsphys-noon-start}
 \end{equation}
-then yaws at $\dot\psi_{\max}$ against the sign of $\beta$ until the ramp
-meets $\psi_{\mathrm{nom}}$ again.  Inside the turn the body $X$ and $Y$
-axes are rotated about nadir by the difference
-$\Delta=\psi_{\mathrm{act}}-\psi_{\mathrm{nom}}$ (wrapped to $\pm\pi$):
+From there the yaw changes at the rate $-\operatorname{sgn}(\beta)\,\dot\psi_{\max}$ until it meets $\yawnom$ again.
+
+Let $\yawact$ be the yaw during the turn. The model rotates the nominal axes about $\bodyz$ by the difference
+$\Delta=\yawact-\yawnom$:
 \begin{equation}
-\isun' = \cos\Delta\;\isun + \sin\Delta\,(\knad\times\isun),
+\bodyx_{\mathrm{act}} = \cos\Delta\;\bodyx + \sin\Delta\,\big(\bodyz\times\bodyx\big),
 \qquad
-\jcross' = \knad\times\isun' ,
+\bodyy_{\mathrm{act}} = \bodyz\times\bodyx_{\mathrm{act}} .
 \label{eq:obsphys-noon-rotate}
 \end{equation}
-and outside the turn the frame is returned bit for bit
-(\texttt{SatAttitude::noonTurnYaw}, \texttt{applyNoonTurn},
-\texttt{noonTurnLaw}).  The same rotated frame feeds the satellite PCO
-and PCV (\texttt{Antenna::getAntennaCorrection}) and the wind-up dipole
-\eqref{eq:obsphys-windup-dipoles}, so the two stay on one attitude.  The
-model applies only to GPS Block~IIF and IIR satellites and only when
-\texttt{processing.enable\_noon\_turn\_attitude} is set (default off; on
-in the real-data reference configuration, listed as a documented
-exception in the simulated-network one because the simulated data carry no
-noon-turn law).  The model is described in
-\texttt{docs/record/refound/NTA\_noon\_turn\_attitude\_2026-10-16.md}.
+The antenna terms and the wind-up use the rotated axes.
 
-\paragraph{Eclipse gating.}
-The body frame above assumes a known yaw angle.  That assumption fails
-during Earth-shadow passes.  The actual yaw during eclipse and the
-recovery after it depend on the satellite block and are not modelled
-here, so the antenna PCO/PCV and the wind-up are unreliable for an
-eclipsing satellite.  When the user opts in
-(\texttt{processing.exclude\_eclipsing\_satellites}), the satellite is
-dropped at the geometry stage by a \emph{cylindrical umbra} test
-(\texttt{Planetary::isSatelliteEclipsing}, \texttt{model/Planetary.cpp},
-called from \texttt{model/ModelGeometry.cpp}).  With
-$\hat{\bm{u}}_\odot=\bm{r}_\odot/\lVert\bm{r}_\odot\rVert$ the Earth-to-Sun
-direction, the satellite's along-axis and perpendicular distances are
-$s_\parallel=\satpos\cdot\hat{\bm{u}}_\odot$ and $\bm{s}_\perp=\satpos -
-s_\parallel\,\hat{\bm{u}}_\odot$, and the predicate is
+\paragraph{Shadow of the Earth.}
+In the shadow of the Earth a satellite does not see the Sun, and its yaw depends on its type. Where the yaw is unknown,
+the antenna offset and the wind-up are wrong. \texttt{processing.exclude\_eclipsing\_satellites} (default off, on in the
+reference configurations) therefore leaves a satellite out while it is in the shadow.
+
+The model describes the shadow as a cylinder behind the Earth. Let $\hat{\bm{u}}_\odot$ be the unit vector from the
+center of the Earth to the Sun. The position of the satellite has the part $s_\parallel=\satpos\cdot\hat{\bm{u}}_\odot$
+along this axis and the part $\bm{s}_\perp=\satpos-s_\parallel\,\hat{\bm{u}}_\odot$ orthogonal to it. The satellite is
+in the shadow when
 \begin{equation}
-\text{eclipsed}
-\;\Longleftrightarrow\;
-\big(s_\parallel < 0\big)
-\;\wedge\;
-\big(\lVert\bm{s}_\perp\rVert < \kappa\,R_\oplus\big),
+s_\parallel < 0 \quad\text{and}\quad \lVert\bm{s}_\perp\rVert < \kappa\,R_\oplus ,
 \label{eq:obsphys-eclipse}
 \end{equation}
-i.e. the satellite is on the anti-Sun side \emph{and} inside the shadow
-cylinder of radius $\kappa R_\oplus$, with $R_\oplus = 6\,371\,230$\,m
-(\texttt{common/Constants.hpp}) and $\kappa$ the user shadow scale
-(\texttt{processing.eclipse\_shadow\_scale}, default unity; cited rather
-than reproduced as a tuning knob).  This is a conservative geometric
-umbra test.  It does not model the penumbra.
+with $R_\oplus=\SI{6371.23}{km}$ and the factor $\kappa$ = \texttt{processing.eclipse\_shadow\_scale} (default 1).
 
-% ============================================================
-\subsection{Antenna phase-centre corrections}\label{sec:obsphys-antenna}
-% ============================================================
+\paragraph{Laws for midnight and the shadow.}
+The model contains published laws for three generations of GPS satellites (\Cref{tab:obsphys-attitude-laws}).
+\texttt{processing.enable\_eclipse\_attitude} (default off, on in the real-data reference configuration) applies them
+and keeps these satellites in use. The exclusion still applies to every other satellite in the shadow. It also applies
+to a satellite without an entry in the antenna file, because the engine reads the generation of a satellite from this
+file. Galileo, GLONASS, and BeiDou satellites follow laws of their own near noon and midnight. The model does not
+contain these laws and keeps the nominal yaw.
 
-The range is measured between the satellite and receiver \emph{antenna
-phase centres}.  The estimated states refer to the satellite centre of
-mass and the receiver antenna reference point (ARP).  The position state
-must be the ARP because the ANTEX receiver PCO/PCV are referenced to it.
-The antenna correction $A^\sat_{\rx,\sigl}$ connects the two, as the sum
-of four geometric terms and the wind-up:
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{3.7cm}l@{}}
+\toprule
+Satellites & Orbit noon & Midnight and shadow & Source \\
+\midrule
+% limited yaw rate at noon
+GPS IIR-A, IIR-B, IIR-M & limited rate \eqref{eq:obsphys-noon-start} & mirrored noon turn \eqref{eq:obsphys-yaw-iir} &
+  \cite{kouba2009simplified} \\
+GPS IIF & limited rate \eqref{eq:obsphys-noon-start} & constant rate \eqref{eq:obsphys-yaw-iif} & \cite{dilssner2010gps} \\
+% one law for both turns
+GPS IIIA & smooth turn \eqref{eq:obsphys-yaw-gps3} & the same smooth turn & \cite{montenbruck2026improved} \\
+% no law
+GPS IIA, GPS III-F & nominal & nominal & none \\
+all other systems & nominal & nominal & none \\
+\bottomrule
+\end{tabular}
+\caption{Yaw laws of the model. \texttt{enable\_noon\_turn\_attitude} controls the noon turns of the blocks IIR and IIF,
+\texttt{enable\_eclipse\_attitude} all other laws.}
+\label{tab:obsphys-attitude-laws}
+\end{table}
+
+In these laws $\zeta$ runs from $-\pi$ to $\pi$, with midnight at zero. A satellite at the geocentric distance $r^\sat$ is
+in the shadow when $\lvert\zeta\rvert<\zeta_e$, with
+\begin{equation}
+\cos\zeta_e = \frac{\sqrt{1-(\kappa R_\oplus/r^\sat)^2}}{\cos\beta} .
+\label{eq:obsphys-shadow-arc}
+\end{equation}
+A GPS satellite crosses the shadow when $\lvert\beta\rvert$ is below about $13.9^\circ$.
+
+A \emph{Block~IIF} satellite turns at a constant rate, from the nominal yaw at the entry into the shadow to the nominal
+yaw at the exit:
+\begin{equation}
+\yawact(\zeta) = \yawnom(-\zeta_e) + \frac{\zeta+\zeta_e}{2\zeta_e}\,
+\big[\yawnom(\zeta_e)-\yawnom(-\zeta_e)\big], \qquad \lvert\zeta\rvert<\zeta_e .
+\label{eq:obsphys-yaw-iif}
+\end{equation}
+
+The midnight turn of a \emph{Block~IIR} satellite mirrors its noon turn. With the yaw $\psi_{\mathrm{noon}}$ of the noon
+turn, the law is
+\begin{equation}
+\yawact(\zeta) = -\operatorname{sgn}(\beta)\,\pi - \psi_{\mathrm{noon}}(\zeta+\pi) .
+\label{eq:obsphys-yaw-iir}
+\end{equation}
+The turn needs $\lvert\beta\rvert<\beta_0$. In the rest of the shadow the satellite keeps the nominal yaw.
+
+A \emph{Block~IIIA} satellite turns smoothly at noon and at midnight. Its law uses two components of the Sun direction,
+$s_x=\cos\beta\sin\zeta$ along the motion and $s_y=-\sin\beta$ opposite to $\orbn$. It acts where
+$\lvert s_x\rvert<\gamma_x=\sin 15^\circ$ and $\lvert s_y\rvert<\gamma_y=\sin 5.8^\circ$:
+\begin{equation}
+\yawact = \operatorname{atan2}\big(s_y^{*},\,s_x\big),\qquad
+s_y^{*} = \tfrac{1+w}{2}\operatorname{sgn}(s_y)\,\gamma_y + \tfrac{1-w}{2}\,s_y,\qquad
+w=\cos\!\big(\pi\lvert s_x\rvert/\gamma_x\big) .
+\label{eq:obsphys-yaw-gps3}
+\end{equation}
+On the edge of this region the law equals the nominal yaw. \Cref{eq:obsphys-noon-rotate} turns the axes for every law.
+
+Two further settings concern Block~IIF at a small $\beta$ and need \texttt{enable\_eclipse\_attitude}. Both are 0, which
+means off, by default and in the reference configurations:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{processing.eclipse\_iif\_exclude\_below\_deg} extends the exclusion to a satellite in the shadow when
+      $\lvert\beta\rvert$ is below the value.
+\item \texttt{processing.eclipse\_iif\_beta\_bias\_deg} adds an angle to $\beta$ when the model chooses the direction of
+      the turn at noon or in the shadow. Observed noon turns keep the direction of a positive $\beta$ until $\beta$
+      falls below about $-0.7^\circ$ \cite{kuang2017observed}.
+\end{itemize}
+The simulated satellites fly the nominal yaw. The simulated reference configuration therefore uses none of the laws and
+leaves out every satellite in the shadow.
+
+\paragraph{Orbit-normal flight.}
+Some BeiDou and QZSS satellites stop following the Sun when it stands low above their orbit plane. They then keep
+$\bodyx$ along the motion and $\bodyy$ opposite to $\orbn$. In the model the geostationary BeiDou satellites C01 to C05,
+C59, and C60 always fly this way. \texttt{processing.enable\_orbit\_normal\_attitude} (default off) extends this
+attitude to the other BeiDou satellites at $\lvert\beta\rvert<4^\circ$ and to the QZSS satellites at
+$\lvert\beta\rvert<20^\circ$.
+\deviation{The code turns this frame by half a turn, with $\bodyy$ along $\orbn$. This moves the range of a BeiDou-2
+geostationary satellite by up to \SI{0.18}{m}. The list of geostationary satellites also lacks C61 and C62.}
+
+\deviation{Without \texttt{estimation.enable\_sun\_frame\_correction} the code takes $\orbn$ of this frame from the
+Earth-fixed velocity. The normal is then wrong by up to $65^\circ$ on an inclined geosynchronous orbit and arbitrary on
+a geostationary one.}
+
+\deviation{The code compares the signed $\beta$ with the limits, so the setting also acts at every negative $\beta$. It
+does not reach the wind-up, which keeps the nominal yaw.}
+\codenote{\texttt{SatAttitude::compute}, \texttt{SatAttitude::orbitGeometry}, \texttt{SatAttitude::noonTurnYaw},
+\texttt{SatAttitude::eclipseTurnYaw}, and \texttt{SatAttitude::applyTurns} in \texttt{model/SatAttitude.cpp},
+\texttt{Antenna::turnLaw} in \texttt{model/Antenna.cpp}, \texttt{Planetary::isSatelliteEclipsing} in
+\texttt{model/Planetary.cpp}, \texttt{Geometry::eclipseExclusionApplies} in \texttt{model/ModelGeometry.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Antenna phase centers}\label{sec:obsphys-antenna}
+
+The range $\geomrange^\sat_\rx$ runs from the center of mass of the satellite to the antenna reference point (ARP) of
+the receiver (\dcref{sec:frame-arp}{the section on station reference points}). The signal travels between the phase
+centers of the two antennas. An ANTEX file gives each phase center in two parts per frequency. The \emph{phase-center
+offset} (PCO) is its mean position. The \emph{phase-center variation} (PCV) is the remainder, which depends on the
+direction of the signal. The antenna term combines both parts of both antennas with the wind-up of
+\Cref{sec:obsphys-windup}:
 \begin{empheq}[box=\fbox]{equation}
 A^\sat_{\rx,\sigl}
 \;=\;
@@ -288,575 +432,277 @@ A^\sat_{\rx,\sigl}
 \;+\;\delta_{\mathrm{PCV}}^{\sat}
 \;+\;\delta_{\mathrm{PCO}}^{\rx}
 \;+\;\delta_{\mathrm{PCV}}^{\rx}
-\;+\;\varphi_{\mathrm{wu}},
+\;+\;\delta_{\mathrm{wu}} .
 \label{eq:obsphys-antenna-total}
 \end{empheq}
-as accumulated in \texttt{Antenna::getAntennaCorrection}
-(\texttt{model/Antenna.cpp}).  The line of sight used in this section is
-the \emph{satellite-to-receiver} unit vector,
-$\los = (\rxpos_\rx-\satpos)/\lVert\rxpos_\rx-\satpos\rVert$
-(\texttt{Antenna.cpp}).  It is the negative of the receiver-to-satellite
-$\los^\sat_{\hat{\rx}}$ of \dcref{sec:obs-geometry}{the geometry section}
-(\dcref{eq:los}{its line-of-sight definition}).  The sign of each term
-below follows from this choice.
+The corrections use the unit vector $\losd=-\los^\sat_\rx$ from the satellite to the receiver, opposite to the line of
+sight of \dcref{eq:los}{the observation equations}.
 
-\paragraph{Which coordinate is the ARP.}
-Every position the engine derives from a RINEX \emph{header} is an ARP
-position.  The marker coordinate is reduced to the ARP through the
-header eccentricity before it seeds the state
-(\texttt{Coordinates::markerToArp}, packaged as
-\texttt{RinexParser::getArpPositionXyz}; \dcref{sec:frame-arp}{the
-marker/ARP section of the Coordinate Frames document}).  A coordinate
-supplied directly in the configuration is \emph{not} reduced.  It is
-used as given, on the policy that the user owns its reference point.
-This matters in the network estimator.  Its station coordinates come from
-the configuration (\texttt{StationConfig::position\_ecef}) and are held
-fixed, with their position columns dropped from the normal equations.  A
-monument coordinate there is not absorbed by a position state.  The
-offset goes into the residuals, and from there into the estimated
-clocks, biases, and ionosphere.  \texttt{network.station\_marker\_to\_arp}
-(default off, on in both reference configurations) reduces each
-roster coordinate once at setup; a SIF coordinate is reduced through the
-same function
-(\dcref{sec:frame-arp}{the marker/ARP section of the Coordinate Frames
-document}, \dcref{sec:trf-engine}{the engine section of the Reference
-Frames document}).
-
-\paragraph{Satellite PCO (subtracted).}
-The satellite phase-centre offset $\pco^\sat_{\mathrm{body}}$ is published
-in the body frame (millimetres in ANTEX).  It is rotated to ECEF by the
-body-frame matrix; because $\bframe$ collects the body axes as
-\emph{columns}, $\bframe$ itself maps body $\to$ ECEF (and the orthonormal
-$\bframe^\Tr=\bframe^{-1}$ maps ECEF $\to$ body).  It is then projected onto the
-LOS:
+\paragraph{Satellite antenna.}
+The file gives the offset $\bm{p}^\sat$ in the body frame. The model rotates it into the Earth-fixed frame and projects
+it on the line of sight:
 \begin{equation}
-\delta_{\mathrm{PCO}}^{\sat}
-=
-\big(\bframe\,\pco^\sat_{\mathrm{body}}\big)\cdot\los .
+\delta_{\mathrm{PCO}}^{\sat} = \big(\bodyC\,\bm{p}^\sat\big)\cdot\losd .
 \label{eq:obsphys-sat-pco}
 \end{equation}
-The antenna phase centre is \emph{nearer the receiver} than the centre
-of mass, so the true range is shorter than the CoM range and the
-correction is \emph{subtracted} in \eqref{eq:obsphys-antenna-total}
-(\texttt{correction -= sat\_pco\_corr}, \texttt{model/Antenna.cpp}).
-There is one real-time exception.  When an applied SSR orbit correction
-is referenced to the antenna phase centre, the corrected orbit already
-points at the phase centre.  The \texttt{skip\_satellite\_pco} path of
-\texttt{getAntennaCorrection} then drops the satellite-PCO term so that
-it is not counted twice.  The path is gated by
-\texttt{realtime.honor\_ssr\_reference\_point} and is off by default.
-The SSR reference-point convention is documented in
-\dcref{sec:ssr}{the SSR corrections document}.
+The phase center lies nearer to the receiver than the center of mass. The offset therefore shortens the range and enters
+with a negative sign. It applies to an orbit of the center of mass, such as that of an SP3 file. The orbit of a
+correction stream can refer to the phase center (\dcref{sec:ssr-orbit}{the section on orbit corrections}).
+\deviation{A broadcast orbit refers to the phase center too. Without an orbit correction from a stream the code applies
+the offset to it as well, an error of 0.6 to \SI{1.5}{m} for GPS and Galileo.}
 
-\paragraph{Satellite PCV (added).}
-The satellite phase-centre variation is a function of the \emph{nadir
-angle}, the angle between the boresight $\knad$ and the line of sight,
-and of the azimuth in the body frame.  With $\cos\theta_{\mathrm{nad}} =
-\knad\cdot\los$,
+The variation depends on the nadir angle $\eta$ and on the azimuth $\alpha_{\mathrm{body}}$ in the body frame:
 \begin{equation}
-\theta_{\mathrm{nad}} = \arccos\!\big(\knad\cdot\los\big),
+\eta = \arccos\big(\bodyz\cdot\losd\big),
 \qquad
-\alpha_{\mathrm{body}} = \operatorname{atan2}\!\big((\bframe^\Tr\,\los)_y,\,
-(\bframe^\Tr\,\los)_x\big),
+\alpha_{\mathrm{body}} = \operatorname{atan2}\big(\bodyx\cdot\losd,\; \bodyy\cdot\losd\big) .
 \label{eq:obsphys-nadir}
 \end{equation}
-and the PCV value is read by bilinear interpolation of the ANTEX grid
-over (zenith/nadir ring, azimuth sector), the look-up argument being
-$\theta_{\mathrm{nad}}-\mathtt{zen1}$ in grid units
-(\texttt{Antenna::interpolatePcv}, \texttt{model/Antenna.cpp}).  The
-satellite PCV is \emph{added} to the range correction.
+The ANTEX format counts this azimuth from $\bodyy$ toward $\bodyx$. The model interpolates the grid of the file linearly
+in both angles and keeps the last value beyond the last nadir angle. In \texttt{igs20.atx}, the antenna file of the IGS,
+only the grids of Galileo and QZSS satellites depend on the azimuth.
+\deviation{The code counts the azimuth from $\bodyx$ toward $\bodyy$, the mirror image of the format. For a receiver on
+the ground the error reaches \SI{8.5}{mm} on E5a of the first Galileo satellites (IOV) and \SI{1.4}{mm} on the later
+ones (FOC). The simulator has the same error, so simulated data do not show it.}
 
-\paragraph{Receiver PCO (added).}
-The receiver PCO is published as a North/East/Up (NEU) triplet relative to
-the ARP.  It is reordered to ENU, rotated to ECEF by the local
-ENU$\to$ECEF rotation $\bm{R}_{\mathrm{enu}}(\phi,\lambda)$ at the
-receiver geodetic latitude/longitude
-(\texttt{Coordinates::enuToEcefMatrix}), and projected on the LOS:
+\paragraph{Receiver antenna.}
+The file gives the offset from the ARP in three components: $p_{\mathrm{N}}$ to the north, $p_{\mathrm{E}}$ to the east,
+and $p_{\mathrm{U}}$ up. With the unit vectors of these directions (\dcref{eq:frame-enu}{the local frame}), the
+correction is
 \begin{equation}
 \delta_{\mathrm{PCO}}^{\rx}
-=
-\Big(\bm{R}_{\mathrm{enu}}(\phi,\lambda)\,
-\big[\,p_E\;\;p_N\;\;p_U\,\big]^\Tr\Big)\cdot\los,
-\qquad
-\big[\,p_E\;p_N\;p_U\,\big] = \big[\,p_{\mathrm{NEU},2}\;\;
-p_{\mathrm{NEU},1}\;\;p_{\mathrm{NEU},3}\,\big],
+= \big(p_{\mathrm{N}}\,\hat{\bm{e}}_{\mathrm{N}} + p_{\mathrm{E}}\,\hat{\bm{e}}_{\mathrm{E}}
+      + p_{\mathrm{U}}\,\hat{\bm{e}}_{\mathrm{U}}\big)\cdot\losd .
 \label{eq:obsphys-rx-pco}
 \end{equation}
-where the index swap $(N,E,U)\!\to\!(E,N,U)$ is explicit in
-\texttt{model/Antenna.cpp}.  It is \emph{added} to the correction.
+An offset upward gives a negative value, because $\losd$ points down. The variation depends on the zenith angle
+$90^\circ-\elev^\sat_\rx$ and on the azimuth $\azim^\sat_\rx$ from north. An antenna whose north mark points elsewhere
+needs \texttt{receiver.enable\_antenna\_orientation} (default off). The model then subtracts the azimuth of the mark,
+\texttt{receiver.antenna\_orientation.azimuth\_deg}, from that of the satellite.
+\deviation{The setting does not turn the horizontal offset. The error is a few millimeters.}
 
-\paragraph{Receiver PCV (added).}
-The receiver PCV is indexed by \emph{zenith angle} $z = 90^\circ -
-\mathrm{el}$ (and, optionally, azimuth corrected for the antenna mounting
-orientation when \texttt{enableRxAntennaOrientation()} is set), with the
-same bilinear interpolation over $z-\mathtt{zen1}$
-(\texttt{model/Antenna.cpp}).  It is \emph{added} to the correction.
+\paragraph{Choice of the entry.}
+For a satellite the engine takes the entry of its number (PRN) whose validity window covers the epoch. For a receiver it
+takes the entry of the antenna type in the RINEX header. It first looks for the type with its radome, the cover of the
+antenna, as an exact match or as part of a longer name. Then it looks for the same antenna with the radome code
+\texttt{NONE}. A stream without a header takes the type from
+\texttt{model\_corrections.receiver\_antenna\_type\_override}.
 
-\paragraph{ATX frequency fallback.}
-ANTEX entries often omit the newest carriers: L5/E5a/B2a on older
-spacecraft, and many receiver antennas published before triple-frequency
-tracking.  Setting the antenna correction to zero would leave a vertical
-bias of several centimetres.  The engine instead substitutes the
-\emph{nearest carrier} when the requested ANTEX frequency key is absent
-(\texttt{model\_corrections.enable\_atx\_frequency\_fallback}, default on;
-\texttt{pickAtxFrequencyKey}, \texttt{model/Antenna.cpp}).  The chains are ordered by carrier-frequency
-proximity, e.g. for GPS $\mathtt{G05}\to\{\mathtt{G02},\mathtt{G01}\}$ and
-for Galileo $\mathtt{E05}\to\{\mathtt{E08},\mathtt{E07},\mathtt{E06},
-\mathtt{E01}\}$.  The PCO of one physical antenna typically changes by
-less than a centimetre between frequencies.  The PCO and PCV chains are
-searched \emph{independently}, because an antenna may have a PCO but no
-PCV at a given key.
+An antenna without an entry gets no correction. The log of a PPP or network run names such a receiver antenna at the
+start. In a network the missing correction would reach the satellite clocks.
+\texttt{network.exclude\_unmodeled\_antenna\_stations} (default off, on in the reference configurations) therefore
+leaves the station out. When the clock datum station itself has no entry, the setup ends the run.
 
-For the \emph{satellite} antenna only the chain within the same system
-is allowed; another constellation's spacecraft entry would be
-meaningless.  For the \emph{receiver} antenna a \emph{cross-system}
-chain to the nearest GPS band is allowed after the same-system chain is
-exhausted, and only when
-\texttt{model\_corrections.enable\_receiver\_cross\_system\_atx\_fallback}
-is set (default off; on in both reference configurations, where the
-Galileo E1 and E5a signals take the GPS L1 and L5 receiver entries;
-\texttt{pickReceiverAtxFrequencyKey}).  This is justified because the
-receiver phase pattern depends on frequency, not on constellation.  The
-important mappings are exact carrier matches
-($\mathtt{E01}\!\to\!\mathtt{G01}$, $\mathtt{E05}\!\to\!\mathtt{G05}$ at
-$1575.42$ and $1176.45$\,MHz).  The rest are approximations 14 to
-51\,MHz apart (\texttt{model/Antenna.cpp}).  Each substitution sets a
-coverage flag and writes a log line.  The same fallback policy is used
-for biases: substitute and report, and do not exclude the measurement.
+\paragraph{Missing frequencies.}
+An entry can lack the frequency of a signal. The height offset of a receiver antenna is typically 5 to \SI{14}{cm}, so a
+zero in its place would bias the height. \texttt{model\_corrections.enable\_atx\_frequency\_fallback} (default on)
+therefore takes another frequency of the same entry and constellation, the nearest one first. For L5 the engine tries L2
+and then L1. It searches for the offset and for the variation separately.
 
-% ============================================================
-\subsection{Carrier-phase wind-up}\label{sec:obsphys-windup}
-% ============================================================
+The phase pattern of a receiver antenna depends on the frequency and not on the constellation. An entry without any
+frequency of a constellation can therefore borrow one from GPS
+(\texttt{model\_corrections.enable\_receiver\_cross\_system\_atx\_fallback}, default off, on in the reference
+configurations). E1 and B1I then take the calibration of L1, and B3I takes that of L2. E5a takes that of L5, or of L2
+when L5 is missing too. In the present \texttt{igs20.atx} every antenna without E5a also lacks L5, so nearly all of them
+take L2. Where an entry has both bands, the height offsets of L2 and L5 differ by \SI{4}{mm} in the median and by
+\SI{11}{mm} at most. A satellite antenna borrows only within its own constellation.
 
-A right-hand circularly polarised GNSS signal gains a phase shift equal
-to the relative rotation of the transmitting and receiving antenna
-dipoles about the line of sight \cite{wuebbena1985software}.  This
-wind-up is the same in cycles on every signal, so as a range it is
-proportional to wavelength.  It is computed in
-\texttt{GnssCorrections::computePhaseWindUp}
-(\texttt{corrections/GnssCorrections.cpp}).  With $\bm{k}$ the unit
-line-of-sight, $(\isun,\jcross)$ the satellite body $\pm X,+Y$ axes and
-$(\bm{x}_\rx,\bm{y}_\rx)$ the receiver local North/East axes, the
-\emph{effective dipoles} are
+The log of a PPP or network run lists the borrowed frequencies at the start. Three settings of
+\texttt{model\_corrections}, all default off, limit their effect. The first two act in uncombined processing only:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{require\_atx\_coverage} leaves out every signal whose own frequency is missing at either antenna. A GPS
+      frequency that the receiver borrows does not count as missing.
+\item \texttt{atx\_substitution\_phase\_std\_m} raises the variance of a phase that borrows within its constellation.
+\item \texttt{loosen\_amb\_q\_for\_substituted\_atx} gives the ambiguity of such a phase an initial uncertainty and a
+      process noise of its own.
+\end{itemize}
+\deviation{These settings read the first entry of a PRN and ignore its validity window. In \texttt{igs20.atx} the L5 of
+every Block~IIIA satellite therefore counts as missing.}
+
+\deviation{The code has no ANTEX key for the GLONASS bands G1a and G2a. Their signals get no antenna correction, and
+their phases get no wind-up.}
+\codenote{\texttt{Antenna::getAntennaCorrection}, \texttt{Antenna::selectSatelliteEntry},
+\texttt{Antenna::matchReceiverAntenna}, and \texttt{pickReceiverAtxFrequencyKey} in \texttt{model/Antenna.cpp},
+\texttt{admitStationAntenna} in \texttt{network/driver/SetupStations.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Phase wind-up}\label{sec:obsphys-windup}
+
+GNSS signals are circularly polarized. When one of the two antennas turns about the line of sight, the measured phase
+changes by the angle of the turn \cite{wu1993effects}. A full turn moves the phase of every signal by one cycle. A code
+measurement does not change.
+
+\paragraph{Wind-up angle.}
+An effective dipole describes the orientation of each antenna about the line of sight:
 \begin{equation}
-\dipS = \isun - \bm{k}\,(\bm{k}\cdot\isun) - \bm{k}\times\jcross,
+\dipS = \bodyx - \losd\,(\losd\cdot\bodyx) - \losd\times\bodyy,
 \qquad
-\dipR = \bm{x}_\rx - \bm{k}\,(\bm{k}\cdot\bm{x}_\rx) - \bm{k}\times\bm{y}_\rx,
+\dipR = \hat{\bm{e}}_{\mathrm{N}} - \losd\,(\losd\cdot\hat{\bm{e}}_{\mathrm{N}})
+        - \losd\times\hat{\bm{e}}_{\mathrm{E}} .
 \label{eq:obsphys-windup-dipoles}
 \end{equation}
-which is the standard Wu construction.  Each dipole is the antenna $X$
-axis projected into the plane orthogonal to $\bm{k}$, \emph{minus} the
-$\bm{k}\times Y$ quadrature term (\texttt{corrections/GnssCorrections.cpp}).
-
-The sign of the quadrature term is fixed by the antenna axes.  It is
-$-\operatorname{sgn}\!\big((\bm{x}\times\bm{y})\cdot\bm{k}\big)$, which is
-negative when the antenna's third axis points along $+\bm{k}$.  That is
-the case for both triads here: the satellite's $\bm{e}_z$ is the
-geocentric nadir, and the receiver's implied third axis is
-$\mathrm{North}\times\mathrm{East}=\mathrm{Down}$.  The wrong sign gives
-$|\bm{D}| = 1-\cos\varepsilon$, a dipole that \emph{vanishes on
-boresight}.  RTKLIB's $(-,+)$ pairing is stated with
-$\bm{y}_\rx = -\mathrm{East}$ and is the same construction; with the
-$+\mathrm{East}$ convention used here it becomes $(-,-)$.
-The construction with both signs negative \cite{wu1993effects} replaced a
-$(+,+)$ pairing on 2026-08-21 (\texttt{docs/record/SPEC\_phase\_windup\_sign.md});
-the revision is declared as \texttt{nominal-wu93} (see the paragraph on
-the shared convention below).
-
-The receiver North and East axes are built from the geodetic latitude
-$\phi$ and longitude $\lambda$,
-$\bm{x}_\rx = (-\sin\phi\cos\lambda,\,-\sin\phi\sin\lambda,\,\cos\phi)$ and
-$\bm{y}_\rx = (-\sin\lambda,\,\cos\lambda,\,0)$
-(\texttt{GnssCorrections.cpp}).  The signed wind-up angle is the
-$\operatorname{atan2}$ of the cross and dot products of the unit
-dipoles.  This covers the full range $(-\pi,\pi]$ and avoids the loss of
-precision of an $\arccos$ near $0$ and $\pi$:
+The sign of each cross product follows from the third axis of the antenna. This axis is $\bodyz$ for the satellite and
+points down for the receiver, whose first two axes are north and east. Both third axes have a positive component along
+$\losd$, so both signs are negative. The wind-up is the signed angle from $\dipS$ to $\dipR$ about $\losd$, in the
+interval $(-\pi,\pi]$:
 \begin{empheq}[box=\fbox]{equation}
-\winddphi
+\wuraw
 =
 \operatorname{atan2}\!\Big(
-\bm{k}\cdot\big(\hat{\dipS}\times\hat{\dipR}\big),\;
-\hat{\dipS}\cdot\hat{\dipR}
+\losd\cdot\big(\dipS\times\dipR\big),\;
+\dipS\cdot\dipR
 \Big),
 \qquad
-\varphi_{\mathrm{wu}}
+\delta_{\mathrm{wu}}
 =
-\winddphi\,\frac{\lambda_\sigl}{2\pi},
+\frac{\lambda_\sigl}{2\pi}\,\wuraw .
 \label{eq:obsphys-windup-angle}
 \end{empheq}
-with $\hat{\dipS},\hat{\dipR}$ the normalised dipoles and $\lambda_\sigl$
-the signal wavelength (\texttt{corrections/GnssCorrections.cpp}); the
-$\bm{k}\!\cdot\!(\hat{\dipS}\times\hat{\dipR})$ argument fixes the sign of
-the rotation about the line of sight.  The result enters
-\eqref{eq:obsphys-antenna-total} as $\varphi_{\mathrm{wu}}$ on phase
-observables only (the code branch passes zero wavelength).
+The model takes north and east as the axes of every receiver antenna and ignores the heading of a moving one. A turn
+about the vertical changes the wind-up of all satellites by the same angle. The error therefore cancels in differences
+between satellites.
 
-\paragraph{Fractional vs.\ accumulated modes.}
-The $\operatorname{atan2}$ returns the wind-up wrapped to one cycle.  The
-\emph{fractional} mode (\texttt{estimation.accumulate\_phase\_windup}
-false, the loader default) uses this wrapped angle directly.  The
-float ambiguity $N^\sat_{\rx,\sigl}$ absorbs any whole-cycle part, so
-the wrapping does no harm to a float solution, but each crossing of
-$\pm\pi$ steps the applied correction by one cycle on every signal of the
-satellite.  Integer ambiguity resolution needs the
-ambiguity to stay a constant integer across the arc.  For that the
-engine offers an \emph{accumulated} (unwrapped) mode, which unwraps each
-epoch relative to the previous accumulated angle $A_{k-1}$ and restarts
-from the raw angle $\winddphi_k$ otherwise:
+\paragraph{Fractional and accumulated angle.}
+The angle $\wuraw$ jumps by $2\pi$ when it passes $\pm\pi$. With \texttt{estimation.accumulate\_phase\_windup} off, the
+default, the model applies $\wuraw$ as it is. Each jump then moves the modeled phase of every signal of the satellite by
+one cycle, while the measured phase goes on without a step. A float ambiguity must take up the jump like a cycle slip,
+and a fixed ambiguity is wrong after it. The loader warns about this mode.
+
+With the setting on, as in the reference configurations, the model unwraps the angle. It compares the angle $\wuraw_k$
+of epoch $k$ with the last accumulated angle of the satellite, which belongs to the epoch $t_{k-1}$:
 \begin{equation}
-A_k =
+\wuacc_k =
 \begin{cases}
-A_{k-1} + \operatorname{wrap}_{2\pi}\!\big(\winddphi_k - A_{k-1}\big),
- & 0 < t_k - t_{k-1} < T_{\mathrm{wu}},\\[2pt]
-\winddphi_k \quad\text{(restart)}, & \text{otherwise,}
+\wuacc_{k-1} + \operatorname{wrap}_{2\pi}\!\big(\wuraw_k - \wuacc_{k-1}\big),
+ & 0 < t_k - t_{k-1} < \wulim,\\[2pt]
+\wuraw_k, & \text{otherwise.}
 \end{cases}
-\qquad
-\operatorname{wrap}_{2\pi}(x) = x - 2\pi\operatorname{round}\!\big(\tfrac{x}{2\pi}\big),
 \label{eq:obsphys-windup-accum}
 \end{equation}
-with $T_{\mathrm{wu}}$ the continuity horizon
-\texttt{estimation.phase\_windup\_max\_gap\_s} (default $300$\,s).  The
-accumulator keeps one angle and one epoch per satellite; a repeated call
-within one epoch (once per signal and per rebuild pass) reuses the
-accumulated value and is not a restart.  A larger gap, or a backward time
-step, restarts the accumulator
-(\texttt{corrections/GnssCorrections.cpp}, \texttt{computePhaseWindUp}).
-By \eqref{eq:obsphys-windup-accum}, $A_k-\winddphi_k\in2\pi\mathbb{Z}$, so
-a restart steps the modelled phase of every signal of the satellite by
-the same whole number of cycles.  On a single receiver the step cannot
-bias the solution, because an absent satellite's ambiguity is pruned and
-re-seeded on re-acquisition.  Each restart is recorded as a
-(satellite, gap, epoch) entry, which the network's event response reads
-(\dcref{sec:net-wire-windup}{the wind-up section of the Network Event
-Responses document}).  Both reference configurations accumulate.
+Here $\operatorname{wrap}_{2\pi}(x)=x-2\pi\operatorname{round}(x/2\pi)$, and the limit $\wulim$ is
+\texttt{estimation.phase\_windup\_max\_gap\_s} (default \SI{300}{s}). For each satellite a receiver keeps the last
+accumulated angle and its epoch. This pair is the \emph{accumulator} of the satellite. All signals of an epoch use the
+same angle.
+
+\paragraph{Restart after a gap.}
+After a gap of $\wulim$ or more the accumulator starts again from the raw angle and loses its whole turns. The modeled
+phase of every signal then moves by the same number of cycles, while the measured phase does not move. An ambiguity
+carried across the gap is wrong by that number, and no slip test sees it. The accumulator records each restart. The
+network and the real-time engine can answer it with new ambiguities (\dcref{sec:net-wire-windup}{the section on wind-up
+restarts}, \dcref{sec:slip-user-response}{the section on slips at the user}).
+
+Post-processing has no such response, but its ambiguities seldom survive the gap. The filter drops those of a satellite
+at the first epoch without it, and all of them after a long gap of the receiver (\dcref{sec:estinfra-gap}{the section on
+data gaps}). With an inertial sensor it keeps them across a gap of the receiver, and nothing answers the restart.
+
+The angle depends on the geometry alone, so the engine can compute it for times without observations. Three settings use
+this to avoid a restart, and a fourth restores stored angles. All four are off by default, and the reference
+and GPS-only configurations switch on the second:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \texttt{estimation.phase\_windup\_gap\_bridge} carries the angle of one satellite across a short gap. The next
+      paragraph gives its equations.
+\item \texttt{network.stop\_windup\_walk} acts after a stop of the whole network of at least $\wulim$. Before the
+      first station model after the stop, it advances every accumulator that ran until the stop. It takes steps of
+      \SI{30}{s}, or of $\wulim/2$ when that is shorter. The steps of a satellite end when it reaches the horizon or has
+      no orbit.
+\item With \texttt{network.closed\_loop.epoch\_wait\_s} above zero, a user skips a network epoch whose corrections do
+      not arrive in time (\dcref{sec:rt-drivers}{the section on the drivers of the engine}). It still advances its
+      accumulators at that epoch.
+\item \texttt{network.resume\_station\_memory\_restore} takes the accumulators from the saved state when a network run
+      resumes.
+\end{itemize}
 
 \paragraph{Gap bridge.}
-\texttt{estimation.phase\_windup\_gap\_bridge} (default off; it needs the
-accumulated mode, and the loader switches it off with a warning
-otherwise) replaces the restart for a gap $g$ with
-$T_{\mathrm{wu}}\le g<T_{\mathrm{br}}$, where $T_{\mathrm{br}}$ is
-\texttt{estimation.phase\_windup\_bridge\_max\_gap\_s} (default
-$900$\,s, the horizon of the network's phase-leveling carry).  The angle is
-walked across the gap through virtual epochs.  Cut the gap into
-$n=\lceil g/\Delta\rceil$ equal steps, with $\Delta$ =
-\texttt{estimation.phase\_windup\_bridge\_step\_s} (default $30$\,s,
-accepted in $(0,120]$).  The raw angle $\theta(\cdot)$ at a virtual epoch
-comes from the same routine as the epoch's own angle, with the satellite
-state taken from the orbit products and the receiver where it is now
-(\texttt{Geometry::getLookBackState}).  Each step is evaluated at its
-middle as well, and each half step is wrapped to half a cycle either way:
+The bridge acts on a gap $g=t_k-t_{k-1}$ with $\wulim\le g<T_{\mathrm{br}}$, where $T_{\mathrm{br}}$ is
+\texttt{estimation.phase\_windup\_bridge\_max\_gap\_s} (default \SI{900}{s}). It cuts the gap into $n=\lceil g/h\rceil$
+equal steps, where $h$ is \texttt{estimation.phase\_windup\_bridge\_step\_s} (default \SI{30}{s}). At the times
+$t'_j=t_{k-1}+j\,g/n$ and halfway between them it evaluates \Cref{eq:obsphys-windup-angle}, with the receiver at its
+present position. The changes over the half steps add up to $W$, which gives the number $m$ of whole turns:
 \begin{align}
-W &= \sum_{i=1}^{n}\Big[\operatorname{wrap}_{2\pi}\!\big(\theta(t_{i-\frac12})-\theta(t_{i-1})\big)
- + \operatorname{wrap}_{2\pi}\!\big(\theta(t_{i})-\theta(t_{i-\frac12})\big)\Big],
+W &= \sum_{j=1}^{n}\Big[\operatorname{wrap}_{2\pi}\!\big(\wuraw(t'_{j-\frac12})-\wuraw(t'_{j-1})\big)
+ + \operatorname{wrap}_{2\pi}\!\big(\wuraw(t'_{j})-\wuraw(t'_{j-\frac12})\big)\Big],
 \label{eq:obsphys-windup-walk}\\
-N &= \operatorname{round}\!\Big(\frac{A_{k-1}+W-\winddphi_k}{2\pi}\Big),
+m &= \operatorname{round}\!\Big(\frac{\wuacc_{k-1}+W-\wuraw_k}{2\pi}\Big),
+\qquad
+\wuacc_k = \wuraw_k + 2\pi m .
 \label{eq:obsphys-windup-bridge}
 \end{align}
-with $t_i=t_{k-1}+i\,g/n$.  The bridged
-angle is $A_k=\winddphi_k+2\pi N$: the fractional part is the epoch's own,
-and the walk supplies only the integer, so an error of the virtual
-geometry matters only if it moves the sum by a quarter of a cycle.  The
-walk is refused, and the restart happens as without the bridge, when a
-virtual epoch has no satellite state or a degenerate geometry; when the
-satellite is in the Earth's umbra there
-(\texttt{Planetary::isSatelliteEclipsing}, with
-\texttt{processing.eclipse\_shadow\_scale}); when it is in a GPS noon-turn
-window, widened by one step of orbit motion
-(\texttt{SatAttitude::inNoonTurnWindow}); when a half step moves the
-angle by a quarter of a cycle or more; and when
-$\lvert A_{k-1}+W-\winddphi_k-2\pi N\rvert$ exceeds a quarter of a cycle
-(\texttt{WindUpBridge::walk}).  Each attempt is counted by outcome
-(\texttt{WindUpBridge::Counters}), and the first attempts of a receiver
-are kept with their satellite, epoch and gap.  The setting is
-UNVALIDATED in \texttt{docs/CONFIG\_promotion\_ledger.json}: in a six-hour real-data case
-the restarts fell from 139 to 91 and the refloated arcs from 116 to 23
-with no change in the test station beyond \SI{0.3}{\milli\metre}
-(\texttt{docs/record/refound/WGB\_windup\_gap\_bridge\_2026-10-17.md}).  The
-simulator injects wind-up through the same function, so no simulated data
-can grade it.
+The bridge supplies only the integer $m$, so a small error of the computed angles has no effect. It gives up, and the
+accumulator restarts, in four cases:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The satellite has no orbit at one of these times, or the geometry is degenerate.
+\item At one of these times the satellite is in the shadow of the Earth, in a GPS noon turn, or within one step of such
+      a turn.
+\item The angle changes by a quarter of a turn or more over a half step.
+\item The computed angle $\wuacc_{k-1}+W$ and the result $\wuacc_k$ differ by more than a quarter of a turn.
+\end{itemize}
 
-\paragraph{One convention for the network, the user and the simulator.}
-The wind-up angle depends on the satellite attitude model, the sign rule
-of the dipoles and the accumulation mode.  A mismatch between the network
-and a user is absorbed by the user's ambiguities and is invisible in the
-variance factor.  The construction is declared by the compile-time
-constant \texttt{kWindUpYawModelId} $=$ \texttt{"nominal-wu93"}
-(\texttt{network/solve/Sbasis.hpp}), written into the contract line of
-every emitted product, and a product that declares another value is
-refused by \texttt{NetworkProductReader::checkContract}.  The bare token
-\texttt{"nominal"} names the earlier $(+,+)$ construction, whose products
-carry $2\varphi_{\mathrm{wu}}$ in their satellite clocks and phase biases.
-The suffix names a revision of the wind-up construction.  The token does
-not record the accumulation mode or the noon-turn setting, so those are
-held by configuration.  The network, the users and the
-simulator evaluate the same function: the simulator injects its
-wind-up through \texttt{GnssCorrections::computePhaseWindUp} in accumulated
-mode (\texttt{src/sim/EphemerisProvider.cpp}), so the simulated network,
-the network estimator and the user share one model.
+\paragraph{Agreement between network and user.}
+The satellite clocks and phase biases of the network contain its wind-up model, so a user must model the wind-up in the
+same way. A difference of whole turns goes into the user's ambiguities, and no residual shows it. The emitted product
+declares the construction of the angle, \texttt{nominal-wu93}, and its mode: off, fractional, or accumulated. The user
+compares both with its own and warns about a difference (\dcref{sec:net-wire-contract}{the section on the product
+file}).
 
-% ============================================================
-\subsection{Periodic relativistic clock correction}\label{sec:obsphys-rel}
-% ============================================================
+The product declares neither the yaw laws nor the correction of the Sun's position. A user with a configuration file
+of its own must therefore set \texttt{enable\_noon\_turn\_attitude}, \texttt{enable\_eclipse\_attitude}, and
+\texttt{enable\_sun\_frame\_correction} as the network did. The built-in user, the replay, and the live user take them
+from the network's configuration.
 
-A clock on an eccentric orbit runs at a varying rate relative to a clock
-on the geoid.  The broadcast or precise clock polynomial absorbs the
-constant and secular parts.  The \emph{periodic} part, caused by orbital
-eccentricity, must be applied separately.  The standard expression
-\cite{subirana2013gnss}, in
-\texttt{GnssCorrections::computeRelativisticCorrection}
-(\texttt{corrections/GnssCorrections.cpp}), is
-\begin{empheq}[box=\fbox]{equation}
-\delta t_{\mathrm{rel}}
-\;=\;
--\,\frac{2\,(\satpos\cdot\satvel)}{\sLight^{2}}
-\quad[\text{s}],
-\qquad
-\text{range term } = -\,\sLight\,\delta t_{\mathrm{rel}},
-\label{eq:obsphys-rel}
-\end{empheq}
-applied to the range by the $-\sLight\,\delta t_{\mathrm{rel}}$ term of
-the assembly \eqref{eq:obsphys-assembly} (\texttt{model/PppModel.cpp}).
-Two points need stating.
+The simulator calls the same functions, so simulated data cannot show an error of this model.
+\codenote{\texttt{GnssCorrections::windUpGeometry}, \texttt{GnssCorrections::computePhaseWindUp}, and
+\texttt{GnssCorrections::bridgeWindUpGap} in \texttt{corrections/GnssCorrections.cpp}, \texttt{WindUpBridge::walk} in
+\texttt{corrections/WindUpGapBridge.cpp}, \texttt{networkStopReturn} in \texttt{network/slip/StopReturn.cpp},
+\texttt{RealTimeEngine::walkWindUpThrough} in \texttt{realtime/RealTimeEngineWindUpRestart.cpp}}
 
-First, the dot product $\satpos\cdot\satvel$ is the same whether the
-position and velocity are expressed in the inertial frame or in the
-rotating ECEF frame.  The ECEF velocity is
-$\satvel_{\mathrm{ecef}} = \satvel_{\mathrm{inertial}} -
-\bm{\omega}_\oplus\times\satpos$, and
-$\satpos\cdot(\bm{\omega}_\oplus\times\satpos)=0$ because the cross
-product is orthogonal to $\satpos$.  The ECEF velocity from the
-broadcast ephemeris can therefore be used directly.
+% ------------------------------------------------------------
+\subsection{Satellite biases}\label{sec:obsphys-bias}
 
-Second, the periodic term is computed here because the IGS precise CLK
-product, by convention, contains only the constant and drift parts of
-the clock.  Applying \eqref{eq:obsphys-rel} supplies the periodic part
-consistently for both precise and broadcast clock sources.
+Each signal of a satellite has its own hardware delay. A bias product supplies known values, and the filter or the
+network can estimate the delays that no product covers.
 
-% ============================================================
-\subsection{Shapiro (gravitational-delay) correction}\label{sec:obsphys-shapiro}
-% ============================================================
-
-The Earth's gravitational potential slows and bends the signal.  The
-resulting Shapiro delay is a few centimetres
-\cite{subirana2013gnss}.  With $r_\sat=\lVert\satpos\rVert$,
-$r_\rx=\lVert\rxpos_\rx\rVert$ the geocentric radii and
-$r_{\sat\rx}=\lVert\satpos-\rxpos_\rx\rVert$ the satellite--receiver
-distance, the delay (in metres) is
-\begin{empheq}[box=\fbox]{equation}
-S^\sat_\rx
-\;=\;
-\frac{2\,GM}{\sLight^{2}}\,
-\ln\!\frac{r_\sat + r_\rx + r_{\sat\rx}}
-          {r_\sat + r_\rx - r_{\sat\rx}},
-\label{eq:obsphys-shapiro}
-\end{empheq}
-with $GM = 3.986005\times10^{14}\,\mathrm{m^3/s^2}$
-(\texttt{Constants::GRAVITATIONAL\_CONSTANT}, \texttt{common/Constants.hpp})
-and the formula as coded in \texttt{GnssCorrections.cpp}.  Since
-$r_{\sat\rx}<r_\sat+r_\rx$ the logarithm is positive, so $S^\sat_\rx>0$
-and the term is \emph{added} to the modelled range in
-\eqref{eq:obsphys-assembly} (\texttt{model/PppModel.cpp}).  It is
-$\sim$1--2\,cm for a typical MEO geometry.
-
-% ============================================================
-\subsection{Sagnac (Earth-rotation) correction}\label{sec:obsphys-sagnac}
-% ============================================================
-
-The pseudorange relates the satellite position at \emph{signal emission}
-to the receiver position at \emph{signal reception}, and both must be
-expressed in one ECEF frame.  The ECEF frame rotates with the Earth
-during the $\sim$70\,ms transit, so the emission-time satellite
-coordinates are rotated into the reception-time frame.  The engine
-applies the full rotation, not a scalar approximation.  With the
-geometric time-of-flight
-$\tau = \lVert\satpos_{\mathrm{em}}-\rxpos_\rx\rVert/\sLight$ and the
-Earth rotation rate $\omega_\oplus = 7.2921151467\times10^{-5}$\,rad/s
-(\texttt{common/Constants.hpp}), the emission-time position
-$\satpos_{\mathrm{em}}$ is rotated by $\theta=\omega_\oplus\tau$ about the
-$Z$ axis,
-\begin{empheq}[box=\fbox]{equation}
-\satpos
-=
-\bm{R}_z(\omega_\oplus\tau)\,\satpos_{\mathrm{em}},
-\qquad
-\bm{R}_z(\theta)
-=
-\begin{bmatrix}
-\;\;\cos\theta & \sin\theta & 0\\
--\sin\theta & \cos\theta & 0\\
-0 & 0 & 1
-\end{bmatrix},
-\label{eq:obsphys-sagnac}
-\end{empheq}
-after which $\geomrange^\sat_\rx=\lVert\satpos-\rxpos_\rx\rVert$ and the
-line of sight are computed from the rotated $\satpos$
-(\texttt{model/ModelGeometry.cpp}, the \texttt{rotateAndComputeTopo}
-lambda).  The Sagnac correction is therefore \emph{part of the geometric
-range}, which is why \eqref{eq:obsphys-assembly} has no separate Sagnac
-term.  An equivalent scalar form,
-$(\omega_\oplus/\sLight)\,(x_\sat y_\rx - y_\sat x_\rx)$, exists in the
-code as a \emph{diagnostic} only
-(\texttt{GnssCorrections::computeSagnacCorrection},
-\texttt{corrections/GnssCorrections.cpp}).  It is the first-order
-expansion of the rotation and is not used for modelling.  The
-\dcref{sec:products}{Orbit and Clock Product Evaluation document} refers
-to this section for the Sagnac rotation.  The same rotation
-$\bm{R}_z(\omega(t_{\mathrm{node}}-t_{\mathrm{query}}))$ is used at SP3
-interpolation time to rotate ephemeris nodes into the query-epoch frame
-(\texttt{model/ModelGeometry.cpp}), for numerical conditioning, as
-described with the products.
-
-% ============================================================
-\subsection{Group delays and inter-frequency biases}\label{sec:obsphys-bias}
-% ============================================================
-
-Two products supply deterministic values for the bias terms of the
-Foundations observation equations: the satellite code and phase biases
-$B^\sat_\sigl,\,b^\sat_\sigl$ and the receiver biases
-$B_{\rx,\sigl},\,b_{\rx,\sigl}$.  This section relates the products to
-those symbols.
-
-\paragraph{Signals of the reference configurations.}
-Both reference configurations
-(\texttt{config/golden/golden\_field\_refound.json} and
-\texttt{golden\_sim\_refound.json}) run GPS L1/L2 and Galileo E1/E5a in
-the dual-frequency mode (\texttt{processing.frequency\_mode} \texttt{dual}),
-with one signal per band chosen by the priority rule.  The Galileo priority
-list is \texttt{C1C}, \texttt{C1X}, \texttt{L1C}, \texttt{L1X},
-\texttt{C5Q}, \texttt{C5X}, \texttt{L5Q}, \texttt{L5X}: each band is admitted
-in both tracking families, the pilot-only signal (\texttt{C1C}, \texttt{C5Q})
-and the combined data-plus-pilot signal (\texttt{C1X}, \texttt{C5X}).  The
-clock datum across the two families belongs to the network
-(\dcref{sec:net-sbasis}{the S-basis section of the Network document}).
-
-\paragraph{Broadcast group delay.}
-The broadcast navigation message carries a per-system inter-frequency
-group delay (GPS $T_{\mathrm{GD}}$, Galileo BGD, BeiDou TGD).  It refers each
-signal's code hardware delay to the ionosphere-free combination used to
-generate the broadcast clock.  The observation model does not apply it as
-a correction: the broadcast clock of
-\dcref{sec:prod-bclock}{the product-evaluation document} omits it by
-convention, so that it matches the precise-clock baseline, and the
-ionosphere-free combination is free of it.  The satellite code bias of an
-uncombined row is the precise-product value below or an estimated state.
-The delay is used by the network as the level of the satellite
-geometry-free code bias.  For GPS the broadcast clock is the L1/L2
-ionosphere-free clock, so $d_1=\sLight\,T_{\mathrm{GD}}$ and
-$d_2=\gamma\,\sLight\,T_{\mathrm{GD}}$ with $\gamma=f_1^2/f_2^2$, which makes
-the ionosphere-free combination of the two delays exactly zero and the
-geometry-free combination exactly $\sLight\,T_{\mathrm{GD}}$:
-\begin{equation}
-\frac{f_1^{2}d_1-f_2^{2}d_2}{f_1^{2}-f_2^{2}} = 0,
-\qquad
-\frac{d_2-d_1}{\mu_2-\mu_1} = \sLight\,T_{\mathrm{GD}} .
-\label{eq:obsphys-tgd}
-\end{equation}
-With \texttt{network.sat\_gf\_datum} $=$ \texttt{broadcast\_tgd} (both
-reference configurations) one pin row per satellite fixes that
-combination, over the pair of the ionosphere-free pin, at
-$\sLight\,T_{\mathrm{GD}}$ for GPS and at $\sLight\,\mathrm{BGD}(\mathrm{E1},\mathrm{E5a})$ for
-Galileo, and the pin is carried in time
-(\texttt{network.sat\_gf\_datum\_time\_linked}).  The datum is developed in
-\dcref{sec:net-sbasis}{the S-basis section of the Network document}.
-
-\paragraph{Precise OSB / DCB biases.}
-When a precise bias product is loaded, the deterministic correction is the
-observable-specific bias (OSB) / differential code bias (DCB) entry for the
-exact (\sat,\sigl) pair, time-windowed against its validity interval and
-returned by \texttt{GnssCorrections::getBiasCorrection}
-(\texttt{corrections/GnssCorrections.cpp}).  This single scalar realises
-$B^\sat_\sigl$ (code) or $b^\sat_\sigl$ (phase) for that signal:
+\paragraph{Bias product.}
+A file in the Bias-SINEX format gives one observable-specific bias per satellite and signal, with the sign that it has
+in the raw observation. The modeled value therefore adds the bias:
 \begin{equation}
 B_{\mathrm{grp}} = \mathrm{bias}(\sat,\sigl,t),
 \qquad
-t_{\mathrm{start}} \le t \le t_{\mathrm{end}},
+t_{\mathrm{start}} \le t \le t_{\mathrm{end}} .
 \label{eq:obsphys-bias-window}
 \end{equation}
-with the application gated by
-\texttt{model\_corrections.enable\_code\_phase\_bias} (\texttt{model/PppModel.cpp};
-default on, and off in both reference configurations, where the network
-estimates the satellite code biases itself).  The
-bias index (\texttt{GnssCorrections::buildBiasIndex}) excludes two kinds
-of entry.
+Here $t$ is the epoch, and the record is valid from $t_{\mathrm{start}}$ to $t_{\mathrm{end}}$. The term
+$B_{\mathrm{grp}}$ stands for $-B^\sat_\sigl$ of \dcref{eq:obs-code}{the code equation} or $-b^\sat_\sigl$ of
+\dcref{eq:obs-phase}{the phase equation}.
 
-\emph{Zero-valued} code entries, such as the MGEX placeholder
-$\mathtt{C2I}/\mathtt{C6I}$ for BeiDou, are treated as \emph{absent}.
-Otherwise the model would apply a null correction and also suppress the
-estimated bias state for that (\sat,\sigl), leaving a real delay of tens
-of metres unmodelled.
+The engine takes the first record that names the satellite and the signal and covers the epoch. It uses neither the
+differential records of satellites nor the records of receivers. \texttt{files.use\_bias\_file} (default on, off in the
+reference configurations) decides whether a run reads such a file.
 
-\emph{GLONASS code} entries are also treated as missing.  The FDMA
-per-channel receiver delay cannot be represented by one value per
-(\sat,\sigl), so those signals use the estimated-state path
-(\texttt{corrections/GnssCorrections.cpp}).
+The filter estimates no bias for a signal that the product covers, and a record normally covers its signal. Two kinds of
+code records do not count, so the filter can still estimate a bias for their signals:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item A record with the value zero is a placeholder in some products.
+\item A GLONASS record cannot describe the receiver delay, which differs between the frequency channels. The modeled
+      value still adds the record, and the estimated bias takes up the rest.
+\end{itemize}
 
-\paragraph{Estimated vs.\ deterministic biases.}
-The estimator handles whatever the deterministic bias does not correct:
-mainly the receiver hardware delay $B_{\rx,\sigl},\,b_{\rx,\sigl}$, and
-any satellite delay that no product covers.  The receiver biases are
-common to all satellites on a signal.  They are absorbed by the receiver
-clock and inter-system bias states, or cancel under between-satellite
-differencing (\dcref{sec:diff}{the differencing section}).  The
-per-(\sat,\sigl) satellite code bias may be \emph{estimated} as a state
-when no product
-covers it (\texttt{estimation.estimate\_sat\_biases},
-\texttt{addSatelliteCodeBias} of \texttt{measurement/ObservationEquation.cpp}).
-The network estimator estimates the satellite code biases of both
-reference configurations through its own columns
-(\texttt{network.estimate\_sat\_code\_bias}).
-The state-allocation gate
-that prevents estimating a bias the products already supply,
-$\mathrm{hasBIA}(\sat,\sigl)$ from the static product, OR'd with
-$\mathrm{hasSsrCB}(\sat,\sigl)$ from the live stream, is documented with
-the SSR overlay (\dcref{eq:ssr-satbias-gate}{the satellite-bias
-gate of the SSR corrections document}); the present document supplies only the
-\emph{deterministic} half of that OR.
+\paragraph{Broadcast group delay.}
+The navigation message gives a group delay per satellite, $T_{\mathrm{GD}}$ for GPS and BGD for Galileo. The modeled
+value does not contain it. On the two bands that define the broadcast clock, the delay scales with the frequency like
+the ionosphere. An ionosphere-free combination therefore cancels it, and an uncombined filter absorbs it in the slant
+ionosphere. The network takes the group delay as the level of its satellite code biases (\dcref{sec:net-cbdatum}{the
+section on the code-bias datum}).
 
-\paragraph{Relation to the SSR overlay.}
-The streamed SSR code/phase OSB (\dcref{sec:ssr}{the SSR corrections
-document}) refines the \emph{same} $B^\sat_\sigl,\,b^\sat_\sigl$ terms in
-real time, as a known term of the observation equation
-(\texttt{addSsrBias} in \texttt{measurement/ObservationEquation.cpp}, with
-the sign constant \texttt{kSatBiasSign}) alongside the deterministic
-$B_{\mathrm{grp}}$ here.  The network estimator takes no SSR bias term,
-because it estimates the biases as states and importing the same quantity
-would count it twice.  The SSR bias is a per-(\sat,\sigl) scalar like
-\eqref{eq:obsphys-bias-window}.  The SSR \emph{orbit} delta is different:
-it is expressed in a radial/along/cross (RAC) frame
-(\dcref{eq:ssr-rac-frame}{the RAC frame of the SSR document}), which is
-\emph{not} the satellite body frame \eqref{eq:obsphys-bodyframe-matrix}
-of this document.  The RAC frame is built from the broadcast position
-and velocity to express an orbit correction.  The body frame is built
-from the Sun direction to orient the antenna.  The two frames differ in
-construction and in purpose.
-
-% ============================================================
-\subsection{Provenance and assembly}\label{sec:obsphys-provenance}
-% ============================================================
-
-All the deterministic corrections are combined in
-\texttt{model/PppModel.cpp}.  \texttt{computeBaseModeledValue}, shared by
-the iono-free-pair and uncombined paths, returns the sum
-\eqref{eq:obsphys-assembly}.  It calls
-\texttt{model/ModelGeometry.cpp} for the Sagnac-rotated geometric range
-\eqref{eq:obsphys-sagnac}, \texttt{model/Antenna.cpp} for the total
-antenna correction \eqref{eq:obsphys-antenna-total} (which in turn calls
-\texttt{model/SatAttitude.cpp} for the body frame and
-\texttt{corrections/GnssCorrections.cpp} for the wind-up), and
-\texttt{corrections/GnssCorrections.cpp} for the relativistic
-\eqref{eq:obsphys-rel}, Shapiro \eqref{eq:obsphys-shapiro} and bias
-\eqref{eq:obsphys-bias-window} terms.  The Sun and Moon ephemeris feeding
-the attitude frame \eqref{eq:obsphys-yaw-frame}, the Sun-elevation
-\eqref{eq:obsphys-beta}, the eclipse predicate
-\eqref{eq:obsphys-eclipse} and the wind-up
-\eqref{eq:obsphys-windup-dipoles} is produced by
-\texttt{model/Planetary.cpp} (an analytic RTKLIB/Meeus series rotated to
-ECEF through the IAU 1976/1980 precession-nutation chain, cached per epoch)
-and is documented in
-\dcref{sec:frames}{the Coordinate Frames and Time Systems document}.  Every
-term is a fixed physical model.  The user-facing knobs are enable toggles
-and the eclipse-shadow scale; they are cited rather than reproduced because
-they set \emph{whether} a correction is applied, never its functional form.
+\paragraph{Estimated and streamed biases.}
+The network estimates all satellite biases (\dcref{sec:net}{the chapter on the network}). A user takes them, or those of
+a correction stream, as a known term of the observation equation (\dcref{sec:ssr}{the chapter on corrections}). With
+\texttt{estimation.estimate\_sat\_biases} (default off) a single receiver estimates the satellite code biases that
+neither a product nor a stream covers (\dcref{sec:ssr-satbias-gate}{the section on published biases}). The biases of the
+receiver itself have states of their own (\dcref{sec:state}{the chapter on the state vector}).
+\codenote{\texttt{ProductParser::parseBia} in \texttt{products/ProductParser.cpp},
+\texttt{GnssCorrections::getBiasCorrection} and \texttt{GnssCorrections::buildBiasIndex} in
+\texttt{corrections/GnssCorrections.cpp}, \texttt{addSatelliteCodeBias} and \texttt{addSsrBias} in
+\texttt{measurement/ObservationEquation.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

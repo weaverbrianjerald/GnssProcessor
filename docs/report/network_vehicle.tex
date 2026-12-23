@@ -1,756 +1,571 @@
 % ============================================================
-%  The float ambiguity vehicle
+%  Float ambiguities in the network
+%  How a station carries its ambiguities and its other slow
+%  states from one epoch to the next, and how a satellite clock
+%  is tied to its last value.
 %
-%  The between-epoch ambiguity carry that the reference
-%  configurations arm (network.ambiguity_vehicle = float_kf).  The
-%  invariant DD carry of sec:net-carry is not armed by them.
-%
-%  Sources (code is ground truth), under src/core/network/ and
-%  include/network/: ar/AmbFloat, carry/Coupling, carry/CouplingExact,
-%  carry/LevelingCarry, carry/LocalCarryHarvest, solve/ClockAnchor,
-%  solve/PhaseDatum, solve/PhaseAnchorEpoch, solve/HandoverStransform,
-%  solve/RankGate, solve/Sbasis, assembly/ParamRegistry,
-%  state/BorderPrior, state/CarryDisposition, driver/RunTypes
-%  (LocalCarry), emit/ClockEmitRebase; config/GnssConfigLoadNetwork,
-%  config/GnssConfigNetworkPosture, config/golden/*_refound.json.
-%
-%  Standalone-compilable subfile (shares gnssreport.sty via the
-%  subfiles package).
+%  Sources, under src/core/ and include/:
+%  network/ar/AmbFloat, network/carry/Coupling,
+%  network/carry/CouplingExact, network/carry/CouplingAbsent,
+%  network/carry/ClockClone, network/carry/PivotFrameQ,
+%  network/carry/LocalCarryHarvest, network/carry/LevelingCarry,
+%  network/carry/PhaseColourCarry, network/slip/RawObservables,
+%  network/state/CarryDisposition, network/state/BorderPrior,
+%  network/solve/ClockAnchor, network/solve/PhaseDatum,
+%  network/solve/PhaseAnchorEpoch, network/driver/RunTypes,
+%  config/GnssConfigLoadNetwork.
+%  Standalone-compilable subfile.
 % ============================================================
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
 
-\section{The float ambiguity vehicle}
-\label{sec:net-vehicle}
+\section{Float ambiguities in the network}\label{sec:net-vehicle}
 
-% Shared with the Network-mode and carry documents; \providecommand so the
-% subfiles can be combined in any order without a redefinition error.
-\providecommand{\Nss}{\bm{N}_{ss}}            % shared (satellite) normal block
-\providecommand{\Nrr}{\bm{N}_{rr}}            % per-station local normal block
-\providecommand{\Nsr}{\bm{N}_{sr}}            % shared<->local cross block
-\providecommand{\redNss}{\tilde{\bm{N}}_{ss}} % Schur-reduced shared normals
-\providecommand{\redus}{\tilde{\bm{u}}_s}     % Schur-reduced shared RHS
-\providecommand{\xshared}{\bm{x}_s}           % shared satellite-parameter estimate
-\providecommand{\xlocal}[1]{\bm{x}_{#1}}      % station r's private nuisance block
-% Doc-local, deliberately non-trivial names (see the subfiles macro-collision note).
-\providecommand{\vehM}[1]{\bm{m}_{#1}}        % border coefficients of carried column #1
-\providecommand{\vehSig}{\bm{\Sigma}_{C}}     % joint covariance of a station's carried block
-\providecommand{\vehF}{\bm{F}_{\!S}}          % (P_SS + Q_S)^{-1} of the exact update
-\providecommand{\vehxlin}[1]{x^{\mathrm{lin}}_{#1}} % linearisation point of column #1
+% Macros of this chapter, with distinctive names because all chapters share one volume.
+\providecommand{\vehM}[1]{\bm{m}_{#1}}                % border coefficients of carried column #1
+\providecommand{\vehSig}{\bm{\Sigma}}                 % joint covariance of a station's block
+\providecommand{\vehInfo}{\bm{\Lambda}}               % information matrix of the border prior
+\providecommand{\vehxlin}[1]{x^{\mathrm{lin}}_{#1}}   % linearization point of column #1
+\providecommand{\vehmed}{\operatorname*{med}}         % median
+\providecommand{\vehvar}{\operatorname{var}}          % variance of a contrast
 
-The reference configurations (\texttt{config/golden/golden\_field\_refound.json}
-for real data, \texttt{config/golden/golden\_sim\_refound.json} for the
-simulated network) carry the carrier-phase ambiguities between epochs as
-float states of each station's local block. The invariant double-difference
-carry of \dcref{sec:net-carry}{the between-epoch carry section} is off
-(\texttt{network.carry\_invariant} false), and the loader refuses the float
-vehicle on a configuration that enables it. The invariant carry transports only
-the gauge-free chords and folds them through door~3 after the reduction
-(\dcref{sec:net-carry-doors}{the three doors}). The float vehicle
-transports every station's own ambiguity columns, conditional on the
-border, as rows of that station's block before the reduction. Gauge
-invariance then comes from each row's full border regression
-(\Cref{sec:net-vehicle-column}) and from the held phase-datum basis
-(\Cref{sec:net-vehicle-basis}). The ambiguity process noise is zero: the
-parameter registry (\texttt{network/assembly/ParamRegistry}) takes it from
-\texttt{network.phase\_leveling\_q\_amb} (class \texttt{leveling\_ambiguity}
-of \texttt{network.process\_noise}), loader default $0$, kept by the
-reference configurations. The loader requires \texttt{network.phase\_leveling}
-and \texttt{network.carry\_conditional\_coupling} (which itself requires
-\texttt{network.shared\_carry\_full\_cov}) and forces the retired
-station-block switch \texttt{network.phase\_leveling\_local\_block} off,
-because the vehicle supplies the joint block structurally.
+A station that tracks one satellite on one signal forms an \emph{arc}. The ambiguity of an arc stays constant until a
+slip, so the network carries it from epoch to epoch. It is a real-valued state of the station and has no process noise.
+The code calls this method the \emph{float ambiguity vehicle} (\texttt{network.ambiguity\_vehicle}, default
+\texttt{level}, reference value \texttt{float\_kf}). The default value gives each ambiguity a separate prior. The ring
+fix decides the integers of the network from these floats (\dcref{sec:net-ringfix}{the chapter on integer fixing}).
 
-% ============================================================
-\subsection{The armed posture}
-\label{sec:net-vehicle-posture}
+\dcref{sec:net-carry}{The chapter on carried information} derives the row that carries one state. This chapter joins the
+rows of a station in one block and updates them from epoch to epoch. It then describes the response to a broken arc and
+the anchor that ties each satellite clock to its last value. The last subsection covers the phase datum of the frozen
+float configurations.
 
-\Cref{tab:net-vehicle-knobs} lists the settings both reference
-configurations arm that change the estimate or the emitted product and
-belong to the ambiguity carry (the \texttt{network.} prefix omitted).
+\subsection{Steps of an epoch}\label{sec:net-vehicle-epoch}
 
-\begin{table}[htbp]
-\centering
-\footnotesize
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}@{}}
-\toprule
-setting = reference value (loader default) & mechanism & where \\
-\midrule
-\texttt{ambiguity\_vehicle} = \texttt{float\_kf} (\texttt{level}) &
-  joint local block; bounded drop &
-  \Cref{sec:net-vehicle-block,sec:net-vehicle-drop} \\
-\texttt{phase\_leveling} = true (false) &
-  the station-local carry the vehicle folds &
-  \Cref{sec:net-vehicle-column} \\
-\texttt{carry\_conditional\_coupling}, \texttt{carry\_coupling\_time\_update}, \texttt{carry\_coupling\_gauge\_project}, \texttt{carry\_coupling\_reinit\_sources} = true (false) &
-  border regression rows; scalar $\kappa$ fallback; gauge restore; re-realised columns routed as departed &
-  \Cref{sec:net-vehicle-column,sec:net-vehicle-tu} \\
-\texttt{shared\_carry\_full\_cov} = true (false) &
-  dense border carry $\bm{P}$ &
-  \Cref{sec:net-vehicle-tu} \\
-\texttt{station\_prior\_before\_pd} = true (false) &
-  receiver DCB datum rows inside the tested block &
-  \Cref{sec:net-vehicle-column} \\
-\texttt{phase\_datum\_prioritized}, \texttt{phase\_datum\_held\_basis} = true (false) &
-  per-(satellite, signal) anchor, elected and held &
-  \Cref{sec:net-vehicle-basis} \\
-\texttt{phase\_datum\_handover\_continuous} = true (false); \texttt{phase\_datum\_handover\_max\_var\_m2} = 0.01 (1.0) &
-  successor pinned at its carried level &
-  \Cref{sec:net-vehicle-basis} \\
-\texttt{phase\_anchor\_carry\_reref}, \texttt{phase\_datum\_held\_cold\_release}, \texttt{phase\_datum\_held\_mark\_cold} = true (false) &
-  cold handover erased and marginalised, declared &
-  \Cref{sec:net-vehicle-basis} \\
-\texttt{phase\_datum\_gate\_drop\_erase} = true (false); \texttt{phase\_datum\_min\_stations} = 2 (1) &
-  erase at the coverage gate's drop edge &
-  \Cref{sec:net-vehicle-drop} \\
-\texttt{handover\_stransform} = true (false) &
-  clock-pivot S-transform of the border carry &
-  \Cref{sec:net-vehicle-basis} \\
-\texttt{rank\_gate\_tol} = $10^{-11}$ ($10^{-9}$); \texttt{sbasis\_complete} = true (false) &
-  gate and heal cutoff; completion of realised near-null directions &
-  \Cref{sec:net-vehicle-basis} \\
-\texttt{carry\_coupling\_exact\_update}, \texttt{carry\_rx\_code\_bias\_in\_block}, \texttt{amb\_float\_drop\_decouple\_always} = true (false) &
-  exact time update; receiver code bias in the block; drop always decouples &
-  \Cref{sec:net-vehicle-tu,sec:net-vehicle-drop} \\
-\texttt{clock\_temporal\_anchor} = true (false); \texttt{clock\_anchor\_q} = $2.9\times10^{-8}$ ($10^{-4}$); \texttt{clock\_anchor\_var\_floor\_m2} = $10^{-5}$ (0); \texttt{clock\_anchor\_guard\_space} = \texttt{phase} (\texttt{clock}) &
-  binding satellite-clock carry; guard on the phase-visible clock &
-  \Cref{sec:net-vehicle-tu} \\
-\midrule
-\multicolumn{3}{@{}p{0.97\linewidth}@{}}{Event-response and emitted-product settings, documented in
-  \dcref{sec:net-wire}{the event-response and emitted-product section}:} \\
-\texttt{cycle\_slip.relevel\_free\_epoch}; \texttt{cycle\_slip.mw\_reflag\_skip}; \texttt{cycle\_slip.windup\_restart\_refloat}; \texttt{estimation.accumulate\_phase\_windup} &
-  free-epoch latch; one slip frees an arc once; wind-up restart response & \\
-\texttt{readmit\_seed\_horizon\_s} = 3900 (0); \texttt{readmit\_seed\_mirrors}; \texttt{cycle\_slip.gap\_reentry\_relevel}; \texttt{cycle\_slip.gap\_reentry\_per\_signal}; \texttt{cycle\_slip.tracker\_modeled\_first} &
-  re-admission seeds; per-row and per-signal gap re-entry & \\
-\texttt{gross\_los\_screen}; \texttt{gross\_los\_cold\_bound\_m} = 12 (0) &
-  acting code-row tier per line of sight & \\
-\texttt{emit\_pb\_hold}; \texttt{emit\_pb\_hold\_phase\_clock}; \texttt{closed\_loop.pb\_hold\_presence\_flip} &
-  generation hold; level step moved to the held bias; presence edges at the user & \\
-\texttt{clock\_disc\_jump\_test}; \texttt{emit\_clock\_frame\_hold}; \texttt{emit\_clock\_disc}; \texttt{emit\_ura} &
-  clock step test; held clock frame; clock discontinuity counter; quality channel & \\
-\bottomrule
-\end{tabular}
-\caption{Settings of the float ambiguity vehicle armed by both reference
-configurations. Values in parentheses are loader defaults.}
-\label{tab:net-vehicle-knobs}
-\end{table}
+\dcref{tab:net-epoch}{The table of one epoch} numbers the ten steps of an epoch. These parts of them concern the carried
+states:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{Step 2, PASS~A.} The slip tests find the broken arcs and measure the size of each break.
+\item \emph{Step 4, datum.} The phase datum chooses its pins, which define the frame of the phase biases. It moves the
+      carried values into the new frame, or erases them when the step is unknown (\dcref{sec:net-chain-events}{the
+      section on changes of the tree}).
+\item \emph{Step 5, carried information.} The ring fix keeps or releases its held integers. The network then raises the
+      variances of the ambiguities on broken arcs (\Cref{sec:net-vehicle-drop}). It also decides the process noise of
+      every satellite clock and bias (\Cref{sec:net-vehicle-tu}).
+\item \emph{Step 6, PASS~B.} Every station builds its rows: the observations, the pins of the datum, the block of its
+      carried states (\Cref{sec:net-vehicle-block}), and the held integers.
+\item \emph{Step 7, solve.} The network eliminates the station parameters, adds the prior of the satellite parameters,
+      and solves (\dcref{sec:net-schur}{the section on the Schur reduction}). It then tests the satellite clocks
+      (\Cref{sec:net-vehicle-clock}) and the phase residuals (\dcref{sec:stoch-net-raim}{the section on network RAIM}).
+\item \emph{Step 8, integers and product.} The ring fix decides new integers, and the network emits the product.
+\item \emph{Step 9, harvest and tests.} The \emph{harvest} stores the carried states of every station from the solution.
+      The residual tests then raise the variances of stored states or erase them.
+\item \emph{Step 10, stations and storage.} The network stores the satellite parameters with their covariance.
+\end{itemize}
+The first harvest waits until the network has emitted six epochs (\texttt{network.phase\_leveling\_warmup\_epochs},
+default 6). The satellite clocks converge during these epochs, and an ambiguity carried from them would keep the clock
+errors. The prior of the satellite parameters acts from the second epoch on.
+\codenote{\texttt{Application::networkProcessEpoch\_} in \texttt{network/driver/ApplicationNetworkEpoch.cpp},
+\texttt{networkHarvestLocalCarries} in \texttt{network/carry/LocalCarryHarvest.cpp},
+\texttt{networkHarvestAmbiguityStation} in \texttt{network/carry/LevelingCarry.cpp}}
 
-\paragraph{Built and not armed.}
-\texttt{network.amb\_float\_birth\_var\_m2} is absent, so its default $0$
-disables the birth floor of \Cref{eq:veh-floor}; the drop-only floor
-\texttt{network.amb\_float\_drop\_var\_m2} is $0$;
-\texttt{network.amb\_float\_declared\_handover},
-\texttt{network.carry\_rebase\_complete},
-\texttt{network.carry\_coupling\_exact\_cross},
-\texttt{network.handover\_stransform\_before\_rows},
-\texttt{network.handover\_stransform\_dense},
-\texttt{network.carry\_coupling\_clock\_clone},
-\texttt{network.carry\_coupling\_shared\_history} and
-\texttt{network.ctu\_switch\_on\_resume} are off. The clock clone and the
-shared history carry the satellite-clock uncertainty shared between the
-rows of one satellite; the self-contained clock level they were built for
-fails against an external clock product over several days (the two
-keys' rows in \texttt{docs/CONFIG\_promotion\_ledger.json}), so both stay off.
-The retired keys \texttt{network.phase\_leveling\_los\_scale},
-\texttt{network.carry\_coupling\_joint\_whiten} and
-\texttt{network.amb\_float\_q\_m2s} no longer exist.
+\subsection{The joint block}\label{sec:net-vehicle-block}\label{sec:net-vehicle-column}
 
-% ============================================================
-\subsection{The carried local column}
-\label{sec:net-vehicle-column}
-
-\paragraph{The entry.}
-\texttt{LocalCarry} (\texttt{network/driver/RunTypes}) is keyed by
-(station, satellite, signal) in the arc table (\texttt{net::ArcState}).
-After the accepted solve the harvest
-(\texttt{networkHarvestLocalCarries}, ambiguity rows in
-\texttt{networkHarvestAmbiguityStation} of
-\texttt{network/carry/LevelingCarry}) writes, for carried column $c$ of
-station $\rx$ (ambiguity in metres),
+A station carries every ambiguity without a pin, its wet delay, its receiver biases, its phase colors, and its position
+offset (\dcref{tab:carry-families}{the table of carried families}). Each state $x_c$ enters the next epoch through one
+row. The row joins $x_c$ to the \emph{border} $\xshared$, which holds the clocks and biases of the satellites
+(\dcref{eq:carry-condrow}{the row of a carried column}). The harvest supplies four quantities for it
+(\dcref{eq:carry-harvest}{the equations of the harvest}):
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item the value $\hat x_c$,
+\item the variance $v_c$ for a known border,
+\item the coefficients $\vehM{c}$ on the border,
+\item the covariances $C_{cc'}$ with the other carried states $c'$ of the station, also for a known border.
+\end{itemize}
+The states of a station share errors, so their rows enter as one block with a joint covariance matrix $\vehSig$. Its
+diagonal holds the updated variances $\sigma_c^2$ of \Cref{eq:veh-exactrow}, and the harvested covariances fill the
+rest:
 \begin{equation}
-\hat a_c = \vehxlin{c} + \widehat{\delta x}_c,
+(\vehSig)_{cc} = \sigma_c^2,
 \qquad
-v_c = \big(\Nrr^{-1}\big)_{cc},
-\qquad
-\vehM{c} = \Nsr\,\Nrr^{-1}\bm{e}_c,
-\qquad
-C_{cc'} = \big(\Nrr^{-1}\big)_{cc'} :
-\label{eq:veh-harvest}
-\end{equation}
-\texttt{value\_abs}, the pure conditional variance \texttt{var}, the border
-regression \texttt{coupling} (one term per border column $j$ above
-\texttt{kCouplingSparsifyRelThresh} of the row maximum, with the solved
-value $\hat s_j$ and the datum-frame variance $p_j$, $0$ when pinned) and
-the cross-covariance block \texttt{blk}, all from one local solve
-$\Nrr^{-1}\bm{e}_c$ (\texttt{stationRegression}). The entry also keeps
-\texttt{var\_first} (the first-stash $v_c$), \texttt{var\_birth}, the
-birth stamps and \texttt{relevel\_s}, the time of the last re-level. The
-anchored column of each family is excluded at inject and harvest: its
-value is the datum.
-
-\paragraph{Why the regression row.}
-With $\bm{u}_\rx = \xlocal{\rx} + (\Nrr^{\,\rx})^{-1}\Nsr^{\,\rx\Tr}\xshared$,
-completing the square in each station's block of
-\dcref{eq:net-arrowhead}{the arrowhead system} splits the posterior
-quadratic form exactly:
-\begin{equation}
-(\bm{x}-\hat{\bm{x}})^\Tr\bm{N}(\bm{x}-\hat{\bm{x}})
- = (\xshared-\hat{\bm{x}}_s)^\Tr\redNss(\xshared-\hat{\bm{x}}_s)
- + \sum_{\rx}(\bm{u}_\rx-\hat{\bm{u}}_\rx)^\Tr\Nrr^{\,\rx}(\bm{u}_\rx-\hat{\bm{u}}_\rx).
-\label{eq:veh-split}
-\end{equation}
-Door~1 carries the border term. The vehicle carries the second: component
-$c$ of $\bm{u}_\rx$ is $x_c + \vehM{c}^\Tr\xshared$, with conditional
-covariance $(\Nrr^{\,\rx})^{-1}$, and becomes the pseudo-observation
-\begin{equation}
-\delta x_c + \vehM{c}^\Tr\xshared
- = \big(\hat a_c - \vehxlin{c}\big) + \vehM{c}^\Tr\hat{\bm{s}} + \epsilon_c ,
-\qquad \epsilon_c \sim N(0,\sigma_c^2),
-\label{eq:veh-row}
-\end{equation}
-with $\sigma_c^2 = v_c$ before the time update
-(\Cref{sec:net-vehicle-tu}). A row stating $\hat a_c$ at $v_c$ with no
-border coefficients would state the border along $\vehM{c}$ a second time,
-on top of door~1.
-
-\paragraph{Linearisation invariance.}
-Replacing $\vehxlin{c}$ by $\vehxlin{c}+\delta$ maps $\delta x_c \mapsto
-\delta x_c - \delta$ and the right-hand side of \Cref{eq:veh-row} by
-$-\delta$. Storing the absolute $\hat a_c$ makes a shift of the
-linearisation point an exact solve no-op.
-
-\paragraph{Gauge invariance.}
-Every data row of station $\rx$ satisfies
-$\bm{A}_{s,\rx}\bm{g}_s + \bm{A}_{r,\rx}\bm{g}_r = \bm{0}$ along each
-structural gauge direction, hence
-$\Nsr^{\,\rx\Tr}\bm{g}_s + \Nrr^{\,\rx}\bm{g}_r = \bm{0}$ and
-\begin{equation}
-\vehM{c}^\Tr\bm{g}_s = -\,g_r(c):
-\label{eq:veh-gauge}
-\end{equation}
-the row of \Cref{eq:veh-row} is blind to every gauge, provided the
-datum-pinned terms are kept. Without them every row observes the clock
-gauge and the null-space gate withholds.
-
-\paragraph{Which door.}
-The row's increment lands in station $\rx$'s own $\Nss^{\,\rx}$,
-$\Nsr^{\,\rx}$, $\Nrr^{\,\rx}$, so the arrowhead is preserved. It is an
-observation of that station: \texttt{appendCouplingRows}
-(\texttt{network/carry/Coupling}) appends it to
-$\bm{A}_{s,\rx}$, $\bm{A}_{r,\rx}$, $\bm{W}_\rx$, $\bm{y}_\rx$, and it
-enters through \texttt{addStation}. Like door~2 it precedes the reduction;
-unlike door~2 it also adds to the station's border blocks. The phase-datum
-pins are $\bm{A}_r$ rows of weight $10^{10}$ with right-hand side
-$t - \vehxlin{c}$. No carried prior folds before
-\texttt{network.phase\_leveling\_warmup\_epochs} emitted epochs (default 6).
-The rows are built in the parallel station produce of PASS~B as the steps
-\texttt{kStationBuildSteps} and \texttt{kStationCarrySteps} of
-\texttt{network/assembly/StationBuild}.
-
-\paragraph{Station prior before the PD test.}
-\texttt{addStation} rejects a station whose $\Nrr$ factor fails the
-positive-definiteness pivot test. With
-\texttt{network.station\_prior\_before\_pd} the receiver DCB datum rows
-($\Lambda = 1/\sigma^2$, $\sigma$ =
-\texttt{network.rx\_code\_bias\_datum\_sigma\_m}, $\eta = -\Lambda\,
-\vehxlin{c}$) are folded into a copy of $\Nrr$, $\bm{u}_r$ before the test
-(\texttt{StationPrior}) and withheld from the later \texttt{addStationPrior}
-call; without the setting, stations were rejected for that missing row. On
-the reference configurations every carried ambiguity row and in-block
-receiver code-bias row is also a row of $\bm{A}_{r,\rx}$, so the test
-judges the block the solve uses.
-
-% ============================================================
-\subsection{The joint local block}
-\label{sec:net-vehicle-block}
-
-Under \texttt{float\_kf}, \texttt{NetworkKnobs::pl\_local\_block} follows
-the vehicle and \texttt{CouplingRowBuilder::buildLocalBlock} folds each
-station's carried columns jointly (given
-\texttt{carry\_conditional\_coupling}). For the columns $C$ that pass the
-inject predicates (present, not gauge-pinned, not pending a reseed, finite
-$\vehxlin{c}$, a live entry), with the row ingredients $(\vehM{c}, y_c,
-\sigma_c^2)$ of \Cref{sec:net-vehicle-tu},
-\begin{equation}
-(\vehSig)_{ii} = \sigma_{c_i}^2,
-\qquad
-(\vehSig)_{ij} =
+(\vehSig)_{cc'} =
 \begin{cases}
-C_{c_ic_j} & \text{same harvest block},\\
-0 & \text{otherwise (counted)},
+C_{cc'} & c \text{ and } c' \text{ from the same harvest},\\
+0 & \text{otherwise},
 \end{cases}
 \qquad
-\vehSig = \bm{L}\bm{L}^\Tr,
+\vehSig = \bm{L}\bm{L}^\Tr .
 \label{eq:veh-block}
 \end{equation}
-and the station receives the unit-weight rows
-$\bm{L}^{-1}[\,\bm{I}_C \mid \bm{M}_C \mid \bm{y}_C\,]$
-(\texttt{whitenLocalBlock}). Each block of $\vehSig$ is a principal
-submatrix of one posterior, so $\vehSig$ is positive-definite by
-construction; after one ridge retry a failed factor reverts the station to
-per-column rows, counted. A column refloated within the epoch has its row
-and column deleted before the factor: an exact marginalisation. The
-receiver code bias joins the same block (\Cref{sec:net-vehicle-tu},
-paragraph on the receiver code bias in the block).
+With the Cholesky factor $\bm{L}$ the station receives the whitened rows $\bm{L}^{-1}[\,\bm{I}\mid\bm{M}\mid\bm{y}\,]$
+of unit weight. The identity stands on the carried columns, and row $c$ of $\bm{M}$ holds the updated border
+coefficients $\vehM{c}^\Tr$. The right-hand side is
+$y_c = \hat x_c - \vehxlin{c} + \vehM{c}^\Tr\hat{\bm{x}}_s$, with the linearization point $\vehxlin{c}$ and the carried
+border $\hat{\bm{x}}_s$.
 
-$\vehSig$ is the joint conditional covariance of $\bm{u}_C$ with every
-non-carried local integrated out. Independent rows fold
-$\mathrm{diag}(\vehSig)^{-1}$. For $n$ columns of variance $\sigma^2$ and
-pairwise correlation $\rho$, along $\bm{v} = \bm{1}/\sqrt{n}$,
+The harvest has already integrated out the parameters that the station does not carry, such as its clock and its slant
+ionospheres. A phase color decays between two epochs, so the block takes its decayed values
+(\dcref{eq:carry-color}{the decay of a phase color}).
+
+\paragraph{Common errors.}
+The two ambiguities of a line of sight share the error of its slant ionosphere, and all states share the error of the
+receiver clock. Separate rows would treat these errors as independent. For $n$ states with the variance $\sigma^2$ and
+the pairwise correlation $\varrho$, the block and the separate rows hold this information along the common direction
+$\bm{v} = \bm{1}/\sqrt{n}$:
 \begin{equation}
-\bm{v}^\Tr\vehSig^{-1}\bm{v} = \frac{1}{\sigma^2\,[1+(n-1)\rho]},
+\bm{v}^\Tr\vehSig^{-1}\bm{v} = \frac{1}{\sigma^2\,[1+(n-1)\varrho]},
 \qquad
-\bm{v}^\Tr\mathrm{diag}(\vehSig)^{-1}\bm{v} = \frac{1}{\sigma^2},
+\bm{v}^\Tr\mathrm{diag}(\vehSig)^{-1}\bm{v} = \frac{1}{\sigma^2} .
 \label{eq:veh-overcount}
 \end{equation}
-an over-count of $1+(n-1)\rho$ along the directions the non-carried locals
-share: the slant ionosphere of a line of sight's two bands, and the
-receiver clock, zenith wet delay and receiver DCB of every column. The
-block is exact in every local-local direction given the border.
+The separate rows overstate it by the factor $1+(n-1)\varrho$.
 
-% ============================================================
-\subsection{Birth prior and the bounded drop}
-\label{sec:net-vehicle-drop}
+\paragraph{Refloat within an epoch.}
+A residual test can \emph{refloat} an ambiguity, which removes its carried prior and repeats the solve
+(\dcref{sec:stoch-net-raim}{the section on network RAIM}). The network then deletes the row and the column of this
+ambiguity from $\vehSig$ and whitens the block again. The result is the exact marginal of the other states.
 
-\paragraph{Birth.}
-A new arc folds no carried prior in its first epoch; a prior from the
-same epoch's data would count it twice. The first harvest records
-$\sigma^2_{\mathrm{first}} = v_c$ and sets, once,
-\begin{equation}
-\sigma^2_{\mathrm{birth}} = \max\{\sigma^2_{\mathrm{first}},\ f(e)\},
-\qquad
-f(e) = \frac{\sigma^2_{\mathrm{zen}}}{\big[\sin\max(e,\,5^\circ)\big]^{2p}}
-\label{eq:veh-floor}
-\end{equation}
-(\texttt{ambFloatBirthFloor}), with $\sigma^2_{\mathrm{zen}}$ =
-\texttt{network.amb\_float\_birth\_var\_m2} and $p$ =
-\texttt{filter.code\_elevation\_power}, the code weights' mapping, because
-the floor states what a code-determined level is worth. An unknown
-elevation reads as zenith; $\sigma^2_{\mathrm{zen}} \le 0$ gives $f \equiv
-0$. On the reference configurations $\sigma^2_{\mathrm{birth}} =
-\sigma^2_{\mathrm{first}}$.
+\paragraph{Failed factorization.}
+When $\vehSig$ does not factor, the network adds $10^{-12}$ of its largest variance to the diagonal and tries once more.
+After a second failure the ambiguities, the wet delay, the phase colors, and the position offsets enter as separate
+rows. The receiver biases enter without their carried prior. A run ends with an error if more than \SI{1}{\percent} of
+its station blocks failed in this way. The complete block, with the observations and the pins, must also pass a rank
+test (\dcref{sec:sta-block}{the section on the normal block of a station}).
+\codenote{\texttt{networkStationLocalBlock} and \texttt{CouplingRowBuilder::buildLocalBlock} in
+\texttt{network/carry/Coupling.cpp}, \texttt{whitenLocalBlock} in \texttt{network/driver/RunTypes.hpp},
+\texttt{networkAmbVehicleRunEnd} in \texttt{network/ar/AmbFloat.cpp}}
 
-\paragraph{The drop.}
-A slip lowers confidence in the level and keeps the arc's identity.
-\texttt{ambFloatDrop} (through \texttt{ambFloatDropFloored}) sets
-\begin{equation}
-\sigma^2_{\mathrm{tgt}} = \max\{\sigma^2_{\mathrm{birth}},\ \sigma^2_{\mathrm{first}},\ f_b(e),\ f_d(e)\},
-\qquad
-\sigma_c^2 < \sigma^2_{\mathrm{tgt}} \;\Rightarrow\;
-\sigma_c^2 \leftarrow \sigma^2_{\mathrm{tgt}},\;\;
-\vehM{c} \leftarrow \varnothing,\;\;
-C_{c\,\cdot} \leftarrow \varnothing ,
-\label{eq:veh-drop}
-\end{equation}
-with $f_b$, $f_d$ the floor at the birth floor and at
-\texttt{network.amb\_float\_drop\_var\_m2}. The age clock restarts;
-$\hat a_c$, \texttt{var\_first}, \texttt{var\_birth}, the birth stamps,
-\texttt{last\_seen\_s} and \texttt{n\_folds} are kept. A drop only loosens:
-for $\sigma_c^2 \ge \sigma^2_{\mathrm{tgt}}$ it is idempotent, and
-\texttt{network.amb\_float\_drop\_decouple\_always} makes that branch clear
-the regression and block row too. Without it an arc slipping one epoch
-after birth kept its pre-slip regression and cross terms, and under the
-exact update its stale value went into the satellite clocks. On the
-reference configurations $\sigma^2_{\mathrm{tgt}} = \sigma^2_{\mathrm{first}}$;
-the prior still folds in the same epoch.
+\subsection{Time update of the carried rows}\label{sec:net-vehicle-tu}
 
-\paragraph{Causes.}
-\texttt{networkAmbFloatApplyDrops} (\texttt{networkAmbFloatDropEpoch} in
-the epoch spine) runs between the PASS-A slip scans and PASS~B, so the
-inject folds at birth strength where the leveling vehicle skips:
-\texttt{relevel\_free} (the latched free set of
-\texttt{network.cycle\_slip.relevel\_free\_epoch}: slip detectors, gap
-re-entry and wind-up restart) and \texttt{stale\_gap} (gap above
-\texttt{network.phase\_leveling\_max\_gap\_s}, reference value 900~s,
-default 120~s). \texttt{networkPostFitRaim} drops on \texttt{t4\_attrib}
-and \texttt{t3\_consensus}, where the leveling vehicle erases. Under the
-held basis each latched arc is stamped in the station row's
-\texttt{amb\_flag\_ep}. The causes are the constants of
-\texttt{AmbDropCause}. An optional maturity gate on the isolated-arc
-refloats of post-fit RAIM (\texttt{network.raim\_refloat\_maturity\_gate},
-off) holds a refloat on an arc younger than its horizon; the gate and its
-telemetry belong to the quality-control chapter
-(\dcref{sec:stoch-net-raim}{the network RAIM section}), and the vehicle
-sees it only as the absence of that drop.
+A stored row relates $x_c$ to the border of its own epoch. The border has since moved to
+$\xshared^{+}\sim N(\xshared,\Qmat)$, so the network restates the row on the new border. The row and the prior of the
+border must assume the same process noise $\Qmat$. The network therefore decides the noise of every satellite parameter
+once, before the stations build their rows.
 
-\paragraph{The erases that remain.}
-The post-harvest prune erases an arc unseen past
-\texttt{network.phase\_leveling\_max\_gap\_s}. On the reference
-configurations three more responses erase carried ambiguities: the gross
-line-of-sight screen (\texttt{network.gross\_los\_bound} off;
-\dcref{sec:net-wire-gross}{the gross line-of-sight section}), the anchor re-reference
-(\Cref{sec:net-vehicle-basis}), and the coverage gate's drop edge, where the
-survivor's carried ambiguity would absorb the removed bias.
-
-\paragraph{Both edges.}
-A mechanism that changes which information reaches which states is an event
-at both edges. The decoupling edge is bounded: a free epoch opens a
-direction the border re-balances into, mainly the satellite clock, since the
-anchor pin holds the phase bias; the drop removes information down to a
-stated level. The re-coupling edge re-validates: the arc re-enters as an
-uncoupled row at $\sigma^2_{\mathrm{tgt}}$, its cross terms read as pair
-misses until the next harvest, and it re-earns its variance from the data.
-Drops are counted by cause and traced in the trace file
-\texttt{network\_amb\_state.csv}.
-
-% ============================================================
-\subsection{The held S-basis}
-\label{sec:net-vehicle-basis}
-
-\paragraph{The family gauge.}
-Each (satellite $\sat$, signal $\sigl$) family carries the gauge
-\begin{equation}
-G(c):\qquad a^{\sat}_{\rx,\sigl} \mapsto a^{\sat}_{\rx,\sigl} - c \;\;\forall \rx,
-\qquad b^{\sat}_{\sigl} \mapsto b^{\sat}_{\sigl} + c,
-\label{eq:veh-gaugegroup}
-\end{equation}
-with $b^{\sat}_\sigl$ the satellite phase bias. The prioritized datum
-(\texttt{networkElectPhaseAnchors} in \texttt{network/solve/PhaseDatum},
-called by \texttt{networkPhaseAnchorEpoch}) pins $a^{\sat}_{\rx^\star,\sigl} = t$
-at one anchor $\rx^\star$. Two realisations differ by an exact S-transform
-\parencite{teunissen1985generalised},
-\begin{equation}
-\bm{x}(\rx', t') = G(c)\,\bm{x}(\rx^\star, t),
-\qquad
-c = \hat a^{\sat}_{\rx',\sigl}(\rx^\star, t) - t' ,
-\label{eq:veh-handover}
-\end{equation}
-and every carried reference of the family (each $\hat a$, the carried phase
-bias, each $\hat s_j$ on its column) lives in the realisation it was
-harvested in.
-
-\paragraph{Held basis.}
-Under \texttt{network.phase\_datum\_held\_basis} a retained incumbent
-re-pins at the value frozen at its election
-(\texttt{PhaseBasisEntry::value}): $c = 0$ within a tenure. A datum
-re-derived after a drop or a flag would apply $G(c)$, $c \ne 0$, a
-phase-bias step the user re-converges through. The basis ambiguity is
-a held constant outside the carry; every other ambiguity is a live state.
-A screen flag on the incumbent's own column within
-\texttt{network.phase\_anchor\_flag\_quiet\_ep} epochs (default 5) deposes
-it at the election. A new election ranks by elevation the candidates aged
-at least \texttt{network.phase\_anchor\_min\_age\_ep} epochs (default 10),
-unflagged and with a usable ledger entry; failing that, by elevation alone
-(a cold pin), then coverage. A slip response that frees a family's anchor
-arc bans that incumbent for the epoch
-(\texttt{network.cycle\_slip.anchor\_slip\_handover}), so the election
-hands the family to a successor pinned at its own carried level.
-
-\paragraph{Handover.}
-\texttt{AnchorHandoverLedger} holds each station's previous-epoch $\hat a$
-(written $\ell$) and conditional variance; an entry is usable when
-$0 < \mathrm{var} \le$
-\texttt{network.phase\_datum\_handover\_max\_var\_m2}. A continuous handover
-pins at $t' = \ell_{\rx'}$: $c$ is the successor's one-epoch revision,
-bounded by the ceiling, and the family does not step. A cold handover pins
-at $t' = 0$: $c = \ell_{\rx'} =: \Delta$. The reference configurations
-answer a cold handover, a first sighting or a bridge exit by erasing the
-family's carried ambiguities and marginalising its phase-bias key out of the
-border carry for one epoch (\texttt{network.phase\_anchor\_carry\_reref},
-\texttt{network.phase\_datum\_held\_cold\_release}); with
-\texttt{network.phase\_datum\_held\_mark\_cold} the emitted product declares
-a handover if and only if it is cold. The exact alternative
-(\texttt{declaredHandoverShiftCarry}, behind
-\texttt{network.amb\_float\_declared\_handover}, off) applies $G(\Delta)$ to
-the carry,
-\begin{equation}
-\hat a^{\sat}_{\rx,\sigl} \leftarrow \hat a^{\sat}_{\rx,\sigl} - \Delta,
-\qquad
-\hat b^{\sat}_\sigl \leftarrow \hat b^{\sat}_\sigl + \Delta,
-\qquad
-\hat s_j \leftarrow \hat s_j + \Delta \;\;(j = b^{\sat}_\sigl),
-\label{eq:veh-declared}
-\end{equation}
-variances untouched; moving one reference alone injects the frame step as
-row bias. The setting \texttt{network.carry\_rebase\_complete} (off) extends
-the shift to the sites the mechanism table lists as owed.
-
-\paragraph{Clock pivot.}
-At a clock-pivot swap $p \to q$, \texttt{network.handover\_stransform}
-(\texttt{network/solve/HandoverStransform}) re-expresses the border carry
-along the structural clock null direction $\bm{v}_c$,
-\begin{equation}
-c_0 = x_q/v_c[q],
-\qquad
-x_i \leftarrow x_i - v_c[i]\,c_0,
-\qquad
-\mathrm{var}_i \leftarrow \mathrm{var}_i + v_c[i]^2\,\mathrm{var}_q ,
-\label{eq:veh-clockst}
-\end{equation}
-cross term dropped, and releases that constellation's one-epoch carry skip
-(it needs \texttt{network.scoped\_handover\_response}, armed).
-
-\paragraph{Rank gate and heal.}
-\texttt{NetworkSbasis::assertNullSpaceRank} requires
-\begin{equation}
-n_{\mathrm{null}} = \#\big\{k : \lambda_k(\redNss) < \tau\,\max(\lambda_{\max}, 1)\big\},
-\qquad \tau = \texttt{network.rank\_gate\_tol},
-\label{eq:veh-rankgate}
-\end{equation}
-to equal the declared S-basis dimension (solve stage~8,
-\texttt{networkRankGate}). On failure,
-\texttt{healNearNullPhaseBias} soft-anchors toward $0$ at $\sigma = 1$~m
-every phase-bias column with absolute component above $0.3$ in a direction
-below the same cutoff, through \texttt{addSharedPrior} (door~1, no second
-reduction), and re-gates once; a second failure withholds. A held basis
-whose anchor station is rejected leaves its column near-null, and the heal
-makes that a bounded one-epoch degradation. Gate, heal and estimability dump
-read one $\tau$. With the exact update the level keeps a code-scale variance
-in the first minutes, and at $\tau = 10^{-9}$ weak but real phase-bias
-common modes were counted as null; the reference configurations set
-$10^{-11}$ and also arm \texttt{network.sbasis\_complete}, which constrains
-a realised near-null direction beyond the declared dimension along its own
-eigenvector (solve stage~7) instead of withholding.
-
-% ============================================================
-\subsection{The coupling time update}
-\label{sec:net-vehicle-tu}
-
-A row harvested at epoch $k-1$ states $l = r + \bm{m}^\Tr\bm{s} + e$,
-$e \sim N(0, v)$, given that epoch's border $\bm{s}$. The border moves,
-$\bm{s}^+ = \bm{s} + \bm{w}$, $\bm{w} \sim N(\bm{0}, \Qmat)$, and the border
-fold re-injects it at $N(\hat{\bm{s}}, \bm{P} + \Qmat)$, with $\bm{P}$ the
-stashed dense posterior and $\Qmat$ the fold's own inflation. The row must
-be re-expressed on $\bm{s}^+$ with the same $\Qmat$.
-
-\paragraph{The scalar update.}
-\texttt{scalarRowIngredients} shrinks each present term with $q_j\dt > 0$,
-$p_j > 0$:
-\begin{equation}
-\kappa_j = \frac{p_j}{p_j + q_j\dt},
-\qquad
-m_j \leftarrow \kappa_j m_j,
-\qquad
-\sigma^2 \mathrel{+}= m_j^2\,\kappa_j\,q_j\dt ;
-\label{eq:veh-kappa}
-\end{equation}
-a departed or re-realised term adds $m_j^2 p_j$ and is deleted, and
-\texttt{tuGaugeRestore} spreads each (constellation, kind) deficit over the
-family's present terms so \Cref{eq:veh-gauge} holds. $q_j$ is the
-registry's border $q$ (\texttt{couplingQ}); for a clock,
-\texttt{filter.process\_noise.sat\_clock\_q}, reference value
-\SI{1e-3}{\metre\squared\per\second}. The fold anchors the same clock at
-\texttt{network.clock\_anchor\_q} with floor
-\texttt{network.clock\_anchor\_var\_floor\_m2} (reference value
-\SI{1e-5}{\metre\squared}). At the floor and $\dt = 30$~s,
-$\kappa_{\mathrm{clk}} \approx 3\times10^{-4}$ while $\kappa_{\mathrm{pb}}
-\approx 1$: the row loses its own clock coefficient.
-
-\paragraph{The level lock.}
-In the single-station, two-band model (phase
-$\phi_j = \rho + T + dt_r - c + p_j + N_j - \alpha_j I$, code
-$P_j = \rho + T + dt_r - c + b_j + \alpha_j I$, $\alpha_1 = 1$), the code
-rows give $\partial I/\partial c = \kappa' = \sum_j w_j\alpha_j / \sum_j
-w_j\alpha_j^2$, and
-\begin{equation}
-\text{exact row: } N_j - (1+\alpha_j\kappa')\,c + p_j = r_j,
-\qquad
-\text{shrunk row: } N_j + p_j = r_j .
-\label{eq:veh-lock}
-\end{equation}
-With the phase row, the exact row constrains $\alpha_j(I - \kappa' c)$ and
-leaves $c$ to the code. The shrunk row gives $c + \alpha_j I = r_j - \phi_j
-+ \rho + T + dt_r$ for $j = 1,2$, which fixes the satellite clock level at
-phase precision at every station and epoch. The level is estimable from
-code only; stated at phase precision, it freezes
-(\texttt{docs/record/refound/CTU\_coupling\_time\_update\_2026-09-28.md}).
-
-\paragraph{The exact update.}
-\texttt{network.carry\_coupling\_exact\_update}
-(\texttt{network/carry/CouplingExact}) splits a row's stashed terms into
-$S$, the columns the fold carries with a finite inflation $\Qmat_S$, and
-$D$, the rest (departed, re-initialised, re-referenced, skipped). Over
-$K = S \cup D$,
+\paragraph{Exact update.}
+Let $\covM$ be the covariance of the border at the epoch of the harvest and $\bm{m}$ the stored coefficients of the row.
+The new prior carries only a part of the border columns, the set $S$. The set $D$ holds the lost columns, such as the
+clock of a satellite that has set or a phase bias whose frame moved by an unknown step. Over $K = S\cup D$ the row on
+the new border has the coefficients and the variance
 \begin{equation}
 \begin{aligned}
-\bm{m}_{\mathrm{new}} &= (\bm{P}_{SS} + \Qmat_S)^{-1}\bm{P}_{S,K}\,\bm{m}_K,
-\qquad
-\mathrm{Var}\,e' = v + \bm{m}_K^\Tr\bm{B}\,\bm{m}_K,\\
-\bm{B} &= \bm{P}_{KK} - \bm{P}_{K,S}(\bm{P}_{SS}+\Qmat_S)^{-1}\bm{P}_{S,K}.
+\bm{m}_{\mathrm{new}} &= \vehInfo\,\covM_{S,K}\,\bm{m}_K,
+&\qquad
+\vehInfo &= (\covM_{SS} + \Qmat_S)^{-1},\\
+\mathrm{Var} &= v_c + q_c\Delta + \bm{m}_K^\Tr\bm{B}\,\bm{m}_K,
+&\qquad
+\bm{B} &= \covM_{KK} - \covM_{K,S}\,\vehInfo\,\covM_{S,K} .
 \end{aligned}
 \label{eq:veh-exact}
 \end{equation}
-With $\vehF = (\bm{P}_{SS}+\Qmat_S)^{-1}$, $\bm{g} = \Qmat_S\bm{m}_S$,
-$\bm{u} = \bm{P}_{S,D}\bm{m}_D$, $\bm{z} = \vehF\bm{u}$ and
-$\vehF\bm{P}_{SS} = \bm{I} - \vehF\Qmat_S$, \texttt{couplingExactRow}
-evaluates both halves free of cancellation:
+Here $q_c\Delta$ is the process noise of $x_c$ itself over the time $\Delta$ since the harvest. The matrix $\vehInfo$ is
+also the information matrix of the border prior (\dcref{eq:carry-border-dense}{the prior of the border}). The update
+moves the coefficients of $D$ to the columns of $S$ that correlate with them. The term with $\bm{B}$ is the variance
+that the motion of the border and the lost columns add.
+
+\paragraph{Evaluation.}
+Taken literally, \Cref{eq:veh-exact} subtracts large and nearly equal numbers. With $\bm{g} = \Qmat_S\bm{m}_S$,
+$\bm{u} = \covM_{S,D}\bm{m}_D$, and $\bm{z} = \vehInfo\bm{u}$ the network evaluates the same quantities as
 \begin{equation}
-\bm{m}_{\mathrm{new}} = \bm{m}_S - \vehF\bm{g} + \bm{z},
+\bm{m}_{\mathrm{new}} = \bm{m}_S - \vehInfo\bm{g} + \bm{z},
 \qquad
 \bm{m}_K^\Tr\bm{B}\,\bm{m}_K = \bm{m}_{\mathrm{new}}^\Tr\bm{g} + \bm{g}^\Tr\bm{z}
- + \big(\bm{m}_D^\Tr\bm{P}_{DD}\bm{m}_D - \bm{u}^\Tr\bm{z}\big),
+ + \big(\bm{m}_D^\Tr\covM_{DD}\bm{m}_D - \bm{u}^\Tr\bm{z}\big) .
 \label{eq:veh-exactform}
 \end{equation}
-the variance clamped at $0$ (counted). With $D$ empty, $\Qmat_S = \bm{0}$
-returns the harvested row and a diagonal $\bm{P}$ returns
-\Cref{eq:veh-kappa}. The difference is in $D$: a decoupled or departed
-clock correlated with its phase biases along the level gives
-$m_{\mathrm{new},p} \approx m_p + (P_{pc}/P_{pp})\,m_c$, so the row keeps
-its co-movement with the level.
+Without process noise and with an empty $D$ the row returns unchanged.
 
-\paragraph{The assembled row.}
-\texttt{exactRowIngredients} emits $\bm{m}_{\mathrm{new}}$ on $S$ with
-right-hand-side terms $m_{\mathrm{new},j}\hat s_j$, $\hat s_j$ the mean the
-fold centres its prior on. A datum-pinned term is kept as harvested; a
-present term with no dense row takes \Cref{eq:veh-kappa} at the fold's
-inflation; a departed one adds $m_j^2 p_j$; SH-VTEC terms keep the scalar
-update. Per constellation the clock coefficients the update removes
-(harvested minus emitted) go to the stash's pinned pivot clock, so the row
-keeps its identity along the declared clock gauge. The variance
+\paragraph{Clock coefficients.}
+The pinned clock of a constellation, its pivot, has no column in $\covM$. Its coefficient stays and takes over what the
+update removed from the other clock coefficients of the constellation. The clock coefficients thus still add to zero, and
+the row does not see a common shift of the clocks (\dcref{eq:carry-gauge}{the shifts of the clock datum}). When the
+pivot itself has left, the remaining clocks of the constellation share the removed amount evenly.
+
+\paragraph{Variance of the row.}
+Some coefficients stand on a border column without an entry in $\covM$. For these the network uses the variance $P_j$
+that the harvest stored beside the coefficient $m_j$. A column that has left adds $m_j^2P_j$, and a column that is still
+present follows the scalar rule of \Cref{eq:veh-kappa}. The diagonal element of \Cref{eq:veh-block} is therefore
 \begin{equation}
-\sigma_c^2 = v_c + \textstyle\sum_{\mathrm{dep}} m_j^2 p_j
- + \textstyle\sum_{\mathrm{scalar}} m_j^2\kappa_j q_j\dt
- + \bm{m}_K^\Tr\bm{B}\,\bm{m}_K
+\sigma_c^2 = v_c + q_c\Delta + \bm{m}_K^\Tr\bm{B}\,\bm{m}_K
+ + \textstyle\sum_{\mathrm{left}} m_j^2 P_j
+ + \textstyle\sum_{\mathrm{scalar}} m_j^2\kappa_j q_j\Delta .
 \label{eq:veh-exactrow}
 \end{equation}
-is the diagonal of $\vehSig$ in \Cref{eq:veh-block}. Only rows harvested at
-the stash of $\bm{P}$ take this route; others, and epochs whose
-$\bm{P}_{SS} + \Qmat_S$ does not factor, take the scalar update, counted.
-$\Qmat_S$ is the fold's own decision, made once before PASS~B
-(\texttt{networkCarryDecide} in \texttt{network/state/CarryDisposition},
-\texttt{networkCouplingExactPrepare} in \texttt{network/state/BorderPrior}:
-$q = \texttt{var\_eff} - P_{pp}$), so rows and fold read one $\Qmat$. The
-covariance $\bm{m}_i^\Tr\bm{B}\,\bm{m}_k$ between rows is dropped; the
-within-station half (\texttt{network.carry\_coupling\_exact\_cross}) is
-built and off.
 
-\paragraph{Information loss.}
-Under the scalar update with the loose clock rate, a young arc's ambiguity
-information is discarded at every inject; under the exact update the steady
-loss is the anchored clock's walk. The per-arc accounting of the variance
-budget is an open item
-(\texttt{docs/record/refound/AIL\_ambiguity\_information\_loss\_2026-10-01.md}).
+\paragraph{Approximations.}
+\Cref{eq:veh-exact} is exact for one row. Two rows share the motion of the border, so their errors have the additional
+covariance $\bm{m}_c^\Tr\bm{B}\,\bm{m}_{c'}$, which the network neglects. Between two stations this term would fill the
+zero blocks of the arrowhead system. Within a station, \texttt{network.carry\_coupling\_exact\_cross} (default off) adds
+it. The setting \texttt{network.carry\_coupling\_clock\_clone} (default off) keeps the part that comes from the
+satellite clocks. It adds the clocks of the last epoch to the border, and the rows keep their coefficients on them.
 
-\paragraph{Receiver code bias in the block.}
-The diagonal receiver code-bias carry folded each column at its
-conditional variance with no border coefficients, the double count that
-\Cref{eq:veh-row} avoids; the border information along each satellite's
-level roughly doubled every epoch.
-\texttt{network.carry\_rx\_code\_bias\_in\_block} harvests these columns
-with their regression and cross covariances into the block of
-\Cref{eq:veh-block}, with no diagonal fallback.
+The network also takes the motions of the satellite parameters as independent, so $\Qmat_S$ is diagonal. A carried clock
+counts from the pivot, however, and all clocks of a constellation share the motion of the pivot. The setting
+\texttt{network.clock\_pivot\_frame\_q} (default off) adds this common part.
+\deviation{At a change of the clock pivot the network moves the carried clocks into the new datum only after the
+stations have built their rows. The rows of that epoch use the clock variances from before the change. Their values stay
+consistent, because the rows do not see a common shift of the clocks. The setting
+\texttt{network.handover\_stransform\_before\_rows} (default off) moves the clocks first.}
 
-\paragraph{Temporal clock anchor.}
-The guarded anchor, \texttt{network.clock\_temporal\_anchor}
-(\texttt{network/solve/ClockAnchor}), folds each satellite clock of the
-border carry at
+\paragraph{Scalar update.}
+The network keeps $\covM$ for one epoch only. A row that missed the last harvest therefore cannot take the exact update.
+An example is the ambiguity of a satellite that the station lost for some epochs. Such a row takes the \emph{scalar
+update}, which treats every border column alone. So does every row of an epoch in which $\covM_{SS}+\Qmat_S$ does not
+factor. With the rate $q_j$ of column $j$ the scalar update is
 \begin{equation}
-v_{\mathrm{eff}} =
+\kappa_j = \frac{P_j}{P_j + q_j\Delta},
+\qquad
+m_j \leftarrow \kappa_j m_j,
+\qquad
+\sigma_c^2 \mathrel{+}= m_j^2\,\kappa_j\,q_j\Delta ,
+\label{eq:veh-kappa}
+\end{equation}
+where the variance uses the stored $m_j$. For a clock, $q_j$ is the loose rate of \Cref{eq:veh-anchor}, even while the
+border prior uses the anchored one. The pivot clock is exact and keeps its coefficient. A column that left, or whose
+frame moved, adds $m_j^2P_j$ to the variance and loses its coefficient. The network then spreads the removed
+coefficients evenly over the remaining columns of the same constellation and kind of parameter, so the clock
+coefficients still add to zero. For a diagonal $\covM$ and an empty $D$ the scalar update agrees with
+\Cref{eq:veh-exact}.
+
+\paragraph{Level of a satellite.}
+A common shift of a satellite's clock and of all its phase biases $\bar b_j$ changes no phase row. Only the code
+observations see this \emph{level} of the satellite, so a carried row must leave the level to them. The exact update
+keeps this property of the row, and the scalar update loses it.
+
+One satellite at one station with known geometry and receiver clock shows why. Its bands $j$ have the ionosphere factors
+$\mu_j$, and their code rows have the weights $W_j$. The code observations tie the slant ionosphere to the satellite
+clock with the slope $h = \sum_j W_j\mu_j/\sum_j W_j\mu_j^2$. The harvested row of an ambiguity therefore has the first
+form below. The second form lacks the clock coefficient:
+\begin{equation}
+\lambda_j N_j - (1+\mu_j h)\,\sLight\,\Delta\delta t + \bar b_j = r_j,
+\qquad
+\lambda_j N_j + \bar b_j = r_j ,
+\label{eq:veh-lock}
+\end{equation}
+with a constant $r_j$. Together with the phase observation of the next epoch, the first form still leaves the clock to
+the code observations. The second form gives the sum of the clock and the slant ionosphere $\mu_j I$ with the precision
+of the phase. Two bands then fix the clock itself with that precision, and the level freezes at a value that rests on
+few code observations.
+
+The scalar update tends toward the second form. At the reference rates a clock with the variance
+$v_{\mathrm{floor}} = \SI{e-5}{\metre\squared}$ of \Cref{eq:veh-anchor} keeps $3\times10^{-4}$ of its coefficient after
+\SI{30}{s}, while a phase bias keeps almost all of its own. The exact update hands what the clock coefficient loses to
+the phase biases of the satellite, which correlate with the clock along the level.
+
+\paragraph{Rows of an absent station.}
+A station without data has no harvest, so its rows would miss the exact update at its return. The network therefore
+keeps the rows of its wet delay and receiver code biases current. At each epoch of the absence such a row takes the
+exact update, as if the station were present without observations. With the carried border $\hat{\bm{x}}_s$ and the
+solution $\hat{\bm{x}}_s^{+}$ of the epoch, the network stores
+\begin{equation}
+\hat x_c \leftarrow \hat x_c + \bm{m}_{\mathrm{new}}^\Tr\big(\hat{\bm{x}}_s - \hat{\bm{x}}_s^{+}\big),\qquad
+v_c \leftarrow \sigma_c^2,\qquad
+\vehM{c} \leftarrow \bm{m}_{\mathrm{new}} .
+\label{eq:veh-absent}
+\end{equation}
+If the exact update fails, the row keeps its value, loses its coefficients, and takes its variance with the border
+integrated out. The horizon after which a row expires still counts from the last epoch with data
+(\dcref{tab:carry-families}{the table of carried families}).
+
+The other states need no such step. A phase color decays, and a position offset returns with its last value under a
+prior of its own (\dcref{sec:sta-position}{the section on the station position}). The phase datum erases the ambiguities
+and receiver phase biases of a returning station (\dcref{sec:net-chain-events}{the section on changes of the tree}).
+\codenote{\texttt{networkCarryDecide} in \texttt{network/state/CarryDisposition.cpp},
+\texttt{networkCouplingExactPrepare} in \texttt{network/state/BorderPrior.cpp}, \texttt{couplingExactRow} in
+\texttt{network/carry/CouplingExact.cpp}, \texttt{CouplingRowBuilder::exactRowIngredients} and
+\texttt{CouplingRowBuilder::scalarRowIngredients} in \texttt{network/carry/Coupling.cpp},
+\texttt{networkCouplingAbsentUpdate} in \texttt{network/carry/CouplingAbsent.cpp}}
+
+\subsection{Birth, drop, and erase}\label{sec:net-vehicle-drop}
+
+\paragraph{Birth.}
+A new arc enters its first epoch without a prior on its ambiguity, because a prior from the data of that epoch would
+count them twice. The first harvest stores the variance of the ambiguity, and the arc keeps this number as its
+\emph{birth variance} $\sigma^2_{\mathrm{birth}}$.
+
+\paragraph{Drop.}
+After a slip the network \emph{drops} the arc. It keeps the value, raises the variance, and clears the ties to other
+parameters:
+\begin{equation}
+v_c \leftarrow \max\{v_c,\ \sigma^2_{\mathrm{birth}},\ \sigma^2_{\mathrm{cov}}\},
+\qquad
+\vehM{c} \leftarrow \bm{0},
+\qquad
+C_{cc'} \leftarrow 0 \quad (c'\ne c) .
+\label{eq:veh-drop}
+\end{equation}
+The coefficients and covariances describe the value from before the slip, so they no longer hold. The row still enters
+the next solve. Its raised variance gives the old value little weight, and new data determine the ambiguity. Other
+chapters also say that the network frees or refloats the ambiguity.
+
+\paragraph{Cover of a measured break.}
+The birth variance can be too small for a large slip. A prior at the old value would then push the error into the slant
+ionosphere, the other band, and the states of the station. The drop therefore covers the measured size of the break:
+\begin{equation}
+\sigma^2_{\mathrm{cov}} =
 \begin{cases}
-\max\{v + q_a\,\dt_{\sat},\ v_{\mathrm{floor}}\} & \text{anchored},\\
-v + q_c\,\dt & \text{loose},
+(k\,s_c)^2 & \text{slip between two adjacent epochs},\\
+\SI{e4}{\metre\squared} & \text{return after a gap with a measured shift},\\
+0 & \text{otherwise}.
+\end{cases}
+\label{eq:veh-cover}
+\end{equation}
+The step $s_c$ is the change of phase minus code on the band of the arc, and $k$ is
+\texttt{network.amb\_float\_drop\_jump\_k}. The geometry-free combination could not give this size, because a step of the
+same length on both bands cancels there. \dcref{sec:net-wire-gap}{The section on returns after a gap} describes the test
+for a shift. With the value \texttt{step} of \texttt{network.amb\_float\_drop\_gap\_cover} a return takes the first case
+in place of the second.
+
+\paragraph{Causes of a drop.}
+Before the solve the network drops an arc after each of these events:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item a slip,
+\item a return after a gap that counts as slipped (\dcref{sec:net-wire-gap}{the section on returns after a gap}),
+\item a restart of the wind-up model,
+\item a stop of the whole network for longer than the gap limit \texttt{network.phase\_leveling\_max\_gap\_s},
+\item an opening of the station by route B or C of the earthquake response, for the arcs that started or were freed
+      since the move (\dcref{tab:sta-routes}{the table of the routes}),
+\item the release of an integer by the ring fix. This drop acts on both arcs of the link and raises their variances to at
+      least \SI{1}{\metre\squared} (\dcref{sec:net-ringfix-release}{the section on the releases of the ring fix}).
+\end{itemize}
+After the harvest the network RAIM drops further arcs (\dcref{sec:stoch-net-raim}{the section on network RAIM}). Its
+tests on the observations flag a whole satellite or one line of sight, and its test on the carried rows flags one line
+of sight.
+
+\paragraph{Causes of an erase.}
+An \emph{erase} removes the stored entry, and the next harvest starts a new one. It follows each of these events:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item an absence of the arc for longer than the gap limit,
+\item a gross code error on the line of sight (\dcref{sec:net-wire-gross}{the section on the gross line-of-sight
+      screen}),
+\item a frame step of unknown size (\dcref{sec:net-chain-events}{the section on changes of the tree}),
+\item a station test, which erases all ambiguities of the station or those of one constellation there
+      (\dcref{sec:net-stations}{the chapter on station tests}).
+\end{itemize}
+\dcref{tab:wire-events}{The table of events} gives the evidence for most of these events.
+
+\paragraph{Trace file.}
+With \texttt{network.trace\_amb\_state} the file \texttt{network\_amb\_state.csv} lists the ambiguities of every harvest
+with their births and drops, and the erases after a gap. It does not contain the erases by the chain datum, the gross
+line-of-sight screen, or the station tests.
+
+\paragraph{Floors.}
+Three optional floors, all 0 by default and in the reference configurations, can join the maximum in
+\Cref{eq:veh-drop}. A floor states what a value from code alone is worth, so it follows the elevation law of the code
+weights:
+\begin{equation}
+f(\elev) = \frac{\sigma^2_{\mathrm{zen}}}{\big[\sin\max(\elev,\,5^\circ)\big]^{2p}} .
+\label{eq:veh-floor}
+\end{equation}
+The exponent $p$ is \texttt{filter.code\_elevation\_power} (default 1). Three settings give $\sigma^2_{\mathrm{zen}}$:
+\texttt{network.amb\_float\_birth\_var\_m2} for births and drops, \texttt{network.amb\_float\_drop\_var\_m2} for drops
+alone, and \texttt{network.amb\_float\_drop\_declared\_var\_m2} for the drops that a slip test or a gap declares.
+\deviation{Without a birth floor the network does not look up the elevations. The other two floors then stay at their
+zenith value.}
+\codenote{\texttt{networkAmbFloatApplyDrops}, \texttt{ambFloatDrop}, \texttt{ambDropCoverVar}, and
+\texttt{ambFloatBirthFloor} in \texttt{network/ar/AmbFloat.cpp}, \texttt{networkRawSlipBandJumps} and
+\texttt{networkGapBandBreaks} in \texttt{network/slip/RawObservables.cpp}, \texttt{networkPruneAmbiguities} in
+\texttt{network/carry/LevelingCarry.cpp}}
+
+\subsection{Satellite clock anchor}\label{sec:net-vehicle-clock}
+
+The prior of the border ties each satellite clock to its last value. The \emph{clock anchor}
+(\texttt{network.clock\_temporal\_anchor}) makes this tie stiff and tests it at every epoch. A clock is either
+\emph{anchored} or \emph{loose}. With the stored variance $v$ its prior variance is
+\begin{equation}
+v^{-} =
+\begin{cases}
+\max\{v + q_{\mathrm a}\,\dt^{\sat},\ v_{\mathrm{floor}}\} & \text{anchored},\\
+v + q_{\mathrm{clk}}\,\dt & \text{loose},
 \end{cases}
 \qquad
-\dt_{\sat} = t - t_{\mathrm{last}}(\sat),
+\dt^{\sat} = t - t_{\mathrm{last}}^{\sat} .
 \label{eq:veh-anchor}
 \end{equation}
-$q_a$ = \texttt{network.clock\_anchor\_q}, $v_{\mathrm{floor}}$ =
-\texttt{network.clock\_anchor\_var\_floor\_m2}, $q_c$ =
-\texttt{sat\_clock\_q}; an anchored carry older than
-\texttt{network.clock\_anchor\_max\_gap\_s} (default 120~s) decouples. Without the anchor, at the reference
-$q_c$ the carried prior spread $\sqrt{q_c\dt}$ exceeds the data's own
-per-epoch spread, the prior does not bind, and the emitted clock is
-re-drawn from each epoch's data as a random walk. Once the anchor binds, the emitted walk is $\sqrt{q_a\dt}$,
-because for the scalar carry $\mathrm{Var}(\hat x - \mu) = P^- - P^+$ and
-$\mathrm{Var}(\hat x_k - \hat x_{k-1}) \to q_a\dt$. The guard standardises
-the common-removed residual by $\sqrt{\max(P^- - P^+, \sigma_f^2)}$,
-$\sigma_f$ = \texttt{network.clock\_anchor\_sigma\_floor\_m}. A trip at
-\texttt{network.clock\_anchor\_k} (default 6), or above
-\texttt{network.clock\_anchor\_abs\_m} (default 2~m), sets the satellite
-loose, withdraws its prior, re-solves before emission and marks the
-emitted product; the re-solve needs a carry redundancy of at least $0.05$.
-The guard runs as solve stage~12, between the primary solve and the
-within-epoch RAIM tier, so that a prior fault is refloated before the
-tier can attribute it to data. Re-coupling needs
-\texttt{network.clock\_anchor\_recouple\_epochs} (default 4) in-band epochs.
-Both edges are events: the decoupling reasons are counted separately
-(statistic, backstop, stale carry, datum change, refloat by another tier),
-and the re-coupling edge is a counted event that the emitted product does
-not mark, because re-engaging a prior centred on the last posterior steps no
-emitted value.
+The rates $q_{\mathrm a}$ and $q_{\mathrm{clk}}$ and the floor $v_{\mathrm{floor}}$ are settings
+(\Cref{tab:net-vehicle-knobs}). The time $\dt^\sat$ counts from the last epoch that carried this clock.
 
-\paragraph{Guard space.}
-With the exact update the level carries a code-scale variance while the
-phase-visible combinations are phase-precise, and a clock-space statistic
-trips on legitimate level convergence. Under
-\texttt{network.clock\_anchor\_guard\_space} = \texttt{phase} the trip reads
+At the reference rates a loose clock may move by $\sqrt{q_{\mathrm{clk}}\dt} = \SI{17}{cm}$ in \SI{30}{s}, so the data of
+each epoch determine it almost alone. An anchored clock may move by \SI{0.9}{mm}. The floor keeps its prior at
+\SI{3.2}{mm} or more, because errors that last over many epochs do not average out. The covariances with the other
+satellite parameters stay in the prior. Every clock starts loose.
+
+\paragraph{Clock seen by the phase.}
+A clock that jumps meets a stiff prior, so the network tests every clock after the solve. A test of the clock itself
+would trip while the level still converges, because the level is only as good as the code observations. The test
+therefore reads the combination that the phase observes,
 \begin{equation}
-d = c - \textstyle\sum_j w_j\,p_j,
+d^{\sat} = \sLight\,\Delta\delta t^{\sat} - \textstyle\sum_j w_j\,\bar b^{\sat}_j,
 \qquad
-\bm{w} = \arg\min\|\bm{w}\| \;\text{s.t.}\; \textstyle\sum_j w_j = 1,\;
-\textstyle\sum_j w_j\lambda_j^2 = 0,
+\bm{w} = \arg\min\|\bm{w}\| \;\;\text{with}\;\; \textstyle\sum_j w_j = 1,\;\;
+\textstyle\sum_j w_j\mu_j = 0 ,
 \label{eq:veh-phiclock}
 \end{equation}
-one phase bias per band, constellation median removed, $\sqrt{S}$ floored
-at \texttt{network.clock\_anchor\_phase\_sigma\_floor\_m} (default 0.02~m).
-The level (a common shift of $c$ and every $p_j$) and the ionosphere
-direction ($p_j$ by $\alpha_j\delta$) leave $d$ unchanged; GPS L1/L2 gives
-$\bm{w} = (2.5457, -1.5457)$. A satellite without a two-band phase
-statistic in an epoch is tested on the backstop alone. The backstop stays
-on the clock.
+with one phase bias per band $j$. If a band has several, the test takes the one with the smallest prior variance. A
+shift of the level does not move $d^\sat$, and neither does an error along the slant ionosphere. With two bands the
+weights are those of the ionosphere-free combination: $2.546$ and $-1.546$ for GPS L1/L2, $2.261$ and $-1.261$ for
+Galileo E1/E5a.
 
-\paragraph{Neighbouring clock mechanisms.}
-Four mechanisms act on the same clock columns and are described where their
-mathematics lives. The cold receiver-clock pre-seed
-(\texttt{network.cold\_clock\_seed}, armed) removes the free-running
-receiver-clock offset from cold ambiguity seeds
-(\dcref{sec:estinfra-init}{the state-initialisation section}). The clock
-runaway check (\texttt{network.clock\_runaway\_check}, armed) drops from the
-emission a constellation whose median clock differs from the global median
-by more than \texttt{network.clock\_runaway\_mag\_m} (1000~m); its drift
-ceiling needs the two-state clock model, which is off
-(\dcref{sec:stoch-emission-gates}{the emission-gate section}). The clock
-step test, the held clock frame and the clock discontinuity counter act on
-the emitted clocks (\dcref{sec:net-wire-clock}{the emitted-clock section}).
-The cold-start a-priori clock anchor (solve stage~10,
-\texttt{networkFoldColdClockAnchor}) pulls each clock toward the a-priori
-product clock with $\sigma$ = \texttt{network.apriori\_clock\_anchor\_sigma\_m},
-or \texttt{filter.initial\_std.sat\_clock} when unset; it binds only below
-\SI{100}{\metre}, and the reference value of \SI{1000}{\metre} leaves it
-off.
+\paragraph{Test.}
+Let $e^\sat$ be the change of $d^\sat$ from its prior value to the solution. The test compares it with the median over
+the $n$ satellites of the constellation:
+\begin{equation}
+\begin{gathered}
+T^{\sat} = \frac{e^{\sat} - \vehmed_k e^{k}}{\sqrt{V^{\sat}}},
+\qquad
+V^{\sat} = \max\big\{\vehvar_\sat(\bm{C}^{-}) - \vehvar_\sat(\bm{C}^{+}),\ \sigma_\phi^2\big\},\\
+\vehvar_\sat(\bm{C}) = C_{\sat\sat} - \tfrac{2}{n}\textstyle\sum_k C_{\sat k}
+ + \tfrac{1}{n^2}\textstyle\sum_{k,l} C_{kl} .
+\end{gathered}
+\label{eq:veh-contrast}
+\end{equation}
+The matrices $\bm{C}^{-}$ and $\bm{C}^{+}$ are the covariances of the $d^k$ in the prior and in the solution. The
+function $\vehvar_\sat$ gives the variance of satellite $\sat$ against the mean of its constellation. The solution
+contains the prior, so the difference of the two variances is the variance of $e^\sat$ against this mean. The floor
+$\sigma_\phi$ is \texttt{network.clock\_anchor\_phase\_sigma\_floor\_m} (default \SI{0.02}{\metre}).
 
-\paragraph{Fresh convergence only.}
-A snapshot written without the exact update, the in-block receiver code
-bias, the drop decouple or the phase-space guard is not resumed into a run
-that arms them unless \texttt{network.ctu\_switch\_on\_resume} (default
-off). That seam failed its gate: the restored ambiguities, and the
-slant ionosphere they tie, had absorbed the frozen level error and hold it;
-the ambiguity-side response is not built
-(\texttt{docs/record/refound/CTU2\_level\_recursion\_followup\_2026-09-29.md}).
+A satellite \emph{trips} when $|T^\sat|$ exceeds \texttt{network.clock\_anchor\_k} (default 6). It also trips when its
+clock moves against the median of its constellation by more than \texttt{network.clock\_anchor\_abs\_m} (default
+\SI{2}{\metre}). Only this second bound applies to a satellite without phase biases on two bands. The test runs before
+the network RAIM, which would otherwise take a wrong prior for wrong data.
 
-% ============================================================
-\subsection{Status}
-\label{sec:net-vehicle-standing}
+\paragraph{Response to a trip.}
+The clock becomes loose, and the product marks it. Its value at the current epoch depends on the rows of the stations:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \emph{The clock is in the set $S$ of the exact update.} This is the usual case. The stations built their rows on
+      the anchored prior, so the network keeps this prior for the epoch. The clock is loose from the next epoch on
+      (\texttt{network.clock\_anchor\_defer\_coupled}). The mark thus reaches the user one epoch before the clock takes
+      its new value.
+\item \emph{Any other clock.} The network removes the prior and solves the epoch again before it emits. For this the data
+      must have removed at least \SI{5}{\percent} of the prior variance. A clock below this share keeps its anchored
+      value in this epoch and is loose from the next one on. Test and solve repeat at most three times.
+\end{itemize}
 
-The float vehicle with the held basis, the station prior before the PD
-test, the exact update with its companions and the level-aware hold are
-armed on both reference configurations. Their record is in
-\texttt{docs/record/refound/RF-1\_decision\_2026-09-14.md},
-\texttt{RF-2\_held\_basis\_2026-09-15.md},
-\texttt{GRB\_golden\_rebase\_2026-09-22.md},
-\texttt{CTU\_coupling\_time\_update\_2026-09-28.md} and
-\texttt{EXL\_exact\_update\_lah\_promotion\_2026-10-01.md}. The registry and
-the per-epoch fold decision are consolidations that change no output
-(\texttt{PRM\_parameter\_registry\_2026-09-29.md}).
+\paragraph{Release without a test.}
+Three events release an anchored clock whatever the test says, and the product marks it:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item Its carried value is older than \texttt{network.clock\_anchor\_max\_gap\_s} (default \SI{120}{s}). For a satellite
+      that returns with a kept value, the longer limit of that value applies
+      (\dcref{sec:net-wire-readmit}{the section on the return of a satellite}).
+\item The clock itself stepped. The slip tests see this as a phase step of one size at three quarters or more of the
+      satellite's stations (\dcref{sec:slip-if}{the test of the ionosphere-free phase}).
+\item The clock datum of its constellation changed.
+\end{itemize}
+After the first two events the clock is loose in the same epoch. After a change of the datum it is loose from the next
+epoch on.
 
-The baseline after the latest arming
-(\texttt{docs/record/refound/BOF\_built\_off\_follow\_through\_2026-10-28.md}), over
-a 6~h run on the reference configurations: the test station WTZZ00DEU on
-real data, which the network does not use, has a median 3-D position error
-per hour of 0.059, 0.012, 0.023, 0.012, 0.017 and 0.012~m; on the
-simulated network the test station SZZ000SIM, graded from the run start, has
-0.137, 0.072, 0.031, 0.024, 0.026 and 0.018~m. The first hour is the
-convergence hour and the settled claims come from hours 2 to 6.
+\paragraph{Return to the anchor.}
+A loose clock becomes anchored after \texttt{network.clock\_anchor\_recouple\_epochs} (default 4) epochs in a row inside
+both bounds. The anchor starts from the variance of the loose clock. The product does not mark this change, because the
+emitted clock does not step.
 
-Open: the birth floor, set by no reference configuration; the switch-on
-seam's ambiguity-side response and the guard's answer to a phase-bias event;
-the information budget; the residual non-finite-input station rejections;
-and the station level under three frequency bands, for which the anchor's
-level directions held in the phase datum are derived offline and not built
-(\texttt{docs/record/refound/R1D\_station\_level\_datum\_2026-10-23.md},
-\texttt{ALD\_anchor\_level\_datum\_2026-10-23.md}). The register of open
-items is \texttt{docs/status/OPEN\_ITEMS.md}.
+\paragraph{Related mechanisms.}
+An optional prior pulls every satellite clock toward its a~priori value
+(\texttt{network.apriori\_clock\_anchor\_sigma\_m}). It acts only with a standard deviation below \SI{100}{\metre}. The
+default 0 stands for \SI{3}{\metre} when the network runs on broadcast orbits (\texttt{network.apriori\_source} =
+\texttt{brdc\_rts}). With SP3 orbits it stands for \texttt{filter.initial\_std.sat\_clock} (default \SI{1000}{\metre}),
+which leaves the prior off.
+
+Two further checks read the clocks before the emission: the step test (\dcref{sec:net-wire-clock}{the emitted clock}) and
+the runaway check (\dcref{sec:stoch-emission-gates}{the gates at the emission}).
+\codenote{\texttt{clockAnchorFoldDecide}, \texttt{clockAnchorPhaseClockWeights}, \texttt{clockAnchorPhaseStatistic},
+\texttt{networkClockAnchorGuard}, and \texttt{networkFoldColdClockAnchor} in \texttt{network/solve/ClockAnchor.cpp}}
+
+\subsection{Settings}\label{sec:net-vehicle-settings}
+
+\Cref{tab:net-vehicle-knobs} lists the settings of the sections above whose reference value differs from the default. The
+other settings named there keep their default. The loader refuses \texttt{float\_kf} without the three settings that
+follow it in the table.
+
+\begin{table}[!htb]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.315\linewidth}>{\raggedright\arraybackslash}p{0.07\linewidth}>{\raggedright\arraybackslash}p{0.115\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}@{}}
+\toprule
+Setting & Default & Reference & Effect \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Carried ambiguities and joint block}} \\
+\texttt{ambiguity\_vehicle} & \texttt{level} & \texttt{float\_kf} & float ambiguities in one block per station \\
+\texttt{phase\_leveling} & off & on & carry of the ambiguities between epochs \\
+\texttt{carry\_conditional\_coupling} & off & on & border coefficients $\vehM{c}$ of the carried rows \\
+\texttt{shared\_carry\_full\_cov} & off & on & full covariance $\covM$ of the border \\
+\texttt{phase\_leveling\_max\_gap\_s} & 120 & 900 & longest gap of a carried ambiguity in seconds \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Time update}} \\
+\texttt{carry\_coupling\_exact\_update} & off & on & exact update, \Cref{eq:veh-exact} \\
+\texttt{carry\_coupling\_time\_update} & off & on & scalar update, \Cref{eq:veh-kappa} \\
+\texttt{carry\_coupling\_gauge\_project} & off & on & lost columns take part in the spread \\
+\texttt{carry\_coupling\_reinit\_sources} & off & on & a column is lost after an unknown frame step \\
+\texttt{coupling\_absent\_update} & off & on & rows of an absent station, \Cref{eq:veh-absent} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Drop}} \\
+\texttt{amb\_float\_drop\_decouple\_always} & off & on & a drop clears the coefficients at any variance \\
+\texttt{amb\_float\_drop\_jump\_k} & 0 & 1 & factor $k$ in \Cref{eq:veh-cover} \\
+\texttt{amb\_float\_drop\_gap\_cover} & \texttt{off} & \texttt{free} & second case of \Cref{eq:veh-cover} \\
+\texttt{trace\_amb\_state} & off & on & trace file of the carried ambiguities \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Clock anchor}} \\
+\texttt{clock\_temporal\_anchor} & off & on & clock anchor and its test \\
+\texttt{clock\_anchor\_q} & $10^{-4}$ & $2.9\times10^{-8}$ & anchored rate $q_{\mathrm a}$ in
+  \si{\metre\squared\per\second} \\
+\texttt{filter.process\_noise.sat\_clock\_q} & $10^{-2}$ & $10^{-3}$ & loose rate $q_{\mathrm{clk}}$ in
+  \si{\metre\squared\per\second} \\
+\texttt{clock\_anchor\_var\_floor\_m2} & 0 & $10^{-5}$ & floor $v_{\mathrm{floor}}$ in \si{\metre\squared} \\
+\texttt{clock\_anchor\_guard\_space} & \texttt{clock} & \texttt{phase} & test of $d^\sat$ in place of the clock itself \\
+\texttt{clock\_anchor\_defer\_coupled} & off & on & a tripped clock in $S$ keeps its prior in the epoch \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the float ambiguities and the clock anchor. A key without a dot has the prefix \texttt{network}.}
+\label{tab:net-vehicle-knobs}
+\end{table}
+
+\subsection{Held anchors of the frozen float configurations}\label{sec:net-vehicle-basis}
+
+The frozen float configurations and the BeiDou configuration do not use the chain datum. For each satellite and signal
+they pin the ambiguity of one station, the \emph{anchor} (\dcref{sec:net-anchors}{the section on anchors}). All other
+ambiguities of this satellite and signal refer to the pin, and so does the satellite's phase bias. A shift by the length
+$\ell$ moves them together:
+\begin{equation}
+G(\ell):\qquad \lambda_\sigl N^{\sat}_{\rx,\sigl} \mapsto \lambda_\sigl N^{\sat}_{\rx,\sigl} - \ell \;\;\forall \rx,
+\qquad \bar b^{\sat}_{\sigl} \mapsto \bar b^{\sat}_{\sigl} + \ell .
+\label{eq:veh-gaugegroup}
+\end{equation}
+A change from the anchor $a$ with the pin value $t$ to the anchor $a'$ with the pin value $t'$ is an exact
+S-transformation of the solution $\bm{x}$ \parencite{teunissen1985generalised}:
+\begin{equation}
+\bm{x}(a', t') = G(\ell)\,\bm{x}(a, t),
+\qquad
+\ell = \lambda_\sigl\hat N^{\sat}_{a',\sigl}(a, t) - t' .
+\label{eq:veh-handover}
+\end{equation}
+The phase bias steps by $\ell$, so the rules aim at a small $\ell$:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \emph{Hold.} The pin keeps the value of its election as long as the anchor stays
+      (\texttt{network.phase\_datum\_held\_basis}, default off, on in these files).
+\item \emph{Election.} The network elects a new anchor when the old one loses the signal, or when a slip or a flag hits
+      its arc. A candidate arc is at least ten epochs old and had no flag for five epochs
+      (\texttt{network.phase\_anchor\_min\_age\_ep} and \texttt{network.phase\_anchor\_flag\_quiet\_ep}, defaults 10 and
+      5). A carried value is usable up to a variance of \texttt{network.phase\_datum\_handover\_max\_var\_m2} (default
+      \SI{1}{\metre\squared}, value \SI{0.01}{\metre\squared} in these files). The station with the highest elevation
+      wins among the candidates with a usable value, else among all candidates. Without a candidate the network takes the
+      station with the most satellites above \texttt{network.phase\_datum\_pref\_elev\_deg} (default
+      \SI{15}{\degree}).
+\item \emph{Continuous change.} The network pins the new anchor at its own usable value of the previous epoch, so $\ell$
+      is the change of that ambiguity in one epoch.
+\item \emph{Cold change.} Without a usable value the network pins the new anchor at zero, and the phase bias steps. The
+      network erases the carried ambiguities of this satellite and signal at all stations and leaves the phase bias
+      without a prior for one epoch. The product marks the satellite.
+\item \emph{Two stations.} The network estimates a phase bias only while at least two stations track the signal
+      (\texttt{network.phase\_datum\_min\_stations}, default 1, value 2 in these files). When one of two stations
+      leaves, the network erases the ambiguity of the other, which would absorb the lost bias.
+\end{itemize}
+Five settings switch on the last three rules. All of them are off by default and on in these files:
+\texttt{network.phase\_datum\_handover\_continuous}, \texttt{network.phase\_anchor\_carry\_reref},
+\texttt{network.phase\_datum\_held\_cold\_release}, \texttt{network.phase\_datum\_held\_mark\_cold}, and
+\texttt{network.phase\_datum\_gate\_drop\_erase}.
+\codenote{\texttt{networkElectPhaseAnchors} in \texttt{network/solve/PhaseDatum.cpp},
+\texttt{networkPhaseAnchorEpoch} in \texttt{network/solve/PhaseAnchorEpoch.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

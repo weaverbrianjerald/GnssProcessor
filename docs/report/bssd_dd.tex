@@ -1,31 +1,23 @@
 % ============================================================
-%  Differencing transformations: BSSD and DD
+%  Differences between satellites and receivers: what each of them
+%  cancels, the differenced rows and their covariance, the pivot as
+%  datum, and the double differences of a baseline.
+%  Part of foundations.tex, which supplies the section heading.
+%  Sources: measurement/BssdTransform, measurement/BrsdTransform,
+%  measurement/MeasurementModelDd, measurement/MeasurementBuilder,
+%  filter/PivotManager.
 % ============================================================
 
-PPP-RTK with the single-difference transform and the baseline modes do not consume
-the undifferenced observations of \Cref{eq:obs-code,eq:obs-phase} directly.  Each
-forms a linear combination across satellites (BSSD), receivers (BRSD), or both (DD).
-The combination cancels common-mode terms and leaves a residual structure in which
-the ambiguities can be integer.  This section gives the algebraic cancellations and
-the matrix-form S-transforms that map undifferenced parameters to differenced ones.
+A difference removes the terms that two observations share. Two observations at one receiver share the clock and the
+biases of the receiver. Two observations of one satellite share the clock and the biases of the satellite. The double
+difference removes both sets of terms and leaves an integer ambiguity.
 
-\subsection{Between-satellite single difference (BSSD)}\label{sec:bssd}
+\subsection{Difference between satellites}\label{sec:bssd}
 
-Each constellation $g$ has a pivot satellite $\piv{g}$, elected by
-\texttt{PivotManager::selectPivotCandidates} under a sticky retention policy (the
-ordering is given in the \emph{Pivot selection} paragraph below).  The same
-\texttt{PivotManager} pivot serves both the combined (ionosphere-free) and the
-uncombined parameterisation.  For any non-pivot satellite $\sat \in \satset{g} \setminus \{\piv{g}\}$
-and signal $\sigl$, define
-\begin{align}
-\bsd{\code^{\sat,\piv{g}}_{\rx,\sigl}}
-&:= \code^\sat_{\rx,\sigl} - \code^{\piv{g}}_{\rx,\sigl}, \notag\\
-\bsd{\phaseo^{\sat,\piv{g}}_{\rx,\sigl}}
-&:= \phaseo^\sat_{\rx,\sigl} - \phaseo^{\piv{g}}_{\rx,\sigl}.
-\end{align}
-Substituting \Cref{eq:obs-code,eq:obs-phase} and cancelling the
-receiver-side common terms ($\sLight\,\mathrm{d}t_\rx$,
-$\sLight\,\delta t^{(g)}_\rx$, $B_{\rx,\sigl}$, $b_{\rx,\sigl}$) yields
+Each constellation $g$ has one \emph{pivot satellite} $\piv{g}$, and the filter differences every other satellite against
+it. \dcref{sec:estinfra-pivot}{The section on the pivot satellite} explains how the filter elects the pivot and how it
+hands the role to another satellite. On one signal $\sigl$, \Cref{eq:obs-code,eq:obs-phase} for satellite $\sat$ minus
+the same equations for the pivot give
 \begin{empheq}[box=\fbox]{align}
 \bsd{\code^{\sat,\piv{g}}_{\rx,\sigl}}
 &\;=\; \bsd{\geomrange^{\sat,\piv{g}}_\rx}
@@ -43,164 +35,96 @@ $\sLight\,\delta t^{(g)}_\rx$, $B_{\rx,\sigl}$, $b_{\rx,\sigl}$) yields
      - \bsd{b^{\sat,\piv{g}}_\sigl}
      + \bsd{\varepsilon^\phaseo}. \label{eq:bssd-phase}
 \end{empheq}
-The receiver-side cancellations are exact only when both observations enter the
-filter with the same modelling (tropospheric mapping, antenna PCV correction and so
-on).  The satellite-dependent terms do not cancel: $\bsd{T}$, for example, is the
-difference of two slant delays at different elevations and is small but not zero.
+The receiver clock, the inter-system offset, and the receiver biases cancel. The clocks and the biases of the satellites
+stay, and a product or a stream of corrections supplies them. With known phase biases the ambiguity
+$\bsd{N^{\sat,\piv{g}}_{\rx,\sigl}}$ is an integer that the filter can fix (\dcref{sec:ar}{the chapter on integer
+ambiguities}). The atmosphere stays too, because it depends on the elevation. The tropospheric delays of two satellites
+differ by up to several meters, so the filter still needs their model and the wet delay state.
 
-\texttt{BssdTransform::apply} realises the cancellation by zeroing the design-matrix columns
-of the receiver-shared states after differencing: receiver clock, phase clock, ISB,
-clock rate and ISB rate (when allocated), and the receiver code-bias (DCB/IFB) states.
-In both parameterisations it also zeroes the pivot's ambiguity columns (under the
-NL/WL basis, the pivot's NL column and, on a non-reference band, its WL column).
+\texttt{estimation.between\_satellite\_sd.enabled} (default off) gives a single receiver such a \emph{differenced} filter.
+The built-in user of the network has one unless \texttt{network.closed\_loop.consumer\_undifferenced} (default off) is on.
+The network itself uses undifferenced rows.
 
-The cancellation of $B_{\rx,\sigl}$ in \Cref{eq:bssd-code} holds for CDMA
-constellations, whose group delay is a single per-signal receiver term.  GLONASS is
-the exception.  Its FDMA inter-frequency biases are per-FCN-slot states, so two
-satellites on different slots carry different receiver delays and a residual
-$B^{(k(\sat))}_{\rx,\sigl} - B^{(k(\piv{g}))}_{\rx,\sigl}$ survives the single
-difference.  \texttt{BssdTransform} therefore exempts the per-slot GLONASS IFB states
-(identified by \texttt{StateKeys::isGlonassPerSlotIfbKey}) from the column zeroing.
-\texttt{PivotManager::buildEpochMaps} drops GLONASS from the BSSD candidate maps
-unless the flag is set, and \texttt{BssdTransform::apply} drops any row whose group
-has no pivot, so with the flag off GLONASS contributes no single-differenced row.
-GLONASS BSSD is off by default
-(\texttt{estimation.between\_satellite\_sd.enable\_glonass}); when enabled,
-\Cref{eq:bssd-code} acquires the surviving inter-slot IFB difference as an
-additional estimated column.
-
-\paragraph{Pivot selection.}
-The incumbent pivot is kept while it remains at or above
-\texttt{estimation.between\_satellite\_sd.pivot\_min\_elevation} (default
-45 degrees), is not in the exclusion set, and passes the ephemeris-freshness bar
-described below.  Otherwise a new pivot is elected.  The primary key is a hard
-lexicographic tier on phase-signal coverage: a full-coverage candidate outranks any
-partial-coverage candidate regardless of score, because the BSSD frame requires the
-pivot to track every signal another satellite tracks.  Within a coverage tier the
-additive score
-$-\min\!\big(1,\sqrt{\sigma^2_{\hat N,\max}}\big) + \mathrm{el}/90 -
-\tfrac12\,\mathbb{1}[\mathrm{el} < 20^\circ]$
-ranks the candidates.  Float-ambiguity convergence $\sqrt{\sigma^2_{\hat N,\max}}$
-and elevation enter as co-equal terms, with a low-elevation penalty below
-$20^\circ$; a candidate with no ambiguity state yet takes the saturated convergence
-penalty of 1.  The ephemeris-freshness bar excludes from pivot election any candidate
-whose broadcast $|\text{obs} - \text{toe}|$ exceeds that of its constellation's
-freshest qualified peer by more than \texttt{kPivotToeSpreadMaxS}
-($\SI{1200}{s}$); the satellite remains usable as a non-pivot.  The bar prevents
-the extrapolated orbit and clock error of a stale-ephemeris pivot from entering
-every SD row it anchors.  Candidates below the minimum elevation are excluded; only
-when no satellite of the constellation passes the filters does the election fall
-back to the best-ranked or highest satellite without them.  The baseline DD path
-scores differently: \texttt{DdPivotManager} keeps the incumbent while it remains in
-the candidate set of satellites shared by both receivers, and otherwise ranks on
-$\text{avg\_snr} + 0.01\cdot\text{num\_sigs}$, without elevation.
-
-\paragraph{Pivot transitions.}
-A handover has three kinds of trigger.  The first is selection: when the incumbent
-fails the retention test above (it leaves the visible set, drops below the minimum
-elevation, is excluded, or fails the freshness bar), $\piv{g}$ is re-elected from
-the remaining satellites.  The second is a disturbed state:
-\texttt{isPivotDisturbed} reports the pivot disturbed when any of its phase
-ambiguity states has left $(0,0)$ (absolute value above \num{1e-6} or variance
-above \num{1e-12}), for example after a cycle-slip reset.  The third is an event: the
-Kalman filter's post-fit residual analyser (the pivot-offset detectors of
-\dcref{sec:kf-gating}{the gating section of the filtering document}) calls
-\texttt{PivotManager::requestForcedHandover} when the pivot's observation has
-slipped while its filter state is intact, a case \texttt{isPivotDisturbed} cannot
-detect.  The forced request carries an exclusion set, so the handover cannot land on
-another offset satellite.  The \texttt{retired\_pivots\_this\_epoch\_} set bars a
-pivot retired in the current epoch from re-election within it, which terminates
-handover cascades, and the same-epoch re-entry gate
-(\texttt{hasPendingForcedHandover}) applies the handover before the rebuilt
-measurement update.  The request also carries a re-inflation set: non-pivot states
-that absorbed a coherent pivot-side code bias have their covariance re-inflated
-after the re-reference (when slip-state re-inflation is enabled), because the
-information-conserving transform below cannot remove that offset.  The baseline DD
-path has the counterpart \texttt{DdPivotManager::requestForcedRerank}, which drops
-the incumbent and excludes the flagged satellites from the next re-rank.  The event
-response is required because the pivot's states are frozen at zero variance (below):
-a stiff, time-linked zero-$q$ quantity requires a wired jump response.
-
-On a handover the float ambiguities
-$\{\bsd{N^{\sat,\piv{g}^{\mathrm{old}}}_{\rx,\sigl}}\}_{\sat,\sigl}$
-are re-expressed relative to $\piv{g}^{\mathrm{new}}$ by the linear
-S-transformation $\stateV^{\mathrm{new}} = \bm{S}\,\stateV^{\mathrm{old}}$, with
-$\bm{S}$ chosen so that
-$\bsd{N^{\piv{g}^{\mathrm{new}},\piv{g}^{\mathrm{old}}}_{\rx,\sigl}}$
-becomes the new reference (zero).  The covariance transforms as
-$\covM^{\mathrm{new}} = \bm{S}\,\covM^{\mathrm{old}}\,\bm{S}^{\Tr}$.  The transform
-conserves the filter's information and so preserves the integer information
-accumulated in the ambiguities.  In the uncombined PPP-RTK parameterisation
-\texttt{PivotManager} applies the same $\bm{S}\,\covM\,\bm{S}^{\Tr}$ re-reference to
-three state groups (\texttt{reReferenceAmbiguities}, \texttt{reReferenceIonosphere},
-which also moves the ionosphere-rate states when they exist, and
-\texttt{reReferenceSatBiases}).  This is why \texttt{BssdTransform} zeroes the
-pivot's ionosphere and sat-bias $\bm{H}$-columns after differencing, and why
-$\bsd{I^{\sat,\piv{g}}_{\rx,1}}$ in \Cref{eq:bssd-code,eq:bssd-phase} is a
-pivot-referenced SD quantity rather than an absolute slant delay.
-
-Where the transform cannot carry a state onto the new pivot, a re-seed follows or
-replaces it.  In PPP-RTK three cases arise.  An ambiguity on a phase signal the new pivot does not
-track stays referenced to the old pivot, so it is reset and marked for re-seeding
-against the new pivot.  When the old pivot was disturbed, its re-referenced
-ambiguities are re-seeded from the single-differenced observations.  When a
-disturbed pivot has no eligible replacement (every other satellite of the
-constellation is excluded or absent),
-\texttt{PivotManager::handleDisturbedPivot} re-zeroes the pivot's phase ambiguity
-states in $\stateV$ and the corresponding rows and columns of $\covM$ in place, and
-no handover takes place.  In the baseline DD path \texttt{DdPivotManager} applies the
-transform per $(\text{cons},\text{code})$ group; a group in which the new pivot has
-no existing ambiguity is skipped (logged as ``reset-and-reseed''), and its stale
-rows are pruned and re-seeded on the new pivot.
-
-The S-basis constraint is realised by freezing the pivot's ambiguity, ionosphere
-(and ionosphere-rate, when enabled) and sat-bias covariances to zero and suppressing
-their process noise (\texttt{freezePivotAmbiguityCovariance},
-\texttt{freezePivotIonoAndBiasCovariance}).  The frozen ambiguity state is the
-condition \texttt{isPivotDisturbed} tests.
-
-\texttt{PivotManager::getCleanHandovers} reports the \emph{clean} handovers of the
-epoch: those that were neither forced nor triggered by a disturbed pivot.  A clean
-handover is a lossless, invertible frame change, so the RTS smoother
-inverse-references the affected states across it; at a forced or disturbed handover
-the old pivot's ambiguity is discontinuous and the smoother starts a new segment.
-The losslessness stated above holds only for the clean subset.
-
-The two modes use distinct code paths that share the algebra above.  In PPP-RTK
-the pivot election, the sticky retention policy and the re-reference live in
-\texttt{filter/PivotManager}.  The baseline DD path performs the re-reference in
-\texttt{filter/DdPivotManager}, under the \texttt{baseline.enable\_pivot\_handover}
-flag (default on).  There the S-transform is applied in place, as a row pass over
-the state vector and covariance followed by a column pass over the covariance,
-without forming the transform matrix; the result passes through the
-positive-semidefinite guard \texttt{CovReReference::enforcePsd} (whose only caller is \texttt{DdPivotManager}),
-and the ambiguity keys are renamed onto the new pivot.  With the flag off, every
-pivot change, including a forced re-rank, erases the DD ambiguities and re-seeds
-them.
-
-\subsection{Between-receiver single difference (BRSD)}\label{sec:brsd}
-
-Baseline modes process one or more rovers $\rx_{\mathrm{rov}}$ against a single
-fixed-coordinate reference $\rx_{\mathrm{ref}}$; each rover has its own measurement
-model.  The BRSD operator forms
+\paragraph{Differenced rows.}
+The model first builds the undifferenced rows of \Cref{sec:obs-shared}. It groups them by constellation and signal and
+subtracts the row of the pivot from every other row of its group. For two other satellites $\sat \neq j$ of the group,
+the innovations $\nu$ and the covariance $\Rmat$ of the observations become
 \begin{equation}
-\brd{\code^{\sat}_{\rx_{\mathrm{rov}}\rx_{\mathrm{ref}},\sigl}}
-\;:=\;
-\code^\sat_{\rx_{\mathrm{rov}},\sigl} - \code^\sat_{\rx_{\mathrm{ref}},\sigl},
+\nu^{\mathrm{SD}}_{\sat} = \nu_{\sat} - \nu_{\piv{g}},
+\qquad
+\Rmat^{\mathrm{SD}}_{\sat\sat} = \sigma^2_{\sat} + \sigma^2_{\piv{g}},
+\qquad
+\Rmat^{\mathrm{SD}}_{\sat j} = \sigma^2_{\piv{g}} ,
+\label{eq:bssd-noise}
 \end{equation}
-and analogously for $\brd{\phaseo}$.  The cancellations of $\brd{\cdot}$ are dual to
-those of $\bsd{\cdot}$: BRSD cancels the satellite-side common terms
-($\sLight\,\mathrm{d}t^\sat$, $B^\sat_\sigl$, $b^\sat_\sigl$) and retains the
-difference of the two stations' receiver clocks and biases.  Once $\brd{}$ is
-applied, the satellite biases need no state in the filter.  \texttt{BrsdTransform::apply} carries only
-the rover-side line of sight in its output: in baseline mode only the rover position
-is estimated, so the reference-station line of sight multiplies no state.
+with $\sigma^2_\sat$ the variance of the undifferenced row (\Cref{sec:obs-variance}). Every row of a group contains the
+noise of the pivot, so the rows of a group are correlated. Rows of different groups are independent. The filter uses the
+full matrix, so the estimates of one update do not depend on which satellite is the pivot. The pivot still decides which
+rows exist, because a signal that it does not track gives no row.
 
-\subsection{Double difference (DD)}\label{sec:dd}
+\paragraph{Pivot as datum.}
+The differences determine the ambiguities, the slant ionospheres, and the satellite code biases only relative to the
+pivot. The filter keeps these states for every satellite, the pivot included, and fixes those of the pivot with zero
+variance. The pivot is thus the \emph{datum} of these states. In the theory of \textcite{teunissen1985generalised} it
+defines an S-basis, and a change of pivot is an S-transformation (\dcref{eq:estinfra-handover}{the conversion at a
+handover}).
 
-The composition $\dd{\cdot} = \bsd{\big(\brd{\cdot}\big)}$ is
-order-independent up to noise correlation: $\bsd{\big(\brd{\cdot}\big)} = \brd{\big(\bsd{\cdot}\big)}$.
-Applied to the carrier-phase model, with the common-mode terms cancelled, it gives
+The ambiguities of the pivot have the value zero. The filter fixes its slant ionosphere and its satellite code biases in
+uncombined processing only. A handover sets these states of the new pivot to zero. The first pivot of a constellation
+takes the role without a handover, so these states keep their first values (\dcref{sec:estinfra-init}{the section on
+state seeds}).
+
+\paragraph{Columns of the design matrix.}
+The difference acts on the design matrix as on the innovations. \Cref{tab:bssd-columns} shows the result for each kind of
+state.
+
+\begin{table}[htbp]
+\centering
+\footnotesize\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.52\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}@{}}
+\toprule
+State & Column after the difference \\
+\midrule
+% states of the receiver
+receiver clock, phase clock, inter-system offsets, the rates of the clocks, receiver code biases & zero, the terms
+  cancel \\
+% states of the pivot
+ambiguities of the pivot, in uncombined processing also its slant ionosphere and satellite code biases & zero, the pivot
+  is the datum \\
+% states of both satellites
+position, velocity, wet delay, gradients & difference of the two partials \\
+ambiguities, slant ionosphere, and satellite code biases of satellite $\sat$ & unchanged \\
+% states that differ between the two satellites
+receiver-satellite code bias, phase color, GLONASS code bias of a frequency channel & the partial at the state of $\sat$
+  and its negative at the state of $\piv{g}$ \\
+\bottomrule
+\end{tabular}
+\caption{Columns of the design matrix in the difference of satellite $\sat$ against the pivot $\piv{g}$.}
+\label{tab:bssd-columns}
+\end{table}
+
+\paragraph{GLONASS.}
+GLONASS satellites transmit on different frequencies, so two more terms survive the difference. The code keeps the
+difference between the receiver's biases on two frequency channels. The phase keeps $\lambda^\sat_\sigl
+N^\sat_{\rx,\sigl} - \lambda^{\piv{g}}_\sigl N^{\piv{g}}_{\rx,\sigl}$ in place of
+$\lambda_\sigl\bsd{N^{\sat,\piv{g}}_{\rx,\sigl}}$. This value is no multiple of a wavelength, so the integer search
+leaves it out. A differenced filter therefore uses no GLONASS unless
+\texttt{estimation.between\_satellite\_sd.enable\_glonass} (default off) is on. It can then also estimate the code biases
+of the channels (\Cref{sec:state-families}).
+\codenote{\texttt{BssdTransform::apply} in \texttt{measurement/BssdTransform.cpp}, \texttt{differencingModeFor} in
+\texttt{measurement/MeasurementBuilder.cpp}, \texttt{PivotManager::freezePivotAmbiguityCovariance} and
+\texttt{PivotManager::freezePivotIonoAndBiasCovariance} in \texttt{filter/PivotManager.cpp}}
+
+\subsection{Double difference}\label{sec:dd}
+
+The baseline modes position one or more rovers against one reference station with a known coordinate. Each rover has a
+filter of its own.
+
+\paragraph{Two steps.}
+The first step subtracts the observations of the reference station $\rx_{\mathrm{ref}}$ from those of the rover
+$\rx_{\mathrm{rov}}$, satellite by satellite. The satellite clock and the satellite biases cancel. The second step
+subtracts a pivot satellite that both receivers observe. The clocks and the biases of the receivers cancel as well, and
+the phase becomes
 \begin{equation}
 \dd{\phaseo^{\sat,\piv{g}}_{\rx_{\mathrm{rov}}\rx_{\mathrm{ref}},\sigl}}
 \;=\;
@@ -211,83 +135,45 @@ Applied to the carrier-phase model, with the common-mode terms cancelled, it giv
 + \dd{\varepsilon^\phaseo}.
 \label{eq:dd-phase}
 \end{equation}
-\Cref{eq:dd-phase} retains the geometry term (linear in the rover position
-perturbation), the differential atmospheric delays and the integer DD ambiguity.
-This structure is the basis of carrier-phase RTK.
+The code equation has no ambiguity and the opposite sign of the ionosphere. The filter estimates the position of the
+rover and one ambiguity per signal of every satellite except the pivot. The reference station adds no column, because its
+coordinate is fixed.
 
-\paragraph{Short vs.\ long baselines.}
-On short baselines (\,$\lesssim \SI{10}{km}$\,) the differential atmospheric terms
-in \Cref{eq:dd-phase} are negligible at the millimetre level and are not modelled.
-The differential ionosphere $\dd{I}$ grows linearly with separation and reaches
-typically \SI{1}{m} at a few hundred kilometres, which exceeds the carrier
-wavelength.  \texttt{GnssProcessor} offers two mitigations, both off by default:
-\begin{itemize}[leftmargin=*, itemsep=0pt]
-\item \texttt{baseline.use\_iono\_free} collapses the per-band DD rows into the
-      dual-frequency ionosphere-free combination.  It eliminates the first-order
-      ionospheric term at the cost of a non-integer ambiguity (IF phase ambiguities
-      stay float and are excluded from AR) and $\sim 3\times$ amplified code noise.
-      Satellite pairs with fewer than two shared bands are dropped in this mode.
-\item \texttt{baseline.estimate\_differential\_tropo} adds a single
-      $\Delta\zwd_{\rx_{\mathrm{rov}}\rx_{\mathrm{ref}}}$ random-walk state
-      (\texttt{differential\_tropo\_init\_std\_m}, default \SI{0.1}{m};
-      \texttt{differential\_tropo\_process\_noise\_m\_per\_sqrt\_s}, default
-      \num{1e-4}).  It absorbs the differential wet delay that survives the BRSD on
-      long baselines or baselines with a large height difference.
-\end{itemize}
+\Cref{eq:bssd-noise} holds for the double differences too. Each variance is then the sum over the two receivers,
+$\sigma^2_\sat = \sigma^2_{\rx_{\mathrm{rov}},\sat} + \sigma^2_{\rx_{\mathrm{ref}},\sat}$, and a group contains the
+rows of one constellation, band, and observation type.
 
-\subsection{S-transform structure}
+\paragraph{Integer ambiguities.}
+On each band the two receivers contribute their own signals (\Cref{sec:obs-signals}), which can differ in the tracking
+mode, such as C2W and C2C. \texttt{baseline.signal\_aliasing} (default on) accepts this case. The biases cancel
+completely only when both receivers use one signal on both satellites. The integer search takes only the ambiguities of
+such rows, and all others stay float.
+\deviation{The integer search of the baseline modes also takes GLONASS, whose double-difference ambiguities are no
+integers. A run with GLONASS that fixes integers must list only the other constellations in
+\texttt{estimation.ambiguity\_resolution.active\_systems}.}
 
-BSSD and DD both have a matrix form
-$\stateV_{\mathrm{diff}} = \bm{S}\,\stateV_{\mathrm{undiff}}$, with
-$\bm{S}$ a block design transform.  For BSSD restricted to the ambiguity block of one
-constellation $g$ on one signal $\sigl$, with $|\satset{g}|$ tracked satellites,
-$\bm{S}$ is a
-$(|\satset{g}|-1) \times |\satset{g}|$ matrix of the form
-\begin{equation}
-\bm{S}_{\mathrm{BSSD}}
-\;=\;
-\begin{bmatrix}
-1 & 0 & \cdots & 0 & -1 & 0 & \cdots & 0 \\
-0 & 1 & \cdots & 0 & -1 & 0 & \cdots & 0 \\
-\vdots & & \ddots & & \vdots & & \\
-0 & 0 & \cdots & 0 & -1 & 0 & \cdots & 1
-\end{bmatrix},
-\end{equation}
-where the column of $-1$'s sits at the index of the pivot $\piv{g}$.  The DD
-operator is the composition of the two single-difference operators,
-$\bm{S}_{\mathrm{DD}} = \bm{S}_{\mathrm{BSSD}}\,\bm{S}_{\mathrm{BRSD}}$, realised in
-code as \texttt{BrsdTransform::apply} followed by
-\texttt{BssdTransform::differenceBrsd}
-(\texttt{include/measurement/BssdTransform.hpp}).  The composition coincides with the
-Kronecker product $\mathbf{D}_{\mathrm{sat}} \otimes \mathbf{D}_{\mathrm{rx}}$ of the
-between-satellite and between-receiver differencing matrices acting on the vectorised
-observations only on a fully populated satellite\,$\times$\,receiver observation
-grid.  The Kronecker form is a model; real data give a non-rectangular grid, and the
-code differences whatever pairs exist.  The transformed covariance
-$\covM_{\mathrm{diff}} = \bm{S}\,\covM_{\mathrm{undiff}}\,\bm{S}^{\Tr}$ is in general
-dense even when $\covM_{\mathrm{undiff}}$ is diagonal, because every differenced row
-shares the pivot column.  A DD filter therefore cannot be implemented as independent
-per-pair scalar updates: the correlated joint update is what integer ambiguity
-recovery through the LAMBDA decorrelation requires.
-\textcite{teunissen1985generalised} gives the general theory and a catalogue of
-admissible S-transforms; \textcite{deJonge1998processing} treats the rank defect.
+\paragraph{Atmosphere.}
+By default the filter has no state for the atmosphere, because the delays at two receivers a few kilometers apart nearly
+cancel. The program warns when a baseline exceeds \texttt{baseline.max\_baseline\_km} (default 30). Two settings are
+meant for longer baselines.
 
-\paragraph{Implementation notes.}
-\texttt{GnssProcessor} does not materialise the chosen S-system as an explicit
-minimum-constraint $\bm{S}$-basis matrix.  It is realised implicitly by the pivot-differencing operator
-(\texttt{measurement/BssdTransform}), an S-basis-invariant realisation of the
-uncombined parameterisation of \textcite{odijk2003fast}.  A
-\texttt{DifferencingMode} strategy in \texttt{measurement/MeasurementBuilder}
-dispatches the three regimes (undifferenced, BSSD and DD) to separate builder
-classes.
+\paragraph{Ionosphere-free rows.}
+\texttt{baseline.use\_iono\_free} (default off) replaces the rows of two bands by their ionosphere-free combination
+(\Cref{eq:obs-if}). The code noise grows by a factor of about 3, and the ambiguities stay float. A satellite without a
+usable pair of bands gives no row.
 
-Integer recovery on a DD row requires all four contributing observations to share
-the same RINEX signal code.  \texttt{BssdTransform::differenceBrsd} marks a row
-\texttt{integer\_capable} only when three conjuncts hold: \texttt{!brsd\_aliased} on
-both the $\sat_i$ and the pivot BRSD entries (rover and reference agree on each, i.e.\
-no cross-attribute alias), and the rover uses the same code on $\sat_i$ as on the
-pivot ($\texttt{rov\_code}_i = \texttt{rov\_code}_{\text{piv}}$).  The third conjunct
-is independent of the \texttt{brsd\_aliased} flags: a row can be un-aliased on both
-entries and still carry a non-integer DCB/IFB residual if the rover mixes codes
-across $\sat_i$ and the pivot.  Rows that fail any conjunct are carried as float and
-excluded from ambiguity resolution.
+\paragraph{Differential wet delay.}
+\texttt{baseline.estimate\_differential\_tropo} (default off) adds one state, the difference $\brd{\zwd}$ between the
+zenith wet delays of the rover and the reference station. The starting files \texttt{config/baseline\_single.json} and
+\texttt{config/baseline\_multi.json} switch it on. The state enters the phase rows with the partial
+$\mfw(\elev^\sat) - \mfw(\elev^{\piv{g}})$, taken at the rover, and the code rows omit it. It starts at zero with a
+sigma of \SI{0.1}{m} (\texttt{baseline.differential\_tropo\_init\_std\_m}) and follows a random walk of
+$10^{-4}\,\mathrm{m}/\sqrt{\mathrm{s}}$
+(\texttt{baseline.differential\_tropo\_process\_noise\_m\_per\_sqrt\_s}).
+\deviation{The software leaves the value of $\brd{\zwd}$ out of the predicted phase. Every update therefore adds the same
+delay again, and the state drifts away. On a baseline of \SI{8.7}{km} it ended at \SI{-0.64}{m} with a sigma of
+\SI{1.9}{mm}.}
+\codenote{\texttt{BrsdTransform::apply} in \texttt{measurement/BrsdTransform.cpp},
+\texttt{BssdTransform::differenceBrsd} in \texttt{measurement/BssdTransform.cpp},
+\texttt{MeasurementModel::ddCollapseIonoFree}, \texttt{MeasurementModel::ddInnovations}, and
+\texttt{MeasurementModel::ddAssemble} in \texttt{measurement/MeasurementModelDd.cpp}}
