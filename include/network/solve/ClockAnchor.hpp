@@ -418,10 +418,23 @@ void clockAnchorBeginEpoch(NetworkRunContext& ctx);
 /// The fold stamps the epoch, the stash stores the value.  At an exit behind the fold (above the sigma0 ceiling, a
 /// failed solve) the stash does not run, so the carried clock keeps the age it had, and the bound
 /// @c network.clock_anchor_max_gap_s counts it.  At an exit before the fold nothing was stamped.  The guard's
-/// transitions stand: a satellite it has let go stays let go.
-/// @param ctx   run context (written: the satellites' @c t_last)
-/// @param now_s the epoch (continuous GPS seconds)
-void clockAnchorWithheldEpoch(NetworkRunContext& ctx, double now_s);
+/// transitions stand: a satellite it has let go stays let go, and its wire mark waits for an emission.
+///
+/// A satellite clock event the guard has not come to (an exit before it) is owed to the next epoch.  The slip test
+/// kept the satellite's arcs for it and will not find it again; without the note the old clock would fold stiff.
+/// @param ctx            run context (written: the satellites' @c t_last, @c owed_steps)
+/// @param now_s          the epoch (continuous GPS seconds)
+/// @param sat_clock_step the epoch's clock events (@c events.slip.sat_clock_step)
+void clockAnchorWithheldEpoch(NetworkRunContext& ctx, double now_s,
+                              const std::map<std::string, double>& sat_clock_step);
+
+/// @brief Hands the clock events an epoch without a stored solution left owing to this epoch.
+///
+/// Called in PASS A before the epoch's own events are read; an event of the same satellite read now adds nothing to
+/// the response (the fold and the guard ask whether there is one), and the owed step stays as its size.
+/// @param ctx            run context (@c owed_steps is emptied)
+/// @param sat_clock_step [in,out] the epoch's clock events
+void clockAnchorTakeOwedSteps(NetworkRunContext& ctx, std::map<std::string, double>& sat_clock_step);
 
 /// @brief The guard: test every folded satellite's generalized predicted
 ///        residual, decouple and mark anchored trips, withdraw their priors and
@@ -553,6 +566,7 @@ struct ClockAnchorCounters {
     long long cta_stop_released = 0;     ///< the share of cta_trip_gap that a stop of the whole network let go alone (network.ring_fix.network_stop_test_level); 0 without the test
     long long cta_stop_recouples = 0;    ///< ...of those, re-coupled after their first in-band epoch
     long long cta_marks = 0;             ///< per-sat wire discontinuities queued at a decoupling edge
+    long long cta_steps_owed = 0;        ///< satellite clock events taken from an epoch without a stored solution
     double    cta_max_w = 0.0;           ///< largest |w| seen (any disposition)
     double    cta_max_w_tow = 0.0;       ///< …its epoch
     std::string cta_max_w_sat;           ///< …its satellite

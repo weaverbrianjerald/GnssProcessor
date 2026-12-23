@@ -321,10 +321,23 @@ void clockAnchorBeginEpoch(NetworkRunContext& ctx) {
     ctx.carry.clk_anchor.stepped.clear();
 }
 
-void clockAnchorWithheldEpoch(NetworkRunContext& ctx, double now_s) {
+void clockAnchorWithheldEpoch(NetworkRunContext& ctx, double now_s,
+                              const std::map<std::string, double>& sat_clock_step) {
     if (!ctx.knobs.cta_on) return;
-    for (auto& [sat, st] : ctx.carry.clk_anchor.sat)
+    ClockAnchorState& anchor = ctx.carry.clk_anchor;
+    for (auto& [sat, st] : anchor.sat) {
         if (st.t_last == now_s) st.t_last = st.t_before;
+        // Anchored still: the guard, which lets a stepped clock go, was not reached.
+        const auto step = sat_clock_step.find(sat);
+        if (step != sat_clock_step.end() && st.anchored) anchor.owed_steps.insert(*step);
+    }
+}
+
+void clockAnchorTakeOwedSteps(NetworkRunContext& ctx, std::map<std::string, double>& sat_clock_step) {
+    std::map<std::string, double>& owed = ctx.carry.clk_anchor.owed_steps;
+    ctx.counters.cta_steps_owed += static_cast<long long>(owed.size());
+    sat_clock_step.insert(owed.begin(), owed.end());
+    owed.clear();
 }
 
 ClockAnchorFold clockAnchorFoldVariance(NetworkRunContext& ctx,
@@ -1200,6 +1213,9 @@ int networkClockAnchorRunEnd(const NetworkRunEndView& v) {
               c.cta_max_w, ctx.knobs.cta_k,
               c.cta_max_w_sat.empty() ? std::string("(none)") : c.cta_max_w_sat,
               c.cta_max_w_tow);
+    if (c.cta_steps_owed > 0)
+        log->info("Network (guarded temporal clock anchor): {} satellite clock event(s) taken over from an epoch that "
+                  "ended without a stored solution.", c.cta_steps_owed);
     if (c.cta_stop_released > 0)
         log->info("Network (guarded temporal clock anchor): {} of the gap trip(s) by a stop of the whole network alone, its "
                   "held integers tested; {} of these clocks held again after their first in-band epoch in place of {}.",

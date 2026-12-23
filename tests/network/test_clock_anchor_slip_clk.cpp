@@ -338,6 +338,41 @@ TEST(ClockAnchorSlipClk, TheBorderDecisionReadsTheEventMap) {
     EXPECT_TRUE(carryFoldDecide(ctx, est, cp, dt, now, now, other).anchored);
 }
 
+/// An epoch that ends at the rank gate has read the event and not reached the guard: the next epoch takes the event as
+/// its own and folds the clock LOOSE.  A clock the guard has let go owes nothing, nor does one that was never anchored.
+TEST(ClockAnchorSlipClk, AnEventOfAnEpochThatEndedBeforeTheGuardIsOwedToTheNext) {
+    Loaded L("owed", kArmed);
+    NetworkRunContext ctx(L.cfg, L.cfg.getNetworkConfig());
+    for (const char* sat : {"G01", "G02"}) {
+        ctx.carry.clk_anchor.sat[sat].t_last = 1000.0;
+        ctx.carry.clk_anchor.sat[sat].anchored = std::string(sat) == "G01";
+    }
+    const std::map<std::string, double> read{{"G01", 0.5}, {"G02", 0.5}};
+    clockAnchorWithheldEpoch(ctx, 1030.0, read);
+    EXPECT_EQ(ctx.carry.clk_anchor.owed_steps, (std::map<std::string, double>{{"G01", 0.5}}));
+
+    // The next epoch ends early as well: the event is owed on.
+    EpochEvents second;
+    clockAnchorTakeOwedSteps(ctx, second.slip.sat_clock_step);
+    EXPECT_TRUE(ctx.carry.clk_anchor.owed_steps.empty());
+    clockAnchorWithheldEpoch(ctx, 1060.0, second.slip.sat_clock_step);
+
+    EpochEvents third;
+    clockAnchorTakeOwedSteps(ctx, third.slip.sat_clock_step);
+    EXPECT_EQ(third.slip.sat_clock_step, (std::map<std::string, double>{{"G01", 0.5}}));
+    const ClockAnchorFold f = clockAnchorFoldDecide(ctx, "G01", 1e-4, 90.0, 1090.0, 0.0,
+                                                    third.slip.sat_clock_step.count("G01") > 0);
+    EXPECT_TRUE(f.slip_clk);
+    EXPECT_FALSE(f.anchored);
+    EXPECT_DOUBLE_EQ(f.inc_m2, ctx.params.q(SharedParamKind::Clock) * 90.0);
+    EXPECT_EQ(ctx.counters.cta_steps_owed, 2);
+
+    // An epoch with a stored solution leaves nothing: the exit is not called and nothing is owed.
+    EpochEvents fourth;
+    clockAnchorTakeOwedSteps(ctx, fourth.slip.sat_clock_step);
+    EXPECT_TRUE(fourth.slip.sat_clock_step.empty());
+}
+
 // --- the guard ------------------------------------------------------------
 
 /// G03's carried value is 3 m off the data (its clock stepped) and the pools read the event.

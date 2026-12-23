@@ -237,14 +237,14 @@ TEST(ClockAnchorFold, AWithheldEpochDoesNotRejuvenateTheCarriedClock) {
         EXPECT_TRUE(f.anchored);
         EXPECT_DOUBLE_EQ(f.var_eff, 1e-3 + ctx.knobs.cta_q * (now - 1000.0));
         clockAnchorFoldVariance(ctx, "G01", 1e-3, 30.0, now, 0.0);   // the within-epoch re-solve folds again
-        clockAnchorWithheldEpoch(ctx, now);
+        clockAnchorWithheldEpoch(ctx, now, {});
         EXPECT_DOUBLE_EQ(ctx.carry.clk_anchor.sat.at("G01").t_last, 1000.0);
     }
     clockAnchorBeginEpoch(ctx);
     const auto stale = clockAnchorFoldVariance(ctx, "G01", 1e-3, 30.0, 1130.0, 0.0);   // 130 s: past the bound of 120 s
     EXPECT_TRUE(stale.decoupled);
     // An exit before the fold has nothing to take back.
-    clockAnchorWithheldEpoch(ctx, 1160.0);
+    clockAnchorWithheldEpoch(ctx, 1160.0, {});
     EXPECT_DOUBLE_EQ(ctx.carry.clk_anchor.sat.at("G01").t_last, 1130.0);
 }
 

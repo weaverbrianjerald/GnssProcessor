@@ -1943,6 +1943,9 @@ struct ClockAnchorState {
     /// under @c network.emit_pb_hold_trip_generation (on a clock event only, with
     /// @c network.emit_pb_hold_trip_generation_trigger = clock_event).
     std::map<std::string, ClockStepCause> stepped;
+    /// Satellite clock events (satellite -> step, m) read at an epoch that ended before the guard declared them: the
+    /// next epoch takes them as its own (clockAnchorTakeOwedSteps).  Empty after every epoch that stored its solution.
+    std::map<std::string, double> owed_steps;
 };
 
 /// Per-satellite window sums of the level innovation instrument,

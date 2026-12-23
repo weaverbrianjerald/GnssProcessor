@@ -26,6 +26,7 @@
 #include "products/NetworkStateSnapshot.hpp"   // atomic state snapshot + warm resume (RTB-7)
 #include "products/LiveEphemerisStore.hpp"     // broadcast a-priori store for brdc_rts (RTF-1)
 #include "products/RinexNavParser.hpp"         // RINEX-nav → LiveEphemerisStore loader (RTF-1)
+#include "network/solve/ClockAnchor.hpp"   // clockAnchorTakeOwedSteps
 #include "network/solve/Estimator.hpp"
 #include "filter/IlsCore.hpp"                 // producer-side network AR (Phase 2+): ils::ilsFix
 #include "network/solve/Sbasis.hpp"
@@ -341,6 +342,7 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     // The satellite clock event sink (the epoch's event map and the slip-QC counters):
     // nullptr when the knob is off, so the driver's classification is never reached
     // (byte-identical).
+    clockAnchorTakeOwedSteps(ctx, slip_ev.sat_clock_step);   // of an epoch that ended before the anchor's guard
     IfTdSatClockSink sat_clock_sink{slip_ev.sat_clock_step, qc.counters};
     IfTdSatClockSink* sat_clock_ptr =
         config_.getNetworkConfig().slip_qc.if_phase_td_sat_clock_event ? &sat_clock_sink : nullptr;
