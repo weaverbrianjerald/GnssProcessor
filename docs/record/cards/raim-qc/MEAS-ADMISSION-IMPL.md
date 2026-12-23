@@ -443,3 +443,6 @@ no-op" claim demonstrated rather than asserted.  The one visible difference is t
 
 ---
 
+## 2026-12-22: a note on the station held back for one epoch
+
+The section on the station-wide hold refloats every arc of the station, because the chord carry would otherwise cross the missing epoch unwatched. On the float vehicle this is not wanted. The screen holds the observations back from the solve and not from the slip tracker, which reads the raw phases of that epoch. In five such cases on kept runs 93 carried levels came back, 79 could be judged, and none was wrong (report cards-census 10 of the week of 2026-12-21). The levels are therefore kept, also with `network.amb_float_drop_jump_by_signal` (card [RSW](../../../refound/RSW_reopened_as_wide_as_the_step_2026-12-22.md), section 10; unit case `AStationHeldForAnEpochKeepsItsLevels`).

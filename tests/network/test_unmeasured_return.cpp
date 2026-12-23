@@ -363,11 +363,43 @@ TEST(UnmeasuredReturn, AnArcThatReturnsPastTheHorizonGivesUpItsLevelToo) {
         ASSERT_TRUE(load(on, cfg, [](nlohmann::json& j) { j["network"]["phase_leveling_max_gap_s"] = 900.0; }));
         NetworkTestRun fx(cfg);
         net::putArc(fx.ctx().entities, net::ArcTuple{0, "E09", "L1C"}, &net::ArcState::amb) = level(0.02, 1000.0);
+        net::putArc(fx.ctx().entities, net::ArcTuple{1, "E09", "L1C"}, &net::ArcState::amb) = level(0.02, 1900.0);
         networkAmbFloatApplyDrops(fx.ctx(), fx.config(), fx.run().log, {}, {}, 2444, 84030.0, 1930.0, fx.ep().events);
         const LocalCarry* after = net::getArc(fx.ctx().entities.arcs, net::ArcTuple{0, "E09", "L1C"}, &net::ArcState::amb);
         ASSERT_NE(after, nullptr);
         EXPECT_NEAR(after->var, on ? kAmbGapFreeVarM2 : 0.36, 1e-9);
+        const LocalCarry* seen = net::getArc(fx.ctx().entities.arcs, net::ArcTuple{1, "E09", "L1C"}, &net::ArcState::amb);
+        ASSERT_NE(seen, nullptr);
+        EXPECT_NEAR(seen->var, 0.02, 1e-12);   // the neighbour seen at the last epoch is untouched
         EXPECT_EQ(fx.ctx().counters.n_amb_drop_stale_gap, 1);
+    }
+}
+
+// The simulator's stop of one hour: 1,022 levels came back and every one that could be judged was right to 5 cm.  The
+// network was away, not the arcs: with the key the epoch after a stop is what it is without it.  G08 was seen at the
+// network's last epoch.  E11 had been missing for two minutes then: that is its absence, whatever the stop adds.
+TEST(UnmeasuredReturn, AStopOfTheWholeNetworkKeepsItsLevels) {
+    struct Arc { int station; const char* sat; double last_seen_s; };
+    struct Case { double now_s; double g08; int past_horizon; };
+    // After an hour both arcs are past the horizon; after thirteen minutes only the one that had been missing before.
+    for (const Case& c : {Case{4600.0, 0.36, 3}, Case{1790.0, 0.02, 1}})
+    for (const bool on : {false, true}) {
+        GnssConfig cfg;
+        ASSERT_TRUE(load(on, cfg, [](nlohmann::json& j) { j["network"]["phase_leveling_max_gap_s"] = 900.0; }));
+        NetworkTestRun fx(cfg);
+        for (const Arc& a : {Arc{0, "G08", 1000.0}, Arc{1, "G08", 1000.0}, Arc{1, "E11", 880.0}})
+            net::putArc(fx.ctx().entities, net::ArcTuple{a.station, a.sat, "L1C"}, &net::ArcState::amb) =
+                level(0.02, a.last_seen_s);
+        networkAmbFloatApplyDrops(fx.ctx(), fx.config(), fx.run().log, {}, {}, 2313, 270000.0, c.now_s, fx.ep().events);
+        const auto var = [&](int station, const char* sat) {
+            const LocalCarry* lc =
+                net::getArc(fx.ctx().entities.arcs, net::ArcTuple{station, sat, "L1C"}, &net::ArcState::amb);
+            return lc ? lc->var : -1.0;
+        };
+        EXPECT_NEAR(var(0, "G08"), c.g08, 1e-9);
+        EXPECT_NEAR(var(1, "G08"), c.g08, 1e-9);
+        EXPECT_NEAR(var(1, "E11"), 0.36, 1e-9);
+        EXPECT_EQ(fx.ctx().counters.n_amb_drop_stale_gap, c.past_horizon);
     }
 }
 
@@ -413,8 +445,9 @@ struct Screen {
         return net::getArc(fx->ctx().entities.arcs, net::ArcTuple{0, "G07", sig}, &net::ArcState::amb);
     }
 
-    /// One epoch in which the first band of @p n_bad satellites, G07 the first of them, is off by @p off_m.
-    NetworkEpoch& step(double off_m, bool warm = true, int n_bad = 1) {
+    /// One epoch in which the first band of @p n_bad satellites, G07 the first of them, is off by @p off_m.  The
+    /// station sees the first @p n_sats of its six.
+    NetworkEpoch& step(double off_m, bool warm = true, int n_bad = 1, int n_sats = 6) {
         NetworkEpoch& e = fx->newEpoch(GnssTime{2420, 1000.0 + 30.0 * static_cast<double>(index)});
         ++fx->ctx().counters.n_loop_epochs;
         fx->run().engines.slip_qc.epoch_idx = index++;
@@ -423,6 +456,7 @@ struct Screen {
         std::vector<PppObservation> obs;
         int k = 0;
         for (const char* sat : {"G07", "G01", "G03", "G05", "G08", "G09"}) {
+            if (k >= n_sats) break;
             PppObservation o;
             o.satellite = sat;
             o.system    = System::GPS;
@@ -505,6 +539,35 @@ TEST(UnmeasuredReturn, AStationHeldForAnEpochKeepsItsLevels) {
     EXPECT_TRUE(s.step(1000.0, true, /*n_bad=*/4).events.slip.relevel.free_ambs.empty());
     EXPECT_EQ(s.fx->ctx().counters.adm.station_events, 1);
     EXPECT_TRUE(s.step(0.0).events.slip.relevel.free_ambs.empty());
+}
+
+// With three satellites the station has no centre and nothing is judged.  A band refused before must not enter the solve
+// for that, and an epoch without a centre is no clean epoch either.  This needs no key.
+TEST(UnmeasuredReturn, ARefusedBandStaysOutWhileItsStationRunsLow) {
+    const auto phasesOfG07 = [](const NetworkEpoch& e) {
+        std::set<std::string> out;
+        for (const PppObservation& o : e.pass_a.modeled[0])
+            if (o.satellite == "G07")
+                for (const char* sig : {"L1C", "L2W"})
+                    if (o.observed.count(sig) != 0) out.insert(sig);
+        return out;
+    };
+    const std::set<std::string> both{"L1C", "L2W"}, second{"L2W"};
+    for (const bool on : {false, true}) {
+        Screen s(on);
+        const auto& adm = s.fx->ctx().counters.adm;
+        EXPECT_EQ(phasesOfG07(s.step(0.0, true, 1, 3)), both);      // nothing refused yet: the station is left alone
+        EXPECT_EQ(phasesOfG07(s.step(0.0)), both);
+        EXPECT_EQ(phasesOfG07(s.step(1000.0)), second);             // refused
+        EXPECT_EQ(phasesOfG07(s.step(1000.0, true, 1, 3)), second); // the station runs low
+        EXPECT_EQ(phasesOfG07(s.step(0.0, true, 1, 3)), second);
+        EXPECT_EQ(adm.skips_thin, 3);
+        EXPECT_EQ(adm.onsets, 1);
+        EXPECT_EQ(adm.heal_progress, 0);
+        for (int k = 1; k < kHeal; ++k) EXPECT_EQ(phasesOfG07(s.step(0.0)), second);
+        EXPECT_EQ(phasesOfG07(s.step(0.0)), both);                  // let back after the clean epochs of the heal
+        EXPECT_EQ(adm.heals, 1);
+    }
 }
 
 // No kept run holds this case.  The link's integer waits while its first band is held back; when the band comes back,
