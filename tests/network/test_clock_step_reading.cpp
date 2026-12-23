@@ -394,12 +394,20 @@ TEST(ClockStepReading, AMissingConstellationHidesNeitherItsOwnStepNorAnothers) {
 TEST(ClockStepReading, AcrossAStopNothingIsReadBeyondTheAnchorsGap) {
     for (const int missed : {3, 4}) {   // 120 s and 150 s from epoch to epoch
         Net n("stop", kApplied + "    \"clock_anchor_max_gap_s\": 120.0,\n");
-        const ClockStepNoise ordinary = n.fx->ep().events.slip.sat_step_seen.at("G04").noise;
+        std::map<std::string, std::vector<double>> sizes;   // the satellites' earlier readings
+        for (const auto& [sat, seen] : n.fx->ep().events.slip.sat_step_seen)
+            sizes[sat] = *net::getSat(n.fx->ctx().entities.sats, sat, &net::SatelliteState::clock_step_sizes);
         n.e += missed;
         n.epoch({{"G01", 0.107}});
         if (missed == 3) {
-            EXPECT_GT(n.fx->ep().events.slip.sat_step_seen.at("G04").noise.size_m, 1.4 * ordinary.size_m)
-                << "four epochs of the clock's own steps, though this one covers them all";
+            int larger = 0;
+            for (const auto& [sat, seen] : n.fx->ep().events.slip.sat_step_seen) {
+                const SatelliteStepRead& r = n.clocks.at(sat);
+                EXPECT_DOUBLE_EQ(seen.noise.size_m, clockStepNoise(sizes.at(sat), r.se_m, r.se_free, 4.0).size_m)
+                    << sat << ": four epochs of the clock's own steps, though this one covers them all";
+                if (seen.noise.size_m > 1.3 * clockStepNoise(sizes.at(sat), r.se_m, r.se_free, 1.0).size_m) ++larger;
+            }
+            EXPECT_GT(larger, 0);
         }
         EXPECT_NEAR(n.pinned(System::GPS), missed == 3 ? -0.107 : 0.0, missed == 3 ? kTol : 0.0) << missed;
         EXPECT_EQ(n.clocks.empty(), missed == 4);

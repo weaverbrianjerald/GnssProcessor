@@ -393,7 +393,8 @@ struct Stage {
         const PassAView v{ se, ctx, traces, L.cfg, log, 30.0, 0.0, true, stations, modeled, present, shared,
                            slipped, qc, events.slip, 0, false, 1, false, false, false, false,
                            ctx.entities.arcs, fr, nullptr, 0, pa, false, drops };
-        passAClockStepReleaseStage(v, satelliteStepReads(onePair(satelliteStepFit(pool(10, mixedRef, step, local), {}))));
+        passAClockStepReleaseStage(v, satelliteStepReads(onePair(satelliteStepFit(
+                                          pool(10, mixedRef, step, local), {}, {}, {}, /*for_clocks=*/ctx.knobs.cta_step_move))));
         se.time.tow += 30.0;
     }
     int eventRows() {

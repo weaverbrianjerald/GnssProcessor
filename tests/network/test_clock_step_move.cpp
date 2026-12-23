@@ -67,6 +67,7 @@
 #include <spdlog/sinks/null_sink.h>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -236,6 +237,10 @@ struct Bed {
             if (s.named) e.events.slip.sat_clock_step[sat] = *s.named;
         }
         clockAnchorBeginEpoch(fx.ctx());
+        for (const auto& [sat, value] : carried) {   // the anchor's clocks were folded in the epoch before
+            ClockAnchorSat& st = fx.ctx().carry.clk_anchor.sat[sat];
+            st.t_last = std::max(st.t_last, now() - 30.0);
+        }
         networkClockStepMove(fx.run(), e);
         networkCarryDecide(fx.run(), e);
         return e;
@@ -396,9 +401,7 @@ TEST(ClockStepMove, AStepReadLateIsLeftWhereTheOtherClocksWereLoose) {
         const Step late{0.30, true, false, {}, /*late=*/true};   // it runs over the epoch before this one
         const auto next = [&](bool held, const std::map<std::string, Step>& steps) {   // the anchor's state after the last epoch
             for (const auto& [sat, value] : b.carried) {
-                ClockAnchorSat& st = b.fx.ctx().carry.clk_anchor.sat[sat];
-                st.anchored = held;
-                st.t_last   = b.now();
+                b.fx.ctx().carry.clk_anchor.sat[sat].anchored = held;
             }
             b.begin(steps);
         };
