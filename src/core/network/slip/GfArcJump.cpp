@@ -99,10 +99,14 @@ double gfArcJumpMadScale(const std::vector<double>& v) {
 
 namespace {
 
-/// The slip steps of one pair of carriers (GfSlipSteps::rows); none for carriers that form no pair.
+/// Two carriers that form a pair: finite, above 0 and not the same.
+bool gfCarriersFormAPair(double f1, double f2) {
+    return std::isfinite(f1) && std::isfinite(f2) && f1 > 0.0 && f2 > 0.0 && f1 != f2;
+}
+
+/// The slip steps of one pair of carriers (GfSlipSteps::rows).
 GfSlipSteps gfBuildSlipSteps(double f1, double f2) {
     GfSlipSteps out{f1, f2, {}};
-    if (!(f1 > 0.0) || !(f2 > 0.0) || f1 == f2 || !std::isfinite(f1) || !std::isfinite(f2)) return out;
     constexpr double c = Constants::SPEED_OF_LIGHT;
     const double l1 = c / f1, l2 = c / f2, lwl = c / (f1 - f2);
     const double g1 = f1 * f1 / (f1 * f1 - f2 * f2), g2 = f2 * f2 / (f1 * f1 - f2 * f2);
@@ -118,6 +122,9 @@ GfSlipSteps gfBuildSlipSteps(double f1, double f2) {
 }  // namespace
 
 const GfSlipSteps& gfSlipSteps(double f1_hz, double f2_hz) {
+    static const GfSlipSteps none;
+    // Before the lookup: a frequency that is no number has no place in the map's order and would find another pair's table.
+    if (!gfCarriersFormAPair(f1_hz, f2_hz)) return none;
     static std::mutex guard;
     static std::map<std::pair<double, double>, GfSlipSteps> tables;   // a map: an entry never moves
     const std::lock_guard<std::mutex> lock(guard);
