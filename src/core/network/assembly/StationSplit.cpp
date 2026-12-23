@@ -425,9 +425,9 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
     // --- Flicker/gap signal integrity ---
     // Down-weight the phase rows of every line of sight the classifier marked: one that converged earlier in
     // this run and is not yet re-vetted after a re-entry, a band change or a degraded spell (one that never
-    // converged is exempt, except during a resume warm-up), i.e. one inside the structural window where no
-    // time-difference detector can operate (MW needs Welford history, IF-TD and the geometry-free arc
-    // trigger need three consecutive epochs, LLI is at the receiver's discretion).
+    // converged is exempt, except during a resume warm-up), i.e. one inside the window where the time-difference
+    // detectors have no value yet or little history (MW needs Welford history, IF-TD the pair at the previous epoch
+    // too, the geometry-free arc trigger three consecutive epochs, LLI is at the receiver's discretion).
     // Across a loss of lock the slip magnitude is unbounded and unknown (a
     // proportional counter reset is invisible to both MW and GF), so the phase is
     // down-weighted until a detector can monitor it again.

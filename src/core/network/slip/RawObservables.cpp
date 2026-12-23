@@ -13,6 +13,7 @@
 
 #include "network/slip/RawObservables.hpp"
 
+#include "network/slip/LossOfLock.hpp"
 #include "common/GnssIdentity.hpp"
 
 #include <algorithm>
@@ -32,10 +33,10 @@ bool hasAnyPhase(const PppObservation& obs) {
     return false;
 }
 
-/// True when the observation sets RINEX LLI bit 0 on any phase signal.
-bool assertsLli(const PppObservation& obs) {
+/// True when the observation reports a loss of lock on a phase that @p scope asks (@p bits: the bits that count).
+bool assertsLli(const PppObservation& obs, int bits, const LossOfLockScope& scope) {
     for (const auto& [code, lli] : obs.lli_flags)
-        if (obsTypeOf(code) == ObsType::Phase && (lli & 1)) return true;
+        if (lossOfLockReported(obs, code, lli, bits, scope)) return true;
     return false;
 }
 
@@ -359,7 +360,8 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
                                   const SlipQcParams& p,
                                   std::vector<RawSlipHistory>& hist,
                                   RawSlipEpoch& ep,
-                                  SlipQcCounters& cnt) {
+                                  SlipQcCounters& cnt,
+                                  const std::vector<LossOfLockScope>& scopes) {
     if (!ep.computed) return;
     if (hist.size() < ep.rows.size()) hist.resize(ep.rows.size());
 
@@ -467,10 +469,11 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
         // Its arcs are fresh then, so the carry has nothing to protect and a
         // suppression there costs nothing.
         int n_phase = 0, n_lli = 0;
+        const LossOfLockScope scope = si < scopes.size() ? scopes[si] : LossOfLockScope{};
         for (const auto& obs : modeled[si]) {
             if (!hasAnyPhase(obs)) continue;
             ++n_phase;
-            if (assertsLli(obs)) ++n_lli;
+            if (assertsLli(obs, p.lli_bits, scope)) ++n_lli;
         }
         if (n_phase > 0) {
             const double frac = static_cast<double>(n_lli) / static_cast<double>(n_phase);

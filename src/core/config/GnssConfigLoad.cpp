@@ -1758,10 +1758,10 @@ namespace GnssProcessor {
                                 && processing_mode_ != ProcessingMode::PPP_RTK_Network;
         if (estimation_phase_colour_state_)
             log->info("User phase-colour state ON (estimation.phase_colour_state): one Gauss-Markov phase term per "
-                      "satellite with sigma and tau from the user's dose keys network.closed_loop.user_colour_* where "
-                      "set, else network.phase_colour_sigma_zen_m / _tau_s / _elev_floor_deg "
-                      "(configured values: a truth-bed instrument){}",
-                      user_phase_colour_armed_ ? "" : "; armed on the closed-loop consumer only");
+                      "satellite, with sigma, tau and elevation floor {}", user_phase_colour_armed_
+                      ? "at their defaults (this run reads neither network.phase_colour_* nor user_colour_* keys)"
+                      : "from network.closed_loop.user_colour_* where set, else network.phase_colour_sigma_zen_m / "
+                        "_tau_s / _elev_floor_deg; armed on the closed-loop consumer only");
         code_bias_reinflate_std_  = jval<double>(json, "estimation.code_bias_reinflate_std",
                                                 "code_bias_reinflate_std", 0.5);
         clock_disc_isb_reinflate_std_ = jval<double>(json,
@@ -1904,9 +1904,10 @@ namespace GnssProcessor {
         cycle_slip_.turbo_edit_bridge_lli =
             jval<bool>(json, "estimation.cycle_slip.turbo_edit_bridge_lli",
                        "cycle_slip_turbo_edit_bridge_lli", false);
-        // Which loss-of-lock bits the Melbourne-Wubbena detector reads as a loss of lock: 3 (default) bits 0
-        // and 1, leaving out bit 2 (anti-spoofing in RINEX 2.11, BOC tracking in RINEX 3: not a loss of lock);
-        // 7 reads any bit.  See CycleSlipConfig.
+        // Which loss-of-lock bits are a loss of lock to the Melbourne-Wubbena detector, the other detectors of
+        // core/slip and the user's engine: 3 (default) bits 0 and 1, leaving out bit 2 (anti-spoofing in RINEX 2.11,
+        // BOC tracking in RINEX 3: not a loss of lock); 7 reads any bit.  The network's slip scan takes bits 0 and 1
+        // of it (network/slip/LossOfLock.hpp).  See CycleSlipConfig.
         cycle_slip_.lli_slip_mask =
             jval<int>(json, "estimation.cycle_slip.lli_slip_mask", "cycle_slip_lli_slip_mask", 3);
         // A loss-of-lock bit counts only on a phase the user takes (the user's detectors only).  See

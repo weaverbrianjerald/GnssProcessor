@@ -198,9 +198,14 @@ def compare_dirs(da, db, all_csv, label, absent_ok=False):
         same = la == lb
         if not same:
             ok = False
+        tagv = ' (wall-clock columns dropped)' if os.path.basename(rel) in VOLATILE_COLS else ''
+        # Another legend is a difference of its own: the rows below it are compared all the same.
+        ra, rb = ([l for l in ls if not l.startswith('#')] for ls in (la, lb))
+        if la[:len(la) - len(ra)] != lb[:len(lb) - len(rb)]:
+            tagv += ' (its comment lines differ, ' + ('its rows are identical)' if ra == rb else 'its rows too)')
+            la, lb = (la, lb) if ra == rb else (ra, rb)
         first = next((i for i, (x, y) in enumerate(zip(la, lb)) if x != y),
                      None if len(la) == len(lb) else min(len(la), len(lb)))
-        tagv = ' (wall-clock columns dropped)' if os.path.basename(rel) in VOLATILE_COLS else ''
         print(f'  {rel:42s} {digest(la)}/{len(la)}  {digest(lb)}/{len(lb)}  '
               f'{"IDENTICAL" if same else "DIFFER at line " + str(first)}{tagv}')
         if not same and first is not None:

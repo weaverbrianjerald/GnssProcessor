@@ -114,7 +114,7 @@ void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
  *     no @c getLastResetSignals entry (a per-signal reset does not justify
  *     satellite-wide reinflation).
  *   - Skips the current BSSD pivots when between-satellite SD is enabled (the
- *     StateManager layer guards their frozen (0,0) rows anyway; skipping avoids a
+ *     StateManager layer guards their frozen rows, of variance 0, anyway; skipping avoids a
  *     per-pivot warning line).
  *
  * @param kalman_filter  KF supplying the reset lists / complete-reset flag.

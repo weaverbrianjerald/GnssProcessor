@@ -167,8 +167,9 @@ static int networkResumeRestoreRunEnd(const NetworkRunEndView& v) {
         const std::string cta_note =
             ctx.knobs.cta_on
                 ? std::string{}
-                : std::string("  (network.clock_anchor is OFF on this lineage — that 0 "
-                              "is structural, not a health signal.)");
+                : std::string("  (The clock anchor is not in effect: "
+                              "network.clock_temporal_anchor is off, or network.clock_model "
+                              "is on.  That 0 is structural, not a health signal.)");
         if (config_.networkResumeBorderRestore())
             log->info("Network (RS-7 border restore, dense border): {} dense-carry key(s) "
                       "restored from the snapshot's QK/QP records ({} dropped: no "

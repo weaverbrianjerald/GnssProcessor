@@ -44,6 +44,7 @@
 #include "network/slip/GfArcJump.hpp"   // GfArcJumpParams / GfArcJumpArc / GfArcJumpCounters
 #include "network/slip/ThreeCarrier.hpp"   // ThreeCarrierParams / ThreeCarrierArc / ThreeCarrierCounters
 #include "network/slip/BandBreak.hpp"   // BandBreak (the measured break of a band, read by the drop)
+#include "network/slip/LossOfLock.hpp"  // lossOfLockBits
 #include "network/assembly/PhaseFamily.hpp"   // PhaseFamilyTable (the receiver's own code of a family phase)
 
 #include <array>
@@ -88,7 +89,7 @@ struct RawSigObs {
     std::string sig;        ///< Phase signal name ("L1C", "L5Q").
     double      phase_m{0.0}; ///< Phase in metres (cycles × the satellite-aware wavelength).
     double      code_m{0.0};  ///< The matching code observable "C"+tail (m).
-    int         lli{0};       ///< RINEX LLI byte for @ref sig (bit 0 = loss of lock).
+    int         lli{0};       ///< RINEX loss-of-lock digit of @ref sig, as written (read by @c lossOfLock).
 };
 
 /**
@@ -122,8 +123,8 @@ struct RawSlipObs {
     double lam1_m{0.0};
     double l1_c1_m{0.0};          ///< sig1 phase-minus-code (m); always meaningful.
     double lambda_wl_m{0.0};      ///< Wide-lane wavelength |1/(1/λ1 − 1/λ2)| (m); 0 when !dual.
-    int    lli1{0};               ///< RINEX LLI byte for sig1 (bit 0 = loss of lock).
-    int    lli2{0};               ///< RINEX LLI byte for sig2 (0 when !dual).
+    int    lli1{0};               ///< RINEX loss-of-lock digit of sig1, as written.
+    int    lli2{0};               ///< RINEX loss-of-lock digit of sig2 (0 when !dual).
     std::string code1;            ///< The code paired with sig1 (its own: C1X for a family phase read in as L1C). Not traced.
     std::string code2;            ///< The code paired with sig2; empty when !dual.  Not traced.
     /// Every phase signal with a matching code and a resolvable wavelength, in the
@@ -234,7 +235,7 @@ struct GapResumption {
     bool        shifted{false};   ///< |ΔMW| or |ΔGF| across the break exceeded the empirical gate.
     double      d_mw{0.0};        ///< MW level change across the break (m).
     double      d_gf{0.0};        ///< GF level change across the break (m).
-    /// RINEX LLI byte for @ref sig1 on the return epoch (bit 0 = loss of lock).
+    /// RINEX loss-of-lock digit of @ref sig1 on the return epoch, as written.
     ///
     /// The receiver's own verdict about the break, and the only evidence the slip verdict
     /// reads when @ref measurable is false (no dual-band level on both sides to difference;
@@ -477,6 +478,8 @@ struct RawSlipEpoch {
  */
 struct SlipQcParams {
     // --- LLI corroboration (network.cycle_slip.mw_lli_*) ---
+    /// The bits of a loss-of-lock digit that count, at every place that reads one (network/slip/LossOfLock.hpp).
+    int    lli_bits{lossOfLockBits(3)};
     bool   lli_corroborate{false};  ///< Master arm for the LLI qualification.
     double chatter_frac_hi{0.6};    ///< LLI-set fraction EWMA above which a station is demoted.
     double chatter_frac_lo{0.3};    ///< …and below which it is promoted back (hysteresis).
@@ -1267,6 +1270,7 @@ void networkComputeRawObservables(const std::vector<std::vector<PppObservation>>
  * @param[in,out] ep  This epoch's buffer: `rows` and `computed` read; `verdict`, `lli_credible`, `lli_frac`,
  *                    `stepped`, `resumptions` and `sig_resumptions` filled (the other parts have their own writers).
  * @param cnt         Run-end counters; accumulated into.
+ * @param scopes      The phases whose loss-of-lock digit is asked, by station; a station without an entry: every phase.
  */
 /**
  * @brief The phase-minus-code step of each band of one raw row across the epoch (m, absolute values).
@@ -1312,7 +1316,8 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
                                   const SlipQcParams& p,
                                   std::vector<RawSlipHistory>& hist,
                                   RawSlipEpoch& ep,
-                                  SlipQcCounters& cnt);
+                                  SlipQcCounters& cnt,
+                                  const std::vector<LossOfLockScope>& scopes = {});
 
 /**
  * @brief Robust scale of a sample of absolute steps: 1.4826·median(|x|).

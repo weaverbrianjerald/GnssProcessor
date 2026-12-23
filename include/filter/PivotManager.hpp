@@ -302,8 +302,8 @@ public:
      *   - @c StateManager's frozen-pivot set is cleared so iono and
      *     sat-bias process noise applies to all satellites again
      *
-     * The iono / sat-bias / ambiguity state values of the old pivot are
-     * not modified here; they remain at value=0 with variance=0 (the
+     * The iono / sat-bias / ambiguity states of the old pivot are not
+     * modified here; they keep their values with variance=0 (the
      * frozen-pivot signature).  The caller (handleGap) is expected to drop
      * those states via the relevant
      * @c StateManager::pruneXxxStatesExcept({}) calls before the

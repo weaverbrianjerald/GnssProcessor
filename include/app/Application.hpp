@@ -1230,7 +1230,7 @@ private:
     LoopSignal networkProcessEpoch_(NetworkRun& run, const SyncedEpoch& se_raw);
 
     friend struct NetworkEpochContractProbe;   // tests/network/test_network_epoch_contract.cpp reads the five private seam types
-    friend struct ApplicationMemberOrderProbe;  // tests/test_application_member_order.cpp compares member addresses (destruction order)
+    friend struct ApplicationMemberOrderProbe;  // tests/test_minor_defect_fixes.cpp: member addresses, teardown order
 
     /**
      * @brief Consumer-only replay (Q5): drive the held-out PPP-RTK consumer from
@@ -1596,7 +1596,7 @@ private:
     // (satellite clock, corrections, geometry) are captured the same way
     // as in PPP.  DD is then formed by subtracting per-receiver residuals
     // rather than recomputing geometry from scratch.
-    std::unique_ptr<StateManager> ref_state_manager_; /**< Baseline reference station state (position-only, fixed). */
+    std::unique_ptr<StateManager> ref_state_manager_; /**< Baseline reference station state (its position, fixed). */
     std::unique_ptr<PppModel>     ref_ppp_model_;     /**< PppModel instance bound to the reference station. */
     PppState                      ref_ppp_state_;     /**< Reference-station PppState (fixed position, zero clock/tropo). */
 

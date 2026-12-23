@@ -191,8 +191,9 @@ int networkAmbStateTraceRunEnd(const NetworkRunEndView& v) {
         log->log(ctx.counters.n_amb_state_rows > 0 ? spdlog::level::info : spdlog::level::warn,
                  "Network (RF-1 §7.4 carry-state trace): {} row(s) written to "
                  "network_amb_state.csv over {} traced epoch(s) — {} carrying an event, "
-                 "of which {} are erase: rows (t4_attrib / t3_consensus / gap_prune / "
-                 "anchor_reref, each captured before the entry was deleted).  0 rows "
+                 "of which {} are erase: rows (t4_attrib / t4_prior / t3_consensus / "
+                 "gap_prune / anchor_reref / gate_drop, each captured before the entry "
+                 "was deleted; other deletions write no row).  0 rows "
                  "under an ARMED trace means the leveling harvest never ran — read the "
                  "carry warm-up and the vehicle, not this line.  Reads: "
                  "scripts/amb_state_read.py (D1 the variance trajectory, D2 the level "

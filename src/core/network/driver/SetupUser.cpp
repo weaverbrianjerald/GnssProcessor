@@ -152,11 +152,13 @@ int networkSetupClosedLoopUser(const NetworkSetupEnv& env, NetworkSetupResult& s
                           "'ar_gate' column of closed_loop_trace.csv attributes which gate "
                           "(sigma_gate/min_epochs/no_candidates/ratio_battery) zeroed AR.",
                           consumer_config.getArMaxPositionSigma());
-            else if (!consumer_config.getArWlOnly())
-                log->warn("Network closed-loop: BSSD consumer with ar_wl_only=false runs PURE "
-                          "full NL LAMBDA on the float — EXPERIMENTAL and slow on the v1 product "
-                          "(the WL-float-level position makes the NL search ill-conditioned).  "
-                          "Prefer ar_wl_only=true, or consumer_undifferenced=true.");
+            else if (consumer_config.getArMode() > 0 && !consumer_config.getArWlOnly()
+                     && !consumer_config.getArWlFromFloat())
+                log->warn("Network closed-loop: differenced (BSSD) user with ar_wl_only=false and "
+                          "estimation.ambiguity_resolution.wl_from_float off: one search takes every signal's "
+                          "integers from the float at once, with no wide lane fixed first.  It can take long and "
+                          "fail while the float is not converged.  Prefer wl_from_float=true, ar_wl_only=true or "
+                          "consumer_undifferenced=true.");
             if (cl.consume_network_products) {
                 // Consume the producer's own products (never the singleton).
                 // consume_network_clock gates the clock overlay: false keeps precise

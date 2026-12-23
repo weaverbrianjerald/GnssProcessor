@@ -709,9 +709,9 @@ namespace GnssProcessor {
         constexpr double kSiderealDaySec = 0.99726956634 * 86400.0;
         const double P0 = 2.0 * kPi / kSiderealDaySec;       // rad/s
 
-        // Fit origin = first node; the constant term absorbs the offset and the
-        // sin/cos pairs absorb the phase shift, so the fitted curve is invariant
-        // to this choice while the small tau keeps the design matrix well-conditioned.
+        // Fit origin = first node.  A shift of the origin only turns each sin/cos pair, so neither the
+        // fitted curve nor the condition number of the design matrix depends on this choice.  The small
+        // tau keeps the rounding error of the sine and cosine arguments small.
         const double t0 = x[0];
 
         // Detect an inert weight set (size other than n, no entry > 0, or all

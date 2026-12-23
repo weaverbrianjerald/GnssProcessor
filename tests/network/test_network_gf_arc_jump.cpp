@@ -368,7 +368,7 @@ struct Harness {
     bool freed(const char* sig) const {
         return relevel.free_ambs.count({0, StateKeys::makeAmbiguityKey(kSat, sig)}) != 0;
     }
-    std::uint8_t cause(const char* sig) const {
+    std::uint16_t cause(const char* sig) const {
         const auto it = relevel.free_cause.find({0, StateKeys::makeAmbiguityKey(kSat, sig)});
         return it == relevel.free_cause.end() ? 0 : it->second;
     }

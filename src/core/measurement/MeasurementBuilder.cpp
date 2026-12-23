@@ -101,10 +101,10 @@ std::unique_ptr<MeasurementDifferencingStrategy> MeasurementBuilderFactory::crea
     auto log = log_manager.getLogger("measurement_model");
     switch (mode) {
         case DifferencingMode::None:
-            log->info("Measurement builder: undifferenced (PPP)");
+            log->info("Measurement builder: undifferenced");
             return std::make_unique<UndifferencedMeasurementBuilder>();
         case DifferencingMode::BetweenSatellite:
-            log->info("Measurement builder: between-satellite single difference (PPP-RTK)");
+            log->info("Measurement builder: between-satellite single difference");
             return std::make_unique<BssdMeasurementBuilder>();
         case DifferencingMode::DoubleDifference:
             log->info("Measurement builder: double difference (baseline)");

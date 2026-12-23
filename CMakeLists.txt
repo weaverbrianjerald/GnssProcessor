@@ -1151,6 +1151,7 @@ add_executable(gnss_tests
     tests/network/test_exl_switch_on_resume.cpp
     tests/network/test_carry_disposition.cpp
     tests/network/test_carry_sites.cpp
+    tests/network/test_loss_of_lock_digit.cpp
     tests/test_param_responses.cpp
     tests/test_zwd_seam_reseed_config.cpp
     tests/network/test_zwd_seam_reseed_q.cpp
@@ -1256,6 +1257,7 @@ add_executable(gnss_tests
     tests/network/test_chain_named_rows.cpp
     tests/network/test_run_end_counts.cpp
     tests/network/test_ring_fix_resume.cpp
+    tests/network/test_ring_fix_armed_line.cpp
     tests/network/test_ring_fix_hold_stages.cpp
     tests/network/test_ring_fix_plant.cpp
     tests/network/test_ring_fix_sign_release.cpp

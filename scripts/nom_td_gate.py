@@ -105,6 +105,10 @@ of the 18 pairs _rap_td1b_ref_<x> / _rap_td1b_new_<x> that G-TD certified (card 
     pairs, in both logs (arm zero prints none).  A line of another family printed in the same
     parallel region splits a run and reads DIFFERENT, the safe direction; such a family is
     added to PARALLEL_FAMILIES with its evidence.
+    `Canonical signals audited for` (a warm resume: the restored latch against this epoch's
+    choice, one line per station and constellation) comes from the same function and the same
+    loop.  Evidence: the legs runs_r43/evleg_r43_e7 and runs_sv2/evleg_svr_e7 print 120 each,
+    88 and 94 of them with the placeholder stamp, in different orders and with the same texts.
   - The per-epoch section-timer lines `Network (D0) TOW <tow>: ...` and `Network (D0b) TOW
     <tow>: ...` (one of each per epoch while section timers are armed, 240 of each on arm
     f2) are masked rather than dropped: each duration becomes <MS> (D0: total,
@@ -208,7 +212,7 @@ VALUE_MASKS = [
 # these families is compared as a multiset, stamp masked.
 PARALLEL_FAMILIES = [
     re.compile(r'^\[[^\]]*\] \[main_log\] \[info\] Canonical '
-               r'(?:signals decided for|latch for|latch FOLLOWS) '),
+               r'(?:signals (?:decided|audited) for|latch for|latch FOLLOWS) '),
 ]
 PREFIX_TIME = re.compile(r'^\[[^\]]*\](?= \[)')
 MANIFEST_MASKS = [

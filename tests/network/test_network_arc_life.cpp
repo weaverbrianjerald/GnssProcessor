@@ -11,7 +11,8 @@
  *    carry erase, drop, re-level or flag, on an epoch loop that runs the owners in the
  *    producer's order (the ledger opens the epoch, the pre-search writers act, the search reads,
  *    then the roster audit admits the rows, the leveling harvest stashes and RAIM acts);
- *  - the echo rule's limits: an erase, a drop or a flag is never an echo.
+ *  - the echo rule's limits: an erase, a drop or a flag is never an echo;
+ *  - the run start: one date a run, also when the epoch after a return is withheld.
  *
  * Suite name owned by this file alone (suite-hygiene rule in CLAUDE.md).
  */
@@ -33,6 +34,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
 #include <tuple>
@@ -67,17 +69,152 @@ TEST(NetworkArcLife, TheRunStartChangesOncePerRun) {
     r.adm_generation       = 1;
     r.adm_state            = ArcState::Tracking;
     r.ep_adm_state_changed = 7;   // born at 7
+    r.ep_adm_run_start     = 7;
     EXPECT_EQ(arcLifeStampOf(&r, nullptr, nullptr).adm_run_start, 7);
     r.adm_state            = ArcState::Gap;
     r.ep_adm_state_changed = 12;
     EXPECT_EQ(arcLifeStampOf(&r, nullptr, nullptr).adm_run_start, -1);   // not live
     r.adm_state            = ArcState::Reentered;
     r.ep_adm_state_changed = 15;  // back at 15 ...
+    r.ep_adm_run_start     = 16;
     EXPECT_EQ(arcLifeStampOf(&r, nullptr, nullptr).adm_run_start, 16);
     r.adm_state            = ArcState::Tracking;
     r.ep_adm_state_changed = 16;  // ... and Tracking one epoch later, silently: the same run
     EXPECT_EQ(arcLifeStampOf(&r, nullptr, nullptr).adm_run_start, 16);
+    r.ep_adm_state_changed = 17;  // or later, when the ledger does not see the epoch after the return: the same run
+    EXPECT_EQ(arcLifeStampOf(&r, nullptr, nullptr).adm_run_start, 16);
     EXPECT_EQ(arcLifeStampOf(&r, nullptr, nullptr).adm_generation, 1);
+}
+
+/// One arc (station 0, G05, L1C) and a companion that keeps the station present, through the ledger's own machine.  A
+/// withheld epoch opens and never reaches the audit pass that admits its rows.
+struct RunStartLedger {
+    std::unique_ptr<net::NetworkEntities> ents{std::make_unique<net::NetworkEntities>()};
+    ArcLedger                             ledger{*ents};
+    const ArcLedger::Key                  subject{0, "G05", "L1C"};
+    const ArcLedger::Key                  companion{0, "G07", "L1C"};
+
+    /// The stamp an election at @p e reads, before the audit of @p e.
+    ArcLifeStamp open(long long e) {
+        ledger.beginEpoch(e, static_cast<double>(e) * kDt);
+        return arcLifeStampOf(ledger.find(subject), nullptr, nullptr);
+    }
+    /// The run's start as the date of the ledger's state gives it, the way the stamp read it before.
+    long long fromTheState() const {
+        const ArcRecord* r = ledger.find(subject);
+        if (r != nullptr && r->adm_state == ArcState::Tracking) return r->ep_adm_state_changed;
+        if (r != nullptr && r->adm_state == ArcState::Reentered) return r->ep_adm_state_changed + 1;
+        return -1;
+    }
+    void audit(bool in_pool) {
+        std::set<ArcLedger::Key> admitted{companion};
+        if (in_pool) admitted.insert(subject);
+        std::vector<std::pair<ArcLedger::Key, ArcStep>> out;
+        ledger.admitEpoch(admitted, out);
+    }
+    /// An accepted epoch without a row of the arc's station: the audit leaves the station's arcs as they are.
+    void auditWithoutTheStation() {
+        std::vector<std::pair<ArcLedger::Key, ArcStep>> out;
+        ledger.admitEpoch({ArcLedger::Key{1, "G07", "L1C"}}, out);
+    }
+};
+
+TEST(NetworkArcLife, AnEpochWithoutTheStationRightAfterTheReturnDoesNotEndTheLife) {
+    // Tracked from 1, away at 4 and 5, back at 6; at 7 the station itself has no row.
+    RunStartLedger L;
+    std::map<long long, ArcLifeStamp> at;
+    std::map<long long, long long> state_date;
+    for (long long e = 1; e <= 10; ++e) {
+        at[e] = L.open(e);
+        state_date[e] = L.fromTheState();
+        if (e == 7) L.auditWithoutTheStation();
+        else L.audit(!(e == 4 || e == 5));
+    }
+    for (long long e = 7; e <= 10; ++e) EXPECT_EQ(at[e].adm_run_start, 7) << e;
+    EXPECT_EQ(state_date[8], 7);
+    EXPECT_EQ(state_date[9], 8);   // what the stamp read before
+    for (long long e = 8; e <= 10; ++e) EXPECT_TRUE(arcPinnedLifeContinues(at[e - 1], at[e])) << e;
+}
+
+TEST(NetworkArcLife, AnEpochWithheldRightAfterTheReturnDoesNotEndTheLife) {
+    // Tracked from 1, away at 4 and 5, back at 6; epoch 7 is withheld.
+    RunStartLedger L;
+    std::map<long long, ArcLifeStamp> at;
+    std::map<long long, long long> state_date;
+    for (long long e = 1; e <= 10; ++e) {
+        at[e] = L.open(e);
+        state_date[e] = L.fromTheState();
+        const ArcRecord* r = L.ledger.find(L.subject);
+        // The state's second date is named at the one election that follows it.
+        EXPECT_EQ(r != nullptr && arcRunDatedAgain(*r), e == 9) << e;
+        if (e != 7) L.audit(!(e == 4 || e == 5));
+    }
+    EXPECT_EQ(at[2].adm_run_start, 1);    // the birth
+    EXPECT_EQ(at[6].adm_run_start, -1);   // in the gap until the audit of 6
+    EXPECT_EQ(at[7].adm_run_start, 7);    // the epoch after the return
+    EXPECT_EQ(at[8].adm_run_start, 7);    // 7 was withheld: still Reentered
+    EXPECT_EQ(at[9].adm_run_start, 7);    // Tracking since 8: the same run
+    EXPECT_EQ(at[10].adm_run_start, 7);
+    EXPECT_EQ(at[10].adm_generation, 1);
+    EXPECT_EQ(state_date[8], 7);
+    EXPECT_EQ(state_date[9], 8);          // what the stamp read before: a second date for one run
+    // The pinned life of a tree edge, from one election to the next.
+    for (long long e = 7; e <= 10; ++e) EXPECT_TRUE(arcPinnedLifeContinues(at[e - 1], at[e])) << e;
+    ArcLifeStamp dated_again = at[9];
+    dated_again.adm_run_start = state_date[9];
+    EXPECT_FALSE(arcPinnedLifeContinues(at[8], dated_again));
+    // The gap itself ends it.
+    EXPECT_FALSE(arcPinnedLifeContinues(at[4], at[5]));
+    EXPECT_FALSE(arcPinnedLifeContinues(at[4], at[8]));
+}
+
+TEST(NetworkArcLife, TheRunStartIsOneDateARunWhateverIsWithheld) {
+    // Random presence, random withheld epochs and random epochs without the station against a model of the run: a birth
+    // dates it with its own epoch, a return from a gap with the next one, and nothing else does.  The date of the
+    // ledger's state agrees with it except in a run whose first epoch after the return the ledger did not see.
+    std::mt19937 rng(20261222u);
+    std::uniform_real_distribution<double> u(0.0, 1.0);
+    long long n_returns = 0, n_births = 0, n_withheld = 0, n_without = 0, n_dated_again = 0;
+    for (int run = 0; run < 200; ++run) {
+        const bool withholds = run % 2 == 1;
+        const std::string what = "run " + std::to_string(run);
+        RunStartLedger L;
+        L.ledger.configure(6 * kDt, 20);   // deaths and rebirths as well
+        bool in_pool = true, dated_again = false;
+        long long start = -1;   // the model: the run's start, -1 while the arc is not live
+        for (long long e = 1; e <= 120; ++e) {
+            if (u(rng) < (in_pool ? 0.10 : 0.35)) in_pool = !in_pool;
+            ASSERT_EQ(L.open(e).adm_run_start, start) << what << " " << e;
+            ASSERT_EQ(L.fromTheState() == start, !dated_again) << what << " " << e;
+            const ArcRecord* r = L.ledger.find(L.subject);
+            if (withholds && u(rng) < 0.2) { ++n_withheld; continue; }
+            if (withholds && u(rng) < 0.1) { ++n_without; L.auditWithoutTheStation(); continue; }
+            const ArcState before = r == nullptr ? ArcState::Absent : r->adm_state;
+            L.audit(in_pool);
+            r = L.ledger.find(L.subject);
+            const ArcState after = r == nullptr ? ArcState::Absent : r->adm_state;
+            const bool live = after == ArcState::Tracking || after == ArcState::Reentered;
+            if (!live) {
+                start = -1;
+                dated_again = false;
+            } else if (before == ArcState::Gap) {
+                start = e + 1;
+                ++n_returns;
+            } else if (before == ArcState::Absent || before == ArcState::Dead) {
+                start = e;
+                ++n_births;
+            } else if (before == ArcState::Reentered) {
+                dated_again = e != start;
+                n_dated_again += dated_again ? 1 : 0;
+                ASSERT_EQ(arcRunDatedAgain(*r), dated_again) << what << " " << e;
+            }
+        }
+    }
+    EXPECT_GT(n_returns, 800);
+    EXPECT_GT(n_births, 250);
+    EXPECT_GT(n_withheld, 2000);
+    EXPECT_GT(n_without, 700);
+    EXPECT_GT(n_dated_again, 60);
 }
 
 TEST(NetworkArcLife, TheCarryFieldsAreReadThroughTheOneReader) {
@@ -174,6 +311,7 @@ TEST(NetworkArcLife, TheRunContextIsReadByStationSatelliteAndPhaseCode) {
 
 /// What happens to the subject arc at one epoch.
 struct EpochPlan {
+    bool withheld{false};        ///< The epoch is withheld: neither the search nor the audit runs.
     bool in_pool{true};          ///< Its row is admitted and the search meets it.
     bool free_pre{false};        ///< The free-epoch latch holds it (pre-search; the float vehicle drops it and the held basis flags it).
     bool drop_pre{false};        ///< A pre-search drop alone (the stale-gap drop).
@@ -208,6 +346,7 @@ struct LifeLoop {
     void epoch(long long e, const EpochPlan& plan) {
         const double t = static_cast<double>(e) * kDt;
         ledger.beginEpoch(e, t);
+        if (plan.withheld) return;
         // Pre-search writers (PASS A, SB_PREASM).
         if (plan.free_pre) flags[{0, "G05_L1C"}] = e;
         if (plan.free_pre || plan.drop_pre)
@@ -291,6 +430,17 @@ TEST(NetworkArcLife, ALedgerBirthIsOneLifeEdge) {
     EXPECT_EQ(L.edgeAt(4), ArcLifeEdge::FirstSeen);
     EXPECT_EQ(L.edgeAt(5), ArcLifeEdge::Echo);
     EXPECT_EQ(L.newLivesAfter(0), 1);
+}
+
+TEST(NetworkArcLife, ALedgerReentryBeforeAWithheldEpochIsOneLifeEdge) {
+    const LifeLoop L = runLoop(14, [](long long e) {
+        EpochPlan p;
+        p.in_pool = !(e == 6 || e == 7);   // a two-epoch gap, back at 8 ...
+        p.withheld = e == 9;               // ... and the epoch after the return withheld
+        return p;
+    });
+    EXPECT_EQ(L.edgeAt(8), ArcLifeEdge::FirstSeen);
+    EXPECT_EQ(L.newLivesAfter(1), 1);   // no second life when the ledger sees the arc again
 }
 
 TEST(NetworkArcLife, ALedgerReentryIsOneLifeEdge) {

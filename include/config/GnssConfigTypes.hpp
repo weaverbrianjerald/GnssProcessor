@@ -144,7 +144,7 @@ namespace GnssProcessor {
         bool code_only{ false };              ///< Debug toggle: skip phase DD updates (filter uses only code DDs, no ambiguity states).
         bool use_doppler{ false };            ///< Include Doppler ('D') observables when forming DDs.  Only the loader reads this flag (it parses and logs it); the baseline row builder does not consult it.  The baseline filter has no velocity state, so Doppler DDs are not consumed.
         bool signal_aliasing{ true };         ///< Pair signals across receivers at the band level when tracking attributes differ (e.g. rover C2W against reference C2C, both GPS L2).  When false, only exact RINEX-3 code matches form DD rows (the strict behavior).  On by default because mixed-receiver networks are common and the strict path drops usable measurements without a warning.  The satellite-DCB residual on cross-attribute code rows is small (typically < 1 m); on phase rows the float ambiguity absorbs it.  DCB harmonization for ambiguity fixing is planned (phase 2), not implemented.
-        bool use_iono_free{ false };          ///< Use the dual-frequency ionosphere-free combination instead of per-band uncombined DDs.  On long baselines (> 10–20 km) the ionosphere does not cancel between receivers; the IF combination removes the first-order term at the cost of about 3× code noise and a non-integer ambiguity (float only: AR is excluded for IF rows).  On short baselines IF is unnecessary and noisier than uncombined processing; the toggle exists for testing and teaching.  Per satellite pair and observable type, the row builder takes the two highest-frequency bands available at both rover and reference and combines them into one IF row.  Satellite pairs with fewer than two shared bands are dropped in IF mode.
+        bool use_iono_free{ false };          ///< Use the dual-frequency ionosphere-free combination instead of per-band uncombined DDs.  On long baselines (> 10–20 km) the ionosphere does not cancel between receivers; the IF combination removes the first-order term at the cost of about 3× code noise and a non-integer ambiguity (float only: AR is excluded for IF rows).  On short baselines IF is unnecessary and noisier than uncombined processing; the toggle exists for testing and teaching.  Per satellite pair and observable type, of the bands available at both rover and reference the row builder combines the two whose combination amplifies the noise least into one IF row.  Satellite pairs with fewer than two shared bands, or with no two under a noise factor of 10, are dropped in IF mode.
         bool enable_pivot_handover{ true };   ///< When the per-constellation sticky pivot changes (the incumbent left the shared-satellite set), apply an S-transformation that re-references the existing DD ambiguities to the new pivot instead of erasing and re-seeding them.  This preserves integer cycle information across the change; without it, each pivot handover produces a position discontinuity while the re-seeded float ambiguities absorb the rover's geometry residual again.  The transform is x_new = T·x_old, P_new = T·P_old·Tᵀ, with T the standard DD S-transform from DDs against the old pivot to DDs against the new one.  Default true; false restores the reset-on-handover behavior for testing or comparison.
         bool estimate_differential_tropo{ false };  ///< Estimate a single differential zenith wet delay (Δzwd ≡ ZWD_rov − ZWD_ref) as a state, mapped to slant via the wet mapping function.  PppModel applies only the Saastamoinen ZHD a-priori; the wet delay is otherwise unmodeled, and on short baselines (< ~10 km) it cancels in BRSD because both stations see nearly identical wet path delays.  On longer baselines (especially with altitude differences) Δzwd can reach several centimeters, and the residual leaks into vertical position and float ambiguities.  Set true with use_iono_free for the typical long-baseline configuration.  Per phase DD row the H column entry is (mf_w_rov_i − mf_w_rov_p); this short-baseline approximation assumes the mapping functions match between rover and reference.  Single state (one Δzwd, one process-noise channel); not adequate for > 100 km baselines, where rover and reference mapping functions diverge.
         double differential_tropo_init_std_m{ 0.1 };  ///< Initial standard deviation of the differential ZWD state (m).  Default covers ~1 cm/10 km horizontal × 30 km plus modest altitude-difference contribution.  Used only when @c estimate_differential_tropo is true.
@@ -1158,7 +1158,7 @@ namespace GnssProcessor {
      * lock); only the cross-state covariance is removed, so the
      * filter can re-partition cleanly over the next several epochs
      * of measurements.  Pivots are skipped at the StateManager layer
-     * (their frozen (0, 0) row is detected by the diag==0 guard).
+     * (the diag==0 guard detects their frozen rows, of variance 0).
      *
      * All settings live under
      * @c estimation.slip_state_reinflation.{enabled,iono_std_m,sat_bias_std_m}.
@@ -1385,7 +1385,7 @@ namespace GnssProcessor {
         /// @c estimation.cycle_slip.turbo_edit_mw_only_veto.
         bool turbo_edit_mw_only_veto = true;
         /// The three-carrier slip test at the user (@c estimation.cycle_slip.three_carrier_m; card L5T2,
-        /// src/core/realtime/RealTimeEngineSlipQc.cpp).  0 (the default): off, byte-identical.  m > 0: on GPS
+        /// src/core/realtime/RealTimeEngineThreeCarrier.cpp).  0 (the default): off, byte-identical.  m > 0: on GPS
         /// satellites with phase on bands 1, 2 and 5, the epoch step of IF(L1,L2) - IF(L1,L5) is tested at alpha
         /// 1e-3 against the receiver's other three-band satellites, in the satellite's own variance over its last m
         /// unflagged values and before that in the receiver's cross-section; a lone D flag holds the satellite's
@@ -1401,7 +1401,7 @@ namespace GnssProcessor {
         /// @ref three_carrier_m.
         bool three_carrier_code_outlier = false;
         /// The two-carrier geometry-free jump test at the user (@c estimation.cycle_slip.gf_jump_m; card GFU,
-        /// src/core/realtime/RealTimeEngineSlipQc.cpp): the network's hybrid jump test (network/slip/GfArcJump.hpp,
+        /// src/core/realtime/RealTimeEngineGfJump.cpp): the network's hybrid jump test (network/slip/GfArcJump.hpp,
         /// card GFI2) at one receiver on GPS L1/L2.  0 (the default): off, byte-identical.  m > 0: each satellite's
         /// 30 s geometry-free step against its last clean step and its one-epoch Melbourne-Wubbena step are tested
         /// jointly against the integer slips at alpha 1e-3, each term in the satellite's own variance over its last
@@ -1464,7 +1464,7 @@ namespace GnssProcessor {
         /// receiver that raises it at every epoch (a Leica GR50 on E1) has every such ambiguity reset at every
         /// epoch under 7, and its between-satellite reference changes at every epoch with it.  No decoder of this
         /// code sets bit 2 (RTCM MSM, SBF and the lock-time derivations set bits 0 and 1 only); RINEX passes the
-        /// file's digit through.  The network's slip scan reads bit 0 only.
+        /// file's digit through.  The network's slip scan reads bits 0 and 1 of it (network/slip/LossOfLock.hpp).
         int lli_slip_mask = 3;
         /// @c estimation.cycle_slip.lli_taken_signals_only: a loss-of-lock bit counts only on a phase the user takes.
         /// Without it the Melbourne-Wubbena detector resets every phase ambiguity of a satellite when any phase in
@@ -1473,8 +1473,8 @@ namespace GnssProcessor {
         /// satellite at some epoch so far, this one included, or when one of the epoch's wide-lane pairs uses it; a
         /// bit on any other phase is passed over, logged and counted (run-end line).  A phase stays taken once it
         /// has been: a bit raised while it is left out for some epochs still resets the ambiguity the filter keeps
-        /// for it.  Read by the user's detectors only (@c MwSlipDetector::applyUserLockLossScope): the network's
-        /// station detectors count a bit on any phase.  False (default): byte-identical.
+        /// for it.  Read by the user's detectors only (@c MwSlipDetector::applyUserLockLossScope); the network has a
+        /// key of its own (@c network.cycle_slip.lli_modelled_signals_only).  False (default): byte-identical.
         bool lli_taken_signals_only = false;
         /// @c estimation.cycle_slip.lli_one_band_reset: a loss-of-lock bit counts at an epoch without a wide-lane pair
         /// too.  The Melbourne-Wubbena detector needs two bands with code and phase; at an epoch where a satellite has
@@ -2301,18 +2301,18 @@ namespace GnssProcessor {
     /**
      * @brief Selects how GNSS and INS measurements are fused.
      *
-     * - LooseCoupled: GNSS position/velocity solutions update INS states
-     *   as pseudo-measurements.  The existing MeasurementModel operates
-     *   independently and IMU only drives the prediction step.
-     * - TightCoupled: Raw GNSS code/phase/Doppler observations update the
-     *   full INS+GNSS error-state vector directly.  The MeasurementModel
-     *   Jacobian is extended with attitude-error partials so that GNSS
-     *   measurements constrain attitude, sensor biases and ambiguities
-     *   simultaneously.
+     * Both modes update one filter with the same raw GNSS rows; no mode feeds a GNSS
+     * position or velocity solution into the INS.
+     * - LooseCoupled: the IMU drives the prediction step only.  Attitude and sensor biases
+     *   are corrected through their covariance with position and velocity.
+     * - TightCoupled: the Doppler rows also carry partials on the attitude error and the
+     *   accelerometer bias.  Without Doppler observations (processing.rinex_types without
+     *   'D') there is no such row, and the mode is the same as LooseCoupled.
+     *
      */
     enum class ImuCouplingMode {
-        LooseCoupled,   ///< IMU prediction + GNSS solution update.
-        TightCoupled    ///< IMU prediction + raw GNSS observation update.
+        LooseCoupled,   ///< IMU prediction, raw GNSS rows without partials on the IMU's states.
+        TightCoupled    ///< The same, with partials on attitude and accelerometer bias on the Doppler rows.
     };
 
     /**
@@ -2366,7 +2366,7 @@ namespace GnssProcessor {
      */
     struct ModelCorrections {
         // --- Atmosphere ---
-        bool enable_troposphere{ true };               ///< Saastamoinen ZHD + GMF dry mapping (slant hydrostatic delay).
+        bool enable_troposphere{ true };               ///< Saastamoinen ZHD and its hydrostatic mapping, Niell's or VMF3 (receiver.troposphere_mapping_function).
         bool enable_klobuchar_ionosphere{ false };     ///< Klobuchar ionospheric delay model (single-frequency fallback only).  IF combinations and DD short-baselines cancel ionosphere geometrically; PPP-RTK uncombined estimates per-satellite slant iono states.  In all three of those configs the Klobuchar model is a no-op, but constructing the @c Ionosphere instance still pays for an extra @c Model::Geometry load and the Klobuchar coefficient parse.  Default off; intended only for single-frequency PPP runs that need an a-priori ionosphere.
         bool enable_higher_order_ionosphere{ false };  ///< Apply second-order (B·cos(θ)·STEC/f³) and third-order (η·STEC²/f⁴) ionospheric delays as a per-signal observation-level correction, evaluated at the GIM-derived IPP using a centered tilted dipole geomagnetic field.  Requires a loaded IONEX GIM as the absolute-STEC source; the engine auto-loads the GIM when this flag is on even if @c estimation.ionosphere_weighting.enabled is false.  No-op when no GIM resolves (warning logged at startup).  Magnitudes: I₂ ~1–2 cm at L1 during high TEC, I₃ ~mm; the IF combination only partially cancels these, so the largest visible benefit is in standard PPP (IF).  For PPP-RTK uncombined and short-baseline DD the higher-order term mostly cancels in the SD / DD differencing, so this flag is closer to a consistency knob than a bias remover.  Default off.
 
@@ -2382,7 +2382,7 @@ namespace GnssProcessor {
         bool otl_nodal_corrections{ false };           ///< Apply the 18.6-year nodal amplitude factors f and phase corrections u to the 11 loading constituents, and take the Greenwich argument from UTC instead of GPS time (a 0.15 degree shift on M2). Sub-millimetre to about 1 mm at ocean sites; the IERS HARDISP reference gets the same effect from its admittance side lines. Only used when @c enable_ocean_tide_loading is on. Default off keeps runs byte-identical.
         bool otl_remove_diurnal_translation{ false };  ///< Remove the net translation (a uniform ECEF displacement) of the SIF diurnal loading field, K1 O1 P1 Q1, from the coefficients of each station served by @c otl_from_sif. The SIF loading is relative to the centre of mass; on consumer replays of CODE-based network products the translation is not seen in the data (north-component scale -0.11, 95 % interval -0.75 to +0.27, against 1.19 for the rest of the model, 13 sites in 11 six-hour windows), and it carries 5.7 of the 8.0 mm of north loading at WTZZ00DEU in the 01 to 06 UT window of 2024-129. The table holds for the IGS20 SIF registry (scripts/otl_compare/net_translation.py). Only used with @c otl_from_sif and @c enable_ocean_tide_loading. Default off keeps runs byte-identical.
         bool otl_grid_remove_diurnal_translation{ false };  ///< Take the same translation out of the height of a station that the EOT20 grid serves (@c data_download.nc_path, the fallback for a station without a registry record or BLQ entry). Height alone: the grid holds no east and north loading to take it from. The translation is 10 to 18 mm peak to peak on a day when K1 and O1 add up, as much as the whole grid loading of an inland station. Read only where the grid is the source, with @c enable_ocean_tide_loading on. Default off keeps runs byte-identical.
-        double otl_grid_max_departure_mm{ 0.0 };       ///< Refuse the EOT20 grid for a station where it does not hold a tide [mm of height]: where K2 departs from 0.272 of S2, or P1 from 0.331 of K1, by more than this (otlGridDeparture()). The station then has no loading, as without a source, with one warning. The grid is false by up to 0.5 m in parts of eastern North America. Read only where the grid is the source, with @c enable_ocean_tide_loading on; in [0, 1000]. 0 (the default): off, byte-identical.
+        double otl_grid_max_departure_mm{ 0.0 };       ///< Refuse the EOT20 grid for a station where it does not hold a tide [mm of height]: where K2 departs from 0.272 of S2, or P1 from 0.331 of K1, by more than this (otlGridDeparture()). The station then has no loading, as without a source, with one warning. The grid is false in parts of eastern North America and near the mouth of the Amazon: its S2 amplitude reaches 1.25 m there and stays under 0.03 m everywhere else. Read only where the grid is the source, with @c enable_ocean_tide_loading on; in [0, 1000]. 0 (the default): off, byte-identical.
         bool enable_pole_tide{ true };                 ///< Pole tide displacement (from ERP): IERS 2010 Sec. 7.1.4 rotational deformation.
         bool enable_ocean_pole_tide{ false };          ///< Ocean pole tide load displacement (IERS 2010 Sec. 7.1.5 / Desai 2002), added on top of @c enable_pole_tide.  Requires the opole load grid (files.opt_grid_path or \<data\>/static/opole/).  ~0.1-2 mm; default off keeps runs byte-identical.
         bool enable_atmospheric_loading{ false };      ///< Atmospheric pressure loading (S1/S2 thermal-tide site displacement). Requires per-station S1/S2 load coefficients (files.atm_tide_grid_path or \<data\>/static/apl/). Sun-synchronous, so it does not average out in static daily PPP. Default off keeps runs byte-identical.
@@ -2481,10 +2481,10 @@ namespace GnssProcessor {
     /**
      * @brief Configuration for spdlog file loggers and CSV trace outputs.
      *
-     * Each flag controls whether the corresponding log file or trace CSV
-     * is created and written at runtime.  Defaults are on (except where a
-     * member notes otherwise), so disabling output requires an explicit
-     * opt-out in the JSON config.
+     * Each flag switches one log file or trace CSV on.  A flag that the "logging" section
+     * of the JSON config does not name is off: the loader reads every missing flag as
+     * false, so a config names each output it wants.  The initial values below hold only
+     * for a configuration that was never loaded from a file.
      */
     struct LoggingConfig {
         // --- spdlog file loggers (.log) ---

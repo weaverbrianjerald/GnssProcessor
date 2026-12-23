@@ -234,7 +234,7 @@ bool EphemerisProvider::positionVelocity(const std::string& sat, const GnssTime&
     auto pv = geometry_->getSatellitePV(sat, t);
     pos = pv.first;
     vel = pv.second;
-    return pos.allFinite() && pos.norm() > 1.9e7; // reject zero/degenerate (no coverage)
+    return pos.allFinite() && pos.norm() > Constants::SATELLITE_RADIUS_MIN;   // reject zero/degenerate (no coverage)
 }
 
 double EphemerisProvider::clock(const std::string& sat, const GnssTime& t, bool* broadcast) const {

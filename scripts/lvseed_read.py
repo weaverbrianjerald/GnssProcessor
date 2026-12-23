@@ -2695,9 +2695,10 @@ def read_r9(project, arm="_gl_on6", contrasts=("_gl_rxoff6", "_cm_c10"),
     # reconcile against the producer's own run-end voice
     out_txt = _scan_lines(os.path.join(arm_dir(project, arm), "stdout.txt"))
     runend = {}
-    for pat, key in ((r"(\d+) detector-marked \(station, amb\) free-epoch latches",
+    for pat, key in ((r"(\d+) (?:detector-marked \(station, amb\) free-epoch latches|free-epoch mark\(s\) set)",
                       "free_epoch_latches"),
-                     (r"(\d+) inject-site skips actually taken", "inject_site_skips"),
+                     (r"(\d+) (?:inject-site skips actually taken|marked ambiguity column\(s\))",
+                      "inject_site_skips"),
                      (r"(\d+) RESUMPTION\(s\)", "gap_resumptions")):
         for ln in out_txt:
             m = re.search(pat, ln)
@@ -2931,9 +2932,10 @@ def read_r9(project, arm="_gl_on6", contrasts=("_gl_rxoff6", "_cm_c10"),
                             limit=10 ** 7)
         ot = _scan_lines(os.path.join(arm_dir(project, c), "stdout.txt"))
         re_ = {}
-        for pat, key in ((r"(\d+) detector-marked \(station, amb\) free-epoch latches",
+        for pat, key in ((r"(\d+) (?:detector-marked \(station, amb\) free-epoch latches|free-epoch mark\(s\) set)",
                           "free_epoch_latches"),
-                         (r"(\d+) inject-site skips actually taken", "inject_site_skips")):
+                         (r"(\d+) (?:inject-site skips actually taken|marked ambiguity column\(s\))",
+                          "inject_site_skips")):
             for ln in ot:
                 m = re.search(pat, ln)
                 if m:

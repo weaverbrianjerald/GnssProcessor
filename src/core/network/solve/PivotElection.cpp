@@ -36,10 +36,6 @@ constexpr std::size_t kWindowNodes = 10;
 /// A window whose nodes span more than this (s) straddles a hole in the product and is refused.
 constexpr double kMaxWindowSpanS = 21600.0;
 
-/// Norm bounds (m) of a believable satellite position, wider than the geometry stage's (1.9e7 and 4.5e7 m).
-constexpr double kMinPosNorm = 1.0e6;
-constexpr double kMaxPosNorm = 1.0e8;
-
 /// Upper bound on the samples of one horizon; keeps one election cheap and a typo harmless.
 constexpr std::size_t kMaxSamples = 2000;
 
@@ -177,7 +173,7 @@ std::optional<Eigen::Vector3d> NetworkPivotCoverage::positionAt(const std::strin
                               Interpolate::barycentricEval(x, w, yz, 0.0));
     if (!pos.allFinite()) return std::nullopt;
     const double norm = pos.norm();
-    if (norm <= kMinPosNorm || norm >= kMaxPosNorm) return std::nullopt;
+    if (norm <= Constants::SATELLITE_RADIUS_MIN || norm >= Constants::SATELLITE_RADIUS_MAX) return std::nullopt;
     return pos;
 }
 
@@ -266,7 +262,7 @@ void networkPivotCoverageArm(NetworkRun& run, LogManager& log_manager) {
     for (const OrbitData& o : cache.getOrbits()) {
         if (o.satellite.empty() || !o.position_valid || !o.position.allFinite()) continue;
         const double norm = o.position.norm();
-        if (norm <= kMinPosNorm || norm >= kMaxPosNorm) continue;
+        if (norm <= Constants::SATELLITE_RADIUS_MIN || norm >= Constants::SATELLITE_RADIUS_MAX) continue;
         orbits[o.satellite].push_back({TimeUtils::continuousGpsSeconds(o.time), o.position});
     }
     for (auto& [sat, nodes] : orbits)

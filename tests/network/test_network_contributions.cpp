@@ -1,7 +1,7 @@
 /**
  * @file test_network_contributions.cpp
  * @brief The contribution declarations, the row tags and the
- *        "contributions as armed" table of filter/Contributions.hpp.
+ *        "contributions as armed" table of network/assembly/Contributions.hpp.
  *
  * The contracts:
  *  - every kind has a declaration (name, unit, weight, builder) in enum order, the names

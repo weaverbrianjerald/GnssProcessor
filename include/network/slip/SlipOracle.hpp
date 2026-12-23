@@ -309,7 +309,7 @@ std::unique_ptr<NetworkSlipOracle> networkSlipOracleLoad(
  */
 bool networkSlipOracleHandle(NetworkSlipOracle& oracle, int sta,
                              const std::string& sat, const std::string& signal,
-                             double now_s, std::uint8_t cause,
+                             double now_s, std::uint16_t cause,
                              std::string& detail, OracleOutcome& outcome);
 
 /// @brief Deterministic zero-mean Gaussian in cycles, seeded from

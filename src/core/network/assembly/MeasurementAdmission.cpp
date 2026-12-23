@@ -907,7 +907,8 @@ int networkMeasurementAdmissionRunEnd(const NetworkRunEndView& v) {
               a.epochs, a.station_epochs, a.los_epochs, a.channels, a.skips_thin,
               ctx.knobs.adm_min_sats, a.skips_nonfinite,
               a.resume_passes > 0
-                  ? "  One pass ran the warm-resume RESTORE rule."
+                  ? "  This run is a warm resume: a channel refused at its station's first "
+                    "screened epoch counts as a RESTORE, not as a birth."
                   : "");
     log->info("Network (measurement admission CENSUS): {} channel-epoch(s) over the "
               "{:g} m bound; run maximum |z| {:.6g} m at {} (TOW {:.1f}).  The bound "
@@ -1050,13 +1051,14 @@ int networkMeasurementAdmissionRunEnd(const NetworkRunEndView& v) {
                   "response path is not reached — investigate before reading this "
                   "run as clean.", a.over_bound);
     if (ctx.knobs.adm_screen && a.station_events > 0)
-        log->warn("Network (measurement admission): {} station event(s) fired — more "
-                  "than {:g} of a station's screened channels disagreed with the "
+        log->warn("Network (measurement admission): {} station event(s) fired: more "
+                  "than {:g} of a station's screened satellites disagreed with the "
                   "products at once, so its MEDIAN was untrusted and every "
                   "per-channel verdict was REFUSED (the IF-TD incoherent-station "
                   "precedent).  That is a station-level data or a-priori-coordinate "
-                  "problem, not a channel one; the per-channel counts above exclude "
-                  "these epochs entirely.",
+                  "problem, not a channel one; the per-channel verdicts counted above "
+                  "leave these epochs out, while the counts of screened, over-bound and "
+                  "withheld channels include them.",
                   a.station_events, ctx.knobs.adm_max_frac);
     if (!ctx.knobs.adm_screen && a.over_bound > 0)
         log->warn("Network (measurement admission): the census is MEASURE-ONLY this "

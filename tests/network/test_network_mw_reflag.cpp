@@ -49,6 +49,7 @@
 #include "logging/LogManager.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/RunTypes.hpp"
+#include "network/slip/CommonBandScope.hpp"
 #include "network/slip/RawObservables.hpp"
 #include "network/slip/SlipQc.hpp"
 #include "network/state/Entities.hpp"
@@ -119,6 +120,7 @@ struct Slip {
     double d1_cyc;
     double d2_cyc;
     std::set<std::string> lli;
+    int digit{ 1 };   ///< The loss-of-lock digit on those bands.
 };
 
 /// One bed run: when G03 rises, its slips, the epochs at which another drain (an IF-TD
@@ -174,7 +176,7 @@ PppObservation obsAt(std::size_t i, int k, const Scenario& sc) {
             l1 += sl.d1_cyc;
             l2 += sl.d2_cyc;
             if (k == sl.epoch)
-                for (const auto& band : sl.lli) o.lli_flags[band] = 1;
+                for (const auto& band : sl.lli) o.lli_flags[band] = sl.digit;
         }
         if (const auto it = sc.g03_mw_extra_m.find(k); it != sc.g03_mw_extra_m.end())
             code -= it->second;
@@ -256,6 +258,7 @@ struct ReflagBed {
     net::ArcTable arcs;
     std::set<std::pair<int, std::string>> funnel;
     RawSlipEpoch raw;                     // not computed: the LLI stays decisive
+    const CommonBandEpoch* common_band{ nullptr };   // the scope's verdicts, off unless a case gives them
     SlipQcParams qc;
     std::vector<RawSlipHistory> hist = std::vector<RawSlipHistory>(1);
     SlipQcCounters cnt;
@@ -325,7 +328,7 @@ struct ReflagBed {
                                   traces, log, nullptr, nullptr, nullptr, nullptr,
                                   &relevel, /*relevel_pend=*/nullptr,
                                   /*bridge_arcs=*/nullptr, /*oracle=*/nullptr,
-                                  /*common_band=*/nullptr, &arcs);
+                                  common_band, &arcs);
         // Another drain's response at this epoch (an IF-TD flag): both bands freed.
         if (sc.other_frees.count(k)) {
             relevel.free_ambs.insert({ 0, kSlipSat + "_L1C" });
@@ -431,6 +434,44 @@ TEST(NetworkMwReflag, OneBandLliOnAYoungArcFreesTheFlaggedBandOnce) {
     EXPECT_EQ(on.cnt.mw_reflag_bands_open, 1);
     EXPECT_EQ(on.cnt.mw_reflag_all_covered, 0);
     EXPECT_DOUBLE_EQ(on.cnt.mw_reflag_delay_max_s, kDtS);
+}
+
+// The drain reads the digit by the slip scan's bits: lock lost (1) and an open half cycle (2) free the flagged band,
+// the mark of BOC tracking or anti-spoofing (4) alone does not.  No slip here, so the detector stays silent.
+TEST(NetworkMwReflag, TheDrainFreesOnALostLockOrAnOpenHalfCycleOnly) {
+    for (const int digit : { 1, 2, 3, 4, 5 }) {
+        Scenario sc;
+        sc.g03_first = 120;
+        sc.slips     = { Slip{ 128, 0.0, 0.0, { "L2W" }, digit } };
+        sc.n_epochs  = 134;
+        ReflagBed bed(false, sc);
+        ASSERT_TRUE(bed.loaded);
+        bed.run();
+        EXPECT_TRUE(bed.flags.empty()) << digit;
+        EXPECT_EQ(bed.freed("L2W"), (digit & 3) != 0 ? Epochs{ 128 } : Epochs{}) << digit;
+        EXPECT_EQ(bed.freed("L1C"), Epochs{}) << digit;
+    }
+}
+
+// One band loses lock while the other's half cycle opens: the common-band verdict names the first alone, and the drain
+// frees both, each on the receiver's own report.
+TEST(NetworkMwReflag, AnOpenHalfCycleIsFreedBesideAnotherBandsLostLock) {
+    Scenario sc;
+    sc.g03_first = 120;
+    sc.slips     = { Slip{ 128, 0.0, 0.0, { "L2W" }, 1 }, Slip{ 128, 0.0, 0.0, { "L1C" }, 2 } };
+    sc.n_epochs  = 134;
+    CommonBandEpoch scope;
+    scope.armed = true;
+    CommonBandVerdict& v = scope.narrowed_at[{ 0, kSlipSat }];
+    v.outcome    = CommonBandOutcome::LliOnly;
+    v.implicated = { "L2W" };
+    v.narrowed   = true;
+    ReflagBed bed(false, sc);
+    bed.common_band = &scope;
+    ASSERT_TRUE(bed.loaded);
+    bed.run();
+    EXPECT_EQ(bed.freed("L2W"), Epochs{ 128 });
+    EXPECT_EQ(bed.freed("L1C"), Epochs{ 128 });
 }
 
 // Both bands flagged and moved, on a young arc: armed, the MW flag frees nothing.

@@ -279,8 +279,8 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      * solved phase bias (@c pb_level_prev) and an open pin bridge of the family ("SAT_SIGNAL")
      * by @f$+\Delta@f$ (as the carried phase bias), and the s_prev of every phase-bias
      * coupling term on the family's column in every other coupling map (the wet delay, the
-     * in-block slant ionosphere, the gross screen's two holds, the receiver clock,
-     * phase bias, code bias and the phase colour) by @f$+\Delta@f$.  The phase hold's
+     * in-block slant ionosphere, the gross screen's two holds, the receiver clock, phase bias, code
+     * bias, the phase colour and the station position) by @f$+\Delta@f$.  The phase hold's
      * held value is an emitted value and is not moved.
      * @param carry    the run's carried state.
      * @param entities the run's entity tables (the station carries).

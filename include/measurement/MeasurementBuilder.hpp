@@ -5,9 +5,9 @@
  * @brief Strategy hierarchy that selects the measurement-differencing regime.
  *
  * The Kalman measurement assembly differs across processing modes in a few
- * well-defined places: PPP builds raw (undifferenced) rows; PPP-RTK adds a
- * between-satellite single-difference pre/post pass (pivot handover, pivot
- * signal-coverage map, pivot-covariance freeze, and the in-place S-transform);
+ * well-defined places: a PPP or PPP-RTK run builds raw (undifferenced) rows, and
+ * between-satellite differencing, where it is on, adds a single-difference pre/post pass (pivot handover,
+ * pivot signal-coverage map, pivot-covariance freeze, and the in-place S-transform);
  * baseline modes build double-differenced rows from two per-receiver inputs.
  *
  * @c DifferencingMode is the dispatch key: a @c MeasurementDifferencingStrategy
@@ -42,7 +42,7 @@ class MeasurementModel;  // forward declaration; strategies hold no MeasurementM
  *
  * Network producer (@c ProcessingMode::PPP_RTK_Network) ⇒ @c None, whatever the
  * SD toggle says; otherwise baseline modes ⇒ @c DoubleDifference; otherwise
- * between-satellite SD enabled ⇒ @c BetweenSatellite; otherwise @c None (plain PPP).
+ * between-satellite SD enabled ⇒ @c BetweenSatellite; otherwise @c None (PPP, or PPP-RTK without SD).
  *
  * @param config Processing configuration.
  * @return The differencing mode the measurement builder should use.
@@ -147,11 +147,11 @@ public:
 
 /**
  * @class UndifferencedMeasurementBuilder
- * @brief Plain PPP: raw observables, no differencing (all hooks are no-ops).
+ * @brief PPP, or PPP-RTK without SD: raw observables, no differencing (all hooks are no-ops).
  */
 class UndifferencedMeasurementBuilder : public MeasurementDifferencingStrategy {
 public:
-    /** @brief Regime of this strategy. @return Always @c DifferencingMode::None (plain PPP). */
+    /** @brief Regime of this strategy. @return Always @c DifferencingMode::None (PPP, or PPP-RTK without SD). */
     DifferencingMode mode() const override { return DifferencingMode::None; }
 };
 

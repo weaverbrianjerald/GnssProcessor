@@ -470,9 +470,11 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
         }
     }
     // The step declaration's release increments (network.disc_step_class_pairs): every satellite signal the
-    // chain released at this epoch is declared on the phase channel, in addition to the class rule.
-    if (emitter.stepClassArmed() && chain_obs != nullptr && chain_obs->armed)
-        emitter.markReleasedSignals(withPhaseFamilyMembers(ctx.roster.phase_families, chainDeclaredKeys(*chain_obs)));
+    // chain released since the last emission, at an epoch withheld in between too, is declared on the phase channel,
+    // in addition to the class rule.
+    if (emitter.stepClassArmed())
+        emitter.markReleasedSignals(withPhaseFamilyMembers(ctx.roster.phase_families, ctx.carry.chain_release_keys));
+    ctx.carry.chain_release_keys.clear();
     // The phase-family members' records, after every writer of their identities' records and before the store push
     // and the file, so both carry them (network.phase_families; no table: nothing is written).
     ctx.roster.phase_family_member_records +=

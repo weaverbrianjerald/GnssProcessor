@@ -1958,7 +1958,7 @@ namespace GnssProcessor {
         // the converged bias has moved away from the true value).
         //
         // BSSD pivots are skipped: PivotManager freezes their sat-bias at
-        // (value 0, variance 0), and resetting it would break the SD frame.
+        // variance 0, and resetting it would break the SD frame.
         // A genuine pivot bias shows up as a coherent shift across the group
         // and belongs to the spatial pivot detectors instead.
         const auto& stuck_cfg = config_.getStuckCodeBiasConfig();

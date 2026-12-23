@@ -37,9 +37,9 @@ namespace GnssProcessor {
           gyro_bias_idx_(std::numeric_limits<size_t>::max()),
           differential_tropo_idx_(std::numeric_limits<size_t>::max()) {
 
-        // Baseline mode: the core is position only.  DD processing cancels the
-        // receiver clocks and ISBs and, on a short baseline, the iono and tropo,
-        // so none of those states is estimated.  Ambiguities are still added
+        // Baseline mode: the core is the position and, with baseline.estimate_differential_tropo, the
+        // differential wet delay.  DD processing cancels the receiver clocks and ISBs and, on a short baseline,
+        // the iono and tropo, so no clock, ISB, iono or absolute wet delay is estimated.  Ambiguities are still added
         // dynamically through addAmbiguity(); their keys are DD-specific
         // ("DD|GPS|G05|L1C|G01"), and StateManager does not parse the format.
         if (is_baseline_) {

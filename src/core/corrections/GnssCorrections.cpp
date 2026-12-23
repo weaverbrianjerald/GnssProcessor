@@ -41,8 +41,8 @@ namespace GnssProcessor {
 
     // Shared validation constants for satellite geometry
     namespace {
-        constexpr double MIN_SAT_NORM  = 2.0e7;  // ~20 000 km (lowest MEO orbit)
-        constexpr double MAX_SAT_NORM  = 4.5e7;  // ~45 000 km (above BeiDou GEO)
+        constexpr double MIN_SAT_NORM  = Constants::SATELLITE_RADIUS_MIN;
+        constexpr double MAX_SAT_NORM  = Constants::SATELLITE_RADIUS_MAX;
         constexpr double MIN_RX_NORM   = 6.1e6;  // Earth surface min with margin
         constexpr double MAX_RX_NORM   = 6.6e6;  // Earth surface max + moderate altitude
         constexpr double MAX_VEL_NORM  = 5.0e3;  // ~5 km/s (GNSS satellites)
@@ -1881,7 +1881,7 @@ namespace GnssProcessor {
         bias_signals_.clear();
         size_t skipped_zero_code = 0;
         size_t skipped_glonass_code = 0;
-        // Code bias entries that are not applied, and so are left out of the index:
+        // Code bias entries that are no coverage, so left out of the index (getBiasCorrection still returns them):
         //
         // 1. Zero-valued entries.  Some MGEX products ship placeholder
         //    C2I/C6I entries for BeiDou with bias=0.0 (every satellite, every

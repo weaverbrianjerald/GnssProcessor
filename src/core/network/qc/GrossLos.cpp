@@ -1616,10 +1616,14 @@ static int networkGrossLosScreenRunEnd(const NetworkRunEndView& v) {
                       "against a window that carries a known gross line of sight.");
         else if (g.los_over > 0 && g.declared == 0)
             log->warn("Network (gross-LOS screen): {} LOS-epoch(s) cleared the bar but NOTHING "
-                      "was declared — the evidence never persisted {} consecutive epoch(s).  "
-                      "That is the persistence gate doing its job on heavy tails, or it is "
-                      "the gate starving a real fault that flickers; the |v|/σ distribution "
-                      "in network_pf_rows.csv is what separates the two.",
+                      "was declared on it: the evidence did not persist {} consecutive "
+                      "epoch(s), or a guard held the declaration (the lines on the guards "
+                      "count those), or the line of sight was declared otherwise (by the "
+                      "cold-start bound, or before a warm resume).  In the first case it is "
+                      "the persistence gate doing its job on heavy tails, or the gate "
+                      "starving a real fault that flickers; the |v|/σ distribution in "
+                      "network_pf_rows.csv (network.trace_postfit_rows) is what separates the "
+                      "two.",
                       g.los_over, config_.getNetworkConfig().gross_los_epochs);
         log->info("Network (gross-LOS screen) GUARDS: {} LOS-epoch(s) held by the MATURITY "
                   "horizon ({} emitted epochs) and {} by the WHOLE-STATION stand-down, which "

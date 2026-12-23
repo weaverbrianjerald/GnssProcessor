@@ -392,12 +392,13 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ep_pf_phase_rows", "ep_pf_phase_rows", Persist::EngineEpoch, "", "", nullptr, nullptr, nullptr},
     {"carry.ep_h_sigma0_census", "ep_h_sigma0_census", Persist::EngineEpoch, "", "", nullptr, nullptr, nullptr},
     // Hand-offs a later stage drains: a skipped or withheld epoch before the drain leaves
-    // them set, and the next epoch reads them (clm_seam_q: the D2 inject; phase_anchor_reref,
-    // sts_carry_pivot: the stash; refsat_mark_sats: the emit prep; amb_state_rows: the
+    // them set, and the next epoch reads them (clm_seam_q: the D2 inject; phase_anchor_reref, sts_carry_pivot:
+    // the stash; chain_release_keys: the emission; refsat_mark_sats: the emit prep; amb_state_rows: the
     // carry-state trace; the ISC sets: cleared only by an epoch whose code datum registers
     // code columns).
     {"carry.clm_seam_q", "clm_seam_q", Persist::Pending, "", "", nullptr, nullptr, nullptr},
     {"carry.phase_anchor_reref", "phase_anchor_reref", Persist::Pending, "", "", nullptr, nullptr, nullptr},
+    {"carry.chain_release_keys", "chain_release_keys", Persist::Pending, "", "", nullptr, nullptr, nullptr},
     {"carry.sts_carry_pivot", "sts_carry_pivot", Persist::Pending, "", "", nullptr, nullptr, nullptr},
     {"carry.refsat_mark_sats", "refsat_mark_sats", Persist::Pending, "", "", nullptr, nullptr, nullptr},
     {"carry.amb_state_rows", "amb_state_rows", Persist::Pending, "", "", nullptr, nullptr, nullptr},
