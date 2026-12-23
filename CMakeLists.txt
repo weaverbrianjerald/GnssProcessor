@@ -992,6 +992,7 @@ add_executable(gnss_tests
     tests/test_user_phase_colour.cpp
     tests/test_user_colour_column_gate.cpp
     tests/test_user_colour_dose.cpp
+    tests/test_iono_pierce_point.cpp
     tests/test_iono_pivot_anchor.cpp
     tests/test_receiver_bias_stand_in.cpp
     tests/test_ewl_first.cpp
