@@ -650,18 +650,8 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
                     As.row(row).setZero(); Ar.row(row).setZero();
                     rw(row) = 0.0; ry(row) = 0.0;
                 }
-            // Ring-fix hold rows of the links named in hold_release.  Nothing fills that set: the post-fit slip flag
-            // acts only on links without a hold.  A hold is moreover a diagonal prior in R.carry_cols, not a row of
-            // this block; the withheld columns below keep it out with its column.
-            const auto hri = ws.we_culprits.hold_release.find(static_cast<int>(i));
-            if (hri != ws.we_culprits.hold_release.end())
-                for (Eigen::Index row = 0; row < Ar.rows(); ++row) {
-                    const RowTag& tg = rowTagAt(R, row);
-                    if (tg.kind != ContributionKind::PriorAmbiguityRingHold || !tg.sat.valid()
-                        || !hri->second.count(tg.sat.str())) continue;
-                    As.row(row).setZero(); Ar.row(row).setZero();
-                    rw(row) = 0.0; ry(row) = 0.0;
-                }
+            // A ring-fix hold is a diagonal prior in R.carry_cols, not a row of this block: the withheld columns
+            // below keep it out with its column.
         }
         est_index_of[i] = static_cast<int>(est.addStation(As, Ar, rw, ry, station_prior));
     } else {

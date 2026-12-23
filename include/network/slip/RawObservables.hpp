@@ -1062,7 +1062,6 @@ struct SlipQcCounters {
     long long wu_restart_stale{0};         ///< ...ledger entry from an earlier epoch (the station was absent at its restart): refused, since a response must not act on history.
     long long wu_restart_arcs{0};          ///< individual ambiguities refloated across all responses.
     long long wu_restart_carry_arcs{0};    ///< ...of those, arcs reached through the leveling carry (a re-entering arc with no live column).
-    long long relevel_free_skips{0};       ///< Not raised: StationBuildCounters::n_relevel_free_skips counts the skips.
     /// Leveling-carry entries erased by the datum-slip re-reference inside the MW
     /// refloat drain: the frame moved under the arc, so the carried value is stale
     /// in the old gauge (SPEC_withhold_era_release §8, family D).  Counted here
@@ -1072,8 +1071,6 @@ struct SlipQcCounters {
     long long datum_slip_carry_erases{0};
     long long bridge_pairs_applied{0};     ///< Delta-bridged (station, sat, pair) applications.
     long long bridge_joint{0};             ///< Pends created with the same epoch's MW integer (the full 2×2).
-    long long bridge_if_clean{0};          ///< Not raised by any code (was: IF-TD flag and a clean MW arc, ΔN_WL = 0).
-    long long bridge_mw_only{0};           ///< Not raised by any code (was: MW integer and an unflagged IF-TD delta).
     long long bridge_fallback_no_carry{0}; ///< Fallbacks: a band had no live carry entry (cold / pinned arc).
     long long bridge_fallback_reject{0};   ///< Fallbacks: kernel reject (magnitude / sigma / degenerate).
     long long bridge_fallback_refsat{0};   ///< Fallbacks: station's IF-TD refsat rebased this epoch (frame invalid).

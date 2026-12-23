@@ -140,11 +140,6 @@ public:
     /** @brief Construct with default tunables (frame hold and step test both off). */
     NetworkClockEmitRebase() = default;
 
-    /// @brief (Re)configure.  The run constructs the engine from the loaded knobs
-    /// (NetworkEngineSpec::clk_rebase_cfg).
-    /// @param cfg Tunables to adopt (copied).  Frame state and tallies are not touched.
-    void configure(const Config& cfg) { cfg_ = cfg; }
-
     /**
      * @brief The engine's cross-epoch frame state, exportable for the state
      *        snapshot (the warm-resume frame restore): the per-constellation

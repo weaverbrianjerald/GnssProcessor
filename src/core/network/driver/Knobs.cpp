@@ -640,14 +640,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
                                 ? nc.prior_residual_report_sigma : 4.0;
         k.prires_event_holdoff = std::max(0, nc.prior_residual_event_holdoff_ep);
         // Constraint-aware global σ̂₀, gated on the master as the second guard above.
-        // `prires_s0g_redun` equals `mdb_from_raim`, for the same reason:
-        // raim_redundancy_normalize alone computes no r_i, because networkPostFitRaim is
-        // not called without network.raim.  It is resolved here rather than at the feed
-        // site, so the r ≡ 1 fallback is decided once and the run-end line reports which
-        // mode the whole run used.
         k.prires_s0g       = k.prires_on && nc.prior_residual_global_sigma0;
-        k.prires_s0g_redun = config_.networkRaim()
-                          && config_.networkRaimRedundancyNormalize();
     }
     // BlockFormal LOS block census.  The master is gated on a live host here rather than
     // relying on the loader's error, so a hand-built NetworkConfig (tests) cannot arm a
