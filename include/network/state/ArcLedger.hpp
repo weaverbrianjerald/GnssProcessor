@@ -26,7 +26,7 @@
  *   Absent ---- present ----> Tracking          (birth, generation += 1)
  *   Tracking or Reentered -- missed --> Gap     (gap opens)
  *   Gap ------- present ----> Reentered         (inside the horizon)
- *   Reentered - present ----> Tracking          (one epoch later, silently)
+ *   Reentered - present ----> Tracking          (at the next epoch that holds the station, silently)
  *   Gap ------- horizon ----> Dead              (reason mask records why)
  *   Dead ------ present ----> Tracking          (birth, generation += 1)
  *   Dead ------ forget  ----> record reset (the arc's row stays)
@@ -102,7 +102,7 @@ namespace GnssProcessor {
         Absent,     ///< never seen, or forgotten after death.
         Tracking,   ///< present at this epoch: just born, or present at the previous one too.
         Gap,        ///< missed at least one epoch, still inside the horizon.
-        Reentered,  ///< returned this epoch after a gap (one epoch wide).
+        Reentered,  ///< returned from a gap at the last epoch that held the station.
         Dead        ///< the gap outran the horizon; kept for the forget window.
     };
 
@@ -229,6 +229,12 @@ namespace GnssProcessor {
         long long ep_first_admitted{ -1 };          ///< epoch of the first admitted row ever.
         long long ep_last_admitted{ -1 };           ///< epoch of the most recent admitted row.
         long long ep_adm_state_changed{ -1 };       ///< epoch @ref adm_state was entered.
+        /// Epoch the current unbroken admitted run counts from: the birth's, or the one after a return from a gap.
+        /// Written once a run, at the birth or at the return, and read by the life stamp (network/ar/ArcLife.hpp).
+        /// @ref ep_adm_state_changed is another date when @c admitEpoch does not see the station in the epoch after the
+        /// return (withheld, left out by the decimation, or without rows of the station): Reentered then becomes
+        /// Tracking later.
+        long long ep_adm_run_start{ -1 };
         double    t_last_admitted_s{ 0.0 };         ///< continuous GPS seconds of the most recent admitted row.
         int       adm_gap_len_ep{ 0 };              ///< epochs missed by the current or last admitted gap.
         int       adm_generation{ 0 };              ///< increments at every admitted birth.

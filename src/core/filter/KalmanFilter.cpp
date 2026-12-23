@@ -159,8 +159,8 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         }
 
         const size_t state_size = state_manager_.getStateSize();
-        // Minimum core size.  Baseline mode carries position (3) and DD
-        // ambiguities only (no clock, tropo, velocity, IMU or ISB states), so its
+        // Minimum core size.  Baseline mode carries position (3), DD ambiguities and, when estimated, the
+        // differential wet delay (no clock, absolute tropo, velocity, IMU or ISB states), so its
         // minimum is 3.  BSSD drops the receiver clock (it cancels in SD), taking
         // the base from 5 (pos+clk+tropo) to 4 (pos+tropo), with no per-system
         // ISB states.
@@ -210,10 +210,11 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
     void KalmanFilter::predict(double dt) {
         if (dt <= 0.0) {
             // dt <= 0 means identity transition and zero process noise, so this is
-            // a no-op.  Returning early avoids getTransitionMatrix /
-            // getProcessNoiseMatrix, which hard-throw on dt <= 0, keeping the API
-            // robust to duplicate epochs (e.g. a stream repeating a TOW).  Upstream
-            // already skips those; this is the backstop.
+            // a no-op.  Returning early avoids getProcessNoiseMatrix, which throws
+            // on dt <= 0, keeping the API robust to duplicate epochs (e.g. a stream
+            // repeating a TOW).  Upstream already skips those; this is the backstop.
+            // getTransitionMatrix does not throw: it builds a transition for any dt,
+            // so a caller that stores one (the smoother) must pass a positive step.
             log_manager_.getLogger("kalman_filter")->debug(
                 "predict: non-positive time step dt={:.6f} — skipping propagation (no-op)", dt);
             return;

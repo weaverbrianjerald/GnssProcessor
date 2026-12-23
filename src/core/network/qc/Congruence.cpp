@@ -450,10 +450,16 @@ void networkCongruenceRunEnd(const NetworkRunContext& ctx,
     // vertical; that is not tuned away, so it is printed as measured.
     log->info("Network (station congruence) MDB TABLE (SPEC 7.3) — per station: "
               "run-median delta (cm, ENU) +- MAD, and the FORMAL coordinate MDB (m) "
-              "with its unobservable-epoch count.  delta is the HELD COORDINATE'S "
-              "ERROR: +East means the held mark sits that far East of where the data "
-              "puts the antenna, so SUBTRACT it to correct.  'inf' is a CATEGORY (that "
-              "direction is not estimable this run), never a large number to act on.");
+              "with its unobservable-epoch count.  delta is the ERROR OF THE "
+              "POSITION THE NETWORK USES: the held coordinate, plus the offset it already "
+              "carries for the station under network.station_position_prior.  +East means "
+              "that position sits that far East of where the data puts the antenna, so "
+              "SUBTRACT it to correct.  'inf' counts the "
+              "station-epochs behind these medians at which that direction was not "
+              "estimable (the null-geometry ones are counted apart), and an MDB of n/a "
+              "means it never was: neither is a large number to act on.  geo(t) is a "
+              "calibrated ratio, not the geometric mean of t: 1 where sigma0 fits that "
+              "station's sweeps.");
     for (const auto& kv : acc.stations()) {
         const int sta = kv.first;
         for (int li = 0; li < kCongruenceLabels; ++li) {
@@ -541,10 +547,11 @@ void networkCongruenceRunEnd(const NetworkRunContext& ctx,
     if (!t.max_id.empty())
         log->info("Network (station congruence): worst station-epoch of the run "
                   "t = {:.4g} at {}.", t.max_t, t.max_id);
-    log->info("Network (station congruence): MEASURE-ONLY — no coordinate was moved, "
-              "deweighted or re-estimated, and no downstream consumer read any number "
-              "above.  Re-coordinating a station is a DATUM act (invariant #7, both "
-              "edges) and belongs to its own change.");
+    log->info("Network (station congruence): MEASURE-ONLY in itself: the screen moved, "
+              "deweighted and re-estimated no coordinate.  Where armed, the station verdict "
+              "(network.station_verdict) takes a suspect station out on its t, and the "
+              "earthquake response (network.station_open_response) opens station positions "
+              "on it.");
 }
 
 // ---- The predict half ----

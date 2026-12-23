@@ -283,7 +283,7 @@ struct ConstellationState {
     /// tracks and DD identities, which the next search keeps its links from and maps its
     /// basis against.  Written and read at SB_NETAR only.  Empty and untouched unless
     /// network.ambiguity_resolution.cycle_basis.  Not snapshotted and not fingerprinted (the
-    /// search is log-only): a resumed leg rebuilds, counted.  Was
+    /// search by itself changes no product): a resumed leg rebuilds, counted.  Was
     /// @c NetworkCarryState::ar_basis.  ColdStart.
     std::map<ArFamilyKey, ArBasisMemory> ar_basis;
     /// The members keyed below the constellation.
@@ -992,7 +992,8 @@ struct StationAbsentCarry {
 struct StationState {
     Lifecycle seen;  ///< Decision D4; Absent: no owner computes a station presence edge on every run yet.
     /// The station's carried position offsets (network.station_position_prior; the struct documents it).  Written by
-    /// networkHarvestRxPosition, by networkStationPositionRebirth (a verdict's return) and by the earthquake response;
+    /// networkHarvestRxPosition, networkStationPositionRebirth (a verdict's return) and the earthquake response, its
+    /// coupling terms also by the walks that move a carried reference (network/state/CarrySites.hpp);
     /// read by it, by the next block (networkStationPositionBlockCols), its birth step, the verdict and the trace.
     /// ColdStart: a warm resume rebirths every station at its roster coordinate (the frame is
     /// unchanged, each learned offset is learned again); the snapshot fingerprint refuses a

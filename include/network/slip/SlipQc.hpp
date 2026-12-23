@@ -940,8 +940,8 @@ void networkSlipDrainWindupRestart(const GnssConfig& config_,
  *
  *  - `shifted`      the raw MW/GF level moved across the break beyond the
  *                   empirical gate.  Always slipped.
- *  - LLI on return  the loss-of-lock digit of either band of the primary pair is not
- *                   zero at the return epoch: any bit, where the LLI drain reads bit 0 only
+ *  - LLI on return  the loss-of-lock digit of either band of the primary pair reports a loss of
+ *                   lock at the return epoch (@c lossOfLock, the reading of every drain)
  *                   (@c SlipQcParams::gap_reentry_lli, default on).  This is the
  *                   receiver's own verdict about the break, and it is the only
  *                   evidence an unmeasurable resumption can carry.

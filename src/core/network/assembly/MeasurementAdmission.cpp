@@ -57,6 +57,18 @@ inline std::string chanKey(const std::string& sat, char band) {
     return sat + "|" + std::string(1, band);
 }
 
+/// The (observation, band) pairs of a station that the screen has refused and not let back yet.
+std::vector<std::pair<std::size_t, char>> refusedBands(
+    const std::vector<PppObservation>& obs, const std::map<std::string, MeasurementAdmissionArc>& arcs) {
+    std::vector<std::pair<std::size_t, char>> out;
+    for (std::size_t j = 0; j < obs.size(); ++j)
+        for (char band = '1'; band <= '9'; ++band) {
+            const auto it = arcs.find(chanKey(obs[j].satellite, band));
+            if (it != arcs.end() && !it->second.admitted) out.emplace_back(j, band);
+        }
+    return out;
+}
+
 } // namespace
 
 char measurementAdmissionBand(const std::string& key) {
@@ -274,19 +286,27 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
         }
 
         // A median of two or three values can be the outlier it is meant to remove.
-        // Below the floor the station is skipped entirely and the skip is counted;
-        // it is never treated as a centre of zero and never causes a rejection.
-        if (static_cast<int>(sat_med.size()) < min_sats) {
+        // Below the floor nothing is judged and the skip is counted; it is never
+        // treated as a centre of zero and never causes a rejection.  A band the screen
+        // had refused before stays out all the same: its record is left as it is, and
+        // only clean epochs with a centre let it back.
+        const bool thin = static_cast<int>(sat_med.size()) < min_sats;
+        std::vector<std::pair<std::size_t, char>> refused;   // filled at a thin station only
+        if (thin) {
             ++ctr.skips_thin;
-            continue;
+            const auto row = sta_rows.find(StationId{si});
+            if (screen && row != sta_rows.end()) refused = refusedBands(modeled[i], row->second.adm_arc);
+            if (refused.empty()) continue;
+            samples.clear();   // without a centre no channel is judged or counted
+        } else {
+            ++ctr.station_epochs;
         }
-        ++ctr.station_epochs;
         const std::size_t n_sats = sat_med.size();
-        const double med = medianMidMean(sat_med);
+        const double med = thin ? 0.0 : medianMidMean(sat_med);
         // True on this station's first screened epoch since a warm resume, the pass
         // on which its restored arcs appear as first sightings.
         const bool sta_resume_pass =
-            resume_run
+            !thin && resume_run
             && net::mark(sta_rows, StationId{static_cast<int>(si)},
                          &net::StationState::adm_resume_seen);
 
@@ -324,7 +344,7 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
             }
         }
         ctr.over_bound += n_fail;
-        station_worst.push_back(sta_worst);
+        if (!thin) station_worst.push_back(sta_worst);
         if (sta_worst > net_worst) { net_worst = sta_worst; net_worst_id = sta_worst_id; }
         if (sta_worst > ctr.max_z) {
             ctr.max_z     = sta_worst;
@@ -456,7 +476,12 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
             }
         };
 
-        if (station_event) {
+        if (thin) {
+            for (const auto& [obs_idx, band] : refused) {
+                ++ctr.rejects_held;
+                withhold_band(obs_idx, band);
+            }
+        } else if (station_event) {
             // The IF-TD reference gate's incoherent-station rule (FireNoRebase in
             // IfPhaseSlipDetector.cpp): when a family disagrees with its own centre,
             // the centre is what is untrustworthy, so act at the family's scope and
@@ -907,7 +932,8 @@ int networkMeasurementAdmissionRunEnd(const NetworkRunEndView& v) {
               a.epochs, a.station_epochs, a.los_epochs, a.channels, a.skips_thin,
               ctx.knobs.adm_min_sats, a.skips_nonfinite,
               a.resume_passes > 0
-                  ? "  One pass ran the warm-resume RESTORE rule."
+                  ? "  This run is a warm resume: a channel refused at its station's first "
+                    "screened epoch counts as a RESTORE, not as a birth."
                   : "");
     log->info("Network (measurement admission CENSUS): {} channel-epoch(s) over the "
               "{:g} m bound; run maximum |z| {:.6g} m at {} (TOW {:.1f}).  The bound "
@@ -1050,13 +1076,14 @@ int networkMeasurementAdmissionRunEnd(const NetworkRunEndView& v) {
                   "response path is not reached — investigate before reading this "
                   "run as clean.", a.over_bound);
     if (ctx.knobs.adm_screen && a.station_events > 0)
-        log->warn("Network (measurement admission): {} station event(s) fired — more "
-                  "than {:g} of a station's screened channels disagreed with the "
+        log->warn("Network (measurement admission): {} station event(s) fired: more "
+                  "than {:g} of a station's screened satellites disagreed with the "
                   "products at once, so its MEDIAN was untrusted and every "
                   "per-channel verdict was REFUSED (the IF-TD incoherent-station "
                   "precedent).  That is a station-level data or a-priori-coordinate "
-                  "problem, not a channel one; the per-channel counts above exclude "
-                  "these epochs entirely.",
+                  "problem, not a channel one; the per-channel verdicts counted above "
+                  "leave these epochs out, while the counts of screened, over-bound and "
+                  "withheld channels include them.",
                   a.station_events, ctx.knobs.adm_max_frac);
     if (!ctx.knobs.adm_screen && a.over_bound > 0)
         log->warn("Network (measurement admission): the census is MEASURE-ONLY this "

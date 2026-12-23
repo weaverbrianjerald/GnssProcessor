@@ -41,7 +41,7 @@ long long ephCutoverShiftCarry(NetworkCarryState& carry, net::NetworkEntities& e
                 case CarrySite::AmbiguityCoupling:
                 case CarrySite::ZwdCoupling:
                 // network.carry_rebase_complete: the clock terms of the other coupling
-                // sites, on the same gate (the station position carry has no site).
+                // sites, on the same gate.
                 case CarrySite::IonoBlockCoupling:
                 case CarrySite::HoldAmbiguityCoupling:
                 case CarrySite::HoldIonoBlockCoupling:
@@ -49,6 +49,7 @@ long long ephCutoverShiftCarry(NetworkCarryState& carry, net::NetworkEntities& e
                 case CarrySite::RxPhaseBiasCoupling:
                 case CarrySite::RxCodeBiasCoupling:
                 case CarrySite::PhaseColourCoupling:
+                case CarrySite::RxPositionCoupling:
                     if (!cpl_cond) return false;      // the coupling stash
                     break;
                 default:   // the D2 clock carry, the jump baseline; under the knob the stash's

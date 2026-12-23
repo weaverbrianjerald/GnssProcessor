@@ -1,557 +1,561 @@
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
-\section{Estimator Infrastructure: WLS Seeding, State Initialisation, and Pivot Management}\label{sec:estinfra}
+\section{Initial values and pivot satellites}\label{sec:estinfra}
 % ============================================================
-%  Estimator-support machinery: bootstrap and re-reference
+%  First values of the states, the response to a data gap, and the
+%  pivot satellite of a filter in between-satellite differences.
+%
+%  Sources, under src/core/ and include/:
+%  math/WlsEstimator, app/PppEpochSteps, realtime/RealTimeEnginePrepare,
+%  measurement/Seeds, measurement/MeasurementModelSeeds,
+%  measurement/MeasurementModelStates, measurement/ReceiverBias,
+%  network/assembly/LocalBirth, filter/PivotManager,
+%  filter/CovarianceReReference, filter/DdPivotManager.
+% ============================================================
+\providecommand{\seedmed}{\operatorname*{med}}   % median over satellites
+\providecommand{\seedres}{u}                     % seed residual: observation minus the known terms
+\providecommand{\rxcbcoef}{\beta}                % coefficient of a receiver code bias
+\providecommand{\pivotT}{\bm{T}}                 % transformation to a new pivot satellite
+
+Before an observation can update a state, the state needs a first value and a variance. This chapter calls the first
+value the \emph{seed} of the state. The clock of a single receiver takes its seed from a least-squares solve
+(\Cref{sec:estinfra-wls}). Most other states start at an observation minus the terms that are already known
+(\Cref{sec:estinfra-init}). After a data gap, part of the state vector starts again (\Cref{sec:estinfra-gap}).
+
+A \emph{differenced} filter works with differences between satellites. In each constellation it needs one satellite as
+the reference, the \emph{pivot satellite}. \Cref{sec:estinfra-pivot} explains how the filter elects this satellite and
+how it hands the role to another one.
+
+% ============================================================
+\subsection{Receiver-clock seed}\label{sec:estinfra-wls}
 % ============================================================
 
-% Doc-local symbols (descriptive names to avoid package collisions)
-\newcommand{\wlsdesign}{\bm{A}}                 % WLS code-only design matrix
-\newcommand{\wlsweight}{\bm{W}}                 % WLS diagonal weight matrix
-\newcommand{\wlsstate}{\bm{\xi}}                % WLS core state [r, c dt, ZWD]
-\newcommand{\mapw}{m_w}                          % wet mapping function
-\newcommand{\coderes}{\widetilde{z}}            % prefit residual after modelled terms
-\newcommand{\medop}{\operatorname{med}}         % median operator
-\newcommand{\isbsys}{\mathrm{ISB}}              % inter-system bias seed
-\newcommand{\pclk}{\delta_{\Phi}}              % phase-clock state
-\newcommand{\ionoest}{\widehat{I}}              % per-sat slant iono estimate
-\newcommand{\biascoef}{\beta}                   % receiver-bias Jacobian coefficient
-\newcommand{\stransform}{\bm{T}}                % S-transform / re-referencing matrix
-                                                % (distinct glyph: \Smat is the
-                                                % innovation covariance elsewhere)
-
-The Kalman filter of \dcref{sec:kf}{the filtering document} is a
-\emph{local} linear estimator.  Every update assumes the state is close
-to the linearisation point.  Every dynamic state (ambiguity,
-per-satellite ionosphere, receiver code bias, satellite bias, or
-inter-system offset; \dcref{sec:state}{the state document}) needs a
-value and a covariance before it can be updated.  This document covers
-the machinery that provides them:
-\begin{itemize}[leftmargin=*]
-\item the weighted-least-squares (WLS) epoch solve, which places the
-      receiver close enough for the linearisation to hold
-      (\Cref{sec:estinfra-wls});
-\item the first-epoch seeds formed from residual differences, which give
-      each new state a physically reasonable prior
-      (\Cref{sec:estinfra-init});
-\item the between-satellite pivot selection and disturbance logic, which
-      keep the single-difference (SD) reference stable across an arc
-      (\Cref{sec:estinfra-pivot}).
+The clock of a receiver can move by kilometers between two epochs. Post-processing and the real-time engine therefore
+compute a new clock at every epoch, before the time update, with a weighted least-squares (WLS) solve of the GPS code.
+The filter sets its clock state to this value
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item at the first epoch,
+\item after a data gap (\Cref{sec:estinfra-gap}),
+\item when the clock state and the solve differ by \SI{50}{\micro\second} (\SI{15}{km}) or more.
 \end{itemize}
-None of this is filtering.  It is what makes the filter's local-linear
-assumptions valid at the first epoch and after every discontinuity.
-The first-epoch seeds are pure functions of the observation equation
-(\dcref{sec:obs-shared}{the shared observation equation of the Foundations
-document}), written in \texttt{measurement/Seeds.cpp}.  The single-receiver model
-applies them to its \texttt{StateManager}
-(\texttt{measurement/MeasurementModelSeeds.cpp}) and the network estimator to a
-station's parameter set (\texttt{network/assembly/LocalBirth.cpp}).
+The variance of the clock state does not change. The filter uses the position of the solve only after a data gap of a
+moving receiver that no inertial sensor has bridged (\Cref{sec:estinfra-gap}). The wet delay and the covariance of the
+solve go to the log.
 
-The lossless covariance re-referencing (the
-$\stransform\,\covM\,\stransform^\Tr$ S\nobreakdash-transform that moves
-a group onto a new pivot) is \emph{out of scope} here.  It is derived in
-\dcref{sec:diff}{the differencing document} and implemented once in
-\texttt{include/filter/CovarianceReReference.hpp}, which both the
-single-receiver and the network handover paths call.  This section notes
-where the pivot logic calls it.
+\paragraph{Observations.}
+The solve uses the code of the GPS satellites above the elevation mask and needs at least five of them. In uncombined
+processing every satellite contributes one code, the first in the order of the signal names. The solve has no term for
+the ionosphere, so its clock then contains about the mean ionospheric delay of these codes. With ionosphere-free rows
+(\dcref{eq:obs-if}{the equation of such a pair}) every satellite contributes the pair of its codes on L1 and L2. A run
+that pairs L1 with L5 therefore gets no clock from the solve.
 
-% ============================================================
-\subsection{The WLS epoch estimator: receiver-clock seed and post-gap re-seed}
-\label{sec:estinfra-wls}
-% ============================================================
-
-Before the filter can run, the receiver position must be close enough to
-the truth that the geometry Jacobian
-\dcref{eq:geom-linear}{linearised about it} is valid to below a
-decimetre.  Broadcast pseudoranges are sufficient for this.  The engine
-runs a GPS-only, code-only iterated Gauss--Newton solve over the core
-state
+\paragraph{Iteration.}
+The solve estimates the position, the clock, and the zenith wet delay of the receiver:
 \begin{equation}
-\wlsstate = \begin{bmatrix} \rxpos^\Tr & \sLight\,\mathrm{d}t_\rx & \zwd \end{bmatrix}^\Tr
-\in\mathbb{R}^{5},
+\stateV_{\mathrm{LS}}
+  = \begin{bmatrix} \rxpos_\rx^\Tr & \sLight\,\mathrm{d}t_\rx & \zwd_\rx \end{bmatrix}^\Tr
+  \in\mathbb{R}^{5} .
 \label{eq:estinfra-wls-state}
 \end{equation}
-with $\rxpos\in\mathbb{R}^3$ the ECEF receiver position, $\sLight\,\mathrm{d}t_\rx$
-the receiver clock in metres, and $\zwd$ the zenith wet delay
-(\texttt{src/core/math/WlsEstimator.cpp}).  At least
-\texttt{kCoreSize}~$=5$ code observations are required before the solve is
-attempted; the iteration cap is \texttt{kMaxIter}~$=5$.
-
-For each code measurement $\sat$ the prefit residual removes every modelled
-term and the current state's contribution,
+It starts from the values of the filter. The prefit residual of satellite $\sat$ is its code minus the prediction at the
+current values:
 \begin{equation}
-\coderes_\sat = \code_\sat
-  - \bigl[\,\code_\sat^{\mathrm{mod}} + (\geomrange_\sat - \geomrange_\sat^{0})
-  + \sLight\,\mathrm{d}t_\rx + \mapw(\sat)\,\zwd \,\bigr],
+\nu^\sat = \code^\sat_\rx
+  - \bigl[\, z^{\sat,\mathrm{mod}}_\rx + \bigl(\geomrange^\sat_\rx - \geomrange^{\sat}_{\rx,0}\bigr)
+  + \sLight\,\mathrm{d}t_\rx + \mfw(\elev^\sat_\rx)\,\zwd_\rx \,\bigr] .
 \label{eq:estinfra-wls-prefit}
 \end{equation}
-where $\code_\sat^{\mathrm{mod}}$ is the modelled pseudorange,
-$\geomrange_\sat-\geomrange_\sat^{0}$ the change in geometric range relative
-to the range at the iteration's linearisation point, and $\mapw(\sat)$ the
-wet mapping function (\texttt{WlsEstimator::predictObs}, evaluated once per
-row from the design-row loop of \texttt{WlsEstimator::estimate}).  The
-geometric range is \emph{re-evaluated every iteration} about the current
-position estimate, so each iteration is a Gauss--Newton
-relinearisation.
-
-The design row for satellite $\sat$ is the negated line-of-sight stacked with
-the clock and wet-mapping partials, assembled in the same loop:
+The modeled code $z^{\sat,\mathrm{mod}}_\rx$ belongs to the position of the filter and contains the range
+$\geomrange^{\sat}_{\rx,0}$ from there. The solve replaces this range by the range $\geomrange^\sat_\rx$ from its own
+current position. The factor $\mfw$ is the wet mapping function. The design row of the satellite is
 \begin{equation}
-\wlsdesign_\sat = \begin{bmatrix} -\los_\sat^\Tr & 1 & \mapw(\sat) \end{bmatrix}
-= \begin{bmatrix} -e_x & -e_y & -e_z & 1 & \mapw(\sat) \end{bmatrix},
+\bm{A}_\sat = \begin{bmatrix} -(\los^\sat_\rx)^\Tr & 1 & \mfw(\elev^\sat_\rx) \end{bmatrix},
 \label{eq:estinfra-wls-row}
 \end{equation}
-with $\los_\sat$ the receiver-to-satellite unit vector (the same line-of-sight
-that drives \dcref{eq:los}{the observation geometry}).  Stacking all rows into
-$\wlsdesign$, the prefit residuals into $\coderes$, and the inverse measurement
-variances onto the diagonal weight $\wlsweight$ (clamped from below by
-\texttt{kMinVariance}~$=10^{-6}$ in that same loop), the
-normal-equations step is the boxed Gauss--Newton update
+with the unit vector $\los^\sat_\rx$ from the receiver to the satellite (\dcref{eq:los}{the chapter on observation
+equations}). Each iteration evaluates the ranges and the unit vectors at the current position. It then solves all rows
+for a Gauss--Newton step:
 \begin{empheq}[box=\fbox]{equation}
-\Delta\wlsstate = \bigl(\wlsdesign^\Tr \wlsweight\, \wlsdesign\bigr)^{-1}
-                  \wlsdesign^\Tr \wlsweight\, \coderes,
+\Delta\stateV_{\mathrm{LS}} = \bigl(\bm{A}^\Tr \bm{W} \bm{A}\bigr)^{-1} \bm{A}^\Tr \bm{W}\, \innov .
 \label{eq:estinfra-wls-step}
 \end{empheq}
-applied once per Gauss--Newton iteration of \texttt{WlsEstimator::estimate}.
-Iteration terminates on a position
-increment $\lVert\Delta\rxpos\rVert < \texttt{kTol}=0.1\,\mathrm{m}$
-or at \texttt{kMaxIter}.  The normal matrix is
-guarded against rank deficiency: if
+The vector $\innov$ holds the residuals and the matrix $\bm{A}$ the design rows. The diagonal matrix $\bm{W}$ holds the
+weights $1/\max(\sigma_\sat^2,\ \SI{e-6}{m^2})$, where $\sigma_\sat^2$ is the variance of the code. The iteration ends
+when the position step is shorter than \SI{0.1}{m}, or after five steps.
+
+\paragraph{Singular geometry.}
+The solve ends without a result, and the filter keeps its clock, when
 \begin{equation}
-\det\!\bigl(\wlsdesign^\Tr \wlsweight\, \wlsdesign\bigr) \le 10^{-6}
+\det\bigl(\bm{A}^\Tr \bm{W} \bm{A}\bigr) \le 10^{-6} .
 \label{eq:estinfra-wls-detguard}
 \end{equation}
-the solve aborts and the epoch is not seeded (the determinant guard
-immediately before the step).  This protects against degenerate
-single-constellation, nearly coplanar geometry, which would otherwise
-produce a very large position step.
+This test finds a singular matrix, but it does not measure how well the satellites determine the solution. The
+determinant also scales with the weights and falls with the tenth power of the code noise. With noisy code the test
+therefore refuses a sound geometry too (\dcref{la:ex4}{an example in the linear-algebra supplement}).
 
-On convergence the estimator returns both the state
-$\wlsstate=[\rxpos^\Tr,\ \sLight\,\mathrm{d}t_\rx,\ \zwd]^\Tr$ and its formal
-covariance, the inverse normal matrix
-\begin{equation}
-\covM_{\wlsstate} = \bigl(\wlsdesign^\Tr \wlsweight\, \wlsdesign\bigr)^{-1}
-\label{eq:estinfra-wls-cov}
-\end{equation}
-(the result assembly at the end of \texttt{WlsEstimator::estimate}).  The
-filter uses only the \emph{clock} from this result.
-\texttt{Application::handleWlsSeeding} writes $\sLight\,\mathrm{d}t_\rx$
-into the receiver-clock state when one of three triggers fires: the
-first epoch, a data gap, or a clock \emph{jump} of at least
-\texttt{kClockJumpThreshSec}~$=\SI{50}{\micro\second}$ (about $\SI{15}{km}$) between
-the WLS and filter clock estimates.  In practice the jump is the most common
-trigger.
+\paragraph{Filters without a clock state.}
+Differences between satellites cancel the receiver clock. A differenced filter therefore has no clock state, and no WLS
+solve runs. In its place the real-time engine subtracts the median of the observed minus the modeled codes from every
+code and phase observation (\dcref{sec:rt-epoch}{the section on one epoch of the engine}). The built-in user of the
+reference configurations works in this way.
 
-The position, the zenith wet delay, and the covariance
-\eqref{eq:estinfra-wls-cov} are computed but are not used as filter
-seeds.  The position prior is the RINEX-header
-\texttt{approx\_position} plus the antenna offset.  The WLS position
-re-seeds the filter only on a kinematic (non-IMU) cold start after a
-data gap (\texttt{Application::handleGap}).  The ZWD estimate goes only
-to a trace-CSV column, and nothing in the filter reads the formal
-covariance.  The whole seeding path is skipped under BSSD, where the
-filter has no receiver-clock state (\texttt{handleWlsSeeding} returns
-early on \texttt{!hasClock()}).
-
-The main use of the clock seed is \emph{re-seeding after a gap}.  The
-receiver clock is the most volatile state across a data gap, because an
-unsteered oscillator can drift freely while no measurements constrain
-it.  After a gap the WLS clock estimate resets
-$\sLight\,\mathrm{d}t_\rx$ before the phase filter resumes.  Otherwise
-the filter would correct a stale clock prior through a series of large
-innovations.
+The network runs no WLS solve either. It estimates a clock for every station and seeds it from the code of the station
+(\Cref{sec:estinfra-init}).
+\codenote{\texttt{WlsEstimator::estimate} in \texttt{math/WlsEstimator.cpp}, \texttt{Application::handleWlsSeeding} in
+\texttt{app/PppEpochSteps.cpp}, \texttt{RealTimeEngine::seedClockFromWls} and \texttt{RealTimeEngine::regaugeBssd} in
+\texttt{realtime/RealTimeEnginePrepare.cpp}}
 
 % ============================================================
-\subsection{First-epoch state seeding by residual differencing}
-\label{sec:estinfra-init}
+\subsection{State seeds}\label{sec:estinfra-init}
 % ============================================================
 
-The WLS solve of \Cref{sec:estinfra-wls} seeds the receiver clock and, on
-a kinematic cold start, the position.  It does not touch the
-\emph{differential} states: inter-system bias, phase clock, uncombined
-receiver code bias, per-satellite ionosphere, and carrier ambiguity.
-Each of these is created empty and must be seeded from the measurement
-residuals.  The common idea
-(\texttt{src/core/measurement/Seeds.cpp}) is that each state
-is what remains in a particular \emph{difference} of residuals after all
-modelled terms are removed.  The seed is that difference, taken as a
-median over satellites for robustness.
-The shared prefit residual is
+The core states exist from the start of a run. \dcref{sec:state-core}{The section on core states} gives the first
+position and the first wet delay. A dynamic state, such as an ambiguity, joins the filter at its \emph{birth}, the first
+epoch that needs it (\dcref{sec:state-families}{the section on dynamic states}).
+
+\Cref{tab:estinfra-births} lists the first values in the order in which the program sets them. The order matters, because
+a seed subtracts only the states that already have a value. The seeds of the inter-system offset and of the phase clock,
+for example, come before that of the slant ionosphere. In uncombined processing they therefore contain ionospheric delay.
+\dcref{tab:state-families}{The table of the state families} gives the standard deviation of a state at its birth.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}l@{}}
+\toprule
+State & First value & Set at & Used by \\
+\midrule
+% clocks
+inter-system offset & \Cref{eq:estinfra-isb} & first epoch with GPS code & N \\
+phase clock & \Cref{eq:estinfra-pclk} & first epoch & \\
+% states of a satellite
+slant ionosphere & \Cref{eq:estinfra-iono}, or 0 without a covered pair of codes & birth & N, U \\
+phase color & 0 & birth & N, U \\
+% the clock of a station comes between the ionosphere and the ambiguities
+receiver clock of a station & \Cref{eq:estinfra-coldclock} & first epoch with GPS code & N \\
+ambiguity & \Cref{eq:estinfra-amb}, or \Cref{eq:estinfra-amb-sd} in differences & birth, reset & N, U \\
+% code biases
+receiver code bias & 0, and \Cref{eq:estinfra-codebias} at the first epoch & birth & N \\
+satellite code bias & \Cref{eq:estinfra-satbias}, or a stored value & birth & \\
+receiver-satellite code bias & 0, or a stored value & birth & U \\
+\bottomrule
+\end{tabular}
+\caption{First values of the states, with their use by the network's stations (N) and its built-in user (U) in the
+reference configurations.}
+\label{tab:estinfra-births}
+\end{table}
+
+A network station uses the same seeds, but only as the point at which it linearizes its rows. They have no variance
+there, because the network takes its prior information from the last epoch (\dcref{sec:net-carry}{the chapter on carried
+information}).
+
+The reference configurations read no bias file (\texttt{files.use\_bias\_file}, default on, reference value off). In
+their runs every slant ionosphere and every receiver code bias therefore starts at zero.
+\codenote{\texttt{MeasurementModel::ensureRequiredStates} in \texttt{measurement/MeasurementModelStates.cpp},
+\texttt{networkBirthLocalStates} in \texttt{network/assembly/LocalBirth.cpp}}
+
+\paragraph{Seed residual.}
+Most seeds start from the same quantity, an observation minus the terms of its row that are known when the state starts:
 \begin{equation}
-\coderes_{\rx,\sigl}^{\sat}
-= \phaseo/\code_{\rx,\sigl}^{\sat}
-  - \bigl(\mathrm{modelled}
-  + \sLight\,\mathrm{d}t_\rx + \mapw\,\zwd + \isbsys + g_{\mathrm{trop}}
-  + \alpha_\sigl \ionoest^\sat + \biascoef_\sigl b_\rx + b^\sat\bigr),
+\seedres^\sat_{\rx,\sigl} \;=\; z^\sat_{\rx,\sigl} - z^{\sat,\mathrm{mod}}_{\rx,\sigl}
+  - \sum_{e\in\mathcal{E}} t_e ,
+\qquad z \in \{\code,\,\phaseo\} .
 \label{eq:estinfra-rawres}
 \end{equation}
-the observation minus every term the model can already account for, evaluated
-at the current state (\texttt{rawResidual} in \texttt{measurement/Seeds.cpp}).
-The residual is the equation of \dcref{sec:obs-shared}{the shared observation
-equation} built with a mask of the terms known when the state is born, and
-its terms are subtracted in a fixed order: the modelled value, the receiver
-clock, the wet troposphere, the inter-system bias, the gradient projection
-$g_{\mathrm{trop}} = m_g(g_N\cos\mathrm{az} + g_E\sin\mathrm{az})$, the slant
-ionosphere (with the sign $+$ on a code row and $-$ on a phase row), the
-receiver code bias and the satellite code bias.  The
-four \emph{differential} seeds (a)--(d) below are
-differences of \eqref{eq:estinfra-rawres}, the ambiguity seed~(e) is the
-phase residual with its own mask, and a sixth pre-seed~(f)
-anchors the receiver clock itself.
+Here $z^{\mathrm{mod}}$ is the modeled value, and $t_e$ is the value of term $e$ of \dcref{tab:obs-terms}{the
+observation equation} at the current state. The set $\mathcal{E}$ holds the known terms. The ambiguities use one such
+set. The clocks, the inter-system offsets, and the receiver code biases use another:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item Both sets contain the receiver clock, the wet troposphere, the gradients, the inter-system offset, and the slant
+  ionosphere.
+\item The set of the ambiguities adds the phase clock. The other set adds the receiver and the satellite code bias.
+\item With \texttt{estimation.seed\_full\_equation} (default off, on in the reference configurations) both sets take
+  the remaining known terms too. These are the range term, the known satellite bias, the phase color, the
+  receiver-satellite code bias, and the satellite parameters of the network.
+\end{itemize}
+This setting matters for a user of the network's corrections. Without it the seed of an ambiguity contains the phase
+bias of the satellite, and the first update has to remove this bias. At a network station the added terms are zero. The
+setting also gives a GLONASS signal the frequency of its own channel in the ionosphere term.
 
-\paragraph{(a) Inter-system bias.}  Each non-GPS constellation $g$ carries a
-receiver clock offset relative to the GPS time scale
-(\dcref{sec:state}{the inter-system offset state}).  The GPS clock is the
-datum, and the WLS step has already put it into
-$\sLight\,\mathrm{d}t_\rx$.  The ISB of $g$ is therefore the median code
-residual of the constellation minus the median GPS residual:
+\paragraph{Inter-system offset.}
+GPS defines the receiver clock. The offset of another constellation $g$ starts at the difference of two medians, each
+over one code per satellite above the elevation mask:
 \begin{empheq}[box=\fbox]{equation}
-\isbsys_g = \medop_{\sat\in g}\ \coderes^{\sat}
-          - \medop_{\sat\in\mathrm{GPS}}\ \coderes^{\sat}
+\sLight\,\delta t^{(g)}_\rx = \seedmed_{\sat\in\satset{g}} \seedres^\sat_\rx
+  - \seedmed_{\sat\in\satset{\mathrm{GPS}}} \seedres^\sat_\rx .
 \label{eq:estinfra-isb}
 \end{empheq}
-(\texttt{seedIsb}, applied by \texttt{MeasurementModel::initializeInterSystemBiases}
-and by the station birth).  Medians are used
-throughout, so one gross code outlier cannot spoil the seed.  A guard
-requires at least one GPS code observation, the time reference, at the seeding
-epoch.  If GPS is absent the seed reports itself unsettled and
-\emph{is tried again at the next epoch}.  It does
-not mark the ISB states as initialised against an arbitrary datum.
-Without the guard, whichever constellation is acquired first would
-become the implicit zero, and a GPS satellite rising later would then
-carry the whole offset.
+The receiver clock cancels in this difference, and the median limits the effect of a gross error. Without GPS code the
+filter tries again at the next epoch. It sets the offsets only once, so the offset of a constellation that appears later
+starts at zero. A differenced filter has no such state.
 
-\paragraph{(b) Phase clock.}  In the uncombined model the phase observations
-see a receiver clock that differs from the code clock by the receiver
-phase--code hardware delay (\dcref{sec:state}{the phase-clock state}).  Its
-seed is the median over satellites carrying \emph{both} a code and a phase
-observation of the code-minus-phase residual:
+\paragraph{Phase clock.}
+The phase clock is the offset of the phase rows from the receiver clock (\texttt{estimation.estimate\_phase\_clock},
+default off). It starts at the median difference between phase and code, with one phase and one code per satellite:
 \begin{equation}
-\pclk = \medop_{\sat}\ \bigl(\coderes^{\sat}_{\code} - \coderes^{\sat}_{\phaseo}\bigr)
+\sLight\,\mathrm{d}t^{\phi}_\rx = \seedmed_{\sat}\bigl(\seedres^{\sat}_{\phaseo} - \seedres^{\sat}_{\code}\bigr) .
 \label{eq:estinfra-pclk}
 \end{equation}
-(\texttt{seedPhaseClock}, applied by
-\texttt{MeasurementModel::initializePhaseClockOffset}).  The covariance of
-the seed is set from the code noise.  It is tighter than the default
-initial standard deviation, and it does not depend on the number $n$ of
-differences in the median (the covariance seeding in
-\texttt{initializePhaseClockOffset}):
-\begin{equation}
-\sigma_{\pclk} = \max\!\Bigl(\tfrac{\sigma_{\code}}{\sqrt{n}},\ \sigma_{\code}\Bigr),
-\qquad
-\covM(\pclk,\pclk) = \sigma_{\pclk}^{2},
-\label{eq:estinfra-pclk-cov}
-\end{equation}
-The corresponding row and column of $\covM$ are set to zero first, so
-the seeded state starts uncorrelated.  Since
-$\sigma_{\code}/\sqrt{n}\le\sigma_{\code}$ for every $n\ge1$, the $\max$
-always selects $\sigma_{\code}$, and the seeded variance is
-$\sigma_{\code}^{2}$ whatever the value of $n$.  The seed is floored at
-the noise of a single code measurement and does not improve as
-$1/\sqrt{n}$.  The network estimator has no phase clock and does not form
-this seed.
+The state gets the variance of one code observation and no covariances. Its seed also contains the median ambiguity,
+because the data cannot separate the phase clock from a common shift of all ambiguities.
+\deviation{The program subtracts the phase from the code. The ambiguity seeds absorb the difference, so the predicted
+phases do not change.}
+\codenote{\texttt{seedMasksOf}, \texttt{seedResidual}, \texttt{rawResidual}, \texttt{seedIsb}, and
+\texttt{seedPhaseClock} in \texttt{measurement/Seeds.cpp}, the sets \texttt{kLegacySeedMask} and
+\texttt{kFullSeedMask} in \texttt{measurement/Seeds.hpp}, \texttt{MeasurementModel::initializePhaseClockOffset} in
+\texttt{measurement/MeasurementModelSeeds.cpp}}
 
-\paragraph{(c) Uncombined receiver code bias / IFB.}  In the uncombined
-PPP-RTK model each non-reference code band carries a receiver differential
-code bias (DCB) or inter-frequency bias (IFB) state relative to the
-constellation's BIA clock-reference band
-(\dcref{sec:state}{the code-bias state}).  Forming the residual difference
-between band $j$ and the reference band, removing the differential ionospheric
-contribution (the two bands scale the same slant ionosphere by different
-$\alpha$), and dividing by the difference of receiver-bias Jacobian
-coefficients gives
+\paragraph{Slant ionosphere.}
+Two codes $\sigl_1$ and $\sigl_2$ of a satellite on different bands give its delay on GPS L1:
 \begin{empheq}[box=\fbox]{equation}
-\widehat{b}_{\rx,j}
-= \frac{\Delta\coderes_j - \Delta(\alpha_j\,\ionoest)}{\Delta\biascoef_j}
-= \frac{(\coderes_j - \coderes_{\mathrm{ref}})
-        - (\alpha_j - \alpha_{\mathrm{ref}})\,\ionoest^\sat}
-       {\biascoef_j - \biascoef_{\mathrm{ref}}}
-\label{eq:estinfra-codebias}
-\end{empheq}
-(\texttt{seedCodeBias}), median-aggregated over satellites and
-subject to the same $\lvert\widehat{b}\rvert > 200\,\mathrm{m}$ reject as the
-ionosphere seed below; $\ionoest^\sat$ is the current value of the satellite's
-slant-ionosphere state.  After a warm resume of the network estimator, a key
-that the installed linearisation points cover takes the installed value in
-place of the median (\texttt{StationParams::rx\_cb\_restore}).  The Jacobian coefficient $\biascoef_\sigl$ depends on
-the bias parameterisation (\texttt{ReceiverBiasResolver::resolveReceiverBias}):
-for a pure
-IFB state it is the unit coefficient $\biascoef = 1$, whereas for a
-geometry-free / ionosphere-free DCB state against reference bands of
-frequencies $f_1,f_2$ it is
-\begin{equation}
-\mu_1 = 1, \quad \mu_2 = \frac{f_1^2}{f_2^2}, \quad
-\Delta\mu = \mu_1 - \mu_2, \qquad
-\biascoef_j = \begin{cases} \mu_1/\Delta\mu & j = \text{band }1 \\[2pt]
-                            \mu_2/\Delta\mu & j = \text{band }2, \end{cases}
-\label{eq:estinfra-bias-coef}
-\end{equation}
-guarded by $\lvert\Delta\mu\rvert \ge 10^{-12}$ to avoid dividing by a
-near-degenerate frequency separation.
-
-For GLONASS a third branch runs before both cases.  Under
-\texttt{enable\_glonass\_ifb} each FDMA band (G1, G2) has one bias state
-\emph{per FCN slot} $k$ with $\biascoef = 1$
-(\texttt{StateKeys::makeGlonassPerSlotIfbKey}).  The per-slot carrier
-$f = f_{\mathrm{base}} + k\,\Delta f$ makes the receiver group delay
-depend on the slot, which one state per band cannot represent.  The
-central channel $k=0$ is the datum and has no state.  The CDMA bands
-(G3/G4/G6) use the per-band treatment above.  The branch runs before the
-clock-reference lookup because GLONASS usually has no clock-reference
-pair in the \texttt{.BIA} product, and the routine would otherwise
-return before reaching any IFB logic.  With the flag off, a
-non-reference GLONASS band has no IFB state (the per-slot and
-non-reference-band branches of \texttt{resolveReceiverBias}).
-
-\paragraph{(d) Per-satellite slant ionosphere.}  Each tracked satellite's
-slant ionospheric delay (\dcref{sec:state}{the per-satellite iono state}) is
-recovered from the geometry-free combination of two code bands.  With
-ionospheric scale factors $\alpha_\sigl = f_{\mathrm{ref}}^2/f_\sigl^2$
-referenced to GPS~L1 (\dcref{eq:iono-scaling}{the iono-scaling convention}),
-the seed is
-\begin{empheq}[box=\fbox]{equation}
-\ionoest^\sat
-= \frac{(\code_1 - \code_1^{\mathrm{mod}}) - (\code_2 - \code_2^{\mathrm{mod}})}
-       {\alpha_1 - \alpha_2}
+I^\sat_{\rx,1}
+= \frac{\bigl(\code_{\sigl_1} - z^{\mathrm{mod}}_{\sigl_1}\bigr) - \bigl(\code_{\sigl_2} - z^{\mathrm{mod}}_{\sigl_2}\bigr)}
+       {\mu_{\sigl_1} - \mu_{\sigl_2}} ,
 \label{eq:estinfra-iono}
 \end{empheq}
-(\texttt{seedIonosphere}), where $\code_k^{\mathrm{mod}}$ is the
-modelled pseudorange on band $k$.  Two guards apply.  The denominator
-must satisfy $\lvert\alpha_1-\alpha_2\rvert \ge 10^{-6}$.  The seed is
-rejected unless it is finite and
-$\lvert\ionoest^\sat\rvert < 200\,\mathrm{m}$.  A slant ionospheric delay
-above $200\,\mathrm{m}$ is not physical.  It indicates mis-paired bands
-or a gross code outlier, and must not be stored in a per-satellite
-state.
+with the factors $\mu$ of \dcref{eq:iono-scaling}{the ionosphere scaling}. The terms that both codes share cancel, but
+the receiver's code bias between the two bands stays in the seed. The filter takes the first pair with
+$|\mu_{\sigl_1} - \mu_{\sigl_2}| \ge 10^{-6}$ and a plausible delay, $|I^\sat_{\rx,1}| < \SI{200}{m}$.
 
-Two BIA-coverage gates also apply, so that the differenced code is
-consistent in its biases.  The first is \emph{presence}: a \texttt{.BIA}
-entry exists on the band, with the zero-valued BeiDou C2I/C6I entries
-treated as missing.  The second is the coverage \emph{application} check
-(\texttt{bias\_coverage\_requires\_apply}).  It skips the seed when an
-entry is loaded but not \emph{applied} to $(P-\mathrm{mod})$, because the
-raw hardware bias is then still present.  The network estimator uses
-presence only.  The application check is needed because the failure it
-prevents, a zero-valued BeiDou entry that injects
-$30$--$60\,\mathrm{m}$, is well below the $200\,\mathrm{m}$ reject and
-would pass it.
+A pair counts only when the bias file \emph{covers} both codes:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The file must have an entry for the code. An entry of zero does not count, and neither does any GLONASS entry.
+\item With \texttt{model\_corrections.bias\_coverage\_requires\_apply} (default off, on in the reference
+  configurations) the model must also apply the entries. The key \texttt{model\_corrections.enable\_code\_phase\_bias}
+  (default on, reference value off) decides this. The network ignores this condition.
+\end{itemize}
+A bias from a stream of corrections does not cover a code, because the modeled code does not contain it.
 
-\paragraph{(e) Carrier ambiguity.}  The float ambiguity that subsequently feeds
-integer resolution (\dcref{sec:ar}{the ambiguity-resolution document}) is
-the part of the \emph{phase} residual that remains after every other
-modelled and estimated term is removed
-(\texttt{seedAmbiguity}, the routine that every phase-seeding call site
-uses),
+An uncovered code still contains the hardware bias of the satellite, which can put tens of meters into the seed. The
+limit of \SI{200}{m} does not catch such an error. Without a covered pair the state therefore starts at zero, and the
+filter gives it ten times the usual standard deviation.
+\deviation{The program gives a new satellite its full delay, although the states of a differenced filter refer to the
+pivot after the first handover (\Cref{sec:estinfra-pivot-dist}). The seed of a satellite that enters later is therefore
+wrong by the delay of the pivot and the receiver's code bias, several meters in all. A run without a bias file starts at
+zero and does not have this error.}
+\codenote{\texttt{seedIonosphere} in \texttt{measurement/Seeds.cpp}, \texttt{GnssCorrections::buildBiasIndex} in
+\texttt{corrections/GnssCorrections.cpp}, \texttt{biaEntryApplies} in \texttt{measurement/MeasurementModelRow.cpp}}
+
+\paragraph{Receiver clock of a station.}
+With \texttt{network.cold\_clock\_seed} (default off, on in the reference configurations) the clock of a new station
+starts at the median seed residual of its GPS code:
 \begin{equation}
-\widehat{N}^\sat_{\rx,\sigl}
-= \phaseo^\sat_{\rx,\sigl} - \mathrm{modelled}
-  - \bigl(\sLight\,\mathrm{d}t_\rx + \pclk\bigr) - \mapw\,\zwd
-  - \isbsys - g_{\mathrm{trop}} + \alpha_\sigl\,\ionoest^\sat,
+\sLight\,\mathrm{d}t_\rx = \seedmed_{\sat\in\satset{\mathrm{GPS}}} \seedres^\sat_\rx .
+\label{eq:estinfra-coldclock}
+\end{equation}
+Without this seed the whole clock offset would enter every new ambiguity of the station. The offset can reach
+\SI{300}{km} at a receiver that keeps its clock within \SI{1}{ms}. The network sets the seed once per station, after the
+slant ionospheres and before the ambiguities. It changes only a clock that is still zero (below \SI{e-6}{m}), and
+without GPS code it tries again at the next epoch.
+
+\paragraph{Ambiguity.}
+An ambiguity starts at the phase observation minus every known term:
+\begin{equation}
+\begin{split}
+\lambda_\sigl \hat{N}^\sat_{\rx,\sigl}
+ ={}& \phaseo^\sat_{\rx,\sigl} - z^{\sat,\mathrm{mod}}_{\rx,\sigl}
+    - \sLight\,\mathrm{d}t_\rx - \sLight\,\mathrm{d}t^{\phi}_\rx
+    - \mfw\,\zwd_\rx \\
+    &- \mfg\,\bigl(\gN\cos\azim^\sat_\rx + \gE\sin\azim^\sat_\rx\bigr)
+    - \sLight\,\delta t^{(g)}_\rx
+    + \mu_\sigl\, I^\sat_{\rx,1}
+    - \sum_{e\in\mathcal{E}^{+}} t_e .
+\end{split}
 \label{eq:estinfra-amb}
 \end{equation}
-This is the phase observation minus its model, the receiver clock
-\emph{and} the phase clock $\pclk$ (seed~(b)), the wet delay, the
-inter-system bias, and the tropospheric gradient, plus the slant
-ionospheric phase advance $+\alpha_\sigl\,\ionoest^\sat$ (seed~(d)).  The
-phase is advanced by the same $\alpha_\sigl$ that delays the code, so
-the iono term has the opposite sign to \eqref{eq:estinfra-rawres}.  The
-phase clock and the slant iono are removed because they are estimated
-states in the uncombined model.  One term cannot be removed this way: a
-receiver clock that is still zero on a network cold start.  Pre-seed~(f)
-handles that case.
+Here $\mathcal{E}^{+}$ holds the terms that \texttt{estimation.seed\_full\_equation} adds. The ionosphere advances the
+phase, so its term is positive. The state is in meters. Besides the integer number of cycles it contains every phase
+bias that no term removes. \dcref{sec:ar}{The chapter on integer ambiguities} describes how a receiver recovers the
+integer. The filter computes this seed for a new ambiguity and again after a reset
+(\dcref{sec:slip-user-response}{the section on slip handling at the user}).
 
-The seeded ambiguity therefore contains the integer cycle count plus the
-remaining receiver and satellite phase biases.  AR recovers the integer
-part once the satellite phase bias is supplied and the receiver phase
-bias cancels under between-satellite differencing.
+In a differenced filter the state $x(\sat,\sigl)$ is the difference from the ambiguity of the pivot $\piv{g}$ on the same
+signal. Its seed is the difference of two seeds:
+\begin{equation}
+x(\sat,\sigl) = \lambda_\sigl \hat{N}^\sat_{\rx,\sigl} - \lambda_\sigl \hat{N}^{\piv{g}}_{\rx,\sigl},
+\qquad
+x(\piv{g},\sigl) = 0 .
+\label{eq:estinfra-amb-sd}
+\end{equation}
+Both seeds contain the receiver clock, for which this filter has no state, and the difference removes it. A signal that
+the pivot does not track gives no difference and therefore gets no ambiguity. With the wide-lane basis
+(\dcref{sec:state-families}{the section on dynamic states}) the filter takes the same differences of $N_a$ and of
+$N_a - N_b$, in cycles.
+\codenote{\texttt{seedColdClock} and \texttt{seedAmbiguity} in \texttt{measurement/Seeds.cpp},
+\texttt{MeasurementModel::computePivotSeeds} and \texttt{MeasurementModel::ensurePerBandAmbiguities} in
+\texttt{measurement/MeasurementModelStates.cpp}}
 
-\paragraph{(f) Cold receiver-clock pre-seed (network path).}  Seeds (a)--(e)
-assume the receiver clock has already been solved.  That holds on the PPP
-path, where the WLS clock seed of \Cref{sec:estinfra-wls} runs first.
-The network estimator does not run the WLS seed, so nothing solves the
-receiver clock before the ambiguity of (e) is seeded.
-\texttt{seedAmbiguity} then subtracts a clock term of zero, and
-the whole free-running receiver-clock offset goes into every cold
-ambiguity seed.
+\paragraph{Receiver code bias.}
+The bands $a$ and $b$ of the clock-reference pair share one differential code bias $B_{\rx,\mathrm{DCB}}$
+(\dcref{sec:state-families}{the section on dynamic states}). Its coefficients in the code rows follow from the
+ionosphere factors of the two bands:
+\begin{equation}
+\rxcbcoef_a = \frac{\mu_a}{\mu_a-\mu_b}, \qquad
+\rxcbcoef_b = \frac{\mu_b}{\mu_a-\mu_b} .
+\label{eq:estinfra-bias-coef}
+\end{equation}
+The bias cancels in the ionosphere-free combination, and $\rxcbcoef_b - \rxcbcoef_a = -1$. Every other receiver code
+bias has the coefficient 1. An example is the inter-frequency bias $B_{\rx,j}$ of a band $j$ outside the pair. With
+$\seedres^\sat_{\rx,b}$ the seed residual of the code on band $b$, the two kinds of bias start at
+\begin{empheq}[box=\fbox]{equation}
+B_{\rx,\mathrm{DCB}} = \seedmed_{\sat\in\satset{g}}\,
+  \frac{\seedres^\sat_{\rx,b} - \seedres^\sat_{\rx,a}}{\rxcbcoef_b - \rxcbcoef_a} ,
+\qquad
+B_{\rx,j} = \seedmed_{\sat\in\satset{g}}\bigl(\seedres^\sat_{\rx,j} - \seedres^\sat_{\rx,a}\bigr)
+  + \rxcbcoef_a\,B_{\rx,\mathrm{DCB}} .
+\label{eq:estinfra-codebias}
+\end{empheq}
+Each median leaves out values of \SI{200}{m} and more. When the network resumes from a snapshot, the stored value
+replaces the seed. The bias of a second code on band~1 and the biases of the GLONASS channels start at zero. Without a
+clock-reference pair every receiver code bias does.
+\deviation{The program subtracts the slant ionosphere a second time, although $\seedres$ no longer contains it. This
+puts $0.65\,I^\sat_{\rx,1}$ into the seed of a GPS L1/L2 bias. For a band outside the pair the program divides by
+$1-\rxcbcoef_a$ (2.5 for GPS) and leaves out $\rxcbcoef_a B_{\rx,\mathrm{DCB}}$. The updates have to correct these first
+values. A run without a bias file has none of these seeds.}
 
-The opt-in \texttt{seedColdClock}
-(\texttt{network.cold\_clock\_seed}, loader default off, armed in both
-reference configurations) fixes this.  It writes
-the median GPS code residual into the clock parameter, the median that ISB
-seed (a) forms for the time reference.  The seed
-overwrites only a \emph{cold} clock.  Any
-$\lvert x(\mathrm{clock})\rvert > \texttt{kColdClockEpsilonM} = 10^{-6}\,\mathrm{m}$
-is treated as already solved and is left unchanged.  When the epoch has
-no GPS code observation the seed reports no reference, so it tries
-again at the next epoch and does \emph{not} mark the clock as seeded.
-This matches the GPS-reference contract of seed (a).  A station's birth
-applies it once, after the slant ionospheres and before the ambiguities
-(\texttt{seedColdClockOnce}, \texttt{network/assembly/LocalBirth.cpp}); the
-single-receiver model applies it in the same place of its state pre-pass
-(\texttt{MeasurementModel::preseedColdReceiverClock}).
+\paragraph{Satellite code bias.}
+With \texttt{estimation.estimate\_sat\_biases} (default off) a receiver has one state for each code without a published
+bias. The state starts at the innovation of its row, less a shift $\tau$ that is common to the satellites:
+\begin{equation}
+\bar B^\sat_\sigl = \bigl(\code^\sat_{\rx,\sigl} - \hat{z}^\sat_{\rx,\sigl}\bigr) - \tau .
+\label{eq:estinfra-satbias}
+\end{equation}
+Here $\hat z$ is the prediction of \dcref{eq:obs-terms}{the observation equation}. The shift takes the receiver clock out
+of the seed. Its value depends on the kind of filter:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item An undifferenced filter predicts with the receiver clock of the last epoch, and $\tau$ is the change of the clock
+  since then. The filter takes it from the median innovation of the codes with a published bias, one per satellite.
+\item A differenced filter has no clock state. Its $\tau$ is the innovation of the pivot on the same band, once the
+  pivot has a bias state there. Before that $\tau$ is zero.
+\end{itemize}
+
+The filter stores a bias whose satellite or signal leaves. A bias that returns within
+\texttt{estimation.sat\_bias\_cache.warm\_age\_s} (default \SI{300}{s}) takes its former value and its former variance,
+increased by the random walk. Up to \texttt{estimation.sat\_bias\_cache.max\_age\_s} (default \SI{3600}{s}) it takes the
+former value with the initial variance.
+\deviation{A handover does not convert the stored biases. A bias that returns to a differenced filter after a change of
+the pivot therefore still refers to the old pivot.}
+\codenote{\texttt{seedCodeBias} and \texttt{seedClockShift} in \texttt{measurement/Seeds.cpp},
+\texttt{ReceiverBiasResolver::resolveReceiverBias} in \texttt{measurement/ReceiverBias.cpp},
+\texttt{MeasurementModel::ensureSatCodeBiasStates} in \texttt{measurement/MeasurementModelStates.cpp},
+\texttt{StateManager::tryRestoreSatBias} in \texttt{filter/StateManager.cpp}}
 
 % ============================================================
-\subsection{BSSD pivot management}
-\label{sec:estinfra-pivot}
+\subsection{Data gaps}\label{sec:estinfra-gap}
 % ============================================================
 
-Between-satellite single differencing (BSSD, \dcref{sec:bssd}{the BSSD
-document}) re-expresses each constellation's ambiguities relative to a
-designated \emph{pivot} satellite $\piv{g}$.  This cancels the receiver
-phase bias and makes the SD ambiguities integer.  The choice of pivot
-matters.  A poor pivot degrades every SD row that references it, and an
-unstable one forces costly re-referencing handovers.
-\texttt{src/core/filter/PivotManager.cpp} selects and maintains the
-pivot.  The baseline double-difference path uses the similar
-\texttt{src/core/filter/DdPivotManager.cpp}.
+A \emph{data gap} is a time step longer than \texttt{processing.data\_gap\_tolerance\_s}. The default 0 selects 1.5 times
+the epoch interval, or \SI{60}{s} in baseline mode. The \emph{satellite states} are the slant ionospheres with their
+rates, the ambiguities, and the satellite code biases. After a gap their covariances with the position and the clock
+describe a geometry that no longer exists. Post-processing therefore changes the filter before the time update. The
+response depends on the motion of the receiver and on the length of the gap:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \textbf{Static, short gap.} The filter sets the covariances of the position and the clock with the satellite states
+  to zero.
+\item \textbf{Static, long gap.} Above \texttt{processing.long\_gap\_tolerance\_s} (default \SI{300}{s}) the filter
+  removes the satellite states and the pivots. It adds $(\SI{5}{cm})^2$ to the variance of each position component.
+\item \textbf{Moving, without an inertial sensor or without velocity states.} After any gap the filter removes the
+  satellite states, the stored satellite code biases, and the pivots. It takes the position of the WLS solve and adds
+  $(\SI{100}{m})^2$ to the variance of each component. A velocity state starts again at zero with a standard deviation
+  of \SI{30}{m/s}.
+\item \textbf{Moving, with an inertial sensor and velocity states.} The filter assumes that the sensor has bridged the gap.
+  It sets only the covariances between the clock and the satellite states to zero. \dcref{sec:imu}{The chapter on inertial aiding} names
+  a known deviation here.
+\end{itemize}
+A receiver counts as moving when the filter estimates its velocity, or when \texttt{filter.process\_noise.position\_q}
+is at least $10^{-6}\,\mathrm{m}^2/\mathrm{s}$. Without a result of the solve, as in a differenced filter and in
+baseline mode, the position keeps its value. Baseline mode also removes its ambiguities and pivots after every gap.
+\deviation{After a long static gap the satellite code biases return at once with their former variance, however long the
+gap was. The program stores them with the time of the first epoch after the gap, so the age limits of the store
+(\Cref{sec:estinfra-init}) do not act.}
 
-\subsubsection{Lexicographic candidate ranking}
-\label{sec:estinfra-pivot-rank}
+The real-time engine has no such response. It seeds the clock again and restarts the slip tests that compare two epochs
+(\dcref{sec:rt-epoch}{the section on one epoch of the engine}).
+\codenote{\texttt{Application::handleGap}, \texttt{Application::classifyDynamicsMode}, and
+\texttt{Application::stepEpochClock\_} in \texttt{app/PppEpochSteps.cpp}, the baseline response in
+\texttt{app/ApplicationBaseline.cpp}, \texttt{StateManager::pruneSatBiasStatesExcept} in
+\texttt{filter/StateManager.cpp}}
 
-Candidates are ordered \emph{lexicographically}: first by a
-signal-coverage tier, then by a continuous score within the tier.
-Coverage comes first because the pivot must track every signal that any
-non-pivot satellite tracks.  A non-pivot signal that the pivot lacks has
-no reference and is dropped.  \emph{Any} full-coverage candidate
-therefore ranks above \emph{any} partial-coverage candidate, whatever
-their scores (the lexicographic comparator in
-\texttt{PivotManager::buildEpochMaps}).  Candidate $a$ beats $b$ if and
-only if its phase-signal count is higher, or the counts are equal and
-its score is higher.
+% ============================================================
+\subsection{Pivot satellite}\label{sec:estinfra-pivot}
+% ============================================================
 
-Within a coverage tier the tie-break score combines float-convergence and
-geometry (\texttt{PivotManager::scorePivotCandidate}):
+A differenced filter subtracts the rows of the pivot $\piv{g}$ from the rows of every other satellite of the
+constellation $g$ (\dcref{sec:bssd}{the section on differences between satellites}). Three kinds of state refer to the
+pivot as well: the ambiguities, the slant ionospheres, and the satellite code biases. The pivot's own states of these
+kinds have variance zero and no process noise.
+
+An error of the pivot enters every difference of its constellation. The filter therefore elects the pivot by rules and
+keeps it as long as they allow. A \emph{handover} gives the role to another satellite and converts the states.
+
+The network does not difference its observations. Its pivot is of another kind, a satellite whose clock correction it
+holds at zero (\dcref{sec:net-pivot}{the section on the clock datum}).
+
+\subsubsection{Election}\label{sec:estinfra-pivot-rank}
+
+\paragraph{Rules.}
+A satellite qualifies as pivot when it passes three rules:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \textbf{Elevation.} It stands at \texttt{estimation.between\_satellite\_sd.pivot\_min\_elevation} (default
+  \ang{45}) or higher.
+\item \textbf{Exclusion.} No request for a handover excludes it, and it has not lost the role in the update loop of this
+  epoch (\Cref{sec:estinfra-pivot-dist}).
+\item \textbf{Ephemeris age.} The age $a^\sat = |t_{\mathrm{obs}} - t^\sat_{\mathrm{oe}}|$ of its broadcast record counts
+  from the reference time of the record. It exceeds the smallest age among the satellites that pass the first two rules
+  by at most \SI{20}{min}:
+  \begin{equation}
+  a^\sat \;\le\; \min_j a^j + \SI{1200}{s} .
+  \label{eq:estinfra-pivot-toe}
+  \end{equation}
+\end{itemize}
+The present pivot stays while it passes the rules, even when another satellite ranks higher. Otherwise the best-ranked
+satellite that passes them takes the role. When no satellite passes, the filter takes the best-ranked satellite of the
+constellation regardless of the rules.
+
+The third rule concerns the real-time engine. The orbit and the clock of an old broadcast record drift, and a pivot
+would carry their error into every difference. A satellite that fails this rule still enters the solution. Without live
+broadcast records, as in post-processing, every age is zero and the rule has no effect.
+
+\paragraph{Ranking.}
+A satellite with more phase signals ranks higher, because a signal that the pivot lacks forms no differences. Among
+satellites with equally many signals the score decides:
 \begin{empheq}[box=\fbox]{equation}
 \mathrm{score}(\sat) =
-  -\min\!\bigl(1,\ \sqrt{\,v_{\max}(\sat)\,}\bigr)
-  + \frac{\mathrm{el}(\sat)}{90}
-  - \tfrac{1}{2}\,\mathbb{1}\!\left[\mathrm{el}(\sat) < 20^\circ\right],
+  -\min\Bigl(1,\ \frac{\sigma^\sat_{\max}}{\SI{1}{m}}\Bigr)
+  + \frac{\elev^\sat}{\ang{90}}
+  - \frac12\,\bigl[\,\elev^\sat < \ang{20}\,\bigr] .
 \label{eq:estinfra-pivot-score}
 \end{empheq}
-where $v_{\max}(\sat)$ is the worst (largest) float-ambiguity variance among the
-satellite's tracked phase signals and $\mathrm{el}(\sat)$ is its elevation in
-degrees.
+Here $\sigma^\sat_{\max}$ is the largest standard deviation among the satellite's ambiguities, and the bracket is 1 when
+its condition holds and 0 otherwise. The three terms act as follows:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The first term avoids a satellite whose ambiguities have not converged, because their variance enters every
+  converted state (\Cref{eq:estinfra-handover}). A satellite without ambiguities counts as \SI{1}{m}. With the wide-lane
+  basis every satellite does, because its ambiguities are in cycles.
+\item The second term prefers high satellites.
+\item The third term marks down low satellites, whose troposphere and multipath errors can exceed the noise model. With
+  the default threshold of \ang{45} it acts only in the searches that ignore the elevation rule.
+\end{itemize}
+At the start no satellite has an ambiguity, and the elevation decides.
 
-The first term penalises a pivot that has not converged.  On handover
-the new pivot's variance is added to every SD state in its group.  This
-is the diagonal of the \dcref{sec:diff}{S-transform},
-$\covM'(i,i)=\covM(i,i)+\covM(\piv{g},\piv{g})-2\covM(i,\piv{g})$,
-implemented in \texttt{include/filter/CovarianceReReference.hpp}.  A
-pivot whose own state is still settling therefore passes its uncertainty
-to the whole constellation.  The penalty saturates at $-1$, equivalent
-to one metre of $1\sigma$ ambiguity uncertainty.  A candidate with
-\emph{no} state yet receives a flat $-1$ (the
-negative-\texttt{max\_amb\_variance} sentinel branch of the score).  On
-the first BSSD epoch every candidate in a tier has this sentinel, so the
-score reduces to elevation and no special first-election branch is
-needed.
+\paragraph{States of the new pivot.}
+A handover converts the states of the constellation with the ambiguities and the ionosphere of the new pivot. It runs
+before the filter adds new states, so a satellite that has just entered the solution has none. The handover would then
+convert nothing, while the rows already refer to this satellite. With
+\texttt{estimation.between\_satellite\_sd.pivot\_needs\_state} (default off, on in the reference configurations) the
+filter refuses such a satellite. It takes the first of these that exists:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item the best-ranked satellite with states that passes the three rules,
+\item the present pivot, if the receiver observes it and it passes the second rule,
+\item the best-ranked satellite with states that passes the second rule, at any elevation and ephemeris age,
+\item the refused satellite.
+\end{enumerate}
+A satellite \emph{has states} when it holds a slant ionosphere, and an ambiguity for each of its phase signals. A signal
+counts only when some satellite of the constellation has an ambiguity on it, and the ionosphere only when the
+constellation has such states. The first pivot of a constellation is exempt, because no state refers to a pivot yet.
+The log counts the refusals and the handovers to a satellite without states.
+\codenote{\texttt{PivotManager::selectPivotCandidates}, \texttt{PivotManager::bestCandidate},
+\texttt{PivotManager::scorePivotCandidate}, \texttt{PivotManager::markStateHolders}, and
+\texttt{PivotManager::pivotHoldingStates} in \texttt{filter/PivotManager.cpp}}
 
-The $\mathrm{el}/90$ term prefers high-elevation pivots.  The
-$-\tfrac12$ penalty below $20^\circ$ discourages a low pivot, whose
-tropospheric and multipath residuals exceed the formal stochastic model
-however well its float state has converged.
+\subsubsection{Handover}\label{sec:estinfra-pivot-dist}
 
-Both terms only \emph{rank} candidates that have already passed a hard
-elevation gate.  A satellite below \texttt{pivot\_min\_el}
-(\texttt{getBssdPivotMinElevation}) cannot be elected at all: not in the
-freshest-peer scan, not in the online pick, and not in the
-sticky-retention test, all three in
-\texttt{PivotManager::selectPivotCandidates}.  The $-\tfrac12$ penalty
-therefore only breaks ties among the survivors.  When \emph{no}
-satellite passes the mask (a code-only float constellation), the gate is
-bypassed.  The pick reverts to the precomputed best or highest-elevation
-satellite, so the candidate set is never empty (the fallback from
-\texttt{pickExclusionAwareBest} to the precomputed \texttt{best\_sat} /
-\texttt{highest\_sat}).
+\paragraph{Events.}
+Three events start a handover:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \textbf{Failed rule.} The receiver no longer observes the pivot, or the pivot fails one of the rules above.
+\item \textbf{Disturbed pivot.} The ambiguities of the pivot have value zero and variance zero. A reset of one of them,
+  after a cycle slip or a step of the corrections, breaks this condition. The filter calls the pivot \emph{disturbed}
+  when one of its ambiguities $x(\piv{g},\sigl)$ or the variance $\covM(\piv{g},\piv{g})$ of this ambiguity has left
+  zero:
+  \begin{empheq}[box=\fbox]{equation}
+  \bigl\lvert x(\piv{g},\sigl)\bigr\rvert > \SI{e-6}{m}
+  \quad\text{or}\quad
+  \covM(\piv{g},\piv{g}) > \SI{e-12}{m^2} .
+  \label{eq:estinfra-pivot-disturbed}
+  \end{empheq}
+  Both limits only allow for rounding errors.
+\item \textbf{Request.} A detector finds an error in the observations of the pivot while its states are intact. The
+  post-fit screen recognizes an offset that the differences with one pivot share (\dcref{sec:kf-gating}{the section on
+  this screen}). In post-processing \texttt{CycleSlipManager} can also request a handover after a slip of the pivot
+  (\dcref{sec:slip-postproc}{the section on slips in post-processing}). A request excludes the pivot and every other
+  satellite that the detector suspects.
+\end{itemize}
 
-Sticky retention is the code's \emph{elevation hysteresis}, and it
-prevents the pivot changing back and forth between epochs.  It uses the
-same \emph{absolute} gate and does not compare the incumbent with a
-challenger.  The incumbent is kept whenever it still passes
-\texttt{pivot\_min\_el}, is not excluded, and stays within the toe
-spread of \Cref{sec:estinfra-pivot-toe} (the sticky branch of
-\texttt{selectPivotCandidates}).  No score is evaluated on that branch,
-so a better challenger cannot displace a qualifying incumbent.  The
-score ranking runs only after the incumbent has \emph{failed} the gate.
+\paragraph{Replacement.}
+An excluded pivot fails the second rule, so the election finds its successor. A disturbed pivot can still pass the
+rules. The filter then takes the best-ranked other satellite that passes the second rule, at any elevation and ephemeris
+age. When there is none, the pivot keeps the role, and the filter sets its ambiguities back to zero. With
+\texttt{pivot\_needs\_state} the successor must have states, and a disturbed pivot also keeps the role when no other
+satellite has them.
 
-\subsubsection{Ephemeris-freshness guardrail}
-\label{sec:estinfra-pivot-toe}
+\paragraph{Timing.}
+The filter elects its pivots in the first pass of the update loop (\dcref{sec:kf-loop}{the section on the update loop}).
+In later passes only a request moves a pivot. A satellite that loses the role in the loop stays excluded for the rest of
+the epoch, so the handovers come to an end.
+\deviation{When no satellite passes the rules, the filter ignores the exclusions too. A satellite that a request
+excludes, or one that has just lost the role, can then become the pivot.}
 
-A pivot with a stale broadcast ephemeris puts a step into \emph{every} SD
-row that references it.  Its extrapolated orbit and clock drift away
-from those of the fresher satellites it is differenced against.  This
-was observed in production: a Galileo pivot held a one-hour-old I/NAV
-record while the other satellites' records were minutes old, and the
-whole SD solution was corrupted.  The guardrail is gated on the
-\emph{spread} of ages.  A
-candidate is barred from pivot election when its absolute ephemeris age
-$\lvert t_{\mathrm{obs}} - t_{\mathrm{oe}}\rvert$ exceeds the constellation's
-freshest qualified peer by more than
+\paragraph{Conversion.}
+The filter converts one group of states at a time: the ambiguities of one signal, the slant ionospheres, their rates,
+or the satellite code biases of one signal. For a group $G$ and the state $p$ of the new pivot in it, the conversion is
+the S-transformation
 \begin{equation}
-\texttt{kPivotToeSpreadMaxS} = 1200\ \mathrm{s} = 20\ \mathrm{min}
-\label{eq:estinfra-pivot-toe}
+x'(i) = x(i) - x(p) \quad (i\in G), \qquad
+\covM' = \pivotT\,\covM\,\pivotT^\Tr, \qquad
+\pivotT = \bm{I} - \bm{1}_G\,\bm{e}_p^\Tr .
+\label{eq:estinfra-handover}
 \end{equation}
-(the \texttt{freshestToeAgeAbs} scan in
-\texttt{PivotManager::selectPivotCandidates}, applied both at the online
-pick and at the sticky-retention test).  Because the gate is on the
-\emph{spread} and not on an absolute age, the ranking is unchanged when
-all candidates are about equally fresh.  Only a candidate that is much
-staler than the rest is displaced.  The barred satellite can still be
-used as a non-pivot.  The freshest satellite always passes, since its
-difference from itself is zero, so the candidate set is never empty.
+The vector $\bm{1}_G$ is 1 on the states of the group and 0 elsewhere, and $\bm{e}_p$ is the unit vector of the state
+$p$. The new pivot gets value zero and variance zero, and the old pivot becomes an ordinary state. The differences
+between the satellites and their covariances do not change. Phase colors and receiver-satellite code biases do not
+refer to a pivot, so the handover leaves them alone.
 
-\subsubsection{Pivot disturbance detection and handover}
-\label{sec:estinfra-pivot-dist}
+Three kinds of state need more than the conversion:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The ambiguities of a signal that the new pivot lacks have no reference. The filter removes them in the same epoch.
+\item The ambiguities of a disturbed old pivot get new seeds (\Cref{eq:estinfra-amb-sd}) with the initial variance.
+\item A code offset of the old pivot can have entered the slant ionospheres and the code biases of the other
+  satellites, and the conversion keeps it there. After a request from the code rows the filter raises the variances of
+  these states (\dcref{sec:kf-gating}{the section on the post-fit screen}).
+\end{itemize}
+The smoother can convert the ambiguities back when neither a request nor a disturbed pivot caused the handover
+(\dcref{sec:kf-smoother}{the section on the smoother}).
 
-In BSSD the pivot's own SD ambiguity is zero with zero variance, because
-the pivot \emph{is} the reference: $x(\piv{g}) = 0$ and
-$\covM(\piv{g},\piv{g}) = 0$ exactly.  Any departure from that state
-means the filter has perturbed the reference, through process noise or
-an update, and the SD states are no longer consistent.
-\texttt{isPivotDisturbed} flags this when, for any of the pivot's phase signals,
-\begin{empheq}[box=\fbox]{equation}
-\bigl\lvert x(\piv{g})\bigr\rvert > 10^{-6}
-\quad\text{or}\quad
-\covM(\piv{g},\piv{g}) > 10^{-12}
-\label{eq:estinfra-pivot-disturbed}
-\end{empheq}
-(\texttt{PivotManager::isPivotDisturbed}).  The two thresholds are
-tolerances for numerical zero, not tuned gates.  $10^{-6}\,\mathrm{m}$ on
-the value and $10^{-12}\,\mathrm{m}^2$ on the variance catch any real
-leakage onto the pivot and tolerate floating-point round-off in the
-re-reference arithmetic.  The predict step must not create a false
-disturbance, so the pivot's process noise is suppressed during
-prediction and $\covM(\piv{g},\piv{g})$ stays at zero
-(\dcref{sec:kf}{the freeze-state / $\Qmat$-suppression mechanics}).
-Without the suppression, every epoch's $\Qmat$ would trip
-\eqref{eq:estinfra-pivot-disturbed} and force an unnecessary handover.
+\paragraph{Third carrier.}
+Two options under \texttt{estimation.ambiguity\_resolution}, both default off, concern a third carrier such as GPS L5:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item When the pivot lacks this carrier, \texttt{ewl\_pivot\_handover} requests a handover to a satellite that has it.
+  The real-time engine does this once per constellation, and only when \texttt{ewl\_decided\_first} is on too.
+\item With \texttt{third\_signal\_restart\_scope} the pivot keeps the role when only its third signal restarts. The
+  ambiguities of that signal alone then return to their initial variance.
+\end{itemize}
+\codenote{\texttt{PivotManager::handlePivotHandover}, \texttt{PivotManager::handleDisturbedPivot}, and
+\texttt{PivotManager::requestForcedHandover} in \texttt{filter/PivotManager.cpp},
+\texttt{BssdMeasurementBuilder::preparePivots} in \texttt{measurement/MeasurementBuilder.cpp},
+\texttt{CovReReference::applyBssd} in \texttt{filter/CovarianceReReference.cpp}, \texttt{forwardKfPivotHandovers} in
+\texttt{app/EpochUpdateSupport.cpp}}
 
-A handover fires when the incumbent is disturbed or when the ranking
-elects a different satellite.  The outgoing pivot is then classified.  In
-a \emph{clean} handover the old pivot's state is invertible and
-consistent.  It can be re-referenced without loss, and the RTS smoother
-can later invert it.  A \emph{forced} or disturbed handover cannot be
-inverted cleanly and marks a discontinuity.
+\subsubsection{Pivot of a baseline}\label{sec:estinfra-pivot-dd}
 
-In both cases \texttt{CovReReference::applyBssd} in
-\texttt{include/filter/CovarianceReReference.hpp} re-references the
-covariance in place.  It subtracts the new pivot's row and column from
-each non-pivot member of the group, then sets the new pivot's row and
-column to zero.  This is the one shared implementation of the
-$\stransform\,\covM\,\stransform^\Tr$ transform
-\dcref{sec:diff}{derived in the differencing document}.
+Double differences also have one pivot per constellation (\dcref{sec:dd}{the section on double differences}). It stays
+while the two receivers have at least two common signals of it. The code and the phase of a band count as two.
+Otherwise, or when the post-fit screen requests another pivot, the satellite with the highest score takes the role. The
+score is the mean signal-to-noise ratio at the rover plus 0.01 per common signal. The program reads these ratios only
+when \texttt{processing.rinex\_types} (default \texttt{CL}) contains \texttt{S}. Without them the number of common
+signals decides.
 
-The baseline DD path has a different structure.  It negates the
-new-pivot row and column and subtracts from the others, which is a
-different S-transform, and then renames the affected ambiguity states
-with \texttt{StateManager::renameAmbiguity}
-(\texttt{DdPivotManager::handleHandover}).  The two paths share only the
-positive-definiteness guard applied after the transform
-(\texttt{enforcePsd}).  The single-receiver user path runs the transform
-without the guard.  At user scale the groups are small and handovers are
-rare, so floating-point error in
-$\stransform\,\covM\,\stransform^\Tr$ does not accumulate.
+The state vector of a baseline has no ambiguity for the pivot itself. At a handover the state $x(p)$ of the new pivot
+therefore becomes the state of the old one, with the value $-x(p)$. The filter subtracts $x(p)$ from every other
+ambiguity of the signal, and the covariance follows the same linear map. The filter then makes the covariance symmetric
+and adds a small constant to its diagonal when it is not positive definite.
+
+The ambiguities of a signal start again from new seeds when the new pivot has none on it. With
+\texttt{baseline.enable\_pivot\_handover} off (default on) all ambiguities of the constellation do. The seed is the
+double difference of the phase minus its modeled value.
+\codenote{\texttt{DdPivotManager::selectPivots} and \texttt{DdPivotManager::handleHandover} in
+\texttt{filter/DdPivotManager.cpp}, \texttt{CovReReference::enforcePsd} in \texttt{filter/CovarianceReReference.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

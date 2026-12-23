@@ -7,8 +7,8 @@
  * the published satellite bias supplied by an SSR record, which is how a signal counts as
  * covered in a unit test.  The term is +1 on an uncombined raw code row when the column exists.
  * Nothing is added on a phase row or an iono-free pair, with the key off, for a constellation
- * outside the configured list, or for a signal whose published bias is missing (that pair keeps
- * its satellite code-bias state).
+ * outside the configured list, or for a signal that never had a published bias (with
+ * estimate_sat_biases that pair has a satellite code-bias state instead).
  */
 
 #include <gtest/gtest.h>

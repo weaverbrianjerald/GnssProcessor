@@ -142,6 +142,9 @@ std::string classNote(const ParamClass& c, const ParamClassCount& cnt, const RxI
                    ? "carried in the station block: east, north, up offsets about the roster coordinate "
                      "(network.station_position_prior)"
                    : "pinned: held at the roster coordinate";
+    if (c.kind == NetworkParamKind::RxPhaseBias && cnt.count(ParamDisposition::HeldAtSeed) > 0)
+        return "held_at_seed: station-epochs at which no satellite of this constellation had phase rows on two "
+               "bands (network.station_single_band_park)";
     if (RxIfbRule::governs(c)) {
         if (rule.drop)
             return fmt::format("rule rx_ifb: {} ({}); dropped: {}",
@@ -225,8 +228,9 @@ constexpr AbsorbedReasonSpec kAbsorbedReasonTable[kAbsorbedReasons] = {
      "network.phase_bias_min_station_fraction",
      "networkAdmitSharedStates (SharedAdmission.cpp)", kByAmbiguity, ""},
     {AbsorbedReason::Allowlist, "allowlist", "pivot allowlist",
-     "the legacy single-pivot datum is in force (network.phase_datum_prioritized off) and the "
-     "key is not among the pivot station's satellite phase-bias keys",
+     "the legacy single-pivot datum is in force (network.phase_datum_prioritized and "
+     "network.phase_datum_eq34 both off) and the key is not among the pivot station's "
+     "satellite phase-bias keys",
      "networkAdmitSharedStates (SharedAdmission.cpp)", kByAmbiguity, ""},
     {AbsorbedReason::CodeCensusCogate, "code_census_cogate", "code-census co-gate",
      "the CB-ADM census (network.cb_admission) quarantined the signal's companion code pair",
@@ -459,7 +463,8 @@ std::vector<std::string> paramInventoryTable(const ParamInventoryTally& tally, c
     const bool one_time = tally.week_first == tally.week_last && tally.tow_first == tally.tow_last;
     out.push_back(fmt::format(
         "{} ({}): {} station(s), {} assembled epoch(s), {} station-epoch(s); counts are state "
-        "columns (absorbed: withheld states){}",
+        "columns (absorbed: withheld states; a satellite code bias that only one station holds is not "
+        "among them){}",
         scope,
         one_time ? fmtTime(tally.week_first, tally.tow_first)
                  : fmtTime(tally.week_first, tally.tow_first) + " to "

@@ -118,7 +118,7 @@ namespace {
         return std::nullopt;
     }
 
-    /// The real-time engine's difference-row skip (RealTimeEngineEstimate.cpp,
+    /// The real-time engine's difference-row skip (RealTimeEngineAmbLevel.cpp,
     /// RealTimeEngineSsrDiag.cpp).
     bool idiomHasDash(const std::string& sat) { return sat.find('-') != std::string::npos; }
 

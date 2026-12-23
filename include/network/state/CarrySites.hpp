@@ -29,9 +29,9 @@
  *
  * The table changed no number when it was made: every mechanism keeps the set of references it moved
  * before, written as its site set plus declared exemptions.  The exemptions are the gaps the hand lists left, now
- * named.  The unit test that scans the declarations fails for a new plain @c LocalCarry field without a site, not for
- * one in an array: the station position's (@c net::StationPositionCarry::enu) has no site.  One default-off knob,
- * @c network.carry_rebase_complete, closes the owed gaps:
+ * named, and those of a carry that came after the lists (the station position's).  The unit test that scans the
+ * declarations fails for a @c LocalCarry field without a site, one in an array or in a field's struct included.  One
+ * default-off knob, @c network.carry_rebase_complete, closes the owed gaps:
  * with it, each mechanism's walk also moves the sites its row exempts as owed
  * (@ref GnssProcessor::carryMechanismOwedSites "carryMechanismOwedSites"); the by-design exemptions and the phase hold's held
  * value stay where they are.
@@ -99,10 +99,11 @@ enum class CarrySite : int {
     RxCodeBiasValue,       ///< @c rx_cb value_abs (station signal): the receiver code bias, in its datum's frame
     RxCodeBiasCoupling,    ///< @c rx_cb coupling
     PhaseColourCoupling,   ///< @c pc coupling (line of sight)
+    RxPositionCoupling,    ///< @c pos coupling (station): the position's offsets, one entry an axis
 };
 
 /// Number of @ref CarrySite values (array sizing).
-inline constexpr int kCarrySites = 24;
+inline constexpr int kCarrySites = 25;
 
 /// The reference role of a site (see @ref GnssProcessor::CarrySite "CarrySite").
 enum class CarryRefRole : int {
@@ -125,7 +126,7 @@ enum class CarryRefRole : int {
 struct CarrySiteSpec {
     CarrySite    site;            ///< the site this row declares
     const char*  name;            ///< short name (the run-end table, the manifest)
-    const char*  container;       ///< the @c NetworkCarryState member it is, or was (its entity field row's @c was)
+    const char*  container;       ///< the @c NetworkCarryState member it is or was; a later carry's entity field
     const char*  key;             ///< the container's key form
     CarryRefRole role;            ///< the reference role of the site (value, regression term, baseline, held, pin target or local value)
     const char*  holds;         ///< what the reference is
@@ -207,7 +208,7 @@ std::uint32_t carryMechanismSites(CarryMechanism m);
  *        @c network.carry_rebase_complete moves.
  *
  * A site is owed when its exemption's reason is one of the owed reasons (a gap of the hand
- * list this table replaced).  Never in the set: a site
+ * list this table replaced, or a carry added after the lists).  Never in the set: a site
  * the mechanism already moves, a site outside its direction (no reason), a by-design
  * exemption (the D4 shift's bridged root, the handover's reasons, the receiver clock under
  * the handover included), and @c PbHold for every mechanism: the phase hold's held value

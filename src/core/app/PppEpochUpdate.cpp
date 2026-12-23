@@ -520,9 +520,9 @@ void Application::applyGimIonoUpdate(const GnssTime& current_time,
     std::vector<double> var;    // per-row pseudo-obs variance (m^2)
     std::vector<System> cons;   // constellation, for the common-mode block structure
 
-    // BSSD pivot satellites hold their slant-iono state frozen (value 0,
-    // variance 0) as the rank-fixing datum; they must be excluded from the
-    // pseudo-observation entirely (see the per-row guard below).
+    // BSSD pivot satellites hold their slant-iono state frozen (variance 0) as the rank-fixing datum: a
+    // handover sets its value to 0, a state born at the pivot keeps its seed.  They must be excluded from
+    // the pseudo-observation entirely (see the per-row guard below).
     const std::set<std::string>& frozen_pivots =
         state_manager_->getFrozenPivotSatellites();
 
@@ -532,9 +532,9 @@ void Application::applyGimIonoUpdate(const GnssTime& current_time,
         if (iono_idx < 0 || iono_idx >= static_cast<int>(x.size())) continue;
         // Skip BSSD pivot / any frozen-datum iono row.  A zero-variance state
         // receives zero Kalman gain, so it cannot benefit from the GIM; but
-        // because it shares the per-constellation common-mode block in R, its
-        // spurious innovation (GIM_STEC - 0 ~ 5-30 m) would otherwise leak into
-        // every other same-constellation iono state through the off-diagonal
+        // because it shares the per-constellation common-mode block in R, its spurious
+        // innovation (the whole GIM slant delay, ~5-30 m, where the state is 0) would
+        // otherwise leak into every other same-constellation iono state through the off-diagonal
         // S^-1.  The pivot's datum offset is exactly what the common-mode block
         // is meant to absorb from the *remaining* rows, so it must not appear
         // as a row itself.

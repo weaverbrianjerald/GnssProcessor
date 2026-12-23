@@ -689,7 +689,7 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                 {
                     const auto cit = handover_ev.sts_c0.find(c);
                     if (cit != handover_ev.sts_c0.end())
-                        sts_tag = fmt::format(";sts=applied;c0={:.6f};rows={}",
+                        sts_tag = fmt::format(";sts=applied;c0={:.6f};rows_so_far={}",
                                               cit->second, ctx.counters.sts_rows_retained);
                     else if (ctx.knobs.handover_stransform)
                         sts_tag = ";sts=skipped";
@@ -1090,7 +1090,8 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
         }
         if (n_handover > 0)
             log->debug("Network: {} per-(sat,signal) phase-bias anchor handover(s) at "
-                       "TOW {:.1f} (disc handled by the emitter bias-jump test).",
+                       "TOW {:.1f} (no mark is set here: the emitter declares a step from the "
+                       "emitted values, by the step test in force for the key).",
                        n_handover, se.time.tow);
         // Count the tree-edge reattaches on the first post-resume epoch (see
         // SPEC_event_harness §21.7), the second half of the eq34 churn readout (rerefs

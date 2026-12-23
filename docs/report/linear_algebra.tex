@@ -1,86 +1,43 @@
-% ============================================================
-%  Supplement: linear algebra in GNSS
-%
-%  Study material for readers who come to the estimator from an
-%  advanced linear algebra course: vector and matrix norms,
-%  Hermitian matrices, the SVD and the pseudoinverse, each tied to a
-%  computation in this engine through thirteen numerical examples.
-%  Every number is printed by scripts/linalg_supplement_examples.py
-%  (numpy only, one seed per example).  Where the engine's own
-%  version of a result is derived in another component, the text
-%  links to it with \dcref instead of repeating it.
-%
-%  Standalone-compilable subfile (shares gnssreport.sty via the
-%  subfiles package).  Wired into the combined volume as an appendix
-%  after \subfile{generated_tables} in main.tex.
-% ============================================================
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
+\section{Linear algebra supplement}\label{sec:linalg}
+% ============================================================
+%  Norms, symmetric matrices, the singular value decomposition,
+%  the pseudoinverse, elimination, and rank, with thirteen
+%  numerical examples and the places where the engine uses them.
+%
+%  scripts/linalg_supplement_examples.py prints the numbers of the
+%  examples.  A change there changes this text.
+%
+%  The counter "example" numbers the examples in the order of the
+%  text, which is the order of the script.  With it \Cref{la:ex4}
+%  prints "Example 4", here and in the other chapters.
+%
+%  The workbook (docs/onboarding/workbook) shows a copy of the
+%  pull-in regions, figures/pull_in_regions.png.
+% ============================================================
+\newcounter{example}
 
-\section{Supplement: linear algebra in GNSS}\label{sec:linalg}
+This supplement explains the linear algebra behind the estimators: norms, symmetric matrices, the singular value
+decomposition (SVD), the pseudoinverse, the elimination of parameters, and rank. Thirteen numerical examples show these
+tools at work, and a script prints their results (\Cref{sec:la-reproduce}). Examples~\ref{la:ex7}, \ref{la:ex9},
+and~\ref{la:ex10} treat problems that the engine does not solve. \Cref{sec:la-tools} names the main functions of the
+engine that use the tools. Where a setting matters, the text uses its value in the reference configurations.
 
-This supplement connects four topics of an advanced linear algebra course to
-computations that recur in GNSS positioning: vector and matrix norms,
-Hermitian matrices (real symmetric, in estimation), the singular value
-decomposition (SVD), and the Moore--Penrose pseudoinverse.  Thirteen
-numerical examples carry the argument.  All of them use one simulated epoch
-(\Cref{sec:la-model}), and every number is printed by
-\texttt{scripts/linalg\_supplement\_examples.py} (\Cref{sec:la-reproduce}).
-Where the engine's own version of a result is derived elsewhere in this
-reference, the text links to it.
+% ------------------------------------------------------------
+\subsection{Model of the examples}\label{sec:la-model}
 
-\subsection{The model used throughout}\label{sec:la-model}
-
-Linearised GNSS observation equations have the form
-\begin{equation}
-\bm{y} = \bm{A}\,\bm{x} + \bm{\varepsilon},
-\qquad
-\mathsf{E}\{\bm{\varepsilon}\} = \bm{0},
-\qquad
-\mathsf{D}\{\bm{\varepsilon}\} = \Rmat,
-\label{eq:la-gmm}
-\end{equation}
-with $m$ observations, $n$ parameters and observation covariance $\Rmat$.
-For code positioning the design matrix is the geometry matrix $\bm{G}$, with
-one row per satellite,
-\begin{equation}
-\bm{g}_\sat^\Tr = \begin{bmatrix} -\los_\sat^\Tr & 1 \end{bmatrix},
-\label{eq:la-grow}
-\end{equation}
-where $\los_\sat$ is the unit line of sight to satellite $\sat$, expressed
-here in local east, north and up components, and the last column belongs to
-the receiver clock $\sLight\,\mathrm{d}t_\rx$, kept in metres
-(\dcref{eq:geom-linear}{the linearised geometric range of the Foundations
-document}).  One epoch of code and phase on a single frequency adds one
-float ambiguity $N_\sat$, in cycles, per satellite:
-\begin{equation}
-\code_\sat = \bm{g}_\sat^\Tr\bm{x} + \varepsilon^\code_\sat,
-\qquad
-\phaseo_\sat = \bm{g}_\sat^\Tr\bm{x} + \lambda_{\mathrm{L1}} N_\sat
-               + \varepsilon^\phaseo_\sat,
-\qquad \sat = 1,\dots,m,
-\label{eq:la-single-epoch}
-\end{equation}
-with $\code_\sat$ and $\phaseo_\sat$ the prefit residuals in metres and
-$\bm{x}$ the corrections to east, north, up and the clock.  Weighted least
-squares with $\bm{W} = \Rmat^{-1}$ gives the best linear unbiased estimator
-and its covariance,
-\begin{equation}
-\hat{\bm{x}} = \bm{N}^{-1}\bm{A}^\Tr\bm{W}\bm{y},
-\qquad
-\covM_{\hat x} = \bm{N}^{-1},
-\qquad
-\bm{N} = \bm{A}^\Tr\bm{W}\bm{A},
-\label{eq:la-wls}
-\end{equation}
-where $\bm{N}$ is the normal matrix.  \Cref{fig:la-skyplot} shows the
-simulated epoch, and the table below lists its settings.
+Most examples use one simulated epoch, in which a receiver tracks eight GPS satellites on L1 (\Cref{fig:la-skyplot}).
+The wavelength is $\lambda_{\mathrm{L1}} = \SI{0.1903}{m}$. Unless an example says otherwise, the noise has a standard
+deviation of $\sigma_\code = \SI{0.3}{m}$ for the code and $\sigma_\phaseo = \SI{3}{mm}$ for the phase.
 
 \begin{figure}[htbp]
 \centering
+\begin{minipage}[c]{0.48\linewidth}
+\centering
 \begin{tikzpicture}
-  \def\laR{2.6}
+  \def\laR{2.5}
   \draw[black!20] (0,0) circle ({\laR/3});
   \draw[black!20] (0,0) circle ({2*\laR/3});
   \draw[black!55] (0,0) circle (\laR);
@@ -100,49 +57,110 @@ simulated epoch, and the table below lists its settings.
   \fill[blue!70!black] ({90-160}:{\laR*75/90}) circle (2.2pt)
     node[right=1.5pt, font=\footnotesize] {S4};
 \end{tikzpicture}
-\caption{Sky plot of the eight satellites used in every example: azimuth
-clockwise from north, zenith at the centre, horizon at the rim.  S4, at
-$15^\circ$ elevation, carries the multipath error of Example~1.  No
-satellite is below the horizon, which is the geometric reason for
-Example~8.}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.48\linewidth}
+\centering\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Satellite & Azimuth & Elevation & $r_\sat$ \\
+\midrule
+S1 & $15^\circ$  & $62^\circ$ & 0.608 \\
+S2 & $70^\circ$  & $25^\circ$ & 0.354 \\
+S3 & $120^\circ$ & $40^\circ$ & 0.673 \\
+S4 & $160^\circ$ & $15^\circ$ & 0.354 \\
+S5 & $210^\circ$ & $55^\circ$ & 0.585 \\
+S6 & $250^\circ$ & $30^\circ$ & 0.579 \\
+S7 & $300^\circ$ & $18^\circ$ & 0.258 \\
+S8 & $340^\circ$ & $80^\circ$ & 0.588 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{The simulated epoch, with the redundancy number $r_\sat$ (\Cref{eq:la-projector}) of each satellite.}
 \label{fig:la-skyplot}
 \end{figure}
 
-\begin{center}
-\small
-\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.66\linewidth}@{}}
-\toprule
-Setting & Value \\
-\midrule
-Signal & GPS L1, $\lambda_{\mathrm{L1}} = 0.1903$~m \\
-Azimuth / elevation & S1 $15^\circ/62^\circ$, S2 $70^\circ/25^\circ$,
-  S3 $120^\circ/40^\circ$, S4 $160^\circ/15^\circ$, S5 $210^\circ/55^\circ$,
-  S6 $250^\circ/30^\circ$, S7 $300^\circ/18^\circ$, S8 $340^\circ/80^\circ$ \\
-Code $\sigma_\code$ & $0.3$~m (geodetic receiver); $3$~m (low-cost receiver,
-  Example~11) \\
-Phase $\sigma_\phaseo$ & $3$~mm (geodetic receiver); $2$~mm (low-cost
-  receiver) \\
-\bottomrule
-\end{tabular}
-\end{center}
+\paragraph{Linear model.}
+The $m$ observations in the vector $\bm{y}$ depend on the $n$ parameters in the vector $\bm{x}$ through the
+\emph{design matrix} $\bm{A}$:
+\begin{equation}
+\bm{y} = \bm{A}\,\bm{x} + \bm{\varepsilon},
+\qquad
+\mathsf{E}\{\bm{\varepsilon}\} = \bm{0},
+\qquad
+\mathsf{D}\{\bm{\varepsilon}\} = \Rmat .
+\label{eq:la-gmm}
+\end{equation}
+The noise $\bm{\varepsilon}$ has the expectation zero and the covariance $\Rmat$. Weighted least squares with the weight
+matrix $\bm{W} = \Rmat^{-1}$ and the \emph{normal matrix} $\bm{N}$ gives the best linear unbiased estimate and its
+covariance:
+\begin{equation}
+\hat{\bm{x}} = \bm{N}^{-1}\bm{A}^\Tr\bm{W}\bm{y},
+\qquad
+\covM_{\hat x} = \bm{N}^{-1},
+\qquad
+\bm{N} = \bm{A}^\Tr\bm{W}\bm{A} .
+\label{eq:la-wls}
+\end{equation}
+
+\paragraph{Geometry matrix.}
+When the code alone determines the position and the clock, the design matrix is the \emph{geometry matrix} $\bm{G}$.
+Each satellite $\sat$ gives one row, so $m$ is also the number of satellites:
+\begin{equation}
+\bm{g}_\sat^\Tr = \begin{bmatrix} -\los_\sat^\Tr & 1 \end{bmatrix} .
+\label{eq:la-grow}
+\end{equation}
+The unit vector $\los_\sat$ points from the receiver to the satellite (\dcref{eq:geom-linear}{the chapter on observation
+equations}). Its components here are east, north, and up. The last column belongs to the receiver clock
+$\sLight\,\mathrm{d}t_\rx$ in meters.
+
+\paragraph{Code and phase.}
+The carrier phase counts cycles from an unknown start, the \emph{ambiguity} $N_\sat$. One epoch of code and phase from
+$m$ satellites has the equations
+\begin{equation}
+\code_\sat = \bm{g}_\sat^\Tr\bm{x} + \varepsilon^\code_\sat,
+\qquad
+\phaseo_\sat = \bm{g}_\sat^\Tr\bm{x} + \lambda_{\mathrm{L1}} N_\sat
+               + \varepsilon^\phaseo_\sat,
+\qquad \sat = 1,\dots,m .
+\label{eq:la-single-epoch}
+\end{equation}
+Here $\code_\sat$ and $\phaseo_\sat$ are observed minus computed values in meters, and $\bm{x}$ holds the corrections to
+east, north, up, and the clock. The adjustment treats the ambiguity as a real number, the \emph{float ambiguity}. The
+engine estimates $\lambda N$ in meters and converts it to cycles for the integer search (\dcref{eq:m2c}{the chapter on
+integer ambiguities}).
+
+\paragraph{Redundancy numbers.}
+The residuals $\hat{\bm{\varepsilon}} = \bm{y} - \bm{A}\hat{\bm{x}}$ are a projection of the observations:
+\begin{equation}
+\hat{\bm{\varepsilon}} = (\bm{I} - \bm{\Pi}_A)\,\bm{y},
+\qquad
+\bm{\Pi}_A = \bm{A}\bm{N}^{-1}\bm{A}^\Tr\bm{W} .
+\label{eq:la-projector}
+\end{equation}
+The matrix $\bm{\Pi}_A$ maps the observations to their adjusted values. For uncorrelated observations the diagonal
+element $r_\sat$ of $\bm{I} - \bm{\Pi}_A$ is the \emph{redundancy number} of observation $\sat$
+(\dcref{eq:qc-redundancy}{the chapter on residual tests}). It is the share of an error in this observation that stays in
+its own residual. The parameters absorb the rest. All redundancy numbers add up to $m-n$. The three lowest satellites of
+the simulated epoch have the smallest ones (\Cref{fig:la-skyplot}).
 
 % ------------------------------------------------------------
 \subsection{Norms}\label{sec:la-norms}
 
-\paragraph{Four norms and their unit balls.}
+\paragraph{Vector norms.}
+Estimation uses four norms of a vector:
 \begin{equation}
-\lVert\bm{v}\rVert_1 = \sum_i |v_i|,
+\lVert\bm{x}\rVert_1 = \sum_i |x_i|,
 \qquad
-\lVert\bm{v}\rVert_2 = \Bigl(\sum_i v_i^2\Bigr)^{1/2},
+\lVert\bm{x}\rVert_2 = \Bigl(\sum_i x_i^2\Bigr)^{1/2},
 \qquad
-\lVert\bm{v}\rVert_\infty = \max_i |v_i|,
+\lVert\bm{x}\rVert_\infty = \max_i |x_i|,
 \qquad
-\lVert\bm{v}\rVert_{\bm{W}} = \bigl(\bm{v}^\Tr\bm{W}\,\bm{v}\bigr)^{1/2},
+\lVert\bm{x}\rVert_{\bm{W}} = \bigl(\bm{x}^\Tr\bm{W}\,\bm{x}\bigr)^{1/2} .
 \label{eq:la-norms}
 \end{equation}
-where $\bm{W}$ is symmetric positive definite.  The first three treat every
-component alike.  The fourth builds its metric from a matrix, and in
-estimation that matrix is an inverse covariance (\Cref{fig:la-balls}).
+The first three treat all components alike. The fourth measures in the \emph{metric} of a symmetric positive definite
+matrix $\bm{W}$. In estimation $\bm{W}$ is the inverse of a covariance. \Cref{fig:la-balls} shows the \emph{unit ball} of
+each norm, the set of vectors with a norm of at most one.
 
 \begin{figure}[htbp]
 \centering
@@ -160,65 +178,34 @@ estimation that matrix is an inverse covariance (\Cref{fig:la-balls}).
   \draw[black!50] (0.62,-0.38) -- (1.28,-1.02)
     node[right, font=\footnotesize, text=black] {$\lVert\bm{x}\rVert_1 = 1$};
 \end{tikzpicture}
-\caption{Unit balls of the four norms of \Cref{eq:la-norms} in the plane:
-the L1 diamond (dashed), the L2 circle (solid), the L$\infty$ square
-(dotted) and, in blue, the weighted norm with $\bm{W} = \bm{Q}^{-1}$ for
-$\bm{Q} = \left[\begin{smallmatrix} 1.8 & 0.9 \\ 0.9 & 0.9
-\end{smallmatrix}\right]$.  Its unit ball is an ellipse with axes along the
-eigenvectors of $\bm{Q}$ and semi-axes $\sqrt{\lambda_i(\bm{Q})}$; whitening
-by the Cholesky factor of $\bm{Q}$ maps it onto the circle.}
+\caption[Unit balls of four norms]{Unit balls of the four norms in the plane, the weighted one with
+$\bm{W} = \bm{Q}^{-1}$ and $\bm{Q} = \left[\begin{smallmatrix} 1.8 & 0.9 \\ 0.9 & 0.9 \end{smallmatrix}\right]$.}
 \label{fig:la-balls}
 \end{figure}
 
-\paragraph{Least squares picks its norm from the covariance.}
-Weighted least squares minimises a weighted L2 norm of the residuals,
+\paragraph{Norm of least squares.}
+The covariance of the observations sets the metric in which weighted least squares minimizes the residuals:
 \begin{equation}
 \hat{\bm{x}} = \arg\min_{\bm{x}}\,
-  \lVert\bm{y} - \bm{A}\bm{x}\rVert^2_{\Rmat^{-1}},
+  \lVert\bm{y} - \bm{A}\bm{x}\rVert^2_{\Rmat^{-1}} .
 \label{eq:la-wls-norm}
 \end{equation}
-so choosing the weight matrix is choosing the norm.  With the Cholesky
-factor $\Rmat = \bm{L}\bm{L}^\Tr$, the whitened quantities
-$\bar{\bm{y}} = \bm{L}^{-1}\bm{y}$ and $\bar{\bm{A}} = \bm{L}^{-1}\bm{A}$ have
-unit covariance, and \Cref{eq:la-wls-norm} becomes ordinary least squares,
-$\min\lVert\bar{\bm{y}} - \bar{\bm{A}}\bm{x}\rVert_2^2$.  The same squared
-norm returns throughout GNSS quality control:
-\begin{itemize}[leftmargin=*, itemsep=1pt]
-\item the overall model test behind RAIM,
-      $T = \hat{\bm{\varepsilon}}^\Tr\Rmat^{-1}\hat{\bm{\varepsilon}}
-      \sim \chi^2(m-n)$ when the model is correct
-      (\dcref{sec:stoch-vf}{the variance-factor section of the Stochastic
-      Model and QC document});
-\item the Kalman innovation test,
-      $\innov^\Tr\Smat^{-1}\innov \sim \chi^2(m_k)$
-      (\dcref{sec:kf-gating}{the gating section of the Kalman filter
-      document});
-\item integer least squares,
-      $\ambfix = \arg\min_{\bm{a}\in\mathbb{Z}^n}
-      \lVert\ambfloat - \bm{a}\rVert^2_{\ambcov^{-1}}$
-      (\dcref{eq:ils}{the integer least-squares problem of the Ambiguity
-      Resolution document}), whose ratio test compares the two smallest
-      values of this norm.
-\end{itemize}
-The residuals are a projection of the data,
-\begin{equation}
-\hat{\bm{\varepsilon}} = (\bm{I} - \bm{\Pi}_A)\,\bm{y},
-\qquad
-\bm{\Pi}_A = \bm{A}\bm{N}^{-1}\bm{A}^\Tr\bm{W}.
-\label{eq:la-projector}
-\end{equation}
-For uncorrelated observations the diagonal entries $r_\sat$ of
-$\bm{I} - \bm{\Pi}_A$ are the redundancy numbers of
-\dcref{eq:qc-redundancy}{the Stochastic Model and QC document}.  They sum
-to $m - n$, and $r_\sat$ is the share of an error in observation $\sat$
-that stays visible in its own residual.
+The Cholesky factorization $\Rmat = \bm{L}\bm{L}^\Tr$ (\Cref{sec:la-hermitian}) turns this problem into ordinary least
+squares. The \emph{whitened} observations $\bar{\bm{y}} = \bm{L}^{-1}\bm{y}$ have unit covariance. With
+$\bar{\bm{A}} = \bm{L}^{-1}\bm{A}$ the problem becomes $\min\lVert\bar{\bm{y}} - \bar{\bm{A}}\bm{x}\rVert_2^2$. In
+\Cref{fig:la-balls} whitening maps the ellipse onto the circle.
 
-\paragraph{L1: bounding the influence of one observation.}
-The L2 norm squares residuals, so a single large error dominates the fit.
-Least absolute deviations, $\min\lVert\bm{y}-\bm{A}\bm{x}\rVert_1$, grow
-only linearly with the residual.  Robust GNSS estimators sit between the two
-and run as iteratively reweighted least squares.  The Huber function is
-quadratic near zero and linear in the tails,
+Tests use the same norm. If the model is correct and the noise is normally distributed,
+$\lVert\hat{\bm{\varepsilon}}\rVert^2_{\Rmat^{-1}}$ follows the $\chi^2$ distribution with $m-n$ degrees of freedom.
+Divided by $m-n$, it is the variance factor (\dcref{sec:stoch-vf}{the chapter on residual tests}). The Kalman filter
+looks for a cycle slip in the metric $\Smat^{-1}$, where $\Smat$ is the covariance of its innovations
+(\dcref{sec:kf-ident}{the filter chapter}).
+
+\paragraph{Robust estimation.}
+The L2 norm squares the residuals, so one large error dominates the fit. The L1 norm grows only linearly. The method of
+\emph{least absolute deviations} minimizes $\lVert\bm{y} - \bm{A}\bm{x}\rVert_1$. \emph{Huber's estimator} stands
+between the two norms. It minimizes the sum of a function $\rho(v)$ that is quadratic up to a bound $k$ and linear above
+it:
 \begin{equation}
 \rho(v) =
 \begin{cases}
@@ -226,99 +213,96 @@ quadratic near zero and linear in the tails,
 k|v| - \tfrac12 k^2, & |v| > k,
 \end{cases}
 \qquad
-w(v) = \min\Bigl(1, \frac{k}{|v|}\Bigr),
+w(v) = \min\Bigl(1, \frac{k}{|v|}\Bigr) .
 \label{eq:la-huber}
 \end{equation}
-with $v$ the standardised residual and $w$ the weight of the next
-iteration.  The IGG-III and Danish schemes go further and drive the weight
-of large residuals toward zero.
+Here $v$ is a residual divided by the standard deviation of its observation. The estimator repeats weighted least
+squares and multiplies each weight by the factor $w(v)$ of the last solution.
 
-\paragraph{Example 1 (a multipath error on a low satellite).}
-\phantomsection\label{la:ex1}%
-S4 ($15^\circ$ elevation) delivers a non-line-of-sight signal with a
-$+20$~m range error; the other code errors are Gaussian with
-$\sigma = 0.3$~m.  Over 4000 trials:
+The Kalman filter applies a stricter rule to phase residuals below a quarter wavelength. Above the bound it multiplies
+the weight by $(k/v)^2$ before its gate decides on the observation (\dcref{eq:kf-huber}{the filter chapter}).
+
+\paragraph{Example 1 (multipath on a low satellite).}\refstepcounter{example}\label{la:ex1}%
+The antenna receives S4, the blue satellite in \Cref{fig:la-skyplot}, only through a reflection. Its range is therefore
+\SI{20}{m} too long. The table gives the RMS position error over 4000 trials:
 \begin{center}
 \small
 \begin{tabular}{@{}lr@{}}
 \toprule
-Estimator & RMS 3-D position error \\
+Estimator & Position error \\
 \midrule
-Least squares, no fault & $0.52$~m \\
-Least squares, with the fault & $12.89$~m \\
-Huber, $k = 1.5$ & $1.15$~m \\
-L1 (least absolute deviations) & $0.99$~m \\
-Least squares, S4 excluded & $0.61$~m \\
+Least squares without the fault & \SI{0.52}{m} \\
+Least squares & \SI{12.89}{m} \\
+Huber's estimator with $k = 1.5$ & \SI{1.15}{m} \\
+Least absolute deviations & \SI{0.99}{m} \\
+Least squares without S4 & \SI{0.61}{m} \\
 \bottomrule
 \end{tabular}
 \end{center}
-Least squares hides the fault.  The redundancy number of S4 is
-$r_4 = 0.354$, so only $7.1$~m of the $20$~m error stays in its own
-residual; the rest moves the solution by $(-1.9,\ 7.7,\ 10.2)$~m in east,
-north and up and by $8.0$~m in the clock.  The low satellites have the
-smallest redundancy numbers (S7 at $18^\circ$: $0.258$; S2 and S4:
-$0.354$; S3 at $40^\circ$: $0.673$).  This fault is large enough for
-Baarda's $w$-test \cite{baarda1968testing} to flag: the expected statistic
-of \dcref{eq:qc-wtest-diag}{the diagonal $w$-test} is
-$20\sqrt{r_4}/0.3 = 39.7$ against a critical value of $3.29$.  The minimal
-detectable bias of \dcref{eq:qc-mdb}{the MDB formula} for S4 is, however,
-$2.1$~m: a smaller multipath error passes the test and still biases the
-position.  The robust estimators cut the error by a factor of 11 to 13 with
-no explicit detection step, and excluding S4 after detection returns
-$0.61$~m.
+Least squares hides the fault. With $r_4 = 0.354$ the residual of S4 shows only \SI{7.1}{m} of it. The rest moves the
+position by $(-1.9,\ 7.7,\ 10.2)$~m in east, north, and up, and the clock by \SI{8.0}{m}.
 
-\paragraph{L$\infty$: rounding, integrity and convergence.}
-Rounding each float ambiguity to its nearest integer treats the coordinates
-separately.  It returns the integer vector nearest in the unweighted L2
-norm, and its pull-in region, the set of float values that round to
-$\bm{a}$, is a unit cube, which is a ball of the L$\infty$ norm:
+Baarda's $w$-test \cite{baarda1968testing} finds the fault. It divides a residual by the residual's own standard
+deviation. For S4 the expected value is $20\sqrt{r_4}/0.3 = 39.7$, against a critical value of 3.29. The \emph{minimal
+detectable bias} is the error that the test finds with a probability of $80\,\%$, \SI{2.1}{m} for S4
+(\dcref{eq:qc-wtest-diag,eq:qc-mdb}{the chapter on residual tests}). A smaller error often passes the test and still
+biases the position.
+
+The robust estimators reduce the error by factors of 11 and 13 without a test, but they need redundancy. A fault on S7,
+with $r_7 = 0.258$, moves the residual of S6 more than that of S7. Both estimators then lower the weight of the wrong
+satellite, and least squares gives the better position. The $w$-test still names S7 (Exercise~\ref{la:xc-fault}).
+
+\paragraph{Pull-in regions.}
+Let $\ambfloat$ hold the float ambiguities and $\ambcov$ their covariance. The hat distinguishes this vector from the
+normal matrix $\bm{N}$. An integer estimator maps $\ambfloat$ to an integer vector $\bm{a}$. All float values that it
+maps to the same $\bm{a}$ form the \emph{pull-in region} of $\bm{a}$. Rounding treats each ambiguity alone, so its
+regions are unit cubes, the balls of the L$\infty$ norm:
 \begin{equation}
 \mathcal{R}_{\bm{a}} = \bigl\{\bm{x} :
-  \lVert\bm{x}-\bm{a}\rVert_\infty \le \tfrac12\bigr\}.
+  \lVert\bm{x}-\bm{a}\rVert_\infty \le \tfrac12\bigr\} .
 \label{eq:la-pullin-round}
 \end{equation}
-Integer least squares measures distance in the $\ambcov^{-1}$ norm instead.
-Its pull-in regions are Voronoi cells, hexagons in two dimensions:
+\emph{Integer least squares} takes the integer vector closest to $\ambfloat$ in the metric of $\ambcov^{-1}$
+(\dcref{eq:ils}{the chapter on integer ambiguities}). Its region contains the points that are closer to $\bm{a}$ than
+to any other integer vector, in two dimensions a hexagon:
 \begin{equation}
 \mathcal{S}_{\bm{a}} = \bigl\{\bm{x} :
   \lVert\bm{x}-\bm{a}\rVert_{\ambcov^{-1}} \le
   \lVert\bm{x}-\bm{u}\rVert_{\ambcov^{-1}}
-  \ \text{for all } \bm{u}\in\mathbb{Z}^n\bigr\}.
+  \ \text{for all } \bm{u}\in\mathbb{Z}^n\bigr\} .
 \label{eq:la-pullin-ils}
 \end{equation}
-The L$\infty$ norm has two other everyday roles.  Integrity monitoring
-bounds the largest position error over the fault modes it considers, and
-iterative solvers stop when $\lVert\Delta\bm{x}\rVert_\infty$ falls below a
-tolerance.
 
-\paragraph{Example 2 (rounding versus integer least squares).}
-\phantomsection\label{la:ex2}%
-Two float ambiguities with standard deviations of $0.30$ and $0.26$ cycles
-and a correlation of $0.96$.  Success rates from $10^6$ Monte Carlo
-samples:
+\paragraph{Example 2 (rounding and integer least squares).}\refstepcounter{example}\label{la:ex2}%
+Two float ambiguities have standard deviations of 0.30 and 0.26 cycles and a correlation of 0.96. The transformation
+$\bar{\bm{z}} = \Zmat^\Tr\ambfloat$ with
+$\Zmat^\Tr = \left[\begin{smallmatrix} 1 & -1 \\ 1 & -2 \end{smallmatrix}\right]$ decorrelates them
+(\dcref{eq:ztransform}{the chapter on integer ambiguities}). The table gives the success rates before and after this
+step. A success rate is the share of $10^6$ random samples that a method maps to the correct integers:
 \begin{center}
 \small
-\begin{tabular}{@{}lrrrr@{}}
+\begin{tabular}{@{}llrrr@{}}
 \toprule
-Covariance & Correlation & $\kappa$ & Rounding & Integer LS \\
+& & & \multicolumn{2}{c}{Success rate} \\
+\cmidrule(l){4-5}
+Ambiguities & Covariance & Correlation & Rounding & Integer least squares \\
 \midrule
-$\ambcov$ & $0.96$ & $50.1$ & $0.900$ & $0.957$ \\
-$\bm{Q}_{\hat z} = \Zmat\ambcov\Zmat^\Tr$ & $0.03$ & $7.8$ & $0.957$ & $0.957$ \\
+original, $\ambfloat$ & $\ambcov$ & 0.96 & 0.900 & 0.957 \\
+decorrelated, $\bar{\bm{z}}$ & $\bm{Q}_{\bar z} = \Zmat^\Tr\ambcov\Zmat$ & 0.03 & 0.957 & 0.957 \\
 \bottomrule
 \end{tabular}
 \end{center}
-The transformation
-$\Zmat = \left[\begin{smallmatrix} 1 & -1 \\ 1 & -2 \end{smallmatrix}\right]$
-has integer entries and determinant $-1$, so it maps integers to integers
-and preserves $\det\ambcov$ ($4.77\times10^{-4}$~cycles$^4$ before and
-after).  Integer least squares does not change under it; rounding improves
-until it matches (\Cref{fig:la-pullin}).  Rounding also cannot use the
-correlation: at correlations of $0.98$ and $0.99$ it stays at $0.903$ and
-$0.904$, while integer least squares rises to $0.973$ and $0.989$.  The
-decorrelation of \dcref{sec:ar-lambda}{the LAMBDA section of the Ambiguity
-Resolution document} makes the search space nearly spherical so that the
-integer search is fast \cite{teunissen1995lambda}; it does not change the
-answer.
+Rounding ignores the correlation. For correlations of 0.98 and 0.99 its success rate stays at 0.903 and 0.904, while
+integer least squares reaches 0.973 and 0.989.
+
+The matrix $\Zmat^\Tr$ and its inverse have integer entries, so integer vectors map to integer vectors in both
+directions. The determinant is $-1$, so the error ellipse keeps its area, with
+$\det\ambcov = 4.77\times10^{-4}$~cycles$^4$. \Cref{fig:la-pullin} shows the effect on the regions. Before the step the
+ellipse with $95\,\%$ of the float solutions extends far beyond the central square and only a little beyond the central
+hexagon. After the step the two regions nearly agree, and so do the success rates.
+
+Integer least squares has the same success rate in both rows. The integer search decorrelates only for speed, because a
+rounder search space is faster to search \cite{teunissen1995lambda}.
 
 \begin{figure}[htbp]
 \centering
@@ -341,8 +325,8 @@ answer.
     \foreach \i in {-1,0,1} \foreach \j in {-1,0,1} { \fill (\i,\j) circle (1.1pt); }
   \end{scope}
   \draw[black!30] (-1.95,-1.5) rectangle (1.95,1.5);
-  \node[font=\footnotesize, anchor=north] at (0,-1.55) {(a) correlation $0.96$};
-  % (b) after the Z-transformation
+  \node[font=\footnotesize, anchor=north] at (0,-1.55) {(a) $\ambfloat$, correlation $0.96$};
+  % (b) decorrelated ambiguities
   \begin{scope}[shift={(5.0,0)}]
     \begin{scope}
       \clip (-1.95,-1.5) rectangle (1.95,1.5);
@@ -357,343 +341,305 @@ answer.
       \foreach \i in {-1,0,1} \foreach \j in {-1,0,1} { \fill (\i,\j) circle (1.1pt); }
     \end{scope}
     \draw[black!30] (-1.95,-1.5) rectangle (1.95,1.5);
-    \node[font=\footnotesize, anchor=north] at (0,-1.55) {(b) after $\Zmat$, correlation $0.03$};
+    \node[font=\footnotesize, anchor=north] at (0,-1.55) {(b) $\bar{\bm{z}} = \Zmat^\Tr\ambfloat$, correlation $0.03$};
+  \end{scope}
+  % legend
+  \begin{scope}[shift={(-1.95,-2.2)}, every node/.style={font=\footnotesize, anchor=base west}]
+    \fill (0.05,0) circle (1.1pt);
+    \node at (0.08,-0.07) {integer vector};
+    \draw[semithick, black!55, dashed] (1.75,-0.09) rectangle (2.03,0.09);
+    \node at (2.05,-0.07) {rounding};
+    \filldraw[thick, draw=blue!70!black, fill=blue!12] (3.35,-0.09) rectangle (3.63,0.09);
+    \node at (3.65,-0.07) {integer least squares};
+    \draw[semithick, fill=black, fill opacity=0.06] (6.15,0) ellipse (0.17 and 0.09);
+    \node at (6.32,-0.07) {$95\,\%$ of the float solutions};
   \end{scope}
 \end{tikzpicture}
-\caption{Pull-in regions for the two covariances of Example~2, drawn to
-scale in cycles; dots are integer vectors and the correct one is at the
-centre.  Dashed grey: rounding cells, the unit squares of
-\Cref{eq:la-pullin-round}.  Blue: integer least-squares cells of
-\Cref{eq:la-pullin-ils}, the central one shaded.  Grey ellipse: the
-$95\,\%$ region of the float solution.  In (a) the float solution reaches
-well outside the central square but only to the edge of the central
-hexagon.  In (b) the two kinds of cell nearly coincide, which is why
-rounding matches integer least squares after decorrelation.}
+\caption{Pull-in regions of \Cref{la:ex2} around the correct integer vector, in cycles.}
 \label{fig:la-pullin}
 \end{figure}
 
 \paragraph{Matrix norms and the condition number.}
+The \emph{singular values} $\sigma_i$ of a matrix $\bm{A}$ are the square roots of the eigenvalues of
+$\bm{A}^\Tr\bm{A}$ (\Cref{sec:la-svd}). They give the \emph{spectral norm}, the \emph{Frobenius norm}, and the
+\emph{condition number} $\kappa_2$:
 \begin{equation}
 \lVert\bm{A}\rVert_2 = \sigma_{\max}(\bm{A}),
 \qquad
 \lVert\bm{A}\rVert_F = \Bigl(\sum_{i,j} a_{ij}^2\Bigr)^{1/2}
   = \Bigl(\sum_i \sigma_i^2\Bigr)^{1/2},
 \qquad
-\kappa_2(\bm{A}) = \frac{\sigma_{\max}}{\sigma_{\min}}.
+\kappa_2(\bm{A}) = \frac{\sigma_{\max}}{\sigma_{\min}} .
 \label{eq:la-matnorms}
 \end{equation}
-The condition number bounds how far relative errors in the data can grow in
-the solution.  In floating point a solve loses roughly $\log_{10}\kappa$ of
-the 16 significant digits that double precision carries, and forming normal
-equations squares it: $\kappa_2(\bm{A}^\Tr\bm{A}) = \kappa_2(\bm{A})^2$
-\cite{higham2002accuracy}.
+The condition number bounds how much a relative error of the data can grow in the solution. A solve in floating point
+loses about $\log_{10}\kappa_2$ of its digits, and double precision has 16. Normal equations square the condition
+number, $\kappa_2(\bm{A}^\Tr\bm{A}) = \kappa_2(\bm{A})^2$ \cite{higham2002accuracy}. For a covariance $\kappa_2$ is the
+squared axis ratio of the error ellipse. The decorrelation of \Cref{la:ex2} lowers it from 50.1 to 7.8.
 
-\paragraph{Example 3 (dilution of precision is a matrix norm).}
-\phantomsection\label{la:ex3}%
-With unit weights, $\covM_{\hat x} = (\bm{G}^\Tr\bm{G})^{-1} =
-\bm{V}\bm{\Sigma}^{-2}\bm{V}^\Tr$, so
+\paragraph{Example 3 (dilution of precision as a matrix norm).}\refstepcounter{example}\label{la:ex3}%
+With unit weights, position and clock have the covariance $(\bm{G}^\Tr\bm{G})^{-1}$. The geometric dilution of precision
+(GDOP) is the square root of its trace. It equals the Frobenius norm of the pseudoinverse
+$\bm{G}^{+} = (\bm{G}^\Tr\bm{G})^{-1}\bm{G}^\Tr$ (\Cref{sec:la-pinv}):
 \begin{equation}
 \mathrm{GDOP} = \sqrt{\operatorname{tr}\,(\bm{G}^\Tr\bm{G})^{-1}}
   = \Bigl(\sum_i \sigma_i^{-2}\Bigr)^{1/2}
   = \lVert\bm{G}^{+}\rVert_F .
 \label{eq:la-gdop}
 \end{equation}
-For \Cref{fig:la-skyplot} the singular values of $\bm{G}$ are $3.331$,
-$1.668$, $1.331$ and $0.590$, and both sides equal $1.9705$.  The spectral
-norm $\lVert\bm{G}^{+}\rVert_2 = 1/\sigma_{\min} = 1.694$ is the largest
-gain from a unit-norm vector of range errors to position and clock.  GDOP
-averages over all directions; the spectral norm is the worst case.  The
-partial measures are HDOP $0.983$, VDOP $1.423$ and TDOP $0.944$.
+The singular values of $\bm{G}$ are 3.331, 1.668, 1.331, and 0.590, so the GDOP is 1.9705. Its square is the sum of the
+squares of three parts: 0.983 for the horizontal position (HDOP), 1.423 for the height (VDOP), and 0.944 for the clock
+(TDOP).
 
-\paragraph{Example 4 (a determinant does not measure conditioning).}
-\phantomsection\label{la:ex4}%
-Scaling an $n \times n$ matrix by $c$ gives $\det(c\bm{N}) = c^{\,n}\det\bm{N}$
-but leaves $\kappa(c\bm{N}) = \kappa(\bm{N})$.  For the code-only normal
-matrix with five parameters (east, north, up, clock, zenith wet delay, the
-state of \dcref{sec:estinfra-wls}{the WLS seed of the Estimator
-Infrastructure document}) and weights $1/\sigma^2$:
+GDOP adds the variances of all directions. The spectral norm $\lVert\bm{G}^{+}\rVert_2 = 1/\sigma_{\min} = 1.694$
+describes the worst case. No vector of range errors with unit length moves position and clock by more than this value.
+
+\paragraph{Example 4 (determinant and condition number).}\refstepcounter{example}\label{la:ex4}%
+Multiplying an $n \times n$ matrix by a factor $f$ multiplies its determinant by $f^{\,n}$ and leaves its condition
+number unchanged. A determinant is therefore a poor test of the rank. The engine has one such test. An undifferenced
+Kalman filter takes its first receiver clock from a least-squares solution for the position, the clock, and the zenith
+wet delay (\dcref{sec:estinfra-wls}{the chapter on initial values}). The table shows the normal matrix of this solution
+for the simulated epoch, here with equal weights and the mapping function $1/\sinel$:
 \begin{center}
 \small
 \begin{tabular}{@{}lrr@{}}
 \toprule
-$\sigma$ & $\det\bm{N}$ & $\kappa(\bm{N})$ \\
+$\sigma_\code$ & $\det\bm{N}$ & $\kappa_2(\bm{N})$ \\
 \midrule
-$0.3$~m & $2.8\times10^{6}$  & $1.93\times10^{3}$ \\
-$1$~m   & $16.4$             & $1.93\times10^{3}$ \\
-$3$~m   & $2.8\times10^{-4}$ & $1.93\times10^{3}$ \\
-$5$~m   & $1.7\times10^{-6}$ & $1.93\times10^{3}$ \\
+\SI{0.3}{m} & $2.8\times10^{6}$  & $1.93\times10^{3}$ \\
+\SI{1}{m}   & $16.4$             & $1.93\times10^{3}$ \\
+\SI{3}{m}   & $2.8\times10^{-4}$ & $1.93\times10^{3}$ \\
+\SI{5}{m}   & $1.7\times10^{-6}$ & $1.93\times10^{3}$ \\
 \bottomrule
 \end{tabular}
 \end{center}
-A guard that rejects the solution when the determinant falls below a fixed
-threshold, such as \dcref{eq:estinfra-wls-detguard}{the determinant guard of
-the WLS seed}, responds to the variance units and not to the geometry: the
-same satellites pass easily at $0.3$~m and approach the threshold as the
-variances grow.  A scale-invariant rank test compares each singular value
-with the largest (for a symmetric positive semidefinite matrix, the
-eigenvalues) and counts those below $\tau\,\sigma_{\max}$.  The table also
-prices the zenith delay: $\kappa(\bm{G}^\Tr\bm{G})$ is $31.8$ for position
-and clock alone and $1933$ once the delay joins them, because its mapping
-function (roughly $1/\sin e$) is one more function of elevation that the up
-and clock columns nearly reproduce.
+The engine refuses the solution when $\det\bm{N} \le 10^{-6}$ (\dcref{eq:estinfra-wls-detguard}{the same chapter}). The
+determinant falls with $\sigma_\code^{-10}$ and reaches this limit at $\sigma_\code = \SI{5.3}{m}$. With more noise the
+engine refuses a geometry that it accepts with less. A sound test of the rank compares the singular values with the
+largest one (\Cref{sec:la-rank}).
+
+The wet delay raises $\kappa_2(\bm{N})$ from 31.8 to 1933, because its column is nearly a combination of the up column
+and the clock column.
 
 % ------------------------------------------------------------
-\subsection{Hermitian matrices}\label{sec:la-hermitian}
+\subsection{Symmetric matrices}\label{sec:la-hermitian}
 
-A matrix is Hermitian when it equals its conjugate transpose,
-$\bm{A} = \bm{A}^{\mathsf{H}}$.  For real matrices that is symmetry, and
-every covariance, weight, normal and Kalman covariance matrix in GNSS
-estimation is real symmetric.  The spectral theorem gives
+Covariances, weight matrices, and normal matrices are real and symmetric. Such a matrix has real eigenvalues
+$\lambda_i$ and orthonormal eigenvectors, the columns of $\bm{V}$:
 \begin{equation}
 \bm{Q} = \bm{V}\bm{\Lambda}\bm{V}^\Tr,
 \qquad
 \bm{V}^\Tr\bm{V} = \bm{I},
 \qquad
-\lambda_i \in \mathbb{R},
+\bm{\Lambda} = \operatorname{diag}(\lambda_i),
+\qquad
+\lambda_i \in \mathbb{R} .
 \label{eq:la-spectral}
 \end{equation}
-and a covariance matrix is positive semidefinite, $\lambda_i \ge 0$.  The
-eigenvalues bound the variance in any direction $\bm{d}$ (the Rayleigh
-quotient):
+A covariance is also positive semidefinite, so $\lambda_i \ge 0$. Its eigenvalues bound the variance in any direction
+$\bm{d}$:
 \begin{equation}
 \lambda_{\min} \le
   \frac{\bm{d}^\Tr\bm{Q}\,\bm{d}}{\bm{d}^\Tr\bm{d}}
-  \le \lambda_{\max}.
+  \le \lambda_{\max} .
 \label{eq:la-rayleigh}
 \end{equation}
-Complex Hermitian matrices appear one level down, in the receiver's signal
-processing (Example~7).
+The complex counterpart of a symmetric matrix is a \emph{Hermitian} matrix, which equals its conjugate transpose
+$\bm{A}^{\mathsf{H}}$ (\Cref{la:ex7}).
 
-\paragraph{Example 5 (an error ellipse is an eigendecomposition).}
-\phantomsection\label{la:ex5}%
-Code-only solution for \Cref{fig:la-skyplot} with $\sigma = 0.3$~m.  The
-horizontal block of $\covM_{\hat x} = \sigma^2(\bm{G}^\Tr\bm{G})^{-1}$ is
+\paragraph{Example 5 (error ellipse).}\refstepcounter{example}\label{la:ex5}%
+The eigenvectors of a covariance are the axes of its error ellipse, and the square roots of the eigenvalues are the
+semi-axes. In the covariance $\covM_{\hat x} = \sigma_\code^2(\bm{G}^\Tr\bm{G})^{-1}$ of the simulated epoch the
+horizontal block is
 \begin{equation*}
 \bm{Q}_{EN} = \begin{bmatrix} 0.0337 & 0.0053 \\ 0.0053 & 0.0533 \end{bmatrix}\ \mathrm{m}^2 .
 \end{equation*}
-Its eigenvalues, $0.0547$ and $0.0324$~m$^2$, give $1\sigma$ semi-axes of
-$0.234$ and $0.180$~m.  A $95\,\%$ region in two dimensions scales them by
-$\sqrt{\chi^2_{2}(0.95)} = 2.448$, to $0.572$ by $0.440$~m, with the major
-axis along the first eigenvector at azimuth $14.1^\circ$.  The vertical
-standard deviation is larger, $0.427$~m, for the reason Example~8 gives.
+Its eigenvalues are 0.0547 and \SI{0.0324}{m^2}, so the $1\sigma$ ellipse has the semi-axes 0.234 and \SI{0.180}{m}. The
+ellipse for a probability of $95\,\%$ is larger by the factor 2.448, the square root of the $95\,\%$ quantile of the
+$\chi^2$ distribution with two degrees of freedom. Its semi-axes are 0.572 and \SI{0.440}{m}, and its major axis points
+to the azimuth $14.1^\circ$. The height is less certain, with a standard deviation of \SI{0.427}{m} (\Cref{la:ex8}).
 
-\paragraph{Cholesky: whitening, simulation, decorrelation.}
-A symmetric positive definite matrix factors as $\bm{Q} = \bm{L}\bm{L}^\Tr$
-with $\bm{L}$ lower triangular.  The factor is used for
+\paragraph{Cholesky factorization.}
+A symmetric positive definite matrix has a factorization $\bm{Q} = \bm{L}\bm{L}^\Tr$ with a lower triangular $\bm{L}$.
+The factor has four uses:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
-\item solving the normal equations, at half the cost of an LU factorisation
-      and without pivoting;
-\item whitening correlated observations: $\bm{L}^{-1}\bm{y}$ has identity
-      covariance (the network estimator whitens its correlated
-      ionosphere-constraint and extra-wide-lane row blocks this way, in
-      \texttt{networkWriteWhitenedRows},
-      \texttt{src/core/network/assembly/StationBuild.cpp});
-\item simulating correlated noise: $\bm{\varepsilon} = \bm{L}\bm{z}$ with
-      $\bm{z}\sim N(\bm{0},\bm{I})$;
-\item in the form $\ambcov = \Lmat^\Tr\Dmat\Lmat$, the LAMBDA decorrelation
-      and search (\dcref{eq:ldlt}{the $\mathrm{LDL}^\Tr$ factorisation of the
-      Ambiguity Resolution document}).
+\item \emph{Normal equations.} The factorization costs half as much as an LU factorization and is stable without
+      pivoting.
+\item \emph{Whitening.} The factor $\bm{L}^{-1}$ gives correlated observations unit covariance (\Cref{sec:la-norms}). The
+      network whitens the station states that it carries from the last epoch, and they enter the new solve as rows of
+      unit weight (\dcref{sec:net-vehicle-block}{the chapter on the network's float ambiguities}).
+\item \emph{Simulation.} For $\bm{z}\sim N(\bm{0},\bm{I})$ the vector $\bm{L}\bm{z}$ is noise with the covariance
+      $\bm{Q}$.
+\item \emph{Integer search.} The search starts from the variant $\ambcov = \Lmat^\Tr\Dmat\Lmat$ with a unit lower
+      triangular $\Lmat$ and a diagonal $\Dmat$ (\dcref{eq:ldlt}{the chapter on integer ambiguities}).
 \end{itemize}
 
-\paragraph{Example 6 (double differences share a reference satellite).}
-\phantomsection\label{la:ex6}%
-With undifferenced variance $\sigma^2$ on every phase observation, $n$
-double differences (\dcref{sec:dd}{the double-difference section of the
-Foundations document}) against one reference satellite have
+\paragraph{Example 6 (correlation of double differences).}\refstepcounter{example}\label{la:ex6}%
+Let every phase observation have the variance $\sigma^2$. Then $n$ double differences against one pivot satellite
+(\dcref{sec:dd}{the chapter on differences}) have the covariance
 \begin{equation}
 \bm{Q}_{\dd{}} = 2\sigma^2\bigl(\bm{I}_n + \bm{1}\bm{1}^\Tr\bigr),
 \qquad
 \bm{Q}_{\dd{}}^{-1} = \frac{1}{2\sigma^2}
-  \Bigl(\bm{I}_n - \frac{\bm{1}\bm{1}^\Tr}{n+1}\Bigr),
+  \Bigl(\bm{I}_n - \frac{\bm{1}\bm{1}^\Tr}{n+1}\Bigr) ,
 \label{eq:la-ddcov}
 \end{equation}
-the inverse following from the Sherman--Morrison formula.  The eigenvalues
-are $2\sigma^2$ with multiplicity $n-1$ and $2\sigma^2(n+1)$ along
-$\bm{1}$.  For eight satellites ($n = 7$) and $\sigma = 3$~mm they are
-$18$~mm$^2$ six times and $144$~mm$^2$ once.  The reference satellite's
-error enters every double difference, so the common-mode direction carries
-eight times the variance of any other.  Treating the double differences as
-independent, each with its true variance $4\sigma^2$, overweights that
-common mode by a factor of 4 and underweights every other direction by a
-factor of 2.  The inverse above, or whitening by the Cholesky factor,
-weights them correctly.
+where $\bm{1}$ is the vector of ones. The inverse follows from the Sherman--Morrison formula. The noise of the pivot
+satellite enters every double difference. It makes their \emph{common mode}, the direction $\bm{1}$, less certain than
+the other directions.
 
-\paragraph{Example 7 (antenna arrays: a complex Hermitian covariance).}
-\phantomsection\label{la:ex7}%
-An array of $M$ elements sampling complex baseband (I/Q) snapshots
-$\bm{s}(t) \in \mathbb{C}^M$ has the spatial covariance
+Weights for independent double differences assume the variance $4\sigma^2$ in every direction. For eight satellites
+($n = 7$) and $\sigma = \SI{3}{mm}$ no direction gets the correct weight:
+\begin{center}
+\small
+\begin{tabular}{@{}llrl@{}}
+\toprule
+Direction & \multicolumn{2}{l}{Eigenvalue of $\bm{Q}_{\dd{}}$} & Weight from $4\sigma^2$ \\
+\midrule
+common mode & $2\sigma^2(n+1)$ & \SI{144}{mm^2} & 4 times too large \\
+the six others & $2\sigma^2$ & \SI{18}{mm^2} & half of the correct weight \\
+\bottomrule
+\end{tabular}
+\end{center}
+The Kalman filter uses the full covariance of its differenced observations (\dcref{eq:bssd-noise}{the chapter on
+differences}).
+
+\paragraph{Example 7 (Hermitian covariance of an antenna array).}\refstepcounter{example}\label{la:ex7}%
+An array of $M$ antenna elements delivers complex samples $\bm{y}(t) \in \mathbb{C}^M$ with the covariance
 \begin{equation}
-\bm{C}_s = \mathsf{E}\{\bm{s}\,\bm{s}^{\mathsf{H}}\}
-  = \sum_k p_k\,\bm{\alpha}(\theta_k)\,\bm{\alpha}(\theta_k)^{\mathsf{H}}
-  + \sigma_n^2\bm{I},
+\bm{C}_y = \mathsf{E}\{\bm{y}\,\bm{y}^{\mathsf{H}}\}
+  = \sum_k p_k\,\bm{s}(\beta_k)\,\bm{s}(\beta_k)^{\mathsf{H}}
+  + \sigma_n^2\bm{I} .
 \label{eq:la-array}
 \end{equation}
-which is Hermitian and positive definite; $\bm{\alpha}(\theta)$ is the
-steering vector of a source at angle $\theta$ and $p_k$ its power.  GNSS
-signals arrive 20 to 30~dB below the thermal noise, so the eigenvectors with
-large eigenvalues belong to interference.  Projecting onto their orthogonal
-complement,
-$\bm{\Pi}^{\perp} = \bm{I} - \bm{U}_J\bm{U}_J^{\mathsf{H}}$,
-removes the interference without knowing where the satellites are
-\cite{kaplan2017understanding}.  With four elements at half-wavelength
-spacing, a jammer at $40^\circ$ with a jammer-to-noise ratio of $40$~dB, a
-satellite at $-15^\circ$ with a signal-to-noise ratio of $-20$~dB, and 4000
-snapshots:
-\begin{itemize}[leftmargin=*, itemsep=1pt]
-\item the sample covariance has eigenvalues $0.98$, $1.00$, $1.03$ and
-      $39\,648$ (noise power 1).  One stands out, near $M$ times the jammer
-      power; the satellite does not show in the spectrum at all;
-\item the projection attenuates the jammer direction by $77.9$~dB and costs
-      the satellite direction $0.09$~dB.
-\end{itemize}
+Source $k$ has the power $p_k$ and the direction $\beta_k$. The \emph{steering vector} $\bm{s}(\beta)$ is the response
+of the array to a wave from direction $\beta$, and $\sigma_n^2$ is the power of the noise. GNSS signals arrive 20 to
+\SI{30}{dB} below the noise, so a large eigenvalue belongs to interference. Let $\bm{U}_J$ hold the eigenvectors of the
+interference. The projection $\bm{\Pi}^{\perp} = \bm{I} - \bm{U}_J\bm{U}_J^{\mathsf{H}}$ then removes it without any
+knowledge of the satellites \cite{kaplan2017understanding}.
+
+In the example, four elements half a wavelength apart receive a jammer at $40^\circ$ and a satellite at $-15^\circ$. The
+jammer is \SI{40}{dB} above the noise and the satellite \SI{20}{dB} below it. The covariance of 4000 samples has the
+eigenvalues 0.98, 1.00, 1.03, and \num{39648} in units of the noise power. The last one is about $M$ times the power of
+the jammer. No eigenvalue reveals the satellite. The projection attenuates the jammer by \SI{77.9}{dB} and the satellite
+by \SI{0.09}{dB}. The table gives the power of the satellite relative to that of jammer and noise together:
 \begin{center}
 \small
 \begin{tabular}{@{}lr@{}}
 \toprule
-Array weights & Output signal-to-jammer-plus-noise ratio \\
+Method & Ratio \\
 \midrule
-Single element & $-60.0$~dB \\
-Beam steered at the satellite & $-43.3$~dB \\
-Projection, then beam & $-14.1$~dB \\
-MVDR, $\bm{w} \propto \bm{C}_s^{-1}\bm{\alpha}(\theta_{\mathrm{sat}})$ & $-14.1$~dB \\
+Single element & \SI{-60.0}{dB} \\
+Beam toward the satellite & \SI{-43.3}{dB} \\
+Projection, then the beam & \SI{-14.1}{dB} \\
+Weights $\bm{C}_y^{-1}\bm{s}(\beta_{\mathrm{sat}})$ & \SI{-14.1}{dB} \\
 \bottomrule
 \end{tabular}
 \end{center}
-The last two recover the full array gain of a clean sky,
-$-20~\mathrm{dB} + 10\log_{10}4 = -14.0$~dB.  Correlation with the spreading
-code then lifts the signal above the noise as usual.
+The weights in the last row minimize the output power for a fixed gain toward the satellite. The last two rows come
+close to the limit $-20 + 10\log_{10}4 = -14.0$~dB, which the beam reaches without a jammer.
 
-\paragraph{Keeping a Kalman covariance symmetric and positive definite.}
-Rounding error erodes symmetry and positive definiteness in the short-form
-update $(\bm{I} - \Kgain\jacH)\covM$, most of all when states with
-millimetre-level uncertainty (converged ambiguities) share the matrix with
-states whose uncertainty is kilometres (a freshly initialised clock).  The
-engine uses the Joseph form and symmetrises the result
-(\dcref{eq:kf-joseph}{the Joseph-form update of the Kalman filter
-document}).  Square-root and UD filters go further: they carry a factor
-$\bm{S}$ with $\covM = \bm{S}\bm{S}^\Tr$ and
-$\kappa(\bm{S}) = \sqrt{\kappa(\covM)}$ \cite{bierman1977factorization}.
-These, and not the pseudoinverse, are the tools for a filter whose code and
-phase precisions differ by three orders of magnitude.
+\paragraph{Covariance of a Kalman filter.}
+Rounding can destroy the symmetry and the positive definiteness of a covariance in the short update
+$(\bm{I} - \Kgain\jacH)\covM$. The risk grows with the range of the variances. In the Kalman filter of the engine a new
+ambiguity has the variance $10^{6}\,\mathrm{m}^2$, and an ambiguity difference that the filter holds at its integer has
+about $10^{-7}\,\mathrm{m}^2$ or less. The filter therefore uses the Joseph form and replaces the result by its symmetric
+part (\dcref{eq:kf-joseph}{the filter chapter}).
+
+A square-root filter carries a factor of $\covM$, whose condition number is only the square root of $\kappa_2(\covM)$
+\cite{bierman1977factorization}. The engine carries the full covariance in double precision.
 
 % ------------------------------------------------------------
-\subsection{The singular value decomposition}\label{sec:la-svd}
+\subsection{Singular value decomposition}\label{sec:la-svd}
 
-Every real $m \times n$ matrix factors as
+Every real $m \times n$ matrix of rank $q$ has the decomposition
 \begin{equation}
-\bm{A} = \bm{U}\bm{\Sigma}\bm{V}^\Tr = \sum_{i=1}^{r}\sigma_i\,\bm{u}_i\bm{v}_i^\Tr,
+\bm{A} = \bm{U}\bm{\Sigma}\bm{V}^\Tr = \sum_{i=1}^{q}\sigma_i\,\bm{u}_i\bm{v}_i^\Tr,
 \qquad
-\sigma_1 \ge \sigma_2 \ge \dots \ge \sigma_r > 0,
+\sigma_1 \ge \sigma_2 \ge \dots \ge \sigma_q > 0 .
 \label{eq:la-svd}
 \end{equation}
-with orthonormal $\bm{u}_i$ in observation space and $\bm{v}_i$ in
-parameter space.  A parameter change along $\bm{v}_i$ moves the
-observations by $\sigma_i$ along $\bm{u}_i$.  The $\sigma_i^2$ are the
-eigenvalues of $\bm{A}^\Tr\bm{A}$, and for a symmetric positive
-semidefinite matrix the eigenvalues and singular values coincide.  The
-numerical rank is the number of $\sigma_i$ above a tolerance $\tau\sigma_1$.
-The $\bm{v}_i$ with $\sigma_i \approx 0$ span the null space: parameter
-combinations the data cannot see.  In a network that estimates every
-receiver and satellite clock, adding one constant to all of them leaves
-every observation unchanged, so a zero singular value is structural there
-(Example~13; \dcref{sec:net-example}{the two-receiver worked example of the
-Network-mode document}).  The network estimator counts such directions from
-the eigenvalues of its reduced normals before every solve
-(\dcref{sec:net-sbasis}{the S-basis section of the Network-mode document}).
+The $\bm{u}_i$ are orthonormal directions in the space of the observations, and the $\bm{v}_i$ are orthonormal
+directions in the space of the parameters. A unit change of the parameters along $\bm{v}_i$ moves the observations by
+$\sigma_i$ along $\bm{u}_i$. A small $\sigma_i$ therefore marks a combination of parameters that the data determine
+poorly. The combinations that change no observation form the \emph{null space} (\Cref{sec:la-rank}). The $\sigma_i^2$ are
+the nonzero eigenvalues of $\bm{A}^\Tr\bm{A}$. For a symmetric positive semidefinite matrix, singular values and
+eigenvalues are equal.
 
-\paragraph{Example 8 (the weakest direction of the geometry).}
-\phantomsection\label{la:ex8}%
-The right singular vector for the smallest singular value of $\bm{G}$
-($0.590$) is
+\paragraph{Example 8 (weakest direction of the geometry).}\refstepcounter{example}\label{la:ex8}%
+The smallest singular value of $\bm{G}$ is 0.590. Its parameter direction is
 \begin{equation*}
 \bm{v}_4 = (-0.03,\ -0.14,\ 0.83,\ 0.54)
 \quad\text{in (east, north, up, clock).}
 \end{equation*}
-Raising the antenna by $0.83$~m while advancing the clock by $0.54$~m
-changes the eight ranges by $0.32$~m at most.  The clock column is all ones
-and the up column is $-\sin e_\sat$, negative for every satellite above the
-horizon, so the two columns are close to parallel: the up and clock
-estimates correlate at $+0.93$, and VDOP ($1.42$) exceeds HDOP ($0.98$).
-Satellites below the horizon would break the near-parallelism, which is why
-ground-based GNSS measures height worse than horizontal position.
+An antenna \SI{0.83}{m} higher with a clock \SI{0.54}{m} ahead changes none of the eight ranges by more than
+\SI{0.32}{m}. Apart from the sign, two columns of $\bm{G}$ resemble each other. The clock column contains ones, and the
+up column contains $-\sin\elev_\sat$, which is negative for every satellite above the horizon. The estimates of height
+and clock therefore have a correlation of 0.925, and VDOP (1.42) exceeds HDOP (0.98). Satellites below the horizon would
+separate the two parameters, but a receiver on the ground cannot track them. For this reason GNSS measures the height
+less precisely than the horizontal position.
 
-\paragraph{Example 9 (attitude from antenna baselines).}
-\phantomsection\label{la:ex9}%
-Three antennas on a vehicle give two baselines with known body-frame
-vectors $\bm{b}_k$ ($1.5$~m forward and $1.0$~m to the side) and
-RTK-measured local-frame vectors $\bm{r}_k$.  The attitude is the
-rotation that minimises $\sum_k \lVert\bm{r}_k - \bm{C}\bm{b}_k\rVert^2$
-(Wahba's problem \cite{wahba1965least}).  With
-$\bm{B} = \sum_k \bm{r}_k\bm{b}_k^\Tr = \bm{U}\bm{\Sigma}\bm{V}^\Tr$
-\cite{markley1988attitude},
+\paragraph{Example 9 (attitude from antenna baselines).}\refstepcounter{example}\label{la:ex9}%
+Three antennas on a vehicle form two baselines, \SI{1.5}{m} forward and \SI{1.0}{m} to the side. Their vectors
+$\bm{b}_k$ in the frame of the vehicle are known, and a carrier-phase solution measures them as $\bm{r}_k$ in the local
+frame. The attitude is the rotation $\bm{C}$ that minimizes $\sum_k \lVert\bm{r}_k - \bm{C}\bm{b}_k\rVert^2$. This is
+Wahba's problem \cite{wahba1965least}. The SVD of
+$\bm{B} = \sum_k \bm{r}_k\bm{b}_k^\Tr = \bm{U}\bm{\Sigma}\bm{V}^\Tr$ solves it \cite{markley1988attitude}:
 \begin{equation}
 \hat{\bm{C}} = \bm{U}\,\operatorname{diag}\bigl(1,\ 1,\
   \det(\bm{U}\bm{V}^\Tr)\bigr)\,\bm{V}^\Tr .
 \label{eq:la-wahba}
 \end{equation}
-An unconstrained $3 \times 3$ fit would have nine unknowns and six
-equations; the rotation constraint makes the problem well posed, and the
-SVD solves it in closed form.  With $3$~mm noise on each baseline component
-over 5000 trials, the RMS errors are $0.095^\circ$ in yaw, $0.116^\circ$ in
-pitch and $0.171^\circ$ in roll.  Each error follows its baseline: roll
-depends on the $1.0$~m side baseline ($3$~mm over $1.0$~m is $0.17^\circ$)
-and pitch on the $1.5$~m forward one ($0.11^\circ$).  $\bm{B}$ has rank 2
-(singular values $2.25$, $0.99$ and $0$), and the determinant term fixes
-the third axis.
+With two baselines $\bm{B}$ has rank 2, here with the singular values 2.25, 0.99, and 0. The determinant in
+\Cref{eq:la-wahba} fixes the third axis.
 
-The same step keeps an inertial attitude matrix orthonormal.  Replacing a
-drifted attitude matrix $\bm{C}$ (the $\Cbe$ of the inertial path) by
-$\bm{U}\bm{V}^\Tr$ from its SVD gives the nearest orthogonal matrix in the
-Frobenius norm: in the example
-$\lVert\bm{C}^\Tr\bm{C} - \bm{I}\rVert_F$ drops from $5.2\times10^{-3}$ to
-$9\times10^{-16}$.  The engine applies it during strapdown integration and
-after every attitude feedback (\dcref{sec:imu-mech}{the strapdown section
-of the Inertial Aiding document}).
+With \SI{3}{mm} of noise per component, 5000 trials give RMS errors of $0.095^\circ$ in yaw, $0.116^\circ$ in pitch,
+and $0.171^\circ$ in roll. The forward baseline determines the pitch ($\SI{3}{mm}/\SI{1.5}{m} = 0.115^\circ$), the side
+baseline determines the roll ($\SI{3}{mm}/\SI{1.0}{m} = 0.172^\circ$), and both together determine the yaw.
 
-\paragraph{Example 10 (common-mode error in a regional network).}
-\phantomsection\label{la:ex10}%
-Daily coordinate residuals of the stations in a regional network share a
-common-mode signal from reference-frame, large-scale atmospheric and
-loading errors.  With the residual matrix $\bm{X}$ (days $\times$ stations,
-column means removed), the leading term $\sigma_1\bm{u}_1\bm{v}_1^\Tr$ of its
-SVD estimates that signal: $\bm{u}_1$ carries its time series and
-$\bm{v}_1$ each station's response \cite{dong2006spatiotemporal}.  The
-example is synthetic: up component, 12 stations, 730 days, a
-time-correlated common signal of $2.5$~mm scaled by a station response
-between $0.8$ and $1.2$, and $2.0$~mm of white noise per station.
-\begin{itemize}[leftmargin=*, itemsep=1pt]
-\item The first component carries $66.1\,\%$ of the variance; the next two,
-      $3.9\,\%$ and $3.6\,\%$.
-\item Removing it lowers the mean station RMS from $3.27$~mm to $1.91$~mm,
-      the white-noise level.
-\item The recovered series correlates $0.977$ with the true common mode, and
-      $\bm{v}_1$ correlates $0.962$ with the true station responses.
-\end{itemize}
+\paragraph{Nearest rotation.}
+Each numerical update of an attitude matrix $\bm{C}$ moves it a little away from a rotation. The SVD
+$\bm{C} = \bm{U}\bm{\Sigma}\bm{V}^\Tr$ repairs it, because $\bm{U}\bm{V}^\Tr$ is the nearest orthogonal matrix in the
+Frobenius norm. For a disturbed matrix of \Cref{la:ex9} this step lowers $\lVert\bm{C}^\Tr\bm{C} - \bm{I}\rVert_F$ from
+$5.2\times10^{-3}$ to $9\times10^{-16}$.
 
-\paragraph{Ill-posed inversions: truncated SVD and Tikhonov.}
-Ionospheric and water-vapour tomography lead to systems whose singular
-values decay toward zero with no clear gap.  The least-squares solution
+The inertial integration repairs its matrix $\Cbe$ in this way at the first sample of every epoch interval and at every
+hundredth sample after it. The Kalman filter does so after each correction of the attitude
+(\dcref{sec:imu-mech,sec:imu-splice}{the chapter on inertial aiding}).
+
+\paragraph{Example 10 (common error of a regional network).}\refstepcounter{example}\label{la:ex10}%
+The daily coordinates of neighboring stations share errors of the reference frame, the atmosphere, and loading. The
+matrix $\bm{X}$ holds the residuals of one coordinate, with a row per day and a column per station. Every column has
+the mean zero. The first term $\sigma_1\bm{u}_1\bm{v}_1^\Tr$ of its SVD estimates the common error. The vector
+$\bm{u}_1$ gives the course in time and $\bm{v}_1$ the response of each station \cite{dong2006spatiotemporal}.
+
+The example simulates 12 stations over 730 days. The common signal has a standard deviation of \SI{2.5}{mm}, the white
+noise one of \SI{2.0}{mm}, and the responses lie between 0.8 and 1.2. The first term contains $66.1\,\%$ of the
+variance, and the next two contain $3.9\,\%$ and $3.6\,\%$. Without the first term the mean RMS of a station falls
+from \SI{3.27}{mm} to \SI{1.91}{mm}, the level of the noise. The correlation with the truth is 0.977 for the signal and
+0.962 for the responses.
+
+\paragraph{Ill-posed problems.}
+The SVD writes the least-squares solution as a sum over directions:
 \begin{equation}
-\hat{\bm{x}} = \sum_i \frac{\bm{u}_i^\Tr\bm{y}}{\sigma_i}\,\bm{v}_i
+\hat{\bm{x}} = \sum_i \frac{\bm{u}_i^\Tr\bm{y}}{\sigma_i}\,\bm{v}_i .
 \label{eq:la-svd-solution}
 \end{equation}
-then amplifies noise through the small $\sigma_i$.  Truncated SVD keeps the
-first $k$ terms; Tikhonov regularisation replaces $1/\sigma_i$ by
-$\sigma_i/(\sigma_i^2 + \alpha^2)$.  Both accept bias to reduce variance,
-with $k$ or $\alpha$ chosen from the data (the L-curve, generalised
-cross-validation).  That is a deliberate choice for an ill-posed problem,
-and a different thing from what a default pseudoinverse tolerance does to a
-well-posed one (Example~11).  The engine's SP3 orbit fit solves a
-well-posed least-squares problem through \Cref{eq:la-svd-solution} with a
-relative cutoff (\dcref{sec:prod-trig}{the sidereal-trigonometric fit of
-the Orbit and Clock Product Evaluation document}).
+The noise along $\bm{u}_i$ enters with the factor $1/\sigma_i$. In tomography of the ionosphere or of water vapor the
+$\sigma_i$ decay toward zero without a gap, and the sum amplifies the noise. Two methods accept a bias in exchange for a
+smaller variance. \emph{Truncated SVD} keeps the first $k$ terms. \emph{Tikhonov regularization} with a parameter $\eta$
+replaces $1/\sigma_i$ by $\sigma_i/(\sigma_i^2 + \eta^2)$. The data guide the choice of $k$ or $\eta$, for example
+through the L-curve or generalized cross-validation.
+
+The optional trigonometric orbit fit uses \Cref{eq:la-svd-solution} for another reason. Its problem has full rank, but
+its columns are nearly dependent. Normal equations would square the large condition number (\dcref{sec:prod-trig}{the
+chapter on orbits and clocks}).
 
 % ------------------------------------------------------------
-\subsection{The pseudoinverse}\label{sec:la-pinv}
+\subsection{Pseudoinverse}\label{sec:la-pinv}
 
-The Moore--Penrose pseudoinverse is $\bm{A}^{+} = \bm{V}\bm{\Sigma}^{+}\bm{U}^\Tr$,
-where $\bm{\Sigma}^{+}$ inverts the nonzero singular values and keeps the
-zeros.  It is the unique matrix that satisfies the four Penrose conditions
+The Moore--Penrose pseudoinverse $\bm{A}^{+} = \bm{V}\bm{\Sigma}^{+}\bm{U}^\Tr$ inverts the nonzero singular values
+and keeps the zeros. It is the only matrix with the four Penrose properties:
 \begin{equation}
 \bm{A}\bm{A}^{+}\bm{A} = \bm{A},
 \qquad
@@ -701,84 +647,89 @@ zeros.  It is the unique matrix that satisfies the four Penrose conditions
 \qquad
 (\bm{A}\bm{A}^{+})^\Tr = \bm{A}\bm{A}^{+},
 \qquad
-(\bm{A}^{+}\bm{A})^\Tr = \bm{A}^{+}\bm{A}.
+(\bm{A}^{+}\bm{A})^\Tr = \bm{A}^{+}\bm{A} .
 \label{eq:la-penrose}
 \end{equation}
-Three cases matter in GNSS.
+The rank of $\bm{A}$ decides what the product $\bm{A}^{+}\bm{y}$ means:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
-\item \emph{Full column rank}, as in ordinary positioning:
-      $\bm{A}^{+} = (\bm{A}^\Tr\bm{A})^{-1}\bm{A}^\Tr$, so the pseudoinverse is
-      least squares computed through the SVD.  With weights,
-      $\hat{\bm{x}} = (\bm{W}^{1/2}\bm{A})^{+}\,\bm{W}^{1/2}\bm{y}$; applying
-      $\bm{A}^{+}$ to $\bm{y}$ directly drops the weights.
-\item \emph{Rank deficient}, as with a datum defect: $\bm{A}^{+}\bm{y}$ is the
-      least-squares solution of minimum norm.  It is orthogonal to the null
-      space, which means it chooses a datum without saying so (Example~13;
-      \cite{teunissen1985generalised}).
-\item \emph{Numerically rank deficient}: singular values below $\tau\sigma_1$
-      count as zero.  Deliberate truncation regularises an ill-posed problem
-      (\Cref{sec:la-svd}); a default tolerance applied to a badly scaled but
-      well-posed problem discards real information (Example~11).
+\item \emph{Full column rank.} $\bm{A}^{+} = (\bm{A}^\Tr\bm{A})^{-1}\bm{A}^\Tr$, so $\bm{A}^{+}\bm{y}$ is the solution
+      of ordinary least squares. It ignores the weights. The weighted solution is
+      $(\bm{W}^{1/2}\bm{A})^{+}\,\bm{W}^{1/2}\bm{y}$.
+\item \emph{Rank defect.} Infinitely many solutions fit the data equally well, and $\bm{A}^{+}\bm{y}$ is the one with
+      the smallest norm. It is orthogonal to the null space. The pseudoinverse makes this choice without a warning
+      (\Cref{la:ex13}).
 \end{itemize}
-In the engine the pseudoinverse appears in two full-rank roles: the SP3
-orbit fit above, and the fallback of the Kalman gain solve when the
-$\mathrm{LDL}^\Tr$ factorisation of $\Smat$ fails (\dcref{sec:kf-update}{the
-measurement-update section of the Kalman filter document}).
+Rounding turns a singular value of zero into a small number, so software drops all values below a small multiple of the
+largest one. In a problem of full rank with badly scaled parameters this step discards information (\Cref{la:ex11}).
 
-\paragraph{Example 11 (metre-level code, millimetre-level phase).}
-\phantomsection\label{la:ex11}%
-One epoch of code and phase, \Cref{eq:la-single-epoch}, with float
-ambiguities estimated as corrections to a priori values and a position
-offset of $(3,\,-2,\,5)$~m.  The phase-to-code weight ratio is
-$(\sigma_\code/\sigma_\phaseo)^2$: $10^4$ for the geodetic receiver and
-$2.25\times10^6$ for the low-cost one.  Each solver column gives the
-position error against a stable reference, SVD least squares on the
-whitened system in double precision.
+\paragraph{Test with a singular covariance.}
+The covariance in a test statistic can be singular. A pseudoinverse then takes the place of the inverse, and the test
+must count the rank. Let $\bm{t}$ be a normally distributed vector with expectation zero, whose covariance has the
+eigenvalues $\lambda_k$ and the eigenvectors $\bm{v}_k$. The statistic
+\begin{equation}
+T = \sum_{\lambda_k \ge \tau}
+    \frac{(\bm{v}_k^\Tr\bm{t})^2}{\lambda_k}
+  \sim \chi^2_q ,
+\qquad
+q = \#\{k : \lambda_k \ge \tau\},
+\label{eq:la-counted-rank}
+\end{equation}
+uses only the $q$ directions whose variance reaches the limit $\tau$, and $q$ is its number of degrees of freedom. A
+fault along any other direction stays invisible. The network uses this form in the block test of a line of sight and in
+the congruence test of a station (\dcref{sec:stoch-block,sec:stoch-instruments}{the chapter on the network's quality
+control}).
+
+\paragraph{Example 11 (code and phase in one adjustment).}\refstepcounter{example}\label{la:ex11}%
+One epoch of code and phase (\Cref{eq:la-single-epoch}) has 16 observations and 12 parameters. Case~1 of this example has
+the noise of the simulated epoch, case~2 has a noisier code, and case~3 repeats case~1 with the clock in seconds. The
+weights of phase and code have the ratio $(\sigma_\code/\sigma_\phaseo)^2$, which is $10^4$ in cases 1 and~3 and
+$2.25\times10^6$ in case~2.
+
+The true position lies $(3,\,-2,\,5)$~m from the a~priori position. The table compares four methods with an SVD solution
+of the whitened system in double precision. Its last four columns give the largest difference in a component of the
+position:
 \begin{center}
 \footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrrrrrr@{}}
+\begin{tabular}{@{}crrrrrrrr@{}}
 \toprule
-& & & \multicolumn{2}{c}{double precision} & \multicolumn{2}{c}{single precision} \\
-\cmidrule(lr){4-5}\cmidrule(l){6-7}
-Case & $\kappa(\bm{W}^{1/2}\bm{A})$ & $\kappa(\bm{N})$ & Cholesky on $\bm{N}$
-  & $\bm{N}^{+}$ & normal eqs. & QR on $\bm{W}^{1/2}\bm{A}$ \\
+& & & & & \multicolumn{2}{c}{Double precision} & \multicolumn{2}{c}{Single precision} \\
+\cmidrule(lr){6-7}\cmidrule(l){8-9}
+Case & $\sigma_\code$ & $\sigma_\phaseo$ & $\kappa_2(\bm{W}^{1/2}\bm{A})$ & $\kappa_2(\bm{N})$ & Cholesky on $\bm{N}$
+  & $\bm{N}^{+}$ & inverse of $\bm{N}$ & QR on $\bm{W}^{1/2}\bm{A}$ \\
 \midrule
-Geodetic & $1.8\times10^{3}$ & $3.4\times10^{6}$ & $<1$\,\si{\micro\metre} & $<1$\,\si{\micro\metre} & $8.3$~cm & \SI{7}{\micro\metre} \\
-Low-cost & $2.8\times10^{4}$ & $7.6\times10^{8}$ & $<1$\,\si{\micro\metre} & $<1$\,\si{\micro\metre} & $\mathbf{42}$~\textbf{m} & \SI{3}{\micro\metre} \\
-Clock in seconds & $4.6\times10^{11}$ & $2.1\times10^{23}$ & $<1$\,\si{\micro\metre} & $\mathbf{5.1}$~\textbf{m} & $6.9$~cm & \SI{2}{\micro\metre} \\
+1 & \SI{0.3}{m} & \SI{3}{mm} & $1.8\times10^{3}$ & $3.4\times10^{6}$ & $<\SI{1}{\micro\metre}$ & $<\SI{1}{\micro\metre}$
+  & \SI{8.3}{cm} & \SI{7}{\micro\metre} \\
+2 & \SI{3}{m} & \SI{2}{mm} & $2.8\times10^{4}$ & $7.6\times10^{8}$ & $<\SI{1}{\micro\metre}$ & $<\SI{1}{\micro\metre}$
+  & \SI{42}{m} & \SI{3}{\micro\metre} \\
+3 & \SI{0.3}{m} & \SI{3}{mm} & $4.6\times10^{11}$ & $2.1\times10^{23}$ & $<\SI{1}{\micro\metre}$
+  & \SI{5.1}{m} & \SI{6.9}{cm} & \SI{2}{\micro\metre} \\
 \bottomrule
 \end{tabular}
 \end{center}
 \begin{itemize}[leftmargin=*, itemsep=1pt]
-\item \emph{Not near-singular.}  Double precision carries about 16 digits,
-      and $\kappa(\bm{N})$ between $10^6$ and $10^9$ leaves 7 to 10 of them.
-      The weight matrix is diagonal, so its inverse is exact however wide
-      its range.
-\item \emph{The weight range costs digits through the normal equations},
-      because $\kappa(\bm{N}) = \kappa(\bm{W}^{1/2}\bm{A})^2$.  In single
-      precision that is the difference between $42$~m and \SI{3}{\micro\metre} in the
-      low-cost case.  QR on the whitened system never forms $\bm{N}$.
-\item \emph{Units, not information.}  A clock parameter in seconds
-      multiplies its column by $\sLight = 2.998\times10^8$~m/s and drives
-      $\kappa(\bm{N})$ to $2.1\times10^{23}$.  Cholesky is insensitive to
-      this kind of diagonal scaling and still returns the position within
-      \SI{1}{\micro\metre}.  The pseudoinverse of $\bm{N}$ with numpy's default relative
-      tolerance ($10^{-15}\sigma_1$) sets 11 of its 12 singular values to
-      zero and returns the a priori position unchanged: a $5.1$~m error with
-      no warning.
+\item \emph{Double precision copes with the weights.} With $\kappa_2(\bm{N})$ between $10^6$ and $10^9$ it keeps 7 to
+      10 of its 16 digits.
+\item \emph{Normal equations cost digits}, because they square the condition number. In single precision case~2 loses
+      the position. A QR factorization of the whitened system keeps it within \SI{3}{\micro\metre}.
+\item \emph{A unit can look like a rank defect.} A clock in seconds multiplies its column by
+      $\sLight = \SI{2.998e8}{m/s}$. The pseudoinverse of $\bm{N}$ with the default tolerance of numpy,
+      $10^{-15}\sigma_1$, then sets 11 of the 12 singular values to zero. It returns the a~priori position without a
+      warning. The Cholesky factorization hardly reacts to such a scaling.
 \end{itemize}
-The remedies are consistent units (the clock in metres, unknowns as
-corrections to a priori values), whitening followed by QR or by Cholesky in
-double precision, and square-root forms in filters.  The pseudoinverse is
-not a remedy for ill-conditioning.
+The network carries the covariance of its satellite parameters from epoch to epoch. It scales this matrix to a unit
+diagonal before it factors it, so the units have no influence on the rank test (\dcref{sec:net-carry-border}{the chapter
+on carried information}).
 
-\paragraph{Example 12 (what phase adds to a single epoch).}
-\phantomsection\label{la:ex12}%
-Order the parameters of \Cref{eq:la-single-epoch} as the position and clock
-$\bm{x}$ followed by the ambiguities $N_1,\dots,N_m$, with
-$\bm{W}_\code = \sigma_\code^{-2}\bm{I}$ and
-$\bm{W}_\phaseo = \sigma_\phaseo^{-2}\bm{I}$.  The normal matrix is
+% ------------------------------------------------------------
+\subsection{Elimination of parameters}\label{sec:la-elimination}
+
+Normal equations with two groups of parameters allow a solution in two steps. The first step eliminates one group. The
+matrix that remains for the other group is the \emph{Schur complement}. The second step solves for the other group and
+substitutes the result to obtain the eliminated one. The outcome equals the solution of the full system.
+
+\paragraph{Example 12 (phase in a single epoch).}\refstepcounter{example}\label{la:ex12}%
+\Cref{eq:la-single-epoch} has two groups of parameters: position and clock in $\bm{x}$, and the ambiguities. With
+$\bm{W}_\code = \sigma_\code^{-2}\bm{I}$ and $\bm{W}_\phaseo = \sigma_\phaseo^{-2}\bm{I}$ the normal matrix is
 \begin{equation}
 \bm{N} =
 \begin{bmatrix}
@@ -789,24 +740,20 @@ $\bm{W}_\phaseo = \sigma_\phaseo^{-2}\bm{I}$.  The normal matrix is
 \bm{G}^\Tr(\bm{W}_\code + \bm{W}_\phaseo)\,\bm{G}
   & \lambda_{\mathrm{L1}}\,\bm{G}^\Tr\bm{W}_\phaseo \\
 \lambda_{\mathrm{L1}}\,\bm{W}_\phaseo\bm{G} & \lambda_{\mathrm{L1}}^2\,\bm{W}_\phaseo
-\end{bmatrix}.
+\end{bmatrix} .
 \label{eq:la-partition}
 \end{equation}
-Eliminating the ambiguities (the Schur complement) leaves
+The elimination of the ambiguities leaves the normal matrix of the code alone:
 \begin{equation}
-\bm{N}_{xx} - \bm{N}_{xa}\bm{N}_{aa}^{-1}\bm{N}_{ax} = \bm{G}^\Tr\bm{W}_\code\,\bm{G},
+\bm{N}_{xx} - \bm{N}_{xa}\bm{N}_{aa}^{-1}\bm{N}_{ax} = \bm{G}^\Tr\bm{W}_\code\,\bm{G} .
 \label{eq:la-schur}
 \end{equation}
-the code-only normal matrix.  With float ambiguities, one epoch of phase
-adds nothing to the position: in Example~11 the code-plus-phase and
-code-only positions agree to $3\times10^{-13}$~m.  This is the
-single-receiver case of the statement in \dcref{sec:stoch-baarda}{the
-redundancy section of the Stochastic Model and QC document} that per-arc
-float ambiguities leave no phase-side redundancy.  Phase precision reaches
-the position only once the ambiguities are fixed to integers or tied
-together over time.
+With float ambiguities one epoch of phase therefore adds nothing to the position. In case~1 of \Cref{la:ex11} the
+positions from code with phase and from code alone agree to $3\times10^{-13}$~m. For the same reason a phase row with a
+free ambiguity has no redundancy (\dcref{sec:stoch-baarda}{the chapter on residual tests}). Phase improves the position
+once an integer search has fixed the ambiguities or several epochs share them.
 
-The weight range reappears in the float ambiguities:
+The code noise reappears in the covariance of the float ambiguities:
 \begin{equation}
 \ambcov = \frac{1}{\lambda_{\mathrm{L1}}^2}
   \Bigl(\sigma_\phaseo^2\,\bm{I}_m + \sigma_\code^2\,\bm{\Pi}_G\Bigr),
@@ -814,180 +761,221 @@ The weight range reappears in the float ambiguities:
 \bm{\Pi}_G = \bm{G}(\bm{G}^\Tr\bm{G})^{-1}\bm{G}^\Tr .
 \label{eq:la-qa}
 \end{equation}
-$\bm{\Pi}_G$ is an orthogonal projector of rank 4, so the eigenvalues of
-$\ambcov$ are $(\sigma_\code^2 + \sigma_\phaseo^2)/\lambda_{\mathrm{L1}}^2$
-four times and $\sigma_\phaseo^2/\lambda_{\mathrm{L1}}^2$ the remaining
-$m-4$ times, and
+The matrix $\bm{\Pi}_G$ is an orthogonal projector of rank 4. The eigenvalues of $\ambcov$ are therefore
+$(\sigma_\code^2 + \sigma_\phaseo^2)/\lambda_{\mathrm{L1}}^2$ in four directions and
+$\sigma_\phaseo^2/\lambda_{\mathrm{L1}}^2$ in the other $m-4$. Their ratio is the condition number:
 \begin{empheq}[box=\fbox]{equation}
-\kappa(\ambcov) = 1 + \frac{\sigma_\code^2}{\sigma_\phaseo^2}.
+\kappa_2(\ambcov) = 1 + \frac{\sigma_\code^2}{\sigma_\phaseo^2} .
 \label{eq:la-kappa-qa}
 \end{empheq}
-Computed: eigenvalues of $2.486$ and $2.49\times10^{-4}$~cycles$^2$ and
-$\kappa = 1.0001\times10^4$ in the geodetic case, and
-$\kappa = 2.25\times10^6$ in the low-cost case, both matching
-\Cref{eq:la-kappa-qa}.  The ambiguity search space is an ellipsoid 100
-times longer than it is wide in the geodetic case and 1500 times in the
-low-cost case.  That elongation is why LAMBDA decorrelates before it
-searches (Example~2).
+The computed values agree, with $1.0001\times10^4$ for case~1 of \Cref{la:ex11} and $2.25\times10^6$ for case~2. The
+search ellipsoid is 100 times longer than wide in case~1 and 1500 times in case~2. A decorrelation as in \Cref{la:ex2}
+removes most of this elongation before the search.
 
-\paragraph{Example 13 (a network with a datum defect).}
-\phantomsection\label{la:ex13}%
-Three receivers track eight satellites, and the only parameters are clocks:
-$y_{\rx\sat} = \mathrm{d}t_\rx - \mathrm{d}t^\sat + \varepsilon_{\rx\sat}$ in
-metres, with $\sigma = 1$~cm.  Adding the same constant to every clock
-leaves every observation unchanged, so $\bm{A}\bm{1} = \bm{0}$: rank 10 for
-11 parameters, with a smallest singular value of $3\times10^{-16}$.  This
-is the null vector of \dcref{sec:net-example}{the two-receiver worked
-example of the Network-mode document}, which compares two pinned datums.
-Here the pseudoinverse is the second solution:
-\begin{itemize}[leftmargin=*, itemsep=1pt]
-\item \emph{Pseudoinverse}: minimum norm, hence
-      $\bm{1}^\Tr\hat{\bm{x}}^{+} = 0$; the datum is that the eleven clocks
-      sum to zero.
-\item \emph{Explicit S-basis}: the first receiver's clock is fixed to zero
-      (the pivot) and the remaining full-rank system is solved.
-\end{itemize}
+\paragraph{Marginalizing and conditioning.}
+A parameter can leave a system in two ways. \emph{Marginalizing} the parameter keeps its uncertainty in the others.
+\emph{Conditioning} on the parameter treats its value as known, which makes the others more precise. The same operation
+has opposite meanings for a covariance and for a normal matrix:
 \begin{center}
 \small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}@{}}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Operation & On a covariance & On a normal matrix \\
+\midrule
+Delete the rows and columns of the parameter & marginalizes & conditions \\
+Take the Schur complement & conditions & marginalizes \\
+\bottomrule
+\end{tabular}
+\end{center}
+\Cref{eq:la-schur} marginalizes the ambiguities. Deleting their rows and columns from \Cref{eq:la-partition} leaves
+$\bm{G}^\Tr(\bm{W}_\code + \bm{W}_\phaseo)\,\bm{G}$, the normal matrix with known ambiguities. Its inverse is the
+covariance of position and clock after a correct integer fix.
+
+The network marginalizes in both forms. It eliminates the parameters of each station from the normal equations by the
+Schur complement (\dcref{sec:net-schur}{the network chapter}). When a satellite has set, the network deletes the rows and
+columns of the satellite from the carried covariance (\dcref{sec:net-carry-border}{the chapter on carried information}).
+
+% ------------------------------------------------------------
+\subsection{Rank and datum}\label{sec:la-rank}
+
+A design matrix has a \emph{rank defect} when some change of the parameters alters no observation. The data then allow
+infinitely many solutions. A \emph{datum}, or \emph{S-basis}, is a set of conditions that selects one of them
+\cite{teunissen1985generalised}. A network that estimates the clocks of receivers and satellites together always needs
+one.
+
+\paragraph{Example 13 (network of clocks).}\refstepcounter{example}\label{la:ex13}%
+Three receivers track eight satellites, and the 11 clocks are the only parameters. An observation is
+$y_{\rx\sat} = \sLight\,\mathrm{d}t_\rx - \sLight\,\mathrm{d}t^\sat + \varepsilon_{\rx\sat}$ in meters, with
+$\sigma = \SI{1}{cm}$. The same constant added to every clock changes no observation, so $\bm{A}\bm{1} = \bm{0}$. The
+11 columns have rank 10, and the computed smallest singular value is $3\times10^{-16}$. A network of two receivers has
+the same null vector (\dcref{sec:net-example}{the worked example}).
+
+The pseudoinverse gives the solution with the smallest norm, so its clocks add up to zero. A \emph{pivot} is another
+datum, here the clock of the first receiver at zero. The table compares both:
+\begin{center}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.40\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}@{}}
 \toprule
 Quantity & Pseudoinverse & Pivot \\
 \midrule
-Satellite clock differences $\mathrm{d}t^\sat - \mathrm{d}t^1$ (estimable)
-  & \multicolumn{2}{>{\raggedright\arraybackslash}p{0.56\linewidth}}{agree to $2\times10^{-10}$~m} \\
-Receiver clocks (not estimable) & $23.6$, $-128.1$, $51.7$~km
-  & $0$, $-151.7$, $28.1$~km \\
-Trace of the covariance (unit variance) & $2.674$ & $3.833$ \\
-Change in the receiver clocks when the $+468$\,\si{\micro\second} satellite sets
-  & $+13\,534.8$~m (\SI{45.15}{\micro\second}), all three & $0$, $0.8$, $-7.7$~mm \\
+Differences between satellite clocks
+  & \multicolumn{2}{l}{agree to $2\times10^{-10}$~m} \\
+Receiver clocks & $23.6$, $-128.1$, \SI{51.7}{km} & $0$, $-151.7$, \SI{28.1}{km} \\
+Trace of the covariance for $\sigma = 1$ & 2.674 & 3.833 \\
+Change of the receiver clocks when satellite 3 sets
+  & \SI{13534.8}{m} (\SI{45.15}{\micro\second}) at each & $0$, $0.8$, \SI{-7.7}{mm} \\
 \bottomrule
 \end{tabular}
 \end{center}
-The pseudoinverse has the smaller trace, the minimum-trace property of
-free-network adjustment, but it does not remove the defect.  It picks a
-datum, and that datum moves whenever the parameter set changes.  For a
-departing parameter $x_k$ the jump is $(x_k - \bar{x})/(n-1)$, with
-$\bar{x}$ the mean of the $n$ parameters before it left: here
-$(468.0 - 16.5)/10 = 45.15$\,\si{\micro\second}, as computed.  GNSS networks
-and PPP-RTK therefore choose the S-basis explicitly: a pivot receiver, a
-pivot satellite, or a zero-mean condition with rules for set changes
-\cite{odijk2016estimability}.  Each estimable combination then has a stated
-meaning (\dcref{sec:net-sbasis}{the S-basis section of the Network-mode
-document}).
+A difference of two clocks has the same value in every datum. It is \emph{estimable}, and a single clock is not. The
+pseudoinverse has the smaller trace, a property that free-network adjustment uses. Its datum is the mean of all clocks,
+so it depends on the set of satellites. When the clock $x_k$ leaves, every other clock jumps by $(x_k - \bar{x})/(n-1)$,
+where $\bar{x}$ is the mean of the $n$ clocks before. For satellite 3 this is
+$(468.0 - 16.5)/10 = \SI{45.15}{\micro\second}$, as in the table.
 
-\paragraph{Choosing a solver.}
-\begin{center}
-\small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.58\linewidth}@{}}
+A network that delivers clocks therefore fixes its datum explicitly \cite{odijk2016estimability}. The engine's network
+\emph{pins} one satellite clock per constellation at its a~priori value and constrains its other null directions
+(\dcref{sec:net-sbasis,sec:net-pivot}{the network chapter}).
+
+\paragraph{Rank tests of the engine.}
+A factorization that runs to its end proves nothing about the rank. The network factors a normal matrix as
+$\bm{L}\bm{D}\bm{L}^\Tr$, and the elements of $\bm{D}$ are its \emph{pivots}. In a singular matrix one pivot for each
+null direction would be zero in exact arithmetic. In floating point it is a rounding error of either sign, and the solve
+still returns numbers. The engine therefore tests the rank itself (\Cref{tab:la-ranktests}).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}@{}}
 \toprule
-Situation & Tool \\
+Matrix & Test & Response to a failure & Described in \\
 \midrule
-Full rank, well scaled & Cholesky on $\bm{N}$ in double precision, or QR on
-  $\bm{W}^{1/2}\bm{A}$ \\
-Wide weight range, single precision, long filters & Whitening and QR; a
-  square-root or UD filter for sequential updates \\
-Mixed units (seconds, absolute coordinates) & Rescaling: the clock in
-  metres, unknowns as corrections to a priori values \\
-Datum defect & An explicit S-basis; the pseudoinverse only when estimable
-  functions are all that matter \\
-Ill-posed inversion (tomography) & Truncated SVD or Tikhonov with a
-  data-driven parameter \\
-Rank diagnosis & Singular values or eigenvalues relative to the largest,
-  never the determinant \\
+Normal block of a station & smallest pivot against the median pivot, every pivot against its rounding error
+  & the station leaves the epoch & \dcref{sec:sta-block}{station tests} \\ \addlinespace
+Reduced normal matrix of the satellite parameters & count of the eigenvalues near zero against the number of clock pins
+  & the network withholds the epoch, unless a repair succeeds & \dcref{sec:net-rankgate}{network chapter} \\
+  \addlinespace
+Carried covariance of the satellite parameters, scaled to a unit diagonal & smallest pivot against the largest
+  & each parameter enters with its variance alone & \dcref{sec:net-carry-border}{carried information} \\ \addlinespace
+Reduced normal matrix with the carried information and the clock pins & smallest pivot against the largest
+  & the network skips the epoch & \dcref{sec:net-schur}{network chapter} \\ \addlinespace
+Normal matrix of the solution for the receiver clock (\Cref{la:ex4}) & determinant against a fixed limit
+  & the filter keeps its clock & \dcref{sec:estinfra-wls}{initial values} \\
 \bottomrule
 \end{tabular}
-\end{center}
+\caption{Rank tests of the engine.}
+\label{tab:la-ranktests}
+\end{table}
+
+% ------------------------------------------------------------
+\subsection{Methods and their use in the engine}\label{sec:la-tools}
+
+\Cref{tab:la-methods} sums up the methods. The filter and the network use $\bm{L}\bm{D}\bm{L}^\Tr$ factorizations in
+double precision and keep all clocks in meters. \Cref{tab:la-engine} names the main functions, in the order of this
+chapter.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.50\linewidth}l@{}}
+\toprule
+Situation & Method & See \\
+\midrule
+Full rank, well scaled & Cholesky factorization of $\bm{N}$ in double precision, or QR factorization of
+  $\bm{W}^{1/2}\bm{A}$ & \Cref{la:ex11} \\
+Wide range of weights in single precision & QR factorization of the whitened system & \Cref{la:ex11} \\
+Mixed units, large values & common units, corrections to a~priori values as parameters & \Cref{la:ex11} \\
+Covariance of a long filter run & Joseph form, or a square-root filter & \Cref{sec:la-hermitian} \\
+Rank defect & an explicit datum, or the pseudoinverse when only estimable quantities matter & \Cref{la:ex13} \\
+Ill-posed problem & truncated SVD or Tikhonov regularization & \Cref{eq:la-svd-solution} \\
+Test of the rank & singular values, eigenvalues, or pivots relative to the scale of the matrix & \Cref{la:ex4} \\
+\bottomrule
+\end{tabular}
+\caption{Choice of a method.}
+\label{tab:la-methods}
+\end{table}
+
+\begin{table}[!htb]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.325\linewidth}>{\raggedright\arraybackslash}p{0.265\linewidth}>{\raggedright\arraybackslash}p{0.355\linewidth}@{}}
+\toprule
+Use & Function & File \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Norms} (\Cref{sec:la-norms})} \\
+metric $\Smat^{-1}$ to find a cycle slip & \texttt{identifySlippedSatellite} &
+  \texttt{filter/InnovationIdentification.cpp} \\
+metric $\ambcov^{-1}$ in the integer search & \texttt{ils::mlambda} & \texttt{filter/IlsCore.cpp} \\
+condition number of $\ambcov$, line \texttt{QBCOND} of the log at level \texttt{info} & \texttt{qbCondition} &
+  \texttt{filter/AmbiguityResolver.cpp} \\
+determinant for the receiver clock & \texttt{WlsEstimator::estimate} &
+  \texttt{math/WlsEstimator.cpp} \\ \addlinespace
+\multicolumn{3}{@{}l}{\emph{Symmetric matrices} (\Cref{sec:la-hermitian})} \\
+whitening of the carried station states & \texttt{whitenLocalBlock} & \texttt{network/driver/RunTypes.hpp} \\
+$\bm{L}\bm{D}\bm{L}^\Tr$ for the Kalman gain, with a pseudoinverse as fallback & \texttt{KalmanFilter::update} &
+  \texttt{filter/KalmanFilter.cpp} \\
+$\bm{L}\bm{D}\bm{L}^\Tr$ for the satellite parameters of the network &
+  \texttt{NetworkNormalEquations::solveSharedConstrained} & \texttt{network/solve/NormalEquations.cpp} \\ \addlinespace
+\multicolumn{3}{@{}l}{\emph{Singular value decomposition} (\Cref{sec:la-svd})} \\
+nearest rotation during integration & \texttt{ImuIntegrator::integrate} &
+  \texttt{filter/ImuIntegrator.cpp} \\
+nearest rotation after a correction & \texttt{KalmanFilter::update} &
+  \texttt{filter/KalmanFilter.cpp} \\
+optional trigonometric orbit fit & \texttt{Interpolate::trigSvdInterp} & \texttt{math/Interpolate.cpp} \\ \addlinespace
+\multicolumn{3}{@{}l}{\emph{Pseudoinverse} (\Cref{sec:la-pinv})} \\
+block test of a line of sight & \texttt{blockEstimableForm} & \texttt{network/qc/BlockBaarda.cpp} \\
+congruence test of a station & \texttt{congruenceStatistic} & \texttt{network/qc/Congruence.hpp} \\ \addlinespace
+\multicolumn{3}{@{}l}{\emph{Elimination of parameters} (\Cref{sec:la-elimination})} \\
+Schur complement of the station parameters & \texttt{NetworkNormalEquations::reduce} &
+  \texttt{network/solve/NormalEquations.cpp} \\ \addlinespace
+\multicolumn{3}{@{}l}{\emph{Rank and datum} (\Cref{sec:la-rank})} \\
+count of the null directions from eigenvalues & \texttt{NetworkSbasis::assertNullSpaceRank} &
+  \texttt{network/solve/Sbasis.cpp} \\
+constraints along the eigenvectors of further null directions & \texttt{NetworkSbasis::completeSbasisDimension} &
+  \texttt{network/solve/Sbasis.cpp} \\
+\bottomrule
+\end{tabular}
+\caption{Linear algebra in the engine.}
+\label{tab:la-engine}
+\end{table}
 
 % ------------------------------------------------------------
 \subsection{Exercises}\label{sec:la-exercises}
 
 \begin{enumerate}[leftmargin=*, itemsep=2pt]
-\item Show that $\mathrm{GDOP} = \lVert\bm{G}^{+}\rVert_F$ and
-      $\lVert\bm{G}^{+}\rVert_2 = 1/\sigma_{\min}$ for a geometry matrix of
-      full column rank (\hyperref[la:ex3]{Example~3}).  Which of the two
-      answers a worst-case question?
-\item Form the partitioned normal matrix \Cref{eq:la-partition}, eliminate
-      the ambiguities, and show that the reduced normal matrix equals
-      $\bm{G}^\Tr\bm{W}_\code\bm{G}$ (\hyperref[la:ex12]{Example~12}).
-      Explain what changes once the ambiguities are fixed to integers.
-\item Derive \Cref{eq:la-qa} and the eigenvalues of $\ambcov$, and show
-      \Cref{eq:la-kappa-qa}.
-\item For $\bm{Q}_{\dd{}}$ of \Cref{eq:la-ddcov}, find the eigenvalues and
-      eigenvectors and verify the Sherman--Morrison inverse
-      (\hyperref[la:ex6]{Example~6}).  Whiten simulated double differences
-      with the Cholesky factor and check that their sample covariance is
-      close to the identity.
-\item Show that the pseudoinverse solution of \hyperref[la:ex13]{Example~13}
-      satisfies $\bm{1}^\Tr\hat{\bm{x}}^{+} = 0$, and derive the jump
-      $(x_k - \bar{x})/(n-1)$ when parameter $k$ leaves.
-\item In the third case of \hyperref[la:ex11]{Example~11} the clock column
-      is scaled by $\sLight$.  Show that column scaling changes $\kappa$ but
-      not the least-squares position, then explain why the pseudoinverse of
-      $\bm{N}$ failed while Cholesky did not.  (The pseudoinverse tolerance
-      is relative to $\sigma_1$.)
-\item The WLS seed rejects a solution through the determinant guard of
-      \dcref{eq:estinfra-wls-detguard}{the Estimator Infrastructure
-      document} (\texttt{WlsEstimator::estimate}).  Use
-      \hyperref[la:ex4]{Example~4} to explain what this test measures, and
-      replace it with a scale-invariant test.
-\item Show that maximising $\operatorname{tr}(\bm{C}^\Tr\bm{B})$ over
-      rotations gives \Cref{eq:la-wahba}, and explain why two baselines
-      suffice although $\bm{B}$ has rank 2 (\hyperref[la:ex9]{Example~9}).
-\item Move the multipath error of \hyperref[la:ex1]{Example~1} from S4 to
-      S7.  Predict the change from the redundancy numbers, then run the
-      script to check.
+\item Show that $\mathrm{GDOP} = \lVert\bm{G}^{+}\rVert_F$ and $\lVert\bm{G}^{+}\rVert_2 = 1/\sigma_{\min}$ for a
+      geometry matrix of full column rank (\Cref{la:ex3}). Which of the two answers a question about the worst case?
+\item Form \Cref{eq:la-partition}, eliminate the ambiguities, and show that $\bm{G}^\Tr\bm{W}_\code\bm{G}$ remains
+      (\Cref{la:ex12}). What changes once a search has fixed the ambiguities to integers?
+\item Derive \Cref{eq:la-qa}, the eigenvalues of $\ambcov$, and \Cref{eq:la-kappa-qa}.
+\item Find the eigenvalues and eigenvectors of $\bm{Q}_{\dd{}}$ in \Cref{eq:la-ddcov} and verify its inverse
+      (\Cref{la:ex6}). Simulate double differences, whiten them with the Cholesky factor, and check that their sample
+      covariance is close to the identity.
+\item Show that the clocks of the pseudoinverse solution in \Cref{la:ex13} add up to zero, and derive the jump
+      $(x_k - \bar{x})/(n-1)$.
+\item Case 3 of \Cref{la:ex11} scales the clock column by $\sLight$. Show that this changes $\kappa_2$ and leaves the
+      least-squares position unchanged. Why does the pseudoinverse of $\bm{N}$ fail and the Cholesky factorization not?
+\item Use \Cref{la:ex4} to explain what the determinant test in \texttt{WlsEstimator::estimate} measures. Replace it by a
+      test that does not depend on the scale of the weights.
+\item Show that \Cref{eq:la-wahba} maximizes $\operatorname{tr}(\bm{C}^\Tr\bm{B})$ over all rotations $\bm{C}$. Why are
+      two baselines enough although $\bm{B}$ has rank 2 (\Cref{la:ex9})?
+\item\label{la:xc-fault} Move the fault of \Cref{la:ex1} from S4 to S7: replace the index 3 of the satellite by 6 in the
+      function \texttt{example\_1\_robust} of the script. Explain from the seventh column of $\bm{I} - \bm{\Pi}_G$ why
+      both robust estimators fail and the $w$-test does not. \Cref{eq:la-qa} defines $\bm{\Pi}_G$.
 \end{enumerate}
 
 % ------------------------------------------------------------
-\subsection{Reproducing the numbers and further reading}\label{sec:la-reproduce}
+\subsection{Script and further reading}\label{sec:la-reproduce}
 
-Every number in Examples~1 to 13 is printed by
-\begin{center}
-\texttt{python scripts/linalg\_supplement\_examples.py}
-\end{center}
-which needs only numpy and runs in under a minute.  Each example has its
-own random seed, so the output is reproducible and one example can be
-changed without disturbing the others.
+The command \texttt{python scripts/linalg\_supplement\_examples.py} prints the results of the examples. The script
+needs only numpy and takes one to two minutes. Each example has its own random seed, so a change of one example leaves
+the others unchanged. The script prints the matrix $\Zmat^\Tr$ of \Cref{la:ex2} under the name \texttt{Z}. Its function
+\texttt{ils\_cell} gives the corners of the hexagons in \Cref{fig:la-pullin}, which the script does not print.
 
-The same operations appear in the engine as follows.
-\begin{center}
-\small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.42\linewidth}>{\raggedright\arraybackslash}p{0.52\linewidth}@{}}
-\toprule
-Operation & Symbol (file) \\
-\midrule
-Cholesky whitening of correlated row blocks into unit-information rows
-  & \texttt{networkWriteWhitenedRows}
-    (\texttt{src/core/network/assembly/StationBuild.cpp}), called by the
-    ionosphere-constraint rows
-    (\texttt{src/core/network/assembly/IonoConstraintRows.cpp}); the
-    single-difference extra-wide-lane rows whiten their own groups
-    (\texttt{src/core/network/ar/SdEwlRows.cpp}) \\
-Condition number of the WLS normal matrix (logged through an SVD) and the
-  determinant guard & \texttt{WlsEstimator::estimate}
-    (\texttt{src/core/math/WlsEstimator.cpp}) \\
-$\mathrm{LDL}^\Tr$ solve of $\Smat$ with a pseudoinverse fallback; Joseph
-  update; SVD re-orthonormalisation after attitude feedback
-  & \texttt{KalmanFilter::update} (\texttt{src/core/filter/KalmanFilter.cpp}) \\
-SVD re-orthonormalisation during strapdown integration
-  & \texttt{ImuIntegrator::integrate} (\texttt{src/core/filter/ImuIntegrator.cpp}) \\
-SP3 orbit fit by truncated-SVD least squares
-  & \texttt{Interpolate::trigSvdInterp} (\texttt{src/core/math/Interpolate.cpp}) \\
-Null-space (datum) count from eigenvalues
-  & \texttt{NetworkSbasis::assertNullSpaceRank} (\texttt{src/core/network/solve/Sbasis.cpp}) \\
-$\mathrm{LDL}^\Tr$ decorrelation and integer search (MLAMBDA)
-  & \texttt{src/core/filter/IlsCore.cpp},
-    \texttt{AmbiguityResolver} (\texttt{src/core/filter/AmbiguityResolver.cpp}) \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-For further reading, \textcite{strang2019linear} covers norms, the SVD and the
-pseudoinverse at the level of the course; \textcite{higham2002accuracy}
-covers conditioning, normal equations against QR, and scaling;
-\textcite{teunissen2000adjustment} treats weighted least squares, redundancy
-and S-bases in geodetic notation; and \textcite{odijk2016estimability} apply
-S-system theory to undifferenced PPP-RTK networks.
+\textcite{strang2019linear} covers norms, the SVD, and the pseudoinverse. \textcite{higham2002accuracy} covers
+conditioning, scaling, and normal equations against QR. \textcite{teunissen2000adjustment} covers least squares and
+partitioned models in geodesy, and \textcite{odijk2016estimability} the datums of networks with undifferenced
+observations.
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

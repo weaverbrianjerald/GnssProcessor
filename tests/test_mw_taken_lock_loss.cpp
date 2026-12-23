@@ -192,6 +192,24 @@ TEST(MwTakenLockLoss, ADetectorWhoseOwnerDidNotApplyTheKeyIsUnchangedByIt) {
     EXPECT_TRUE(net.det->drainPassedOverLockLosses().empty());
 }
 
+TEST(MwTakenLockLoss, AStationOfTheNetworkHasTheRuleByItsOwnKeyAndKeepsNoList) {
+    // The setup applies it under network.cycle_slip.lli_modelled_signals_only; the user's key is off here.
+    Det net(false, false, "net_own");
+    EXPECT_EQ(net.det->takenPhases(), nullptr);
+    net.det->applyStationLockLossScope();
+    EXPECT_TRUE(net.det->lockLossScopeActive());
+    EXPECT_TRUE(net.resets(galileo(0, kE1E5a, { { "L6X", 1 } })).empty());
+    EXPECT_EQ(net.resets(galileo(1, kE1E5a, { { "L5X", 1 }, { "L6X", 1 } })), kAllPhases);
+    EXPECT_TRUE(net.resets(galileo(2, kE1E5a, { { "L6X", 1 }, { "L7X", 1 } })).empty());
+    EXPECT_TRUE(net.det->drainPassedOverLockLosses().empty());
+    ASSERT_NE(net.det->takenPhases(), nullptr);
+    EXPECT_EQ(net.det->takenPhases()->at(kSat), (std::set<std::string>{ "L1X", "L5X" }));
+    const auto c = net.det->lockLossScopeCounts();
+    EXPECT_EQ(c.counted, 1);
+    EXPECT_EQ(c.passed_over, 2);
+    EXPECT_EQ(c.passed_over_by_signal, (std::map<std::string, long long>{ { "E:L6X", 2 }, { "E:L7X", 1 } }));
+}
+
 TEST(MwTakenLockLoss, TheCombinedPathReadsTheSame) {
     Det off(false, true, "comb_off");
     Det on(true, true, "comb_on");

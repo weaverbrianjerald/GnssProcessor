@@ -237,7 +237,7 @@ double networkSlipOracleNoise(double sigma_cyc, int sta, const std::string& sat,
 
 bool networkSlipOracleHandle(NetworkSlipOracle& oracle, int sta,
                              const std::string& sat, const std::string& signal,
-                             double now_s, std::uint8_t cause,
+                             double now_s, std::uint16_t cause,
                              std::string& detail, OracleOutcome& outcome) {
     outcome = OracleOutcome::NotHandled;
     ++oracle.seen;

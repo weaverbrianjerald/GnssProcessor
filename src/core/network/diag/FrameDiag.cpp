@@ -391,10 +391,12 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
     else if (ctx.counters.pf_epochs_total == 0 && !ctx.counters.pf_empty_logged) {
         // An inert diagnostic must say so, not look clean.
         ctx.counters.pf_empty_logged = true;
-        log->warn("Network (P1-4): network.trace_postfit_sigma0 is ON but the first "
-                  "computed epoch pooled 0 residual rows — every station was skipped "
-                  "(no solve membership, dimension mismatch, or reconstruct failure). "
-                  "The sigma0_pf columns will stay blank.");
+        log->warn("Network (P1-4): the post-fit residual pass is ON "
+                  "(network.trace_postfit_sigma0, network.trace_postfit_keyed or "
+                  "network.trace_postfit_rows) but the first computed epoch pooled 0 "
+                  "residual rows: every station was skipped (no solve membership, dimension "
+                  "mismatch, or reconstruct failure) or had no finite residual.  The "
+                  "sigma0_pf columns stay blank at every such epoch.");
     }
 }
 
@@ -544,12 +546,14 @@ static int networkPostfitRunEnd(const NetworkRunEndView& v) {
     // would rest on an empty file.
     if (config_.getNetworkConfig().trace_postfit_sigma0)
         log->info("Network (P1-4 post-fit σ̂0): {} emitted epoch(s) pooled a post-fit "
-                  "residual statistic (last epoch: {} rows = {} code + {} phase; σ̂0 "
-                  "{:.4f} all / {:.4f} code / {:.4f} phase).  Read the CODE number: "
-                  "with free ambiguities every phase row is fitted exactly by its own "
-                  "ambiguity, so the phase pool is identically zero and DILUTES the "
-                  "pooled statistic — that zero is the finding (no phase-side "
-                  "redundancy, hence no phase fault detection without phase-leveling). "
+                  "residual statistic (last epoch: {} rows, {} of them code and {} phase, "
+                  "the rest pins, priors and other rows; σ̂0 "
+                  "{:.4f} all / {:.4f} code / {:.4f} phase).  Where no "
+                  "ambiguity is carried, every phase row is fitted exactly by its own free "
+                  "ambiguity: the phase number is then zero and dilutes the pooled one (no "
+                  "phase-side redundancy, so no phase fault shows), and the CODE number is "
+                  "the one to read.  Where ambiguities are carried (network.phase_leveling) "
+                  "the phase rows are tested, and the phase number is a measurement.  "
                   "MEASURE-ONLY — the A4 withhold ceiling still reads the within-epoch "
                   "RAIM's sigma0_adapt, so this run's emit decisions are unchanged.",
                   ctx.counters.pf_epochs_total, ctx.carry.ep_pf_rows,

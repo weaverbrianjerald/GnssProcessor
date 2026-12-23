@@ -1,179 +1,151 @@
+% ============================================================
+%  Cycle slips
+%  The slip tests, the responses of the network and of a single
+%  receiver, and the integer repair by TurboEdit.
+%
+%  Sources, under src/core/ and include/:
+%  slip/MwSlipDetector*, slip/IfPhaseSlipDetector,
+%  slip/EwlSlipDetector, slip/GraphicSlipDetector,
+%  slip/IonoVariabilityMonitor, slip/SlipDetectorRegistry,
+%  slip/PairStepDetector, slip/GfJumpWitness, slip/CycleSlip*,
+%  slip/TurboEdit*, slip/SoftLliBridge, network/slip/*,
+%  network/driver/SetupStations,
+%  network/driver/ApplicationNetworkAssembly,
+%  realtime/RealTimeEngine{SlipQc,GfJump,TurboEdit,WindUpRestart}.
+%  Standalone-compilable subfile.
+% ============================================================
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
-\section{Cycle-slip detection and repair}\label{sec:slip}
-% ============================================================
-%  Cycle-slip detection and repair
-%  Linear combinations as test statistics + TurboEdit 2x2 repair.
-%  Combination algebra only -- empirical thresholds (MAD / Welford /
-%  EWMA cross-sat sigma) are pointers to code, not reproduced here.
-%  Sources: src/core/slip/{MwSlipDetector (+ its split files),EwlSlipDetector,
-%  GraphicSlipDetector,GfSlipDetector,IfPhaseSlipDetector,
-%  IfPhaseStagedUserPath,TurboEdit{Resolver,Chain,Adjudication,Bridge},
-%  SoftLliBridge,CycleSlip*,IonoVariabilityMonitor}.cpp and the matching
-%  include/slip headers; the network path in src/core/network/slip/
-%  {SlipQc,RawObservables,PassASlipScan,PassASlipDrains,SlipFunnel,
-%  GfArcJump,CommonBandScope}.cpp.
-% ============================================================
 
-The uncombined filter (\dcref{sec:obs}{the observation-equations section
-of the Foundations document}) forms no linear combination in its
-measurement update.  The per-signal $\code^\sat_{\rx,\sigl}$ and
-$\phaseo^\sat_{\rx,\sigl}$ enter
-\dcref{eq:obs-code,eq:obs-phase}{the uncombined code and phase
-observation equations} directly.  Cycle slips are screened by a set of
-\emph{diagnostic} combinations.  In each one the geometric range
-$\geomrange^\sat_\rx$, the clocks
-$\sLight(\mathrm{d}t_\rx - \mathrm{d}t^\sat)$ and the troposphere
-$T^\sat_\rx$ cancel.  What remains varies between epochs only by
-measurement noise and by any integer discontinuity of the carrier.
+\section{Cycle slips}\label{sec:slip}
 
-The status of the detectors is as follows.
-\begin{itemize}[leftmargin=*]
-\item Melbourne--W\"ubbena (\texttt{src/core/slip/MwSlipDetector.cpp},
-      with its bodies split by concern over \texttt{MwSlipDetectorEpoch.cpp},
-      \texttt{MwSlipDetectorSample.cpp}, \texttt{MwSlipDetectorPairs.cpp},
-      \texttt{MwSlipDetectorStats.cpp}, \texttt{MwSlipDetectorQuery.cpp},
-      \texttt{MwSlipDetectorReset.cpp}, \texttt{MwSlipDetectorTrace.cpp} and
-      \texttt{MwSlipDetectorZd.cpp}) is
-      the primary detector and the only one armed by default.
-\item GRAPHIC (\texttt{src/core/slip/GraphicSlipDetector.cpp}) and the
-      extra-wide-lane detector
-      (\texttt{src/core/slip/EwlSlipDetector.cpp}), which needs a third
-      frequency, are compiled and registered.  Both are opt-in
-      (\Cref{sec:slip-registry}), and the reference configurations
-      (\texttt{config/golden/golden\_field\_refound.json} and
-      \texttt{golden\_sim\_refound.json}) enable neither.
-\item The ionosphere-free phase detector
-      (\texttt{src/core/slip/IfPhaseSlipDetector.cpp}) is \emph{compiled
-      and armed on the network path}.  It is instantiated per station
-      whenever \texttt{network.cycle\_slip.if\_phase\_td} is set
-      (\Cref{sec:slip-if}), and both reference configurations set it.  On
-      the single-receiver user and kinematic path it stays staged
-      (\texttt{src/core/slip/IfPhaseStagedUserPath.cpp}), because the
-      position-uncertainty gate it needs is unsafe there.
-\item The geometry-free phase detector
-      (\texttt{src/core/slip/GfSlipDetector.cpp}) is \emph{staged}.  It
-      is in the tree but commented out of the explicit CMake source
-      list, unlike the IF detector beside it.  Its algebra is recorded
-      here for completeness.
+A cycle slip is a jump of the carrier phase by a whole number of cycles. It happens when a receiver loses the carrier
+for a moment. The filter treats an ambiguity as a constant, so after a slip that no test has found, its value is wrong
+and its variance is still small. The error then moves into the slant ionosphere, the clocks, and the position. Every
+program therefore tests the phases for slips before it uses them.
+
+The tests use linear combinations of the observations, even where the filter takes each signal by itself
+(\dcref{sec:obs}{the chapter on observation equations}). Each combination cancels different terms and misses different
+slips:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The \emph{Melbourne--W\"ubbena combination} (MW) cancels range, clocks, troposphere, and ionosphere. Its noise is
+  that of the code, so it shows large slips only. A slip of equal size on both bands leaves it unchanged.
+\item The \emph{ionosphere-free phase} (IF) contains no code, so its noise is small. It keeps the range and the clocks,
+  and its test therefore needs the observation model and a known position.
+\item The \emph{geometry-free phase} (GF) cancels range, clocks, and troposphere without a model. It keeps the
+  ionosphere, whose change between two epochs can be as large as a small slip.
+\item Two phases on \emph{one frequency} keep a constant difference. The real-time engine compares L2W and L2C of GPS.
 \end{itemize}
-The user and kinematic set is composed at run time from the config block
-\texttt{estimation.cycle\_slip}.  The network composes its own
-per-station set from a parallel \texttt{network.cycle\_slip} block
-(\Cref{sec:slip-registry}).
+The receiver itself also reports a lost carrier through its loss-of-lock indicator.
 
-Throughout this section the receiver index $\rx$ is suppressed
-(single-receiver PPP / PPP-RTK), and $f_1 > f_2$ denotes the two
-carriers of a band pair, sorted by frequency so that $f_1 - f_2 > 0$
-and $\lambda_1 < \lambda_2$
-(\texttt{src/core/slip/MwSlipDetectorPairs.cpp}, the band-frequency sort).
-Carrier phase is read from RINEX in cycles and scaled by
-$\lambda_\sigl = \sLight / f_\sigl$ before combining, so
-$\phaseo^\sat_\sigl$ below is always in metres, consistent with
-\dcref{eq:obs-phase}{the phase observation equation}.  The operator
-$\slipd{\,\cdot\,}$ denotes a \emph{temporal} integer slip step: for
-example $\slipd N_\sigl$ is the change in the ambiguity on signal
-$\sigl$ across the slip epoch.  It is distinct from the
-between-satellite single difference $\bsd{\cdot}$ of
-\dcref{sec:diff}{the differencing section of the Foundations document},
-which also uses $\Delta$.
+A test that finds a step raises a \emph{flag}. A program responds to a flag in one of three ways:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item A \emph{reset} starts the ambiguity anew from the data, with a large variance.
+\item A \emph{repair} adds the integer of the slip to the ambiguity and keeps the variance.
+\item The network \emph{frees} an ambiguity that it carries between epochs. It keeps the value and raises the variance
+  at least to that of a new ambiguity, so that new data soon outweigh the old value.
+\end{itemize}
 
-\subsection{Detector registry and composition}\label{sec:slip-registry}
+\Cref{sec:slip-registry} lists the tests by program, and \Cref{sec:slip-combos} defines their quantities. The next two
+sections describe what the network and a single receiver do with them. \Cref{sec:slip-turboedit} covers TurboEdit, an
+optional repair.
 
-The set of detectors is configurable.  Each detector implements the
-interface \texttt{ISlipDetector}
-(\texttt{include/slip/ISlipDetector.hpp}), which has one entry point per
-epoch
-\begin{equation*}
-\texttt{detect}(\text{SlipEpochContext}) \;\longrightarrow\; \{\,\text{SlipEvent}\,\},
-\end{equation*}
-plus lifecycle hooks (\texttt{resetSatellite},
-\texttt{resetSatelliteSignal}, \texttt{enableTracing},
-\texttt{setCorrections}).  A \texttt{SlipEvent} is the union of the legacy
-per-detector result structs.  Its \texttt{granularity} field
-distinguishes two kinds of flag.  A \emph{per-signal} flag (GRAPHIC, GF,
-IF) names one carrier.  A \emph{band-difference} flag (MW, EWL) reports a
-wide-lane integer $\slipd \Nwl = \slipd N_1 - \slipd N_2$, which alone
-cannot assign the jump to one signal.  \Cref{eq:te-mw} resolves those
-two unknowns downstream.  The inputs are bundled in
-\texttt{SlipEpochContext}, so every detector has the same signature.
-Only the IF detector uses the 3D position sigma and receiver ECEF it
-carries.  On the network path, where that detector is armed, the
-position gate is always satisfied, because the estimator holds the
-station positions fixed.
+\paragraph{Symbols.}
+A pair of bands has the frequencies $f_1 > f_2$ and the wavelengths $\lambda_1 < \lambda_2$. The phase $\phaseo$ is in
+meters. The symbol $\slipd{}$ marks a change in time, and $\slipd N_\sigl$ is the jump of the ambiguity on signal
+$\sigl$ in cycles. A slip $(n_1, n_2)$ stands for $\slipd N_1 = n_1$ and $\slipd N_2 = n_2$. An \emph{arc} is an
+unbroken series of epochs in which one receiver tracks one satellite, on one signal or on one pair of signals. In the
+chapters on the network, the arc is the combination of a station, a satellite, and a signal, and it can return after a
+gap. Where a test uses a single receiver, the text omits the receiver index $\rx$.
 
-\texttt{SlipDetectorRegistry::createEnabled}
-(\texttt{src/core/slip/SlipDetectorRegistry.cpp}) builds the
-set selected by
-\texttt{estimation.cycle\_slip.\{mw,graphic,ewl,gf,if\}} in a fixed
-order.  MW comes first.  It is the primary detector and the only source
-of the wide-lane integers used by ambiguity resolution
-(\dcref{sec:ar}{the ambiguity-resolution document}) and by the BSSD
-pivot logic (\texttt{src/core/filter/PivotManager.cpp}).  The auxiliary
-detectors follow.  MW defaults on and the auxiliaries default off, which
-keeps the historical MW-only behaviour.
+\subsection{Slip tests by program}\label{sec:slip-registry}
 
-A kind that is enabled in config but has no creator in the registry is
-skipped with a warning, so a config written for a later version still
-runs.  Two kinds are skipped, for different reasons.  The source file
-of \texttt{gf} is excluded from the build (\Cref{sec:slip-gf}).  The
-source file of \texttt{if} \emph{is} compiled, but the network path
-instantiates it directly (\Cref{sec:slip-if}) and not through this
-registry, so \texttt{SlipDetectorRegistry} registers no
-\texttt{IonoFreePhase} creator.
+\Cref{tab:slip-tests} lists the tests of three programs. The network tests the arcs of all its stations. The real-time
+engine tests one receiver: on a live stream, in a replay, or as the built-in user of a network run. Post-processing
+tests one receiver from files. A fourth program, the baseline processor, has an MW test at its reference station and at
+each rover.
 
-\texttt{CycleSlipManager} drives the whole set through one loop.  It
-reaches the MW detector's additional API (WL-lock queries,
-pivot-handover hints, per-satellite quality scoring) through a typed
-down-cast (\texttt{asMelbourneWubbena}), which keeps the base interface
-small.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}l l l l l l@{}}
+\toprule
+Test & Section & Program & Setting & Default & Reference \\
+\midrule
+Melbourne--W\"ubbena
+  & \ref{sec:slip-mw} & network          & \texttt{mw\_detect} & off & on \\
+  &                   & real-time engine & none & always on & always on \\
+  &                   & post-processing  & \texttt{mw} & on & \\
+\addlinespace
+Loss of lock
+  & \ref{sec:slip-lli} & all three & \multicolumn{3}{l}{runs with the Melbourne--W\"ubbena test} \\
+\addlinespace
+Ionosphere-free phase
+  & \ref{sec:slip-if} & network          & \texttt{if\_phase\_td} & off & on \\
+\addlinespace
+Geometry-free phase
+  & \ref{sec:slip-gfjump}      & network          & \texttt{gf\_arc\_jump} & off & on \\
+  & \ref{sec:slip-gfjump-user} & real-time engine & \texttt{gf\_jump\_m}   & 0 (off) & 8 \\
+\addlinespace
+Two phases of one frequency
+  & \ref{sec:slip-pairstep} & real-time engine & \texttt{pair\_step\_cyc} & 0 (off) & 0.35 \\
+\addlinespace
+Three carriers
+  & \ref{sec:slip-net-settings} & network, real-time engine & \texttt{three\_carrier\_m} & 0 (off) & 0 (off) \\
+\addlinespace
+Extra-wide lane
+  & \ref{sec:slip-ewl}     & post-processing  & \texttt{ewl}     & off & \\
+GRAPHIC
+  & \ref{sec:slip-graphic} & post-processing  & \texttt{graphic} & off & \\
+\bottomrule
+\end{tabular}
+\caption{The slip tests and the programs that run them.}\label{tab:slip-tests}
+\end{table}
 
-The network does not use this registry for any detector.  The setup's
-function \texttt{buildStationSlipDetectors}
-(\texttt{src/core/network/driver/SetupStations.cpp}) constructs
-each station's set directly from a \emph{parallel} config block,
-\texttt{network.cycle\_slip.\{mw\_detect, turbo\_edit, if\_phase\_td\}}.
-These keys are distinct from their \texttt{estimation.cycle\_slip}
-namesakes, and all three default off in the loader.  Both reference
-configurations set \texttt{mw\_detect} and \texttt{if\_phase\_td}; the
-loader also sets \texttt{mw\_detect} when the phase-leveling carry is armed
-with no slip detector.  \texttt{turbo\_edit} stays off in the reference
-configurations (its setting is KEEP\_OFF in
-\texttt{docs/CONFIG\_promotion\_ledger.json}).  The two paths share the
-detector \emph{classes}.  They do not share the composition mechanism, the
-config block, or the response: the network refloats where the user path
-repairs (\Cref{sec:slip-network-qc}).
+The settings of the network stand under \texttt{network.cycle\_slip}, those of the other programs under
+\texttt{estimation.cycle\_slip}. The MW detector is an exception. All programs run the same detector, and it takes its
+settings from the second block. A key without a prefix belongs to the first block in
+\Cref{sec:slip-if,sec:slip-network-qc} and to the second block in all other sections of this chapter.
 
-Composing by hand has one important consequence.  With
-\texttt{network.cycle\_slip.mw\_detect} on and
-\texttt{network.cycle\_slip.turbo\_edit} off (and the phase-leveling carry
-armed, which the MW and TurboEdit detectors require), the station receives
-an \texttt{MwSlipDetector} and a null \texttt{TurboEditResolver}.  The null
-pointer is what directs the detection branch away from integer repair
-and to the refloat path.
+The reference configurations do not run post-processing, so the table gives no reference value there. Only the one with
+real data switches on the step test of two phases. The GF test and the step test of the user cover GPS only. A Galileo
+satellite therefore has only the MW test and the loss-of-lock rule at the user, while the network also tests it with IF
+and GF.
 
-\texttt{turbo\_edit} (\Cref{sec:slip-turboedit}) is \emph{not} a detector
-kind.  It is a \emph{coordination mode}.  When the MW detector is
-enabled, it pairs the MW wide-lane integer with the geometry-free phase
-jump to recover per-signal integers.  It is documented separately from
-the detectors below.
+A network that carries ambiguities between epochs (\texttt{network.phase\_leveling}) needs a slip test, because a
+carried ambiguity would keep the error of an unseen slip. The loader therefore switches
+\texttt{network.cycle\_slip.mw\_detect} on when this key, \texttt{if\_phase\_td}, and \texttt{turbo\_edit} of the same
+block are all off. A network without carried ambiguities runs no MW test.
 
-\subsection{Test-statistic combinations}\label{sec:slip-combos}
+Post-processing takes its tests from \texttt{estimation.cycle\_slip}. The keys \texttt{gf} and \texttt{if} of that block
+name tests that it does not have. When one of them is set, the run warns and continues without it.
 
-\subsubsection{Melbourne--W\"ubbena (wide-lane)}\label{sec:slip-mw}
+\codenote{\texttt{buildStationSlipDetectors} in \texttt{network/driver/SetupStations.cpp},
+\texttt{RealTimeEngine::initProcessingComponents} in \texttt{realtime/RealTimeEngineInit.cpp},
+\texttt{SlipDetectorRegistry::createEnabled} in \texttt{slip/SlipDetectorRegistry.cpp}}
 
-The Melbourne--W\"ubbena (MW) observable is the wide-lane carrier phase
-minus the narrow-lane code.  Introducing the wide- and narrow-lane
-wavelengths
+\subsection{Test quantities}\label{sec:slip-combos}
+
+Most tests compare a deviation with a gate. The gate is a multiple of the spread of the data and has a lower limit, its
+\emph{floor}. The spread is the scaled median absolute deviation
+\begin{equation}
+\hat\sigma(x) \;=\; 1.4826\,\operatorname*{median}_{j}\,\bigl\lvert x_j - \operatorname{median}(x) \bigr\rvert .
+\label{eq:slip-spread}
+\end{equation}
+For Gaussian values it equals the standard deviation, and a few outliers hardly change it.
+
+\subsubsection{Melbourne--W\"ubbena combination}\label{sec:slip-mw}
+
+The MW combination \cite{melbourne1985case,wuebbena1985software} is the wide-lane phase minus the narrow-lane code of
+a pair. With the wavelengths of the two lanes
 \begin{equation}
 \lamwl \;:=\; \frac{\sLight}{f_1 - f_2},
 \qquad
 \lamnl \;:=\; \frac{\sLight}{f_1 + f_2},
 \label{eq:wl-nl-wavelength}
 \end{equation}
-the engine forms (\texttt{MwSlipDetector::computeMwMeters} in
-\texttt{src/core/slip/MwSlipDetectorPairs.cpp})
+the detector forms, in meters,
 \begin{empheq}[box=\fbox]{equation}
 \mwc^\sat
 \;=\;
@@ -182,1103 +154,1098 @@ the engine forms (\texttt{MwSlipDetector::computeMwMeters} in
 \underbrace{\frac{f_1\,\code^\sat_{1} + f_2\,\code^\sat_{2}}{f_1 + f_2}}_{\text{narrow-lane code}}.
 \label{eq:mw}
 \end{empheq}
-The range-additive terms common to \dcref{eq:obs-code,eq:obs-phase}{the uncombined code and phase observation equations},
-namely geometry, clocks and troposphere, cancel between the two bracketed
-combinations.  The slant ionosphere cancels too.  The wide-lane phase
-has the ionospheric coefficient $-(f_1\mu_1 - f_2\mu_2)/(f_1-f_2)$ and
-the narrow-lane code has $+(f_1\mu_1 + f_2\mu_2)/(f_1+f_2)$.  With
-$\mu_\sigl = f_1^2/f_\sigl^2$ (\dcref{eq:iono-scaling}{the
-ionosphere-scaling relation}) the two are equal, so \eqref{eq:mw}
-removes the first-order ionosphere exactly.  What remains is nearly
-constant,
-equal to the wide-lane ambiguity plus hardware bias,
+Range, clocks, and troposphere enter both terms alike and cancel. The slant ionosphere cancels as well, because both
+terms contain it with the factor $\sqrt{\mu_1\mu_2}$ (\dcref{eq:iono-scaling}{the notation section}). What remains is
+the wide-lane ambiguity $\Nwl$, the hardware biases $b_{\mathrm{MW}}$ of satellite and receiver, and the noise:
 \begin{equation}
 \mwc^\sat
 \;\approx\;
 \lamwl\,\Nwl^\sat \;+\; b_{\mathrm{MW}}^\sat \;+\; \varepsilon_{\mathrm{MW}},
 \qquad
-\Nwl^\sat = N^\sat_{1} - N^\sat_{2},
+\Nwl^\sat = N^\sat_{1} - N^\sat_{2}.
 \label{eq:mw-content}
 \end{equation}
-so a wide-lane slip $\slipd \Nwl = \slipd N_1 - \slipd N_2$ appears as a
-step of $\lamwl\,\slipd \Nwl$.  For GPS L1/L2,
-$\lamwl \approx \SI{0.861}{m}$, and the dominant error is the
-narrow-lane \emph{code} noise.  With code noise
-$\sigma_\code \sim \SI{0.3}{m}$ the MW noise is
-$\sigma_{\mathrm{MW}} \approx \sigma_\code / (\sqrt{2}\,\lamwl) \sim
-0.25$ wide-lane cycles, so the observable is limited by code noise.  The
-integer-ready
-(BIA-corrected) variant subtracts the satellite MW bias
-$b_{\mathrm{MW}}^\sat$, which has the same algebra as \Cref{eq:mw}
-applied to the OSB phase and code biases of \dcref{eq:obs-code,eq:obs-phase}{the uncombined code and phase observation equations}.
+A slip $(n_1, n_2)$ moves MW by $\lamwl\,(n_1 - n_2)$. The wide-lane wavelength is \SI{0.862}{m} for GPS L1/L2 and
+\SI{0.751}{m} for Galileo E1/E5a. Nearly all noise comes from the code. A code noise of \SI{0.3}{m} on each band gives
+MW a noise of \SI{0.21}{m}, about a quarter of a wide-lane cycle.
 
-The series $\mwc^\sat(k)$ is tested against a robust adaptive gate.
-\texttt{estimation.cycle\_slip.mw\_detect\_reference} selects the
-statistic.
+\paragraph{Pairs.}
+The detector forms every pair of bands on which the program uses code and phase, so a satellite with three bands has
+three pairs. The settings \texttt{processing.mw\_frequency\_mode} and \texttt{processing.mw\_channel\_mode} (both
+default \texttt{mirror}) can add signals that the program does not use otherwise.
 
-The recommended choice is the first time difference
-$\mathrm{TD1}(k) = \mwc^\sat(k) - \mwc^\sat(k-1)$, gated against the
-median absolute deviation of its own history.  The bundled real-time and
-replay configs set it explicitly.  The second time difference
-$\mathrm{TD2}(k) = \mwc^\sat(k) - 2\,\mwc^\sat(k-1) + \mwc^\sat(k-2)$ is
-available (\texttt{mw\_td\_order}).  It is insensitive to curvature, at a
-noise penalty of $\sqrt{6}$ against $\sqrt{2}$ for TD1.
-\texttt{MwSlipDetector::activeStatScale}
-(\texttt{src/core/slip/MwSlipDetectorStats.cpp}) holds the white-noise
-scaling of each statistic.
+\paragraph{Tested deviation.}
+The setting \texttt{mw\_detect\_reference} selects the deviation $d(k)$ of sample $k$ and the spread that belongs to it
+(\Cref{tab:slip-mw-reference}). By default the detector compares the sample with the running mean $\bar m$ of the arc,
+in which a new sample has a weight of at least $1/100$. The other choices follow a trend of the arc more closely, but
+they soon forget a step that they missed. With them the detector therefore also flags an arc whose mean $\bar m$ and
+local median differ by more than 0.4 cycle.
 
-TD1 is \emph{not} the loader default.  A config that leaves
-\texttt{estimation.cycle\_slip.mw\_detect\_reference} unset uses the
-legacy Hatch mean, the deviation of the sample from the arc's running
-mean.  It remains the default for backward compatibility and as a case
-for comparison, alongside the causal local median
-(\texttt{hatch\_mean}, \texttt{local\_median}, \texttt{time\_difference}).
-In the Hatch and local-median modes the deviation is a level deviation.
-In the time-difference modes it is TD1 or TD2 itself, which is immune to a
-trend in the arc.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}l l l@{}}
+\toprule
+\texttt{mw\_detect\_reference} & Deviation $d(k)$ & Spread $\hat\sigma$ \\
+\midrule
+\texttt{hatch\_mean} (default) & $\mwc(k) - \bar m$ & $\hat\sigma(\mathrm{TD1})$ \\
+\texttt{local\_median} & $\mwc(k)$ less the median of the last 20 samples & $\sqrt2\,\hat\sigma(\mwc)$ \\
+\texttt{time\_difference}, first order & $\mathrm{TD1}(k) = \mwc(k) - \mwc(k-1)$ & $\hat\sigma(\mathrm{TD1})$ \\
+\texttt{time\_difference}, second order & $\mathrm{TD2}(k) = \mathrm{TD1}(k) - \mathrm{TD1}(k-1)$ &
+  $\hat\sigma(\mathrm{TD2})$ \\
+\bottomrule
+\end{tabular}
+\caption{Deviation and spread of the MW test.}\label{tab:slip-mw-reference}
+\end{table}
 
-The threshold is derived from the data alone, and no $\sigma$ from the
-stochastic model enters it.  With $\hat\sigma$ the MAD-based spread of the
-active statistic over the arc,
+For the time difference, \texttt{mw\_td\_order} (default \texttt{first}) selects the order. The length of the median
+window is \texttt{mw\_local\_window} (default 20). The spread covers the last 30 differences, or for the local median
+the samples of its window. A flagged sample enters neither window. The reference configurations keep every default of
+the MW test.
+
+\paragraph{Gate.}
+The detector flags the sample when $\lvert d(k)\rvert$ exceeds
 \begin{equation}
 \tau \;=\; k_{\mathrm{MW}}\,\max\!\bigl(\hat\sigma,\ \sigma_{\min}\bigr),
 \label{eq:mw-gate}
 \end{equation}
-where $k_{\mathrm{MW}}$ is \texttt{mw\_sigma\_multiplier} (default 8) and
-$\sigma_{\min}$ is the absolute floor \texttt{kMinSigmaMeters} ($\SI{0.01}{m}$).
-$\hat\sigma$ is used once the arc holds 15 samples
-(\texttt{kMinEpochsForAdaptive}).  Before that, the floor is the larger of
-$\sigma_{\min}$, a young-arc MAD of the samples so far, and an
-EWMA-smoothed cross-satellite MAD of the zenith-normalised deviations of the
-other arcs, re-expanded by $1/\sin\theta$ (the elevation clamped at
-$10^\circ$ from below).  The cross-satellite pool widens in steps when a
-group is sparse: constellation and band pair, then the constellation, then
-all satellites except GLONASS.  With no pool at any tier, the gate is a
-gross-slip bound of $\min(\lamwl, \SI{1}{m})$.  The construction is in
-\texttt{MwSlipDetector::computeAdaptiveThreshold}
-(\texttt{src/core/slip/MwSlipDetectorStats.cpp}) and its empirical
-constants are not reproduced here.
+with $k_{\mathrm{MW}}$ the value of \texttt{mw\_sigma\_multiplier} (default 8) and $\sigma_{\min} = \SI{0.01}{m}$. The
+stochastic model of the filter does not enter the gate. A first difference has $\sqrt2$ times the noise of one sample,
+and a second difference $\sqrt6$ times. With \SI{0.3}{m} of code noise the default gate therefore lies near 2.8
+wide-lane cycles on GPS L1/L2. Smaller slips are the task of the phase tests.
 
-\paragraph{Wide-lane lock.}
-The detector also supplies the wide-lane integers that ambiguity
-resolution consumes.  An arc keeps the running mean $\bar m$ of
-$\mwc^\sat$ and its standard error $\sigma_{\bar m}$.  With
-$\bar n = \bar m / \lamwl$ and $f = \bar n - \operatorname{round}(\bar n)$,
-the arc locks to the integer $\operatorname{round}(\bar n)$ when it holds
-at least 10 samples and
+\paragraph{Young arcs.}
+Until the window holds 15 values, the detector replaces $\hat\sigma$ by the largest of three numbers. These are
+$\sigma_{\min}$, the standard deviation of the arc's samples so far, and a cross-satellite scale. With a time difference
+the second number is the spread \eqref{eq:slip-spread} of the differences so far.
+
+The cross-satellite scale is the spread of one epoch's deviations over the unflagged arcs of the receiver, smoothed from
+epoch to epoch with the weight 0.1 (\texttt{processing.mw\_cross\_sat\_ewma\_alpha}). Noise grows toward the horizon, so
+the detector multiplies each deviation by $\sin\elev$ before it forms the spread. For the arc under test it divides the
+scale by $\sin\elev$ again. The elevation counts as at least $10^\circ$ in both steps. The detector takes the scale of
+the narrowest group that has already had five values in one epoch. The groups are the same constellation and pair of
+bands, the constellation, and all constellations except GLONASS. Without any such scale the gate is at least
+$\min(\lamwl, \SI{1}{m})$.
+
+\paragraph{Content of a flag.}
+A flag names both signals of the pair, because the wide lane alone cannot tell which one slipped. It carries the integer
+$\operatorname{round}(d/\lamwl)$ when $d/\lamwl$ is at least half a cycle in size and lies within 0.25 of an integer.
+With a time difference, three times the spread must also fit into a quarter cycle. The flag also gives the epoch at
+which the step entered the data. The network needs this epoch to avoid a second response to the same slip
+(\dcref{sec:net-wire-reflag}{the section on repeated flags}). With \texttt{mw\_zero\_slip\_is\_outlier} (default off)
+the detector takes a deviation below half a cycle for an error of the code and asks for no reset.
+
+\paragraph{Restart of an arc.}
+An arc starts again at the sample after a flag, and after a gap longer than \SI{120}{s}. Post-processing without
+inertial data sets this limit to 1.5 sampling intervals when the interval exceeds \SI{5}{s}.
+
+\paragraph{Wide-lane integers.}
+With a satellite bias product, the detector can also resolve wide-lane integers. The product must contain the phase and
+code biases of both signals. The reference configurations read no such product, and their user takes the integers from
+the float states (\dcref{sec:ar-userwl}{the section on the wide-lane integer}).
+
+The detector first subtracts the bias of the satellite, which is \eqref{eq:mw} applied to the four biases. The
+difference to the highest satellite of the same constellation and pair then removes the bias of the receiver. That
+satellite itself counts as integer zero. A clean arc now lies near an integer number of wide-lane cycles. Let
+$\sigma_{\bar m}$ be the standard error of the mean, $\bar n = \bar m / \lamwl$, and $f = \bar n -
+\operatorname{round}(\bar n)$. The arc \emph{locks} to $\operatorname{round}(\bar n)$ when it holds at least 10 samples
+and
 \begin{equation}
 \lvert f \rvert + 3\,\sigma_{\bar m}/\lamwl \;<\; \tfrac12,
-\qquad \lvert f \rvert < 0.30 ,
+\qquad \lvert f \rvert < 0.30 .
 \label{eq:mw-lock}
 \end{equation}
-and it is demoted when the running mean drifts more than $0.4$ cycle from
-the locked integer (\texttt{kWlLockDriftMaxCyc}).  Where a satellite bias
-product (BIA) is applied, $\bar m$ is the bias-corrected statistic.
-Otherwise, an arc with at least 20 samples, $\lvert f \rvert \le 0.20$ and
-$\sigma_{\bar m}/\lamwl \le 0.05$ may commit its residual $f\,\lamwl$ as an
-in-house satellite bias, blended across arcs by an EWMA of weight $0.2$ and
-refused when it disagrees with the stored value by more than $5\sigma$
-(\texttt{MwSlipDetector::tryCommitOrUpdateBias}).
+By default the ambiguity resolution uses these integers (\dcref{sec:ar-modes}{the section on the defaults of the
+resolver}). Three more rules hold for arcs with a bias product:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item A locked arc does not restart after a flag, and its mean absorbs the sample. When the mean has drifted by more
+  than 0.4 cycle from the integer, the lock ends and the detector reports a slip of unknown size. With a time difference
+  the next sample already decides: a level that stays is a slip, and a level that returns is an outlier.
+\item A first sample far from an integer raises a flag, because the arc then probably starts after a slip. The bound is
+  the larger of 0.4 cycle (\texttt{processing.mw\_init\_frac\_threshold}) and three times the cross-satellite scale of
+  the pair.
+\item A satellite that becomes the highest is the new reference. The detector converts the other arcs with the mean and
+  the integer of that satellite. If it was not locked, the arcs restart.
+\end{itemize}
+\deviation{The post-fit screen of the filter can reset all phases of the highest satellite (\dcref{sec:kf-gating}{the
+section on the post-fit screen}). The detector then forgets its reference. If another satellite is the highest at the
+next epoch, the detector does not convert the arcs. It then flags every satellite of that constellation and pair.}
 
-\subsubsection{Extra-wide-lane (EWL)}\label{sec:slip-ewl}
+Without a product, \texttt{processing.inhouse\_bias\_estimation} (default off) takes the bias from the data. An arc of
+at least 20 samples with $\lvert f\rvert \le 0.20$ and $\sigma_{\bar m}/\lamwl \le 0.05$ locks at once and stores
+$f\,\lamwl$. Later arcs of the same satellite and pair subtract the stored value.
 
-For satellites with three or more frequencies the MW algebra
-(\Cref{eq:mw}) is applied to a pair of \emph{non-L1} carriers
-(\texttt{EwlSlipDetector::computeEwlMwMeters}; band digit $\ge 2$).  The
-two carriers are close in frequency, so $f_1 - f_2$ is small and the
-extra-wide-lane wavelength
+\codenote{\texttt{MwSlipDetector::detectLargeMwResets} and \texttt{processMwSample} in \texttt{slip/MwSlipDetector.cpp},
+\texttt{computeMwMeters} in \texttt{slip/MwSlipDetectorPairs.cpp}, \texttt{computeAdaptiveThreshold} in
+\texttt{slip/MwSlipDetectorStats.cpp}, \texttt{onFlag\_} and \texttt{tryLock\_} in
+\texttt{slip/MwSlipDetectorSample.cpp}}
+
+\subsubsection{Loss of lock}\label{sec:slip-lli}
+
+A receiver marks a broken phase with a loss-of-lock indicator of three bits. The setting \texttt{lli\_slip\_mask}
+(default and reference value 3) selects the bits that count. Bit~0 reports a lost lock and bit~1 a half-cycle ambiguity.
+Bit~2 marks anti-spoofing in RINEX~2.11 and BOC tracking in RINEX~3. It reports no loss, so the default leaves it out.
+
+The MW detector reads the indicator. When a satellite has a wide-lane pair, a counted bit on any of its phases has two
+effects:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The detector asks for a reset of every phase ambiguity of the satellite.
+\item It leaves out the MW samples of the satellite at this epoch and keeps the arcs. MW contains no state of the
+  filter, so the next sample shows whether the wide lane jumped. When the filter uses ionosphere-free rows, the arcs
+  restart instead.
+\end{itemize}
+Two settings refine the rule for a single receiver:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{lli\_taken\_signals\_only} (default off, on in the reference configurations) counts a bit only on a phase
+  that the receiver's filter takes. A phase counts as taken once the filter has observed it on that satellite or a
+  wide-lane pair has used it, the present epoch included.
+\item \texttt{lli\_one\_band\_reset} (default off, on in the reference configurations) also acts at an epoch without a
+  wide-lane pair. A counted bit on an observed phase then resets the ambiguities of all observed phases of the satellite.
+\end{itemize}
+In the network the detector only leaves out the samples. The network responds to a reported loss with a rule of its own
+(\Cref{sec:slip-network-qc}).
+
+\codenote{\texttt{phaseLockLossCounts\_} in \texttt{slip/MwSlipDetectorPairs.cpp}, \texttt{preserveArcsOnLli\_} and
+\texttt{resetOnOneBandLockLoss\_} in \texttt{slip/MwSlipDetectorEpoch.cpp}}
+
+\subsubsection{Ionosphere-free phase}\label{sec:slip-if}
+
+The network tests the change of the ionosphere-free phase between two epochs. The combination has the coefficients
 \begin{equation}
-\lamewl \;=\; \frac{\sLight}{f_1 - f_2}
-\label{eq:ewl-wavelength}
-\end{equation}
-is very long: $\lamewl \approx \SI{5.86}{m}$ for GPS L2/L5 and
-$\approx \SI{9.77}{m}$ for Galileo E5a/E5b.  Metre-level code noise is
-then $\lesssim 0.05$ EWL cycles.  The EWL integer
-$N_{\mathrm{EWL}} = N_2 - N_5$ resolves in one epoch, and the size of a
-slip $\slipd N_{\mathrm{EWL}}$ is determined almost without error.  With
-the L1/L2 wide-lane (\Cref{eq:mw-content}) this gives two independent
-band-difference constraints,
-\begin{equation}
-\slipd \Nwl = \slipd N_1 - \slipd N_2,
+c_1 = \frac{f_1^{2}}{f_1^{2} - f_2^{2}},
 \qquad
-\slipd N_{\mathrm{EWL}} = \slipd N_2 - \slipd N_5,
-\label{eq:wl-ewl-system}
+c_2 = \frac{f_2^{2}}{f_1^{2} - f_2^{2}},
+\qquad
+c_1 - c_2 = 1 .
+\label{eq:if-coeffs}
 \end{equation}
-which leave the per-signal triple $(\slipd N_1, \slipd N_2, \slipd N_5)$
-with one degree of freedom \cite{geng2013triple}.  The detector tests the
-deviation of the EWL statistic from the arc mean against
-$\max(k_{\mathrm{EWL}}\hat\sigma,\ \tfrac12\lamewl)$, with
-$k_{\mathrm{EWL}}$ the \texttt{ewl\_sigma\_multiplier} (default 5) and
-$\hat\sigma$ the MAD-based spread of the between-epoch differences over a
-30-epoch window; the floor is half an extra-wide-lane cycle.
-
-\subsubsection{GRAPHIC (single-frequency half-sum)}\label{sec:slip-graphic}
-
-The GRAPHIC combination averages the code and phase on a \emph{single}
-band (\texttt{GraphicSlipDetector::computeGraphic}):
+The detector forms $\phaseo^\sat_{\rx,\mathrm{IF}} = c_1\phaseo^\sat_{\rx,1} - c_2\phaseo^\sat_{\rx,2}$ from the
+observed minus the modeled phases, so the range, the satellite clock, and the modeled delays are already gone. It then
+takes two differences, between satellite $\sat$ and a reference satellite $j$ of the same constellation, and
+between the epochs $k$ and $k-1$:
 \begin{equation}
-\graphicc^\sat_{\sigl}
-\;=\;
-\tfrac{1}{2}\bigl(\code^\sat_{\sigl} + \phaseo^\sat_{\sigl}\bigr),
-\label{eq:graphic}
+d^\sat_\rx(k) \;=\;
+\bigl[\phaseo^\sat_{\rx,\mathrm{IF}}(k) - \phaseo^{j}_{\rx,\mathrm{IF}}(k)\bigr]
+-
+\bigl[\phaseo^\sat_{\rx,\mathrm{IF}}(k-1) - \phaseo^{j}_{\rx,\mathrm{IF}}(k-1)\bigr] .
+\label{eq:if-dd}
 \end{equation}
-with $\phaseo^\sat_\sigl$ in metres.  The slant ionosphere enters as
-$+\mu_\sigl I^\sat_{\rx,1}$ on the code and $-\mu_\sigl I^\sat_{\rx,1}$
-on the phase of the \emph{same} signal
-(\dcref{eq:obs-code,eq:obs-phase}{the uncombined code and phase
-observation equations}), so the half-sum cancels it to first order.
-GRAPHIC is therefore ionosphere-free with one frequency, but it keeps
-half the code noise.  The combination still contains the geometric
-range, the clocks, the troposphere, and the constant half-ambiguity
-$\tfrac12 \lambda_\sigl N^\sat_\sigl$.  The between-epoch first
-difference
+The difference between the satellites removes the clock terms of the receiver and the inter-system offset. The
+difference between the epochs removes the constant ambiguities and the slowly varying wet delay. The value stays near
+zero until a slip $(n_1, n_2)$ of satellite $\sat$ moves it by
 \begin{equation}
-\mathrm{d}\graphicc^\sat_\sigl(k)
-\;=\;
-\graphicc^\sat_\sigl(k) - \graphicc^\sat_\sigl(k-1)
-\label{eq:graphic-diff}
+c_1\lambda_1\,n_1 - c_2\lambda_2\,n_2 .
+\label{eq:if-step}
 \end{equation}
-removes the constant ambiguity but not the geometry: $\mathrm{d}\graphicc$
-still holds the range rate times the epoch spacing, hundreds of metres for a
-moving satellite.  Two tests are implemented, selected by
-\texttt{estimation.cycle\_slip.graphic\_trend\_centred} (default off, setting
-status UNVALIDATED).
+On GPS L1/L2, one cycle on L1 alone changes $d$ by \SI{0.484}{m} and one cycle on L2 alone by \SI{0.377}{m}. An equal
+slip gives the narrow-lane wavelength $\lamnl = \SI{0.107}{m}$ per cycle. Some unequal slips almost cancel, such as
+$(7,9)$ with \SI{6}{mm}.
 
-The default compares $\lvert\mathrm{d}\graphicc\rvert$ with the gate.  The gate
-is a multiple of the MAD sigma of the recent differences, a spread about their
-median, while $\lvert\mathrm{d}\graphicc\rvert$ is measured from zero.  For a
-moving satellite the test therefore fails at the first epoch the window gives a
-gate (the sixth epoch of an arc) and resets the arc there, again and again.  It
-is kept as the default so that a run that selects the detector keeps its
-output.  The integer estimate is
-$\slipd N = \operatorname{round}\!\bigl(2\,\mathrm{d}\graphicc / \lambda_\sigl\bigr)$.
+\paragraph{Gaps.}
+The epochs $k-1$ and $k$ are successive epochs of the station, however far apart they lie. After an absence of the whole
+station, $d$ therefore spans the gap. A satellite that was absent alone has no value at its return, and other tests
+judge it (\dcref{sec:net-wire-gap}{the section on returns after a gap}).
 
-The trend-centred test uses the change of the difference from one epoch to the
-next, measured from its median,
+\paragraph{Station position.}
+The network models every station at a constant coordinate, so the position does not enter $d$ while the station stands
+still. A displacement $\slipd\rxpos$ that the model misses adds $-(\los^\sat - \los^{j})^{\Tr}\slipd\rxpos$ to every
+value of the station, which looks like many slips at once. With \texttt{network.station\_open\_move} (default off, on in
+the reference configurations) the network looks for such a displacement before it tests the arcs
+(\dcref{sec:sta-open}{the section on the earthquake response}). The scope of \Cref{sec:slip-scope} and this test then
+read what the displacement leaves of the values. A user can move all the time. It has the GF test of
+\Cref{sec:slip-gfjump-user} in place of this one.
+
+\paragraph{Pooled test.}
+The network collects the values of each signal pair over all stations and satellites. Their median $\bar d$ is a change
+common to the whole network. The network subtracts it and scales the residual to the zenith:
 \begin{equation}
-r^\sat_\sigl(k)
-\;=\;
-\mathrm{d}\graphicc^\sat_\sigl(k) - \mathrm{d}\graphicc^\sat_\sigl(k-1)
-\;-\; m^\sat_\sigl(k),
-\label{eq:graphic-resid}
+z^\sat_\rx \;=\; \bigl(d^\sat_\rx - \bar d\,\bigr)\,\sin\elev .
+\label{eq:if-zenith}
 \end{equation}
-where $m^\sat_\sigl(k)$ is the median of that change over the last 30 epochs
-of the arc.  A constant range rate cancels in the change, and the slowly
-varying range acceleration is the median, so a moving satellite sits at zero
-and only a jump or noise remains.  The gate is a multiple of the MAD sigma of
-the same window, so the threshold and the tested value share one centre.  A
-slip of $\slipd N$ cycles on signal $\sigl$ produces a jump of
-$\tfrac12 \lambda_\sigl\,\slipd N$ in $r$, and the integer estimate is
-$\slipd N = \operatorname{round}\!\bigl(2\,r / \lambda_\sigl\bigr)$.  The first
-possible detection is one epoch later than in the default, since the second
-difference exists from the third epoch of an arc.
-With $\sigma_\code \sim \SI{0.3}{m}$ the noise of $r$ is
-$\sim\SI{0.4}{m}$, so the $6\sigma$ gate sits near \SI{2}{m}, about 20 L1
-cycles.  The hard floor \texttt{kMinThresholdM} $= \SI{0.5}{m}$
-($\approx 5$ L1 cycles) applies only on very quiet arcs.  GRAPHIC is therefore a
-coarse backstop and not a sub-cycle detector \cite{yunck1993coping,banville2013mitigating}.
+The pooled scale is $\hat s = 1.4826\,\operatorname{median}\lvert z\rvert$. It leaves out the reference satellites,
+whose values are zero by definition. One scale for all stations would follow the majority, so the network blends it with
+the station's own scale $\hat s_\rx$ for the pair:
+\begin{equation}
+\hat s_{\mathrm{eff}} \;=\; w\,\hat s_\rx + (1-w)\,\hat s,
+\qquad
+w = \frac{n}{n + \kappa} .
+\label{eq:if-scale}
+\end{equation}
+The station's scale is the same measure of its own values, averaged over its earlier epochs with exponential weights.
+The count $n$ is the number of unflagged values behind it. A flagged value does not enter, so a slip cannot widen its
+own gate. The network flags the satellite when
+\begin{equation}
+\bigl\lvert d^\sat_\rx - \bar d\,\bigr\rvert
+\;>\;
+\max\!\left(\frac{k_{\mathrm{IF}}\,\hat s_{\mathrm{eff}}}{\sin\elev},
+\;\; c_{\mathrm{floor}}\,\lamnl\right).
+\label{eq:if-flag}
+\end{equation}
+The elevation counts as at least $5^\circ$ in \eqref{eq:if-zenith} and \eqref{eq:if-flag}. The floor is the same at
+every elevation. At the default factor 1, an equal slip of one cycle lies exactly on it, and noise decides whether it
+raises a flag. The GF test of the network covers that slip (\Cref{sec:slip-gfjump}).
 
-\subsubsection{Geometry-free phase (staged)}\label{sec:slip-gf}
+\paragraph{Reference satellite.}
+The detector elects its own reference satellite for each station and constellation. It keeps the reference while this
+satellite stands at $45^\circ$ or higher. Otherwise the highest satellite takes over. The stored differences of the
+previous epoch still refer to the old reference, so the detector shifts them by the median of their changes to the
+present epoch. A change of the reference therefore raises no flag.
 
-The geometry-free (GF) observable is the between-band phase difference
+\paragraph{Slip of the reference.}
+The value of the reference satellite is always zero, so the pooled test cannot see its slip. Such a slip gives all other
+satellites one common step. When at least two of them have a value, the detector takes the median $\bar d_\rx$ and the
+spread $s_\rx$ of these values. By default the reference counts as slipped when $\lvert\bar d_\rx\rvert$ exceeds the
+floor $\phi\,\lamnl$. With \texttt{if\_phase\_td\_ref\_gate} three conditions must hold:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item \emph{Size.} $\lvert\bar d_\rx\rvert > \max(\phi\,\lamnl,\ k_r\,\bar s_\rx)$. The scale $\bar s_\rx$ follows the
+  station's earlier values of $s_\rx$ in the manner of \eqref{eq:if-scale}, starting from $\phi\,\lamnl/k_r$. With fewer
+  than four values the floor is three times as high.
+\item \emph{Coherence.} $s_\rx \le 0.5\,\lvert\bar d_\rx\rvert$, because a slip of the reference moves all values by one
+  amount.
+\item \emph{Persistence.} A slip shows at one epoch only. When the same reference meets the first two conditions at the
+  next epoch again, the detector suspects a drift. It then elects another reference and leaves the satellite to the
+  pooled test.
+\end{enumerate}
+The detector flags a slipped reference. It also adds $\bar d_\rx$ to the stored differences of the other satellites, so
+that the pooled test no longer sees the step.
+
+Values that are not coherent can still mean that several satellites slipped at once. The detector concludes this when at
+least two values and at least half of them exceed $\lamnl$ in size. It then flags the reference and leaves the stored
+differences alone. Any other incoherent set counts as a drift and raises no flag.
+
+\paragraph{Further pairs.}
+These rules hold for the first signal pair of a constellation. Every further pair uses the same reference satellite
+where it can, and \texttt{if\_phase\_td\_ref\_arm\_all} extends the test to these pairs. A pair with the same reference
+takes over the verdict and removes its own median. A pair that had to elect another reference runs the test itself.
+
+\paragraph{Satellite clock steps.}
+A step of a satellite's clock survives both differences. It has one size at every station that does not use the
+satellite as its reference, whereas a slip concerns one station. The rule \texttt{if\_phase\_td\_sat\_clock\_event} uses
+this to tell the two apart. For one satellite and one pair, let $M$ be the number of stations that have a value and do
+not use the satellite as their reference. Let $\mathcal{F}$ be the flagged stations among them and $\epsilon_\rx =
+d^\sat_\rx - \bar d$. The common step $h$ and its spread are
+\begin{equation}
+h = \operatorname*{median}_{\rx\in\mathcal{F}}\,\epsilon_\rx,
+\qquad
+s_h = 1.4826\,\operatorname*{median}_{\rx\in\mathcal{F}}\,\lvert\epsilon_\rx - h\rvert .
+\label{eq:if-clock-step}
+\end{equation}
+The network reads the flags as a clock step when
+\begin{equation}
+\lvert\mathcal{F}\rvert \ge 4,
+\qquad
+\lvert\mathcal{F}\rvert \ge 0.75\,M,
+\qquad
+s_h \le 0.25\,\lvert h\rvert .
+\label{eq:if-clock-event}
+\end{equation}
+It then keeps the ambiguities of every flagged arc whose residual differs from $h$ by no more than its own gate
+\eqref{eq:if-flag}. It also keeps those of a station whose reference test flagged that satellite. An arc farther from
+$h$ has slipped as well, and the network frees its ambiguities. The carried clock of the satellite gets a loose prior,
+so that the clock anchor does not hold it back (\dcref{sec:net-vehicle-clock}{the section on the clock anchor}).
+
+\paragraph{Response to a flag.}
+A flag concerns the ambiguities of both signals, because the combination cannot tell which band slipped.
+\Cref{sec:slip-network-qc} describes how the network frees them. With \texttt{if\_phase\_td\_reseed\_on\_flag} the
+detector keeps the difference between the satellites at the flagged epoch as the origin of the next value. That value
+is near zero on an arc that stays clean, and it shows a slip that repeats. An outlier of one epoch comes back with the
+opposite sign and raises a second flag. Without the setting a flag clears the history of the satellite, and a slip at
+the next epoch passes unseen.
+
+\paragraph{Settings.}
+\Cref{tab:slip-if-settings} lists the settings of the test. The reference configurations keep the default where the
+column \emph{Reference} is empty.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}l l l l l@{}}
+\toprule
+Setting                                                & Default & Reference & Symbol               & Meaning \\
+\midrule
+\texttt{if\_phase\_td\_pairs}                          & first   & all       &                      & signal pairs, the first two phases or all \\
+\texttt{if\_phase\_td\_k\_mad}                         & 8       &           & $k_{\mathrm{IF}}$    & multiplier of the pooled test \\
+\texttt{if\_phase\_td\_floor\_frac}                    & 1.0     &           & $c_{\mathrm{floor}}$ & floor of the pooled test, in $\lamnl$ \\
+\texttt{if\_phase\_td\_shrink\_kappa}                  & 20      &           & $\kappa$             & number of values that gives $w = \tfrac12$ \\
+\texttt{if\_phase\_td\_ewma\_alpha}                    & 0.15    &           &                      & weight of a new epoch in $\hat s_\rx$ \\
+\addlinespace
+\texttt{if\_phase\_td\_ref\_gate}                      & off     & on        &                      & the three conditions for the reference \\
+\texttt{if\_phase\_td\_ref\_arm\_all}                  & off     & on        &                      & test of the reference on every pair \\
+\texttt{if\_phase\_td\_ref\_floor\_frac}               & 0.5     &           & $\phi$               & floor of that test, in $\lamnl$ \\
+\texttt{if\_phase\_td\_ref\_k}                         & 6       &           & $k_r$                & multiplier of that test \\
+\texttt{if\_phase\_td\_ref\_min\_n}                    & 4       &           &                      & fewest values without a wider floor \\
+\texttt{if\_phase\_td\_ref\_thin\_widen}               & 3       &           &                      & factor of the wider floor \\
+\texttt{if\_phase\_td\_ref\_shrink\_kappa}             & 20      &           &                      & $\kappa$ of that test \\
+\texttt{if\_phase\_td\_ref\_ewma\_alpha}               & 0.15    &           &                      & weight of a new epoch in $\bar s_\rx$ \\
+\texttt{if\_phase\_td\_ref\_coherence}                 & 0.5     &           &                      & largest relative spread of a common step \\
+\texttt{if\_phase\_td\_ref\_max\_consecutive}          & 1       &           &                      & most flags in a row on one reference \\
+\addlinespace
+\texttt{if\_phase\_td\_sat\_clock\_event}              & off     & on        &                      & rule for satellite clock steps \\
+\texttt{if\_phase\_td\_sat\_clock\_min\_stations}      & 4       &           &                      & fewest flagged stations \\
+\texttt{if\_phase\_td\_sat\_clock\_min\_fraction}      & 0.75    &           &                      & smallest flagged share of the stations \\
+\texttt{if\_phase\_td\_sat\_clock\_coherence}          & 0.25    &           &                      & largest relative spread of the residuals \\
+\addlinespace
+\texttt{if\_phase\_td\_reseed\_on\_flag}               & off     & on        &                      & tests the epoch after a flag \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the ionosphere-free phase test, all under \texttt{network.cycle\_slip}.}
+\label{tab:slip-if-settings}
+\end{table}
+
+\codenote{\texttt{IfPhaseSlipDetector::detect}, \texttt{runReferenceArm}, and \texttt{evaluateRefGate} in
+\texttt{slip/IfPhaseSlipDetector.cpp}, \texttt{networkSlipIfTdDriver} and \texttt{ifTdSatClockClassify} in
+\texttt{network/slip/SlipQc.cpp}, \texttt{ifTdPoolStats} and \texttt{ifTdShrunkScale} in
+\texttt{network/slip/SlipQc.hpp}, \texttt{clockAnchorFoldDecide} in \texttt{network/solve/ClockAnchor.cpp}}
+
+\subsubsection{Geometry-free phase}\label{sec:slip-gf}
+
+The geometry-free phase is the difference of the two phases of a pair in meters:
 \begin{equation}
 \gfc^\sat \;=\; \phaseo^\sat_{1} - \phaseo^\sat_{2}
 \;\approx\;
 (\mu_2 - \mu_1)\,I^\sat_{\rx,1}
-\;+\; (\lambda_1 N^\sat_1 - \lambda_2 N^\sat_2),
+\;+\; (\lambda_1 N^\sat_1 - \lambda_2 N^\sat_2) .
 \label{eq:gf}
 \end{equation}
-which removes geometry, clocks and troposphere exactly but keeps the
-\emph{difference} of the two ionospheric delays.  $I^\sat_{\rx,1}$ varies
-smoothly, so a second-order time difference
+Range, clocks, and troposphere cancel, and the difference of the two ionospheric delays remains. A slip $(n_1, n_2)$
+moves GF by $\lambda_1 n_1 - \lambda_2 n_2$. An equal slip of one cycle gives \SI{5.4}{cm} on GPS L1/L2 and
+\SI{6.5}{cm} on Galileo E1/E5a. The slips that IF misses are large in GF, for example \SI{0.87}{m} for $(7,9)$.
+
+The ionosphere usually changes slowly, so the tests use differences in time. The second difference
 \begin{equation}
 \mathrm{TD2}_{\gfc}(k)
 \;=\;
 \gfc^\sat(k) - 2\,\gfc^\sat(k-1) + \gfc^\sat(k-2)
 \label{eq:gf-td2}
 \end{equation}
-cancels the ionospheric trend up to quadratic order over the sampling
-interval and leaves noise plus any slip
-(\texttt{GfSlipDetector::computeGfMeters} for \Cref{eq:gf}; the TD2
-update is the test statistic for a level jump).  The detector needs a
-high data rate ($\ge \SI{1}{Hz}$).  At a coarse rate the remaining
-ionospheric curvature is too large for \eqref{eq:gf-td2}.  The detector
-is in the tree but excluded from the build.
+cancels the ambiguity and a linear trend of the ionospheric delay. It turns a quadratic trend into a constant.
 
-The TD2 statistic \eqref{eq:gf-td2} is still used elsewhere.
-\texttt{slip/IonoVariabilityMonitor} forms the same second difference
-per satellite on the two lowest RINEX bands
-(\texttt{selectPrimaryPair}, \texttt{computeGfMeters}), and it \emph{is}
-compiled.  It is a process-noise \emph{monitor}, not a detector.  Its
-per-satellite output is the clamped squared ratio of two MAD-derived
-values of $\sigma$ for $\mathrm{TD2}_{\gfc}$, one over a recent window
-and one over a baseline window,
+The network tests GF on every arc (\Cref{sec:slip-gfjump}), and the user tests it on GPS satellites
+(\Cref{sec:slip-gfjump-user}). In \Cref{sec:slip-turboedit}, TurboEdit finds integers from \eqref{eq:gf-td2}. The class
+\texttt{GfSlipDetector} is not part of the build.
+
+\paragraph{Ionosphere monitor.}
+In post-processing, \texttt{estimation.adaptive\_iono\_process\_noise.enable} (default off) uses the same second
+difference to follow a disturbed ionosphere. The monitor multiplies the process noise of the slant ionosphere of
+satellite $\sat$ by
 \begin{equation}
 m^\sat
 \;=\;
 \operatorname{clamp}\!\left(
 \Bigl(\hat\sigma_{\text{recent}} / \hat\sigma_{\text{baseline}}\Bigr)^{2},
 \;\; 1, \;\; m_{\max}\right),
+\label{eq:gf-monitor}
 \end{equation}
-with a small floor on $\hat\sigma_{\text{baseline}}$.
-The ratio normalises itself.  The slowly varying obliquity and curvature
-content of \Cref{eq:gf} is present in \emph{both} windows and cancels.  A
-quiet sky gives $m^\sat \approx 1$ at any elevation, and the
-$1/\sin^2\theta$ obliquity scaling already in the ionospheric process
-noise is not counted twice.  The monitor treats a cycle slip as an
-isolated single-epoch outlier, which the MAD is designed to
-\emph{reject}.  That is the opposite of a detection statistic, so the
-monitor is not a substitute for the staged detector.
+with $\hat\sigma_{\text{recent}}$ and $\hat\sigma_{\text{baseline}}$ the spreads of $\mathrm{TD2}_{\gfc}$ over the
+last 20 and the last 240 epochs, and $m_{\max} = 100$. The factor stays at 1 until the arc holds 30 values. The effect
+of the satellite's motion is in both spreads and cancels, so a quiet ionosphere gives a factor near 1 at every
+elevation. A slip leaves two outliers of opposite sign, which hardly change the spread.
 
-The monitor serves the user path only, and
-\texttt{estimation.adaptive\_iono\_process\_noise.enable} (default off)
-arms it: $m^\sat$ scales the static ionospheric spectral density into a
-per-satellite zenith override, which
-\texttt{StateManager::setIonoProcessNoiseOverrides} consumes.  The
-real-time engine does not use it, and the network reads no monitor output
-(the network setting that once did was deleted).  The window lengths and the
-clamp $m_{\max}$ are empirical and stay in config.
+\codenote{\texttt{IonoVariabilityMonitor::update} in \texttt{slip/IonoVariabilityMonitor.cpp}}
 
-\subsubsection{Ionosphere-free phase (staged on the user path; armed on the network path)}\label{sec:slip-if}
+\subsubsection{Extra-wide lane}\label{sec:slip-ewl}
 
-The dual-frequency ionosphere-free (IF) phase combination uses the
-coefficients
+In post-processing, \texttt{ewl} (default off) applies \eqref{eq:mw} to two bands other than band~1. Their frequencies
+are close, so the wavelength
 \begin{equation}
-c_1 = \frac{f_1^{2}}{f_1^{2} - f_2^{2}},
-\qquad
-c_2 = \frac{f_2^{2}}{f_1^{2} - f_2^{2}},
-\qquad
-c_1 - c_2 = 1,
-\label{eq:if-coeffs}
+\lamewl \;=\; \frac{\sLight}{f_1 - f_2}
+\label{eq:ewl-wavelength}
 \end{equation}
-giving $\phaseo^\sat_{\mathrm{IF}} = c_1 \phaseo^\sat_1 - c_2
-\phaseo^\sat_2$ and the effective wavelength $\lamif = \bigl|c_1
-\lambda_1 - c_2 \lambda_2\bigr|$
-(\texttt{IfPhaseSlipDetector::computeIfWavelengthMeters}); for GPS L1/L2
-$\lamif \approx \SI{0.107}{m}$.  The detector does not test the raw
-combination.  It forms the IF observed-minus-computed (OMC) value and
-differences it twice.  The first difference is between satellites,
-against a high-elevation pivot $\piv{g}$.  It removes the receiver
-clock, the inter-system offset $\sLight\,\delta t^{(g)}_\rx$ and the
-satellite phase clock.  The second is between epochs.  It removes the
-slowly varying wet troposphere and the constant ambiguity:
+is long: \SI{5.86}{m} for GPS L2/L5 and \SI{9.77}{m} for Galileo E5a/E5b \cite{geng2013triple}. With \SI{0.3}{m} of code
+noise the combination has a noise of only 0.04 and 0.02 cycle, so a slip of one cycle stands out at one epoch. The
+detector compares the deviation from the running mean of the arc with
+$\max(k_{\mathrm{EWL}}\,\hat\sigma,\ \tfrac12\lamewl)$. Here $k_{\mathrm{EWL}}$ is the value of
+\texttt{ewl\_sigma\_multiplier} (default 5), and $\hat\sigma$ is the spread of the last 30 differences between epochs. A
+flag resets both ambiguities of the pair.
+
+\codenote{\texttt{EwlSlipDetector::detect} in \texttt{slip/EwlSlipDetector.cpp}}
+
+\subsubsection{GRAPHIC combination}\label{sec:slip-graphic}
+
+GRAPHIC is the mean of code and phase on one band:
 \begin{equation}
-\dd{\phaseo^{\sat,\piv{g}}_{\mathrm{IF}}}(k)
-=
-\bigl[\phaseo^\sat_{\mathrm{IF}}(k) - \phaseo^{\piv{g}}_{\mathrm{IF}}(k)\bigr]
--
-\bigl[\phaseo^\sat_{\mathrm{IF}}(k-1) - \phaseo^{\piv{g}}_{\mathrm{IF}}(k-1)\bigr],
-\label{eq:if-dd}
+\graphicc^\sat_{\sigl}
+\;=\;
+\tfrac{1}{2}\bigl(\code^\sat_{\sigl} + \phaseo^\sat_{\sigl}\bigr).
+\label{eq:graphic}
 \end{equation}
-which is near zero for a clean arc and jumps by $\sim \slipd N\,\lamif$
-on a slip.  In \eqref{eq:if-dd} the symbol $\phaseo_{\mathrm{IF}}$ stands
-for the observed-minus-computed value, since the model subtraction is what
-removes the satellite range and clock.  The between-satellite step does not
-cancel the differential geometric error
-$(\los^\sat - \los^{\piv{g}})^{\Tr} \delta\rxpos$, so flagging must be gated
-by the filter's 3D position sigma.  The gate requires a static site with a
-precise a priori position.  The single-receiver kinematic path cannot
-guarantee that.  There the detector is never instantiated, and the user
-toggle \texttt{estimation.enable\_if\_slip\_detector} has no effect.  The
-network estimator holds every station position \emph{fixed}, so the gate
-is always satisfied, and the detector is armed there.
+The ionosphere delays the code and advances the phase by the same amount, so it cancels with a single frequency
+\cite{yunck1993coping,banville2013mitigating}. Range, clocks, troposphere, half of the ambiguity, and half of the code
+noise remain. A slip of $\slipd N$ cycles moves the combination by $\tfrac12\lambda_\sigl\,\slipd N$.
 
-On the network path (\texttt{buildStationSlipDetectors}, gated on
-\texttt{network.cycle\_slip.if\_phase\_td}) an
-\texttt{IfPhaseSlipDetector} is instantiated per \emph{non-pivot}
-station.  The pivot's ambiguities are fixed by the gauge, so on the legacy
-datum path the pivot has nothing to refloat.  Under the prioritised
-phase datum \texttt{network.phase\_datum\_prioritized}, which the reference
-configurations use, the detector is instantiated for every station, because
-the former pivot then has arcs that are not anchored and still need
-detection.  By default the detector forms one signal pair per satellite
-(the first two distinct phase bands in key order).  With
-\texttt{network.cycle\_slip.if\_phase\_td\_pairs} set to \texttt{all}, which
-the reference configurations do, it forms every pair of distinct frequencies,
-each on its own between-epoch gradient chain, pool and reset key, so a slip
-that leaves the first pair silent is still tested on the others.  The
-detector is built with \texttt{setDeferFlagging(true)}.  It caches each
-per-epoch $\dd{\phaseo^{\sat,\piv{g}}_{\mathrm{IF}}}$ of \Cref{eq:if-dd} and
-does \emph{not} apply a threshold locally.  The driver
-(\texttt{networkSlipIfTdDriver} in
-\texttt{src/core/network/slip/SlipQc.cpp}) \emph{pools} the deferred jumps
-across stations by signal pair and removes their median $\mathrm{med}$.
-The median is the network common mode, a wobble of the frame or datum.
-It does not depend on elevation, so it is removed in raw metres.  Each
-residual is then normalised to a zenith equivalent,
+The test runs in post-processing (\texttt{graphic}, default off) and works on differences in time. By default it uses
+the first difference
 \begin{equation}
-z \;=\; \bigl(\dd{\phaseo^{\sat,\piv{g}}_{\mathrm{IF}}} - \mathrm{med}\bigr)\,\sin\theta,
+\mathrm{d}\graphicc^\sat_\sigl(k)
+\;=\;
+\graphicc^\sat_\sigl(k) - \graphicc^\sat_\sigl(k-1) .
+\label{eq:graphic-diff}
 \end{equation}
-and the pooled robust scale $\hat s = 1.4826\,\mathrm{median}\,|z|$ is
-formed (\texttt{ifTdPoolStats}).  The reference satellite of each
-constellation is left out of the scale, because its double difference is
-zero by construction and would deflate the median.  At each satellite's
-threshold the scale is multiplied by $1/\sin\theta$ again, so \emph{one}
-scale serves the whole sky.  The map is the free function \texttt{ifElevMap}
-($1/\sin\theta$, clamped at $5^\circ$ so that it stays bounded near the
-horizon, which is already elevation-masked).  The effective scale
-$\hat s_{\mathrm{eff}}$ is an empirical-Bayes blend of the pooled prior
-with the station pair's own EWMA scale (\texttt{ifTdShrunkScale}).  The
-EWMA carries the weight $w = n/(n + \kappa)$, with $n$ the number of clean
-samples of the station pair.  A quiet reference station and a noisy station
-with modernised signals therefore each get their own envelope, and the
-majority does not set one threshold for all.  A satellite at elevation
-$\theta$ is flagged when
+The gate is six spreads of the last 30 tested values of the arc (\texttt{graphic\_sigma\_multiplier}), and at least
+\SI{0.5}{m}. The first difference still contains the change of the range, which exceeds this gate. A spread needs five
+values, so the default form flags a moving satellite at the seventh epoch of every arc.
+
+With \texttt{graphic\_trend\_centred} (default off) the detector tests how much the difference changes from one epoch to
+the next, less the usual change on the arc:
 \begin{equation}
-\bigl|\dd{\phaseo^{\sat,\piv{g}}_{\mathrm{IF}}} - \mathrm{med}\bigr|
-\;>\;
-\max\!\left(\frac{k\,\hat s_{\mathrm{eff}}}{\sin\theta},
-\;\; c_{\mathrm{floor}}\,\lamif\right),
-\label{eq:if-flag}
+r^\sat_\sigl(k)
+\;=\;
+\mathrm{d}\graphicc^\sat_\sigl(k) - \mathrm{d}\graphicc^\sat_\sigl(k-1)
+\;-\; m^\sat_\sigl(k).
+\label{eq:graphic-resid}
 \end{equation}
-where $k$ is a loose MAD multiplier.  The floor is proportional to the
-$(1,1)$ IF jump $\lamif = \sLight/(f_1+f_2) \approx \SI{10.7}{cm}$ and
-is kept in raw metres, so a simultaneous one-cycle slip is caught at any
-elevation.  Only the clean survivors are folded into the station-pair
-EWMA, so the scale does not absorb the event it has to catch.  The
-settings $k$, $c_{\mathrm{floor}}$, $\kappa$ and the EWMA weight are
-\texttt{network.cycle\_slip.if\_phase\_td\_k\_mad} (default 8),
-\texttt{if\_phase\_td\_floor\_frac} (1.0),
-\texttt{if\_phase\_td\_shrink\_kappa} (20) and
-\texttt{if\_phase\_td\_ewma\_alpha} (0.15).  A fifth setting,
-\texttt{if\_phase\_td\_min\_pool}, only counts pools below a size for a log
-line and enters no decision.  They are read once per call inside the
-driver.
+Here $m^\sat_\sigl(k)$ is the median of $\mathrm{d}\graphicc^\sat_\sigl(k) - \mathrm{d}\graphicc^\sat_\sigl(k-1)$ over
+the last 30 epochs of the arc. A constant range rate cancels, and the median takes up the slowly varying acceleration.
+With \SI{0.3}{m} of code noise the gate then lies near \SI{2.2}{m}, the step of a slip of 23 cycles on L1, so GRAPHIC is
+a coarse check. A flag resets the ambiguity of the signal.
 
-A flag never repairs and never resets filter state in place.  It
-restarts the detector's own arc (arc hygiene).  Its two estimator-side
-consequences are gated separately inside \texttt{refloat\_pair}.  The
-flagged pair enters the slip funnel of \Cref{sec:slip-funnel} when the
-double-difference invariant carry is armed.  The band ambiguities are
-marked pending-reseed (the refloat itself) only when the phase-leveling
-carry is warm.  On a cold or absent carry the flag is emitted as
-diagnostic telemetry and changes nothing, so a clean run log is no
-evidence that the response acted; the run-end counters are.  The loose gate is
-intentional.  The driver is a coarse first pass, and the sharp integer
-decision is left to a post-estimation phase validation that is not yet
-built; it is not the discriminating solver of \Cref{sec:slip-turboedit}.
-What the network does with a flag (which bands it frees, how the level is
-re-established) is the subject of \dcref{sec:net-wire}{the event-response
-document}.
+\codenote{\texttt{GraphicSlipDetector::detect} in \texttt{slip/GraphicSlipDetector.cpp},
+\texttt{applyAuxiliarySlipEvents} in \texttt{slip/CycleSlipNonMwPasses.cpp} for the resets of the last two tests}
 
-A restart leaves the detector with no double difference for that
-satellite at the next epoch, so a slip repeated one epoch later passes
-unseen.  With \texttt{network.cycle\_slip.if\_phase\_td\_reseed\_on\_flag}
-(default off, setting status UNVALIDATED) the chain instead keeps the flag
-epoch's between-satellite gradient as the origin of the next double
-difference (\texttt{IfPhaseSlipDetector::reseedSatellite}).  The next
-double difference then measures only what happened between the two epochs:
-about zero on an arc that stays clean, and the size of a second step if the
-slip repeats.  A one-epoch spike reads with the opposite sign at the next
-epoch, so under the re-seed it flags twice where a restart flags once.
+\subsection{Slip handling in the network}\label{sec:slip-network-qc}
 
-\paragraph{The reference satellite.}
-The pool cannot see a slip on the between-satellite reference itself.
-Such a jump is common to every satellite of that station's chain and is
-removed with $\mathrm{med}$, and the reference's own double difference is
-zero.  The detector therefore tests the reference separately.  A slip on
-the reference appears as the same step on all $n$ non-reference double
-differences $d_j$ of the chain, so their median $\operatorname{med}_j d_j$
-estimates it and their spread
-$s_d = 1.4826\,\operatorname{median}_j\lvert d_j - \operatorname{med}_j d_j\rvert$
-measures the noise.  The legacy gate fires on
-$\lvert\operatorname{med}_j d_j\rvert > \tfrac12\lamif$ with at least two
-non-reference members.  The empirical gate
-(\texttt{network.cycle\_slip.if\_phase\_td\_ref\_gate}, default off, set in
-both reference configurations) keeps that condition as the candidate filter
-and decides each candidate by three further conditions.
+The network carries the float ambiguities of its stations from epoch to epoch (\dcref{sec:net-vehicle}{the chapter on
+float ambiguities}). It tests for slips before it builds the rows of an epoch. Otherwise a value from before a slip
+would enter the solve at full weight. The network frees a slipped ambiguity, which then converges anew as a float. A
+wrong integer would shift the carried value at full weight, whereas a new float only costs convergence. An integer
+repair is therefore optional (\Cref{sec:slip-turboedit}).
+
+The slip tests belong to PASS~A, the first pass over the stations (\dcref{sec:net-arch}{the section on the architecture
+of the network}). They take six steps:
 \begin{enumerate}[leftmargin=*, itemsep=0pt]
-\item Scale:
-  $\lvert\operatorname{med}_j d_j\rvert > \max(\phi\,\lamif,\ k_r\,\hat s_r)$,
-  with $\hat s_r$ an empirical-Bayes blend of the chain's EWMA of $s_d$ with
-  the cold prior $\phi\,\lamif/k_r$, $k_r = 6$ and $\phi = 0.5$
-  (\texttt{if\_phase\_td\_ref\_k}, \texttt{if\_phase\_td\_ref\_floor\_frac}).
-  A chain with fewer than 4 non-reference members widens the physical floor
-  by a factor of 3.
-\item Coherence: a genuine reference slip is a common step, so
-  $s_d \le 0.5\,\lvert\operatorname{med}_j d_j\rvert$.  When the family is
-  incoherent and at least $\max(2,\lceil n/2\rceil)$ members individually
-  exceed $\lamif$, the event is a multi-satellite station event and the
-  reference is reset without the median rebase.  Any other incoherent
-  family is a drift and does not fire.
-\item Persistence: after more than one consecutive firing on the same
-  reference (\texttt{if\_phase\_td\_ref\_max\_consecutive}, default 1) the
-  gate stops firing and forces a re-election that excludes that satellite,
-  which then enters the pool test.
+\item \emph{Station scan.} The network models every station and gives the new samples to the station's MW and IF
+  detectors. An admission rule decides which MW flags count. Stations run in parallel here, and the later steps take
+  them in a fixed order.
+\item \emph{Raw steps.} The network measures how far the raw MW and GF values of each satellite moved since the last
+  epoch. It also finds the signals that return after a gap.
+\item \emph{Station moves.} The network tests whether one displacement of a station explains its IF values. The later
+  steps then read what the displacement leaves of them (\dcref{sec:sta-open}{the section on the earthquake response}).
+\item \emph{Scope.} One verdict per station and satellite names the bands that a response may free
+  (\Cref{sec:slip-scope}).
+\item \emph{Slip tests.} Four tests respond in turn: MW, loss of lock, the IF test of \Cref{sec:slip-if}, and the GF
+  test of \Cref{sec:slip-gfjump}.
+\item \emph{Returns and restarts.} The responses to a wind-up restart and to a return after a gap follow
+  (\dcref{sec:net-wire-windup}{the section on wind-up restarts}, \dcref{sec:net-wire-gap}{the section on returns after a
+  gap}). At a station that the earthquake response has opened, the network last frees the ambiguities that began after
+  the event (\dcref{sec:sta-open}{the section on the earthquake response}).
 \end{enumerate}
-The reset keys are parsed by \texttt{parseIfPairResetKey} and the flagged
-pair is refloated through the same \texttt{refloat\_pair}.  Both bands of
-the pair are refloated, because the IF combination cannot localise which one
-slipped.  The exception is the common-band scope of
-\Cref{sec:slip-network-qc}, which, when armed, keeps the bands the evidence
-exonerates.  With \texttt{if\_phase\_td\_ref\_arm\_all} the reference test
-also runs on the additional chains of the \texttt{all} pair mode.  Two
-further refinements, an abstention while the empirical scale has fewer than
-$\kappa$ samples and an elevation-normalised bar, are UNVALIDATED and off.
-The gate is pushed only on the network path; the staged user and kinematic
-path keeps the legacy fixed gate.
+Each response enters the ambiguities that it frees into the \emph{free-epoch latch}, which the rest of the epoch reads
+(\Cref{sec:slip-latch}).
 
-\subsection{Network slip QC: raw evidence and refloat over repair}\label{sec:slip-network-qc}
+\paragraph{Admission of an MW flag.}
+An MW flag counts when it passes one of two rules:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{Integer rule.} The flag carries a wide-lane integer other than zero, and the deviation of the MW test lies
+  within 0.15 cycle of it (\texttt{turbo\_edit\_frac\_max}).
+\item \emph{Evidence rule} (\texttt{mw\_evidence\_refloat}). The deviation is at least 3 times the gate $\tau$ of
+  \Cref{eq:mw-gate}, and the arc holds at least 10 samples. The rule leaves out arcs that the detector corrects with
+  satellite biases. The detector differences those arcs against a reference satellite, and a change of that satellite
+  can look like a slip on all others.
+\end{itemize}
 
-The IF-phase driver of \Cref{sec:slip-if} is one component of the network's slip
-layer.  The components are free functions in
-\texttt{network/slip/SlipQc} (\texttt{src/core/network/slip/SlipQc.cpp}),
-called in a fixed serial, station-ordered sequence from the per-epoch PASS A
-slip scan (\texttt{Application::networkPassASlipScan\_}).  The scan is an
-ordered list of named stages, declared in
-\texttt{network/slip/PassASlipScan} (the detection half) and
-\texttt{network/slip/PassASlipDrains} (the response half), and each stage
-reads the epoch through one view of references (\texttt{PassAView}).
-\begin{enumerate}[leftmargin=*, itemsep=0pt]
-\item The parallel station scan (\texttt{passAScanStations}) models each
-  station and runs its MW and IF-phase detectors.  It writes only
-  index-addressed per-station slots, so it is safe under OpenMP.  Under
-  \texttt{mw\_detect} it also collects the admitted refloat candidates
-  (\texttt{passAMwAdmit}) and the evidence for the common-band scope
-  (\texttt{passAMwEvidence}).
-\item The serial folds: station presence, drop reasons, the second code and
-  second phase channel bookkeeping.
-\item The shared raw observables (\texttt{passARawObservables}), below.
-\item The MW admission counts, which are formed whether or not any setting
-  acts on them.
-\item The common-band verdict (\texttt{passACommonBandVerdict}), formed once
-  before any drain.
-\item The drains, in order: the integer-repair drain
-  (\texttt{networkSlipDrainT0Repairs}, applying the integer repairs of the
-  network TurboEdit resolver to the phase-leveling carry), the MW and LLI
-  drain (\texttt{networkSlipDrainMwRefloat}), the IF-phase driver, the
-  arc-scoped geometry-free test (\Cref{sec:slip-gfjump}), the wind-up restart
-  drain, the two gap re-entry drains (per satellite and per signal) and the
-  evaluation-only injected-free drain, each behind its own setting (off in the loader).
-\end{enumerate}
-The shared evidence is a separate component,
-\texttt{network/slip/RawObservables}.
-
-\paragraph{Shared evidence.}
-Once per epoch per (station, satellite),
-\texttt{networkComputeRawObservables} forms the MW combination of
-\Cref{eq:mw} and the GF combination of \Cref{eq:gf} on the two lowest
-distinct bands whose phase \emph{and} matching code are both present.
-It also records the first band's phase-minus-code level and the
-per-band RINEX LLI byte.  These are absolute levels, not differences.
-\texttt{networkQualifyRawObservables} then adjudicates each observable's
-step against the immediately adjacent processed epoch, that is
-$\mwc^\sat(k) - \mwc^\sat(k-1)$ and $\gfc^\sat(k) - \gfc^\sat(k-1)$.
-The threshold has the shape of \Cref{sec:slip-if}: a multiple of an
-empirical scale, floored from below,
+\paragraph{Raw steps.}
+Once per epoch the network forms MW \eqref{eq:mw} and GF \eqref{eq:gf} of each satellite from the raw observations. It
+takes the two lowest bands that have a phase and its code. The \emph{raw step} of a value is its change since the
+previous epoch. It is a sign of a slip when it exceeds the gate
 \begin{equation}
 g_{\mwc} = \max\bigl(k_{\mathrm{mw}}\,\hat s_{\mwc},\ 0.5\,\lamwl\bigr),
 \qquad
 g_{\gfc} = \max\bigl(k_{\mathrm{gf}}\,\hat s_{\gfc},\ \SI{0.04}{m}\bigr),
 \label{eq:raw-gates}
 \end{equation}
-with $k_{\mathrm{mw}} = k_{\mathrm{gf}} = 5$.  The empirical term
-$\hat s$ is a per-station robust EWMA (weight 0.15) of that station's own
-clean steps, built from the same $1.4826\,\mathrm{median}\,|\cdot|$
-estimator (exposed for test as \texttt{networkRobustStepScale}); a station
-with no folded history takes the scale of the epoch's own steps as its
-prior.  The floor is a physical integer bound kept in raw metres: a
-fraction of a wide-lane cycle $\lamwl$ for MW (default 0.5 cycle) and a few
-centimetres for GF (default 4 cm).  The gate therefore falls back to the
-physical bound when the empirical term is cold or degenerate, never to a
-stochastic-model $\sigma$.  The MW adaptive threshold of
-\Cref{sec:slip-mw} follows the same rule.  The ordering also matches the
-IF-TD pool arm: each satellite is thresholded with the pre-update scale,
-and only the clean survivors are folded into the EWMA, so the scale does
-not absorb the event it has to catch.  A step is measurable only against
-an adjacent predecessor.  Across a gap it cannot be measured, and the
-code treats that absence of evidence as neither evidence of a slip nor
-evidence of continuity.  The multipliers and floor values live in
-\texttt{SlipQcParams}.
+with $k_{\mathrm{mw}} = k_{\mathrm{gf}} = 5$. The scale $\hat s$ is $1.4826$ times the median absolute step over the
+satellites of the station, smoothed from epoch to epoch with the weight 0.15. Only steps below the gate enter it, and
+the network tests an epoch with the scale of the epochs before it. A station without such a history takes the scale from
+the steps of the epoch itself. A raw step frees nothing by itself. It supports a reported loss of lock, and its gates
+also judge a return after a gap.
 
-\paragraph{MW admission.}
-A flag of the detect-only MW path becomes a refloat candidate when it passes
-either of two rules (\texttt{networkMwAdmitCandidate}, a pure function).  The
-\emph{integer rule} requires a known non-zero wide-lane integer whose
-rounding residual is within \texttt{network.cycle\_slip.turbo\_edit\_frac\_max}
-(default 0.15 cycle).  This rule grades how cleanly the step rounds and says
-nothing of how far the step stands above the noise, although the detect-only
-path never applies the integer.  The \emph{evidence rule}
-(\texttt{network.cycle\_slip.mw\_evidence\_refloat}, off in the loader, set in
-both reference configurations) tests the second property directly: the lane
-has no satellite bias correction, the arc holds at least
-\texttt{mw\_evidence\_min\_arc\_epochs} (10) samples, and
-$\lvert\text{deviation}\rvert/\text{threshold} \ge$
-\texttt{mw\_evidence\_ratio\_min} (3.0).  Bias-corrected lanes are excluded,
-because there a re-reference of the detector's own pivot appears as a
-synchronous step on several satellites.  Candidates that fail both rules are
-counted by cause (loose residual, unknown integer), with the same counts
-formed when the evidence rule is off, so the effect of arming it is sized
-beforehand.
+\paragraph{Signal of a band.}
+A band can hold several signals. With \texttt{tracker\_modeled\_first} the network measures the signal whose ambiguity
+it carries, so the raw step and the carried ambiguity belong together. Without the setting, or when that signal is
+missing, it takes the first signal of the band in alphabetical order.
 
-\paragraph{Common-band scope.}
-On a triple-frequency arc, a slip on one band moves every MW pair that
-contains the band, and each firing pair would free both of its bands, so the
-union is all three.  The scope (\texttt{network.cycle\_slip.common\_band\_scope},
-set in both reference configurations) decides per (station, satellite,
-epoch) which bands the evidence implicates, by set algebra.  An MW pair is
-\emph{silent} when the detector processed a sample for it, its arc held at
-least \texttt{common\_band\_min\_arc\_epochs} (10) samples and it did not flag.
-A silent pair exonerates its two bands, unless its IF-phase pair flagged this
-epoch (the equal-count slip leaves MW silent while the IF combination moves
-$\lamif$ per cycle), unless the IF reference test cannot test it
-(\texttt{common\_band\_ref\_arc}: on the reference satellite the double
-difference is zero by construction), and unless one of its bands carried a
-loss-of-lock bit at the previous epoch.  A band with a loss-of-lock bit is
-implicated regardless.  With $B$ the tracked bands,
+\paragraph{Loss of lock.}
+The network reads bit~0 of the loss-of-lock indicator, which some receivers set without a slip. With
+\texttt{mw\_lli\_corroborate} a report therefore frees its band only in two cases:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The raw MW or GF step of the satellite exceeds its gate \eqref{eq:raw-gates}.
+\item The station is credible. The network follows the share of the station's satellites with a reported loss, smoothed
+  with the weight 0.4. A station loses its credibility when the share rises above 0.6 and regains it below 0.3.
+\end{itemize}
+The network records every other report as suppressed.
+
+\paragraph{Return after a gap.}
+A raw step needs two successive epochs, so a satellite has none at its first epoch after a gap. A test of its own then
+compares the values on both sides of the gap, under the gates of \Cref{eq:raw-gates} (\dcref{sec:net-wire-gap}{the
+section on returns after a gap}).
+
+\codenote{\texttt{Application::networkPassASlipScan\_} in \texttt{network/driver/ApplicationNetworkAssembly.cpp}, its
+stages in \texttt{network/slip/PassASlipScan.cpp} and \texttt{network/slip/PassASlipDrains.cpp},
+\texttt{networkQualifyRawObservables} in \texttt{network/slip/RawObservables.cpp}, \texttt{networkMwAdmitCandidate} in
+\texttt{network/slip/SlipQc.hpp}, \texttt{networkSlipDrainMwRefloat} in \texttt{network/slip/SlipQc.cpp}}
+
+\subsubsection{Scope of a response}\label{sec:slip-scope}
+
+A slip on one band moves every MW pair that contains the band. Each of these pairs would free both of its bands, so a
+satellite with three frequencies would lose all three ambiguities. The setting \texttt{common\_band\_scope} prevents
+this. Before the tests respond, the network forms one verdict per station, satellite, and epoch. A response then frees
+only the bands that the verdict names.
+
+\paragraph{Cleared bands.}
+An MW pair \emph{clears} both of its bands when it did not flag and its arc holds at least 10 samples
+(\texttt{common\_band\_min\_arc\_epochs}). It clears nothing in three cases:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The IF test of the same bands flagged in this epoch. An equal slip on both bands leaves MW unchanged and moves IF
+  by $\lamnl$ per cycle.
+\item The satellite is the reference satellite of that IF test. Its value is always zero and cannot show a slip
+  (\texttt{common\_band\_ref\_arc}).
+\item The receiver reported a loss of lock on one of the two bands in the previous epoch.
+\end{itemize}
+No pair clears a band with a reported loss of lock in this epoch. With $B$ the tracked bands, the verdict names
 \begin{equation}
-\text{implicated} \;=\; B \setminus \bigl\{ b :\ \text{no LLI on } b \;\wedge\;
-  \exists\ \text{silent, un-vetoed pair } p \ni b \bigr\}.
+B \setminus \bigl\{\, b :\ \text{no loss of lock on } b\text{, and some MW pair clears } b \,\bigr\} .
 \label{eq:cb-scope}
 \end{equation}
-Narrowing needs positive exoneration: with no MW flag, nothing exonerated, or
-an empty implicated set, the response stays all-band.  The verdict is formed
-once per epoch before the drains and governs each of them, so the per-epoch
-union of freed bands is exactly the implicated set.  The scope only narrows a
-response; the responses themselves are described in
-\dcref{sec:net-wire}{the event-response document}.
 
-\paragraph{Code-bias jump test.}
-The emitted code biases carry a per-signal discontinuity counter that the
-user receiver reads.  The structural triggers (a clock-pivot change, a
-re-reference of a signal group, a change of a satellite's band set) detect
-gauge re-references but not an estimate that wanders under weak separation.
-With \texttt{network.code\_bias\_disc\_jump\_test} (off in the loader, set in
-both reference configurations) the counter also steps when the emitted code
-bias of a satellite and signal differs from its previous emission by more than the
-phase-bias threshold of \SI{0.05}{m}, provided the baseline is fresh.  It is a
-magnitude test on the emitted product and reads no observation; the
-product and its discontinuity declarations belong to
-\dcref{sec:net-wire}{the emitted-product document}.
+\paragraph{Epochs without an MW flag.}
+When the receiver reports a loss of lock, the MW detector leaves out the samples of the satellite. None of its pairs can
+then flag, and the verdict names the bands with the report. Without a report there is no verdict, and an IF or GF flag
+frees both bands of its pair.
 
-\paragraph{Response doctrine.}
-On the network path a detection refloats: it marks the ambiguity
-pending-reseed so that PASS B re-estimates it from that epoch's data,
-and it never applies an integer.  This differs from the user-path
-TurboEdit repair of \Cref{sec:slip-turboedit}.  The reason is the
-network's missing satellite phase biases.  Without them the network
-wide-lane integer is not trustworthy, and a wrong integer written into a
-carried value would bias the gauge, whereas a refloat costs only
-re-convergence.  The one exception is \texttt{networkSlipDrainT0Repairs},
-active only when the network TurboEdit key of \Cref{sec:slip-turboedit}
-is armed.  It shifts the phase-leveling carry by
-$\slipd N_\sigl\,\lambda_\sigl$ continuously, with the variance
-unchanged and the covariance preserved.  It does so only for an integer
-that is both confident and of sane magnitude.  Both bounds are network
-settings, separate from the resolver's own constants: a rounding residual
-(\Cref{eq:te-round}) of at most 0.15 cycle and a magnitude of at most
-50 cycles by default.
-A low-confidence detection is left untouched: it is neither repaired,
-refloated nor dropped.  The float wide-lane's low-confidence repairs are
-measured to be mostly false positives, and acting on them discards a
-good carry.  The resolver's reset set is not acted on either; without
-satellite phase biases it flags tens of satellites per epoch.  The refinements
-of the response (the MW re-flag skip, which frees no band twice for one step,
-the co-resumed share of a gap re-entry, and the re-levelling of freed arcs) are
-described in \dcref{sec:net-wire}{the event-response document}.
+\paragraph{Full response.}
+The verdict names every tracked band in two cases:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item An MW pair flagged, and the evidence clears no band or every band.
+\item The station holds the phase datum of the satellite, either as its parent in the tree or as its anchor
+  (\dcref{sec:net-phasedatum}{the section on the chain datum}). The release of one band alone could move the datum of
+  that band to another station.
+\end{itemize}
 
-\paragraph{Status.}
-Every component is off in the loader, and the reference configurations enable the
-following.  \texttt{network.cycle\_slip.mw\_detect} enables the MW/LLI drain,
-\texttt{network.cycle\_slip.mw\_lli\_corroborate} the LLI qualification
-and \texttt{network.cycle\_slip.gap\_instrument} the arc-resumption
-instrument.  The raw observables are computed only when a reader asks
-for them (\texttt{SlipQcParams::anyConsumer}).  The adjudication above
-runs only when a decision setting is armed; a run with the raw trace alone
-computes the levels and adjudicates nothing.  Every use of the verdicts
-in the drains is therefore guarded on whether the evidence exists this
-epoch.  Without it the LLI path stays decisive, because a gate that fired
-on missing data would do more harm than the chatter it is meant to
-suppress.  The qualification never excludes an LLI assertion.  An
-assertion acts when a measured MW or GF step corroborates it, or when
-the station's own LLI behaviour is still judged credible by a two-state
-hysteresis on the EWMA of its LLI-set fraction
-(\texttt{networkLliCredibilityStep}).  Only an uncorroborated assertion
-at a station whose LLI is judged not credible is downgraded.  It is then
-emitted as suppressed and counted, not dropped.
+\paragraph{Reach.}
+The four slip tests follow the verdict. The wind-up restart and the responses to a gap name their own signals and do not
+consult it. In the reference configurations a satellite has two frequencies and one MW pair. An MW flag therefore frees
+both bands, and only a loss of lock narrows a response.
 
-The raw step evidence has a second reader outside this chapter.  With
-\texttt{network.carry\_invariant\_innov\_corroborate} armed (off in the
-loader and in the reference configurations, setting status KEEP\_OFF), the
-innovation gate on the carried double differences does not re-tap a chord
-whose arc the raw observables measured as continuous.  The gate is
-fail-safe in one direction only: a measured flat arc suppresses the
-re-tap, and absence of evidence still re-taps.  The slip response is
-therefore narrowed and never removed.  The gate is part of the estimator
-and is described in \dcref{sec:net-carry}{the between-epoch carry
-document}.
+\codenote{\texttt{networkCommonBandVerdict}, \texttt{networkCommonBandLliVerdict}, and
+\texttt{networkCommonBandVerdictEpoch} in \texttt{network/slip/CommonBandScope.cpp}}
 
-\subsubsection{The slip funnel}\label{sec:slip-funnel}
+\subsubsection{Geometry-free test of the network}\label{sec:slip-gfjump}
 
-The epoch's \emph{slip funnel} (\texttt{NetworkSlipFunnel} in
-\texttt{network/slip/SlipFunnel}) is the set of (station, ambiguity)
-arcs that the epoch treats as slipped.  It is the one list the carried
-quantities' slip responses read, so a detector adds an arc to it once and
-every reader sees the same set.  It has two members:
-\texttt{carry\_slipped\_ambs}, the funnel proper, and
-\texttt{carry\_slipped\_raw}, the subset a raw detector saw step.  It is
-empty at the start of an epoch, filled before the phase datum is elected,
-read from the datum on, and gone at the epoch's end.  A flag that must
-survive to the next epoch is run state, never a funnel entry.
-
-The producers, in epoch order, each take the funnel as an output.
-\begin{enumerate}[leftmargin=*, itemsep=0pt]
-\item \texttt{networkSlipFunnelOpen}: the previous epoch's flags from the
-  innovation gate, consumed one-shot.
-\item The PASS A drains of the preceding subsection (MW and LLI, IF-phase,
-  geometry-free arc test, wind-up restart, gap re-entry), into the raw
-  subset.
-\item \texttt{networkSlipFunnelUnionRaw}: the raw subset joins the funnel.
-\item The signal-integrity and measurement-admission refloats, into both
-  sets.
-\end{enumerate}
-The readers are the phase-anchor election (anchor hygiene, the chain datum,
-the anchor-slip handover), the gap-resumption count
-(\texttt{networkGapResumeCensus}; a marked arc is never counted as
-bridged), the erase policy of PASS B, the double-difference carry (a funnel
-arc leaves the carried set and is re-tapped fresh) and the emission.  The
-funnel serves two design rules.  A stiff
-quantity carried over time must have a slip response, and the funnel is the
-feed of that response.  A mechanism that changes which information reaches
-which states is an event at both edges, with counters and identities; each
-funnel entry carries its identity and is the decoupling edge of that arc
-for the epoch, while the re-coupling edge is the gap-resumption count and
-the arc ledger.
-
-\subsubsection{Arc-scoped geometry-free jump test}\label{sec:slip-gfjump}
-
-Three slip classes pass the MW, IF time-difference and loss-of-lock
-detectors: an equal count on both bands (the IF step sits on the IF
-floor and MW does not move), a family of one or two wide-lane cycles
-whose geometry-free step the free slant ionosphere absorbs, and a slip
-repeated at the epoch after an IF flag.  The raw geometry-free phase step
-is the one pre-fit witness of all three.
-\texttt{network.cycle\_slip.gf\_arc\_jump} (off in the loader, setting
-status UNVALIDATED) tests it per (station, satellite) dual-frequency arc
-(\texttt{network/slip/GfArcJump}).  With the geometry-free level
-$\gfc(t)$ of \eqref{eq:gf} on the primary pair, its one-epoch step
-$d(t) = \gfc(t) - \gfc(t-1)$ and $t_c$ the arc's last \emph{clean} step,
+Two kinds of slips can pass both the MW test and the IF test. One cycle on both bands leaves MW unchanged, and its IF
+step lies on the floor of the IF test. A slip such as $(4,5)$ or $(7,9)$ can stay below the MW gate, and its IF step
+lies below that floor. In the solve the free slant ionosphere would absorb the GF step of both kinds. The network
+therefore tests the raw GF phase of each satellite at each station. Let $d(t) = \gfc(t) - \gfc(t-1)$ be the step of an
+epoch and $t_c$ the last epoch with an unflagged step. The test forms
 \begin{equation}
-r(t) = d(t) - d(t_c),
-\qquad
-\text{flag when}\quad \lvert r(t)\rvert >
-\max\bigl(\gamma,\ k_{\mathrm{jump}}\,1.4826\,\mathrm{MAD}(\text{recent clean } r)\bigr).
+r(t) = d(t) - d(t_c)
+\qquad\text{and flags when}\qquad
+\lvert r(t)\rvert > \max\bigl(r_{\min},\ k_{\mathrm{jump}}\,\hat\sigma(r)\bigr) .
 \label{eq:gf-arc-jump}
 \end{equation}
-The floor $\gamma$ is \texttt{gf\_arc\_jump\_m} (\SI{0.04}{m}, below the
-$\SI{0.0539}{m}$ geometry-free step of an equal one-cycle slip on GPS L1/L2),
-and the scale term is off at the default \texttt{gf\_arc\_jump\_k} of 0, the
-multiplier $k_{\mathrm{jump}}$; it applies once an arc holds
-\texttt{gf\_arc\_jump\_min\_count} (10) clean values of the last
-\texttt{gf\_arc\_jump\_window} (20).  The
-reference is the last clean step, not the previous one, so a flagged step
-never becomes the reference and a slip repeated at the next epoch still
-differs from it, while an isolated slip flags once.  An arc is consecutive
-processed epochs on one pair with one step span; a gap, a pair change or a
-span change restarts it, and testing begins at its third sample.  After two
-consecutive flags the reference is re-seeded from the next step, which
-bounds the flags that a persistent change of the ionospheric rate can cause.
-A flag frees the pair's two bands as an IF-phase flag does, subject to the
-common-band verdict.
+The spread $\hat\sigma(r)$ of \Cref{eq:slip-spread} covers the last 20 unflagged values of $r$
+(\texttt{gf\_arc\_jump\_window}). It counts once there are 10 of them (\texttt{gf\_arc\_jump\_min\_count}). The floor
+$r_{\min}$ (\texttt{gf\_arc\_jump\_m}, default \SI{0.04}{m}) lies below the step of an equal slip of one cycle. The
+multiplier $k_{\mathrm{jump}}$ is \texttt{gf\_arc\_jump\_k} (default 0, reference value 6). At the reference value a
+spread above \SI{9}{mm} puts the gate above \SI{5.4}{cm}, and the test then misses that slip on GPS.
 
-\subsection{TurboEdit dual-frequency resolution}\label{sec:slip-turboedit}
+\paragraph{Reference step.}
+A flagged step never becomes the reference $d(t_c)$. A slip that repeats at the next epoch therefore still differs from
+the reference, and an isolated slip flags only once. After two flags in a row the next step becomes the reference, so a
+lasting change of the ionospheric rate costs two flags.
 
-The TurboEdit resolver is a pure MW+GF joint integer solver
-(\texttt{include/slip/TurboEditResolver.hpp}).  Its bodies are split by
-concern: the per-epoch driver, construction and statistics in
-\texttt{src/core/slip/TurboEditResolver.cpp}, the first pass over the
-observations (the geometry-free chains and the cross-satellite pools) in
-\texttt{TurboEditChain.cpp}, the adjudication of each row and the
-reconciliation of the epoch in \texttt{TurboEditAdjudication.cpp}, and the
-gap bridge in \texttt{TurboEditBridge.cpp}.  It owns the per-arc
-geometry-free jump history and the integer arithmetic.  It returns
-per-signal integer repairs and a reset-fallback set, and it does not
-modify filter state.  It is wired into the post-processing
-\texttt{CycleSlipManager} and the real-time engine, and is enabled by
-\texttt{estimation.cycle\_slip.turbo\_edit}.
+\paragraph{Arc and response.}
+A gap, another pair, or another epoch interval restarts the arc, and testing begins at its third sample. A flag frees
+both bands of the pair, within the scope of \Cref{sec:slip-scope}.
 
-That key is default off.  The bundled real-time and SBF-replay configs
-turn it on; the internal PPP-RTK AR config leaves it off.  The network
-has a separate key, \texttt{network.cycle\_slip.turbo\_edit}, which builds
-one resolver per station and feeds the repair drain of
-\Cref{sec:slip-network-qc}.  On the network the integer repair is licensed
-only at about \SI{1}{s} sampling, where the geometry-free drift between
-epochs is small; the loader steers 30~s runs to \texttt{mw\_detect}.  With
-that key off and
-\texttt{network.cycle\_slip.mw\_detect} on, the same MW detector runs as
-a pure detector, and the network refloats instead of repairing
-(\Cref{sec:slip-network-qc}).  Of the sub-toggles below, the soft-LLI
-bridge (\texttt{turbo\_edit\_bridge\_lli}) is default off and the
-MW-only code-domain veto (\texttt{turbo\_edit\_mw\_only\_veto}) is
-default on.
+\codenote{\texttt{gfArcJumpAdvance}, \texttt{gfArcJumpSettle}, and \texttt{networkSlipDrainGfArcJump} in
+\texttt{network/slip/GfArcJump.cpp}}
 
-\subsubsection{The 2$\times$2 system}\label{sec:slip-te-system}
+\subsubsection{Free-epoch latch}\label{sec:slip-latch}
 
-For a dual-frequency phase pair $(\sigl_1, \sigl_2)$ on satellite
-$\sat$, ordered higher frequency first ($f_{\sigl_1} > f_{\sigl_2}$,
-hence $\lambda_{\sigl_1} < \lambda_{\sigl_2}$), the resolver pairs two
-scalar slip observables.  The first is the MW wide-lane integer of
-\Cref{eq:mw-content}.  It is taken as input from the MW detector and
-never recomputed, so the empirically tuned MW path of
-\Cref{sec:slip-mw} is the single source of $\slipd \Nwl$:
+With \texttt{relevel\_free\_epoch} the network passes the freed ambiguities to the stages that use the carried values.
+Every response before the solve adds them to one list, the free-epoch latch, with the cause of each entry. The causes
+are a slip, a wind-up restart, a return after a gap, and an opening of the earthquake response
+(\dcref{sec:sta-open}{the section on this response}). The network RAIM acts after the solve and changes the stored
+values itself. The latch belongs to one epoch and starts empty at the next. Beside it the network keeps the measured
+break of each band. This is the change of phase minus code, $\lvert\slipd{(\phaseo_\sigl - \code_\sigl)}\rvert$, since the
+previous epoch or since the last epoch before a gap.
+
+The main readers of the latch are:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{Carried ambiguity.} The drop keeps the value and raises its variance to that of a new ambiguity
+  (\dcref{sec:net-vehicle-drop}{the section on birth, drop, and erase}). A large break raises it further.
+\item \emph{Phase datum.} The chain datum looks for another route around a tree edge that slipped
+  (\dcref{sec:net-chain-events}{the section on changes of the tree}).
+\item \emph{Held integers.} The ring fix releases the integers that it holds for the station and the satellite
+  (\dcref{sec:net-ringfix}{the chapter on integer fixing}).
+\item \emph{Wet delay.} The carried wet delay of the station gets a wider prior (\dcref{eq:carry-zwd-event}{the events of
+  carried values}). A return after a gap or a wind-up restart alone does not widen it.
+\item \emph{Statistics.} The monitor of the carried variances leaves the ambiguity out (\dcref{sec:stoch-carry-vce}{the
+  checks of the carried priors}).
+\end{itemize}
+
+\paragraph{Start of a run.}
+The responses act once the network has emitted \texttt{network.phase\_leveling\_warmup\_epochs} (default 6) epochs.
+Before that, no carried ambiguity enters the solve, and the network only records what the tests find.
+
+\paragraph{Double-difference carry.}
+The optional carry of double differences (\texttt{network.carry\_invariant}, default off) keeps a list of its own, the
+\emph{slip funnel}. The slip tests write to it only while that carry is on.
+
+\codenote{\texttt{RelevelEpochState} in \texttt{network/driver/RunTypes.hpp}, \texttt{networkRawSlipBandJumps} and
+\texttt{networkGapBandBreaks} in \texttt{network/slip/RawObservables.cpp}, \texttt{networkAmbFloatApplyDrops} in
+\texttt{network/ar/AmbFloat.cpp}, \texttt{NetworkSlipFunnel} in \texttt{network/slip/SlipFunnel.hpp}}
+
+\subsubsection{Settings and optional tests}\label{sec:slip-net-settings}
+
+\Cref{tab:slip-settings} lists the switches of the network's slip handling. The switches of the tests themselves are in
+\Cref{tab:slip-tests}.
+
+Further mechanisms are off by default, among them:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{Three carriers} (\texttt{three\_carrier\_m}). The difference between the ionosphere-free phases of GPS L1/L2
+  and L1/L5 contains neither geometry nor first-order ionosphere. One cycle moves it by \SI{54}{mm} on L1,
+  \SI{377}{mm} on L2, and \SI{321}{mm} on L5, but one cycle on all three by only \SI{2}{mm}. The user has the same test
+  under \texttt{estimation.cycle\_slip}.
+\item \emph{Satellite steps} (\texttt{if\_phase\_td\_sat\_centre}). A fit over stations and satellites takes the step of
+  each satellite out of the IF values. A large satellite step can also release the temporal anchor of that satellite's
+  clock (\texttt{network.clock\_anchor\_step\_release}).
+\item \emph{Joint statistic} (\texttt{gf\_arc\_jump\_hybrid\_m}). The GF test of the network then decides with the
+  statistic of \Cref{eq:gfu-stat}, extended by the IF step. The statistic contains the wavelengths of GPS L1/L2, and the
+  network applies them to Galileo too.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}l l l >{\raggedright\arraybackslash}p{0.44\linewidth}@{}}
+\toprule
+Setting & Default & Reference & Effect \\
+\midrule
+\texttt{mw\_evidence\_refloat} & off & on & evidence rule for an MW flag \\
+\texttt{mw\_reflag\_skip} & off & on & one slip frees a band once (\dcref{sec:net-wire-reflag}{the section on repeated
+  flags}) \\
+\texttt{mw\_lli\_corroborate} & off & on & conditions on a reported loss of lock \\
+\texttt{common\_band\_scope} & off & on & scope of a response \\
+\texttt{common\_band\_ref\_arc} & off & on & an MW pair clears no band on the reference satellite of the IF test \\
+\texttt{relevel\_free\_epoch} & off & on & free-epoch latch \\
+\addlinespace
+\texttt{windup\_restart\_refloat} & off & on & response to a wind-up restart \\
+\texttt{gap\_reentry\_relevel} & off & on & response to the return of a satellite \\
+\texttt{gap\_reentry\_per\_signal} & off & on & response to the return of one signal \\
+\addlinespace
+\texttt{tracker\_modeled\_first} & off & on & names a band by the carried signal \\
+\texttt{unpinned\_station\_detectors} & off & on & MW and IF detectors at the clock-datum station, whose ambiguities the
+  chain datum leaves free \\
+\texttt{gap\_instrument} & off & on & counts the returns, changes no estimate \\
+\bottomrule
+\end{tabular}
+\caption{Switches of the network's slip handling, all under \texttt{network.cycle\_slip}.}\label{tab:slip-settings}
+\end{table}
+
+\codenote{\texttt{network/slip/ThreeCarrier.cpp}, \texttt{network/slip/SatelliteStep.cpp},
+\texttt{realtime/RealTimeEngineThreeCarrier.cpp}}
+
+\subsection{Slip handling at the user}\label{sec:slip-user-response}
+
+The real-time engine and post-processing each have a slip step of their own. The engine also runs the user of the
+reference configurations, so this section begins with the engine and its two phase tests. Post-processing follows in
+\Cref{sec:slip-postproc}.
+
+The slip step of the engine runs between the time update and the measurement update:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item The MW detector tests the wide lanes (\Cref{sec:slip-mw}) and applies the loss-of-lock rule
+  (\Cref{sec:slip-lli}).
+\item The GF test of the user decides which satellites it flags (\Cref{sec:slip-gfjump-user}).
+\item TurboEdit, when it is on, repairs the slips whose integers it finds (\Cref{sec:slip-turboedit}).
+\item The engine resets every ambiguity that the MW detector named and TurboEdit did not settle. It then resets the L1
+  and L2 ambiguities of the satellites that the GF test flagged.
+\item The step test on two phases flags further satellites, and the engine resets their ambiguities
+  (\Cref{sec:slip-pairstep}).
+\item The engine responds to a restart of the wind-up model.
+\end{enumerate}
+A reset clears the covariances of the ambiguity and gives it the variance of a new one. The measurement update of the
+same epoch then seeds the value from the phase (\dcref{sec:estinfra-init}{the section on state seeds}). When the reset
+hits the pivot satellite, the filter hands the pivot over (\dcref{sec:estinfra-pivot-dist}{the section on the
+handover}). Without TurboEdit the engine repairs no slip.
+
+\paragraph{Wind-up restart.}
+After an absence of the satellite for \texttt{estimation.phase\_windup\_max\_gap\_s} (default \SI{300}{s}) or longer, the
+wind-up model starts again (\dcref{sec:obsphys-windup}{the wind-up section}). The modeled phase can then step by whole
+cycles, the same number on every signal. The observed phase does not move, so no slip test reacts, and after such a step
+the integers held on the satellite are wrong.
+The setting \texttt{windup\_restart\_refloat} (default off, on in the reference configurations) resets every ambiguity
+of the satellite. A restart of the pivot satellite resets those of its whole constellation.
+
+\codenote{\texttt{RealTimeEngine::detectAndRepairSlips} in \texttt{realtime/RealTimeEngineSlipQc.cpp},
+\texttt{windUpRestartTargets} in \texttt{realtime/WindUpRestartResponse.cpp}}
+
+\subsubsection{Geometry-free test of the user}\label{sec:slip-gfjump-user}
+
+The user tests its GPS satellites with phase on L1 and L2 for small slips. The setting \texttt{gf\_jump\_m} switches the
+test on. Its value $m$ is the number of past values that give a satellite scales of its own. The test judges two steps
+together. The first, $y_1 = r(t)$ of \Cref{eq:gf-arc-jump}, is the GF step minus the satellite's last unflagged one. The
+second, $y_2 = \mwc(t) - \mwc(t-1)$, is the step of MW. A slip $(n_1, n_2)$ moves them by
 \begin{equation}
-\slipd \Nwl \;=\; \slipd N_{\sigl_1} - \slipd N_{\sigl_2}
-\qquad\text{(one equation, two unknowns).}
-\label{eq:te-mw}
+\Delta_1 = \lambda_1 n_1 - \lambda_2 n_2, \qquad \Delta_2 = \lamwl\,(n_1 - n_2) ,
+\label{eq:gfu-signature}
 \end{equation}
-The second is the GF phase jump in metres.  Writing the GF level as
-$\gfc(t) = \lambda_{\sigl_1} L_{\sigl_1}(t) - \lambda_{\sigl_2}
-L_{\sigl_2}(t)$ (carrier in cycles), a simultaneous slip steps its
-ambiguity content by
-\begin{equation}
-\slipd \gfc
-\;=\;
-\lambda_{\sigl_1}\,\slipd N_{\sigl_1} - \lambda_{\sigl_2}\,\slipd N_{\sigl_2},
-\label{eq:te-gf}
-\end{equation}
-estimated within the arc by the second-order time difference
-$\mathrm{TD2}(t) = \gfc(t) - 2\,\gfc(t-1) + \gfc(t-2)$ of
-\Cref{eq:gf-td2}.  TD2 cancels the ionospheric delay up to quadratic
-order, so at the slip epoch it equals the integer jump plus phase noise.
-The TD2 chain requires three consecutive epochs; a non-consecutive
-history re-seeds the chain (\Cref{sec:slip-te-bridge}).
+while the ionosphere moves $y_1$ alone.
 
-Stacking \Cref{eq:te-mw,eq:te-gf} gives the linear map from the integer
-slip pair to the two observed jumps:
+\paragraph{Scales.}
+Both steps scatter more at low elevation. Each step therefore has a unit $u_k$ that follows the elevation. For GF, $u_1$
+is the slant factor of a thin shell at \SI{350}{km} (\dcref{eq:atmos-gim-obliquity}{the single-layer mapping function}).
+For MW, $u_2$ is the standard deviation of one MW value under the user's observation weights. Once a satellite holds $m$
+unflagged values $y_{k,j}$ with units $u_{k,j}$, its own history gives the scale $s_k$ and the degrees of freedom
+$\nu_k$:
+\begin{equation}
+s_k = u_k \Bigl(\tfrac1m \sum_{j=1}^{m} (y_{k,j}/u_{k,j})^2\Bigr)^{1/2}, \qquad \nu_k = m, \qquad s_2 \ge u_2 .
+\label{eq:gfu-scale}
+\end{equation}
+For a satellite with a shorter history the test uses the other tested satellites. It then takes $y_k/u_k$ relative to
+the mean of their values at this epoch. The scatter of their values about the mean, pooled over ten epochs, gives
+$s_k/u_k$ and $\nu_k$. A step without either scale stays out of the decision.
+
+One slip would move that mean for all other satellites. The engine therefore decides the satellites without a history of
+their own in rounds. Each round settles the most significant flag and then decides the others again without that
+satellite.
+
+\paragraph{Decision.}
+The statistic compares the best slip with no slip:
+\begin{equation}
+T = \sum_{k=1}^{2} \frac{y_k^2}{s_k^2}
+\;-\; \min_{\substack{(n_1,n_2)\neq(0,0)\\ \lvert n_1\rvert,\lvert n_2\rvert\le 30}}
+\;\sum_{k=1}^{2} \frac{(y_k-\Delta_k)^2}{s_k^2}.
+\label{eq:gfu-stat}
+\end{equation}
+The test assumes that $y_k/s_k$ follows Student's $t$ distribution with $\nu_k$ degrees of freedom when there is no
+slip. Under this law the engine computes the probability $p$ of a statistic at least as large as $T$. It flags the
+satellite when $p < 10^{-3}$ and $T > 0$. The second condition means that some slip explains the steps better than no
+slip.
+
+\paragraph{Response.}
+A flag resets the L1 and L2 ambiguities of the satellite. The engine does not repair, because the GF step cannot say
+which carrier slipped. The reference step follows the rules of \Cref{sec:slip-gfjump}, and a flagged step enters no
+scale. A lost lock (bit~0) on either phase, a gap, or another signal restarts the arc. With \texttt{gf\_jump\_witness}
+(default off) the engine first checks the L2C, L5, and L1W phases of the satellite. It withholds the reset when they
+show no break.
+
+\codenote{\texttt{RealTimeEngine::gfJumpTest\_} and \texttt{RealTimeEngine::gfJumpRespond\_} in
+\texttt{realtime/RealTimeEngineGfJump.cpp}, \texttt{gfArcJumpExactPValue} in \texttt{network/slip/GfArcJump.cpp},
+\texttt{crossSectionSmallTest} in \texttt{network/qc/CrossSectionTest.cpp}, \texttt{GfJumpWitness} in
+\texttt{slip/GfJumpWitness.cpp}}
+
+\subsubsection{Step test on two phases of one frequency}\label{sec:slip-pairstep}
+
+The newer GPS satellites send L2C on the carrier that also gives the phase L2W. Range, clocks, ionosphere, and wind-up
+are the same in both phases, so their difference in cycles stands still while the receiver tracks both. The test flags
+when
+\begin{equation}
+\bigl\lvert \bigl(L_{\mathrm{L2W}} - L_{\mathrm{L2C}}\bigr)(t)
+          - \bigl(L_{\mathrm{L2W}} - L_{\mathrm{L2C}}\bigr)(t-1) \bigr\rvert \;\ge\; c_{\mathrm{step}} ,
+\label{eq:pair-step}
+\end{equation}
+with both phases $L$ in cycles and $c_{\mathrm{step}}$ the value of \texttt{pair\_step\_cyc}. The L2C phase is the first
+of L2S, L2L, and L2X that the receiver gives.
+
+A flag means that one of the two phases broke. The engine then resets the L1C and L2W ambiguities of the satellite. The
+test needs no model and no code. At the reference value it sees a slip of half a cycle even where the ionosphere is too
+rough for the other tests. A break common to both phases stays hidden.
+
+The test covers the satellites whose L1C and L2W the user takes. It skips an epoch with a loss of lock on L1C, L2W, or
+L2C. It also skips the first epoch after a gap and after a change of the L2C signal.
+
+\codenote{\texttt{PairStepDetector::detect} in \texttt{slip/PairStepDetector.cpp},
+\texttt{RealTimeEngine::testPairSteps\_} in \texttt{realtime/RealTimeEngineGfJump.cpp}}
+
+\subsubsection{Post-processing}\label{sec:slip-postproc}
+
+In post-processing the class \texttt{CycleSlipManager} repairs a slip when it knows the integer of the signal. Otherwise
+it resets the ambiguity.
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item A \emph{repair} adds the integer, $\hat x \leftarrow \hat x + \slipd N_\sigl\,\lambda_\sigl$, and keeps the
+  covariance. The smoother receives the jump as a known input.
+\item A \emph{reset} seeds the ambiguity anew with a large variance. With between-satellite differences the seed is the
+  difference between the seeds of two satellites. Without an observation of the pivot satellite the seed waits for the
+  next epoch. The smoother starts a new segment for the satellite.
+\end{itemize}
+
+\paragraph{Integers of a slip.}
+With two frequencies only TurboEdit finds the integers. With three frequencies the MW pairs can find them too. A signal
+that belongs to a flagged pair and to no unflagged pair has slipped. The pairs whose other signal did not slip give its
+integer: $\slipd\Nwl$ for the first signal of a pair and $-\slipd\Nwl$ for the second. These pairs must agree. When
+every pair flags, the pairs cannot name the signal, and TurboEdit or a reset decides. GRAPHIC and the extra-wide lane
+act on satellites that MW left alone.
+
+\paragraph{Slip of the pivot satellite.}
+A between-satellite ambiguity contains $N^{\sat} - N^{\piv{g}}$, so a slip of the pivot satellite moves every ambiguity
+of its constellation on that signal. \texttt{CycleSlipManager} responds in one of three ways:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{Signal and integer known.} The manager keeps the pivot and adds $\slipd N^{\sat} - \slipd N^{\piv{g}}$ to
+  every other satellite. A satellite without a slip has $\slipd N^{\sat} = 0$. The manager resets a satellite that it
+  cannot judge.
+\item \emph{Only the signal known.} The manager moves the pivot to a satellite without a sign of a slip and then applies
+  the integers of the others. Without such a satellite it resets the slipped ambiguities.
+\item \emph{Signal unknown}, as with two frequencies and no TurboEdit, or after a loss of lock. The manager raises the
+  variances of the pivot's ambiguities. The filter then hands the pivot over, and the slip cancels in the differences to
+  the new pivot.
+\end{itemize}
+
+\paragraph{Ionosphere and satellite bias.}
+The old ambiguity had settled the split between the slant ionosphere and the satellite bias, and a new ambiguity would
+inherit it. After a reset of the whole satellite the program therefore raises the sigmas of the two states to at least
+\SI{5}{m} and keeps their values (\texttt{estimation.slip\_state\_reinflation.enabled}, default on). Post-processing
+applies this rule in its slip step. Both programs apply it when the post-fit screen finds a slip on several bands
+(\dcref{sec:kf-gating}{the section on the post-fit screen}).
+
+\codenote{\texttt{CycleSlipManager::detectAndRepair} in \texttt{slip/CycleSlipManager.cpp} with its sections in
+\texttt{slip/CycleSlipAdjudication.cpp}, \texttt{slip/CycleSlipPivot.cpp}, and \texttt{slip/CycleSlipRepair.cpp},
+\texttt{reinflateResetSatStates} in \texttt{app/EpochUpdateSupport.cpp}}
+
+\subsection{TurboEdit repair}\label{sec:slip-turboedit}
+
+TurboEdit \cite{blewitt1990automatic} combines the MW integer with the jump of the GF phase and finds the integer slip
+of each signal. The filter adds the integers to its ambiguities and keeps their variances. The key
+\texttt{estimation.cycle\_slip.turbo\_edit} (default off) switches TurboEdit on in post-processing and in the real-time
+engine. The reference configurations leave it off. Three bundled real-time configurations use it, together with the hold
+of \Cref{sec:slip-te-softlli}: \texttt{config/realtime\_ppp\_rtk.json}, \texttt{config/realtime\_igs\_ntrip.json}, and
+\texttt{config/sbf\_replay\_covl145.json}.
+
+The class \texttt{TurboEditResolver}, here the \emph{resolver}, changes no filter state. It returns the integers, the
+satellites to reset, and the signals whose reset the caller must leave out. GF contains the ionosphere, so the method
+suits data at about \SI{1}{Hz}. At a lower rate the gates of \Cref{eq:te-split,eq:te-codeevent} protect it. They compare
+the noise of a satellite's own data with the smallest jump of interest, and the resolver trusts a jump only where that
+noise is small.
+
+\paragraph{Use in the network.}
+With \texttt{network.cycle\_slip.turbo\_edit} (default off) the network builds one resolver per station, which replaces
+the response to an MW flag. The network adds an integer to the carried ambiguity and keeps its variance. It takes only
+integers of at most 50 cycles with a rounding residual of at most 0.15 cycle, and it ignores every other finding of the
+resolver. The loader does not check the data rate.
+
+\codenote{\texttt{TurboEditResolver::resolve} in \texttt{slip/TurboEditResolver.cpp},
+\texttt{RealTimeEngine::turboEditStep\_} in \texttt{realtime/RealTimeEngineTurboEdit.cpp},
+\texttt{CycleSlipManager::resolveTurboEdit} in \texttt{slip/CycleSlipDetection.cpp}, \texttt{networkSlipDrainT0Repairs}
+in \texttt{network/slip/SlipQc.cpp}}
+
+\subsubsection{Integers from two observables}\label{sec:slip-te-system}
+
+Let $\sigl_1$ and $\sigl_2$ be two phase signals of a satellite with $f_{\sigl_1} > f_{\sigl_2}$. A slip moves the wide
+lane and GF by
+\begin{subequations}\label{eq:te-2x2}
+\begin{align}
+\slipd\Nwl &= \slipd N_{\sigl_1} - \slipd N_{\sigl_2}, \label{eq:te-mw}\\
+\slipd\gfc &= \lambda_{\sigl_1}\,\slipd N_{\sigl_1} - \lambda_{\sigl_2}\,\slipd N_{\sigl_2} . \label{eq:te-gf}
+\end{align}
+\end{subequations}
+The determinant of this system is $\lambda_{\sigl_1} - \lambda_{\sigl_2}$, which is \SI{-5.4}{cm} on GPS L1/L2. It is
+not zero for two different bands, so the system always has one solution:
 \begin{empheq}[box=\fbox]{equation}
-\begin{pmatrix} \slipd \Nwl \\[2pt] \slipd \gfc \end{pmatrix}
-\;=\;
-\underbrace{\begin{pmatrix} 1 & -1 \\[2pt] \lambda_{\sigl_1} & -\lambda_{\sigl_2} \end{pmatrix}}_{\bm A}
-\begin{pmatrix} \slipd N_{\sigl_1} \\[2pt] \slipd N_{\sigl_2} \end{pmatrix}.
-\label{eq:te-2x2}
-\end{empheq}
-The determinant $\det \bm A = \lambda_{\sigl_1} - \lambda_{\sigl_2}$ is
-non-zero for any cross-band pair.  It is the centimetre-scale quantity
-\texttt{denom} of \Cref{eq:te-solve}, $\approx \SI{-0.0539}{m}$ for GPS
-L1/L2, and is distinct from the $\sim\!\SI{0.86}{m}$ wide-lane
-wavelength.  The system is therefore always invertible:
-\begin{equation}
-\bm A^{-1}
-=
-\frac{1}{\lambda_{\sigl_1} - \lambda_{\sigl_2}}
-\begin{pmatrix} -\lambda_{\sigl_2} & 1 \\[2pt] -\lambda_{\sigl_1} & 1 \end{pmatrix}.
-\label{eq:te-inv}
-\end{equation}
-The implementation does not invert the full matrix.  It solves the
-second row for $\slipd N_{\sigl_2}$ and back-substitutes into the first
-(\texttt{TurboEditAdjudication.cpp}, and \texttt{TurboEditBridge.cpp} for the
-bridged jump):
-\begin{equation}
 \slipd N_{\sigl_2}
-\;=\;
-\frac{\slipd \gfc - \lambda_{\sigl_1}\,\slipd \Nwl}{\lambda_{\sigl_1} - \lambda_{\sigl_2}},
+= \frac{\slipd\gfc - \lambda_{\sigl_1}\,\slipd\Nwl}{\lambda_{\sigl_1} - \lambda_{\sigl_2}},
 \qquad
-\slipd N_{\sigl_1}
-\;=\;
-\slipd N_{\sigl_2} + \slipd \Nwl,
+\slipd N_{\sigl_1} = \slipd N_{\sigl_2} + \slipd\Nwl .
 \label{eq:te-solve}
-\end{equation}
-where $\slipd \gfc$ is the in-arc TD2 or, across a data gap, the
-bridged jump of \Cref{sec:slip-te-bridge}.  The denominator
-$\lambda_{\sigl_1} - \lambda_{\sigl_2}$ (the variable \texttt{denom} in
-the source) is $\approx \SI{-0.0539}{m}$ for GPS L1/L2.  The
-amplification factor on the wide-lane integer is therefore
-$\lambda_{\sigl_1} / (\lambda_{\sigl_1} - \lambda_{\sigl_2}) \approx
--3.53$.  Despite that lever, the GF equation must localise
-$\slipd N_{\sigl_2}$ to well within $\pm 0.5$ cycle; the
-split-capability gate below enforces this.
+\end{empheq}
+The MW detector supplies the integer $\slipd\Nwl$. The jump $\slipd\gfc$ comes from the second time difference TD2 of
+\Cref{eq:gf-td2}, which needs three epochs in a row. At the epoch of a slip, TD2 contains the jump, phase noise, and
+what remains of the ionosphere.
 
-\subsubsection{Integer rounding and validation}\label{sec:slip-te-round}
+On GPS L1/L2 one wide-lane cycle changes $\slipd N_{\sigl_2}$ by
+$-\lambda_{\sigl_1}/(\lambda_{\sigl_1}-\lambda_{\sigl_2}) \approx 3.53$ cycles. A wide lane that is wrong by one cycle
+therefore shows in the rounding. An error of two cycles changes $\slipd N_{\sigl_2}$ by 7.06 cycles and stays hidden.
 
-The float $\slipd N_{\sigl_2}$ from \Cref{eq:te-solve} is rounded and
-its residual recorded:
+\subsubsection{Rounding and decision}\label{sec:slip-te-round}
+
+The resolver rounds the solution of \Cref{eq:te-solve} and keeps the residual $f$:
 \begin{equation}
-d_2 = \operatorname{round}\!\bigl(\slipd N_{\sigl_2}\bigr),
-\quad
-f = \bigl|\slipd N_{\sigl_2} - d_2\bigr|,
-\quad
-d_1 = d_2 + \slipd \Nwl.
+d_2 = \operatorname{round}\bigl(\slipd N_{\sigl_2}\bigr), \qquad
+f = \bigl\lvert \slipd N_{\sigl_2} - d_2 \bigr\rvert, \qquad
+d_1 = d_2 + \slipd\Nwl .
 \label{eq:te-round}
 \end{equation}
-A candidate is accepted as a repair only if three conditions hold.  The
-rounding is clean ($f \le 0.30$, the constant \texttt{kMaxFractional},
-which leaves a $1 - 0.30 = 0.70$ cycle margin to the nearest wrong
-integer).  The magnitudes are sane
-($|d_1|, |d_2| \le \texttt{kMaxSlipCycles}$, which is 1000 cycles).  The
-pair is non-trivial ($d_1 \neq 0 \lor d_2 \neq 0$).  An accepted
-candidate yields \texttt{action="repair"}.  The pair
-$(d_1, d_2) = (0, 0)$ resolves as no slip, and the arc continues.  Any
-other outcome resets the satellite.
+The pair $(d_1, d_2)$ is a repair when $f \le 0.30$, both integers are at most 1000 cycles in size, and at least one of
+them is not zero. The pair $(0,0)$ means no slip. Any other result resets the satellite.
 
-The joint solve is trusted only when the GF evidence is sharp enough to
-discriminate the integer lattice.  The float $\slipd N_{\sigl_2}$
-carries $\sigma_{\mathrm{TD2}} / |\lambda_{\sigl_1} -
-\lambda_{\sigl_2}|$ cycles of noise, so the solve is permitted only when
+\paragraph{Noise gate.}
+The error of $\slipd N_{\sigl_2}$ is the error of TD2 divided by $\lvert\lambda_{\sigl_1}-\lambda_{\sigl_2}\rvert$. The
+resolver therefore solves only when
 \begin{equation}
-\sigma_{\mathrm{TD2}}
-\;\le\;
-\texttt{turbo\_edit\_split\_max\_sigma}\,\cdot\,
-\bigl|\lambda_{\sigl_1} - \lambda_{\sigl_2}\bigr|
-\qquad(\texttt{splitCapable}),
+\hat\sigma_{\mathrm{TD2}} \;\le\; c_{\mathrm{split}}\,\bigl\lvert\lambda_{\sigl_1} - \lambda_{\sigl_2}\bigr\rvert ,
 \label{eq:te-split}
 \end{equation}
-Here $\sigma_{\mathrm{TD2}}$ is the arc's own MAD-derived $\sigma$ when
-the arc is mature, otherwise the cross-satellite tier value, otherwise
-NaN.  NaN fails the gate, because the absence of an estimate is no
-evidence of sharpness.  The default of
-\texttt{estimation.cycle\_slip.turbo\_edit\_split\_max\_sigma} is
-$0.2$ cycles.  This gate is the only mechanism that makes the resolver
-rate-adaptive.  Millimetre-level noise at $\SI{1}{s}$ passes easily; the
-ionospheric residual at a coarse rate ($\SI{30}{s}$) passes only while
-the arc is quiet.  An MW-flagged pair that fails the gate falls back to
-a satellite reset.  A GF-only exceedance on an arc that fails the gate is
-ignored, not reset, and the Kalman residual gate remains the backstop.
-When $\slipd \Nwl = 0$ (an equal slip
-$\slipd N_{\sigl_1} = \slipd N_{\sigl_2}$, to which MW is blind), a GF-only flag
-fires when $|\mathrm{TD2}|$ exceeds the adaptive threshold
-$\tau = \max(k_\sigma \hat\sigma_{\mathrm{TD2}}, \SI{0.04}{m})$, with
-$k_\sigma$ the \texttt{turbo\_edit\_sigma\_multiplier} (default 6).  The
-floor sits just below $|\lambda_{\sigl_1} - \lambda_{\sigl_2}| \approx
-\SI{0.054}{m}$, so a $\pm 1$-cycle equal slip remains detectable.  The
-joint solve takes a zero wide-lane jump for a GF-only flag only when the
-MW detector affirmatively reports the pair clean this epoch.  MW silence
-alone is not taken as a zero wide-lane jump: a locked or immature MW arc
-can miss a real unequal slip, and forcing zero would alias it into a
-confident wrong repair.  Without that evidence the wide-lane integer is
-unknown and the satellite is reset.  An unstable ionosphere on the
-constellation (the cross-satellite IVI above \SI{0.06}{m}) also resets
-the satellite instead of solving.
+with $c_{\mathrm{split}}$ the value of \texttt{turbo\_edit\_split\_max\_sigma} (default 0.2). On GPS L1/L2 the bound is
+\SI{1.1}{cm}. The noise $\hat\sigma_{\mathrm{TD2}}$ is the spread \eqref{eq:slip-spread} of the pair's own last 30
+unflagged TD2 values, once there are five. Before that the resolver takes the spread over the satellites of the
+receiver, smoothed from epoch to epoch and scaled to the elevation. Without an estimate the gate fails.
 
-\subsubsection{MW-only / code-event null line}\label{sec:slip-te-codeevent}
+\paragraph{Flags of the GF phase.}
+An equal slip on both signals leaves MW silent. The resolver flags the pair itself when $\lvert\mathrm{TD2}\rvert$
+exceeds $\max(k_\sigma\,\hat\sigma_{\mathrm{TD2}},\ \SI{0.04}{m})$, with $k_\sigma$ the value of
+\texttt{turbo\_edit\_sigma\_multiplier} (default 6). It takes $\slipd\Nwl = 0$ for such a flag only when the MW detector
+reports the pair as clean in this epoch. The silence of MW is not enough, because a young or locked MW arc can miss an
+unequal slip.
 
-The asymmetric case is an MW flag with a GF jump that is affirmatively
-zero.  For a fixed $\slipd \Nwl = k$, every integer pair $(\slipd
-N_{\sigl_1}, \slipd N_{\sigl_1} - k)$ predicts, through
-\Cref{eq:te-gf}, the GF jump
+\paragraph{Active ionosphere.}
+The resolver distrusts every jump of a constellation while the median plus the spread of $\lvert\mathrm{TD2}\rvert$ over
+its satellites is \SI{0.06}{m} or more.
+
+\paragraph{Decision for a pair.}
+\Cref{tab:te-decision} collects the decisions for a pair with three epochs in a row. The first row that applies counts.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}l l l@{}}
+\toprule
+Flag & Evidence & Decision \\
+\midrule
+MW & GF stands still (\Cref{sec:slip-te-codeevent}) & code event, no reset \\
+MW & integer known, noise gate passed, quiet ionosphere & \Cref{eq:te-solve} \\
+MW & anything else & reset \\
+\addlinespace
+GF alone & noise gate failed & none, the jump may be ionosphere \\
+GF alone & noise gate passed, MW pair clean, quiet ionosphere & \Cref{eq:te-solve} with $\slipd\Nwl = 0$ \\
+GF alone & anything else & reset \\
+\bottomrule
+\end{tabular}
+\caption{Decisions of the resolver for a pair.}
+\label{tab:te-decision}
+\end{table}
+
+\paragraph{Several pairs.}
+A satellite with three frequencies has several pairs. When two of them give different integers for one signal, the
+resolver resets the whole satellite. A reset withdraws every other verdict on the satellite.
+
+\paragraph{Memory of a pair.}
+A missed epoch restarts TD2, but the values that measure its noise stay. A gap longer than both the bridge limit
+(\Cref{sec:slip-te-bridge}) and the maximum gap of the arc clears them too. The user programs set that maximum to 1.5
+data intervals (default \SI{120}{s}). After a slip TD2 starts again, and the resolver ignores the GF flags of three
+epochs, so that no echo of the jump counts as a second slip.
+
+\codenote{\texttt{TurboEditResolver::splitCapable} and \texttt{TurboEditResolver::computeAdaptiveThreshold} in
+\texttt{slip/TurboEditResolver.cpp}, \texttt{TurboEditResolver::adjudicateFlagged} and
+\texttt{TurboEditResolver::reconcileStagedIntegers} in \texttt{slip/TurboEditAdjudication.cpp},
+\texttt{TurboEditResolver::restartArcOnBreak} in \texttt{slip/TurboEditChain.cpp}}
+
+\subsubsection{Code events}\label{sec:slip-te-codeevent}
+
+MW contains the code, so an excursion of the code can raise a flag without a slip. On GPS L1/L2 an excursion of
+\SI{0.86}{m} in the narrow-lane code looks like one wide-lane cycle. GF tells the two apart. For a wide-lane step of $k$
+cycles, \Cref{eq:te-2x2} predicts
 \begin{equation}
-\slipd \gfc
-\;=\;
-\lambda_{\sigl_2} k - (\lambda_{\sigl_2} - \lambda_{\sigl_1})\,\slipd N_{\sigl_1},
+\slipd\gfc = \lambda_{\sigl_2} k - (\lambda_{\sigl_2} - \lambda_{\sigl_1})\,\slipd N_{\sigl_1} ,
 \label{eq:te-nullline}
 \end{equation}
-with its zero crossing at $\slipd N_{\sigl_1} = \lambda_{\sigl_2} k /
-(\lambda_{\sigl_2} - \lambda_{\sigl_1}) \approx 4.53\,k$ for GPS L1/L2
-($\approx 3.95\,k$ for L1/L5).  Every small pair with
-$|\slipd N_{\sigl_1}| \le 3$ then predicts $|\slipd \gfc| \ge
-\SI{8}{cm}$, orders of magnitude above phase noise.  A flat GF therefore
-leaves only \emph{null-line} pairs of $(4,3)$ / $(9,7)$-class magnitude:
-multi-cycle simultaneous slips on both signals with no loss of lock,
-which are implausible.  The simpler explanation is a narrow-lane code
-excursion (multipath, NLOS, DLL re-lock), since
-$\mwc = \phaseo_{\mathrm{WL}} - \code_{\mathrm{NL}}$ and one wide-lane
-cycle corresponds to $\approx \SI{0.86}{m}$ of narrow-lane code.
+which is zero at $\slipd N_{\sigl_1} \approx 4.53\,k$ on L1/L2 and $3.95\,k$ on L1/L5. With $k \ne 0$, every slip with
+$\lvert\slipd N_{\sigl_1}\rvert \le 3$ moves GF by at least \SI{8}{cm} on L1/L2 and \SI{6}{cm} on L1/L5. A GF phase that
+stands still leaves only slips such as $(4,3)$ and $(9,7)$. Such a slip needs several cycles on both signals at once
+without a reported loss of lock.
 
-The pair is therefore classified as a code-domain artifact, and the
-caller skips the phase reset, when the GF jump is affirmatively zero
-within a gate bounded by the lattice discrimination:
+The resolver calls the flag a \emph{code event} when TD2 lies within its noise and that noise is small enough to show a
+slip:
 \begin{equation}
-|\mathrm{TD2}|
-\le
-\underbrace{\texttt{kCodeEventZeroSigma}\cdot\hat\sigma_{\mathrm{MAD}}}_{\text{zero gate}}
-\quad\wedge\quad
-\text{zero gate}
-\le
-\underbrace{\texttt{kVetoZeroGateMaxLambdaFrac}\cdot|\lambda_{\sigl_1} - \lambda_{\sigl_2}|}_{\text{discrimination cap}},
+\lvert\mathrm{TD2}\rvert \;\le\; g_0 = 3.5\,\hat\sigma_{\mathrm{TD2}} ,
+\qquad
+g_0 \;\le\; \tfrac12\,\bigl\lvert\lambda_{\sigl_1}-\lambda_{\sigl_2}\bigr\rvert .
 \label{eq:te-codeevent}
 \end{equation}
-with $\texttt{kCodeEventZeroSigma} = 3.5$ ($\approx 99.95\%$ two-sided)
-and $\texttt{kVetoZeroGateMaxLambdaFrac} = 0.5$.  The cap is the
-rate-adaptive safeguard.  A zero gate wider than half the smallest
-GF-visible quantum cannot distinguish stillness from a small slip; the
-veto then stands down and the MW flag governs.  The classification has
-further trust conditions: the veto is enabled, MW flagged, GF did not
-exceed its threshold, no post-slip cooldown is active, the
-constellation's ionosphere is stable, neither signal carries an LLI,
-and the MAD maturity is $\ge 10$ samples.  The last condition is
-stricter than the $5$ samples detection needs, because affirming
-stillness preserves state.  The implied null-line pair is computed for
-the trace only and never applied; \texttt{did\_slip} stays false so the
-GF chain continues.  A real null-line slip is still caught.  It moves
-that signal's Kalman phase innovation by
-$\ge |4\lambda_{\sigl_1}| \approx \SI{0.76}{m}$ in the same epoch, far
-beyond any residual gate, so the residual-driven reset corrects it one
-epoch late.  The behaviour is toggled by
-\texttt{estimation.cycle\_slip.turbo\_edit\_mw\_only\_veto} (default on).
+It also needs ten TD2 values, a quiet ionosphere, no loss of lock on either signal, and no slip within the last three
+epochs. The caller then keeps both ambiguities. The key \texttt{turbo\_edit\_mw\_only\_veto} (default on) controls the
+rule.
 
-\subsubsection{Gap-spanning GF bridge}\label{sec:slip-te-bridge}
+The event can still have been a slip. The smallest such slip, $(4,3)$, moves the phase innovations by \SI{0.76}{m} on L1
+and \SI{0.73}{m} on L2, which the post-fit screen of the filter finds.
+\deviation{The resolver counts every bit of the loss-of-lock indicator, also bit~2, which reports no loss of lock. A
+pair that carries this bit at every epoch of a RINEX file gets no code event and no bridge.}
 
-The TD2 chain needs three consecutive epochs.  Any per-signal dropout or
-receiver gap re-seeds the chain, and the post-gap TD2 is then blind to a
-re-lock slip whose GF level jump falls between the two chains.  When a
-chain break occurs within
-\texttt{estimation.cycle\_slip.turbo\_edit\_max\_gap\_s}, the resolver
-stores the pre-gap GF level $\gfc_{\mathrm{ref}}$, its timestamp, the
-arc's EWMA GF rate $\dot{\gfc}$ and the pre-gap spacing $dt_0$.  On
-return it forms the drift-corrected jump across the gap:
+\codenote{\texttt{TurboEditResolver::classifyCodeEvent} in \texttt{slip/TurboEditAdjudication.cpp}}
+
+\subsubsection{Bridge across a gap}\label{sec:slip-te-bridge}
+
+A gap breaks the row of three epochs, and TD2 cannot see a jump that fell into the gap. The resolver therefore bridges a
+gap of at most \texttt{turbo\_edit\_max\_gap\_s} (default \SI{15}{s}, \SI{60}{s} in the three real-time configurations).
+It stores the last GF value, its time, the rate $\dot{\gfc}$, and the epoch interval $\dt_0$. At the return it forms the
+jump across the gap,
 \begin{empheq}[box=\fbox]{equation}
-\slipd \gfc_{\mathrm{gap}}
-\;=\;
-\gfc_{\mathrm{now}} - \gfc_{\mathrm{ref}} - \dot{\gfc}\,\Delta t,
+\slipd\gfc_{\mathrm{gap}}
+= \gfc_{\mathrm{now}} - \gfc_{\mathrm{ref}} - \dot{\gfc}\,\dt_{\mathrm{gap}} ,
 \qquad
-\Delta t = t_{\mathrm{now}} - t_{\mathrm{ref}},
+\dt_{\mathrm{gap}} = t_{\mathrm{now}} - t_{\mathrm{ref}} ,
 \label{eq:te-bridge}
 \end{empheq}
-which then takes the place of $\slipd \gfc$ in \Cref{eq:te-solve}.
-Here $\dot{\gfc}$ is an EWMA ($\alpha = 0.1$) of the per-epoch GF rate,
-chosen so that its noise is not amplified when projected over the gap.
-The uncancelled ionospheric residual is a random walk over the gap.  The
-detection threshold and the code-event zero gate are therefore widened
-by the factor $w = \sqrt{\Delta t / dt_0}$ (for $\Delta t > dt_0$), and
-the split-capability $\sigma$ becomes $\sigma_{\mathrm{bridge}} =
-\hat\sigma_{\mathrm{MAD}}\,w$.  The discrimination cap of the zero gate
-is not widened, because the integer lattice of \Cref{eq:te-2x2} does not
-stretch with the gap.  The bridge cap defaults to $\SI{15}{s}$ in code
-and is raised to $\SI{60}{s}$ in the bundled real-time and replay
-configs.
+which takes the place of $\slipd\gfc$ in \Cref{eq:te-solve}. The rate is a running average with the weight 0.1 for a new
+epoch, because the rate of one epoch would carry its noise across the gap. What remains of the ionosphere walks
+randomly, so the resolver multiplies $\hat\sigma_{\mathrm{TD2}}$, the threshold of the GF flag, and the gate $g_0$ by
+$\sqrt{\dt_{\mathrm{gap}}/\dt_0}$. The second bound of \Cref{eq:te-codeevent} stays, because the spacing of the integer
+solutions does not change with the gap.
 
-An MW-flagged pair across the gap has three possible outcomes.
-\begin{enumerate}
-\item A \emph{code event} (\texttt{action="code\_event"}) when
-  $\slipd \gfc_{\mathrm{gap}}$ is affirmatively zero within the widened
-  gate.  This is the null-line logic of \Cref{eq:te-codeevent} applied
-  across the gap, and it preserves phase through a re-acquisition DLL
-  transient.
-\item A \emph{repair} or \emph{moot} outcome when the joint solve runs
-  with $\slipd \gfc = \slipd \gfc_{\mathrm{gap}}$.  Each signal is
-  dispatched by continuity in the observation domain.  A signal observed
-  at every epoch through the gap kept its ambiguity, so its nonzero
-  $\slipd N$ is a \emph{repair}.  A signal that missed an epoch was
-  pruned and reseeded on return, so its nonzero $\slipd N$ is
-  \emph{moot}: already absorbed, with the reset suppressed.
-\item A \emph{reset} when the across-gap $\sigma$ is too coarse for the
-  split, or when the candidate set holds no integer or more than one and
-  no deferral applies.
-\end{enumerate}
-
-The GF equation alone is degenerate along the null-line lattice of
-\Cref{eq:te-nullline}: $+\SI{0.735}{m}$ fits both $(0,-3)$ and $(9,4)$
-at the millimetre level, and only the integer $k$ separates them.  The
-bridged solve therefore requires a unique surviving candidate after
-three guards.  The first is the fractional gate of \Cref{eq:te-round}.
-The second is a GF-separation guard: the candidate's own predicted jump
-must clear the zero gate,
-$|\lambda_{\sigl_1} d_1 - \lambda_{\sigl_2} d_2| > \texttt{zero\_gate}$,
-so that a marginal noise exceedance cannot produce a multi-cycle repair.
-The third is a sibling-pair zero affirmation.  Another GF arc of the
-same satellite that stayed chain-continuous and unflagged through the
-bridged interval affirms $\slipd N = 0$ for both its signals, and any
-candidate that needs a nonzero integer on an affirmed signal is pruned.
-The wide-lane integer for the bridged solve is taken in order of trust:
-the published MW integer $k$; failing that, at the flag epoch,
-$\operatorname{round}(f) \pm 3$ around the instantaneous re-acquisition
-float (biased by the narrow-lane code); and on deferral epochs the
-settled across-gap MW Hatch mean.  When the float wide-lane evidence is
-unsettled or the lattice is ambiguous (two or more acceptable integers),
-the solve is deferred instead of guessed, up to
-\texttt{estimation.cycle\_slip.turbo\_edit\_wl\_settle\_max\_s}
-(default \SI{45}{s}).  The deferral is available only with the soft-LLI
-bridge (\texttt{turbo\_edit\_bridge\_lli}), whose holds keep the parked
-phase measurements out of the filter meanwhile.  A deferral ends in a later
-repair, a reset or a timeout reset.
-
-\subsubsection{Atomic reconciliation}\label{sec:slip-te-atomic}
-
-Per-satellite candidates are reconciled atomically.  A cross-pair
-integer disagreement on a shared signal demotes the whole satellite to
-reset.  A satellite that ends in the reset set has its code-event, moot,
-clean and pending classifications withdrawn, so contradictory evidence
-always resolves to the conservative outcome.  Arc bookkeeping maintains
-the TD2 precondition of consecutive epochs.  A non-consecutive update
-partially resets the chain but keeps the slowly varying MAD calibration
-window.  A gap beyond the arc's maximum clears the arc.  The callers set that
-maximum to 1.5 times the data interval; the resolver's own default,
-\SI{120}{s}, applies only when no caller sets it.  An accepted slip re-seeds the chain with a cooldown of 3 epochs
-that suppresses the TD2 echo.  Only clean TD2 samples (not exceeding the
-threshold, not bridged) feed the MAD window.
-
-\subsubsection{Soft-LLI hold}\label{sec:slip-te-softlli}
-
-A receiver-declared loss of lock (LLI) normally resets the satellite's phase
-ambiguities and erases the geometry-free arc.  When the gap is short and the
-data rate is at least \SI{1}{Hz} on a dual-frequency satellite that is not a
-BSSD pivot or GLONASS, the soft-LLI bridge
-(\texttt{estimation.cycle\_slip.turbo\_edit\_bridge\_lli}, default off;
-\texttt{include/slip/SoftLliBridge.hpp}) holds the ambiguities instead.  It
-keeps a rolling snapshot $(\hat x_{\mathrm{snap}}, \sigma^2_{\mathrm{snap}})$
-of the converged ambiguity values and variances, taken after each update and
-only for keys below a variance ceiling.  On an LLI it keeps the
-geometry-free arc, excludes the held phase measurements from the update
-across the one-epoch MW confirmation delay, and lets the gap bridge of
-\Cref{sec:slip-te-bridge} decide the integer.  A unique solve overwrites the
-ambiguity as
-\begin{equation}
-\hat x \;=\; \hat x_{\mathrm{snap}} + \slipd N\,\lambda_\sigl,
-\qquad \sigma^2 \;=\; \max\bigl(\sigma^2_{\mathrm{snap}},\ 10^{-6}\bigr),
-\end{equation}
-with its cross-covariances set to zero, which keeps the converged variance of
-the ambiguity itself, and releases the hold.  Otherwise the ambiguity is
-reset, and each held signal has its own timeout from its own hold start.  The repair assumes that the carrier loop held phase coherence
-across the LLI.  If it re-acquired, $\slipd N$ absorbs the re-acquisition
-and the restored ambiguity is still the current integer, but a wrong unique
-solve puts at least $\lvert\slipd N\,\lambda_\sigl\rvert$ into the phase
-innovation when the signal rejoins, and the residual gate resets it one
-epoch late.  Both the post-processing and the real-time paths share this
-helper.
-
-\subsubsection{Non-causal two-sided bridge (staged)}\label{sec:slip-te-noncausal}
-
-\texttt{SlipBridgeKernel} and \texttt{JumpGapFitter} (\texttt{include/slip/})
-recover the integer slip across a flagged boundary from samples on \emph{both}
-sides, which a causal detector cannot use.  They are compiled and tested, no
-production code calls them, and the four settings that name them are parsed
-and read nowhere.  The fitter fits an independent line
-$y = a + b\,(t - t_b)$ to each side of the boundary $t_b$ and reports the step
-of the two extrapolated levels at $t_b$.  Applied to the geometry-free series
-and the MW series it gives the steps $\Delta\gfc$ and $\Delta\mwc$, and with the
-signals sorted high frequency first the attribution is the algebra of
-\Cref{sec:slip-te-system}:
-\begin{equation}
-\slipd \Nwl = \operatorname{round}\!\bigl(\Delta\mwc/\lamwl\bigr),
-\quad
-\slipd N_2 = \operatorname{round}\!\left(\frac{\Delta\gfc - \lambda_1\,\slipd \Nwl}{\lambda_1 - \lambda_2}\right),
-\quad
-\slipd N_1 = \slipd N_2 + \slipd \Nwl .
-\end{equation}
-The result is accepted when each rounding residual is at most 0.30 cycle and
-the integers are not both zero and do not exceed 1000 cycles in magnitude.
-
-\subsection{Response on the user path}\label{sec:slip-user-response}
-
-The user path applies a slip in the filter state through two primitives in
-\texttt{src/core/slip/CycleSlipRepair.cpp}, driven by
-\texttt{CycleSlipManager::detectAndRepair}
-(\texttt{CycleSlipDetection.cpp}, \texttt{CycleSlipAdjudication.cpp},
-\texttt{CycleSlipPivot.cpp}, \texttt{CycleSlipNonMwPasses.cpp}).
+Across a gap the resolver decides only on pairs that the MW detector flagged. It needs a quiet ionosphere, ten TD2
+values, and an epoch without a loss of lock on the pair. The outcomes are:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
-\item \emph{Repair} adds the integer jump to the ambiguity state,
-  $\hat x \leftarrow \hat x + \slipd N\,\lambda_\sigl$, and leaves its
-  covariance unchanged.  A deterministic state jump is recorded for the RTS
-  smoother as a control input, so the backward pass does not absorb it as an
-  innovation.  A repair is refused for a BSSD pivot, whose single-difference
-  ambiguity is frozen at zero; the pivot case is handled by a variance
-  inflation that makes the pivot manager re-reference the frame.
-\item \emph{Reset} re-seeds the ambiguity with a large variance.  With
-  between-satellite differencing the seed is the single difference of the two
-  absolute ambiguity seeds; when the pivot is not observed the variance is
-  inflated and the re-seed deferred to the next epoch.  The smoother
-  segments the satellite at this epoch.
+\item \emph{Code event.} The jump is zero within the widened gate. The ambiguities stay.
+\item \emph{Integers.} \Cref{eq:te-solve} gives one pair of integers. A signal observed through the whole gap kept its
+  ambiguity and gets a repair. A signal that missed an epoch has a new ambiguity, which already contains the slip. The
+  resolver only withdraws its reset.
+\item \emph{Reset.} The reset of the MW detector stands when the noise gate fails. The resolver resets the satellite
+  itself when no integer fits or several do.
 \end{itemize}
-Which signal slipped follows from the cross-consistency of overlapping MW
-pairs on a satellite with three or more frequencies.  A signal that appears in
-a flagged pair and in no unflagged pair is a culprit.  With
-$\slipd \Nwl = \slipd N_{\sigl_1} - \slipd N_{\sigl_2}$, a lone culprit
-$\sigl_1$ takes the integer $\slipd \Nwl$ and a lone culprit $\sigl_2$ takes
-$-\slipd \Nwl$.  The integers gathered for one culprit across its pairs must
-agree; otherwise the signal is reset.  When all pairs are flagged there is no
-clean reference, the attribution is inconclusive, and the TurboEdit
-resolution of \Cref{sec:slip-turboedit} or a full reset applies.  The
-auxiliary detectors (GRAPHIC, EWL) trigger resets of the signals they flag
-after the MW path has handled its satellites.
+
+\paragraph{Wide-lane integer.}
+The resolver takes $\slipd\Nwl$ from the first source that exists:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item the integer that the MW flag carries,
+\item at the epoch of the flag, every integer within 3 cycles of the MW step, because the code can be off by several
+  cycles right after a gap,
+\item during a deferral, the change of the MW mean across the gap, once it has settled.
+\end{enumerate}
+Several of these integers can fit one jump. On GPS L1/L2, $(0,-3)$ gives \SI{0.733}{m} and $(9,4)$ gives \SI{0.736}{m}.
+A candidate must therefore pass three tests, and exactly one candidate may remain:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item Its rounding residual is at most 0.30 cycle.
+\item Its own jump $\lvert\lambda_{\sigl_1} d_1 - \lambda_{\sigl_2} d_2\rvert$ exceeds the widened gate $g_0$, so noise
+  cannot become a repair of several cycles.
+\item No other pair of the satellite contradicts it. A pair that ran through the gap without a flag shows that neither
+  of its signals slipped.
+\end{itemize}
+
+\paragraph{Deferral.}
+When the MW flag carries no integer and the tests leave no single candidate, the resolver can wait for up to
+\texttt{turbo\_edit\_wl\_settle\_max\_s} (default \SI{45}{s}). This needs the hold of \Cref{sec:slip-te-softlli}, which
+keeps the affected phases out of the filter. The wait ends in a repair or a reset.
+
+\paragraph{Two-sided variant.}
+The class \texttt{SlipBridgeKernel} finds a slip from samples on both sides of a boundary. No program calls it, so
+\texttt{processing.enable\_noncausal\_slip\_bridge} and its three companion keys have no effect.
+
+\codenote{\texttt{TurboEditResolver::adjudicateBridged}, \texttt{TurboEditResolver::selectBridgeCandidate}, and
+\texttt{TurboEditResolver::applyBridgeSolve} in \texttt{slip/TurboEditBridge.cpp}, \texttt{SlipBridgeKernel} in
+\texttt{slip/SlipBridgeKernel.cpp}}
+
+\subsubsection{Hold across a loss of lock}\label{sec:slip-te-softlli}
+
+A reported loss of lock resets the ambiguities of the satellite, and the resolver forgets its GF values. With
+\texttt{turbo\_edit\_bridge\_lli} (default off) the program keeps both across a short gap and lets the bridge find the
+integer. The hold also covers a signal that disappears without a report. It needs data at \SI{1}{Hz} or faster and skips
+GLONASS and the pivot satellite.
+
+After each update the program stores the value $\hat x_{\mathrm{snap}}$ and the variance $\sigma^2_{\mathrm{snap}}$ of
+every ambiguity with a variance of at most \SI{100}{m^2}. During the hold it leaves the phase of the signal out of the
+update. Once the bridge finds the integer, the program writes
+\begin{equation}
+\hat x = \hat x_{\mathrm{snap}} + \slipd N_\sigl\,\lambda_\sigl,
+\qquad \sigma^2 = \max\bigl(\sigma^2_{\mathrm{snap}},\ \SI{e-6}{m^2}\bigr) ,
+\label{eq:te-restore}
+\end{equation}
+clears the covariances of the ambiguity, and ends the hold. Without an integer it resets the ambiguity. Each signal has
+its own time limit, which counts from the start of its hold. A wrong integer leaves an error of at least one wavelength
+in the returning phase, and the post-fit screen finds it.
+\deviation{With between-satellite differences the stored value refers to the pivot of its epoch. A handover during the
+hold does not convert it. The restored ambiguity is then wrong by the ambiguity that the new pivot had before the
+handover.}
+
+\codenote{\texttt{SoftLliBridge::registerHold}, \texttt{SoftLliBridge::registerGapHolds}, and
+\texttt{SoftLliBridge::resolveHolds} in \texttt{slip/SoftLliBridge.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

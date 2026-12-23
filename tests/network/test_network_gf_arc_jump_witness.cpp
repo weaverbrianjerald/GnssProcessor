@@ -86,8 +86,8 @@ struct Station7 {
     }
 
     /// One epoch: every arc's GF moves by @p iono_step (sign alternating by epoch when @p alternate), the
-    /// target's GF and MW by @p d_gf and @p d_mw in addition.
-    void epoch(double iono_step, bool alternate, double d_gf = 0.0, double d_mw = 0.0) {
+    /// target's GF and MW by @p d_gf and @p d_mw in addition; every row carries the loss-of-lock digit @p lli.
+    void epoch(double iono_step, bool alternate, double d_gf = 0.0, double d_mw = 0.0, int lli = 0) {
         se.time.tow += kEpochS;
         ++qc.epoch_idx;
         qc.epoch.reset(1);
@@ -107,6 +107,7 @@ struct Station7 {
             row.mw_m        = mw[sat];
             row.lambda_wl_m = kLamWl;
             row.elev_deg    = 40.0;
+            row.lli1        = lli;
             qc.epoch.rows[0].push_back(row);
         }
         qc.epoch.computed = true;
@@ -187,6 +188,20 @@ TEST(GfArcJumpWitness, UnderABurstLikeIonosphereWithNoStepNothingIsFreed) {
     EXPECT_FALSE(any_freed);
     EXPECT_GT(st.C().flags_unwitnessed, 0);   // the present test flagged; the rule kept them out
     EXPECT_EQ(st.C().flags_freed, freed_before);
+}
+
+// The digit is a witness by the slip scan's bits: lock lost (1) and an open half cycle (2), not the mark of BOC
+// tracking or anti-spoofing (4), which some receivers write at every epoch.
+TEST(GfArcJumpWitness, ALossOfLockIsAWitnessAndTheTrackingMarkIsNot) {
+    for (const int digit : {0, 1, 2, 4, 5}) {
+        Station7 st(6.0);
+        for (int e = 0; e < 22; ++e) st.epoch(0.05, true);
+        const long long freed_before = st.C().flags_freed, out_before = st.C().flags_unwitnessed;
+        for (int e = 0; e < 40; ++e) st.epoch(0.05, true, 0.0, 0.0, digit);
+        const bool witness = (digit & 3) != 0;
+        EXPECT_EQ(st.C().flags_freed > freed_before, witness) << digit;
+        EXPECT_EQ(st.C().flags_unwitnessed > out_before, !witness) << digit;
+    }
 }
 
 TEST(GfArcJumpWitness, WithTheRuleOffTheBurstFreesAsBefore) {

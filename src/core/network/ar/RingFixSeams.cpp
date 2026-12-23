@@ -7,6 +7,7 @@
  */
 
 #include "network/ar/RingFix.hpp"
+#include "network/ar/ArLattice.hpp"             // arLatticeArmed (the start line names the veto)
 #include "network/ar/RingFixDecide.hpp"         // the decision's stages
 #include "network/ar/RingFixHold.hpp"           // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"         // the window monitor (measure only) and the sign release
@@ -112,8 +113,9 @@ namespace {
 // ---- The parts of the setup (networkRingFixArm has their order) and the window test's run-end account ----
 
 /// The decision rule, the held-first walk, the decision cap, the fraction bound, the event window, the persistence,
-/// the settled flags' switch, the order, the gate, the gap horizon and the audit file, then the rule's run-start line.
-void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_gap_s,
+/// the settled flags' switch, the order, the gate, the gap horizon and the audit file, then the rule's run-start line,
+/// which names the lattice's veto on a run that has a lattice (@p lattice).
+void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_gap_s, bool lattice,
                     const std::shared_ptr<spdlog::logger>& log) {
     rf.rule = nc.ring_fix.rule == "plain" ? RingFixRule::Plain
             : nc.ring_fix.rule == "log"   ? RingFixRule::Log
@@ -148,17 +150,20 @@ void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_g
     rf.max_gap_s = pl_max_gap_s;
     rf.audit_file = nc.ring_fix.audit_frame_file;
     if (!rf.audit_file.empty()) rf.audit = ringFixReadAuditFile(rf.audit_file);
-    log->warn("Network (ring fix): ARMED, rule {} ({}). Chords of pair families are decided ring by ring "
-              "from the chain's root (gate: sigma at most {:.2f} cycle and fraction at most {:.2f} of the "
+    log->warn("Network (ring fix): ARMED, rule {} ({}). Chords of pair families are decided {} (gate: {} and "
+              "fraction at most {:.2f} of the "
               "ionosphere-free N1 with the wide lane rounded; event window {:.0f} s; {} epochs of the same "
-              "integers; the lattice vetoes), held by a prior row of sigma {:g} m from the next epoch, and "
+              "integers{}), held by a prior row of sigma {:g} m from the next epoch, and "
               "released at a slip latch, a refloat, a gap beyond {:.0f} s, a chain event or the residual "
               "monitor ({:.3f} m at {} epochs). Audit: {}.",
               ringFixRuleName(rf.rule),
               rf.rule == RingFixRule::Plain ? "NEGATIVE CONTROL: every candidate rounded"
               : rf.rule == RingFixRule::Log ? "LOG ONLY: the frozen rule is traced, nothing is held"
                                             : "the frozen rule",
-              kRingFixMaxSigmaCyc, rf.max_frac_cyc, rf.window_s, rf.persist_epochs,
+              rf.order == RingFixOrder::Certain ? "in the order of certainty" : "ring by ring from the chain's root",
+              rf.gate_rule == RingFixGateRule::Odds ? std::string("the odds test of the line below")
+                                                    : fmt::format("sigma at most {:.2f} cycle", kRingFixMaxSigmaCyc),
+              rf.max_frac_cyc, rf.window_s, rf.persist_epochs, lattice ? "; the lattice vetoes" : "",
               kRingFixHoldSigmaM, rf.max_gap_s, kRingFixMonitorBoundM, kRingFixMonitorEpochs,
               rf.audit_file.empty() ? std::string("none")
                                     : fmt::format("'{}' ({} arcs)", rf.audit_file, rf.audit.size()));
@@ -632,7 +637,7 @@ void networkRingFixArm(NetworkRun& run) {
     // ---- End of the bindings ----
     if (!nc.ring_fix.enable) return;
     auto rf = std::make_unique<NetworkRingFix>();
-    ringFixArmRule(*rf, nc, pl_max_gap_s, log);
+    ringFixArmRule(*rf, nc, pl_max_gap_s, arLatticeArmed(run.config), log);
     ringFixArmTruth(*rf, nc, stations, log);
     ringFixArmDecisionOptions(*rf, nc, log);
     ringFixArmNearNull(*rf, nc, log);
@@ -896,7 +901,8 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
     const long long suspended_end = ringFixActiveCrossings(rf);
     const std::string suspended = suspended_end > 0 ? fmt::format(" + suspended {}", suspended_end) : std::string();
     log->warn("Network (ring fix): released {} ({}); {} carried entr(ies) re-opened by the release; "
-              "decided {} = released {}{} + held {}{}: {}.  Refused link-epochs: {}.",
+              "decided {} = released {}{} + held {}{}: {}.  Refused link-epochs: {} (not_candidate: under the "
+              "order ring a link nearer the root is not held, under the order certain the link has no float).",
               rel_total, released, C.carry_reopened, C.decided, rel_total, to_tree, held_end, suspended,
               C.decided == rel_total + C.to_tree + held_end + suspended_end ? "closed" : "NOT CLOSED", refused);
     if (rf.resume_response != RingFixResumeResponse::Off) {
@@ -1037,7 +1043,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
             physical_now += L.sign_physical ? 1 : 0;
         }
         log->warn("Network (ring fix, sign release, limit {:.2f}): {} held link-epoch(s) watched, b formed on {}, the "
-                  "mean on {}, z on {}; episodes {} = released {} + below the limit {} + physical {}: {}; monitor "
+                  "mean on {}, z on {}; episodes {} = tripped {} + below the limit {} + physical {}: {}; monitor "
                   "releases by trigger: sign {}, residual {}; bars ended {} (in force at the end {}), held "
                   "link-epochs on other integers inside a bar {}, barred refusals {}; decided again {} (on the "
                   "released integers {}, marked physical; on others {}; still to come {}); physical marks ended with "
@@ -1091,8 +1097,8 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   "{:.2f} cycle), {} within a {:.0f} s hold-off; moved satellites flagged within {:.0f} s: {}, not: {}.",
                   C.untied_requests, C.untied_applied, C.untied_missed, kRingFixReattachDwellS, C.untied_few,
                   kRingFixReattachMinLinks, C.untied_spread, C.untied_converging, kRingFixReattachMinOffsetIfCyc,
-                  kRingFixReattachMinOffsetWlCyc, C.untied_held_off, kRingFixReattachHoldoffS, C.untied_flagged_after,
-                  C.untied_unflagged_after);
+                  kRingFixReattachMinOffsetWlCyc, C.untied_held_off, kRingFixReattachHoldoffS, kRingFixReattachWatchS,
+                  C.untied_flagged_after, C.untied_unflagged_after);
     if (rf.nn_guard)
         log->warn("Network (ring fix, near-null guard): {} held chord-epoch(s) checked; {} flagged (a deviation fitting k "
                   "near-null steps within {:.2f} m, ionosphere-free within {:.2f} m), {} refused for the ionosphere-free "

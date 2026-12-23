@@ -99,10 +99,11 @@
  * exoneration: at a loss of lock with no fired pair the receiver's bits are the scope
  * (@c CommonBandOutcome::LliOnly), and a code outlier implicates no band (@c CommonBandOutcome::CodeOutlier).
  *
- * The verdict is formed once per epoch, before the drains, and governs the five that ask it
- * (@ref GnssProcessor::commonBandMayFree "commonBandMayFree"): the MW refloat, the LLI free, the IF-TD pair refloat,
- * the GF jump and the three-carrier response each free only their own bands intersected with `implicated`. The
- * wind-up restart, gap re-entry, injected-free and station-opening drains free without asking.
+ * The verdict is formed once per epoch, before the drains, and governs those that ask it
+ * (@ref GnssProcessor::commonBandMayFree "commonBandMayFree"): the MW refloat, the IF-TD pair refloat, the GF jump and
+ * the three-carrier response each free only their own bands intersected with `implicated`. The loss-of-lock drain
+ * frees the bands the receiver flags: a lost lock is always implicated, and an open half cycle is no evidence here.
+ * The wind-up restart, gap re-entry, injected-free and station-opening drains free without asking either.
  *
  * ### Why the rule is set-theoretic
  *
@@ -541,8 +542,8 @@ struct CommonBandEpoch {
 /**
  * @brief Drain hook: may this drain free @p signal of (@p i, @p sat)?
  *
- * The single predicate of the drains the verdict governs (the MW refloat, the LLI free, the IF-TD pair refloat,
- * the GF jump, the three-carrier response), so they cannot diverge; the wind-up, gap re-entry, injected-free and
+ * The single predicate of the drains the verdict governs (the MW refloat, the IF-TD pair refloat, the GF jump, the
+ * three-carrier response), so they cannot diverge; the loss-of-lock, wind-up, gap re-entry, injected-free and
  * station-opening drains do not ask it. A null @p cbs (the knob off), an unarmed epoch, or a (station, satellite)
  * with no narrowed verdict answers true for every signal: the unscoped response.
  *

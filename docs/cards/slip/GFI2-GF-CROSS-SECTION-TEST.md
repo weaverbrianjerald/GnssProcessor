@@ -6,9 +6,9 @@
 - **topic:** slip
 - **status:** open
 - **summary:** Continuation of card [GFI](GFI-GF-IONO-RESIDUAL.md) at the 60 KB bar. Stage 3, by replay (no engine code, no ticket, no new run): the joint test of card GFI with every location, scale and tail parameter taken from the epoch's cross-section (the author's ruling of 2026-12-01: new stations and real time, nothing learned from past days; a statistical, robust method). Form F2 (the station's other links, Student t fitted on the network's pool at the epoch) holds alpha 1e-3 on every quiet day and in the day-146 burst but flags 7 of the 9 ladder slips and detects (1,1) at 0.12 in the burst: not built. The variance the cross-section lacks is each link's own current variance; the hybrid H_m (the link's own last m squares, F2 before) restores detection and robustness, with high-latitude false trips 2 to 5 times alpha. 2026-12-02: the hybrid built behind `network.cycle_slip.gf_arc_jump_hybrid_m` (default off), m = 4 derived (the smallest m flagging the nine ladder slips and detecting (1,1) at power 0.8), a flag only where a slip explains the step better than no slip (T > 0); the network's slant-ionosphere change as an activity term does not reach the stated rate. Short checks S1 to S4 met on engine gfi1202j: identity, the ladder 9 of 9 with the audit equal to the control, the day-146 burst 1.44 per 1,000 [0.80, 2.58] against the present trigger's 444 flags at the five stations, MBAR00UGA's step flagged with the ionosphere-free term. The reference satellite without an IF-TD sample stays weak ((1,1) 0.07 to 0.41).
-- **dates in the text:** 2026-12-01 (night); 2026-12-02 (the build, the derivation of m, the short checks)
+- **dates in the text:** 2026-12-01 (night); 2026-12-02 (the build, the derivation of m, the short checks); 2026-12-22 (two faults mended, the third reading in its final form)
 - **knobs / posture:** none armed. New key `network.cycle_slip.gf_arc_jump_hybrid_m` (default 0, ledger UNVALIDATED); `network.cycle_slip.gf_arc_jump_joint_bar` (card GFI) untouched.
-- **code:** 2026-12-02: `69c32d5`, `9d25e55`, `ea1cdfb` on branch `qc/gf-iono-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/gf_iono`), engine `gnss_processor_gfi1202j.exe` (sha256[:16] 22dd0f621ae25fab).
+- **code:** 2026-12-22: 34847ee and d2508cf on branch `net/gf-steps-by-pair-2026-12-22`. 2026-12-02: `69c32d5`, `9d25e55`, `ea1cdfb` on branch `qc/gf-iono-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/gf_iono`), engine `gnss_processor_gfi1202j.exe` (sha256[:16] 22dd0f621ae25fab).
 - **run dirs:** no new run. Read: `D:/GnssProcessorSupport/runs_gps/_rap_usd_n14{3..7}_6`, `_rap_usd_s_6`, `_rap_usd_lad_s_6`; `D:/GnssProcessorSupport/runs_nom/_rap_net305_n145_6`. Scripts and outputs: `D:/GnssProcessorSupport/gates/gf_iono/` (`s16_*`, `s17_*`, `s18_*` to `s21_*`, `grade_hyb.*`). 2026-12-02: `D:/GnssProcessorSupport/runs_gps/_rap_gfi5_*` (short checks; `_rap_gfi3_*` and `_rap_gfi4_*` are the void and superseded engines' runs).
 - **source:** the managing session's order of 2026-12-01 (`local_b007c645`), from the author's words of 18:10: "The jump trigger needs to be suitable for new stations and for real-time, so we don't get to learn from previous historical days, or decades. For the network, why not peek at the other station's ionosphere to decide if the current slant iono link is disturbed? For the user why not look at the behavior of other satellites?"
 
@@ -304,3 +304,44 @@ emitted.
 Run-end lines (steps with p below alpha that no integer pair fits better than no slip, not flagged): ladder 44 flags
 and 437 such steps; day 146 42 and 115; day 147 21 and 155. Cold terms are 1.4 to 2.8 % of the terms (mean fitted nu
 2.2 to 2.6, never on a small pool). The row at integration waits for the managing session's word.
+
+## 2026-12-22: two faults of the build, found before its first run on two systems, and the third reading in its final form
+
+**Occasion.** The managing session's order of 2026-12-22 (`gates/week_1221/orders/forgotten_three_rows.md`, addendum of 14:11): the key had its row on GPS alone since 2026-12-02 (card
+[GOR3](../../refound/GOR3_gps_only_reference_continued_2026-12-02.md)) and none on two systems. Two readers of the card census and this session read the code before a run was started.
+
+**The two faults.**
+
+1. **One table of whole-cycle steps for every pair of carriers.** The steps of a slip (n1, n2) in the three readings were those of GPS L1/L2, for Galileo E1/E5a as well. One cycle on both bands moves the geometry-free phase by
+   -53.9 mm on GPS L1/L2 and by -64.5 mm on E1/E5a. The statistic T suffered little (at most a few per cent of it on slips of up to nine cycles), the slip it names was often another one: (4, 5) on E1/E5a read as (5, 6).
+2. **The ionosphere-free reading held more than the link's own step.** It was the IF-TD detector's double difference, which holds the steps of the clocks of both its satellites, and the slips and the noise of the station's reference
+   satellite. A step of +0.5 m of G22's clock on the simulator would have been called a slip at 13 of the 15 stations that see it, and on 18 links of other satellites at the two stations that have G22 as reference (replay).
+   A reference satellite had no such reading at all: one cycle on both bands there was this card's weak case (section on the short checks: 0.07 to 0.41).
+
+**The mend** (branch `net/gf-steps-by-pair-2026-12-22`, 34847ee and d2508cf; both keys off, so no reference run changes).
+
+- `gfSlipSteps(f1, f2)`: a table for each pair of carriers, GPS L1/L2 as before to the bit. The receiver's armed jump test reads that table through the same functions.
+- `satelliteStepLinkOwn` (`network/slip/SatelliteStep.hpp`): the link's own step. The satellites' steps are taken out by the two-way reading that the clock anchor's release uses; then the middle of the station's OTHER satellites of the
+  constellation is taken out, the reference with its 0. So the reference has a reading, and its slips are no other link's. The link itself stays out of the middle: with it in, the satellite in the middle read exactly 0 for epochs on
+  end, its own scale fell to nothing, and 41 false flags were added on day 146 (tried and dropped the same day).
+- The test makes the two-way reading itself; it needs `network.cycle_slip.if_phase_td`, and the loader says so where that is off.
+
+**By replay on the record's own traces** (round 50f; the census's replay of the test, which gives 87 flags on day 143 where the engine gave 88 on 2026-12-02; `gates/forgotten_1222/replay_a.py`, `replay_station.py`):
+
+| | today's armed test | as built, own tables, satellites' steps out | the final form |
+|---|---|---|---|
+| clean simulator, GPS alone: flags, all false | 14 | 40 | **4** |
+| clean simulator, two systems | 30 | 104 | **11** |
+| (1, 1) on a reference satellite, high latitude, day 146 | - | 19 % | **98 %** |
+| the same, day 153 | - | 8 % | **93 %** |
+| twelve such slips planted at CHUR, CAS1 and SCTB, day 146 | 1 of 12 | - | **12 of 12** |
+| flags, GPS alone, days 143 to 147 | 397, 363, 621, 799, 919 | 91, 89, 77, 107, 80 | 81, 86, 80, 98, 72 |
+| flags, GPS alone, days 153 to 155 | 958, 768, 1,148 | 66, 60, 148 | 64, 50, 144 |
+| CHUR, day 153, 05:35 to 05:50, two systems | 55 | - | 3 |
+| +0.5 m on G22's clock | 0 | 0 | 0 by construction (unit cases) |
+
+- **One scale for both systems in the cold terms stays.** Galileo's geometry-free step scatters 1.23 times as much as GPS's at one station and epoch (the ratio of the two pairs' answers to the ionosphere, 1.226), its wide lane 0.74 times.
+  A cross-section by system was tried in the replay: 114 false flags on the clean simulator against 104, no gain. Fewer links make a poorer scale.
+- **What the replay cannot show:** the chains that the reference gate has moved (the unit cases do), and everything that follows a flag.
+
+**State, 2026-12-22: in hand.** Next: the engine's build with its unit cases; the runs on two systems and on GPS alone, the clock step and the planted slips, with a forecast frozen from this table. It changes a test, so the author arms it or not.

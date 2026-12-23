@@ -803,7 +803,7 @@ namespace GnssProcessor {
         }
 
         // A frozen pivot row is left alone: PivotManager holds the BSSD
-        // pivot's iono state at (0, 0), and re-inflating it would corrupt the
+        // pivot's iono state at variance 0, and re-inflating it would corrupt the
         // BSSD frame.  The callers (CycleSlipManager / Application) already
         // skip pivots; this guard covers a call site that does not.
         const double current_diag = covariance_(idx, idx);
@@ -1177,8 +1177,8 @@ namespace GnssProcessor {
         }
 
         // A frozen pivot row is left alone.  PivotManager holds the BSSD
-        // pivot's sat-bias at (value=0, variance=0); re-inflating its
-        // variance would let it drift away from 0 on the next update and
+        // pivot's sat-bias at variance 0; re-inflating its
+        // variance would let its value drift on the next update and
         // break the BSSD frame for every other satellite in the
         // constellation/band group.  Callers already screen pivots through
         // getFrozenPivotSatellites(); this guard covers a call site that
@@ -1254,7 +1254,7 @@ namespace GnssProcessor {
             const double current_diag = covariance_(idx, idx);
             if (!(current_diag > 0.0)) {
                 // Frozen pivot row, left alone: the BSSD pivot bias is
-                // held at (0, 0), and re-inflating it would let it drift
+                // held at variance 0, and re-inflating it would let it drift
                 // on the next update and break the BSSD frame for the
                 // whole constellation/band group.
                 frozen.push_back(key);
@@ -1572,7 +1572,7 @@ namespace GnssProcessor {
     }
 
     double StateManager::phaseColourStationaryStd(double elevation_deg) const {
-        // The user's dose (network.closed_loop.user_colour_*, else the network keys): only the user's state reads this.
+        // The user's dose in force (GnssConfig::userColourSigmaZenM names its source): only the user's state reads it.
         const double sigma_zen = config_.userColourSigmaZenM();
         if (!std::isfinite(elevation_deg)) return sigma_zen;
         const double e = std::max(elevation_deg, config_.userColourElevFloorDeg());

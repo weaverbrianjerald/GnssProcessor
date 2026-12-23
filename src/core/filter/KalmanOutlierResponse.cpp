@@ -50,8 +50,8 @@ namespace GnssProcessor {
         if (isUnsetVariance(P(pos_idx, pos_idx)))
             P.block(pos_idx, pos_idx, 3, 3) = Eigen::Matrix3d::Identity() * pos_std * pos_std;
 
-        // Baseline mode: the core layout has no clock, tropo, phase-clock,
-        // gradient, ISB or IMU states, so only the ambiguity diagonals follow.
+        // Baseline mode: beside the position the core holds at most the differential wet delay, whose variance
+        // the layout set (no clock, phase-clock, gradient, ISB or IMU states), so only the ambiguity diagonals follow.
         if (config_.isBaselineMode()) {
             const size_t num_amb = state_manager_.getAmbiguities().size();
             if (num_amb > 0) {
@@ -487,7 +487,7 @@ namespace GnssProcessor {
         }
 
         // Ambiguities: reset all to the initial variance, except that BSSD pivot
-        // ambiguities and pivot ionosphere stay frozen (value 0, variance 0).
+        // ambiguities and pivot ionosphere stay frozen (variance 0).
         // Otherwise the disturbance detector would fire on every epoch after a
         // complete reset, because every satellite would appear disturbed.
         const auto& bssd_pivots = measurement_model_.getBssdPivotSatellites();

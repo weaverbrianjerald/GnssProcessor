@@ -296,13 +296,28 @@ void networkAmbFloatApplyDrops(
     //     last_seen_s first. The prune keeps its own population (arcs that are gone),
     //     which is still erased. This loop does not test presence, so an absent arc past
     //     the horizon is also dropped and counted here before the prune erases it.
+    //     An arc that was away while the network ran on has a level nobody carried across the absence.  The prune
+    //     erases it after this epoch's harvest, but one that returns in this very epoch still folds it: under
+    //     network.amb_float_drop_jump_by_signal it gives the level up.  The absence is counted without a stop of the
+    //     whole network: then the network was away and not the arc, the receivers went on tracking, and the wind-up
+    //     is walked through the stop (network/slip/StopReturn.hpp).  A level that is past the horizon because of the
+    //     stop alone comes back at birth strength as without the key.  A stop is what the walk calls one, the
+    //     wind-up's horizon or more without an epoch; the last epoch before it is read from the carry itself, so a
+    //     process restarted after a stop is served as well.
+    double last_carried_s = 0.0;
+    if (ctx.knobs.amb_drop_jump_by_signal)
+        net::forEach(ctx.entities.arcs, &net::ArcState::amb, [&](const ArcId&, LocalCarry& lc) {
+            last_carried_s = std::max(last_carried_s, lc.last_seen_s);
+        });
+    const double step_s = pl_now_s - last_carried_s;
+    const double stop_s = step_s >= std::min(config_.phaseWindUpMaxGapS(), max_gap_s) ? step_s : 0.0;
+    long long n_after_stop = 0;
     net::forEach(ctx.entities.arcs, &net::ArcState::amb, [&](const ArcId& id, LocalCarry& lc) {
         const double gap = pl_now_s - lc.last_seen_s;
         if (!(gap > max_gap_s)) return;
-        // Nobody carried the level across so long an absence.  The prune erases the arc after this epoch's harvest,
-        // but one that returns in this very epoch still folds it: under the key it is given up there too.
-        const bool acted = dropAt(lc, id.station.index, net::satKey(id.sat),
-                                  ctx.knobs.amb_drop_jump_by_signal ? kAmbGapFreeVarM2 : 0.0);
+        const bool give_up = ctx.knobs.amb_drop_jump_by_signal && gap - stop_s > max_gap_s;
+        if (ctx.knobs.amb_drop_jump_by_signal && !give_up) ++n_after_stop;
+        const bool acted = dropAt(lc, id.station.index, net::satKey(id.sat), give_up ? kAmbGapFreeVarM2 : 0.0);
         if (acted) ++n_stale;
         else       ++n_idem;
         // Tally a drop that changed the carried prior (as in loop (1)).
@@ -310,6 +325,11 @@ void networkAmbFloatApplyDrops(
             prmRespond(counters.prm_resp, ResponseSite::AmbDropStaleGap);
         note(net::arcTuple(id), lc, AmbDropCause::kStaleGap);
     });
+    if (log && n_after_stop > 0)
+        log->info("Network (returns nobody measured, network.amb_float_drop_jump_by_signal): TOW {:.1f} is the first epoch "
+                  "after {:.0f} s in which the network carried nothing; {} level(s) past the horizon because of this "
+                  "stop keep their value at birth strength.",
+                  tow, stop_s, n_after_stop);
 
     const long long n = n_free + n_stale;
     if (n > 0) {
@@ -526,8 +546,10 @@ int networkAmbVehicleRunEnd(const NetworkRunEndView& v) {
     // the wiring is broken, not that the run was quiet.
     if (ctx.knobs.amb_float_kf || config_.getNetworkConfig().trace_amb_state)
         log->info("Network (RF-1 ambiguity vehicle): vehicle=\"{}\"{}, birth_var_floor={} "
-                  "m^2, declared_handover={}.  Mechanism counters: {} drop(s) "
-                  "over {} epoch(s), {} declared S-transform(s) moving {} column(s), {} "
+                  "m^2, declared_handover={}.  Mechanism counters: {} drop(s) by the pass before "
+                  "the solve and by RAIM after it, {} epoch(s) with one of the pass (the entries "
+                  "the ring fix re-opens at a release are counted in its own line), {} declared "
+                  "S-transform(s) moving {} column(s), {} "
                   "joint-block fallback(s).",
                   ctx.knobs.amb_float_kf ? "float_kf" : "level",
                   ctx.knobs.pl_blk_from_vehicle
@@ -544,15 +566,16 @@ int networkAmbVehicleRunEnd(const NetworkRunEndView& v) {
     if (ctx.knobs.amb_float_kf && ctx.knobs.amb_birth_var_floor > 0.0) {
         const auto& C = ctx.counters;
         log->log(C.n_amb_drop > 0 ? spdlog::level::info : spdlog::level::warn,
-                 "Network (RF-1 step 4 bounded drop): {} drop(s) over {} epoch(s) — {} "
-                 "free-epoch latch, {} stale gap, {} T4 attribution, {} T3 consensus; {} "
+                 "Network (RF-1 step 4 bounded drop): {} drop(s), {} epoch(s) with one before "
+                 "the solve (T4 and T3 come after it).  The drops by cause: {} free-epoch "
+                 "latch, {} stale gap, {} T4 (attribution or prior channel), {} T3 consensus; {} "
                  "call(s) found the arc already at or below birth strength.  Birth floor "
                  "{} m^2 at zenith, elevation-mapped at the code weights' power: {} birth "
                  "stash(es) were RAISED by it.  The ERASE survives for the gap prune "
                  "({} entr(ies)) and re-admission — 'this is a different arc'.  0 drops "
                  "under an armed vehicle is a MISWIRE, not a quiet run: compare against "
-                 "the {} free-epoch latch(es) and {} inject-site stale skip(s) the "
-                 "detectors and the cliff actually raised.",
+                 "the {} column(s) with a free-epoch mark and the {} stale prior(s) the "
+                 "inject saw.",
                  C.n_amb_drop, C.n_amb_drop_epochs, C.n_amb_drop_relevel_free,
                  C.n_amb_drop_stale_gap, C.n_amb_drop_t4, C.n_amb_drop_t3,
                  C.n_amb_drop_idempotent, ctx.knobs.amb_birth_var_floor,

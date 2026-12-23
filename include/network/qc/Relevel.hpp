@@ -56,7 +56,7 @@ struct NetworkRunTraces;    // network/diag/RunTraces.hpp, included in the .cpp 
  * phase hold's previous emission, and, under the conditional coupling as for the ambiguity
  * and wet-delay carries, the s_prev of the satellite's clock terms in the other coupling sites
  * (the in-block slant ionosphere, the gross screen's two holds, the receiver clock, phase bias and
- * code bias, the phase colour).  The station position carry (StationState::pos) has no site and is not moved.
+ * code bias, the phase colour, the three axes of the station position).
  * @param carry    the run's carried state.
  * @param entities the run's entity tables (the station carries).
  * @param sat      the satellite whose broadcast version rolled.

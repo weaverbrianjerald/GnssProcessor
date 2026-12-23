@@ -339,7 +339,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                               "variance code {:.3f} phase {:.3f}); {}",
                                               sta.name, tow, limit_s,
                                               ctx.knobs.station_way_back ? "its start" : "the out edge", n, reason, vc,
-                                              vp, ctx.knobs.station_way_back ? "out until its retry"
+                                              vp, ctx.knobs.station_way_back ? "out until its next retry, while one is left"
                                                                              : "out to the end of the run"));
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_unsettled", "", sta.name, now_s - rec.out_s,
@@ -530,7 +530,9 @@ int networkStationReturnRunEnd(const NetworkRunEndView& v) {
     v.log->info("Network (station verdict, the return): ARMED.  {} station-user(s) started ({} failed to initialize), "
                 "{} epoch(s) with a solution; {} settled: {} adopted at the settled position (a horizontal move), {} "
                 "returned at the held coordinate ({} of them antenna-like: an up-only offset beyond {:g} m, not "
-                "adopted); {} unsettled {:g} s after the out edge and {} out a third time, each out to the end; {} "
+                "adopted); {} unsettled at the settle limit ({:g} s, longer where network.station_verdict_extend_s "
+                "extended a proof) and {} unstable (out a third time, or named by the pull after a return), each "
+                "out to the end, or until a retry where network.station_verdict_retry is on; {} "
                 "cold return(s) dropped {} carried state(s) and {} chain memory cell(s).  The fraction-refusal half "
                 "of the integer test is not built for the station-user (held pairs at every epoch of the last {} "
                 "stand for it).",

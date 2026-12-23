@@ -2002,10 +2002,11 @@ std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int st
  * @param id   The link.
  * @param rows The epoch's row-level resumptions (@c RawSlipEpoch::resumptions).
  * @param sigs The epoch's one-signal resumptions (@c RawSlipEpoch::sig_resumptions).
- * @return The class, with the geometry-free change, the gap and the loss-of-lock bit of the record that set it.
+ * @param lli_bits The bits of a loss-of-lock digit that count (network/slip/LossOfLock.hpp).
+ * @return The class, with the geometry-free change, the gap and whether the record that set it reports a loss of lock.
  */
 RingFixResumeReading ringFixResumeClassOf(const RingFixLinkId& id, const std::vector<GapResumption>& rows,
-                                          const std::vector<SigResumption>& sigs);
+                                          const std::vector<SigResumption>& sigs, int lli_bits);
 
 /// One edge of a response to a tracking break, for its event row and counters.
 struct RingFixResumeEdge {

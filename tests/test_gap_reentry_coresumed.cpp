@@ -375,6 +375,17 @@ TEST(GapReentryCoresumedTest, SameSatelliteAtAnotherStationIsNotShared) {
 // The other verdicts, and the gates
 // ===========================================================================
 
+// The per-signal tier reads a digit as the row-level tier does: BOC tracking (4) alone is no verdict.
+TEST(GapReentryCoresumedTest, ADigitOfBocTrackingAloneIsNoVerdict) {
+    Harness h(/*share=*/false, "boc");
+    h.addSig(kSat, "L1C", "L5Q", /*shifted=*/false, 0.026, /*lli=*/4);
+    h.addSig(kSat, "L2W", "L5Q", /*shifted=*/false, 0.020, /*lli=*/5);   // BOC tracking and lock lost
+    h.runPerSignal();
+    EXPECT_FALSE(h.freed("L1C"));
+    EXPECT_TRUE(h.freed("L2W"));
+    EXPECT_EQ(h.counters.gap_sig.freed_lli, 1);
+}
+
 // An LLI verdict (gap_reentry_lli, default on) and an unmeasurable one
 // (gap_reentry_per_signal_unmeasurable, default on) trigger the share like a level
 // shift, and the shared free lands in the trigger's bucket.  With either sub-gate

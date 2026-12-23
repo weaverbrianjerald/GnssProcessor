@@ -62,7 +62,7 @@
 #include "network/slip/SlipOracle.hpp"  // NetworkSlipOracle (sim-only oracle slip response)
 #include "network/slip/OraclePin.hpp"  // NetworkOraclePin (sim-only oracle ambiguity pin)
 #include "network/slip/StopReturn.hpp" // StopReturnState (the wind-up walked through a stop of the network)
-#include "network/ar/RingFix.hpp"      // NetworkRingFix (integer fixing ring by ring)
+#include "network/ar/RingFix.hpp"      // NetworkRingFix (integer fixing on the eq34 chain)
 #include "network/ar/RingFixScreen.hpp"   // RingFixScreenCounters
 #include "network/solve/Sbasis.hpp"     // NetworkSbasis::Plan (lifecycle-fn params)
 #include "network/assembly/BiasAdmission.hpp" // code-bias admission census (network.cb_admission), ctx.admission
@@ -1628,7 +1628,12 @@ namespace GnssProcessor {
         // PB keys for that epoch.  Their carried priors belong to the retired frame, and
         // folding them pulls the new frame by up to the full re-level with no signal on the
         // wire.  Always empty when eq34 is off.
-        // eq34_reref: moved to EpochEvents::PhaseDatum (network/driver/Epoch.hpp).
+        // eq34_reref: moved to EpochEvents::PhaseDatum (network/driver/Epoch.hpp).  The election adds its keys to
+        // phase_anchor_reref below, which outlives an epoch without a stored solution.
+        /// The (satellite, signal) keys the chain's cut releases freed since the last emission
+        /// (@ref GnssProcessor::chainDeclaredKeys "chainDeclaredKeys"): the step declaration names them at the next
+        /// one, which clears the set.
+        std::set<std::pair<std::string, std::string>> chain_release_keys;
         // PHASE_ANCHOR carry re-reference (queue item 1(d);
         // docs/record/SPEC_pivot_visibility_gauge_defect.md §5.07.5 R1).  The (sat, signal) set of the anchor
         // election's handovers.  networkPhaseAnchorEpoch adds them, takes out those the declared S-transform moved (all
@@ -1637,8 +1642,8 @@ namespace GnssProcessor {
         // (2) by the shared-carry fold, which marginalizes the re-referenced phase-bias keys until then.  This is the
         // eq34_reref treatment applied to the anchored (non-eq34) election.  Without it, a handover re-realizes the
         // datum on the design matrix only, while the carry is folded forward in the retired frame at a much stiffer
-        // q_pb than the satellite clock's q, so the clock absorbs the whole frame step.  Empty unless
-        // ctx.knobs.pa_carry_reref, or a tested network stop (network_stop_test_level) fills it.
+        // q_pb than the satellite clock's q, so the clock absorbs the whole frame step.  Filled under
+        // ctx.knobs.pa_carry_reref, by a tested network stop (network_stop_test_level) and by the chain's election.
         std::set<std::pair<std::string, std::string>> phase_anchor_reref;   ///< (satellite, signal) pairs whose carried phase bias the folds leave out until the next stash clears it
         // pa_reref_total, pa_reref_erase_total: moved to NetworkServiceCounters (
         // decision D6).

@@ -992,6 +992,7 @@ add_executable(gnss_tests
     tests/test_user_phase_colour.cpp
     tests/test_user_colour_column_gate.cpp
     tests/test_user_colour_dose.cpp
+    tests/test_iono_pierce_point.cpp
     tests/test_iono_pivot_anchor.cpp
     tests/test_receiver_bias_stand_in.cpp
     tests/test_ewl_first.cpp
@@ -1101,6 +1102,7 @@ add_executable(gnss_tests
     tests/test_clk_header_end.cpp
     tests/test_klobuchar_header_only.cpp
     tests/test_antenna_satellite_index.cpp
+    tests/test_satellite_pcv_azimuth.cpp
     tests/test_path_resolver_bias_file.cpp
     tests/test_ocean_grid_path.cpp
     tests/test_windup_census_config.cpp
@@ -1151,6 +1153,7 @@ add_executable(gnss_tests
     tests/network/test_exl_switch_on_resume.cpp
     tests/network/test_carry_disposition.cpp
     tests/network/test_carry_sites.cpp
+    tests/network/test_loss_of_lock_digit.cpp
     tests/test_param_responses.cpp
     tests/test_zwd_seam_reseed_config.cpp
     tests/network/test_zwd_seam_reseed_q.cpp
@@ -1192,6 +1195,7 @@ add_executable(gnss_tests
     tests/test_kalman_pivot_detectors.cpp
     tests/test_kalman_qc_counters.cpp
     tests/test_ppp_epoch_work.cpp
+    tests/test_ppp_week_roll.cpp
     tests/network/test_network_inject.cpp
     tests/network/test_network_inject_scenarios.cpp
     tests/network/test_network_inject_station_faults.cpp
@@ -1256,6 +1260,7 @@ add_executable(gnss_tests
     tests/network/test_chain_named_rows.cpp
     tests/network/test_run_end_counts.cpp
     tests/network/test_ring_fix_resume.cpp
+    tests/network/test_ring_fix_armed_line.cpp
     tests/network/test_ring_fix_hold_stages.cpp
     tests/network/test_ring_fix_plant.cpp
     tests/network/test_ring_fix_sign_release.cpp

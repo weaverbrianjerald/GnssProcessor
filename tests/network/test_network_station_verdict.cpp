@@ -294,7 +294,7 @@ TEST(StationVerdictRunEnd, TheCounterLineIsWrittenAndSaysTheReturnIsNotBuilt) {
     EXPECT_EQ(networkStationVerdictRunEnd(view), 0);
     log->flush();
     const std::string out = text.str();
-    EXPECT_NE(out.find("THE RETURN EDGE IS NOT BUILT"), std::string::npos) << out;
+    EXPECT_NE(out.find("The return is not armed"), std::string::npos) << out;
     EXPECT_NE(out.find("first 600 s of sweeps"), std::string::npos) << out;
     EXPECT_NE(out.find("0 suspect, 1 out: BBBB"), std::string::npos) << out;
     EXPECT_NE(out.find("OUT BBBB at tow 266760.0"), std::string::npos) << out;

@@ -6,9 +6,9 @@
  *
  * The tests target failures that produce no other symptom.  The motivating field case
  * (G21 at MBAR00UGA, DOY-129 19:22-19:26) is a semi-codeless L2W loop slipping ~6 and
- * ~4 cycles with no receiver flag, in windows where MW (needs Welford history), IF-TD
- * (needs three consecutive epochs) and GF (not used at 30 s by policy) are all blind.
- * No detector observes the event; the check is bookkeeping over presence, and
+ * ~4 cycles with no receiver flag, in windows where the detectors can have no value yet or little history (MW
+ * needs Welford history, IF-TD the pair at the previous epoch too; the GF integer repair is not used at 30 s).
+ * The seam under test detects nothing; the check is bookkeeping over presence, and
  * bookkeeping that does nothing looks the same as bookkeeping that works.  Each case
  * below pins a decision that has no other observable:
  *
@@ -258,11 +258,11 @@ TEST(NetworkSignalIntegrity, FlickeredBandReturnsAndRefloatsEveryBandOfTheLineOf
 }
 
 // ---------------------------------------------------------------------------
-// 2. The vet window ends exactly when monitoring begins
+// 2. The vet window ends once MW and IF-TD can test again
 // ---------------------------------------------------------------------------
 //
-// K = 3 follows from the detectors: MW needs two time-difference samples and IF-TD
-// needs three consecutive epochs, so at K = 3 both are live for at least one epoch
+// K = 3 follows from the detectors: MW has two time-difference samples two epochs after the transition and
+// IF-TD a value one epoch after it, so at K = 3 both are live for at least one epoch
 // before the phase returns to full weight.  That requires the demoted window to run
 // from the transition epoch through the epoch that completes the vet, four epochs
 // in all, matching the spec's §6D arithmetic for the 19:25:30 regain ("demoted phase

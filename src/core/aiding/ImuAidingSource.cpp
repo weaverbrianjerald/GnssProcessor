@@ -2,11 +2,11 @@
  * @file ImuAidingSource.cpp
  * @brief IMU first-client adapter: wraps ImuIntegrator behind IAidingSource.
  *
- * Implements the state descriptor and the predict-time contribution (the
- * composable generalization of KalmanFilter::predictImu).  predictAided /
- * collectPredict are the live paths (Application::run,
- * RealTimeEngine::processEpoch); KalmanFilter::predictImu has no call sites
- * outside its own definition.
+ * Implements the state descriptor and the predict-time contribution, the
+ * composable form of the former KalmanFilter::predictImu, which is deleted:
+ * where the comments below name predictImu, they mean the arithmetic this file
+ * keeps.  predictAided / collectPredict are the live paths (Application::run,
+ * RealTimeEngine::processEpoch).
  *
  * @see docs/record/aiding_source_abstraction_design.md
  */

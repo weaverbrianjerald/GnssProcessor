@@ -31,5 +31,6 @@ if ($Clean) {
 
 Write-Host '== building (combined volume + standalone components) =='
 latexmk            # @default_files in latexmkrc builds every target
+if ($LASTEXITCODE -ne 0) { throw 'latexmk failed' }
 Write-Host '== done; PDFs:'
 Get-ChildItem -Filter *.pdf | Select-Object Name, Length

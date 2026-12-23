@@ -173,7 +173,7 @@ int networkSetupAprioriProducts(const NetworkSetupEnv& env, NetworkSetupResult& 
     product_parser_->loadProducts();
     auto& product_cache = ProductCache::getInstance();
     if (!product_cache.loadProducts(*product_parser_, log_manager_)) {
-        log->error("Network: failed to initialise product cache — no broadcast nav / orbits");
+        log->error("Network: failed to load the product cache; set logging.enable_product_cache true to see why");
         return 1;
     }
     log->info("Network: product cache loaded — {} orbits, {} clocks",
@@ -182,7 +182,9 @@ int networkSetupAprioriProducts(const NetworkSetupEnv& env, NetworkSetupResult& 
     if (product_cache.getOrbitCount() == 0) {
         // sp3 mode (default): the precise orbit cache is the a-priori, so it must hold orbits.
         log->error("Network: no orbit data available; cannot compute satellite geometry. "
-                   "Set navigation_path / products to cover the observation day.");
+                   "This a priori source takes orbits from SP3 files, never from files.navigation_path: put the "
+                   "*.SP3 files of the observation day into <files.internal_data_root>/<YYYY-DOY>/products, or in "
+                   "production mode let data_download fetch them.");
         return 1;
     }
     return 0;

@@ -12,11 +12,11 @@
  * seam therefore detects nothing.  It tracks which lines of sight can currently be
  * monitored and withholds trust from the rest, a weaker claim that can be checked.
  *
- * Every detector is blind for the first epochs after a recovery, which is exactly
+ * In the first epochs after a recovery the detectors have no value yet or little history, which is exactly
  * where a slip occurs:
  *   * MW (Melbourne-Wübbena) needs a Welford history of at least two
  *     time-difference samples.
- *   * IF-TD (ionosphere-free time difference) needs three consecutive epochs.
+ *   * IF-TD (ionosphere-free time difference) needs the pair at the previous epoch too.
  *   * LLI (the loss-of-lock indicator) is set at the receiver's discretion; in the
  *     design case below it flagged one slip of three.
  *   * GF (geometry-free; network.cycle_slip.gf_arc_jump) tests an arc from its third sample.
@@ -276,7 +276,7 @@ struct NetworkSignalIntegrityTallies {
     /// The carry one level up (phase leveling, invariant DD) can bridge an
     /// outage; the gap classifier measures that, and this tally does not duplicate it.
     long long reentry_amb_state_live = 0;
-    /// Re-entry epochs with LLI bit 0 set on a phase observable.
+    /// Re-entry epochs at which a phase observable's digit reports a loss of lock (@c lossOfLock).
     long long lli_at_reentry = 0;
     /// Of those, re-entries whose ambiguity key reached a refloat funnel.  This can
     /// fall below @c lli_at_reentry by construction.  The MW/LLI drain matches an LLI

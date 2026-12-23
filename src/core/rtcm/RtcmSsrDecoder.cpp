@@ -5,11 +5,11 @@
  *
  * Field widths and scale factors are transcribed from RTCM Standard 10403.3,
  * Annex A.  In legacy SSR the per-system differences are confined to:
- *   - Satellite ID width (DF068 / DF384 / DF386 / etc.):
+ *   - Satellite ID width (DF068 for GPS, DF384 for GLONASS, others for the rest):
  *       GPS 6, GLO 5, GAL 6, QZS 4, SBAS 6, BDS 6
  *   - IODE width (DF071 / equivalents):
  *       GPS 8, GLO 8, GAL 10, QZS 8, SBAS 9, BDS 10
- *   - Epoch field width (DF385 GPS TOW = 20 bits, DF389 GLO TOD = 17 bits)
+ *   - Epoch field width (DF385 GPS TOW = 20 bits, DF386 GLO TOD = 17 bits)
  *
  * Everything else (orbit/clock/bias scale factors, per-signal layout, yaw
  * fields, etc.) is system-independent.  IGS-SSR 4076 uses one set of widths
@@ -37,7 +37,7 @@ struct SystemDescriptor {
     int    sat_id_bits;
     int    iode_bits;
     char   sat_prefix;
-    int    epoch_bits;     ///< DF385 (20) for GPS-time-anchored, DF389 (17) for GLO TOD.
+    int    epoch_bits;     ///< DF385 (20) for GPS-time-anchored, DF386 (17) for GLO TOD.
     bool   uses_glo_tod;   ///< True for GLONASS only; epoch is TOD not GPS TOW.
 };
 
@@ -145,7 +145,7 @@ GnssTime promoteGpsEpoch(double anchor_gps_seconds, uint32_t tow_s) {
     return GnssTime{week, tow};
 }
 
-// Promote a GLONASS time-of-day field (DF389, seconds since the start of the
+// Promote a GLONASS time-of-day field (DF386, seconds since the start of the
 // GLONASS UTC(SU)+3h day) into a GnssTime on the GPS scale.  The anchor is the
 // caller's last-known continuous GPS stream time (RtcmParser's per-parser
 // tracker, which uses the host clock only at cold start; RTB-1(a)); the
