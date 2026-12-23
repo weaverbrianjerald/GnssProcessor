@@ -65,9 +65,9 @@
  * does anyway.  Values that stand out (a station's slip, an earlier step) enter both variances held at three times the
  * median-based scale.  The reading's error is in both variances, on the safe side.
  *
- * Checked, not fitted: 56,366 ordinary readings of two observed networks stay inside the derived curve at every level (5 %
- * found 0.5 %, 1 % found 0.03 %, 0.1 % found 0.004 %, none beyond); of the 31 steps of 2 cm and more at two changes of the
- * daily clock file 27 are found.  Not checked on a broadcast a priori.
+ * Checked, not fitted: 579,369 ordinary readings of eighteen observed networks on ten days stay inside the derived curve at
+ * every level (of 5 % there are 0.5, of 1 % 0.04, of 0.1 % 0.002, of 0.01 % 0.0003, and none beyond); of the 31 steps
+ * of 2 cm and more at two changes of the daily clock file 27 are found.  Not checked on a broadcast a priori.
  *
  * ## What it cannot see
  *
