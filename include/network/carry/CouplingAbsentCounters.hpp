@@ -4,9 +4,9 @@
  * @brief Run-scope counters of the absent update of a station's carried rows and of the returning
  *        station's rows by route, a base of NetworkServiceCounters (network/state/RunContext.hpp).
  *
- * The writing files (network/carry/CouplingAbsent.cpp, network/solve/SolveStations.cpp) declare
- * their functions in headers that RunContext.hpp does not include, so the counters have a header of
- * their own.
+ * Written by network/carry/CouplingAbsent.cpp (the update) and network/solve/SolveStations.cpp (the
+ * returns).  RunContext.hpp does not include network/carry/CouplingAbsent.hpp, so the counters have a
+ * header of their own.
  */
 
 namespace GnssProcessor {

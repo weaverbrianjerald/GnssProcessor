@@ -1,6 +1,6 @@
 /**
  * @file ThreeCarrier.cpp
- * @brief The three-carrier slip test (card L5T): the combination, the identification rule, the PASS-A test and
+ * @brief The three-carrier slip test: the combination, the identification rule, the PASS-A test and
  *        response stages and the run-end report.  The design is in the header's file banner,
  *        include/network/slip/ThreeCarrier.hpp.
  */

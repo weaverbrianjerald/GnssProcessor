@@ -1,7 +1,7 @@
 /**
  * @file LevelingCarryRunEnd.cpp
- * @brief Run-end report of the phase-leveling carry: the retirement census and the local
- *        block line.
+ * @brief Run-end report of the phase-leveling carry: the retirement census, the local block
+ *        line and the wet delay's event response.
  *
  * The leveling carry is injected by the PASS B assembly and harvested by
  * networkHarvestLocalCarries (network/carry/LocalCarryHarvest.cpp).
@@ -29,11 +29,11 @@ namespace GnssProcessor {
 /**
  * @brief Run-end section: leveling-carry retirement census [B] and [A]; the local block.
  *
- * The leveling-carry retirement census, families [B] (the cliff) and [A] (departures),
- * on every run; then the local-block line under its knob. The first part of the census;
- * networkLevelingResponseRunEnd prints families [C] and [D] next.
+ * The leveling-carry retirement census, families [B] (the cliff) and [A] (departures), on every
+ * run; then the local-block line and the wet delay's event response, each under its knob. The
+ * first part of the census; networkLevelingResponseRunEnd prints families [C] and [D] next.
  *
- * Gate: the census always; the local-block line when `ctx.knobs.pl_local_block`.
+ * Gate: the census always; the local block `ctx.knobs.pl_local_block`; the wet delay `ctx.knobs.zwd_event_on`.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -187,13 +187,13 @@ static int networkLevelingRetirementRunEnd(const NetworkRunEndView& v) {
                                "not a quiet run."
                              : "")
                       : " (knob OFF — these are structurally 0)");
-    // The event response of the wet delay on the float vehicle (both edges, standing
-    // invariants 1 and 7).  Printed only when armed, so a run without the in-block wet-delay
-    // carry keeps its log.  Each decoupling feed is printed beside the re-couplings of its
-    // cause, the supersessions (a re-created entry removed again before its first fold) and
-    // the records still open at the run end, so every decoupling is accounted for; the first
-    // folds after a first sighting are printed apart (a birth, never a re-coupling).  The
-    // identities are the ZWD rows of network_events.csv.
+    // The event response of the wet delay on the float vehicle (both edges, standing invariants 1 and 7).  Printed
+    // only when armed, so a run without the in-block wet-delay carry keeps its log.  Each decoupling feed is printed
+    // beside the re-couplings of its cause, the supersessions (a re-created entry removed again before its first fold)
+    // and the records still open at the run end.  They add up only for erased entries: an entry that
+    // network.zwd_event_inflate_m keeps has no re-coupling, and a station's cold drop opens no record.  The first
+    // folds after a first sighting are printed apart (a birth, never a re-coupling).  The identities are the ZWD rows
+    // of network_events.csv.
     if (ctx.knobs.zwd_event_on) {
         const ZwdEdgeTally open_at_end = zwdEdgePendingByCause(ctx.entities.stations);
         const auto cell = [](const ZwdEdgeTally& t, ZwdEdgeCause c) {

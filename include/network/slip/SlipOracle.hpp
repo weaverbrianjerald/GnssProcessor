@@ -38,15 +38,15 @@
  * ## Where it actuates, and where it does not
  *
  * One helper (@ref GnssProcessor::networkSlipOracleHandle "networkSlipOracleHandle") serves the detector refloat
- * actuation sites in network/slip/SlipQc.cpp, which cover the four detector tiers:
+ * actuation sites in network/slip/SlipQc.cpp, which cover four detector tiers:
  *   - `refloat_signal` (both the MW confident-wide-lane drain and the RINEX-LLI
  *     drain go through it),
  *   - `refloat_pair`   (the IF-phase triple-difference driver, both bands),
  *   - `networkSlipDrainWindupRestart` (whole satellite, every signal).
- * `networkSlipDrainGapReentry` is a different response (a break the detectors
- * cannot cover) and is left alone, as is the RAIM-attribution erase path in
- * network/qc/Raim.cpp: the census question is what a perfect detector
- * response would buy with every other mechanism held fixed.
+ * Every other response runs as usual on its arcs: the geometry-free jump trigger, the three-carrier test
+ * (GfArcJump.cpp, ThreeCarrier.cpp), both gap re-entry drains (a break the detectors cannot cover), the station
+ * restarts and the RAIM attribution (network/qc/Raim.cpp).  The census question is what a perfect response of the
+ * four tiers would buy with every other mechanism held fixed.
  *
  * When the helper returns true the caller skips every freeing action for that
  * arc: no `free_ambs` latch, no `carry_slipped_ambs` funnel insert, no
@@ -76,11 +76,11 @@
  *   population reads as false alarms (701 kept against 88 repaired on a 60-epoch
  *   smoke), and the measured ceiling would be biased low.
  * - `carry.birth_s` (@ref GnssProcessor::LocalCarry::birth_s "LocalCarry::birth_s") is the hard floor: the
- *   continuous-GPS second at which the current carry entry was created.  A RAIM
- *   attribution erase deletes the entry, and the next harvest re-creates it from
- *   a fresh solve whose level already contains any earlier jump, so a truth slip
- *   stamped before the entry's birth is already absorbed, and re-applying it
- *   would inject the error this repair is meant to remove.  It is stamped once at
+ *   continuous-GPS second at which the current carry entry was created.  On the leveling vehicle a RAIM
+ *   attribution erases the entry, and the next harvest re-creates it from a fresh solve whose level already contains
+ *   any earlier jump, so a truth slip stamped before the entry's birth is already absorbed, and re-applying it would
+ *   inject the error this repair is meant to remove.  On the float vehicle the attribution raises the entry's variance
+ *   and keeps the entry with its birth stamp, so this floor does not cover that case.  The stamp is set once at
  *   creation and kept across re-stashes, like @ref GnssProcessor::LocalCarry::birth_ep "LocalCarry::birth_ep" (which is
  *   not usable here: it is a loop-epoch index, not seconds).  It is not
  *   snapshotted, so a warm-resume-restored entry carries
@@ -261,7 +261,7 @@ struct NetworkSlipOracle {
  *        `truth_slips.csv` and index it by (station index, satellite, signal).
  *
  * The fixture writes `<truth_root>/<STATION>/truth_slips.csv` with header
- * `week,tow_s,satellite,signal,delta_cycles,flagged,elev_deg` and one row per
+ * `week,tow_s,satellite,signal,delta_cycles,flagged,elev_deg` (and `source` when slips are scripted) and one row per
  * applied jump (src/sim/main.cpp).  The station directory name equals the roster
  * station name, and a sim fixture has one file per station, so a missing file
  * means a mis-pointed root, not a quiet station, and is a hard error.  (The
@@ -287,7 +287,7 @@ std::unique_ptr<NetworkSlipOracle> networkSlipOracleLoad(
  *
  * @param oracle     Run-scope oracle (never null at a call site: the sites test
  *                   the pointer first, so with the knob off no call is reached).
- * @param sta        Station index (the `local_carry` key's first element).
+ * @param sta        Station index (the first element of the arc's key).
  * @param sat        Satellite id.
  * @param signal     RINEX signal code of the arc (e.g. "L1C").
  * @param now_s      This epoch's continuous-GPS seconds (`week*604800 + tow`).

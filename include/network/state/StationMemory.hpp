@@ -30,21 +30,21 @@
  *    and the cold-bound flag) and one line @c GT per station (the station tier): without them a line of
  *    sight or station declared before the seam folds at full weight in the resumed run until the evidence
  *    is re-earned;
- *  - the station verdict (@c network.station_verdict): one line @c SV per station with a record (its state
- *    and the evidence of its last edge, and with @c network.station_verdict_return the return's five fields:
- *    out edges, adoptions, the final out, the pending cold entry, the return time): without them a station
- *    out before the seam would return unchecked in the resumed run; with @c network.station_verdict_retry the way
- *    back's eight fields end the line behind the mark @c WB (the final edge, the next retry, the failed retries, a
- *    retry under way, the last three out edges, a coordinate the operator gave), so a restart does not start a wait
- *    again; with @c network.station_verdict_commands one line @c SC, the last command applied;
- *  - the held coordinates the return adopted (@c network.station_verdict_return): one line
- *    @c SA,<station>,<x>,<y>,<z> per station with an adoption, the coordinate the run holds at the snapshot:
+ *  - the station verdict (@c network.station_verdict): one line @c SV per station with a record: its state, the
+ *    evidence of its last edge, with @c station_verdict_return the return's five fields (out edges, adoptions, the
+ *    final out, the pending cold entry, the return time) and with @c station_verdict_fraction, @c _pull or @c _variance
+ *    whether it returned at its held coordinate.  Without them a station out before the seam would return unchecked.
+ *    With @c network.station_verdict_retry the way back's eight fields end the line behind the mark @c WB (the final
+ *    edge, the next retry, the failed retries, a retry under way, the last three out edges, the operator's coordinate),
+ *    so no wait starts again; with @c network.station_verdict_commands one line @c SC, the last command applied;
+ *  - the held coordinates the return adopted (@c network.station_verdict_return) or the operator gave: one line
+ *    @c SA,<station>,<x>,<y>,<z> per such station, the coordinate the run holds at the snapshot:
  *    without them the resumed run would hold the station at the configured coordinate it left.  The return's
  *    fingerprint token refuses this section to a run without the return.
  * The header's fingerprint covers the keys that give the angles and the arcs their meaning
- * (@ref networkStationMemoryFingerprintTokens); the snapshot's own configuration fingerprint
- * does not carry them, so neither the capture nor the restore changes whether a warm resume is
- * admitted.
+ * (@ref networkStationMemoryFingerprintTokens); the snapshot's own configuration fingerprint does not carry
+ * them, so arming the capture or the restore does not change it.  With the restore armed under accumulated
+ * wind-up, an absent or refused section refuses the whole warm resume (below).
  *
  * With @c network.resume_station_memory_restore a warm resume stages the section and
  * @ref networkStationMemoryRestore puts each entry back, verbatim, before the first epoch, when
@@ -53,9 +53,9 @@
  * continuity horizon takes the restart branch and enters the restart ledger
  * (@c network.cycle_slip.windup_restart_refloat drains it) in both runs alike, where a resumed run
  * without the entry would seed silently.  When the section is absent or cannot be restored, the whole
- * warm resume is refused (@ref networkStationMemoryResumeRefusal); a line for a station not in the run, or a
- * malformed line, is refused and counted, and so is every line of a station whose model keeps no
- * accumulator (fractional wind-up).
+ * warm resume is refused under accumulated wind-up (@ref networkStationMemoryResumeRefusal) and goes on without
+ * the section under fractional.  A line for a station not in the run, or a malformed line, is refused and counted,
+ * and so is every wind-up line of a station whose model keeps no accumulator (fractional wind-up).
  */
 
 #include <cstdint>
@@ -70,14 +70,14 @@ struct NetworkRun;
 
 /**
  * @brief The tokens of the station memory section's fingerprint: the configuration keys that
- *        give the saved angles their meaning.
+ *        give the saved state its meaning.
  *
- * The wind-up model on or off, the accumulation posture, the continuity horizon, the
- * Sun-referenced frame, the noon-turn attitude and the gap bridge with its range, step and the
- * eclipse shadow scale it reads.
+ * The wind-up model, its accumulation, horizon, frame (Sun-referenced, noon turn and, when on, eclipse attitude)
+ * and gap bridge (range, step, eclipse shadow scale); the GF arc-jump trigger; whether the raw slip history
+ * keeps per-signal records; the gross line-of-sight screen; and, each only when on, the station verdict's keys.
  *
  * @param config The configuration.
- * @return One token per key, in a fixed order.
+ * @return The tokens, several keys to one where they belong together, in a fixed order.
  */
 std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig& config);
 
@@ -98,8 +98,8 @@ std::string stationMemoryFingerprintText(const std::vector<std::string>& tokens)
 
 /**
  * @brief The token a saved fingerprint differs from this run's by, when it differs by one: this run's token list
- *        with one token taken out, with one on/off token (@c station_verdict=1, @c station_verdict_return=1) put in at
- *        any place, or with the wind-up frame's eclipse mark turned, is hashed as the writer hashes it.
+ *        with one token taken out, with one on/off token (@c station_verdict=1, its @c _return, @c _fraction, @c _pull
+ *        or @c _variance) put in at any place, or with the wind-up frame's eclipse mark turned, hashes to it.
  * @param saved  The section header's fingerprint text.
  * @param tokens This run's tokens (@ref networkStationMemoryFingerprintTokens).
  * @return A clause naming the token ("this run has 'X' and the writer did not", "the writer had 'X' and this run
@@ -108,12 +108,12 @@ std::string stationMemoryFingerprintText(const std::vector<std::string>& tokens)
 std::string stationMemoryTokenDifference(const std::string& saved, const std::vector<std::string>& tokens);
 
 /**
- * @brief Write the station memory section of the snapshot
- *        (network.state_snapshot_station_memory_capture).
+ * @brief Write the station memory section of the snapshot (network.state_snapshot_station_memory_capture).
  *
- * Called by the snapshot writer after the epoch; reads every station's model and changes nothing.
+ * Called by the snapshot writer after the epoch; reads the run and changes nothing.
  *
- * @param run The run: its configuration (the header's fingerprint) and the stations.
+ * @param run The run: its configuration (the fingerprint, what is written), the stations, the slip channel, the
+ *            gross line-of-sight and verdict states of the entity tables, the last operator command.
  * @param[out] n_records The number of record lines written (for the writer's counters).
  * @return The section, newline-terminated lines from its @c STMEM header through @c SMEND.
  */
@@ -125,12 +125,12 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
  *
  * A no-op when nothing was staged.  When the section's header carries this build's version and a
  * fingerprint equal to the run's (@ref networkStationMemoryFingerprint), it puts every record
- * back into its station's model and logs one line with the counts.  Otherwise it restores
+ * back where the writer read it and logs the counts.  Otherwise it restores
  * nothing, and a warning and a counter say so (under accumulated wind-up such a resume was
  * refused before this).  The staged text is consumed.
  *
- * @param[in,out] run The run; writes the stations' wind-up accumulators and the restore's
- *                    counters.
+ * @param[in,out] run The run; writes the stations' wind-up accumulators and held coordinates, the slip channel's
+ *                    counter and histories, the gross and verdict states, the last command and the counters.
  */
 void networkStationMemoryRestore(NetworkRun& run);
 

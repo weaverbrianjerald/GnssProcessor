@@ -326,7 +326,9 @@ namespace GnssProcessor {
          * port of the IERS dehanttideinel routine (Step 1 in-phase degree 2/3,
          * Step 1 out-of-phase diurnal/semidiurnal + L1, Step 2 diurnal
          * Table 7.3a and long-period Table 7.3b); the permanent tide is
-         * retained (not removed), matching the IGS/ITRF convention.
+         * retained (not removed), matching the IGS/ITRF convention.  One sign
+         * of the diurnal table's east part is set with
+         * @ref setSolidEarthTideIers2007Sign.
          */
         double computeSolidEarthTide(const Eigen::Vector3d& receiver_pos, const Eigen::Vector3d& sat_pos,
             const Eigen::Vector3d& sun_pos, const Eigen::Vector3d& moon_pos,
@@ -347,11 +349,23 @@ namespace GnssProcessor {
          * @param jc   Julian centuries from J2000 (TT≈UT at tide precision),
          *             including the intra-day fraction.
          * @param fhr  UT fractional hour of day (supplies the diurnal τ term).
+         * @param iers_2007_sign The sign of @ref setSolidEarthTideIers2007Sign.
          * @return Station displacement vector in ECEF (meters).
          */
         static Eigen::Vector3d computeSolidEarthTideDisplacement(
             const Eigen::Vector3d& xSta, const Eigen::Vector3d& xSun,
-            const Eigen::Vector3d& xMon, double jc, double fhr);
+            const Eigen::Vector3d& xMon, double jc, double fhr, bool iers_2007_sign);
+
+        /**
+         * @brief Which sign the solid tide's second step gives the out-of-phase
+         *        part of the east component in the diurnal band.
+         * @param on True subtracts it, as the IERS routine (STEP2DIU of
+         *           dehanttideinel) does since its correction of 20 June 2007 and
+         *           as its published test vector needs; false adds it, as the
+         *           routine did before, and keeps the original evaluation bit
+         *           for bit.  The two differ by at most 0.16 mm of east.
+         */
+        void setSolidEarthTideIers2007Sign(bool on) { solid_tide_iers_2007_sign_ = on; }
 
         /**
          * @brief Compute ocean tide correction (ECEF displacement).
@@ -1048,6 +1062,8 @@ namespace GnssProcessor {
         // satellite so multi-signal / multi-pass calls emit one row per epoch.
         mutable std::ofstream windup_trace_;
         mutable std::unordered_map<std::string, double> windup_trace_epoch_;
+
+        bool solid_tide_iers_2007_sign_{ false };  ///< See @ref setSolidEarthTideIers2007Sign.
 
         OceanTideModel ocean_tide_model_;  ///< Ocean tidal loading model
 

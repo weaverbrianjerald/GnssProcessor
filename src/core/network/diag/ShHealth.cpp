@@ -179,9 +179,9 @@ void networkShHealth(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& event
             }
             const double rms_all = (all_cnt > 0) ? std::sqrt(all_sumsq / all_cnt) : 0.0;
 
-            // Network-wide SH→slant misfit at posterior geometry (mirrors the
-            // producer's own SH row math in networkAppendShIonoRows, but evaluated on the
-            // solved coefficients + reconstructed per-station slant states).
+            // Network-wide SH→slant misfit at posterior geometry (the geometry of the producer's
+            // SH rows in networkAppendShIonoRows), on the solved coefficients and the reconstructed
+            // slant correction x_r alone: the state's seed x_lin, part of those rows, is not added.
             const auto& iw = config_.getIonosphereWeightingConfig();
             const double Re = shc.earth_radius_km * 1000.0;
             const double H  = shc.layer_height_km * 1000.0;
@@ -335,8 +335,8 @@ void networkShHealth(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& event
     }
 
     // Prior-residual census: advanced next to the VCE monitor because this is the
-    // point in the epoch that precedes every feed (the pl/zwd/rxcb harvest in
-    // SB_LEVELING and the pb/cb snapshot in SB_STASH_STATUS both run later).  That
+    // point in the epoch that precedes every feed (the pl/zwd/rxcb harvest in SB_LEVELING, the
+    // data rows in SB_RAIM and the pb/cb/clk snapshot in SB_STASH_STATUS all run later).  That
     // order enforces the predict-then-update contract: beginEpoch freezes the σ̂₀
     // through the previous epoch, against which this epoch's rows are standardized,
     // so no row calibrates against itself.

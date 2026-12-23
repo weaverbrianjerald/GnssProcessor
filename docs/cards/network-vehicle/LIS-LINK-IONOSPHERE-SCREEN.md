@@ -5,14 +5,14 @@
 - **id:** LIS
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Registered 2026-12-21. The network holds Galileo pairs one wide lane off, 3 cycles on E1 and 4 on E5a, which the ionosphere-free phase cannot see and the ionosphere shows as 0.565 m. The screen reads every link's ionosphere against its neighbours' at the epoch, refuses such a decision, releases such a hold and cuts such a tree edge. Merged default off in round 50c. On the two design days the engine leaves no wrong lane that the reader can see; on three unseen days it refuses five of eight wrong decisions, releases the other three after 5.5, 29 and 69 minutes, and refuses no right one.
+- **summary:** Registered 2026-12-21. The network holds Galileo pairs one wide lane off, 3 cycles on E1 and 4 on E5a, which the ionosphere-free phase cannot see and the ionosphere shows as 0.565 m. The screen reads every link's ionosphere against its neighbours' at the epoch, refuses such a decision, releases such a hold and cuts such a tree edge. Merged default off in round 50c. On the two design days the engine leaves no wrong lane that the reader can see; on three unseen days it refuses five of eight wrong decisions, releases the other three after 5.5, 29 and 69 minutes, and refuses no right one. The record's 18 rows are byte-identical with it on. It should not be armed beside the wide-lane window test. A receiver's side is being run.
 - **dates in the text:** 2026-12-21 to 2026-12-22
-- **knobs / posture:** `network.ring_fix.link_iono_screen` (default false), `network.ring_fix.link_iono_screen_false_per_day` (default 1.6). Both UNVALIDATED or PARAM, in no reference file.
+- **knobs / posture:** `network.ring_fix.link_iono_screen` (default false), `network.ring_fix.link_iono_screen_false_per_day` (default 1.6). Both UNVALIDATED or PARAM, in no reference file. Form B's key (`link_iono_screen_refuse_at_zero`) is on a branch only (section 11).
 - **code:** branch `net/link-iono-screen-2026-12-21` from `int/2026-12-01` at d6ee868. `network/qc/LinkIonoScreen` (the test), `network/ar/RingFixScreen` (what it reads and does).
-- **run dirs:** `D:/GnssProcessorSupport/runs_lis/_rap_LS{0,1}_*` (the proof, and the unseen days with the screen on), `D:/GnssProcessorSupport/runs_wl1/_rap_WL_n{315,317,319}_24` (the unseen days, screen off). Desk readings: `D:/GnssProcessorSupport/gates/vrs_rover_1221/` (the cases) and `D:/GnssProcessorSupport/gates/link_iono_screen_1221/` (the test on paper, the forecast).
+- **run dirs:** `D:/GnssProcessorSupport/runs_lis/_rap_LS{0,1}_*` (the proof, and the unseen days with the screen on), `D:/GnssProcessorSupport/runs_wl1/_rap_WL_n{315,317,319}_24` (the unseen days, screen off), `runs_lis/_rap_LB_*` (with the window test), `runs_pair/_rap_LIS_*` (the record's rows). Desk readings: `D:/GnssProcessorSupport/gates/vrs_rover_1221/` (the cases) and `D:/GnssProcessorSupport/gates/link_iono_screen_1221/` (the test on paper, the forecast).
 - **source:** the managing session's order of 2026-12-21 (`gates/week_1221/orders/link_ionosphere_screen_order.md`), after the desk report `gates/week_1221/reports/vrs-rover_02.md`.
 
-**Outcome.** On five Oregon days the screen takes nearly all of the time on a wrong lane away: from 38.7 hours to none that the reader sees on days 316 and 318, on which it was designed, and from 38.7 to about 4.3 on days 315, 317 and 319, which it had not seen. It refuses no right decision and opens two right links a day, most of them while setting. A rough ionosphere puts up to 19 % of the links out of its reach, and two of eight wrong decisions there stood for 29 and 69 minutes. One case failed: ONAB E02 on day 316 moved the whole satellite to its lane. Products of the global network and the simulator are byte-identical. A sharper form of the refusal is read on paper (section 9). Not armed; the arming is the author's.
+**Outcome.** On five Oregon days the screen takes nearly all of the time on a wrong lane away: from 38.7 hours to none that the reader sees on days 316 and 318, on which it was designed, and from 38.7 to about 4.3 on days 315, 317 and 319, which it had not seen. It refuses no right decision and opens two right links a day, most of them while setting. A rough ionosphere puts up to 19 % of the links out of its reach. One case failed: ONAB E02 on day 316 moved the whole satellite to its lane. The record's 18 rows are byte-identical with it on. Beside the wide-lane window test two satellites lose their integers for hours (section 11). What a receiver gains or loses is being run. Not armed; the arming is the author's.
 
 ## 1. The fault
 
@@ -202,3 +202,38 @@ Order of the managing session. A desk reading on the networks of Oregon days 314
 5. The screen together with the wide-lane window test and with the test after a network stop.
 6. A satellite that hardly any station has fixed: the screen needs five links with integers. The lock alarm (`network.ring_fix.lock_alarm`,
    measure only) reads the sign of it.
+
+## 11. Results, 2026-12-22, afternoon: the record's rows, both tests together, the cause of the edges
+
+**The record's 18 rows with the screen on** (engine m1222r50e, `D:/GnssProcessorSupport/runs_pair/_rap_LIS_{GE10,BA10}_*_6` against
+`runs_rA`): products equal to the byte in 18 of 18, and no action in any. It tested 140 of 7.0 million link readings, in six rows, and all
+stood. List B (515f052) changed the reference files afterwards. The rows run again on them (`runs_rB/_rap_{GE11,BA11}_*_6`) equal the earlier
+ones to the byte in the products and in every link's ionosphere, 18 of 18, so the screen would read the same input.
+
+**Together with the wide-lane window test** ([WLW](WLW-WIDE-LANE-WINDOW-TEST.md)), days 315, 317 and 319, engine m1222r50e,
+`D:/GnssProcessorSupport/runs_lis/_rap_LB_n{315,317,319}_24`. Forecast: `gates/link_iono_screen_1221/FORECAST_both_keys.md`, frozen before the runs. Full
+text: `gates/week_1221/reports/vrs-rover_09.md`; the session `orbit-design` read its own side separately and comes to the same recommendation.
+
+| | Neither | Screen alone | Window test alone | Both |
+|---|---|---|---|---|
+| Wrong decisions refused, of 8 | 0 | 5 | 6 | 7 |
+| Time on a wrong lane, three days (minutes) | 2,326 | 227 | 1,181 | 213, or about 495 with the two edges below |
+| Galileo held share, 315 / 317 / 319 (%) | 86.9 / 81.9 / 85.9 | 87.0 / 81.9 / 86.1 | 85.1 / 79.9 / 83.4 | 85.3 / 79.9 / 83.4 |
+| Satellites without an integer at 30 or more stations for over 100 minutes | none | none | G08 (317), E05 (319) | the same two, 188 and 113 minutes |
+
+- **Not both, as they are.** Both satellites hang on a wrong tree edge at P446. The screen alone cuts it, at 10:27 and 01:43. With the window test on, at
+  most two links of the satellite carry integers, the screen needs five, and the edge stays.
+- **On these days the screen alone does nearly all of the window test's work,** without its price in held share.
+
+**The cause of the wrong tree edges** (session `regional-loss`, `gates/week_1221/reports/regional-loss_06.md`): each of the fourteen long ones of eight days
+follows one cycle slip at another station that the network corrects by too little. The satellite's level moves at every station, and the first
+integers are taken while it comes back. These edges are 31 of the 143 hours on a wrong lane. A mend is in hand; it does not reach the other
+hours, which are wrong decisions at single stations.
+
+**Form B of section 9 is written:** `network.ring_fix.link_iono_screen_refuse_at_zero`, default false, branch `net/link-iono-zero-2026-12-22`. It compiles; its unit
+cases and its days in the engine (314, 313, 311 and the rough day 315; forecast `gates/link_iono_screen_1221/FORECAST_form_b_engine.md`) have not run.
+
+**Open now, in place of the list of section 10:** the receivers on the network with the screen in all three files they read (days 315 to 319, 210 starts,
+running; forecast `gates/link_iono_screen_1221/FORECAST_receivers.md`); then the arming, which is the author's, with the page
+`gates/link_iono_screen_1221/FOR_THE_AUTHOR.md`; form B's runs; the screen beside the test after a network stop; whether the wire should declare the
+move of a whole satellite; a satellite that hardly any station has fixed.

@@ -97,8 +97,8 @@ double gfArcJumpMadScale(const std::vector<double>& v) {
 
 namespace {
 
-/// The (GF, MW, IF) steps (m) of every slip (n1, n2) != (0, 0) of the joint form's integer set, GPS L1/L2.
-/// The same frequencies as the raw observables (the network's GPS pair); built once.
+/// The (GF, MW, IF) steps (m) of every slip (n1, n2) != (0, 0) of the joint form's integer set, GPS L1/L2; built once.
+/// Every dual-band row is tested on these steps, Galileo E1/E5a too, though its values use its own wavelengths.
 const std::vector<std::array<double, 5>>& gfArcJumpJointGrid() {
     static const std::vector<std::array<double, 5>> grid = [] {
         constexpr double c = Constants::SPEED_OF_LIGHT, f1 = 1575.42e6, f2 = 1227.60e6;
@@ -384,8 +384,8 @@ GfArcJumpVerdict gfArcJumpAdvance(GfArcJumpArc& arc, long long epoch_idx, double
         arc.mw.push_back(mw_m);
         while (arc.mw.size() > kGfArcJumpMwWindow) arc.mw.pop_front();
     }
-    // The joint form's per-arc evidence, formed before this sample enters it: the second difference
-    // (the station scale's input) and the wide-lane residual in the arc's own scale.
+    // The hybrid form's one-epoch MW step, then the joint form's per-arc evidence, formed before this sample enters
+    // it: the second difference (the station scale's input) and the wide-lane residual in the arc's own scale.
     if (p.hybrid_m > 0) {
         if (std::isfinite(mw_m) && arc.hyb_last_mw_epoch == epoch_idx - 1) v.mw_step_m = mw_m - arc.hyb_last_mw_m;
         if (std::isfinite(mw_m)) {

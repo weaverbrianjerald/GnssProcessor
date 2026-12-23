@@ -16,12 +16,12 @@ struct NetworkRunEndView;
 /**
  * @brief Run-end report: stations in the solve and the addStation PD rejections.
  *
- * The stations in the solve on every run (the in-solve count's minimum,
- * median and maximum, the PD drops and the re-admissions), and, with
- * network.trace_station_pd_null, the addStation PD rejection census by family.
+ * The stations in the solve on every run (the in-solve count's minimum, median and maximum, the PD drops and the
+ * re-admissions); with network.trace_station_pd_null, the addStation PD rejection census by family; with
+ * network.station_pd_rank_floor, the rank-test floor's refusals; then the station-entry report (the single-band park
+ * and the cold entry: networkStationEntryRunEnd, network/solve/StationEntry.cpp).
  *
- * Gate: each section under its own condition, as in the teardown: always (a block);
- * `config_.getNetworkConfig().trace_station_pd_null`.
+ * Gate, block by block: always; `trace_station_pd_null`; `station_pd_rank_floor > 0`; the park or the cold entry armed.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).

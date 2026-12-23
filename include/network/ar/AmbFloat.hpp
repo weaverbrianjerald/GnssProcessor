@@ -22,21 +22,21 @@
  *     lc.relevel_s = now;   lc.dropped_ep = now_ep;  lc.drop_walk_ph = 1
  *     // value_abs, var_first, var_birth, birth_s, birth_ep, last_seen_s, n_folds kept
  *
- * The prior is still folded in the same epoch, at birth strength.  Consequences:
+ * The prior is still folded, at birth strength: in the same epoch, or in the next after a RAIM drop.  Consequences:
  *  1. The decoupling edge is bounded.  A free epoch removes all information about the
  *     column for one epoch, opening an unbounded direction that the shared parameters
  *     re-balance into (unsignalled satellite-clock steps are tied to RAIM attribution
  *     refloats of the same satellite).  A drop removes information down to a stated
  *     level, so the response is proportional.
  *  2. The re-coupling edge re-validates by construction: the arc re-earns its variance
- *     as information accumulates, visible in the @c fold_var trajectory of
+ *     as information accumulates, visible in the @c fold_var_m2 trajectory of
  *     @c network_amb_state.csv.
  *  3. @c value_abs survives: a prior at birth variance is dominated by the epoch's
  *     data, so keeping the carried level costs little.
  *
- * Cases that remain an erase: the gap prune past @c phase_leveling_max_gap_s and an
- * explicit re-admission beyond the readmit horizon, the one case that means "this is a
- * different arc".  Both remain events with both edges counted.
+ * Cases that remain an erase: the gap prune past @c phase_leveling_max_gap_s, a datum re-reference (the chain, the
+ * phase anchor or the datum station), the gross line-of-sight response without its bound, a withheld epoch's free
+ * response (the erase rows of Responses.cpp), and a station's cold drop (@c networkStationColdDrop).
  */
 #pragma once
 
@@ -62,9 +62,9 @@ struct EpochEvents;   // network/driver/Epoch.hpp
     struct NetworkRunTraces;
     struct NetStation;
 
-    /// Cause tags for a drop: the @c event vocabulary of @c network_amb_state.csv and
-    /// the key of the run-end inventory.  One constant per cause, shared by the writer
-    /// and the reader.
+    /// Cause tags for a drop: the @c event column of @c network_amb_state.csv reads "drop:" and the tag.  One
+    /// constant per cause of this file's and RAIM's drops; the ring fix's release writes a literal of its own,
+    /// "ring_fix_release" (RingFixHold.cpp).
     namespace AmbDropCause {
         inline constexpr const char* kReLevelFree = "relevel_free";  ///< a detector's latched free-epoch set (@c relevel.free_ambs).
         inline constexpr const char* kStaleGap    = "stale_gap";     ///< the inject-site gap cliff (gap > phase_leveling_max_gap_s).
@@ -83,8 +83,8 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      * metre-plus tail.
      * The sine is clamped at sin(5°), so the floor is bounded for grazing elevations.
      *
-     * @param base_m2    @c network.amb_float_birth_var_m2, the floor at zenith (m²).
-     *                   A value <= 0 disables the floor (returns 0).
+     * @param base_m2    The floor at zenith (m²): @c network.amb_float_birth_var_m2, or the drop floor or the
+     *                   declared-break floor, mapped the same way.  A value <= 0 disables the floor (returns 0).
      * @param elev_deg   LOS elevation (degrees).  A non-finite or non-positive value
      *                   (elevation unavailable) returns the zenith value, the smallest
      *                   the floor can be, so it never adds confidence the arc has not
@@ -99,9 +99,9 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      *
      * @param lc        The entry.  @c value_abs, @c var_first, @c var_birth, both birth
      *                  stamps, @c last_seen_s and @c n_folds are untouched.
-     * @param floor_m2  This LOS's birth floor from @ref GnssProcessor::ambFloatBirthFloor "ambFloatBirthFloor"; the restored
-     *                  variance is @c max(var_birth, var_first, floor_m2), so a drop can
-     *                  only loosen the prior, never tighten it.
+     * @param floor_m2  This LOS's floor (m²): from @c ambFloatDropFloored the larger of the birth floor (raised by a
+     *                  break's cover) and the drop floor; the restored variance is
+     *                  @c max(var_birth, var_first, floor_m2), so a drop can only loosen the prior, never tighten it.
      * @param now_s     Continuous-GPS seconds, the new @c relevel_s (the age clock
      *                  restarts, as on a re-level).
      * @param now_ep    This epoch's @c n_loop_epochs, the new @c dropped_ep.
@@ -139,8 +139,8 @@ struct EpochEvents;   // network/driver/Epoch.hpp
     };
 
     /**
-     * @brief Drop taken at both floors; the one function all four drop causes use, so
-     *        they cannot diverge.
+     * @brief Drop taken at both floors; the one function every drop uses (each cause of @c AmbDropCause and the
+     *        ring fix's release), so they cannot diverge.
      *
      * The restored variance is @c max(var_birth, var_first, birth_floor, drop_floor),
      * with both floors already elevation-mapped by @ref GnssProcessor::ambFloatBirthFloor "ambFloatBirthFloor" at the call
@@ -151,8 +151,8 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      * is the re-coupling edge of the slip and gap re-entry response.
      *
      * @param lc            The entry.
-     * @param birth_floor_m2 This LOS's @c network.amb_float_birth_var_m2 floor (m²).
-     * @param drop_floor_m2  This LOS's @c network.amb_float_drop_var_m2 floor (m²).
+     * @param birth_floor_m2 This LOS's birth floor (m²); a latched arc's break cover or declared floor raises it.
+     * @param drop_floor_m2  This LOS's drop floor (m²); at a ring-fix release at least @c kRingFixReleaseFloorM2.
      * @param now_s         Continuous-GPS seconds, the new @c relevel_s.
      * @param now_ep        This epoch's @c n_loop_epochs, the new @c dropped_ep.
      * @param decouple_always Forwarded to @ref GnssProcessor::ambFloatDrop "ambFloatDrop": an idempotent drop also
@@ -164,8 +164,10 @@ struct EpochEvents;   // network/driver/Epoch.hpp
                                        double drop_floor_m2, double now_s,
                                        long long now_ep, bool decouple_always = false);
 
-    /// The variance (m^2) of a band freed outright at a return the gap instrument declares shifted: it dwarfs any
-    /// level shift, so the epoch's data re-determine the band.
+    /// The variance (m^2) of a band whose old level is given up: a return the gap instrument declares shifted, or one
+    /// whose break nobody measured.  100 m is no tuned number.  One epoch of code fixes a band's level to about a
+    /// metre, so of an old level that is wrong by d the epoch's solve keeps about d (1 m / 100 m)^2: a millimetre of
+    /// ten metres.  From 30 m to a kilometre the float comes out the same to a centimetre or so.
     constexpr double kAmbGapFreeVarM2 = 1.0e4;
 
     /**
@@ -174,7 +176,9 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      * A break between adjacent epochs is covered by (@p jump_k times its step) squared when @p jump_k is
      * positive (network.amb_float_drop_jump_k).  A return after a gap is covered as @p gap_cover says
      * (network.amb_float_drop_gap_cover): by (@p jump_k times its step) squared, or by @ref kAmbGapFreeVarM2
-     * when the gap instrument declared the return shifted.  The drop takes the larger of this and its floors,
+     * when the gap instrument declared the return shifted.  A return whose break nobody measured
+     * (@ref BandBreak::unmeasured) is covered by @ref kAmbGapFreeVarM2 whatever @p gap_cover says, or by its
+     * signal's own step squared where that is wider.  The drop takes the larger of this and its floors,
      * so a break smaller than the arc's first sigma leaves the drop as before.
      * @param b         The band's measured break this epoch.
      * @param jump_k    network.amb_float_drop_jump_k (0: no step cover).
@@ -185,8 +189,8 @@ struct EpochEvents;   // network/driver/Epoch.hpp
 
     /**
      * @brief Whether a latch was declared by a break: a slip detector (MW, loss of lock, the IF time difference,
-     *        the GF jump) or the gap re-entry response, as opposed to a RAIM refloat (T4 attribution, T3
-     *        consensus) or the wind-up restart alone.
+     *        the GF jump), the gap re-entry response or the earthquake response's station opening, as opposed to the
+     *        wind-up restart alone, a test schedule's free or no recorded cause.  RAIM does not write the latch.
      * @param cause_bits The latch's RelevelEpochState::free_cause bits.
      * @return true when any declaring bit is set.
      */
@@ -195,19 +199,19 @@ struct EpochEvents;   // network/driver/Epoch.hpp
     /**
      * @brief Drop floor in force at this epoch, i.e. the warm-up gate.
      *
-     * Shared by the drop sites (this file's free-epoch latch and gap cliff, and the
-     * RAIM refloats in Raim.cpp), so every site reads the gate the same way.
+     * Shared by the drop sites (this file's free-epoch latch and gap cliff, the RAIM refloats in Raim.cpp
+     * and the ring fix's release in RingFixHold.cpp), so every site reads the gate the same way.
      * Returns 0 for a drop taken before the gate opens, which leaves the restored
      * variance at @c max(var_birth, var_first, birth floor), and the floor itself from
      * epoch @p after_ep onwards.  Returns 0 when @p drop_floor_m2 <= 0.
      *
-     * The abscissa is the producer's processed-epoch counter, the one
-     * @c network.gross_los_warmup_epochs and the phase-leveling warmup read, because
-     * the gate draws the same distinction they do: an arc dropped while the network is
+     * The abscissa is the producer's processed-epoch counter (@c n_loop_epochs), not the emitted-epoch
+     * counter that @c network.gross_los_warmup_epochs and the phase-leveling warmup read.
+     * The gate draws the same distinction they do: an arc dropped while the network is
      * still converging its clocks is a convergence event, and the worth of a
      * re-determined level is a property of a settled network.
      *
-     * @param drop_floor_m2 @c network.amb_float_drop_var_m2 at this line of sight (m²).
+     * @param drop_floor_m2 @c network.amb_float_drop_var_m2, the floor at zenith (m²); the caller maps the result.
      * @param now_ep        This epoch's @c n_loop_epochs.
      * @param after_ep      @c network.amb_float_drop_floor_after_ep; <= 0 = no gate.
      * @return the floor to use at this drop (m²).
@@ -225,9 +229,9 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      *
      * Two causes, both of which skip an inject on the leveling vehicle:
      *  - @c relevel_free: every @c (station, amb key) the detectors latched this epoch.
-     *    The latched set itself is left in place, because the
-     *    phase-datum candidacy screen, the anchor-slip handover staging and the
-     *    harvest's statistics guards all read it.  With @c network.phase_datum_held_basis
+     *    The latched set itself is left in place, because the wet delay's event response, the
+     *    anchor-level hold and the harvest's statistics guards read it after this pass (the
+     *    phase-datum election read it before).  With @c network.phase_datum_held_basis
      *    armed, every latched arc is also stamped in the station table's @c amb_flag_ep
      *    with this epoch, whether or not it has a carry.
      *  - @c stale_gap: every carried arc whose sighting gap already exceeds
@@ -249,7 +253,7 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      * @param week      GPS week of this epoch (the trace rows' stamp).
      * @param tow       GPS time of week (s) of this epoch.
      * @param pl_now_s  Continuous-GPS seconds of this epoch.
-     * @param events The epoch's events; writes slip (the relevel free-epoch latch).
+     * @param events The epoch's events; read: slip.relevel (the latch, its causes and the measured breaks).
      */
     void networkAmbFloatApplyDrops(
         NetworkRunContext& ctx, const GnssConfig& config_,
@@ -275,7 +279,7 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      * solved phase bias (@c pb_level_prev) and an open pin bridge of the family ("SAT_SIGNAL")
      * by @f$+\Delta@f$ (as the carried phase bias), and the s_prev of every phase-bias
      * coupling term on the family's column in every other coupling map (the wet delay, the
-     * slant ionosphere and its block, the gross screen's three holds, the receiver clock,
+     * in-block slant ionosphere, the gross screen's two holds, the receiver clock,
      * phase bias, code bias and the phase colour) by @f$+\Delta@f$.  The phase hold's
      * held value is an emitted value and is not moved.
      * @param carry    the run's carried state.
@@ -298,15 +302,15 @@ struct EpochEvents;   // network/driver/Epoch.hpp
                                     CarrySiteCounts* counts = nullptr, bool complete = false);
 
     /**
-     * @brief Declared anchor S-transform, replacing the network-wide
-     *        erase of @c networkApplyPhaseAnchorCarryReref for continuous handovers.
+     * @brief Declared anchor S-transform: the carry of a continuous handover's family is
+     *        expressed in the basis in which the incoming anchor's ambiguity is 0.
      *
-     * Requires @c float_kf and @c network.amb_float_declared_handover.  Without it, a
-     * (satellite, signal) family's re-reference drops every station's carry for that
-     * family in one epoch, and a state erased at every anchor handover does not persist
-     * as a state.  The frame does step, so
-     * the carried values are stale in the old basis; but a frame step is a known, exact
-     * basis change, so the carry is expressed in the new basis instead:
+     * Requires @c float_kf and @c network.amb_float_declared_handover, and runs only at an epoch whose
+     * re-reference set is not empty (networkPhaseAnchorEpoch).  It replaces no erase: the network-wide erase of
+     * @c networkApplyPhaseAnchorCarryReref takes cold handovers, first sightings and coverage-gate drops only.  A
+     * continuous handover pins the successor at its level in the outgoing frame (networkElectPhaseAnchors), so
+     * the family's frame does not step and its carry is never erased.  This function moves that carry all
+     * the same:
      *
      *     Δ = value_abs(r_in, sat, signal)          // the incoming anchor's carried level
      *     for every station r carrying (sat, signal):  value_abs_r −= Δ
@@ -314,9 +318,9 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      *     every coupling s_prev on that PB column:                += Δ
      *     // variances untouched: an exact basis change, not a refloat
      *
-     * The incoming anchor's own column then reads 0, which its @f$w=10^{10}@f$ gauge pin
-     * is about to assert.  That identity is checked against @c kStsExactTolM and
-     * reported, never thrown (the @c selfcheck_ok pattern of
+     * The incoming anchor's carried level then reads 0, while its @f$w=10^{10}@f$ gauge pin asserts the handover's
+     * target, its level in the outgoing frame, so carry and pin differ by Δ.  The zero is checked against
+     * @c kStsExactTolM and reported, never thrown (the @c selfcheck_ok pattern of
      * @ref GnssProcessor::networkHandoverStransform "networkHandoverStransform").
      *
      * Two defects this function must not introduce:
@@ -334,10 +338,10 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      *      number of carries shifted and the self-check residual.
      *
      * Scope.  Only a continuous handover has a Δ: the successor was elected with a
-     * carried level, and that level is the new basis.  A cold re-realization has no
-     * ledger entry for the successor, so its family keeps the erase; cold handovers,
-     * an unknown incoming station, and a continuous handover whose incoming anchor
-     * holds no live carry are counted separately as refused.  Δ = 0 is the identity:
+     * carried level.  A cold re-realization has no ledger entry for the successor, or one
+     * the variance ceilings refused, so its family keeps the erase.  Cold handovers and an unknown
+     * incoming station share one refusal counter; a continuous handover whose incoming anchor
+     * holds no live carry has its own.  Δ = 0 is the identity:
      * the family is taken over without a shift.  How often a handover is cold depends on
      * the phase-datum election policy.
      *
@@ -368,15 +372,15 @@ struct EpochEvents;   // network/driver/Epoch.hpp
     /**
      * @brief The epoch form of the bounded drop: builds this epoch's LOS
      *        elevation map when the birth floor is armed, tallies the response latch per cause,
-     * then runs networkAmbFloatApplyDrops.
+     * then runs networkAmbFloatApplyDrops and the wet delay's event response (networkZwdEventResponse).
      *
      * Serial, after PASS A's slip scans have latched relevel.free_ambs and before the parallel
-     * PASS-B inject reads the carry.  A no-op unless the vehicle is float_kf.
+     * PASS-B inject reads the carry.  Under another vehicle only the latch tally acts.
      *
      * @param run The run: ctx (the carry, the counters, the trace buffer), the configuration,
      *            the logger, the stations.
      * @param ep  The epoch, read: se (week, tow), pass_a.modeled (elevations), clock.pl_now_s.
-     * @param events The epoch's events; written: slip (relevel).
+     * @param events The epoch's events; read: slip.relevel.
      */
     void networkAmbFloatDropEpoch(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& events);
     // ---- Run-end reports ----
@@ -386,17 +390,17 @@ struct EpochEvents;   // network/driver/Epoch.hpp
     /**
      * @brief Run-end report: the ambiguity vehicle and the joint-block PD-fallback bar.
      *
-     * The sections: the vehicle line, the bounded drop, the drop decouple, the drop
-     * floor, the declared S-transform, and the joint-block PD (positive definite)
-     * fallback bar, which fails the run when no block was attempted or more than 1 % fell
-     * back.
+     * The sections, in order: the vehicle line, the bounded drop, the drops whose variance came from a step, from
+     * the declared-break floor and from the gap cover, the drop decouple, the drop floor and its warm-up gate,
+     * the declared S-transform, and the joint-block PD (positive definite) fallback bar, which fails the
+     * run when no block was attempted or more than 1 % fell back.
      *
-     * Gate: each section under its own condition:
+     * Gate: each section under its own condition, in that order:
      * `ctx.knobs.amb_float_kf || config_.getNetworkConfig().trace_amb_state`;
-     * `ctx.knobs.amb_float_kf && ctx.knobs.amb_birth_var_floor > 0.0`;
-     * `ctx.knobs.amb_drop_decouple_always`; `ctx.knobs.amb_float_kf`;
-     * `ctx.knobs.amb_float_kf && ctx.knobs.amb_float_declared_handover`;
-     * `ctx.knobs.pl_blk_from_vehicle`.
+     * `ctx.knobs.amb_float_kf && ctx.knobs.amb_birth_var_floor > 0.0`; `ctx.knobs.amb_drop_jump_k > 0.0`;
+     * `ctx.knobs.amb_drop_declared_var > 0.0`; `ctx.knobs.amb_drop_gap_cover` not Off;
+     * `ctx.knobs.amb_drop_decouple_always`; `ctx.knobs.amb_float_kf`; `ctx.knobs.amb_float_kf &&
+     * ctx.knobs.amb_float_declared_handover`; `ctx.knobs.pl_blk_from_vehicle`.
      *
      * @param v The run at its end (network/runend/RunEnd.hpp).
      * @return 1 when the joint-block PD-fallback bar fails (under the float vehicle's joint
@@ -409,21 +413,24 @@ struct EpochEvents;   // network/driver/Epoch.hpp
 
 /// @brief Run-scope counters of AmbFloat, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct AmbFloatCounters {
-    long long n_amb_drop_epochs       = 0;  ///< epochs on which at least one drop happened.
-    long long n_amb_drop_relevel_free = 0;  ///< …of which from the detectors' latched free-epoch set (the level vehicle skips one inject instead).
+    long long n_amb_drop_epochs       = 0;  ///< epochs whose pre-assembly pass dropped a prior (RAIM drops aside).
+    long long n_amb_drop_relevel_free = 0;  ///< of n_amb_drop: the detectors' latched free-epoch set (the level vehicle skips one inject instead).
     long long n_amb_drop_jump_cover   = 0;  ///< …of those, drops whose variance was set by the band's phase-minus-code step between adjacent epochs (network.amb_float_drop_jump_k).
     double    max_amb_drop_jump_cover_m = 0.0;  ///< The largest such covering sigma (m).
+    long long n_amb_drop_jump_by_signal = 0;  ///< …of those, drops whose step was measured on the signal alone (network.amb_float_drop_jump_by_signal).
     long long n_amb_drop_gap_cover    = 0;  ///< …drops at a return after a gap whose variance was set by the gap cover (network.amb_float_drop_gap_cover).
     double    max_amb_drop_gap_cover_m  = 0.0;  ///< The largest such covering sigma (m).
     long long n_amb_drop_gap_breaks   = 0;  ///< Latched drops at a return after a gap with a measured break (covered or not), the gap cover's population.
+    long long n_amb_drop_unmeasured   = 0;  ///< Latched drops at a return whose break nobody measured (network.amb_float_drop_jump_by_signal).
+    long long n_amb_drop_unmeasured_freed = 0;  ///< …of those, drops that gave up the old level (the others were as loose already).
     long long n_amb_drop_declared     = 0;  ///< Latched drops declared by a break (network.amb_float_drop_declared_var_m2's population).
     long long n_amb_drop_declared_floor = 0;  ///< …of those, drops whose variance came from that floor.
-    long long n_amb_drop_stale_gap    = 0;  ///< …of which from the inject-site gap cliff (the level vehicle skips one inject instead).
-    long long n_amb_drop_idempotent   = 0;  ///< drop calls that found the arc already at or below birth strength: two detectors on one arc in one epoch, or an arc that never converged.  The age clock still restarts; the variance does not move.
+    long long n_amb_drop_stale_gap    = 0;  ///< of n_amb_drop: the inject-site gap cliff (the level vehicle skips one inject instead).
+    long long n_amb_drop_idempotent   = 0;  ///< pre-assembly drop calls that found the arc at or below birth strength: two detectors on one arc in one epoch, or an arc that never converged.  The age clock restarts; the variance does not move.
     long long n_amb_stransform        = 0;  ///< declared anchor S-transformations applied to the carry, one per (sat,signal) family per handover.
     long long n_amb_stransform_cols   = 0;  ///< …carried columns shifted by them.
-    long long n_amb_sts_identity      = 0;  ///< …families whose Δ was exactly 0 (already in the new basis: a station re-pinning itself): the transform is the identity, and the family is still owned (no erase).
-    long long n_amb_sts_refused_cold  = 0;  ///< handovers refused by the transform because the election was cold (no carried level for the successor, so no new basis to express the family in): the erase stands; this is the limit of the transform.
+    long long n_amb_sts_identity      = 0;  ///< …families whose Δ was exactly 0 (the incoming anchor's carried level already reads 0): the transform is the identity, and the family is still owned (no erase).
+    long long n_amb_sts_refused_cold  = 0;  ///< handovers refused by the transform because the election was cold (no usable carried level for the successor, so no Δ; the family keeps its erase) or the incoming station is not in the roster.
     long long n_amb_sts_refused_no_level = 0; ///< …refused because the ledger said continuous but the incoming anchor held no live carry this epoch: a ledger/carry disagreement, counted apart from a cold election.
     long long n_amb_sts_selfcheck_fail = 0; ///< transforms whose exactness self-check failed: the incoming anchor's carried level did not read 0 within kStsExactTolM afterwards.  A transform defect, never noise; logged as a warning with identities.
 };

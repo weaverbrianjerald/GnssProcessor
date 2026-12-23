@@ -7,8 +7,8 @@
  *
  * The rows were written by scripts/nom_td_cut.py (TD1b) and regrouped by subsystem by
  * scripts/nom_td2_cut.py (TD2, proved by scripts/nom_td2_verify.py); since TD2 the table is
- * edited by hand under the rules of the header.  Each row's report is declared in the header
- * of its home file.
+ * edited by hand under the rules of the header.  Each row's report is declared in the header of its home file, except
+ * three: RingFix.hpp (RingFixSeams.cpp), SignalRoster.hpp (SignalRosterSites.cpp), SetupResult.hpp (SetupStations.cpp).
  */
 
 #include "network/runend/RunEnd.hpp"

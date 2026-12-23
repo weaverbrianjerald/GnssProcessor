@@ -17,7 +17,7 @@
 #include "network/carry/SharedHistory.hpp"   // sharedHistoryRowTerms
 #include "config/GnssConfigTypes.hpp"    // GlobalVtecShConfig::q_per_degree (couplingQ)
 #include "filter/StateKeySchema.hpp"     // StateKeys::parseSatPhaseBiasKey (coupling-row dump)
-#include "common/GnssIdentity.hpp"       // letterOfSat: a term's constellation letter
+#include "common/GnssIdentity.hpp"       // SatId, SignalId, ObsType: a term's typed identity
 
 #include <spdlog/spdlog.h>               // debug dump of the coupling rows (log->info)
 #include <fmt/format.h>                  // gauge-sum formatting in the coupling-row dump
@@ -32,7 +32,7 @@
 #include <utility>
 #include <vector>
 
-// The run-end reports at the end of this file:
+// The run-end reports, the PASS B serial stages and the station steps below:
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
 #include "network/runend/RunEnd.hpp"
@@ -188,8 +188,8 @@ bool CouplingRowBuilder::tuReinitSince(const CoupledShared& cs, double since_s) 
     // (kind, sat, signal) probe fires and the sat-wide probe would not.
     if (carry_cpl_reinit && cs.id.signal && hit(false) && !hit(true))
         ++R.cpl_reinit_diverted;
-    // The clock-QC feeds mark a whole satellite (empty signal = sat-wide wildcard);
-    // the realization-step feeds mark one (sat, signal) family.  Probing the exact
+    // The clock-QC and datum-slip feeds mark a whole satellite (empty signal = sat-wide wildcard);
+    // the other realization-step feeds mark one (sat, signal) family.  Probing the exact
     // key first and the wildcard second reproduces the sat-wide matching when only
     // the sat-wide feeds are populated.
     if (!carry_cpl_reinit) return hit(true);
@@ -556,7 +556,7 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
         if (d == 0.0) continue;
         const auto pv = xe.pivot.find(cc);
         if (pv == xe.pivot.end()) {
-            // The stash's pivot left the layout (its satellite set, or a pivot handover):
+            // No clock column for the stash's pivot this epoch, or none recorded (a handover alone keeps the column):
             // spread the deficit evenly over the constellation's present clock columns in S,
             // which keeps the row's clock-family sum at its harvest value and so its
             // blindness to the declared gauge (the gauge restore, used only here).  With no
@@ -639,14 +639,14 @@ void couplingRowBuilderArm(CouplingRowBuilder& cb, const NetworkRunContext& ctx)
 }
 
 bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols) {
-    // Local block (F3, network.phase_leveling_local_block, SPEC_amb_iono_split_overcount).
+    // Local block (F3: the float vehicle, or network.phase_leveling_local_block; SPEC_amb_iono_split_overcount).
     //
-    // (1) Per column, the scalar-path ingredients, i.e. the row buildCplRow would
-    //     have emitted for it: +1/local, the present shared terms (κ-shrunk by the
-    //     time update, gauge-restored), the RHS, and
-    //     σ² = var_eff + Σ_departed M²P_prev + Σ_present M²κqΔt.  The departed terms
-    //     stay per row, on Σ's diagonal, as on the scalar path.  A column refused by
-    //     the scalar screen is dropped from the block and counted.
+    // (1) Per column, the row buildCplRow would have emitted for it (scalarRowIngredients): +1/local,
+    //     the present shared terms (re-expressed by the exact update, or on the scalar route
+    //     κ-shrunk by the time update and gauge-restored), the RHS, and σ² = var_eff +
+    //     Σ_departed M²P_prev + Σ_present M²κqΔt, on the exact route plus its addend M'BM.  The
+    //     departed terms stay per row, on Σ's diagonal, as on the scalar path.  A column refused
+    //     by the scalar screen is dropped from the block and counted.
     // xr: the row's exact-route result, kept only for the pair term (ok false otherwise).
     struct Ing {
         PendCplRow row;
@@ -843,10 +843,10 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
 }
 
 void CouplingRowBuilder::appendCouplingRows() {
-    // Batch-append the coupling rows to this station's block (one conservativeResize, as
-    // appendShIonoRows does).  R.carry_cols is left empty so that the serial consume
-    // skips addStationPrior; the coupling lives entirely in R.A_s/R.A_r, consumed by
-    // addStation.
+    // Batch-append the coupling rows to this station's block (grown once, as in networkAppendShIonoRows).
+    // The coupling lives entirely in R.A_s/R.A_r, consumed by addStation, and adds nothing to
+    // R.carry_cols: that channel holds the diagonal priors only (ring-fix holds, an oracle pin, the
+    // receiver code-bias rows outside the block), which the serial consume folds with addStationPrior.
     const Eigen::Index add = static_cast<Eigen::Index>(crows.size());
     if (add > 0) {
         const Eigen::Index m0 = R.A_s.rows();
@@ -1039,7 +1039,7 @@ static int networkCouplingCarryRunEnd(const NetworkRunEndView& v) {
 }
 
 /**
- * @brief Run-end section: coupling reinit sources (1g) and gauge projection (1f).
+ * @brief Run-end section: coupling reinit sources and gauge projection.
  *
  * The coupling rows' realization-step reinit sources and their datum-gauge
  * projection.
@@ -1072,9 +1072,9 @@ static int networkCouplingProjectionRunEnd(const NetworkRunEndView& v) {
                       "PBGAUGE / eq34 / datum-slip event counts before reading an A/B as "
                       "'no effect'.");
     }
-    // Coupling-row datum-gauge projection readout.  The projection acts only on
-    // truncated rows, so "0 held / 0 orphan" with departed terms > 0 is a miswire, not a
-    // quiet run; the line distinguishes the two (invariant #4).
+    // Coupling-row datum-gauge projection readout.  The projection acts only on truncated rows off the
+    // exact route, while the departed total also counts the exact rows' terms: "0 held / 0 orphan" with
+    // departed terms > 0 is a miswire without the exact update, and with it can be a run of exact rows.
     if (carry_cpl_cond && ctx.knobs.carry_cpl_gauge) {
         log->info("Network (coupling gauge): coupling-row datum-gauge projection — {} "
                   "(constellation,kind) family sum(s) HELD at their harvest value against a "
@@ -1147,9 +1147,9 @@ void networkCouplingReinitHistory(NetworkRun& run, const NetworkEpoch& ep) {
     // Coupling-row time update (network.carry_coupling_time_update): record
     // the (kind, sat) shared keys whose carried state folds this epoch with the loose
     // clock-monitor reinit variance (the D2 inflate_q path: the stash marks the
-    // flagged sat's clock and its phase-/code-bias entries, independently of kind;
-    // the phase-hold path keeps its pb time-locked by design and is stashed with
-    // inflate_q=false, so mirroring the stash flags reproduces the fold's exact
+    // flagged sat's clock and its phase- and code-bias entries, and under
+    // network.cb_excursion_reinit an excursion satellite's code biases alone, so
+    // mirroring the stash flags entry by entry reproduces the fold's exact
     // per-kind treatment).  A coupling term on such a column must not shrink-carry:
     // the reinit decorrelates the border column from its stashed value, so the term
     // is fully marginalized (κ=0, σ² += M²·P_prev), mirroring the dense fold's
@@ -1172,9 +1172,9 @@ void networkCouplingReinitHistory(NetworkRun& run, const NetworkEpoch& ep) {
     // keeps a coupling[] entry on that column holding a retired-frame ŝ_prev; folded
     // at full weight, that injects the step as row bias at conditional-variance
     // confidence.  The step is unknown (unlike the eq34 D4 S-transform, which knows
-    // its own shift and re-bases the carry exactly), so the departed route is the
-    // only correct treatment.  Both reref sets are resolved at the phase-datum
-    // election, strictly before this serial write and hence before PASS B reads it.
+    // its own shift and re-bases the carry exactly), so the departed route is the only correct treatment.
+    // Both reref sets are complete before this serial write and hence before PASS B reads it: the phase-datum
+    // election fills them, after a tested network stop has added every carried phase bias to the anchor set.
     if (carry_cpl_tu || carry_cpl_reinit) {
         for (const CarryPrior& cp : prev_carry)
             if (cp.inflate_q)
@@ -1188,9 +1188,9 @@ void networkCouplingReinitHistory(NetworkRun& run, const NetworkEpoch& ep) {
         }
     }
     if (carry_cpl_reinit) {
-        // The anchored-election handovers (QUEUE item 1(d)) and the eq34 chain
-        // datum's re-references: both are sets of (sat, signal), which is exactly
-        // the granularity at which a phase-bias datum is realized.
+        // The anchored-election handovers, with the phase biases a tested network stop leaves out
+        // (networkRingFixNetworkStop), and the eq34 chain datum's re-references: both are sets of
+        // (sat, signal), which is exactly the granularity at which a phase-bias datum is realized.
         for (const auto& [sat, sig] : ctx.carry.phase_anchor_reref)
             net::putSig(entities, sat, sig, &net::SatSignalState::tu_reinit)[SharedParamKind::PhaseBias] = pl_now_s;
         for (const auto& [sat, sig] : eq34_reref)
@@ -1206,9 +1206,9 @@ void networkCouplingReinitHistory(NetworkRun& run, const NetworkEpoch& ep) {
 void networkLocalBlockTally(NetworkRunContext& ctx,
                            const std::vector<StationAssembly>& asm_res) {
     const bool   pl_local_block = ctx.knobs.pl_local_block; // station-wide jointly whitened local block at inject (F3); off = byte-identical
-    // Block telemetry (F3, network.phase_leveling_local_block): keyed on the knob, not the
-    // live predicate, so an armed but inert posture still prints its zeros at run end
-    // (invariant #4).
+    // Block telemetry (F3: the float vehicle, or network.phase_leveling_local_block): keyed on the
+    // resolved knob, not the live predicate, so an armed but inert posture still prints its zeros
+    // at run end (invariant #4).
     if (pl_local_block)
         for (const StationAssembly& Rc : asm_res) {
             ctx.counters.n_pl_blk_blocks       += Rc.pl_blk_blocks;
@@ -1319,8 +1319,8 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
     // The alias lines of networkPassB_ this function reads, verbatim.
     const double pl_max_gap_s  = ctx.knobs.pl_max_gap_s;
     // Record, per folded ambiguity column, the variance the fold actually used and the
-    // route it took, into this station's own StationAssembly (network.trace_amb_state,
-    // RF-1 §7.4).  Measure-only; when off the map is never touched, so the produce loop
+    // route it took, into this station's own StationAssembly
+    // (network.trace_amb_state).  Measure-only; when off the map is never touched, so the produce loop
     // pays one bool test per folded column.
     const bool   amb_state_tr  = ctx.knobs.trace_amb_state;
     const auto&  vce_apply     = ctx.carry.vce_apply;     // carry variance factor α², unity when off (M2 v2)
@@ -1328,56 +1328,56 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
     // loader warns that the knob is inert without them).  A single const bool, so the
     // off path never reaches a block branch.
     const bool   pl_blk_on = ctx.knobs.pl_blk_on;
-    // ZWD carry random-walk process noise (B9, m²/s): both fold sites read
-    // `zwd_q_eff` below rather than a bare `zwd_q` alias, so a seam window's own q
-    // cannot be missed at one of them (RS-10b).
-    // Seam-scoped ZWD re-seed and unconditional Z-row capture (§17 finding 3).
-    // zwd_seam_live: the post-resume inject window is open; run the exact B9 fold.
-    // zwd_capture: snapshot-armed run; record R.pl_zwd for the harvest (no inject).
-    // Both are stable across the parallel produce phase (the countdown decrements
-    // serially at the post-solve harvest).
+    // ZWD carry random-walk process noise (m²/s): the in-block column here and the diagonal
+    // row of the later step networkZwdCarryPrior (ZwdCarry.cpp) both read NetworkKnobs::zwdQEff
+    // rather than a bare `zwd_q` alias, so a seam window's own q cannot be missed at one of them.
+    // zwd_seam_live: the post-resume inject window is open.  Here it only selects that q (the
+    // in-block column is gated on zwd_blk_on).  Stable across the parallel produce phase (the
+    // countdown decrements serially at the post-solve harvest).  The unconditional capture of
+    // the ZWD record on a snapshot-armed run (zwd_capture) is a build step of its own,
+    // networkZwdRowCapture.
     const bool   zwd_seam_live = ctx.carry.zwd_seam_ep_left > 0;
-    // The ZWD carry's effective RW q for this epoch's folds (RS-10b,
+    // The ZWD carry's effective RW q for this epoch's folds (see
     // docs/record/SPEC_event_harness.md §21.21).  network.zwd_carry_q is in the warm-resume
     // fingerprint (a continuous carry q must cold-start), while the seam response
     // that borrows its weight is not, by design, so without a separate knob the seam
     // window's stiffness could not be tuned on a resume leg.
     // network.zwd_seam_reseed_q (default -1 = unset) replaces it, and only while the
     // window is live: a continuous carry_zwd row of a non-resumed epoch never sees
-    // it, and an unset knob leaves this exactly `zwd_q` (byte-identical).  Resolved
-    // once here, from the same `zwd_seam_live` the fold gates read, so the diagonal
-    // B9 row, the B9-in-block column and the harvest's prior-residual census cannot
+    // it, and an unset knob leaves this exactly `zwd_q` (byte-identical).  The diagonal
+    // row, this in-block column and the harvest's prior-residual census each resolve it
+    // through zwdQEff from the same countdown (zwd_seam_ep_left), so they cannot
     // disagree about which q was folded.
     const double zwd_q_eff     = ctx.knobs.zwdQEff(zwd_seam_live);
     // Live predicate for B9-in-block (network.carry_zwd_in_block): the carried ZWD
     // column joins the F3 whitened block instead of folding as a diagonal coupling row
     // outside it.  Conjoined with pl_blk_on, so a station-epoch that takes the
     // per-column route (F3 off, coupling rows off) is never touched; there the ZWD
-    // keeps its B9 row.  The loader already refuses the arm without carry_zwd +
-    // phase_leveling_local_block; this is the live half of the same gate.
+    // keeps its B9 row.  The loader already switches the arm off without carry_zwd and a station block (the
+    // float vehicle's, or network.phase_leveling_local_block's); this is the live half of that gate.
     const bool   zwd_blk_on    = ctx.knobs.zwd_blk_on;
     const net::StationTable& sta_rows = ctx.entities.stations;   // zwd: read-only in the parallel build
     // ---- End of the bindings ----
 
     if (!(legacy_local_inject && do_amb_carry)) return;
-    // Off: iono_bc and rxclk_bc are always empty, so this predicate reduces
-    // to `if (!pl_pend.empty())` (byte-identical).  On, it also admits a
-    // station whose ambiguity set is entirely young/stale/absent but whose
-    // iono or receiver-clock carry is live: those columns still whiten
-    // jointly among themselves, which is the correct prior, and the
-    // pl_pend-driven code below is a no-op on an empty pl_pend.
+    // With every in-block family off the six column lists are empty, so this predicate reduces
+    // to `if (!pl_pend.empty())` (byte-identical).  With one on, it also admits a station whose
+    // ambiguity set is entirely stale or absent but which has a live carry of that family (iono,
+    // receiver clock, code bias or phase bias, phase colour, position): those columns still
+    // whiten jointly among themselves, which is the correct prior, and the pl_pend-driven code
+    // below is a no-op on an empty pl_pend.
     if (!pl_pend.empty() || !iono_bc.empty() || !rxclk_bc.empty()
         || !rxcb_bc.empty() || !rpb_bc.empty() || !pc_bc.empty() || !pos_bc.empty()) {
         bool blk_done = false;
         if (pl_blk_on) {
-            // Local block (F3, network.phase_leveling_local_block,
+            // Local block (F3: the float vehicle, or network.phase_leveling_local_block;
             // SPEC_amb_iono_split_overcount): the station's admitted columns as
             // one jointly whitened block.  The tail (var floor, VCE factor) is
-            // applied per column exactly as the per-row routes apply it, on the
+            // applied per ambiguity column exactly as the per-row routes apply it, on the
             // diagonal only, and the builder reads the harvested conditional
             // cross covariances for the off-diagonals (see buildLocalBlock).
-            // Every carried entry of this station that is not in pl_pend
-            // (departed / stale / freed / reseed / non-finite x_lin) is thereby
+            // Every carried entry of this station that is not in pl_pend (departed, reseed,
+            // non-finite x_lin; on the leveling vehicle also stale or freed) is thereby
             // marginalized out of the block: invariant #7's decoupling edge,
             // counted here and never conditioned on.  A non-SPD factor falls
             // through to the per-column route below and is counted.
@@ -1414,17 +1414,17 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
             // block the joint Σ carries the harvested (N_rr⁻¹) cross terms,
             // so the ZWD's overlap with the ambiguities is subtracted exactly.
             //
-            // The predicates are the B9 injector's own, re-read here (the
-            // behaviour is not duplicated: the diagonal route below is skipped
-            // for exactly the station-epochs this pushes).  Two deliberate
-            // differences from an ambiguity column:
-            //   * No networkAmbCarryFinishVar tail: the var floor and the M2 VCE factor
+            // The predicates are the diagonal injector's own (the later step
+            // networkZwdCarryPrior, ZwdCarry.cpp), re-read here (the behaviour is not
+            // duplicated: that step skips its row when the block holding this column
+            // factorized).  Two deliberate differences from an ambiguity column:
+            //   * No networkAmbCarryFinishVar tail: the var floor and the VCE factor
             //     are keyed to the phase-leveling ambiguity family (α² is a
             //     per-satellite lookup), so the block's ZWD diagonal is the
-            //     same zvar_eff the B9 row would have used; vce_fac 1.0 leaves
+            //     same zvar_eff the diagonal row would have used; vce_fac 1.0 leaves
             //     the cross terms unscaled.
             //   * It is recorded (R.pl_zwd / R.pl_zwd_present) here as well as
-            //     in the B9 block below; the values are identical, and the
+            //     in that step; the values are identical, and the
             //     harvest needs the record whichever route folded.
             bool zwd_pushed = false;
             if (zwd_blk_on) {
@@ -1454,8 +1454,8 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
                                         zwd_pushed = true;
                                     }
                                 }
-                                // A gap refusal here is
-                                // counted at the diagonal B9 gate below, which
+                                // A gap refusal here is counted at the gate of
+                                // the later step networkZwdCarryPrior, which
                                 // it always reaches (ZwdGapSkip, once per entry).
                             }
                         }
@@ -1470,7 +1470,7 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
             // the algebra (Σ is symmetric and the pairing is by harvest-block
             // pointer, not by position).
             for (const LocalBlockCol& ic : iono_bc) bc.push_back(ic);
-            // RX-CLK-in-block: the station's receiver-clock family as the last
+            // RX-CLK-in-block: the station's receiver-clock family as more
             // columns of this same block, so the whole station (ambiguities,
             // ZWD, iono, clock) folds through one Cholesky and every
             // local-local overlap is subtracted by the harvested cross terms
@@ -1478,7 +1478,7 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
             // algebra (Σ is symmetric and the pairing is by harvest-block
             // pointer, not by position).
             for (const LocalBlockCol& rc : rxclk_bc) bc.push_back(rc);
-            // RXCB-IN-BLOCK: the receiver code-bias columns last.
+            // RXCB-IN-BLOCK: the receiver code-bias columns next.
             for (const LocalBlockCol& cc : rxcb_bc) bc.push_back(cc);
             // The eq34 receiver phase-bias columns after them (empty without
             // network.phase_datum_eq34_rpb_in_block).
@@ -1491,14 +1491,14 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
             if (!blk_done) {
                 ++R.pl_blk_fallback;
                 // Record the failed block's dimension so the serial scatter
-                // can warn with identities (RF-1 step 3, design risk #3).
+                // can warn with identities.
                 // Kept here (produce-phase local) rather than logged here:
                 // this loop runs in parallel, and a log from it would come
                 // out in thread order.
                 R.pl_blk_fallback_dim =
                     static_cast<long long>(bc.size());
             }
-            // The block route's fold record (RF-1 §7.4), only on success: a
+            // The block route's fold record, only on success: a
             // fallback re-emits every pending column through networkAmbCarryEmitRow
             // below, which records the route it actually took.  That
             // distinction is design risk #3 (a non-SPD factor changing the
@@ -1597,13 +1597,13 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
                     }
                 }
             }
-            // B9-in-block: when the ZWD folded through the block, the diagonal
-            // B9 row below must not also fire (that would be the double count
-            // the in-block route removes), and network_zwd.csv's `carried` flag
-            // stays accurate.  On a non-SPD block the flag stays false and the
-            // diagonal row runs, counted as pl_blk_zwd_fallback_diag at that
-            // site; the fallback is the plain B9 behaviour, never "no ZWD
-            // memory".
+            // B9-in-block: when the ZWD was pushed and the block factorized, the diagonal
+            // row of the later step networkZwdCarryPrior (ZwdCarry.cpp) must not also fire
+            // (that would be the double count the in-block route removes), and network_zwd.csv's
+            // `carried` flag reads 1 (also for a ZWD column the scalar screen refused).  On a
+            // non-SPD block the flag stays false and the diagonal row runs, counted as
+            // pl_blk_zwd_fallback_diag at that site; the fallback is the plain
+            // diagonal behaviour, never "no ZWD memory".
             if (zwd_pushed && blk_done) {
                 R.pl_zwd_in_block = true;
                 R.pl_zwd_injected = true;   // a carry was actually folded (L7)

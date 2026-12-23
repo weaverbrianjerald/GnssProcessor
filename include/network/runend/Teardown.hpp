@@ -12,8 +12,8 @@
  * subsystem's report, and a new report is one row of the table.
  *
  * Owns no state.  Apart from the trace and product finalization (the first row closes the
- * trace streams, the product contract round trip closes the product writer) the run end does
- * not modify the run.
+ * trace streams NetworkRunTraces::closeAll lists, the product contract round trip closes the
+ * product writer) the run end does not modify the run.
  */
 
 #include <memory>
@@ -32,10 +32,10 @@ struct NetworkRunEndInputs;
  * @brief Run the network producer's run-end reports and return the exit code.
  * @param ctx     The run context: knobs, carry state and service counters (read only).
  * @param config_ The run configuration.
- * @param log     The main_log logger every run-end line goes to (the consumer's three
+ * @param log     The main_log logger every run-end line goes to (the consumer's own
  *                summaries go to rt_engine).
- * @param traces  The run's trace streams, closed by the first report; the run manifest's
- *                run-end records are appended through it.
+ * @param traces  The run's trace streams, most of them closed by the first report; the run
+ *                manifest's run-end records are appended through it.
  * @param setup   The setup handoff; the product writer is closed by the contract round trip.
  * @param run     The driver-owned run groups the reports read (network/driver/RunGroups.hpp).
  * @return 1 when no epoch was emitted; otherwise the last non-zero verdict of the reports in

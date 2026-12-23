@@ -23,7 +23,7 @@
  *    both channels the kernel folds: the pre-PD prior folded with the block (for
  *    example @c prior_rx_cb_datum_pre_pd) and the post-PD diagonal prior when the
  *    consume folded it (@c prior_ambiguity_carry, @c prior_zwd_carry,
- *    @c prior_rx_cb_carry, @c prior_rx_cb_datum,
+ *    @c prior_rx_cb_carry, @c prior_rx_cb_datum, the ring fix's hold @c prior_ambiguity_ring_hold,
  *    @c prior_ambiguity_oracle_pin);
  *  - each shared fold the estimator captured, by its kind: @c "shared:" and the kind's
  *    name (@ref GnssProcessor::rhsAttribSharedClass "rhsAttribSharedClass"; for example @c shared:border_carry_dense,
@@ -39,22 +39,22 @@
  * @f$N_{sr},N_{rr}@f$ for every class (all classes' information folded), and
  * the class vectors sum to the kernel's reduced RHS.  The dump carries an
  * explicit CLOSURE row (max |Σ_classes − kernel|).  A violated closure marks the
- * epoch's attribution as untrusted (for example when a within-epoch RAIM replay
- * rebuilt rows after the captures), so a wrong decomposition is reported
+ * epoch's attribution as untrusted (for example when a within-epoch replay folded edited
+ * copies of the rows, which the frame holds as assembled), so a wrong decomposition is reported
  * rather than dumped as valid (invariant #4).
  *
  * ## Outputs (one set per dumped epoch, under `<log_dir>/rhs_attrib/`)
  *
- *  - `attrib_<tow>.csv`: per (class, station) reduced-RHS contributions to the
- *    target columns and the per-family norms (sh/pb/cb/clk); per-pin datum rows;
- *    per-block DD rows; the closure row.  The 8 stations with the largest
- *    observation-class load on the target columns also get per-satellite
- *    sub-rows (a second pass over their rows).
+ *  - `attrib_<tow>.csv`: per class, the total reduced-RHS contribution at the target columns with its
+ *    per-family norms (sh/pb/cb/clk); per (class, station), the target columns and the total norm only
+ *    (the family norms are empty); per-pin datum rows and per-block DD rows; the closure row.  The 8
+ *    stations with the largest load of the observation and SH tie classes on the target columns also get
+ *    per-satellite sub-rows (a second pass over their rows).
  *  - `rows_<tow>.csv`: one line per row of every station (w, y, target-column
  *    coefficients), with the row's class and, in the last column @c kind, the
  *    contribution kind its tag declares.
- *  - `vec_<tow>.csv`: per-class total reduced-RHS vectors over all shared
- *    columns (col, label, value) for offline projections.
+ *  - `vec_<tow>.csv`: per-class total reduced-RHS vectors over all shared columns (col, label, value) for
+ *    offline projections, then the datum pins' total (datum_pin) and the kernel's own vector (kernel_b_red).
  *  - `cols_<tow>.csv` (only when @c network.rhs_attrib_columns names columns): for
  *    every (station, contribution kind), every (station, kind, satellite, signal),
  *    every shared fold kind, the DD folds and the datum pins, the reduced-RHS
@@ -63,8 +63,8 @@
  *    a closure line per column (@ref GnssProcessor::networkRhsAttribDump "networkRhsAttribDump" documents the records).
  *  - `loc_<tow>.csv` (only when @c network.rhs_attrib_columns names station-local
  *    columns, `LOC:<station>:<key>`, and only at the dumps whose frame holds the solve's
- *    @c x_s: the armed dumps and a trip's current-epoch dump, not a retained previous
- *    frame): the decomposition of each named local column's solved increment
+ *    @c x_s: the armed dumps and a trip's current-epoch dump, but neither the dump of the sigma0 withhold
+ *    path nor a retained previous frame): the decomposition of each named local column's solved increment
  *    @f$x_r(k)@f$ into one share per data row of the station, one per local fold kind,
  *    the shared feedback (split by station and satellite, with each station's net) and
  *    the constraint corrections, with closure lines and two checks of the single parts
@@ -91,10 +91,10 @@
  *    retained frame of the previous epoch is dumped too, since the pre-trip
  *    frame is the one that shows the cause.
  *
- * Cost when armed: at a dumped epoch, one LDLᵀ factorization per station
- * (reused by the DD and per-satellite passes) plus the per-station @f$N_{rr}@f$
- * rebuild at capture.  Disarmed, the cost is one double compare per epoch.  The
- * INC-5 retention channel also copies one epoch's assemblies and kernel blocks
+ * Cost when armed: at a dumped epoch, one LDLᵀ factorization per station (reused by the DD pass; the
+ * per-satellite pass and the named columns factorize again), each on an @f$N_{rr}@f$ rebuilt from the
+ * frame's factor at the read.  Disarmed, the cost is one double compare per epoch.  The INC-5 retention
+ * channel also holds one epoch's assemblies (taken by swap) and copies its kernel blocks
  * (tens to hundreds of MB; see @ref GnssProcessor::NetworkAttribFrame "NetworkAttribFrame") and disables itself
  * above @c network.rhs_attrib_prev_max_stations.
  */
@@ -134,11 +134,11 @@ struct NetworkRunTraces;    // network/diag/RunTraces.hpp, included in the .cpp 
  * only its effect.
  *
  * Assembly ownership is optional.  On the live path @ref asm_ptr points into
- * the caller's `asm_res` (no copy); on the retention path @ref asm_own holds
- * deep copies and @ref asm_ptr points into it.  Kernel blocks are always owned:
- * @f$N_{rr}@f$ is kept as a copy of the kernel's cached LDLᵀ factor and rebuilt
- * by @ref Nrr at each read (the readers run on a trip), and the rest are copies of
- * caches the next epoch overwrites.
+ * the caller's `asm_res` (no copy); on the retention path @ref asm_own holds the
+ * blocks (taken by swap at the epoch's end; copied on the sigma0 withhold path) and
+ * @ref asm_ptr points into it.  Kernel blocks are always owned: @f$N_{rr}@f$ is kept as a copy
+ * of the kernel's cached LDLᵀ factor and rebuilt by @ref Nrr at each read (the readers run at a
+ * dump), and the rest are copies of caches the next epoch overwrites.
  *
  * Size at 63 stations / ~250 shared columns / ~200 local columns is of order
  * 100 MB, so @c network.rhs_attrib_prev_max_stations (default 128) turns
@@ -163,7 +163,7 @@ struct NetworkAttribFrame {
     /// @c asm_ptr points into the epoch's @c asm_res until @ref networkRhsAttribHandOver swaps
     /// them in.  A pending frame is not read.
     bool                          assemblies_pending{false};
-    std::vector<StationAssembly>  asm_own;   ///< deep copies (retention path only).
+    std::vector<StationAssembly>  asm_own;   ///< the retained blocks, swapped in or copied (retention path only).
     std::vector<const StationAssembly*> asm_ptr;  ///< the block each item reads.
     std::vector<Eigen::MatrixXd>  Nsr;       ///< @f$N_{sr}@f$ per item.
     /// Per item, a copy of the kernel's LDLᵀ factor of @f$N_{rr}@f$
@@ -179,22 +179,22 @@ struct NetworkAttribFrame {
     Eigen::MatrixXd            N_red;   ///< kernel reduced shared normals (datum-pin section).
     NetworkEstimator::Datum    datum;   ///< the epoch's minimum-constraint pins.
     /// The solve's shared estimate @c x_s as the driver holds it after the epoch's last
-    /// solve, when the caller supplied it (size @ref n); empty otherwise (the trip path,
-    /// a retained frame).  Read only by the solution-share readout, which reports it
-    /// beside its own recomputation as a check that the operator is the solve's.
+    /// solve, when the caller supplied it (size @ref n); empty otherwise (the sigma0 withhold path,
+    /// a retained frame).  Read by the solution-share readout, which reports it beside its own
+    /// recomputation as a check, and by the station-local readout (its feedback and post-fit residuals).
     Eigen::VectorXd            x_s;
 
     // --- per work item, station-local readout -----------------------
     // Filled only when the caller supplied x_s and asked for the local readout (a LOC:
-    // label is named; the armed dumps and a trip's current-epoch dump); empty otherwise, so
-    // every other capture, the flight recorder's per-epoch retention among them, pays
-    // nothing for them.
+    // label is named; the armed dumps and a trip's current-epoch dump, but not the dump of the
+    // sigma0 withhold path); empty otherwise, so every other capture, the flight recorder's
+    // per-epoch retention among them, pays nothing for them.
     /// Per item, one name per local column (A_r column): the station's state label
     /// (@ref rhsAttribLocalColumnNames); an empty name where no state claims the column.
-    /// Read from the station's parameter set as it stands at the capture: on the network path states
-    /// are removed only inside the measurement update, before the split, so the split's
-    /// state indices (@c h2local) still name the same states after the solve (the
-    /// station-block audit reads them the same way).
+    /// Read from the station's parameter set as it stands at the capture: parameters leave the set
+    /// only before the split (the births' prunes, and the admission and election stages ahead of
+    /// them), so the split's slot indices (@c h2local) still name the same parameters after the
+    /// solve (the station-block audit reads them the same way).
     std::vector<std::vector<std::string>> local_names;
     /// Per item, the kernel's reconstruction of the station's locals at @ref x_s with its
     /// terms apart (@c NetworkNormalEquations::reconstructStationParts).
@@ -223,7 +223,7 @@ struct NetworkAttribFrame {
     /// @return Estimated bytes held by the frame's matrices, vectors and owned assemblies;
     ///         an estimate for telemetry, not an exact allocator figure.
     std::size_t bytes() const;
-    /// Release everything (used when retention is disabled mid-run).
+    /// Release everything (every capture starts with it; a disabled retention drops the frame itself).
     void clear();
 };
 
@@ -287,10 +287,10 @@ void networkAttribTakeAssemblies(NetworkAttribFrame& f, std::vector<StationAssem
  *
  * The class is @c "shared:" followed by the kind's name (@ref GnssProcessor::contributionKindName "contributionKindName"), so
  * each fold site names one thing: the kind it hands the estimator.  A fold whose site
- * named no kind reads @c shared:unset (the within-epoch replay's single re-fold of the
- * captured priors, which are of several kinds).  These strings are written to the
- * attribution's @c attrib_<tow>.csv (the TOTAL rows' class) and @c vec_<tow>.csv (the
- * class column) only; no event carries them.
+ * named no kind reads @c shared:unset (the within-epoch replay's single re-fold of the captured
+ * priors names one kind per prior).  These strings are written to the attribution's
+ * @c attrib_<tow>.csv (the TOTAL rows' class), @c vec_<tow>.csv (the class column), @c cols_<tow>.csv
+ * and @c loc_<tow>.csv (the @c kind of the shared folds) only; no event carries them.
  *
  * @param k The fold's kind.
  * @return The class.
@@ -331,7 +331,7 @@ struct NetworkRhsAttribDecomposition {
  * entry classed by its tag's kind; each part is reduced through the station's final
  * @f$N_{sr}N_{rr}^{-1}@f$.  Then the captured shared folds (@ref GnssProcessor::rhsAttribSharedClass "rhsAttribSharedClass")
  * and the DD folds.  The classes sum to the kernel's reduced RHS up to rounding unless a
- * within-epoch replay rebuilt the kernel after the captures, which the closure reports.
+ * within-epoch replay folded edited copies of the station rows, which the closure reports.
  *
  * @param f A frame captured by @ref GnssProcessor::networkAttribCaptureFrame "networkAttribCaptureFrame".
  * @return The decomposition; @c valid false for a frame without a reduced system.
@@ -649,7 +649,7 @@ struct NetworkRhsLocalShares {
         Eigen::Index row{-1};  ///< @c ROW (and its @c PERTURB): the row of @c A_r.
         long long    n{0};     ///< Rows and prior entries in the part (@c REFINE: the parts compared).
         double w{0.0};         ///< @c ROW: the row's weight.
-        double y{0.0};         ///< @c ROW: the row's prefit residual.
+        double y{0.0};         ///< @c ROW: the row's prefit residual; @c FBCOL: the column's estimate @f$x_s(c)@f$.
         double v{0.0};         ///< @c ROW: its post-fit residual @f$y - A_s x_s - A_r x_r@f$.
         double a{0.0};         ///< @c ROW: its coefficient along the target (@f$A_r(i,k)@f$ for a named column, @f$d^\top a_i@f$ for @c GFDIR); @c FBCOL: @f$h_c@f$.
         /// The share of the target's solved increment (m): direct for @c ROW, @c FOLD,
@@ -705,9 +705,9 @@ struct NetworkRhsLocalShares {
  *        written).  See @ref GnssProcessor::NetworkRhsLocalShares "NetworkRhsLocalShares".
  *
  * @param f      A frame captured by @ref GnssProcessor::networkAttribCaptureFrame "networkAttribCaptureFrame" with the solve's
- *               @c x_s and @c local_readout (the armed dumps and a trip's current-epoch
- *               dump when a `LOC:` label is named); a frame without that capture yields
- *               @c valid false and every target unresolved.
+ *               @c x_s and @c local_readout (with a `LOC:` label named: the armed dumps and a trip's
+ *               current-epoch dump, but not the dump of the sigma0 withhold path); a frame without that
+ *               capture yields @c valid false and every target unresolved.
  * @param dec    @ref GnssProcessor::networkRhsAttribDecompose "networkRhsAttribDecompose" of the same frame (its DD parts feed the
  *               feedback's network split).
  * @param labels The `LOC:` labels, in the order the readout keeps them; a label that does
@@ -746,8 +746,8 @@ NetworkRhsLocalShares networkRhsAttribLocalShares(const NetworkAttribFrame& f,
  * nothing beyond the three class-based files, whose bytes do not depend on it.  The
  * `cols_` file holds the shared labels of @p columns only; the `LOC:` labels go to
  * `loc_<tow>.csv` (@ref GnssProcessor::networkRhsAttribLocalShares "networkRhsAttribLocalShares"), written when the frame holds the
- * station-local capture (the armed dumps and a trip's current-epoch dump; a retained
- * previous frame does not, and the labels are then named once in the log), with the header
+ * station-local capture (the armed dumps and a trip's current-epoch dump; the dump of the sigma0 withhold
+ * path and a retained previous frame do not, and that is then said once in the log), with the header
  * `week,tow,label,station,name,local_col,record,channel,from_station,row,kind,sat,signal,obs,n,w,y,v_post,a_col,share,share_shared,check`
  * and, per target in label order (then each @c GFDIR target), the records:
  *
@@ -812,8 +812,8 @@ struct EpochAssembly;           // network/driver/Epoch.hpp
  *           ep.assembly.est_index_of (est_index_of), &ep.solve.x_s (x_s).
  *
  * The former parameters, by binding:
- *   - @p ctx = run.ctx: Run context (the dumped-epoch count and counters; owns no attribution
- *     state).
+ *   - @p ctx = run.ctx: Run context, written: the dumped-epoch count, the station-local labels
+ *     already named in the log and the dump counter.
  *   - @p config_ = run.config: Full configuration (reads @c network.rhs_attrib_*).
  *   - @p log = run.log: Main run logger (arming and closure lines).
  *   - @p traces = run.traces: Run traces (provides the log directory for the dump files).
@@ -826,9 +826,9 @@ struct EpochAssembly;           // network/driver/Epoch.hpp
  *     classify).
  *   - @p est_index_of = ep.assembly.est_index_of: Station → kernel slot map (−1 = not folded
  *     this epoch).
- *   - @p x_s = &ep.solve.x_s: Optional: the epoch's shared solution as the driver holds it,
+ *   - @p x_s = &ep.solve.x_s: The epoch's shared solution as the driver holds it (never null here),
  *     written beside the recomputed one in `cols_<tow>.csv` and read by the station-local
- *     readout `loc_<tow>.csv` (@c network.rhs_attrib_columns); nullptr = neither.
+ *     readout `loc_<tow>.csv` (@c network.rhs_attrib_columns).
  */
 void networkRhsAttribution(NetworkRun& run, const NetworkEpoch& ep);
 
@@ -840,7 +840,7 @@ void networkRhsAttribution(NetworkRun& run, const NetworkEpoch& ep);
  * from the solve glue on the A4 withhold path, whose epoch never reaches
  * SB_FRAMEDIAG.  Two independent jobs, in this order:
  *
- *  1. If a trigger site raised @c ctx.carry.rhs_trip_pending this epoch, dump
+ *  1. If a trigger site raised @c ep.events.qc.rhs_trip_pending this epoch, dump
  *     this epoch (bypassing the @c rhs_attrib_tow window) and, when
  *     @c rhs_attrib_on_trip_prev is set and a frame was retained, the previous
  *     epoch.
@@ -855,10 +855,10 @@ void networkRhsAttribution(NetworkRun& run, const NetworkEpoch& ep);
  * solution; the epoch form below forwards the epoch's (which retired the
  * explicit form EP1 kept).
  *
- * @param run          The run: ctx (the trip latch, the retained frame and counters) is written;
+ * @param run          The run: ctx (the retained frame, the labels already named and the counters) is written;
  *                     read: config (network.rhs_attrib_*), log, traces (the log directory),
  *                     setup.stations, engines.est (the solved estimator).
- * @param ep           The epoch, read: se (week/tow stamp), assembly.asm_res.
+ * @param ep           The epoch, read: se (week/tow stamp), assembly.asm_res, events.qc.rhs_trip_pending.
  * @param plan_datum   The epoch's minimum-constraint datum pins.
  * @param est_index_of Station -> kernel slot map (-1 = not folded this epoch); inside the solve
  *                     the solve's own map (one access path).
@@ -943,7 +943,7 @@ void networkRhsAttribHandOver(NetworkRun& run, const NetworkEpoch& ep, EpochAsse
  * @param active Whether the condition holds this epoch.
  * @return       true on the rising edge (inactive → active) while the recorder
  *               is armed; false otherwise.  After a true return
- *               @c ctx.carry.rhs_trip_pending is set; the first era to trip in
+ *               @p trip (ep.events.qc.rhs_trip_pending) is set; the first era to trip in
  *               an epoch names the dump.
  * @param trip The epoch's trip reason (EpochEvents::Qc::rhs_trip_pending); set on a rising edge when empty.
  */

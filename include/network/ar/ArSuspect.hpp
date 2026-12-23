@@ -31,17 +31,17 @@
  * |--------------------------|-----------------------------------|--------------|--------|
  * | @ref GnssProcessor::kArSuspectMwUnknown "kArSuspectMwUnknown" | PASS A, the MW admission reduce   | this epoch   | an MW verdict dropped as an unknown integer |
  * | @ref GnssProcessor::kArSuspectGfJump "kArSuspectGfJump"    | PASS A, after the GF jump drain   | this epoch   | an arc GF jump flag, whatever its action |
- * | @ref GnssProcessor::kArSuspectDrop "kArSuspectDrop"      | SB_NETAR, @ref GnssProcessor::arSuspectFoldEpoch "arSuspectFoldEpoch" | this epoch   | a @c LocalCarry::dropped_ep no earlier fold has seen: the float vehicle's pre-search drops (free-epoch latch, stale gap; SB_PREASM) |
+ * | @ref GnssProcessor::kArSuspectDrop "kArSuspectDrop"      | SB_NETAR, @ref GnssProcessor::arSuspectFoldEpoch "arSuspectFoldEpoch" | this epoch   | a @c LocalCarry::dropped_ep no earlier fold has seen: the pre-search drops (free-epoch latch, stale gap, ring-fix release) |
  * | @ref GnssProcessor::kArSuspectRelevel "kArSuspectRelevel"   | SB_NETAR, @ref GnssProcessor::arSuspectFoldEpoch "arSuspectFoldEpoch" | its epoch    | a @c LocalCarry::relevel_s no other cause owns (below) |
  * | @ref GnssProcessor::kArSuspectFree "kArSuspectFree"      | SB_NETAR, @ref GnssProcessor::arSuspectFoldEpoch "arSuspectFoldEpoch" | this epoch   | this epoch's free-epoch latch (@c RelevelEpochState::free_ambs), any detector cause |
- * | @ref GnssProcessor::kArSuspectRaim "kArSuspectRaim"      | SB_RAIM, the T4 and T3 sites      | next epoch   | a RAIM attribution or consensus drop / erase |
+ * | @ref GnssProcessor::kArSuspectRaim "kArSuspectRaim"      | SB_RAIM, the T4 and T3 sites      | next epoch   | a RAIM attribution, prior or consensus flag |
  *
- * The RAIM drop is the one post-search writer of @c dropped_ep; the fold leaves it to the
- * RAIM row, whose stamp is already the next epoch's.  @c relevel_s has three writers, and
- * each belongs to another row: a first stash (the arc is born with a code-quality level;
- * a newborn arc has no stale value for a slip to hide behind, and @c relevel_s equals
- * @c birth_s), the float vehicle's drop (which writes @c dropped_ep in the same epoch: the
- * drop or the RAIM row), and the leveling harvest's re-stash of an arc in that epoch's
+ * Two writers of @c dropped_ep run after the search: the RAIM drop, which the fold leaves to the RAIM row (its
+ * stamp is already the next epoch's), and the ring fix's release of a station's holds when the earthquake response
+ * opens the station after the solve (@c network.station_open_response); the next epoch's latch frees those arcs, so
+ * the free row stamps them.  @c relevel_s has three writers: a first stash (the arc is born with a code-quality
+ * level; a newborn arc has no stale value for a slip to hide behind, and @c relevel_s equals @c birth_s), a drop
+ * (which writes @c dropped_ep in the same epoch), and the leveling harvest's re-stash of an arc in that epoch's
  * latch (the free row, same epoch).  The fold still reads it, as a safety net: a re-level
  * none of these explains is stamped as @ref GnssProcessor::kArSuspectRelevel "kArSuspectRelevel" at its own epoch, so a
  * non-zero relevel tally names a writer the ledger does not know.  An erase-and-rebirth
@@ -78,13 +78,13 @@
  * on rung S8 with the GF trigger off, the one MW stamp masks ten searches and the stale
  * wide lane is determined again at the first search after the release.  The mask bounds
  * the exposure to the window; it does not end an undetected slip.  It is therefore
- * FIELD-BLOCKING as the guard of a solve-affecting search: today's search is log-only,
- * and a successor that fixes into the solve needs a release keyed on the arc's own
- * re-convergence (or a float-against-integer check at re-entry) first.
+ * FIELD-BLOCKING as the guard of a solve-affecting search.  The search reaches a product through the fixed-cycle fold's
+ * emit mode (sim measurement arms) and through the ledger of @c trace_lattice, which the ring fix's veto reads; a
+ * field use needs a release keyed on the arc's own re-convergence (or a float-against-integer check at re-entry) first.
  *
  * ## Off
  *
- * The search is log-only, so the mask changes no product.  With the window at 0 nothing
+ * The mask changes a product only where the search does (the two ways above).  With the window at 0 nothing
  * is written or read, the trace carries no mask columns and the search is byte-identical.
  */
 
@@ -113,7 +113,7 @@ enum ArSuspectCause : std::uint8_t {
     kArSuspectFree      = 1,   ///< In the free-epoch latch (relevel.free_ambs), any detector cause.
     kArSuspectRelevel   = 2,   ///< A @c LocalCarry::relevel_s re-level no other cause owns.
     kArSuspectDrop      = 4,   ///< A pre-search @c LocalCarry::dropped_ep: the float vehicle dropped the arc's prior.
-    kArSuspectRaim      = 8,   ///< RAIM T4 attribution or T3 consensus dropped or erased the arc.
+    kArSuspectRaim      = 8,   ///< RAIM flagged the arc: the T4 attribution, the prior channel or the T3 consensus.
     kArSuspectMwUnknown = 16,  ///< An MW verdict on the arc was dropped as an unknown integer.
     kArSuspectGfJump    = 32,  ///< The arc-scoped GF jump trigger flagged the arc.
 };

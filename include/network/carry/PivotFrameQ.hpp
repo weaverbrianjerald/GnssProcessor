@@ -6,7 +6,7 @@
  *        @c network.clock_pivot_frame_q).
  *
  * The clock datum pins one satellite clock per constellation every epoch
- * (@c SbasisDeclaration::PerConstellationSatClockPin), so a carried clock is the
+ * (@c SbasisDeclaration::IsbDatum::PerConstellationSatClockPin), so a carried clock is the
  * pivot-frame quantity @f$x_j = c_j - c_p@f$.  If each satellite's correction walks
  * independently, @f$\mathrm{Var}\,\Delta c_j = r_j\,\Delta t_j@f$, the state equation in
  * that basis is the S-transform of the absolute one (Snow, *Adjustment Computations*,
@@ -22,8 +22,8 @@
  * such term.
  *
  * The producer's fold already adds @f$r_j\,\Delta t_j@f$; these helpers give the two
- * missing pieces, so every site that forms the clock prior (the fold decision, the
- * dense fold and the exact coupling update) uses one formula.
+ * missing pieces, so every site that forms the clock prior (the fold decision, the dense fold,
+ * the clock clones' joint fold and the exact coupling update) uses one formula.
  */
 
 #include <algorithm>

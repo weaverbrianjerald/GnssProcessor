@@ -9,8 +9,8 @@
  * network at all (the file of the station that sets the epochs has a hole, the stream stops, the
  * process is down before a warm resume) the epoch index goes on by one and no record exists.  The
  * wind-up restart is measured in seconds and is seen, but its response stands down past the
- * leveling carry's horizon, and the carry itself ends in PASS B, after the ring fix's release step.
- * So the held integers entered the first solve after the stop.
+ * leveling carry's horizon, and the carry itself is let go after the ring fix's release step (float vehicle: dropped to
+ * its birth variance; leveling vehicle: not folded).  So the held integers entered the first solve after the stop.
  *
  * With the key above 0, the first epoch more than that many seconds after the last one is a
  * tracking gap for every arc: each held link takes the reading "unmeasured" (@c RingFixResumeClass)
@@ -34,7 +34,7 @@
  * carried entries re-opened.  No float crosses a stop longer than the leveling carry's horizon beside
  * the integers: the float vehicle folds an entry past that horizon at its birth variance, about its old
  * value, and an entry from before the stop is left out instead (@ref ringFixStopEntryEnded, read by
- * networkLevelingCarry).  Otherwise the joint test would read floats drawn towards the integers it
+ * networkAmbiguityCarryColumns).  Otherwise the joint test would read floats drawn towards the integers it
  * tests, and a rejected integer would stay as a prior.  No carried satellite phase bias is folded in
  * this epoch either, since the clocks beside it do not cross a stop; the keys go through the set of
  * the re-referenced phase biases (@c phase_anchor_reref).
@@ -93,7 +93,7 @@ struct RingFixStopState {
     long long edges_tree_again{0};  ///< ...taken back into the tree by a later election before that.
     long long unproven_links{0};    ///< Accepted links on whose arc one cycle on both bands would have been missed too often.
     long long unproven_edges{0};    ///< Tree edges likewise.
-    long long untested{0};          ///< Links kept without a test (the solve without their rows could not be formed).
+    long long untested{0};          ///< Links kept untested (the solve without their rows, or its covariance, failed).
     long long not_solved{0};        ///< Epochs skipped because the epoch could not be solved again after the test.
 };
 

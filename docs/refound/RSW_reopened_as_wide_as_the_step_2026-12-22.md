@@ -1,0 +1,135 @@
+# RSW: a carried ambiguity is reopened as wide as its own signal moved
+
+**STATUS**
+
+- **id:** RSW
+- **topic:** network-vehicle
+- **status:** open
+- **summary:** Opened 2026-12-22 on the managing session's order: after a slip the network must reopen the carried ambiguity as wide as the phase of that signal moved. In 24 networks it did not at 342 arcs, and in the Oregon network such an arc pulls its satellite at every other station: 35 pulls of 1 m and more in eight days, 16 wrong integers after them. One key, `network.amb_float_drop_jump_by_signal`, default off, with the doors as its cases: doors 1 and 2 here, doors 4 to 8 by the session regional-loss. Not proven yet.
+- **source:** `D:/GnssProcessorSupport/gates/band_step_1222/` (count, forecasts, arms); reports slipmove-r50b 15 and 16 and regional-loss 06, 08 and 09 in `D:/GnssProcessorSupport/gates/week_1221/reports/`; card [BER](BER_bad_epoch_response_2026-11-15.md) (the drop that covers its step, section 6)
+
+**Outcome.** Open. The drop of card BER covers the step of a slipped band, but only a step that somebody recorded and handed to it. Where the record is missing, the arc is reopened to 0.3 to 1 m about its old level, tens or hundreds of metres away, and the network keeps the wrong value too firmly. The ways in which the record gets lost are the doors below. Doors 1 and 2 are written, with their unit cases; door 1's engine is built and its cases pass; no proof run has ended. Doors 4 to 8 are being written on a branch from door 1's commit.
+
+## 1. The fault
+
+A carried ambiguity whose phase slipped is dropped: its variance is raised, and the next epoch re-determines it. Since card BER the variance is at least the square of the band's phase-minus-code step (`network.amb_float_drop_jump_k` 1). That holds only if the step reaches the drop. Otherwise the drop falls back to the arc's birth variance.
+
+What follows in a small network: the arc holds its satellite's phase bias to the wrong level, and all other stations are pulled. The instance that started this card is 2026 day 317, 06:54:00, station LCS200USA, satellite E33. The receiver had lost E5a and fell back on E5 and then on E5b; L1C jumped by 196 m against its code; the arc was reopened to 0.56 m about the old level. The satellite moved by 2.4 m on E1 and 4.4 m on E5a at every station, two wrong integers followed, and E33 was held almost nowhere in the hours after.
+
+## 2. The doors
+
+| door | how the step is lost | place |
+|---|---|---|
+| 1 | The step is formed on the satellite's pair of signals, and only when two epochs in a row hold the same pair. A signal whose partner changed or is missing has none | `RawObservables.cpp` |
+| 2 | The receiver flags one band; the common-band scope keeps the others, whatever their own step | `CommonBandScope.cpp` |
+| 3 | A RAIM drop puts the arc back to under 1 m about the wrong value. Found only one epoch after another door | `AmbFloat.cpp` |
+| 4 | A return after a gap with one band before or after it: the gap check needs a pair on both sides | `SlipQc.cpp` |
+| 5 to 8 | Other returns that nobody measured (the admission screen, flagged and unflagged returns, an arc past the carry's 900 s) | the session regional-loss |
+
+Doors 1, 2 and 4 were found without assuming one: every carried value folded on a network was compared with the raw phase minus code of its own signal, station-wide and satellite-wide shifts taken out, and an arc counts when its old level is more than 5 m and three of its own sigmas off (`doors.py`).
+
+## 3. How often, and what follows (engine without the key)
+
+Sixteen global mornings of six hours (2026 days 143 to 147 and 153 to 155, GPS and Galileo, and GPS alone) and eight Oregon days of 24 hours. `out/per_run.txt`, `out/sizes24.txt`.
+
+| networks | arcs reopened too narrowly: door 1 | door 2 | door 4 | satellites pulled by 10 cm and more after the first hour (by 1 m) | wrong integers after a pull |
+|---|---|---|---|---|---|
+| Oregon, days 311 and 313 to 319 | 115 | 21 | 145 | 55 (35) | 16 |
+| global, two systems, eight mornings | 9 | 1 | 23 | 0 | 0 |
+| global, GPS alone, eight mornings | 9 | 1 | 18 | 0 | 0 |
+
+- The 35 pulls of 1 m and more by door: 23 through door 1, 7 through door 2, 5 through door 4. One more, E31 on day 313, is no arc's fault: the satellite's reference station changed.
+- The wrong integers are the fourteen long wrong edges that regional-loss traced to a pull (its report 06) and the two on E33. Twelve came through door 1 at the source station (E33's two among them), three through door 2, one through door 4.
+- 172 more pulls on the Oregon days, of 10 cm to 0.62 m, have no door found. None is followed by a wrong integer known today.
+- In the global networks the fault exists and is harmless so far: many stations hold each satellite.
+
+## 4. Door 1: the step of a signal alone
+
+**Commit** 6c95d6f. With the key every signal reported at two epochs in a row has its own phase-minus-code step, read from the row's list of signals. Where the pair gives the step nothing changes, to the bit. A return after a gap stays with the gap check. Six unit cases (`test_band_step_by_signal.cpp`). Engine `gates/band_step_1222/exe/gnss_processor_bandstep.exe` (384a75ae874b0e61); these cases and the seven of the bad-epoch response pass in Release; the whole Debug suite is owed.
+
+**The narrower form was not taken.** Treating only a changed second signal would miss 28 of the 70 Oregon arcs of days 315 to 319 whose step is over 10 m: there a band is missing in one of the epochs or in both.
+
+**Forecast,** frozen 2026-12-22, 08:56, before the engine: `gates/band_step_1222/FORECAST_proof.md`. Day 317 with the key on and off, the 16 mornings, the simulator.
+
+## 5. Door 2: a kept band that stepped itself
+
+**Commit** a05e163. A band whose own phase minus code stepped by 5 m or more between two epochs in a row is implicated by both rules of the scope, and the drain of the receiver's flags frees it with the flagged ones. Its drop covers the step as any other. Five unit cases (`test_band_own_step.cpp`). Not compiled yet.
+
+**The bar of 5 m.** The 23 cases stepped by 7.2 to 223 m, 17 of them at RSBG00USA. Of 2,917 kept bands with a step on days 311 and 317 and one global morning, 13 passed 5 m: 11 slips of 13 m and more and two noisy ones of 5.9 and 6.6 m. A noisy band freed beside a flagged one costs one more arc reopened.
+
+## 6. Owed
+
+- Door 1: the runs of its forecast.
+- All doors on one engine: regional-loss's proof bed, seven Oregon days with the fourteen edges and E33 (`gates/regional_loss_1221/PROOF_BED_slip_mend.md`), read by the frozen reader of the session vrs-rover; the sixteen mornings; the simulator to the byte.
+- Whether door 3 still occurs once the others are shut.
+- The whole Debug suite before the branch is offered, then the arming question to the author.
+
+## 7. Doors 4 to 8: a return that nobody measured
+
+A carried arc that comes back after a break has two sound answers. Measured as clean, it keeps its level. Measured as shifted, it gives the level up (100 m, card BER). Where nobody could measure the break there was a third one: the level was kept as if it were clean, or reopened to the arc's birth sigma of 0.6 to 1 m about the old value.
+
+| door | the return | the old level before |
+|---|---|---|
+| 4 | one band before or after the gap, so that no pair spans it | kept, or the birth sigma where the receiver flags it |
+| 5 | a band that the admission screen (`network.adm_screen`) held back and lets in again | kept: the screen writes the pending-reseed mark alone, and the birth step clears it before the fold. The first open item of card [SCE](../cards/raim-qc/SCE-STATION-CODE-EVENT.md) |
+| 6 | flagged by the receiver, not measurable | the birth sigma |
+| 7 | neither flagged nor measurable | kept (`network.cycle_slip.gap_reentry_relevel_unmeasurable` off: missing evidence was not read as evidence of a slip) |
+| 8 | after more than the carry's 900 s, in the very epoch in which the arc passes them | the birth sigma |
+| beside them | the pair of signals changed across the gap: the check subtracts two different pairs and calls the return shifted, and a signal new in the pair has no step of its own on record | the birth sigma |
+
+**What the record shows.** Eight global mornings with two systems, engine without the key. An arc is judged when it lives two minutes or more after its return without another event. Its level is wrong when it lies over three stated sigmas from where it settles. Scripts and lists: `gates/regional_loss_1221/band/`.
+
+| return | with a carried level | judged | wrong |
+|---|---|---|---|
+| flagged, not measurable | 101 | 30 | 13, up to 12.6 m |
+| neither flagged nor measurable | 23 | 5 | 4, by 1.0 to 3.8 m |
+| through the admission screen | 1 | 1 | 1, by 10.2 m |
+| control: measured and clean | 427 | 201 | 0 |
+
+- **Through the screen** came seven returns in all kept networks. Two had a carried level, and both levels were wrong: VOIM00MDG G13, day 143, 04:13:30 (10.2 m at a stated 0.68 m), and GCGO00USA G27, day 153, 07:01:00 (3.9 m at 0.60 m).
+- **Past the 900 s:** BRNT00USA E09, day 314, 23:20:30, 122 m off and folded at 0.57 m; 38 such arcs on the Oregon days, 4 harmless ones on the eight mornings.
+- **What followed** on the global networks: no wrong integer, and no satellite's clock or phase bias moved by more than 5 mm at the two returns through the screen. In Oregon door 4 pulled satellites (section 3).
+
+**The signal's own step does not measure such a return.** At GCGO00USA the receiver moved phase and code together by 60 ms while the band was held back, without a flag. Phase minus code across the hold reads 2.7 m where the level is 3.9 m off. At KIT300UZB and VOIM00MDG the code scatters by 0.5 to 6 m from epoch to epoch.
+
+**The change.** With the key, one function decides how wide (`ambDropCoverVar`): a return that nobody measured gets 100 m, or its signal's own step where that is wider. Every door only reports what is known of the break, through one writer (`RelevelEpochState::latchReturn`), so that no door can leave a part of the record out. The 100 m are no tuned number. One epoch of code fixes a level to about a metre, so a level 10 m off leaves about a millimetre in the float; a unit case holds this. The key implies door 7's older switch, which alone reopens such a return to the birth sigma only.
+
+**Left as it is.** The signal check's "band regained" writes the same ineffective mark. On the eight mornings 108 of its 109 judged levels were right, so it should not act. A whole station held back for one epoch by the screen's guard keeps its levels: the guard doubts its own reference and not the phases, and no kept run holds a case.
+
+**Unit cases:** `tests/network/test_unmeasured_return.cpp`, sixteen, among them a band held back while its link holds an integer, which no kept run contains.
+
+## 8. Forecast for doors 4 to 8
+
+Frozen 2026-12-22, 10:37, before any engine, with two dated addenda: `gates/regional_loss_1221/build/FORECAST_doors.md`. The runs: the eight mornings with two systems; day 153 from 06:00 to 12:00 for GCGO00USA; the simulator, which holds no such return and must stay equal to the byte; one morning with the key off; Oregon day 317, which is also the proof bed's day. All of them carry door 2.
+
+## 9. What was on file, and the older key beside this one
+
+**On file before today** (found by the card census, report cards-census 01 of the week, 2026-12-22):
+
+| door | where | since |
+|---|---|---|
+| 1 and 6 | card [BER](BER_bad_epoch_response_2026-11-15.md), the description of `network.amb_float_drop_jump_k`: "a step formed across a signal-pair change, or not measured, gives nothing" | 2026-11-15 |
+| 2 | card BER, "Not covered: a slip on both bands at once" | 2026-11-15 |
+| 7 | the review of the branch before the adoption, [BRV](../record/refound/BRV_branch_since_main_review_2026-11-18.md), finding R2, ranked high; before it card [G](../record/cards/slip/CARD-G-GAP-REENTRY-RELEVEL.md), section 12.1, with 24 such returns in 12 hours | 2026-11-18; 2026-09-09 |
+| 5 | card [SCE](../cards/raim-qc/SCE-STATION-CODE-EVENT.md), section 10 | 2026-11-23 |
+
+R2 had two halves. The integer's half was answered on 2026-11-20: a held integer is given up at a return that nobody measured (`network.ring_fix.resume_response`). The carried level's half was not, and no register carried it. Door 7 is that half.
+
+**The older key.** `network.amb_float_drop_declared_var_m2` (card BER, order 3) was built on 2026-11-15 and never armed. It puts a floor under the reopened variance of every arc that a slip detector or the gap check has latched, whatever was measured. At 10,000 m2, that is 100 m, the two keys compare as follows:
+
+| door | the older key alone | this key |
+|---|---|---|
+| 1 | frees the arc: all 16 of day 317 are latched by such a detector | covers the step |
+| 2 | no: nothing latches the kept band | latches it and covers the step |
+| 3 | no: a RAIM drop is left out on purpose | not by itself: a RAIM drop follows another door, and whether it still happens once the others are shut is read on the proof bed |
+| 4 | where the return is latched, 16 of 17 on day 317 | yes |
+| 5 | no: nothing latches the band the screen lets back | latches it |
+| 6 | yes | yes |
+| 7 | no: nothing latches the return | latches it |
+| 8 | no: the drop past 900 s is not a latch | yes |
+| a pair that changed across the gap | yes, where the check calls it shifted | yes |
+| a small slip with a measured step, a flagged return measured as clean | **frees them too** | leaves the birth sigma, or covers the step |
+
+The last row is the difference in kind. The older key gives up every level that a detector doubts. This one gives up only a level about which nothing is known.
+
+**The two are not to stay side by side.** Two comparisons decide which one goes, both with their rule frozen before the runs: day 317 for door 1 (`runs_bs/_rap_BD1_n317_24`, `gates/band_step_1222/FORECAST_older_key.md`), and three of the eight mornings for door 6 and the first hour of a start, which card BER left open in its section 17.3 (`runs_um/_rap_UO_n143_6`, `_n144_6`, `_n146_6`, third addendum of `gates/regional_loss_1221/build/FORECAST_doors.md`). If they are the same thing for doors 1 and 6, the older key gives the width and this change keeps its latches. If not, the older key is removed.

@@ -33,10 +33,10 @@
  * withheld whole (every record of the constellation at the station, or of the satellite),
  * and the station keeps its other constellations.
  *
- * A record on no modelled band at all (the station spells BeiDou B1I as C1I and L1I, which the
- * priority list does not name) forms no row in the producer whatever the rule does, so it is
- * left alone and counted apart: under station scope a constellation none of whose records
- * carries a modelled band is not screened, and under satellite scope such a record is not.
+ * A record on no modelled band at all is left alone and counted apart: under station scope a
+ * constellation none of whose records carries a modelled band is not screened, and under satellite
+ * scope such a record is not. It forms no row when the priority list names none of its signals (BeiDou
+ * B1I spelled C1I and L1I); a listed code without its phase, or the reverse, can still form one.
  *
  * The time reference constellation is outside the rule: it carries no inter-system bias,
  * its clock is the receiver clock, and withholding it would remove the station's clock
@@ -61,7 +61,7 @@
  * ### Both edges are events
  *
  * A unit entering the withheld state (decoupling edge) and leaving it (re-coupling edge)
- * each write one @c ADMISSION / @c second_band event row and one log line naming the
+ * each write one @c ADMISSION / @c second_band event row and, for the run's first 200 edges, one log line naming the
  * station and the constellation (and the satellite under satellite scope), on the
  * transition only, never once per withheld epoch. The run-end report counts both edges,
  * the withheld records and the stations affected; a rule that withheld nothing is reported
@@ -99,7 +99,7 @@ namespace GnssProcessor {
      * @brief The signals of one constellation the producer can model, with their bands.
      *
      * Built once per epoch from the constellation's priority list and the network coverage
-     * gate (see @ref secondBandCandidates). A signal outside both maps is never modelled.
+     * gate (see @ref secondBandCandidates). Outside both maps a signal is modelled only as an extra channel of a band.
      */
     struct SecondBandCandidates {
         std::map<std::string, FrequencyBand> code;    ///< Admitted code signal ("C2I") to its band.
@@ -167,7 +167,7 @@ namespace GnssProcessor {
      */
     struct NetworkSecondBandCounters {
         long long epochs{ 0 };               ///< Epochs the seam ran (denominator).
-        long long records_screened{ 0 };     ///< Records screened (they carry at least one modelled band), summed over stations and epochs.
+        long long records_screened{ 0 };     ///< Records of the units tested, over stations and epochs (a station-scope unit counts whole).
         long long records_unmodelled{ 0 };   ///< Records of screened constellations left alone because none of the unit's records carries a modelled band.
         long long units_screened{ 0 };       ///< Units tested (station-constellations, or satellites under satellite scope).
         long long units_withheld{ 0 };       ///< Unit-epochs withheld.

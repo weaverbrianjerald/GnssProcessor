@@ -34,8 +34,8 @@
  * A fault that spoils the code and leaves the phase; the first ten minutes of a station, and of a resumed run; a column
  * that carries E5, whose frequency is too close; a line of sight whose ionosphere hardly changes.
  *
- * The numbers are constants of @ref NetworkBandIdentityConfig, the bound is a key.  The third phase is read here alone,
- * from the epoch's records: nothing is written into them, and no model sees it.
+ * The numbers are constants of @ref NetworkBandIdentityConfig, the bound is a key.  The third phase is read from the
+ * epoch's records: nothing is written into them, and no model row uses it (the slip layer's raw tiers read it too).
  */
 
 #include <deque>

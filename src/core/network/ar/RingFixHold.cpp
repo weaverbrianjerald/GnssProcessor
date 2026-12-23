@@ -20,7 +20,7 @@
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
-#include "network/driver/RunGroups.hpp"         // NetworkEngines (the slip channel)
+#include "network/driver/RunGroups.hpp"         // NetworkRunEngines (the slip channel)
 #include "network/driver/RunTypes.hpp"          // NetStation, RelevelEpochState
 #include "network/slip/RawObservables.hpp"      // SlipQcChannel (the truth's arcs, the gap resumptions)
 #include "network/solve/ChainChordTable.hpp"    // chainArcFamilies, chainWavelengthM
@@ -54,7 +54,7 @@ const RingFixLinkId* idOf(const NetworkRingFix& rf, const RingFixLink* p) {
 }
 
 /// The re-attachments through held links (network.ring_fix.held_first): one RINGFIX reattach row per released
-/// edge the walk took first, naming the link and the held links whose integers crossed its cuts unchanged.
+/// edge the walk took first, naming the link and the number of held links kept across its cuts.
 void traceHeldFirstReattachments(NetworkRingFix& rf, NetworkRunTraces& traces, const std::vector<NetStation>& stations,
                                  const GnssTime& t, const std::vector<RingFixCut>& cuts,
                                  const RingFixCutOutcome& cut_out) {
@@ -178,8 +178,8 @@ std::vector<RingFixCut> networkRingFixHoldCuts(NetworkRun& run, const NetworkEpo
             const bool usable = h != nullptr && hid != nullptr && !h->monitor_trip
                              && latched.count({r.station, r.sat, r.signal}) == 0;
             const long long n_held = (usable && hid->sig1 == r.signal) ? h->n1 : (usable ? h->n2 : 0);
-            // Whether the entry's held integer is the known step: chainEntryStep owns it.  Off, a usable entry is
-            // known, as before (network.ring_fix.entry_revalidate); on, its gap and its signature are asked too.
+            // Whether the entry's held integer is the known step: chainEntryStep owns it.  A usable entry is known;
+            // with entry_revalidate or a resume_response its gap is asked too, with the first its signature as well.
             RingFixEntryEvidence ev;
             ev.usable = usable;
             RingFixEntryVerdict verdict = chainEntryStep(ChainEntryKind::CutEntry, ev, false, rf.nn_max_if_m);
@@ -471,9 +471,9 @@ void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const R
     }
     networkRingFixTraceResumeEdges(run, ep, resumed);
     const std::vector<RingFixEvent> events = ringFixReleaseStep(rf, obs, now_s);
-    // Every cause re-opens the carried entries: a slip's and a refloat's drop already ran (the
-    // floor still binds where it left the entry tighter); the other causes re-open them here,
-    // unless something re-levelled them since the decision.
+    // Every cause re-opens the carried entries here, unless something re-levelled them since the decision.  A
+    // refloat's drop already ran (the floor still binds where it left the entry tighter); a slip's own drop
+    // follows in the vehicle's drop pass (networkAmbFloatDropEpoch), after this stage.
     for (const RingFixEvent& ev : events) {
         const RingFixLink& L = rf.links.at(ev.id);
         networkRingFixReopenCarry(run, ep, ev.id, ev.id.sig1, L.stamp1);
@@ -621,8 +621,8 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
 void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts,
                                        const std::set<net::ArcTuple>& latched, const std::vector<RingFixCut>& cuts) {
     // ---- From the run and the epoch ----
-    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the cascade links, the cascade counters, the cut candidates
-    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX cascade_release events
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: cascade links and counters, certified edges, cut candidates
+    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX cascade_to_tree events
     const std::vector<NetStation>& stations = run.setup.stations;
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;

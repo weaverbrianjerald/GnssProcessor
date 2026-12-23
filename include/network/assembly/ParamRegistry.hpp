@@ -11,8 +11,8 @@
  * (for example, the coupling rows shrank a clock term at one q while the fold
  * anchored the same clock at another).
  *
- * This header declares the kinds (@ref GnssProcessor::NetworkParamKind "NetworkParamKind") and one descriptor per kind
- * (@ref GnssProcessor::ParamSpec "ParamSpec"), built once at run start from the knob snapshot
+ * The kinds (@ref GnssProcessor::NetworkParamKind "NetworkParamKind") are declared in common/ParamRef.hpp; this header
+ * declares one descriptor per kind (@ref GnssProcessor::ParamSpec "ParamSpec"), built once at run start from the knobs
  * (@ref GnssProcessor::NetworkParamRegistry::build "NetworkParamRegistry::build") and held read-only on @c NetworkRunContext.  The
  * registry is read, never written, inside the epoch loop.  Per-instance runtime
  * dispositions (anchored, loose, reinit, departed) stay on the instance, decided by the
@@ -20,8 +20,8 @@
  *
  * Phase 1 scope (byte-identical by construction): the kinds and descriptors, the single
  * process-noise lookup for the border kinds (@ref GnssProcessor::NetworkParamRegistry::q "NetworkParamRegistry::q"), read by the
- * diagonal and dense folds, the CTU mirror, the anchor and the coupling builder in place
- * of their own per-kind selections, and the "model as armed" table
+ * decision the folds and the exact coupling update share (@c carryFoldDecide), the clock anchor, the coupling row
+ * builders, the clock-level monitor and the prior-residual census, and the "model as armed" table
  * (@ref GnssProcessor::NetworkParamRegistry::modelTable "NetworkParamRegistry::modelTable") written at run start and in the run-end tail.
  * The descriptor states what the configuration arms; it does not move any decision.
  */
@@ -48,7 +48,7 @@ enum class ParamQRule {
     RandomWalk,          ///< var += q · gap_s (q in m²/s).
     RandomWalkPerDegree, ///< SH ladder: q / n² per degree n ≥ 1, q at n = 0 (TECU²/s).
     AnchorElapsed,       ///< Q3 clock anchor: anchored at the anchor's q over the satellite's own elapsed time, loose at the legacy q until the guard re-validates.
-    RandomWalkPerEpoch,  ///< var += q · gap_s / epoch (q in m² per epoch; the in-block local carries).
+    RandomWalkPerEpoch,  ///< var += q · max(1, epochs of the gap), q in m² per epoch (in-block iono, receiver clock).
     GaussMarkov,         ///< x' = phi x + w, phi = exp(-gap/tau), var(w) = q (1 - phi²); q is the stationary variance (m²) at the zenith.
 };
 
@@ -64,8 +64,8 @@ enum class ParamRoute {
 };
 
 /**
- * @brief The events a carried instance responds to (the descriptor's
- *        @c on_slip, @c on_gap, @c on_handover, @c on_decouple and @c on_readmit).
+ * @brief The events a carried instance responds to: the index of the descriptor's policy masks
+ *        (@ref GnssProcessor::ParamSpec::on "ParamSpec::on").
  */
 enum class ParamEvent : int {
     Slip = 0,   ///< A discontinuity detected in the carried quantity: a cycle slip, a RAIM attribution, a receiver jump, the clock monitor's flag.
@@ -82,11 +82,11 @@ inline constexpr std::size_t kParamEvents = 5;
  * @brief The named responses, one value per thing a response does
  *        to a carried instance.
  *
- * Phase 3a declares which of these each kind uses on the run and counts every response at
- * its site (@c network/assembly/Responses.hpp); phase 3b gives each one implementation.
+ * The registry declares which of these each kind uses on the run, and each declared site counts its responses
+ * (@c network/assembly/Responses.hpp, which also holds the gap test and the gap prune that the carries share).
  */
 enum class ResponsePolicy : int {
-    Drop = 0,          ///< Variance back to birth strength, border regression and block row cleared, value kept (the float vehicle).
+    Drop = 0,          ///< Variance at birth strength or above, border regression and block row cleared, value kept (float vehicle).
     EraseAndRebirth,   ///< Entry erased; the next harvest re-creates it with fresh birth stamps.
     FreeEpoch,         ///< Not folded for one epoch (or one replay); the entry is kept and re-stashed from that epoch's data.
     GapSkip,           ///< Not folded while the gap since it was last seen exceeds the horizon; re-stashed from that epoch.
@@ -100,7 +100,7 @@ enum class ResponsePolicy : int {
     Discard,           ///< A parked or held entry dropped without a fold (a datum change, a return it was not consumed by).
     Loosen,            ///< Folded at the loose rate until a guard re-validates it (the clock anchor).
     Recouple,          ///< The guard re-validated a loosened instance: it folds at its anchored rate again.
-    Reinit,            ///< Folded at the re-initialization variance (the clock monitor's flag).
+    Reinit,            ///< Folded at the reinit variance on a clock or code-bias flag; a clock oscillator state re-set.
     Hold,              ///< Frozen and re-applied while a guard holds it.
     ReanchorAtTarget,  ///< A carried time link re-anchored at its absolute target.
 };
@@ -154,20 +154,20 @@ struct ParamSpec {
     double       tau_s{std::numeric_limits<double>::quiet_NaN()};
     double       var_floor_m2{0.0}; ///< Variance floor of the carried instance (m²; 0 = none).
     double       birth_var_m2{std::numeric_limits<double>::quiet_NaN()};  ///< Variance floor at an instance's birth (m²; 0 = none, NaN = the kind has no birth rule).
-    /// The gap horizon of a carried instance of the kind (s): the time unseen past which
-    /// it is no longer folded and is pruned (the test is
-    /// @c carryPastHorizon, the prune @c carryGapPrune, both in
-    /// @c network/assembly/Responses.hpp).  The double the kind's gap sites read, set from
-    /// the same knob whether or not the kind is carried on this run (as @ref q is), so a
-    /// site reads it in place of the knob: network.phase_leveling_max_gap_s for the
-    /// ambiguity, the wet delay and the receiver phase bias;
-    /// network.phase_colour_max_gap_s for the phase colour;
-    /// network.carry_iono_in_block_max_gap_s for the slant ionosphere under the block
-    /// carry; network.carry_rx_clock_max_gap_s for the receiver clock;
-    /// the constant @c kRxCbMaxGapS for the receiver code bias.  NaN for a kind with no
-    /// gap horizon declared here: the slant ionosphere with the in-block carry unarmed,
-    /// and the border kinds, whose gap response is READMIT's park (its expiry, a GapPrune
-    /// of the parked entry, runs on network.readmit_seed_horizon_s against the park time).
+    /// The gap horizon of a carried instance of the kind (s): the time unseen past which it is pruned
+    /// and no longer folded (the float vehicle still folds an ambiguity that returns past it, dropped to
+    /// birth strength or above).  The test is @c carryPastHorizon, the prune @c carryGapPrune, both in
+    /// @c network/assembly/Responses.hpp.  Set from the kind's knob whether or not the kind is carried on
+    /// this run (as @ref q is).  The prunes read it; the fold sites read the knob itself, the same double.
+    /// The knobs: network.phase_leveling_max_gap_s for the ambiguity, the wet delay and the receiver phase
+    /// bias; network.phase_colour_max_gap_s for the phase colour; network.carry_iono_in_block_max_gap_s for
+    /// the slant ionosphere under the block carry; network.carry_rx_clock_max_gap_s for the receiver clock;
+    /// the constant @c kRxCbMaxGapS for the receiver code bias.  Infinite for the station position under its
+    /// prior (a position outlives a gap, and nothing prunes it).  NaN for a kind with no gap horizon declared
+    /// here: the slant ionosphere with the in-block carry unarmed, the position without its prior, the
+    /// troposphere gradient, and the border kinds, of which the satellite clock and the code bias answer a gap
+    /// with READMIT's park (its expiry, a GapPrune of the parked entry, runs on
+    /// network.readmit_seed_horizon_s against the park time).
     double       gap_horizon_s{std::numeric_limits<double>::quiet_NaN()};
     ParamRoute   route{ParamRoute::NotCarried};  ///< The route a carried instance takes into the next epoch's solve.
     std::string  source;            ///< The knob(s) behind q, the floor and the route.
@@ -213,12 +213,12 @@ public:
     /**
      * @brief The single process-noise source for the border kinds.
      *
-     * The random-walk rate a carried border instance of @p kind is inflated at (m²/s):
-     * the satellite clock's legacy rate (which the clock anchor replaces per satellite
-     * while it holds the clock), the phase bias's and the code bias's.  For @c VtecSh it
-     * is the degree-0 rate of the legacy shell (TECU²/s); the per-degree ladder stays in
-     * @c CouplingRowBuilder::couplingQ and the SH prior inject until a later SH build re-arms
-     * them.
+     * The random-walk rate a carried border instance of @p kind is inflated at (m²/s): the satellite clock's
+     * legacy rate (which the clock anchor replaces per satellite while it holds the clock), the phase bias's (which
+     * network.sat_phase_bias_q_classes and network.sat_phase_bias_drift replace per satellite and band,
+     * @c networkPhaseBiasQ) and the code bias's.  For @c VtecSh it is the degree-0 rate of the legacy shell
+     * (TECU²/s); the per-degree ladder stays in @c CouplingRowBuilder::couplingQ and the SH prior inject until a
+     * later SH build re-arms them.
      *
      * @param kind The border kind.
      * @return The rate.
@@ -287,8 +287,8 @@ struct NetworkRunEndView;
 /**
  * @brief Run-end report: the parameter model as armed.
  *
- * The parameter model as armed at run end: the registry's table and
- * the carried instances per kind.
+ * The parameter model as armed at run end: the registry's table and the carried instances per
+ * kind, except two carried kinds the line leaves out, the phase colour and the station position.
  *
  * Gate: prints always.
  *

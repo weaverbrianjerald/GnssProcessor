@@ -5,7 +5,7 @@
  *
  * The satellite phase bias carries one stiff random walk by default (@c filter.process_noise.sat_phase_bias_q,
  * 1e-12 m^2/s).  The Block IIF L5 phase moves against L1/L2 along the orbit (up to 47 mm in 90 minutes on 2026 day
- * 146, card GL5C step 0), so a held L5 integer on such a satellite puts the motion into the pair's post-fit phase.
+ * 146), so a held L5 integer on such a satellite puts the motion into the pair's post-fit phase.
  * This estimator frees the band-5 phase-bias column of a satellite only while the satellite's own data show the
  * motion, with a rate that follows the measured change; a satellite that shows none (GPS III, the simulator) keeps
  * the stiff rate, so its run is unchanged by construction.
@@ -19,9 +19,9 @@
  * (0.2851, -1.5457, 1.2606).  Its 30 s step y is screened against the satellite's median step over its stations at
  * the epoch: |y - median| over its scale (the stated step sigma, or 1.4826 MAD of the epoch's deviations when
  * larger) beyond the two-sided normal quantile at @ref GnssProcessor::kPbDriftStepAlpha "kPbDriftStepAlpha" ends the
- * arc (a slip or a spike: never summed).  A loss of lock on any of the three phases, a missed epoch or a signal change
- * ends it too.  An arc continuous over the whole window gives its change, the sum of its steps inside the window
- * (D(now) - D(now - W): the station noise telescopes).
+ * arc (a slip or a spike: never summed).  A loss of lock on any of the three phases, a missed epoch, a signal change
+ * or an epoch with fewer than kPbDriftMinLinks steps of the satellite ends it too.  An arc continuous over the whole
+ * window gives its change, the sum of its steps inside the window (D(now) - D(now - W): the station noise telescopes).
  *
  * Per satellite, with n >= @ref GnssProcessor::kPbDriftMinLinks "kPbDriftMinLinks" such arcs: C the mean change over
  * them.  Null: white phase noise at the stated sigma, sigma_D = phase_std_m sqrt(a1^2 + a2^2 + a5^2) / a5 per epoch,
@@ -62,7 +62,7 @@ struct NetworkRun;
 struct NetworkEpoch;
 struct NetworkRunEndView;
 
-/// Two-sided level of the step screen: the false-trip rate stated for the slip tests (card GFI, stage 2: 1 per 1,000
+/// Two-sided level of the step screen: the false-trip rate stated for the slip tests (1 per 1,000
 /// link-epochs), as the three-carrier slip test uses (network/slip/ThreeCarrier.hpp).
 inline constexpr double kPbDriftStepAlpha = 1e-3;
 /// Arcs a satellite needs for a window statistic and a screen median: the smallest set whose median tolerates one
@@ -122,7 +122,7 @@ struct PhaseBiasDriftCounters {
     long long pbd_sat_epochs_tested{0};///< Satellite-epochs with a window statistic.
     long long pbd_rejects{0};          ///< ...of which rejected.
     long long pbd_steps{0};            ///< Arc steps screened.
-    long long pbd_steps_cut{0};        ///< ...of which beyond the screen (the arc restarts).
+    long long pbd_steps_cut{0};        ///< ...of which cut (the arc restarts): beyond the screen, or too few steps.
     long long pbd_arcs_reset{0};       ///< Arcs restarted for a loss of lock, a gap or a signal change.
     long long pbd_revalidated{0};      ///< Held band-5 cascade links released at an entry (cause "drift").
 };

@@ -485,7 +485,7 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
                              event_s);
         }
         stationOpenRefusals(run, ep, d, route, stat);
-        // The stations this sweep read under the bar: route C dates a later event from just after it.
+        // The stations reported (over congruence_report_sigma) yet under the bar: route C dates a later event from now.
         for (const auto& [s, v] : stat) {
             if (v >= ctx.knobs.open_screen_bar) continue;
             if (net::StationPositionCarry* pc = net::get(sta_rows, StationId{s}, &net::StationState::pos))
@@ -501,7 +501,7 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
         net::StationPositionOpening& o = *pc->opening;
         if (o.joined_s >= 0.0 || o.open_s < 0.0 || now_s < o.open_s) continue;
         // The limit: an opening the stability test has not ended in 2 hours is closed whatever its state, as at a
-        // rejoin, about the offsets carried now; the verdict reads the station again an hour later.
+        // rejoin, about the offsets carried now (the verdict's shield ended an hour after the opening's start).
         if (now_s >= o.open_s + kOpenLimitS - 1e-6) {
             std::array<double, 3> off{0.0, 0.0, 0.0};
             for (std::size_t a = 0; a < 3; ++a)

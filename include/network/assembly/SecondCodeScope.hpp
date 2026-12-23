@@ -8,7 +8,7 @@
  * `network.second_code_channel` a station also contributes, as code-only rows,
  * every allow-listed band-1 code it reports besides its latched canonical one.
  *
- * Three decisions in that mechanism are pure functions of their inputs, so they
+ * Four decisions in that mechanism are pure functions of their inputs, so they
  * are kept here and unit-tested directly (tests/network/test_network_second_code_scope.cpp):
  *
  *  - @ref GnssProcessor::secondCodeAllowEntryValid "secondCodeAllowEntryValid": what the loader accepts in
@@ -166,8 +166,8 @@ int networkSecondCodeScopeRunEnd(const NetworkRunEndView& v);
 /// @brief Run-scope counters of SecondCodeScope, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct SecondCodeScopeCounters {
     /// Run-end telemetry of the second code channel, including both cell edges.
-    /// Everything except @c rows / @c fallback_rows is reduced in the serial post-PASS-A
-    /// sweep; those two are summed from the per-station NetStation counters at
+    /// Everything except @c rows, @c fallback_rows and @c other_system_rows is reduced in the
+    /// serial post-PASS-A sweep; those three are summed from the per-station NetStation counters at
     /// teardown.
     ///
     /// @c rows == 0 and @c cells == 0 with the channel armed means the run exercised
@@ -187,7 +187,7 @@ struct SecondCodeScopeCounters {
         /// weight.
         long long other_system_rows = 0;
         long long isc_states_max = 0; ///< Receiver inter-signal states alive network-wide, maximum over epochs.
-        long long isc_reseeds = 0;    ///< States created at a station that had held that state before and was not restored by the receiver code-bias carry.
+        long long isc_reseeds = 0;    ///< States a station held before, not last epoch, and holds again (the receiver code-bias carry may restore them).
         /// (satellite, signal) columns that reached the >= 2-station registration bar
         /// only through companions, i.e. that would have had fewer than two supporting
         /// stations without the second code channel.  Per epoch, summed.  It measures

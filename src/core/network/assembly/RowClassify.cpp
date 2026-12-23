@@ -103,8 +103,8 @@ NetRowClass rowClassOfKind(ContributionKind k, double w) {
     switch (k) {
         case CK::ShIonoTie:
             return NetRowClass::IonoShRow;
-        // The station constraint rows and the phase-colour prior rows: no observation,
-        // no carry statement.  A hard gauge pin by its weight, a soft prior row otherwise.
+        // The station's constraint rows and prior rows outside the coupling region: no observation, though some
+        // aim at a carried value.  A hard gauge pin by its weight, a soft prior row otherwise.
         case CK::AmbiguityPin:
         case CK::Eq34RpbPin:
         case CK::Eq34RpbRankFloor:

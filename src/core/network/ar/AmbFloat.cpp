@@ -143,6 +143,8 @@ bool ambDropLatchDeclared(unsigned cause_bits) {
 double ambDropCoverVar(const BandBreak& b, double jump_k, NetworkAmbGapCover gap_cover) {
     if (b.kind == BandBreakKind::Adjacent)
         return jump_k > 0.0 ? (jump_k * b.step_m) * (jump_k * b.step_m) : 0.0;
+    // Nobody measured this return, so the old level has nothing to say: it is given up as after a measured shift.
+    if (b.unmeasured) return std::max(kAmbGapFreeVarM2, b.step_m * b.step_m);
     switch (gap_cover) {
         case NetworkAmbGapCover::Step: return jump_k > 0.0 ? (jump_k * b.step_m) * (jump_k * b.step_m) : 0.0;
         case NetworkAmbGapCover::Free: return b.declared_shift ? kAmbGapFreeVarM2 : 0.0;
@@ -221,8 +223,8 @@ void networkAmbFloatApplyDrops(
     constexpr unsigned kReentryBits =
         RelevelEpochState::kCauseGap | RelevelEpochState::kCauseWindup;
     // (1) Free-epoch latch: the arcs the slip detectors flagged this epoch. The set is
-    //     left in place because the phase-datum candidacy screen, the anchor-slip
-    //     handover staging and the harvest's statistics guards also read it. Only the
+    //     left in place because the wet delay's event response, the anchor-level hold and
+    //     the harvest's statistics guards read it after this pass. Only the
     //     response to a flag changes here: a bounded drop instead of skipping the inject.
     for (const auto& [sta, amb_key] : relevel.free_ambs) {
         const std::optional<ArcId> arc = net::arcKey(sta, amb_key);
@@ -245,10 +247,12 @@ void networkAmbFloatApplyDrops(
         const BandBreak* brk = bt == relevel.band_break.end() ? nullptr : &bt->second;
         const double cover_m2 =
             brk ? ambDropCoverVar(*brk, ctx.knobs.amb_drop_jump_k, ctx.knobs.amb_drop_gap_cover) : 0.0;
-        const bool gap_break = brk && brk->kind == BandBreakKind::Gap;
+        const bool unmeasured = brk && brk->unmeasured;
+        const bool gap_break  = brk && brk->kind == BandBreakKind::Gap && !unmeasured;
         if (gap_break) ++counters.n_amb_drop_gap_breaks;
-        // A declared break (a slip detector or the gap re-entry response, never a RAIM refloat alone) is a new
-        // unknown: network.amb_float_drop_declared_var_m2 floors its drop whatever the measured size.
+        if (unmeasured) ++counters.n_amb_drop_unmeasured;
+        // A declared break (a slip detector, the gap re-entry or the station-opening response, never a RAIM
+        // refloat alone) is a new unknown: network.amb_float_drop_declared_var_m2 floors its drop whatever its size.
         const auto cz = relevel.free_cause.find({sta, amb_key});
         const unsigned cbits = (cz == relevel.free_cause.end()) ? 0u : cz->second;
         double declared_m2 = 0.0;
@@ -261,11 +265,14 @@ void networkAmbFloatApplyDrops(
         if (acted && declared_m2 > cover_m2 && std::abs((*it).var - declared_m2) <= 1e-9 * declared_m2)
             ++counters.n_amb_drop_declared_floor;
         if (acted && cover_m2 > 0.0 && cover_m2 >= declared_m2 && std::abs((*it).var - cover_m2) <= 1e-9 * cover_m2) {
-            if (gap_break) {
+            if (unmeasured) {
+                ++counters.n_amb_drop_unmeasured_freed;
+            } else if (gap_break) {
                 ++counters.n_amb_drop_gap_cover;
                 counters.max_amb_drop_gap_cover_m = std::max(counters.max_amb_drop_gap_cover_m, std::sqrt(cover_m2));
             } else {
                 ++counters.n_amb_drop_jump_cover;
+                if (brk->by_signal) ++counters.n_amb_drop_jump_by_signal;
                 counters.max_amb_drop_jump_cover_m = std::max(counters.max_amb_drop_jump_cover_m, std::sqrt(cover_m2));
             }
         }
@@ -292,7 +299,10 @@ void networkAmbFloatApplyDrops(
     net::forEach(ctx.entities.arcs, &net::ArcState::amb, [&](const ArcId& id, LocalCarry& lc) {
         const double gap = pl_now_s - lc.last_seen_s;
         if (!(gap > max_gap_s)) return;
-        const bool acted = dropAt(lc, id.station.index, net::satKey(id.sat));
+        // Nobody carried the level across so long an absence.  The prune erases the arc after this epoch's harvest,
+        // but one that returns in this very epoch still folds it: under the key it is given up there too.
+        const bool acted = dropAt(lc, id.station.index, net::satKey(id.sat),
+                                  ctx.knobs.amb_drop_jump_by_signal ? kAmbGapFreeVarM2 : 0.0);
         if (acted) ++n_stale;
         else       ++n_idem;
         // Tally a drop that changed the carried prior (as in loop (1)).
@@ -405,8 +415,8 @@ long long networkAmbFloatDeclaredHandover(
         const double delta = in_it->value_abs;
         if (!(std::abs(delta) > 0.0)) {
             // Already in the new basis (Δ = 0): the transform is the identity. Mark the
-            // family handled (the caller does not erase it) and continue. This is the
-            // common case when the same station re-pins itself.
+            // family handled (the caller does not erase it) and continue. A station that
+            // re-pins itself never gets here: it is no handover.
             handled_out.insert({sat, sig});
             ++counters.n_amb_sts_identity;
             continue;
@@ -431,8 +441,8 @@ long long networkAmbFloatDeclaredHandover(
             ++counters.prm_pbhold_unmoved_at_shift;
         // ---- Exactness self-check (the same test networkHandoverStransform makes with
         //      selfcheck_ok).
-        //      The incoming anchor's column now reads 0, which is what its w = 1e10 pin
-        //      asserts.
+        //      The incoming anchor's carried level now reads 0. Its w = 1e10 pin asserts the
+        //      handover's target instead, its level in the outgoing frame.
         const double x_post = in_it->value_abs;
         const bool ok = std::abs(x_post) <= kStsExactTolM;
         if (!ok) ++counters.n_amb_sts_selfcheck_fail;
@@ -493,9 +503,9 @@ void networkAmbFloatDropEpoch(NetworkRun& run, const NetworkEpoch& ep, EpochEven
     networkResponseLatchTally(ctx, events);
     networkAmbFloatApplyDrops(ctx, config_, log, stations, amb_elev_of,
                               se.time.week, se.time.tow, pl_now_s, events);
-    // The wet delay of a station with a slip latch takes its event response here, on the
-    // same latch and before PASS B, so the station's block folds no wet-delay prior this
-    // epoch.  No-op unless the in-block wet-delay carry is armed under this vehicle.
+    // The wet delay of a station with a slip latch takes its event response here, on the same latch and
+    // before PASS B: its carried prior is erased or, with network.zwd_event_inflate_m positive, kept with that
+    // added to its sigma in quadrature.  No-op unless the in-block wet-delay carry is armed under this vehicle.
     networkZwdEventResponse(run, ep, events);
 }
 
@@ -554,6 +564,16 @@ int networkAmbVehicleRunEnd(const NetworkRunEndView& v) {
                   "took their variance from the band's phase-minus-code step (largest sigma {:.2f} m).",
                   ctx.knobs.amb_drop_jump_k, ctx.counters.n_amb_drop_jump_cover,
                   ctx.counters.max_amb_drop_jump_cover_m);
+    if (ctx.knobs.amb_drop_jump_by_signal) {
+        log->info("Network (step of a signal alone, network.amb_float_drop_jump_by_signal): {} of those drop(s) took the "
+                  "step of a signal whose partner had changed or was missing.",
+                  ctx.counters.n_amb_drop_jump_by_signal);
+        log->info("Network (returns nobody measured, network.amb_float_drop_jump_by_signal): {} latched drop(s) at a "
+                  "return whose break nobody measured; {} gave up the old level (sigma {:.0f} m, or the signal's own "
+                  "step where wider).",
+                  ctx.counters.n_amb_drop_unmeasured, ctx.counters.n_amb_drop_unmeasured_freed,
+                  std::sqrt(kAmbGapFreeVarM2));
+    }
     if (ctx.knobs.amb_drop_declared_var > 0.0)
         log->info("Network (drop floor on declared breaks, network.amb_float_drop_declared_var_m2 {:.1f}): {} latched "
                   "drop(s) declared by a slip detector or a gap return; {} took their variance from the floor.",

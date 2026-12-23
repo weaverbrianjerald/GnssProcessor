@@ -11,8 +11,8 @@
  * colour is armed), a float ambiguity for each phase signal, and a receiver code bias for each
  * code signal the receiver-bias rule names (measurement/ReceiverBias.hpp).  A parameter that is
  * needed and not held is born; one that is held and not needed is pruned, with no grace epoch;
- * an ambiguity marked for a re-seed is given a new value.  The shared satellite parameters
- * (clocks and phase and code biases) are admitted apart (network/assembly/SharedAdmission.hpp).
+ * an ambiguity marked for a re-seed is given a new value.  Admitted apart are the shared satellite parameters (clocks
+ * and phase and code biases: SharedAdmission.hpp) and the chain's receiver phase biases (solve/PhaseAnchorEpoch.cpp).
  *
  * ### The order
  *
@@ -20,7 +20,7 @@
  * are already known:
  *  1. the first-epoch inter-system biases, from the code of each constellation against the
  *     time reference;
- *  2. the slant ionospheres, from the dual-frequency code that the bias product corrects;
+ *  2. the slant ionospheres, from the dual-frequency code that the bias product corrects (0 without such a pair);
  *  3. the phase colours (value 0);
  *  4. the receiver clock, once, from the time reference's code, when it is still cold and the
  *     cold-clock seed is armed;
