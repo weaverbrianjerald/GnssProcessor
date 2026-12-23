@@ -358,6 +358,24 @@ void networkHandoverStransform(NetworkRunContext& ctx,
                                const std::set<char>& changed_consts,
                                const std::vector<std::string>& registered_clock_sats, EpochEvents& events);
 
+/**
+ * @brief Takes this epoch's transform after the rows back: the epoch ends without a stored solution.
+ *
+ * The handover baseline (@c prev_pivot) advances at the emission only, so the next epoch detects the same change
+ * again and transforms the carried clocks again.  Left in the incoming datum they would then gain the incoming pivot's
+ * variance at every further such epoch; and when the outgoing pivot is elected again no change is seen, and all
+ * clocks of the constellation would fold wrong by @c c0.  The coupling terms on the clocks are still in the outgoing
+ * datum too (the harvest did not run).  The transform before the rows keeps its own record
+ * (@c networkHandoverStransformBeforeRows) and is not touched here.
+ *
+ * Called by @c networkSolveSkip (network/solve/SolveGlue.hpp).  An exit before the transform has no record.
+ *
+ * @param run The run; written: the carried clocks and, for the dense kernel, their joint block, the counter and a
+ *            STRANSFORM @c sts_undone row a constellation.
+ * @param ep  The epoch, read: @c se.time, @c events.handover.sts_before.
+ */
+void networkHandoverStransformWithheld(NetworkRun& run, const NetworkEpoch& ep);
+
 // ---- Run-end reports ----
 
 struct NetworkRunEndView;

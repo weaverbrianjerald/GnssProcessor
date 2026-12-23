@@ -463,6 +463,7 @@ NetworkSolveGlueResult networkSolveSkip(NetworkRun& run, const NetworkEpoch& ep,
     if (row.tail) row.tail(run, ep, f);
     networkRingFixWithheldEpoch(run, ep);   // the decision, which would note the links, does not run
     clockAnchorWithheldEpoch(ctx, ep.clock.pl_now_s);   // nor the stash, which would store what the fold has stamped
+    networkHandoverStransformWithheld(run, ep);   // nor the emission, which would move the handover's baseline
     prev_week = se.time.week; prev_tow = se.time.tow;
     NetworkSolveGlueResult result;
     result.action = EpochAction::SkipEpoch;

@@ -248,6 +248,13 @@ struct EpochEvents {
         std::set<char> sts_consts;               ///< Constellations whose carry the transform re-expressed (the fold skip is released).
         std::map<char, double> sts_c0;           ///< The coefficient applied per constellation (m).
         std::map<char, StsDense> sts_dense;      ///< The dense kernel's record, per constellation.
+        /// The carried clocks of a constellation as they stood before this epoch's transform after the rows.  An
+        /// epoch that ends without a stored solution puts them back (networkHandoverStransformWithheld).
+        struct StsBeforeTransform {
+            std::map<std::string, std::pair<double, double>> clocks;   ///< Satellite -> value (m), variance (m^2).
+            std::shared_ptr<const SharedCarryCov> block;   ///< The joint block, with the dense kernel (else null).
+        };
+        std::map<char, StsBeforeTransform> sts_before;   ///< One record a constellation transformed after the rows.
     };
     /// The code-bias datum the solve built.
     struct CodeDatum {
