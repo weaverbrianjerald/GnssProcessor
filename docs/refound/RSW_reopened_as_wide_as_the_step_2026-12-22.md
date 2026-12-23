@@ -158,7 +158,7 @@ Six of the 1,022 levels (three links) had already been missing for three to four
 **Two defects beside the mend** (found by the documentation session, `gates/latex_docs_1222/CODE_FINDINGS_2.md`):
 
 - *The return test subtracts two different pairs of signals (wire_rt-14).* Covered. With the key the test no longer compares two different pairs. The return counts as unmeasured and its arcs are given up. This has a price: on the eight mornings 62 such arcs carry a level, 41 of them are given up already without the key, and 21 more will be with it. Of the 8 that can be judged 3 were right. An arc's own phase minus code, good to a metre, could not have cleared it. The number with the key comes from the proof runs.
-- *A band that the admission screen has refused enters the solve at full weight in an epoch with fewer than four usable satellites (net_ops-5).* No door covers it, so it is mended beside them, without a key: the band stays out, its record is left as it is, and such an epoch counts neither for nor against the heal. No kept run holds a case. Unit case `ARefusedBandStaysOutWhileItsStationRunsLow`.
+- *A band that the admission screen has refused enters the solve at full weight in an epoch with fewer than four usable satellites (net_ops-5).* No door covers it. Its mend is a commit of its own without a key (665d7dd), merged only when a run that plants the case has been read (`runs_um/_rap_UN_thin_1`, forecast TH1 to TH3): the band stays out, its record is left as it is, and such an epoch counts neither for nor against the heal. No kept run holds a case. Unit case `ARefusedBandStaysOutWhileItsStationRunsLow`.
 
 **Which test judges a return after an absence, and with what bar** (question of the refactor session's report 14, item A10).
 
