@@ -1899,6 +1899,9 @@ struct ClockOscPred {
 /// re-validation of invariant #7.  Every transition is an event with an identity.
 struct ClockAnchorSat {
     double t_last{0.0};        ///< continuous-GPS seconds of this satellite's last fold (0 = never).  The anchor inflates over `pl_now_s − t_last`, never over the global epoch dt: every skip path (gate withhold, σ̂₀ withhold, solve failure) advances prev_tow while the carry survives, so the global dt understates a stale carry's age without bound.  The same rule as the clock model's P0-3 / R11 handling.
+    /// @c t_last before this epoch's fold (0 = none).  An epoch that ends without a stored solution takes its fold back
+    /// out: the carried value is as old as it was.
+    double t_before{0.0};
     double last_value{0.0};    ///< prior mean folded this epoch (the guard's μ)
     double last_var_eff{0.0};  ///< prior variance folded this epoch (the guard's P⁻; marginal, so it is identical on the diagonal and dense D2 branches)
     int    in_band{0};         ///< consecutive in-band epochs accumulated while LOOSE

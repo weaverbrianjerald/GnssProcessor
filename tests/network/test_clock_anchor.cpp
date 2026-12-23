@@ -223,6 +223,31 @@ TEST(ClockAnchorFold, AnchoredFoldUsesPerSatelliteElapsedTime) {
     EXPECT_EQ(ctx.counters.cta_folded_anchored, 1);
 }
 
+// An epoch that ends without a stored solution leaves the carried value as old as it was: the fold's stamp is taken
+// back, however many such epochs follow and however often one of them folds again, until the bound on the age acts.
+TEST(ClockAnchorFold, AWithheldEpochDoesNotRejuvenateTheCarriedClock) {
+    Loaded L("withheld", kArmed);
+    NetworkRunContext ctx(L.cfg, L.cfg.getNetworkConfig());
+    clockAnchorBeginEpoch(ctx);
+    clockAnchorFoldVariance(ctx, "G01", 1e-3, 30.0, 1000.0, 0.0);   // the last epoch with a stash
+    ctx.carry.clk_anchor.sat["G01"].anchored = true;
+    for (const double now : {1030.0, 1060.0, 1090.0}) {
+        clockAnchorBeginEpoch(ctx);
+        const auto f = clockAnchorFoldVariance(ctx, "G01", 1e-3, 30.0, now, 0.0);
+        EXPECT_TRUE(f.anchored);
+        EXPECT_DOUBLE_EQ(f.var_eff, 1e-3 + ctx.knobs.cta_q * (now - 1000.0));
+        clockAnchorFoldVariance(ctx, "G01", 1e-3, 30.0, now, 0.0);   // the within-epoch re-solve folds again
+        clockAnchorWithheldEpoch(ctx, now);
+        EXPECT_DOUBLE_EQ(ctx.carry.clk_anchor.sat.at("G01").t_last, 1000.0);
+    }
+    clockAnchorBeginEpoch(ctx);
+    const auto stale = clockAnchorFoldVariance(ctx, "G01", 1e-3, 30.0, 1130.0, 0.0);   // 130 s: past the bound of 120 s
+    EXPECT_TRUE(stale.decoupled);
+    // An exit before the fold has nothing to take back.
+    clockAnchorWithheldEpoch(ctx, 1160.0);
+    EXPECT_DOUBLE_EQ(ctx.carry.clk_anchor.sat.at("G01").t_last, 1130.0);
+}
+
 TEST(ClockAnchorFold, StaleCarryFallsBackToLooseAndFlagsTheEdge) {
     Loaded L("stale", kArmed);
     NetworkRunContext ctx(L.cfg, L.cfg.getNetworkConfig());

@@ -413,6 +413,16 @@ void clockAnchorFoldCommit(NetworkRunContext& ctx, const std::string& sat,
 ///             reset; a no-op unless the anchor is armed)
 void clockAnchorBeginEpoch(NetworkRunContext& ctx);
 
+/// @brief Takes this epoch's folds back out of the satellites' ages: the epoch ends without a stored solution.
+///
+/// The fold stamps the epoch, the stash stores the value.  At an exit behind the fold (above the sigma0 ceiling, a
+/// failed solve) the stash does not run, so the carried clock keeps the age it had, and the bound
+/// @c network.clock_anchor_max_gap_s counts it.  At an exit before the fold nothing was stamped.  The guard's
+/// transitions stand: a satellite it has let go stays let go.
+/// @param ctx   run context (written: the satellites' @c t_last)
+/// @param now_s the epoch (continuous GPS seconds)
+void clockAnchorWithheldEpoch(NetworkRunContext& ctx, double now_s);
+
 /// @brief The guard: test every folded satellite's generalized predicted
 ///        residual, decouple and mark anchored trips, withdraw their priors and
 ///        re-solve, and run the LOOSE to ANCHORED re-validation.

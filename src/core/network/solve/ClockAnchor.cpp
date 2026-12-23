@@ -321,6 +321,12 @@ void clockAnchorBeginEpoch(NetworkRunContext& ctx) {
     ctx.carry.clk_anchor.stepped.clear();
 }
 
+void clockAnchorWithheldEpoch(NetworkRunContext& ctx, double now_s) {
+    if (!ctx.knobs.cta_on) return;
+    for (auto& [sat, st] : ctx.carry.clk_anchor.sat)
+        if (st.t_last == now_s) st.t_last = st.t_before;
+}
+
 ClockAnchorFold clockAnchorFoldVariance(NetworkRunContext& ctx,
                                         const std::string& sat,
                                         double prev_var, double dt_epoch,
@@ -423,6 +429,7 @@ void clockAnchorFoldCommit(NetworkRunContext& ctx, const std::string& sat,
         ++ctx.counters.cta_folded_loose;
         ++ctx.counters.mgnss.anchor_folds_loose[constellationKey(systemOfSat(sat))];      // per constellation
     }
+    if (st.t_last != pl_now_s) st.t_before = st.t_last;   // a second fold of the epoch (a re-solve) keeps it
     st.t_last          = pl_now_s;
     st.last_value      = value;
     st.last_var_eff    = f.var_eff;
