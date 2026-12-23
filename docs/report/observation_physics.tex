@@ -461,7 +461,8 @@ The variation depends on the nadir angle $\eta$ and on the azimuth $\alpha_{\mat
 The ANTEX format counts this azimuth from $\bodyy$ toward $\bodyx$. The model interpolates the grid of the file linearly
 in both angles and keeps the last value beyond the last nadir angle. In \texttt{igs20.atx}, the antenna file of the IGS,
 only the grids of Galileo and QZSS satellites depend on the azimuth.
-\deviation{The code counts the azimuth from $\bodyx$ toward $\bodyy$, the mirror image of the format. For a receiver on
+\deviation{Without \texttt{model\_corrections.satellite\_pcv\_azimuth\_from\_y} (default off) the code counts the azimuth
+from $\bodyx$ toward $\bodyy$, the mirror image of the format. For a receiver on
 the ground the error reaches \SI{8.5}{mm} on E5a of the first Galileo satellites (IOV) and \SI{1.4}{mm} on the later
 ones (FOC). The simulator has the same error, so simulated data do not show it.}
 

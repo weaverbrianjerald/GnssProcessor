@@ -363,10 +363,9 @@ the direction of the azimuth $\azim$, at the coordinates
 Here $\geolat_\rx$ and $\geolon_\rx$ are the latitude and the longitude of the receiver. The engine inserts the geodetic
 latitude, as other readers of IONEX files do. The pierce point is then up to $0.19^\circ$ away from that of a purely
 spherical calculation.
-\deviation{The arcsine of \Cref{eq:atmos-ipp-lon} is right only while the longitudes of the receiver and the pierce
-point differ by less than $90^\circ$. When the line of sight passes beyond a pole, the right term is $\pi$ minus the
-arcsine, and the code omits this case. At elevations above $10^\circ$ this concerns only receivers beyond a latitude of
-$77^\circ$. At $82.5^\circ$ the pierce point is up to $11^\circ$ off.}
+When the line of sight passes beyond a pole, the longitudes of the receiver and the pierce point differ by more than
+$90^\circ$, and the engine takes $\pi$ minus the arcsine, with the sign of the arcsine. At elevations above $10^\circ$ this
+concerns only receivers beyond a latitude of $77^\circ$.
 
 \paragraph{Interpolation.}
 The engine interpolates each map bilinearly in latitude and longitude, and linearly in time between two maps. Because the

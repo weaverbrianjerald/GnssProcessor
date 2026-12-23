@@ -196,9 +196,8 @@ $\sigl$ at the return. The change is \emph{measurable} when both epochs have two
 Two switches decide how weak evidence counts. With $\kappa_{\mathrm{lli}}$ a reported loss of lock counts as a slip. With
 $\kappa_{\mathrm{unm}}$ a change that the test cannot measure counts as one too. After a slipped return the network frees
 both bands.
-\deviation{The code counts every bit of the loss-of-lock indicator, also bit~2, which reports no loss of lock. It
-therefore frees an arc with this bit at each return. The code also does not check that both epochs hold the same two
-signals. After a change of a signal it compares different ambiguities, and the return counts as slipped.}
+\deviation{The code does not check that both epochs hold the same two signals. After a change of a signal it compares
+different ambiguities, and the return counts as slipped.}
 
 \paragraph{Test of a signal.}
 A receiver can lose one signal and keep another. The satellite then stays present, and the first test sees no gap. The

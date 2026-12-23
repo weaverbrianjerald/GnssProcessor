@@ -299,8 +299,8 @@ Two settings refine the rule for a single receiver:
 \item \texttt{lli\_taken\_signals\_only} (default off, on in the reference configurations) counts a bit only on a phase
   that the receiver's filter takes. A phase counts as taken once the filter has observed it on that satellite or a
   wide-lane pair has used it, the present epoch included.
-\item \texttt{lli\_one\_band\_reset} (default off) also acts at an epoch without a wide-lane pair. A counted bit on an
-  observed phase then resets the ambiguities of all observed phases of the satellite.
+\item \texttt{lli\_one\_band\_reset} (default off, on in the reference configurations) also acts at an epoch without a
+  wide-lane pair. A counted bit on an observed phase then resets the ambiguities of all observed phases of the satellite.
 \end{itemize}
 In the network the detector only leaves out the samples. The network responds to a reported loss with a rule of its own
 (\Cref{sec:slip-network-qc}).

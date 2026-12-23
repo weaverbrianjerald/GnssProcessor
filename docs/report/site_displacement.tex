@@ -217,8 +217,8 @@ and adds
 in the radial, north, and east directions. Here $A^{\mathrm{in}}$ and $A^{\mathrm{out}}$ are the in-phase and
 out-of-phase amplitudes of the line, with the index $R$ for the radial and $T$ for the horizontal part. The line K1 has
 the largest amplitude, \SI{12}{mm} in the radial part.
-\deviation{The code gives the term $A^{\mathrm{out}}_T\sin\chi$ in $\delta E$ the opposite sign. This changes the east
-component by at most \SI{0.16}{mm}.}
+\deviation{Without \texttt{model\_corrections.solid\_tide\_iers\_2007\_sign} (default off) the code gives the term
+$A^{\mathrm{out}}_T\sin\chi$ in $\delta E$ the opposite sign. This changes the east component by at most \SI{0.16}{mm}.}
 
 \paragraph{Long-period lines.}
 Five lines have periods from two weeks to 18.6 years and amplitudes below \SI{0.5}{mm} (Table 7.3b). Their argument
