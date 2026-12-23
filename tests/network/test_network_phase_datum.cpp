@@ -180,7 +180,9 @@ struct TiedGroups {
         // One station with one code row: a_r - c.
         Eigen::MatrixXd A_s = Eigen::MatrixXd::Zero(1, est.numShared());
         A_s(0, clock) = -1.0;
-        est.addStation(A_s, Eigen::MatrixXd::Ones(1, 1), Eigen::VectorXd::Ones(1), Eigen::VectorXd::Zero(1));
+        const Eigen::MatrixXd A_r = Eigen::MatrixXd::Ones(1, 1);
+        const Eigen::VectorXd w = Eigen::VectorXd::Ones(1), y = Eigen::VectorXd::Zero(1);
+        est.addStation(A_s, A_r, w, y);
         const auto tie = [&](Eigen::Index a, Eigen::Index b) {
             Eigen::MatrixXd H = Eigen::MatrixXd::Zero(1, est.numShared());
             H(0, a) = 1.0;
