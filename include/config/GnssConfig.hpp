@@ -2510,10 +2510,9 @@ namespace GnssProcessor {
          * channel the Kaula prior uses for satellite OSBs.  The between-station
          * differences are estimable, so the prior does not move them; the
          * common mode has almost no data information, so the prior sets it to
-         * zero mean over receivers.  It is not a post-reduce cross-station
-         * @ref NetworkNormalEquations::SumZeroGauge, because
-         * @c NetworkEstimator::solve does not compose a post-reduce Woodbury
-         * gauge with the DD priors.  Requires @c estimation.estimate_ifb:
+         * zero mean over receivers.  It is not a gauge folded across stations after
+         * the reduction, because two such folds (the DD priors are one) do not
+         * compose: each reads the unmodified local factors.  Requires @c estimation.estimate_ifb:
          * without an explicit receiver-DCB state there is nothing to gauge and
          * the toggle is inert (warned).  Default false ⇒ byte-identical.
          *

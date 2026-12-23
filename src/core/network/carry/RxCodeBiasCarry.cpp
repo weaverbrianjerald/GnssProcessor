@@ -380,8 +380,8 @@ void networkRxCbPriors(StationCarryFrame& carry) {
         // The receiver-side counterpart of the satellite code-bias
         // sum-to-zero, realized pre-reduce through the same diagonal
         // prior channel the satellite OSBs use, not as a
-        // post-reduce cross-station SumZeroGauge: NetworkEstimator::solve
-        // correctly refuses to compose a post-reduce Woodbury gauge with
+        // gauge folded across stations after the reduction: such a fold
+        // does not compose with
         // the DD priors (both fold against the same cached local
         // factors; ambiguities and code biases are correlated through the
         // observation rows, so "disjoint columns" does not make it exact).

@@ -121,7 +121,7 @@ HarvestBorder networkHarvestBorderBegin(NetworkRun& run, const NetworkEpoch& ep)
     // the free shared border can be stashed in a layout-stable (identity-keyed) form.
     // Empty and unused on the legacy diagonal path → byte-identical.
     std::map<Eigen::Index, CoupledShared>& col2desc = border.col2desc;
-    Eigen::MatrixXd& cov_df = border.cov_df;   // shared covariance, datum-pinned + ensemble-gauge cols zeroed
+    Eigen::MatrixXd& cov_df = border.cov_df;   // shared covariance, datum-pinned cols zeroed
     // The clones' posterior regression on the rest of the border, once per
     // epoch (network/carry/ClockClone.hpp).  Inert off and when no clone is registered.
     ClockCloneHarvest& ccl_h = border.ccl_h;
@@ -158,14 +158,13 @@ HarvestBorder networkHarvestBorderBegin(NetworkRun& run, const NetworkEpoch& ep)
                                  est.vtecCoeffColumn(c.n, c.m, c.trig, lay.layer)); } catch (...) {}
                 }
         // P_prev,jj, with which a departed shared column is marginalized next epoch:
-        // the datum-frame marginal variance (datum-pinned and ensemble-gauge columns
-        // exactly 0, mirroring conditionalLocalVarianceDiag's frame).
+        // the datum-frame marginal variance (datum-pinned columns exactly 0, mirroring
+        // conditionalLocalVarianceDiag's frame).
         cov_df = est.sharedCovariance();
         for (const auto& p : plan.shared_datum)
             if (p.column >= 0 && p.column < cov_df.rows()) {
                 cov_df.row(p.column).setZero(); cov_df.col(p.column).setZero();
             }
-        est.zeroPhaseGaugeColumns(cov_df);
         ccl_h = networkClockCloneHarvestBegin(ctx, est, plan.shared_datum, col2desc);
         border.desc_of_col.assign(static_cast<std::size_t>(est.numShared()), nullptr);
         for (const auto& [col, desc] : col2desc)
@@ -240,7 +239,7 @@ std::vector<CoupledShared> networkHarvestCouplingRow(const Eigen::VectorXd& row,
             const double mj = row(j);
             if (std::abs(mj) <= thr) continue;          // sparsify near-zero entries
             if (!described(j)) continue;                // col not in the enumerated shared set
-            // A datum-pinned or ensemble-gauge column is kept in the row
+            // A datum-pinned column is kept in the row
             // (coefficient and its ŝ_prev RHS term) with p_prev = 0 ("exactly
             // known"; the zeroed cov_df diagonal mirrors
             // conditionalLocalVarianceDiag's frame).  The full regression row is
