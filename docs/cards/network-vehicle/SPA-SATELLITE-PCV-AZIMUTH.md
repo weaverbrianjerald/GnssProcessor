@@ -5,14 +5,14 @@
 - **id:** SPA
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Registered 2026-12-22. The ANTEX format counts a satellite antenna's azimuth from the body Y axis toward X. The engine counted it from X toward Y, the mirror image, in the network, at every user and in the simulator. Galileo's first satellites feel it (E11, E12, E19: up to 9.3 mm on E5a), GPS not at all. Eight finished networks follow the format's reading at 24 sigma. The mend is `model_corrections.satellite_pcv_azimuth_from_y`, default off. Owed: the record's two-system days with it.
+- **summary:** Registered 2026-12-22. The ANTEX format counts a satellite antenna's azimuth from the body Y axis toward X. The engine counted it from X toward Y, the mirror image, in the network, at every user and in the simulator. Galileo's first satellites feel it (E11, E12, E19: up to 9.3 mm on E5a), GPS not at all. Eight finished networks follow the format's reading at 24 sigma. The mend is `model_corrections.satellite_pcv_azimuth_from_y`, default off, armed 2026-12-23 in the 12 field reference files (section 5).
 - **dates in the text:** 2026-12-22
-- **knobs / posture:** `model_corrections.satellite_pcv_azimuth_from_y` (default false, UNVALIDATED, in no reference file) and the simulator recipe's `corrections.sat_pcv_azimuth_from_y` (default false).
+- **knobs / posture:** `model_corrections.satellite_pcv_azimuth_from_y` (default false; ARMED since 2026-12-23 in the 12 field reference files) and the simulator recipe's `corrections.sat_pcv_azimuth_from_y` (default false).
 - **code:** `Antenna::satellitePcvAzimuth` and its one use in `Antenna::getAntennaCorrection`, the snapshot fingerprint's row, `sim/EphemerisProvider`; the products' word in `products/NetworkProductIO` (`satellitePcvAzimuthFromY`, `checkContract`). Unit file `tests/test_satellite_pcv_azimuth.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_rA` (read), `D:/GnssProcessorSupport/runs_pcv` (the runs with the mend).
 - **source:** finding F4 of `gates/latex_docs_1222/CODE_FINDINGS.md` and the managing session's order of 2026-12-22; desk scripts `pcv_*.py`, `FORECAST_satellite_azimuth.md` and report `orbit-design_12.md`.
 
-**Outcome.** Open. The code and the format disagree, the observations side with the format, and the key is built default off. The three satellites hold integers on 83.6 % of their link-epochs against 89.3 % for the other Galileo satellites, and most of the Galileo holds the post-fit phase contradicts sit on them. The simulator's fixture was made with the mirrored reading and cancels it, so the simulator files keep the key off until a fixture is made anew.
+**Outcome.** Open. The code and the format disagree, the observations side with the format, and the key is armed in the field reference files since 2026-12-23 (section 5). The three satellites hold integers on 83.6 % of their link-epochs against 89.3 % for the other Galileo satellites, and most of the Galileo holds the post-fit phase contradicts sit on them. The simulator's fixture was made with the mirrored reading and cancels it, so the simulator files keep the key off until a fixture is made anew.
 
 ## 1. The fault
 
@@ -51,3 +51,14 @@ The engine's reading is in the computed range. If another reading is the true on
 1. The record's two-system mornings with and without the mend, networks and receivers on one setting. The forecast is frozen before the runs (`FORECAST_satellite_azimuth.md`). The runs do not wait for a build: an antenna file whose satellite tables are laid out in mirror image gives today's engine the format's reading, exactly.
 2. When an engine with the key exists: one network with the key against the same network on that file, products equal but for the word on the contract line and in the legend.
 3. The simulator's fixture made anew, if the key is armed.
+
+## 5. Armed 2026-12-23
+
+`model_corrections.satellite_pcv_azimuth_from_y` is true in golden_field_refound and through it in the two-system day files golden_field_n143..n147_refound and in the GPS-only field files golden_field_gps_refound and golden_field_gps_n143..n147_refound (12 files), by the author's word of 2026-12-23, "Activate the new options, commit and merge to remote", relayed by the managing session at 12:20. The two simulator files keep it off, a documented exception: their fixture carries the old convention.
+
+- **Verified by:** card SPA and orbit-design's runs on int's files (gates/orbit_design_1221/out/pk_read.txt and pk_contra_signoff.txt, read by the managing session): 580 cases, every exit code 0; with GPS alone not one number changes in eight networks and 272 receivers; of 256 paired starts with two systems none is worse by over 1 cm; with the sign test off the contradicted holds on E11, E12 and E19 fall from 26 to 6.
+- The built-in receiver's site WTZZ, listed apart: one of its 16 starts (short, day 145) is worse by 1.5 cm.
+- With the sign test off and each run's own bar, the contradicted holds of the other Galileo satellites go from 65 to 77 and those of GPS from 112 to 123; on one common bar they are 65 and 65, 112 and 111.
+- A network, its users and a fixture must share the reading. A network's products say satpcvaz=y and a user on the other reading is warned; stored products made before need false at the user.
+- A saved state is not resumed across the key: the fingerprint of the field reference files changes with it.
+- **Still to do:** its owner's second reading; the record's rerun on the armed files; the simulator's fixture made anew.

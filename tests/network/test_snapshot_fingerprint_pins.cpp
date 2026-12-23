@@ -72,7 +72,7 @@ std::filesystem::path armConfig(const char* run) {
 // The station position prior and its parameters are part of the fingerprint.  The two reference files below arm them since
 // 2026-12-21, so their values changed that day, and a snapshot written before it is not resumed by these files.
 TEST(SnapshotFingerprintPins, FieldGolden) {
-    checkPin(golden("golden_field_refound.json"), "55b393354312beea", false);
+    checkPin(golden("golden_field_refound.json"), "f7d292afa5406e26", false);
 }
 TEST(SnapshotFingerprintPins, SimGolden) {
     checkPin(golden("golden_sim_refound.json"), "1d3ca9536198e850", false);
