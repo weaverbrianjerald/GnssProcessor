@@ -62,6 +62,7 @@
 #include <cstdint>
 #include <deque>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -865,6 +866,7 @@ struct RingFixEvent {
 /// The run counters (the run-end line).
 struct RingFixCounters {
     long long epochs_decided{0};          ///< Epochs the decision ran.
+    long long withheld_links_kept{0};     ///< Unbroken runs kept over an epoch without a stored solution (link-epochs).
     long long decided{0};                 ///< Holds begun: decided by the rule, set by the oracle phase or inherited.
     long long decided_by_ring[8]{};       ///< Of them, by ring (index 7: ring 7 or more).
     long long held_link_epochs{0};        ///< Held links present at an epoch's decision.
@@ -1785,6 +1787,21 @@ std::vector<RingFixNnMonitorEdge> ringFixNnMonitorStep(RingFixNnMonitor& m, cons
 // ---- The steps (pure: unit-tested on hand-built epochs) ---------------------------------------
 
 /**
+ * @brief Keeps the unbroken runs of the links present at an epoch that ends without a stored solution.
+ *
+ * The decision asks how long a link has been a chord with a float without a pause above @ref kRingFixGapS, and it
+ * does not run at such an epoch.  At 30 s a single one would end the run of every link of the network.
+ *
+ * @param rf      The ring fix (written: the last chord time of the links kept).
+ * @param now_s   The epoch (continuous GPS seconds).
+ * @param present Whether both signals of a link have an ambiguity in the epoch's rows, off the tree.
+ * @return The links kept: present, and with an unbroken run up to this epoch.  A link that came back at this very
+ *         epoch, after a longer pause, is not kept, so its run starts at the next decision.
+ */
+long long ringFixPresentAtWithheldEpoch(NetworkRingFix& rf, double now_s,
+                                        const std::function<bool(const RingFixLinkId&)>& present);
+
+/**
  * @brief The window test of the decision (@ref ringFixDecideStep), shared with the re-attachment's candidates.
  *
  * Holds when both carried entries exist, neither band is latched, their re-level stamps (when stamped) are at least
@@ -2577,6 +2594,20 @@ void networkRingFixStationTally(NetworkRunContext& ctx,
  *            chain record, the latch), ep.pass_a.modeled (the elevations), ep.se.time, ep.clock.
  */
 void networkRingFixDecide(NetworkRun& run, const NetworkEpoch& ep);
+
+/**
+ * @brief What the ring fix notes of an epoch that ends at an exit of the solve, where its decision does not run.
+ *
+ * Called by @c networkSolveSkip (network/solve/SolveGlue.hpp).  The links the epoch's rows hold keep their unbroken
+ * runs (@ref ringFixPresentAtWithheldEpoch), and the links on its tree are stamped as at a decision, so one withheld
+ * epoch does not stop the decisions of the whole network for the event window.
+ *
+ * Gate: the ring fix's state and an armed chain record.
+ *
+ * @param run The run; written: @c ctx.carry.ring_fix (the links' last chord times, the last tree times, the counter).
+ * @param ep  The epoch, read: @c events.phase_datum.chain, @c assembly.asm_res, @c clock.pl_now_s.
+ */
+void networkRingFixWithheldEpoch(NetworkRun& run, const NetworkEpoch& ep);
 
 /**
  * @brief The near-null monitor (network.ring_fix.nn_monitor): an epoch observer, measure-only.

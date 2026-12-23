@@ -9,6 +9,7 @@
 
 #include "network/solve/SolveGlue.hpp"
 
+#include "network/ar/RingFix.hpp"                  // networkRingFixWithheldEpoch
 #include "network/ar/RingFixStopTest.hpp"          // stage 11a
 #include "network/assembly/BiasAdmission.hpp"      // stage 6 (and the Kaula prior fold of stage 2)
 #include "network/solve/ClockDatum.hpp"         // stage 3
@@ -460,6 +461,7 @@ NetworkSolveGlueResult networkSolveSkip(NetworkRun& run, const NetworkEpoch& ep,
                                  ctx.knobs.h_sigma0_census ? ctx.carry.ep_h_sigma0_census
                                                            : f.sigma0_adapt);
     if (row.tail) row.tail(run, ep, f);
+    networkRingFixWithheldEpoch(run, ep);   // the decision, which would note the links, does not run
     prev_week = se.time.week; prev_tow = se.time.tow;
     NetworkSolveGlueResult result;
     result.action = EpochAction::SkipEpoch;

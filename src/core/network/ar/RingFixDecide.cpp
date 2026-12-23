@@ -402,6 +402,16 @@ void cascadeLinksNotRead(NetworkRingFix& rf, NetworkRunTraces& traces, const std
     }
 }
 
+/// Stamps the epoch on the links that are tree edges of it (their event window opens when they leave the tree).
+/// Only a tree edge of the link's own bands counts: an arc that is a tree edge of another
+/// family (a third band's one-band tree) is not a tree link of the pair, and stamping it would refuse the
+/// pair link on that arc for as long as the other tree keeps it.  With every chain family a considered
+/// pair (dual frequency), every edge stamps.
+void stampTreeEdges(NetworkRingFix& rf, const ChainEpochObs& obs, double now_s) {
+    for (const ChainEdgeObs& e : obs.edges)
+        if (rf.signalOfConsideredPair(e.sys, e.signal)) rf.last_tree_s[{e.station, e.sat}] = now_s;
+}
+
 }  // namespace
 
 void networkRingFixDecideReports(NetworkRun& run, const NetworkEpoch& ep) {
@@ -414,6 +424,28 @@ void networkRingFixDecideReports(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- End of the bindings ----
     if (rf.reattach) reportUntiedOutcomes(rf, stations, now_s, t, traces);
     if (!rf.keep_refusals.empty()) reportKeepRefusals(rf, stations, t, traces);
+}
+
+void networkRingFixWithheldEpoch(NetworkRun& run, const NetworkEpoch& ep) {
+    // ---- From the run and the epoch ----
+    const ChainEpochObs* obs = ep.events.phase_datum.chain.get();
+    const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
+    const double now_s = ep.clock.pl_now_s;
+    // ---- End of the bindings ----
+    if (!run.ctx.carry.ring_fix || obs == nullptr || !obs->armed) return;
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the last tree and chord times, the counter
+    stampTreeEdges(rf, *obs, now_s);
+    std::set<net::ArcTuple> tree_arcs;
+    for (const ChainEdgeObs& e : obs->edges) tree_arcs.insert({e.station, e.sat, e.signal});
+    std::vector<std::optional<ChainAmbColumns>> cols(asm_res.size());   // formed at a station's first link
+    rf.counters.withheld_links_kept += ringFixPresentAtWithheldEpoch(rf, now_s, [&](const RingFixLinkId& id) {
+        if (id.station < 0 || static_cast<std::size_t>(id.station) >= asm_res.size()) return false;
+        if (tree_arcs.count({id.station, id.sat, id.sig1}) != 0 || tree_arcs.count({id.station, id.sat, id.sig2}) != 0)
+            return false;
+        std::optional<ChainAmbColumns>& c = cols[static_cast<std::size_t>(id.station)];
+        if (!c) c = chainAmbColumns(asm_res[static_cast<std::size_t>(id.station)]);
+        return c->count({id.sat, id.sig1}) != 0 && c->count({id.sat, id.sig2}) != 0;
+    });
 }
 
 RingFixDecideChain networkRingFixDecideChain(NetworkRun& run, const NetworkEpoch& ep) {
@@ -435,12 +467,8 @@ RingFixDecideChain networkRingFixDecideChain(NetworkRun& run, const NetworkEpoch
         trees[e.group].edges.emplace_back(e.child, e.parent, e.depth);
         root_of[e.group][e.child] = e.r1;
         root_of[e.group][e.parent] = e.r1;
-        // Only a tree edge of the link's own bands opens its event window: an arc that is a tree edge of another
-        // family (a third band's one-band tree) is not a tree link of the pair, and stamping it would refuse the
-        // pair link on that arc for as long as the other tree keeps it.  With every chain family a considered
-        // pair (dual frequency), every edge stamps, as before.
-        if (rf.signalOfConsideredPair(e.sys, e.signal)) rf.last_tree_s[{e.station, e.sat}] = now_s;
     }
+    stampTreeEdges(rf, obs, now_s);
     for (const ChainChordCycle& c : obs.chords) {
         cyc_of[{c.station, c.sat, c.signal}] = &c;
         trees[ringFixGroupOf(c.sat, c.signal)].chords.emplace_back(chainVertexKey(c.station), chainVertexKey(c.sat));

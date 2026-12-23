@@ -1267,6 +1267,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_stop_test.cpp
     tests/network/test_ring_fix_tree_edge.cpp
     tests/network/test_ring_fix_time_keys.cpp
+    tests/network/test_ring_fix_withheld_epoch.cpp
     tests/network/test_held_first_by_life.cpp
     tests/network/test_phase_family_codes.cpp
     tests/network/test_phase_family_v2.cpp
