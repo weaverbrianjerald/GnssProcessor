@@ -21,6 +21,8 @@ struct StateSnapshotCounters {
 
     double prev_tow = -1.0;    ///< GPS time of week (s) of the previous processed epoch; -1 before the first (the step is then 0)
     int    prev_week = -1;     ///< GPS week of the previous processed epoch; -1 before the first
+    double stash_tow = -1.0;   ///< GPS time of week (s) of the last epoch that stored its solution; -1 before the first
+    int    stash_week = -1;    ///< GPS week of that epoch; -1 before the first
     int    iod = 0;            ///< running IOD stamp handed to each solution epoch built for emission, incremented after each
     size_t n_emitted = 0,          ///< epochs emitted to the product
            n_skipped = 0,          ///< epochs skipped without an emission (the sigma0 withhold ceiling's skips are a subset)

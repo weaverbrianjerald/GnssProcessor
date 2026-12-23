@@ -125,7 +125,7 @@ void networkPreGatePriors(NetworkRun& run, const NetworkEpoch& ep, const SolveDa
     const std::shared_ptr<spdlog::logger>& log = run.log;
     NetworkSetupResult& setup = run.setup;
     NetworkEstimator& est = run.engines.est;
-    double dt = ep.clock.dt;
+    double dt = ep.clock.carry_dt;
     const bool   within_epoch_armed = ctx.knobs.within_epoch_armed;   // network.raim_within_epoch
     auto& sh_model = setup.sh_model;
     auto& sh_model2 = setup.sh_model2;   // dual-layer second shell (null on the single-layer path)
@@ -177,7 +177,7 @@ void networkPostGatePriors(NetworkRun& run, const NetworkEpoch& ep, const SolveD
     NetworkEstimator& est = run.engines.est;
     const SyncedEpoch& se = ep.se;
     const std::vector<std::string>& registered_clock_sats = ep.columns.registered_clock_sats;
-    double dt = ep.clock.dt;
+    double dt = ep.clock.carry_dt;
     double pl_now_s = ep.clock.pl_now_s;
     const bool   within_epoch_armed = ctx.knobs.within_epoch_armed;   // network.raim_within_epoch
     const bool brdc_rts = setup.brdc_rts;

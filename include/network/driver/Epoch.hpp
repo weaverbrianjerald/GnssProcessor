@@ -106,6 +106,9 @@ struct EpochClock {
     double dt{0.0};           ///< Seconds since the previous processed epoch, week-aware; 0 on the first.  (The DD-carry predict uses its own TOW-only step)
     double pl_now_s{0.0};     ///< This epoch in continuous GPS seconds.
     bool   carry_warm{false}; ///< The phase-leveling carry is past its warm-up (the emitted-epoch count reached network.phase_leveling_warmup_epochs).
+    /// Seconds since the last stash of the shared values, week-aware: what their process noise runs over.  The same
+    /// as @c dt unless an epoch in between ended without a stored solution; 0 before the first stash.
+    double carry_dt{dt};
 };
 
 /// The layout after PASS A.

@@ -491,6 +491,7 @@ struct SeedMirrorRun {
         ep = &fx->newEpoch(t);
         ep->solve.x_s = x;
         ep->clock.dt = 30.0;
+        ep->clock.carry_dt = 30.0;
         ep->columns.registered_code_keys = {{"G01", "C1C"}, {"E03", "C1C"}};
         networkStashStatus(fx->run(), *ep, ep->events);
     }

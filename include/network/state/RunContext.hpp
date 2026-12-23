@@ -3111,14 +3111,14 @@ namespace GnssProcessor {
      *
      * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx).
      *            Read: run.engines.est (est), run.log (log).
-     * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se.time (t), ep.clock.dt
+     * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se.time (t), ep.clock.carry_dt
      *           (dt).
      *
      * The former parameters, by binding:
      *   - @p ctx = run.ctx.
      *   - @p est = run.engines.est.
      *   - @p t = ep.se.time.
-     *   - @p dt = ep.clock.dt: the driver's inter-epoch step, the same value the fold receives.
+     *   - @p dt = ep.clock.carry_dt: the time since the last stash, the same value the fold receives.
      *   - @p log = run.log.
      */
     void networkCouplingExactPrepare(NetworkRun& run, const NetworkEpoch& ep);
