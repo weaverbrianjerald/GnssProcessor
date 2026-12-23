@@ -145,7 +145,7 @@ std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView
  * @brief The release of the satellite clock anchor on a step of the satellite's clock
  *        (@c network.clock_anchor_step_release).
  *
- * A satellite whose step is beyond its bar (@ref satelliteStepTest) goes into the epoch's
+ * A satellite whose step is beyond its bar (@ref satelliteStepTest; where steps are applied, below) goes into the epoch's
  * @c sat_clock_step, which the fold and the anchor's guard read; a step the pooled clock event rule has
  * already written there stays.  After the IF-TD driver on purpose: the driver keeps a reference reset of a
  * satellite it finds in that map, and this release must not change what the driver decides.  Writes the
@@ -153,9 +153,8 @@ std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView
  *
  * Where the run applies measured clock steps to its clocks (@c NetworkKnobs::cta_step_move) every step read also
  * goes into the epoch's @c sat_step_seen, with its own noise, whether it is more than that allows (@ref isClockStep at the
- * level of the network's pivots), and whether its stations bear it out (@ref kSatelliteStepShare).  That test is not the
- * release's own;
- * without the release nothing else is written then but the histories.
+ * level of the network's pivots), and whether its stations bear it out (@ref kSatelliteStepShare).  The release takes that
+ * test then, at the same level for each clock; without the release nothing else is written but the histories.
  *
  * @param v     The PASS A view of the epoch.
  * @param steps The satellites' steps (@ref passAClockStepReadStage).

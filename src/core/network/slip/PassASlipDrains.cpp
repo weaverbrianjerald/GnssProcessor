@@ -329,12 +329,14 @@ void passAClockStepReleaseStage(const PassAView& v, const std::map<std::string, 
         if (!nc.clock_anchor_step_release) continue;
         ++cnt.clock_step_read;
         if (s.reference_only) ++cnt.clock_step_read_reference_only;
-        if (!r.release) continue;
+        // Where steps are applied to the clocks the release takes their test, so what it names moves its value as well.
+        const bool   release = for_clocks ? slip_ev.sat_step_seen.at(sat).large || slip_ev.sat_step_seen.at(sat).split : r.release;
+        if (!release) continue;
         ++cnt.clock_step_released;
         if (std::abs(s.step_m) > cnt.clock_step_max_m) cnt.clock_step_max_m = std::abs(s.step_m);
         slip_ev.sat_clock_step.emplace(sat, s.step_m);
         v.traces.emitEvent(v.se.time, "T1_if_slip", "clock_step_release", sat, "",
-                           std::abs(s.step_m), r.bar_m, "release",
+                           std::abs(s.step_m), for_clocks ? clockStepBar(noise, level) : r.bar_m, "release",
                            fmt::format("step={:.4f};ordinary={:.4f};n={};reference_only={}", s.step_m,
                                        r.ordinary_m, s.n, s.reference_only ? 1 : 0));
     }

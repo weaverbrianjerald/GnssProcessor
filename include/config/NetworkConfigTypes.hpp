@@ -3019,13 +3019,13 @@ namespace GnssProcessor {
         std::vector<NetworkClockQClass> clock_anchor_q_classes{};
         /// @c network.clock_anchor_step_release: release a satellite's clock anchor at the epoch the network's phase
         /// shows its clock step.  The step is the satellite's own part of the IF-TD pool's
-        /// station x satellite fit about its constellation's median (network/slip/SatelliteStep.hpp); beyond the
-        /// larger of @ref clock_anchor_step_release_floor_m and @ref clock_anchor_step_release_k times the satellite's
-        /// own ordinary step the satellite enters @c EpochEvents::Slip::sat_clock_step, and the anchor answers as it
+        /// station x satellite fit about its constellation's median (network/slip/SatelliteStep.hpp); beyond
+        /// what its own noise allows (@ref GnssProcessor::isClockStep; in a run that does not apply steps to its clocks,
+        /// beyond the larger of @ref clock_anchor_step_release_floor_m and @ref clock_anchor_step_release_k times the
+        /// satellite's own ordinary step) the satellite enters @c EpochEvents::Slip::sat_clock_step, and the anchor answers as it
         /// answers a pooled clock event: the clock folds loose in that epoch, its value moved by the step first
-        /// (network/solve/ClockStepMove.hpp), and the emitter reads across it.  In four cases the edge writes the clock
-        /// mark instead: a step within its own noise there (few stations, or few earlier readings of the satellite), which
-        /// moves no value, one that fewer than three quarters of the stations bear out, one that was read late after an
+        /// (network/solve/ClockStepMove.hpp), and the emitter reads across it.  In three cases the edge writes the clock
+        /// mark instead: a step that fewer than three quarters of the stations bear out, one that was read late after an
         /// outage, and a run that does not apply steps to its clocks (clockStepMoveOffReason).  The usual
         /// cause is a change of the a priori clock product at midnight.  Needs network.clock_temporal_anchor and
         /// network.cycle_slip.if_phase_td (refused without them).  Not seen: a step under the bar, a satellite with
@@ -3033,7 +3033,8 @@ namespace GnssProcessor {
         /// fingerprinted.  Default off: the steps are still read, and applied to
         /// the clock pivots and to a satellite that the pooled clock event rule names.
         bool   clock_anchor_step_release{false};
-        /// @c network.clock_anchor_step_release_floor_m: smallest step that is released (m); above 0.
+        /// @c network.clock_anchor_step_release_floor_m: smallest step that is released (m); above 0.  Read only in a run
+        /// that does not apply measured steps to its clocks, like the next one.
         double clock_anchor_step_release_floor_m{0.02};
         /// @c network.clock_anchor_step_release_k: the bar in ordinary steps of the satellite (1.4826 times the median
         /// size of its last 60, read once there are 10; the floor alone before); above 0.
