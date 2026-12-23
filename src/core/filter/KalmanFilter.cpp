@@ -210,10 +210,11 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
     void KalmanFilter::predict(double dt) {
         if (dt <= 0.0) {
             // dt <= 0 means identity transition and zero process noise, so this is
-            // a no-op.  Returning early avoids getTransitionMatrix /
-            // getProcessNoiseMatrix, which hard-throw on dt <= 0, keeping the API
-            // robust to duplicate epochs (e.g. a stream repeating a TOW).  Upstream
-            // already skips those; this is the backstop.
+            // a no-op.  Returning early avoids getProcessNoiseMatrix, which throws
+            // on dt <= 0, keeping the API robust to duplicate epochs (e.g. a stream
+            // repeating a TOW).  Upstream already skips those; this is the backstop.
+            // getTransitionMatrix does not throw: it builds a transition for any dt,
+            // so a caller that stores one (the smoother) must pass a positive step.
             log_manager_.getLogger("kalman_filter")->debug(
                 "predict: non-positive time step dt={:.6f} — skipping propagation (no-op)", dt);
             return;

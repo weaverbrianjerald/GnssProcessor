@@ -992,6 +992,7 @@ add_executable(gnss_tests
     tests/test_user_phase_colour.cpp
     tests/test_user_colour_column_gate.cpp
     tests/test_user_colour_dose.cpp
+    tests/test_iono_pierce_point.cpp
     tests/test_iono_pivot_anchor.cpp
     tests/test_receiver_bias_stand_in.cpp
     tests/test_ewl_first.cpp
@@ -1193,6 +1194,7 @@ add_executable(gnss_tests
     tests/test_kalman_pivot_detectors.cpp
     tests/test_kalman_qc_counters.cpp
     tests/test_ppp_epoch_work.cpp
+    tests/test_ppp_week_roll.cpp
     tests/network/test_network_inject.cpp
     tests/network/test_network_inject_scenarios.cpp
     tests/network/test_network_inject_station_faults.cpp
