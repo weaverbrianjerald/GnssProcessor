@@ -69,9 +69,10 @@
  * step) enter both variances held at three times the median-based scale.  The reading's error is in both variances, on the
  * safe side.
  *
- * Checked, not fitted: 579,369 ordinary readings of eighteen observed networks on ten days stay inside the derived curve at
- * every level (of 5 % there are 0.5, of 1 % 0.04, of 0.1 % 0.002, of 0.01 % 0.0003, and none beyond); of the 31 steps
- * of 2 cm and more at two changes of the daily clock file 27 are found.  Not checked on a broadcast a priori.
+ * Checked, not fitted: 587,253 ordinary readings of eighteen observed networks, from each satellite's second on, stay inside
+ * the derived curve (beyond its 5 % level there are 0.4, beyond 1 % 0.04, beyond 0.1 % 0.002, beyond 0.01 % 0.0003).  At the
+ * level used one reaches its bar, 3.5 mm over 3.4 mm, of a satellite that five stations saw and that was no pivot.  Of the
+ * 31 steps of 2 cm and more at two changes of the daily clock file 25 are found.  Not checked on a broadcast a priori.
  *
  * ## What it cannot see
  *
@@ -107,8 +108,8 @@ inline constexpr double kSatelliteStepShare = 0.75;
 
 /// False steps a day accepted over all the clocks that are tested, the network's pivots: one in a hundred days.  A false
 /// one moves a pivot's value by about a centimetre and has it followed for ten epochs, which no user sees.  A real one is
-/// found from this size on, with the precise a priori of ten days (the middle, and what 95 % of the readings need less than):
-/// 13 and 26 mm where ten stations and more see the satellite, 22 and 51 mm where seven to nine do, 35 and 113 mm where five
+/// found from this size on, with a precise a priori (the middle, and what 95 % of the readings need less than):
+/// 14 and 29 mm where ten stations and more see the satellite, 24 and 61 mm where seven to nine do, 40 and 159 mm where five
 /// or six do.  From about 5 cm on a step does harm (network/solve/ClockStepMove.hpp), so with five or six stations one that
 /// does can be missed; then it stays in the pivot's links, as without this answer.
 inline constexpr double kClockStepFalsePerDay = 0.01;
