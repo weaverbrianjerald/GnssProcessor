@@ -25,6 +25,7 @@
 #include "network/solve/ChainDatum.hpp"
 #include "network/solve/ClockAnchor.hpp"   // guarded temporal clock anchor
 #include "network/carry/ClockClone.hpp"    // the one-epoch clock clone
+#include "network/carry/Inject.hpp"        // the event harness's planted withhold
 #include "network/carry/SharedHistory.hpp" // the shared history
 #include "network/solve/DatumGraph.hpp"   // datum graph census: the per-epoch spectral hand-off
 #include "network/diag/FrameDiag.hpp"   // networkDatumInfoRatio
@@ -251,16 +252,21 @@ EpochAction networkPrimarySolve(NetworkRun& run, const NetworkEpoch& ep, const S
 /// The solve of one epoch: the stages in order, the exits through kSolveSkips (Doxygen at the declaration).
 NetworkSolveGlueResult networkSolveGlue(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspace& ws,
                                         std::vector<int>& est_index_of, EpochDdBuild& dd_build, EpochEvents& events) {
+    // Each exit is also reached by a planted withhold (network.inject), behind the stage that owns it.
+    const auto planted = [&](SolveSkip skip) {
+        return networkInjectWithhold(run.ctx, run.log, run.traces, ep.se.time,
+                                     kSolveSkips[static_cast<std::size_t>(skip)].disposition);
+    };
     networkCensusSigma0(run, ep, est_index_of);
     networkCodeBiasDatum(run, ep, ws, events);
     SolveDatum datum;
-    if (networkClockDatum(run, ep, datum) == EpochAction::SkipEpoch)
+    if (networkClockDatum(run, ep, datum) == EpochAction::SkipEpoch || planted(SolveSkip::DatumFailed))
         return networkSolveSkip(run, ep, SolveSkip::DatumFailed, SolveSkipFacts{});
     networkPreGatePriors(run, ep, datum, ws);
     networkEstimabilityDump(run, ep, datum);
     networkKaulaMargin(run);
     networkSbasisCompletion(run, ep, datum, ws);
-    if (networkRankGate(run, ep, datum, ws) == EpochAction::SkipEpoch)
+    if (networkRankGate(run, ep, datum, ws) == EpochAction::SkipEpoch || planted(SolveSkip::GateWithheld))
         return networkSolveSkip(run, ep, SolveSkip::GateWithheld, SolveSkipFacts::of(datum));
     const bool clk_model_warm = networkClockModelWarm(run);
     networkPostGatePriors(run, ep, datum, clk_model_warm, ws, events);
@@ -283,7 +289,8 @@ NetworkSolveGlueResult networkSolveGlue(NetworkRun& run, const NetworkEpoch& ep,
         return networkSolveSkip(run, ep, SolveSkip::SolveFailed, SolveSkipFacts::of(datum));
     // The held integers after a stop of the whole network, tested together; every later stage reads the solution with the
     // accepted ones.  Returns at once at any other epoch and with the key off.
-    if (networkRingFixStopTest(run, ep, datum, ws, est_index_of, dd_build, x_s) == EpochAction::SkipEpoch)
+    if (networkRingFixStopTest(run, ep, datum, ws, est_index_of, dd_build, x_s) == EpochAction::SkipEpoch
+        || planted(SolveSkip::SolveFailed))
         return networkSolveSkip(run, ep, SolveSkip::SolveFailed, SolveSkipFacts::of(datum));
 
     // Satellites whose carried shared state (clock and coupled phase/code bias) is
@@ -303,11 +310,12 @@ NetworkSolveGlueResult networkSolveGlue(NetworkRun& run, const NetworkEpoch& ep,
     networkClockAnchorGuardEpoch(run, ep, datum, handoff, x_s, ws);
     WithinEpochOutcome we;
     if (networkWithinEpochAdapt(run, ep, datum, x_s, ws, est_index_of, dd_build, handoff, we, events)
-            == EpochAction::SkipEpoch)
+            == EpochAction::SkipEpoch || planted(SolveSkip::WeRestoreFailed))
         return networkSolveSkip(run, ep, SolveSkip::WeRestoreFailed,
                                 SolveSkipFacts::of(datum, we, est_index_of));
     Sigma0CeilingDecision ceiling;
-    if (networkSigma0Ceiling(run, ep, we, ceiling, events) == EpochAction::SkipEpoch)
+    if (networkSigma0Ceiling(run, ep, we, ceiling, events) == EpochAction::SkipEpoch
+        || planted(SolveSkip::Sigma0Withheld))
         return networkSolveSkip(run, ep, SolveSkip::Sigma0Withheld,
                                 SolveSkipFacts::of(datum, we, est_index_of));
 

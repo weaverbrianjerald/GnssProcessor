@@ -16068,12 +16068,12 @@ namespace GnssProcessor {
                     && ev.kind != "ring_fix_plant"
                     && ev.kind != "sat_health" && ev.kind != "station_step"
                     && ev.kind != "code_step" && ev.kind != "doppler_scale"
-                    && ev.kind != "noise" && ev.kind != "antenna_move") {
+                    && ev.kind != "noise" && ev.kind != "antenna_move" && ev.kind != "withhold") {
                     log->error("Config: {}.kind '{}' is not one of slip | outage | "
                                "anchor_handover | arc_erase | sat_clock_step | "
                                "rx_clock_step | oracle_pin | fixed_cycle_plant | "
                                "ring_fix_plant | sat_health | station_step | code_step | "
-                               "doppler_scale | noise | antenna_move.",
+                               "doppler_scale | noise | antenna_move | withhold.",
                                where, ev.kind);
                     return false;
                 }
@@ -16382,6 +16382,16 @@ namespace GnssProcessor {
                                    "than the operator wrote.", where);
                         return false;
                     }
+                } else if (ev.kind == "withhold") {
+                    // The end of whole epochs: no station, satellite or signal narrows it.
+                    if (!need(ev.station.empty() && ev.sat.empty() && ev.signal.empty(),
+                              "no 'station', no 'sat' and no 'signal' (the whole epoch ends)")) return false;
+                    if (!need(ev.mode == "datum_failed" || ev.mode == "gate_withheld" || ev.mode == "solve_failed"
+                                  || ev.mode == "we_restore_failed" || ev.mode == "sigma0_withheld",
+                              "a mode: 'datum_failed' | 'gate_withheld' | 'solve_failed' | 'we_restore_failed' | "
+                              "'sigma0_withheld' (the exit the epoch ends through)")) return false;
+                    if (!need(ev.duration_s >= 0.0 && std::isfinite(ev.duration_s),
+                              "a duration_s >= 0 (0 = one epoch)")) return false;
                 } else {   // rx_clock_step: the exact dual of sat_clock_step
                     if (!need(!ev.station.empty(), "a station")) return false;
                     if (!need(ev.step_m != 0.0, "a non-zero step_m")) return false;

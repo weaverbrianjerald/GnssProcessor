@@ -2039,7 +2039,9 @@ namespace GnssProcessor {
         /// @ref up_m) from @ref tow on), "ramp" (linear from 0 at @ref tow to that vector at @ref tow + @ref ramp_s,
         /// held after) or "table" (the rows of @ref table); @ref duration_s 0 holds the last displacement to the run
         /// end, a positive one puts the antenna back at @ref tow + @ref duration_s.  The honest form of a station that
-        /// moves, where @c station_step moves the model instead).
+        /// moves, where @c station_step moves the model instead)
+        /// | @c withhold (the epoch ends without a stored or emitted solution, through the exit of the solve that
+        /// @ref mode names: every epoch from @ref tow for @ref duration_s, or the one epoch at @ref tow when 0).
         std::string kind;
         /// GPS seconds-of-week at which the event starts.  The run's week is implied
         /// (a leg never spans a rollover); matched with a +/-0.25 s half-epoch guard.
@@ -2087,6 +2089,9 @@ namespace GnssProcessor {
         /// with their carried entries).
         ///
         /// @c antenna_move: "step" (default) | "ramp" | "table", the shape of the displacement in time (see @ref kind).
+        ///
+        /// @c withhold: the exit, by its disposition in network_epoch_status.csv: "datum_failed" | "gate_withheld" |
+        /// "solve_failed" | "we_restore_failed" | "sigma0_withheld".  The stages before that exit have run.
         std::string mode;
         /// Metres of non-dispersive range step.  @c sat_clock_step adds it to the
         /// a-priori satellite clock of @ref sat (at every station); @c rx_clock_step

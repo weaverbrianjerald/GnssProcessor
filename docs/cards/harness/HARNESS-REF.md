@@ -475,3 +475,17 @@ Unit cases: `tests/network/test_network_inject_antenna_move.cpp` (suites `Networ
 ### 2026-12-18 02:15: the kind's first proofs (card SVD, section 10)
 
 On engine m1218amv (commit 71375e3): an earthquake written as an `antenna_move` table at S48 (the negative of the held-coordinate earthquake e7) gives the station verdict the same out edge (02:06:00) and an adoption within 0.2 cm of e7's, one minute later; the 22 user rows equal e7's within 0.01 cm. What only the data-side kind shows: the time-differenced phase test at S48 reads deviations of 4.7 to 33.4 cm at the seven shaking epochs (one line of sight flagged at the 23 cm step; e7 under 1.6 cm, none) and its own scale widens with them (the median bar 10.7 cm before, 39.3 cm just after). A ramp and a continuing drift (`mode` ramp) make the return land 1.6 to 1.9 cm short of the antenna, and a station still drifting after its return holds wrong integers from a 6 cm gap on without being named. With no `antenna_move` scheduled, six runs equal the engine before the kind (m1217sv2) in every file but three timing files and every log line, `station_step` among them.
+
+## 2026-12-22: an epoch without a stored solution (the withhold kind)
+
+Built for card [WEP](../network-vehicle/WEP-WITHHELD-EPOCHS.md). No run of the record holds an epoch that ends between the election and the stash, so nothing could show what such an epoch loses. Default off and byte-identical when `network.inject` is absent.
+
+| kind | fields | acts on |
+|---|---|---|
+| `withhold` | `tow`; `duration_s` (every epoch of the window; 0: the one epoch at `tow`); `mode`, the exit by its disposition in `network_epoch_status.csv`: `datum_failed`, `gate_withheld`, `solve_failed`, `we_restore_failed` or `sigma0_withheld` | the solve (`networkSolveGlue`): behind the stage that owns the exit, the epoch ends through that exit's row of `kSolveSkips` |
+
+The stages before the exit have run and written what they write; the harvest, the stash, the emission and the roster's audit do not run. The exits differ in what has run: at `gate_withheld` the anchored clocks are not folded yet, at `sigma0_withheld` the solve and the within-epoch adaptation have run. The counters of the stage itself (the rank gate's withholds) do not move: the stage passed.
+
+Edges and counters: an `INJECT` row `withhold` at the first epoch, a `released` row `withhold_end` at a positive duration's end, the disposition in `network_epoch_status.csv` at every epoch, a run-end line with the count. An event that never comes to its exit fails the run end like every other.
+
+Unit cases: `tests/network/test_network_inject_scenarios.cpp`.
