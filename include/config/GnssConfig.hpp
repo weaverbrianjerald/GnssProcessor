@@ -7369,7 +7369,7 @@ namespace GnssProcessor {
          * An earlier loose-prior quarantine was rejected because its
          * information sat numerically at the rank-gate cutoff, so it either
          * tripped the gate or survived by coincidence.  This prior avoids that
-         * failure mode by construction: its information @f$1/σ^2@f$ must land at
+         * failure mode by construction: its information @f$1/\sigma^2@f$ must land at
          * least two decades above the armed cutoff (@c rank_gate_tol · max(λmax,1))
          * of every config it ships in.  The producer computes that margin from the
          * epoch's own λmax and logs it once; a margin under two decades warns,
