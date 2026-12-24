@@ -85,8 +85,8 @@ inline constexpr double kZeroRedundancy = 1e-6;
 struct Spectrum {
     bool        ok{false};        ///< The decomposition converged and @f$N_{rr}@f$ was usable.
     Eigen::Index n_local{0};      ///< Block dimension.
-    Eigen::Index rank{0};         ///< @f$\#\{\lambda > \text{kRankTolRel}\cdot\lambda_\max\}@f$.
-    double      cond{0.0};        ///< @f$\lambda_\max/\lambda_\min@f$ over the non-null subspace (0 when rank < 1).
+    Eigen::Index rank{0};         ///< @f$\#\{\lambda > \text{kRankTolRel}\cdot\lambda_{\max}\}@f$.
+    double      cond{0.0};        ///< @f$\lambda_{\max}/\lambda_{\min}@f$ over the non-null subspace (0 when rank < 1).
     /// The three smallest eigenvalues, ascending (unused slots are NaN).
     std::array<double, 3> ev_val{{0.0, 0.0, 0.0}};
     /// For each, the local states carrying its squared loading, as up to three
