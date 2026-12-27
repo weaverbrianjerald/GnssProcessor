@@ -1020,8 +1020,8 @@ after the gate (\dcref{sec:net-carry-doors}{the section on the kinds of priors})
 \paragraph{S-basis completion.}
 A satellite can lose the observations that separate its biases, which adds a null direction that the datum does not
 cover. Before the gate runs, \texttt{network.sbasis\_complete} holds each such direction at its last value.
-It adds one row along the eigenvector, with the weight \SI{1e3}{\per\metre\squared}. After a change of any clock
-pivot every target is 0. The completion has three limits:
+It adds one row along the eigenvector, with the weight \SI{1e3}{\per\metre\squared}. At a change of a clock
+pivot the targets of that constellation's clocks are 0. The completion has three limits:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
 \item It leaves a direction alone whose eigenvalue is less than ten times the largest eigenvalue of the clock
       directions, because the eigenvectors of close eigenvalues mix.
