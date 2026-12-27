@@ -82,11 +82,10 @@ struct WarmResumeCounters {
     // the one-epoch seed and is not a miss, so it is not counted.  A nonzero tally therefore means a
     // carried key whose restored reference could not be applied (a state this run does not hold: the
     // parser refuses a non-finite value), which is a defect.
-    // `_uncovered` itself is never written: the tally is kept per station in
+    // The uncovered tally is kept per station in
     // NetworkCarryState::rxcb_lin_sta_counts and summed by the run-end readout.
     long long n_resume_rxcb_lin_stations  = 0; ///< stations handed an RL override map
     long long n_resume_rxcb_lin_entries   = 0; ///< RL entries installed across them
-    long long n_resume_rxcb_lin_uncovered = 0; ///< carried code-bias keys whose restored reference could not be applied (expected 0); never written, see above
     // Coupling-regressor restore (network.resume_coupling_restore): both edges of the
     // seam.  rows/zrows/terms/dict are the re-coupling edge's identities; seed_reinit is
     // the decoupling edge (columns the write epoch was re-drawing, diverted on purpose);

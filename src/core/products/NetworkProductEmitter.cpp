@@ -397,13 +397,16 @@ void NetworkProductEmitter::rebaseRecordStep_(const std::string& sat, double ste
     }
     // The continuity guard's levels (E_1, E_2) at the last emission, on the families' nominal wavelengths.
     for (const UnsettledFamily& f : us_families_) {
-        const auto it = cg_prev_e_.find(f.name + "|" + sat);
-        if (it == cg_prev_e_.end()) continue;
         const double l1 = nominalWavelengthM(classifySignalForSat(sat, f.p1).band);
         const double l2 = nominalWavelengthM(classifySignalForSat(sat, f.p2).band);
         if (!(l1 > 0.0 && l2 > 0.0)) continue;
-        it->second.first  += step_m / l1;
-        it->second.second += step_m / l2;
+        if (const auto it = cg_prev_e_.find(f.name + "|" + sat); it != cg_prev_e_.end()) {
+            it->second.first  += step_m / l1;
+            it->second.second += step_m / l2;
+        }
+        // ... and the reference of the running flagged run, whose level (f1 E_1 - f2 E_2) / (f1 - f2) moves by this.
+        if (const auto run = cg_run_.find(f.name + "|" + sat); run != cg_run_.end() && run->second.n > 0)
+            run->second.ref += step_m / l1 + step_m / l2;
     }
     ++record_rebases_;
     record_rebase_max_abs_m_ = std::max(record_rebase_max_abs_m_, std::abs(step_m));
@@ -934,7 +937,8 @@ void NetworkProductEmitter::emitToStore(const NetworkSolutionEpoch& sol,
     // A broadcast record change moved a satellite's emitted clock while the level a user reads (the stamped
     // record's clock plus the correction) did not move: every stored clock baseline of the satellite is
     // re-based by the step first, so the continuity tests below compare that level across the switch and
-    // declare only what remains.  On the precise a priori no record is stamped and nothing here runs.
+    // declare only what remains.  On the precise a priori no record is stamped, and nothing here runs but for the
+    // measured clock steps the producer follows (network/solve/ClockStepMove.hpp).
     for (const auto& s : sol.sats)
         if (!s.sat.empty() && s.has_clock && s.record_step_m != 0.0) rebaseRecordStep_(s.sat, s.record_step_m);
 

@@ -30,8 +30,7 @@
  *    negative slack by itself;
  *  - @f$n_\text{free}@f$ is the swept stations' local columns plus the shared columns that are
  *    not exact gauges, measured directly as the non-zero columns of the datum-frame covariance, so
- *    both the datum pins and the ensemble phase gauges are excluded without this
- *    file having to know which mechanism zeroed them.
+ *    the datum pins are excluded without this file having to know them.
  */
 
 #include "network/qc/RedundancyCensus.hpp"

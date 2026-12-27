@@ -69,7 +69,7 @@ struct PhaseHealEvent {
     std::string sat;      ///< satellite id
     std::string signal;   ///< signal id
     double      ev{0.0};  ///< eigenvalue of the most-spanned near-null direction
-    double      span{0.0};///< |component| of this column in that direction (> kSpanFrac)
+    double      span{0.0};///< |component| of this column in that direction
 };
 
 /**
@@ -82,9 +82,14 @@ struct PhaseHealEvent {
  * @ref GnssProcessor::NetworkEstimator::kNullSpaceTol "NetworkEstimator::kNullSpaceTol").  Reading the gate's own value matters: with
  * an armed (deeper) tolerance, the families the calibration moved above the cutoff
  * are weak but real, and soft-anchoring them would put prior information on real
- * parameters.  A direction is a target when a phase-bias column spans it with
- * |component| > 0.3 (kSpanFrac).  A clock-gauge direction has almost no phase-bias
- * weight, so its minor PB participants stay below that fraction and are left alone.
+ * parameters.
+ *
+ * As many columns are anchored as there are undetermined directions with a part on phase
+ * biases: each time the column with the largest part in what is left.  A direction the pins of
+ * @p datum determine is not undetermined: with the eq34 chain the clock level of a second
+ * constellation reaches into its phase biases, and its pivot clock's pin holds it.  σ is 1 m, and
+ * tighter for a column that holds less than 9 % of its direction, so a direction shared by
+ * many biases is lifted over the cutoff too.
  *
  * Cost: a full eigenvector decomposition of the reduced normals, O(n_shared³)
  * (n_shared is about 1156 at 305 stations).  Call it only from the gate-failure
@@ -114,6 +119,8 @@ struct PhaseHealEvent {
  *                                @c nullptr (the default) appends
  *                                none, and a replay of that capture is recorded under
  *                                one unnamed kind.
+ * @param datum                   The pins the solve applies after the gate (@c plan.shared_datum); empty: every
+ *                                near-null direction counts as undetermined.
  * @return Number of phase-bias columns soft-anchored (0 when nothing is below the
  *         cutoff, the datum is not prioritized, or the eigensolve fails).
  */
@@ -123,7 +130,8 @@ int healNearNullPhaseBias(NetworkEstimator& est,
                           bool within_epoch_armed,
                           std::vector<NetworkEstimator::SharedPrior>& cap_priors,
                           std::vector<PhaseHealEvent>* healed_out = nullptr,
-                          std::vector<ContributionKind>* cap_prior_kinds = nullptr);
+                          std::vector<ContributionKind>* cap_prior_kinds = nullptr,
+                          const NetworkEstimator::Datum& datum = {});
 
 /**
  * @brief Build this epoch's prioritized phase-datum candidate census and apply

@@ -331,7 +331,7 @@ TEST(ResumeRxCbLinRestore, SeedOverrideResolvesOnlyFiniteCarriedKeys) {
     EXPECT_FALSE(StateInitializer::resolveCodeBiasSeedOverride(bad, "GPS_IFB5").has_value());
 }
 
-/// The population against which @c n_resume_rxcb_lin_uncovered is measured.  The
+/// The population against which the uncovered tally (@c rxcb_lin_sta_counts) is measured.  The
 /// RL rows pair 1:1 with the RC rows, so "in the map", "has an rx-CB carry" and
 /// "the inject gate reads this key's x_lin" are the same set.  A field station
 /// holds two code-bias states (@c GPS_DCB, carried; @c GPS_IFB5, not), so counting

@@ -1267,14 +1267,17 @@ namespace GnssProcessor {
             if (sq.gf_arc_jump_joint_bar > 0.0)
                 log->warn("Network (GF arc jump): JOINT FORM, bar {}: a step flags when the log-likelihood ratio of "
                           "'a slip (n1, n2)' against 'no slip' over the geometry-free step (in the station's "
-                          "disturbance scale), the wide-lane step (in the arc's scale) and the IF-TD centred sample "
-                          "(in its own scale) exceeds the bar; the floor and the multiplier above are not read "
+                          "disturbance scale), the wide-lane step (in the arc's scale) and the link's own "
+                          "ionosphere-free step (in the IF-TD detector's scale; the satellites' own steps, which the "
+                          "test reads itself, are out of it) exceeds the bar; the floor and the multiplier above are not read "
                           "(card GFI).  SOLVE-AFFECTING.", sq.gf_arc_jump_joint_bar);
             if (sq.gf_arc_jump_hybrid_m > 0)
                 log->warn("Network (GF arc jump): HYBRID FORM, m {}: a step flags when the joint statistic's p-value "
                           "is below 1e-3, each term in the line of sight's own variance over its last {} unflagged "
                           "values (Student t, {} degrees of freedom) and, before it holds them, in the station's "
-                          "same-epoch cross-section (Student t fitted on the network's pool); the joint bar, the "
+                          "same-epoch cross-section (Student t fitted on the network's pool); the terms are the "
+                          "geometry-free step, the wide-lane step and the link's own ionosphere-free step, from which "
+                          "the test takes the satellites' own steps itself; the joint bar, the "
                           "floor and the multiplier are not read (card GFI2).  SOLVE-AFFECTING.",
                           sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m);
         }
@@ -2281,6 +2284,8 @@ namespace GnssProcessor {
             if (!(std::isfinite(rf.link_iono_screen_false_per_day) && rf.link_iono_screen_false_per_day > 0.0))
                 throw std::runtime_error("network.ring_fix.link_iono_screen_false_per_day must be above 0 (refusals a day "
                                          "over the network).");
+            rf.link_iono_screen_refuse_at_zero = jval<bool>(json, "network.ring_fix.link_iono_screen_refuse_at_zero",
+                                                            "network_ring_fix_link_iono_screen_refuse_at_zero", false);
             rf.sign_release = jval<bool>(json, "network.ring_fix.sign_release", "network_ring_fix_sign_release", false);
             rf.postfit_monitor = jval<bool>(json, "network.ring_fix.postfit_monitor", "network_ring_fix_postfit_monitor",
                                             false);
@@ -7665,6 +7670,10 @@ namespace GnssProcessor {
                           "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_hybrid_m);
                 sq.gf_arc_jump_hybrid_m = 0;
             }
+            if ((sq.gf_arc_jump_hybrid_m > 0 || sq.gf_arc_jump_joint_bar > 0.0) && !network_cycle_slip_if_phase_td_)
+                log->warn("Network (GF arc jump): the joint and hybrid forms take the ionosphere-free step from the "
+                          "detectors of network.cycle_slip.if_phase_td, which is off: they decide on the geometry-free "
+                          "and the wide-lane step alone.");
             sq.three_carrier_m =
                 jval<int>(json, "network.cycle_slip.three_carrier_m",
                           "network_cycle_slip_three_carrier_m", 0);
@@ -11127,6 +11136,19 @@ namespace GnssProcessor {
         network_clock_anchor_max_gap_s_ =
             jval<double>(json, "network.clock_anchor_max_gap_s",
                          "network_clock_anchor_max_gap_s", 120.0);
+        // The age that bound judges, at an epoch that folds the clocks and then stores no solution.
+        network_clock_anchor_age_from_stash_ =
+            jval<bool>(json, "network.clock_anchor_age_from_stash",
+                       "network_clock_anchor_age_from_stash", false);
+        if (network_clock_anchor_age_from_stash_) {
+            if (network_clock_temporal_anchor_)
+                log->info("Network (clock anchor): an epoch that ends without a stored solution leaves the age of the "
+                          "carried clocks as it was; the staleness bound counts through a run of such epochs "
+                          "(network.clock_anchor_age_from_stash).");
+            else
+                log->warn("Network: network.clock_anchor_age_from_stash is INERT without "
+                          "network.clock_temporal_anchor: no clock is anchored.");
+        }
         network_clock_anchor_k_ =
             jval<double>(json, "network.clock_anchor_k",
                          "network_clock_anchor_k", 6.0);
@@ -11256,8 +11278,9 @@ namespace GnssProcessor {
             }
             log->info("Network (clock anchor): network.clock_anchor_step_release ON.  A satellite "
                       "whose step in the pooled between-epoch phase is beyond the larger of {:.3f} "
-                      "m and {:.2f} times its own ordinary step folds LOOSE in that epoch and the "
-                      "edge writes the clock mark.  Acts only on a release; not fingerprinted.",
+                      "m and {:.2f} times its own ordinary step folds LOOSE in that epoch, its value "
+                      "moved by the step first; where that cannot be (four cases, in the key's text) "
+                      "the edge writes the clock mark.  Acts only on a release; not fingerprinted.",
                       network_config_->clock_anchor_step_release_floor_m,
                       network_config_->clock_anchor_step_release_k);
         }
@@ -16088,12 +16111,12 @@ namespace GnssProcessor {
                     && ev.kind != "ring_fix_plant"
                     && ev.kind != "sat_health" && ev.kind != "station_step"
                     && ev.kind != "code_step" && ev.kind != "doppler_scale"
-                    && ev.kind != "noise" && ev.kind != "antenna_move") {
+                    && ev.kind != "noise" && ev.kind != "antenna_move" && ev.kind != "withhold") {
                     log->error("Config: {}.kind '{}' is not one of slip | outage | "
                                "anchor_handover | arc_erase | sat_clock_step | "
                                "rx_clock_step | oracle_pin | fixed_cycle_plant | "
                                "ring_fix_plant | sat_health | station_step | code_step | "
-                               "doppler_scale | noise | antenna_move.",
+                               "doppler_scale | noise | antenna_move | withhold.",
                                where, ev.kind);
                     return false;
                 }
@@ -16402,6 +16425,16 @@ namespace GnssProcessor {
                                    "than the operator wrote.", where);
                         return false;
                     }
+                } else if (ev.kind == "withhold") {
+                    // The end of whole epochs: no station, satellite or signal narrows it.
+                    if (!need(ev.station.empty() && ev.sat.empty() && ev.signal.empty(),
+                              "no 'station', no 'sat' and no 'signal' (the whole epoch ends)")) return false;
+                    if (!need(ev.mode == "datum_failed" || ev.mode == "gate_withheld" || ev.mode == "solve_failed"
+                                  || ev.mode == "we_restore_failed" || ev.mode == "sigma0_withheld",
+                              "a mode: 'datum_failed' | 'gate_withheld' | 'solve_failed' | 'we_restore_failed' | "
+                              "'sigma0_withheld' (the exit the epoch ends through)")) return false;
+                    if (!need(ev.duration_s >= 0.0 && std::isfinite(ev.duration_s),
+                              "a duration_s >= 0 (0 = one epoch)")) return false;
                 } else {   // rx_clock_step: the exact dual of sat_clock_step
                     if (!need(!ev.station.empty(), "a station")) return false;
                     if (!need(ev.step_m != 0.0, "a non-zero step_m")) return false;

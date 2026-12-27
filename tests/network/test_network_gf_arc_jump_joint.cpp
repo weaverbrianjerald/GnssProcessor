@@ -54,6 +54,9 @@ constexpr const char* kSta    = "JOIN00XXX";
 constexpr const char* kTarget = "G14";
 const double kNaN = std::numeric_limits<double>::quiet_NaN();
 
+/// The slip steps of GPS L1 and L2, the pair of every line of sight of this file.
+const GfSlipSteps& gps() { return gfSlipSteps(kF1, kF2); }
+
 double ifStep(int n1, int n2) {
     const double g1 = kF1 * kF1 / (kF1 * kF1 - kF2 * kF2), g2 = kF2 * kF2 / (kF1 * kF1 - kF2 * kF2);
     return g1 * kLam1 * n1 - g2 * kLam2 * n2;
@@ -121,6 +124,8 @@ struct Station8 {
             row.gf_m        = gf[sat];
             row.mw_m        = mw[sat];
             row.lambda_wl_m = kLamWl;
+            row.f1_hz       = kF1;
+            row.f2_hz       = kF2;
             row.elev_deg    = 40.0;
             qc.epoch.rows[0].push_back(row);
             if (with_if)
@@ -161,23 +166,23 @@ TEST(GfArcJumpJoint, StatisticSeesASlipAndNotNoise) {
     const double y45[3] = {4 * kLam1 - 5 * kLam2, kLamWl * (4 - 5), ifStep(4, 5)};
     const double s[3]   = {0.02, 0.3, 0.005};
     int n1 = 0, n2 = 0;
-    EXPECT_GT(gfArcJumpJointStat(y45, s, &n1, &n2), 100.0);
+    EXPECT_GT(gfArcJumpJointStat(gps(), y45, s, &n1, &n2), 100.0);
     EXPECT_EQ(n1, 4);
     EXPECT_EQ(n2, 5);
     const double y0[3] = {0.0, 0.0, 0.0};
-    EXPECT_LE(gfArcJumpJointStat(y0, s), 0.0);
+    EXPECT_LE(gfArcJumpJointStat(gps(), y0, s), 0.0);
     const double none[3] = {kNaN, kNaN, kNaN};
-    EXPECT_TRUE(std::isnan(gfArcJumpJointStat(y0, none)));
+    EXPECT_TRUE(std::isnan(gfArcJumpJointStat(gps(), y0, none)));
 }
 
 TEST(GfArcJumpJoint, AnIonosphericStepIsNotASlipWhenTheIonosphereFreeStepDisagrees) {
     // The geometry-free step of a (2, 2) slip with no wide-lane and no ionosphere-free step: the ionosphere.
     const double y[3] = {2 * kLam1 - 2 * kLam2, 0.0, 0.0};
     const double s[3] = {0.05, 0.3, 0.005};
-    EXPECT_LT(gfArcJumpJointStat(y, s), kBar);
+    EXPECT_LT(gfArcJumpJointStat(gps(), y, s), kBar);
     // The same with the (2, 2) ionosphere-free step: a slip.
     const double ys[3] = {2 * kLam1 - 2 * kLam2, 0.0, ifStep(2, 2)};
-    EXPECT_GT(gfArcJumpJointStat(ys, s), kBar);
+    EXPECT_GT(gfArcJumpJointStat(gps(), ys, s), kBar);
 }
 
 TEST(GfArcJumpJoint, SplitStepEqualsTheOneCallStep) {

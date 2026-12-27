@@ -39,6 +39,7 @@ void ringFixArmLinkIonoScreen(NetworkRingFix& rf, const NetworkConfig& nc, bool 
                               const std::shared_ptr<spdlog::logger>& log) {
     rf.link_iono_screen = nc.ring_fix.link_iono_screen;
     rf.link_iono_screen_false_per_day = nc.ring_fix.link_iono_screen_false_per_day;
+    rf.link_iono_screen_refuse_at_zero = nc.ring_fix.link_iono_screen_refuse_at_zero;
     if (!rf.link_iono_screen) return;
     if (nc.ring_fix.rule != "gated" || nc.ring_fix.order != "certain")
         throw std::runtime_error("network.ring_fix.link_iono_screen reads all of an epoch's decisions together: it needs "
@@ -55,6 +56,10 @@ void ringFixArmLinkIonoScreen(NetworkRingFix& rf, const NetworkConfig& nc, bool 
               "station(s) can be tested follows from each epoch's scatter against the step: the first epoch with a "
               "tested link and the run end say how many. Stations without neighbours are left as they are.",
               rf.link_iono_screen_false_per_day, stations);
+    if (rf.link_iono_screen_refuse_at_zero)
+        log->warn("Network (ring fix): LINK IONOSPHERE SCREEN: a decision is refused as soon as zero is refused and a "
+                  "whole step fits, also where the scatter cannot tell half a step. Held links and tree edges are "
+                  "named as without this setting.");
 }
 
 void ringFixScreenAdd(RingFixScreenEpoch& s, const RingFixDecideObs& o, RingFixScreenRole role, long long n1,
@@ -101,7 +106,15 @@ void ringFixScreenStep(RingFixScreenEpoch& s) {
             rows.push_back({l.id.station, sat, l.iono_m, l.elevation_deg, st->second});
         }
         const LinkIonoScreen r = linkIonoScreen(rows, s.ecef, steps, alpha);
-        for (std::size_t k = 0; k < index.size(); ++k) s.links[index[k]].reading = r.links[k];
+        for (std::size_t k = 0; k < index.size(); ++k) {
+            RingFixScreenLink& l = s.links[index[k]];
+            l.reading = r.links[k];
+            // A decision put off costs minutes and a wrong one hours, so it need not wait for half a step to show.
+            if (!s.refuse_at_zero || l.role != RingFixScreenRole::Candidate || l.reading.wide_step_m == 0.0) continue;
+            l.reading.state = LinkIonoState::Named;
+            l.reading.step_m = l.reading.wide_step_m;
+            l.at_zero = true;
+        }
         s.refused += r.refused;
     }
 }
@@ -177,6 +190,7 @@ RingFixScreenEpoch networkRingFixScreenOpen(const NetworkRun& run, const Network
     // ---- End of the bindings ----
     out.on = dt > 0.0;
     out.false_per_day = rf.link_iono_screen_false_per_day;
+    out.refuse_at_zero = rf.link_iono_screen_refuse_at_zero;
     out.dt_s = dt;
     if (!out.on) return out;
     out.ecef.reserve(stations.size());
@@ -235,6 +249,7 @@ void networkRingFixScreenAct(NetworkRun& run, const NetworkEpoch& ep, const Ring
             tally.stations_tested.insert(l.id.station);
         if (l.reading.state != LinkIonoState::Named) continue;
         ++tally.named[role];
+        tally.named_at_zero += l.at_zero;
         tally.named_links[role].add({l.id.station, l.id.sat, l.id.sig1 + "/" + l.id.sig2, -1});
         if (l.have_truth) ++(l.right ? tally.truth_right : tally.truth_wrong);
         if (wire_on && l.role != RingFixScreenRole::Candidate) wire.withdrawn.emplace(l.id.station, l.id.sat);
@@ -266,9 +281,9 @@ void networkRingFixScreenAct(NetworkRun& run, const NetworkEpoch& ep, const Ring
         if (l.role != RingFixScreenRole::Tree) tally.pending[l.id] = {l.n1, l.n2};
         traces.emitEvent(t, "RINGFIX", event, l.id.sat, ringFixStationName(stations, l.id.station), l.reading.off_m,
                          std::nullopt, action,
-                         fmt::format("sig1={} sig2={} n1={} n2={} role={} off_m={:.3f} sigma_m={:.4f} step_m={:.3f}{}",
+                         fmt::format("sig1={} sig2={} n1={} n2={} role={} off_m={:.3f} sigma_m={:.4f} step_m={:.3f}{}{}",
                                      l.id.sig1, l.id.sig2, l.n1, l.n2, ringFixScreenRoleName(l.role), l.reading.off_m,
-                                     l.reading.sigma_m, l.reading.step_m,
+                                     l.reading.sigma_m, l.reading.step_m, l.at_zero ? " at_zero" : "",
                                      l.have_truth ? (l.right ? " truth=right" : " truth=WRONG") : ""));
     }
     if (tally.first_tested_s < 0.0 && !tally.stations_tested.empty()) {
@@ -313,6 +328,9 @@ std::vector<std::string> ringFixScreenRunEndText(const RingFixScreenTally& t, co
         t.named[role(RingFixScreenRole::Tree)], t.cut_requested, t.cut_deseated, t.cut_in_place, t.cut_gone,
         t.cut_waiting, t.again_same, t.again_other, t.again_stood, t.again_same + t.again_other - t.again_stood,
         t.pending.size()));
+    if (t.named_at_zero > 0)
+        out.push_back(fmt::format("Of the decisions refused, {} because zero is refused, where the scatter could not tell "
+                                  "half a step.", t.named_at_zero));
     out.push_back(fmt::format("Refused at zero: {} link-epoch(s), named or not, where the levels allow for {:.1f} with "
                               "nothing wrong; the rest is the ionosphere's own structure, passed over because no whole "
                               "step fits it.", t.refused, t.expected));

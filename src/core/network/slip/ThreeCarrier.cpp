@@ -418,7 +418,7 @@ void networkSlipDrainThreeCarrier(SlipQcChannel& qc,
         ThreeCarrierPattern pat = ThreeCarrierPattern::kCount;
         if (l12) {
             bands = threeCarrierRefloatBands(true, d_evidence, &pat);
-            edge = d_evidence ? "refloat" : "refloat";
+            edge = "refloat";
             if (out.d_flag && arc.held && arc.held_epoch == qc.epoch_idx) {
                 // An L1/L2 phase detector confirms the step: no hold, the bands are refloated now.
                 arc.held = false;
