@@ -13,12 +13,14 @@
   from the accepted rate of false openings. No key: no run of the record is asked.
 - **dates in the text:** 2026-12-22 (the defect, the test, the count on quiet runs, the wind-up's part), 2026-12-22 and 12-23
   (the proof runs, section 3)
-- **knobs / posture:** sections 1 to 3: no key of their own. Section 4, default off, refused without route D: `network.station_open_route_c_scale`. Section 12, default off: `network.station_open_return_position`. Section 5: a guard that was taken out. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
+- **knobs / posture:** sections 1 to 3: no key of their own. Section 4, default off, refused without route D: `network.station_open_route_c_scale`. Sections 5 and 12: a guard and a key (`network.station_open_return_position`) that were taken out again before they were merged. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
   which every run now reads, with the earthquake response on or off. `network.stop_windup_walk`, on in the
   reference files, widens the test's margin after a stop.
 - **code:** branch `net/misfit-test-2026-12-22` from `int/2026-12-01` at 515f052: ac23351 (the test and the loader's
   warning), 159c333 (route A), c5c34a1 (rule F). The two mends are taken together or not at all (the managing session,
-  2026-12-22). Int b306dd8 merged on 2026-12-26 (wording only).
+  2026-12-22). Int b306dd8 merged on 2026-12-26 (wording only). Since 2026-12-27 the unit is `net/stop-unit-2026-12-27`:
+  the two mends, route C's scale and card [ESU2](ESU2-NETWORK-STOP-SECOND-FORM.md)'s test after a stop that asks the
+  stations (section 13).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gap/` (`_rap_K3_*` the proofs, `_rap_K0_*` the engine of int).
 - **source:** the managing session's orders and rulings of 2026-12-22 (11:37 the form, 12:49 rule F, 12:52 one unit), and
   report 05 of the card census. Gate folder `D:/GnssProcessorSupport/gates/earthquake_r46/stop_d/`.
@@ -27,7 +29,7 @@
 nobody and rule F names nobody, where the reference files opened 13 to 18 stations at the four stops of an hour and 13
 beside a half stop. The simulated earthquake keeps its group and two simulated stations at fault go out at the same
 epochs, all to the byte. One bar is missed: after the hour's stop of day 155 route C opens three stations (16 before),
-and one of them goes out for 82 minutes. Route C's own form is built behind a key, off (section 4). They are not ready: they leave an earthquake inside a stop unanswered (section 3), and the design of an answer is in section 6. On nine quiet runs 23 of 292,310 station-epochs are
+and one of them goes out for 82 minutes. Route C's own form is built behind a key, off (section 4). Alone they leave an earthquake inside a stop unanswered (section 3). The answer is the test after a stop that asks the stations whether they moved (card ESU2): with it 0 wrong link-epochs in the hour after a stop with a 52 cm earthquake, where the files as armed on 2026-12-27 have 247 (section 13). The two are one unit; its last check on the record is in line. On nine quiet runs 23 of 292,310 station-epochs are
 over the bar where the level states 222.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
@@ -405,3 +407,46 @@ directions, the bars are 14.2 and 25.9.
 **Checked:** 162 of 162 unit cases (engine misfit54, fa925d720ea5cdc8), 13 of them new; two of them found a mistake in the first version, which took a network without shared states for a failed solve.
 
 **State:** built, off, no run. **Next:** 17 runs, three of them read from netstop-next, and the record's nine arming rows, when the drive has room. The forecast is frozen (`FORECAST_base_form.md` there): the first bar, no more than the 468 wrong link-epochs of the files as armed at 52 cm, is expected to be missed with two chances in three, and form d inside the test of the held integers is then the way.
+
+## 13. 2026-12-27: the position test's runs, and why it is taken out again
+
+Engine misfit54 (fa925d720ea5cdc8, the unit of section 12) against today's files on m1227r51 (b50ee597a135b7da), runs `D:/GnssProcessorSupport/runs_bf/_rap_BF_*` and `runs_fr/_rap_FQ_*_c`. Forecasts frozen before the runs and the readings: `D:/GnssProcessorSupport/gates/earthquake_r46/stop_quake/` (`FORECAST_*.md`, `read_first.txt`). netstop-next counted the same numbers apart.
+
+**The simulator,** an hour's stop from 02:00, 20 of 60 stations moved in it, read from 03:00 to 06:30:
+
+| largest move | | the unit of section 12 | today's files |
+|---|---|---|---|
+| none | opened, moved and at rest; wrong; held link-epochs | 0 and 0; 0; 248,204, the products equal to today's to the byte | 0 and 0; 0; 248,204 |
+| 2.5 cm | the same | 0 and 0; 0; 247,213 | 2 and 3; 0; 244,171 |
+| 13 cm | the same | 1 (S480, the one that moved 13 cm) and 0; 0; 237,213. The station verdict takes S560 and S400 (about 5 cm) out at 04:20 and 04:40, where today's files keep them | 6 and 11; 0; 239,610 |
+| **52 cm** | the same | 8 and 1; **1,553 on 17 links** (S480 1,069, S530 484); 211,690 | 11 and 10; **468**; 201,925 |
+
+**The first bar is missed, as forecast:** no more wrong link-epochs than the 468 of today's files. The slip test across the stop takes the arcs of the two stations that moved most, so the position question has nothing to read there. The two mends without any question to the stations leave 184 at 13 cm and 11,111 at 52 cm.
+
+**Quiet stops.** Nobody is opened after the hour's stop of days 146 and 147 (18 and 16 stations with the files as armed on 2026-12-22, engine 261610bdcc739fe0), and the first hour holds 52,357 link-epochs for 50,200 and 44,491 for 40,135. In Oregon after an hour nobody is opened, and nobody with today's files either.
+
+**Oregon, 45 stations, an hour's stop, 30 stations moved, no truth:**
+
+| | opened, moved | opened, at rest |
+|---|---|---|
+| each its own move, up to 50 cm | 22 of 30 | 7 of 15 (three by route A, four by route B); up to 3 were forecast |
+| 30 stations together by 50 cm | 30 of 30 (22 by route D, 8 by the position question) | 2 of 15; the known limit, all at rest and none that moved, was forecast |
+
+**Why it is taken out.** The test of the held integers after a stop asks the stations itself now (`network.ring_fix.network_stop_test_stations`, card ESU2) at every stop longer than 300 s, and route A stands down there. The position question began at 300 s. The 52 cm run and Oregon's 50 cm run of that test are equal to the byte with and without the key (43 and 39 files, columns of wall time taken out; `nk_same.txt`). Commit 31ac154 takes the key, its code and its cases out, 913 lines, before they were ever merged. Two pieces stay because that test uses them: the candidates of one reading, and an opening of route A written with bars of its own.
+
+**What stays without an answer of its own:** a stop of exactly 300 s, and an epoch at which that test has no covariance to ask with. There route A asks as before, with its two mends. No run has met either.
+
+**The same runs with the stations asked by that test,** read apart from their owner (`read_formd.txt`; engine formd1227b, 34fb51108e055db6; the first hour after the stop):
+
+| run | wrong link-epochs; today's files | opened, moved | opened, at rest |
+|---|---|---|---|
+| none | 0; 0 | 0 | 0 |
+| 13 cm | 0; 0 | 1 of 20 (S480) | 0 |
+| 52 cm | **0; 247** | 12 of 20, every one that moved over 5 cm | 1, by route B |
+| Oregon, 50 cm | no truth | 27 of 30 | 5, all by route B; the bar of one is missed |
+
+**A receiver that restarted in the stop** (every arc of one station slipped, nothing moved). The second reading of that test found that the station's links were given up and its tree edges were not. In the engine S130, with nine tree edges before the stop, kept two wrong ones and took five wrong decisions in the hour after, S030 two and seven. With the mend (058cffe) S130 has neither. S030 is in line.
+
+**A fault of a tool, found on the way:** `gates/manager_tools/audit_free_of_frames.py` did not know slips that a run plants itself, nor arcs that go on through a stop. It counted 2,944 right link-epochs of a restarted receiver as wrong. Its owner put both right on 2026-12-27 at 10:58; counts of planted slips from before that time are to be taken again. The engine's own audit still does not know them, and its words "WRONG" at such a station say nothing.
+
+**State:** the unit is one branch, `net/stop-unit-2026-12-27`: the two mends (no key), `network.station_open_route_c_scale`, and card ESU2's test with the stations asked. **Next:** its build, the record's nine network rows of rerun G with the keys on over six hours and with them off over 90 minutes, Oregon's two earthquakes on today's files, and the 13 cm run over six hours for S560 and S400. Then the adoption rule of 2026-12-27.
