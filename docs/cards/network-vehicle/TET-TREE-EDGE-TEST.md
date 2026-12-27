@@ -392,4 +392,35 @@ SYOG00ATA G30, 2026 day 146, in the first run with BeiDou's integers (card [GCB 
 - **Asking the sign test at the entry** would have stopped G30 and 0 to 3 entries in each of ten field runs on today's settings (0 on the simulator, two systems and GPS alone). It cannot see MAJU00MHL G06 (day 147, GPS alone), which entered 30 seconds after its decision.
 - **Reading the edge after its entry** (third form of the branch `chain/tree-edge-phase-2026-11-24`, not built, limit 15) names G30, MAJU00MHL G06 and the planted S19000SIM G01, each 33 minutes after the entry, up to three further edges in a field run and none on the clean simulator. Its limit was chosen on cases.
 
-Nothing is built or ordered.
+What was built from it: the next section.
+
+## 2026-12-27: the sign test asked at the entry (`network.ring_fix.entry_sign`), built, set aside
+
+**The form.** When the chain's tree needs a new link, a held link whose sign statistic stands past the release's limit (5, from the first epoch of the run, with its 48 rows) is taken only when no other held link reaches the vertex. A link passed over stays held and the sign release goes on counting on it. No number of its own. Events RINGFIX `entry_passed` and `entry_last`, counters and the first links at the run's end. It acts before the election (`chainHeldArcs`, `arcgraph::kHeldArcLast`).
+
+**Why not a release at the entry, as first ordered.** The count of what the form would have met in the ten field runs of rerun G (days 143 to 147, two systems and GPS alone): 13 entries. In the tree, without the key, 12 of these links kept a residual of their own within 1.4 mm (narrow-lane form, means of 30 minutes; the wrong G30: 4.2 mm); the thirteenth was there for five minutes only. URUM00CHN G12 was decided again later at the same integers, in both of its runs. A release would have thrown out right links and barred their integers for an hour.
+
+| Run | Links past the limit at their entry |
+|---|---|
+| day 143 | none, none (two systems, GPS alone) |
+| day 144 | KOKV E06; none |
+| day 145 | URUM G12, SVTL G25; the same two |
+| day 146 | GUAM E07, SVTL G25, COCO G24; SGOC G30, COCO G24, SVTL G25 |
+| day 147 | MAJU G09; GUAM G17 |
+| simulator | none; none |
+
+Forecast, frozen before the build, and the short proof runs: `gates/full_network_1227/entry_sign/FORECAST.md`. Its weak place: where several links of a station are wrong together, one that agrees with the wrong frame shows no residual and is not doubted. It cannot see a link that enters right after its decision.
+
+### Result, the same day: it does not mend its case; set aside, not merged
+
+Branch `net/entry-sign-2026-12-27` (93bfbc0, 253 of 253 named unit cases). Page `gates/full_network_1227/entry_sign/RESULT.md`.
+
+| Run | Read |
+|---|---|
+| key off, day 146, one hour | every line of rerun G's |
+| key on, simulator, two hours | every line of rerun G's; 0 wrong of 115,577; none passed over |
+| key on, step E's old settings | G30 passed over at 01:22 and released at 01:30. **G16, one cycle off too but without a residual, entered in its place in the same epoch,** G15 after it; the wrong state lasted to 02:45:30, without the key to 02:19 |
+| key on, day 146, today's settings | GUAM00GUM E07, a right link, passed over at 01:59:30 and then released by the sign test, whose count it completed outside the tree; Galileo's held share -0.43 point in hour 3; no integer different |
+
+- **Why:** where several links of a station are wrong together, the edge that enters defines the frame, and a wrong link that agrees with it shows no residual. No test of one link can tell the halves of a split station apart. Reading the edge after its entry would name G15 here, not G16.
+- **What stands out is the station:** 12 sign releases at SYOG00ATA within 90 minutes, at most 8 at any station in eleven field runs on today's settings; and the count of refused links that verdict-up proposes in place of rule K asks for the station 20 minutes before the first wrong edge.
