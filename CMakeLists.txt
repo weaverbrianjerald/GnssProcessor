@@ -1060,6 +1060,7 @@ add_executable(gnss_tests
     tests/test_geometry_orbit_table_shared.cpp
     tests/test_stochastic_model.cpp
     tests/test_dd_innovation_state.cpp
+    tests/test_dd_wet_delay_state.cpp
     tests/test_turbo_edit_resolver.cpp
     tests/test_soft_lli_bridge.cpp
     tests/test_cycle_slip_counters.cpp
