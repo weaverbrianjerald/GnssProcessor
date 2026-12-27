@@ -370,6 +370,26 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief Parse the user's elevation mask (@c network.closed_loop.elevation_mask_deg) into @p clc.
+         *
+         * An absent key stays negative (the default): the user has @c processing.elevation_mask_deg.  A present key is
+         * refused (thrown) when it is not a number or lies outside [0, 90) degrees.
+         *
+         * @param cl   The @c network.closed_loop object.
+         * @param clc  The closed-loop settings being filled.
+         */
+        void loadClosedLoopUserMask(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+            if (!cl.contains("elevation_mask_deg")) return;
+            const nlohmann::json& key = cl["elevation_mask_deg"];
+            if (!key.is_number()) throw std::runtime_error("network.closed_loop.elevation_mask_deg must be a number");
+            const double v = key.get<double>();
+            if (!(v >= 0.0 && v < 90.0))
+                throw std::runtime_error("network.closed_loop.elevation_mask_deg must be in [0, 90) degrees, got "
+                                         + std::to_string(v));
+            clc.elevation_mask_deg = v;
+        }
+
+        /**
          * @brief Parse the consumer's file ionosphere keys (@c network.closed_loop.iono_file*) into @p clc.
          *
          * Read always; checked only when @c iono_file is on, and then refused (thrown) when incomplete: an empty
@@ -15369,6 +15389,7 @@ namespace GnssProcessor {
             // network key's value (stored negative), byte-identical; never in the producer's solve or its
             // resume fingerprint.  A present value out of range is refused here.
             loadClosedLoopUserColourDose(cl, clc);
+            loadClosedLoopUserMask(cl, clc);
             // The receiver-satellite code-bias family in the built-in user (derived into the
             // consumer engine's config only).  Same contract: default false, byte-identical,
             // never in the producer's solve or its resume fingerprint.
@@ -15817,6 +15838,8 @@ namespace GnssProcessor {
         c.user_colour_sigma_zen_m_    = cl.user_colour_sigma_zen_m;
         c.user_colour_tau_s_          = cl.user_colour_tau_s;
         c.user_colour_elev_floor_deg_ = cl.user_colour_elev_floor_deg;
+        // The user's elevation mask: a set key replaces the file's, which masks the network's stations as well.
+        if (cl.elevation_mask_deg >= 0.0) c.elevation_mask_deg_ = cl.elevation_mask_deg;
         // The receiver-satellite code-bias family (card RSCB) lives on the consumer only: the
         // family's flag and the consumer-only mark that opens its network-mode gates.  Never set
         // on the producer's configuration.

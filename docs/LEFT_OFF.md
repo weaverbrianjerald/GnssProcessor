@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 0, with the author 22 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 18 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 15 in hand for over 3 days.
+As of 2026-12-27: **ready 0, with the author 22 (oldest 93 days), one run missing 11 (oldest 71 days), in hand 18 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 15 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. A proven repair is switched on by the managing session; a new check and a feature are the author's decision. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -37,7 +37,7 @@ None.
 | `network.clock_anchor_datum_keep` | repair | none | 2026-12-27 | 0 | Asked with network.handover_stransform_dense, one pair. A satellite that is away at the change comes back with its clock 9 mm off in place of 1.9 m (runs_uszs/_rap_PK_0, _rap_PK_1). | twice | [SCL](record/refound/SCL_self_contained_clock_level_2026-10-03.md) |
 | `network.handover_stransform_dense` | repair | none | 2026-12-27 | 0 | Question: hold the satellite clocks through a change of the reference satellite, with network.clock_anchor_datum_keep? It saves a pass on Oregon day 318. Only with network.amb_float_drop_jump_by_signal and the answer to a clock jump. Page userside_1221/ARM_READY_pair.md, for him on 2026-12-27. | twice | [SCL](record/refound/SCL_self_contained_clock_level_2026-10-03.md) |
 
-## One run missing (10)
+## One run missing (11)
 
 | what | kind | its test | since | days | the run: days, base, bar | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -50,6 +50,7 @@ None.
 | `network.station_verdict_variance` | new check | statistical | 2026-12-22 | 5 | verdict-up, card SVD3: 2026 day 154 with the key on, to equal the record to the byte, and the simulator's noisy station on the armed file. Then the author's question, a new check: under one false naming in four days for 54 stations. | twice | [SVD2-STATION-VERDICT-RULES-K-AND-PULL](cards/raim-qc/SVD2-STATION-VERDICT-RULES-K-AND-PULL.md) |
 | `network.cycle_slip.lli_modelled_signals_only` | repair | none | 2026-12-23 | 4 | Day 143 as forecast: 133 satellite-epochs passed over, products equal (card LLP; refactor-mnr). Missing: day 147, two systems and GPS alone, where the freeing of WARK00NZL E36 at 277890 s must go. Then a repair for the managing session to arm. | once | [LLP-LOCK-LOSS-ON-MODELLED-PHASES](cards/slip/LLP-LOCK-LOSS-ON-MODELLED-PHASES.md) |
 | `estimation.cycle_slip.gf_jump_witness` | repair | fixed size | 2026-12-27 | 0 | userside, approved 2026-12-27, priority 06: two GPS-only replays of 5 h with the key on, ASCG day 146 and UTQI day 145 (GF_L5_SPEC.md, A6). One fails: it joins the removals. Both pass: the author's question, with BAKE day 145 (120 cm without it, 27 with it). | twice | [GJW-GEOMETRY-FREE-JUMP-WITNESS](cards/slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md) |
+| `network.closed_loop.elevation_mask_deg` | feature | none | 2026-12-27 | 0 | The built-in users of the record's networks replayed at 10 degrees beside 15. Whether it then becomes 10 is the author's question (managing session, 2026-12-27). |  | [UOS-USER-OWN-SETTINGS](cards/user-ar/UOS-USER-OWN-SETTINGS.md) |
 | `network.ring_fix.lock_alarm` | new check | fixed size | 2026-12-27 | 0 | regional-loss, after round 51: one network of each family with the alarm on, to show equal products. A report only: it names a satellite that all stations see wrong by the same fraction (G04 on day 146, E33 on day 317). Then one line to the author (small ruling 7). | twice | [LAP-LIVE-APRIORI](cards/realtime/LAP-LIVE-APRIORI.md) |
 
 ## In hand (18)
