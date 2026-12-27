@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/solve_handover_1227/`, `D:/GnssProcessorSupport/gates/full_network_1227/fast/`.
 - **source:** the author's words of 2026-12-27 on what real time means (the network delivers at 1 s, the nearly constant parameters at a slower rate); the agreed page `gates/full_network_1227/ONE_FORM.md` and `LONG_SOLVE.md`; the managing session's word of 2026-12-27 on form 1. The other form, one engine at two rates (card TRD of the branch `net/two-rate-stage2-2026-12-27`), is set aside.
 
-**Outcome.** Piece 1 read on 2026-12-27: the light solve's clocks miss the 5 mm bar on day 146 (6.3 mm at 30 s and at 60 s; the simulator 4.8 and 4.5); not by the age of the held values, but most likely because the hand-over calls the pinned arcs of the tree let go. Piece 3 waits for the mend and the same runs again. The form was chosen because the rows of the seconds between two solves would sharpen the slow values by 1.0 % only, so the whole solve does not need them, and because a solve of 12 to 26 s (300 stations, every band, projected) cannot stand in the path of a clock that is due every second.
+**Outcome.** Pieces 1 and 2 stand (2026-12-27). With values held 30 and 60 s old the light solve's clocks differ from the network's by 4.2 and 3.8 mm rms on the simulator and by 1.8 and 1.8 mm on day 146, between satellites, against a bar of 5 mm; after the first five epochs of a warm start by 1.9 and 1.3 mm. A first reading missed the bar on day 146, because the hand-over let the pinned arcs of the tree go; that is mended. A light solve takes 7 ms on four threads. Piece 3, the fast process's epoch loop, is next.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -192,3 +192,27 @@ The runs: 30 minutes from the same saved states, simulator and day 146, the key 
 **Mended.** A pinned arc is let go only when a re-seed is pending. Its start is the later of two times: the start of its admitted run in the arc ledger (which now keeps that time) and the last epoch a slip test freed it, noted right after the slip scan so
 that an epoch without a solve counts. A carried entry it still holds from its time as a chord is not read. After a warm start the ledger's first epoch is no start: -1. The screen flag (`amb_flag_ep`) was considered and not used: the reference files do not
 write it. Six unit cases. **Forecast for the repeated runs: arcs let go under 0.5 %, pinned arcs 330 to 350 a solve.**
+
+## 2026-12-27, 14:10: piece 1 repeated. The bar is met on both beds
+
+Engine `gnss_processor_fast2.exe` (afd482c), the same saved states (sha256[:16] 8726ad53e3537db5, 21d1a6644c02e3f2), runs `runs_fast/evleg_p2_{on,off}_GE_{sim,n146}`, tables `gates/full_network_1227/fast/p2/RESULT.txt`. 244 of 244 unit cases. With the keys on, products and every
+other trace the same bytes; the manifest differs in paths and time, the saved state in the time it was written.
+
+| between satellites, rms (mm) | bar | simulator | forecast | day 146 | forecast |
+|---|---:|---:|---:|---:|---:|
+| values 0 s old | | 4.60 | 1.4 (0.8 to 2.5) | 1.73 | 1.6 (0.8 to 4) |
+| **30 s** | 5 | **4.24, met** | 1.9 (1.2 to 3) | **1.82, met** | 2.2 (1.2 to 5) |
+| **60 s** | 5 | **3.75, met** | 2.3 (1.5 to 3.5) | **1.79, met** | 2.4 (1.5 to 5) |
+| 300 s | | 4.69 | 4.5 (3 to 7) | 3.11 | 3.5 (2.5 to 7) |
+| 30 s without the run's first epoch | | 3.46 | | 1.60 | |
+| 30 s after the first five epochs | | 1.86 | | 1.34 | |
+| data rows left out at 30 s | | 0.11 % | under 1 % | 0.12 % | under 1 % |
+| arcs let go | | 0 | under 0.5 % | 0 | under 0.5 % |
+| time an epoch, 4 threads, residuals included | | 6.2 ms | | 7.2 ms | |
+
+- **The simulator misses my forecast,** by a factor of two. 82 % of its sum of squares stands in the first five epochs after the warm start, with 19 and 23 mm in the first two; then it reads 1.7 to 2.2 mm an epoch. It was not looked for why the network's own clocks and the light
+  solve's part there; the resumed run is known to differ from the uninterrupted one in its first epochs. For piece 3 this means: the first epochs after a warm start say little.
+- **E18 on day 146** reads 3.4 mm at 30 s and holds 6 % of the sum of squares, against 47 mm and 88 % before the mend. The lost rows were the cause.
+- **The hand-over:** 675 and 670 pairs at whole numbers, 0.7 MB, 6.5 and 7.7 ms to take; put back by name, its values give the solve's rows to 6e-10 m.
+
+**Next: piece 3,** on the managing session's word for a met bar.
