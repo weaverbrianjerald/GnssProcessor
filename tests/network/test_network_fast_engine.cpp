@@ -42,7 +42,11 @@ bool load(const nlohmann::json& keys, GnssConfig& out) {
     return out.loadFromJson(p, log);
 }
 
-fs::path folder() { return gnss_test::tempDir() / "fast_engine_hand_over"; }
+/// One folder for every case: the shared configuration names it, and each case empties it.
+const fs::path& folder() {
+    static const fs::path p = gnss_test::tempDir() / "fast_engine_hand_over";
+    return p;
+}
 
 const GnssConfig& fastConfig() {
     static const GnssConfig cfg = [] {
