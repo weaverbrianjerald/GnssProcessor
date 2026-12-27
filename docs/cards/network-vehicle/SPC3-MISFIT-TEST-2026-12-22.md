@@ -11,23 +11,24 @@
   on it. Route A of the earthquake response and rule F of the station verdict now ask such a station whether its phases
   misfit beyond their own stated noise: chi-square with the rows' redundancy as degrees of freedom, at a level that follows
   from the accepted rate of false openings. No key: no run of the record is asked.
-- **dates in the text:** 2026-12-22 (the defect, the test, the count on quiet runs, what it leans on; the proof runs are to
-  come)
+- **dates in the text:** 2026-12-22 (the defect, the test, the count on quiet runs, the wind-up's part), 2026-12-22 and 12-23
+  (the proof runs, section 3)
 - **knobs / posture:** no key of its own. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
-  which every run now reads, with the earthquake response on or off. The test leans on `network.stop_windup_walk`, on in
-  the reference files.
+  which every run now reads, with the earthquake response on or off. `network.stop_windup_walk`, on in the
+  reference files, widens the test's margin after a stop.
 - **code:** branch `net/misfit-test-2026-12-22` from `int/2026-12-01` at 515f052: ac23351 (the test and the loader's
   warning), 159c333 (route A), c5c34a1 (rule F). The two mends are taken together or not at all (the managing session,
-  2026-12-22).
+  2026-12-22). Int b306dd8 merged on 2026-12-26 (wording only).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gap/` (`_rap_K3_*` the proofs, `_rap_K0_*` the engine of int).
 - **source:** the managing session's orders and rulings of 2026-12-22 (11:37 the form, 12:49 rule F, 12:52 one unit), and
   report 05 of the card census. Gate folder `D:/GnssProcessorSupport/gates/earthquake_r46/stop_d/`.
 
-**Outcome.** Open: built in code, not proven yet. Beside a stop of every second station on 2026 day 154 the reference files
-open 13 stations today with nothing moved; after an hour's stop of every station they open 13 to 18 on four days. On the
-recorded residuals of these runs the test leaves no group and names no healthy station, while the simulated earthquake's
-three stations and two simulated stations at fault pass it at any redundancy. On nine quiet runs 23 of 292,310
-station-epochs are over the bar where the level states 222, and never three at one epoch.
+**Outcome.** Open. The two mends are proven for what they change: at twelve armed stops with nothing moved route A opens
+nobody and rule F names nobody, where the reference files opened 13 to 18 stations at the four stops of an hour and 13
+beside a half stop. The simulated earthquake keeps its group and two simulated stations at fault go out at the same
+epochs, all to the byte. One bar is missed: after the hour's stop of day 155 route C opens three stations (16 before),
+and one of them goes out for 82 minutes. Route C's own form follows. On nine quiet runs 23 of 292,310 station-epochs are
+over the bar where the level states 222.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -83,7 +84,7 @@ The misfit is a sum of squares whose variances add up to the redundancy, none of
 **An older rule is set aside by this count.** Card [PRIOR-RESIDUAL-CENSUS](../../record/cards/raim-qc/PRIOR-RESIDUAL-CENSUS.md) holds that a critical value is empirical, never tabular, because the tails of this data are not Gaussian, and card [IOS](../user-ar/IOS-NETWORK-IONOSPHERE-SAME-EPOCH-SIGMA.md) found a chi-square test that tripped 1.8 times as often as stated. Here the named distribution at a stated level comes first, by
 the author's rule on thresholds (relayed by the managing session, 2026-12-22), and the count is its check. The count is repeated on the quiet mornings of the proof.
 
-**The test leans on the wind-up carried through the stop** (`network.stop_windup_walk`, armed in the reference files on 2026-12-22). A gap of more than 300 s breaks the accumulated wind-up off, and whole cycles are missing from the phases afterwards. Four pairs of runs that differ by that key alone, an hour's stop, read at the return (`out_walk_need.txt`; found by the card census, report 05):
+**The wind-up carried through the stop widens the test's margin** (`network.stop_windup_walk`, armed in the reference files on 2026-12-22; how far, section 3). A gap of more than 300 s breaks the accumulated wind-up off, and whole cycles are missing from the phases afterwards. Four pairs of runs that differ by that key alone, an hour's stop, read at the return (`out_walk_need.txt`; found by the card census, report 05):
 
 | day | 146 | 147 | 154 | 155 |
 |---|---|---|---|---|
@@ -100,7 +101,7 @@ sentence and one line at the run's end (epochs at which stations were asked, sta
 **Unit cases.** `test_network_station_misfit.cpp`: the level of one station against the binomial tail, the bar by redundancy, the misfit and the redundancy of a station on a small solve, the accepted rate with the response off, the loader's warning. `test_station_open_misfit.cpp`: day 154's return with and without the question, the earthquake with every
 row counted as a full degree of freedom, a station that fits beside a group that stands, nobody asked without a group or in the stations' first minutes, a station beside two that the fourth route opened.
 
-**Not shown yet.** The proof runs, forecast before the first compile: the four stops of an hour, the short stops and the half stops, the earthquake with and without the fourth route, two quiet mornings, and two runs without the walk that show how far the test leans on it. Route C reads the congruence screen, whose stated errors are short at the first sweep after a stop: the same question
+**What this rule does not answer.** Route C reads the congruence screen, whose stated errors are short at the first sweep after a stop: the same question
 is open there and this rule does not answer it.
 
 Files, all in `D:/GnssProcessorSupport/gates/earthquake_r46/stop_d/`: `FORECAST_misfit.md`, `out_chi_group.txt`, `out_spread.txt`, `out_effect.txt`, `out_gap_level.txt`, `out_bound.txt`, `out_redundancy.txt`, `out_quiet_count.txt`, `out_walk_need.txt`.
@@ -127,6 +128,28 @@ With the response as armed today nobody is suspect there: route A opens 13 stati
 
 **Unit cases** (`test_network_station_verdict_misfit.cpp`): a station that fits at a prominence of 58 is not named, one that misfits is, nobody is asked whom the rule does not read, whom the rule reads.
 
-**Not shown yet.** The runs of `FORECAST_rulef.md`: the half stop with the response off and on, and the two stations at fault on the armed simulator file against the engine of int.
-
 Files in `D:/GnssProcessorSupport/gates/earthquake_r46/stop_d/`: `out_rule_f.txt`, `out_rule_f_series.txt`, `out_quiet_count_single.txt`, `FORECAST_rulef.md`.
+
+## 3. 2026-12-22 and 12-23: the proof
+
+Engine `gnss_processor_misfit.exe` (sha256[:16] 5d23cf323127897b, from c5c34a1), 23 runs and two controls on the engine of int, all exit 0. Forecasts frozen before each set: `FORECAST_misfit.md`, `FORECAST_rulef.md`, `FORECAST_more.md`; readings `out/proof_*.txt`, all in `D:/GnssProcessorSupport/gates/earthquake_r46/stop_d/`. "Equal" means products, ring-fix, ambiguity, position, user and RAIM traces to the byte, and the events without the response's own rows.
+
+| runs (`runs_gap/_rap_`) | opened, with today's files | with both mends | against the same stop without the response |
+|---|---|---|---|
+| K3_AB146, _AB147, _AB154: every station stops for an hour | 18, 16, 13 | 0, 0, 0 | equal |
+| **K3_AB155**, the same on day 155 | 16 | **3, by route C** | not equal |
+| K3_SH146, _SH146_down, _SH154_up, _SH154_down: five stops of 2 to 40 minutes each | not run | 0 | equal |
+| K3_PT146, _PT147, _PT154, _PT155: every second station stops for an hour | 13 on day 154, the others not run | 0 | equal |
+
+- **Rule F beside the half stops:** 4, 12 and 26 station-epochs over its bar on days 154, 155 and 147, all found to fit; nobody suspect, nobody out by it. Before, GUAM, SGOC and PARK went out on day 154.
+- **The earthquake:** without the fourth route three of three stand (155, 112 and 65 against 30.7, 23.4 and 27.1) and 18 stations are opened as before; with it nobody is asked and 19 are opened as before. Both equal the runs on record.
+- **Stations at fault** (E7, E8 on the armed simulator file): suspect at 02:03:00 and out at 02:06:00, as on the engine of int, every output equal.
+- **Quiet mornings 147 and 154:** equal to the runs on record, nobody asked; the count of section 1 comes out the same.
+
+**The missed bar.** The managing session's bar was that the four stops of an hour open no station. On day 155 route A opens nobody (15 asked, none stands). Route C reads the congruence screen in the same epoch and opens WROC, KIT3 and BOGT at 14.9, 12.1 and 10.4 against its bar of 10. BOGT rejoins the frame after 35 minutes and is taken out by the
+pull at 04:20, for 82 minutes; with today's files nobody goes out there. The sweep's stated errors are short at that epoch: scaled by the sweep itself, in the form frozen in `gates/netstop_next_1221/FORM_route_C_scale.md`, the scale is 2.08 and the three stand at 7.1, 5.8 and 5.0. That form is route C's own mend. Route C opened somebody at one of the twelve stops.
+
+**Forecasts missed beside it.** The redundancy at the return is 1.6 to 5.1 a station after an hour's stop, where under 3 was expected; no bar depends on it. Of the two controls without the wind-up walk, the short stops open nobody and name nobody (85 % was put on the opposite), and the hour's stop of day 147 has two stations over the test and no group, as forecast, but there route C opens 14
+stations and ten go out by the pull. So the walk is needed at such a stop, for route C first; for the misfit test it widens the margin and no more is shown.
+
+**On the record.** In the nine rows of two systems of rerun E (`runs_rE`, GE14) route A has no group and rule F names nobody, as in the rows before.
