@@ -162,11 +162,11 @@ TEST(StationPositionPull, AfterAnOpeningTheSigmaStatedAtItsEndCounts) {
     EXPECT_EQ(wide.since_birth_s, 1500.0);
     EXPECT_NEAR(wide.offset_enu[1], 0.0552, 1e-15);
     EXPECT_NEAR(wide.pull, expected({0.0181, 0.0349, 0.0555}), 1e-9);
-    EXPECT_LT(wide.pull, 3.0);
+    EXPECT_LT(wide.pull, 3.0);     // under it
     pc.opening->joined_sigma_enu = {0.002, 0.002, 0.004};
     const StationPositionPull narrow = stationPositionPull(k, &pc, "AAAA", kNow, kNow);
     EXPECT_NEAR(narrow.pull, expected({0.002, 0.002, 0.004}), 1e-9);
-    EXPECT_GT(narrow.pull, 20.0);
+    EXPECT_GT(narrow.pull, 5.0);   // over the verdict's bar: named
     // A re-birth after the opening: the pull is read about the coordinate of the return, at its own sigmas.
     stationPositionRebirth(pc, {0.0022, 0.0023, 0.0100}, kNow - 600.0);
     pc.enu = three(0.0110, 0.0, 0.0, kNow).enu;
