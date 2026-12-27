@@ -136,10 +136,11 @@ enum class ArEnding {
     Degenerate,     ///< search_unheld_only: the conditioned covariance has a direction at hold scale.
     Fixed,          ///< The full candidate set was accepted.
     FixedPartial,   ///< A subset was accepted by partial fixing (W17).
+    FixedSplit,     ///< fix_by_constellation: some constellations were accepted whole, others stay float.
 };
 
 /// Number of values of @ref ArEnding.
-inline constexpr std::size_t kArEndingCount = 15;
+inline constexpr std::size_t kArEndingCount = 16;
 
 /**
  * @brief Name of an @ref ArEnding value: the word of the run-end tally and, for a failed
@@ -166,6 +167,7 @@ constexpr const char* arEndingName(ArEnding e) {
         case ArEnding::Degenerate:    return "degenerate";
         case ArEnding::Fixed:         return "fixed";
         case ArEnding::FixedPartial:  return "fixed_partial";
+        case ArEnding::FixedSplit:    return "fixed_split";
     }
     return "?";
 }
@@ -245,6 +247,50 @@ struct FixQualityCounters {
     long long leaves_present{ 0 };    ///< Satellites that left it while still in the pairs.
     long long leaves_absent{ 0 };     ///< Satellites that left it by their absence.
     long long endings[kArEndingCount]{};   ///< Resolver calls by @ref ArEnding.
+};
+
+/**
+ * @brief The outcome of one constellation's part of the search per constellation
+ *        (AmbiguityResolverConfig::fix_by_constellation).
+ */
+struct ConstellationEnding {
+    char     system{ '?' };              ///< RINEX letter of the constellation ('G', 'E', 'C', ...).
+    int      n_candidates{ 0 };          ///< Narrow-lane candidates of the part.
+    ArEnding ending{ ArEnding::None };   ///< SearchFailed, RatioLow, RatioHigh, SuccessRate, PairFrac or Fixed.
+    double   ratio{ 0.0 };               ///< s2/s1 of the part's search (0 when the search failed).
+    double   p_s{ 0.0 };                 ///< Bootstrap success rate of the part when it was accepted, else 0.
+};
+
+/**
+ * @brief One edge of a constellation's held set in the held census
+ *        (AmbiguityResolverConfig::fix_by_constellation).
+ *
+ * A constellation's held set is its satellite pairs held at the census
+ * (@ref isHeldDdVariance on at least two signals).  It starts when the count goes from
+ * zero to more, and ends when it goes back to zero, the constellation still in the
+ * epoch's DD pairs or absent from them.
+ */
+struct ConstellationHeldEvent {
+    char system{ '?' };      ///< RINEX letter of the constellation.
+    bool start{ false };     ///< True: the held set starts; false: it ends.
+    int  n_held{ 0 };        ///< Held pairs after the start, or before the end.
+    bool present{ true };    ///< An end only: the constellation still has DD pairs this epoch.
+};
+
+/**
+ * @brief Run counters of one constellation under the search per constellation
+ *        (AmbiguityResolverConfig::fix_by_constellation; none exist with the key off).
+ */
+struct ConstellationSplitCounters {
+    long long searched{ 0 };                    ///< Parts searched (one per call with candidates of the constellation).
+    long long fixed{ 0 };                       ///< Of them, accepted whole.
+    long long endings[kArEndingCount]{};        ///< Parts by @ref ArEnding (the refusals and Fixed).
+    long long candidates_fixed{ 0 };            ///< Narrow-lane candidates of the accepted parts.
+    long long census_epochs{ 0 };               ///< Census epochs with DD pairs of the constellation.
+    long long held_pair_epochs{ 0 };            ///< Held satellite pair-epochs of the constellation.
+    long long held_starts{ 0 };                 ///< Starts of the constellation's held set.
+    long long held_ends_present{ 0 };           ///< Ends while the constellation is in the pairs.
+    long long held_ends_absent{ 0 };            ///< Ends by the constellation's absence from the pairs.
 };
 
 /**

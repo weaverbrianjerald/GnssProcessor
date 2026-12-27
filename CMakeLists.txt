@@ -1027,6 +1027,7 @@ add_executable(gnss_tests
     tests/test_ar_stage_held_pairs_wide_lane.cpp
     tests/test_ar_fix_quality.cpp
     tests/test_ar_unheld_search.cpp
+    tests/test_ar_fix_by_constellation.cpp
     tests/test_float_phase_scale.cpp
     tests/test_network_iono_file.cpp
     tests/test_network_iono_file_read_edges.cpp

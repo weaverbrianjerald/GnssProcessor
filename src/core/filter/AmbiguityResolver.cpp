@@ -23,6 +23,7 @@
 #include <numeric>
 #include <limits>
 #include <set>
+#include <type_traits>
 #include <fmt/format.h>
 
 namespace GnssProcessor {
@@ -896,6 +897,8 @@ AmbiguityResolution AmbiguityResolver::resolveCore_(
             wl_result.n_held_pairs   = result.n_held_pairs;
             wl_result.held_joined    = result.held_joined;
             wl_result.held_left      = result.held_left;
+            wl_result.split_events   = result.split_events;
+            wl_result.held_by_system = result.held_by_system;
             return wl_result;
         }
         // The failed search's ending and ratio reach the trace, and its two lists reach the
@@ -905,6 +908,7 @@ AmbiguityResolution AmbiguityResolver::resolveCore_(
         // stayed behind would leave them on their old integers with no test on them.
         result.ending                = wl_result.ending;
         result.search_ratio          = wl_result.search_ratio;
+        result.split_endings         = wl_result.split_endings;
         result.release_satellites    = wl_result.release_satellites;
         result.bias_reset_satellites = wl_result.bias_reset_satellites;
         // WL-constrained AR failed: stay float.
@@ -1803,6 +1807,7 @@ void AmbiguityResolver::censusHeldPairs_(const std::vector<DdPair>& pairs,
     } else {
         n_held = referenceFreeHeldSet_(pairs, P, held_sats);
     }
+    if (config_.fix_by_constellation) censusHeldByConstellation_(held_signals, result);
 
     // The edges against the previous census epoch.
     auto log = log_manager_.getLogger("ambiguity_resolver");
@@ -2525,6 +2530,63 @@ std::string AmbiguityResolver::ewlFirstRunEndLine() const {
     return line;
 }
 
+void AmbiguityResolver::censusHeldByConstellation_(
+    const std::map<std::pair<std::string, std::string>, int>& held_signals,
+    AmbiguityResolution& result) {
+    std::map<char, int> held, present;   // RINEX letter -> held pairs, satellite pairs
+    for (const auto& [key, count] : held_signals) {
+        const char sys = letterOfSat(key.first);
+        ++present[sys];
+        int& h = held[sys];
+        if (count >= 2) ++h;
+    }
+    for (const auto& [sys, n_pairs] : present) {
+        ConstellationSplitCounters& c = split_counters_[sys];
+        ++c.census_epochs;
+        c.held_pair_epochs += held[sys];
+        result.held_by_system[sys] = held[sys];
+    }
+    for (const auto& [sys, n] : held) {   // starts: zero (or absent) before, more now
+        if (n <= 0) continue;
+        const auto it = held_by_system_prev_.find(sys);
+        if (it != held_by_system_prev_.end() && it->second > 0) continue;
+        result.split_events.push_back({ sys, true, n, true });
+        ++split_counters_[sys].held_starts;
+    }
+    for (const auto& [sys, n_prev] : held_by_system_prev_) {   // ends: more before, zero now
+        const auto it = held.find(sys);
+        if (it != held.end() && it->second > 0) continue;
+        const bool is_present = present.count(sys) > 0;
+        result.split_events.push_back({ sys, false, n_prev, is_present });
+        ConstellationSplitCounters& c = split_counters_[sys];
+        ++(is_present ? c.held_ends_present : c.held_ends_absent);
+    }
+    held_by_system_prev_.clear();
+    for (const auto& [sys, n] : held)
+        if (n > 0) held_by_system_prev_[sys] = n;
+}
+
+std::string AmbiguityResolver::fixByConstellationRunEndLine() const {
+    if (split_counters_.empty()) return "Fix by constellation: no constellation searched";
+    std::string out = "Fix by constellation:";
+    const char* sep = " ";
+    for (const auto& [sys, c] : split_counters_) {
+        std::string refused;
+        for (std::size_t k = 0; k < kArEndingCount; ++k) {
+            if (c.endings[k] == 0 || static_cast<ArEnding>(k) == ArEnding::Fixed) continue;
+            if (!refused.empty()) refused += ", ";
+            refused += fmt::format("{} {}", arEndingName(static_cast<ArEnding>(k)), c.endings[k]);
+        }
+        out += fmt::format("{}{}: {} searched, {} fixed ({} candidates), refused {}; census {} epochs, "
+                           "{} held pair-epochs; held set {} starts, {} ends while present, {} by absence",
+                           sep, sys, c.searched, c.fixed, c.candidates_fixed,
+                           refused.empty() ? std::string{ "none" } : refused, c.census_epochs,
+                           c.held_pair_epochs, c.held_starts, c.held_ends_present, c.held_ends_absent);
+        sep = " | ";
+    }
+    return out;
+}
+
 std::string AmbiguityResolver::unheldSearchRunEndLine() const {
     const UnheldSearchCounters& c = unheld_counters_;
     return fmt::format("Unheld search: {} searches, {} with every candidate held, {} of the free set, "
@@ -2716,16 +2778,135 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         }
     }
 
+    const NlSearchProblem* const rule_lanes = by_rule ? &*by_rule : nullptr;
+    WlcSearch search = config_.fix_by_constellation
+                           ? searchBySystem_(ep, all, rule_lanes, pairs, x, P, observations)
+                           : searchWithFallback_(ep, all, rule_lanes, pairs, x, P, observations);
+    search.result.release_satellites    = std::move(result.release_satellites);
+    search.result.bias_reset_satellites = std::move(result.bias_reset_satellites);
+    return std::move(search.result);
+}
+
+AmbiguityResolver::WlcSearch AmbiguityResolver::searchWithFallback_(
+    const WlcEpoch& ep, const NlSearchProblem& all, const NlSearchProblem* by_rule, const std::vector<DdPair>& pairs,
+    const Eigen::VectorXd& x, const Eigen::MatrixXd& P, const std::vector<PppObservation>& observations) {
     WlcSearch search = searchAndAccept_(ep, all, pairs, x, P, observations);
-    if (!search.result.success && by_rule && by_rule->candidates.size() < all.candidates.size()) {
+    if (!search.result.success && by_rule && !by_rule->candidates.empty()
+        && by_rule->candidates.size() < all.candidates.size()) {
         // Refused, and the rounding form let lanes in: the rule's own lanes, at the same epoch.
         WlcSearch second = searchAndAccept_(ep, *by_rule, pairs, x, P, observations);
         noteSecondSearch_(ep, all, search, *by_rule, second, pairs);
         search = std::move(second);
     }
-    search.result.release_satellites    = std::move(result.release_satellites);
-    search.result.bias_reset_satellites = std::move(result.bias_reset_satellites);
-    return std::move(search.result);
+    return search;
+}
+
+AmbiguityResolver::NlSearchProblem AmbiguityResolver::partOfSystem_(const NlSearchProblem& problem,
+                                                                    const std::vector<DdPair>& pairs, char system) {
+    std::vector<std::size_t> of;
+    for (std::size_t k = 0; k < problem.candidates.size(); ++k)
+        if (letterOfSat(pairs[problem.candidates[k].dd_idx_1].sat_i) == system) of.push_back(k);
+    const auto m = static_cast<Eigen::Index>(of.size());
+    const auto ix = [&of](Eigen::Index a) { return static_cast<Eigen::Index>(of[static_cast<std::size_t>(a)]); };
+    const auto vec = [&](const Eigen::VectorXd& v) {
+        Eigen::VectorXd out(v.size() > 0 ? m : 0);
+        for (Eigen::Index a = 0; a < out.size(); ++a) out(a) = v(ix(a));
+        return out;
+    };
+    const auto block = [&](const Eigen::MatrixXd& M) {
+        const Eigen::Index n = M.size() > 0 ? m : 0;
+        Eigen::MatrixXd out(n, n);
+        for (Eigen::Index a = 0; a < n; ++a)
+            for (Eigen::Index b = 0; b < n; ++b) out(a, b) = M(ix(a), ix(b));
+        return out;
+    };
+    const auto list = [&of](const auto& v) {
+        std::decay_t<decltype(v)> out;
+        if (!v.empty())
+            for (const std::size_t k : of) out.push_back(v[k]);
+        return out;
+    };
+    NlSearchProblem part;
+    part.candidates = list(problem.candidates);
+    part.T.resize(m, problem.T.cols());
+    for (Eigen::Index a = 0; a < m; ++a) part.T.row(a) = problem.T.row(ix(a));
+    part.shift        = vec(problem.shift);
+    part.y            = vec(problem.y);
+    part.Q            = block(problem.Q);
+    part.q_formal     = vec(problem.q_formal);
+    part.Q_formal     = block(problem.Q_formal);
+    part.q_conditions = vec(problem.q_conditions);
+    part.y0           = list(problem.y0);
+    part.q0           = list(problem.q0);
+    part.has_run      = list(problem.has_run);
+    return part;
+}
+
+AmbiguityResolver::WlcSearch AmbiguityResolver::searchBySystem_(
+    const WlcEpoch& ep, const NlSearchProblem& all, const NlSearchProblem* by_rule, const std::vector<DdPair>& pairs,
+    const Eigen::VectorXd& x, const Eigen::MatrixXd& P, const std::vector<PppObservation>& observations) {
+    std::set<char> systems;
+    for (const NlCandidate& c : all.candidates) systems.insert(letterOfSat(pairs[c.dd_idx_1].sat_i));
+    const auto note = [&](char sys, int n, const WlcSearch& s) {
+        const AmbiguityResolution& r = s.result;
+        ConstellationSplitCounters& c = split_counters_[sys];
+        ++c.searched;
+        ++c.endings[static_cast<std::size_t>(r.ending)];
+        if (r.success) {
+            ++c.fixed;
+            c.candidates_fixed += r.num_fixed;
+        }
+        wlcLog_(ep)->info("WL-constrained AR by constellation {}: {} NL ambs, ratio={:.2f}, ending={}", sys, n,
+                          r.search_ratio, s.word());
+        return ConstellationEnding{ sys, n, r.ending, r.search_ratio, r.success ? r.p_succ : 0.0 };
+    };
+
+    if (systems.size() == 1) {   // nothing to separate: the joint search
+        WlcSearch only = searchWithFallback_(ep, all, by_rule, pairs, x, P, observations);
+        only.result.split_endings = { note(*systems.begin(), static_cast<int>(all.candidates.size()), only) };
+        return only;
+    }
+
+    WlcSearch joint, largest;
+    AmbiguityResolution& result = joint.result;
+    int n_largest = 0;
+    std::size_t n_fixed = 0;
+    // The rows of independent pseudo-observations: taken one constellation after the other they give the update of all.
+    Eigen::VectorXd x_w = x;
+    Eigen::MatrixXd P_w = P;
+    for (const char sys : systems) {
+        const NlSearchProblem part = partOfSystem_(all, pairs, sys);
+        const NlSearchProblem part_rule = by_rule ? partOfSystem_(*by_rule, pairs, sys) : NlSearchProblem{};
+        WlcSearch s = searchWithFallback_(ep, part, &part_rule, pairs, x_w, P_w, observations);
+        const int n = static_cast<int>(part.candidates.size());
+        result.split_endings.push_back(note(sys, n, s));
+        if (s.result.success) {
+            x_w = s.result.fixed_state;
+            P_w = s.result.fixed_covariance;
+            result.ratio  = n_fixed == 0 ? s.result.ratio : std::min(result.ratio, s.result.ratio);
+            result.p_succ = n_fixed == 0 ? s.result.p_succ : result.p_succ * s.result.p_succ;
+            result.num_fixed += s.result.num_fixed;
+            result.fixed_dd_rows.insert(result.fixed_dd_rows.end(), s.result.fixed_dd_rows.begin(),
+                                        s.result.fixed_dd_rows.end());
+            result.held_pairs.insert(result.held_pairs.end(), s.result.held_pairs.begin(), s.result.held_pairs.end());
+            ++n_fixed;
+        }
+        if (n > n_largest) {   // on a tie the first in letter order
+            n_largest = n;
+            largest = std::move(s);
+        }
+    }
+    if (n_fixed == 0) {
+        std::vector<ConstellationEnding> endings = std::move(result.split_endings);
+        largest.result.split_endings = std::move(endings);
+        return largest;
+    }
+    result.success          = true;
+    result.search_ratio     = result.ratio;
+    result.ending           = n_fixed == systems.size() ? ArEnding::Fixed : ArEnding::FixedSplit;
+    result.fixed_state      = std::move(x_w);
+    result.fixed_covariance = std::move(P_w);
+    return joint;
 }
 
 AmbiguityResolver::NlSearchProblem AmbiguityResolver::buildSearchProblem_(std::vector<NlCandidate> candidates,
