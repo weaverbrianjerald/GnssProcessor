@@ -22,7 +22,7 @@ using namespace GnssProcessor;
 namespace {
 
 // Every RefGateParams field equals the SlipQcConfig member network setup copies
-// into it (ApplicationNetworkSetup.cpp), at their defaults.
+// into it (network/driver/SetupStations.cpp), at their defaults.
 TEST(IfPhaseRefGateDefaultsTest, EveryFieldEqualsTheSlipQcConfigDefault) {
     const IfPhaseSlipDetector::RefGateParams p;
     const SlipQcConfig sq;

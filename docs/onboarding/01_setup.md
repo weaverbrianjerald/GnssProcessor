@@ -10,17 +10,39 @@ next step. The [troubleshooting table](#troubleshooting) covers the failures see
 
 ## Step 1: Install the tools
 
-The build scripts assume the locations below. Using them avoids editing scripts.
+The build scripts assume the locations below. Using them avoids editing scripts. The tools
+are installed in the order of the table: Git for Windows comes first, because vcpkg is
+installed with `git`.
 
 | Tool | Required location | Notes |
 | --- | --- | --- |
+| Git for Windows | any | Provides `git` and Git Bash. A terminal opened after the install finds `git`. |
 | Visual Studio **2026** Community, "Desktop development with C++" workload, plus the individual component "MSVC Build Tools v14.51 for x64/x86" | default install dir (`C:\Program Files\Microsoft Visual Studio\18\Community`) | Provides MSVC, CMake 4.x and Ninja. A separate CMake is not needed. The build wrappers pin the compiler to MSVC 14.51 (the compiler of every current baseline) and stop with a message naming the component when it is missing. For the Professional or Enterprise edition, `$vsRoot` at the top of `scripts\vs2026_build.ps1` and `scripts\wt_build.ps1` is changed accordingly. |
-| [vcpkg](https://github.com/microsoft/vcpkg) | `C:\vcpkg` | A current, full `git clone` followed by `bootstrap-vcpkg.bat`. A vcpkg tool older than Visual Studio 2026 does not detect that compiler ("Unable to find a valid Visual Studio instance"). The libraries are installed in Step 3. |
-| Python **3.13** | `C:\Python313` | Used by the build (pybind11) and by every script. |
-| Git for Windows | any | Provides `git` and Git Bash. |
+| [vcpkg](https://github.com/microsoft/vcpkg) | `C:\vcpkg` | A current, full `git clone` followed by `bootstrap-vcpkg.bat` (the two commands below the table). A vcpkg tool older than Visual Studio 2026 does not detect that compiler ("Unable to find a valid Visual Studio instance"). The libraries are installed in Step 3. |
+| Python **3.13** | `C:\Python313` | Used by the build (pybind11) and by every script. The build wrappers pass `C:/Python313` to CMake, so the path matters. The python.org installer puts Python elsewhere by default (`C:\Program Files\Python313` for all users, `%LOCALAPPDATA%\Programs\Python\Python313` for one user); "Customize installation", then "Customize install location" set to `C:\Python313`, gives the required path. An installed Python is linked there instead (no reinstall; the target path is the one the installer used): `New-Item -ItemType Junction -Path C:\Python313 -Target "C:\Program Files\Python313"` |
 | MiKTeX (or TeX Live) | any | Needed only for edits to the LaTeX reference. Can be installed later. |
 
-**Check:** `C:\vcpkg\vcpkg.exe version` prints a version, and Visual Studio starts.
+vcpkg, after Git for Windows and Visual Studio:
+
+```powershell
+git clone https://github.com/microsoft/vcpkg C:\vcpkg
+C:\vcpkg\bootstrap-vcpkg.bat
+```
+
+PowerShell scripts (`venv\Scripts\Activate.ps1` in step 4, the build wrappers in step 5) are
+blocked by the default execution policy of Windows PowerShell ("running scripts is disabled on
+this system"). They are allowed once for the current user, without administrator rights:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+```
+
+`RemoteSigned` runs local scripts and refuses unsigned scripts downloaded from the internet. A
+single script also runs without the setting: `powershell -ExecutionPolicy Bypass -File
+scripts\vs2026_build.ps1 -Config x64-Release`.
+
+**Check:** `C:\vcpkg\vcpkg.exe version` prints a version, Visual Studio starts, and
+`Get-ExecutionPolicy` prints `RemoteSigned`.
 
 ## Step 2: Clone the repository
 
@@ -158,8 +180,10 @@ C:\GnssProcessor\scripts\vs2026_build.ps1 -Config x64-Release -Target docs
 ```
 
 **Check:** `build\x64-Release\html\index.html` opens on the repository README, styled by
-the theme in `docs\css`. With Graphviz the build took 29 min on 2026-11-13; without it,
-about a minute.
+the theme in `docs\css`. With Graphviz the build took 62 min on 2026-12-23 (zoomable SVG
+graphs, two data runs on the same machine); without it, about a minute. The formulas of
+the comments are typeset with LaTeX (packages `amsmath` and `mathtools`): 1,318 formulas
+on that date, with no LaTeX error.
 
 The development setup is complete. IDE debugging is covered on [page 5](05_debugging.md). The next page is the [code tour](02_code_tour.md).
 

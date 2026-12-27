@@ -239,3 +239,46 @@ Every §6 gate: OFF byte-identity A/B, the GPS-only control (`k = 1` all day, th
 nothing" line), **the §6.3 known-answer coverage run** (`ft63_gg12h` class, SBC armed, KP
 off — the arm that decides between the two tier-2 predicates), the §6.4 KP map, and the §7
 cost measurement against the 0.5 ms budget (the teardown warns above 2.0 ms on its own).
+
+## Appended 2026-12-06: the cost of section 7 measured, and the run-end warning at 2.0 ms
+
+**The warning reports timing noise, not a fault, and does not belong in a log that identity checks compare. Proposed, not built: take
+it out. The census's run-end line already prints the total and the worst epoch.**
+
+The warning: "worst census pass ... ms exceeds the datum graph's 2.0 ms hard limit" (`src/core/network/solve/DatumGraph.cpp:721`).
+
+**Where the limit comes from.** Section 7 of this card, a design figure for the cost per epoch. The code tests the slowest single epoch
+of the run by the wall clock, so any pause the system gives the thread counts: 59 to 114 ms in three of the 6 h runs of the two-system
+reference files on a busy machine.
+
+**What reads it.** Nothing in the engine: the counter is written by the census and read by its run-end report. `scripts/nom_td_gate.py`
+drops the line, as printed or not depending on wall time. The merge rounds' comparison needs a rule for it. `scripts/plant_read.py`
+counts it among all warning lines. No grader reads it.
+
+**The cost.** Five runs of each arm on a quiet machine (engines m1206r22 and m1206r23, day 146 of 2026, 2026-12-06 17:24 to 17:32;
+`network_datum_graph.csv`, column `ms`):
+
+| | GPS-only field, 2 h | two-system field, 1 h |
+|---|---|---|
+| station-satellite links an epoch, mean | 454 | 896 |
+| median epoch, ms | 0.72 to 0.73 | 1.41 to 1.43 |
+| per link, microseconds | 1.54 | 1.51 |
+| epochs over 2.0 ms in a run | 0 of 240 | 2 to 11 of 120 |
+| dearest epoch, counting the fastest of its five runs, ms | 0.81 | 1.56 |
+
+- The cost per link is the same with one system and with two: the census walks what it should.
+- No epoch is over 2.0 ms in all five runs.
+- The two-system files double the links, which puts the ordinary spread of one epoch over the limit: the warning prints on every one
+  of their runs.
+- The 0.5 ms budget of section 3 is missed by one half (GPS only) and by three times (two systems). The cost is 0.3 % of the
+  two-system loop.
+
+**If a limit is wanted**, one that cannot flip by chance is the mean cost per link over the run, at about 10 microseconds (1.5 to 1.7
+measured). It would show a census that walks the wrong thing, which is what section 7 meant.
+
+## Appended 2026-12-06: the warning is out, a mean cost per support edge is in
+
+Built on branch `slip/untaken-lock-loss-2026-12-06` for merge round 24, by the managing session's order U. The run-end line of the
+census now ends its cost with the run's mean per support edge (a station-satellite link of the table above) and says whether it is
+within 0.0100 ms (10 microseconds). The warning at 2.0 ms for the worst epoch is gone: it reported timing noise. No product, trace or
+state changes; the round's identity comparison sees this line changed and the warning missing.

@@ -87,6 +87,7 @@ namespace GnssProcessor {
     // ===================================================================================
 
     void MwSlipDetector::collectLaneSamples_(MwEpochWork& w, const PppObservation& obs) {
+        if (lli_taken_only_) noteTakenPhases_(obs);      // before the test: a phase first taken now counts
         const bool has_lli = hasAnyPhaseLockLoss(obs);
 
         // Try combined (PPP) path first
@@ -94,6 +95,7 @@ namespace GnssProcessor {
         const bool has_if = !if_pairs.empty();
         if (has_if) {
             // ---- Combined (PPP) path ----
+            noteLockLossScope_(obs, has_lli);
             if (has_lli) {
                 eraseArcsOnLli_(w, obs, if_pairs);       // the combined path's LLI policy
                 return;
@@ -104,14 +106,91 @@ namespace GnssProcessor {
         } else {
             // ---- Uncombined (PPP-RTK) path ----
             const auto uc_pairs = collectUncombinedPairs(obs);
-            if (uc_pairs.empty()) return;
+            if (uc_pairs.empty()) {
+                if (lli_one_band_ && has_lli) resetOnOneBandLockLoss_(w, obs);
+                return;
+            }
 
+            noteLockLossScope_(obs, has_lli);
             if (has_lli) {
                 preserveArcsOnLli_(w, obs, uc_pairs);    // the uncombined path's LLI policy
                 return;
             }
             collectUncombinedLanes_(w, obs, uc_pairs);
         }
+    }
+
+    // ===================================================================================
+    // E1   estimation.cycle_slip.lli_taken_signals_only: the phases taken, the bits passed over
+    // ===================================================================================
+
+    std::set<std::string> MwSlipDetector::observedPhases_(const PppObservation& obs) const {
+        std::set<std::string> phases;
+        for (const auto& [key, value] : obs.observed) {
+            if (obsTypeOf(key) != ObsType::Phase) continue;
+            std::string s1, s2;
+            if (splitIfLabel(key, s1, s2)) {
+                phases.insert(s1);
+                phases.insert(s2);
+            } else {
+                phases.insert(key);
+            }
+        }
+        return phases;
+    }
+
+    void MwSlipDetector::noteTakenPhases_(const PppObservation& obs) {
+        std::set<std::string>& taken = taken_phases_[obs.satellite];
+        taken.merge(observedPhases_(obs));
+        for (const auto& pair : collectUncombinedPairs(obs)) {
+            taken.insert(pair.phase1);
+            taken.insert(pair.phase2);
+        }
+    }
+
+    void MwSlipDetector::noteLockLossScope_(const PppObservation& obs, bool counted) {
+        if (!lli_taken_only_) return;
+        if (counted) {
+            ++lock_loss_counted_;
+            return;
+        }
+        // No indicator counted, so every phase whose indicator passes the mask is one the user does not take.
+        const int mask = config_.getCycleSlipConfig().lli_slip_mask;
+        std::string signals;
+        for (const auto& [code, lli] : obs.lli_flags) {
+            if (obsTypeOf(code) != ObsType::Phase || (lli & mask) == 0) continue;
+            signals += (signals.empty() ? "" : "+") + code;
+            ++passed_over_by_signal_[std::string(1, letterOfSat(obs.satellite)) + ":" + code];
+        }
+        if (signals.empty()) return;
+        ++lock_loss_passed_over_;
+        if (list_passed_over_) passed_over_.push_back(PassedOverLockLoss{ obs.satellite, std::move(signals) });
+    }
+
+    // ===================================================================================
+    // E1   estimation.cycle_slip.lli_one_band_reset: a loss of lock without a wide-lane pair
+    // ===================================================================================
+
+    void MwSlipDetector::resetOnOneBandLockLoss_(MwEpochWork& w, const PppObservation& obs) {
+        // Only a phase observed now: the filter drops the ambiguity of any other at this epoch.
+        OneBandLockLoss event;
+        event.satellite = obs.satellite;
+        for (const std::string& phase : observedPhases_(obs)) {
+            const auto it = obs.lli_flags.find(phase);
+            if (it == obs.lli_flags.end() || !phaseLockLossCounts_(obs, phase, it->second)) continue;
+            event.signals += (event.signals.empty() ? "" : "+") + phase;
+            cur_lli_bands_[obs.satellite].insert(phase);
+            ++one_band_by_signal_[std::string(1, letterOfSat(obs.satellite)) + ":" + phase];
+        }
+        if (event.signals.empty()) return;
+
+        for (const auto& [key, value] : obs.observed)
+            if (obsTypeOf(key) == ObsType::Phase)
+                event.amb_keys.push_back(StateKeys::makeAmbiguityKey(obs.satellite, key));
+        for (const std::string& amb_key : event.amb_keys)
+            w.results.push_back(MwSlipResult{ amb_key });
+        ++one_band_events_;
+        one_band_.push_back(std::move(event));
     }
 
     // ===================================================================================
@@ -145,9 +224,8 @@ namespace GnssProcessor {
         // string, not because this path needs it.
         {
             auto& bands = cur_lli_bands_[obs.satellite];
-            const int mask = config_.getCycleSlipConfig().lli_slip_mask;
             for (const auto& [code, lli] : obs.lli_flags)
-                if (obsTypeOf(code) == ObsType::Phase && (lli & mask) != 0)
+                if (phaseLockLossCounts_(obs, code, lli))
                     bands.insert(code);
         }
         for (auto it = mw_stats_.begin(); it != mw_stats_.end(); )
@@ -175,10 +253,8 @@ namespace GnssProcessor {
         // keeps the correct late narrowings available.
         {
             auto& bands = cur_lli_bands_[obs.satellite];
-            const int mask = config_.getCycleSlipConfig().lli_slip_mask;
             for (const auto& [code, lli] : obs.lli_flags)
-                if (obsTypeOf(code) == ObsType::Phase
-                    && !isIonoFreePairLabel(code) && (lli & mask) != 0)
+                if (!isIonoFreePairLabel(code) && phaseLockLossCounts_(obs, code, lli))
                     bands.insert(code);
             // Readout (§14.10): the LLI epoch has no MWDEC line of its
             // own, so log it explicitly; otherwise the gap reads as

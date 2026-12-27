@@ -92,7 +92,7 @@ NetworkParamRegistry NetworkParamRegistry::build(const NetworkKnobs& k, const Gn
         r.specs_[static_cast<std::size_t>(kind)] = std::move(s);
     };
 
-    // --- Border kinds: always carried (D2 / C1), q from the knob snapshot. ---
+    // --- Border kinds: carried whenever estimated (D2 / C1); the code bias and the SH field have their own keys. ---
     {
         ParamSpec s;
         s.estimated = s.carried = true;
@@ -106,6 +106,8 @@ NetworkParamRegistry NetworkParamRegistry::build(const NetworkKnobs& k, const Gn
         s.source = "filter.process_noise.sat_clock_q";
         if (k.cta_on)
             s.source += "; anchored at network.clock_anchor_q, floor network.clock_anchor_var_floor_m2";
+        if (!k.cta_q_classes.empty())
+            s.source += "; anchored rate by satellite where network.clock_anchor_q_classes names one";
         if (k.clk_model_on)
             s.source += "; network.clock_model: the two-state oscillator carries the clock, "
                         "not this fold";
@@ -279,26 +281,41 @@ NetworkParamRegistry NetworkParamRegistry::build(const NetworkKnobs& k, const Gn
         set(NetworkParamKind::PhaseColour, std::move(s));
     }
     {
-        // The station coordinates are columns of every station's state
-        // manager that networkSplitStation_ keeps out of the local block (the network holds
-        // each station at its roster coordinate; the A6 linearity guard throws if one
+        // The station coordinates are slots of every station's parameter set
+        // that networkSplitStation keeps out of the local block (the network holds
+        // each station at its roster coordinate; the split's linearity guard throws if one
         // reaches A_r).  Declared here so the parameter inventory's Pinned instances have
         // a kind; nothing about the solve is read from this entry.
+        //
+        // With network.station_position_prior the coordinate slots become local columns of the
+        // station's block, east, north and up offsets about the roster coordinate, carried in
+        // the block (network/carry/StationPositionPrior).  The q and birth stated are the
+        // horizontal axes'; up has its own (the source names both).  A position outlives a data
+        // gap, so the carry has no horizon: the gap adds q times its length.
         ParamSpec s;
-        s.estimated = s.carried = false;
-        s.q = 0.0;
-        s.q_rule = ParamQRule::None;
+        s.estimated = s.carried = k.pos_prior_on;
+        s.q = k.pos_prior_on ? k.pos_q_h : 0.0;
+        s.q_units = "m^2/s";
+        s.q_rule = k.pos_prior_on ? ParamQRule::RandomWalk : ParamQRule::None;
         s.var_floor_m2 = 0.0;
-        s.birth_var_m2 = kNaN;
-        s.gap_horizon_s = kNaN;
-        s.route = ParamRoute::NotCarried;
-        s.source = "held at the roster coordinate (networkSplitStation; network.station_marker_to_arp "
-                   "reduces it to the antenna reference point)";
+        s.birth_var_m2 = k.pos_prior_on ? k.pos_sigma_h_m * k.pos_sigma_h_m : kNaN;
+        s.gap_horizon_s = k.pos_prior_on ? std::numeric_limits<double>::infinity() : kNaN;
+        s.route = k.pos_prior_on ? ParamRoute::LocalBlock : ParamRoute::NotCarried;
+        s.source = k.pos_prior_on
+            ? "network.station_position_prior: east, north, up offsets in the station block; birth "
+              "network.station_position_sigma_h_m, network.station_position_sigma_u_m (0: up held); q "
+              "network.station_position_q_h_m2_s, network.station_position_q_u_m2_s; no gap horizon; frame "
+              "network.station_position_frame"
+            : "held at the roster coordinate (networkSplitStation; network.station_marker_to_arp "
+              "reduces it to the antenna reference point)";
+        if (k.pos_prior_on && !k.pos_sigma_by_station.empty())
+            s.source += "; own birth sigmas at " + std::to_string(k.pos_sigma_by_station.size())
+                        + " station(s), out of the frame condition (network.station_position_sigma_by_station)";
         set(NetworkParamKind::RxPosition, std::move(s));
     }
     {
         // The troposphere gradients: two local columns per station, estimated afresh every
-        // epoch (uncarried, as the golden wet delay is) under a zero-mean prior row each.
+        // epoch (uncarried, unlike the goldens' wet delay) under a zero-mean prior row each.
         ParamSpec s;
         s.estimated = k.tgrad_on;
         s.carried = false;
@@ -441,9 +458,9 @@ int networkParamModelRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
     const std::shared_ptr<spdlog::logger>& log = v.log;
 
-    // The parameter model as armed, run-end tail: the
-    // registry's table again, then the carried instances of each kind at the run's end,
-    // counted from the carry maps that hold them.
+    // The parameter model as armed, run-end tail: the registry's table again, then the
+    // carried instances of each kind but the phase colour and the station position, counted
+    // from the border carry and the entity tables that hold them.
     std::map<SharedParamKind, long long> nb;
     for (const CarryPrior& cp : ctx.carry.prev_carry) ++nb[cp.kind];
     for (const auto& line : ctx.params.modelTable())

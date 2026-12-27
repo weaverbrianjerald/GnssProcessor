@@ -4,7 +4,10 @@
  */
 
 #include "products/ProductDiskCache.hpp"
+#include "math/TimeUtils.hpp"
+#include "products/ProductDiskCacheProbe.hpp"
 
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <regex>
@@ -15,7 +18,9 @@
 #include <fmt/format.h>
 
 #ifdef _WIN32
+#include <io.h>        // _filelengthi64
 #include <process.h>   // _getpid
+#include <share.h>     // _SH_DENYNO
 #else
 #include <unistd.h>    // getpid
 #endif
@@ -252,22 +257,85 @@ namespace GnssProcessor {
             return r.ok;
         }
 
+        /**
+         * @brief A file opened for binary reading through the C runtime, closed when this leaves scope.
+         *
+         * The cache reads its files with @c std::fread rather than @c std::ifstream::read: the MSVC
+         * library serves a large @c ifstream read in 4095-byte pieces (one system read per 4 KB),
+         * while one large @c fread goes to the system in large reads.  The bytes are the same.
+         * The file is shared for reading and writing, as @c std::ifstream opens it.
+         */
+        struct InputFile {
+            std::FILE* f{ nullptr };
+            explicit InputFile(const std::filesystem::path& file) {
+#ifdef _WIN32
+                f = _wfsopen(file.c_str(), L"rb", _SH_DENYNO);
+#else
+                f = std::fopen(file.c_str(), "rb");
+#endif
+            }
+            ~InputFile() {
+                if (f) std::fclose(f);
+            }
+            InputFile(const InputFile&) = delete;
+            InputFile& operator=(const InputFile&) = delete;
+        };
+
         /** @brief The whole file as bytes; false when it cannot be read. */
         bool readFile(const std::filesystem::path& file, std::string& bytes) {
-            std::ifstream in(file, std::ios::binary);
-            if (!in) return false;
-            in.seekg(0, std::ios::end);
-            const std::streamoff n = in.tellg();
+            InputFile in(file);
+            if (!in.f) return false;
+            // The size of the open file, not of the path: another process may replace the file at
+            // the path after the open.
+#ifdef _WIN32
+            const long long n = _filelengthi64(_fileno(in.f));
+#else
+            if (fseeko(in.f, 0, SEEK_END) != 0) return false;
+            const off_t n = ftello(in.f);
+            if (n < 0 || fseeko(in.f, 0, SEEK_SET) != 0) return false;
+#endif
             if (n < 0) return false;
             bytes.resize(static_cast<std::size_t>(n));
-            in.seekg(0, std::ios::beg);
-            return n == 0 || static_cast<bool>(in.read(bytes.data(), n));
+            return n == 0 || std::fread(bytes.data(), 1, bytes.size(), in.f) == bytes.size();
         }
+
+        /** @brief The stamps of a load's source files, in order, up to the first that cannot be read. */
+        struct SourceStamps {
+            std::vector<ProductSourceStamp> stamps;                  ///< One per source; those after a failure are empty.
+            std::size_t unreadable{ static_cast<std::size_t>(-1) };  ///< The first source that cannot be read, or -1.
+        };
+
+        SourceStamps stampSources(const std::vector<std::filesystem::path>& sources) {
+            SourceStamps s;
+            s.stamps.resize(sources.size());
+            for (std::size_t i = 0; i < sources.size(); ++i) {
+                if (!ProductDiskCache::stampSource(sources[i], s.stamps[i])) {
+                    s.unreadable = i;
+                    break;
+                }
+            }
+            return s;
+        }
+
+        template <class Record> constexpr ProductDiskCache::Kind kindOf();
+        template <> constexpr ProductDiskCache::Kind kindOf<OrbitData>() { return ProductDiskCache::Kind::Orbits; }
+        template <> constexpr ProductDiskCache::Kind kindOf<ClockData>() { return ProductDiskCache::Kind::Clocks; }
+        template <> constexpr ProductDiskCache::Kind kindOf<AntennaData>() { return ProductDiskCache::Kind::Antennas; }
 
     } // namespace
 
-    ProductDiskCache::ProductDiskCache(std::filesystem::path folder, LogManager& log_manager)
-        : folder_(std::move(folder)), log_manager_(log_manager) {}
+    ProductParseOptions ProductParseOptions::inEffect() {
+        ProductParseOptions options;
+        options.exact_calendar_time = TimeUtils::exactCalendarTime();
+        return options;
+    }
+
+    std::string ProductParseOptions::nameText() const {
+        return fmt::format("parse options: exact_calendar_time={}", exact_calendar_time ? 1 : 0);
+    }
+
+    ProductDiskCache::ProductDiskCache(std::filesystem::path folder, LogManager& log_manager, ProductParseOptions options)
+        : folder_(std::move(folder)), options_(options), log_manager_(log_manager) {}
 
     std::filesystem::path ProductDiskCache::folderFor(const std::filesystem::path& observation_path,
                                                       const std::vector<std::filesystem::path>& product_paths) {
@@ -301,16 +369,16 @@ namespace GnssProcessor {
         out.size_bytes = static_cast<std::uint64_t>(size);
         out.write_time = static_cast<std::int64_t>(time.time_since_epoch().count());
 
-        std::ifstream in(source, std::ios::binary);
-        if (!in) return false;
+        InputFile in(source);
+        if (!in.f) return false;
         std::vector<char> chunk(1 << 20);
         std::uint64_t h = kFnvOffset;
         std::uint64_t read_total = 0;
-        while (in) {
-            in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-            const auto got = static_cast<std::size_t>(in.gcount());
+        for (;;) {   // to the end of the file, or the first short read (an error)
+            const std::size_t got = std::fread(chunk.data(), 1, chunk.size(), in.f);
             h = fnv1a(chunk.data(), got, h);
             read_total += got;
+            if (got < chunk.size()) break;
         }
         out.content_hash = h;
         return read_total == out.size_bytes;
@@ -345,50 +413,68 @@ namespace GnssProcessor {
             key += '\n';
             key += s.generic_string();
         }
+        key += '\n';
+        key += options_.nameText();
         return folder_ / fmt::format("{}_{:016x}.bin", kindName(kind), fnv1a(key.data(), key.size()));
     }
 
     template <class Record>
-    bool ProductDiskCache::loadKind(Kind kind, const std::vector<std::filesystem::path>& sources,
-                                    std::vector<Record>& out) {
-        auto log = log_manager_.getLogger("product_cache");
+    ProductDiskCache::Outcome<Record> ProductDiskCache::readQuiet(const std::vector<std::filesystem::path>& sources,
+                                                                  StampTiming timing) const {
+        const Kind kind = kindOf<Record>();
+        Outcome<Record> o;
+        auto say = [&o](bool warning, std::string text) { o.line = LogLine{ warning, std::move(text) }; };
         const auto file = fileFor(kind, sources);
-        std::string bytes;
+        const std::string no_file =
+            fmt::format("Parsed-product cache: no {} file {}; parsing the source", kindName(kind), file.string());
         std::error_code ec;
-        if (!std::filesystem::exists(file, ec) || !readFile(file, bytes)) {
-            log->info("Parsed-product cache: no {} file {}; parsing the source", kindName(kind), file.string());
-            return false;
+        if (!std::filesystem::exists(file, ec)) {
+            say(false, no_file);
+            return o;
+        }
+        // Beside: the stamps are read on another thread while the file is read and summed, and used at the same
+        // step as inline.  A return before that step waits for them and drops them.
+        std::future<SourceStamps> beside;
+        if (timing == StampTiming::Beside)
+            beside = std::async(std::launch::async, [&sources] { return stampSources(sources); });
+
+        std::string bytes;
+        if (!readFile(file, bytes)) {
+            say(false, no_file);
+            return o;
         }
         // The last 8 bytes are the checksum of every byte before them.
         if (bytes.size() < sizeof(kMagic) + sizeof(std::uint64_t)) {
-            log->warn("Parsed-product cache: {} is truncated ({} bytes); parsing the source", file.string(), bytes.size());
-            return false;
+            say(true, fmt::format("Parsed-product cache: {} is truncated ({} bytes); parsing the source", file.string(),
+                                  bytes.size()));
+            return o;
         }
         const std::size_t body = bytes.size() - sizeof(std::uint64_t);
         std::uint64_t checksum = 0;
         std::memcpy(&checksum, bytes.data() + body, sizeof(checksum));
         if (checksum != fnv1a(bytes.data(), body)) {
-            log->warn("Parsed-product cache: {} fails its checksum (corrupt); parsing the source", file.string());
-            return false;
+            say(true, fmt::format("Parsed-product cache: {} fails its checksum (corrupt); parsing the source",
+                                  file.string()));
+            return o;
         }
 
         ByteReader r{ bytes.data(), bytes.data() + body };
-        Header stored;
-        if (!getHeader(r, stored)) {
-            log->warn("Parsed-product cache: {} has no readable header; parsing the source", file.string());
-            return false;
+        if (!getHeader(r, o.header)) {
+            say(true, fmt::format("Parsed-product cache: {} has no readable header; parsing the source", file.string()));
+            return o;
         }
-        std::vector<ProductSourceStamp> current(sources.size());
-        for (std::size_t i = 0; i < sources.size(); ++i) {
-            if (!stampSource(sources[i], current[i])) {
-                log->warn("Parsed-product cache: source {} cannot be read; parsing it", sources[i].string());
-                return false;
-            }
+        o.header_read = true;
+        const SourceStamps now = beside.valid() ? beside.get() : stampSources(sources);
+        if (now.unreadable < sources.size()) {
+            say(true, fmt::format("Parsed-product cache: source {} cannot be read; parsing it",
+                                  sources[now.unreadable].string()));
+            return o;
         }
-        const std::string why = staleReason(stored, kind, current);
-        if (!why.empty()) {
-            log->info("Parsed-product cache: {} is stale: {}; parsing the source", file.string(), why);
-            return false;
+        o.stale_reason = staleReason(o.header, kind, now.stamps);
+        if (!o.stale_reason.empty()) {
+            say(false, fmt::format("Parsed-product cache: {} is stale: {}; parsing the source", file.string(),
+                                   o.stale_reason));
+            return o;
         }
 
         std::vector<Record> records(static_cast<std::size_t>(r.count()));
@@ -397,13 +483,37 @@ namespace GnssProcessor {
             get(r, rec);
         }
         if (!r.ok || r.p != r.end) {
-            log->warn("Parsed-product cache: {} holds malformed records; parsing the source", file.string());
-            return false;
+            say(true, fmt::format("Parsed-product cache: {} holds malformed records; parsing the source", file.string()));
+            return o;
         }
-        out = std::move(records);
-        log->info("Parsed-product cache: read {} {} records from {}", out.size(), kindName(kind), file.string());
+        o.records = std::move(records);
+        o.hit = true;
+        say(false, fmt::format("Parsed-product cache: read {} {} records from {}", o.records.size(), kindName(kind),
+                               file.string()));
+        return o;
+    }
+
+    template <class Record>
+    bool ProductDiskCache::emit(Outcome<Record>& outcome, std::vector<Record>& out) {
+        auto log = log_manager_.getLogger("product_cache");
+        if (outcome.line.warning)
+            log->warn("{}", outcome.line.text);
+        else
+            log->info("{}", outcome.line.text);
+        if (!outcome.hit) return false;
+        out = std::move(outcome.records);
         return true;
     }
+
+    template ProductDiskCache::Outcome<OrbitData> ProductDiskCache::readQuiet<OrbitData>(
+        const std::vector<std::filesystem::path>&, StampTiming) const;
+    template ProductDiskCache::Outcome<ClockData> ProductDiskCache::readQuiet<ClockData>(
+        const std::vector<std::filesystem::path>&, StampTiming) const;
+    template ProductDiskCache::Outcome<AntennaData> ProductDiskCache::readQuiet<AntennaData>(
+        const std::vector<std::filesystem::path>&, StampTiming) const;
+    template bool ProductDiskCache::emit<OrbitData>(Outcome<OrbitData>&, std::vector<OrbitData>&);
+    template bool ProductDiskCache::emit<ClockData>(Outcome<ClockData>&, std::vector<ClockData>&);
+    template bool ProductDiskCache::emit<AntennaData>(Outcome<AntennaData>&, std::vector<AntennaData>&);
 
     template <class Record>
     bool ProductDiskCache::storeKind(Kind kind, const std::vector<std::filesystem::path>& sources,
@@ -458,13 +568,16 @@ namespace GnssProcessor {
     }
 
     bool ProductDiskCache::load(const std::vector<std::filesystem::path>& sources, std::vector<OrbitData>& out) {
-        return loadKind(Kind::Orbits, sources, out);
+        Outcome<OrbitData> o = readQuiet<OrbitData>(sources, StampTiming::Inline);
+        return emit(o, out);
     }
     bool ProductDiskCache::load(const std::vector<std::filesystem::path>& sources, std::vector<ClockData>& out) {
-        return loadKind(Kind::Clocks, sources, out);
+        Outcome<ClockData> o = readQuiet<ClockData>(sources, StampTiming::Inline);
+        return emit(o, out);
     }
     bool ProductDiskCache::load(const std::vector<std::filesystem::path>& sources, std::vector<AntennaData>& out) {
-        return loadKind(Kind::Antennas, sources, out);
+        Outcome<AntennaData> o = readQuiet<AntennaData>(sources, StampTiming::Inline);
+        return emit(o, out);
     }
     bool ProductDiskCache::store(const std::vector<std::filesystem::path>& sources, const std::vector<OrbitData>& records) {
         return storeKind(Kind::Orbits, sources, records);
@@ -475,5 +588,66 @@ namespace GnssProcessor {
     bool ProductDiskCache::store(const std::vector<std::filesystem::path>& sources, const std::vector<AntennaData>& records) {
         return storeKind(Kind::Antennas, sources, records);
     }
+
+    // ---- ProductDiskCacheLoads ----
+
+    ProductDiskCacheLoads::ProductDiskCacheLoads(ProductDiskCache& cache, std::vector<std::filesystem::path> orbits,
+                                                 std::vector<std::filesystem::path> clocks,
+                                                 std::vector<std::filesystem::path> antennas)
+        : cache_(cache) {
+        orbits_.sources = std::move(orbits);
+        clocks_.sources = std::move(clocks);
+        antennas_.sources = std::move(antennas);
+        bool first = true;
+        start(orbits_, first);
+        start(clocks_, first);
+        start(antennas_, first);
+    }
+
+    template <class Record>
+    void ProductDiskCacheLoads::start(Slot<Record>& slot, bool& first) {
+        if (slot.sources.empty()) return;
+        const std::launch policy = first ? std::launch::deferred : std::launch::async;
+        first = false;
+        const ProductDiskCache* cache = &cache_;
+        const std::vector<std::filesystem::path>* sources = &slot.sources;
+        slot.pending = std::async(policy, [cache, sources] {
+            return cache->readQuiet<Record>(*sources, ProductDiskCache::StampTiming::Beside);
+        });
+    }
+
+    template <class Record>
+    ProductDiskCacheLoads::Slot<Record>& ProductDiskCacheLoads::slotOf() {
+        if constexpr (std::is_same_v<Record, OrbitData>) return orbits_;
+        else if constexpr (std::is_same_v<Record, ClockData>) return clocks_;
+        else return antennas_;
+    }
+
+    template <class Record>
+    ProductDiskCache::Outcome<Record> ProductDiskCacheLoads::takeOutcome(
+        const std::vector<std::filesystem::path>& sources) {
+        Slot<Record>& slot = slotOf<Record>();
+        if (slot.pending.valid() && sources == slot.sources) return slot.pending.get();
+        return cache_.readQuiet<Record>(sources, ProductDiskCache::StampTiming::Inline);
+    }
+
+    template ProductDiskCache::Outcome<OrbitData> ProductDiskCacheLoads::takeOutcome<OrbitData>(
+        const std::vector<std::filesystem::path>&);
+    template ProductDiskCache::Outcome<ClockData> ProductDiskCacheLoads::takeOutcome<ClockData>(
+        const std::vector<std::filesystem::path>&);
+    template ProductDiskCache::Outcome<AntennaData> ProductDiskCacheLoads::takeOutcome<AntennaData>(
+        const std::vector<std::filesystem::path>&);
+
+    namespace disk_cache_probe {
+
+        // Declared in products/ProductDiskCacheProbe.hpp (the seam of the suite ProductDiskCacheLoads).
+        bool headerOf(const std::filesystem::path& file, ProductDiskCache::Header& out) {
+            std::string bytes;
+            if (!readFile(file, bytes)) return false;
+            ByteReader r{ bytes.data(), bytes.data() + bytes.size() };
+            return getHeader(r, out);
+        }
+
+    } // namespace disk_cache_probe
 
 } // namespace GnssProcessor

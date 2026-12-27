@@ -64,7 +64,7 @@ const Eigen::Vector3d kGrazHen(1.9640, 0.0000, 0.0000);
 const Eigen::Vector3d kKrggMonument(1406336.1576, 3918154.5954, -4816172.8992);
 const Eigen::Vector3d kKrggHen(1.0332, 0.0034, 0.0004);
 
-/// The reduction exactly as ApplicationNetworkSetup applies it to a roster
+/// The reduction exactly as network/driver/SetupStations.cpp applies it to a roster
 /// station: the configured coordinate and the parser's H/E/N, in that order.
 Eigen::Vector3d rosterSitePosition(const Eigen::Vector3d& configured,
                                    const Eigen::Vector3d& hen) {
@@ -176,7 +176,7 @@ TEST(StationMarkerToArpTest, ZeroEccentricityIsExactNoOp) {
 }
 
 // (3) The roster path and the consumer-truth path are the same reduction.  The
-// consumer's truth is reduced in ApplicationNetworkSetup's closed-loop block
+// consumer's truth is reduced in network/driver/SetupUser.cpp
 // with `Coordinates::markerToArp(configured, parser->getAntennaDeltaHen())`; the
 // roster reduction is that call, argument for argument, so the producer and its
 // grader share one frame.

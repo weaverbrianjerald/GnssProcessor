@@ -17,8 +17,9 @@
   G1 adopted at integration (2026-12-02). G3 (the search's success rate in place of the position-sigma gate) met its
   short checks 2026-12-02 (section 13) and went to integration.
   The identification step: continued in card [DFG2](DFG2-USER-IDENTIFICATION-STEP.md) at the 60 KB bar
-  (2026-12-02).
-- **dates in the text:** 2026-12-01; 2026-12-02 (G3's short checks; continued in card DFG2)
+  (2026-12-02). Gate 3's ratio threshold: continued in card [DFG3](DFG3-USER-RATIO-THRESHOLD.md) (2026-12-08).
+- **dates in the text:** 2026-12-01; 2026-12-02 (G3's short checks; continued in card DFG2); 2026-12-08 (gate 3 continued
+  in card DFG3)
 - **knobs / posture:** `estimation.ambiguity_resolution.no_ratio_upper_bound`, `nl_pair_sigma_test`,
   `wl_admit_sigma_test` (UNVALIDATED, default off), with `gate_alpha` and the two receiver-class scale tables (PARAM).
 - **code:** stage 1 reads `include/filter/AmbiguityResolver.hpp`, `src/core/filter/AmbiguityResolver*.cpp`,
@@ -604,3 +605,10 @@ Every bar of the order met. Sent to the integration session for adoption after g
 The short checks of the identification step (written here as section 14 on 2026-12-02, commit `77ef644`) moved,
 byte for byte, to card [DFG2](DFG2-USER-IDENTIFICATION-STEP.md) on 2026-12-02 when this file reached the 60 KB
 bar. Further results of card DFG's items go there.
+
+## 2026-12-08: gate 3 continued in card DFG3
+
+The ratio threshold is 4 in place of 5 in the GPS + Galileo reference files (card [DFG3](DFG3-USER-RATIO-THRESHOLD.md)).
+The floor of 0.04 cycle stays.
+
+Later the same day 4 also went into the GPS-only reference files (card DFG3, its last section).

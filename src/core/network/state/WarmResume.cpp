@@ -4,16 +4,16 @@
  *        restore the carried state one record group at a time.
  *
  * Three functions, called by the driver (network/driver/Run.cpp) in this order before
- * the first epoch:
- *   networkTryWarmResume            reads and validates the snapshot, restores the groups
- *                                   held by the run context, the product emitter, the
- *                                   carry driver and the emit engines, and stages the two
- *                                   groups that need the station roster (the CN and RL
- *                                   rows);
+ * the first epoch (two more, called by the harvest, stand at the end of the file):
+ *   networkTryWarmResume            reads and validates the snapshot, restores the groups held by the
+ *                                   run context, the product emitter, the carry driver and the emit
+ *                                   engines, and stages four parts for later steps of the driver: the
+ *                                   CN and RL rows for the two functions below, the chain memory and
+ *                                   the station memory sections for ChainMemory.cpp and StationMemory.cpp;
  *   networkRestoreCanonicalSignals  hands the staged canonical-signal rows to the station
  *                                   models;
  *   networkApplyRxCbLinRestore      installs the staged code-bias linearization points on
- *                                   the station initializers.
+ *                                   the stations' parameter sets.
  * The write of each group is in StateSnapshotWrite.cpp, and the fingerprint the
  * resume checks is formed in SnapshotFingerprint.cpp (the three-place rule of
  * include/network/state/RunContext.hpp).
@@ -29,13 +29,13 @@
  *
  * Order of operations (group, then the knob that arms it):
  *   resumeCheckPreconditions   network.state_snapshot_require, network.carry_vce_apply
- *   resumeReadSnapshot         always
- *   resumeCheckGate            always
+ *   resumeReadSnapshot, resumeCheckGate   always
+ *   resumeCheckStationMemory   network.resume_station_memory_restore under accumulated wind-up
  *   resumeEmitterLayer         always
  *   resumeSharedCarry          always: D rows, then V C J K L Z
  *   resumeParkedCarry          network.resume_park_restore: DP rows (after the live carries)
  *   resumeZwdSeam              network.zwd_seam_reseed
- *   resumeFrame                network.resume_frame_restore: PA PT, clock anchor, handover ledger, CLK-R frame
+ *   resumeFrame                network.resume_frame_restore: PA PT, clock anchor, handover ledger, held clock frame
  *   resumeDatum                network.resume_datum_restore: EQD EQP EQS EQT EQE EQR, CBP CBS CBI
  *   resumeEmitLayer            network.resume_emit_restore
  *   resumeHold                 network.resume_hold_restore: PH PHM PHC PHF
@@ -64,29 +64,29 @@
  *     leveling rows, the coupling group rebuilds the regression of the L and Z rows and stamps the clock
  *     re-draw seeds above their last-seen times, the dense border keeps only the keys of prev_carry, and
  *     the report counts them all.
- *   - The frame group comes before the datum, emit, hold and station groups: the loader requires
- *     network.resume_frame_restore with each of them, because they are expressed in the realization frame
- *     it brings back.  The datum group needs the satellite side of the eq34 tree that the frame group
- *     restores.
+ *   - The frame group comes before the datum, emit, hold, station, canonical-signal, coupling and dense-border
+ *     groups: the loader requires network.resume_frame_restore with each of them, because what they restore is valid
+ *     only in the realization frame it brings back.  The datum group needs the satellite side of the eq34 tree that
+ *     the frame group restores.
  *   - The datum group's verdict on the code-bias half (ResumeFlow::datum_cb_restored) is read by the seam
  *     latches, which set the code-bias "resumed" latch to its negation.
  *   - The hold group comes after the emit group and restores the entity tables the first emit reads; it
  *     queues the smoothed hold's clone births at the loop-epoch counter, which is zero before the first epoch.
- *   - The chain memory is only staged here (ctx.carry.resume.chain_memory); the driver puts it back after
- *     it checks the section's own fingerprint, with the group-delay latch in scope.  The loader requires
- *     network.resume_datum_restore with it, so the memory continues the restored tree.
+ *   - The chain memory and the station memory are only staged here (ctx.carry.resume); the driver, which has the
+ *     group-delay latch and the models, puts each back after checking its own fingerprint.  The loader refuses the
+ *     chain memory without the datum restore (its tree) and, under accumulated wind-up, without the station memory.
  *   - The canonical-signal and code-bias linearization rows are only staged here, because the station models
  *     and parameter sets are not in scope.  networkRestoreCanonicalSignals must run before the first processed
  *     epoch (the latch locks on it), and networkApplyRxCbLinRestore before the first birth of local states
  *     (the seed latch closes there); the driver calls both right after this function.
- *   - The code-bias linearization group requires the station group's rx-CB half (the RL rows pair one to one
- *     with the RC rows).
+ *   - The code-bias linearization group requires the station group's rx-CB half (an RL row never stands without its
+ *     RC row; an RC row can stand without an RL row).
  *   - The dense border and the exact update's stash (cxu_stash_s, cxu_pivot) are restored after the coupling
  *     regressors; the first-fold census latch comes after both because it reads prev_carry and the dense flag.
  *   - The satellite records, the latches, the producer counters and the carry blob run after the groups above.
  *     The carry blob restores SV and GG first and binds the blob against them, so it comes after the
  *     producer counters (nothing in the blob reads them) and before the report.
- *   - The report is last: it counts what every group restored and reads n_emitted from the producer counters.
+ *   - The report is last: it counts the carry, clock, pivot and URA records and reads n_emitted (producer counters).
  *   - A failure of the carry blob does not stop the resume: the carry cold-starts and the shared and emitter
  *     state stay warm (a refusal under network.state_snapshot_require is the only way it ends the run).
  *
@@ -96,15 +96,16 @@
  */
 
 #include "network/state/RunContext.hpp"
+#include "network/state/CouplingSnapshotTerm.hpp"   // a coupling term from its QS record
 #include "network/state/StationMemory.hpp"   // networkStationMemoryResumeRefusal
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
-#include "common/GnssIdentity.hpp"         // letterOfSat
-#include "network/carry/InvariantCarryDriver.hpp"   // branch-faithful carry (de)serialization (RTB-7(c))
-#include "network/emit/ClockEmitRebase.hpp"       // CLK-R held frame, restored on warm resume (§18.10)
-#include "network/emit/EmitRebase.hpp"            // eq34 emit re-base frame, restored on warm resume (RS-5, §21.10)
-#include "network/emit/PbHoldClone.hpp"           // PbHoldClone: the clone births the hold restore queues (card CRS2)
+#include "common/GnssIdentity.hpp"         // systemOfSat, SatSignalId
+#include "network/carry/InvariantCarryDriver.hpp"   // branch-faithful carry (de)serialization
+#include "network/emit/ClockEmitRebase.hpp"       // clock emit re-base held frame, restored on warm resume
+#include "network/emit/EmitRebase.hpp"            // eq34 emit re-base frame, restored on warm resume
+#include "network/emit/PbHoldClone.hpp"           // PbHoldClone: a clone birth, queued by the hold restore
 #include "math/TimeUtils.hpp"                // TimeUtils::continuousGpsSeconds
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkStateSnapshot.hpp"
@@ -123,8 +124,8 @@
 #include "network/driver/Run.hpp"
 #include "network/driver/Epoch.hpp"
 #include "atmosphere/SphericalHarmonicIonosphere.hpp"
-#include "network/diag/AmbStateTrace.hpp"   // AmbStateRow / ambStateNoteErase (RF-1 §7.4)
-#include "network/ar/AmbFloat.hpp"       // ambFloatBirthFloor (RF-1 step 4)
+#include "network/diag/AmbStateTrace.hpp"   // AmbStateRow / ambStateNoteErase
+#include "network/ar/AmbFloat.hpp"       // ambFloatBirthFloor
 #include "network/carry/CarryVce.hpp"
 #include "network/assembly/ParamInventory.hpp" // rxIfbFamilyReseeded
 #include "network/qc/PriorResidual.hpp"    // prior-residual census (SPEC_prior_residual_census)
@@ -145,14 +146,14 @@ struct ResumeSeam {
     const std::shared_ptr<spdlog::logger>& log;
     NetworkProductEmitter& emitter;
     NetworkInvariantCarryDriver& carry_driver;
-    NetworkClockEmitRebase* clk_rebase;          ///< The clock re-base engine; null when the run has none.
-    NetworkEmitRebase* emit_rebase;              ///< The phase-bias emit re-base engine; null when the run has none.
+    NetworkClockEmitRebase* clk_rebase;          ///< The run's clock re-base engine; never null in the driver.
+    NetworkEmitRebase* emit_rebase;              ///< The run's phase-bias re-base engine; never null in the driver.
 };
 
 /// The values a restore group hands to a later one.
 struct ResumeFlow {
     double first_live_s = -1.0;           ///< The first epoch this run processes (the age reference of the gate); written by resumeCheckGate.
-    double horizon_s = 0.0;               ///< The carry-validity horizon, the largest per-key gap bound; written by resumeCheckGate.
+    double horizon_s = 0.0;               ///< The carry-validity horizon, the larger of two gap bounds; written by resumeCheckGate.
     bool datum_cb_restored = false;       ///< The code-bias half of the datum memory was restored; written by resumeDatum.
 };
 
@@ -234,7 +235,7 @@ bool resumeReadSnapshot(const ResumeSeam& in) {
 
 /**
  * @brief Decides whether the parsed snapshot may be resumed: there is a first live epoch to age it against, and its configuration
- *        fingerprint, age and format pass the gate.  Records the first live epoch and the carry-validity horizon in @p flow.
+ *        fingerprint and age pass the gate.  Records the first live epoch and the carry-validity horizon in @p flow.
  * @param in The resume seam.
  * @param flow The values later groups read (written: first_live_s, horizon_s).
  * @return true to go on to the restore groups; false after a warning (a refusal under state_snapshot_require).
@@ -266,9 +267,9 @@ bool resumeCheckGate(const ResumeSeam& in, ResumeFlow& flow) {
             }
         }
     }
-    // Carry-validity horizon = max of the per-key gap bounds.  Past it every
-    // restored key would be dropped or reseeded downstream anyway.  Within it,
-    // per-key staleness after the restore is handled by the existing logic
+    // Carry-validity horizon = the larger of the leveling carry's and the clock model's gap bounds.  Past it those
+    // carries would be dropped or reseeded downstream anyway (the shared carry has no bound: it folds with q·dt over
+    // any gap).  Within it, per-key staleness after the restore is handled by the existing logic
     // (local-carry max-gap drop, D2 q·dt inflation over the true gap through the
     // restored prev_week/prev_tow, clock-model per-satellite t_last gap logic), so
     // everything is restored and each key is judged by its own rule.
@@ -284,8 +285,8 @@ bool resumeCheckGate(const ResumeSeam& in, ResumeFlow& flow) {
         return false;
     } else if (!NetworkStateSnapshotIO::warmResumeAllowed(
                    snap,
-                   // CTU G5: a snapshot written without the CTU knobs is
-                   // admitted under the stripped fingerprint (switch-on only).
+                   // network.ctu_switch_on_resume: a run that arms the exact coupling update and its four companion
+                   // knobs (listed in SnapshotFingerprint.cpp) also resumes from a snapshot written without them.
                    (ctx.carry.live_fingerprint_ctu_off != 0
                     && snap.config_fingerprint == ctx.carry.live_fingerprint_ctu_off
                     && snap.config_fingerprint != live_fingerprint)
@@ -373,7 +374,7 @@ bool resumeEmitterLayer(const ResumeSeam& in) {
 
 /**
  * @brief Restores the shared (border) carry priors and the first entity layers: constellation pivots, satellites, the arcs' leveling
- *        carries (L rows) and the station zero-wet-delay carries (Z rows).
+ *        carries (L rows) and the station zenith-wet-delay carries (Z rows).
  * @param in The resume seam.
  */
 void resumeSharedCarry(const ResumeSeam& in) {
@@ -409,14 +410,14 @@ void resumeSharedCarry(const ResumeSeam& in) {
     }
     // Dense carry (C1): the D records serialize per-key (value, var) only,
     // so the carried block's cross-covariance comes from the QK/QP side-car
-    // or not at all.  When it is restored (RS-7, §18.12 (2a)) the first warm
-    // fold runs the dense path; otherwise it runs the legacy per-key
-    // diagonal and the dense block re-seeds at the first emit.
+    // or not at all.  When it is restored (network.resume_border_restore or
+    // network.resume_coupling_restore) the first warm fold runs the dense path; otherwise it runs
+    // the legacy per-key diagonal and the dense block re-seeds at the first emit.
     //
     // This line is printed before the dense-border block below, so it does
     // not claim "diagonal" on a leg that is about to restore the border
-    // (invariant #4 applies in both directions, and P9a, §21.14, reads this
-    // clause).  The predicate is the block's own arming test without the
+    // (invariant #4 applies in both directions, and the check of the border restore in SPEC_event_harness §21.14
+    // reads this clause).  The predicate is the block's own arming test without the
     // post-filter nk>0 / finite screen, which only the block can evaluate;
     // if that screen fails, the block warns that it degraded to the
     // diagonal, so the two lines stay consistent either way.
@@ -521,7 +522,7 @@ void resumeZwdSeam(const ResumeSeam& in) {
     if (net::present(sta_rows, &net::StationState::zwd) != 0) {
         ctx.carry.zwd_seam_ep_left = ctx.knobs.zwd_seam_epochs;
         // The window's effective q is its own (network.zwd_seam_reseed_q)
-        // when armed, else network.zwd_carry_q (RS-10b, §21.21).  The log
+        // when armed, else network.zwd_carry_q (SPEC_event_harness §21.21).  The log
         // line names it because it is the on-path telemetry for the
         // window: the run-end counters show that the window folded, and
         // this line shows how stiffly.
@@ -560,7 +561,7 @@ void resumeFrame(const ResumeSeam& in) {
     // realization-frame bookkeeping that the v1 snapshot omitted
     // (per-(sat, signal) phase-anchor incumbents and R2 sticky pin targets,
     // the Q3 clock-anchor per-satellite state with its t_last, so the stale
-    // test runs on the true gap, and the CLK-R held frame) reconnects to
+    // test runs on the true gap, and the emitted clock's held frame) reconnects to
     // the solve before the first election, clock fold and emit.  Without it
     // the election runs without incumbents for every family, marks them
     // all, erases every restored leveling carry, marginalizes their D2 PB
@@ -660,7 +661,7 @@ void resumeDatum(const ResumeSeam& in, ResumeFlow& flow) {
     const NetworkStateSnapshot& snap = in.snap;
     const std::shared_ptr<spdlog::logger>& log = in.log;
 
-    // Datum restore (RS-3; network.resume_datum_restore, SPEC_event_harness
+    // Datum restore (network.resume_datum_restore, SPEC_event_harness
     // §21.7).  The frame restore above brought back the satellite side of
     // the eq34 tree (anchor_incumbent); this brings back the receiver side
     // and the second, unrelated datum memory before anything that could
@@ -674,8 +675,8 @@ void resumeDatum(const ResumeSeam& in, ResumeFlow& flow) {
     // new pinned arc (PHASE_DATUM/eq34_reref events at the first
     // post-resume epoch and large per-satellite PB offsets).  The DD branch
     // cannot prevent it, since a DD is invariant to the datum by
-    // construction; that is why the branch-faithful resume (RS-2) leaves
-    // the wire's realization untouched.
+    // construction; that is why restoring the DD carry (network.state_snapshot_carry)
+    // does not stop these steps on the wire.
     //
     // The two halves are gated and reported separately: a file may carry
     // one and not the other (a run with phase_datum_eq34 but no
@@ -781,7 +782,7 @@ void resumeEmitLayer(const ResumeSeam& in) {
     const std::shared_ptr<spdlog::logger>& log = in.log;
     NetworkEmitRebase* emit_rebase = in.emit_rebase;
 
-    // Emit-layer restore (RS-5; network.resume_emit_restore,
+    // Emit-layer restore (network.resume_emit_restore,
     // SPEC_event_harness §21.10).  It runs after the frame and datum
     // restores and before anything that could emit; networkTryWarmResume
     // runs as a whole before the first epoch, so the ordering holds by
@@ -837,7 +838,7 @@ void resumeHold(const ResumeSeam& in) {
     const std::shared_ptr<spdlog::logger>& log = in.log;
     net::NetworkEntities& entities = ctx.entities;   // written: sat_signals
 
-    // Hold restore (card CRS2; network.resume_hold_restore).  It runs after
+    // Hold restore (network.resume_hold_restore).  It runs after
     // the emit restore and before the first emit, and the loader guarantees
     // resume_frame_restore is armed with it.  The hold's rows (PH / PHM /
     // PHC / PHF) go back into the entity tables, so networkPbHold finds
@@ -848,7 +849,7 @@ void resumeHold(const ResumeSeam& in) {
     // Without it the hold first-sights every key at the seam: generation 1,
     // held value equal to the current estimate, a re-level of the wire's
     // phase biases by the whole difference the hold had accumulated (up to
-    // 21 m per key, card CRS section 4) under a declaration the consumer
+    // 21 m per key, measured on the simulator four hours into a run) under a declaration the consumer
     // ignores on a held key by design, and the held-out consumer's kept
     // ambiguities then carry about a metre for the whole leg.
     //
@@ -967,8 +968,8 @@ void resumeStationMemoryHandoff(const ResumeSeam& in) {
 
     // Station memory restore (network.resume_station_memory_restore).  The section is staged here and put back by
     // networkStationMemoryRestore in the driver, where the stations' models are in scope, after it checks the
-    // section's own fingerprint.  Without a section nothing is restored, and a warning and a counter say so; the warm
-    // resume goes on.
+    // section's own fingerprint.  A snapshot without the section does not get here: the loader arms the key only under
+    // accumulated wind-up, and there resumeCheckStationMemory has refused the resume already.
     if (snap.station_memory.empty()) {
         ++ctx.counters.station_memory_absent;
         log->warn("Network (station memory restore): ARMED but the snapshot carries NO station memory section (a "
@@ -989,8 +990,8 @@ void resumeClockLevel(const ResumeSeam& in) {
     const NetworkStateSnapshot& snap = in.snap;
     const std::shared_ptr<spdlog::logger>& log = in.log;
 
-    // CTU G5: the level information of the writer's monitor, and
-    // the raise it arms for the first leg epoch.
+    // The level information of the writer's clock level monitor and, under network.clock_level_restore_raise,
+    // the raise of the restored border to it at the first leg epoch.
     if (ctx.knobs.clm_on && !snap.level_info.empty()) {
         net::recordFromSnapshot("LB", snap, ctx);   // the satellites (N4e1)
         ctx.carry.resume.clm_raise = ctx.knobs.clm_restore_raise;
@@ -1017,35 +1018,35 @@ void resumeStationLayer(const ResumeSeam& in) {
     const NetworkStateSnapshot& snap = in.snap;
     const std::shared_ptr<spdlog::logger>& log = in.log;
 
-    // Station-layer restore (RS-6; network.resume_station_restore,
+    // Station-layer restore (network.resume_station_restore,
     // SPEC_event_harness §21.13).  It runs after the emit restore and
     // before the first epoch (networkTryWarmResume runs as a whole before
     // it), and the loader guarantees resume_frame_restore is armed with it,
     // because both memories are expressed in the realization frame under
     // them.
     //
-    // Without it, the whole station layer re-seeds from one epoch of code
-    // (the rx-CB inject gate then withholds more of its priors), and the
+    // Without it, the receiver code-bias carries re-seed from one epoch of code, and the
     // deviation entries cold-seed at the first epoch, which produces the SH
-    // a₀₀ transient (§21.13).
+    // a₀₀ transient (§21.13, results in §21.14).  It does not lower the share of priors the rx-CB inject
+    // gate withholds on a leg: that comes from the linearization point (resumeRxCbLinearization).
     //
     // The two halves are gated and reported separately, as hasFrameState /
     // hasDatumState / hasEmitState are: a file may carry RC rows and no SD
     // (a writer with the rx-CB carry and no T5 deviation carry), and an
-    // absent half reads as inert for that half alone.  The two sub-switches
-    // are diagnostic: they let one §21.13 attribution leg restore a single
-    // half, and a withheld half is logged as withheld, not as absent.
+    // absent half reads as inert for that half alone.  The one sub-switch, network.resume_station_restore_rxcb,
+    // is diagnostic: it lets one §21.13 attribution leg restore the deviation half alone, and the withheld
+    // rx-CB half is logged as withheld, not as absent.
     const bool have_rc = !snap.rx_cb_carry.empty();
     const bool have_sd = !snap.sh_dev_carry.empty();
     if (have_rc && ctx.knobs.resume_station_rxcb) {
         // Restored-arc age (§15.4.1), as for the L / Z rows: the entry
         // goes back through makeRestoredLocalCarry rather than a bare
         // aggregate, so a restored rx-CB entry is distinguishable from a
-        // never-stashed one at any reader that adds an age test.  The
-        // rx-CB harvest stashes a bare LocalCarry and its inject reads
-        // only value_abs / var / last_seen_s, so the sentinel has no
-        // effect on any current reader; it keeps the convention for a
-        // later age gate.
+        // never-stashed one at any reader that adds an age test (no gate tests an rx-CB age today).
+        // On the diagonal route the inject reads only value_abs / var / last_seen_s.  The in-block route
+        // (network.carry_rx_code_bias_in_block) leaves out an entry that has no harvest-block row, and the
+        // snapshot holds none: a restored entry is not folded there; the first harvest tests its own value
+        // against it (the step test of networkHarvestRxCbBlock) and replaces it, or erases it on a step.
         net::recordFromSnapshot("RC", snap, ctx);   // the station signals (N4a)
         ctx.counters.n_resume_station_rxcb =
             static_cast<long long>(net::present(
@@ -1110,14 +1111,14 @@ void resumeCanonicalSignals(const ResumeSeam& in) {
     const std::shared_ptr<spdlog::logger>& log = in.log;
     net::StationTable& sta_rows = ctx.entities.stations;
 
-    // Canonical-signal restore (RS-8; network.resume_signal_canon_restore,
+    // Canonical-signal restore (network.resume_signal_canon_restore,
     // SPEC_event_harness §21.16).  The rows are staged here and applied by
     // networkRestoreCanonicalSignals, which the driver calls immediately
-    // after this function returns.  The latch lives in each station's
+    // after networkTryWarmResume returns.  The latch lives in each station's
     // PppModel and this seam has no roster; adding one to reach the models
     // would make the resume seam depend on the whole station bundle for one
-    // map, so the rows are parked in ctx.carry and the next call drains them
-    // (an empty stash there means this block did not run or the snapshot
+    // map, so the rows are parked in the station table (StationState::resume_canon_rows) and that call drains
+    // them (an empty stash there means this block did not run or the snapshot
     // carried nothing).
     //
     // Without it, the resume epoch's satellite counts re-decide the latch,
@@ -1165,23 +1166,23 @@ void resumeRxCbLinearization(const ResumeSeam& in) {
     const std::shared_ptr<spdlog::logger>& log = in.log;
     net::StationTable& sta_rows = ctx.entities.stations;
 
-    // Code-bias linearization-point restore (RS-9;
-    // network.resume_rxcb_lin_restore, SPEC_event_harness §21.18): the
-    // other edge of the seam that RS-6 above opens.  RS-6 restores the
-    // rx-CB carry's numerator; the gate that decides whether it is ever
-    // folded tests it against x_lin(cb), a one-shot seed that this leg
-    // would re-derive from the resume epoch's code.  Without this restore,
-    // a station whose seed lands outside the gate's fixed bar is refused on
+    // Code-bias linearization-point restore
+    // (network.resume_rxcb_lin_restore, SPEC_event_harness §21.18): the
+    // other edge of the seam that the station-layer restore opens.  The station-layer restore
+    // brings back the value of the rx-CB carry; the gate that decides whether it is ever
+    // folded tests it against x_lin(cb), a one-shot seed that this leg would re-derive from the resume epoch's
+    // code (the in-block route, network.carry_rx_code_bias_in_block, has no such test).  Without the restored seed,
+    // a station whose own seed lands outside the gate's fixed bar is refused on
     // every epoch of the leg and keeps no receiver-DCB memory, while the
     // run-end line still counts it as carried (§21.18(a)/(b)).  This is
-    // invariant #7: RS-6 re-validates the value it reconnects, not the
+    // invariant #7: the station-layer restore re-validates the value it reconnects, not the
     // frame it is judged against.
     //
     // The rows are only stashed here.  x_lin lives in each station's
     // parameter set, and the one-shot latch that freezes it does not close
     // until that station's first networkBirthLocalStates, so a separate
-    // seam (networkApplyRxCbLinRestore), called from runNetwork right after
-    // this function where the station roster is in scope, consumes them.
+    // seam (networkApplyRxCbLinRestore), which the driver calls after
+    // networkTryWarmResume returns, with the station roster in scope, consumes them.
     // The loader requires resume_station_restore and its rxcb half, so an
     // armed knob here always sits under a restored carry.
     if (!snap.rx_cb_lin.empty()) {
@@ -1269,7 +1270,7 @@ void resumeCouplingRegressors(const ResumeSeam& in) {
     // Gate on the population the restore rebuilds, not on
     // hasCouplingState() (which is also true for a QR- or QS-only file):
     // otherwise a file with no QL/QZ takes the else branch and logs
-    // "ARMED ... 0 L row(s) + 0 Z row(s)" while seeding tu_reinit_hist,
+    // "ARMED ... 0 L row(s) + 0 Z row(s)" while seeding SatSignalState::tu_reinit,
     // an inert path reported as armed (invariant #4).
     if (snap.coupling_rows.empty() && snap.coupling_zrows.empty()) {
         log->warn("Network (resume coupling restore): ARMED but the "
@@ -1287,18 +1288,9 @@ void resumeCouplingRegressors(const ResumeSeam& in) {
                 for (const auto& [id, mj] : ents) {
                     const auto& q = snap.coupling_dict[
                         static_cast<std::size_t>(id)];
-                    CoupledShared cs;
-                    cs.kind     = static_cast<SharedParamKind>(q.kind);
-                    cs.sat      = q.sat;
-                    cs.signal   = q.signal;
-                    cs.n        = q.sh_n;
-                    cs.m        = q.sh_m;
-                    cs.trig     = static_cast<char>(q.sh_trig);
-                    cs.sh_layer = q.sh_layer;   // a layer-1 SH coeff
-                    cs.coeff    = mj;           // must not resolve to
-                    cs.s_prev   = q.s_prev;     // the layer-0 column
-                    cs.p_prev   = q.p_prev;
-                    cpl.push_back(std::move(cs));
+                    // A text that is not a canonical rendering is counted and warned here,
+                    // at the resume (the term is kept without an identity: a departed term).
+                    cpl.push_back(coupledSharedFromSnapshot(q, mj, ctx.counters, log.get()));
                 }
                 lc.coupling = std::move(cpl);
             };
@@ -1327,8 +1319,8 @@ void resumeCouplingRegressors(const ResumeSeam& in) {
         ctx.carry.resume.cpl_census = (n_rows + n_zrows) > 0;
 
         // ---- The decoupling edge that the snapshot cannot otherwise
-        // reach (standing invariant #7).  ctx.carry.tu_reinit_hist is
-        // per-epoch state and never serialized, so on the first warm
+        // reach (standing invariant #7).  The re-draw history (net::SatSignalState::tu_reinit: when each
+        // column was last re-drawn) is never serialized, so on the first warm
         // epoch no restored term would be diverted for a column that was
         // being re-drawn at the write epoch.  It is seeded from the three
         // sources the snapshot does carry, at a stamp strictly above
@@ -1375,7 +1367,7 @@ void resumeCouplingRegressors(const ResumeSeam& in) {
             seedClock(sat);
         // QR: a hard-refloated satellite is skip-stashed, so restoring the
         // set is the only way the first warm epoch's pre-pass (the
-        // prev_clock_refloat_sats loop in ApplicationNetworkAssembly.cpp)
+        // prev_clock_refloat loop of networkCouplingReinitHistory, network/carry/Coupling.cpp)
         // behaves as a continuous epoch's would.
         net::recordFromSnapshot("QR", snap, ctx);   // the satellites (N4e2)
         ctx.counters.n_resume_cpl_seed_reinit = n_seed;
@@ -1417,22 +1409,22 @@ void resumeDenseBorder(const ResumeSeam& in) {
         && snap.carry_cov_rows.size() == snap.carry_cov_keys.size();
     net::NetworkEntities& entities = ctx.entities;   // written: constellations
 
-    // Dense D2 covariance side-car (§18.12 (2a)).  Two read knobs reach it
-    // (RS-7, §21.14).  Under resume_coupling_restore it is the other half of
+    // Dense D2 covariance side-car (SPEC_synthetic_minimum_network §18.13 (b)).  Two read knobs reach it
+    // (SPEC_event_harness §21.14).  Under resume_coupling_restore it is the other half of
     // the coupling seam: the coupling rows are conditional from the first
-    // warm fold, so the border they condition on has to fold dense from the
-    // first fold too, or the diagonal asymmetry measured in §18.12 remains.
+    // warm fold, so the border they condition on has to fold dense from the first fold too, or the diagonal
+    // asymmetry measured in SPEC_synthetic_minimum_network §18.12 remains.
     // Under resume_border_restore it stands alone: a covariance block carries
-    // no regression and no gauge identity, so it needs neither
-    // carry_conditional_coupling nor the gauge projection, which makes it usable on a
-    // carry_invariant field lineage where the loader refuses
-    // resume_coupling_restore.  Keys with no restored D row are dropped (row
+    // no regression and no gauge identity, so it needs no gauge projection, which makes it usable on a
+    // carry_invariant field lineage where the loader refuses resume_coupling_restore.  It does need
+    // network.carry_conditional_coupling in the writer (its QK/QP capture runs only with it) and so, by the
+    // fingerprint, in this run.  Keys with no restored D row are dropped (row
     // and column) and counted; the fold still degrades per key as before.
     //
-    // Invariant #4: armed with no usable QK/QP records (a writer without
-    // network.state_snapshot_coupling_capture, or a truncated block), the
-    // knob is inert and logs that it is, because a border that restarts
-    // diagonal without a message is the defect the restore closes.
+    // Invariant #4: armed with no QK/QP records (a writer without network.state_snapshot_coupling_capture, the
+    // conditional coupling or the dense carry, or one that left the block out whole for an unusable entry), the knob
+    // is inert and logs that it is, because a border that restarts diagonal without a message is the defect the
+    // restore closes.  A truncated or non-finite block never gets here: the parser refuses the file.
     if (ctx.knobs.resume_border_restore && fullcov_on && !border_rows_present)
         log->warn("Network (RS-7 border restore): ARMED but the snapshot "
                   "carries NO usable QK/QP records ({} key(s), {} row(s)) — "
@@ -1476,7 +1468,7 @@ void resumeDenseBorder(const ResumeSeam& in) {
         }
         if (nk > 0 && finite) {
             ctx.carry.prev_carry_cov = std::move(cov);
-            // CTU G5: the exact update's stash stamp is the snapshot's
+            // The exact coupling update's stash stamp is the snapshot's
             // own epoch (the coupling rows restored with it were harvested
             // there), and the clock pivot is the snapshot's (pinned at 0 in
             // its datum).  Without this the first leg epoch has no valid
@@ -1571,9 +1563,9 @@ void resumeD5Warmup(const ResumeSeam& in) {
     NetworkRunContext& ctx = in.ctx;
     const std::shared_ptr<spdlog::logger>& log = in.log;
 
-    // The same window one layer up, on the estimation-side fine-slip gate
-    // (RS-2b, §21.6).  It is armed here and nowhere else: a cold start never
-    // sets it, since the gate would otherwise be diagnostic-only on a run
+    // Warm-up of the fine-slip innovation gate on the carried double differences (network.resume_d5_warmup_ep,
+    // SPEC_event_harness §21.6), a window like the slip warm-up's.  It is armed here and nowhere else: a cold start
+    // never sets it, since the gate would otherwise be diagnostic-only on a run
     // with no restored branch to protect.  The countdown is decremented at
     // the install seam.
     ctx.carry.resume_d5_warmup_left = ctx.knobs.resume_d5_warmup_ep;
@@ -1607,7 +1599,7 @@ void resumeSatelliteRecords(const ResumeSeam& in) {
 }
 
 /**
- * @brief Sets the one-shot latches that every warm resume arms for the first post-resume epoch.
+ * @brief Sets the latches and the countdown of every warm resume; the admission and code-bias latches hold for the run.
  * @param in The resume seam.
  * @param flow The values earlier groups wrote (read: datum_cb_restored).
  */
@@ -1622,7 +1614,7 @@ void resumeSeamLatches(const ResumeSeam& in, ResumeFlow& flow) {
     // (conservative: a new satellite's first emit absorbs a harmless bump).
     // Inert unless code_datum_time_linked.
     //
-    // When the datum restore above did bring the map back (RS-3, §21.7), the
+    // When the datum restore above did bring the map back, the
     // datum continues across the seam and a satellite whose split is
     // unchanged has no step to signal, so the blanket latch would create
     // consumer-visible discontinuities that the wire does not have.  The
@@ -1630,9 +1622,9 @@ void resumeSeamLatches(const ResumeSeam& in, ResumeFlow& flow) {
     // latch approximated: a satellite that does re-seed is still a return
     // and still bumps.
     code_bias_datum_resumed_ = !flow.datum_cb_restored;
-    // Telemetry latch (RS-3): measure the first post-resume epoch's datum
+    // Telemetry latch: measure the first post-resume epoch's datum
     // churn (eq34 rerefs and reattaches, code-bias re-seed discs) on every
-    // warm resume, armed or not, so an A/B's control leg is read by the same
+    // warm resume, with network.resume_datum_restore armed or not, so an A/B's control leg is read by the same
     // instrument as its treatment.  It only feeds counters and nothing
     // downstream branches on it, so the off path stays byte-identical (like
     // anchor_age_resume_seed and resume.adm).
@@ -1641,26 +1633,26 @@ void resumeSeamLatches(const ResumeSeam& in, ResumeFlow& flow) {
     // kept epoch's holds are declared as found at a resume, not as begun.
     // Telemetry only (empty hold maps unless code_datum_pair_continuity).
     ctx.carry.resume.if_pin_holds = true;
-    // One-shot latch of the declaration half (RS-4, §21.9), set beside the
-    // RS-3 telemetry latch and for the same reason: every warm resume arms
-    // it, so an A/B's control leg is read by the same instrument.
-    // NetworkEmitStore consumes it at the first emit, the only point at
+    // One-shot latch of the phase-bias seam mark (network.resume_pb_seam_mark, SPEC_event_harness §21.9): at the
+    // first emit after a resume the mark declares a datum change for a constellation whose phase biases stepped
+    // on more than a tenth of its keys.  Every warm resume sets the latch; it is read only under that key, so a
+    // leg without the key takes no census.  networkEmitStore consumes it at the first emit, the only point at
     // which the emitter's restored per-key baselines still hold the previous
-    // run's emitted values.  Read only under the knob.
+    // run's emitted values.
     ctx.carry.resume.pb_seam = true;
     // eq34 reattach hygiene (spec §2, INC-1 warm-resume rule): the arc-age
-    // map is not serialized, so without this latch every arc would look one
-    // epoch old on the first resumed epoch, and the eligibility gate would
-    // block every reattach for min_arc_ep epochs.  Arcs behind a snapshot
+    // map comes back only with the chain memory section (network.resume_chain_restore), so without this latch every
+    // arc the section does not bring back would look one epoch old on the first resumed epoch, and the eligibility
+    // gate would block every reattach for min_arc_ep epochs.  Arcs behind a snapshot
     // are mature by definition, so the first hygiene pass seeds them at the
     // threshold instead of 1.  Inert unless ctx.knobs.anchor_hygiene_on.
     ctx.carry.anchor_age_resume_seed = true;
     // Flicker/gap signal integrity (spec addendum): a warm resume is the
     // network-wide form of the flicker case.  The snapshot restores tight
-    // carries but no detector state (MW Welford counts and IF-TD arc history
-    // are not deserialized and re-converge from scratch), so for the first
-    // revet_ep epochs every arc in the network carries fully warm state with
-    // no time-difference coverage, the same hazard as a flicker.  Latched as
+    // carries, but the MW Welford counts and the IF-TD arc history are not deserialized and re-converge from
+    // scratch (the raw slip history and the GF arcs come back only under network.resume_station_memory_restore),
+    // so for the first revet_ep epochs every arc in the network carries fully warm state with
+    // little or no time-difference coverage, the same hazard as a flicker.  Latched as
     // a countdown, so the classifier can decrement it without knowing about
     // resumes.  Inert unless ctx.knobs.sig_resume_warmup.
     ctx.carry.si_resume_warmup_ep = ctx.knobs.sig_resume_warmup
@@ -1713,9 +1705,13 @@ void resumeProducerCounters(const ResumeSeam& in) {
     // datum without a hard reset.  emit_gen_id is in the fingerprint, so an
     // id-less snapshot warm-resumes only an id-less run, where 0 is correct.
     generation_id = snap.generation_id;
+    // The run count of the resumed run: the writer's open takes the next one from it (SolPrep).
+    ctx.counters.run_count = snap.run_count;
     iod           = snap.iod;
     prev_week     = snap.prev_week;
     prev_tow      = snap.prev_tow;
+    ctx.counters.stash_week = snap.prev_week;   // a snapshot is written at an epoch that stored its solution
+    ctx.counters.stash_tow  = snap.prev_tow;
     n_emitted           = static_cast<size_t>(snap.n_emitted);
     n_skipped           = static_cast<size_t>(snap.n_skipped);
     n_gate_withheld     = static_cast<size_t>(snap.n_gate_withheld);
@@ -1802,7 +1798,7 @@ void resumeCarryBlob(const ResumeSeam& in) {
                                     carry_driver.resumeSigma0Value())
                       : std::string("not seeded (v1 blob / calib off)"),
                   // A diagonal restore looks identical to a dense one
-                  // everywhere else (RTB-7(e), invariant #4).
+                  // everywhere else but in the run-end report.
                   carry_driver.resumeCarryDiagonal()
                       ? fmt::format("DIAGONAL-ONLY (v3 blob, {} block(s)) — "
                                     "means exact, chord cross-covariances "
@@ -1810,9 +1806,9 @@ void resumeCarryBlob(const ResumeSeam& in) {
                                     carry_driver.resumeCarryDiagonalBlocks())
                       : std::string("dense (v1/v2 blob) — the branch "
                                     "geometry resumes exactly"),
-                  // Whether the blob carries ZL rows; nothing else in
-                  // this line shows it (RS-2, invariant #4).  Either way
-                  // the branch folds in the WRITER's frame.
+                  // Whether the blob carries ZL rows (the writer's linearization of each chord); nothing else in
+                  // this line shows it.  Nothing re-bases the means on them, so either way the branch folds in the
+                  // WRITER's frame, off by the difference of the two linearizations (SPEC_event_harness §21.2).
                   carry_driver.resumeCarryLinBlocks() > 0
                       ? fmt::format("ZL rows present on {} block(s) — the "
                                     "branch folds in the WRITER's frame",
@@ -1821,11 +1817,11 @@ void resumeCarryBlob(const ResumeSeam& in) {
                                     "WRITER's linearization frame"));
         // Reporting half of the PD-safe restore guard (INC-2c).  A blob
         // written without pd_safe can carry a corrupt joint lane block
-        // (indefinite Pᶻ, negative diagonals); importing it verbatim would
-        // seed the fixed build with the frozen carry the fix releases.  A
-        // non-zero count on the first pd_safe resume is expected; a
-        // non-zero count when resuming from a pd_safe-armed run is a new
-        // defect, because the writing run's blocks were PD by construction.
+        // (indefinite Pᶻ, negative diagonals), but such a blob does not get
+        // here under pd_safe: the key is a term of the fingerprint, so the
+        // gate refuses its snapshot.  Every blob this guard sees was written
+        // by a pd_safe run, whose blocks were PD by construction: a non-zero
+        // count is a defect.
         if (carry_driver.resumeCarryRebirthBlocks() > 0)
             log->warn("Network (PD-safe fold, INC-2c): {} restored "
                       "carry block(s) FAILED the equilibrated PD screen "
@@ -1932,12 +1928,12 @@ void networkTryWarmResume(NetworkRunContext& ctx, const GnssConfig& config_,
 void networkRestoreCanonicalSignals(NetworkRunContext& ctx, const GnssConfig& config_,
                                     std::vector<NetStation>& stations,
                                     const std::shared_ptr<spdlog::logger>& log) {
-    // Apply half of the canonical-signal restore (RS-8, SPEC_event_harness §21.16).
+    // Apply half of the canonical-signal restore (SPEC_event_harness §21.16).
     // networkTryWarmResume parsed the snapshot and staged its CN rows; the driver calls
     // this seam next, with the station roster in scope, and it is the only place that
-    // writes the latch.  It has to run before the first processed epoch:
-    // PppModel::decideConstellationCanonicals locks the latch on that epoch, and a
-    // restore after it would already be overwritten.
+    // restores the latch.  It has to run before the first processed epoch:
+    // PppModel::decideConstellationCanonicals decides and locks the latch on that epoch, and a
+    // restore after it would come too late for the signals that epoch used.
     //
     // Unarmed, or on a run that did not resume, the stash is empty and this is a no-op
     // (byte-identical).  Armed with an empty stash after a resume, networkTryWarmResume
@@ -1988,11 +1984,11 @@ void networkRestoreCanonicalSignals(NetworkRunContext& ctx, const GnssConfig& co
 // parameter sets.
 //
 // This is a separate seam rather than a block inside networkTryWarmResume because
-// the two need different inputs: the resume function owns the snapshot and stashes
-// the RL map into ctx.carry, while this one needs the mutable station roster.  The
+// the two need different inputs: the resume function owns the snapshot and stashes the RL rows
+// in the station table (StationState::rxcb_lin_restore), while this one needs the mutable station roster.  The
 // install matters only between the resume and the first networkBirthLocalStates,
 // since the first-epoch code-bias seed is a one-shot latch, so the driver
-// calls it immediately after the resume, in the same way as the RS-8
+// calls it immediately after the resume, in the same way as the
 // canonical-signal restore.
 // ---------------------------------------------------------------------------
 void networkApplyRxCbLinRestore(NetworkRunContext& ctx, const GnssConfig& config_,
@@ -2009,7 +2005,7 @@ void networkApplyRxCbLinRestore(NetworkRunContext& ctx, const GnssConfig& config
     // inside the OpenMP parallel produce phase.  Distinct objects ⇒ race-free without
     // atomics, the same discipline as the per-station StationAssembly tallies.  The
     // pair is {applied, carried-but-unseeded}; the second is scoped to the keys the
-    // map carries (the RL rows pair 1:1 with the RC rows), so a code-bias family with
+    // map carries (an RL row never stands without its RC row), so a code-bias family with
     // no carry, whose x_lin no gate reads, is not counted as a miss.
     ctx.carry.rxcb_lin_sta_counts.assign(stations.size(), {0LL, 0LL});
     long long installed_sta = 0, installed_entries = 0, orphan = 0;
@@ -2051,8 +2047,8 @@ void networkResumeCouplingCensusRow(NetworkRun& run, const LocalCarry& restored,
     NetworkRunContext& ctx = run.ctx;
     // ---- End of the bindings ----
     const auto idOf = [](const CoupledShared& c) {
-        return std::make_tuple(static_cast<int>(c.kind), c.sat,
-                               c.signal, c.n, c.m,
+        return std::make_tuple(static_cast<int>(c.kind), c.id.satText(),
+                               c.id.signalText(), c.n, c.m,
                                static_cast<int>(c.trig), c.sh_layer);
     };
     std::map<decltype(idOf(coupling.front())), double> now;
@@ -2092,12 +2088,12 @@ void networkResumeFirstEpochRetire(NetworkRun& run) {
     // post-resume epoch.  Unconditional: a run that did not resume leaves it false, and
     // clearing a false bool is a no-op on every off path.
     if (ctx.carry.resume.cpl_census)
-        // Second instrument of P9a (RS-7, §21.14).  The warm resume runs before any
-        // epoch, so every Q3 decouple counted by now belongs to the first post-resume
-        // epoch, with no baseline subtraction and no per-epoch plumbing.  When the
-        // seam's carried rows meet a border with no cross-covariance, many anchored
-        // clock priors are out-voted at the first fold (§18.11); with the border
-        // restored, this count is expected to match the continuous run's level.
+        // A second, indirect check that the border came back dense (SPEC_event_harness §21.14), beside
+        // n_resume_cpl_diag_border.  The warm resume runs before any epoch, so every Q3 decouple counted by now
+        // belongs to the first post-resume epoch, with no baseline subtraction and no per-epoch plumbing.  When the
+        // seam's carried rows meet a border with no cross-covariance, many anchored clock priors are out-voted at
+        // the first fold (SPEC_synthetic_minimum_network §18.11); with the border restored, this count is expected
+        // to match the continuous run's level.  Without network.clock_temporal_anchor it is 0 by construction.
         ctx.counters.n_resume_first_fold_cta_trips =
             ctx.counters.cta_trip_nis + ctx.counters.cta_trip_abs
           + ctx.counters.cta_trip_gap + ctx.counters.cta_trip_datum

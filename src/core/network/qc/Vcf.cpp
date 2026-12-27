@@ -3,8 +3,8 @@
  * @brief The per-class variance factor; see Vcf.hpp for the statistics and the classes.
  *
  * Measure-only with network.vcf alone: nothing here writes a weight, a state the solve reads,
- * or a decision.  The EWMAs this file keeps are read by the three stage-2 readers only under
- * network.vcf_apply (@ref networkVcfApplyScale).
+ * or a decision.  Outside this file its EWMAs are read only under network.vcf_apply (@ref networkVcfApplyScale):
+ * by the URA's scale, the two RAIM pools and RAIM's station prominence for the earthquake response.
  */
 
 #include "network/qc/Vcf.hpp"
@@ -23,6 +23,7 @@
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"           // NetworkEpoch
 #include "network/driver/Run.hpp"             // NetworkRun
+#include "network/qc/RobustStats.hpp"         // medianCopy (the upper middle value)
 #include "network/runend/RunEnd.hpp"
 #include "network/state/RunContext.hpp"
 #include "rinex/MultiRinexSync.hpp"
@@ -244,19 +245,12 @@ void networkVcfFlush(NetworkRun& run, const NetworkEpoch& ep) {
 
 namespace {
 
-double medianOf(std::vector<double> v) {
-    if (v.empty()) return 0.0;
-    const std::size_t im = v.size() / 2;
-    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(im), v.end());
-    return v[im];
-}
-
 /// "h1 0.123 h2 0.130 ..." of the hourly medians, as scales (square roots).
 std::string hourlyScales(const std::map<int, std::vector<double>>& by_hour) {
     std::string out;
     for (const auto& [h, vals] : by_hour) {
         if (!out.empty()) out += ' ';
-        out += fmt::format("h{} {:.3f}", h, std::sqrt(std::max(0.0, medianOf(vals))));
+        out += fmt::format("h{} {:.3f}", h, std::sqrt(std::max(0.0, medianCopy(vals))));
     }
     return out.empty() ? std::string("-") : out;
 }
@@ -323,7 +317,7 @@ int networkVcfRunEnd(const NetworkRunEndView& v) {
             if (h < 2) continue;
             const auto e = c.hour_ewma_g.find(h);
             if (e == c.hour_ewma_g.end() || !(e->second > 0.0)) continue;
-            const double ratio = medianOf(vals) / e->second;
+            const double ratio = medianCopy(vals) / e->second;
             lad += fmt::format("{}h{} {:.3f}", lad.empty() ? "" : " ", h, ratio);
             ++n_h;
             if (std::abs(ratio - 1.0) > 0.20) all_in = false;

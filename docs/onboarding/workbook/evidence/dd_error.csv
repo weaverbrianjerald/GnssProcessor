@@ -1,0 +1,7 @@
+signal,epochs,traced_median_cyc,traced_right_pct,ref_free_median_cyc,ref_free_right_pct
+L1C,all,0.063,73.2,0.000,87.0
+L2W,all,0.064,68.7,0.000,84.2
+L5Q,all,0.096,67.8,0.000,86.2
+L1C,last quarter,0.000,83.0,0.000,91.3
+L2W,last quarter,0.000,75.6,0.000,88.8
+L5Q,last quarter,0.000,84.2,0.000,92.2

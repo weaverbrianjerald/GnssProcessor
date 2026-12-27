@@ -7,11 +7,12 @@
 #include "network/carry/InvariantCarryDriver.hpp"
 
 #include "network/ar/ArcGraph.hpp"   // Dsu, singleTreeOf, fundamentalCycle, chordRestriction
+#include "network/driver/ScopedAccum.hpp"
+#include "products/StateText.hpp"    // splitCsv, parseD, parseI
 
 #include <fmt/format.h>
 
 #include <algorithm>
-#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -35,22 +36,6 @@ namespace GnssProcessor {
 
 namespace {
 
-/// RAII wall-clock accumulator, the same as NetworkNormalEquations' ScopedAccum: adds the
-/// elapsed ms to @p acc on scope exit when @p on is set.  No clock reads when off. (INC-C0)
-struct ScopedAccum {
-    bool on;
-    double* acc;
-    std::chrono::steady_clock::time_point t0;
-    ScopedAccum(bool on_, double* acc_) : on(on_), acc(acc_) {
-        if (on) t0 = std::chrono::steady_clock::now();
-    }
-    ~ScopedAccum() {
-        if (on)
-            *acc += std::chrono::duration<double, std::milli>(
-                        std::chrono::steady_clock::now() - t0).count();
-    }
-};
-
 /// The W row of one new chord as the fold reads it: the coefficient of each old chord in the
 /// chord's fundamental cycle (arcgraph::chordRestriction), in old-chord order, as doubles.
 Eigen::VectorXd wRowOf(const std::map<ArcKey, int>& cycle, const std::vector<ArcKey>& old_chords) {
@@ -61,31 +46,13 @@ Eigen::VectorXd wRowOf(const std::map<ArcKey, int>& cycle, const std::vector<Arc
     return w;
 }
 
-// --- Carry-blob (de)serialization helpers (RTB-7).  Self-contained: the snapshot
-//     layer stores the CARRY..CEND blob verbatim, as it does the emitter blob. ---
-std::vector<std::string> splitCsv(const std::string& line) {
-    std::vector<std::string> out;
-    std::size_t start = 0;
-    while (true) {
-        const std::size_t pos = line.find(',', start);
-        if (pos == std::string::npos) { out.push_back(line.substr(start)); break; }
-        out.push_back(line.substr(start, pos - start));
-        start = pos + 1;
-    }
-    return out;
-}
-bool parseLL(const std::string& s, long long& v) {
-    if (s.empty()) return false;
-    errno = 0; char* end = nullptr;
-    v = std::strtoll(s.c_str(), &end, 10);
-    return end == s.c_str() + s.size() && errno != ERANGE;
-}
-bool parseDbl(const std::string& s, double& v) {
-    if (s.empty()) return false;
-    errno = 0; char* end = nullptr;
-    v = std::strtod(s.c_str(), &end);
-    return end == s.c_str() + s.size() && errno != ERANGE;
-}
+// --- The carry blob's text (products/StateText.hpp).  The snapshot layer stores the CARRY..CEND
+//     blob verbatim, as it does the emitter blob. ---
+using state_text::parseD;
+using state_text::parseI;
+using state_text::splitCsv;
+
+/// The line without the carriage return of a file written with CRLF.
 std::string chomp(std::string line) {
     if (!line.empty() && line.back() == '\r') line.pop_back();
     return line;
@@ -184,8 +151,8 @@ void NetworkInvariantCarryDriver::serializeCarry(std::ostream& os, bool diagonal
         // station ambiguity from code.  Written only when the harvest captured it
         // (Config::carry_lin, so zl is sized like z) and only for zdim > 0, the same shape
         // rule as the PD row, so the two stay line-for-line aligned.  A reader that finds
-        // no ZL row carries the block unchanged, so blobs without the row still restore.
-        // (RS-2)
+        // no ZL row carries the block unchanged, so blobs without the row still
+        // restore.
         if (zdim > 0 && b.zl.size() == zdim) {
             std::string ln = "ZL";
             for (Eigen::Index i = 0; i < zdim; ++i) ln += "," + fmt::format("{}", b.zl(i));
@@ -238,7 +205,7 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
     bool   saw_seed_line = false;                   // an S line was present (RE-1)
     long long n_diag_blocks = 0;                    // blocks read from a PD row (RTB-7(e))
     long long n_rebirth_blocks = 0;                 // blocks rebirthed at restore (PD-safe INC-2c)
-    long long n_lin_blocks = 0;                     // blocks read with a ZL row (RS-2)
+    long long n_lin_blocks = 0;                     // blocks read with a ZL row
     std::vector<CarriedBlock> restored;
     while (std::getline(is, line)) {
         line = chomp(line);
@@ -268,13 +235,13 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
             // chord cross-covariances are gone. (RTB-7(e))
             resume_carry_diag_blocks_ = n_diag_blocks;
             resume_carry_rebirth_blocks_ = n_rebirth_blocks;   // rebirths (PD-safe INC-2c)
-            resume_carry_lin_blocks_ = n_lin_blocks;           // ZL-row blocks (RS-2)
+            resume_carry_lin_blocks_ = n_lin_blocks;           // ZL-row blocks
             return true;
         }
         if (line.rfind("S,", 0) == 0) {             // optional, either header (RE-1)
             const std::vector<std::string> sf = splitCsv(line);
-            if (sf.size() != 3 || !parseDbl(sf[1], seed_sigma0_sq)
-                || !parseDbl(sf[2], seed_rows))
+            if (sf.size() != 3 || !parseD(sf[1], seed_sigma0_sq)
+                || !parseD(sf[2], seed_rows))
                 return fail("malformed S (sigma0) line: '" + line + "'");
             saw_seed_line = true;
             continue;
@@ -284,9 +251,9 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
         if (f.size() != 9 || f[0] != "B") return fail("expected B header, got: '" + line + "'");
         long long grp = 0, pr = 0, zdim = 0, nch = 0, nvert = 0, narc = 0;
         double l1 = 0, l2 = 0;
-        if (!parseLL(f[1], grp) || !parseLL(f[2], pr) || !parseDbl(f[3], l1)
-            || !parseDbl(f[4], l2) || !parseLL(f[5], zdim) || !parseLL(f[6], nch)
-            || !parseLL(f[7], nvert) || !parseLL(f[8], narc) || zdim < 0)
+        if (!parseI(f[1], grp) || !parseI(f[2], pr) || !parseD(f[3], l1)
+            || !parseD(f[4], l2) || !parseI(f[5], zdim) || !parseI(f[6], nch)
+            || !parseI(f[7], nvert) || !parseI(f[8], narc) || zdim < 0)
             return fail("malformed B header: '" + line + "'");
         // A non-zero pair flag marks a WL-3 lane pair block (joint 2K storage), which only
         // the retired lane carry wrote.  It cannot be read as a per-band block (nothing here
@@ -304,12 +271,12 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
             return fail("carry: malformed Z row");
         b.z.resize(zdim);
         for (long long i = 0; i < zdim; ++i)
-            if (!parseDbl(zf[static_cast<std::size_t>(i + 1)], b.z(i)))
+            if (!parseD(zf[static_cast<std::size_t>(i + 1)], b.z(i)))
                 return fail("carry: bad Z value");
         // Optional ZL row: the writer's linearization DD, Σ c·x_lin.  One line of lookahead:
         // read the next line once and hand it to the Pᶻ parse below if it is not a ZL row.
         // The row is restored and counted; the block is carried unchanged either way (no
-        // reader re-bases against it). (RS-2)
+        // reader re-bases against it).
         bool have_lookahead = false;
         if (zdim > 0) {
             if (!std::getline(is, line)) return fail("carry: truncated after Z");
@@ -319,7 +286,7 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
                     return fail("carry: malformed ZL row");
                 b.zl.resize(zdim);
                 for (long long i = 0; i < zdim; ++i)
-                    if (!parseDbl(lf[static_cast<std::size_t>(i + 1)], b.zl(i)))
+                    if (!parseD(lf[static_cast<std::size_t>(i + 1)], b.zl(i)))
                         return fail("carry: bad ZL value");
                 ++n_lin_blocks;
             } else {
@@ -341,7 +308,7 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
                 if (static_cast<long long>(pf.size()) != zdim + 1)
                     return fail("carry: malformed PD row");
                 for (long long c = 0; c < zdim; ++c)
-                    if (!parseDbl(pf[static_cast<std::size_t>(c + 1)], b.Pz(c, c)))
+                    if (!parseD(pf[static_cast<std::size_t>(c + 1)], b.Pz(c, c)))
                         return fail("carry: bad PD value");
                 ++n_diag_blocks;
             } else {
@@ -354,7 +321,7 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
                         || static_cast<long long>(pf.size()) != zdim + 1)
                         return fail("carry: malformed P row");
                     for (long long c = 0; c < zdim; ++c)
-                        if (!parseDbl(pf[static_cast<std::size_t>(c + 1)], b.Pz(r, c)))
+                        if (!parseD(pf[static_cast<std::size_t>(c + 1)], b.Pz(r, c)))
                             return fail("carry: bad P value");
                 }
             }
@@ -382,8 +349,8 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
                 return false;
             for (long long i = 0; i < npair; ++i) {
                 long long u = 0, v = 0;
-                if (!parseLL(ff[static_cast<std::size_t>(2 * i + 1)], u)
-                    || !parseLL(ff[static_cast<std::size_t>(2 * i + 2)], v))
+                if (!parseI(ff[static_cast<std::size_t>(2 * i + 1)], u)
+                    || !parseI(ff[static_cast<std::size_t>(2 * i + 2)], v))
                     return false;
                 const ArcKey k(static_cast<int>(u), static_cast<int>(v));
                 if (vec) vec->push_back(k);
@@ -399,7 +366,7 @@ bool NetworkInvariantCarryDriver::restoreCarry(std::istream& is, std::string* er
             return fail("carry: malformed X row");
         for (long long i = 0; i < nvert; ++i) {
             long long v = 0;
-            if (!parseLL(xf[static_cast<std::size_t>(i + 1)], v)) return fail("carry: bad X value");
+            if (!parseI(xf[static_cast<std::size_t>(i + 1)], v)) return fail("carry: bad X value");
             b.vertices.insert(static_cast<int>(v));
         }
         if (!readPairs('A', narc, nullptr, &b.arcs)) return fail("carry: malformed A row");
@@ -539,14 +506,14 @@ NetworkInvariantCarryDriver::buildDdPriors(const std::vector<GroupInput>& groups
 
     // Whether this build needs the per-arc linearization: the write knob (carry_lin) needs it
     // at every harvest, since serializeCarry stores it.  Off, zl stays empty and none of the
-    // linearization code below runs. (RS-2)
+    // linearization code below runs.
     const bool lin_on = cfg_.carry_lin;
 
     for (const GroupInput& g : groups) {
         // --- (1) Assemble this epoch's graph for the group. -------------------
         struct ArcInfo {
             int est_station; int local_col; bool tree_edge;
-            double x_lin;   // this arc's linearization value, metres (RS-2)
+            double x_lin;   // this arc's linearization value, metres
         };
         std::map<ArcKey, ArcInfo> arcinfo;
         std::set<ArcKey>          slipped_arcs;   // arcs whose carried ambiguity slipped this epoch (C3c)
@@ -641,7 +608,7 @@ NetworkInvariantCarryDriver::buildDdPriors(const std::vector<GroupInput>& groups
             std::vector<Eigen::VectorXd>                     Wrows;   // over the old basis (empty: fresh)
             // This epoch's linearization DD per emitted chord, Σ c·x_lin over the same
             // fundamental cycle that builds `terms`, i.e. the incidence the fold uses to form
-            // z_free, so ẑ + zl is the arc-space absolute DD.  Empty unless lin_on. (RS-2)
+            // z_free, so ẑ + zl is the arc-space absolute DD.  Empty unless lin_on.
             std::vector<double> zl_rows;
             for (const ArcKey& c : chords) {
                 const std::map<ArcKey, int> cyc = arcgraph::fundamentalCycle(*tree, c);
@@ -650,7 +617,7 @@ NetworkInvariantCarryDriver::buildDdPriors(const std::vector<GroupInput>& groups
                 bool foldable = true;
                 std::vector<NetworkNormalEquations::DdPriorBlock::Term> terms;
                 terms.reserve(cyc.size());
-                double zl_c = 0.0;   // Σ c·x_lin over this cycle (RS-2)
+                double zl_c = 0.0;   // Σ c·x_lin over this cycle
                 for (const auto& [arc, coeff] : cyc) {
                     const ArcInfo& ai = arcinfo.at(arc);   // every cycle arc is in this component's graph
                     if (ai.est_station < 0 || ai.local_col < 0) { foldable = false; break; }
@@ -715,8 +682,8 @@ NetworkInvariantCarryDriver::buildDdPriors(const std::vector<GroupInput>& groups
                 ++counters_.comp_kc_hist[bkt];
             }
             Eigen::MatrixXd W;
-            {   // Times the dense-K² change-of-basis projection (W · Pᶻ_old · Wᵀ, W·z_old), the
-                // materialization that the factored (A+U S Uᵀ) store of INC-C2 removes (INC-C0).
+            {   // Timed with the products below (W · Pᶻ_old · Wᵀ, W·z_old) in one accumulator, the dense-K² change
+                // of basis: this block builds W and counts the swaps and the per-chord marginalizations (INC-C0).
                 ScopedAccum _bp(perf_timing_, &perf_timers_.basis_project_ms);
                 W = Eigen::MatrixXd::Zero(K, n_old);
                 for (Eigen::Index i = 0; i < K; ++i)
@@ -762,7 +729,7 @@ NetworkInvariantCarryDriver::buildDdPriors(const std::vector<GroupInput>& groups
             BlockMeta bm0{g.key, std::move(fold_chords), verts,
                           std::set<ArcKey>(arcs.begin(), arcs.end()),
                           std::move(blk_zhat), std::move(fold_carried)};
-            if (lin_on)   // the linearization the installed means are relative to (RS-2)
+            if (lin_on)   // the linearization the installed means are relative to
                 bm0.zl = Eigen::Map<const Eigen::VectorXd>(zl_rows.data(),
                                                            static_cast<Eigen::Index>(zl_rows.size()));
             block_meta_.push_back(std::move(bm0));
@@ -854,7 +821,7 @@ void NetworkInvariantCarryDriver::installPosterior(
     const NetworkEstimator::Datum& datum, int n_threads) {
     last_innov_flags_.clear();
     last_innov_terms_.clear();
-    last_innov_warmup_.clear();    // index-aligned with last_innov_flags_ (RS-2b)
+    last_innov_warmup_.clear();    // index-aligned with last_innov_flags_
     last_fold_rebirths_.clear();   // fold-time rebirths (PD-safe INC-2a)
     // The datum-frame shared covariance (the n_shared² Σ_ss copy) is formed once per install;
     // every block's posterior-cov and innovation readout uses the same matrix.
@@ -891,7 +858,7 @@ void NetworkInvariantCarryDriver::installPosterior(
     // next epoch, the counters and carried_ are bit-identical to the serial install for any
     // thread count.  The serial path (n_threads == 1, the default) has its own install body
     // below; keep the two install bodies in lockstep.
-    // D5 v3 corroboration gate (Cfg::innov_corroborate).  Called only after a chord has
+    // D5 v3 corroboration gate (Config::innov_corroborate).  Called only after a chord has
     // tripped the k·σ̂₀ test; returns true when the re-tap is to be suppressed.
     //
     // Suppression requires positive evidence of continuity: membership of innov_flat_ means
@@ -902,7 +869,7 @@ void NetworkInvariantCarryDriver::installPosterior(
     // innovation size.
     //
     // Ordering contract: the σ̂₀ accumulator (inflation_->addRow) is fed before this is
-    // consulted at both call sites, so suppression never censors the calibration input.  The
+    // consulted at its one call site (d5Gate), so suppression never censors the calibration input.  The
     // D5 v2 requirement that above-threshold rows are fed into σ̂₀ holds whether or not the
     // re-tap happens.
     const double corr_backstop2 =
@@ -916,7 +883,7 @@ void NetworkInvariantCarryDriver::installPosterior(
         ++counters_.innov_suppressed;
         return true;
     };
-    // With Cfg::innov_carried_only armed, a chord without an informative prior is not gated
+    // With Config::innov_carried_only armed, a chord without an informative prior is not gated
     // (D5 v5).
     //
     // The test is |v_i| > k·σ̂₀·√Cov(v)_ii, where Cov(v) is the H0 covariance of the
@@ -988,7 +955,7 @@ void NetworkInvariantCarryDriver::installPosterior(
             // (so it reaches the epoch's n_d5_flags) and counted, ẑ and Pᶻ are left alone,
             // and the warm-up mark tells the caller to keep the arc out of the slip funnel.
             // innov_retaps is not incremented: N flags with 0 re-taps shows that the window
-            // was open. (RS-2b)
+            // was open.
             if (cfg_.innov_diagnostic_only) {
                 last_innov_flags_.emplace_back(bm.group, bm.chords[static_cast<std::size_t>(i)]);
                 last_innov_terms_.push_back({bm.zhat(i), v(i), var, sigma0, cb.z(i)});
@@ -1074,7 +1041,7 @@ void NetworkInvariantCarryDriver::installPosterior(
             S.cb.chords   = bm.chords;
             S.cb.vertices = bm.vertices;
             S.cb.arcs     = bm.arcs;
-            S.cb.zl       = bm.zl;   // the frame the installed means are relative to (RS-2)
+            S.cb.zl       = bm.zl;   // the frame the installed means are relative to
             S.cb.z  = est.ddPriorPosteriorMean(b, x_s);
             S.cb.Pz = est.ddPriorPosteriorCovariance(b, cov_free);
             if (cfg_.innov_gate && static_cast<Eigen::Index>(bm.chords.size()) > 0) {
@@ -1115,7 +1082,7 @@ void NetworkInvariantCarryDriver::installPosterior(
         cb.chords   = bm.chords;
         cb.vertices = bm.vertices;
         cb.arcs     = bm.arcs;
-        cb.zl       = bm.zl;   // the frame the installed means are relative to (RS-2)
+        cb.zl       = bm.zl;   // the frame the installed means are relative to
         const Eigen::Index K = static_cast<Eigen::Index>(bm.chords.size());
 
         { ScopedAccum _pm(perf_timing_, &perf_timers_.post_mean_ms);   // INC-C0
@@ -1159,7 +1126,7 @@ void NetworkInvariantCarryDriver::installPosterior(
  * The PD-safe invariant-DD fold (INC-0 and INC-1/2): folded and inert blocks and
  * the block rebirths; on a carry_invariant run that never folded, the zero-fold line.
  *
- * Gate: prints under `ctx.knobs.carry_invariant && ctx.counters.ddfold_epochs > 0`.
+ * Gate: `ctx.knobs.carry_invariant`: the fold's totals with `ddfold_epochs > 0`, else the zero-fold warning.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -1227,8 +1194,8 @@ static int networkCarryDdFoldRunEnd(const NetworkRunEndView& v) {
     } else if (ctx.knobs.carry_invariant) {
         // Zero-fold branch of the run-end summary (SPEC §3, "Run-end summary always").
         // The gate above is `ddfold_epochs > 0`, and that counter advances only on an
-        // accepted install whose fold saw blocks (NetworkInstallCarry, under
-        // `if (fs.blocks > 0)`).  Zero is reachable with no fault at all: buildCarryDdPriors
+        // accepted install whose fold saw blocks (networkInstallCarry, under
+        // `if (fs.blocks > 0)`).  Zero is reachable with no fault at all: networkBuildCarryDdPriors
         // emits nothing when there is no shared datum or no foldable chord, and the fold
         // returns early before it tallies.  Without this branch a carry_invariant run could
         // print no INC-0 line, and d5_nonpos_var_rows (read out only in the block above)
@@ -1321,7 +1288,7 @@ static int networkD5GateRunEnd(const NetworkRunEndView& v) {
 
     if (carry_innov_gate)
         // The warm-up clause is printed whenever the knob is armed, including at 0
-        // suppressions (RS-2b): "armed and suppressed nothing" is a finding (the window
+        // suppressions: "armed and suppressed nothing" is a finding (the window
         // closed before any chord tripped, or nothing was restored to trip), and a clause
         // printed only on a nonzero count could not state it (invariant #4).
         log->info("Network (D5 fine-slip innovation gate): {} carried-DD innovation "

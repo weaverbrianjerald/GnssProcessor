@@ -114,6 +114,17 @@ std::vector<IonoRowErrorStep> IonoRowPasses::step(double t, const std::string& r
             }
         }
     }
+    // The local term switched on or off for a satellite: its row variance changes scale, so its pass restarts.
+    std::set<std::string> local_restart;
+    for (auto it = passes_.begin(); it != passes_.end();) {
+        const auto r = row_of.find(it->first);
+        if (r == row_of.end() || !r->second->restart) {
+            ++it;
+            continue;
+        }
+        local_restart.insert(it->first);
+        it = passes_.erase(it);
+    }
     // A satellite without a row this epoch ends its pass; a pass continues only from the previous epoch.
     for (auto it = passes_.begin(); it != passes_.end();) {
         const bool continues = row_of.count(it->first) && last_t_ &&
@@ -141,12 +152,14 @@ std::vector<IonoRowErrorStep> IonoRowPasses::step(double t, const std::string& r
         const double s2 = r.sigma_m * r.sigma_m;
         auto it = passes_.find(r.sat);
         if (it == passes_.end()) {
-            st.start = had_pass.count(r.sat) ? IonoPassStart::ReferenceChange
-                     : seen_.count(r.sat)    ? IonoPassStart::Return
-                                             : IonoPassStart::First;
-            ++(st.start == IonoPassStart::ReferenceChange ? n.starts_reference
-               : st.start == IonoPassStart::Return       ? n.starts_return
-                                                          : n.starts_first);
+            st.start = local_restart.count(r.sat) ? IonoPassStart::LocalTerm
+                     : had_pass.count(r.sat)      ? IonoPassStart::ReferenceChange
+                     : seen_.count(r.sat)         ? IonoPassStart::Return
+                                                  : IonoPassStart::First;
+            ++(st.start == IonoPassStart::LocalTerm         ? n.starts_local
+               : st.start == IonoPassStart::ReferenceChange ? n.starts_reference
+               : st.start == IonoPassStart::Return          ? n.starts_return
+                                                            : n.starts_first);
             Pass p;
             p.last_t = t;
             p.sum_s2 = s2;
@@ -235,6 +248,7 @@ std::string IonoRowErrorModel::runEndLine() const {
             n.ends_reference, n.ends_sites, n.reference_changes, n.carried, n.frame_restarts, n.rows_applied,
             n.rows_without_tau, n.epochs_with_tau, n.epochs_without_tau,
             tau ? fmt::format("{:.1f} min", *tau / 60.0) : std::string("none"));
+        if (n.starts_local > 0) text += fmt::format(", passes restarted at a switch of the local term {}", n.starts_local);
     }
     return text.empty() ? "no plane rows" : text;
 }

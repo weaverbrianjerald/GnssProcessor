@@ -10,8 +10,8 @@
  * columns only.  Without per-satellite consumer content, a float re-convergence
  * cannot be separated from the slant-iono half of the RF-0b applied pair, and an
  * undeclared wire step cannot be seen reaching the consumer; this row supplies
- * that content.  See `docs/refound/EV6_hour6_decouple_event_
- * 2026-09-15.md` §9 item 1.
+ * that content.  See
+ * `docs/record/refound/EV6_hour6_decouple_event_2026-09-15.md` §9 item 1.
  *
  * Data flow.  @ref GnssProcessor::RealTimeEngine collects one epoch of rows at the
  * tail of @c processEpoch (seam @c traceConsumerSat_ in RealTimeEngineSsrDiag.cpp,
@@ -26,7 +26,9 @@
  * allocate, does not record an event and does not open a file.
  */
 
+#include <map>
 #include <string>
+#include <vector>
 
 namespace GnssProcessor {
 
@@ -168,5 +170,23 @@ struct ConsumerSatRow {
  * @return The CSV line, newline-terminated.
  */
 std::string formatConsumerSatRow(int week, double tow, const ConsumerSatRow& r);
+
+/// Run state of the per-satellite readout (RealTimeEngineSsrDiag.cpp).
+struct ConsumerSatTraceState {
+    /// Armed by RealTimeEngine::setConsumerSatTrace.  Gates both the tail harvest and the
+    /// per-key event recording (noteConsumerSatEvent_), so an unarmed
+    /// engine does no allocation and no map write anywhere on the epoch path.
+    bool armed{ false };
+    /// This epoch's harvested rows (cleared at the top of every processEpoch).
+    std::vector<ConsumerSatRow> rows;
+    /// This epoch's consumer reactions, "<sat>|<signal>" or "<sat>|CLK" -> the
+    /// action name(s).  Filled by noteConsumerSatEvent_ from every step that acts
+    /// on a satellite: the readmits, the slip tests, the datum-break seams, the
+    /// innovation screen, the code-bias gap and, at the tail, the level check.
+    /// Read by traceConsumerSat_, which has no column for "<sat>|LVL" (a declared
+    /// level step) and "<sat>|EPH" (a broadcast-baseline jump); cleared with the
+    /// row buffer.
+    std::map<std::string, std::string> events;
+};
 
 } // namespace GnssProcessor

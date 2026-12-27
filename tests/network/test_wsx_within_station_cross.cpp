@@ -36,6 +36,8 @@
 #include <string>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -52,7 +54,7 @@ struct WsxFixture {
     net::SatSignalTable tu_reinit_hist;   // the reinit history
     StationAssembly R;
     CouplingExactEpoch ep;
-    std::vector<std::string> keys;
+    std::vector<CarryKey> keys;
 
     WsxFixture() {
         const Eigen::Index c1 = est.registerClock("G01");
@@ -63,9 +65,9 @@ struct WsxFixture {
         R.A_r = Eigen::MatrixXd::Zero(0, 10);
         R.w.resize(0);
         R.y.resize(0);
-        keys = {sharedCarryKey(SharedParamKind::Clock, "G01", ""),
-                sharedCarryKey(SharedParamKind::PhaseBias, "G01", "L1C"),
-                sharedCarryKey(SharedParamKind::Clock, "G02", "")};
+        keys = {gnss_test::testCarryKey(SharedParamKind::Clock, "G01"),
+                gnss_test::testCarryKey(SharedParamKind::PhaseBias, "G01", "L1C"),
+                gnss_test::testCarryKey(SharedParamKind::Clock, "G02")};
         ep.stash_s = kStash;
         ep.P.resize(3, 3);
         ep.P << 0.20, 0.15, 0.05,
@@ -118,9 +120,9 @@ LocalCarry carry(const WsxFixture& f, const std::vector<double>& m, double seen_
     const char* sats[3] = {"G01", "G01", "G02"};
     const char* sigs[3] = {"", "L1C", ""};
     for (int p = 0; p < 3; ++p)
-        lc.coupling.push_back(CoupledShared{kinds[p], sats[p], sigs[p], 0, 0, 'C', 0,
+        lc.coupling.push_back(gnss_test::coupledShared(kinds[p], sats[p], sigs[p], 0, 0, 'C', 0,
                                             m[static_cast<std::size_t>(p)], f.ep.shat_s(p),
-                                            f.ep.P(p, p)});
+                                            f.ep.P(p, p)));
     lc.blk     = blk;
     lc.blk_idx = idx;
     return lc;

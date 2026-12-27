@@ -100,6 +100,26 @@ namespace GnssProcessor {
 		static double correctAzimuth(double azimuth_deg, double orientation_deg);
 
 		/**
+		 * @brief Azimuth at which a satellite's PCV table is read.
+		 *
+		 * Pure, stateless helper (exposed for unit testing).  The ANTEX 1.4
+		 * format counts the azimuth of a satellite antenna from the body Y axis
+		 * toward the X axis (clockwise, looking along the negative Z axis): 0
+		 * along +Y, 90 along +X.  Counted from X toward Y the angle is 90 degrees
+		 * less the format's, the mirror image; that form is kept for the runs and
+		 * the simulated data made with it.
+		 *
+		 * @param los_body Direction from the satellite to the receiver in the
+		 *                 satellite body frame (+Z toward the Earth, +X on the
+		 *                 Sun's side, +Y completing the right-handed set).
+		 * @param from_y True: from Y toward X, as the format defines it.  False:
+		 *               from X toward Y.
+		 *               (@c model_corrections.satellite_pcv_azimuth_from_y)
+		 * @return Azimuth in degrees, 0 to 360.
+		 */
+		static double satellitePcvAzimuth(const Eigen::Vector3d& los_body, bool from_y);
+
+		/**
 		 * @brief Result of receiver-antenna matching (@ref matchReceiverAntenna).
 		 */
 		struct ReceiverMatch {
@@ -254,6 +274,23 @@ namespace GnssProcessor {
 		const std::map<std::string, GnssCorrections::WuRestart>& wuRestarts() const;
 		/// @brief Clear the restart ledger (called when the response consumes it).
 		void clearWuRestarts();
+		/**
+		 * @brief Advance the wind-up accumulator of @p satellite to @p time without a signal: the angle from the given
+		 *        state, unwrapped (or restarted, or bridged) as at a modelled epoch, with the satellite's turn law.  The
+		 *        waiting user's walk through a skipped network epoch, so that a skip of any length unwraps at the
+		 *        network interval.  A walked epoch is traced with wavelength 0 when the wind-up trace is on.
+		 * @param satellite Satellite identifier.
+		 * @param system    Its constellation.
+		 * @param time      The epoch walked through.
+		 * @param rx_pos    Receiver ECEF position (m).
+		 * @param sat_pos   Satellite ECEF position (m).
+		 * @param sat_vel   Satellite ECEF velocity (m/s).
+		 * @param sun_pos   Sun ECEF position (m).
+		 * @return False, and the accumulator untouched, when the wind-up is off or not accumulated.
+		 */
+		bool walkWindUp(const std::string& satellite, System system, const GnssTime& time,
+			const Eigen::Vector3d& rx_pos, const Eigen::Vector3d& sat_pos, const Eigen::Vector3d& sat_vel,
+			const Eigen::Vector3d& sun_pos);
 		/// @brief The wind-up accumulator of every satellite seen (see GnssCorrections::windUpArcs).
 		/// @return One entry per satellite, sorted by identifier; empty in fractional mode.
 		std::vector<std::pair<std::string, GnssCorrections::WindUpArc>> windUpArcs() const;
@@ -390,7 +427,8 @@ namespace GnssProcessor {
 		 *
 		 * Used when @c model_corrections.require_atx_coverage is true
 		 * to filter out observations whose (sat, signal) pair would
-		 * otherwise process without proper antenna calibration.  The
+		 * otherwise process without proper antenna calibration, and by the
+		 * ambiguity resolution's gate when require_atx_coverage_for_ar is.  The
 		 * @c enable_atx_frequency_fallback chain is deliberately not
 		 * consulted by this query.  The one exception is the receiver half:
 		 * when @c enable_receiver_cross_system_atx_fallback is set, a receiver
@@ -608,6 +646,14 @@ namespace GnssProcessor {
 		 * @return The law, or no value when neither part applies (the nominal frame stands).
 		 */
 		std::optional<SatAttitude::NoonTurnLaw> turnLaw(System system, const AntennaData* sat_entry) const;
+
+		/**
+		 * @brief The wind-up gap bridge's options (@c estimation.phase_windup_gap_bridge and its two settings): one
+		 *        reading for the antenna correction and the walk.
+		 * @param opt Filled when the bridge is on.
+		 * @return @p opt when the bridge is on, else a null pointer (the accumulator restarts past its horizon).
+		 */
+		const WindUpBridge::Options* windUpBridgeOptions(WindUpBridge::Options& opt) const;
 
 	};
 

@@ -27,6 +27,8 @@
 #include "network/assembly/IonoConstraintRows.hpp"
 #include "network/carry/LevelingCarry.hpp"
 #include "network/carry/PhaseColourCarry.hpp"
+#include "network/carry/ZwdBirthPrior.hpp"   // networkZwdBirthRows, networkZwdBirthTally
+#include "network/carry/StationPositionPrior.hpp"   // the position prior's steps and tally
 #include "network/solve/PhaseDatum.hpp"
 #include "network/solve/AnchorLevelHold.hpp"
 #include "network/qc/Raim.hpp"
@@ -99,11 +101,13 @@ void networkAssemblyTally(NetworkRun& run, const NetworkEpoch& ep,
         }
     networkLocalBlockTally(ctx, asm_res);
     networkPhaseColourTally(ctx, asm_res);
+    networkZwdBirthTally(ctx, asm_res);
+    networkStationPositionTally(ctx, asm_res);
     networkCouplingTermTally(ctx, est, asm_res, registered_clock_sats, shared_phase_keys,
                              registered_code_keys, se, log);
     networkCouplingExactTally(ctx, asm_res);
     networkSdEwlTraceDrain(config_, traces, asm_res);
-    // The anchor-level hold (card ALD): its counters, each station's memo and the hold's
+    // The anchor-level hold: its counters, each station's memo and the hold's
     // edges as events, in station order.
     networkAnchorLevelHoldTally(ctx, traces, se, stations, asm_res);
     // The receiver geometry-free datum (network.rx_gf_datum birth_prior or hard): its
@@ -159,7 +163,8 @@ const StationBuildSteps kStationBuildSteps = {{
      kindBit(CK::PriorAmbiguityCarry) | kindBit(CK::CouplingScalar) |
      kindBit(CK::BlockAmbiguityCarry) | kindBit(CK::BlockZwdCarry) | kindBit(CK::BlockIonoCarry) |
      kindBit(CK::BlockRxClockCarry) | kindBit(CK::BlockRxCbCarry) | kindBit(CK::BlockRxPbCarry) |
-     kindBit(CK::BlockPhaseColourCarry) | kindBit(CK::PriorAmbiguityOraclePin) |
+     kindBit(CK::BlockPhaseColourCarry) | kindBit(CK::BlockRxPositionCarry) |
+     kindBit(CK::PriorAmbiguityOraclePin) |
      kindBit(CK::PriorAmbiguityRingHold) |
      kindBit(CK::PriorZwdCarry) | kindBit(CK::PriorRxCbDatum) | kindBit(CK::PriorRxCbDatumPrePd) |
      kindBit(CK::PriorRxCbCarry),
@@ -167,6 +172,12 @@ const StationBuildSteps kStationBuildSteps = {{
     {"phase_colour_rows", "filter/NetworkPhaseColourCarry",
      kindBit(CK::PhaseColourBirth) | kindBit(CK::PhaseColourBackstop),
      &networkPhaseColourRows},
+    {"zwd_birth_rows", "filter/NetworkZwdCarry",
+     kindBit(CK::ZwdBirth),
+     &networkZwdBirthRows},
+    {"rx_position_rows", "filter/NetworkStationPositionPrior",
+     kindBit(CK::RxPositionPrior),
+     &networkStationPositionRows},
     {"zwd_capture", "filter/NetworkZwdCarry",
      0,
      &networkZwdRowCapture},
@@ -191,10 +202,13 @@ const std::array<StationCarryStep, kStationCarryStepCount> kStationCarrySteps = 
     {"phase_colour_block", "filter/NetworkPhaseColourCarry",
      0,
      &networkPhaseColourBlockColumns},
+    {"rx_position_block", "filter/NetworkStationPositionPrior",
+     0,
+     &networkStationPositionBlockCols},
     {"local_block", "filter/NetworkCoupling",
      kindBit(CK::BlockAmbiguityCarry) | kindBit(CK::BlockZwdCarry) | kindBit(CK::BlockIonoCarry) |
      kindBit(CK::BlockRxClockCarry) | kindBit(CK::BlockRxCbCarry) | kindBit(CK::BlockRxPbCarry) |
-     kindBit(CK::BlockPhaseColourCarry) | kindBit(CK::CouplingScalar),
+     kindBit(CK::BlockPhaseColourCarry) | kindBit(CK::BlockRxPositionCarry) | kindBit(CK::CouplingScalar),
      &networkStationLocalBlock},
     {"oracle_pin", "filter/NetworkOraclePin",
      kindBit(CK::PriorAmbiguityOraclePin),
@@ -211,7 +225,7 @@ const std::array<StationCarryStep, kStationCarryStepCount> kStationCarrySteps = 
     {"coupling_region", "filter/NetworkCoupling",
      kindBit(CK::CouplingScalar) | kindBit(CK::BlockAmbiguityCarry) | kindBit(CK::BlockZwdCarry) |
      kindBit(CK::BlockIonoCarry) | kindBit(CK::BlockRxClockCarry) | kindBit(CK::BlockRxCbCarry) |
-     kindBit(CK::BlockRxPbCarry) | kindBit(CK::BlockPhaseColourCarry),
+     kindBit(CK::BlockRxPbCarry) | kindBit(CK::BlockPhaseColourCarry) | kindBit(CK::BlockRxPositionCarry),
      &networkCouplingRegionRows},
     {"prior_finalize", "filter/NetworkStationCarry",
      0,
@@ -243,8 +257,8 @@ void networkWriteWhitenedRows(const Eigen::MatrixXd& cov, const Eigen::MatrixXd&
 
 const Eigen::VectorXd& StationBuild::postUpdateState() {
     if (!post_state_ready) {
-        // The set was built after the measurement update, from the state vector, and its
-        // slots hold that vector's values bit for bit.
+        // The set is the station's own (no state vector stands behind it) and no step after the
+        // data rows writes a slot, so the slots hold the points the epoch's rows were built at.
         post_state.resize(static_cast<Eigen::Index>(st.params.slots.size()));
         for (std::size_t k = 0; k < st.params.slots.size(); ++k)
             post_state(static_cast<Eigen::Index>(k)) = st.params.slots[k].x_lin;

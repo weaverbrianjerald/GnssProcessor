@@ -6,34 +6,34 @@
  *        map between two bases, and a saturated lattice of fixed cycles.
  *
  * One owner serves every caller:
- *   - the chain datum: growChainForest;
+ *   - the chain datum: growChainForest, fundamentalBasis;
  *   - the invariant carry: the integer-id layer;
- *   - the datum-graph census and the emit re-base: Dsu;
+ *   - the datum-graph census, the emit re-base, the ring fix's settled flags, the fixed-cycle fold's blocks: Dsu;
  *   - the producer AR search: growBaselineForest, shortCycleBasis, basisChangeMap;
- *   - the integer hold: CycleLattice.
+ *   - the ledger of fixed cycles: CycleLattice; the ring fix's tree-edge test: crossingScores, childSide.
  *
- * Plain value types and free functions.  No state: callers keep incumbents in
- * NetworkCarryState.  No estimator or run-context access.
+ * Plain value types and free functions.  No state: callers keep incumbents in the entity tables
+ * (network/state/Entities.hpp).  No estimator or run-context access.
  *
  * The arc set is always an input, because the callers run at three different times:
  *   - pre-solve, from phase-bias keys;
  *   - at SB_DDBUILD, from assembly columns;
  *   - post-solve, from live columns.
  *
- * Every tie breaks by the caller's declared slot order, never by an identity's own operator<.
+ * In the graph a tie breaks by the caller's declared slot or arc order; the lattice takes its pivots in ArcId order.
  *
  * ## Layers
  *
  *   1. **Integer ids** (opaque vertex ids, the invariant-carry driver's space): @ref GnssProcessor::ArcKey "ArcKey", @ref GnssProcessor::arcgraph::Dsu "arcgraph::Dsu",
  *      @ref GnssProcessor::arcgraph::singleTreeOf "arcgraph::singleTreeOf", @ref GnssProcessor::arcgraph::fundamentalCycle "arcgraph::fundamentalCycle",
  *      @ref GnssProcessor::arcgraph::promoteBridgingArcs "arcgraph::promoteBridgingArcs", @ref GnssProcessor::arcgraph::chordRestriction "arcgraph::chordRestriction".
- *   2. **Typed family graph**: one constellation with one band or an L1/L2 pair, stations and
+ *   2. **Typed family graph**: one constellation with one band or a pair of bands, stations and
  *      satellites in dense slots (@ref GnssProcessor::arcgraph::ArcGraph "arcgraph::ArcGraph"), and its components.
  *   3. **Spanning forests**, two named rules with one output type: the eq34 chain walk
  *      (@ref GnssProcessor::arcgraph::growChainForest "arcgraph::growChainForest") and the baseline Prim
  *      (@ref GnssProcessor::arcgraph::growBaselineForest "arcgraph::growBaselineForest").
  *   4. **Cycles and bases**: @ref GnssProcessor::arcgraph::fundamentalBasis "arcgraph::fundamentalBasis" and the unit-triangular short basis
- *      @ref GnssProcessor::arcgraph::shortCycleBasis "arcgraph::shortCycleBasis".
+ *      @ref GnssProcessor::arcgraph::shortCycleBasis "arcgraph::shortCycleBasis"; in 4b crossingScores and childSide.
  *   5. **Integer maps**: @ref GnssProcessor::arcgraph::cycleCoordinates "arcgraph::cycleCoordinates", @ref GnssProcessor::arcgraph::basisChangeMap "arcgraph::basisChangeMap",
  *      @ref GnssProcessor::arcgraph::combineCycles "arcgraph::combineCycles".
  *   6. **The saturated lattice of fixed cycles**: @ref GnssProcessor::arcgraph::CycleLattice "arcgraph::CycleLattice".
@@ -50,9 +50,9 @@
  * @ref GnssProcessor::arcgraph::chainVertexRank "arcgraph::chainVertexRank" is the chain's declared vertex order
  * (receivers by the decimal string of their roster index, then satellites by slot).  It is part of the chain
  * datum's definition, so a change of it is a graded datum change, not a refactor.  One helper pair exists only to
- * reproduce a pre-migration order byte for byte: the
+ * reproduce the producer AR search's tree_basis decision for decision: the
  * @ref GnssProcessor::arcgraph::ForestRules::stop_at_gap "arcgraph::ForestRules::stop_at_gap" / @c arcgraph::BasisCoverage::ParentOnly pair
- * (tree_basis), deleted when the retired eq34 lineage and tree_basis retire.
+ * (network.ambiguity_resolution.tree_basis), deleted when that key retires.  The eq34 chain does not use it.
  */
 #include "common/GnssIdentity.hpp"   // System, StationId, SatId, SignalId, ArcId
 
@@ -156,8 +156,8 @@ int dsuFind(Dsu& d, int v);
 /**
  * @brief Join the sets of @p a and @p b by linking root(@p a) under root(@p b).
  *
- * The rule of the chain datum, the invariant-carry driver and the emit re-base; callers pass the station
- * first, then the satellite, so every root is a satellite.
+ * The rule of the chain datum, the invariant-carry driver and the emit re-base; they pass the station
+ * first, then the satellite, so every root is a satellite (the fixed-cycle fold's blocks unite stations alone).
  *
  * @param d The sets.
  * @param a The id whose root is linked under the other root.
@@ -230,7 +230,7 @@ std::vector<int> chordRestriction(const std::map<ArcKey, int>& cycle, const std:
 // ---- 2. Typed family graph --------------------------------------------------------------------------
 
 /**
- * @brief One graph family: a constellation with one band, or an L1/L2 pair sharing one graph.
+ * @brief One graph family: a constellation with one band, or a pair of bands (L1/L2, E1/E5a) sharing one graph.
  */
 struct ArcFamily {
     System                sys{System::Unknown};  ///< Constellation.
@@ -244,9 +244,10 @@ struct ArcRow {
     StationId    station{};           ///< Receiver.
     SatId        sat{};               ///< Satellite.
     std::uint8_t present{0};          ///< Bit b: band b carries a live ambiguity.
-    std::uint8_t slipped{0};          ///< Bit b: band b's integer may have changed since the caller's incumbent (chain: carry_slipped_ambs; search: free_ambs or a life-stamp change).
+    std::uint8_t slipped{0};          ///< Bit b: band b's integer may have changed since the incumbent (chain: slip funnel, free_ambs, a cut; search: free_ambs, a life-stamp change).
     double       durability{0.0};     ///< Caller's expected-life score; higher lives longer (chain: longevity rank; search: epochs of unbroken life).
-    bool         eligible_host{true}; ///< May become a new tree edge in the first pass (chain: reattach hygiene).
+    bool         eligible_host{true}; ///< May be a new tree edge in pass 1 (chain: reattach hygiene, station verdict).
+    double       elevation_deg{0.0};  ///< Chain, highest first (ForestRules::highest_first): the satellite's elevation at the station (degrees); 0 and unread otherwise.
 };
 
 /**
@@ -269,7 +270,8 @@ struct ArcGraph {
  * Slots follow the declared orders (a repeated declaration keeps its first slot).  Rows keep
  * their order.  Two rows of one (station, satellite) merge into the first one's position: the
  * present and slipped bits are OR-ed, the durability is the lower of the two and the host is
- * eligible only when both are (a merged arc is as durable and as eligible as its weaker band).
+ * eligible only when both are (a merged arc is as durable and as eligible as its weaker band);
+ * the elevation is the first row's (one satellite at one station has one).
  * A row naming an undeclared station or satellite is refused and counted.
  *
  * @param family        Constellation and bands.
@@ -359,8 +361,8 @@ struct Component {
 std::vector<Component> arcComponents(const ArcGraph& g, std::uint8_t band_mask, const std::vector<int>& vertex_rank);
 
 /**
- * @brief Every station and satellite with a usable arc as one component (ARL tree_basis grows
- *        one tree over the whole family).
+ * @brief Every station and satellite with a usable arc as one component (the search's tree basis,
+ *        key network.ambiguity_resolution.tree_basis, grows one tree over the whole family).
  * @param g The graph.
  * @param band_mask The bands an arc must be present in.
  * @return The union of every component (root -1).
@@ -400,7 +402,7 @@ struct ForestRules {
     bool refuse_ineligible_first{false};  ///< Pass 1 refuses a non-eligible host in the same way (chain only).
     bool by_durability{false};            ///< Chain: longevity order of new edges.  Baseline: the most durable reference satellite (the maximum over common satellites of the weaker arc's durability).
     int  min_common{2};                   ///< Baseline: common satellites a link needs in the first round.
-    bool stop_at_gap{false};              ///< Baseline: stop when no station reaches min_common (ARL tree_basis) instead of finishing through one common satellite.
+    bool stop_at_gap{false};              ///< Baseline: stop when no station reaches min_common (the tree_basis) instead of finishing through one common satellite.
     /// Chain: per arc, an arc to try first whenever a vertex needs a new edge (the links whose
     /// integers the ring fix holds, network.ring_fix.held_first); null: none, the walk as built.
     const std::vector<char>* held_arcs{nullptr};
@@ -408,14 +410,19 @@ struct ForestRules {
     /// the walk's own order on a tie) over every attached vertex, instead of the first held arc in the walk's order
     /// (network.ring_fix.held_first_by_life).  False: the walk as built.
     bool held_by_life{false};
+    /// Chain: each new edge is the arc of the highest elevation (ArcRow::elevation_deg; the lowest arc index on a tie)
+    /// among all that join an attached vertex to an unattached one and pass the new-edge test, one edge at a time, so
+    /// the tree grows from the highest links and may be deep (network.phase_datum_eq34_highest_first).  Lead, held and
+    /// incumbent arcs keep their precedence.  False: the walk as built, breadth first.
+    bool highest_first{false};
     /// Chain: per arc, its lead rank (0: none).  Whenever an attached vertex has an arc of rank 1
     /// or more to an unattached vertex, the arc of the lowest such rank is taken before any
     /// incumbent, held or new edge: rank 1 breadth first, a higher rank one arc at a time (the
     /// attached vertices in attachment order), rank 1 then draining again from the vertex it
     /// attached.  With it every incumbent and new edge is taken one at a time too, so that a lead
     /// arc always comes first.  Lead arcs are not filtered (the caller ranks only the arcs it
-    /// accepts).  Used for a cascade's third band grown on its pair's forest
-    /// (network.ring_fix.cascade_tree); null: none, the walk as built.
+    /// accepts).  Used for a cascade's third band grown on its pair's forest (network.ring_fix.cascade_tree)
+    /// and for the re-attachment of untied satellites (network.ring_fix.reattach); null: none, the walk as built.
     const std::vector<char>* lead_rank{nullptr};
 };
 
@@ -446,9 +453,10 @@ struct TreeEdge {
     bool attaches_sat{false};     ///< The vertex it attached is the satellite (else the station).
     bool from_incumbent{false};   ///< Grown from the incumbent.
     bool ineligible_host{false};  ///< A new edge on a non-eligible host (the legacy hyg.cold_fallback_pins; chain only).
-    bool slipped{false};          ///< Its arc slipped (the topology left no other route).
+    bool slipped{false};          ///< Its arc slipped (an edge of pass 2, or of pass 1 with the refusal off).
     int  pass{1};                 ///< 2 when admitted only in the second pass.
     bool held_first{false};       ///< Chain: a new edge taken because its integer is held (ForestRules::held_arcs).
+    bool highest_first{false};    ///< Chain: a new edge taken as the highest on offer (ForestRules::highest_first).
     int  lead{0};                 ///< Chain: the lead rank it was taken at (ForestRules::lead_rank; 0: not as a lead arc).
 };
 
@@ -472,12 +480,12 @@ struct SpanningForest {
     std::vector<int>         parent_arc;     ///< Per vertex: the arc to its parent (-1: a root or unreached).
     std::vector<int>         station_order;  ///< Station slots in attachment order (the basis order).
     std::vector<StationLink> links;          ///< Baseline rule only, in attachment order.
-    std::vector<int>         unreached;      ///< Component vertices left out (ARL stop_at_gap only).
+    std::vector<int>         unreached;      ///< Component vertices left out (stop_at_gap only).
     std::vector<int>         reseats;        ///< Incumbent links not kept, indexed by Reseat.
 };
 
 /**
- * @brief The eq34 chain rule: a two-queue BFS from the roots (r1, then bridged satellites).
+ * @brief The eq34 chain rule: a two-queue BFS from the roots (r1, then bridged satellites; or pair-tree vertices).
  *
  * The incumbent queue drains before any new edge, so a surviving old subtree re-attaches through
  * its own old edges.  New edges are tried from the popped vertex in slot order or, under
@@ -487,22 +495,26 @@ struct SpanningForest {
  * frontier rebuilt in @p frontier_rank order and admits everything.  Incumbent arcs are not
  * filtered (the caller de-seeds them).  With @ref GnssProcessor::arcgraph::ForestRules::held_arcs "ForestRules::held_arcs", whenever
  * the incumbent queue is empty a held arc from an attached vertex to an unattached one is taken
- * first (the attached vertices in attachment order, each one's candidates in the walk's own
+ * first (the attached vertices in attachment order, pass 2 in the frontier's; each one's candidates in the walk's own
  * order), so a vertex or a cut-off fragment re-attaches through a held link when one reaches it;
  * the walk's own new edges are then taken one at a time, so the fragment each one reaches is
  * re-attached by the incumbent queue and its held arcs are tried before the next new edge.
  * With @ref GnssProcessor::arcgraph::ForestRules::lead_rank "ForestRules::lead_rank", lead arcs
  * come before all of these, rank by rank, and every other edge is taken one at a time; an edge
  * taken as a lead arc reads as from the incumbent when its arc is one of @p incumbent_arcs.
+ * With @ref GnssProcessor::arcgraph::ForestRules::highest_first "ForestRules::highest_first", a new edge is not the
+ * popped vertex's but the highest of all that join an attached vertex to an unattached one (Prim's rule on the
+ * elevation), one at a time.
  *
  * @param g              The graph.
  * @param c              The component to span.
  * @param roots          Root vertices in order (an already-attached root is skipped).
  * @param incumbent_arcs Last epoch's tree arcs still live, in seed order (their adjacency order).
- * @param rules          band_mask, refuse_slipped_first, refuse_ineligible_first, by_durability.
+ * @param rules          band_mask, refuse_slipped_first, refuse_ineligible_first, by_durability,
+ *                       held_arcs, held_by_life, highest_first, lead_rank.
  * @param frontier_rank  Per vertex: the pass-2 frontier order (empty: vertex id).
- * @param station_rank   Per station slot: the longevity tie-break (the chain's coverage count;
- *                       empty: all equal).
+ * @param station_rank   Per station slot: under by_durability the first key of a satellite's stations, ahead of the
+ *                       arc's durability (the chain's coverage count; empty: all equal).
  * @return The forest (links empty, reseats all zero).
  */
 SpanningForest growChainForest(const ArcGraph& g, const Component& c, const std::vector<int>& roots,
@@ -593,7 +605,7 @@ bool isCycle(const Cycle& x);
 enum class CycleKind : std::uint8_t {
     PartnerDd,   ///< A DD on the station's link baseline against the link reference.
     BorrowedDd,  ///< A DD on the baseline to an earlier station.
-    Fundamental  ///< The chord plus its tree path (long; counted, never searched).
+    Fundamental  ///< The chord plus its tree path (long): never a row of the AR search; the kind of every chain chord.
 };
 
 /**
@@ -613,7 +625,7 @@ struct BasisCycle {
 
 /// Which chords a short basis closes.
 enum class BasisCoverage : std::uint8_t {
-    ParentOnly,  ///< Only chords whose satellite the link parent tracks, against the link reference (ARL tree_basis, decision identity).
+    ParentOnly,  ///< Only chords whose satellite the link parent tracks, against the link reference (the chords tree_basis closes).
     Full         ///< Every chord of every band: the whole cycle lattice.
 };
 
@@ -624,9 +636,9 @@ enum class BasisCoverage : std::uint8_t {
  * and its integer coordinates exact; under Full it is a Z-basis of the cycle lattice.
  */
 struct CycleBasis {
-    std::vector<BasisCycle> cycles;           ///< Pivot order: stations in attachment order, shared chords before band-only ones.
-    std::vector<int>        lattice_dim;      ///< Per band: E - V + C over the arcs present in that band.
-    int                     n_fundamental{0}; ///< Cycles of kind Fundamental (long and imprecise: counted, never searched).
+    std::vector<BasisCycle> cycles;           ///< Order: stations as attached, shared chords first (fundamentalBasis: arc order).
+    std::vector<int>        lattice_dim;      ///< Per band: E - V + C of its arcs (fundamentalBasis: its cycle count).
+    int                     n_fundamental{0}; ///< Cycles of kind Fundamental (long: the AR search counts and skips them).
     int                     max_len{0};       ///< Longest cycle (arcs).
 };
 
@@ -653,7 +665,7 @@ CycleBasis fundamentalBasis(const ArcGraph& g, const SpanningForest& f, int band
  * yields one cycle per band with identical shapes, the band-0 copy first.
  *
  * Under Full the forest is first completed per band: band-only arcs that join two fragments are
- * promoted to tree arcs of that band (promoteBridgingArcs, arc order), and the remaining band-only
+ * promoted to tree arcs of that band (completeTrees in ArcGraph.cpp, arc order), and the remaining band-only
  * chords are closed in their own band after every shared chord.  The forest must be grown on all
  * family bands and, under Full, span every component of that graph (joinForests); every chord of
  * every band is then closed, so each band holds lattice_dim cycles.
@@ -673,7 +685,7 @@ CycleBasis fundamentalBasis(const ArcGraph& g, const SpanningForest& f, int band
 CycleBasis shortCycleBasis(const ArcGraph& g, const SpanningForest& f, BasisCoverage coverage,
                            const CycleBasis* sticky = nullptr);
 
-// ---- 4b. A tree edge against the chords that cross it (card TET) -----------------------------------
+// ---- 4b. A tree edge against the chords that cross it -----------------------------------
 
 /// One tree edge of a family's band, as the crossing score reads it.
 struct CrossingEdge {
@@ -696,7 +708,7 @@ struct CrossingScore {
 };
 
 /**
- * @brief Score each tree edge against the chords that cross it (card TET, section 2).
+ * @brief Score each tree edge against the chords that cross it.
  *
  * A chord crosses an edge when the edge is a term of the chord's fundamental cycle, so no tree walk is
  * made here.  A chord's remainder is oriented +1 when the chord's station lies on the edge's child side:
@@ -708,7 +720,7 @@ struct CrossingScore {
  * @param edges  The tree edges.
  * @param chords The chords with a float; one without a cycle, or whose cycle does not hold the chord, is
  *               skipped.
- * @param near   The bound of the share s (cycles; card TET: 0.1).
+ * @param near   The bound of the share s (cycles; the tree-edge test gives kRingFixTreeEdgeNear).
  * @return One score per edge, in the order of @p edges.
  */
 std::vector<CrossingScore> crossingScores(const std::vector<CrossingEdge>& edges,

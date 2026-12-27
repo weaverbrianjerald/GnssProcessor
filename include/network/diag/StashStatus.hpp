@@ -56,9 +56,9 @@ struct EpochEvents;             // network/driver/Epoch.hpp
  * under its former name.
  *
  * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx),
- *            run.traces (traces), run.setup (setup), run.engines.carry_vce (carry_vce_est),
- *            run.engines.prires (prires_est). Read: run.config (config_), run.log (log),
- *            run.engines.est (est).
+ *            run.traces (traces), run.engines.carry_vce (carry_vce_est),
+ *            run.engines.prires (prires_est). Read: run.setup (setup; its models and stations),
+ *            run.config (config_), run.log (log), run.engines.est (est).
  * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se), ep.solve.x_s
  *           (x_s), ep.solve.plan (plan), ep.solve.handoff.clock_refloat_sats
  *           (clock_refloat_sats), ep.solve.handoff.n_arc_refloat_epoch (n_arc_refloat_epoch),
@@ -66,10 +66,10 @@ struct EpochEvents;             // network/driver/Epoch.hpp
  *           ep.columns.registered_code_keys (registered_code_keys), ep.prep.retro_emit_sats
  *           (retro_emit_sats), ep.pass_a.shared_phase_keys (shared_phase_keys),
  *           ep.solve.sigma0_adapt (sigma0_adapt), ep.assembly.total_pins (total_pins),
- *           ep.clock.dt (dt), ep.solve.datum_changed (datum_changed), ep.solve.changed_consts
+ *           ep.clock.carry_dt (dt), ep.solve.datum_changed (datum_changed), ep.solve.changed_consts
  *           (changed_consts), ep.columns.n_clock (n_clock), ep.columns.n_present (n_present),
- *           ep.columns.n_pb (n_pb), ep.columns.n_cb (n_cb), ep.pass_a.n_dropped_sats
- *           (n_dropped_sats), ep.solve.n_adapt (n_adapt).
+ *           ep.columns.n_pb (n_pb), ep.columns.n_cb (n_cb), ep.pass_a.n_dropped_sats (n_dropped_sats),
+ *           ep.solve.n_adapt (n_adapt), ep.events (its admission, solve, install, census, handover, phase_datum).
  *
  * The former parameters, by binding:
  *   - @p ctx = run.ctx.
@@ -91,7 +91,7 @@ struct EpochEvents;             // network/driver/Epoch.hpp
  *   - @p shared_phase_keys = ep.pass_a.shared_phase_keys.
  *   - @p sigma0_adapt = ep.solve.sigma0_adapt.
  *   - @p total_pins = ep.assembly.total_pins.
- *   - @p dt = ep.clock.dt.
+ *   - @p dt = ep.clock.carry_dt.
  *   - @p datum_changed = ep.solve.datum_changed.
  *   - @p changed_consts = ep.solve.changed_consts.
  *   - @p n_clock = ep.columns.n_clock.

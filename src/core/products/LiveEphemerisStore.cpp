@@ -170,6 +170,12 @@ LiveEphemerisStore& LiveEphemerisStore::getInstance() {
 void LiveEphemerisStore::insert(const BroadcastEphemeris& eph, bool from_igs) {
     if (eph.satellite.empty() || eph.system == System::Unknown) return;
     std::lock_guard<std::mutex> lock(mutex_);
+    if (rejectForSource_(eph)) return;
+    // The store holds a network wire's records only (setReceiverRecords): the receiver's own are ignored.
+    if (!from_igs && !receiver_records_ && eph.system != System::GLONASS) {
+        ++receiver_records_ignored_;
+        return;
+    }
     auto it = by_sat_.find(eph.satellite);
     if (it == by_sat_.end()) {
         SatRecord rec{eph, std::nullopt};
@@ -259,8 +265,7 @@ void LiveEphemerisStore::insert(const BroadcastEphemeris& eph, bool from_igs) {
             lg->debug("EPH-IODE-CHANGE {} iode {} -> {} (toe tow {:.0f} -> {:.0f})",
                       eph.satellite, it->second.current.iode, eph.iode,
                       it->second.current.kepler.toe.tow, eph.kepler.toe.tow);
-        it->second.previous = it->second.current;
-        it->second.previous_from_igs = it->second.current_from_igs;
+        demote_(it->second);
     }
     it->second.current = eph;
     it->second.current_from_igs = from_igs;
@@ -269,6 +274,7 @@ void LiveEphemerisStore::insert(const BroadcastEphemeris& eph, bool from_igs) {
 void LiveEphemerisStore::insertTransmitted(const BroadcastEphemeris& eph) {
     if (eph.satellite.empty() || eph.system == System::Unknown) return;
     std::lock_guard<std::mutex> lock(mutex_);
+    if (rejectForSource_(eph)) return;
     auto it = by_sat_.find(eph.satellite);
     if (it == by_sat_.end()) {
         by_sat_.emplace(eph.satellite, SatRecord{eph, std::nullopt});
@@ -276,12 +282,18 @@ void LiveEphemerisStore::insertTransmitted(const BroadcastEphemeris& eph) {
     }
     // Transmission order is authoritative: no freshest-toe test, and the
     // replaced record is kept as "previous" on an IODE change, as insert() does.
-    if (it->second.current.iode != eph.iode) {
-        it->second.previous = it->second.current;
-        it->second.previous_from_igs = it->second.current_from_igs;
-    }
+    if (it->second.current.iode != eph.iode) demote_(it->second);
     it->second.current = eph;
     it->second.current_from_igs = true;
+}
+
+void LiveEphemerisStore::demote_(SatRecord& rec) const {
+    if (keep_earlier_ && rec.previous) {
+        rec.earlier          = rec.previous;
+        rec.earlier_from_igs = rec.previous_from_igs;
+    }
+    rec.previous          = rec.current;
+    rec.previous_from_igs = rec.current_from_igs;
 }
 
 std::optional<double> LiveEphemerisStore::toeAgeSeconds(const std::string& sat,
@@ -320,6 +332,8 @@ const BroadcastEphemeris& LiveEphemerisStore::pickForSsr(const SatRecord& rec,
     if (ssr_iode >= 0) {
         if (ssrMatchIode(rec.current) == ssr_iode) return rec.current;
         if (rec.previous && ssrMatchIode(*rec.previous) == ssr_iode) return *rec.previous;
+        // Held only under setKeepEarlierRecord: a store two records ahead of the stamp still finds it.
+        if (rec.earlier && ssrMatchIode(*rec.earlier) == ssr_iode) return *rec.earlier;
     }
     return pick(rec, time);
 }
@@ -572,8 +586,10 @@ LiveEphemerisStore::selectedRecord(const std::string& sat, const GnssTime& time,
         if (it == by_sat_.end()) return std::nullopt;
         const BroadcastEphemeris& picked = pickForSsr(it->second, time, ssr_iode);
         out.eph      = picked;
-        out.from_igs = (&picked == &it->second.current) ? it->second.current_from_igs
-                                                        : it->second.previous_from_igs;
+        const SatRecord& rec = it->second;
+        out.from_igs = (&picked == &rec.current)                     ? rec.current_from_igs
+                     : (rec.earlier && &picked == &*rec.earlier)     ? rec.earlier_from_igs
+                                                                     : rec.previous_from_igs;
     }
     if (!withinFitWindow(out.eph, time)) return std::nullopt;
     return out;
@@ -609,6 +625,27 @@ LiveEphemerisStore::ephCutoverShiftMetres(const std::string& sat, const GnssTime
     return Constants::SPEED_OF_LIGHT * (now->bias - old->bias);
 }
 
+std::optional<double>
+LiveEphemerisStore::recordStepMetres(const std::string& sat, const GnssTime& time, int old_iode,
+                                     int new_iode, bool orbit_radial) const {
+    const auto c_old = computeSatelliteClock(sat, time, old_iode);
+    const auto c_new = computeSatelliteClock(sat, time, new_iode);
+    if (!orbit_radial) {
+        if (!c_old || !c_new || c_old->iode != old_iode || c_new->iode != new_iode) return std::nullopt;
+        return Constants::SPEED_OF_LIGHT * (c_old->bias - c_new->bias);
+    }
+    const auto p_old = computeSatellitePV(sat, time, old_iode);
+    const auto p_new = computeSatellitePV(sat, time, new_iode);
+    // pickForSsr falls back to the default pick when an IODE is no longer held: the reported IODE tells.
+    if (!c_old || !c_new || !p_old || !p_new) return std::nullopt;
+    if (c_old->iode != old_iode || c_new->iode != new_iode || p_old->iode != old_iode || p_new->iode != new_iode)
+        return std::nullopt;
+    const double r = p_new->position.norm();
+    if (!(r > 0.0)) return std::nullopt;
+    const double radial = (p_new->position - p_old->position).dot(p_new->position) / r;
+    return Constants::SPEED_OF_LIGHT * (c_old->bias - c_new->bias) + radial;
+}
+
 int LiveEphemerisStore::ssrIode(const BroadcastEphemeris& eph) {
     return ssrMatchIode(eph);
 }
@@ -630,6 +667,68 @@ std::size_t LiveEphemerisStore::size() const {
 void LiveEphemerisStore::clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     by_sat_.clear();
+}
+
+// ---------------------------------------------------------------------------
+// Galileo message source
+// ---------------------------------------------------------------------------
+
+void LiveEphemerisStore::setGalileoSource(GalileoNavSource source) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    galileo_source_          = source;
+    galileo_source_rejected_ = 0;
+}
+
+void LiveEphemerisStore::setKeepEarlierRecord(bool keep) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    keep_earlier_ = keep;
+}
+
+bool LiveEphemerisStore::keepEarlierRecord() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return keep_earlier_;
+}
+
+void LiveEphemerisStore::setReceiverRecords(bool accept) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    receiver_records_ = accept;
+    receiver_records_ignored_ = 0;
+}
+
+bool LiveEphemerisStore::receiverRecords() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return receiver_records_;
+}
+
+std::size_t LiveEphemerisStore::receiverRecordsIgnored() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return receiver_records_ignored_;
+}
+
+LiveEphemerisStore::GalileoNavSource LiveEphemerisStore::galileoSource() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return galileo_source_;
+}
+
+std::size_t LiveEphemerisStore::galileoSourceRejected() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return galileo_source_rejected_;
+}
+
+bool LiveEphemerisStore::isGalileoFnav(const BroadcastEphemeris& eph) {
+    constexpr int kFnavBit = 0x2;   // data-source bit 1, F/NAV E5a-I (RINEX ORBIT-5 field 2)
+    return eph.system == System::Galileo && eph.data_source >= 0 && (eph.data_source & kFnavBit) != 0;
+}
+
+const char* LiveEphemerisStore::galileoSourceName(GalileoNavSource source) {
+    return source == GalileoNavSource::FNav ? "fnav" : "any";
+}
+
+bool LiveEphemerisStore::rejectForSource_(const BroadcastEphemeris& eph) {
+    if (galileo_source_ != GalileoNavSource::FNav || eph.system != System::Galileo) return false;
+    if (isGalileoFnav(eph)) return false;
+    ++galileo_source_rejected_;
+    return true;
 }
 
 std::map<std::string, int> LiveEphemerisStore::glonassFreqChannels() const {

@@ -5,6 +5,7 @@
 
 #include "realtime/NetworkIonoSameEpoch.hpp"
 
+#include "math/RobustStats.hpp"
 #include "math/StudentT.hpp"
 #include "network/qc/CrossSectionTest.hpp"
 #include "realtime/NetworkIonoConstraint.hpp"
@@ -22,22 +23,12 @@ namespace {
 constexpr double kTwoPi = 6.283185307179586;
 constexpr double kPi = 3.141592653589793;
 
-/// The median, the mean of the two middle values for an even count (as numpy's, which card IOS's readers used).
-double medianOf(std::vector<double> v) {
-    const std::size_t n = v.size();
-    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(n / 2), v.end());
-    const double hi = v[n / 2];
-    if (n % 2 == 1) return hi;
-    const double lo = *std::max_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(n / 2));
-    return 0.5 * (lo + hi);
-}
-
 /// (median, MAD) of a non-empty sample.
 std::pair<double, double> medianMad(const std::vector<double>& v) {
-    const double m = medianOf(v);
+    const double m = RobustStats::median(v);
     std::vector<double> a(v.size());
     for (std::size_t i = 0; i < v.size(); ++i) a[i] = std::abs(v[i] - m);
-    return { m, medianOf(std::move(a)) };
+    return { m, RobustStats::median(a) };
 }
 
 /// The test's scale, nu, the weight and the critical value: scale = spread f / t(nu; 0.75) (pair, spread the MAD) or
@@ -50,7 +41,21 @@ void fillScale(IonoFileCorrection& c, double spread, double factor, double q75, 
     c.t_crit = StudentT::twoSidedQuantile(kIonoEpochAlpha, nu);
 }
 
-/// The plane form of one constellation: the per-satellite prediction interval.
+/// Keep in @p sites only the @p k sites nearest the user (the offsets are about the user), ties broken by the site
+/// name; every site when there are @p k or fewer.
+void keepNearestSites(std::map<std::string, std::vector<double>>& sites, const IonoFileOffsets& offsets,
+                      std::size_t k) {
+    if (sites.size() <= k) return;
+    std::vector<std::pair<double, std::string>> by_distance;
+    for (const auto& [site, vals] : sites) {
+        const auto& en = offsets.at(site);
+        by_distance.emplace_back(std::hypot(en[0], en[1]), site);
+    }
+    std::sort(by_distance.begin(), by_distance.end());
+    for (std::size_t j = k; j < by_distance.size(); ++j) sites.erase(by_distance[j].second);
+}
+
+/// The plane form of one constellation: the per-satellite prediction interval (Nearest: over the nearest sites).
 void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, const std::vector<std::size_t>& idx,
                     const std::vector<IonoFileUserSat>& sats, const IonoFileOffsets& offsets,
                     std::vector<IonoFileCorrection>& out, std::vector<IonoSiteResidual>* residuals,
@@ -114,6 +119,20 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
             sites[site_of.at(r)].push_back(ls->iono_m - lr->iono_m);
             el_sum += ls->elevation_deg;
             ++el_n;
+        }
+        // Nearest: only the sites nearest the user enter the plane; the hull test below reads the kept sites, and
+        // the mean elevation at the network is taken again over the kept sites' receivers (same order as above).
+        if (st.combine == IonoFileCombine::Nearest) {
+            keepNearestSites(sites, offsets, st.nearest_sites);
+            el_sum = 0.0;
+            el_n = 0;
+            for (const auto& r : rx) {
+                const NetworkIonoLink* ls = networkIonoLinkOf(links, r, sats[i].sat);
+                const NetworkIonoLink* lr = networkIonoLinkOf(links, r, sats[ref].sat);
+                if (!usable(ls) || !usable(lr) || !sites.count(site_of.at(r))) continue;
+                el_sum += ls->elevation_deg;
+                ++el_n;
+            }
         }
         c.n_sites = static_cast<int>(sites.size());
         for (const auto& [site, vals] : sites) c.sites += (c.sites.empty() ? "" : ",") + site;
@@ -199,26 +218,8 @@ void pairSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, co
     const std::string& b = st.stations[1];
     std::vector<std::size_t> cand;
     std::vector<double> d;
-    for (const std::size_t i : idx) {
-        const NetworkIonoLink* la = networkIonoLinkOf(links, a, sats[i].sat);
-        const NetworkIonoLink* lb = networkIonoLinkOf(links, b, sats[i].sat);
-        if (!la || !lb) {
-            out[i].cause = IonoFileCause::Missing;
-        } else if (la->elevation_deg < st.min_elev_deg || lb->elevation_deg < st.min_elev_deg) {
-            out[i].cause = IonoFileCause::LowElevation;
-        } else if (!la->integer || !lb->integer) {
-            out[i].cause = IonoFileCause::NotInteger;
-        } else {
-            out[i].elevation_net_deg = 0.5 * (la->elevation_deg + lb->elevation_deg);
-            cand.push_back(i);
-            d.push_back(la->iono_m - lb->iono_m);
-        }
-    }
-    if (cand.size() < kIonoMinPairSatellites) {
-        for (const std::size_t i : cand) out[i].cause = IonoFileCause::TooFew;
-        return;
-    }
-    const double m = medianOf(d);
+    if (!ionoPairDifferences(st, links, idx, sats, cand, d, out)) return;
+    const double m = RobustStats::median(d);
     std::vector<double> aligned(d.size());
     for (std::size_t k = 0; k < d.size(); ++k) aligned[k] = d[k] - m;
     // The previous epochs of the pool: within the pool's span, at most kIonoPairPoolEpochs - 1 of them.
@@ -285,6 +286,7 @@ void ionoSameEpochCorrections(const IonoFileSettings& settings, const NetworkIon
     const char cons = sats[idx.front()].sat[0];
     switch (settings.combine) {
     case IonoFileCombine::Plane:
+    case IonoFileCombine::Nearest:   // the same plane over the sites nearest the user
         planeSameEpoch(settings, links, idx, sats, offsets, out, residuals,
                        settings.error_state ? &pools.plane_ref[cons] : nullptr);
         break;

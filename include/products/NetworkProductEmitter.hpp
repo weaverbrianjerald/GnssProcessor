@@ -55,6 +55,7 @@
 
 #include "products/PhaseStepClassTest.hpp"     // the step-class declaration (network.disc_step_class_pairs)
 #include "products/PhaseVisibleStepTest.hpp"   // the phase-visible step test (network.disc_phase_visible)
+#include "products/WanderTerm.hpp"             // the wander term (network.emit_wander_term)
 #include "rtcm/RtcmTypes.hpp"   // GnssTime, SSR record structs
 
 #include <array>
@@ -135,6 +136,30 @@ struct NetworkSatSolution {
     /// emitter's code-bias value-jump test, in the producer and in a replay.  Empty unless
     /// the follow moved a column.
     std::map<std::string, double>           cb_level_step_m;
+    /// Change of the stamped broadcast record at this emission (m): the amount by which
+    /// @c clock_c0_m moved only because the broadcast record a user adds it to changed
+    /// since this satellite's previous stamp.  It is the old record's satellite clock less
+    /// the new one's at the switch (under @c network.apriori_source @c sp3_brdc_clock the
+    /// change of the wire offset, O_new - O_old), plus under @c brdc_rts the change of the
+    /// broadcast orbit's radial position, which the clock absorbs there.  The user adds the
+    /// new record's clock (and computes the new record's orbit), so the level a user reads
+    /// did not move by it.  The emitter re-bases this satellite's stored clock baselines by
+    /// it before its continuity tests (the step-class test, the phase-visible test, the
+    /// purity check of a scoped datum change and the continuity guard), so those tests
+    /// compare that level across the switch, and what remains above a test's bar is a real
+    /// step.  Not serialized.  0 when the record did not change or its step is not known.
+    /// Also the measured steps of the satellite's clock that its value has moved by since its last
+    /// emission (network/solve/ClockStepMove.hpp): a user's phases took the same steps, or a change
+    /// of the a priori product that cancels in what the user applies, so the tests read across them
+    /// the same way.  Not a step that was read late: the users' phases took it earlier.
+    double                                  record_step_m{0.0};
+    /// The satellite's wander term (m): the rms over the trailing 30 minutes of the 30 s step of its level, the clock
+    /// less the ionosphere-free combination of its pair's phase biases, the constellation's median taken out
+    /// (products/WanderTerm.hpp).  Stamped by the producer with @c network.emit_wander_term after the emission
+    /// (NetworkProductEmitter::stampWanderTerm) and serialized as the C-record @c wnd= token, written only when
+    /// positive, so a wire without the key is byte-identical; read back by NetworkProductReader and carried into the
+    /// store's clock record (SsrClockCorrection::wander_m).  0: no token (the key off, or fewer than 10 steps).
+    double                                  wander_m{0.0};
     /// Broadcast ephemeris version (IODE, in the IGS-SSR matching convention) that the
     /// estimable clock @c clock_c0_m is a delta against, threaded from the producer
     /// emission path in @c brdc_rts mode (RTF-2).  -1 means sp3 mode or
@@ -389,6 +414,42 @@ public:
     /// @return True when armed.
     bool datumMarkClockScope() const { return datum_mark_clock_scope_; }
 
+    /// @brief Leave a code channel's satellite set change out of the code-counter rule
+    ///        (@c network.code_disc_skip_set_change; the producer arms it only under
+    ///        @c network.code_datum_time_linked).
+    ///
+    /// Without it, every satellite of a (constellation, signal) code channel whose satellite set
+    /// changed since the previous emission steps its code counter: under the zero-target code
+    /// datum a rise or set moves the channel's sum-to-zero target.  Under the time-linked datum
+    /// the target is the veterans' previous sum, so a membership change moves nothing and that
+    /// step declares a re-reference that did not happen.  Armed, the set-change term is dropped;
+    /// the forced marks (a datum change, @ref markSatDiscontinuity on the code channel, which
+    /// carries the time-linked datum's re-seeds), the satellite's band-set change and the value
+    /// jump test still step the counter.  While armed, @ref codeSetChangesSeen and
+    /// @ref codeSetStepsNotDeclared count what the term would have done.  Default off:
+    /// byte-identical, no extra state.  Travels in the S contract (@c cbsetskip=1) for
+    /// @c makeReplayEmitter.
+    ///
+    /// @param on True drops the set-change term.
+    void setCodeDiscSkipSetChange(bool on) { code_disc_skip_set_change_ = on; }
+
+    /// @brief Whether the set-change term of the code-counter rule is dropped
+    ///        (@ref setCodeDiscSkipSetChange).
+    /// @return True when dropped.
+    bool codeDiscSkipSetChange() const { return code_disc_skip_set_change_; }
+
+    /// @brief Code channels ((constellation, signal) pairs) whose satellite set changed between
+    ///        consecutive emissions, summed over the emissions, counted while
+    ///        @ref setCodeDiscSkipSetChange is armed.
+    /// @return The run count (0 when not armed).
+    long long codeSetChangesSeen() const { return code_set_changes_seen_; }
+
+    /// @brief (satellite, code signal) emissions whose counter the set-change term alone would
+    ///        have stepped (fresh baseline, channel set changed, no forced mark, no band-set
+    ///        change, no value jump), counted while @ref setCodeDiscSkipSetChange is armed.
+    /// @return The run count (0 when not armed).
+    long long codeSetStepsNotDeclared() const { return code_set_steps_not_declared_; }
+
     /// Residual bound (m) of the purity check: 2.6 times the largest datum-epoch residual
     /// measured (11.5 mm, 2024 day 129; 8.4 mm on the simulator) and below a quarter cycle of
     /// the shortest wavelength used (0.25 x 0.1903 m).  Card DHH section 3.
@@ -465,6 +526,30 @@ public:
     /// @return Count over emissions.
     long long stepClassClassOnly() const { return sc_class_only_; }
 
+    /// @brief Satellite emissions whose stored clock baselines were re-based by a broadcast record
+    ///        change or an applied clock step (@ref NetworkSatSolution::record_step_m nonzero), every
+    ///        emission so far.
+    /// @return Count over the run; 0 on the precise a priori without a step of a clock that the producer follows.
+    long long recordStepRebases() const { return record_rebases_; }
+    /// @brief Largest |record step| re-based so far.
+    /// @return Metres; 0 when none.
+    double recordStepMaxAbsM() const { return record_rebase_max_abs_m_; }
+    /// @brief Emitted clocks whose stamped record differs from the satellite's previous stamp and that
+    ///        carried no record step (the step was not known): the continuity tests read them as before.
+    /// @return Count over the run.
+    long long recordChangesUnstepped() const { return record_changes_unstepped_; }
+    /// @brief The broadcast record (IODE) stamped on this satellite's last emitted clock.
+    ///
+    /// Under @c brdc_rts the emit preparation reads it to tell a record change between two
+    /// emissions of the satellite and to form @ref NetworkSatSolution::record_step_m.  Not
+    /// carried across a warm resume: the first emission after a restore has no previous stamp.
+    /// @param sat Satellite id ("G01").
+    /// @return The IODE (IGS-SSR matching convention); -1 when none was stamped.
+    int lastStampedIode(const std::string& sat) const {
+        const auto it = last_clock_iode_.find(sat);
+        return it == last_clock_iode_.end() ? -1 : it->second;
+    }
+
     /**
      * @brief Declare satellite signals the chain released at this epoch (the step declaration's release
      *        increments).
@@ -537,13 +622,13 @@ public:
      */
     void setUnsettledThirdSignals(const std::vector<std::string>& cascades);
     /**
-     * @brief The phase-family members (network.phase_families; card NRF section 109.1, amendment 3): a member signal's
-     *        phase-bias entry repeats its identity's discontinuity counter and integer flag at every emission.
+     * @brief The phase-family members (network.phase_families): a member's phase-bias entry repeats its identity's
+     *        discontinuity counter and integer flag at every emission, a member code's code-bias entry the counter.
      *
      * The values are copied into the epoch by the network before the push; this keeps the declarations equal too,
      * whatever per-key rule (value test, step class, phase-visible test, release, unsettled steps, continuity guard)
      * stepped or lowered the identity.  Empty (default): nothing changes.
-     * @param member_identity (constellation letter, member phase signal) -> the identity phase signal ("E", "L1X") -> "L1C".
+     * @param member_identity (constellation letter, member signal) -> the identity signal: ("E", "L1X") -> "L1C".
      */
     void setPhaseFamilyMembers(std::map<std::pair<char, std::string>, std::string> member_identity) {
         pf_member_of_ = std::move(member_identity);
@@ -596,6 +681,34 @@ public:
      */
     void applyContinuityGuardFlags(NetworkSolutionEpoch& sol) const;
 
+    /// @brief Arm the wander term (@c network.emit_wander_term): @ref stampWanderTerm then gives the satellites their
+    ///        tokens.  The term's state is not carried across a warm resume (a restored emitter starts it again).
+    void armWanderTerm() { wander_armed_ = true; }
+    /// @brief Whether the wander term is armed.
+    /// @return True after @ref armWanderTerm.
+    bool wanderTermArmed() const { return wander_armed_; }
+    /// @brief The wander term's tallies over the run (products/WanderTerm.hpp).
+    /// @return The counters.
+    const WanderCounters& wanderCounters() const { return wander_.counters(); }
+    /**
+     * @brief Give each satellite of @p sol its wander token and put it on the store's clock record
+     *        (@c network.emit_wander_term; products/WanderTerm.hpp).
+     *
+     * Runs after @ref emitToStore, whose counters of this emission it reads, and after
+     * @ref applyContinuityGuardFlags, whose flags the file carries, and before the file write, so the store and the
+     * file carry the same token.  A satellite enters with a clock and both phase biases of its pair
+     * (@ref wanderPair); what the wire declares at this emission (a datum change of its constellation, a mark of the
+     * satellite) keeps its step out.  Nothing happens when the term is not armed.
+     *
+     * @param sol           The epoch as emitted; each satellite's @c wander_m is written (0 without a token).
+     * @param store         The store @ref emitToStore filled; each clock record with a token takes it.
+     * @param global_bump   The wire declares a datum change of every constellation at this emission.
+     * @param datum_consts  The constellations whose datum change it declares.
+     * @param retro_sats    The satellites it marks (the R record).
+     */
+    void stampWanderTerm(NetworkSolutionEpoch& sol, SsrCorrectionStore& store, bool global_bump,
+                         const std::set<char>& datum_consts, const std::set<std::string>& retro_sats);
+
     /**
      * @brief Both edges of the phase-visible step test (standing invariant 7), counted over
      *        the emitter's life.  All zero when the test is off.
@@ -625,9 +738,9 @@ public:
     /**
      * @brief Channel mask of the marks pending for one satellite.
      *
-     * A pure read of the same two sources that @c emitToStore's internal
-     * @c constForced / @c satForced lambdas consult, without their side effects
-     * (no tally, no @ref MarkScopeEvent row).  A caller can therefore ask what is
+     * A pure read of the two sources that @c constForced_ and @c satForced_
+     * consult during an emission, without the tally and the @ref MarkScopeEvent
+     * row that @c satForced_ adds.  A caller can therefore ask what is
      * about to be declared for this satellite before the emit without changing the
      * MS census by a single count.
      *
@@ -637,7 +750,10 @@ public:
      *         contributes @ref kDiscChanAll because it re-declares every channel of
      *         every satellite of that constellation; a @ref markSatDiscontinuity
      *         contributes @ref kDiscChanAll under the legacy @c sat scope and the
-     *         mask the marking sites named under the @c channel scope.
+     *         mask the marking sites named under the @c channel scope.  The clock
+     *         scope of a datum change (@c network.datum_change_mark_scope) is not
+     *         looked at: @ref kDiscChanAll then stands also for a satellite whose
+     *         biases the emission does not declare.
      *
      * @note Valid between the marking calls of an epoch and the @ref emitToStore
      *       that consumes them; @ref emitToStore clears the pending state.
@@ -1023,6 +1139,10 @@ private:
     std::map<std::string, unsigned> forced_bump_chan_;
     /// Clock scope of a datum change (@ref setDatumMarkClockScope).  Default false.
     bool datum_mark_clock_scope_{false};
+    /// Drop the set-change term of the code-counter rule (@ref setCodeDiscSkipSetChange).  Default false.
+    bool code_disc_skip_set_change_{false};
+    long long code_set_changes_seen_{0};        ///< See codeSetChangesSeen(); not serialized.
+    long long code_set_steps_not_declared_{0};  ///< See codeSetStepsNotDeclared(); not serialized.
     /// Purity check history, kept only while the clock scope is armed: "sat" -> the last two
     /// emitted (product time s, clock c0 m), newest first.  Not part of the serialized state
     /// (after a resume the first two emits have no history: every-channel marks, safe).
@@ -1070,6 +1190,33 @@ private:
     // All of this state is populated only when the test is armed, so with it off the
     // emitter carries no extra state and its serialized section is unchanged.
     int disc_pv_min_sats_{0};          ///< Minimum voters for the median; 0 = the legacy phase test.
+
+    // --- The wander term (network.emit_wander_term) -----------------------------------------
+    // Fed only when armed; not serialized, so a warm resume starts it again.
+    bool       wander_armed_{false};   ///< See armWanderTerm().
+    WanderTerm wander_;                ///< The satellites' steps and tokens.
+
+    // --- The broadcast record change (NetworkSatSolution::record_step_m) -------------------
+    // The record a satellite's last emitted clock was stamped with, and the re-base tally.  The
+    // map fills only from records stamped with an IODE (the broadcast a priori), so on the
+    // precise a priori it stays empty and nothing below moves.
+    std::map<std::string, int> last_clock_iode_;   ///< "sat" -> IODE of its last emitted clock.
+    long long record_rebases_{0};                  ///< See recordStepRebases().
+    double    record_rebase_max_abs_m_{0.0};       ///< See recordStepMaxAbsM().
+    long long record_changes_unstepped_{0};        ///< See recordChangesUnstepped().
+    /**
+     * @brief Re-base one satellite's stored clock baselines by a broadcast record change.
+     *
+     * Each continuity test keeps a baseline built from the emitted clock at earlier emissions;
+     * a record change moved the emitted clock by @p step_m while the level a user reads did not
+     * move.  Adding @p step_m to every stored clock term of @p sat (the step-class levels, the
+     * phase-visible baselines, the purity check's history and the continuity guard's levels)
+     * expresses them in the new record's terms, so each test compares the level a user reads.
+     *
+     * @param sat    Satellite id.
+     * @param step_m The record step (m), @ref NetworkSatSolution::record_step_m.
+     */
+    void rebaseRecordStep_(const std::string& sat, double step_m);
 
     // --- The step-class declaration (network.disc_step_class_pairs; no family = off) -------
     // Populated only when armed, so with it off the emitter carries no extra state.
@@ -1168,6 +1315,61 @@ private:
     std::set<std::string> pv_prev_below_min_;  ///< "const|signal" groups below the minimum at the previous emission.
     PhaseVisibleCounters pv_counters_{};       ///< See phaseVisibleCounters().
     PhaseVisibleEdges    pv_edges_{};          ///< See phaseVisibleEdges().
+
+    // --- One emission (emitToStore), stage by stage; the pre-passes are in NetworkProductEmitterPrepass.cpp ---
+    /// One emission's inputs and what its passes find.  Most of it is read when the records are written; the satellite
+    /// sets, the voters, the groups below the minimum and cg_e_now become the next emission's baselines.
+    struct Emission {
+        const NetworkSolutionEpoch& sol;
+        SsrCorrectionStore&         store;
+        const FiledDiscCounters*    filed;      ///< The file's counters (file readers only), else null.
+        double                      epoch_s;    ///< The epoch's product time (s).
+        std::map<std::string, std::set<std::string>> cur_code_satset{};   ///< "const|signal" -> sats
+        std::map<std::string, std::vector<char>>     cur_band_tuple{};    ///< "sat" -> sorted distinct band digits
+        std::set<std::string> changed_channels{};                        ///< "const|signal" whose satellite set changed
+        std::set<char> clock_set_changed{};                               ///< Constellations whose clock set changed
+        std::map<char, std::set<std::string>> cur_clock_satset{};         ///< Constellation -> sats with a clock
+        std::map<std::string, PhaseVisibleVerdict> pv_verdict{};          ///< "sat|signal" -> verdict
+        std::set<std::string> pv_voters{};                                ///< Keys voting this emission
+        std::set<std::string> pv_below_min{};                             ///< "const|signal" groups below the minimum
+        std::map<std::string, bool> sc_verdict{};                   ///< "sat|signal" -> declared (classified keys only)
+        /// "sat|signal" keys stepped at this emission (by emitPhaseBias_).
+        std::set<std::string> cg_stepped{};
+        std::map<std::string, double> cg_level{};                         ///< "<family>|sat" -> level this emission
+        std::map<std::string, std::pair<double, double>> cg_e_now{};      ///< "<family>|sat" -> (E_1, E_2)
+        /// "sat|signal" -> (the family, whether the step is the settling one)
+        std::map<std::string, std::pair<const std::string*, bool>> us_step{};
+    };
+    /// Whether @p key was last emitted further back than the staleness horizon; false with the horizon off.
+    bool staleKey_(const std::map<std::string, double>& last_seen, const std::string& key, double epoch_s) const;
+    /// Whether a constellation's datum was force-bumped this emission.
+    bool constForced_(char cst) const;
+    /// Whether a satellite was marked on @p chan for this emission; counts the mark-scope census.
+    bool satForced_(const std::string& sat, DiscChannel chan);
+    /// Whether a constellation's datum change forces this satellite's code- or phase-bias channel.
+    bool datumForcedBias_(char cst, const std::string& sat) const;
+    /// The code channels whose satellite set changed, and each satellite's band tuple.
+    void findCodeSetChanges_(Emission& e);
+    /// The constellations whose clock set changed (network.clock_disc_on_set_change).
+    void findClockSetChanges_(Emission& e);
+    /// The purity check of a scoped datum change (network.datum_change_mark_scope).
+    void checkDatumScopePurity_(const Emission& e);
+    /// The phase-visible step test over the whole epoch (network.disc_phase_visible).
+    void testPhaseVisibleSteps_(Emission& e);
+    /// The step-class test over the whole epoch (network.disc_step_class_pairs).
+    void testStepClasses_(Emission& e);
+    /// Whether the continuity guard is armed (network.ring_fix.continuity_guard_cyc).
+    bool continuityGuardOn_() const { return cg_thr_cyc_ > 0.0; }
+    /// The continuity guard's levels of this emission.
+    void formGuardLevels_(Emission& e);
+    /// The unsettled steps of this emission (network.ring_fix.unsettled_steps).
+    void markUnsettledSteps_(Emission& e);
+    void emitClock_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);       ///< One clock record.
+    void emitCodeBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);   ///< One code-bias record.
+    void emitPhaseBias_(Emission& e, const NetworkSatSolution& s, const SsrHeader& header);  ///< One phase-bias record.
+    /// Drop the forced bumps: a constellation's when one of its satellites was emitted (else it stays pending), a
+    /// satellite's in every case.
+    void consumeForcedBumps_(const NetworkSolutionEpoch& sol);
 };
 
 } // namespace GnssProcessor

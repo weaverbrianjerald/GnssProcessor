@@ -5,7 +5,8 @@
  */
 
 #include "network/ar/RingFix.hpp"
-#include "network/ar/RingFixWindow.hpp"  // ringFixSignBand (the elevation bands)
+#include "network/ar/RingFixWindow.hpp"  // nothing of it is used here (ringFixSignBand: RingFixPostfit.cpp)
+#include "network/ar/RingFixScreen.hpp"  // the link ionosphere screen of the epoch's whole pairs
 #include "network/qc/CrossSectionTest.hpp"   // the settle test's robust standardization and tail
 #include "network/ar/ArcGraph.hpp"   // arcgraph::Dsu, the components of the settled flags
 #include "network/ar/FixedCycles.hpp"   // chi2Quantile (fcyc::, the cut certification's agreement test)
@@ -13,18 +14,22 @@
 #include "common/GnssIdentity.hpp"   // systemOfSat, constellationKey
 #include "network/solve/ChainChordTable.hpp"   // chainWavelengthM (the cascade's reference)
 #include "network/solve/ChainVertex.hpp"       // chainVertexIsStation: the rings' vertex keys
+#include "network/slip/LossOfLock.hpp"         // what a loss-of-lock digit means
 #include "network/slip/RawObservables.hpp"     // GapResumption, SigResumption (the resumption class)
 #include "products/NetworkProductEmitter.hpp"   // NetworkSolutionEpoch, the settled flags' records
 
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <fstream>
 #include <ostream>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
+#include <vector>
 
 namespace GnssProcessor {
 
@@ -45,6 +50,7 @@ const char* ringFixReleaseName(RingFixRelease c) {
         case RingFixRelease::Chain:   return "chain";
         case RingFixRelease::Monitor: return "monitor";
         case RingFixRelease::Resume:  return "resume";
+        case RingFixRelease::Opening: return "opening";
     }
     return "?";
 }
@@ -55,6 +61,7 @@ const char* ringFixMonitorTriggerName(RingFixMonitorTrigger t) {
         case RingFixMonitorTrigger::Sign:     return "sign";
         case RingFixMonitorTrigger::PostfitGross: return "postfit_gross";
         case RingFixMonitorTrigger::PostfitLevel: return "postfit_level";
+        case RingFixMonitorTrigger::Neighbours:   return "neighbours";
     }
     return "?";
 }
@@ -266,6 +273,8 @@ const char* ringFixRefuseName(RingFixRefuse c) {
         case RingFixRefuse::CodeEvent:    return "code_event";
         case RingFixRefuse::Barred:       return "barred";
         case RingFixRefuse::Settle:       return "settle";
+        case RingFixRefuse::Neighbours:   return "neighbours";
+        case RingFixRefuse::WlWindow:     return "wl_window";
     }
     return "?";
 }
@@ -366,6 +375,17 @@ ringFixRings(const RingFixTree& tree, const std::set<std::pair<std::string, std:
     return out;
 }
 
+long long ringFixPresentAtWithheldEpoch(NetworkRingFix& rf, double now_s,
+                                        const std::function<bool(const RingFixLinkId&)>& present) {
+    long long kept = 0;
+    for (auto& [id, L] : rf.links) {
+        if (L.last_chord_s < 0.0 || now_s - L.last_chord_s > kRingFixGapS || !present(id)) continue;
+        L.last_chord_s = now_s;
+        ++kept;
+    }
+    return kept;
+}
+
 bool ringFixWindowOk(const RingFixLink& L, const RingFixDecideObs& o, double last_tree_s, double now_s,
                      double window_s) {
     if (!o.carry_ok || o.latched) return false;
@@ -441,6 +461,96 @@ RingFixReattachPick ringFixReattachChoice(const std::vector<RingFixReattachCand>
     return p;
 }
 
+namespace {
+
+/// Empties a link's sums of the window test (network.ring_fix.wl_window_test) with its two runs.  A decision that still
+/// waits for the test ends here without having come.
+void ringFixWlEmpty(RingFixWlWindow& W, RingFixLink& L) {
+    if (L.wl_due_s >= 0.0) ++W.due_never;
+    L.wl_due_s = -1.0;
+    L.wl_due_run = 0;
+    L.wl_pass_run = 0;
+    L.wl_sums.clear();
+}
+
+/// Feeds the sums of a link that is not held with one epoch.  They must hold the epochs behind the network's float and
+/// no others, so they are emptied first when the float started anew since their first epoch.
+void ringFixWlFeed(RingFixWlWindow& W, RingFixLink& L, const RingFixDecideObs& o, double last_tree_s, double now_s) {
+    if (!L.wl_sums.empty()) {
+        const bool born = !o.carry_ok || o.latched || std::max(o.relevel1_s, o.relevel2_s) > L.wl_sums.since_s;
+        if (born || last_tree_s > L.wl_sums.since_s) {
+            ++(born ? W.emptied_born : W.emptied_tree);
+            ringFixWlEmpty(W, L);
+        }
+    }
+    if (!o.have_float) return;
+    if (!o.wl_epoch.ok) {
+        ++W.epochs_no_code;
+        return;
+    }
+    ++W.epochs_entered;
+    const double shift = L.wl_sums.add(o.wl_epoch, o.f1 - o.f2, now_s);
+    if (L.wl_due_s >= 0.0) L.wl_due_lane += std::llround(shift);   // the waiting lane in the frame's new numbering
+}
+
+/// 1 when a pair is the link's true one, 2 when it is not, 0 when the truth is not known.
+int ringFixTruthOf(const RingFixDecideObs& o, long long n1, long long n2) {
+    if (!o.have_truth) return 0;
+    return o.truth1 == n1 && o.truth2 == n2 ? 1 : 2;
+}
+
+/// Reads the window test for a link that passed every other test of the epoch and keeps its two runs: the epochs in a
+/// row at which the other tests passed on one pair, and those at which the window test passed with them.
+void ringFixWlRead(NetworkRingFix& rf, RingFixLink& L, const RingFixDecideObs& o, RingFixEvent& ev) {
+    RingFixWlWindow& W = rf.wl_window;
+    ev.wl_window = ringFixWlWindowTest(L.wl_sums, o.f1, o.f2, o.lambda1, o.lambda2, ev.gate.sigma_if * rf.sigma_scale,
+                                       ev.gate.wl, ev.gate.n1, W.min_log_odds);
+    ++W.read;
+    if (!ev.wl_window.formed) ++W.too_young;
+    else ++(ev.wl_window.pass ? W.passed : W.not_passed);
+    const bool same = L.wl_due_run > 0 && L.wl_run_n1 == ev.gate.n1 && L.wl_run_n2 == ev.gate.n2;
+    L.wl_due_run = same ? L.wl_due_run + 1 : 1;
+    L.wl_pass_run = !ev.wl_window.pass ? 0 : (same ? L.wl_pass_run + 1 : 1);
+    L.wl_run_n1 = ev.gate.n1;
+    L.wl_run_n2 = ev.gate.n2;
+}
+
+/// Refuse mode, a link not decided at this epoch: when the tests before the window test have passed for the persistence
+/// count, its decision is due from here on.  Noted once an arc, and reported with the epoch's refusal.
+void ringFixWlNoteDue(NetworkRingFix& rf, RingFixLink& L, const RingFixDecideObs& o, RingFixEvent& ev, double now_s) {
+    RingFixWlWindow& W = rf.wl_window;
+    if (W.mode != RingFixWlWindowMode::Refuse || L.wl_due_s >= 0.0 || L.wl_due_run < rf.persist_epochs) return;
+    L.wl_due_s = now_s;
+    L.wl_due_lane = ev.gate.wl;
+    L.wl_due_truth = ringFixTruthOf(o, ev.gate.n1, ev.gate.n2);
+    ev.wl_due = true;
+    ++W.due;
+    if (L.wl_due_truth != 0) ++W.due_truth[L.wl_due_truth == 1 ? 1 : 0];
+}
+
+/// The window test's account of a decision that is about to be held: in count mode whether it was ready by the test as
+/// well, in refuse mode whether it had waited, how long, and whether it came on the lane it was due on.
+void ringFixWlDecided(NetworkRingFix& rf, RingFixLink& L, const RingFixDecideObs& o, RingFixEvent& ev, double now_s) {
+    RingFixWlWindow& W = rf.wl_window;
+    const int truth = ringFixTruthOf(o, ev.gate.n1, ev.gate.n2);
+    ++W.decisions;
+    if (W.mode == RingFixWlWindowMode::Count) {
+        ev.wl_ready = L.wl_pass_run >= rf.persist_epochs;
+        if (!ev.wl_ready) ++W.count_not_ready;
+        if (truth != 0) ++W.count_truth[ev.wl_ready ? 1 : 0][truth == 1 ? 1 : 0];
+        return;
+    }
+    if (L.wl_due_s < 0.0) return;
+    ev.wl_waited_s = now_s - L.wl_due_s;
+    ev.wl_other_lane = ev.gate.wl != L.wl_due_lane;
+    ++(ev.wl_other_lane ? W.due_other_lane : W.due_same_lane);
+    W.waited_s.push_back(ev.wl_waited_s);
+    if (truth != 0 && L.wl_due_truth != 0) ++W.came_truth[L.wl_due_truth == 1 ? 1 : 0][truth == 1 ? 1 : 0];
+    L.wl_due_s = -1.0;   // it came: not counted among those whose arc ended first
+}
+
+}  // namespace
+
 void ringFixHoldLink(NetworkRingFix& rf, RingFixLink& L, long long n1, long long n2, int ring, const std::string& root,
                      double now_s, RingFixHoldKind kind, bool rebase_stamps, double stamp1, double stamp2) {
     L.held = true;
@@ -456,6 +566,7 @@ void ringFixHoldLink(NetworkRingFix& rf, RingFixLink& L, long long n1, long long
         L.stamp1 = stamp1;
         L.stamp2 = stamp2;
     }
+    if (rf.wl_window.mode != RingFixWlWindowMode::Off) ringFixWlEmpty(rf.wl_window, L);   // a held link has no float to follow
     L.root = root;
     L.absent_since_s = -1.0;
     L.monitor_bad = 0;
@@ -579,6 +690,7 @@ std::set<RingFixLinkId> ringFixRevalidateCrossings(NetworkRingFix& rf, const std
         L.nn_if_m = 0.0;
         L.nn_moved = false;
         L.crossing = RingFixCrossing{};
+        if (rf.wl_window.mode != RingFixWlWindowMode::Off) ringFixWlEmpty(rf.wl_window, L);
         reheld.insert(o.id);
         out(std::move(e));
     }
@@ -594,7 +706,8 @@ std::set<RingFixLinkId> ringFixRevalidateCrossings(NetworkRingFix& rf, const std
 std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                                             const std::vector<RingFixDecideObs>& links,
                                             double now_s,
-                                            std::vector<RingFixResumeEdge>* resume_edges) {
+                                            std::vector<RingFixResumeEdge>* resume_edges,
+                                            RingFixScreenEpoch* screen) {
     std::vector<RingFixEvent> events;
     RingFixCounters& C = rf.counters;
     ++C.epochs_decided;
@@ -647,6 +760,7 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
     std::vector<std::pair<const RingFixDecideObs*, RingFixEvent>> eligible;
     RingFixSignMonitor& S = rf.window.sign;
     const auto hold = [&](RingFixLink& L, const RingFixDecideObs& o, RingFixEvent& ev) {
+        if (rf.wl_window.mode != RingFixWlWindowMode::Off) ringFixWlDecided(rf, L, o, ev, now_s);
         ringFixHoldLink(rf, L, ev.gate.n1, ev.gate.n2, o.ring, o.root, now_s, RingFixHoldKind::Decided, false,
                         o.relevel1_s, o.relevel2_s);
         L.decided_frac = ev.gate.frac_if;
@@ -687,6 +801,7 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
         if (rf.rule == RingFixRule::Log) {
             ev.kind = RingFixEvent::Kind::Hold;
             ev.log_only = true;
+            if (rf.wl_window.mode == RingFixWlWindowMode::Count) ev.wl_ready = L.wl_pass_run >= rf.persist_epochs;
             ++C.log_link_epochs;
             if (!L.log_decided) {
                 L.log_decided = true;
@@ -739,7 +854,7 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                 }
             }
             // The moving averages of the chord's code residuals, the near-null signature (network.ring_fix.nn_guard,
-            // and network.ring_fix.entry_revalidate, which reads it at a cut).
+            // nn_monitor, and network.ring_fix.entry_revalidate, which reads it at a cut and at a kept re-host).
             if ((rf.nn_guard || rf.entry_revalidate || rf.nn_monitor) && o.have_code && std::isfinite(o.code_gf_m)
                 && std::isfinite(o.code_if_m)) {
                 ++L.nn_n;
@@ -749,6 +864,11 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
             }
             continue;
         }
+        if (rf.wl_window.mode != RingFixWlWindowMode::Off) {
+            const auto lt = rf.last_tree_s.find({o.id.station, o.id.sat});
+            ringFixWlFeed(rf.wl_window, L, o,
+                          lt == rf.last_tree_s.end() ? -std::numeric_limits<double>::infinity() : lt->second, now_s);
+        }
         RingFixEvent ev;
         ev.id = o.id;
         const auto refuse = [&](RingFixRefuse c) {
@@ -757,6 +877,10 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
             ++C.refused[static_cast<std::size_t>(c)];
             C.refused_links[static_cast<std::size_t>(c)].add({o.id.station, o.id.sat, o.id.sig1 + "/" + o.id.sig2, o.ring});
             if (c != RingFixRefuse::Persist) L.streak = 0;
+            if (c != RingFixRefuse::Persist && c != RingFixRefuse::WlWindow) {   // another test failed: the window test's runs end
+                L.wl_due_run = 0;
+                L.wl_pass_run = 0;
+            }
             events.push_back(ev);
         };
         const bool candidate = rf.order == RingFixOrder::Certain ? o.have_float : o.candidate;
@@ -788,10 +912,20 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                 refuse(RingFixRefuse::Lattice);
                 continue;
             }
-            // A bar on the integers (a cut of the tree-edge test): the pair stays refused until the bar ends.
+            // A bar on the integers (a tree-edge cut's or a sign release's): the pair stays refused until the bar ends.
             if (now_s < L.barred_until_s && ev.gate.n1 == L.barred_n1 && ev.gate.n2 == L.barred_n2) {
                 refuse(RingFixRefuse::Barred);
                 continue;
+            }
+            // The window test of the wide lane (network.ring_fix.wl_window_test), read where the tests before it have
+            // passed; in refuse mode the persistence count then runs over epochs at which both agree.
+            if (rf.wl_window.mode != RingFixWlWindowMode::Off) {
+                ringFixWlRead(rf, L, o, ev);
+                if (rf.wl_window.mode == RingFixWlWindowMode::Refuse && !ev.wl_window.pass) {
+                    ringFixWlNoteDue(rf, L, o, ev, now_s);
+                    refuse(RingFixRefuse::WlWindow);
+                    continue;
+                }
             }
             if (L.streak > 0 && L.streak_n1 == ev.gate.n1 && L.streak_n2 == ev.gate.n2) {
                 ++L.streak;
@@ -811,8 +945,12 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                     settle_idx = static_cast<long long>(settle_now.size()) - 1;
                 }
             }
-            if (L.streak < rf.persist_epochs) { refuse(RingFixRefuse::Persist); continue; }
-            // The wide lane's own bound, last: a refusal here names a link every other test would decide.
+            if (L.streak < rf.persist_epochs) {
+                ringFixWlNoteDue(rf, L, o, ev, now_s);   // passed now, but not yet for the count: it waits as well
+                refuse(RingFixRefuse::Persist);
+                continue;
+            }
+            // The wide lane's own bound, after the persistence count; the settle test, the screen and the cap follow.
             if (rf.wl_frac_max > 0.0 && ev.gate.frac_wl > rf.wl_frac_max) { refuse(RingFixRefuse::WlFraction); continue; }
             if (rf.settle_test) {   // tested after the loop, against the epoch's other candidates
                 settle_pending.push_back({&o, ev, settle_idx});
@@ -852,6 +990,47 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
             afterDecide(L, *p.o, p.ev);
         }
     }
+    // The link ionosphere screen (network.ring_fix.link_iono_screen): the links held in this epoch's solve, the tree
+    // edges already in the epoch, and every link about to be decided, read together against their neighbours.  A named
+    // decision is refused and its count starts again; a named hold asks the monitor's path for its release.
+    if (screen != nullptr && screen->on) {
+        for (const RingFixDecideObs& o : links) {
+            const RingFixLink& L = rf.links.at(o.id);
+            if (L.held && (reheld.empty() || reheld.count(o.id) == 0))
+                ringFixScreenAdd(*screen, o, RingFixScreenRole::Held, L.n1, L.n2);
+        }
+        for (const auto& [o, ev] : eligible)
+            ringFixScreenAdd(*screen, *o, RingFixScreenRole::Candidate, ev.gate.n1, ev.gate.n2);
+        ringFixScreenStep(*screen);
+        std::set<RingFixLinkId> refused_now;
+        for (const RingFixScreenLink& l : screen->links) {
+            if (l.reading.state != LinkIonoState::Named) continue;
+            if (l.role == RingFixScreenRole::Candidate) refused_now.insert(l.id);
+            if (l.role != RingFixScreenRole::Held) continue;
+            RingFixLink& L = rf.links.at(l.id);
+            if (!L.monitor_trip) L.monitor_trigger = RingFixMonitorTrigger::Neighbours;
+            L.monitor_trip = true;
+        }
+        const auto refuseNamed = [&](std::pair<const RingFixDecideObs*, RingFixEvent>& e) {
+            const RingFixDecideObs& o = *e.first;
+            if (refused_now.count(o.id) == 0) return false;
+            e.second.kind = RingFixEvent::Kind::Refuse;
+            e.second.refuse = RingFixRefuse::Neighbours;
+            ++C.refused[static_cast<std::size_t>(RingFixRefuse::Neighbours)];
+            C.refused_links[static_cast<std::size_t>(RingFixRefuse::Neighbours)].add(
+                {o.id.station, o.id.sat, o.id.sig1 + "/" + o.id.sig2, o.ring});
+            RingFixLink& L = rf.links.at(o.id);
+            L.streak = 0;
+            L.wl_due_run = 0;    // the window test's runs start again with the count
+            L.wl_pass_run = 0;
+            events.push_back(e.second);
+            return true;
+        };
+        std::vector<std::pair<const RingFixDecideObs*, RingFixEvent>> standing;
+        for (auto& e : eligible)
+            if (!refuseNamed(e)) standing.push_back(std::move(e));
+        eligible = std::move(standing);
+    }
     if (!eligible.empty()) {
         std::stable_sort(eligible.begin(), eligible.end(), [](const auto& a, const auto& b) {
             if (a.second.gate.log_odds_if != b.second.gate.log_odds_if)
@@ -888,7 +1067,7 @@ std::vector<RingFixEvent> ringFixReleaseStep(NetworkRingFix& rf,
         RingFixRelease cause = RingFixRelease::Gap;
         if (it != obs.end()) {
             const RingFixHoldObs& o = it->second;
-            if (L.rebase_stamps && o.carry_ok) {   // a cut release erased its carried entries
+            if (L.rebase_stamps && o.carry_ok) {   // its carried entries were erased, re-opened or missing
                 L.stamp1 = o.stamp1;
                 L.stamp2 = o.stamp2;
                 L.rebase_stamps = false;
@@ -914,7 +1093,8 @@ std::vector<RingFixEvent> ringFixReleaseStep(NetworkRingFix& rf,
             cause == RingFixRelease::Monitor ? L.monitor_trigger : RingFixMonitorTrigger::Residual;
         if (rf.sign_release) {
             RingFixSignMonitor& S = rf.window.sign;
-            if (cause == RingFixRelease::Monitor) ++(trigger == RingFixMonitorTrigger::Sign ? S.released : S.released_residual);
+            if (cause == RingFixRelease::Monitor && trigger != RingFixMonitorTrigger::Neighbours)
+                ++(trigger == RingFixMonitorTrigger::Sign ? S.released : S.released_residual);
             if (trigger == RingFixMonitorTrigger::Sign) {   // the released integers are barred; the next decision is read
                 L.barred_until_s = now_s + kRingFixSignBarS;
                 L.barred_n1 = L.n1;
@@ -944,7 +1124,7 @@ std::vector<RingFixEvent> ringFixReleaseStep(NetworkRingFix& rf,
 // ---- The response to a tracking break of the link's own (network.ring_fix.resume_response) ----
 
 RingFixResumeReading ringFixResumeClassOf(const RingFixLinkId& id, const std::vector<GapResumption>& rows,
-                                          const std::vector<SigResumption>& sigs) {
+                                          const std::vector<SigResumption>& sigs, int lli_bits) {
     RingFixResumeReading shifted, unmeasured, clean;
     shifted.cls = RingFixResumeClass::Shifted;
     unmeasured.cls = RingFixResumeClass::Unmeasured;
@@ -964,14 +1144,14 @@ RingFixResumeReading ringFixResumeClassOf(const RingFixLinkId& id, const std::ve
         const bool names_link = g.sig1 == id.sig1 || g.sig1 == id.sig2 || g.sig2 == id.sig1 || g.sig2 == id.sig2;
         if (!names_link) continue;
         const bool own_pair = (g.sig1 == id.sig1 && g.sig2 == id.sig2) || (g.sig1 == id.sig2 && g.sig2 == id.sig1);
-        const int lli = ((g.lli1 | g.lli2) & 0x1) != 0 ? 1 : 0;
+        const int lli = lossOfLock(g.lli1 | g.lli2, lli_bits) ? 1 : 0;
         if (g.shifted) note(shifted, any_shifted, g.d_gf, g.gap_epochs, lli);
         else if (!g.measurable || !own_pair) note(unmeasured, any_unmeasured, 0.0, g.gap_epochs, lli);
         else note(clean, any_clean, g.d_gf, g.gap_epochs, lli);
     }
     for (const SigResumption& r : sigs) {
         if (r.station != id.station || r.satellite != id.sat || (r.signal != id.sig1 && r.signal != id.sig2)) continue;
-        const int lli = (r.lli & 0x1) != 0 ? 1 : 0;
+        const int lli = lossOfLock(r.lli, lli_bits) ? 1 : 0;
         if (r.shifted) note(shifted, any_shifted, r.d_gf, r.gap_epochs, lli);
         else if (!r.measurable) note(unmeasured, any_unmeasured, 0.0, r.gap_epochs, lli);
         else note(clean, any_clean, r.d_gf, r.gap_epochs, lli);
@@ -1081,6 +1261,36 @@ std::vector<RingFixResumeEdge> ringFixEndCrossingsAtCuts(NetworkRingFix& rf, con
         }
     }
     return edges;
+}
+
+std::vector<RingFixForgottenLink> ringFixForgetStation(NetworkRingFix& rf, int station,
+                                                       const std::optional<System>& only) {
+    std::vector<RingFixForgottenLink> released;
+    for (auto it = rf.links.begin(); it != rf.links.end();) {
+        const RingFixLinkId& id = it->first;
+        RingFixLink& L = it->second;
+        if (id.station != station || (only && systemOfSat(id.sat) != *only)) { ++it; continue; }
+        if (L.crossing.active) ringFixGiveUpCrossing(rf, id, L, "ended:park", rf.counters.resume_ended);
+        if (rf.sign_release && L.sign_physical) ++rf.window.sign.physical_ended;   // the arc ended
+        if (rf.wl_window.mode != RingFixWlWindowMode::Off) ringFixWlEmpty(rf.wl_window, L);   // a waiting decision ends here
+        if (L.held) {
+            ++rf.counters.released[static_cast<std::size_t>(RingFixRelease::Gap)];
+            released.push_back({id, L});
+        }
+        it = rf.links.erase(it);
+    }
+    return released;
+}
+
+std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int station, double since_s, double now_s) {
+    std::vector<RingFixLinkId> released;
+    for (auto& [id, L] : rf.links) {
+        if (id.station != station || !L.held || L.decided_s < since_s - 1e-6) continue;
+        ringFixUnholdLink(L, now_s, RingFixUnholdKind::Release);
+        ++rf.counters.released[static_cast<std::size_t>(RingFixRelease::Opening)];
+        released.push_back(id);
+    }
+    return released;
 }
 
 // ---- End of the response to a tracking break ----
@@ -1496,6 +1706,13 @@ void ringFixTruthObserve(RingFixTruth& T, int station, const std::string& sat, d
     list.push_back(b);
 }
 
+void ringFixTruthWalked(RingFixTruth& T, int station, const std::string& sat, double from_tow, double to_tow) {
+    const auto it = T.branches.find({station, sat});
+    if (it == T.branches.end() || it->second.empty() || !(to_tow > from_tow)) return;
+    RingFixTruth::Branch& b = it->second.back();
+    if (b.last_tow <= to_tow && std::abs(from_tow - b.last_tow) <= kRingFixArcGapS) b.last_tow = to_tow;
+}
+
 bool ringFixTruthN(const RingFixTruth& T, int station, const std::string& sat, const std::string& signal,
                    double now_s, double tow, long long& n) {
     // A slip stamped at an epoch is in that epoch's observation; the epoch's clock can sit a few
@@ -1537,31 +1754,79 @@ bool ringFixTruthFrameInteger(const RingFixTruth& T,
     return true;
 }
 
+namespace {
+
+// One field of a truth row as std::stod reads it.  std::from_chars takes the plain decimal fields (the whole
+// field consumed, a normal or zero result): both round correctly, so the double is the same.  Anything else
+// (a leading space or '+', trailing text, hex, inf, nan, a subnormal or out-of-range value, an empty field)
+// goes to std::stod itself, so its value or its exception is the one the stod reader gave.
+double windupField(std::string_view f) {
+    double v = 0.0;
+    const auto [ptr, ec] = std::from_chars(f.data(), f.data() + f.size(), v);
+    if (ec == std::errc{} && ptr == f.data() + f.size() && (v == 0.0 || std::isnormal(v))) return v;
+    return std::stod(std::string(f));
+}
+
+}  // namespace
+
 std::map<std::string, std::map<double, double>> ringFixParseWindupCsv(const std::string& path) {
+    // Text mode, as the getline reader had it (CRLF arrives as LF), read in large blocks.
     std::ifstream in(path);
     if (!in) throw std::runtime_error("ring fix truth: cannot open '" + path + "'");
-    std::string line;
-    if (!std::getline(in, line)) throw std::runtime_error("ring fix truth: '" + path + "' is empty");
-    if (!line.empty() && line.back() == '\r') line.pop_back();
+    std::string buf;
+    {
+        constexpr std::size_t kBlock = std::size_t{1} << 20;
+        std::vector<char> block(kBlock);
+        while (in.read(block.data(), static_cast<std::streamsize>(kBlock)) || in.gcount() > 0)
+            buf.append(block.data(), static_cast<std::size_t>(in.gcount()));
+    }
+    if (buf.empty()) throw std::runtime_error("ring fix truth: '" + path + "' is empty");
+
+    // The lines as std::getline gives them: split at '\n', a last line without one still counts, and a
+    // final '\n' adds no line.
+    std::size_t pos = 0;
+    const auto nextLine = [&](std::string_view& line) {
+        if (pos >= buf.size()) return false;
+        const std::size_t nl = buf.find('\n', pos);
+        const std::size_t end = (nl == std::string::npos) ? buf.size() : nl;
+        line = std::string_view(buf).substr(pos, end - pos);
+        pos = (nl == std::string::npos) ? buf.size() : nl + 1;
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        return true;
+    };
+    std::string_view line;
+    nextLine(line);
     if (line.rfind("week,tow_s,satellite,windup_cycles", 0) != 0)
         throw std::runtime_error("ring fix truth: '" + path
                                  + "': the header must begin week,tow_s,satellite,windup_cycles");
     std::map<std::string, std::map<double, double>> out;
     long long row = 1;
-    while (std::getline(in, line)) {
+    while (nextLine(line)) {
         ++row;
-        if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
-        std::stringstream ss(line);
-        std::string week, tow, sat, wu;
-        if (!std::getline(ss, week, ',') || !std::getline(ss, tow, ',') || !std::getline(ss, sat, ',')
-            || !std::getline(ss, wu, ','))
+        // Four fields as four getline(ss, x, ',') calls read them: the third comma must exist and be followed
+        // by at least one character; the fourth field ends at the next comma or at the end of the line.
+        const std::size_t c1 = line.find(',');
+        const std::size_t c2 = (c1 == std::string_view::npos) ? c1 : line.find(',', c1 + 1);
+        const std::size_t c3 = (c2 == std::string_view::npos) ? c2 : line.find(',', c2 + 1);
+        if (c3 == std::string_view::npos || c3 + 1 >= line.size())
             throw std::runtime_error("ring fix truth: '" + path + "': malformed row " + std::to_string(row));
+        const std::size_t c4 = line.find(',', c3 + 1);
+        const std::string_view tow = line.substr(c1 + 1, c2 - c1 - 1);
+        const std::string_view sat = line.substr(c2 + 1, c3 - c2 - 1);
+        const std::string_view wu =
+            line.substr(c3 + 1, (c4 == std::string_view::npos ? line.size() : c4) - c3 - 1);
+        double t = 0.0, w = 0.0;
         try {
-            out[sat][std::stod(tow)] = std::stod(wu);
+            t = windupField(tow);
+            w = windupField(wu);
         } catch (...) {
             throw std::runtime_error("ring fix truth: '" + path + "': bad number in row " + std::to_string(row));
         }
+        // out[sat][t] = w; the rows come in time order, so a later epoch goes in at the end of the series.
+        std::map<double, double>& series = out[std::string(sat)];
+        if (series.empty() || series.rbegin()->first < t) series.emplace_hint(series.end(), t, w);
+        else series[t] = w;
     }
     return out;
 }

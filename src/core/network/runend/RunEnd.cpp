@@ -7,8 +7,8 @@
  *
  * The rows were written by scripts/nom_td_cut.py (TD1b) and regrouped by subsystem by
  * scripts/nom_td2_cut.py (TD2, proved by scripts/nom_td2_verify.py); since TD2 the table is
- * edited by hand under the rules of the header.  Each row's report is declared in the header
- * of its home file.
+ * edited by hand under the rules of the header.  Each row's report is declared in the header of its home file, except
+ * three: RingFix.hpp (RingFixSeams.cpp), SignalRoster.hpp (SignalRosterSites.cpp), SetupResult.hpp (SetupStations.cpp).
  */
 
 #include "network/runend/RunEnd.hpp"
@@ -29,6 +29,7 @@
 #include "network/runend/RunTimingRunEnd.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/runend/SolveStationsRunEnd.hpp"
+#include "network/driver/EpochSchedule.hpp"   // networkEpochScheduleRunEnd
 #include "network/assembly/SignalRoster.hpp"
 #include "network/ar/AmbFloat.hpp"
 #include "network/diag/AmbStateTrace.hpp"
@@ -41,6 +42,7 @@
 #include "network/emit/PhaseFrameHold.hpp"
 #include "network/assembly/CanonicalPairAdmission.hpp"
 #include "network/assembly/SecondBandAdmission.hpp"
+#include "network/assembly/BandIdentity.hpp"
 #include "network/state/CarryDisposition.hpp"
 #include "network/state/CarrySites.hpp"
 #include "network/carry/CarryVceRunEnd.hpp"
@@ -51,6 +53,12 @@
 #include "network/solve/ClockLevel.hpp"
 #include "network/qc/ClockQc.hpp"
 #include "network/qc/Congruence.hpp"
+#include "network/qc/StationVerdict.hpp"
+#include "network/qc/StationOpen.hpp"
+#include "network/qc/StationReturn.hpp"
+#include "network/qc/StationWayBack.hpp"
+#include "network/qc/StationReturnChecks.hpp"
+#include "network/qc/StationCommands.hpp"
 #include "network/assembly/Contributions.hpp"
 #include "network/carry/Coupling.hpp"
 #include "network/carry/CouplingExact.hpp"
@@ -76,11 +84,15 @@
 #include "network/assembly/MultiGnss.hpp"
 #include "network/slip/OraclePin.hpp"
 #include "network/ar/RingFix.hpp"
+#include "network/ar/RingFixScreen.hpp"   // networkRingFixScreenRunEnd
 #include "network/assembly/ParamInventory.hpp"
 #include "network/assembly/ParamRegistry.hpp"
 #include "network/carry/PhaseColourCarry.hpp"
+#include "network/carry/ZwdBirthPrior.hpp"   // networkZwdBirthPriorRunEnd
+#include "network/carry/StationPositionPrior.hpp"   // networkStationPositionRunEnd
 #include "network/solve/PhaseDatum.hpp"
 #include "network/solve/AnchorLevelHold.hpp"
+#include "network/diag/CovarianceIdentity.hpp"   // networkCovarianceIdentityRunEnd
 #include "network/diag/PhaseVisibleDiag.hpp"
 #include "network/qc/PrefitCensus.hpp"
 #include "network/qc/PriorResidual.hpp"
@@ -111,6 +123,7 @@
 #include "network/slip/ThreeCarrier.hpp"
 #include "network/slip/SlipOracle.hpp"
 #include "network/slip/SlipQcRunEnd.hpp"
+#include "network/slip/StopReturn.hpp"
 
 namespace GnssProcessor {
 
@@ -120,12 +133,17 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/runend/RunArtifactsRunEnd.cpp", networkTraceCloseRunEnd},
     {"run timing: the epoch-loop wall, the D0 and D0b section timers",
      "network/runend/RunTimingRunEnd.cpp", networkRunTimingRunEnd},
-    {"the emit store: epochs emitted, skipped and withheld; heartbeats of a writer that never opened; the product contract round trip (B6)",
+    {"the emit store: epochs emitted, skipped and withheld; heartbeats of a writer that never opened; "
+     "the product contract round trip (B6); the steps the emitter declared, its continuity guard and its wander term",
      "network/emit/EmitStore.cpp", networkEmitStoreRunEnd},
     {"the link-ionosphere records: stations, epochs, links and the integer share by source (card NIW)",
      "network/emit/LinkIono.cpp", networkLinkIonoRunEnd},
     {"stations in the solve and the addStation PD rejections",
      "network/runend/SolveStationsRunEnd.cpp", networkSolveStationsRunEnd},
+    {"the epoch schedule: the union's epochs, those without the clock datum station, their spans and returns",
+     "network/driver/EpochSchedule.cpp", networkEpochScheduleRunEnd},
+    {"the stops of the whole network: the wind-up accumulators walked through them, the arcs that ended",
+     "network/slip/StopReturn.cpp", networkStopReturnRunEnd},
     {"the observability rank gate and the datum-direction ratio",
      "network/solve/RankGate.cpp", networkRankGateRunEnd},
     {"S-basis completion (SBC)",
@@ -158,12 +176,26 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/qc/BlockBaarda.cpp", networkBlockBaardaRunEnd},
     {"the station congruence screen",
      "network/qc/Congruence.cpp", networkCongruenceRunEnd},
+    {"the station verdict: namings read and guarded, suspect, cleared and out edges, the withhold, the datum roles, rule K",
+     "network/qc/StationVerdict.cpp", networkStationVerdictRunEnd},
+    {"the station verdict's return: station-users, settled, adopted, returned, unsettled, unstable, cold entries",
+     "network/qc/StationReturn.cpp", networkStationReturnRunEnd},
+    {"the return's two additions: up differences reported, operator's coordinates refused, proofs extended",
+     "network/qc/StationReturnChecks.cpp", networkStationReturnChecksRunEnd},
+    {"the way back of a station out for good: final edges, waits, retries, proven and abandoned stations",
+     "network/qc/StationWayBack.cpp", networkStationWayBackRunEnd},
+    {"the operator's commands to the station verdict: applied, refused, waiting",
+     "network/qc/StationCommands.cpp", networkStationCommandsRunEnd},
+    {"the earthquake response: groups, openings by route, refusals, re-solves, restarts, rejoins, the prominence check",
+     "network/qc/StationOpen.cpp", networkStationOpenRunEnd},
     {"the prefit tier: census, fuse, seed births, topology, recorder, attribution",
      "network/qc/PrefitCensus.cpp", networkPrefitCensusRunEnd},
     {"the product-referenced admission of measurements",
      "network/assembly/MeasurementAdmission.cpp", networkMeasurementAdmissionRunEnd},
     {"the second-band admission",
      "network/assembly/SecondBandAdmission.cpp", networkSecondBandAdmissionRunEnd},
+    {"the band identity check",
+     "network/assembly/BandIdentity.cpp", networkBandIdentityRunEnd},
     {"the invariant carry driver: the PD-safe DD fold, the invariant carry, the D5 gate and its map misses",
      "network/carry/InvariantCarryDriver.cpp", networkInvariantCarryDriverRunEnd},
     {"the producer ambiguity-resolution search",
@@ -210,6 +242,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/slip/OraclePin.cpp", networkOraclePinRunEnd},
     {"the ring fix: decisions, holds, releases and the audit",
      "network/ar/RingFixSeams.cpp", networkRingFixRunEnd},
+    {"the ring fix: the link ionosphere screen",
+     "network/ar/RingFixScreen.cpp", networkRingFixScreenRunEnd},
     {"the in-run band-5 phase-bias drift",
      "network/carry/PhaseBiasDrift.cpp", networkPhaseBiasDriftRunEnd},
     {"the sim-only oracle slip response",
@@ -248,7 +282,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/solve/HandoverStransform.cpp", networkHandoverStransformRunEnd},
     {"the Q3 guarded temporal anchor of the clock level",
      "network/solve/ClockAnchor.cpp", networkClockAnchorRunEnd},
-    {"solution prep: the clock-runaway quarantine (RT0-5), the per-constellation sigma0 carve-out (RTA-10)",
+    {"solution prep: the clock-runaway quarantine (RT0-5), the per-constellation sigma0 carve-out (RTA-10)"
+     ", the per-signal wire fill",
      "network/emit/SolPrep.cpp", networkSolPrepRunEnd},
     {"the coupling carry, reinit sources (1g) and gauge projection (1f)",
      "network/carry/Coupling.cpp", networkCouplingRunEnd},
@@ -260,15 +295,17 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/emit/PhaseFrameHold.cpp", networkPhaseFrameHoldRunEnd},
     {"the phase-visible consistency (PVN)",
      "network/diag/PhaseVisibleDiag.cpp", networkPhaseVisibleRunEnd},
+    {"the covariance identity between two epochs",
+     "network/diag/CovarianceIdentity.cpp", networkCovarianceIdentityRunEnd},
     {"the exact coupling time update (CTU, WSX, SCL, SCL2)",
      "network/carry/CouplingExact.cpp", networkCouplingExactRunEnd},
     {"the LS-VCE carry-variance monitor and factor",
      "network/carry/CarryVceRunEnd.cpp", networkCarryVceRunEnd},
-    {"the marker to ARP roster reduction (UPO)",
-     "network/driver/ApplicationNetworkSetup.cpp", networkMarkerArpRunEnd},
+    {"the stations as set up: marker to ARP roster reduction (UPO) and ocean tide loading sources",
+     "network/driver/SetupStations.cpp", networkStationSetupRunEnd},
     {"the parameter model as armed",
      "network/assembly/ParamRegistry.cpp", networkParamModelRunEnd},
-    {"the receiver extra-band code delay and parameters as armed (NOM N1)",
+    {"the receiver extra-band code delay, the troposphere gradients and parameters as armed (NOM N1)",
      "network/assembly/ParamInventory.cpp", networkParamInventoryRunEnd},
     {"contributions as armed (NOM N2a)",
      "network/assembly/Contributions.cpp", networkContributionsRunEnd},
@@ -284,6 +321,10 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/assembly/Responses.cpp", networkResponsesRunEnd},
     {"the phase-colour state (LGM)",
      "network/carry/PhaseColourCarry.cpp", networkPhaseColourRunEnd},
+    {"the wet delay's birth row and its climatology alarm",
+     "network/carry/ZwdBirthPrior.cpp", networkZwdBirthPriorRunEnd},
+    {"the station position prior: rows, learned offsets, frame condition",
+     "network/carry/StationPositionPrior.cpp", networkStationPositionRunEnd},
     {"the run manifest's complete record",
      "network/runend/RunArtifactsRunEnd.cpp", networkRunManifestCompleteRunEnd},
     {"flag rates, the run summary and the shared-product line",

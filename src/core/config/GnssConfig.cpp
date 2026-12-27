@@ -15,6 +15,7 @@
  */
 
 #include "config/GnssConfig.hpp"
+#include "products/FileExtension.hpp"
 #include "math/TimeUtils.hpp"   // GnssTime definition + mjdToDecimalYear / gpsTimeToUtcMjd
 
 namespace GnssProcessor {
@@ -67,15 +68,8 @@ namespace GnssProcessor {
 
     std::filesystem::path GnssConfig::getProductPath(const std::string& type) const {
         for (const auto& path : product_paths_) {
-            std::string ext = path.extension().string();
-            if ((type == "SP3" && ext == ".SP3") ||
-                (type == "CLK" && ext == ".CLK") ||
-                (type == "ATX" && ext == ".atx") ||
-                (type == "BIA" && ext == ".BIA") ||
-                (type == "ERP" && ext == ".ERP") ||
-                (type == "INX" && (ext == ".INX" || ext == ".inx")) ||
-                (type == "NC"  && ext == ".nc"))
-                return path;
+            for (const char* kind : { "SP3", "CLK", "ATX", "BIA", "ERP", "INX", "NC" })
+                if (type == kind && hasFileExtension(path, std::string(".") + kind)) return path;
         }
         if (type == "RNX") return navigation_path_;
         return {};

@@ -11,6 +11,7 @@
 
 #include "network/ar/RingFix.hpp"   // networkRingFixNearNullMonitor
 #include "network/state/StationMemory.hpp"
+#include "network/driver/EpochSchedule.hpp"   // networkEpochScheduleEdges
 #include "network/driver/EpochObservers.hpp"
 
 #include "network/state/Entities.hpp"
@@ -29,6 +30,7 @@
 #include "network/qc/Vcf.hpp"
 #include "network/assembly/MultiGnss.hpp"
 #include "network/assembly/ParamInventory.hpp"
+#include "network/diag/CovarianceIdentity.hpp"
 #include "network/diag/PhaseVisibleDiag.hpp"
 #include "network/qc/PrefitCensus.hpp"
 #include "network/qc/RedundancyCensus.hpp"
@@ -36,6 +38,8 @@
 #include "network/assembly/SecondPhaseScope.hpp"
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
+#include "network/carry/ZwdBirthPrior.hpp"
+#include "network/carry/StationPositionPrior.hpp"
 
 #include <gtest/gtest.h>
 
@@ -59,8 +63,10 @@ struct Pinned {
 const Pinned kPinned[] = {
     {"networkParamInventoryNoteSatellites", Slot::Admitted,      &networkParamInventoryNoteSatellites},
     {"networkStationMemoryColdStartEvent",  Slot::Admitted,      &networkStationMemoryColdStartEvent},
+    {"networkEpochScheduleEdges",           Slot::Admitted,      &networkEpochScheduleEdges},
     {"networkLevelAuthorityCensus",         Slot::BeforeColumns, &networkLevelAuthorityCensus},
     {"networkPhaseVisibleMonitor",          Slot::AfterClockQc,  &networkPhaseVisibleMonitor},
+    {"networkCovarianceIdentity",           Slot::AfterClockQc,  &networkCovarianceIdentity},
     {"networkLedgerEmitFold",               Slot::RosterTail,    &networkLedgerEmitFold},
     {"networkSecondPhaseEpochTail",         Slot::RosterTail,    &networkSecondPhaseEpochTail},
     {"networkChannelAllEpoch",              Slot::RosterTail,    &networkChannelAllEpoch},
@@ -84,6 +90,8 @@ const Pinned kPinned[] = {
     {"networkChainFrameObserve",            Slot::StashTail,     &networkChainFrameObserve},
     {"networkEntitiesReachSample",          Slot::StashTail,     &net::networkEntitiesReachSample},
     {"networkWindupArcsTrace",              Slot::StashTail,     &networkWindupArcsTrace},
+    {"networkZwdClimatologyAlarm",          Slot::StashTail,     &networkZwdClimatologyAlarm},
+    {"networkStationPositionTrace",         Slot::StashTail,     &networkStationPositionTrace},
     {"networkLiveRecord",                   Slot::StashTail,     &networkLiveRecord},
 };
 

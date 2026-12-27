@@ -15,6 +15,9 @@ include/config/GnssConfigTypes.hpp, and writes one C++ statement per member that
     path ("getNetworkConfig.ambiguity_resolution.enable");
   * a vector or array of a parsed struct gives its size and then every element field by field
     ("getNetworkConfig.stations[0].name");
+  * a std::shared_ptr or std::unique_ptr to a parsed struct (a section held in its own header to
+    keep the network header light) gives "<path>.set" and, when set, the struct field by field
+    under the member's own path ("getNetworkConfig.closed_loop.zwd_prior.mode");
   * a credential (a std::string member named like a password, secret or token) is printed as
     "<set>" or "<empty>" through `addSecret`, never as its text;
   * any other type (a pointer to another class, a function, a type of another header) is not
@@ -48,6 +51,14 @@ ROOT = Path(__file__).resolve().parents[2]
 GNSS_CONFIG_HPP = ROOT / "include" / "config" / "GnssConfig.hpp"
 TYPES_HPP = ROOT / "include" / "config" / "GnssConfigTypes.hpp"
 NETWORK_TYPES_HPP = ROOT / "include" / "config" / "NetworkConfigTypes.hpp"  # the network section
+# Sections held behind a pointer in the network header, each in its own header (parsed for their structs).
+POINTED_HPPS = [ROOT / "include" / "config" / "UserZwdPriorConfig.hpp",
+                ROOT / "include" / "config" / "BandIdentityConfig.hpp",
+                ROOT / "include" / "config" / "UserCarryConfig.hpp",
+                ROOT / "include" / "config" / "PaceConfig.hpp",
+                ROOT / "include" / "config" / "StationOpenConfig.hpp",
+                ROOT / "include" / "config" / "StationWayBackConfig.hpp",
+                ROOT / "include" / "config" / "StationReturnConfig.hpp"]
 LOG_MANAGER_HPP = ROOT / "include" / "logging" / "LogManager.hpp"
 OUT_INC = ROOT / "tests" / "support" / "ConfigDumpGenerated.inc"
 
@@ -373,6 +384,7 @@ INTEGERS = {
 FLOATS = {"double", "float", "long double"}
 STRINGS = {"std::string", "std::filesystem::path", "const char*", "char*"}
 LISTS = {"std::vector": 1, "std::array": 1, "std::set": 1, "std::optional": 1, "std::deque": 1}
+POINTERS = {"std::shared_ptr", "std::unique_ptr"}
 PAIRS = {"std::pair": 2, "std::map": 2}
 
 
@@ -408,7 +420,7 @@ def resolve(name: str, scope: str, table) -> str | None:
 
 
 def kind_of(t: str, scope: str) -> tuple[str, str]:
-    """('scalar'|'struct'|'struct_list'|'unprintable', resolved type) of a member type."""
+    """('scalar'|'struct'|'struct_list'|'struct_ptr'|'unprintable', resolved type) of a member type."""
     t = clean_type(t)
     alias = resolve(t, scope, ALIASES)
     if alias:
@@ -438,6 +450,11 @@ def kind_of(t: str, scope: str) -> tuple[str, str]:
         if tmpl in PAIRS:
             if all(kind_of(a, scope)[0] == "scalar" for a in args):
                 return "scalar", t
+            return "unprintable", t
+        if tmpl in POINTERS and len(args) == 1:
+            k, r = kind_of(args[0], scope)
+            if k == "struct":
+                return "struct_ptr", r
             return "unprintable", t
     return "unprintable", t
 
@@ -511,6 +528,12 @@ def emit_member(out: Out, k: str, r: str, raw_type: str, expr: str, name: Name, 
         out.members += 1
     elif k == "struct":
         emit_struct(out, r, expr, name, indent, depth + 1, disp)
+    elif k == "struct_ptr":
+        out.lines.append(f"{indent}add({name.plus('.set').cxx()}, {expr} != nullptr);")
+        out.lines.append(f"{indent}if ({expr} != nullptr) {{")
+        emit_struct(out, r, f"(*{expr})", name, indent + "    ", depth + 1, disp)
+        out.lines.append(f"{indent}}}")
+        out.members += 1
     elif k == "struct_list":
         v = f"v{depth}_"
         ix = f"i{depth}_"
@@ -552,6 +575,8 @@ def generate() -> tuple[str, list[str]]:
     parse_file_scopes(LOG_MANAGER_HPP.read_text(encoding="utf-8"))
     parse_file_scopes(TYPES_HPP.read_text(encoding="utf-8"))
     parse_file_scopes(NETWORK_TYPES_HPP.read_text(encoding="utf-8"))
+    for hpp in POINTED_HPPS:
+        parse_file_scopes(hpp.read_text(encoding="utf-8"))
     cfg_text = strip_comments(GNSS_CONFIG_HPP.read_text(encoding="utf-8"))
     m = re.search(r"\bclass\s+GnssConfig\s*\{", cfg_text)
     if not m:

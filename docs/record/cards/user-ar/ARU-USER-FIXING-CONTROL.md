@@ -574,3 +574,9 @@ day at the three receivers, and both receiver antennas carry G01, G02, E01 and E
 ## 2026-11-20: closed
 
 Closed by the managing session's choice of 2026-11-20, under the author's deferral of the consolidation decisions ("I will defer to your choices on the consolidation 'decisions for the author'"); applied by the docs consolidation on branch `docs/consolidate-2026-11-20`, in the batch of the user series where the card's own text shows nothing owed. The user-engine code of this line is on main since 2026-11-17. The line is continued in ARUB.
+
+## 2026-12-08: section 4.4's fault came back in two later places
+
+Section 4.4 is the first record found of it. The wide lane without the antenna offsets was written again into the code-bias gap response with
+its judge (card [CBG](../../../cards/user-ar/CBG-USER-CODE-BIAS-GAP.md), results of 2026-12-08), and into two grading tools of 2026-12-07
+(`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/HELD_MW_REREAD.md`).

@@ -311,27 +311,27 @@ TEST(ArWlBranchReasons, ARipeRunLosesItsRipenessOnAChangeOfIntegerAndRipensAgain
     EXPECT_TRUE(changed.keep);
     EXPECT_FALSE(changed.ripe);
     EXPECT_EQ(changed.run.integer, 5);
-    EXPECT_DOUBLE_EQ(changed.run.began_tow, 260.0);
-    EXPECT_DOUBLE_EQ(changed.run.last_tow, 260.0);
+    EXPECT_DOUBLE_EQ(changed.run.began_s, 260.0);
+    EXPECT_DOUBLE_EQ(changed.run.last_s, 260.0);
     EXPECT_DOUBLE_EQ(changed.persisted_s, 0.0);
     const auto waiting = stepWlBranchPersistence(changed.run, true, 5, 379.0, 120.0);
     EXPECT_FALSE(waiting.ripe);
     const auto again = stepWlBranchPersistence(waiting.run, true, 5, 380.0, 120.0);
     EXPECT_TRUE(again.ripe);
-    EXPECT_DOUBLE_EQ(again.run.began_tow, 260.0);
+    EXPECT_DOUBLE_EQ(again.run.began_s, 260.0);
 }
 
 TEST(ArWlBranchReasons, TheIntegerIsComparedWithItsSign) {
     const WlBranchRun run{ -1, 100.0, 150.0 };
-    EXPECT_DOUBLE_EQ(stepWlBranchPersistence(run, true, -1, 160.0, 120.0).run.began_tow, 100.0);
-    EXPECT_DOUBLE_EQ(stepWlBranchPersistence(run, true, 1, 160.0, 120.0).run.began_tow, 160.0);
+    EXPECT_DOUBLE_EQ(stepWlBranchPersistence(run, true, -1, 160.0, 120.0).run.began_s, 100.0);
+    EXPECT_DOUBLE_EQ(stepWlBranchPersistence(run, true, 1, 160.0, 120.0).run.began_s, 160.0);
 }
 
 TEST(ArWlBranchReasons, ARepeatedEvaluationAtTheSameTimeContinuesTheRun) {
     // A time since the last evaluation of exactly 0 lies inside [0, persist].
     const WlBranchRun run{ 4, 100.0, 150.0 };
     const auto step = stepWlBranchPersistence(run, true, 4, 150.0, 120.0);
-    EXPECT_DOUBLE_EQ(step.run.began_tow, 100.0);
+    EXPECT_DOUBLE_EQ(step.run.began_s, 100.0);
     EXPECT_DOUBLE_EQ(step.persisted_s, 50.0);
 }
 

@@ -14,6 +14,8 @@
  *   S2   reportStatisticalQc_       the variance-factor and data-snooping lines
  *   S3   detectPivotOffsets_        coherent pivot offsets, phase and code: the rows of
  *                                   kalman::kPivotDetectors (below) over the grouped rows
+ *   S3n  noteNamedPivotHandover_    the edge after a named pivot's forced handover: "handed to"
+ *                                   or "no partner" (key estimation.innovation_identification_pivot_handover)
  *   S3e  detectNonPivotSlips_       one non-pivot satellite slipping on several bands
  *   E2   finishGroupRejection_      a group was rejected: rebuild; counted as a bad
  *                                   residual; returns before the backstop
@@ -23,7 +25,9 @@
  *   S5   selectGateRow_             the sigma threshold, or the Baarda w-test when armed
  *   S6   dispatchWorstRow_          reset (phase) or exclude (code) the gated row, with
  *        chooseOutlierRow_          the MW tiebreak and
- *        respondToPhaseOutlier_     the phase response (floor, reset, correlated rows)
+ *        respondToPhaseOutlier_     the phase response (floor, reset, correlated rows);
+ *        resetNamedUnprompted_      no row gated: the satellite the innovations name, if it broke at
+ *                                   this epoch (key estimation.innovation_identification_unprompted_slip_m)
  *   S7   completeResetBackstop_     too many outliers this epoch: complete reset
  *   S8   logPostFitResult_          the pass's verdict line
  *   S9   recordCleanCommit_         residual history, the stuck-code-bias scan
@@ -231,9 +235,9 @@ namespace kalman {
         std::string epoch_prefix;        ///< Log prefix; always empty (the log pattern carries
                                          ///< the epoch).
         double threshold;                ///< Per-row |standardized residual| threshold
-                                         ///< (GnssConfig::getResidualThreshold; no JSON key).
+                                         ///< (GnssConfig::getResidualThreshold; filter.postfit_residual_threshold).
         double bad_meas_percent;         ///< Complete-reset fraction of the epoch's rows
-                                         ///< (GnssConfig::getBadMeasPercent; no JSON key).
+                                         ///< (GnssConfig::getBadMeasPercent; filter.postfit_bad_share).
         const Eigen::VectorXd& res;      ///< measurement.residuals (post-fit, m).
         const Eigen::MatrixXd& vres;     ///< measurement.residuals_covariance (Sr).
         const Eigen::VectorXd& sres;     ///< measurement.residuals_standardized.

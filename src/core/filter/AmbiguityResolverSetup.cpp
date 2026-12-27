@@ -23,14 +23,28 @@ AmbiguityResolverConfig makeAmbiguityResolverConfig(const GnssConfig& config) {
     ar_config.no_ratio_upper_bound  = config.getArNoRatioUpperBound();
     ar_config.success_rate_replaces_sigma_gate = config.getArSuccessRateReplacesSigmaGate();
     ar_config.nl_pair_sigma_test    = config.getArNlPairSigmaTest();
+    ar_config.nl_pair_test_floor    = { config.getArNlPairTestFloorCyc(), config.getArNlPairTestFloorMinAgeS() };
     ar_config.nl_pair_settle_test   = config.getArNlPairSettleTest();
+    ar_config.nl_pair_held_through_reference = config.getArNlPairHeldThroughReference();
     ar_config.nl_pair_common_test   = config.getArNlPairCommonTest();
+    ar_config.nl_pair_common_scope  = config.getArNlPairCommonScope();
     ar_config.nl_pair_small_call_odds = config.getArNlPairSmallCallOdds();
+    ar_config.nl_pair_small_call_scope = config.getArNlPairSmallCallScope();
+    ar_config.nl_pair_small_call_given_max_sigma = config.getArNlPairSmallCallGivenMaxSigma();
+    ar_config.search_includes_pivot = config.getArSearchIncludesPivot();
     ar_config.nl_pair_odds_gate = config.getArNlPairOddsGate();
     ar_config.wl_admit_sigma_test   = config.getArWlAdmitSigmaTest();
+    ar_config.wl_admit_rounding_test = config.getArWlAdmitRoundingTest();
+    ar_config.wl_rounding_alpha     = config.getArWlRoundingAlpha();
+    ar_config.wl_rounding_scope     = config.getArWlRoundingScope();
+    ar_config.wl_rounding_settle_test = config.getArWlRoundingSettleTest();
+    ar_config.wl_newcomer_settle_test = config.getArWlNewcomerSettleTest();
+    ar_config.wl_rounding_receiver_scale = config.getArWlRoundingReceiverScale();
+    ar_config.wl_rounding_adds      = config.getArWlRoundingAdds();
     ar_config.gate_alpha            = config.getArGateAlpha();
     ar_config.log_search_spectrum   = config.getArLogSearchSpectrum();
     ar_config.log_search_candidates = config.getArLogSearchCandidates();
+    ar_config.log_search_covariance = config.getArLogSearchCovariance();
     ar_config.ratio_odds_form       = config.getArRatioOddsForm();
     // nl_sigma_scale and wl_sigma_scale stay 1 here: the engine that knows the receiver type
     // looks its class up (receiverClassScale) and sets them.

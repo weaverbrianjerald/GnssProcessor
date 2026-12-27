@@ -45,9 +45,9 @@
  *
  * A trip decouples the satellite and, when it can, withdraws the offending prior and
  * re-solves the epoch before emission (adapt and emit; never a withhold, never a
- * de-weight).  The re-solve is skipped when `network.clock_anchor_resolve` is off,
- * when the column is prior-dominated, or when no captured clock prior exists to
- * withdraw.  It runs before the within-epoch RAIM adaptation, and that order is
+ * de-weight).  The re-solve is skipped when `network.clock_anchor_resolve` is off, when the column is
+ * prior-dominated, when no captured clock prior exists to withdraw, or when @c network.clock_anchor_defer_coupled
+ * leaves the value correction to the next epoch.  It runs before the within-epoch RAIM adaptation, and that order is
  * required: a stiff prior resisting a real step moves the tension into the residuals
  * and raises σ̂₀, and RAIM would then attribute a prior fault to a satellite's or a
  * station's data and drop it.  A prior fault is resolved before the measurement-fault
@@ -62,7 +62,7 @@
  *
  * Per satellite the anchor is a two-state machine, ANCHORED or LOOSE:
  *
- *  - Decoupling (trip, stale carry, datum change, or a refloat by an
+ *  - Decoupling (trip, stale carry, satellite clock event, datum change, or a refloat by an
  *    external QC tier) moves the satellite to LOOSE, which folds at the legacy
  *    `sat_clock_q`, the behaviour without the anchor.  That bounds what the
  *    decoupled state can accumulate: it is not unconstrained, it is on the carry that
@@ -75,6 +75,13 @@
  *    but not marked on the wire: re-engaging a prior whose mean is the last posterior
  *    adds information without stepping the emitted value, so a consumer has nothing
  *    to reset.
+ *
+ *    One exception: a stop of the whole network makes every carried clock too old, with no
+ *    event of any clock.  Four loose epochs then fold the carried station rows beside loose
+ *    clocks, and each station counts the clocks' common step as its own error.  With the joint
+ *    test of the held integers after a stop (@c network.ring_fix.network_stop_test_level), a
+ *    clock the stop alone let go (@ref GnssProcessor::ringFixStopReleasedClock "ringFixStopReleasedClock") re-couples after its
+ *    first in-band test.  One that fails it, and one let go for any other reason, waits as above.
  *
  * ## Per-satellite elapsed time
  *
@@ -284,13 +291,13 @@ struct ClockAnchorFold {
     bool   floor_hit{false};  ///< the consistency floor bound this fold
     bool   decoupled{false};  ///< this fold found an anchored satellite's carry stale, or took it LOOSE for a satellite clock event; the guard emits the decouple event and the mark
     /// The satellite was ANCHORED and the IF-TD pools read a clock event for it this epoch
-    /// (@c network.cycle_slip.if_phase_td_sat_clock_event), so the fold took the LOOSE legacy
-    /// increment and set @c decoupled.  The commit records it as @c slip_clk_pending instead
+    /// (@c network.cycle_slip.if_phase_td_sat_clock_event or @c network.clock_anchor_step_release), so the fold took
+    /// the LOOSE legacy increment and set @c decoupled.  The commit records it as @c slip_clk_pending instead
     /// of @c stale_pending, and the guard decouples the satellite with reason @c slip_clk.
     bool   slip_clk{false};
-    /// The increment over the carried variance before the floor (m^2): cta_q·dt_sat
-    /// anchored, the legacy rate over the driver's step (or over the true gap for a
-    /// re-admission seed) loose.  @c var_eff is the carried variance plus this, floored
+    /// The increment over the carried variance before the floor (m^2): the satellite's own anchored rate
+    /// (@c networkClockAnchorQ) over its elapsed time when anchored; the legacy rate over the driver's step (or over
+    /// the true gap for a re-admission seed) when loose.  @c var_eff is the carried variance plus this, floored
     /// when anchored (the decision is the increment, the base is the
     /// caller's, @ref clockAnchorFoldAt).
     double inc_m2{0.0};
@@ -318,9 +325,9 @@ struct ClockAnchorFold {
 /// @param dt_epoch   the driver's inter-epoch gap (the legacy inflation basis)
 /// @param pl_now_s   continuous GPS seconds of this epoch
 /// @param value      the carried value being folded (recorded for the guard)
-/// @return the fold decision.  With the anchor disarmed this returns
-///         `{prev_var + q_clock·dt_epoch, false, false, false}`, the legacy
-///         expression, byte-identical.
+/// @return the fold decision.  With the anchor disarmed @c var_eff is `prev_var + q_clock·dt_epoch` and every flag
+///         is false, the legacy expression, byte-identical; @c inc_m2, @c dt_s and @c rate_m2ps hold that legacy
+///         increment.
 /// @param seed_horizon_s Re-admission continuity (network.readmit_seed_horizon_s): > 0
 ///        when the carry being folded is a parked pre-gap realization seeding a
 ///        re-registered column.  The staleness bound becomes
@@ -340,7 +347,7 @@ ClockAnchorFold clockAnchorFoldVariance(NetworkRunContext& ctx,
 ///
 /// The coupling rows are built in PASS B, before the carry fold runs, and the exact time update
 /// (network.carry_coupling_exact_update) has to use the fold's own inflation, so the decision
-/// is made there and committed at the fold.  Evaluates the anchor's rule on a copy of the
+/// is made before PASS B and committed at the fold.  Evaluates the anchor's rule on a copy of the
 /// per-satellite state with `stale_pending` taken as cleared (@ref GnssProcessor::clockAnchorBeginEpoch "clockAnchorBeginEpoch"
 /// clears it before the fold) and returns the decision with its increment
 /// (@ref GnssProcessor::ClockAnchorFold::inc_m2 "ClockAnchorFold::inc_m2") and the variance on @p prev_var.  Writes nothing: no state,
@@ -406,12 +413,51 @@ void clockAnchorFoldCommit(NetworkRunContext& ctx, const std::string& sat,
 ///             reset; a no-op unless the anchor is armed)
 void clockAnchorBeginEpoch(NetworkRunContext& ctx);
 
+/// @brief What the anchor notes of an epoch that ends without a stored solution.
+///
+/// The age (@c network.clock_anchor_age_from_stash).  The fold stamps the epoch, the stash stores the value.
+/// At an exit behind the fold (above the sigma0 ceiling, a failed solve) the stash does not run, so the carried
+/// clock is as old as it was.  With the key the stamp is taken back and the bound @c
+/// network.clock_anchor_max_gap_s counts through a run of such epochs; without it the stamp stays.  At an exit
+/// before the fold nothing was stamped.
+///
+/// The guard.  A satellite it has let go stays let go, and its wire mark waits for an emission.  What the epoch counted
+/// for a LOOSE satellite is taken back, the re-coupling included (event @c cta_recouple_undone): the epoch's solution
+/// is not stored, so the next fold would hold the clock at the value from before the decoupling.
+///
+/// The clock events, @ref GnssProcessor::clockAnchorOweSteps "clockAnchorOweSteps".
+/// @param ctx            run context (written: the satellites' @c t_last with the key, their re-validation and
+///                       @c owed_steps)
+/// @param traces         the run's traces (written: one event a re-coupling taken back)
+/// @param t              the epoch
+/// @param now_s          the epoch (continuous GPS seconds)
+/// @param sat_clock_step the epoch's clock events (@c events.slip.sat_clock_step)
+void clockAnchorWithheldEpoch(NetworkRunContext& ctx, NetworkRunTraces& traces, const GnssTime& t, double now_s,
+                              const std::map<std::string, double>& sat_clock_step);
+
+/// @brief Notes the satellite clock events that the guard of this epoch has not come to: the next epoch takes them.
+///
+/// The slip test kept the satellite's arcs for the event and will not find it again; without the note the old clock
+/// would fold stiff.  Called at every exit of an epoch without a stored solution, those before the solve included.
+/// @param ctx            run context (written: @c owed_steps, for the satellites still anchored)
+/// @param sat_clock_step the epoch's clock events (@c events.slip.sat_clock_step)
+void clockAnchorOweSteps(NetworkRunContext& ctx, const std::map<std::string, double>& sat_clock_step);
+
+/// @brief Hands the clock events an epoch without a stored solution left owing to this epoch.
+///
+/// Called at the end of PASS A's slip scan.  Not before its slip stages: they read the same map as the events of this
+/// epoch, and keep the arcs of a reference satellite that is in it, so a real slip of it would pass as a clock step.
+/// An event of the same satellite read in this epoch stands, with its own size.
+/// @param ctx            run context (@c owed_steps is emptied)
+/// @param sat_clock_step [in,out] the epoch's clock events
+void clockAnchorTakeOwedSteps(NetworkRunContext& ctx, std::map<std::string, double>& sat_clock_step);
+
 /// @brief The guard: test every folded satellite's generalized predicted
 ///        residual, decouple and mark anchored trips, withdraw their priors and
 ///        re-solve, and run the LOOSE to ANCHORED re-validation.
 ///
-/// Call immediately after the primary `est.solve()` and before the within-epoch RAIM
-/// adaptation (see the file comment).  No-op unless `ctx.knobs.cta_on`.
+/// Call after the primary `est.solve()` and the stop test of the held integers (solve stage 11a), and before the
+/// within-epoch RAIM adaptation (see the file comment).  No-op unless `ctx.knobs.cta_on`.
 ///
 /// @param ctx                 run context (state and counters, mutated)
 /// @param config_             config (unused; the seam signature is uniform)
@@ -495,8 +541,8 @@ void networkFoldColdClockAnchor(NetworkRun& run, const NetworkEpoch& ep, EpochWo
 /**
  * @brief Stage 12 of the network solve: the clock anchor guard between the primary solve and
  *        the within-epoch tier, one call to @ref GnssProcessor::networkClockAnchorGuard "networkClockAnchorGuard".
- * @param run     The run: the estimator may re-solve; ctx carry and the traces are written.
- * @param ep      The epoch, read: se, columns (registered_clock_sats).
+ * @param run     The run: the estimator may re-solve; ctx (carry, counters, wire marks) and the traces are written.
+ * @param ep      The epoch, read: se, columns (registered_clock_sats), events (handover, slip).
  * @param datum   The clock datum (read: plan, datum_changed, changed_consts).
  * @param handoff The post-fit hand-off (read: clock_refloat_sats, empty at this call).
  * @param x_s     [in/out] The shared solution, replaced by a guard re-solve.
@@ -521,8 +567,22 @@ struct ClockAnchorCounters {
     long long cta_floor_hits = 0;        ///< folds where the variance floor bound
     long long cta_trip_nis = 0;          ///< decouples: |w| over network.clock_anchor_k
     long long cta_trip_abs = 0;          ///< decouples: |ê| over network.clock_anchor_abs_m
-    long long cta_trip_slip_clk = 0;     ///< decouples: the IF-TD pools read a satellite clock event (network.cycle_slip.if_phase_td_sat_clock_event) and the fold took the anchored clock LOOSE; 0 with the knob off
-    long long cta_trip_slip_clk_late = 0; ///< trips of the test's backstop: an event satellite whose fold was nevertheless anchored (a fold path that did not read the decision); 0 expected, and 0 with the knob off
+    long long cta_trip_slip_clk = 0;     ///< decouples: an anchored clock folded LOOSE for a clock event (network.cycle_slip.if_phase_td_sat_clock_event or network.clock_anchor_step_release); 0 with both off
+    long long cta_trip_slip_clk_late = 0; ///< trips of the test's backstop: an event satellite whose fold was still anchored (a fold path that did not read the decision); 0 expected, and 0 with both keys off
+    long long cta_step_move_followed = 0; ///< followings of a clock pivot begun at a large step of its clock (network/solve/ClockStepMove.hpp)
+    long long cta_step_move_settled = 0; ///< ...and ended: ten epochs without a large step
+    long long cta_step_move_pivot = 0;   ///< ...the moves of their pinned values
+    long long cta_step_move_read = 0;    ///< (pivot, epoch) in which the step of a clock pivot was read
+    long long cta_step_move_unread = 0;  ///< ...and in which it was not (fewer than five stations)
+    long long cta_step_move_lost = 0;    ///< ...and in which it was read on from a later epoch than its last reading: what it did in between is not known
+    long long cta_step_move_loose = 0;   ///< late readings of a pivot left because the other clocks were loose meanwhile and took what it did
+    long long cta_step_move_late = 0;    ///< late readings of a pivot added to its level...
+    long long cta_step_move_late_quiet = 0; ///< ...and those of them within their own noise, which is large where few stations are back
+    long long cta_step_move_ordinary = 0; ///< named steps of a pivot within their own noise: left alone
+    long long cta_step_move_carried = 0; ///< named large steps applied to the carried value of another satellite
+    long long cta_step_move_none = 0;    ///< ...of a satellite whose clock nothing carried yet: nothing to move
+    long long cta_step_move_split = 0;   ///< steps that fewer than three quarters of the satellite's stations bear out, not applied: stations that moved together
+    double    cta_step_move_max_m = 0.0; ///< ...and the largest step applied (m)
     long long cta_trip_gap = 0;          ///< decouples: per-sat elapsed time over network.clock_anchor_max_gap_s
     long long cta_trip_datum = 0;        ///< decouples: a datum change retired this satellite's frame
     long long cta_trip_ext = 0;          ///< decouples: an external tier (clock monitor / RAIM) already refloated this satellite
@@ -531,9 +591,13 @@ struct ClockAnchorCounters {
     long long cta_resolve_deferred_fault = 0;    ///< the fault-class (nis, abs) share of cta_resolve_deferred_coupled, the rest being backstop trips; the run-end "ZERO in-epoch re-solves" warning leaves these out
     long long cta_resolve_failed = 0;    ///< in-epoch re-solves that threw and were reverted to the anchored solution
     long long cta_datum_kept = 0;           ///< anchored clocks kept engaged at a dense-transformed handover (no datum decouple)
-    long long cta_datum_kept_refused = 0;   ///< armed datum decouples the keep rule refused (no dense edge, no row, a loose fold)
+    long long cta_datum_kept_refused = 0;   ///< clocks the keep rule refused: no dense edge or row, failed self-check, loose fold
     long long cta_recouples = 0;         ///< re-coupling edges: a loose satellite re-earned the anchor
+    long long cta_stop_released = 0;     ///< the share of cta_trip_gap that a stop of the whole network let go alone (network.ring_fix.network_stop_test_level); 0 without the test
+    long long cta_stop_recouples = 0;    ///< ...of those, re-coupled after their first in-band epoch
     long long cta_marks = 0;             ///< per-sat wire discontinuities queued at a decoupling edge
+    long long cta_steps_owed = 0;        ///< satellite clock events taken from an epoch without a stored solution
+    long long cta_recouples_undone = 0;  ///< re-couplings taken back: the epoch ended without a stored solution
     double    cta_max_w = 0.0;           ///< largest |w| seen (any disposition)
     double    cta_max_w_tow = 0.0;       ///< …its epoch
     std::string cta_max_w_sat;           ///< …its satellite
@@ -576,7 +640,7 @@ struct ClockAnchorCounters {
     double    cta_phi_withheld_max_w_phi = 0.0;  ///< the largest |w_phi| among the withheld trips
     double    cta_phi_withheld_max_w_clk = 0.0;  ///< the largest |w_clk| among the withheld trips (below clock_k by construction)
     double    cta_sum_w2 = 0.0;          ///< Σ w², so √(Σw²/n) is the guard's own σ̂₀, a same-statistic cross-check on the census's σ̂₀_clk
-    long long n_readmit_seed_moved    = 0;  ///< nis/abs trips of the anchor guard within kReadmitVerifyWindowS of a clock seed: the data rejected the seed
+    long long n_readmit_seed_moved    = 0;  ///< decouplings, of any cause, of an anchored clock within kReadmitVerifyWindowS of its clock seed
 };
 
 }  // namespace GnssProcessor

@@ -520,9 +520,9 @@ void Application::applyGimIonoUpdate(const GnssTime& current_time,
     std::vector<double> var;    // per-row pseudo-obs variance (m^2)
     std::vector<System> cons;   // constellation, for the common-mode block structure
 
-    // BSSD pivot satellites hold their slant-iono state frozen (value 0,
-    // variance 0) as the rank-fixing datum; they must be excluded from the
-    // pseudo-observation entirely (see the per-row guard below).
+    // BSSD pivot satellites hold their slant-iono state frozen (variance 0) as the rank-fixing datum: a
+    // handover sets its value to 0, a state born at the pivot keeps its seed.  They must be excluded from
+    // the pseudo-observation entirely (see the per-row guard below).
     const std::set<std::string>& frozen_pivots =
         state_manager_->getFrozenPivotSatellites();
 
@@ -532,9 +532,9 @@ void Application::applyGimIonoUpdate(const GnssTime& current_time,
         if (iono_idx < 0 || iono_idx >= static_cast<int>(x.size())) continue;
         // Skip BSSD pivot / any frozen-datum iono row.  A zero-variance state
         // receives zero Kalman gain, so it cannot benefit from the GIM; but
-        // because it shares the per-constellation common-mode block in R, its
-        // spurious innovation (GIM_STEC - 0 ~ 5-30 m) would otherwise leak into
-        // every other same-constellation iono state through the off-diagonal
+        // because it shares the per-constellation common-mode block in R, its spurious
+        // innovation (the whole GIM slant delay, ~5-30 m, where the state is 0) would
+        // otherwise leak into every other same-constellation iono state through the off-diagonal
         // S^-1.  The pivot's datum offset is exactly what the common-mode block
         // is meant to absorb from the *remaining* rows, so it must not appear
         // as a row itself.
@@ -606,6 +606,7 @@ void Application::resolveEpochAmbiguities_(const PppEpochWork& w) {
 
     // 4i2. Integer ambiguity resolution (MLAMBDA).
     if (!ambiguity_resolver_ || !have_applied) return;
+    ambiguity_resolver_->readPostFitRows(w.applied_meas);   // no-op without wl_rounding_receiver_scale
     auto wl_ambs  = cycle_slip_manager_->getResolvedWlAmbiguities();
     auto wl_fracs = cycle_slip_manager_->getResolvedWlFractions();
 
@@ -703,8 +704,8 @@ void Application::dropAtxGatedWlEntries_(const std::string& epoch_prefix,
             const System sys = systemOfSat(sat);
             bool drop = false;
             if (gate_strict) {
-                const bool a1 = ppp_model_->hasFullAtxCoverage(sat, sig1, sys);
-                const bool a2 = ppp_model_->hasFullAtxCoverage(sat, sig2, sys);
+                const bool a1 = ppp_model_->antenna().hasFullAtxCoverage(sat, sig1, sys);
+                const bool a2 = ppp_model_->antenna().hasFullAtxCoverage(sat, sig2, sys);
                 if (!a1 || !a2) { drop = true; ++n_dropped_strict; }
             }
             if (!drop && gate_substituted) {

@@ -171,6 +171,20 @@ namespace GnssProcessor {
         GnssConfig deriveClosedLoopConsumerConfig() const;
 
         /**
+         * @brief The configuration of a station-user (network.station_verdict_return): the built-in
+         *        user's (@ref deriveClosedLoopConsumerConfig) for a station of the network's roster, with
+         *        the station's own RINEX path and a still position (process noise 0).
+         *
+         * A station the verdict took out is proven as a user of the network's own products before it
+         * returns; a still user estimates one position, which the proof compares with the station's held
+         * coordinate (network/qc/StationReturn.hpp).
+         *
+         * @param rinex_path The station's RINEX observation file (its header seeds the antenna).
+         * @return A PPP-RTK consumer @c GnssConfig with position process noise 0.
+         */
+        GnssConfig deriveStationUserConfig(const std::filesystem::path& rinex_path) const;
+
+        /**
          * @brief Shared network-consumer coupling logic (RTA-7(a)).
          *
          * The single definition of the couplings a config needs to consume
@@ -536,13 +550,13 @@ namespace GnssProcessor {
         /**
          * @brief Whether satellites in Earth's umbral shadow should be excluded.
          *
-         * During eclipse seasons GNSS satellites perform block-specific
-         * midnight / noon-turn yaw manoeuvres that this codebase does not
-         * model (no yaw-input data is available to it).  With this flag
-         * enabled, @c ModelGeometry::computeSatelliteGeometry rejects any
-         * satellite whose ECEF position falls inside the cylindrical
-         * Earth–Sun shadow, surfaced as @c DropReason::Eclipsing in the
-         * satellite-status trace.
+         * In the Earth's shadow a satellite leaves the nominal yaw by a law
+         * of its block.  With this flag enabled the model's geometry rejects a
+         * satellite whose ECEF position falls inside the cylindrical Earth–Sun
+         * shadow, surfaced as @c DropReason::Eclipsing in the satellite-status
+         * trace: every one, or, with @c processing.enable_eclipse_attitude,
+         * those whose block has no shadow law or is left out near beta 0
+         * (@c Geometry::eclipseExclusionApplies).
          *
          * Configured via @c processing.exclude_eclipsing_satellites.
          * Default false to preserve legacy behavior.
@@ -989,6 +1003,36 @@ namespace GnssProcessor {
         ///         and writes nothing.
         bool ambLevelCheck() const { return amb_level_check_; }
 
+        /// @brief Measure-only covariance audit (@c processing.cov_audit, default false).
+        ///
+        /// After each step of the real-time epoch that may write the covariance, and after each measurement
+        /// update and pseudo-observation, the smallest variance, the largest asymmetry and the eigenvalue range
+        /// of the covariance go to logs/cov_audit.csv (with the update's R range and the innovation covariance's
+        /// smallest eigenvalue and condition number).  See @ref CovarianceAudit.
+        ///
+        /// @return True when the audit runs; false (default) computes and writes nothing.
+        bool covAudit() const { return cov_audit_; }
+
+        /// @brief Start of the covariance audit's dump window (@c processing.cov_audit_dump_from_s).
+        /// @return GPS seconds of week; negative (default -1) writes no matrices.
+        double getCovAuditDumpFromS() const { return cov_audit_dump_from_s_; }
+
+        /// @brief End of the covariance audit's dump window, inclusive (@c processing.cov_audit_dump_to_s).
+        /// @return GPS seconds of week (default -1).
+        double getCovAuditDumpToS() const { return cov_audit_dump_to_s_; }
+
+        /// @brief Exact symmetrization of covariance matrices (@c processing.enable_exact_symmetrize, default false).
+        ///
+        /// Seventeen sites (the measurement update's covariance and its post-fit residual covariance, the predict
+        /// kernel, the smoother, the integer searches and their covariance builds, the network's carried integer
+        /// store, the innovation screen) remove round-off asymmetry with math::symmetrize.  On, the average of the
+        /// matrix and its transpose is evaluated into a temporary and the result is exactly symmetric; off, the
+        /// earlier in-place average runs, which aliases and keeps one quarter of the asymmetry (see
+        /// math/Symmetrize.hpp).  The loader sets the process-wide switch (math::setExactSymmetrize) from this key.
+        ///
+        /// @return True when math::symmetrize is exact; false (default) keeps the earlier spelling, byte-identical.
+        bool enableExactSymmetrize() const { return enable_exact_symmetrize_; }
+
         /// @brief Samples per satellite before the level test may run
         ///        (@c processing.amb_level_check_window_ep, default 20 = 10 min at
         ///        30 s).
@@ -1081,6 +1125,31 @@ namespace GnssProcessor {
         ///         negative configured value is replaced by 1.0 at load.
         double getInnovationScreenCodeFloorM() const { return innovation_screen_code_floor_m_; }
 
+        /// @brief The consumer's gross-error test of each satellite's code before the seed,
+        ///        the slip detectors and the measurement update
+        ///        (@c processing.gross_row_test, default @c "off" = nothing is measured and
+        ///        nothing is written, byte-identical).
+        ///
+        /// Every later test of the consumer reads a state that has already absorbed a gross
+        /// row (the post-fit peel, the slip detectors, the seed of a returning satellite's
+        /// ambiguity).  This test reads the raw code prefits of the epoch: per satellite, the
+        /// range estimate of its code bands with a free ionosphere, about the median of its
+        /// constellation, against the larger of its stated sigma (code noise plus the predicted
+        /// position along the line of sight) and the epoch's robust spread; with three or more
+        /// bands also the band-fit residual, centred within its band set.  The level is fixed at
+        /// alpha 1e-6 per satellite-epoch; a constellation with more than a quarter of its
+        /// satellites over the bar abstains.  @c "measure" computes, traces
+        /// (@c logs/gross_row_test.csv) and counts, and acts on nothing.  @c "act" also acts on
+        /// the declared satellites: one without an ambiguity state leaves the epoch whole (it is
+        /// seeded at its first clean epoch); one with carried ambiguities loses its code rows
+        /// before the seed, the slip detectors and the update.  The L1 phase half is computed and
+        /// traced in both modes and never acts.  The closed-loop harness derives it from
+        /// @c network.closed_loop.gross_row_test.
+        /// See @c RealTimeEngine::testGrossRows_ and @c gross_row::evaluateGrossRows.
+        ///
+        /// @return "off" (default), "measure" or "act".
+        const std::string& getGrossRowTest() const { return gross_row_test_; }
+
         /**
          * @brief The consumer's response to a code signal whose satellite code bias is missing
          *        from the stream (@c processing.ssr_code_bias_gap_response, derived from
@@ -1107,6 +1176,20 @@ namespace GnssProcessor {
         ///        tested (@c processing.ssr_code_bias_gap_window_ep, default 120).
         /// @return Epochs; a value below 1 is replaced by 120 at load.
         int getSsrCodeBiasGapWindowEp() const { return ssr_code_bias_gap_window_ep_; }
+
+        /**
+         * @brief Whether the test of a hold after a missing code bias returns takes the model's
+         *        antenna corrections of each band (@c processing.ssr_code_bias_gap_antenna, derived
+         *        from @c network.closed_loop.code_bias_gap_antenna; default false, byte-identical).
+         *
+         * As built, the test compares the held wide lane with the receiver's uncorrected code and
+         * phase; a satellite whose antenna offsets differ between the bands then reads up to 2.4
+         * wide-lane cycles off (GPS III).  Without effect while the response is "off"
+         * (realtime/CodeBiasGap.hpp).
+         *
+         * @return True when the corrections are in the test.
+         */
+        bool ssrCodeBiasGapAntenna() const { return ssr_code_bias_gap_antenna_; }
 
         /**
          * @brief obs↔SSR sync master toggle (real-time, live-SSR source only).
@@ -1458,10 +1541,30 @@ namespace GnssProcessor {
         }
 
         /**
-         * @brief Gets the residual threshold for outlier detection.
-         * @return Residual threshold value.
+         * @brief Gets the post-fit screen's bound on the standardized residual.
+         *
+         * The filter's post-fit screen (KalmanFilter::validatePostFitResiduals) takes the row with the
+         * largest |r / sqrt((R - H P+ H^T)_ii)| above this bound, excludes it (code) or resets or floors it
+         * (phase), and solves again.  JSON @c filter.postfit_residual_threshold, default 6.0 (the value the
+         * screen has always used; under N(0,1) a two-sided level of 2e-9 per row).
+         *
+         * @return The bound, in units of the row's own post-fit sigma (> 0).
          */
         double getResidualThreshold() const { return residual_threshold_; }
+
+        /**
+         * @brief True when the post-fit screen's events are written out (observability only).
+         *
+         * JSON @c filter.trace_postfit_screen, default false.  When true, the real-time engine collects one
+         * row per post-fit exclusion, phase action, Huber inflation, complete reset and code re-admission
+         * (written by the consumer replay to @c logs/closed_loop_postfit_screen.csv), logs a line for every
+         * phase reset of a satellite the ambiguity resolver holds (a hold release of its own kind, telemetry
+         * only) and prints the screen's counter block at the run end.  It changes no estimate: false is
+         * byte-identical, and true differs only by the new file and log lines.
+         *
+         * @return true when the post-fit screen trace is armed.
+         */
+        bool tracePostfitScreen() const { return trace_postfit_screen_; }
 
         /**
          * @brief Check if the a-posteriori variance factor (σ̂₀²) is computed.
@@ -1553,8 +1656,68 @@ namespace GnssProcessor {
         bool innovationIdentification() const { return innovation_identification_; }
 
         /**
-         * @brief Gets the percentage of bad measurements allowed.
-         * @return Bad measurement percentage.
+         * @brief A pivot the identification names gets a forced handover
+         *        (@c estimation.innovation_identification_pivot_handover).
+         *
+         * Read only with @ref innovationIdentification.  The pivot of a between-satellite difference has no
+         * ambiguity state to reset, so a named pivot is otherwise left to the worst-row rule, which resets
+         * another satellite while the pivot's slip stays in every row.  With this key, when the epoch's
+         * innovations name the pivot clear of the others and its slip estimate reaches the sub-cycle floor
+         * on a signal, the post-fit test requests the forced pivot handover the coherent pivot detector
+         * requests (unless that detector already did), and the same identity then resets the old pivot's
+         * ambiguities on the rebuilt rows.  Off (default): byte-identical.
+         *
+         * @return true when a named pivot gets a forced handover; false (default).
+         */
+        bool innovationIdentificationPivotHandover() const { return innovation_identification_pivot_handover_; }
+
+        /**
+         * @brief The identification acts on the first of two significant candidates and tests again within the
+         *        epoch (@c estimation.innovation_identification_iterate).
+         *
+         * Read only with @ref innovationIdentification and @ref innovationIdentificationPivotHandover.  When the
+         * first candidate is over its point and a second is over its point given the first, and the two are
+         * separable (the misidentification probability Phi(-sqrt(T_A) sqrt((1 - rho) / 2)) at most the
+         * identification's rate, rho the largest canonical correlation of their slip columns), the first gets the
+         * response of a clear identity; after a response, the next update pass computes the identification again
+         * (the first pass's measurement noise, the acted satellites' rows out), until nothing is significant, the
+         * two leading candidates are not separable, or the acted slip columns would take more than half of the
+         * epoch's phase rows.  Not separable: both candidates' phase rows are left out of the epoch's update, no
+         * state reset (the pivot: forced handover, then its rows left out).  At an epoch where the identification
+         * acted or ended not separable, the worst-row rule leaves a held ambiguity's row out instead of
+         * re-seeding it from code.  Off (default): byte-identical.
+         *
+         * @return true when the identification acts and tests again; false (default).
+         */
+        bool innovationIdentificationIterate() const { return innovation_identification_iterate_; }
+
+        /**
+         * @brief The size of a slip from which the identification resets the satellite it names though no post-fit row
+         *        is over its limit (@c estimation.innovation_identification_unprompted_slip_m, metres).
+         *
+         * Read only with @ref innovationIdentification, and not with @ref innovationIdentificationIterate.  The
+         * post-fit test acts only on a row over its limit, and a slip that the update takes in leaves none.  With this
+         * key, a satellite that the epoch's innovations name clear of the others is reset then too, if all of this holds:
+         * - its slip is on two phases and reaches this size in their ionosphere-free combination (a satellite with one
+         *   phase or with three has no one such combination);
+         * - the step of this epoch reaches it too: the size less what the post-fit residuals of the epoch before
+         *   already held of it;
+         * - it is neither held nor the pivot;
+         * - at least four other satellites measure the epoch.
+         * 0 (default): off, byte-identical.
+         *
+         * @return The size (m); 0 is off.
+         */
+        double innovationIdentificationUnpromptedSlipM() const { return innovation_identification_unprompted_slip_m_; }
+
+        /**
+         * @brief Gets the post-fit screen's complete-reset share.
+         *
+         * When the rows the screen has removed in an epoch exceed this share of the rows the epoch started
+         * with, the screen gives up peeling and resets the filter's covariance (the complete-reset backstop).
+         * JSON @c filter.postfit_bad_share, default 0.5 (the value the screen has always used).
+         *
+         * @return The share, in (0, 1].
          */
         double getBadMeasPercent() const { return bad_meas_percent_; }
 
@@ -2347,10 +2510,9 @@ namespace GnssProcessor {
          * channel the Kaula prior uses for satellite OSBs.  The between-station
          * differences are estimable, so the prior does not move them; the
          * common mode has almost no data information, so the prior sets it to
-         * zero mean over receivers.  It is not a post-reduce cross-station
-         * @ref NetworkNormalEquations::SumZeroGauge, because
-         * @c NetworkEstimator::solve does not compose a post-reduce Woodbury
-         * gauge with the DD priors.  Requires @c estimation.estimate_ifb:
+         * zero mean over receivers.  It is not a gauge folded across stations after
+         * the reduction, because two such folds (the DD priors are one) do not
+         * compose: each reads the unmodified local factors.  Requires @c estimation.estimate_ifb:
          * without an explicit receiver-DCB state there is nothing to gauge and
          * the toggle is inert (warned).  Default false ⇒ byte-identical.
          *
@@ -2475,6 +2637,42 @@ namespace GnssProcessor {
          * @return The rule.
          */
         NetworkBrdcSelect networkBrdcSelect() const { return network_brdc_select_; }
+
+        /**
+         * @brief Whether the broadcast orbit and clock a priori takes the Galileo F/NAV records only
+         *        (@c network.brdc_galileo_source "fnav"; read only under @c brdc_rts).
+         *
+         * The IGS merged navigation files carry an F/NAV record (the (E1, E5a) clock) and an I/NAV record (the
+         * (E1, E5b) clock) per Galileo upload.  Default "any": every record is fed and of two records of one toc
+         * the later in file order stays (I/NAV in the IGS files).  "fnav": the network's ephemeris store accepts
+         * the F/NAV records only, and the product's S line names the source (@c galsrc=fnav) for its users.
+         *
+         * @return True for "fnav".
+         */
+        bool networkBrdcGalileoFnav() const { return network_brdc_galileo_fnav_; }
+        /**
+         * @brief Whether the broadcast orbit and clock a priori feeds each record at its transmission time
+         *        (@c network.brdc_feed "transmission"; read only under @c brdc_rts).
+         *
+         * Default "toc": each record of the navigation file enters the network's ephemeris store at its toc, so a GPS
+         * record enters about two hours after a receiver could hold it and a Galileo record about eleven minutes
+         * before.  "transmission": each record enters at its transmission time plus @ref networkBrdcSwitchDelayS, as
+         * a live network holds the records of its stream, and the product's S line names the rule and the delay
+         * (@c brdcfeed=transmission,brdcswitch=\<s\>) for its users.
+         *
+         * @return True for "transmission".
+         */
+        bool networkBrdcFeedTransmission() const { return network_brdc_feed_transmission_; }
+        /**
+         * @brief The switch delay of the transmission feed in seconds (@c network.brdc_switch_delay_s, default 0).
+         *
+         * The network keeps evaluating and stamping the records it holds until a new record is this many seconds old
+         * since its transmission, so a user whose own lag is below it holds every record the network stamps.  Read
+         * only with @c network.brdc_feed "transmission"; 0 to 3600 s.
+         *
+         * @return The delay in seconds.
+         */
+        double networkBrdcSwitchDelayS() const { return network_brdc_switch_delay_s_; }
 
         /**
          * @brief The broadcast a priori clock follows the network's own phase
@@ -4468,7 +4666,7 @@ namespace GnssProcessor {
          * @brief Per-station T0 cycle-slip repair for the carried ambiguities
          *        (phase-leveling Increment 2; @c network.cycle_slip.turbo_edit).
          *
-         * When on (and @ref networkPhaseLeveling is on), each non-pivot station runs
+         * When on (and @ref networkPhaseLeveling is on), each station of @ref networkStationNeedsSlipDetectors runs
          * a persistent MW + GF TurboEdit detector pair every epoch; a confident
          * per-(sat,signal) integer slip @c dN is applied as a continuous,
          * covariance-preserving shift to the carried ambiguity
@@ -4477,7 +4675,7 @@ namespace GnssProcessor {
          * to other mechanisms (later increments).  Default false keeps the
          * carry-only path (Increment 1) byte-identical.
          *
-         * @return True when each non-pivot station runs a persistent MW + GF TurboEdit detector
+         * @return True when each station that needs slip detectors runs a persistent MW + GF TurboEdit detector
          *         pair and applies confident integer slip repairs to the carried ambiguity
          *         (@c network.cycle_slip.turbo_edit); false (default) keeps the carry-only path.
          *         Effective only with @c networkPhaseLeveling.
@@ -4535,10 +4733,10 @@ namespace GnssProcessor {
          * pending-reseed so PASS B re-estimates it from this epoch's data).  It
          * never applies an integer, so unlike the TurboEdit MW+GF repair path it
          * is valid at the 30 s product rate (the GF ionospheric drift that
-         * corrupts a 30 s integer repair is not used).  Non-pivot stations only;
-         * the refloat is meaningful only with @ref networkPhaseLeveling on
-         * (without it, the detector is diagnostic).  Default false
-         * keeps the solve byte-identical.
+         * corrupts a 30 s integer repair is not used).  The stations of
+         * @ref networkStationNeedsSlipDetectors get a detector, and the datum station too with
+         * @ref networkCycleSlipDatumStationDetect, but only with @ref networkPhaseLeveling on: without it none
+         * is built.  Default false keeps the solve byte-identical.
          *
          * @return True when the MW detector runs on the network and refloats an ambiguity on a
          *         confident wide-lane jump or an LLI flag (@c network.cycle_slip.mw_detect); false
@@ -4592,6 +4790,17 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief Whether a loss-of-lock digit counts at a network station only on a phase the station's model takes
+         *        (@c network.cycle_slip.lli_modelled_signals_only).
+         * @return True when, at every place of the network that reads the digits (network/slip/LossOfLock.hpp), a digit
+         *         on another phase of the file (Galileo E6 beside E1 and E5a) is passed over: it withholds no wide-lane
+         *         sample, is no evidence for the common-band verdict and does not count toward the station's
+         *         credibility.  A phase is taken once the model has observed it on the satellite.  Default false: a
+         *         digit on any phase counts.
+         */
+        bool networkCycleSlipLliModelledOnly() const { return network_cycle_slip_lli_modelled_only_; }
+
+        /**
          * @brief Whether a station carries arcs that are not gauge-pinned, and so needs the slip detectors (MW and
          *        IF-TD): the one rule both detector construction sites read.
          * @param is_pivot The station is the legacy pivot (station 0, the clock-datum station).
@@ -4616,8 +4825,8 @@ namespace GnssProcessor {
          * so the carry re-estimates them from this epoch's data), with no MW/GF
          * confirmation and no integer repair.  The refloat action is meaningful
          * only with @ref networkPhaseLeveling on; with the carry off the detector
-         * runs as a pure diagnostic.  Non-pivot stations
-         * only.  Default false keeps the snapshot/carry solve byte-identical.
+         * runs as a pure diagnostic.  The stations of @ref networkStationNeedsSlipDetectors get
+         * a detector.  Default false keeps the snapshot/carry solve byte-identical.
          *
          * @return True when the network IF-phase triple-difference slip detector is on
          *         (@c network.cycle_slip.if_phase_td); false (default) keeps the snapshot/carry
@@ -5470,6 +5679,30 @@ namespace GnssProcessor {
         bool networkCodeDatumTimeLinked() const { return network_code_datum_time_linked_; }
 
         /**
+         * @brief Leave a code-bias satellite set change out of the code discontinuity counters under the
+         *        time-linked code datum (@c network.code_disc_skip_set_change).
+         *
+         * The emitter steps the code counters of every satellite of a (constellation, signal) channel whose
+         * satellite set changed since the previous emission (a rise or a set), because under the legacy
+         * zero-target datum the channel's sum-to-zero target moves by the departed or arrived bias over the
+         * set size.  Under @ref networkCodeDatumTimeLinked the sum-to-zero row spans the veterans with the
+         * previous epoch's sum as its target, so a membership change does not move the target, and the step
+         * declares a re-reference that did not happen (Oregon bed, days 316 and 318: every rise or set, about
+         * 92 epochs a day, value change p99 0.4 mm).  A user answering each step returns its receiver-satellite
+         * code-bias states to their prior.  Armed, that set-change term is dropped from the code-counter rule
+         * (NetworkProductEmitter::setCodeDiscSkipSetChange); the band-set trigger, the forced marks, the
+         * re-seed marks of the time-linked datum (a channel with no veteran, an ionosphere-free pin split
+         * forced to the 0 seed) and the value-jump test still step the counter.
+         *
+         * Refused at load (fatal) without @ref networkCodeDatumTimeLinked.  It changes the counters on the
+         * wire, so it travels in the S contract (@c cbsetskip=1) and is in the snapshot fingerprint.  Default
+         * false = the set-change term stays (byte-identical).
+         *
+         * @return True when a code channel's set change no longer steps its code counters.
+         */
+        bool networkCodeDiscSkipSetChange() const { return network_code_disc_skip_set_change_; }
+
+        /**
          * @brief Hold the surviving column when a satellite's IF pin pair loses one leg
          *        (@c network.code_pin_single_leg_hold).
          *
@@ -5865,8 +6098,8 @@ namespace GnssProcessor {
          * not).  This is the spec's D6-v2 trigger condition, met in a field A/B
          * (datum-invariant DD step 0.085 → 10–100 cyc/epoch).  The carry folds a
          * per-epoch prior toward the previous δ̂_{r,σ} with variance
-         * @c var + q·gap: the minimal local realization of D6 v2 (no shared-border
-         * promotion, no coupling-row footprint).  Default 3e-6 m²/s admits ~0.1 m/h
+         * @c var + q·gap: the minimal local realization of D6 v2 (no shared-border promotion, and no coupling row
+         * unless @ref networkPhaseDatumEq34RpbInBlock puts it in the block).  Default 3e-6 m²/s admits ~0.1 m/h
          * physical receiver-bias drift while suppressing dm-level per-epoch bounce.
          * 0 disables (v1 behaviour).  Inert unless @ref networkPhaseDatumEq34.
          *
@@ -5952,6 +6185,23 @@ namespace GnssProcessor {
         bool networkPhaseDatumEq34LongevityElection() const {
             return network_phase_datum_eq34_longevity_election_;
         }
+
+        /**
+         * @brief The eq34 spanning tree grown from the highest links
+         *        (@c network.phase_datum_eq34_highest_first).
+         *
+         * When on, every new tree edge is the link of the highest satellite elevation among all
+         * that join the part of the tree already hung to a vertex outside it, one edge at a time.
+         * Unlike @ref networkPhaseDatumEq34LongevityElection, which orders each vertex's own links
+         * and keeps the tree as shallow as the breadth-first one, it looks at the whole hung part
+         * and may grow long chains.  Edges kept from the last election and held links keep their
+         * precedence, and the tests a new edge must pass are unchanged.  Inert unless
+         * @ref networkPhaseDatumEq34.  Defined out of line: this header only declares NetworkConfig.
+         *
+         * @return True when new tree edges are taken highest first; false (default) grows the tree
+         *         breadth first.
+         */
+        bool networkPhaseDatumEq34HighestFirst() const;
 
         /**
          * @brief Extend-only sticky-tree membership across momentary row gaps
@@ -6274,6 +6524,15 @@ namespace GnssProcessor {
         /// stiff prior would fold an arbitrarily old value as if it were 30 s old.
         /// @return Staleness bound, in seconds (@c network.clock_anchor_max_gap_s); 120 by default.
         double networkClockAnchorMaxGapS() const { return network_clock_anchor_max_gap_s_; }
+        /**
+         * @brief Whether an anchored clock's age counts from the last epoch that stored its value
+         *        (@c network.clock_anchor_age_from_stash).
+         * @return True when an epoch that folds the carried clocks and then ends without a stored solution (above the
+         *         sigma0 ceiling, a failed solve) leaves their ages as they were, so the staleness bound
+         *         (@ref networkClockAnchorMaxGapS) counts through a run of such epochs, as it does through epochs the
+         *         rank gate withholds.  Default false: the fold's own epoch counts, and the bound never acts there.
+         */
+        bool networkClockAnchorAgeFromStash() const { return network_clock_anchor_age_from_stash_; }
         /// @brief Trip threshold on |w|, the standardized generalized predicted residual
         /// (posterior − prior, common-mode removed, over √(P⁻ − P⁺)).  Empirical:
         /// read off the measured prior-residual ladder, never from the stochastic
@@ -7118,7 +7377,7 @@ namespace GnssProcessor {
          * An earlier loose-prior quarantine was rejected because its
          * information sat numerically at the rank-gate cutoff, so it either
          * tripped the gate or survived by coincidence.  This prior avoids that
-         * failure mode by construction: its information @f$1/σ^2@f$ must land at
+         * failure mode by construction: its information @f$1/\sigma^2@f$ must land at
          * least two decades above the armed cutoff (@c rank_gate_tol · max(λmax,1))
          * of every config it ships in.  The producer computes that margin from the
          * epoch's own λmax and logs it once; a margin under two decades warns,
@@ -7264,11 +7523,11 @@ namespace GnssProcessor {
          * transformed along the structural clock null direction
          * @ref GnssProcessor::NetworkSbasis::clockNullDirection "NetworkSbasis::clockNullDirection": @f$c_0 = x_q/v_c[q]@f$ with q
          * the incoming pivot, @f$x \leftarrow x - v_c c_0@f$, @f$\mathrm{var}
-         * \leftarrow \mathrm{var} + v_c[i]^2\,\mathrm{var}_q@f$ (the conservative
-         * diagonal dispersion bump of §8.1; the full @f$SDS^\top@f$ is deferred by
-         * §8.8).  The D2 shared-carry fold is then not skipped for it, so the prior
-         * folds in the new datum instead of being discarded.  The emitted wire
-         * still steps by the datum delta by design; this is a producer-internal
+         * \leftarrow \mathrm{var} + v_c[i]^2\,\mathrm{var}_q@f$.  The diagonal bump leaves out the covariance with q.
+         * It overstates the variance of a clock positively correlated with q, but the common level of the clocks and
+         * the phase bias of q can come out too tight; @ref networkHandoverStransformDense is the full transform.  The
+         * D2 shared-carry fold is then not skipped for that constellation, so the prior folds in the new datum instead
+         * of being discarded.  The emitted wire still steps by the datum delta by design; this is a producer-internal
          * continuity fix, not a consumer fix.
          *
          * Requires @ref networkScopedHandoverResponse (inert and warned otherwise):
@@ -9159,6 +9418,22 @@ namespace GnssProcessor {
         double getBssdPivotMinElevation() const { return bssd_pivot_min_elevation_deg_; }
 
         /**
+         * @brief Whether a satellite needs states in the filter to become the BSSD pivot
+         *        (JSON @c estimation.between_satellite_sd.pivot_needs_state).
+         *
+         * The ambiguities and ionospheres of a constellation are kept relative to its pivot,
+         * and a handover converts them with the new pivot's own states.  A satellite that has
+         * just entered has none, so nothing is converted and the states stay relative to the
+         * old pivot while the rows are differences against the new one.  When true, such a
+         * satellite is refused as the pivot (@c PivotManager::pivotHoldingStates gives the
+         * order of what is taken instead).
+         *
+         * @return True when a satellite without states is refused; false (default) elects it
+         *         as before.  Both settings count and log.
+         */
+        bool bssdPivotNeedsState() const { return bssd_pivot_needs_state_; }
+
+        /**
          * @brief Minimum |median SD residual|, in cycles of the band's
          *        wavelength, required to flag a pivot slip.
          *
@@ -9432,10 +9707,12 @@ namespace GnssProcessor {
         /**
          * @brief The user's time-correlated phase state as configured (@c estimation.phase_colour_state).
          *
-         * One band-common, phase-only Gauss-Markov term per satellite at the user (the network's phase-colour family,
-         * card GL5U2), with sigma(e) = network.phase_colour_sigma_zen_m / sin(max(e, network.phase_colour_elev_floor_deg))
-         * and tau = network.phase_colour_tau_s.  The configured values are an instrument for the simulator's truth bed
-         * only; the field waits for a same-run fit.  Read through @ref userPhaseColourState.  Off (default):
+         * One band-common, phase-only Gauss-Markov term per satellite at the user (the network's phase-colour family),
+         * with sigma(e) = sigma_zen / sin(max(e, floor)) and correlation time tau.  A network run takes sigma_zen, tau
+         * and the floor from the user's dose keys (network.closed_loop.user_colour_sigma_zen_m / _tau_s /
+         * _elev_floor_deg) where set, else from the network keys (network.phase_colour_sigma_zen_m / _tau_s /
+         * _elev_floor_deg).  A single-receiver run reads none of these keys: it takes the defaults of the network
+         * keys, whatever its file sets.  Read through @ref userPhaseColourState.  Off (default):
          * byte-identical.
          *
          * @return true when the key is set.
@@ -9449,6 +9726,83 @@ namespace GnssProcessor {
          * @return true when the user's state is armed here.
          */
         bool userPhaseColourState() const { return user_phase_colour_armed_; }
+
+        /**
+         * @brief The one predicate for "this filter carries a phase-colour column" (one per satellite, +1 on every
+         *        phase row), read by the three gates: the family's birth gate (@c StateManager), the required-state
+         *        census (@c MeasurementModel::ensureRequiredStates) and the observation equation's term.
+         *
+         * True when the user's state is armed here (@ref userPhaseColourState), or when @c network.phase_colour_state
+         * is true and this is not a closed-loop consumer derived with @c network.closed_loop.user_colour_own_key_only.
+         * Without that key (default) the value equals the former inline test
+         * <tt>network.phase_colour_state || userPhaseColourState()</tt> on every configuration; the producer never
+         * carries the mark, so its stations are unchanged by the key.
+         * @return true when a phase-colour column is armed in this filter.
+         */
+        bool phaseColourColumnArmed() const;
+
+        /**
+         * @brief True when this configuration is the closed-loop consumer derived with
+         *        @c network.closed_loop.user_colour_own_key_only (@ref deriveClosedLoopConsumerConfig).
+         * @return true when the network's colour key arms no column in this filter.
+         */
+        bool userColourOwnKeyOnly() const { return user_colour_own_key_only_armed_; }
+
+        /**
+         * @brief Zenith sigma of the user's phase-colour state in force in this filter, m.
+         *
+         * @c network.closed_loop.user_colour_sigma_zen_m when the closed-loop consumer was derived with it set
+         * (@ref deriveClosedLoopConsumerConfig), otherwise @c network.phase_colour_sigma_zen_m, which a single-receiver
+         * run does not read (it keeps the default).  Read by the user's Gauss-Markov state only: its stationary sigma
+         * sigma(e) = sigma_zen / sin(max(e, floor)).  Defined out of line (it reads the network section).
+         * @return sigma_zen in metres, > 0.
+         */
+        double userColourSigmaZenM() const;
+
+        /**
+         * @brief Correlation time of the user's phase-colour state in force in this filter, s.
+         *
+         * @c network.closed_loop.user_colour_tau_s when set on the derived consumer, else @c network.phase_colour_tau_s
+         * (the default in a single-receiver run).  Read by the user's state transition and process noise only.
+         * @return tau in seconds, > 0.
+         */
+        double userColourTauS() const;
+
+        /**
+         * @brief Elevation floor of the user's phase-colour sigma(e) in force in this filter, deg.
+         *
+         * @c network.closed_loop.user_colour_elev_floor_deg when set on the derived consumer, otherwise
+         * @c network.phase_colour_elev_floor_deg (the default in a single-receiver run).
+         * @return the floor in degrees, in [0, 90).
+         */
+        double userColourElevFloorDeg() const;
+
+        /**
+         * @brief Which of the user's dose keys are set, for the start and run-end lines.
+         * @return empty when none is set (the dose is the network keys', the text unchanged); otherwise
+         *         " (network.closed_loop.<keys> set; the rest from the network keys)".
+         */
+        std::string userColourDoseSource() const;
+
+        /**
+         * @brief One line naming the phase-colour column this filter carries, for the user's toggle-log and run-end
+         *        lines: none; the network key's constant column with its birth sigma (no decay, no process noise); or
+         *        the user's Gauss-Markov state with its law (sigma_zen, elevation floor, tau).
+         * @return the text, e.g. "none (network.phase_colour_state true, left out by
+         *         network.closed_loop.user_colour_own_key_only)".
+         */
+        std::string phaseColourColumnText() const;
+
+        /**
+         * @brief True when this configuration is the closed-loop consumer derived with
+         *        @c network.closed_loop.rx_sat_code_bias (@ref deriveClosedLoopConsumerConfig): the
+         *        receiver-satellite code-bias family is armed on the built-in user although the
+         *        configuration is in network mode.  Never true for the network producer or for a
+         *        single-receiver run (which arms the family through
+         *        @c estimation.estimate_rx_sat_code_bias alone).
+         * @return true when the family is armed on the derived consumer.
+         */
+        bool userRxSatCodeBiasArmed() const { return user_rx_sat_code_bias_armed_; }
 
         /**
          * @brief Std (m) the receiver code-bias state is re-inflated to on a
@@ -10248,6 +10602,33 @@ namespace GnssProcessor {
         bool getArNlPairSigmaTest() const { return ar_nl_pair_sigma_test_; }
 
         /**
+         * @brief The floor of the pair test for settled arcs
+         *        (@c estimation.ambiguity_resolution.nl_pair_test_floor_cyc).
+         *
+         * Read only with @ref getArNlPairSigmaTest.  Above 0, a pair whose arcs have all stood for
+         * @ref getArNlPairTestFloorMinAgeS is tested on the variance (scale * sigma)^2 + floor^2: the formal
+         * sigma of an old arc leaves out the phase errors that do not average over an hour.  A younger pair
+         * is tested as without the floor.  Not the floor of the search (@c nl_sigma_floor_cyc), which every
+         * pair has and which this test does not read.  0 (default): no floor, byte-identical.  A negative
+         * value is read as 0 with a warning.
+         *
+         * @return The floor [narrow-lane cycles]; 0 for none.
+         */
+        double getArNlPairTestFloorCyc() const { return ar_nl_pair_test_floor_cyc_; }
+
+        /**
+         * @brief How long every arc of a pair must have stood for the pair test's floor
+         *        (@c estimation.ambiguity_resolution.nl_pair_test_floor_min_age_s).
+         *
+         * Counted from the arc's first epoch, or from its last reset; a pair's arcs are those of its two
+         * satellites on both primary signals.  0: every pair has the floor.  A negative value is read as
+         * the default with a warning.
+         *
+         * @return The age [s]; 600 by default.
+         */
+        double getArNlPairTestFloorMinAgeS() const { return ar_nl_pair_test_floor_min_age_s_; }
+
+        /**
          * @brief The pair form's settle condition
          *        (@c estimation.ambiguity_resolution.nl_pair_settle_test).
          *
@@ -10261,29 +10642,145 @@ namespace GnssProcessor {
         bool getArNlPairSettleTest() const { return ar_nl_pair_settle_test_; }
 
         /**
+         * @brief A pair the resolver holds stays held for the pair form's conditions through a change
+         *        of reference satellite (@c estimation.ambiguity_resolution.nl_pair_held_through_reference).
+         *
+         * Read only with a condition of the pair form (@ref getArNlPairSettleTest,
+         * @ref getArNlPairCommonTest, @ref getArNlPairSmallCallOdds).  The conditions test the new
+         * arcs of a call, those with a narrow-lane sigma above 0.01 cycle.  When the reference
+         * satellite of held pairs is lost, each pair left is the difference of two holds and can read
+         * above that bound (0.0123 cycle at a hold variance of 1e-7 m^2 on GPS L1/L2), where it is a
+         * new arc whose variance no data lowers, and the settle condition then refuses every call.
+         * With this key a pair both of whose signals are at the hold's own scale in the covariance is
+         * no new arc, whichever satellite it is expressed against.  Off (default): byte-identical.
+         *
+         * @return true when a hold is carried through a change of reference satellite.
+         */
+        bool getArNlPairHeldThroughReference() const { return ar_nl_pair_held_through_reference_; }
+
+        /**
          * @brief The pair form's common-fraction condition
          *        (@c estimation.ambiguity_resolution.nl_pair_common_test).
          *
-         * Read only with @ref getArNlPairSigmaTest.  A call whose new arcs' signed fractions share
-         * a common part, |mean| / (sd / sqrt(n)) above Student's t(n - 1) at alpha 0.01 with 3 arcs
-         * or more, is refused and counted as a pivot event.  Off (default): byte-identical.
+         * Read only with @ref getArNlPairSigmaTest.  The new arcs of a call are tested per pivot
+         * group (one reference satellite and one pair of signals, so two constellations are never
+         * pooled).  A group of n >= 3 new arcs whose signed fractions share a common part,
+         * |mean| / (sd / sqrt(n)) above Student's t(n - 1) at alpha 0.01 / G over the call's G such
+         * groups, refuses the whole call, counted as a pivot event.  Off (default): byte-identical.
          *
          * @return true when the common-fraction condition is in force.
          */
         bool getArNlPairCommonTest() const { return ar_nl_pair_common_test_; }
 
         /**
+         * @brief Which new arcs the common-fraction condition reads together
+         *        (@c estimation.ambiguity_resolution.nl_pair_common_scope).
+         *
+         * Read only with @ref getArNlPairCommonTest.
+         *  - "group" (default): each pivot group by itself, at 0.01 / G over the call's G tested groups.
+         *  - "call": the new arcs of the whole call, at 0.01.
+         *  - "fisher": as "group", and besides it the tested groups' probabilities combined by Fisher's
+         *    rule, refused under 0.01 / G: groups that each come close to refusing count together.
+         *
+         * A call of one pivot group (every call of a one-system run) is the same in all three.  Any
+         * other value is refused at load.
+         *
+         * @return The scope of the common-fraction condition.
+         */
+        CommonFractionScope getArNlPairCommonScope() const { return ar_nl_pair_common_scope_; }
+
+        /**
          * @brief The pair form's small-call rule
          *        (@c estimation.ambiguity_resolution.nl_pair_small_call_odds).
          *
-         * Read only with @ref getArNlPairSigmaTest.  A call with fewer new arcs than the
-         * common-fraction test needs (3) is refused when any new arc's log-odds of its nearest
-         * integer against the next one, (1 - 2|f|) / (2 sigma^2), is under ln 1e6 (the ring fix's
-         * level).  Off (default): byte-identical.
+         * Read only with @ref getArNlPairSigmaTest.  A pivot group (@ref getArNlPairCommonTest) with
+         * fewer new arcs than the common-fraction test needs (one or two) refuses the whole call when
+         * any of them has log-odds of its nearest integer against the next one,
+         * (1 - 2|f|) / (2 sigma^2), under ln 1e6 (the ring fix's level), however many new arcs the
+         * other groups bring.  Off (default): byte-identical.
          *
          * @return true when the small-call rule is in force.
          */
         bool getArNlPairSmallCallOdds() const { return ar_nl_pair_small_call_odds_; }
+
+        /**
+         * @brief Which new arcs the small-call rule counts, and what it reads their odds from
+         *        (@c estimation.ambiguity_resolution.nl_pair_small_call_scope).
+         *
+         * Read only with @ref getArNlPairSmallCallOdds.
+         *  - "group" (default): the one or two new arcs of a pivot group, each on its own fraction
+         *    and sigma, however many new arcs the other groups bring.
+         *  - "call": the new arcs of the whole call; three or more are not tested.
+         *  - "conditional": as "group", but beside new arcs of other groups each arc's fraction and
+         *    sigma are those given the integers the search chose for them.
+         *
+         * A call of one pivot group (every call of a one-system run) is the same in all three.  Any
+         * other value is refused at load.
+         *
+         * @return The scope of the small-call rule.
+         */
+        SmallCallScope getArNlPairSmallCallScope() const { return ar_nl_pair_small_call_scope_; }
+
+        /**
+         * @brief The bound on the fit of an arc the small-call rule reads given the other groups' integers
+         *        (@c estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma).
+         *
+         * Read only with @ref getArNlPairSmallCallScope "conditional", whose odds say which integer is the
+         * nearer and not whether the fraction fits its sigma.  Above 0, an arc whose fraction exceeds this
+         * many of its sigmas, both given those integers, refuses the call too.  0 (default): no bound,
+         * byte-identical.  A negative value is read as 0 with a warning.
+         *
+         * @return The bound [sigmas]; 0 for none.
+         */
+        double getArNlPairSmallCallGivenMaxSigma() const { return ar_nl_pair_small_call_given_max_sigma_; }
+
+        /**
+         * @brief The search includes the pivot's own pair
+         *        (@c estimation.ambiguity_resolution.search_includes_pivot).
+         *
+         * The between-satellite differenced user's BSSD pivot has an ambiguity of exactly 0 with zero variance, and the
+         * integer search otherwise differences the remaining single differences against the highest remaining
+         * satellite, which leaves the double difference "search reference minus pivot" float.  With this key a group's
+         * frozen pivot that passes the AR elevation mask, the unresolvable flag and the active-system filter becomes the
+         * group's search reference: the pairs are the single-difference states themselves, one more integer per group,
+         * under the same tests.  At a change of the search reference the held-pair memory is re-keyed from two earned
+         * integers or dropped (counted), and a frozen pivot is never refloated by the release rule.  Off (default):
+         * byte-identical.
+         *
+         * @return true when the search includes the pivot's own pair.
+         */
+        bool getArSearchIncludesPivot() const { return ar_search_includes_pivot_; }
+
+        /**
+         * @brief The detached hold (@c estimation.ambiguity_resolution.detached_hold).
+         *
+         * The user's float filter is never touched by a fix.  The integers the search decides are
+         * kept in a memory (filter/HeldMemory.hpp), one record per satellite against one anchor per
+         * (constellation, signal) group, so neither a change of the search reference nor a reset of
+         * one satellite costs the others.  Every epoch the search runs on the float conditioned on
+         * the memory, a fix it installs is taken into the memory, and the output (position, its
+         * covariance, the per-satellite trace) is the float conditioned on the memory.  A member
+         * leaves when its ambiguity restarts or leaves the state.  The held census counts from the
+         * memory.  Off (default): byte-identical.
+         *
+         * @return true when the detached hold is in force.
+         */
+        bool getArDetachedHold() const { return ar_detached_hold_; }
+
+        /**
+         * @brief The release and entry test of the detached hold
+         *        (@c estimation.ambiguity_resolution.hold_test: "off", "measure", "act").
+         *
+         * Needs @ref getArDetachedHold (inert, with a warning, otherwise).  The statistic of each
+         * constellation's held set against the float with its full covariance, chi-square with the
+         * set's rows at alpha 1e-5 (no factor on the covariance).  Measure traces it with the
+         * position form and each pair's own standardized difference and acts on nothing.  Act: at
+         * the first epoch above the level the constellation's held set leaves the memory (a reset,
+         * not a repair), and a fix enters only when its own set is under the level.
+         *
+         * @return 0 off, 1 measure, 2 act.
+         */
+        int getArHoldTest() const { return ar_hold_test_; }
 
         /**
          * @brief The per-pair odds gate (@c estimation.ambiguity_resolution.nl_pair_odds_gate).
@@ -10311,6 +10808,119 @@ namespace GnssProcessor {
          * @return true when the admission form is in force; false (default).
          */
         bool getArWlAdmitSigmaTest() const { return ar_wl_admit_sigma_test_; }
+
+        /**
+         * @brief The wide-lane code admission as a test with a level
+         *        (@c estimation.ambiguity_resolution.wl_admit_rounding_test).
+         *
+         * Replaces |d| + 3 sigma_w <= wl_max_frac (and overrides @ref getArWlAdmitSigmaTest):
+         * the code admits the nearest integer when the probability that rounding the float is
+         * wrong, from its stated sigma under a flat prior over the integers, does not exceed
+         * @ref getArWlRoundingAlpha (unset: 1 - @ref getArMinSuccessRate) at every epoch of the
+         * last @ref getArWlBranchPersistS with one integer.  No scale and no constant learned from past data.  Applies to the
+         * wide-lane decision (wl_branch_check) and to the plain float wide-lane test.  Off
+         * (default): byte-identical.
+         *
+         * @return true when the rounding form is in force; false (default).
+         */
+        bool getArWlAdmitRoundingTest() const { return ar_wl_admit_rounding_test_; }
+
+        /**
+         * @brief The level of the wide-lane rounding test, resolved
+         *        (@c estimation.ambiguity_resolution.wl_rounding_alpha).
+         *
+         * The one owner of the level @ref getArWlAdmitRoundingTest tests against: the largest
+         * probability that rounding the wide-lane float to its nearest integer is wrong at which
+         * the code still admits that integer.  Without the key the level is
+         * 1 - @ref getArMinSuccessRate, so one key set two levels at once: the narrow-lane
+         * search's bootstrap success-rate bar and the wide-lane rounding level, and lowering
+         * the narrow-lane bar also loosened the wide-lane admission.  With the key set, the
+         * value is used as given and min_success_rate no longer moves the wide-lane level.
+         * Unset (default): 1 - min_success_rate, byte-identical to the coupled form.  A value
+         * outside (0, 1) is refused at load with a warning and the key counts as unset.
+         * Read only with wl_admit_rounding_test; inert otherwise.
+         *
+         * @return The rounding level (probability, dimensionless): the key's value when set,
+         *         else 1 - min_success_rate (1e-3 at the default 0.999).
+         */
+        double getArWlRoundingAlpha() const {
+            return ar_wl_rounding_alpha_set_ ? ar_wl_rounding_alpha_ : 1.0 - ar_min_success_rate_;
+        }
+
+        /// @brief Whether @c estimation.ambiguity_resolution.wl_rounding_alpha was given (in (0, 1)).
+        /// @return true when the rounding level is the key's value, independent of min_success_rate;
+        ///         false (default) when it is 1 - min_success_rate.
+        bool isArWlRoundingAlphaSet() const { return ar_wl_rounding_alpha_set_; }
+
+        /**
+         * @brief The signal pairs the wide-lane rounding test applies to
+         *        (@c estimation.ambiguity_resolution.wl_rounding_scope).
+         *
+         * Read only with @ref getArWlAdmitRoundingTest.
+         *  - "all" (default): every signal pair.
+         *  - "phase_decidable": the pairs whose narrow-lane phase can later contradict a wrong wide lane
+         *    (@c wlPhaseDecidable, from the two frequencies and @ref getArNlSigmaFloorCyc).  The others keep
+         *    the rule that stands without the rounding test, by default |d| + 3 sigma_w <= wl_max_frac.
+         *
+         * Any other value is refused at load.
+         *
+         * @return The scope of the wide-lane rounding test.
+         */
+        WlRoundingScope getArWlRoundingScope() const { return ar_wl_rounding_scope_; }
+
+        /**
+         * @brief Whether a wide lane must also have settled before the rounding test admits it
+         *        (@c estimation.ambiguity_resolution.wl_rounding_settle_test).
+         *
+         * The rounding test reads the float's stated sigma at one epoch.  With this key its verdict
+         * also needs the float not to have moved, over its last 20 epochs, by more than its falling
+         * variance allows (@c testWideLaneSettled, level 0.01).  A held pair is not tested, and a pair
+         * with no earlier epoch to compare with passes.  Read only with @ref getArWlAdmitRoundingTest:
+         * the loader warns and leaves it off otherwise.
+         *
+         * @return true when the settle test is on; false (default).
+         */
+        bool getArWlRoundingSettleTest() const { return ar_wl_rounding_settle_test_; }
+
+        /**
+         * @brief Whether a newcomer's wide lane must have settled before it joins a held set
+         *        (@c estimation.ambiguity_resolution.wl_newcomer_settle_test).
+         *
+         * Read for the signal pairs whose narrow lane cannot tell a wrong wide lane (@c wlPhaseDecidable is
+         * false, from the two frequencies and @ref getArNlSigmaFloorCyc: today Galileo E1/E5a), and only
+         * while the user holds a set.  The test is that of @ref getArWlRoundingSettleTest, at the wide
+         * lane's admission by whatever rule; a refused satellite is asked again at every epoch.  The loader
+         * warns and leaves it off without @ref getArWlFromFloat, without @ref getArNlSigmaFloorCyc, and where
+         * @ref getArWlRoundingSettleTest reads every admission already.
+         *
+         * @return true when the test is on; false (default).
+         */
+        bool getArWlNewcomerSettleTest() const { return ar_wl_newcomer_settle_test_; }
+
+        /**
+         * @brief Whether the wide-lane rounding test reads the stated sigma enlarged by the receiver's own scale
+         *        (@c estimation.ambiguity_resolution.wl_rounding_receiver_scale).
+         *
+         * The scale says how much larger a wide lane's error is than stated, from the size and the persistence of the
+         * post-fit code and phase residuals of the receiver's last 20 minutes (filter/WlReceiverScale.hpp); it never
+         * makes the sigma smaller.  Read only with @ref getArWlAdmitRoundingTest: the loader warns and leaves it off
+         * otherwise.
+         *
+         * @return true when the scale is on; false (default).
+         */
+        bool getArWlRoundingReceiverScale() const { return ar_wl_rounding_receiver_scale_; }
+
+        /**
+         * @brief Whether the wide-lane rounding test adds to the rule in force instead of replacing it
+         *        (@c estimation.ambiguity_resolution.wl_rounding_adds).
+         *
+         * With the key the code admits a wide lane when the rule does (@c wl_max_frac, or @ref getArWlAdmitSigmaTest) or
+         * when the rounding test has passed for @c wl_branch_persist_s.  Read only with @ref getArWlAdmitRoundingTest:
+         * the loader warns and leaves it off otherwise.
+         *
+         * @return true when the test adds; false (default): it replaces.
+         */
+        bool getArWlRoundingAdds() const { return ar_wl_rounding_adds_; }
 
         /**
          * @brief False-refusal rate of the sigma forms
@@ -10342,6 +10952,12 @@ namespace GnssProcessor {
         ///        lane and the two squared norms (@c estimation.ambiguity_resolution.log_search_candidates).
         /// @return true when the line is written; false (default) writes nothing.
         bool getArLogSearchCandidates() const { return ar_log_search_candidates_; }
+
+        /// @brief Log only: one NLCOV line per narrow-lane search, the searched pairs, their floats and the upper
+        ///        triangle of the searched covariance with and without the error floor
+        ///        (@c estimation.ambiguity_resolution.log_search_covariance).
+        /// @return true when the line is written; false (default) writes nothing.
+        bool getArLogSearchCovariance() const { return ar_log_search_covariance_; }
 
         /**
          * @brief The narrow-lane ratio test read as odds (@c estimation.ambiguity_resolution.ratio_odds_form).
@@ -10651,9 +11267,12 @@ namespace GnssProcessor {
         /// a run that cannot carry it (not uncombined, baseline, network producer).
         void loadRxSatCodeBiasKeys_(const nlohmann::json& json, LogManager& log_manager);
         /// The fixing-gate forms of estimation.ambiguity_resolution (called by
-        /// loadEstimationSection_): no_ratio_upper_bound, nl_pair_sigma_test,
-        /// wl_admit_sigma_test, gate_alpha and the two receiver-class scale tables.
+        /// loadEstimationSection_): no_ratio_upper_bound, nl_pair_sigma_test with its floor and conditions,
+        /// wl_admit_sigma_test, wl_admit_rounding_test, gate_alpha and the two receiver-class scale tables.
         void loadArFixingGateForms_(const nlohmann::json& json, LogManager& log_manager);
+        /// The run-start line of wl_rounding_scope (called by loadEstimationSection_ once the error floor, the primary
+        /// bands and the constellations are read): the rule each constellation's primary signal pair gets, and why.
+        void logWlRoundingScope_(LogManager& log_manager) const;
         void loadFilterSection_(const nlohmann::json& json, LogManager& log_manager);
         void loadModelCorrectionsSection_(const nlohmann::json& json, LogManager& log_manager);
         void loadReceiverSection_(const nlohmann::json& json, LogManager& log_manager);
@@ -10886,6 +11505,10 @@ namespace GnssProcessor {
         bool   ar_observe_{ false };                       ///< Observe-mode integer search on this engine's float (reads, never writes back); off = nothing measured (byte-identical).  Derived from network.closed_loop.ar_observe; no processing key.
         std::string ar_observe_search_{ "full" };          ///< The observe search: "full" or "decorrelated_partial".  Derived from network.closed_loop.ar_search.
         double ar_observe_determined_sigma_cyc_{ 0.05 };   ///< Conditional sigma (cycles) at or below which an observe-mode integer counts as determined.  Derived from network.closed_loop.ar_determined_sigma_cyc.
+        bool   cov_audit_{ false };                       ///< Measure-only covariance audit after each writer; off = nothing computed or written (byte-identical).  processing.cov_audit.
+        double cov_audit_dump_from_s_{ -1.0 };            ///< Covariance audit dump window start, GPS seconds of week; negative = no dump.  processing.cov_audit_dump_from_s.
+        double cov_audit_dump_to_s_{ -1.0 };              ///< Covariance audit dump window end (inclusive).  processing.cov_audit_dump_to_s.
+        bool   enable_exact_symmetrize_{ false };         ///< math::symmetrize evaluates into a temporary (exactly symmetric); off = the earlier aliased in-place average (byte-identical).  processing.enable_exact_symmetrize.
         bool   amb_level_check_{ false };                 ///< Re-validate each float ambiguity against its own windowed code level (MW wide-lane + iono-free, both from the consumer's own corrected observations) and refloat the ones the code rejects; off = nothing measured, nothing written (byte-identical).  processing.amb_level_check / network.closed_loop.amb_level_check.
         int    amb_level_check_window_ep_{ 20 };          ///< Samples per satellite before the level test may run (20 = 10 min at 30 s).  processing.amb_level_check_window_ep.
         double amb_level_check_k_{ 4.0 };                 ///< Level-test trip at |state − level| > k · σ_level.  processing.amb_level_check_k.
@@ -10898,9 +11521,11 @@ namespace GnssProcessor {
         int    innovation_screen_refloat_ep_{ 3 };        ///< Consecutive flagged epochs after which a phase row's ambiguity is re-floated.  processing.innovation_screen_refloat_ep.
         double innovation_screen_phase_floor_m_{ 0.3 };   ///< Model-error floor added to the carrier-phase rows' noise in the screen's S (m); 0 = formal noise only.  processing.innovation_screen_phase_floor_m.
         double innovation_screen_code_floor_m_{ 1.0 };    ///< The same floor for the code rows (m).  processing.innovation_screen_code_floor_m.
+        std::string gross_row_test_{ "off" };             ///< The pre-update gross-error test of each satellite's code: "off" (nothing measured, nothing written, byte-identical), "measure" (traced and counted) or "act".  processing.gross_row_test / network.closed_loop.gross_row_test.
         std::string ssr_code_bias_gap_response_{ "off" }; ///< Consumer response to a code signal without its stream code bias: off | revalidate | full.  processing.ssr_code_bias_gap_response / network.closed_loop.code_bias_gap_response.
         int    ssr_code_bias_gap_revalidate_ep_{ 20 };    ///< Clean held epochs behind a re-validation verdict (and the bar after the return in full).  processing.ssr_code_bias_gap_revalidate_ep.
         int    ssr_code_bias_gap_window_ep_{ 120 };       ///< Epochs after the return in which a hold of the satellite is tested.  processing.ssr_code_bias_gap_window_ep.
+        bool   ssr_code_bias_gap_antenna_{ false };       ///< The test of a hold after the return takes the model's antenna corrections of each band.  processing.ssr_code_bias_gap_antenna / network.closed_loop.code_bias_gap_antenna.
         double ssr_clock_stale_hold_factor_{ 0.0 };       ///< Clock stale-hold rung (RTA-9(b)): a clock aged in (ssr_max_age, factor × ssr_max_age] is still applied with URA-staleness R inflation; 0 (default) = off (byte-identical two-state gate); (0,1] clamps to 1.
         bool   ssr_bias_band_fallback_{ false };          ///< Code-domain band-wise bias fallback (RTA-13, opt-in): an exact-attribute miss consumes the same-band sibling code bias; phase never falls back.  Default off = store lookups byte-identical.
         bool   enable_obs_ssr_sync_{ false };             ///< RT-only: hold obs ahead of the SSR coverage horizon (obs↔SSR sync) instead of processing against absent SSR.
@@ -10935,14 +11560,18 @@ namespace GnssProcessor {
 
         double leap_seconds_tai_;  ///< Number of leap seconds (TAI-UTC=37) since 2017-01-01.
 
-        double residual_threshold_;      ///< Residual threshold for outlier detection.
+        double residual_threshold_;      ///< Post-fit screen bound on |standardized residual| (filter.postfit_residual_threshold).
+        bool   trace_postfit_screen_{ false };     ///< Post-fit screen trace, counters and hold-release lines (filter.trace_postfit_screen).
         bool   enable_variance_factor_{ false };   ///< Compute & report the a-posteriori variance factor σ̂₀² (reporting only; propagated P untouched).
         bool   enable_data_snooping_{ false };     ///< Baarda data-snooping QC (per-row redundancy/w-test/MDB + w-test outlier gate).
         double data_snooping_critical_{ 3.29 };    ///< Baarda w-test critical value (|w| reject bound; α₀=0.001 → 3.29).
         bool   enable_full_r_kernel_{ false };     ///< Honour off-diagonal R in the post-fit residual-covariance kernel (Sr = R − H·P⁺·Hᵀ).
         bool   log_innovation_test_{ false };      ///< Log only: the INNOV line per Kalman update (overall statistic, row w-tests, satellite slip statistics).
         bool   innovation_identification_{ false }; ///< The post-fit reset goes to the satellite the innovations name; false = byte-identical.
-        double bad_meas_percent_;        ///< Percentage of bad measurements allowed.
+        bool   innovation_identification_pivot_handover_{ false }; ///< A named pivot gets a forced handover; false = byte-identical.
+        bool   innovation_identification_iterate_{ false };        ///< Act on the first of two candidates, test again; false = byte-identical.
+        double innovation_identification_unprompted_slip_m_{ 0.0 };///< Reset the named satellite with no row over the limit from this slip and step on (m); 0 = byte-identical.
+        double bad_meas_percent_;        ///< Post-fit screen complete-reset share (filter.postfit_bad_share).
         double code_noise_amplify_;      ///< Code noise amplification factor.
 
         std::filesystem::path otl_blq_path_;    ///< Path to BLQ ocean loading file (optional).
@@ -11003,6 +11632,9 @@ namespace GnssProcessor {
         bool network_apriori_clock_track_{false};  ///< The broadcast a priori tracked by the IF-TD columns (network.apriori_clock_track).
         bool network_apriori_clock_track_phase_clock_hold_{false};  ///< The phase-clock hold admitted on the tracked a priori (network.apriori_clock_track_phase_clock_hold).
         NetworkBrdcSelect network_brdc_select_{NetworkBrdcSelect::Ttom};  ///< Ephemeris selection rule of the native broadcast clock a priori (network.brdc_select); read only under apriori_source sp3_brdc_clock.
+        bool network_brdc_galileo_fnav_{false};  ///< The broadcast a priori takes Galileo F/NAV only (network.brdc_galileo_source "fnav"); brdc_rts only.
+        bool network_brdc_feed_transmission_{false};  ///< The broadcast records enter the store at their transmission time (network.brdc_feed "transmission"); brdc_rts only.
+        double network_brdc_switch_delay_s_{0.0};     ///< The transmission feed's switch delay, s (network.brdc_switch_delay_s); with the transmission feed only.
         double network_apriori_clock_anchor_sigma_m_{0.0};  ///< A-priori satellite-clock anchor pseudo-obs σ (m; RTF-1/D6); 0 (default) = auto (mode-resolved at the producer), explicit positive wins.  Read through resolveNetworkAprioriClockAnchorSigmaM().
         bool   network_phase_leveling_{false};            ///< Carry per-station carrier-phase ambiguities across epochs (phase-leveling, Increment 1); off = byte-identical absolute solve.
         double network_phase_leveling_q_amb_{0.0};        ///< Carried-ambiguity process noise (m²/s) inflating var over the inter-epoch gap; 0 (default) = pure zero-process-noise accumulation (random-constant model).
@@ -11088,6 +11720,7 @@ namespace GnssProcessor {
         int    network_cycle_slip_turbo_edit_dn_max_{50};      ///< Max |dN| (cycles) for a trusted network T0 repair; a larger repair is left untouched and the carry kept (float-MW magnitude guard).
         bool   network_cycle_slip_mw_detect_{false};           ///< Use the MW detector as a pure detector (not the TurboEdit repair): a confident wide-lane integer jump or a receiver LLI loss-of-lock refloats the carried ambiguity (marks pending-reseed), never applying an integer.  Iono-safe at the 30 s product rate, where MW+GF integer repair is not.  Complements the IF-phase TD detector; off = byte-identical.
         bool   network_cycle_slip_unpinned_station_detectors_{false};///< network.cycle_slip.unpinned_station_detectors (card PSF).
+        bool   network_cycle_slip_lli_modelled_only_{false};   ///< network.cycle_slip.lli_modelled_signals_only.
         bool   network_cycle_slip_datum_station_detect_{false};///< Extend MW/LLI slip detection to the gauge-pinned datum station (legacy pivot datum), responding with a network re-reference (hard PB carry skip-stash + all-station ambiguity reseed + disc mark) instead of a local refloat.  Requires mw_detect; inert under phase_datum_prioritized; off = byte-identical.
         bool   network_cycle_slip_if_phase_td_{false};         ///< IF-phase between-sat/between-epoch triple-difference slip detection (refloats both bands of a flagged IF pair via pending-reseed when the carry is active); off = byte-identical.
         double network_cycle_slip_if_phase_td_k_mad_{8.0};      ///< k for the network IF-phase MAD gate: flag if |ΔΔφ_IF−med| > max(k·1.4826·MAD, floor). Loose (8–12); post-estimation phase validation is the sharp second pass.
@@ -11184,6 +11817,7 @@ namespace GnssProcessor {
         bool   network_sticky_pivot_{false};               ///< Keep the incumbent clock-pivot satellite per constellation while it remains registered (RTA-1; re-select only when it sets; a config-pinned satellite still wins); off = lexical first-registered auto-pick every epoch (byte-identical).
         bool   network_clock_datum_sum_to_zero_{false};    ///< Realize the per-constellation clock gauge by a sum-to-zero over that constellation's satellite clocks (folded like the code-bias gauge) instead of a hard pivot pin: anchor-free, no handover seam, no pivot-absent SPOF; ignores clock_datum_satellite. Off = legacy per-constellation pivot pin (byte-identical).
         bool   network_clock_datum_broadcast_anchored_{false}; ///< brdc_rts only: realize the clock gauge by per-satellite soft anchors to each satellite's own broadcast clock (the a-priori; σ = resolveNetworkAprioriClockAnchorSigmaM(), folded before the gate as the datum): no pivot, no handover seam, and unlike sum-to-zero no common-mode redistribution wander on rise/set, so the absolute clock-product frame holds still against the broadcast reference. Mutually exclusive with clock_datum_sum_to_zero; requires apriori_source=brdc_rts (fail-loud). Off = unchanged (byte-identical).
+        bool   network_code_disc_skip_set_change_{false};  ///< Under code_datum_time_linked, a code channel's satellite set change no longer steps its code discontinuity counters (the band-set trigger, forced and re-seed marks and the jump test stay); refused without the time link; S contract cbsetskip=1. Off = the set-change term stays (byte-identical).
         bool   network_code_pin_single_leg_hold_{false};   ///< Single-leg hold of the time-linked IF pin: a pin pair that loses one leg holds the surviving column at its pre-edge value (not the all-ones row at 0) and re-couples the returning leg against its parked value; CB_PIN events at both edges. Read only under code_datum_time_linked. Off = the all-ones row (byte-identical).
         bool   network_code_datum_time_linked_{false};     ///< Impose the code-bias datum (per-sat IF pin + per-(const,signal) sum-to-zero) as a time datum (W6 only): pin the change from the previous epoch's solved values (veteran-referenced sum-to-zero RHS Σ b̂_prev, IF-pin RHS a1·b̂_prev(σ1)+a2·b̂_prev(σ2)) instead of the level to zero. Same row count (rank unchanged), so no set-mean wander/relaxation and no conflict between gauge and carry weights; a no-veteran channel or first split re-seeds at 0 with a per-sat disc bump (value step ↔ signalled discontinuity). The prev-value map crosses a warm resume only with state_snapshot_datum_capture + resume_datum_restore; otherwise a warm resume re-seeds, signalled. Requires estimate_sat_code_bias (inert and warned otherwise). Off = legacy zero-target datum (byte-identical).
         bool   network_code_datum_pair_continuity_{false};  ///< Hold then continue: at an IF-pin pair change with previous solved values on both new signals, target the new pair's previous IF combination (the clock continues) instead of re-seeding at 0, with no re-seed mark and the re-selection discontinuity left undeclared when the last emitted pair is the pair continued from; where an entering signal has no previous value yet, keep the last kept pair (its own previous combination carries) for the one kept epoch until it has, unless the held pair has no previous values or, under broadcast_tgd, the group delay describes the selected pair and not the held one. Read only under code_datum_time_linked and where no row re-asserts an absolute target at a pair change (NetworkSbasis::pinPairContinuityBlocker); inert and warned otherwise. Fingerprinted when armed. Off = re-seed at every pair change (byte-identical).
@@ -11238,6 +11872,7 @@ namespace GnssProcessor {
         double network_clock_anchor_q_{1e-4};              ///< The anchor's random-walk rate (m²/s). Steady-state identity: the emitted per-satellite walk is √(q·Δt), so this knob is the walk target (1e-4 → 5.5 cm, 3e-5 → 3.0, 1e-5 → 1.7; the FC-1 physical floor ~2 cm sits at 1.3e-5). Default 1e-4 is the conservative first rung, below the measured binding knee and well above the physical floor. Inert unless network_clock_temporal_anchor_.
         double network_clock_anchor_var_floor_m2_{0.0};    ///< Consistency floor on the folded carry variance (m²): the clock analogue of the B4 pb/cb floors, which exempt the clock because of its own two-state model / monitor, an exemption that does not hold once the carry binds. Caps folded prior information at 1/floor so an independence-assuming (diagonal or dense-diagonal) carry cannot accumulate unbounded information against a time-correlated error floor (assessment deviation #1, ranked-plan item 3). 0 = no floor. Inert unless network_clock_temporal_anchor_.
         double network_clock_anchor_max_gap_s_{120.0};     ///< Per-satellite staleness bound (s). Beyond it the carried clock is not folded at the anchor and the satellite decouples. Load-bearing, not hygiene: the driver's dt is the inter-epoch gap and every skip path (gate withhold, σ̂₀ withhold, solve failure) advances it while the D2 carry survives untouched (an SH gate on a field day withheld 278 consecutive epochs), so without a per-satellite elapsed time a binding prior would fold a 95-minute-old value as if it were 30 s old. Same defect class as the clock model's P0-3/R11 fix. Inert unless network_clock_temporal_anchor_.
+        bool   network_clock_anchor_age_from_stash_{false};  ///< network.clock_anchor_age_from_stash.
         double network_clock_anchor_k_{6.0};               ///< Trip threshold on |w|, the standardized generalized predicted residual ê/√(P⁻−P⁺) with the per-constellation common mode removed. Empirical: derived from the measured prior-residual ladder of the `clk` census family at the armed q, never from the stochastic model. Target trip rate ≈ 1–2 network-wide per hour on a quiet day (in CLK-R, 16σ produced ~7 marks/h and 106 consumer epochs > 20 m). Inert unless network_clock_temporal_anchor_.
         double network_clock_anchor_abs_m_{2.0};           ///< Floor-independent absolute backstop (m) on the common-removed innovation |ê|: trips even if the standardizing variance were mis-set. Empirical band: the 12 h dev-channel p99 is 0.68 m and its max 10.0 m, so 1.5–3 m isolates real steps without touching the body. 0 = off. Inert unless network_clock_temporal_anchor_.
         double network_clock_anchor_sigma_floor_m_{0.02};  ///< Floor on √S (m). A weak-data epoch removes no information (P⁺ → P⁻ ⇒ S → 0) and would otherwise yield a 0/0 statistic that false-trips exactly the lowest-confidence satellites; the floor makes it read w ≈ 0 instead. A lower bound on the denominator, never an addition to it (the addition form, used before B3, double-counts the data). Default 2 cm = the measured physical per-30 s change. Inert unless network_clock_temporal_anchor_.
@@ -11350,6 +11985,7 @@ namespace GnssProcessor {
         bool enable_cio_frame_{false};                    ///< Use the CIO IAU 2000A/2006 ECI↔ECEF transform (SOFA) for Sun/Moon; legacy equinox chain when off.
         bool enable_sun_frame_correction_{false};         ///< De-precess the of-date Sun/Moon ECI vectors to J2000 before the ECI→ECEF rotation, cancelling the inherited RTKLIB precession double-count (20.41' in 2024, the precession accumulated since J2000). Default off: fixing it moves solid tides, satellite attitude/PCO, wind-up and the eclipse gate on every existing lineage.
         double bssd_pivot_min_elevation_deg_;              ///< Elevation threshold below which the BSSD pivot is handed over (degrees).
+        bool bssd_pivot_needs_state_{false};               ///< A satellite without states in the filter is refused as the BSSD pivot.
         double pivot_slip_min_cycles_;                     ///< Minimum |median SD residual| in band-wavelength cycles for pivot-slip detection.  0 disables.
         double persistent_bias_min_cycles_;                ///< Min EWMA |mean| (in cycles) before a phase row's R is inflated to downweight persistent bias.  0 disables.
         double phase_huber_sres_threshold_;                 ///< In-update Huber R-inflation threshold on |sres| for sub-cycle phase rows.  0 disables.
@@ -11358,7 +11994,12 @@ namespace GnssProcessor {
         bool enable_subcycle_slip_suppression_;       ///< Master on/off for the per-row λ-fraction floor that suppresses ambiguity resets on sub-cycle phase outliers.
         bool estimate_ifb_;                                    ///< Estimate receiver inter-frequency bias (IFB) for non-reference code bands.
         bool estimation_phase_colour_state_{ false };          ///< estimation.phase_colour_state as read (the user's Gauss-Markov phase term).
+        bool user_rx_sat_code_bias_armed_{ false };            ///< The receiver-satellite code-bias family armed on the derived closed-loop consumer (network.closed_loop.rx_sat_code_bias).
         bool user_phase_colour_armed_{ false };                ///< The user's phase-colour state armed in this filter (single receiver or derived consumer).
+        bool user_colour_own_key_only_armed_{ false };         ///< Derived consumer with network.closed_loop.user_colour_own_key_only: the network's colour key arms no column here.
+        double user_colour_sigma_zen_m_{ -1.0 };               ///< Derived consumer: network.closed_loop.user_colour_sigma_zen_m (m); negative = unset, the network key's value.
+        double user_colour_tau_s_{ -1.0 };                     ///< Derived consumer: network.closed_loop.user_colour_tau_s (s); negative = unset.
+        double user_colour_elev_floor_deg_{ -1.0 };            ///< Derived consumer: network.closed_loop.user_colour_elev_floor_deg (deg); negative = unset.
         bool lock_signals_to_clock_ref_;                        ///< Restrict uncombined PPP-RTK to clock-reference frequency bands only.
         bool require_bia_for_signals_;                           ///< Only use signals with BIA product coverage.
         bool estimate_sat_biases_;                               ///< Estimate per-satellite bias for signals without BIA coverage.
@@ -11433,14 +12074,32 @@ namespace GnssProcessor {
         bool   ar_no_ratio_upper_bound_{ false };  ///< No upper bound on the search ratio; false = byte-identical.
         bool   ar_success_rate_replaces_sigma_gate_{ false };  ///< The success-rate test in place of the position-sigma gate; false = byte-identical.
         bool   ar_nl_pair_sigma_test_{ false };    ///< Narrow-lane pair test as |frac| over its scaled sigma; false = the fixed cap.
+        double ar_nl_pair_test_floor_cyc_{ 0.0 };  ///< With the pair test: its floor for settled arcs [cycles]; 0 = none.
+        double ar_nl_pair_test_floor_min_age_s_{ 600.0 };  ///< How long every arc of a pair must have stood for that floor [s].
         bool   ar_nl_pair_settle_test_{ false };   ///< With the pair test: wait while a new arc's float moves (settle condition).
-        bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call whose new arcs share a common fraction.
+        bool   ar_nl_pair_held_through_reference_{ false };  ///< With a pair condition: a hold stays held through a change of reference satellite.
+        bool   ar_nl_pair_common_test_{ false };   ///< With the pair test: refuse a call in which the new arcs of a pivot group share a common fraction.
+        CommonFractionScope ar_nl_pair_common_scope_{ CommonFractionScope::Group };  ///< Which new arcs the common-fraction condition reads together.
         bool   ar_nl_pair_odds_gate_{ false };  ///< With the pair test: each pair of an admitted fix needs odds of 1 / (1 - min_success_rate).
-        bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a call of one or two new arcs needs each arc's odds at ln 1e6.
+        bool   ar_nl_pair_small_call_odds_{ false };  ///< With the pair test: a pivot group of one or two new arcs needs each arc's odds at ln 1e6.
+        SmallCallScope ar_nl_pair_small_call_scope_{ SmallCallScope::Group };  ///< Which new arcs the small-call rule counts and reads together.
+        double ar_nl_pair_small_call_given_max_sigma_{ 0.0 };  ///< In the conditional scope: the bound on |frac| / sigma of an arc read given the others; 0 = none.
+        bool   ar_search_includes_pivot_{ false };   ///< The frozen BSSD pivot is the group's search reference: one more searched pair per group.
+        bool   ar_detached_hold_{ false };   ///< The detached hold: the float is never touched by a fix (card HRT).
+        int    ar_hold_test_{ 0 };           ///< The detached hold's test: 0 off, 1 measure, 2 act.
         bool   ar_wl_admit_sigma_test_{ false };   ///< Wide-lane code admission as |d| over its scaled sigma; false = the fixed rule.
+        bool   ar_wl_admit_rounding_test_{ false };   ///< Wide-lane code admission by the rounding failure probability at the level getArWlRoundingAlpha(), held wl_branch_persist_s.
+        bool   ar_wl_rounding_alpha_set_{ false };    ///< estimation.ambiguity_resolution.wl_rounding_alpha given (in (0, 1)); false: the level is 1 - min_success_rate.
+        double ar_wl_rounding_alpha_{ 1e-3 };         ///< The key's value; read only when ar_wl_rounding_alpha_set_ (getArWlRoundingAlpha resolves the level).
+        WlRoundingScope ar_wl_rounding_scope_{ WlRoundingScope::All };  ///< The signal pairs the wide-lane rounding test applies to.
+        bool   ar_wl_rounding_settle_test_{ false };  ///< A wide lane must also have settled before the rounding test admits it.
+        bool   ar_wl_newcomer_settle_test_{ false };  ///< While a set is held: a wide lane the narrow lane cannot check must have settled.
+        bool   ar_wl_rounding_receiver_scale_{ false };  ///< The rounding test reads the stated sigma times the receiver's own scale (at least 1).
+        bool   ar_wl_rounding_adds_{ false };         ///< The rounding test adds to the rule in force; false = replaces it.
         double ar_gate_alpha_{ 0.01 };             ///< False-refusal rate of the sigma forms (per call / per row), in (0, 1).
         bool   ar_log_search_spectrum_{ false };   ///< Log only: the SEARCHSPECTRUM line per narrow-lane search.
         bool   ar_log_search_candidates_{ false }; ///< Log only: the NLCAND line per narrow-lane search.
+        bool   ar_log_search_covariance_{ false }; ///< Log only: the NLCOV line per narrow-lane search.
         bool   ar_ratio_odds_form_{ false };       ///< The ratio test as log-odds at ln 1e6. Default off (byte-identical).
         std::map<std::string, double> ar_nl_sigma_scale_by_receiver_class_; ///< Receiver class word to narrow-lane error scale.
         std::map<std::string, double> ar_wl_sigma_scale_by_receiver_class_; ///< Receiver class word to wide-lane error scale.

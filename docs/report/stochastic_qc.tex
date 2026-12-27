@@ -1,1000 +1,462 @@
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
-\section{Stochastic Model and Quality Control}\label{sec:stoch}
+\section{Observation weights and residual tests}\label{sec:stoch}
 % ============================================================
-%  Measurement weighting (R) + a-posteriori quality control
-%  Sources (symbols, not line numbers):
-%    model/StochasticModel      -- computeConstant / computeElevation /
-%                                 computeSnr / synthesizeCn0FromElevation /
-%                                 computeSatBlock
-%    filter/KalmanFilter        -- update (the Joseph form, the post-fit residual)
-%    filter/KalmanResidualQc    -- computeResidualQc_, residualQcKernel
-%    filter/KalmanPostFitQc     -- validatePostFitResiduals (the gate)
-%    filter/BaardaReliability   -- delta_0, the MDB convention
-%    filter/NeqAccumulator      -- solve (batch variance factor)
-%    network/qc/RaimWithinEpoch -- within-epoch tier, sigma0 ceiling,
-%                                 per-constellation carve-out
-%    network/qc/Raim            -- post-fit RAIM, refloat maturity gate,
-%                                 sigma0 fold into the URA scale
-%    network/qc/RobustStats     -- medianPolish2Way
-%    network/qc/BlockBaarda     -- block test, estimable form
-%    network/qc/Mdb, RedundancyCensus, PrefitCensus, PriorResidual,
-%      Congruence               -- measure-only instruments
-%    network/diag/FrameDiag     -- networkPostfitSigma0
-%    network/carry/CarryVce, CarryVceApply -- carry variance components
-%    network/emit/SolPrep       -- emission prune, clock-runaway quarantine
+%  Observation weights and residual tests: the strategies that set
+%  the variance of an observation, the steps from this variance to
+%  a row, the statistics of the post-fit residuals of one receiver,
+%  and their settings.  The tests of the network are in
+%  network_qc.tex.
+%
+%  docs/onboarding/03_worked_example.md adds a strategy (e) after
+%  paragraph (d).  It relies on the title of the first subsection,
+%  on the form of the paragraphs (a) to (d), on the macros \zenvar
+%  and \sinel, and on the word "four" in the two sentences that a
+%  new strategy changes.
 % ============================================================
+\providecommand{\zenvar}{\sigma^2_{\mathrm{zen}}}  % variance at the zenith
+\providecommand{\cnzero}{\mathrm{C/N_0}}           % carrier-to-noise density
+\providecommand{\redmat}{\bm{\Theta}}              % redundancy matrix
+\providecommand{\srmat}{\bm{S}_{\hat v}}           % covariance of the post-fit residuals
+\providecommand{\srii}{S_{\hat v,ii}}              % variance of the post-fit residual of row i
+\providecommand{\redno}{r}                         % redundancy number of a row
+\providecommand{\wtest}{w}                         % statistic of the w-test
+\providecommand{\mdb}{\mathrm{MDB}}                % minimal detectable bias
+\providecommand{\noncentral}{\delta_0}             % shift of the w-test that the MDB causes
+\providecommand{\varfac}{\hat{\sigma}^2_0}         % variance factor
+\providecommand{\wssr}{\Omega}                     % weighted square sum of the residuals
+\providecommand{\dof}{\mathrm{dof}}                % degrees of freedom
+\providecommand{\residvec}{\hat{\bm{v}}}           % vector of the post-fit residuals
 
-% doc-local macros (descriptive names, no single/double-letter caps)
-\newcommand{\zenvar}{\sigma^2_{\mathrm{zen}}}            % zenith-referenced variance
-\newcommand{\elev}{\theta}                               % satellite elevation angle
-\newcommand{\sinel}{\sin\elev}                            % sin elevation
-\newcommand{\cnzero}{\mathrm{C/N_0}}                     % carrier-to-noise density
-\newcommand{\redmat}{\bm{\Theta}}                        % redundancy matrix Sr R^{-1}
-\newcommand{\srmat}{\bm{Q}}                              % post-fit residual covariance (named matrix Q; subscript-free so call sites can attach _{ii})
-\newcommand{\redno}{r}                                   % redundancy number r_i
-\newcommand{\wtest}{w}                                   % Baarda w-test statistic
-\newcommand{\mdb}{\mathrm{MDB}}                          % minimal detectable bias
-\newcommand{\noncentral}{\delta_0}                       % non-centrality parameter
-\newcommand{\varfac}{\hat{\sigma}^2_0}                   % a-posteriori variance factor
-\newcommand{\wssr}{\Omega}                               % weighted sum of squared residuals
-\newcommand{\dof}{\mathrm{dof}}                          % degrees of freedom / total redundancy
-\newcommand{\residvec}{\hat{\bm{v}}}                     % post-fit residual vector
-
-This document covers the \emph{measurement} noise of the estimator.  It
-describes the strategies that fill the observation-noise covariance
-$\Rmat$, and the a-posteriori quality-control (QC) layer that tests an
-epoch's residuals against that $\Rmat$.  The $\Rmat$ here has the
-block-diagonal structure of \dcref{eq:noise-model}{the
-observation-equations noise model}, and this document gives the variance
-each strategy puts in it.  The QC layer uses the post-fit residual
-statistics that the filter already computes for outlier rejection, and
-presents them in the classical geodetic detection theory of Baarda and
-Teunissen \cite{teunissen2017handbook}.
-The network estimator has no Kalman residuals of this kind; its own
-quality control (a robust variance factor, the RAIM tiers, the block and carry
-statistics and the measure-only instruments) is treated in the later
-subsections, from \Cref{sec:stoch-vf} onward.
-
-Two topics are outside this document and are only cross-referenced.  The
-first is the reaction to a detected blunder: the standardised-residual
-outlier path ($|\sres|>6$), the Huber re-weighting, and the EWMA
-inflation of $\Rmat$.  These are in \dcref{sec:kf-gating}{the
-Kalman-filter gating section}.  This document explains how the QC
-statistics drive an \emph{alternative} gate but does not repeat the
-dispatch.  The second is the process-noise covariance $\Qmat$ (clock
-random walk, ZWD, ambiguity, IMU bias), which belongs to the dynamics
-and is described with the smoother (\dcref{eq:kf-Q-iono}{the
-process-noise section}).  Everything below is measurement noise.
+The engine weights every observation with the inverse of its assumed variance. \Cref{sec:stoch-dispatch} shows how the
+engine sets this variance, for a single receiver and for the stations of the network alike. The later sections compare the
+residuals of an update with the assumed variances. Their statistics show whether the variances fit the data and whether a
+single observation is wrong. The filter of a single receiver computes them on request (\Cref{sec:stoch-qc-settings}), and
+the reference configurations leave them off. \dcref{sec:net-qc}{The chapter on the quality control of the network} describes
+the tests of the network.
 
 \subsection{The stochastic-model dispatch}\label{sec:stoch-dispatch}
 
-Every undifferenced observation $(\rx,\sat,\sigl)$ is assigned a scalar
-variance by a strategy object selected from the
-\texttt{StochasticModelType} enum (\texttt{include/config/GnssConfigTypes.hpp},
-the four-way \{\texttt{Constant}, \texttt{Elevation}, \texttt{SNR},
-\texttt{SatelliteBlock}\} set).  The dispatch is in
-\texttt{src/core/model/StochasticModel.cpp}.  Each strategy returns a
-variance in $\mathrm{m}^2$, which becomes one diagonal entry of $\Rmat$.
-The three strategies that use geometry share a low-elevation guard.
-When $\sinel \le 10^{-6}$ the elevation amplification is skipped and the
-unamplified variance is returned, so a satellite at the horizon does not
-receive a numerically infinite variance (\texttt{computeElevation}).  The
-\texttt{Constant} strategy has no elevation term.  It returns its
-a-priori variance directly (\texttt{computeConstant}) and never reaches
-the guard.
+A \emph{strategy} gives the undifferenced observation of receiver $\rx$, satellite $\sat$, and signal $\sigl$ its variance
+$\sigma^2_{\rx,\sat,\sigl}$. \texttt{filter.stochastic\_model} selects the strategy from the four-way \{\texttt{constant},
+\texttt{elevation}, \texttt{snr}, \texttt{satellite\_block}\} set. The default is \texttt{elevation}, and the reference
+configurations keep it. The starting files in \texttt{config/} for baselines, production runs, and real time select
+\texttt{satellite\_block}.
 
-\paragraph{(a) Constant.}  This strategy returns the a-priori variance of
-unit weight unchanged,
+An observation, or an ionosphere-free pair of two observations, forms one \emph{row} of the update. The strategy sets the
+diagonal entry of the row in the noise covariance $\Rmat$, in $\mathrm{m}^2$ for code and phase. Further steps can change
+this entry before the update uses it. The end of this section lists them.
+
+\paragraph{(a) Constant.} All observations of one type have the same variance at every elevation:
 \begin{equation}
-\sigma^2_{\rx,\sat,\sigl} = \sigma^2_{0,\mathrm{type}(\sigl)},
+\sigma^2_{\rx,\sat,\sigl} = \sigma^2_{0,\mathrm{type}(\sigl)} .
 \label{eq:qc-constant}
 \end{equation}
-with $\sigma_0$ drawn from \texttt{filter.measurement\_noise}
-(\texttt{computeConstant}).  The other strategies scale this value.
+Here $\sigma_0$ is the a~priori standard deviation of a code, phase, or Doppler observation
+(\texttt{filter.measurement\_noise}). The strategies \texttt{elevation} and \texttt{satellite\_block} scale this variance.
+The strategy \texttt{snr} replaces it on code and phase rows.
 
-\paragraph{(b) Elevation.}  The classical elevation-dependent model scales the
-zenith-referenced variance by an inverse power of $\sinel$,
+\paragraph{(b) Elevation.} Noise and multipath grow toward the horizon. This strategy takes $\sigma^2_{0,\mathrm{type}}$ as
+the variance $\zenvar$ at the zenith and divides it by a power of the sine of the elevation $\elev$:
 \begin{empheq}[box=\fbox]{equation}
 \sigma^2_{\rx,\sat,\sigl}
   = \zenvar \,\bigl(\sinel^{\sat}_{\rx}\bigr)^{-2p_{\mathrm{type}}},
 \qquad
-p_{\code} = p_{\phaseo} = 1.0 .
+p_{\code} = p_{\phaseo} = 1 .
 \label{eq:qc-elevation}
 \end{empheq}
-The shipped defaults of \texttt{filter.code\_elevation\_power} and
-\texttt{filter.phase\_elevation\_power} are both one, so the shipped model
-is \emph{symmetric}: code and phase both follow the legacy
-$\csc^2\elev$ variance law (\texttt{computeElevation}).  The exponent is
-$-2p_{\mathrm{type}}$ because the strategy works in variance, not
-$\sigma$: $\bigl(\sinel\bigr)^{-2p} = \bigl(\sinel^{-p}\bigr)^2$.  Rows
-whose observable code does not begin with \texttt{L} take the code
-power.  That is every row except carrier phase, including Doppler and
-the fallback paths with an empty \texttt{obs\_type}.
+Phase rows use the exponent $p_{\phaseo}$ (\texttt{filter.phase\_elevation\_power}), and code and Doppler rows use
+$p_{\code}$ (\texttt{filter.code\_elevation\_power}). Both exponents are 1 by default.
 
-Both exponents are configurable per observable class.  The asymmetric
-setting $p_{\phaseo}=0.5$ is the one alternative with a physical
-argument, so the reasons it is an \emph{option} and not the default are
-recorded here.  It gives a $\csc\elev$ variance ($\csc^{1/2}\elev$ in
-$\sigma$), which amplifies much less at low elevation.
+The factor is 1 at the zenith. At an elevation of $10^\circ$ the default exponent multiplies the standard deviation by 5.8,
+and an exponent of 0.5 multiplies it by 2.4. The smaller exponent is an option for the phase. Near the horizon the carrier
+loop and the antenna calibration dominate its errors, which grow more slowly than the multipath of the code.
 
-The argument for it has two parts.  Phase noise near the horizon is
-dominated by carrier-loop SNR and by antenna phase-centre
-miscalibration, and neither follows the $\csc^2\elev$ law that governs
-code multipath and pseudorange path-length error.  The milder
-amplification also keeps low-elevation phase within the useful range of
-the standardised-residual cycle-slip test, where a steeper law would
-deweight it until the test has no effect.
+For $\sinel \le 10^{-6}$ the strategy leaves the factor out, so the variance stays finite at the horizon. Under the
+strategies \texttt{snr} and \texttt{satellite\_block} the Doppler rows follow \Cref{eq:qc-elevation} too.
 
-The argument against it is comparability: the code branch and every
-archived benchmark run at one.  The loader therefore ships one
-(\texttt{GnssConfig::getPhaseElevationPower}, whose documentation gives
-the amplification ratios at a $10^{\circ}$ mask).
-
-\paragraph{(c) SNR (SIGMA-$\varepsilon$).}  When carrier-to-noise density is
-available the strategy uses the Hadás--Bosy variance-additive form
-\cite{subirana2013gnss}.  Writing the measured (or synthesised) density as
-$\cnzero$ in $\mathrm{dB\,Hz}$,
+\paragraph{(c) SNR (SIGMA-$\varepsilon$).} The carrier-to-noise density $\cnzero$ measures the quality of a signal directly.
+This strategy builds on the SIGMA-$\varepsilon$ model \cite{hartinger1999sigma}. It adds a constant variance and a variance
+that falls as the density rises:
 \begin{empheq}[box=\fbox]{equation}
 \sigma^2_{\mathrm{SNR}}
-  = a^2 + b^2 \, 10^{-\cnzero/10},
+  = a^2 + b^2 \, 10^{-(\cnzero)/10} .
 \label{eq:qc-snr}
 \end{empheq}
-where $a$ is the high-SNR floor ($\sigma\!\to\!a$ as $\cnzero\!\to\!\infty$)
-and $b$ scales the SNR-dependent contribution; both have separate code/phase
-values (\texttt{snr\_params\_.code\_a/b}, \texttt{phase\_a/b}).  Adding
-\emph{variances}, as in \Cref{eq:qc-snr}, is the correct way to combine
-two independent noise sources.  The legacy alternative adds standard
-deviations, $\sigma = a + b\,10^{-\cnzero/10}$.  \texttt{computeSnr}
-rejects it, because squaring it produces a cross-term
-$2ab\,10^{-\cnzero/10}$ that corresponds to no noise process: it treats
-the two independent contributions as correlated.
+Here $\cnzero$ is in $\mathrm{dB\,Hz}$. The standard deviation approaches $a$ at a high density, and $b$ scales the second
+term. Code and phase have their own $a$ and $b$ (\texttt{filter.snr\_model\_params}). At $45~\mathrm{dB\,Hz}$ the defaults
+give a standard deviation of \SI{0.41}{m} for code and \SI{3.0}{mm} for phase.
 
-When no \texttt{S\dots} observable is present the model keeps the same
-functional form.  It \emph{synthesises} a density from elevation, so the
-noise curve stays continuous (\texttt{synthesizeCn0FromElevation}):
+A real-time stream carries the density of each signal. The engine reads the densities of a RINEX file when
+\texttt{processing.rinex\_types} (default \texttt{CL}) contains \texttt{S}. Without a measured density the strategy derives
+one from the elevation:
 \begin{equation}
-\cnzero(\elev) = 50 - 15\,\bigl(1 - \max(0,\sinel)\bigr) \;\; [\mathrm{dB\,Hz}],
+\cnzero(\elev) = 50 - 15\,\bigl(1 - \max(0,\sinel)\bigr) \;\; [\mathrm{dB\,Hz}] .
 \label{eq:qc-snr-synth}
 \end{equation}
-which is a maximum of $50\,\mathrm{dB\,Hz}$ at zenith, falling by
-$15\,\mathrm{dB}$ at the horizon.  The density is then clamped to the
-configured working range
-$[\texttt{snr\_floor\_dbhz},\,\texttt{snr\_ceil\_dbhz}]$.  Two
-refinements follow.
+The strategy limits every density, measured or derived, to the range from \texttt{snr\_floor\_dbhz} to
+\texttt{snr\_ceil\_dbhz}.
 
-On code rows, a per-band scale $s_{\mathrm{band}}^2$ from the
-SatelliteBlock code table multiplies $\sigma^2_{\mathrm{SNR}}$.
-Wider-bandwidth signals such as L5/E5a have $\sim\!\sqrt{10}$ less
-correlator noise in $\sigma$, a factor of $\sim\!1/10$ in variance.
-Phase has no band scale, because PLL noise depends on the carrier-loop
-bandwidth, not the chip rate.
+Two factors complete the variance. The first is the square of the code scale of the band in \Cref{tab:stoch-bands}, because
+wider signals have less code noise. It applies to code rows only. The second is the elevation factor of
+\Cref{eq:qc-elevation}, for code and for phase. It accounts for multipath, which can corrupt a range while the density stays
+high.
 
-The Wieser hybrid step then passes the SNR variance through
-\Cref{eq:qc-elevation}.  Pure SNR weighting under-weights multipath that
-is correlated with elevation, because the carrier loop can track cleanly
-while the range is corrupted.  The elevation factor accounts for it.
-
-\paragraph{(d) SatelliteBlock.}  The most detailed strategy keys the zenith
-$\sigma$ on the transmitting satellite's ANTEX block type, then applies
-observable-specific frequency-band and tracking-attribute scales
-(\texttt{computeSatBlock}):
+\paragraph{(d) SatelliteBlock.} This strategy assumes less noise for newer satellites and wider signals. It gives each
+combination of satellite block, band, and tracking mode a standard deviation of its own at the zenith:
 \begin{empheq}[box=\fbox]{equation}
 \sigma^2_{\rx,\sat,\sigl}
   = \bigl(\sigma_{\mathrm{block}(\sat),\,\mathrm{type}}\,
           s_{\mathrm{band}}\, s_{\mathrm{attr}}\bigr)^2
-    \bigl(\sinel\bigr)^{-2p_{\mathrm{type}}} .
+    \bigl(\sinel^{\sat}_{\rx}\bigr)^{-2p_{\mathrm{type}}} .
 \label{eq:qc-satblock}
 \end{empheq}
-Here $\sigma_{\mathrm{block}(\sat),\mathrm{type}}$ is looked up by
-substring-matching the satellite's ATX type string against
-\texttt{block\_code\_std\_m} / \texttt{block\_phase\_std\_m}
-(falling back to \texttt{default\_code\_std\_m} / \texttt{default\_phase\_std\_m}
-when no block matches); $s_{\mathrm{band}}$ is the per-band factor keyed on the
-RINEX band character (\texttt{obs\_type[1]}); and $s_{\mathrm{attr}}$ is the
-tracking-attribute factor keyed on \texttt{obs\_type[2]} via a
-\emph{per-system} table, because a RINEX-3 attribute means different
-things in different constellations: a \texttt{C} attribute is the noisy
-GPS C/A code but the high-precision Galileo E1C pilot.  The attribute
-lookup order is
-\texttt{[system][attr]}~$\to$~\texttt{[default][attr]}~$\to$~$1.0$.  Code
-and phase have separate band and attribute tables
-(\texttt{SatBlockNoiseParams::ObservableScale}).  Chip-rate calibration
-governs code, while carrier-tracking calibration governs phase and
-varies much less between bands.  As with the other geometry strategies,
-the block variance is finally amplified by \Cref{eq:qc-elevation}.
-Phase reaches this path only when \texttt{apply\_to\_phase} is set.
-Otherwise it takes the flat \texttt{default\_phase\_std\_m} route in the
-top-level dispatch.
+The first bracket holds three factors:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item $\sigma_{\mathrm{block}(\sat),\mathrm{type}}$ is $\sigma_{0,\mathrm{type}}$ times the ratio of the satellite's block.
+      The list \texttt{filter.satellite\_block.block\_scale\_factors} pairs names with ratios, from 0.85 for GPS~III,
+      Galileo, and BeiDou-3 to 1.00 for the oldest blocks. The antenna file (ANTEX) states the type of every satellite, and
+      the first name that occurs in this type decides. A satellite without a match has the ratio 1.
+\item $s_{\mathrm{band}}$ is the scale of the band in \Cref{tab:stoch-bands}. A band outside the table has the scale 1.
+\item $s_{\mathrm{attr}}$ is the scale of the tracking mode, which the last letter of the signal name states. It depends on
+      the constellation, because one letter can name different signals. For code, the letter C has the scale 1.15 on GPS,
+      where it names the C/A code, and 0.85 on Galileo, where it names the pilot of E1. A letter without an entry for its
+      constellation takes the scale of a default table, or 1 if this table has no entry either.
+\end{itemize}
+Code and phase share the ratios of the blocks but have scales $s_{\mathrm{band}}$ and $s_{\mathrm{attr}}$ of their own. With
+\texttt{filter.satellite\_block.apply\_to\_phase} off (default on), the phase keeps $\sigma_0$ and the elevation factor
+only.
 
-All four strategies fill diagonal entries only, so the undifferenced
-$\Rmat$ is block-diagonal, as in \dcref{eq:noise-model}{the observation noise
-model}.  Off-diagonal correlation appears only after differencing
-(\Cref{sec:stoch-fullR}).
+\deviation{The code takes the first ANTEX entry with the number of the satellite and ignores its period of validity. The
+ratio can then belong to an earlier satellite with the same number. On May 8, 2024, this happens to 25 of the 32 GPS
+satellites in \texttt{igs20.atx}. Their variance becomes 1.1 to 1.4 times too large.}
 
-\subsection{A-posteriori variance factor}\label{sec:stoch-vf}
+% A new strategy (e) goes here (docs/onboarding/03_worked_example.md).
 
-The Kalman-side QC layer of this section and the next three is a
-diagnostic that is \emph{off by default}.  \texttt{KalmanFilter::update}
-calls \texttt{computeResidualQc\_} only when
-\texttt{estimation.enable\_variance\_factor} or
-\texttt{estimation.enable\_data\_snooping} is set.  The correlation-aware
-kernel of \Cref{sec:stoch-fullR} also requires
-\texttt{estimation.enable\_full\_r\_kernel}.  All three default to false.
-With them off, the only outlier gate is the fixed $|\sres|>6$ path of
-\dcref{sec:kf-gating}{the gating section}, the variance factor stays at
-its initial value of one, and the redundancy numbers, $w$-tests and
-minimal detectable biases below are not computed.
+\begin{table}[htbp]
+\centering\footnotesize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Band digit & 1 & 2 & 5 & 6 & 7 & 8 \\
+\midrule
+GPS and Galileo signals & L1, E1 & L2 & L5, E5a & E6 & E5b & E5 \\
+\addlinespace
+code scale  & 1.00 & 1.00 & 0.40 & 0.50 & 0.40 & 0.25 \\
+phase scale & 1.00 & 0.85 & 0.55 & 0.70 & 0.45 & 0.40 \\
+\bottomrule
+\end{tabular}
+\caption{Default band scales $s_{\mathrm{band}}$, by the band digit of the signal name.}
+\label{tab:stoch-bands}
+\end{table}
 
-After an epoch's update, the post-fit residuals $\residvec$ show whether
-the assumed $\Rmat$ was correctly scaled.
-The a-posteriori \emph{variance factor} (estimated variance of unit weight) is
+\paragraph{Settings.} \Cref{tab:stoch-settings} lists the settings of the strategies. All constellations and signals share
+one $\sigma_0$ per type of observation. The last two groups have no reference value, because the reference configurations
+select \texttt{elevation}.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}@{}}
+\toprule
+Setting & Default & Reference & Meaning \\
+\midrule
+% All strategies.
+\texttt{stochastic\_model} & \texttt{elevation} & \texttt{elevation} & strategy \\
+\texttt{measurement\_noise.code\_std\_m} & \SI{0.6}{m} & \SI{0.3}{m} & $\sigma_0$ of code \\
+\texttt{measurement\_noise.phase\_std\_m} & \SI{2}{mm} & \SI{2}{mm}, \SI{3}{mm} for simulated data & $\sigma_0$ of phase \\
+\texttt{measurement\_noise.doppler\_std\_m} & \SI{0.5}{Hz} & no Doppler rows & $\sigma_0$ of Doppler, times the wavelength \\
+\texttt{code\_elevation\_power} & 1 & 1 & $p_{\code}$ \\
+\texttt{phase\_elevation\_power} & 1 & 1 & $p_{\phaseo}$ \\
+\addlinespace
+% Strategy (c).
+\multicolumn{4}{@{}l}{\emph{Strategy} \texttt{snr}} \\
+\texttt{snr\_model\_params.code\_a}, \texttt{code\_b} & \SI{0.30}{m}, \SI{50}{m} & & $a$ and $b$ of code \\
+\texttt{snr\_model\_params.phase\_a}, \texttt{phase\_b} & \SI{1}{mm}, \SI{0.5}{m} & & $a$ and $b$ of phase \\
+\texttt{snr\_model\_params.snr\_floor\_dbhz} & 20 & & lowest density \\
+\texttt{snr\_model\_params.snr\_ceil\_dbhz} & 55 & & highest density \\
+\addlinespace
+% Strategy (d).
+\multicolumn{4}{@{}l}{\emph{Strategy} \texttt{satellite\_block}} \\
+\texttt{satellite\_block.block\_scale\_factors} & 0.85 to 1.00 & & ratios of the blocks \\
+\texttt{satellite\_block.code.freq\_band\_scale} & \Cref{tab:stoch-bands} & & $s_{\mathrm{band}}$ of code \\
+\texttt{satellite\_block.phase.freq\_band\_scale} & \Cref{tab:stoch-bands} & & $s_{\mathrm{band}}$ of phase \\
+\texttt{satellite\_block.code.tracking\_attr\_scale} & 0.70 to 1.50 & & $s_{\mathrm{attr}}$ of code \\
+\texttt{satellite\_block.phase.tracking\_attr\_scale} & 0.90 to 1.10 & & $s_{\mathrm{attr}}$ of phase \\
+\texttt{satellite\_block.apply\_to\_phase} & on & & \Cref{eq:qc-satblock} for phase \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the strategies, with the prefix \texttt{filter}.}
+\label{tab:stoch-settings}
+\end{table}
+
+\paragraph{Further steps.} All four strategies fill diagonal entries only, so $\Rmat$ is diagonal before any difference
+between satellites or receivers. These steps can change an entry after its strategy has set it:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item An ionosphere-free row combines the variances of its two signals (\dcref{eq:obs-if}{the equation of this pair}).
+\item A user of corrections can add the uncertainty of the corrections (\dcref{sec:ssr-variance}{the section on corrected
+      rows}).
+\item The filter multiplies the variance of a code row by \texttt{estimation.no\_bia\_code\_downweight} (default 100,
+      reference value 1 for the network) when the satellite bias of the signal is neither known nor estimated.
+\item The real-time engine can multiply the phase variance by a factor of its receiver (\Cref{sec:stoch-vf}).
+\item The network multiplies the standard deviation of three kinds of rows (\Cref{tab:stoch-net-scales}).
+\item The filter raises the variance of a suspect phase row whose residual is below a quarter of the wavelength
+      (\dcref{sec:kf-gating}{the section on the post-fit screen}).
+\item With \texttt{estimation.residual\_history.enabled} (default off) the filter adds the square of a lasting mean
+      residual to the variance of a phase row (\dcref{sec:kf-gating}{the section on the post-fit screen}).
+\end{itemize}
+Every strategy assumes white noise, which is independent from epoch to epoch. The slow part of the phase error can have a
+state of its own, the phase color (\dcref{sec:state-families}{the section on dynamic states}).
+
+\begin{table}[htbp]
+\centering\footnotesize
+\begin{tabular}{@{}lcl@{}}
+\toprule
+Rows & Factor & Described in \\
+\midrule
+% network.second_code_sigma_scale
+rows of a second code on band 1 & 10 & \dcref{sec:net-constellations}{constellations and signals of the network} \\
+% network.signal_integrity.unvetted_sigma_scale
+phase rows of a line of sight without a working slip test & 10 & \dcref{sec:stoch-net-vet}{quality control of the network} \\
+% network.gross_los_deweight
+code rows of a line of sight with a gross error & 100 & \dcref{sec:net-wire-gross}{gross line-of-sight screen} \\
+\bottomrule
+\end{tabular}
+\caption{Factors on the standard deviation of the network's rows in the reference configurations.}
+\label{tab:stoch-net-scales}
+\end{table}
+
+\codenote{\texttt{StochasticModelWeight::computeVariance} with \texttt{computeConstant}, \texttt{computeElevation},
+\texttt{computeSnr}, and \texttt{computeSatBlock} in \texttt{model/StochasticModel.cpp}, \texttt{StochasticModelType} and
+\texttt{SatBlockNoiseParams} in \texttt{config/GnssConfigTypes.hpp}, \texttt{rowVariance} in
+\texttt{measurement/MeasurementModelVariance.cpp}, \texttt{networkSplitStation} in
+\texttt{network/assembly/StationSplit.cpp}}
+
+\subsection{Residuals and redundancy}\label{sec:stoch-baarda}
+
+From here on $i$ counts the rows of an epoch. The \emph{post-fit residual} $\hat v_i$ of row $i$ is the observation minus
+the value computed from the updated state (\dcref{sec:kf-update}{the section on the measurement update}). The update fits
+the state to the observations, so a part of every observation error moves into the state. The covariance of the residual
+vector $\residvec$ describes the part that remains:
+\begin{equation}
+\srmat \;=\; \Rmat - \jacH\,\covM_{k|k}\,\jacH^{\Tr} .
+\label{eq:qc-srcov}
+\end{equation}
+Here $\jacH$ is the design matrix and $\covM_{k|k}$ the covariance of the updated state. $\Rmat$ is the noise covariance
+that the update has used, after all steps of \Cref{sec:stoch-dispatch}.
+
+\paragraph{Redundancy number.} The \emph{redundancy number} of row $i$ is the share of its variance that remains in the
+residual:
+\begin{empheq}[box=\fbox]{equation}
+\redno_i \;=\; \frac{\srii}{R_{ii}}
+            \;=\; \bigl(\redmat\bigr)_{ii},
+\qquad
+\redmat = \srmat\,\Rmat^{-1},
+\qquad
+\redno_i \in [0,1] .
+\label{eq:qc-redundancy}
+\end{empheq}
+For a diagonal $\Rmat$ both forms agree, and the value lies between 0 and 1. The number also tells how much of a gross error
+the residual shows, because an error $e$ in observation $i$ moves $\hat v_i$ by $\redno_i\,e$. Near $\redno_i = 1$ the other
+observations and the predicted state check the row, and the residual shows almost the whole error. Near $\redno_i = 0$ the
+state absorbs the error, and no test of the residuals finds it.
+
+The sum of all $\redno_i$ is the number of degrees of freedom of the epoch. With $m$ rows it lies between
+$m-\operatorname{rank}\jacH$ for a loose predicted state and $m$ for a tight one.
+
+\paragraph{Phase rows.} A phase row with a free ambiguity of its own has $\redno_i = 0$. The ambiguity absorbs the whole
+error, the residual is zero, and no test of the residuals sees a phase error of any size. The filter meets this case in the
+first epoch of an ambiguity. In later epochs the prediction ties the ambiguity to earlier data, and the redundancy grows as
+the ambiguity converges.
+
+\codenote{\texttt{KalmanFilter::update} in \texttt{filter/KalmanFilter.cpp}, \texttt{KalmanFilter::residualQcKernel} in
+\texttt{filter/KalmanResidualQc.cpp}}
+
+\subsection{Variance factor}\label{sec:stoch-vf}
+
+The \emph{variance factor} is the ratio of the weighted square sum $\wssr$ of the residuals to its expected value, the
+number of degrees of freedom:
 \begin{empheq}[box=\fbox]{equation}
 \varfac = \frac{\wssr}{\dof},
 \qquad
 \wssr = \residvec^{\Tr}\Rmat^{-1}\residvec
       = \sum_i \frac{\hat v_i^{\,2}}{R_{ii}}\;\bigg|_{\,\Rmat\;\mathrm{diag}},
 \qquad
-\dof = \operatorname{tr}\redmat,
+\dof = \operatorname{tr}\redmat .
 \label{eq:qc-varfac}
 \end{empheq}
-where $\wssr$ is the weighted sum of squared residuals and the degrees of
-freedom $\dof$ is the trace of the redundancy matrix $\redmat$
-(\Cref{eq:qc-redundancy} below).  This is the \emph{effective} redundancy
-of a recursively filtered epoch, not the $m-n$ of a single batch
-(\texttt{computeResidualQc\_}, \texttt{src/core/filter/KalmanResidualQc.cpp}).
-$\Rmat$ is in absolute units, so the a-priori variance of unit weight is
-$\sigma^2_0 = 1$.  A well-scaled model gives $\varfac \approx 1$.
-$\varfac \gg 1$ means the assumed noise is too small (optimistic), and
-$\varfac \ll 1$ means it is too large (pessimistic).
+The sum over the rows is the form of $\wssr$ for a diagonal $\Rmat$. The variances in $\Rmat$ are absolute, so the expected
+factor is 1 when $\Rmat$ and the predicted covariance are right. A larger value means that one of the two is too small, and
+a smaller value that one is too large.
 
-The variance factor is used for \emph{reporting only}.  It never feeds
-back into the propagated covariance $\covM$.  When
-\texttt{enableVarianceFactor()} is set, the filter \emph{logs} a copy of
-the position $\sigma$ scaled by $\sqrt{\varfac}$ and leaves the filter
-state unchanged (\texttt{reportStatisticalQc\_} in
-\texttt{src/core/filter/KalmanPostFitQc.cpp}).
+With \texttt{estimation.enable\_variance\_factor} the filter logs the factor, but it changes no weight. The log entry also
+holds $\dof$ and the standard deviation of the predicted position multiplied by $\hat\sigma_0$. The network forms such
+factors for each signal of each constellation (\dcref{sec:net-qc-vcf}{the section on the network's variance factors}).
 
-The same quantity has a batch form in the normal-equation accumulator
-of the PPP NEQ-export path (constructed only under \texttt{enableNeqExport()}
-in \texttt{Application::buildNeqAccumulator\_}).  Given normal matrix $\bm{N}$,
-right-hand side $\bm{u}$, and the pre-reduced $\bm{l}^{\Tr}\bm{P}\bm{l}$ term,
-the accumulator forms (\texttt{NeqAccumulator::solve})
-\begin{align}
-\wssr &= \bm{l}^{\Tr}\bm{P}\bm{l} - \bm{u}^{\Tr}\hat{\stateV},
-&
-\dof &= n_{\mathrm{obs}} - (n_{\mathrm{params}} + n_{\mathrm{local}}),
-\label{eq:qc-neq-wssr}\\[2pt]
-\varfac &= \frac{\wssr}{\dof},
-&
-\sigma_i &= \sqrt{\varfac\,\bigl(\bm{N}^{-1}\bigr)_{ii}} .
-\label{eq:qc-neq-sigma}
-\end{align}
-Here $\hat{\stateV} = \bm{N}^{-1}\bm{u}$ is the least-squares solution.
-The redundancy subtracts the Schur-reduced local parameters
-$n_{\mathrm{local}}$ as well as the retained parameters
-$n_{\mathrm{params}}$.  The formal $\sigma$ of each retained parameter is
-the square root of the corresponding diagonal of the inverse normal
-matrix, scaled by $\varfac$.  This is the batch counterpart of the
-recursive $\dof$ in \Cref{eq:qc-varfac}.
+\paragraph{Phase factor of a receiver.} Receivers differ in their phase noise, but one $\sigma_0$ covers them all. With
+\texttt{filter.measurement\_noise.phase\_scale\_measure} (default off) the real-time engine estimates the variance factor of
+the phase at its own receiver. In each epoch and for each constellation it forms \Cref{eq:qc-varfac} from the phase rows
+with $\redno_i \ge 0.1$ and leaves out the outliers. The estimate is the median of these values over the last hour. With
+\texttt{filter.measurement\_noise.float\_phase\_scale} (default off) the engine also multiplies the phase variance of
+satellites with float ambiguities by this factor.
 
-The network estimator uses neither of these as its \emph{operational}
-variance factor.  The undifferenced network estimator does not form
-$\wssr/\dof$.  It estimates a robust unit-weight $\sigma$ as the scaled
-median of the standardised absolute residuals of its carried-ambiguity pool,
-$\tilde v_i = |\hat v_i|\,\sqrt{w_i}$,
+\paragraph{Factor of a session.} \texttt{processing.enable\_neq\_export} computes one variance factor for a whole session of
+PPP or PPP-RTK post-processing. An accumulator sums the normal equations of all accepted updates. They consist of the normal
+matrix $\bm{N}$, the right-hand side $\bm{u}$, and the weighted square sum $q$ of the observed minus computed values. From
+each epoch the accumulator first eliminates the clocks, the velocity, the inertial states, and the slant ionosphere. The
+solution $\hat{\stateV} = \bm{N}^{-1}\bm{u}$ corrects the state from which the computed values follow. It gives
 \begin{equation}
-\hat\sigma_{0,\mathrm{net}}
-  = \max\!\bigl(\texttt{raim\_sigma0\_floor},\;
-                1.4826\,\operatorname{median}_i \tilde v_i\bigr),
-\label{eq:qc-sigma0-net}
-\end{equation}
-where the factor $1.4826$ converts the median of the absolute values to a
-Gaussian $\sigma$ and \texttt{network.raim\_sigma0\_floor} (default $1.0$) is a
-lower bound.  The pool holds, for each carried-ambiguity column of a station,
-the rows whose coefficient on the column exceeds $0.5$ and whose kind the row
-classifier admits: the observation phase rows, the coupling and block
-carried-prior rows and the SD-EWL constraint rows
-(\texttt{raimPoolAdmitsKind}, \texttt{network/assembly/RowClassify.hpp}).
-\texttt{network.raim\_pool\_data\_rows\_only} (default off) restricts it to the
-observation phase rows, and \texttt{network.raim\_redundancy\_normalize}
-(default off) divides each row by $\sqrt{\redno_i}$ and drops the rows below
-the redundancy floor.  Unlike the Kalman variance factor of
-\Cref{eq:qc-varfac}, $\hat\sigma_{0,\mathrm{net}}$ is \emph{not} used for
-reporting only.  It controls three things:
-\begin{itemize}[leftmargin=*]
-\item a within-epoch RAIM adaptation loop, whenever it exceeds
-      \texttt{network.raim\_sigma0\_trigger} (default $3.0$);
-\item a whole-epoch and a per-constellation product withhold, above
-      \texttt{network.raim\_withhold\_sigma0};
-\item the scale of the emitted URA.
-\end{itemize}
-Three separate seams implement them.  The within-epoch loop and the ceiling are
-stages 13 and 14 of the epoch's solve (\texttt{networkWithinEpochAdapt} and
-\texttt{networkSigma0Ceiling}, \texttt{network/qc/RaimWithinEpoch.cpp}; the
-per-constellation decision is
-\texttt{NetworkEstimator::decidePerConstWithhold}).
-\texttt{networkPostFitRaim} (\texttt{network/qc/Raim.cpp}) owns the
-post-fit pass and the exponentially weighted fold of
-$\hat\sigma_{0,\mathrm{net}}$ into the emitted URA scale.
-\texttt{networkSolPrep} (\texttt{network/emit/SolPrep.cpp}) owns the
-emission-side prune that removes a withheld constellation's satellites.
-\Cref{sec:stoch-net-raim,sec:stoch-net-pools} develop the adaptation
-loop and the pooled statistics.  The emitted product is not treated
-here.
-
-\subsection{Redundancy numbers, the Baarda $w$-test, and the MDB}
-\label{sec:stoch-baarda}
-
-The detection theory rests on the post-fit residual covariance $\srmat$
-(the covariance of $\residvec$),
-\begin{equation}
-\srmat \;=\; \Rmat - \jacH\,\covM^{+}\,\jacH^{\Tr},
-\label{eq:qc-srcov}
-\end{equation}
-where $\covM^{+}$ is the \emph{updated} (post-fit) state covariance.
-\texttt{KalmanFilter::update} builds the diagonal $\srmat_{ii}$ per row
-as $R_{ii} - (\jacH\covM^{+}\jacH^{\Tr})_{ii}$.  The full matrix is formed
-only under the off-diagonal kernel of \Cref{sec:stoch-fullR}.
-
-\paragraph{Redundancy number.}  The (local) redundancy of observation $i$ is
-\begin{empheq}[box=\fbox]{equation}
-\redno_i \;=\; \frac{\srmat_{ii}}{R_{ii}}
-            \;=\; \bigl(\redmat\bigr)_{ii},
+\wssr = q - \bm{u}^{\Tr}\hat{\stateV},
 \qquad
-\redmat = \srmat\,\Rmat^{-1},
+\dof = n_{\mathrm{obs}} - (n_{\mathrm{params}} + n_{\mathrm{local}}),
 \qquad
-\redno_i \in [0,1],
-\label{eq:qc-redundancy}
-\end{empheq}
-clamped to $[0,1]$ for numerical safety in both branches of
-\texttt{KalmanFilter::residualQcKernel} (called by
-\texttt{computeResidualQc\_}).  When $\redno_i \to 1$ the geometry checks
-the observation fully, and a blunder appears almost entirely in the
-residual.  When $\redno_i \to 0$ the observation is \emph{uncheckable}:
-the estimate absorbs a blunder and the residual shows nothing.  The sum
-$\dof = \sum_i \redno_i = \operatorname{tr}\redmat$ is the effective
-number of degrees of freedom used in \Cref{eq:qc-varfac}.
+\sigma_j = \sqrt{\varfac\,\bigl(\bm{N}^{-1}\bigr)_{jj}} .
+\label{eq:qc-neq-wssr}
+\end{equation}
+Here $n_{\mathrm{obs}}$ counts the rows, $n_{\mathrm{params}}$ the parameters of the solution, and $n_{\mathrm{local}}$ the
+eliminated parameters of all epochs. $\sigma_j$ is the standard deviation of parameter $j$.
 
-The network estimator computes \Cref{eq:qc-redundancy} in the batch
-(arrowhead) algebra of the Schur-conditioned shared covariance,
-$\redno_i = 1 - w_i\,\bm{a}_i^{\Tr}\operatorname{Cov}(\stateV)\,\bm{a}_i$
-with $\bm{a}_i = [\,\bm{a}_{s,i}\mid\bm{a}_{r,i}\,]$ and the same $[0,1]$
-clamp.  This is algebraically the batch form of
-$\redno_i = \srmat_{ii}/R_{ii}$
-(\texttt{NetworkNormalEquations::rowRedundancy}, gated by
-\texttt{network.raim\_redundancy\_normalize}, default off).  Rows at or below
-the redundancy floor $10^{-6}$ (\texttt{kBaardaRedundancyFloor}) are uncheckable and are dropped
-from the $\hat\sigma_{0,\mathrm{net}}$ pool of \Cref{eq:qc-sigma0-net}.
-This corresponds to the \texttt{kUncheckableRedundancy} cutoff of the KF
-snooping gate below.  The network constant is much smaller, because it
-protects only the $\sqrt{\redno_i}$ standardisation and not a reset
-decision.
+The solution holds each parameter constant over the session and gives every arc an ambiguity of its own. The wet delay
+changes during a long session, which raises the factor. The sums use the variances from before the filter raises any of
+them, so a suspect row counts with its full weight. At the end of the run the engine writes the normal equations to
+\texttt{normal\_equations.neq} and the solution to \texttt{normal\_equations.asc}.
 
-One case of $\redno_i = 0$ is exact, and it determines the design of the
-network's phase-side QC.  Suppose each (station, satellite,
-signal) arc has its own free ambiguity, which is the case whenever
-\texttt{network.phase\_leveling} is off.  Then every phase row is fitted
-\emph{exactly} by its own parameter.  The post-fit phase residual is
-identically zero, $\redno_i$ is exactly zero, and the residuals cannot
-reveal a phase fault of any size.  An undifferenced network with per-arc
-float ambiguities has \emph{no} phase-side redundancy.
+\deviation{The sums take the innovations of the filter. These refer to a new state at every epoch, while
+\Cref{eq:qc-neq-wssr} needs one reference state for the session. The convergence of the filter therefore raises the factor.
+In a numerical model of static runs with a start error of \SI{5}{m}, the factor was 3 to 20\,\% too large after two hours
+and at most 2\,\% too large after a day.}
 
-The phase rows gain redundancy, and so the power to detect faults, only
-when a carried prior constrains the ambiguities.  That is why the
-network's phase RAIM (\Cref{sec:stoch-net-raim}) requires
-phase-leveling: without it the test has no power at all.  The
-measure-only instrument \texttt{networkPostfitSigma0}
-(\texttt{network/diag/FrameDiag.cpp}) reports the effect.  Its pooled phase
-variance factor is identically zero in that configuration, and the zero
-is the correct result.  Its pools exclude two classes of row for related
-reasons.  Rows that touch a shared spherical-harmonic column (the optional
-ionosphere field, \Cref{sec:stoch-net-pools}) are
-pseudo-observations, not data.  The
-carry-coupling rows describe the carry, not the epoch's measurements.
+\codenote{\texttt{KalmanFilter::computeResidualQc\_} in \texttt{filter/KalmanResidualQc.cpp},
+\texttt{KalmanFilter::reportStatisticalQc\_} in \texttt{filter/KalmanPostFitQc.cpp}, \texttt{FloatPhaseScale} in
+\texttt{realtime/FloatPhaseScale.cpp}, \texttt{NeqAccumulator} in \texttt{filter/NeqAccumulator.cpp}}
 
-\paragraph{$w$-test.}  Baarda's data-snooping statistic standardises each
-residual by its own post-fit standard deviation.  The diagonal (uncorrelated)
-form is
+\subsection{Test of a single observation}\label{sec:stoch-wtest}
+
+\paragraph{$w$-test.} Baarda's \emph{$w$-test} asks whether a single observation contains a gross error
+\cite{baarda1968testing,teunissen2017handbook,snow2026adjustment}. It divides the residual by the residual's own standard
+deviation:
 \begin{equation}
-\wtest_i \;=\; \frac{\hat v_i}{\sqrt{\srmat_{ii}}}
+\wtest_i \;=\; \frac{\hat v_i}{\sqrt{\srii}} .
 \label{eq:qc-wtest-diag}
 \end{equation}
-(the diagonal branch of \texttt{KalmanFilter::residualQcKernel}).  The
-divisor is $\sqrt{\srmat_{ii}}$, the \emph{true} residual standard
-deviation, not $\sqrt{R_{ii}}$.  With $\sigma_0^2 = 1$ known (every
-$\Rmat$ here is absolute), this is the standardised residual of
-\cite{snow2026adjustment}, chapter 9; it becomes the studentised residual
-when an estimated $\hat\sigma_0$ replaces $\sigma_0$.  Under the null
-hypothesis $\wtest_i \sim \mathcal{N}(0,1)$.  The $\sres$ used by the
-fixed gate floors the denominator at $R$ and is therefore conservative.
-When the observations are correlated, the weight matrix $\Rmat^{-1}$
-takes the place of $1/R_{ii}$ (the \texttt{use\_full} branch of the same
-routine):
-\begin{empheq}[box=\fbox]{equation}
-\wtest_i \;=\;
-  \frac{\bigl(\Rmat^{-1}\residvec\bigr)_i}
-       {\sqrt{\bigl(\Rmat^{-1}\srmat\,\Rmat^{-1}\bigr)_{ii}}} .
-\label{eq:qc-wtest-corr}
-\end{empheq}
-This is Baarda's statistic for a single blunder in observation $i$
-\cite{baarda1968testing,teunissen2000adjustment}, the most powerful test of
-that alternative, and the form of the LASER guide's data snooping
-\cite{snow2024laser}.  In a Kalman update
-$\Rmat^{-1}\residvec = \bm{S}^{-1}\bm{z}$ and
-$\Rmat^{-1}\srmat\,\Rmat^{-1} = \bm{S}^{-1}$, with $\bm{z}$ the innovation
-and $\bm{S}$ its covariance, so \Cref{eq:qc-wtest-corr} is also the
-innovation $w$-test $(\bm{S}^{-1}\bm{z})_i/\sqrt{(\bm{S}^{-1})_{ii}}$
-\cite{teunissen2017handbook,teunissen1985generalised}.  It reduces to
-\Cref{eq:qc-wtest-diag} when $\Rmat$ is diagonal, although $\srmat$ is not
-diagonal in a Kalman update.  Until 2026-10-07 the branch used
-$\srmat^{-1}$ in place of $\Rmat^{-1}$.  That statistic is also standard
-normal under the null hypothesis, but it tests the direction
-$\bm{S}\Rmat^{-1}\bm{e}_i$ rather than observation $i$: it lost power
-against a single blunder, and it did not reduce to
-\Cref{eq:qc-wtest-diag} even for a diagonal $\Rmat$.
-\texttt{tests/test\_residual\_qc\_wtest.cpp} checks the routine against a
-batch Gauss--Markov model with the prior as stochastic constraints.
+Without an error $\wtest_i$ follows the standard normal distribution. The test flags row $i$ when $|\wtest_i|$ exceeds the
+critical value $k$ (\texttt{estimation.data\_snooping\_critical}). The default $k = 3.29$ gives one false alarm in 1000
+tests.
 
-\paragraph{Minimal detectable bias.}  The smallest blunder on observation $i$
-that the $w$-test will detect, at the configured significance and a
-conventional $80\%$ test power, is
+\paragraph{Minimal detectable bias.} The \emph{minimal detectable bias} (MDB) is the size of a gross error that the $w$-test
+finds with a probability of $80\,\%$ \cite{baarda1968testing,snow2024laser}:
 \begin{empheq}[box=\fbox]{equation}
 \mdb_i \;=\; \frac{\sigma_i\,\noncentral}{\sqrt{\redno_i}},
 \qquad
-\noncentral = \texttt{dataSnoopingCritical()} + 0.8416 ,
+\sigma_i = \sqrt{R_{ii}},
+\qquad
+\noncentral = k + 0.8416 .
 \label{eq:qc-mdb}
 \end{empheq}
-with $\sigma_i = \sqrt{R_{ii}}$ the a-priori observation $\sigma$ (the
-diagonal branch of \texttt{KalmanFilter::residualQcKernel}).  With
-correlated observations the same definition gives
-$\mdb_i = \noncentral/\sqrt{(\Rmat^{-1}\srmat\,\Rmat^{-1})_{ii}}$, so that a
-blunder of size $\mdb_i$ in observation $i$ shifts the expectation of
-\Cref{eq:qc-wtest-corr} by exactly $\noncentral$; it equals
-\Cref{eq:qc-mdb} when $\Rmat$ is diagonal.  The non-centrality $\noncentral$ is the
-critical value plus $\Phi^{-1}(0.80)=0.8416$, for a test power of $80\%$
-($\beta=0.20$).  For the default critical value $k=3.29$ this gives
-$\noncentral \approx 4.13$.  The factor $1/\sqrt{\redno_i}$ expresses the
-geometry.  A poorly checked observation ($\redno_i \to 0$) has an
-arbitrarily large MDB, and the code returns $+\infty$ when $\redno_i$ is
-at or below the floor $10^{-6}$ (\texttt{kBaardaRedundancyFloor}).  A blunder on such a row cannot be detected
-from the residual.  The network estimator computes the same quantity from
-its own redundancy numbers (\texttt{network/qc/Mdb},
-\texttt{network.mdb}), with $\sigma_i = 1/\sqrt{w_i}$.  Both paths take
-$\noncentral$, the redundancy floor and the $+\infty$ convention from one
-header, \texttt{filter/BaardaReliability.hpp}, so a PPP MDB and a network
-MDB are commensurable.  The network MDB is measure-only: no gate,
-deweight or withhold reads it.  Its loader default is off, and both
-reference configurations enable it.  The network's acting phase-side QC
-remains the robust $\hat\sigma_{0,\mathrm{net}}$ RAIM loop of
-\Cref{eq:qc-sigma0-net}.
+An error of this size moves the expectation of $\wtest_i$ from zero to $\noncentral$. The number $0.8416$ is the $80\,\%$
+quantile of the standard normal distribution, and the default $k$ gives $\noncentral = 4.13$. For example, a code row with
+$\sigma_i=\SI{0.3}{m}$ and $\redno_i=0.35$ has an MDB of \SI{2.1}{m}.
 
-\subsection{Data-snooping gate override}\label{sec:stoch-snooping}
+The MDB depends only on the geometry and the assumed variances, so it needs no residuals. At $\redno_i \le 10^{-6}$ the
+filter reports an infinite value. The network uses the same definition for its rows (\dcref{sec:stoch-instruments}{the
+section on the network's instruments}).
 
-When \texttt{enableDataSnooping()} is set, the QC statistics drive an
-\emph{alternative} outlier gate, which can select a row that the fixed
-$|\sres|>6$ path missed.  Both gates use the same downstream dispatch in
-\texttt{KalmanFilter::validatePostFitResiduals}.  Only the
-\emph{statistic, index, and critical value} differ.  By default the gate
-is seeded from the fixed-$\sigma$ triple
-$(\,\max_i|\sres_i|,\,\arg\max,\,6\,)$, so the dispatch is byte-identical
-when snooping is off.
+\codenote{\texttt{KalmanFilter::residualQcKernel} in \texttt{filter/KalmanResidualQc.cpp},
+\texttt{baardaMinimalDetectableBias} in \texttt{filter/BaardaReliability.hpp}}
 
-When snooping is enabled the gate is seeded from the $w$-test over
-\emph{checkable} rows only.  Rows with redundancy below the
-\texttt{kUncheckableRedundancy} cutoff are skipped.  Their residuals are
-unreliable, and resetting the corresponding ambiguity would discard good
-information.  The same cutoff filters the summary log, so the log and
-the gate agree.  Over the remaining rows the gate fires on
+\subsection{Data-snooping gate}\label{sec:stoch-snooping}
+
+The filter repeats the update of an epoch in passes and screens the residuals of every pass (\dcref{sec:kf-gating}{the
+section on the post-fit screen}). One stage of this screen, the \emph{gate}, selects a single row per pass. By default it
+takes the row with the largest $|\sres_i|$, where $\sres_i = \hat v_i/\sqrt{R_{ii}}$, and acts when this value exceeds
+\texttt{filter.postfit\_residual\_threshold} (default 6). This statistic and the $w$-test differ by the redundancy:
 \begin{equation}
-\max_{\{i\,:\,\redno_i \ge \texttt{kUncheckableRedundancy}\}} |\wtest_i|
-  \;>\; \texttt{dataSnoopingCritical()},
+\sres_i = \wtest_i\,\sqrt{\redno_i} .
+\label{eq:qc-sres-w}
+\end{equation}
+The default gate is therefore less strict for weakly checked rows. At $\redno_i = 0.25$ a bound of 6 on $|\sres_i|$ is a
+bound of 12 on $|\wtest_i|$.
+
+\texttt{estimation.enable\_data\_snooping} replaces this choice by the $w$-test. The gate then selects the row with the
+largest $|\wtest_i|$ among the rows with $\redno_i \ge 0.1$ and acts when
+\begin{equation}
+\max_{i\,:\,\redno_i \ge 0.1} |\wtest_i| \;>\; k .
 \label{eq:qc-snoop-gate}
 \end{equation}
-and the checkable row with the largest $|\wtest_i|$ becomes the handled
-index.  $\wtest_i$ uses the true residual $\sigma$
-(\Cref{eq:qc-wtest-diag}), not the $R$-floored $\sres$.  The gate can
-therefore catch a blunder on a high-leverage row whose floored $\sres$
-stayed below $6$, and in that case it overrides the $\sres$ choice.  The
-downstream Melbourne--Wübbena tiebreaker still works in the $\sigma$
-domain.  When the $w$-test selects a row that the $\sigma$ cut missed,
-no $\sigma$ candidate exists, and the $w$-selected index is handled
-directly.  The fixed standardised-residual path is described in
-\dcref{sec:kf-gating}{the gating section}.
+It leaves out the rows with less redundancy. Their residuals show little of a gross error, and a reset of their ambiguities
+would discard good information. When no row reaches $0.1$, the default choice stays in force.
 
-\subsection{Correlation-aware full-$\Rmat$ kernel}\label{sec:stoch-fullR}
+The setting changes only the choice of the row. The response to this row stays the same, and so does the tie-break between
+suspect phase rows of almost equal $|\sres_i|$. The tie-break can still replace the selected row. The reference
+configurations use the default gate and let the innovations name the slipped satellite (\dcref{sec:kf-ident}{the section on
+this identification}).
 
-The diagonal forms above assume that $\Rmat$ and $\srmat$ are diagonal,
-which is true for undifferenced PPP.  For BSSD and baseline-DD epochs
-the differencing operator $\bm{D}$ of \dcref{sec:diff}{the differencing
-transformations} turns the diagonal undifferenced covariance into a
-\emph{dense} one,
-$\Rmat_{\mathrm{SD/DD}} = \bm{D}\,\Rmat_{\mathrm{ZD}}\,\bm{D}^{\Tr}$.  It
-contains the cross-covariance between observations that share a pivot or
-reference.  The off-diagonal kernel
-(\texttt{estimation.enable\_full\_r\_kernel}, default off) also requires
-that a dense $\Rmat$ was supplied for the epoch, which
-\texttt{KalmanFilter::update} checks with \texttt{dense\_r\_supplied}.
-Under it the full residual covariance \Cref{eq:qc-srcov} is built densely
-and symmetrised, and the QC quantities follow without approximation:
-\begin{align}
-\redmat &= \srmat\,\Rmat^{-1},
-  & \redno_i &= \bigl(\redmat\bigr)_{ii},
-  & \dof &= \operatorname{tr}\redmat,
-\label{eq:qc-full-red}\\[2pt]
-\wssr &= \residvec^{\Tr}\Rmat^{-1}\residvec,
-  & \wtest_i &= \frac{\bigl(\Rmat^{-1}\residvec\bigr)_i}
-                    {\sqrt{(\Rmat^{-1}\srmat\,\Rmat^{-1})_{ii}}},
-  & \mdb_i &= \frac{\noncentral}{\sqrt{(\Rmat^{-1}\srmat\,\Rmat^{-1})_{ii}}} .
-\label{eq:qc-full-w}
-\end{align}
-$\Rmat^{-1}$ comes from an $\mathrm{LDL}^{\Tr}$ solve against the
-identity.  An $\Rmat$ that is not positive definite has no weight
-matrix, and the routine then falls back to the per-row forms.  When
-$\Rmat$ is diagonal, $\redmat$, $\wtest$ and $\mdb$ equal the per-row
-quantities of \Cref{sec:stoch-baarda}, whatever the off-diagonals of
-$\srmat$.  The diagonal of the full $\srmat$ equals the per-row
-$\srmat_{ii}$, so the fixed $|\sres| > 6$ gate is \emph{unchanged behind
-the flag}; under data snooping (\Cref{sec:stoch-snooping}) the gate reads
-the correlation-aware $\wtest_i$.  The flag only makes the statistics
-correct on differenced epochs, where the residuals are correlated.  Its
-scope is narrow.  The gain and the Joseph-form update
-already use a dense $\Rmat$ whenever one is supplied, with or without
-the flag.  The flag decides only whether the \emph{post-fit residual}
-covariance is formed densely.  \dcref{sec:diff}{The differencing section}
-describes the corresponding correlation on the model side.
+\codenote{\texttt{KalmanFilter::selectGateRow\_} in \texttt{filter/KalmanPostFitQc.cpp}}
 
-\subsection{Block Baarda test on a line of sight}\label{sec:stoch-block}
+\subsection{Correlated observations}\label{sec:stoch-fullR}
 
-One physical fault on one line of sight (multipath, an unflagged slip)
-enters the code and phase rows of every band at once, and the adjustment
-spreads it across all of them.  The per-row $w$-test sits below that unit
-and the station-level median polish above it, so neither names the line of
-sight.  The block test takes the $b$ rows of one (station, satellite) block
-$B$ and forms Baarda's multi-dimensional statistic for the alternative ``an
-arbitrary bias vector on the block'' \cite{teunissen2000adjustment,snow2024laser}.  With
-$\tilde{\bm e}_B$ the post-fit residuals of the block and $\srmat_B$ their
-$b\times b$ cofactor, off-diagonals kept
-(\texttt{NetworkNormalEquations::blockResidualCofactor}),
-\begin{equation}
-T_B \;=\; \frac{\tilde{\bm e}_B^{\Tr}\,\srmat_B^{-1}\,\tilde{\bm e}_B}{b},
+Differences between satellites and double differences contain the noise of the pivot satellite. Their rows are therefore
+correlated, and $\Rmat$ becomes a \emph{full} matrix, with entries off the diagonal (\dcref{eq:bssd-noise}{the covariance of
+differenced rows}). The filter always uses the full matrix for its gain and its covariance, but the statistics above read
+only the diagonal. The statistic $\wtest_i$ and the factor $\varfac$ stay correctly scaled, because $\srii$ is the exact
+variance of $\hat v_i$ with a full $\Rmat$ too. The redundancy number and the MDB become approximate.
+
+\texttt{estimation.enable\_full\_r\_kernel} brings the full matrices into the statistics:
+\begin{empheq}[box=\fbox]{equation}
+\wtest_i \;=\;
+  \frac{\bigl(\Rmat^{-1}\residvec\bigr)_i}
+       {\sqrt{\bigl(\Rmat^{-1}\srmat\,\Rmat^{-1}\bigr)_{ii}}}
+  \;=\; \frac{\bigl(\Smat^{-1}\innov\bigr)_i}{\sqrt{\bigl(\Smat^{-1}\bigr)_{ii}}},
 \qquad
-t_B \;=\; \frac{T_B}{\hat\sigma^2_{0,f}} .
-\label{eq:qc-block-T}
-\end{equation}
-With a diagonal weight matrix the weight factors of the general form cancel,
-so for $b=1$ it is the square of the scalar $w$-test, and under the null
-$b\,T_B \sim \sigma_0^2\chi^2_b$, so $E\{t_B\}=1$ for every block size.
-$\hat\sigma^2_{0,f}$ is a calibration per constellation family: the
-tail-robust geometric-mean estimator of \Cref{sec:stoch-carry-vce}, fed the
-$\chi^2_1$-equivalent $u_B=\sqrt{T_B\,b\,e^{\psi(1/2)}/e^{\psi(b/2)}}$ of each
-block, so that a mix of block sizes does not bias it.  The calibration is
-frozen through the previous epoch before the epoch's blocks feed it, every
-checkable block feeds it before a threshold is consulted, and it is not
-clamped.  The block survey (\texttt{network/qc/BlockBaarda.hpp}, \texttt{network.block\_baarda}) is
-measure-only: no weight, state or decision reads it.
+\mdb_i \;=\; \frac{\noncentral}{\sqrt{\bigl(\Rmat^{-1}\srmat\,\Rmat^{-1}\bigr)_{ii}}} .
+\label{eq:qc-wtest-corr}
+\end{empheq}
+This $\wtest_i$ is the most powerful test of a gross error in observation $i$ \cite[ch.~24]{teunissen2017handbook}. Its
+second form reads the innovation $\innov$, the observations minus their predicted values, and the covariance $\Smat$ of the
+innovation. Both forms agree, because the gain of the update gives $\Rmat^{-1}\residvec = \Smat^{-1}\innov$ and
+$\Rmat^{-1}\srmat\,\Rmat^{-1} = \Smat^{-1}$. The redundancy numbers and the variance factor use the matrix forms of
+\Cref{eq:qc-redundancy,eq:qc-varfac}. For a diagonal $\Rmat$ all these forms reduce to those of the sections above.
 
-\paragraph{Estimable form.}
-On the float vehicle a line of sight's slant ionosphere is a free column that
-no row outside the block touches, so it absorbs one direction of the block
-exactly.  The cofactor $\srmat_B$ is then singular however well the data are
-conditioned, and the whole-block test refuses the block.  The estimable form
-(\texttt{network.block\_baarda\_estimable}) tests what the data can test.
-Whiten the cofactor with the row weights,
-$\tilde{\bm Q}=\bm W^{1/2}\srmat_B\bm W^{1/2}=\bm I-\bm H_{BB}$, whose
-eigenpairs $(\lambda_k,\bm v_k)$ have eigenvalues that are redundancy numbers
-in $[0,1]$; keep the directions with $\lambda_k\ge\varepsilon$
-(\texttt{network.block\_baarda\_estimable\_eps}, default $0.05$, the row
-survey's floor) and read the quadratic form on them:
-\begin{equation}
-\tilde{\bm e}_B^{\Tr}\srmat_B^{+}\tilde{\bm e}_B
- \;=\; \sum_{\lambda_k\ge\varepsilon}
-   \frac{\bigl(\bm v_k^{\Tr}\bm W^{1/2}\tilde{\bm e}_B\bigr)^2}{\lambda_k},
-\qquad
-T_B \;=\; \frac{\tilde{\bm e}_B^{\Tr}\srmat_B^{+}\tilde{\bm e}_B}{m},
-\quad m=\#\{\lambda_k\ge\varepsilon\}.
-\label{eq:qc-block-estimable}
-\end{equation}
-Under the null this is $\sigma_0^2\chi^2_m$ with the kept count $m$ as its
-degrees of freedom, which a plain pseudo-inverse lacks, and the scale
-correction above is taken at $m$.  When nothing is dropped the statistic is the
-whole-block one.  A fault that lies wholly in a dropped direction (an additive
-slant-ionosphere change is the example) is absorbed by the column that makes
-the direction null, and no test of the block can see it; this one does not
-claim to.  Both settings are armed in the two reference configurations.  The
-positive control, a 1.5~m code multipath injected on one line of sight, is
-flagged by the estimable form at 24 times the control's rate and by no other
-armed check
-(\texttt{docs/record/refound/BBE\_block\_baarda\_estimable\_2026-10-18.md}, section 9).
+A redundancy number can lie slightly outside $[0,1]$ when $\Rmat$ is full, and the filter limits it to this interval. When
+$\Rmat$ is not positive definite, the filter keeps the forms that read the diagonal. The default gate stays the same,
+because $\sres_i$ does not change. A separate setting, \texttt{estimation.log\_innovation\_test}, logs the second form of
+$\wtest_i$ for every row.
 
-\subsection{Variance components of the carried priors}\label{sec:stoch-carry-vce}
+\codenote{\texttt{KalmanFilter::residualQcKernel} in \texttt{filter/KalmanResidualQc.cpp}, \texttt{logInnovationTest} in
+\texttt{filter/KalmanFilter.cpp}, the comparison with a batch adjustment in \texttt{tests/test\_residual\_qc\_wtest.cpp}}
 
-The network links epochs with carried priors whose variances are set by hand,
-a floor and a rate per carry family: the phase-leveling ambiguity carry
-(\texttt{pl}), the shared satellite phase-bias carry (\texttt{pb}) and the
-shared satellite code-bias carry (\texttt{cb}).  A monitor
-(\texttt{NetworkCarryVce}, \texttt{network/carry/CarryVce.hpp};
-\texttt{network.carry\_vce}, loader default off, armed on the three families in
-both reference configurations) checks them against the carry residuals.  Each
-epoch a carried quantity is folded as a pseudo-observation of the state with
-prior mean $\bar b_i$ and prior variance
-$p_i = \max(\mathrm{var}_{i,\mathrm{prev}} + q\,\dt,\ \mathrm{floor})$.  After the
-solve the state has value $\hat x_i$ and posterior variance $v_i$.  The
-carry-row innovation
-\begin{equation}
-\hat e_i \;=\; \bar b_i - \hat x_i,
-\qquad
-\redno_i \;=\; 1 - w_i v_i \in [0,1],\quad w_i = 1/p_i,
-\label{eq:qc-carry-innov}
-\end{equation}
-does not depend on how the fold is represented (a diagonal prior or the
-coupling rows), and $\redno_i$ is the partial redundancy of the row.  The
-monitor models the carry-row variance as a floor component (cofactor $1$,
-$\mathrm{m}^2$) plus a rate component (cofactor $\dt_i$, the arc gap, in
-$\mathrm{m}^2/\mathrm{s}$) per (family, constellation), and estimates both by
-residual-form least-squares variance-component estimation at the weight the
-solve used \cite{teunissen2008lsvce}:
-\begin{equation}
-N_{kl} \mathrel{+}= w_i^2\,c^{(k)}_i c^{(l)}_i\,\redno_i,
-\qquad
-l_k \mathrel{+}= w_i^2\,c^{(k)}_i\,\hat e_i^2,
-\qquad
-\hat{\bm\sigma} = \bm N^{-1}\bm l .
-\label{eq:qc-carry-lsvce}
-\end{equation}
-The redundancy is taken block-diagonal in the carry rows.  The two cofactors
-are collinear when every arc gap equals the decimation interval, so a weak
-a-priori regularises $\bm N$ and its condition number is reported.  Its primary
-output is a tail-robust geometric mean of $\hat e_i^2$ over a forgetting window
-(\texttt{network.carry\_vce\_window\_epochs}, default $60$), corrected by the
-geometric mean $e^{-\gamma}/2\approx 0.2807$ of a $\chi^2_1$ variate, and a
-second channel formed from $\hat e_i^2/\redno_i$.  Contaminated carries (a slip
-or refloat, a datum re-reference, a handover, a RAIM exclusion) are withheld
-from the accumulators.  As a monitor it never feeds back into the solve.
+\subsection{Settings of the statistics}\label{sec:stoch-qc-settings}
 
-The feedback is \texttt{network.carry\_vce\_apply}
-(\texttt{network/carry/CarryVceApply.hpp}), built and default off, not armed in
-either reference configuration.  It
-multiplies the fold variance $p_i$ of each carry family and
-constellation by a factor $\alpha^2 \ge 1$, updated by the
-variance-factor iteration of the LASER guide (slides 5-93 to 5-95)
-\cite{snow2024laser}, $\alpha^2_{j+1} = \hat\sigma^2_j\,\alpha^2_j$.
-The group estimate $\hat\sigma^2$ divides the weighted residual square
-sum by the group's redundancy \cite{snow2026adjustment}.  A carry row
-folded at $\alpha^2 p_i$ with posterior variance $v_i$ has the partial
-redundancy $\redno_i = 1 - v_i/(\alpha^2 p_i)$ and
-$E\{\hat e_i^2\} = \redno_i\,\alpha^2 p_i\,\hat\sigma^2$.  The streaming
-target is therefore formed row by row, as a geometric mean consistent
-with the monitor's:
-\begin{equation}
-\alpha^2 \;\leftarrow\;
-  \frac{\exp\bigl(\overline{\log(\hat e_i^2/\redno_i)}\bigr)\big/c_{\chi^2_1}}
-       {\exp\bigl(\overline{\log p_i}\bigr)} ,
-\qquad c_{\chi^2_1} = e^{-\gamma}/2 \approx 0.2807 ,
-\label{eq:qc-carry-vce-target}
-\end{equation}
-where the overbar is the monitor's forgetting-weighted mean, $p_i$ is
-the hand fold variance before the factor, and $c_{\chi^2_1}$ is the
-geometric mean of a $\chi^2_1$ variate.  A row with $\redno_i$ at or
-below $10^{-3}$, or with $\redno_i < 0$, carries no information on the
-factor and is left out and counted.  The case $\redno_i < 0$ arises on
-the coupled ambiguity carry, whose harvested variance is a conditional
-variance that can exceed the prior; there $\redno_i$ is an
-approximation.  The step toward the target is
-$\mathrm{clamp}(\text{target}/\alpha^2,\ [1/s,\,s])$ with the slew limit $s$
-(\texttt{network.carry\_vce\_apply\_slew}, default $1.05$ per epoch), and
-$\alpha^2$ is clamped to $[1,\ \texttt{network.carry\_vce\_apply\_max}]$.  The
-factor is inflate-only, slew-limited, frozen on a
-contaminated epoch or below a warm-up row count, and valid only from a fresh
-convergence.  Until
-2026-10-07 the target omitted the division by $\redno_i$.  For a scalar
-carry with true prior variance $a\,p$ and data variance $d$,
-$E\{\hat e^2\} = \redno^2(a p + d)$, so that target settled below $a$,
-and once $d$ exceeded about $a p/4$ it stayed at $\alpha^2 = 1$: the
-under-inflation was largest where the carry is stiff against its data.
+\Cref{tab:stoch-qc-settings} lists the settings of the statistics. All switches are off by default. Each of the first two
+makes the filter compute the redundancy numbers, the variance factor, the $w$-test, and the MDB at every update.
 
-\subsection{Measure-only instruments of the network}\label{sec:stoch-instruments}
+\begin{table}[htbp]
+\centering\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.49\linewidth}l@{}}
+\toprule
+Setting & Effect & Section \\
+\midrule
+% The two switches that compute the statistics, and the critical value.
+\texttt{estimation.enable\_variance\_factor} & computes the statistics and logs the variance factor &
+  \ref{sec:stoch-vf} \\
+\texttt{estimation.enable\_data\_snooping} & computes the statistics and selects the suspect row with the $w$-test &
+  \ref{sec:stoch-snooping} \\
+\texttt{estimation.data\_snooping\_critical} & critical value $k$ of the $w$-test, default 3.29 & \ref{sec:stoch-wtest} \\
+% Correlated observations.
+\texttt{estimation.enable\_full\_r\_kernel} & uses the full covariance of differenced observations, together with one of the
+  first two & \ref{sec:stoch-fullR} \\
+\texttt{estimation.log\_innovation\_test} & logs the $w$-test of every row in the form for correlated observations &
+  \ref{sec:stoch-fullR} \\
+% Files.
+\texttt{logging.enable\_residual\_trace} & writes the residual of every row to \texttt{measurement\_residuals.csv}, with
+  $\redno_i$, $\wtest_i$, and $\mdb_i$ when one of the first two is on & \ref{sec:stoch-baarda} \\
+\texttt{processing.enable\_neq\_export} & computes a variance factor of the whole session & \ref{sec:stoch-vf} \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the residual statistics.}
+\label{tab:stoch-qc-settings}
+\end{table}
 
-Four further instruments read the network's data and priors without acting on
-them.  Each is off in the loader and armed in both reference configurations;
-none changes a weight, a state or a decision.
-\begin{itemize}[leftmargin=*, itemsep=2pt]
-\item \emph{Prefit survey} (\texttt{network/qc/PrefitCensus.hpp}).  A raw
-      prefit innovation of $10^5$~m is not a fault: a millisecond receiver
-      clock step puts it on every row of a station.  The statistic is
-      centred per station and row type,
-      $s_i=|y_i-m_t|\sqrt{w_i}$ with $m_t$ the median of the innovations $y_i$ of
-      type $t$, a between-satellite single difference free of the receiver
-      clock.  It flags magnitude on established cells; a cell born in the
-      epoch is passed to the seed-birth tripwire.
-\item \emph{Redundancy survey} (\texttt{network/qc/RedundancyCensus.hpp}).  The
-      row redundancy $\redno_i=1-w_i\bm a_i^{\Tr}\operatorname{Cov}(\bm\theta)\bm a_i$
-      says how much of a row is cross-checked by the rest of the network.  A row
-      with $\redno_i\to0$ only feeds a state and its misfit is invisible to every
-      residual test, whatever its size.  The alarm is the cross-flag of an
-      uncheckable row ($\redno_i<\varepsilon$) with a large centred innovation
-      ($s_i>S$).  The sweep runs every \texttt{network.redundancy\_census\_stride}
-      epochs (10 in the reference configurations) and hosts the network MDB, the
-      block test and the congruence screen.
-\item \emph{Prior-residual survey} (\texttt{network/qc/PriorResidual.hpp}).  The
-      residual of a stochastic constraint in the LASER guide's form
-      (slide 5-74), for every carried stiff prior.  For a prior folded into the
-      solve with variance $p$ and posterior variance $v$,
-      $D\{\hat e\}=\redno\,p=p-v$; for a prior the epoch did not fold,
-      $D\{\hat e\}=p+v$.  The standardised value is
-      $s=\hat e/\sqrt{D\{\hat e\}}$ and the empirical one
-      $t=s/\hat\sigma_{0,f}$.  It is the carry-row counterpart of the per-row
-      $w$-test of \Cref{sec:stoch-baarda}, on the quantities of
-      \Cref{sec:stoch-carry-vce}.
-\item \emph{Congruence screen} (\texttt{network/qc/Congruence.hpp}).  Station
-      coordinates are held fixed, so an error in a held coordinate projects
-      coherently into every row of the station and the other tiers are blind to it.
-      The screen estimates the coordinate offset that best explains the station's
-      own post-fit code and phase residuals and tests it against zero,
-      \begin{equation}
-      M=\bm H_B^{\Tr}\bm P_B\,\srmat_B\,\bm P_B\bm H_B,\qquad
-      \hat{\bm\delta}=M^{+}\bm H_B^{\Tr}\bm P_B\tilde{\bm e}_B,\qquad
-      T=\frac{\hat{\bm\delta}^{\Tr}M\hat{\bm\delta}}{3\,\hat\sigma_0^2},
-      \end{equation}
-      with $\bm H_B$ the $b\times3$ position Jacobian in east, north and up and a
-      coordinate MDB $\delta_0\hat\sigma_0\sqrt{(M^{+})_{kk}}$ per direction.  It
-      detects a held-coordinate error and cannot size one.
-\end{itemize}
-
-\subsection{Network RAIM: within-epoch adaptation, withhold and post-fit tiers}\label{sec:stoch-net-raim}
-
-The network checks its own epoch at three points, in this order: the
-within-epoch adaptation inside the solve, the $\hat\sigma_{0,\mathrm{net}}$
-ceiling that can withhold the epoch, and the post-fit tiers after the carry
-harvest.  The doctrine is to adapt and emit within the detected epoch; a
-withhold is the backstop, and it counts as an adaptation failure unless the
-epoch is provably unrecoverable.
-
-\paragraph{Within-epoch adaptation.}
-When $\hat\sigma_{0,\mathrm{net}}$ exceeds its trigger, the network
-chooses the \emph{granularity} of its response from a robust
-two-way decomposition of the epoch's standardised residuals.  Taking the
-largest
-standardised residual $m_{\rx\sat}$ of each (station~$\rx$, satellite~$\sat$)
-carried-ambiguity cell as a sparse two-way table and applying a Tukey median
-polish,
-\begin{equation}
-m_{\rx\sat} \;\approx\; \mu \;+\; \alpha_{\rx} \;+\; \beta_{\sat}
-             \;+\; \gamma_{\rx\sat},
-\label{eq:qc-medpolish}
-\end{equation}
-splits the contamination into a grand effect $\mu$, a per-station row effect
-$\alpha_{\rx}$, a per-satellite column effect $\beta_{\sat}$, and an
-isolated-arc interaction $\gamma_{\rx\sat}$ (\texttt{medianPolish2Way},
-\texttt{network/qc/RobustStats.hpp}).  The polish sweeps medians, not
-means, so a minority of very large cells (the outliers) does not distort
-the additive effects.  A bad satellite, which raises a whole column, can
-then be told apart from a bad station, which raises a whole row.
-Isolated arc slips remain in the interaction term.
-
-Each effect is a candidate culprit.  To be eligible it must satisfy
-$\text{effect}/\hat\sigma_{0,\mathrm{net}} > k_{\mathrm{RAIM}}$ for the
-configured gate (\texttt{network.raim\_k\_sigma}, default $6.0$).  The eligible
-candidates are ranked with the narrowest response first: on equal score
-an arc ranks above a satellite, and a satellite above a station
-(\texttt{weChooseCulprit}).  The
-station branch is also reduced by a bias factor
-(\texttt{network.raim\_station\_drop\_bias}, default $1.5$, active under
-\texttt{network.raim\_surgical\_station}, default on).  Excluding a station discards
-good arcs with the bad, so it is chosen only when it dominates by that
-margin.  A consensus rule avoids removing arcs one at a time.  When at
-least \texttt{network.raim\_min\_stations} (default $3$) of one satellite's arcs exceed
-the gate in one iteration, the arc candidate is replaced by the whole
-satellite.  A corrupted \emph{shared} clock or phase bias is a
-network-wide fault, not a set of independent local ones.
-
-The response distinguishes a bad \emph{measurement} from a stale
-\emph{parameter}.  This distinction is the central design decision.  A
-station culprit is excluded, because its data are bad and exclusion is
-the right response to bad data.  A satellite or arc culprit is almost
-always a cycle slip.  A slipped ambiguity does not need less weight; it
-needs a new \emph{value}.  The epoch is therefore solved again on a
-rebuilt normal-equation system with the culprit's ambiguities
-\emph{refloated}.  Their measurements keep full weight, so the local
-block stays positive definite and no singularity is introduced.  Their
-carried prior is withheld, so the new solve can find the new value and
-absorb the slip locally.  The loop repeats until
-$\hat\sigma_{0,\mathrm{net}}$ falls below the trigger or five passes
-have run.  A pass whose re-solve fails is undone to the last landed state; a
-station the undo cannot re-add is left out of the epoch, and an undo that
-cannot complete skips the epoch.  Only the rare contaminated epochs pay for
-a second solve.
-
-\texttt{network.raim} and \texttt{network.raim\_within\_epoch} both
-default to false and are armed in the two reference configurations.
-\emph{Both} tiers also require the phase-leveling
-carry to be warm: the within-epoch loop inside the solve, and the post-fit
-pass at its call site.  With
-\texttt{network.phase\_leveling} off there are no carried ambiguities to
-refloat.  By the redundancy argument of \Cref{sec:stoch-baarda} there is
-also no phase-side redundancy to test.  The network's RAIM then does
-nothing, as a consequence of the model and not of a policy choice.
-
-\paragraph{The ceiling and the withhold.}
-The capped adaptation may not isolate the fault.  With
-\texttt{network.raim\_withhold\_sigma0} positive (default $0$, off; $6.0$ in
-both reference configurations), an epoch whose final
-$\hat\sigma_{0,\mathrm{net}}$ still exceeds the ceiling is withheld: it is not
-emitted, its carry is not stashed and the epoch is skipped, so the contaminated
-solution never enters the product store or the carry.  The ceiling is a
-backstop.  On the 6~h reference runs it never fired (720 of 720 epochs emitted on
-each of the real-data and simulated cases;
-\texttt{docs/CONFIG\_promotion\_ledger.json}, row
-\texttt{network.raim\_withhold\_sigma0}).  Two extensions of the withhold are
-built and unvalidated: a larger adaptation budget inside a run of consecutive
-withheld epochs (\texttt{network.raim\_withhold\_adapt\_escalate}) and the erase
-of detector-freed carries at a withhold
-(\texttt{network.raim\_withhold\_free\_erase}).
-
-\paragraph{Post-fit tiers.}
-After the joint solve and the carry harvest, each station is reconstructed
-once (\texttt{networkPostFitRaim}) and its carried-ambiguity residuals are
-standardised by $\hat\sigma_{0,\mathrm{net}}$ of the same pool.  Two screens
-look for slips the detectors missed.  The consensus screen refloats a satellite
-whose standardised residual exceeds $k_{\mathrm{RAIM}}$ at
-\texttt{network.raim\_min\_stations} or more stations network-wide.  The
-attribution screen (\texttt{network.raim\_attribution}, armed) applies the median
-polish of \Cref{eq:qc-medpolish} and drives the refloat in place of the
-consensus: a bad satellite (column effect over the bar) is refloated
-network-wide only when $\hat\sigma_{0,\mathrm{net}}$ exceeds the trigger, because on
-a clean epoch a high column effect is an artifact of a satellite seen by a
-regional cluster; an isolated arc (interaction over the bar) is refloated at any
-$\hat\sigma_{0,\mathrm{net}}$.  A bad station is never refloated wholesale, since
-a cluster of stations raised by one shared satellite event inflates their row
-effects and the cascade diverged the solution; it is handled by the
-within-epoch station exclusion or surfaces as isolated arcs.  On the float
-vehicle the refloat of an arc is a bounded drop of each band's leveling carry,
-value kept and variance returned to its birth strength.
-
-\paragraph{Refloat maturity gate.}
-An isolated-arc flag meets two gates in this order before it refloats the arc.
-The maturity gate (\texttt{network.raim\_refloat\_maturity\_gate}, unvalidated,
-off in the reference configurations) skips the refloat until the run is mature:
-until it has emitted
-$\max(N_{\mathrm{mat}},N_{\mathrm{warm}})$ epochs and the
-$\hat\sigma_{0,\mathrm{net}}$ average that scales the emitted URA has received $N_{\mathrm{mat}}$
-updates, with $N_{\mathrm{mat}}$ = \texttt{network.raim\_refloat\_maturity\_epochs}
-(default $0$, which leaves the gate inert) and $N_{\mathrm{warm}}$ the carry
-warm-up (\texttt{network.phase\_leveling\_warmup\_epochs}).  Without
-\texttt{network.emit\_ura} the average is never fed and the epoch count alone
-decides.  The persistence gate (\texttt{network.raim\_arc\_persist\_epochs} $=K$,
-default $1$) refloats an arc only on its $K$-th consecutive flagged epoch.
-Whole-satellite flags are never gated.  The maturity gate changes which
-information reaches the carried ambiguities, so it is an event at both
-edges.  Each held flag is an arc-epoch on which the refloat did not run, and
-the \emph{lift}, the first scan with the gate open, is where the test applies to
-every arc again.  Both are counted and written as events of tier
-\texttt{RAIM\_MATURITY} (one row per held flag with the arc's identity and one at
-the lift), with a run-end section and an arming line; the \texttt{acted} column
-of the attribution trace reads a refloat taken, not a flag raised.  Graded on
-6~h cases, the gate at $120$ epochs halves the isolated-arc refloats (107 to
-55) and moves no user by more than $0.1$~mm; it stays off
-(\texttt{docs/record/refound/RCG\_refloat\_cutting\_keys\_2026-10-29.md}).
-
-\paragraph{Signal-integrity classifier.}
-The second setting that cuts refloats is \texttt{network.signal\_integrity.census}
-(unvalidated, off).  It classifies each line of sight each epoch (stable, new,
-re-entry, band regained, degraded), folds the phase rows of a line of sight
-that has not been vetted at a tenfold standard deviation until it has had
-\texttt{revet\_ep} consecutive full-band epochs, and refloats the ambiguities
-of a line of sight whose reference band returns within \texttt{flicker\_max\_ep}
-epochs.  It detects nothing: across a loss of lock the slip is unbounded and
-unobservable, so it withholds trust from the lines of sight no detector can
-monitor.  It cut the isolated-arc refloats from 107 to 78 but the slip-class
-responses by only 3.3~\% (same document), so it stays off.
-
-\subsection{Pooled variance factors and the per-constellation carve-out}
-\label{sec:stoch-net-pools}
-
-\Cref{eq:qc-sigma0-net} pools only the carried-ambiguity rows.
-Two extensions widen or partition that set of rows without changing the
-estimator.  Both are off by default.
-
-\paragraph{Code and iono-constraint pools.}  Originally no tier screened
-the code rows or the iono-constraint rows that tie each line of sight to
-a spherical-harmonic field.  Under
-\texttt{network.raim\_we\_code\_iono} the same scaled-median estimator is
-applied to each of them over its own disjoint set of rows,
-\begin{equation}
-\hat\sigma_{0,\mathrm{code}}
-  = 1.4826\,\operatorname{median}_{i\in\mathcal{C}} \tilde v_i,
-\qquad
-\hat\sigma_{0,\mathrm{iono}}
-  = 1.4826\,\operatorname{median}_{i\in\mathcal{I}} \tilde v_i,
-\label{eq:qc-sigma0-pools}
-\end{equation}
-each with its own trigger (\texttt{network.raim\_we\_code\_trigger}, default $10$;
-\texttt{network.raim\_we\_iono\_trigger}, default $12$).  Every row belongs to
-exactly one of the three sets.  Neither new pool has the floor of
-\Cref{eq:qc-sigma0-net}, and
-the phase pool still drives the whole-epoch ceiling.  The adaptation
-gains two responses suited to what these rows can diagnose: a station
-exclusion for the epoch, and a network-wide \emph{deweighting} of one
-satellite's code rows.  The second is a fallback and not a drop, in line
-with the project's preference for degrading a measurement over
-discarding it.  The setting is off in the reference configurations: it never tripped
-on their posture, and its iono pool is empty there, because the tie rows
-exist only when the optional spherical-harmonic field is estimated.
-The reference configurations estimate no such field, and the
-station-relative deweighting of its tie rows was deleted from the code.
-
-\paragraph{Per-constellation carve-out.}  When the global ceiling trips, the
-default response withholds the whole epoch's product.  Under
-\texttt{network.per\_const\_withhold} (unvalidated, off) the same pool is
-instead partitioned by the
-ambiguity's satellite constellation and each part judged on its own,
-\begin{equation}
-\hat\sigma_{0,c}
-  = \max\!\bigl(\texttt{raim\_sigma0\_floor},\;
-        1.4826\,\operatorname{median}\{\tilde v_i : i \in \mathcal{P}_c\}\bigr),
-\label{eq:qc-sigma0-perconst}
-\end{equation}
-over the same rows $\mathcal{P}_c$ that the global statistic pools.  The
-statistic and the ceiling are the same, and only the set of rows is
-restricted.  A constellation is published if and only if
-$\hat\sigma_{0,c}$ is below that ceiling \emph{and} $|\mathcal{P}_c|$
-meets a minimum row count (\texttt{network.per\_const\_withhold\_min\_rows},
-default $20$).
-Too few rows cannot show that a
-constellation is clean inside a contaminated epoch
-(\texttt{NetworkEstimator::decidePerConstWithhold}).
-
-This is an approximation, in two respects.  The residuals in
-\Cref{eq:qc-sigma0-perconst} are evaluated at the \emph{joint} solution.
-A contamination in one constellation perturbs the shared per-station
-nuisance parameters (receiver clock, tropospheric delay, slant
-ionosphere) and leaks into the residuals of another.  Each row's
-redundancy is also its share of the joint system's redundancy, not of a
-separate per-constellation solve.  $\hat\sigma_{0,c}$ therefore
-under-separates coupling between constellations.  The outcome ``every
-constellation individually clean while the global statistic tripped'' is
-a consequence of that approximation.  It is published with a warning and
-counted.  The rank and observability gate keeps whole-epoch semantics.
-A rank deficiency invalidates the declared datum, so the product would
-be a meaningless least-norm split and no healthy subset exists.
-
-\subsection{Emission-time gates}\label{sec:stoch-emission-gates}
-
-Everything above tests \emph{residuals} against $\Rmat$.  The network also
-prunes the emitted product at emission time (\texttt{networkSolPrep},
-\texttt{network/emit/SolPrep.cpp}).  The per-constellation carve-out of
-\Cref{sec:stoch-net-pools} is applied there, and so are the satellite-level
-exclusions of the gross line-of-sight screen
-(\dcref{sec:net-wire-gross}{the gross line-of-sight screen}).  A different kind
-of gate tests the \emph{solved state}.
-
-\paragraph{Clock-runaway quarantine.}  Under
-\texttt{network.clock\_runaway\_check} (loader default off; armed in the two
-reference configurations) the epoch's satellite clock
-solutions are grouped by constellation, and a constellation is dropped from the
-emission when the median of $|\text{clock} - \operatorname{median}_{\mathrm{all}}|$
-exceeds a magnitude ceiling (\texttt{network.clock\_runaway\_mag\_m}, default
-$1000$~m), or the median $|\text{drift}|$ exceeds a rate ceiling
-(\texttt{network.clock\_runaway\_rate\_m\_s}, default $10$~m/s, inert without
-\texttt{network.clock\_model}).  Like the carve-out of \Cref{sec:stoch-net-pools}, this reduces
-the scope of the product and does not withhold all of it.  The code
-documents one hazard and does not defend against it.  The magnitude test
-is referenced to the global median over \emph{all} clock satellites.  If
-the runaway constellation supplies half or more of them, the comparison
-inverts: the healthy minority exceeds the ceiling and is quarantined,
-and the runaway passes.  The degenerate single-constellation case is
-warned at configuration load.  The check has not been recorded firing on the
-reference runs.
-
-\paragraph{Clock quality control.}
-\texttt{networkClockQc} (\texttt{network/qc/ClockQc.cpp}) is a different
-tier.  It contains the two-state oscillator model with its
-normalised-innovation fault test, the decoupled emit-clock-rate
-estimator, and the per-satellite sanity monitor for carried clocks.
-The health gate on the spherical-harmonic field that once sat beside the
-quarantine was deleted from the code.  The field itself remains as a
-default-off option that the reference configurations do not use.
+\codenote{\texttt{TraceLogger::logResiduals} in \texttt{logging/TraceLogger.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

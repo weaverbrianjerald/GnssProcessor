@@ -20,10 +20,10 @@
  *      That invariance is what makes it an S-transform; without it the released
  *      carry would inject a frame error that no downstream instrument separates
  *      from a real one (§8.4 INC-3 of SPEC_pivot_visibility_gauge_defect);
- *   3. the dispersion bump is non-negative on every transformed row.  §8.1 keeps
- *      only the diagonal term because dropping the cross term overstates variance;
- *      a bump that could go negative would turn a conservative approximation into
- *      an over-confident prior.
+ *   3. the dispersion bump is non-negative on every transformed row: it is the
+ *      incoming pivot's variance, added without the cross term.  A clock that is
+ *      positively correlated with that pivot is then stated looser than it is,
+ *      never tighter.
  *
  * The remaining cases cover the no-op paths (a transform that cannot be derived
  * changes nothing, rather than half-applying) and the loader interlocks, which
@@ -59,6 +59,7 @@
 #include <spdlog/sinks/null_sink.h>
 #include <spdlog/spdlog.h>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 using namespace GnssProcessor;
 namespace fs = std::filesystem;
@@ -468,8 +469,8 @@ struct PreviewBed {
         ctx->carry.prev_carry[3].t_park_s = 1000.0;
         net::put(ctx->entities.constellations, System::GPS, &net::ConstellationState::cxu_pivot) = {"G01", 0.0};
         LocalCarry lc{3.0, 1e-4, 100.0};
-        lc.coupling = {CoupledShared{SharedParamKind::Clock, "G05", "", 0, 0, 'C', 0, 0.5, -0.75, 0.5},
-                       CoupledShared{SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0, -0.5, 0.0, 0.0}};
+        lc.coupling = {gnss_test::coupledShared(SharedParamKind::Clock, "G05", "", 0, 0, 'C', 0, 0.5, -0.75, 0.5),
+                       gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0, -0.5, 0.0, 0.0)};
         net::putArc(ctx->entities, std::make_tuple(0, std::string("G05"), std::string("L1C")), &net::ArcState::amb) = lc;
         layout({"G02", "G05", "G32"});
     }
@@ -556,6 +557,42 @@ TEST(HandoverStransformBeforeRows, PreviewUndoesWhenTheOutgoingPivotReturns) {
     EXPECT_EQ(B.term(0).s_prev, -0.75);
     EXPECT_EQ(B.term(0).p_prev, 0.5);
     EXPECT_EQ(B.term(1).s_prev, 0.0);
+}
+
+// The transform after the rows (the reference files' form) at an epoch that ends without a stored solution: the carried
+// clocks are put back, so a second such epoch finds them as the first did and no variance piles up; the coupling terms,
+// which this form does not move, are in the same datum again.  An epoch without a transform has nothing to take back.
+TEST(HandoverStransformWithheld, TheTransformAfterTheRowsIsTakenBack) {
+    PreviewBed B("after_rows", /*armed=*/false);
+    ASSERT_TRUE(B.ctx->knobs.handover_stransform);
+    ASSERT_FALSE(B.ctx->knobs.handover_stransform_before_rows);
+    const std::vector<CarryPrior> before = B.ctx->carry.prev_carry;
+    const auto log = std::make_shared<spdlog::logger>("sts_withheld", std::make_shared<spdlog::sinks::null_sink_mt>());
+    const auto handover = [&](const std::string& pivot, bool changed) -> NetworkEpoch& {
+        NetworkEpoch& e = B.fx->newEpoch(GnssTime{2313, 276150.0});
+        NetworkSbasis::Plan plan;
+        plan.clock_pivot["G"] = pivot;
+        networkHandoverStransform(*B.ctx, B.L.cfg, log, *B.traces, e.se.time, plan, changed,
+                                  changed ? std::set<char>{'G'} : std::set<char>{}, B.registered, e.events);
+        return e;
+    };
+    double var_after = 0.0;
+    for (int k = 0; k < 3; ++k) {
+        NetworkEpoch& e = handover("G02", true);
+        ASSERT_EQ(levelOf(B.ctx->carry.prev_carry, "G02"), 0.0) << "the incoming pivot lands on 0";
+        EXPECT_EQ(levelOf(B.ctx->carry.prev_carry, "G05"), 1.25);
+        if (k == 0) var_after = varOf(B.ctx->carry.prev_carry, "G05");
+        EXPECT_EQ(varOf(B.ctx->carry.prev_carry, "G05"), var_after) << "epoch " << k;
+        networkHandoverStransformWithheld(B.fx->run(), e);
+        ASSERT_EQ(B.ctx->carry.prev_carry.size(), before.size());
+        for (const CarryPrior& cp : before) {
+            EXPECT_EQ(levelOf(B.ctx->carry.prev_carry, cp.sat), cp.value) << cp.sat;
+            EXPECT_EQ(varOf(B.ctx->carry.prev_carry, cp.sat), cp.var) << cp.sat;
+        }
+    }
+    EXPECT_EQ(B.ctx->counters.sts_withheld_undone, 3);
+    networkHandoverStransformWithheld(B.fx->run(), handover("G01", false));
+    EXPECT_EQ(B.ctx->counters.sts_withheld_undone, 3);
 }
 
 // Skipped, and the next election chooses a third pivot: the first transform is undone before the

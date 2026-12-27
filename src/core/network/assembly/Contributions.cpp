@@ -63,7 +63,8 @@ constexpr ParamKindSet kPhaseRow = bit(PK::SatClock) | bit(PK::SatPhaseBias) | b
                                  | bit(PK::RxClock) | bit(PK::RxPhaseBias) | bit(PK::PhaseColour);
 // A whitened local block row spans its own column and every block column pushed before it
 // (L⁻¹ is lower triangular); the push order is ambiguity, wet delay, ionosphere, receiver
-// clock, receiver code bias, receiver phase bias, phase colour (networkStationLocalBlock).
+// clock, receiver code bias, receiver phase bias, phase colour, station position
+// (networkStationLocalBlock).
 constexpr ParamKindSet kBlkAmb   = kBorder | bit(PK::Ambiguity);
 constexpr ParamKindSet kBlkZwd   = kBlkAmb | bit(PK::Zwd);
 constexpr ParamKindSet kBlkIono  = kBlkZwd | bit(PK::SlantIono);
@@ -71,6 +72,7 @@ constexpr ParamKindSet kBlkRxClk = kBlkIono | bit(PK::RxClock);
 constexpr ParamKindSet kBlkRxCb  = kBlkRxClk | bit(PK::RxCodeBias);
 constexpr ParamKindSet kBlkRxPb  = kBlkRxCb | bit(PK::RxPhaseBias);
 constexpr ParamKindSet kBlkPc    = kBlkRxPb | bit(PK::PhaseColour);
+constexpr ParamKindSet kBlkPos   = kBlkPc | bit(PK::RxPosition);
 
 constexpr const char* kSplit = "networkStationRows (StationRows.cpp), networkSplitStation (StationSplit.cpp), station step data_rows";
 constexpr const char* kPinFold = "networkPhaseDatumPinRows (PhaseDatum.cpp), station step phase_datum_pins";
@@ -87,6 +89,8 @@ constexpr const char* kGimIonoRows = "networkAppendGimIonoRows (IonoConstraintRo
 constexpr const char* kSdEwlRows = "networkAppendSdEwlRows (SdEwlAr.cpp), station step sd_ewl";
 constexpr const char* kAmbCarryRow = "networkAmbCarryEmitRow (LevelingCarry.cpp), station step ambiguity";
 constexpr const char* kZwdCarryRow = "networkZwdCarryPrior (ZwdCarry.cpp), station step zwd";
+constexpr const char* kZwdBirthRows = "networkZwdBirthRows (ZwdBirthPrior.cpp), station step zwd_birth_rows";
+constexpr const char* kPosRows = "networkStationPositionRows (StationPositionPrior.cpp), station step rx_position_rows";
 constexpr const char* kRxCbRows = "networkRxCbPriors (RxCodeBiasCarry.cpp), station step rx_cb";
 constexpr const char* kOraclePinRows = "networkOraclePinPriors (OraclePin.cpp), station step oracle_pin";
 constexpr const char* kRingHoldRows = "networkRingFixPriors (RingFixSeams.cpp), station step ring_hold";
@@ -204,6 +208,9 @@ constexpr std::array<ContributionSpec, kContributionKinds> kSpecs = {{
      CU::Rows, kBlkRxPb, kBlockW, kBlock, false, nullptr},
     {CK::BlockPhaseColourCarry, "block_phase_colour_carry", CC::StationRows, CG::BeforeGate,
      CS::StationLos, CU::Rows, kBlkPc, kBlockW, kBlock, false, nullptr},
+    {CK::BlockRxPositionCarry, "block_rx_position_carry", CC::StationRows, CG::BeforeGate,
+     CS::Station, CU::Rows, kBlkPos, kBlockW, kBlock, false,
+     "printed only on a run where it folded a row"},
     // --- Station phase-colour prior rows ---
     {CK::PhaseColourBirth, "phase_colour_birth", CC::StationRows, CG::BeforeGate, CS::StationLos,
      CU::Rows, bit(PK::PhaseColour),
@@ -213,6 +220,15 @@ constexpr std::array<ContributionSpec, kContributionKinds> kSpecs = {{
      CS::StationLos, CU::Rows, bit(PK::PhaseColour),
      "1/sigma(e)^2, the stationary variance (network.phase_colour_sigma_zen_m, elevation floor)",
      kLgmRows, false, nullptr},
+    // --- Station wet-delay prior row ---
+    {CK::ZwdBirth, "zwd_birth", CC::StationRows, CG::BeforeGate, CS::Station, CU::Rows, bit(PK::Zwd),
+     "1/(network.zwd_birth_prior_sigma_m^2 x stations), mean the GPT3 climatology", kZwdBirthRows, false,
+     "printed only on a run where it folded a row"},
+    // --- Station position prior row ---
+    {CK::RxPositionPrior, "rx_position_prior", CC::StationRows, CG::BeforeGate, CS::Station, CU::Rows,
+     bit(PK::RxPosition),
+     "birth 1/network.station_position_sigma_{h,u}_m^2 at 0; backstop 1/(var + q gap) at the carried offset",
+     kPosRows, false, "printed only on a run where it folded a row"},
     // --- Station priors ---
     {CK::PriorAmbiguityCarry, "prior_ambiguity_carry", CC::StationPriorPostPd, CG::BeforeGate,
      CS::StationLosSignal, CU::Entries, bit(PK::Ambiguity),
@@ -275,7 +291,8 @@ constexpr std::array<ContributionSpec, kContributionKinds> kSpecs = {{
      bit(PK::SatPhaseBias), "info = 1.0 (literal)",
      "healNearNullPhaseBias (PhaseDatum.cpp)", false, nullptr},
     {CK::ShPrior, "sh_prior", CC::SharedPrior, CG::BeforeGate, CS::None, CU::Keys, bit(PK::VtecSh),
-     "the carried SH information, aged by its process noise",
+     "1/sigma^2 of the climatology anchor, every epoch, plus the carried SH information aged by "
+     "its process noise",
      "networkInjectShVtecPrior (BorderPrior.cpp)", false, nullptr},
     {CK::PinBridge, "pin_bridge", CC::SharedPrior, CG::BeforeGate, CS::SatelliteSignal, CU::Keys,
      bit(PK::SatPhaseBias), "1/network.phase_datum_bridge_sigma_m^2",
@@ -398,7 +415,8 @@ const std::array<ContributionSpec, kContributionKinds>& contributionSpecs() { re
 bool printedOnlyWhenFolded(ContributionKind k) {
     // Kinds declared after the table's layout was fixed, printed only on a run that folded them,
     // so a run that never arms them prints the table and the manifest record as before.
-    return k == ContributionKind::PriorAmbiguityRingHold;
+    return k == ContributionKind::PriorAmbiguityRingHold || k == ContributionKind::ZwdBirth
+           || k == ContributionKind::BlockRxPositionCarry || k == ContributionKind::RxPositionPrior;
 }
 
 const ContributionSpec& contributionSpec(ContributionKind k) {
@@ -418,7 +436,6 @@ const char* contributionChannelName(ContributionChannel c) {
         case CC::SharedPrior:        return "shared_prior";
         case CC::SharedDensePrior:   return "shared_dense_prior";
         case CC::Pins:               return "pins";
-        case CC::Gauges:             return "gauges";
         case CC::DdBlocks:           return "dd_blocks";
     }
     return "?";
@@ -454,7 +471,6 @@ const char* contributionUnitName(ContributionUnit u) {
         case CU::Keys:    return "keys";
         case CU::Walks:   return "walks";
         case CU::Pins:    return "pins";
-        case CU::Gauges:  return "gauges";
         case CU::Blocks:  return "blocks";
     }
     return "?";
@@ -474,6 +490,7 @@ bool contributionInCouplingRegion(ContributionKind k) {
         case CK::BlockRxCbCarry:
         case CK::BlockRxPbCarry:
         case CK::BlockPhaseColourCarry:
+        case CK::BlockRxPositionCarry:
             return true;
         default:
             return false;
@@ -611,9 +628,11 @@ StationTagCheck checkStationTags(const StationAssembly& R) {
     differ(at(CK::AnchorLevelHold), R.level_hold_rows);
     differ(at(CK::PhaseColourBirth), R.pc_birth_rows);
     differ(at(CK::PhaseColourBackstop), R.pc_backstop_rows);
+    differ(at(CK::ZwdBirth), R.zwd_birth_rows);
+    differ(at(CK::RxPositionPrior), R.pos_birth_rows + R.pos_backstop_rows);
     differ(at(CK::BlockAmbiguityCarry) + at(CK::BlockZwdCarry) + at(CK::BlockIonoCarry)
                + at(CK::BlockRxClockCarry) + at(CK::BlockRxCbCarry) + at(CK::BlockRxPbCarry)
-               + at(CK::BlockPhaseColourCarry),
+               + at(CK::BlockPhaseColourCarry) + at(CK::BlockRxPositionCarry),
            R.pl_blk_rows);
     differ(at(CK::SdEwl), R.sd_ewl_rows);
     differ(at(CK::PriorAmbiguityOraclePin), R.opin_rows);
@@ -779,7 +798,7 @@ std::vector<std::string> contributionsTable(const ContributionTally& epoch,
         "{}: epoch columns = {} ({}), {} station block(s) taken; run columns = {} epoch(s) "
         "tallied, {} to {}. count: in the kind's unit (rows of a station block or of a shared "
         "constraint fold, entries of a diagonal station prior, keys handed to a shared prior "
-        "fold, walks, pins, gauges or DD blocks); folds: station blocks carrying the kind on "
+        "fold, walks, pins or DD blocks); folds: station blocks carrying the kind on "
         "the station channels, fold calls on the shared ones; the primary build (a "
         "within-epoch replay is counted apart)",
         scope, epoch_scope, fmtTime(epoch.week_first, epoch.tow_first), epoch.station_blocks,
@@ -834,13 +853,17 @@ std::vector<std::string> contributionsTable(const ContributionTally& epoch,
         epoch.misplaced_rows, epoch_scope, run.misplaced_rows));
     out.push_back(fmt::format(
         "tag counts against the builders' counters: {} mismatch(es) ({}); over the run {} "
-        "(ambiguity_pin + eq34_rpb_pin = np, phase_colour_birth = pc_birth_rows, "
+        "(ambiguity_pin + eq34_rpb_pin = np, anchor_level_hold = level_hold_rows, "
+        "phase_colour_birth = pc_birth_rows, "
         "phase_colour_backstop = pc_backstop_rows, the block_*_carry kinds = pl_blk_rows, "
         "sd_ewl = the SD-EWL builder's rows_built, prior_ambiguity_oracle_pin = opin_rows, "
-        "{}prior_rx_cb_datum + prior_rx_cb_datum_pre_pd = pl_cb_datum_rows; per station block)",
+        "{}{}{}prior_rx_cb_datum + prior_rx_cb_datum_pre_pd = pl_cb_datum_rows; per station block)",
         epoch.counter_mismatches, epoch_scope, run.counter_mismatches,
         // Named only on a run that folded it, as its table row (printedOnlyWhenFolded).
-        run.kinds[idx(CK::PriorAmbiguityRingHold)].count > 0 ? "prior_ambiguity_ring_hold = rfix_rows, " : ""));
+        run.kinds[idx(CK::PriorAmbiguityRingHold)].count > 0 ? "prior_ambiguity_ring_hold = rfix_rows, " : "",
+        run.kinds[idx(CK::ZwdBirth)].count > 0 ? "zwd_birth = zwd_birth_rows, " : "",
+        run.kinds[idx(CK::RxPositionPrior)].count > 0
+            ? "rx_position_prior = pos_birth_rows + pos_backstop_rows, " : ""));
     out.push_back(fmt::format("shared folds without a kind: {} ({}); over the run {}",
                               epoch.folds_without_kind, epoch_scope, run.folds_without_kind));
     out.push_back(fmt::format(
@@ -917,7 +940,7 @@ std::string contributionsJson(const ContributionTally& epoch, const Contribution
 
 // ---- Run-end reports (generated by scripts/nom_td_cut.py) ----
 
-// Run-end report: contributions as armed (NOM N2a).
+// Run-end report: contributions as armed.
 int networkContributionsRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
     const GnssConfig& config_ = v.config;

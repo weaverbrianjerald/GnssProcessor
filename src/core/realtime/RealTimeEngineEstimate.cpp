@@ -2,30 +2,41 @@
  * @file RealTimeEngineEstimate.cpp
  * @brief Estimation tail for RealTimeEngine::processEpoch.
  *
- * Measurement update, the two pseudo-observation constraints, ambiguity
+ * Measurement update, the soft a-priori wet delay, ambiguity
  * resolution and the trace sweep.
  *
- * The constraints sit after the update and before AR on purpose: both
+ * The constraints sit after the update and before AR on purpose: they
  * shrink the covariance the resolver reads (applyPseudoObservation updates
- * state AND covariance, which is what lets height recover � a value-only
- * clamp would not).
+ * state AND covariance, which is what lets height recover; a value-only
+ * clamp would not).  Those fed by the network are RealTimeEngineNetworkAtmosphere.cpp.
+ *
+ * Around the resolver: the detached hold (RealTimeEngineDetachedHold.cpp) and, after the traces, the
+ * re-validation of the float ambiguities (RealTimeEngineAmbLevel.cpp).
  */
 
 #include "realtime/RealTimeEngine.hpp"
-#include "common/GnssIdentity.hpp"
+
 #include "app/EpochUpdateSupport.hpp"
+#include "common/GnssIdentity.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "math/TimeUtils.hpp"
 #include "products/SsrCorrectionStore.hpp"
-#include "realtime/ThirdSignal.hpp"           // unsettledThirdSignalSatellites
-#include "common/Constants.hpp"         // SPEED_OF_LIGHT
-#include "common/PppUtils.hpp"          // carrier wavelengths
-#include "filter/StateKeySchema.hpp"    // makeAmbiguityKey
-#include "config/NetworkConfigTypes.hpp"
+#include "realtime/NetworkZwdPrior.hpp"   // the wet-delay seed's run-end line
+#include "realtime/ThirdSignal.hpp"       // unsettledThirdSignalSatellites
+
+#include <Eigen/Dense>
+#include <fmt/format.h>
+
 #include <algorithm>
 #include <cmath>
-#include <iterator>
+#include <cstddef>
+#include <limits>
+#include <map>
+#include <optional>
 #include <set>
-#include <fmt/format.h>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace GnssProcessor {
 
@@ -92,10 +103,12 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
     // builds that first pass itself (with the flagged rows held out).  False when the
     // screen is off, so the loop builds the pass as it always did.
     const bool first_pass_built = screenInnovations_(ctx, carry_excluded);
+    if (first_pass_built) auditCovariance_("screen_first_pass_build");
     for (int pass = 0; pass < max_passes; ++pass) {
         if (!(pass == 0 && first_pass_built))
             meas_update = meas_model_->computeMeasurementUpdate(
                 modeled_obs, state_manager_->getStateVector(), carry_excluded);
+        auditCovariance_("model_build");   // the row build adds, prunes and freezes states
         if (meas_update.innovations.size() == 0
             || !meas_model_->validateMeasurementUpdate(meas_update))
             break;
@@ -115,6 +128,7 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
         forwardKfPivotHandovers(
             *kalman_filter_, *meas_model_, mw_slip_detector_.get(),
             log_manager_, epoch_prefix, carry_excluded);
+        auditCovariance_("forwardKfPivotHandovers");
 
         // Re-inflate iono / sat-bias variances for any sat whose phase
         // ambiguities the KF fully reset this pass, so the reseed doesn't
@@ -123,6 +137,7 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
         // No-op on a complete reset / when slip_state_reinflation is off.
         reinflateResetSatStates(*kalman_filter_, *state_manager_,
                                 *meas_model_, config_);
+        auditCovariance_("reinflateResetSatStates");
 
         // Clear MW / TurboEdit arc history for everything the KF just
         // reset, mirroring Application::runFilterUpdateLoop.  Per the
@@ -156,6 +171,12 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
             }
         }
     }
+    // The post-fit test's events for the default log: every phase reset or exclusion with its rule, the rows'
+    // return, the code re-seeds and the significant identities, whatever the keys.
+    for (const std::string& line : kalman_filter_->takeDefaultLogLines())
+        log_manager_.getLogger("rt_engine")->info("{}", line);
+    // The post-fit screen's events, both edges, under filter.trace_postfit_screen (telemetry only).
+    observePostFitScreen_(ctx);
     // The phase-factor estimator reads the committed update (phase_scale_measure).
     observeFloatPhaseScale_(ctx);
 }
@@ -196,6 +217,57 @@ void RealTimeEngine::observeFloatPhaseScale_(RtEpochContext& ctx) {
 }
 
 /**
+ * @brief Closes the epoch's post-fit screen events (filter.trace_postfit_screen; the arming gate is its first
+ *        statement): the filter's rows, the re-admissions of code rows excluded earlier (the committed update's
+ *        code rows), the held flag from the resolver's held set, and one hold release of its own kind (a
+ *        counter on the resolver and an rt_engine line) per held satellite whose phase row the screen reset.
+ *        Telemetry only: no state, hold or exclusion changes.
+ *
+ * @param ctx The epoch's context (reads the committed update).
+ */
+void RealTimeEngine::observePostFitScreen_(RtEpochContext& ctx) {
+    if (!config_.tracePostfitScreen()) return;
+    const EpochMeasurement& m = ctx.meas_update;
+    const double tow = ctx.current_time.tow;
+    // The committed update's code rows: the re-admission edge of the code rows excluded at earlier epochs.
+    std::vector<PostFitCommittedRow> committed;
+    if (ctx.update_applied) {
+        const Eigen::Index n = std::min<Eigen::Index>(
+            m.residuals.size(), static_cast<Eigen::Index>(std::min(m.satellite_ids.size(), m.signal_types.size())));
+        for (Eigen::Index i = 0; i < n; ++i) {
+            const std::string& sig = m.signal_types[static_cast<std::size_t>(i)];
+            if (sig.empty() || sig[0] != 'C') continue;
+            const double sr = (m.residuals_covariance.rows() > i && m.residuals_covariance.cols() > i)
+                                  ? m.residuals_covariance(i, i) : std::numeric_limits<double>::quiet_NaN();
+            PostFitCommittedRow c;
+            c.sat = splitRowSatellites(m.satellite_ids[static_cast<std::size_t>(i)]).first;
+            c.sig = sig;
+            c.sres = (m.residuals_standardized.size() > i) ? m.residuals_standardized(i)
+                                                            : std::numeric_limits<double>::quiet_NaN();
+            c.residual_m = m.residuals(i);
+            c.sigma_m = std::isfinite(sr) ? std::sqrt(std::max(sr, 0.0)) : sr;
+            committed.push_back(std::move(c));
+        }
+    }
+    std::vector<PostFitScreenRow> rows = postfit_screen_ledger_.closeEpoch(kalman_filter_->postFitScreenRows(), committed);
+    static const std::set<std::string> kNoneHeld;
+    const std::set<std::string>& held = ambiguity_resolver_ ? ambiguity_resolver_->heldSatellites() : kNoneHeld;
+    std::set<std::string> released;
+    for (PostFitScreenRow& r : rows) {
+        r.held = held.count(r.sat) > 0;
+        // A held integer the screen reset: a hold release of its own kind (telemetry only, the held memory is kept).
+        if (r.held && r.action == PostFitScreenAction::PhaseReset && released.insert(r.sat).second) {
+            ++postfit_screen_ledger_.held_releases;
+            if (ambiguity_resolver_) ambiguity_resolver_->notePostFitScreenRelease();
+            log_manager_.getLogger("rt_engine")->info(
+                "Hold release by the post-fit screen: tow={:.1f} sat={} sig={} rule={} sres={:.2f} (total {}; "
+                "telemetry only)", tow, r.sat, r.sig, r.rule, r.sres, postfit_screen_ledger_.held_releases);
+        }
+    }
+    postfit_screen_rows_ = std::move(rows);
+}
+
+/**
  * @brief Soft a-priori ZWD constraint (one pseudo-observation row).
  *
  * Relocated verbatim from the pre-cut RealTimeEngine::processEpoch
@@ -219,252 +291,6 @@ void RealTimeEngine::applyZwdConstraint(RtEpochContext& ctx) {
 }
 
 /**
- * @brief Network slant-ionosphere prior (ionosphere-weighted / BLUP).
- *
- * Relocated verbatim from the pre-cut RealTimeEngine::processEpoch
- * (frozen lines 2100-2163); see scripts/rt_seam_verify.py.
- */
-void RealTimeEngine::applyNetworkIonoPrior(RtEpochContext& ctx) {
-    const GnssTime& current_time = ctx.current_time;
-    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
-    const double dt = ctx.dt;
-
-    if (consume_network_iono_ && kalman_filter_ && state_manager_) {
-        const auto& iw = config_.getIonosphereWeightingConfig();
-        const SsrCorrectionStore& store = ssrStore();
-        const Eigen::VectorXd x = state_manager_->getStateVector();
-        const std::set<std::string>& frozen_pivots =
-            state_manager_->getFrozenPivotSatellites();
-        // Same-epoch supply only: reject a value the producer did not refresh this
-        // epoch (its pierce point / STEC is stale), rather than trust it at the
-        // tight per-LOS σ.  The producer pushes received_time == the epoch time.
-        const double iono_max_age = (dt > 0.0) ? 0.5 * dt : 30.0;
-
-        std::vector<int>    idx;    // iono-state column index
-        std::vector<double> innov;  // network slant delay - current iono state (m)
-        std::vector<double> var;    // per-row pseudo-obs variance (m^2)
-        std::vector<System> cons;   // constellation, for the common-mode block
-
-        for (const auto& obs : modeled_obs) {
-            if (obs.elevation < iw.elevation_cutoff_deg) continue;
-            const int iono_idx = state_manager_->getIonosphereIndex(obs.satellite);
-            if (iono_idx < 0 || iono_idx >= static_cast<int>(x.size())) continue;
-            if (frozen_pivots.count(obs.satellite) ||
-                state_manager_->getStateVariance(iono_idx) <= 0.0) {
-                continue;
-            }
-            const auto si = store.getSlantIono(obs.satellite, current_time, iono_max_age);
-            if (!si || !(si->sigma_m > 0.0)) continue;
-            double sg = iw.std_scale * si->sigma_m;   // consumer-side tightening knob
-            // Floor the tightened σ so std_scale < 1 cannot drive the supplied iono prior
-            // below the per-LOS representativeness floor (an over-tight prior locks the slant
-            // iono to an under-observed SH value).  Gated by the producer toggle, so
-            // byte-identical when off (T3f).
-            if (config_.getNetworkConfig().iono_supply_formal_sigma)
-                sg = std::max(iw.floor_m, sg);
-            if (!(sg > 0.0)) continue;
-            idx.push_back(iono_idx);
-            innov.push_back(si->iono_m - x(iono_idx));
-            var.push_back(sg * sg);
-            cons.push_back(obs.system);
-        }
-
-        const int m = static_cast<int>(idx.size());
-        if (m > 0) {
-            const int n = static_cast<int>(x.size());
-            Eigen::MatrixXd H = Eigen::MatrixXd::Zero(m, n);
-            Eigen::VectorXd z(m);
-            for (int k = 0; k < m; ++k) {
-                H(k, idx[k]) = 1.0;
-                z(k) = innov[k];
-            }
-            const double common_var = iw.common_mode_sigma_m * iw.common_mode_sigma_m;
-            Eigen::MatrixXd R = Eigen::MatrixXd::Zero(m, m);
-            for (int r = 0; r < m; ++r) {
-                for (int c = 0; c < m; ++c)
-                    if (cons[r] == cons[c]) R(r, c) = common_var;
-                R(r, r) += var[r];
-            }
-            kalman_filter_->applyPseudoObservation(H, z, R);
-
-            double sum_abs = 0.0;
-            for (double e : innov) sum_abs += std::abs(e);
-            log_manager_.getLogger("ionosphere")->debug(
-                "Network iono prior: {} sats constrained, mean|innov|={:.3f} m", m,
-                sum_abs / static_cast<double>(m));
-        }
-    }
-}
-
-/**
- * @brief The network's slant ionosphere from a network run's traces (network.closed_loop.iono_file).
- *
- * After the measurement update and the other pseudo-observations, before the integer search, so the
- * resolver sees the tightened float.  The satellites the user offers are those of the epoch's
- * modelled observations with a slant state; their corrections come from the network epoch's links
- * (ionoFileCorrections), the per-satellite events and the innovation test from the owner across
- * epochs (NetworkIonoConstraint::decide).  A satellite released on its innovation has its slant
- * variance (and rate variance, when estimated) reset before the rows are applied.  The rows are
- * between-satellite differences within a constellation, x_s - x_r = c_s - c_r, with covariance
- * D diag(sigma^2) D^T; the BSSD pivot's slant state is frozen (zero variance), so a row against
- * the pivot moves x_s alone and the pivot's state is never moved.  Self-gated on the
- * key (the reader exists only when it is on) and on an applied update.
- */
-void RealTimeEngine::applyNetworkIonoFile_(RtEpochContext& ctx) {
-    if (!iono_file_ || !ctx.update_applied || !kalman_filter_ || !state_manager_) return;
-    const GnssTime& current_time = ctx.current_time;
-    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
-
-    // The satellites the user offers: one entry per satellite with a slant state.
-    const Eigen::VectorXd x = state_manager_->getStateVector();
-    const std::set<std::string>& pivots = state_manager_->getFrozenPivotSatellites();
-    static const std::set<std::string> kNoHeld;
-    const std::set<std::string>& held = ambiguity_resolver_ ? ambiguity_resolver_->heldSatellites() : kNoHeld;
-    std::vector<IonoFileUserSat> sats;
-    std::map<std::string, IonoFileUserState> state;
-    std::map<std::string, double> elevation;
-    std::map<std::string, Eigen::Index> column;
-    for (const auto& obs : modeled_obs) {
-        if (state.count(obs.satellite)) continue;
-        const int idx = state_manager_->getIonosphereIndex(obs.satellite);
-        if (idx < 0 || idx >= static_cast<int>(x.size())) continue;
-        IonoFileUserState st;
-        st.x_m = x(idx);
-        st.var_m2 = state_manager_->getStateVariance(idx);
-        st.pivot = pivots.count(obs.satellite) > 0;
-        st.held = held.count(obs.satellite) > 0;
-        state[obs.satellite] = st;
-        elevation[obs.satellite] = obs.elevation;
-        column[obs.satellite] = idx;
-        sats.push_back({ obs.satellite, obs.elevation });
-    }
-    // pivot_anchor: the held satellites' slant-state covariances, for the screen's covariance by state class.
-    if (config_.getNetworkConfig().closed_loop.iono_file_pivot_anchor) {
-        const Eigen::MatrixXd P = state_manager_->getCovariance();
-        for (auto& [sat_i, st_i] : state) {
-            if (!st_i.held || st_i.pivot) continue;
-            for (const auto& [sat_j, st_j] : state)
-                if (sat_j != sat_i && st_j.held && !st_j.pivot)
-                    st_i.cov_m2[sat_j] = P(column.at(sat_i), column.at(sat_j));
-        }
-    }
-
-    const double gps_seconds = TimeUtils::continuousGpsSeconds(current_time);
-    const NetworkIonoEpoch* links = iono_file_->epochAt(gps_seconds);
-    iono_file_constraint_.primeRowError(*iono_file_, gps_seconds, iono_file_offsets_);   // error_state, once
-    const std::vector<IonoFileCorrection> corr =
-        iono_file_constraint_.corrections(links, sats, iono_file_offsets_, gps_seconds);
-    const IonoFileDecision dec = iono_file_constraint_.decide(corr, state, elevation);
-    const bool apply = !config_.getNetworkConfig().closed_loop.iono_file_measure_only;
-    writeIonoFileTrace_(current_time, corr, state, elevation, dec, apply);
-    if (!apply) return;   // measure only: formed, tested, counted and written, nothing applied
-    for (const auto& sat : dec.refloat) {
-        state_manager_->reinflateIonosphereVariance(sat, 0.0);       // to the initial slant variance
-        state_manager_->reinflateIonosphereRateVariance(sat, 0.0);   // no-op without rate states
-    }
-
-    // error_state: the corrections' error states follow the passes (birth at a start, pruned at an end,
-    // propagated over the step before the rows); births and prunes move the indices, so they are read again.
-    const bool error_state = iono_file_constraint_.settings().error_state;
-    std::map<std::string, Eigen::Index> error_column;
-    Eigen::VectorXd x_rows = x;
-    if (error_state) {
-        std::set<std::string> keep;
-        for (const auto& st : dec.row_error) keep.insert(st.sat);
-        state_manager_->pruneIonoRowErrorStatesExcept(keep);
-        for (const auto& st : dec.row_error) {
-            if (st.start != IonoPassStart::None || state_manager_->getIonoRowErrorIndex(st.sat) < 0)
-                state_manager_->birthIonoRowErrorState(st.sat, st.start != IonoPassStart::None
-                                                                   ? st.birth_var_m2 : st.sbar_m * st.sbar_m);
-            else if (st.propagate)
-                state_manager_->propagateIonoRowErrorState(st.sat, st.phi, st.q_m2);
-        }
-        x_rows = state_manager_->getStateVector();
-        for (auto& [sat, idx] : column) idx = state_manager_->getIonosphereIndex(sat);
-        for (const auto& [sat, idx] : state_manager_->getIonoRowErrorStates())
-            error_column[sat] = static_cast<Eigen::Index>(idx);
-    }
-
-    std::map<std::string, double> value, sigma;
-    for (const auto& c : corr) {
-        value[c.sat] = c.value_m;
-        sigma[c.sat] = c.sigma_m;
-    }
-    Eigen::Index m = 0;
-    for (const auto& rows : dec.rows) m += static_cast<Eigen::Index>(rows.sats.size());
-    if (m > 0) {
-        const IonoFileRowSystem sys =
-            ionoFileRowSystem(dec.rows, value, sigma, column, x_rows, error_state ? &error_column : nullptr);
-        kalman_filter_->applyPseudoObservation(sys.H, sys.z, sys.R);
-    }
-
-    auto log = log_manager_.getLogger("rt_engine");
-    if (!dec.events.empty()) {
-        std::string text;
-        for (const auto& e : dec.events) text += (text.empty() ? "" : "; ") + e;
-        log->info("IONOF tow={:.1f} {}", current_time.tow, text);
-    }
-    if (log->should_log(spdlog::level::debug)) {
-        std::string text;
-        for (const auto& rows : dec.rows) text += fmt::format(" {}:{}+{}", rows.constellation, rows.reference, rows.sats.size());
-        log->debug("IONOF tow={:.1f} rows {}{}", current_time.tow, m, text);
-    }
-}
-
-/**
- * @brief One row per offered satellite of the file corrections (logs/iono_file_trace.csv).
- *
- * The epoch's correction (its level is arbitrary per constellation), the user's slant state and
- * variance, the innovation against the constellation's centre and its bound, whether the satellite
- * is active and its row's reference, and whether rows are applied (0 in the measure-only form).  The
- * same-epoch form (network.closed_loop.iono_file_sigma_form "epoch") appends its own columns: the
- * test's scale, nu, the critical value, the spread (plane residual sd or pair MAD), the user's leverage, the plane's sites (the pair's
- * pool size), inside the hull, and the plane reference.
- */
-void RealTimeEngine::writeIonoFileTrace_(const GnssTime& t, const std::vector<IonoFileCorrection>& corr,
-                                         const std::map<std::string, IonoFileUserState>& state,
-                                         const std::map<std::string, double>& elevation,
-                                         const IonoFileDecision& dec, bool applied) {
-    if (!iono_file_trace_) return;
-    std::map<char, std::string> reference;
-    for (const auto& rows : dec.rows) reference[rows.constellation] = rows.reference;
-    std::map<std::string, const IonoFileSatResult*> result;
-    for (const auto& r : dec.sats) result[r.sat] = &r;
-    std::map<std::string, const IonoRowErrorStep*> steps;   // error_state
-    for (const auto& st : dec.row_error) steps[st.sat] = &st;
-    for (const auto& c : corr) {
-        if (c.sat.empty()) continue;
-        const auto st = state.find(c.sat);
-        const auto el = elevation.find(c.sat);
-        const auto rs = result.find(c.sat);
-        const IonoFileSatResult* r = rs == result.end() ? nullptr : rs->second;
-        const auto ref = reference.find(c.sat[0]);
-        iono_file_trace_ << fmt::format("{},{:.3f},{},{:.2f},{:.2f},{},{},{:.5f},{:.5f},{:.3e},{:.4f},{:.5f},{:.5f},{},{},{},{}",
-                                        t.week, t.tow, c.sat, el == elevation.end() ? 0.0 : el->second,
-                                        c.elevation_net_deg, c.valid ? 1 : 0,
-                                        c.valid ? "" : ionoFileCauseName(c.cause), c.value_m,
-                                        st == state.end() ? 0.0 : st->second.x_m,
-                                        st == state.end() ? 0.0 : st->second.var_m2, c.sigma_m,
-                                        r ? r->innov_m : 0.0, r ? r->bound_m : 0.0, r && r->tested ? 1 : 0,
-                                        r && r->active ? 1 : 0, ref == reference.end() ? "" : ref->second,
-                                        applied ? 1 : 0);
-        if (iono_file_constraint_.settings().sigma_form == IonoFileSigmaForm::Epoch)
-            iono_file_trace_ << fmt::format(",{:.6f},{:.4f},{:.4f},{:.6f},{:.6f},{},{},{}", c.scale_m, c.nu, c.t_crit,
-                                            c.spread_m, c.leverage_u, c.n_sites, c.inside ? 1 : 0, c.reference);
-        if (iono_file_constraint_.settings().error_state) {
-            const auto stp = steps.find(c.sat);
-            const IonoRowErrorStep* st = stp == steps.end() ? nullptr : stp->second;
-            const auto tau = iono_file_constraint_.rowError().tau(c.sat[0]);
-            iono_file_trace_ << fmt::format(",{:.3f},{},{},{},{:.9f},{:.6e},{:.6f},{}", tau ? *tau : 0.0,
-                                            st ? 1 : 0, st ? st->k : -1, st ? static_cast<int>(st->start) : -1,
-                                            st ? st->phi : 0.0, st ? st->q_m2 : 0.0, st ? st->sbar_m : 0.0,
-                                            st && st->apply ? 1 : 0);
-        }
-        iono_file_trace_ << '\n';
-    }
-}
-
-/**
  * @brief Integer ambiguity resolution (MLAMBDA).
  *
  * Relocated verbatim from the pre-cut RealTimeEngine::processEpoch
@@ -483,7 +309,21 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
 
     last_ar_ran_ = false;
     last_ar_result_ = AmbiguityResolution{};
+    // A refused product contract: no search; the holds were released at the first epoch under the bar.
+    if (fixingBarredEpoch_(ctx)) {
+        if (detachedHoldActive()) formHeldOutput_();
+        return;
+    }
+    // The detached hold: the memory follows the float's continuity, then the held sets are tested
+    // against the float before any search (no-op with the key off).
+    const bool detached = detachedHoldActive();
+    if (detached) {
+        held_.test_rows.clear();
+        heldForget_(epoch_prefix);
+        if (update_applied) heldTestAndRelease_(ctx);
+    }
     if (ambiguity_resolver_ && update_applied) {
+        ambiguity_resolver_->readPostFitRows(ctx.meas_update);   // no-op without wl_rounding_receiver_scale
         // Default: feed the MW-resolved WL integers (halves the LAMBDA search).
         // Closed-loop network-bias validation: suppress them so AR runs pure
         // MLAMBDA on the KF float, which carries the consumed network phase bias;
@@ -516,19 +356,25 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
                     return pb->signal_integer;
                 }));
         }
-        auto ar_result = ambiguity_resolver_->resolve(*state_manager_, modeled_obs, wl_ambs, wl_fracs, wl_quality);
-        last_ar_ran_ = true;
-        last_ar_result_ = ar_result;   // recorded even when not accepted (carries num_candidates)
-        if (ar_result.state_written && !ar_result.success) {   // ewl_decided_first: the held extra-wide lanes alone
-            state_manager_->setStateVector(ar_result.fixed_state);
-            state_manager_->setCovariance(ar_result.fixed_covariance);
-        }
-        if (ar_result.success) {
-            state_manager_->setStateVector(ar_result.fixed_state);
-            state_manager_->setCovariance(ar_result.fixed_covariance);
-            ambiguity_resolver_->holdAmbiguities(*state_manager_, ar_result);
-            log->info("{}AR: fixed {}/{} ambs, ratio={:.2f}",
-                      epoch_prefix, ar_result.num_fixed, ar_result.num_candidates, ar_result.ratio);
+        AmbiguityResolution ar_result;
+        if (detached) {
+            // The float is never written: the search runs on its conditioning and its fix goes to the memory.
+            ar_result = resolveDetached_(ctx, wl_ambs, wl_fracs, wl_quality);
+        } else {
+            ar_result = ambiguity_resolver_->resolve(*state_manager_, modeled_obs, wl_ambs, wl_fracs, wl_quality);
+            last_ar_ran_ = true;
+            last_ar_result_ = ar_result;   // recorded even when not accepted (carries num_candidates)
+            if (ar_result.state_written && !ar_result.success) {   // ewl_decided_first: the held extra-wide lanes alone
+                state_manager_->setStateVector(ar_result.fixed_state);
+                state_manager_->setCovariance(ar_result.fixed_covariance);
+            }
+            if (ar_result.success) {
+                state_manager_->setStateVector(ar_result.fixed_state);
+                state_manager_->setCovariance(ar_result.fixed_covariance);
+                ambiguity_resolver_->holdAmbiguities(*state_manager_, ar_result);
+                log->info("{}AR: fixed {}/{} ambs, ratio={:.2f}",
+                          epoch_prefix, ar_result.num_fixed, ar_result.num_candidates, ar_result.ratio);
+            }
         }
         // Held-pair release and partner refloat, after the fix is installed.
         if (!ar_result.release_satellites.empty()) {
@@ -545,39 +391,92 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
         if (config_.estimateRxSatCodeBias()) {
             for (const auto& sat : ar_result.bias_reset_satellites) {
                 const std::size_t n_states = state_manager_->resetRxSatCodeBiasStatesToPrior(sat);
+                rx_sat_cb_resets_.wide_lane += static_cast<long long>(n_states);
                 log->info("{}AR code-bias reset: satellite {}, {} receiver-satellite code-bias "
                           "state(s) returned to the prior", epoch_prefix, sat, n_states);
             }
         }
+        // A refloat of the float above restarts its ambiguities: their members leave the memory now.
+        if (detached && !ar_result.release_satellites.empty()) heldForget_(epoch_prefix);
     }
+    if (detached) formHeldOutput_();
 }
 
+/**
+ * @brief Log the user's run-end lines on the @c rt_engine logger: the source of its ocean
+ *        tide loading, the lines of the parts that are armed, then the resolver's endings
+ *        and its held census (AmbiguityResolver::fixQualityRunEndLine).
+ *
+ * Printed at the end of a closed-loop run, of a replay and of a live session.  The
+ * resolver's lines are silent when the engine has no resolver (ar_mode 0).
+ *
+ * @param tag Where the line comes from ("closed loop", "end of replay", "end of run").
+ */
 void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
+    if (ppp_model_)   // silent with the ocean tide loading off
+        logOceanTideSource(log_manager_.getLogger("rt_engine"), fmt::format("[{}] ", tag),
+                           ppp_model_->getGeometry().oceanTideSource());
     if (config_.getPhaseScaleMeasure())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, float_phase_scale_.runEndLine());
-    if (iono_file_)   // silent unless network.closed_loop.iono_file
-        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, iono_file_constraint_.runEndLine());
+    if (iono_supply_.file)   // silent unless network.closed_loop.iono_file
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, iono_supply_.constraint.runEndLine());
+    if (zwd_prior_)   // silent unless network.closed_loop.zwd_prior "seed"
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, zwd_prior_->runEndLine());
+    logRegionalWireRunEnd_(tag);   // silent unless the plane or the seed is armed (card RGW)
+    if (kalman_filter_)
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, kalman_filter_->codeReseedRunEndLine());
+    if (kalman_filter_)
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, kalman_filter_->postFitEventRunEndLine());
+    if (config_.tracePostfitScreen() && kalman_filter_) {   // silent unless filter.trace_postfit_screen
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, formatKalmanQcCounters(kalman_filter_->getQcCounters()));
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, postfit_screen_ledger_.runEndLine());
+        if (ambiguity_resolver_)
+            log_manager_.getLogger("rt_engine")->info(
+                "[{}] Hold releases by kind: hold-release test {}, partner refloat {}, post-fit screen {} (the last "
+                "telemetry only)", tag, ambiguity_resolver_->holdReleaseCount(),
+                ambiguity_resolver_->partnerReleaseCount(), ambiguity_resolver_->postFitScreenReleaseCount());
+    }
     if (config_.innovationIdentification() && kalman_filter_)   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   kalman_filter_->innovationIdentificationRunEndLine());
+    if (config_.enableBetweenSatelliteSd() && meas_model_)   // silent on an undifferenced user
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
+                                                  meas_model_->getPivotManager().statelessPivotRunEndLine());
     if (!ambiguity_resolver_) return;   // ar_mode 0: no resolver, no line
     log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                               ambiguity_resolver_->fixQualityRunEndLine());
+    if (detachedHoldActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, detachedHoldRunEndLine());
     if (ambiguity_resolver_->unheldSearchActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->unheldSearchRunEndLine());
     if (ambiguity_resolver_->fixingGateFormsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->fixingGatesRunEndLine());
-    if (ambiguity_resolver_->pairConditionsActive())   // silent unless armed
+    if (ambiguity_resolver_->wlRoundingActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
+                                                  ambiguity_resolver_->wlRoundingRunEndLine());
+    if (ambiguity_resolver_->wlNewcomerActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
+                                                  ambiguity_resolver_->wlNewcomerRunEndLine());
+    if (ambiguity_resolver_->pairConditionsActive() || ambiguity_resolver_->pairTestFloorActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->pairConditionsRunEndLine());
+    if (ambiguity_resolver_->searchPivotActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
+                                                  ambiguity_resolver_->searchPivotRunEndLine());
+    if (config_.getNetworkConfig().phase_colour_state || config_.userPhaseColourState())   // silent unless a colour key is set
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] Phase-colour column carried by this user: {}; {} born, {} pruned with their satellite", tag,
+            config_.phaseColourColumnText(), state_manager_->phaseColourBirths(), state_manager_->phaseColourPrunes());
+    if (config_.phaseColourColumnArmed())   // silent unless a colour column is armed at this user
+        logUserColourStateSummary_(tag);
     if (config_.userPhaseColourState())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] User phase-colour state: {} born, {} pruned with their satellite; sigma_zen {:.4f} m, tau {:.0f} s, "
             "floor {:.0f} deg (estimation.phase_colour_state)", tag, state_manager_->phaseColourBirths(),
-            state_manager_->phaseColourPrunes(), config_.getNetworkConfig().phase_colour_sigma_zen_m,
-            config_.getNetworkConfig().phase_colour_tau_s, config_.getNetworkConfig().phase_colour_elev_floor_deg);
+            state_manager_->phaseColourPrunes(), config_.userColourSigmaZenM(), config_.userColourTauS(),
+            config_.userColourElevFloorDeg());
     if (ambiguity_resolver_->thirdSignalRestartScopeActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Third-signal restart scope: {} restarts of the third signal alone refloated it only; pivots kept {} "
@@ -585,6 +484,10 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
             ambiguity_resolver_->thirdSignalOnlyRestartCount(), meas_model_->getPivotManager().thirdSignalPivotResponses(),
             meas_model_->getPivotManager().thirdSignalSdRefloats());
     log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, mw_slip_detector_->laneEventRunEndLine());
+    if (mw_slip_detector_->lockLossScopeActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, mw_slip_detector_->lockLossScopeRunEndLine());
+    if (mw_slip_detector_->oneBandLockLossActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, mw_slip_detector_->oneBandLockLossRunEndLine());
     if (ambiguity_resolver_->ratioOddsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->ratioOddsRunEndLine());
     if (ambiguity_resolver_->ewlFirstActive())   // silent unless armed
@@ -594,17 +497,95 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (config_.getArBand5UnsettledResponse())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Unsettled third-signal phase: left out on {} satellite-epochs; {} entries, {} returns "
-            "(band5_unsettled_response)", tag, band5_unsettled_sat_epochs_, band5_unsettled_entered_,
-            band5_unsettled_left_);
+            "(band5_unsettled_response)", tag, signal_rules_.band5_unsettled_sat_epochs,
+            signal_rules_.band5_unsettled_entered, signal_rules_.band5_unsettled_left);
     if (config_.ssrUnsettledPhaseOut())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Unsettled-phase rule: {} phase rows left out; {} signals left, {} returned "
-            "(processing.ssr_unsettled_phase_out)", tag, unsettled_phase_rows_, unsettled_phase_entered_,
-            unsettled_phase_left_);
+            "(processing.ssr_unsettled_phase_out)", tag, signal_rules_.unsettled_phase_rows,
+            signal_rules_.unsettled_phase_entered, signal_rules_.unsettled_phase_left);
     if (config_.ssrDropUnrecordedThirdSignal())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info(
             "[{}] Third-signal rule: {} observables removed for a missing phase-bias record, on {} satellite-epochs "
-            "(processing.ssr_drop_unrecorded_third_signal)", tag, third_signal_removed_, third_signal_sat_epochs_);
+            "(processing.ssr_drop_unrecorded_third_signal)", tag, signal_rules_.third_signal_removed,
+            signal_rules_.third_signal_sat_epochs);
+}
+
+/**
+ * @brief Add this epoch's posterior of the phase-colour column to the per-satellite run statistics, in either
+ *        form (the user's Gauss-Markov state, estimation.phase_colour_state, or the network key's constant
+ *        column).  Read-only on the filter: the state vector is not touched.  Called from @c writeEpochTraces
+ *        when a colour column is armed at this user (@c GnssConfig::phaseColourColumnArmed); never otherwise.
+ *
+ * @param held True when this epoch's solution was held (the epoch's fix flag: the resolver ran and its fix was
+ *             accepted, the replay's @c ar_success); such epochs are also counted apart.
+ */
+void RealTimeEngine::accumulateUserColourState_(bool held) {
+    const Eigen::VectorXd& x = state_manager_->getStateVector();
+    for (const auto& [sat, raw_idx] : state_manager_->getPhaseColourStates()) {
+        const auto idx = static_cast<Eigen::Index>(raw_idx);
+        if (idx >= x.size()) continue;
+        UserColourStat& s = user_colour_stats_[sat];
+        const double v = x(idx);
+        ++s.n;
+        s.sum += v;
+        s.sumsq += v * v;
+        s.last = v;
+        if (held) {
+            ++s.n_held;
+            s.sum_held += v;
+            s.sumsq_held += v * v;
+        }
+    }
+}
+
+/**
+ * @brief The phase-colour column per satellite over the run, in either form: one INFO line per satellite
+ *        ("PCOL state <sat>: epochs <n>, mean <mm>, sd <mm>, last <mm>; held epochs <n>, mean <mm>, sd <mm>;
+ *        final <mm>, sd <mm>"), the mean and sd taken over the epochs the satellite carried the column and,
+ *        apart, over those whose solution was held (before the first hold the column sits at its prior), the
+ *        final value and stated sd from the filter when the satellite still carries it at the end.
+ *        Called from @c logArFixQualitySummary when a colour
+ *        column is armed at this user (@c GnssConfig::phaseColourColumnArmed); silent otherwise.
+ *
+ * @param tag Where the lines come from (for example "end of replay").
+ */
+void RealTimeEngine::logUserColourStateSummary_(const char* tag) const {
+    auto log = log_manager_.getLogger("rt_engine");
+    // Either form of the column: the user's Gauss-Markov state or the network key's constant column.  Per satellite:
+    // the value's mean and sd over the epochs it was carried and its last value; the same over the epochs whose
+    // solution was held (before the first hold the column sits at its prior, so the two regimes are kept apart);
+    // then, for a satellite that still carries the column at the end, its final value and stated sd from the filter.
+    const Eigen::VectorXd& x = state_manager_->getStateVector();
+    const Eigen::MatrixXd& P = state_manager_->getCovariance();
+    const auto& live = state_manager_->getPhaseColourStates();
+    log->info("[{}] Phase-colour column per satellite ({}; {} satellites): mean and sd of the value over the epochs it "
+              "was carried, last value; mean and sd over the held epochs; final value and stated sd where the "
+              "satellite still carries it", tag,
+              config_.userPhaseColourState() ? "the user's state" : "the network key's constant column",
+              user_colour_stats_.size());
+    for (const auto& [sat, s] : user_colour_stats_) {
+        if (s.n <= 0) continue;
+        const double mean = s.sum / static_cast<double>(s.n);
+        const double var  = std::max(0.0, s.sumsq / static_cast<double>(s.n) - mean * mean);
+        std::string fin = "not carried at the end";
+        const auto it = live.find(sat);
+        if (it != live.end()) {
+            const auto idx = static_cast<Eigen::Index>(it->second);
+            if (idx < x.size() && idx < P.rows())
+                fin = fmt::format("final {:+.2f} mm, sd {:.2f} mm", 1000.0 * x(idx),
+                                  1000.0 * std::sqrt(std::max(P(idx, idx), 0.0)));
+        }
+        std::string held = "held epochs 0";
+        if (s.n_held > 0) {
+            const double hm = s.sum_held / static_cast<double>(s.n_held);
+            const double hv = std::max(0.0, s.sumsq_held / static_cast<double>(s.n_held) - hm * hm);
+            held = fmt::format("held epochs {}, mean {:+.2f} mm, sd {:.2f} mm", s.n_held, 1000.0 * hm,
+                               1000.0 * std::sqrt(hv));
+        }
+        log->info("PCOL state {}: epochs {}, mean {:+.2f} mm, sd {:.2f} mm, last {:+.2f} mm; {}; {}", sat, s.n,
+                  1000.0 * mean, 1000.0 * std::sqrt(var), 1000.0 * s.last, held, fin);
+    }
 }
 
 /**
@@ -625,6 +606,8 @@ void RealTimeEngine::writeEpochTraces(RtEpochContext& ctx) {
 
     state_manager_->updatePppStateFromVector(
         state_manager_->getStateVector(), ppp_state_, *state_manager_);
+    if (config_.phaseColourColumnArmed())   // read-only; silent unless a colour column is armed
+        accumulateUserColourState_(last_ar_ran_ && last_ar_result_.success);   // this epoch's fix (resolveAmbiguities ran)
 
     ++epoch_count_;
 
@@ -643,6 +626,11 @@ void RealTimeEngine::writeEpochTraces(RtEpochContext& ctx) {
               ppp_state_.position.x(), ppp_state_.position.y(), ppp_state_.position.z(),
               ppp_state_.clock_bias, ppp_state_.troposphere_zwd, zwd_sd,
               modeled_obs.size());
+    // The position is put out: its age on the shared clock of a live rehearsal (nothing unless armed).
+    if (output_age_.clock.armed()) {
+        const double t = TimeUtils::continuousGpsSeconds(current_time);
+        noteOutput(OutputKind::Update, t, t);
+    }
 
     // --- Trace logging ---
     if (trace_logger_ && trace_logger_->isInitialized()) {
@@ -676,237 +664,5 @@ void RealTimeEngine::writeEpochTraces(RtEpochContext& ctx) {
     }
 }
 
-
-// ---------------------------------------------------------------------------
-// Consumer re-validation of float ambiguities against their own code level
-//: the re-coupling edge of invariant #7 for those two carries.
-// ---------------------------------------------------------------------------
-//
-// New code, not relocated from the pre-cut source.  The declared-step carry and the phase-bias translation both
-// preserve an ambiguity across a phase-bias product step; neither checks whether
-// the preserved value is still correct.  PBT sec.7 found that mass resets, by
-// re-levelling accumulated ambiguity error from code, left the reset-only arm
-// nearer the truth than the translated arm.  This seam performs that
-// re-levelling deliberately, with both edges instrumented.
-//
-// The levels come from the consumer's own corrected observations, never from a
-// re-read of the products.  ctx.meas_update.innovations holds the pre-fit
-// innovation of every committed row, i.e. observed minus the predicted
-// observable of MeasurementModel::buildJacobianRow, in which the satellite clock
-// (obs.modeled plus the clock states), the satellite code bias and the satellite
-// phase bias (ssr_bias_term) have all been applied.  Two classical combinations
-// of the four innovations of a dual-frequency satellite are therefore levels of
-// the ambiguity error (AmbLevelCheck.hpp derives both):
-//
-//   WL, cycles : [ (f1*ip1 - f2*ip2)/(f1-f2) - (f1*ic1 + f2*ic2)/(f1+f2) ]/lambda_WL
-//   IF, metres : (f1^2*(ip1-ic1) - f2^2*(ip2-ic2))/(f1^2-f2^2)
-//
-// Both are geometry-, troposphere- and (first-order) ionosphere-free, so the
-// receiver clock common to code and phase and the slant-iono states cancel.  A
-// phase-only receiver clock does not cancel, and neither do code or phase
-// correction errors, so a trip alone does not prove an ambiguity error.  Each is a
-// paired per-epoch (level - state) difference, so the window's own sample sigma
-// is the noise of the quantity tested.
-//
-// Window continuity (ALC-ARC): StateManager assigns a new generation on birth,
-// reset/reseed request, translation and explicit recovery edits.  Both selected
-// signals are compared with the last sampled pair before a sample is pushed.
-// These tokens survive reseeding and the measurement update, unlike reset
-// variance, which the update may already have contracted.  They also survive
-// missing pairs and epochs without an update.  An explicit satellite
-// notification clears the window immediately, so it cannot be lost at the next
-// epoch boundary either.  A changed arc starts at sample 1 and needs window_ep
-// fresh samples to be tested.
-//
-// The variance guard is retained as a conservative readiness check only.  It
-// does not prove arc continuity or convergence; the generations establish
-// continuity.
-//
-// Mode.  `act` refloats both of the satellite's ambiguities through the existing
-// first-sighting/reset path (the same StateManager::resetAmbiguity call, at the
-// same ambiguity_std, that the reset_disc path in RealTimeEngineSsrBreaks.cpp
-// uses).  `observe` writes nothing; it only counts and emits the
-// AMB_LEVEL rows.
-//
-// Placement.  After the update, the constraints and AR, and before the CST
-// harvest.  The innovations it reads are the epoch's committed ones; the epoch's
-// own position is not changed retroactively by the refloat (the value is
-// unchanged, only the variance is re-inflated, and the re-seed lands at the next
-// epoch's ensureRequiredStates); and the CST row for this epoch reports both the
-// `refloat_level` event and the re-inflated amb_var.
-
-void RealTimeEngine::noteAmbLevelDisturbed_(const std::string& sat) {
-    if (!config_.ambLevelCheck() || sat.empty()) return;
-    amb_level_check_.restart(sat);
-}
-
-void RealTimeEngine::checkAmbiguityLevel_(RtEpochContext& ctx) {
-    if (!config_.ambLevelCheck()) return;
-
-    // Resolve the three knobs once (the config cannot change mid-run).
-    if (!amb_level_configured_) {
-        AmbLevelCheck::Config c;
-        c.window_ep = config_.getAmbLevelCheckWindowEp();
-        c.k         = config_.getAmbLevelCheckK();
-        c.mode      = (config_.getAmbLevelCheckMode() == "observe")
-                    ? AmbLevelCheck::Mode::Observe : AmbLevelCheck::Mode::Act;
-        amb_level_check_.configure(c);
-        amb_level_configured_ = true;
-    }
-
-    // An epoch with no committed update has no innovations; every window keeps
-    // its samples (a deferred epoch is not a disturbance, it is an absence).
-    if (!ctx.update_applied) return;
-
-    auto log = log_manager_.getLogger("rt_engine");
-    const std::string& epoch_prefix = ctx.epoch_prefix;
-
-    // Row-aligned (sat, signal) -> pre-fit innovation, the same harvest
-    // traceConsumerSat_ makes (RealTimeEngineSsrDiag.cpp): BSSD / DD rows are
-    // labelled "<sat_i>-<sat_p>" and are not a single-satellite quantity, so they
-    // are skipped rather than attributed to one satellite.  A BSSD consumer
-    // therefore contributes no rows at all and the check is inert there.
-    std::map<std::string, double> innov_of;
-    {
-        const auto& mu = ctx.meas_update;
-        const auto n_lbl = static_cast<Eigen::Index>(
-            std::min(mu.satellite_ids.size(), mu.signal_types.size()));
-        for (Eigen::Index i = 0; i < n_lbl; ++i) {
-            const std::size_t u = static_cast<std::size_t>(i);
-            const std::string& sat = mu.satellite_ids[u];
-            if (hasSatPairSeparator(sat)) continue;
-            if (i < mu.innovations.size())
-                innov_of[sat + "|" + mu.signal_types[u]] = mu.innovations(i);
-        }
-    }
-    if (innov_of.empty()) return;
-
-    const PppUtils& utils = ppp_model_->pppUtils();
-    const double reset_std = config_.getAmbiguityStd();
-    const double reset_var = reset_std * reset_std;
-    const bool   act = (amb_level_check_.config().mode == AmbLevelCheck::Mode::Act);
-
-    for (const auto& obs : ctx.modeled_obs) {
-        const std::string& sat = obs.satellite;
-        if (sat.empty()) continue;
-
-        // One raw phase signal per band, chosen deterministically: the
-        // lexicographically smallest signal code of that band that carries both a
-        // phase and a paired code innovation this epoch ("L1W" -> "C1W").  A
-        // satellite tracked on L1C + L1W + L2W therefore contributes the L1C/L2W
-        // pair, not an arbitrary one.  Bands beyond the two lowest band digits
-        // present are ignored, since the combinations are two-frequency.
-        std::map<char, std::string> band_sig;
-        for (const auto& kv : obs.modeled) {
-            const std::string& sig = kv.first;
-            if (sig.size() < 2 || obsTypeOf(sig) != ObsType::Phase) continue;
-            if (isIonoFreePairLabel(sig)) continue;
-            const std::string code_sig = "C" + sig.substr(1);
-            if (obs.modeled.find(code_sig) == obs.modeled.end()) continue;
-            if (!innov_of.count(sat + "|" + sig) || !innov_of.count(sat + "|" + code_sig))
-                continue;
-            const char band = sig[1];
-            const auto it = band_sig.find(band);
-            if (it == band_sig.end() || sig < it->second) band_sig[band] = sig;
-        }
-        if (band_sig.size() < 2) continue;               // not tracked on two frequencies
-
-        auto b1 = band_sig.begin();
-        auto b2 = std::next(b1);
-        const std::string& sig1 = b1->second;
-        const std::string& sig2 = b2->second;
-
-        const double lam1 = utils.getWavelength(obs.system, sig1, sat);
-        const double lam2 = utils.getWavelength(obs.system, sig2, sat);
-        if (!(lam1 > 0.0) || !(lam2 > 0.0)
-            || !std::isfinite(lam1) || !std::isfinite(lam2)) continue;
-        const double f1 = Constants::SPEED_OF_LIGHT / lam1;
-        const double f2 = Constants::SPEED_OF_LIGHT / lam2;
-        if (!(std::fabs(f1 - f2) > 1.0)) continue;        // same band => no wide lane
-        const double lambda_wl = Constants::SPEED_OF_LIGHT / (f1 - f2);
-
-        // --- Arc identity survives resets followed by covariance contraction. ---
-        const std::string amb1 = StateKeys::makeAmbiguityKey(sat, sig1);
-        const std::string amb2 = StateKeys::makeAmbiguityKey(sat, sig2);
-        const int i1 = state_manager_->getAmbiguityIndex(amb1);
-        const int i2 = state_manager_->getAmbiguityIndex(amb2);
-        const auto generations = std::make_pair(
-            state_manager_->getAmbiguityGeneration(amb1),
-            state_manager_->getAmbiguityGeneration(amb2));
-        const auto previous = amb_level_generations_.find(sat);
-        bool restart = (previous == amb_level_generations_.end()
-                        || previous->second != generations);
-        if (i1 < 0 || i2 < 0) restart = true;
-        else if (state_manager_->getStateVariance(i1) >= reset_var
-                 || state_manager_->getStateVariance(i2) >= reset_var) restart = true;
-        if (restart) {
-            amb_level_check_.restart(sat);
-            if (i1 < 0 || i2 < 0) continue;   // no state to compare against at all
-        }
-
-        amb_level_generations_[sat] = generations;
-
-        const double ip1 = innov_of[sat + "|" + sig1];
-        const double ip2 = innov_of[sat + "|" + sig2];
-        const double ic1 = innov_of[sat + "|C" + sig1.substr(1)];
-        const double ic2 = innov_of[sat + "|C" + sig2.substr(1)];
-
-        const double wl_cyc = AmbLevelCheck::wlLevelMinusState(f1, f2, lambda_wl,
-                                                               ip1, ip2, ic1, ic2);
-        const double if_m   = AmbLevelCheck::ifLevelMinusState(f1, f2, ip1, ip2, ic1, ic2);
-
-        const auto v = amb_level_check_.push(sat, wl_cyc, if_m);
-        if (v.tested) ++amb_level_epoch_checks_;
-        if (v.test == AmbLevelCheck::Test::None) continue;
-
-        const char* which = AmbLevelCheck::testName(v.test);
-        const std::string detail = fmt::format(
-            "sig={}+{} k={:.2f} wl_mean={:.4f}cyc wl_sig={:.4f} if_mean={:.4f}m "
-            "if_sig={:.4f} mode={}",
-            sig1, sig2, amb_level_check_.config().k, v.wl_mean, v.wl_sigma,
-            v.if_mean, v.if_sigma, act ? "act" : "observe");
-
-        // Decoupling edge: the test fired.  Emitted in both modes.
-        amb_level_events_.push_back(AmbLevelEvent{
-            sat, "trip", which, v.diff, v.sigma, v.n, detail });
-        log->info("{}Ambiguity LEVEL check ({}): {} {} + {} |state-level| {:.4f} > {:.2f} x "
-                  "sigma {:.4f} (n {})", epoch_prefix, which, sat, sig1, sig2,
-                  v.diff, amb_level_check_.config().k, v.sigma, v.n);
-
-        if (!act) continue;                   // observe: counted, nothing written
-
-        // Re-coupling edge: the response goes through the existing reset path,
-        // StateManager::resetAmbiguity, with the same call and ambiguity_std as the
-        // reset_disc path.  Both bands are refloated, because the tests
-        // are two-frequency combinations and neither one identifies which band
-        // carries the error.
-        const bool r1 = state_manager_->resetAmbiguity(amb1, reset_std);
-        const bool r2 = state_manager_->resetAmbiguity(amb2, reset_std);
-        amb_level_check_.noteRefloat();
-        noteAmbLevelDisturbed_(sat);
-        amb_level_check_.restart(sat);
-        noteConsumerSatEvent_(sat + "|" + sig1, "refloat_level");   // (no-op unarmed)
-        noteConsumerSatEvent_(sat + "|" + sig2, "refloat_level");
-        amb_level_events_.push_back(AmbLevelEvent{
-            sat, "refloat", which, v.diff, v.sigma, v.n,
-            fmt::format("{} reset_std={:.3f}m amb1={}({}) amb2={}({})",
-                        detail, reset_std, amb1, r1 ? "ok" : "miss", amb2,
-                        r2 ? "ok" : "miss") });
-        log->info("{}Ambiguity LEVEL refloat: {} {} and {} re-floated at std {:.3f} m "
-                  "({} test)", epoch_prefix, sat, amb1, amb2, reset_std, which);
-    }
-}
-
-void RealTimeEngine::logAmbLevelCheckSummary_(const char* tag) {
-    if (!config_.ambLevelCheck()) return;   // knob off: never printed (byte-identical)
-    const auto& c = amb_level_check_.counters();
-    log_manager_.getLogger("rt_engine")->info(
-        "Consumer ambiguity LEVEL check (ALC, {}, mode '{}', window {} ep, k {:.2f}): "
-        "sats {} / samples {} -> n_amb_level_checks {}; n_amb_level_trips_wl {} / "
-        "n_amb_level_trips_if {}; n_amb_level_refloats {}; window restarts {}",
-        tag, config_.getAmbLevelCheckMode(), config_.getAmbLevelCheckWindowEp(),
-        config_.getAmbLevelCheckK(), c.sats, c.samples, c.checks, c.trips_wl,
-        c.trips_if, c.refloats, c.restarts);
-}
 
 } // namespace GnssProcessor

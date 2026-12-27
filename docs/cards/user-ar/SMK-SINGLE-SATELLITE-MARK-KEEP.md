@@ -13,7 +13,8 @@
   u3 WUH2 day 146 under 20 cm not met (the cascade is removed, two later post-fit and pair-fraction excursions remain);
   u4 three of four met, hold-check flags 48 against 29 as measured (37 of them are WUH2 checked against the baseline's
   cascaded never-fixing user; 0 against the key-on one); u5 seam gate met.
-- **dates in the text:** 2026-12-01 (pre-registration, results section 5)
+- **dates in the text:** 2026-12-01 (pre-registration, results section 5); 2026-12-16 (section 9, the test read with the
+  right sign: the runs)
 - **knobs / posture:** one new key, default off, ledger UNVALIDATED: `network.closed_loop.mark_keep_unstepped`. No
   network key (section 2 ends in a proposal only). Nothing armed in any generated file.
 - **code:** branch `user/datum-handover-holds-2026-12-01` (card DHH's branch, from `int/2026-11-30`), worktree
@@ -452,3 +453,44 @@ settled, times and hold share equal, every product and trace byte-identical to t
 --whole --no-arm-check`); their logs differ only by the key's own lines, the run-end line and one line per refused
 mark (stdout longer by exactly that count at each start). Starts where a satellite was kept, for the hold check at
 adoption: 146 badg, bake, kokb, pohn, quin, utqi, wuh2.
+
+## 9. The test read with the right sign: the runs (2026-12-16)
+
+*ge-user-gates, on the managing session's order of 2026-12-16. The key `network.closed_loop.keep_tests_applied_correction`
+(`realtime/AppliedCorrection.hpp`, built 2026-12-07, in int 29bcae4) makes this test and card
+[DHH](DHH-DATUM-HANDOVER-HOLDS.md)'s read the correction the phase row applies, phase bias less clock, in place of clock
+plus bias. The key has no card of its own; the verdicts it changes are this test's. Forecasts written before the runs:
+`D:/GnssProcessorSupport/gates/ge_port_2026-12-06/APPLIED_CORRECTION_SPEC.md`; each result beside its forecast:
+`APPLIED_CORRECTION_RESULTS.md` there. Measure only: the key stays off everywhere.*
+
+**Runs.** Engine m1208r31 (sha256[:16] d0062dbe12cf9616, int 29bcae4), the key on, and
+`estimation.between_satellite_sd.pivot_needs_state` on in both arms, against round 31 part C
+(`D:/GnssProcessorSupport/runs_r31/_rap_c_*`): 51 user starts of the 788 baseline rows (the 39 where a desk copy of the
+test changes a verdict, and 12 controls) and two runs of an injected event, in `D:/GnssProcessorSupport/runs_ac`; 53 of
+53 exit 0.
+
+**The 51 starts: as forecast but for five lines.** The 12 controls are equal to the byte in both traces
+(`closed_loop_trace.csv`, `closed_loop_sat_trace.csv`); the 39 are equal before their first changed mark; all 103
+verdicts at the 39 (51 changed: 47 kept become refused, 4 the other way) are as the desk copy gave them, residual and
+bound to 0.001 cycle; 457,656 link-epochs are held in both, none with another integer (frame-free); the settled error
+changes by 0.0 cm in the middle, 0.33 at most. Misses: 153_wuh2 (GPS-only, 3 h) reaches its first lasting hold 11.5 min
+later (44.0 to 55.5; G12 reset half an hour before the baseline's first fix); at 146_ascg (GPS-only, 5 h) the refused
+satellite is the float's reference, and the float is over three stated sigmas 16.5 min more before its first hold (3.32
+sigmas where the baseline reaches 3.00); two starts hold sooner (1.0 and 4.0 min); after minute 60 the minutes over
+three stated sigmas fall by 15 in all (at POHN mainly) where 10 was the bound; at STPM the 10 minutes after a floating
+reset move 0.5 and 0.8 cm where 0.3 was forecast.
+
+**The injected event: as forecast on eight of nine lines.** G06 at BADG, 2026 day 154, GPS-only 3 h: from the network's
+mark at 04:41:00 a copy of the products carries G06's clock 20 mm higher and both its phase biases 20 mm lower, so the
+applied correction moves 40 mm and clock plus bias does not. As built, G06 is kept (residual 0.015 cycle, bound 0.072)
+and held until it sets at 05:33; from 04:41 to 05:11 the position moves 3.2 cm (1.2 west, 0.8 north, 2.8 up), never
+over three stated sigmas, and no post-fit or hold-release test names G06. With the key, G06 is refused (0.205 cycle,
+bound 0.028), reset and never held again (the search's ratio is 2.78 at most against the 4 needed); the position stays
+0.6 cm from the baseline's in the middle, 1.4 at most. The ninth line (as built, after 05:33) is 0.7 to 0.9 cm for two
+minutes where 0.5 was forecast.
+
+**Reading.** The key guards against the right thing, a step in which clock and bias move oppositely, which the test as
+built cannot see. On the baseline rows it costs holds and gains no accuracy: 47 of its 51 changed verdicts refuse a step
+that the user's own ionosphere state takes up (the steps move L2 1.6 to 1.7 times as much as L1; their ionosphere-free
+part is 1.8 mm at most). The managing session's advice to the author (2026-12-16): not to arm the key as it is. Ordered
+next: the same test on the ionosphere-free part of the applied correction (`KEEP_TEST_IF_SPEC.md`, same folder).

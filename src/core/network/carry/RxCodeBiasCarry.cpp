@@ -8,15 +8,15 @@
 
 #include "network/carry/RxCodeBiasCarry.hpp"
 #include "network/assembly/StationBuild.hpp"   // StationBuild, StationCarryFrame
-#include "network/driver/Epoch.hpp"
-#include "network/state/RunContext.hpp"
-#include "network/driver/SetupResult.hpp"
+#include "network/driver/Epoch.hpp"   // NetworkEpoch
+#include "network/state/RunContext.hpp"    // ctx: knobs + carry state + service counters
+#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds
 #include "config/GnssConfig.hpp"
 #include "network/solve/Estimator.hpp"
-#include "network/driver/RunTypes.hpp"
-#include "network/assembly/Contributions.hpp"
-#include "network/carry/Coupling.hpp"
-#include "network/assembly/ParamInventory.hpp"
+#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs
+#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
+#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
+#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
 #include "network/state/StationParams.hpp"   // the station's parameter set
 #include "rinex/MultiRinexSync.hpp"
 #include <Eigen/Dense>
@@ -28,8 +28,6 @@
 #include <string>
 #include <tuple>
 #include <vector>
-#include "rinex/MultiRinexSync.hpp"
-#include "network/solve/Estimator.hpp"
 #include "filter/IlsCore.hpp"                 // ils::ilsFix, the producer-side network AR
 #include "network/solve/Sbasis.hpp"
 #include "network/assembly/ExtraBandScope.hpp"  // the extra-band / primary-pair predicates
@@ -39,21 +37,14 @@
 #include "network/carry/CarryVce.hpp"        // LS-VCE carry-row variance-component monitor
 #include "network/carry/InvariantCarryDriver.hpp"  // DD cycle-basis invariant carry
 #include "network/ar/SdEwlAr.hpp"               // the shared EWL band table (sdEwlBands)
-#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
-#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
-#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
 #include "network/qc/PrefitCensus.hpp"   // prefit census, structural fuse
 #include "network/diag/ShDevVtec.hpp"     // networkShDevCarryAge
-#include "network/assembly/StationBuild.hpp"  // networkAssemblyTally
 #include "network/solve/SolveStations.hpp" // the consume and the in-solve track
 #include "network/solve/ChainDatum.hpp"    // networkEq34PinAudit
 #include "network/ar/ArSuspect.hpp"      // arSuspectNote: the AR search's suspect-corner stamps
-#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs
 #include "network/qc/RobustStats.hpp"   // median/MAD robust attribution helpers
 #include "logging/CsvRotator.hpp"     // size-based rotation of the unbounded service CSVs
 #include "network/diag/RunTraces.hpp" // trace-stream ownership + open logic + roster + FlagRate
-#include "network/state/RunContext.hpp"    // ctx: knobs + carry state + service counters
-#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds
 #include "slip/MwSlipDetector.hpp"      // phase-leveling slip repair
 #include "slip/TurboEditResolver.hpp"   // per-signal MW+GF integer repair
 #include "slip/IfPhaseSlipDetector.hpp" // IF-phase between-sat/between-epoch slip detection
@@ -64,28 +55,18 @@
 #include "common/PppUtils.hpp"        // signal wavelengths for the DD fractional-cycle diagnostic
 #include "math/TimeUtils.hpp"
 #include "math/Coordinates.hpp"
-#include <Eigen/Dense>
 #include <Eigen/Core>          // Eigen::setNbThreads / nbThreads: Eigen is pinned to 1 thread inside the per-station OpenMP region, which avoids nested oversubscription and keeps the result deterministic
 #include <fmt/format.h>
-#include <algorithm>
-#include <cmath>
 #include <chrono>
 #include <ctime>
 #include <deque>
 #include <random>
-#include <limits>
 #include <fstream>
-#include <map>
 #include <memory>
 #include <numeric>
 #include <optional>
-#include <set>
 #include <sstream>
 #include <stdexcept>
-#include <string>
-#include <tuple>
-#include <vector>
-#include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun
 #include "network/carry/LocalCarryHarvest.hpp"   // HarvestBorder, StationHarvestBlock
 #include "network/diag/AmbStateTrace.hpp"   // AmbStateRow / ambStateNoteErase
@@ -241,11 +222,11 @@ namespace {
  * Whether the column is carried this epoch is the carry's own decision: on the in-block route
  * the column is among carry.rxcb_bc (pushed by networkRxCbBlockColumns, which runs earlier in
  * kStationCarrySteps), on the diagonal route the inject gate folds it (the same call as the
- * fold below in networkRxCbPriors).  birth_prior folds the loose prior only on an uncarried
- * column, so exactly one of {carried row, prior row} holds the receiver geometry-free direction;
- * hard places a row of kRxGfHardWeight at the prior's target 0 on an uncarried column and at the
- * carried value otherwise.  The rows travel in the datum's own channel and tags (pre-PD under
- * station_prior_before_pd), so the contribution census and the gauge census count them as before.
+ * fold below in networkRxCbPriors).  birth_prior folds the loose prior only on an uncarried column, so
+ * one of {carried row, prior row} holds the receiver geometry-free direction (neither does when the block
+ * refuses a pushed column or fails to factor); hard places a row of kRxGfHardWeight at the prior's target 0
+ * on an uncarried column and at the carried value otherwise.  The rows travel in the datum's own channel and
+ * tags (pre-PD under station_prior_before_pd), so the contribution and gauge censuses count them as before.
  * The record for the serial tally is written in every case.
  */
 void networkRxGfDatumRow(StationCarryFrame& carry, const RxCbKey& cb, int cb_idx,
@@ -380,8 +361,8 @@ void networkRxCbPriors(StationCarryFrame& carry) {
         // The receiver-side counterpart of the satellite code-bias
         // sum-to-zero, realized pre-reduce through the same diagonal
         // prior channel the satellite OSBs use, not as a
-        // post-reduce cross-station SumZeroGauge: NetworkEstimator::solve
-        // correctly refuses to compose a post-reduce Woodbury gauge with
+        // gauge folded across stations after the reduction: such a fold
+        // does not compose with
         // the DD priors (both fold against the same cached local
         // factors; ambiguities and code biases are correlated through the
         // observation rows, so "disjoint columns" does not make it exact).
@@ -393,8 +374,8 @@ void networkRxCbPriors(StationCarryFrame& carry) {
         // difference between stations: each (receiver, constellation) has one
         // direction the data cannot see (its slant ionospheres, its DCB, an
         // extra-band IFB and its phase biases moving together), and this prior
-        // is what holds it (an exact rank computation, the third-band datum
-        // record XBD; JNM correction 12).  The prior is folded on every epoch on
+        // is what holds it (shown by an exact rank
+        // computation).  The prior is folded on every epoch on
         // top of the carried posterior, so its information grows with the epoch
         // count and the reported DCB sigma is 10/sqrt(n) (network.rx_gf_datum
         // birth_prior folds it once; hard replaces it by an exact row).  The
@@ -409,7 +390,7 @@ void networkRxCbPriors(StationCarryFrame& carry) {
         if (rx_cb_datum && cb.form == ParamForm::Dcb
             && ctx.knobs.rx_gf_datum != NetworkRxGfDatum::PriorRefold) {
             // network.rx_gf_datum birth_prior or hard: the datum row decided against
-            // whether the carry folds this column this epoch (the record XBD).
+            // whether the carry folds this column this epoch.
             networkRxGfDatumRow(carry, cb, cb_idx, cbcol, cb_key);
         } else if (rx_cb_datum && cb.form == ParamForm::Dcb) {
             const double lam = 1.0 / (rx_cb_datum_sigma * rx_cb_datum_sigma);
@@ -434,8 +415,8 @@ void networkRxCbPriors(StationCarryFrame& carry) {
             }
         }
         if (!rx_cb_on) continue;   // datum-only: record the column, carry nothing
-        // RXCB-IN-BLOCK: the carry folded (or deliberately did not) in the
-        // networkRxCbBlockColumns; there is no diagonal row on this route.
+        // RXCB-IN-BLOCK: networkRxCbBlockColumns collected the column or left it out, and the
+        // local-block step folded the collected ones; there is no diagonal row on this route.
         if (rxcb_blk_on) continue;
         const auto* cbit = net::get(sta_rows, StationId{static_cast<int>(i)},
                                     &net::StationState::signals, cb_key, &net::StationSignalState::rx_cb);
@@ -614,10 +595,10 @@ void networkRxCbDatumGaugeCensus(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- End of the bindings ----
     // --- Receiver-DCB datum gauge census (RXCB-DATUM) --------------------------
     // The zero-mean receiver-DCB datum's fold count, in its own walk, gated on its own
-    // knob.  network.rx_code_bias_datum and network.carry_rx_code_bias are independent,
-    // and the datum without the carry is the canonical posture; counting this inside
-    // the carry harvest below would leave n_rxcb_gauges at 0 on every such run, and the
-    // run-end RXCB-DATUM line would then warn that no row was folded against a working
+    // knob.  network.rx_code_bias_datum and network.carry_rx_code_bias are independent
+    // (the golden files arm both); counting this inside the carry harvest below would
+    // leave n_rxcb_gauges at 0 on every run with the datum alone, and the run-end
+    // RXCB-DATUM line would then warn that no row was folded against a working
     // gauge.
     //
     // This is the only accumulation site, so a run with both armed cannot double count.
@@ -741,9 +722,9 @@ void networkHarvestRxCbCarry(NetworkRun& run, const NetworkEpoch& ep) {
         ctx.counters.rx_cb_injected_total += R.pl_cb_injected;
         // n_rxcb_gauges is not summed here: it belongs to the RXCB-DATUM knob, not
         // the carry, and has its own walk above.  Every counter left in this bracket
-        // is carry-only: their producer-side increments all sit below the
-        // `if (!rx_cb_on) continue;` in the assembly's pl_cb walk, so a datum-only run
-        // cannot populate them.
+        // is carry-only: their producer-side increments sit below the `if (!rx_cb_on) continue;`
+        // of networkRxCbPriors or, on the in-block route, in the local-block step
+        // (network/carry/Coupling.cpp), so a datum-only run cannot populate them.
         ctx.counters.rx_cb_innov_skips_total += R.pl_cb_innov_skips;
         // The same two tallies, kept per station.  The pooled
         // "N folded, M withheld" line cannot tell a share of stations refused

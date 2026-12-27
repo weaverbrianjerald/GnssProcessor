@@ -70,12 +70,22 @@
  *   C,...[,sigcc=<m>][,rho=<val>]           # M4 per-sat combined code-correction σ
  *                                           #   (sigcc=) and code/phase correlation (rho=)
  *   S,...[,gid=<id>][,stale=<sec>]          # RTA-3/RTA-11 trailing key=value fields;
+ *     [,run=<n>,runt=<week>/<tow>]          #   the producer run within the generation
+ *                                           #   and its first emitted epoch (with gid=)
  *     [,frame=<id>][,cepoch=<epoch>]        #   RTA-12 contract identity fields
  *     [,agek=<val>]                         #   M4 combined-σ age-scaling coefficient
  *     [,atx=<file>][,oref=<CoM|APC>]        #   (each absent when empty);
  *     [,wumode=<mode>]                      #   wind-up mode the producer ran:
  *                                           #   off | fractional | accumulated
  *                                           #   (a wire without it is undeclared)
+ *     [,satpcvaz=y]                         #   the satellite PCV tables were read at the
+ *                                           #   azimuth from the body Y axis toward X;
+ *                                           #   absent = the mirror image, from X toward Y
+ *     [,galsrc=<source>]                    #   Galileo message of a broadcast a priori
+ *                                           #   (brdc: wire): fnav; absent = every record
+ *     [,brdcfeed=<rule>,brdcswitch=<s>]     #   feed rule of a brdc: wire's records:
+ *                                           #   transmission, with the network's switch
+ *                                           #   delay; absent = by toc
  *     [,cbpin=<const>:<s1>-<s2>...]         #   §1.5 code-bias IF pin pair per
  *                                           #   constellation (the pair the OSB
  *                                           #   stream is internally consistent in)
@@ -101,6 +111,21 @@
  *     [,pdr=<rx>][,hsig=<src>]              #   phase-datum receiver; sigma source
  *     [,pbhold=<1|2|3>]                     #   the phase-bias hold: 1 plain, 2 the
  *                                           #   phase-visible clock, 3 smoothed
+ *     [,liono=1][,zwd=1]                    #   the regional records: K and L (NIW),
+ *     [,tropo=<apriori>/<mapping>/<grad>]   #   K and W and their posture (RGW)
+ *     [,zend=1]                             #   the Z record (RGW version 2)
+ *     [,wnd=1]                              #   the C records' wnd= token (the wander term)
+ *     [,brdcrec=1]                          #   the A records (the stamped broadcast records)
+ *   A,<sat>,<iode>,<iodc>,<health>,<src>,   # a broadcast record the C records stamp, before
+ *     <toe>,<toc>,<ttom>,<sqrt_a>,<e>,<i0>, #   the epoch whose C records first stamp it and
+ *     <idot>,<omega0>,<omega_dot>,<omega>,  #   again after each periodic re-broadcast; times
+ *     <m0>,<delta_n>,<crs>,<crc>,<cus>,     #   as <week>:<tow> on the record's own scale
+ *     <cuc>,<cis>,<cic>,<af0>,<af1>,<af2>,  #   (ttom "-" when absent); every number exact
+ *     <tgd0>,<tgd1>,<fit>                   #   (network.emit_brdc_records)
+ *   K,<station>,<x>,<y>,<z>                 # a station, first emitted epoch only
+ *   L,<station>,<sat>,<elev>,<iono>,<int>   # a link's slant ionosphere (NIW)
+ *   W,<station>,<zwd_m>,<std_m>             # a station's wet delay (RGW)
+ *   Z,<week>,<tow>                          # the end of an emitted epoch (RGW v2)
  *   N,<const>,<band_digit>[,ph=<sig>...]    # declared signal roster; a contiguous N
  *     [,co=<sig>...][,comp=<sig>...]        #   block replaces the previous declaration
  *     [,dph=<sig>][,dco=<sig>]
@@ -129,6 +154,7 @@
  * the store result is identical).
  */
 
+#include "products/BroadcastEphemerisTypes.hpp" // BroadcastEphemeris (the A records)
 #include "products/NetworkProductEmitter.hpp"   // NetworkSolutionEpoch, NetworkProductEmitter
 #include "products/SsrCorrectionStore.hpp"      // SsrCorrectionStore, NetworkProducerStatus (RTA-10)
 #include "products/SignalDeclaration.hpp"       // NetworkSignalDeclaration
@@ -174,6 +200,19 @@ inline constexpr const char* kWindUpModeAccumulated = "accumulated";  ///< Wind-
  */
 std::string windUpModeOf(const GnssConfig& config);
 
+/**
+ * @brief Whether a run reads the satellite PCV tables at the azimuth the ANTEX format defines, from the body Y axis
+ *        toward X.
+ *
+ * The single owner of the rule that maps configuration to the reading a product declares: true when
+ * @c model_corrections.enable_satellite_pcv and @c model_corrections.satellite_pcv_azimuth_from_y are both true.  The
+ * producer stamps it into the S line, and a replay or real-time consumer pins its own expectation to it.
+ *
+ * @param config Run configuration (the producer's, or the consumer's own).
+ * @return False for the mirror image, from X toward Y, and for a run that applies no satellite PCV.
+ */
+bool satellitePcvAzimuthFromY(const GnssConfig& config);
+
 /// S-basis contract stamped into a v2 product header (the "S" line), so a consumer
 /// can check compatibility before claiming integer recovery (B6).  Holds the S-basis
 /// convention (@ref SbasisDeclaration), the identity of the a-priori orbit/clock
@@ -211,6 +250,11 @@ struct SbasisContract {
     /// without it writes the S line byte-for-byte.  The @c R record carries no channel set,
     /// so a replay without serialized counters re-marks an R satellite on every channel.
     bool              datum_mark_clock_scope{false};
+    /// Whether a code channel's satellite set change was left out of the code-counter rule
+    /// (@c network.code_disc_skip_set_change, time-linked code datum only).  A replay-emitter
+    /// rule (@c setCodeDiscSkipSetChange), serialized as an optional trailing @c cbsetskip=1
+    /// S-line field only when armed, so a producer without it writes the S line byte-for-byte.
+    bool              code_disc_skip_set_change{false};
     /// The phase-visible step test (@c network.disc_phase_visible): when > 0, a phase
     /// step is declared on what a user of between-satellite differences sees, the
     /// change of a key's clock less phase bias less the median of that change over the
@@ -295,6 +339,21 @@ struct SbasisContract {
     /// run with it off writes a byte-identical v2 header.  Lets a late joiner recover
     /// the generation from the contract line alone (re-broadcast mid-file, RTA-5).
     uint32_t          generation_id{0};
+    /// The producer run that wrote the line, counted within the run's history (@c network.emit_generation_id): 1 at
+    /// a cold start, and at a resume the larger of the snapshot's count and the count in the product file the start
+    /// replaces, plus 1 (@ref NetworkProductReader::nextRunCount).  Serialized as an optional trailing @c run= field
+    /// only when non-zero (the id unarmed writes none), so a run without it writes the S line byte-for-byte.  The
+    /// generation id is a datum lineage (a warm resume keeps it); this count tells a reader that a new producer run
+    /// began within it.  Not a replay-emitter parameter, and @c checkContract does not compare it.
+    uint32_t          run_count{0};
+    /// The data epoch of the run's first emitted epoch, "<week>/<tow>" with the tow in whole seconds, written beside
+    /// @ref run_count as the trailing @c runt= field (the data epoch, not the wall time: a replay writes the same
+    /// line).  The separator is '/', not ':' (see @ref tropo).  Empty when @ref run_count is 0.
+    std::string       run_start;
+    /// The S line as read, without its line end (the parser fills it; the writer ignores it).  A running check that
+    /// compares two S lines token by token (products/ContractRunningCheck.hpp) reads it, so that a field a later
+    /// producer adds is compared without a reader change.
+    std::string       s_line;
     // --- RTA-12 contract identity fields --------------------------------------
     // Each serializes as an optional trailing key=value S-line field only when
     // non-empty (the gid=/stale= pattern), so a producer that declares none of
@@ -407,12 +466,66 @@ struct SbasisContract {
     /// refused, so a product written before the declaration keeps replaying.
     /// Not a replay-emitter parameter: @c makeReplayEmitter ignores it.
     std::string       windup_mode;
+    /// The producer read the satellite PCV tables at the azimuth the ANTEX format defines, from the body Y axis toward
+    /// X (@ref satellitePcvAzimuthFromY); false for the mirror image, from X toward Y.  The satellite clocks and phase
+    /// biases of the product hold that reading, and a consumer on the other one models the same signal differently by
+    /// up to centimeters in the ionosphere-free phase, most of which its ambiguities, clocks and phase-noise states
+    /// absorb.  Serialized as a trailing @c satpcvaz=y S-line field only when true, so a product of the mirror image
+    /// writes the S line as before the token.  A file without the token is of the mirror image, so @c checkContract
+    /// compares it in both directions.  Not a replay-emitter parameter: @c makeReplayEmitter ignores it.
+    bool              sat_pcv_azimuth_from_y{false};
+    /// The Galileo navigation message of a broadcast orbit and clock a priori (S line "brdc:<nav>"):
+    /// "fnav" when the network's ephemeris store accepted the F/NAV records only (@c network.brdc_galileo_source),
+    /// empty otherwise (every record, the later of one toc kept).  Serialized as a trailing @c galsrc=\<source\>
+    /// S-line field only when non-empty, so a product without it writes the S line as before.  A user of the wire
+    /// sets its ephemeris store to the named source and refuses a source it does not know; a reader that predates
+    /// the token skips it.  Not a replay-emitter parameter.
+    std::string       galileo_source;
+    /// The rule by which the network of a broadcast orbit and clock a priori fed its ephemeris store
+    /// (@c network.brdc_feed): "transmission" when each record entered at its transmission time plus the switch delay,
+    /// empty when by toc (the default).  Serialized with @ref brdc_switch_delay_s as trailing
+    /// @c brdcfeed=\<rule\>,brdcswitch=\<s\> S-line fields only when non-empty, so a product without it writes the
+    /// S line as before.  A user of the wire then feeds its store at the transmission time (plus its own lag only) and
+    /// refuses a rule it does not know; a reader that predates the tokens skips them.  Not a replay-emitter parameter.
+    std::string       brdc_feed;
+    /// The network's switch delay in seconds (@c network.brdc_switch_delay_s), written with @ref brdc_feed.
+    double            brdc_switch_delay_s{0.0};
     /// The product carries the network's slant ionosphere: the stations' @c K records and each emitted epoch's
     /// @c L records (@c network.emit_link_iono, card NIW).  Serialized as a trailing @c liono=1 S-line field, and
     /// the legend declares @c K and @c L, only when armed, so a producer without it writes the header
     /// byte-for-byte.  A declaration, not a replay-emitter parameter: @c makeReplayEmitter and @c checkContract
     /// ignore it.
     bool              link_iono{false};
+    /// The product carries the stations' wet delays: the stations' @c K records and each emitted epoch's @c W
+    /// records (@c network.emit_zwd, card RGW).  Serialized as a trailing @c zwd=1 S-line field, and the legend
+    /// declares @c K and @c W, only when armed.  A declaration, not a replay-emitter parameter: @c makeReplayEmitter
+    /// and @c checkContract ignore it.
+    bool              zwd{false};
+    /// The troposphere posture the producer's wet delays belong to, "<a priori>/<mapping>/<gradients>" with the
+    /// labels its @c gnss_config.log prints (e.g. "gpt3/nmf/off"; card RGW); the gradients are the stations' own
+    /// columns (network.estimate_tropo_gradients).  A user's seed reading the @c W records refuses another a priori
+    /// model or mapping function and states a gradient difference, as the file source does.  Serialized as a trailing
+    /// @c tropo= S-line field when non-empty; the producer sets it with @c zwd.  The separator is '/', not ':': a
+    /// reader of a build before the token sends any S field holding ':' to @c decl.clock_pivot_sat.  Stored verbatim.
+    std::string       tropo;
+    /// The product ends each emitted epoch with a @c Z record and repeats the stations' @c K records after each
+    /// periodic re-broadcast (@c network.emit_epoch_end, card RGW version 2).  Serialized as a trailing @c zend=1
+    /// S-line field, and the legend declares @c Z, only when armed.  A declaration, not a replay-emitter parameter:
+    /// @c makeReplayEmitter and @c checkContract ignore it.
+    bool              epoch_end{false};
+    /// The product's C records carry the satellites' wander term, the @c wnd= token
+    /// (@c network.emit_wander_term; products/WanderTerm.hpp).  Serialized as a trailing @c wnd=1 S-line field, and
+    /// the legend declares the C token, only when armed.  A declaration, not a replay-emitter parameter: a record's
+    /// token reaches the store whether or not the S line declares it; the user reads the declaration only to state
+    /// at its start that its carry's term (@c network.closed_loop.carry.wander_term) has no token to read.
+    bool              wander_term{false};
+    /// The product carries the broadcast records its C records are stamped with, the @c A records
+    /// (@c network.emit_brdc_records): each record before the first epoch whose C records stamp it, every record in
+    /// force again after each periodic re-broadcast, and every record in force at the first emitted epoch of a
+    /// producer's run.  Serialized as a trailing @c brdcrec=1 S-line field, and the legend declares @c A, only when
+    /// armed.  A declaration, not a replay-emitter parameter: the live user of a "sp3+brdc:" wire runs only on a wire
+    /// that declares it (its store then holds the network's records, not the receiver's).
+    bool              brdc_records{false};
     bool              present{false};         ///< True when parsed from (or written to) a v2 header.
 };
 
@@ -431,6 +544,14 @@ struct NetworkProductLinkIono {
     double      elevation_deg{0.0};   ///< Elevation of the satellite at the station (degrees, 2 decimals).
     double      iono_m{0.0};          ///< Absolute slant delay on GPS L1, x_lin + x_r (m, 6 decimals; the trace's @c iono_total_m).
     bool        integer{false};       ///< The network holds the link's integers at this epoch (ring fix held or decided, or two chain-pinned bands).
+};
+
+/// One station's zenith wet delay at an epoch (the @c W record, @c network.emit_zwd, card RGW).  The numbers are
+/// written as @c network_zwd.csv writes them, so a reader of either holds the same doubles.
+struct NetworkProductZwd {
+    std::string station;       ///< Station name.
+    double      zwd_m{0.0};    ///< The station's zenith wet delay (m, 6 decimals; the trace's @c zwd_m).
+    double      std_m{0.0};    ///< Its datum-conditioned formal sigma (m, @c {:.6e}; the trace's @c std_m).
 };
 
 /// One serialized network-product record: the epoch's solution plus the
@@ -485,8 +606,15 @@ struct NetworkProductRecord {
     /// in the first emitted epoch's block.  Empty on every other epoch and on a product without them.
     std::vector<NetworkProductSite>     link_sites;
     /// This epoch's slant ionosphere per link (@c L records in this epoch's block; card NIW).  Empty on a product
-    /// without them.  Never fed to @c replay: the consumer's ionosphere reads them (@c realtime/NetworkIonoWire).
+    /// without them.  Never fed to @c replay: the consumer's ionosphere reads them (@c realtime/NetworkRegionalWire).
     std::vector<NetworkProductLinkIono> link_iono;
+    /// This epoch's station wet delays (@c W records in this epoch's block; card RGW).  Empty on a product without
+    /// them.  Never fed to @c replay: the user's wet-delay seed reads them (@c realtime/NetworkRegionalWire).
+    std::vector<NetworkProductZwd>      zwd;
+    /// The broadcast records written before this epoch's block (@c A records; @c network.emit_brdc_records), in file
+    /// order.  Empty on a product without them and on most epochs of one with them.  Never fed to @c replay: the user
+    /// of a "sp3+brdc:" wire inserts them into its ephemeris store at the record's handover.
+    std::vector<BroadcastEphemeris>     brdc_records;
 };
 
 /**
@@ -611,6 +739,30 @@ public:
     /// @param links  The epoch's links, in the order the trace writes them.
     void writeLinkIono(const std::vector<NetworkProductSite>& sites, const std::vector<NetworkProductLinkIono>& links);
 
+    /// @brief Append the stations' wet delays of the epoch just written (card RGW, @c network.emit_zwd): one @c W
+    /// record per row of @p rows, after the epoch's @c K and @c L records.  Numbers as @c network_zwd.csv writes
+    /// them (@c zwd_m 6 decimals, @c std_m @c {:.6e}).  No-op if the stream is not @c good().
+    ///
+    /// @param rows  The epoch's rows, in the order the trace writes them.
+    void writeZwd(const std::vector<NetworkProductZwd>& rows);
+
+    /// @brief End the epoch just written (card RGW version 2, @c network.emit_epoch_end): one @c Z record with the
+    /// epoch's week and time of week, after its last record, so a live tail completes the epoch without waiting for
+    /// the next one.  No-op if the stream is not @c good().
+    ///
+    /// @param week  The epoch's GPS week.
+    /// @param tow   The epoch's time of week (s), written as the @c E line writes it.
+    void writeEpochEnd(int week, double tow);
+
+    /// @brief Append one broadcast record the next epoch's C records stamp (@c network.emit_brdc_records): an @c A
+    /// line (@ref brdcRecordToWire).  The caller writes the records before the epoch block they precede, after its
+    /// @c H line, so a reader attaches them to that epoch (@c NetworkProductRecord::brdc_records).  No-op if the
+    /// stream is not @c good().
+    ///
+    /// @param eph The record (GPS, Galileo, BeiDou or QZSS; the Keplerian fields).
+    /// @return The number of bytes written, the newline included (0 when the stream is not good).
+    std::size_t writeBrdcRecord(const BroadcastEphemeris& eph);
+
     /// @brief Flush the output stream to disk (RTA-6).  The producer driver calls this once
     /// per epoch under @c network.product_flush_per_epoch so a live tail consumer
     /// (@ref NetworkProductTail) sees each epoch block as soon as it is written
@@ -689,7 +841,8 @@ public:
     /// @c code_bias_jump_test, @c clock_disc_on_set_change,
     /// @c disc_threshold_frac_cycles, @c disc_mark_scope_channel,
     /// @c disc_phase_visible_min_sats), as are the
-    /// phase-bias hold flags and the wind-up mode.  The wind-up mode is compared
+    /// phase-bias hold flags, the wind-up mode and the azimuth of the satellite PCV
+    /// tables.  The wind-up mode is compared
     /// only when both sides declare it (see @c SbasisContract::windup_mode); a
     /// file that does not is accepted, since its mode cannot be verified.
     ///
@@ -701,6 +854,27 @@ public:
     /// @return true when every compared field agrees; false on any mismatch.
     static bool checkContract(const SbasisContract& file, const SbasisContract& expected,
                               std::vector<std::string>* mismatches = nullptr);
+
+    /// @brief The producer run (@c run=) of the first S line of a product file, read from its head only: every S
+    /// line of one file belongs to the run that opened it (the writer truncates on open), so the first one says it.
+    /// Read by a producer at setup, before it removes the stale file, so that its own count follows the file's.
+    ///
+    /// @param path The product file.
+    /// @return The count, or 0 when the file is absent, holds no S line in its first 1 MiB, or its S line has none.
+    static uint32_t headRunCount(const std::string& path);
+
+    /// @brief The run count a producer start writes on its S line (@c run=; @c network.emit_generation_id).
+    ///
+    /// A start without a counted snapshot (a cold start, or a resume of a snapshot written without the id) is run 1
+    /// of its generation, whatever the replaced file says.  A resume takes the larger of the snapshot's count and
+    /// the replaced file's, plus 1: two starts from one snapshot (a supervisor stepping back to an older snapshot)
+    /// still put a new count on the wire, because the second one reads the first one's count from the file.
+    ///
+    /// @param snapshot_run      The resumed snapshot's count (0: no snapshot, or one without a RUN record).
+    /// @param replaced_file_run The count on the first S line of the product file the start replaces
+    ///                          (@ref headRunCount; 0: none).
+    /// @return The count, at least 1.
+    static uint32_t nextRunCount(uint32_t snapshot_run, uint32_t replaced_file_run);
 
     /// @brief Replace every ',' with ';' so an arbitrary string is safe to write into a
     /// single CSV field of @c network_contract_check.csv (L14).  Defensive: the
@@ -858,6 +1032,16 @@ public:
     /// @return A copy of the latest heartbeat, or @c std::nullopt when none has been consumed.
     std::optional<NetworkProducerStatus> lastStatus() const;
 
+    /// @brief Keep every heartbeat (H record) consumed from now on, for @ref takeStatuses.  A live user's handover
+    /// needs each one in file order (the withheld epochs); @ref lastStatus keeps only the latest, and one poll of a
+    /// file written ahead of the user reads many.  Call before the first poll; kept across a rotation reopen.
+    void keepStatuses();
+
+    /// @brief The heartbeats consumed since the last call, in file order (empty unless @ref keepStatuses was called).
+    ///
+    /// @return The heartbeats, which leave the tail.
+    std::vector<NetworkProducerStatus> takeStatuses();
+
     /// @brief True while every consumed line has parsed cleanly (the incremental
     /// equivalent of @c NetworkProductReader::read's @c ok flag; sticky, reset
     /// on a rotation reopen).  A mid-file join's first torn line does not count:
@@ -928,6 +1112,13 @@ std::string aprioriIdentityForWindow(const std::vector<std::filesystem::path>& p
 /// so a consumer must hold that record and must not load a CLK product.
 inline constexpr const char* kNbpAprioriPrefix = "sp3+brdc:";
 
+/// Prefix of the S line's a priori identity under the broadcast orbit and clock a priori
+/// (@c network.apriori_source @c brdc_rts with no orbit stream): "brdc:<nav>".  Under it
+/// every C record's clock refers to the stamped broadcast ephemeris (@c iode=) and the
+/// network evaluated the broadcast orbit, so a consumer must hold the records of that
+/// navigation file as the network fed them (@c BrdcRecordFeed) and must load no SP3 or CLK.
+inline constexpr const char* kBrdcAprioriPrefix = "brdc:";
+
 /**
  * @brief Whether an S line's a priori identity declares the native broadcast clock.
  * @param apriori_product_id The S line's a priori identity.
@@ -936,5 +1127,37 @@ inline constexpr const char* kNbpAprioriPrefix = "sp3+brdc:";
 inline bool isNbpAprioriId(const std::string& apriori_product_id) {
     return apriori_product_id.rfind(kNbpAprioriPrefix, 0) == 0;
 }
+
+/**
+ * @brief The navigation file a native broadcast-clock S line names: the second '|' field of
+ *        "sp3+brdc:<SP3>|<nav>|ttom".
+ * @param apriori_product_id The S line's a priori identity.
+ * @return The navigation file's name; empty when the identity is not a native broadcast-clock one or has no
+ *         second field.
+ */
+std::string nbpNavigationName(const std::string& apriori_product_id);
+
+/**
+ * @brief One broadcast record as an @c A line of the product (without the newline).
+ *
+ * Fields: satellite, IODE, IODC, health, data-source word, toe, toc and transmission time (each
+ * <week>:<tow> on the record's own scale; the transmission time "-" when the record has none), the 15
+ * orbital elements (sqrt_a to cic), af0, af1, af2, the two group delays and the fit interval.  Every number with the
+ * shortest decimal that parses back to the same double, so @ref brdcRecordFromWire returns the record
+ * exactly.
+ * @param eph The record (a Keplerian one: GPS, Galileo, BeiDou or QZSS).
+ * @return The line, starting "A,".
+ */
+std::string brdcRecordToWire(const BroadcastEphemeris& eph);
+
+/**
+ * @brief Parse an @c A line's fields (as split by the reader: field 0 is "A").
+ * @param f   The fields.
+ * @param out The record; its system from the satellite's letter (G, E, C, J).
+ * @return False when the field count is wrong, the satellite's letter is not a Keplerian constellation or a time
+ *         has no colon (@p out is then unspecified).
+ * @throws std::invalid_argument or std::out_of_range when a number does not parse (the reader flags the line).
+ */
+bool brdcRecordFromWire(const std::vector<std::string>& f, BroadcastEphemeris& out);
 
 } // namespace GnssProcessor

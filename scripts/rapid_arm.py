@@ -11,8 +11,8 @@ in parallel, and prints one scorecard.
   make   --base <arm.json> --tag <name> [--hours H] [--set key.path=value ...]
          [--drop-station NAME ...] [--add-station NAME RINEX X Y Z ...]
          [--rinex "OP;key=val;..." ...] [--allow-unread KEY ...] [--roster <roster.json>]
-         [--threads N] [--allow-early-sim-start] [--overlay <overlay.json> ...]
-  run    --tags a b c [--jobs 4] [--exe <gnss_processor exe>]      (Release exe only)
+         [--threads N] [--allow-early-sim-start] [--allow-base-departure] [--overlay <overlay.json> ...]
+  run   --tags a b c [--jobs 4] [--exe <gnss_processor exe>]      (Release exe only)
   score  <tag or run_dir> ... [--pf]
   draws  --op "OP;..." [--op ...] --ids G01,G02,...                (the constants a bias op draws)
   selftest
@@ -29,6 +29,16 @@ it: the run's products begin at its own start and the replay driver applies the 
 the products' first epoch, so an inherited offset would skip it twice; a replay made from a replay
 keeps its offset (the user's own join).  rapid.json records each (threads_default,
 start_offset_cleared_for_replay, allow_early_sim_start).
+
+`make` and the replay base (2026-12-03, the managing session's order after 24 simulator user arms replayed a network
+made before card DHH's fix was armed): a replay arm's base network run (the folder of
+network.closed_loop.replay_products_path) is compared, through its recorded arm.json, with the current reference file
+of its lineage (bed and active systems, GOLDEN_OF_LINEAGE) on the ledger-armed keys of the network and processing
+sections (verdict RECOMMEND_ON, RECOMMEND_SCOPED or ARMED, a reference value other than the ledger default; the
+built-in user's closed-loop keys, the keys of identical output (threads, network.parallel_*), the duration and the
+start are not compared).  A base that lacks such a key or holds another value is refused with the keys printed, and so
+is a base without a recorded config or of no known lineage, unless --allow-base-departure says it is meant.  rapid.json
+records `replay_base` (the run, the reference file, the departures, whether allowed).
 
 `make --roster` replaces `network.stations[].position_ecef` by the `positions` map of a roster
 file (scripts/roster_from_sinex.py writes one): a name to [x, y, z] marker coordinate, one entry
@@ -773,6 +783,114 @@ def early_start_guard(arm, allowed):
                          f"reference file carries 0.504167) or pass --allow-early-sim-start if the early start is meant")
 
 
+# The reference file of each lineage, by bed and active systems (config/golden/).
+GOLDEN_OF_LINEAGE = {
+    ("sim", ("GPS",)): "golden_sim_gps_refound.json",
+    ("sim", ("GPS", "Galileo")): "golden_sim_refound.json",
+    ("field", ("GPS",)): "golden_field_gps_refound.json",
+    ("field", ("GPS", "Galileo")): "golden_field_refound.json",
+    ("field", ("GPS", "Galileo", "BeiDou")): "golden_field_bds_refound.json",
+}
+# The ledger verdicts of an armed key (the tiers of scripts/ledger_render.py).  The selftest checks that the ledger
+# carries each of them: a name it does not carry would match no row.
+BASE_GUARD_VERDICTS = ("RECOMMEND_ON", "RECOMMEND_SCOPED", "ARMED")
+# Keys of the base network run the replay-base guard compares: the network's own (not the built-in user's
+# closed-loop keys, which the products do not depend on) and the processing section.  Left out: the keys of identical
+# output (the thread counts, the parallel stages and sbasis_values_first) and the run's shape (duration and start).
+BASE_GUARD_PREFIXES = ("network.", "processing.")
+BASE_GUARD_SKIP_PREFIXES = ("network.closed_loop.", "network.parallel_")
+BASE_GUARD_SKIP_KEYS = {"processing.eigen_threads", "network.sbasis_values_first", "processing.max_duration_s",
+                        "network.max_duration_s", "network.start_offset_hours"}
+_MISSING = object()
+
+
+def _cfg_get(cfg, key):
+    node = cfg
+    for part in key.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return _MISSING
+        node = node[part]
+    return node
+
+
+def _ledger_default(text):
+    try:
+        return json.loads(text)
+    except (TypeError, ValueError):
+        return text
+
+
+def lineage_golden(cfg):
+    """The reference file name of a network run's lineage (bed and active systems), or None."""
+    bed = "sim" if is_simulator(cfg) else "field"
+    systems = tuple((cfg.get("processing") or {}).get("active_systems") or ())
+    return GOLDEN_OF_LINEAGE.get((bed, systems))
+
+
+def replay_base_departures(base_cfg, golden_cfg, knobs):
+    """The ledger-armed keys on which a base network run departs from its lineage's reference file.
+
+    A key is armed in the lineage when its ledger verdict is one of BASE_GUARD_VERDICTS and the reference file gives it a
+    value other than the ledger's default.  The base departs when it lacks the key (it then runs the default) or holds
+    another value.  Returns (key, base value or None when missing, reference value) in ledger order."""
+    out = []
+    for row in knobs:
+        key = row.get("knob", "")
+        if not key.startswith(BASE_GUARD_PREFIXES) or key.startswith(BASE_GUARD_SKIP_PREFIXES):
+            continue
+        if key in BASE_GUARD_SKIP_KEYS or row.get("verdict") not in BASE_GUARD_VERDICTS:
+            continue
+        ref = _cfg_get(golden_cfg, key)
+        default = _ledger_default(row.get("default", ""))
+        if ref is _MISSING or ref == default:
+            continue
+        have = _cfg_get(base_cfg, key)
+        if (default if have is _MISSING else have) != ref:
+            out.append((key, None if have is _MISSING else have, ref))
+    return out
+
+
+def replay_base_guard(arm, allowed, root=None):
+    """Refuse a replay arm whose base network run departs from the current reference file of its lineage on a
+    ledger-armed key (a stale base: 2026-12-03, 24 simulator user arms replayed a network made before card DHH's fix
+    was armed and lost every hold at 04:42:30).  The base is the run folder of network.closed_loop.replay_products_path,
+    its recorded config that folder's arm.json.  A base without a recorded config or of no known lineage is refused
+    too.  --allow-base-departure says the departure is meant.  Returns the record for rapid.json, or None (not a
+    replay)."""
+    if not is_replay(arm):
+        return None
+    root = root or ROOT
+    path = arm["network"]["closed_loop"]["replay_products_path"]
+    base_dir = os.path.dirname(path.replace("\\", "/"))
+    rec = {"run": base_dir, "allowed": bool(allowed)}
+    base_arm = os.path.join(base_dir, "arm.json")
+    if not os.path.exists(base_arm):
+        rec["refused"] = "no recorded config"
+        why = f"the replay base {base_dir} has no arm.json to compare"
+    else:
+        base_cfg = json.load(open(base_arm))
+        gname = lineage_golden(base_cfg)
+        rec["golden"] = gname
+        if not gname:
+            rec["refused"] = "no lineage"
+            why = (f"the replay base {base_dir} matches no lineage (bed and active systems "
+                   f"{(base_cfg.get('processing') or {}).get('active_systems')})")
+        else:
+            golden = json.load(open(os.path.join(root, "config", "golden", gname)))
+            knobs = json.load(open(os.path.join(root, "docs", "CONFIG_promotion_ledger.json")))["knobs"]
+            dep = replay_base_departures(base_cfg, golden, knobs)
+            rec["departures"] = [{"key": k, "base": b, "golden": g} for k, b, g in dep]
+            if not dep:
+                return rec
+            why = (f"the replay base {base_dir} departs from {gname} on {len(dep)} ledger-armed key(s): "
+                   + "; ".join(f"{k} = {'missing' if b is None else json.dumps(b)} (reference "
+                               f"{json.dumps(g)})" for k, b, g in dep))
+    if allowed:
+        return rec
+    raise SystemExit(f"rapid_arm make: {why}. Replay a network made from the current reference file, or pass "
+                     f"--allow-base-departure if the departure is meant")
+
+
 def overlay_sets(path):
     """The --set entries of an overlay file: its `keys` map, one `key=value` per entry, the value as JSON."""
     keys = json.load(open(path))["keys"]
@@ -841,6 +959,7 @@ def cmd_make(a):
     cleared = clear_replay_offset(base, arm, set_keys)
     cache_set = replay_parse_cache(arm, set_keys)
     early_start_guard(arm, getattr(a, "allow_early_sim_start", False))
+    base_rec = replay_base_guard(arm, getattr(a, "allow_base_departure", False))
     if a.hours:
         for sec in ("processing", "network"):
             if "max_duration_s" in arm.get(sec, {}):
@@ -866,6 +985,8 @@ def cmd_make(a):
         prov["product_parse_cache_set_for_replay"] = True
     if getattr(a, "allow_early_sim_start", False):
         prov["allow_early_sim_start"] = True
+    if base_rec is not None:
+        prov["replay_base"] = base_rec
     if overlays:
         prov["overlay"] = [{"file": p, "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest()} for p in overlays]
     json.dump(prov, open(rd + "/rapid.json", "w"), indent=2)
@@ -1398,6 +1519,17 @@ def cmd_selftest(_):
                 f"the refusal names only the unread key: {ex}")
             chk("--allow-unread" in str(ex), "the refusal says how to let a key through")
         chk(not os.path.exists(RUNS + "/_rap_bad"), "a refused arm writes no directory")
+        # The closed-loop ionosphere keys are read by a loader helper below the section object: a real one
+        # passes without --allow-unread, a mistyped one is refused.
+        try:
+            make("badiono", ["network.closed_loop.iono_file_test_k=3", "network.closed_loop.iono_file_tset_k=3"])
+            chk(False, "make must refuse a mistyped closed-loop iono key")
+        except SystemExit as ex:
+            chk("network.closed_loop.iono_file_tset_k" in str(ex) and "iono_file_test_k" not in str(ex),
+                f"the refusal names only the mistyped iono key: {ex}")
+        make("goodiono", ["network.closed_loop.iono_file=true", "network.closed_loop.iono_file_test_k=3"])
+        chk(json.load(open(RUNS + "/_rap_goodiono/arm.json"))["network"]["closed_loop"]["iono_file_test_k"] == 3,
+            "make applies a closed-loop iono key without --allow-unread")
         make("good", ["network.start_offset_hours=1", "network.closed_loop.station.name=ABCD00XYZ"])
         arm = json.load(open(RUNS + "/_rap_good/arm.json"))
         chk(arm["network"]["start_offset_hours"] == 1 and arm["network"]["closed_loop"]["station"]["name"]
@@ -1415,7 +1547,7 @@ def cmd_selftest(_):
                              ("rp_c", "rp_none", ["files.enable_product_parse_cache=false"])):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 cmd_make(argparse.Namespace(base=d + f"/{b}.json", tag=tag, hours=None, set=sets, drop_station=None,
-                                            rinex=None))
+                                            rinex=None, allow_base_departure=True))   # made-up base d/net
             arm = json.load(open(RUNS + f"/_rap_{tag}/arm.json"))
             prov = json.load(open(RUNS + f"/_rap_{tag}/rapid.json"))
             cache = (arm.get("files") or {}).get("enable_product_parse_cache")
@@ -1468,9 +1600,9 @@ def cmd_selftest(_):
         s0 = d + "/s0.json"
         json.dump({"network": {"stations": [{"name": "S01000SIM"}], "closed_loop": {}}}, open(s0, "w"))
 
-        def smake(tag, b, sets=None, early=False):
+        def smake(tag, b, sets=None, early=False, allow_base=False):
             a = argparse.Namespace(base=b, tag=tag, hours=None, set=sets, drop_station=None, rinex=None,
-                                   allow_unread=None, allow_early_sim_start=early)
+                                   allow_unread=None, allow_early_sim_start=early, allow_base_departure=allow_base)
             with contextlib.redirect_stdout(io.StringIO()):
                 cmd_make(a)
         try:
@@ -1485,17 +1617,66 @@ def cmd_selftest(_):
         smake("late", sbase)
         chk(json.load(open(RUNS + "/_rap_late/arm.json"))["network"]["start_offset_hours"] == 0.504167,
             "the reference file's start passes and is kept")
-        smake("rep", sbase, ["network.closed_loop.replay_products_path=C:/x/products.txt"])
+        # (the made-up base C:/x has no recorded config: the replay-base guard is passed with its flag here and
+        # tested on its own below)
+        smake("rep", sbase, ["network.closed_loop.replay_products_path=C:/x/products.txt"], allow_base=True)
         rep, rrec = json.load(open(RUNS + "/_rap_rep/arm.json")), json.load(open(RUNS + "/_rap_rep/rapid.json"))
         chk(rep["network"]["start_offset_hours"] == 0.0 and rrec.get("start_offset_cleared_for_replay") == 0.504167,
             "a replay made from a network arm takes offset 0, recorded")
         smake("rep_join", sbase, ["network.closed_loop.replay_products_path=C:/x/products.txt",
-                                  "network.start_offset_hours=3"])
+                                  "network.start_offset_hours=3"], allow_base=True)
         chk(json.load(open(RUNS + "/_rap_rep_join/arm.json"))["network"]["start_offset_hours"] == 3,
             "a replay whose offset the caller sets keeps it")
-        smake("rep2", RUNS + "/_rap_rep_join/arm.json")
+        smake("rep2", RUNS + "/_rap_rep_join/arm.json", allow_base=True)
         chk(json.load(open(RUNS + "/_rap_rep2/arm.json"))["network"]["start_offset_hours"] == 3,
             "a replay made from a replay keeps its offset (the user's own join)")
+        # The replay base: a base network run is compared with its lineage's current reference file on the
+        # ledger-armed keys (the real ledger and reference files of this checkout).  The base made as the GPS-only
+        # simulator reference file is accepted; the same base without network.datum_change_mark_scope (the stale
+        # _rap_gps0_s_6 of 2026-11-30, made before card DHH's fix was armed) is refused with the key printed, and
+        # --allow-base-departure makes it and records the departure; a base without arm.json is refused.
+        gsim = json.load(open(ROOT + "/config/golden/golden_sim_gps_refound.json"))
+        chk(lineage_golden(gsim) == "golden_sim_gps_refound.json", "the GPS-only simulator file names its lineage")
+        good_net, stale_net = d + "/net_good", d + "/net_stale"
+        for nd, cfg in ((good_net, gsim), (stale_net, copy.deepcopy(gsim))):
+            os.makedirs(nd, exist_ok=True)
+            if nd == stale_net:
+                del cfg["network"]["datum_change_mark_scope"]
+            json.dump(cfg, open(nd + "/arm.json", "w"))
+        knobs = json.load(open(ROOT + "/docs/CONFIG_promotion_ledger.json"))["knobs"]
+        chk(set(BASE_GUARD_VERDICTS) <= {r["verdict"] for r in knobs}, "the ledger carries every verdict the guard reads")
+        chk(replay_base_departures(gsim, gsim, knobs) == [], "the reference file departs from itself on nothing")
+        for key, seen in (("network.raim_withhold_sigma0", True),        # RECOMMEND_SCOPED
+                          ("network.ring_fix.enable", True),             # ARMED
+                          ("network.parallel_station_normals", False)):  # ARMED, identical output
+            cfg, leaf = copy.deepcopy(gsim), key.split(".")[-1]
+            del _cfg_get(cfg, key[:-len(leaf) - 1])[leaf]
+            dep = [k for k, _, _ in replay_base_departures(cfg, gsim, knobs)]
+            chk(dep == ([key] if seen else []), f"a base without {key} departs on {'it alone' if seen else 'nothing'}: {dep}")
+        dep = replay_base_departures(json.load(open(stale_net + "/arm.json")), gsim, knobs)
+        chk([k for k, _, _ in dep] == ["network.datum_change_mark_scope"] and dep[0][1] is None
+            and dep[0][2] == "clock", f"the stale base departs on the scope key alone, missing: {dep}")
+        smake("rb_good", sbase, [f"network.closed_loop.replay_products_path={good_net}/products.txt"])
+        rb = json.load(open(RUNS + "/_rap_rb_good/rapid.json"))["replay_base"]
+        chk(rb["golden"] == "golden_sim_gps_refound.json" and rb["departures"] == [],
+            "a replay of a current base is made, its check recorded")
+        try:
+            smake("rb_stale", sbase, [f"network.closed_loop.replay_products_path={stale_net}/products.txt"])
+            chk(False, "a replay of a stale base must be refused")
+        except SystemExit as ex:
+            chk("network.datum_change_mark_scope = missing" in str(ex) and "--allow-base-departure" in str(ex),
+                f"the refusal names the key and the flag: {ex}")
+        chk(not os.path.exists(RUNS + "/_rap_rb_stale"), "a refused replay arm writes no directory")
+        smake("rb_stale_ok", sbase, [f"network.closed_loop.replay_products_path={stale_net}/products.txt"],
+              allow_base=True)
+        rb = json.load(open(RUNS + "/_rap_rb_stale_ok/rapid.json"))["replay_base"]
+        chk(rb["allowed"] is True and [x["key"] for x in rb["departures"]] == ["network.datum_change_mark_scope"],
+            "--allow-base-departure makes the arm and records the departure")
+        try:
+            smake("rb_none", sbase, ["network.closed_loop.replay_products_path=C:/x/products.txt"])
+            chk(False, "a replay of a base without arm.json must be refused")
+        except SystemExit as ex:
+            chk("no arm.json" in str(ex), f"the refusal says the base has no recorded config: {ex}")
         # A roster file replaces the coordinates it names and nothing else.
         rbase = d + "/rbase.json"
         json.dump({"network": {"stations": [{"name": "AAAA00XXX", "position_ecef": [1.0e6, 2.0e6, 3.0e6]},
@@ -1612,6 +1793,9 @@ def main():
                    help="apply the keys map of an overlay file as --set entries before the caller's own (repeatable)")
     m.add_argument("--allow-early-sim-start", action="store_true",
                    help="make a simulator network arm that starts inside the fixture's first 30 minutes")
+    m.add_argument("--allow-base-departure", action="store_true",
+                   help="make a replay arm whose base network run departs from its lineage's reference file "
+                        "on a ledger-armed key (or has no recorded config)")
     m.set_defaults(fn=cmd_make)
     r = sub.add_parser("run")
     r.add_argument("--tags", nargs="+", required=True)

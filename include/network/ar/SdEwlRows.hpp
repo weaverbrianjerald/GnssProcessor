@@ -57,7 +57,7 @@ struct SdEwlArc {
     double      mean_m{ 0.0 };       ///< the arc's EWL statistic: the mean of the zero-difference-consistent MW observable (m)
     double      var_m2{ 0.0 };       ///< the variance of that mean after the configured sigma floor (m^2)
     std::size_t count{ 0 };          ///< samples in the arc's accumulator
-    bool        bia{ false };        ///< the statistic has both the satellite (BIA) and the receiver (BSSD) biases removed
+    bool        bia{ false };        ///< the statistic is corrected for the satellite (BIA) bias, not for the receiver's
     /// The wavelengths (m) of the EWL combination, of the first band and of the second band.
     double      lam_ewl{ 0.0 }, lam_b1{ 0.0 }, /**< Wavelength of the first band (m). */ lam_b2{ 0.0 };   /**< Wavelength of the second band (m). */
     /// The carrier frequencies (Hz) of the first and the second band.
@@ -122,7 +122,7 @@ struct SdEwlRowView {
     NetStation& st;                      ///< this station (its MW detector, parameter set, name and counters)
     const NetworkEstimator& est;         ///< the estimator, for the const shared-column lookups only
     const std::vector<PppObservation>& sta_obs;   ///< this station's modeled observations this epoch
-    const std::map<int, int>& h2local;   ///< state index -> local A_r column of this epoch's phase rows
+    const std::map<int, int>& h2local;   ///< state index -> local A_r column, for every column the station estimates
     const GnssTime& t;                   ///< the epoch time (trace stamp only)
     Eigen::MatrixXd& A_s;                ///< the station's shared-column design block, extended in place
     Eigen::MatrixXd& A_r;                ///< the station's local-column design block, extended in place
@@ -162,9 +162,9 @@ void sdEwlResolveArcs(const SdEwlRowView& v, const SdEwlCandidates& cand,
 
 /**
  * @brief Resolves one satellite into an arc and appends it to its constellation's list.
- *        Screens the satellite (band pair, ambiguity candidates), then runs the three
- *        stages in order; every skip is counted and traced with its cause and ends the
- *        satellite.
+ *        A satellite whose constellation has no extra-wide-lane band pair returns uncounted.  The
+ *        ambiguity candidates are screened next, then the three stages run in order; every skip from
+ *        there on is counted and traced with its cause and ends the satellite.
  * @param v          Station-epoch handles.
  * @param cand       Ambiguity candidates by (satellite, band).
  * @param o          The satellite's observation.
@@ -180,8 +180,8 @@ void sdEwlResolveSat(const SdEwlRowView& v, const SdEwlCandidates& cand, const P
  * @param v      Station-epoch handles.
  * @param o      The satellite's observation.
  * @param cons   The satellite's constellation letter.
- * @param c1it   Candidates of the lower band.
- * @param c2it   Candidates of the upper band.
+ * @param c1it   Candidates of the first band, the one of higher frequency (b1 of sdEwlBands).
+ * @param c2it   Candidates of the second band, the one of lower frequency (b2).
  * @param ps     The pair-search state (filled).
  * @return false when no pair was elected (the skip is already counted and traced).
  */
@@ -194,8 +194,8 @@ bool sdEwlElectPair(const SdEwlRowView& v, const PppObservation& o, char cons,
  *        and that the arc carries the code channels the bias columns are keyed on.
  * @param v    Station-epoch handles.
  * @param o    The satellite's observation.
- * @param f1   Lower band frequency, Hz.
- * @param f2   Upper band frequency, Hz.
+ * @param f1   Frequency of the first band, the higher one, Hz.
+ * @param f2   Frequency of the second band, the lower one, Hz.
  * @param ps   The pair-search state.
  * @return false when a check failed (the skip is already counted and traced).
  */
@@ -211,8 +211,8 @@ bool sdEwlCheckPair(const SdEwlRowView& v, const PppObservation& o, double f1, d
  * @param v          Station-epoch handles.
  * @param o          The satellite's observation.
  * @param cons       The satellite's constellation letter.
- * @param f1         Lower band frequency, Hz.
- * @param f2         Upper band frequency, Hz.
+ * @param f1         Frequency of the first band, the higher one, Hz.
+ * @param f2         Frequency of the second band, the lower one, Hz.
  * @param ps         The pair-search state.
  * @param by_const   Resolved arcs by constellation letter (appended to).
  */

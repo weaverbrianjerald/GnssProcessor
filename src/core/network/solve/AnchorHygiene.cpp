@@ -473,9 +473,9 @@ int networkAnchorHygieneRunEnd(const NetworkRunEndView& v) {
                       "on this window by construction, not by luck.",
                       entered);
         // Satellite clause: the distinct-anchor census is not recomputed here; it is
-        // read from the always-on counters (networkSplitReferencedSats, run every epoch
-        // whatever the knobs) that the common-band scope report also prints, so the two
-        // agree by construction.
+        // read from the counters each anchor election fills, whatever the scope key
+        // (networkSplitReferencedSats), that the common-band scope report also prints, so the
+        // two agree by construction.
         if (ctx.knobs.pd_candidacy_satellite) {
             const auto& C = ctx.counters;
             const double ep = C.n_cb_split_epochs > 0

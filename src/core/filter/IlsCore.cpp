@@ -9,6 +9,7 @@
  */
 
 #include "filter/IlsCore.hpp"
+#include "math/Symmetrize.hpp"
 
 #include <cmath>
 #include <algorithm>
@@ -304,7 +305,7 @@ PartialFix selectFixableSubset(const Eigen::VectorXd& y_cycles,
         }
         // No-op on the already-symmetric inputs (bit-identical), but keeps the
         // sub-block robust to any caller that passes a not-quite-symmetric Q.
-        Q_sub = 0.5 * (Q_sub + Q_sub.transpose());
+        math::symmetrize(Q_sub);
 
         // Drop the entry with the largest formal float variance (cycles²): the
         // least precise ambiguity, whose removal is expected to improve the

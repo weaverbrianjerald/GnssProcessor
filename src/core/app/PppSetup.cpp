@@ -218,6 +218,7 @@ void Application::buildPppComponents_() {
     kalman_filter_   = std::make_unique<KalmanFilter>(*state_manager_, config_, log_manager_, *ppp_model_);
     wls_estimator_   = std::make_unique<WlsEstimator>(config_, *state_manager_, log_manager_);
     cycle_slip_manager_  = std::make_unique<CycleSlipManager>(config_, log_manager_);
+    logOceanTideSource(log_manager_.getLogger("main_log"), "", ppp_model_->getGeometry().oceanTideSource());
 }
 
 // ---------------------------------------------------------------------------
@@ -239,7 +240,7 @@ void Application::logReceiverAntennaCoverage_() {
     }
 
     // No entry for the type at all: one warning, and nothing per band to add.
-    if (const std::string miss = ppp_model_->receiverAntennaMissWarning(atx_file); !miss.empty()) {
+    if (const std::string miss = ppp_model_->antenna().receiverAntennaMissWarning(atx_file); !miss.empty()) {
         log->warn("{}", miss);
         return;
     }
@@ -256,7 +257,7 @@ void Application::logReceiverAntennaCoverage_() {
         for (const std::string& code : it->second) {
             if (code.size() < 3 || code[0] != 'L' || !seen.insert(code[1]).second) continue;
             std::string key;
-            const std::string route = ppp_model_->receiverAtxFrequencySource(code, sys, &key);
+            const std::string route = ppp_model_->antenna().receiverAtxFrequencySource(code, sys, &key);
             if (route == "none")
                 zero += fmt::format("{}{}", zero.empty() ? "" : ", ", code);
             else if (route != "exact")
@@ -402,14 +403,14 @@ void Application::enablePppTraceStreams_() {
         cycle_slip_manager_->enableTurboEditTracing(log_dir_);
     }
     if (logging_cfg.enable_windup_trace && ppp_model_) {
-        ppp_model_->enableWindUpTracing(log_dir_);
+        ppp_model_->antenna().enableWindUpTracing(log_dir_);
     }
     // Wind-up census (estimation.trace_windup_census): the same read-only
     // step/gap counters the network teardown sums across its roster, armed here
     // for the single-receiver paths.  carry_gap_s = 0 disables the leveling-carry
     // bucketing, which has no meaning off the network producer.
     if (config_.traceWindUpCensus() && ppp_model_) {
-        ppp_model_->enableWindUpCensus(config_.phaseWindUpMaxGapS(), 0.0);
+        ppp_model_->antenna().enableWindUpCensus(config_.phaseWindUpMaxGapS(), 0.0);
     }
     if (iono_variability_monitor_ && config_.getAdaptiveIonoQConfig().trace) {
         iono_variability_monitor_->enableTracing(log_dir_);

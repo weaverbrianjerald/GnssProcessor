@@ -435,14 +435,16 @@ bool Application::loadBaselineProducts_(const std::shared_ptr<spdlog::logger>& l
     product_parser_->loadProducts();
     auto& product_cache = ProductCache::getInstance();
     if (!product_cache.loadProducts(*product_parser_, log_manager_)) {
-        log->error("Baseline: failed to initialise product cache — no broadcast nav / orbits");
+        log->error("Baseline: failed to load the product cache; set logging.enable_product_cache true to see why");
         return false;
     }
     log->info("Baseline: product cache loaded — {} orbits, {} clocks",
               product_cache.getOrbitCount(), product_cache.getClockCount());
     if (product_cache.getOrbitCount() == 0) {
         log->error("Baseline: no orbit data available; cannot compute satellite geometry. "
-                   "Set navigation_path to a valid RINEX nav file in the config.");
+                   "Orbits come from SP3 files only, never from files.navigation_path: put the *.SP3 files of the "
+                   "observation day into <files.internal_data_root>/<YYYY-DOY>/products, or in production mode "
+                   "let data_download fetch them.");
         return false;
     }
     return true;
@@ -988,9 +990,9 @@ bool Application::modelBaselineEpoch_(const BaselineRunWork& run, BaselineRoverW
 
     // Sync rover and reference PppStates for computeModels().  Rover
     // position comes from StateManager (post-predict); reference is
-    // fixed at the configured ECEF.  Clock and tropo are zero:
-    // baseline mode does not estimate clock/tropo/iono, and they
-    // cancel in DD.
+    // fixed at the configured ECEF.  Clock and wet delay are zero: baseline mode has no clock, absolute wet
+    // delay or ionosphere state, because DD cancels the clocks and, on a short baseline, the atmosphere.
+    // With baseline.estimate_differential_tropo the wet delay left in DD has a state of its own.
     ppp_state_.position = state_manager_->getStateVector().head<3>();
     ppp_state_.clock_bias = 0.0;
     ppp_state_.troposphere_zwd = 0.0;
@@ -1271,13 +1273,13 @@ bool Application::abortBaselineWithoutUpdates_(const BaselineRunWork& run, Basel
             "Baseline: after 20 DD epochs, zero filter updates applied and zero valid "
             "satellite geometry rows.");
         log->error(
-            "  Most common cause: navigation_path covers a different time window than "
+            "  Most common cause: the SP3 files cover a different time window than "
             "the observation files. Product cache loaded {} orbits; check that they "
             "span week={} tow~{:.0f}.",
             product_cache.getOrbitCount(), se.time.week, se.time.tow);
         log->error(
-            "  Fix: set navigation_path to a broadcast nav file for the observation day, "
-            "or supply an SP3 file that overlaps the observations.");
+            "  Fix: supply an SP3 file that overlaps the observations. A navigation file does "
+            "not help: baseline orbits come from SP3 only.");
         if (trace_ofs) trace_ofs.close();
         return true;
     }

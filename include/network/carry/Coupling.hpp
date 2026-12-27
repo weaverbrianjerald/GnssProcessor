@@ -3,8 +3,8 @@
  * @file Coupling.hpp
  * @brief Conditional local-carry coupling-row builder for the PPP-RTK network
  *        producer: the per-station assembly of the pseudo-observation rows that
- *        couple each carried phase-leveling ambiguity or ZWD to the free shared
- *        border (Odijk S-conditional carry).
+ *        couple each carried local column (ambiguity, wet delay, receiver biases, phase colour, position offsets and
+ *        the optional ionosphere and receiver clock) to the free shared border (Odijk S-conditional carry).
  *
  * The legacy phase-leveling carry folds an independent diagonal prior on each
  * carried local.  The conditional carry (network.carry_conditional_coupling)
@@ -19,8 +19,8 @@
  * columns, whose deletion breaks the row's gauge invariance.
  *
  * @ref GnssProcessor::CouplingRowBuilder "CouplingRowBuilder" is constructed fresh per station inside the PASS-B OpenMP
- * produce loop.  It holds the per-station scratch (the pending-row container
- * @c crows) and owns no cross-epoch state.  The coupling type vocabulary
+ * produce loop (and once per epoch for the absent stations, network/carry/CouplingAbsent.hpp).  It holds the scratch
+ * (the pending-row container @c crows) and owns no cross-epoch state.  The coupling type vocabulary
  * (@ref GnssProcessor::CoupledShared "CoupledShared", @ref GnssProcessor::CplRowRaw "CplRowRaw", @ref GnssProcessor::kCouplingSparsifyRelThresh "kCouplingSparsifyRelThresh") and the
  * per-station slot @ref GnssProcessor::StationAssembly "StationAssembly" are defined in network/driver/RunTypes.hpp,
  * which this header @c \#includes.
@@ -49,16 +49,16 @@ namespace GnssProcessor {
 struct GlobalVtecShConfig;   // config/GnssConfigTypes.hpp; reference member only (q_per_degree read in the .cpp)
 struct SharedHistoryState;   // network/carry/SharedHistory.hpp; pointer member only
 
-/// One pending scalar-path conditional coupling row: the present shared
-/// terms are kept as ordinary @f$A_s@f$ coefficients, and the departed terms are
-/// already marginalized into @c w.  Buffered per station in @ref CouplingRowBuilder and
-/// batch-appended by @ref CouplingRowBuilder::appendCouplingRows.
+/// One pending conditional coupling row, of the scalar path or of a whitened block: the present
+/// shared terms are kept as ordinary @f$A_s@f$ coefficients, and the departed terms are already
+/// marginalized (into @c w, or into the block's covariance before the whitening).  Buffered per
+/// station in @ref CouplingRowBuilder and batch-appended by @ref CouplingRowBuilder::appendCouplingRows.
 struct PendCplRow {
     Eigen::Index local_col{0};  ///< A_r column of the carried local state the row constrains (a block row's primary column).
     std::vector<std::pair<Eigen::Index, double>> shared;  ///< (present free shared col, M_rj)
     double y{0.0};  ///< Row right-hand side: (r̂_prev − r_lin) + Σ_present M_rj ŝ_prev,j (m); the whitened counterpart on a block row.
     double w{0.0};  ///< Row weight: 1/σ² on a scalar-path row, 1 on a whitened block row.
-    /// Local coefficients of a whitened block row (network.phase_leveling_local_block).
+    /// Local coefficients of a whitened block row (the float vehicle, or network.phase_leveling_local_block).
     /// When non-empty, these (A_r column, coefficient) pairs replace the scalar path's
     /// single +1 at @c local_col, and @c local_col then names the row's primary column
     /// for the refloat bookkeeping (@c StationAssembly::cpl_row_local_cols).  A whitened
@@ -74,23 +74,23 @@ struct PendCplRow {
     RowTag tag{};
 };
 
-/// One injectable carried column of a station as collected by the PASS-B inject
-/// pre-pass (network.phase_leveling_local_block); the input of
-/// @ref CouplingRowBuilder::buildLocalBlock.  Every admission predicate (gauge pin,
-/// pending reseed, relevel free-epoch latch, finite x_lin, live carry, gap ≤ max) has
-/// already run, so a column absent from this list is marginalized out of the block.
+/// One injectable carried column of a station as collected by the PASS-B inject pre-pass of a station
+/// block (the float vehicle, or network.phase_leveling_local_block); the input of
+/// @ref CouplingRowBuilder::buildLocalBlock.  Every admission predicate (gauge pin, pending reseed, free-epoch
+/// latch, finite x_lin, live carry, gap ≤ max) has already run, so a column absent from this list is marginalized out.
+/// (The float vehicle lists a freed or past-gap ambiguity at birth strength, except one from before a tested stop.)
 struct LocalBlockCol {
-    Eigen::Index      col;      ///< A_r column of the carried ambiguity
+    Eigen::Index      col;      ///< A_r column of the carried local state
     double            x_lin;    ///< this epoch's linearization point of that state (m)
     const LocalCarry* lc;       ///< the carry entry (value_abs, regression, harvest block + index)
-    double            var_eff;  ///< final per-column prior variance: var + q·gap, floored, times the VCE factor (m²)
+    double            var_eff;  ///< prior variance (m²), by the family's rule (ambiguity: var + q·gap, floored, × VCE)
     double            gap;      ///< clamped inter-epoch gap (s); the Δt of the κ time update
-    double            vce_fac;  ///< the carry variance-component (VCE) factor α² already in @c var_eff (1 when off); the cross terms scale by √(α_i²·α_j²)
+    double            vce_fac;  ///< an ambiguity's VCE factor α² already in @c var_eff (1 when off or another family); cross terms scale by √(α_i²·α_j²)
     /// The entry is the station's carried tropospheric ZWD column, not an ambiguity
-    /// (@c network.carry_zwd_in_block).  The builder treats it like any
-    /// other carried local column; the flag only splits its telemetry
-    /// (@c pl_blk_zwd_cols, @c pl_blk_zwd_missing_cross) out of the ambiguity
-    /// population.  Default false, so an existing 6-element brace-init keeps its meaning.
+    /// (@c network.carry_zwd_in_block).  The builder's algebra never reads the flag: it splits
+    /// @c pl_blk_zwd_cols / @c pl_blk_zwd_missing_cross out of the ambiguity population and names the
+    /// row's kind (@ref localBlockColKind), by which the RAIM prior channel picks its response.
+    /// Default false, so an existing 6-element brace-init keeps its meaning.
     bool              is_zwd{false};
     /// The entry is one of the station's carried per-LOS slant-iono columns, not an
     /// ambiguity (@c network.carry_iono_in_block).  Like @c is_zwd it is
@@ -115,10 +115,10 @@ struct LocalBlockCol {
     /// drift), not here.
     bool              is_rx_isb{false};
     /// The entry is one of the station's carried receiver code-bias columns
-    /// (@c network.carry_rx_code_bias_in_block).  Telemetry only, like
-    /// @c is_rx_clk: it splits @c pl_blk_rxcb_cols / @c pl_blk_rxcb_missing_cross out of
-    /// the ambiguity population.  Default false, so an existing brace-init keeps its
-    /// meaning.
+    /// (@c network.carry_rx_code_bias_in_block).  Not read by the algebra, like @c is_rx_clk: it splits
+    /// @c pl_blk_rxcb_cols / @c pl_blk_rxcb_missing_cross out of the ambiguity population, records a refused
+    /// column in @c R.rxcb_refused and names the row's kind (@ref localBlockColKind), by which the RAIM
+    /// prior channel picks its response.  Default false, so an existing brace-init keeps its meaning.
     bool              is_rx_cb{false};
     /// The column's Gauss-Markov transition coefficient (the phase-colour
     /// state): the injector passes a predicted copy of the carry entry (value and border
@@ -127,22 +127,28 @@ struct LocalBlockCol {
     /// (cov(phi x, y) = phi cov(x, y)).  1 (default) leaves every existing column
     /// unchanged: the scaling is skipped, so an existing brace-init keeps its meaning.
     double            phi{1.0};
-    /// The entry is a phase-colour column.  Telemetry only: a refused column
-    /// is recorded in @c R.pc_refused so the injector can give it a birth row.
+    /// The entry is a phase-colour column.  Not read by the algebra: the flag names the row's kind, and a
+    /// refused column is recorded in @c R.pc_refused, so it gets the backstop birth row.
     bool              is_pc{false};
     /// The column's satellite, where it has one (an ambiguity, a slant ionosphere, a phase
     /// colour): the identity of the block row whose primary column this is.
     /// The row's kind follows from the flags above (@ref localBlockColKind).
     SatId             sat{};
     /// The column's signal, where it has one (an ambiguity's phase signal, a receiver code
-    /// bias's code signal).
+    /// bias's code signal, a receiver phase bias's phase signal).
     SignalId          signal{};
     /// The entry is one of the station's carried eq34 receiver phase-bias columns
     /// (@c network.phase_datum_eq34_rpb_in_block).  Telemetry only, like @c is_rx_cb: it
     /// splits @c pl_blk_rxpb_cols / @c pl_blk_rxpb_missing_cross out of the ambiguity
-    /// population and names the row's kind.  Last member and default false, so every existing
-    /// brace-init keeps its meaning.
+    /// population and names the row's kind.  Default false, so every existing brace-init keeps
+    /// its meaning.
     bool              is_rx_pb{false};
+    /// The entry is one of the station's carried position offsets, east, north or up
+    /// (@c network.station_position_prior).  Not read by the algebra, like @c is_pc: a refused column is
+    /// recorded in @c R.pos_refused so the station gets the backstop row, a kept one's variance parts go to
+    /// @c R.pos_var_parts (an opening's re-solve reads them), and the flag names the row's kind.  Last
+    /// member and default false, so every existing brace-init keeps its meaning.
+    bool              is_rx_pos{false};
 };
 
 /**
@@ -151,14 +157,14 @@ struct LocalBlockCol {
  *        already reads).
  * @param c The block column.
  * @return @c BlockZwdCarry, @c BlockIonoCarry, @c BlockRxClockCarry (an ISB included),
- *         @c BlockRxCbCarry, @c BlockRxPbCarry, @c BlockPhaseColourCarry, or @c BlockAmbiguityCarry for a
- *         column with no flag.
+ *         @c BlockRxCbCarry, @c BlockRxPbCarry, @c BlockPhaseColourCarry, @c BlockRxPositionCarry, or
+ *         @c BlockAmbiguityCarry for a column with no flag.
  */
 ContributionKind localBlockColKind(const LocalBlockCol& c);
 
-/// One buffered present-column term of a coupling row under the border time update.
-/// The κ-shrunk coefficient is held back so that the row can be
-/// gauge-re-projected before it is finalized.
+/// One buffered present-column term of a scalar-route coupling row, under the border time update or
+/// the gauge projection.  The coefficient (κ-shrunk under the time update) is held back so that the
+/// row can be gauge-re-projected before it is finalized.
 struct TuEnt {
     Eigen::Index c;   ///< shared column
     double m_shr;     ///< κ-shrunk coefficient (post-restore = final)
@@ -168,19 +174,19 @@ struct TuEnt {
     SharedParamKind kind{SharedParamKind::Clock};  ///< coupling kind
 };
 
-/// Per-station conditional coupling-row builder.  Constructed fresh for
-/// each present carry-eligible station inside the PASS-B OpenMP produce loop and never
-/// hoisted: fresh construction is the per-station scratch reset.  It holds the
-/// per-station scratch (@c crows), the shared slot @ref StationAssembly @c R, and the
-/// const inputs that the member functions read.  The driver calls @ref buildCplRow once
-/// per carried column (ambiguity and ZWD); @ref appendCouplingRows then batch-appends
-/// the accumulated rows into @c R.A_s / @c R.A_r / @c R.w / @c R.y.
+/// Per-station conditional coupling-row builder.  Constructed fresh for each present carry-eligible
+/// station inside the PASS-B OpenMP produce loop: fresh construction is the per-station scratch reset.
+/// (The absent update builds one, serially, for all absent stations and calls only @ref exactRowIngredients,
+/// which buffers no row.)  It holds the scratch (@c crows), the slot @ref StationAssembly @c R and the const inputs
+/// of the member functions.  @ref buildLocalBlock builds a station's block; @ref buildCplRow a column outside it, and
+/// the ambiguity, wet-delay, phase-colour and position columns of a block that did not factorize;
+/// @ref appendCouplingRows then batch-appends the rows into @c R.A_s / @c R.A_r / @c R.w / @c R.y.
 ///
 /// An aggregate (no user-declared constructor): the 10 leading const, value and
 /// reference members (@c est through @c R) are set by brace-init at the construction
 /// site; the scratch container @c crows default-initializes empty, and @c sats / @c loop_ep
-/// (re-admission window) and @c cxu / @c cxu_cross / @c shx (exact update) are assigned
-/// after construction when armed.
+/// (re-admission window), @c cxu / @c cxu_cross / @c shx (exact update) and @c pb_q_classes /
+/// @c pb_q_sats (phase-bias rates) are assigned after construction when armed.
 /// Owns no cross-epoch state: the reinit history it reads (@c sat_signals) lives in
 /// the run's entity tables and is passed by const reference.
 struct CouplingRowBuilder {
@@ -194,7 +200,7 @@ struct CouplingRowBuilder {
     /// is truncated, instead of at the surviving-present value (knob
     /// network.carry_coupling_gauge_project).  See @ref CouplingRowBuilder::tuGaugeRestore.
     bool                       carry_cpl_gauge;
-    /// Consult @c tu_reinit_hist even with the κ time update off, and probe the
+    /// Consult the reinit history (@c tu_reinit) even with the κ time update off, and probe the
     /// (kind, sat, signal) key as well as the sat-wide wildcard (knob
     /// network.carry_coupling_reinit_sources).  See @ref CouplingRowBuilder::tuReinitSince.
     bool                       carry_cpl_reinit;
@@ -205,16 +211,16 @@ struct CouplingRowBuilder {
     /// mark a whole satellite, and the realization-step feeds mark one (sat, signal)
     /// family.
     const net::SatSignalTable& sat_signals;
-    StationAssembly&           R;                 ///< this thread's own PASS-B slot (= asm_res[i])
+    StationAssembly&           R;                 ///< the station's PASS-B slot (asm_res[i]); absent update: a scratch
 
-    std::vector<PendCplRow>    crows{};    ///< scalar-path pending rows
+    std::vector<PendCplRow>    crows{};    ///< pending rows: scalar-path rows and whitened block rows
     /// Re-admission re-coupling edge (network.readmit_coupling_marg_ep): satellite →
     /// loop-epoch index at which its post-re-admission marginalization expires.  While
-    /// @c loop_ep < expiry, every coupling term on that satellite's shared columns takes
-    /// the departed route (σ² += M²·P_prev, coefficient dropped), so no station block or
-    /// row is conditioned on a column whose realization is still settling from its cold
-    /// re-registration.  This edge is the source of the network-wide DD episodes after
-    /// eclipse re-admission clusters.  The windows are @c net::SatelliteState::readmit_marg
+    /// @c loop_ep < expiry, a coupling term on that satellite's shared columns takes the departed
+    /// route (σ² += M²·P_prev, coefficient dropped), so the row is not conditioned on a column still
+    /// settling from its cold re-registration.  On the exact route a term with a dense row never takes it.
+    /// (The network-wide DD episodes after eclipse returns, once attributed to this edge, were the DD
+    /// trace's reference satellite returning.)  The windows are @c net::SatelliteState::readmit_marg
     /// of this table (uncounted lookups, safe in the parallel produce).  Null = off.
     const net::SatTable* sats{nullptr};
     long long                                loop_ep{0};   ///< this epoch's n_loop_epochs (the expiry basis)
@@ -233,9 +239,9 @@ struct CouplingRowBuilder {
     /// (the time-update route, a stale generation) marginalizes them into its variance.  Null =
     /// off (byte-identical).
     const SharedHistoryState*                shx{nullptr};
-    /// network.sat_phase_bias_q_classes: the armed phase-bias classes and the satellite table their blocks
-    /// are read from (network/carry/PhaseBiasQClass.hpp).  Null = off: every phase-bias term takes @c q_pb
-    /// (byte-identical).
+    /// network.sat_phase_bias_q_classes or network.sat_phase_bias_drift: the phase-bias classes (empty with the
+    /// drift alone) and the satellite table their blocks and drifts are read from (network/carry/PhaseBiasQClass.hpp).
+    /// Null = both off: every phase-bias term takes @c q_pb (byte-identical).
     const std::vector<NetworkPbQClass>*      pb_q_classes{nullptr};
     const net::SatTable*                     pb_q_sats{nullptr};   ///< The satellite table of @c pb_q_classes.
 
@@ -249,11 +255,11 @@ struct CouplingRowBuilder {
     /// @return Column index of the shared parameter in this epoch's estimator layout; -1 when the
     ///         parameter is not registered this epoch.
     Eigen::Index resolveSharedCol(const CoupledShared& cs) const;
-    /// @brief Per-kind border process noise (m²/s): the dense-fold q ladder, and the per-degree
-    /// SH value.
+    /// @brief Per-kind border process noise: the registry's rate (m²/s; a clock's is filter.process_noise.sat_clock_q,
+    /// also while the clock anchor folds that clock at its own rate), and the per-degree SH value (TECU²/s).
     /// @param cs The carried coupling term (its kind selects the rate; SH terms also use degree and layer).
-    /// @return Process-noise rate of the term's shared parameter: @c q_clock, @c q_cb or @c q_pb by kind;
-    ///         for an SH coefficient the layer's per-degree value, divided by the degree squared above degree 0.
+    /// @return Rate of the term's shared parameter: @c q_clock, @c q_cb, or for a phase bias its drift or class rate,
+    ///         else @c q_pb; for an SH coefficient of degree n the layer's per-degree value, divided by n² for n > 0.
     double couplingQ(const CoupledShared& cs) const;
     /// @brief Gauge re-projection: hold each (constellation, kind) coefficient
     /// sum at the value the harvest regression had, so that the row observes the datum
@@ -267,8 +273,8 @@ struct CouplingRowBuilder {
     ///
     /// @param ents      buffered present terms; @c m_shr is updated in place.
     /// @param trunc_sum per (constellation, kind) sum of the coefficients of the
-    ///        truncated columns (departed, or forced onto the departed route by a
-    ///        reinit).  @c nullptr reproduces the plain time-update behaviour
+    ///        truncated columns (departed, or forced onto the departed route by a reinit
+    ///        or a re-admission window).  @c nullptr reproduces the plain time-update behaviour
     ///        byte-for-byte: the deficit is then the κ shrink alone, which is correct
     ///        only when nothing was truncated.
     ///
@@ -297,13 +303,16 @@ struct CouplingRowBuilder {
     /// @param col       A_r column of the carried local state the row constrains.
     /// @param x_lin_val This epoch's linearization point of that state (m).
     /// @param lc        The carry entry (carried absolute value, coupling terms, last-seen time).
-    /// @param var_eff   Final prior variance of the column: var + q·gap, floored, times the variance factor (m²).
+    /// @param var_eff   Final prior variance (m²), by the family's rule (an ambiguity: var + q·gap, floored, × VCE).
     /// @param gap       Clamped inter-epoch gap (s); the Δt of the κ time update.
     /// @param sat       The column's satellite for the row's tag (default: none).
     /// @param signal    The column's signal for the row's tag (default: none).
+    /// @param[out] parts When non-null and the row is built, receives the row's variance parts
+    ///        (its variance is rowVarSigma2(var_eff, parts)); untouched otherwise.
     void buildCplRow(Eigen::Index col, double x_lin_val,
                      const LocalCarry& lc, double var_eff, double gap,
-                     const SatId& sat = SatId{}, const SignalId& signal = SignalId{});
+                     const SatId& sat = SatId{}, const SignalId& signal = SignalId{},
+                     RowVarParts* parts = nullptr);
     /// @brief Scalar-path ingredients of one coupling row: the loop body of
     /// @ref buildCplRow's scalar path, factored out so that the local-block path shares the
     /// same predicate chain.  Fills @p row's @c local_col / @c shared / @c y and returns
@@ -318,43 +327,46 @@ struct CouplingRowBuilder {
     /// @param col       A_r column of the carried local state the row constrains.
     /// @param x_lin_val This epoch's linearization point of that state (m).
     /// @param lc        The carry entry (carried absolute value, coupling terms, last-seen time).
-    /// @param var_eff   Final prior variance of the column: var + q·gap, floored, times the variance factor (m²).
+    /// @param var_eff   Final prior variance (m²), by the family's rule (an ambiguity: var + q·gap, floored, × VCE).
     /// @param gap       Clamped inter-epoch gap (s); the Δt of the κ time update.
     /// @param[out] row  The pending row to fill: @c local_col, @c shared and @c y (not @c w).
     /// @param[out] sigma2 The row's variance σ² (m²) on success.
     /// @param xr_keep  when non-null and the row took the exact route, receives that route's
     ///        @ref CouplingExactRow (its pair term); left untouched (@c ok false)
     ///        on any other route.
+    /// @param[out] parts When non-null, receives the parts of σ² besides @p var_eff on success
+    ///        (σ² = rowVarSigma2(var_eff, parts), on either route).
     /// @return True when the row was built.  False when σ² ≤ 0 or the RHS is non-finite
     ///         (the row is not emitted).
     bool scalarRowIngredients(Eigen::Index col, double x_lin_val,
                               const LocalCarry& lc, double var_eff, double gap,
                               PendCplRow& row, double& sigma2,
-                              CouplingExactRow* xr_keep = nullptr);
+                              CouplingExactRow* xr_keep = nullptr, RowVarParts* parts = nullptr);
     /// @brief The exact route of one row.  Terms on a stashed dense key go
     /// through @ref couplingExactRow (S updated, D re-attributed through P); a datum-pinned
-    /// term (@c p_prev = 0) is kept as harvested; a present term with no dense row takes
-    /// the time update's kappa at the fold's own inflation (@c cxu->q_outside); a departed or
-    /// re-realized term with no dense row is marginalized; SH terms keep the plain time-update
-    /// treatment.  The clock-family deficit goes to the constellation's pinned pivot.
-    /// σ² = var_eff + Σ_departed M²P_prev + Σ_scalar M²κqΔt + M'BM, the per-row form (the
-    /// time-update covariance between rows is added only by the block term, from
+    /// term (@c p_prev = 0) is kept as harvested; a present term with no dense row takes the time
+    /// update's kappa at the fold's own inflation (@c cxu->q_outside); a departed, re-realized or recently
+    /// re-admitted term with no dense row is marginalized; SH terms keep the plain time-update treatment.
+    /// The clock-family deficit goes to the constellation's pinned pivot, or over its present clocks when the
+    /// pivot has no column.  σ² = var_eff + Σ_departed M²P_prev + Σ_scalar M²κqΔt + M'BM, the per-row form
+    /// (the time-update covariance between rows is added only by the block term, from
     /// @p xr_keep).  Same return and counter contract as @ref scalarRowIngredients.
     /// @param col       A_r column of the carried local state the row constrains.
     /// @param x_lin_val This epoch's linearization point of that state (m).
     /// @param lc        The carry entry (carried absolute value, coupling terms, last-seen time).
-    /// @param var_eff   Final prior variance of the column: var + q·gap, floored, times the variance factor (m²).
+    /// @param var_eff   Final prior variance (m²), by the family's rule (an ambiguity: var + q·gap, floored, × VCE).
     /// @param gap       Clamped inter-epoch gap (s); the Δt of the κ time update.
     /// @param[out] row  The pending row to fill: @c local_col, @c shared and @c y (not @c w).
     /// @param[out] sigma2 The row's variance σ² (m²) on success.
     /// @param[out] xr_keep When non-null, receives the row's exact-route result (its pair term) for the block's cross terms.
-    /// @return True when the row was built.  False when σ² ≤ 0 or the RHS is non-finite
-    ///         (the row is not emitted).
+    /// @param[out] parts When non-null, receives the parts of σ² besides @p var_eff on success.
+    /// @return True when the row was built.  False when the update or the RHS is non-finite or σ² ≤ 0
+    ///         (the row is not emitted; a non-finite update also counts in @c rows_unfactored).
     bool exactRowIngredients(Eigen::Index col, double x_lin_val, const LocalCarry& lc,
                              double var_eff, double gap, PendCplRow& row, double& sigma2,
-                             CouplingExactRow* xr_keep = nullptr);
+                             CouplingExactRow* xr_keep = nullptr, RowVarParts* parts = nullptr);
     /// @brief Build this station's injectable carried columns as one jointly whitened local
-    /// block instead of independent rows (network.phase_leveling_local_block).
+    /// block instead of independent rows (the float vehicle, or network.phase_leveling_local_block).
     ///
     /// Per column, the scalar-path ingredients
     /// (@ref scalarRowIngredients) supply the +1 local, the present-shared regressor
@@ -381,6 +393,22 @@ struct CouplingRowBuilder {
     /// @brief Batch-append the buffered rows into @c R (scalar per-row rows and whitened block rows).
     void appendCouplingRows();
 };
+
+struct NetworkRunContext;   // network/state/RunContext.hpp
+
+/**
+ * @brief Arm a coupling-row builder with this epoch's inputs of the rows: the re-admission
+ *        windows (network.readmit_coupling_marg_ep), the exact update's epoch, its within-station
+ *        bracket and shared history (network.carry_coupling_exact_update and its companions), and
+ *        the phase-bias process-noise rates (network.sat_phase_bias_q_classes, network.sat_phase_bias_drift).
+ *
+ * The one owner of these assignments: PASS B's station carry (networkStationCarriedPriors) and the
+ * absent update of an absent station's rows (networkCouplingAbsentUpdate) build their rows on the
+ * same inputs.  Each input stays null (the builder's default, byte-identical) when its knob is off.
+ * @param[in,out] cb  The builder, freshly constructed.
+ * @param ctx The run context (knobs, entity tables and the epoch's exact-update inputs; read-only).
+ */
+void couplingRowBuilderArm(CouplingRowBuilder& cb, const NetworkRunContext& ctx);
 
 /// @brief Serial post-produce coupling observability, called once per epoch after the
 /// PASS-B produce loop, unconditionally (the @c carry_cpl_cond guards are internal).
@@ -485,9 +513,9 @@ struct EpochAssembly;           // network/driver/Epoch.hpp
  * @brief Records this epoch's reinit-history entries the coupling rows marginalize on.
  *
  * The inflate-q stash flags and the clock refloats (with the border time update or the reinit
- * sources armed), and with network.carry_coupling_reinit_sources the anchor handovers, eq34
- * re-references and datum-slip re-realizations. Serial, before PASS B's parallel produce
- * reads the history; called by networkPassB_.
+ * sources armed), and with network.carry_coupling_reinit_sources the anchor handovers, the phase biases
+ * left out after a network stop (network.ring_fix.network_stop_test_level), the eq34 re-references and the
+ * datum-slip re-realizations. Serial, before PASS B's parallel produce; called by networkPassB_.
  *
  * @param run The run (network/driver/Run.hpp). Bindings: run.ctx (ctx).
  * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.clock.pl_now_s
@@ -509,9 +537,9 @@ enum class StationStep : std::uint8_t;     // network/assembly/StationBuild.hpp
  *
  * Step `local_block` of kStationCarrySteps (network/assembly/StationBuild.hpp); its kinds:
  * BlockAmbiguityCarry, BlockZwdCarry, BlockIonoCarry, BlockRxClockCarry, BlockRxCbCarry,
- * BlockRxPbCarry, BlockPhaseColourCarry, CouplingScalar. It returns at once unless
- * legacy_local_inject && do_amb_carry. Records: pl_blk_*, pl_zwd*, pl_cb_injected,
- * pc_folded, pc_*_folds; st.l5b.blk_folds.
+ * BlockRxPbCarry, BlockPhaseColourCarry, BlockRxPositionCarry, CouplingScalar. It returns at once unless
+ * legacy_local_inject && do_amb_carry. Records: pl_blk_*, pl_zwd*, pl_cb_injected, pc_folded,
+ * pc_*_folds, pl_pos_folded, pos_fallback_rows, pos_var_parts; st.l5b.blk_folds.
  * @param carry The station's carry frame (the build, the priors, the coupling builder, the
  *              block columns).
  */
@@ -522,8 +550,8 @@ void networkStationLocalBlock(StationCarryFrame& carry);
  *
  * Step `coupling_region` of kStationCarrySteps (network/assembly/StationBuild.hpp); its kinds:
  * CouplingScalar, BlockAmbiguityCarry, BlockZwdCarry, BlockIonoCarry, BlockRxClockCarry,
- * BlockRxCbCarry, BlockRxPbCarry, BlockPhaseColourCarry. It returns at once unless `carry_cpl_cond`. Records:
- * cpl_row_start.
+ * BlockRxCbCarry, BlockRxPbCarry, BlockPhaseColourCarry, BlockRxPositionCarry. It returns at once unless
+ * `carry_cpl_cond`. Records: cpl_row_start, cpl_row_local_cols, row_tags.
  * @param carry The station's carry frame (the build, the priors, the coupling builder, the
  *              block columns).
  */
@@ -540,8 +568,8 @@ struct CouplingCounters {
     // (constellation, kind) families whose coefficient sum was restored to its harvest
     // value against a truncated column; `orphan` counts families whose truncated mass
     // had no present recipient, i.e. the rows the projection could not make
-    // gauge-invariant.  Armed with both at 0 means no row was
-    // ever truncated, so the projection is inert, not clean.
+    // gauge-invariant.  Only rows off the exact route count here (an exact row's clock deficit is in
+    // cxu.gauge_*): armed with both at 0 means that no such row was truncated, not that no row was.
     /// Run totals of the gauge projection: (constellation, kind) families restored to the harvest
     /// sum (held), and families with truncated mass but no present recipient (orphan).
     long long n_cpl_gauge_held = 0, n_cpl_gauge_orphan = 0;   /**< Run total of families with truncated mass but no present recipient (the rows the projection could not make gauge-invariant). */
@@ -552,8 +580,8 @@ struct CouplingCounters {
     /// Fed by foldAndDumpCouplingRows, read at teardown.
     std::map<std::pair<char,int>, std::pair<long long,double>> cpl_orphan_fam_total;
     /// The denominator of the reinit-sources probe: terms diverted to the departed route by the widened
-    /// (kind, sat, signal) probe specifically.  Armed with this at 0 means the
-    /// realization-step feeds never matched a live coupling term: inert, not clean.
+    /// (kind, sat, signal) probe specifically.  A term on a dense key of an exact row never asks it (its re-reference
+    /// is counted in cxu.terms_d), and a satellite-wide datum-slip mark is not counted: 0 does not prove inert.
     long long n_cpl_reinit_diverted = 0;
 };
 
@@ -564,9 +592,9 @@ struct SyncedEpoch;   // rinex/MultiRinexSync.hpp
  *        admitted, unfolded and missing-cross columns, the dimension histogram) into the run
  *        counters.
  *
- * Serial, after the parallel produce. Keyed on the local-block knob, not on whether a block was
- * built, so an armed but inert posture still prints its zeros at run end. Does nothing when
- * the knob is off.
+ * Serial, after the parallel produce. Keyed on the resolved block knob (the float vehicle, or
+ * network.phase_leveling_local_block), not on whether a block was built, so an armed but inert posture
+ * still prints its zeros at run end. Does nothing when neither is armed.
  *
  * @param ctx     The run context: the counters are written.
  * @param asm_res The stations' assembled blocks, read.

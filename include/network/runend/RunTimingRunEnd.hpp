@@ -16,13 +16,13 @@ struct NetworkRunEndView;
 /**
  * @brief Run-end report: run timing: the epoch-loop wall, the D0 and D0b section timers.
  *
- * The epoch-loop wall line (every run), then, with network.trace_section_timers, the D0
- * section-timer run totals, the invariant-carry driver's per-op split and census on a
- * carry_invariant run, and the D0b ranking of the `other` sub-blocks. Every figure is
- * wall clock.
+ * The epoch-loop wall line (every run); a line for each of six parallel stages and for the sparse station normals;
+ * then, with network.trace_section_timers, the D0 section-timer run totals, the invariant-carry driver's per-op split
+ * and census on a carry_invariant run, and the D0b ranking of the `other` sub-blocks. Every time is wall clock.
  *
- * Gate: each section under its own condition, as in the teardown: always;
- * `sec_timers_on`.
+ * Gate: each section under its own condition: always; a line each for network.parallel_station_normals,
+ * parallel_schur_columns, parallel_coupling_prepare, parallel_iono_traces, parallel_carry_harvest,
+ * parallel_ring_fix_readings and sparse_station_normals; `sec_timers_on`.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).

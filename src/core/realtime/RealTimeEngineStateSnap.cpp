@@ -42,6 +42,7 @@
  */
 
 #include "realtime/RealTimeEngine.hpp"
+#include "filter/StateKeySchema.hpp"   // makeAmbiguityKey (the detached hold's memory on restore)
 
 #include "config/GnssConfig.hpp"
 #include "network/solve/Sbasis.hpp"          // kWindUpYawModelId (wind-up model revision, wu93)
@@ -98,6 +99,9 @@ uint64_t RealTimeEngine::rtSnapshotFingerprint_() const {
                     clock_store_override_ ? 1 : 0, consume_network_iono_ ? 1 : 0));
     // The A5 applied maps exist, and have meaning, only under the age gate.
     add(fmt::format("agegate:{}", config_.enableSsrBiasMaxAge() ? 1 : 0));
+    // The detached hold: the restored float carries no hold, its integers are in the memory.
+    // Added only with the key on, so every other fingerprint keeps its value.
+    if (config_.getArDetachedHold()) add("detached_hold:1");
     return NetworkStateSnapshotIO::fnv1a64(fp);
 }
 
@@ -124,19 +128,19 @@ void RealTimeEngine::loadStateSnapshotStaged_() {
               p.string(), snap->wall_utc, snap->snap_week, snap->snap_tow,
               snap->state_size, snap->dyn.size(), snap->generation_id,
               snap->ssr_disc.size());
-    staged_rt_snap_ = std::move(snap);
+    rt_snap_.staged = std::move(snap);
 }
 
 void RealTimeEngine::applyStagedStateSnapshot_(RtEpochContext& ctx) {
-    if (!staged_rt_snap_) return;
+    if (!rt_snap_.staged) return;
     auto log = log_manager_.getLogger("rt_engine");
     // One-shot: the stage is consumed whatever happens below, so a refused
     // snapshot is not retried on every epoch.
-    const std::unique_ptr<RtStateSnapshot> snap = std::move(staged_rt_snap_);
+    const std::unique_ptr<RtStateSnapshot> snap = std::move(rt_snap_.staged);
     const auto& rt = config_.getRealTimeConfig();
     auto cold = [&](const std::string& why) {
-        rt_snap_restore_.outcome = RtSnapshotRestoreStatus::Outcome::Discarded;
-        rt_snap_restore_.reason  = why;
+        rt_snap_.restore.outcome = RtSnapshotRestoreStatus::Outcome::Discarded;
+        rt_snap_.restore.reason  = why;
         log->warn("{}RT state snapshot: staged snapshot DISCARDED — {} — COLD START.",
                   ctx.epoch_prefix, why);
     };
@@ -144,13 +148,13 @@ void RealTimeEngine::applyStagedStateSnapshot_(RtEpochContext& ctx) {
     // counterpart is the DISCARDED line above).  The outcome is also kept on
     // the status getter so a harness or test needs no log parsing.
     auto restored = [&](const char* scope) {
-        rt_snap_restore_.outcome   = RtSnapshotRestoreStatus::Outcome::Restored;
-        rt_snap_restore_.week      = snap->snap_week;
-        rt_snap_restore_.tow       = snap->snap_tow;
-        rt_snap_restore_.n_states  = snap->state_size;
-        rt_snap_restore_.n_dynamic = snap->dyn.size();
-        rt_snap_restore_.scope     = scope;
-        rt_snap_restore_.reason.clear();
+        rt_snap_.restore.outcome   = RtSnapshotRestoreStatus::Outcome::Restored;
+        rt_snap_.restore.week      = snap->snap_week;
+        rt_snap_.restore.tow       = snap->snap_tow;
+        rt_snap_.restore.n_states  = snap->state_size;
+        rt_snap_.restore.n_dynamic = snap->dyn.size();
+        rt_snap_.restore.scope     = scope;
+        rt_snap_.restore.reason.clear();
         log->info("{}RT state snapshot: RESTORED from week {} tow {:.3f} (scope={}, {} states / "
                   "{} dynamic, age {:.1f} s) — the consumer is WARM at this epoch.",
                   ctx.epoch_prefix, snap->snap_week, snap->snap_tow, scope, snap->state_size,
@@ -188,7 +192,7 @@ void RealTimeEngine::applyStagedStateSnapshot_(RtEpochContext& ctx) {
             names += (n ? ", " : "") + name;
             ++n;
         }
-        rt_snap_restore_.n_latches = n;
+        rt_snap_.restore.n_latches = n;
         log->info("{}RT state snapshot: {} initializer latch(es) restored ({}){} — the first "
                   "post-restore epoch does not re-seed those states from one epoch of code "
                   "(re-coupling edge, card CRS2).",
@@ -263,8 +267,8 @@ void RealTimeEngine::applyStagedStateSnapshot_(RtEpochContext& ctx) {
         last_ssr_generation_id_  = snap->generation_id;
         epoch_count_             = snap->epoch_count;
         first_epoch_     = false;
-        prev_tow_        = snap->snap_tow;
-        prev_epoch_time_ = GnssTime{ snap->snap_week, snap->snap_tow };
+        admission_.prev_tow        = snap->snap_tow;
+        admission_.prev_epoch_time = GnssTime{ snap->snap_week, snap->snap_tow };
         bool zwd_freed = false;
         std::size_t n_isb_freed = 0;
         if (rt.state_snapshot_seam_refloat) {
@@ -349,6 +353,16 @@ void RealTimeEngine::applyStagedStateSnapshot_(RtEpochContext& ctx) {
     sm.setStateVector(snap->x);
     sm.setCovariance(snap->P);
     sm.setSsrDiscontinuityMemory(snap->ssr_disc);
+    // The detached hold's memory, stamped with the restored keys' generations before the seam
+    // response below: a seam refloat restarts those keys, so the next forget sweep drops them.
+    if (detachedHoldActive()) {
+        held_.memory = snap->held;
+        for (auto& [key, g] : held_.memory.groups) {
+            g.anchor_generation = sm.getAmbiguityGeneration(StateKeys::makeAmbiguityKey(g.anchor, g.signal));
+            for (auto& [sat, e] : g.sats)
+                e.generation = sm.getAmbiguityGeneration(StateKeys::makeAmbiguityKey(sat, g.signal));
+        }
+    }
     ssr_phase_bias_applied_  = snap->phase_bias_applied;
     ssr_code_bias_applied_   = snap->code_bias_applied;
     unrecorded_gate_.restore(snap->unrec_dropped, snap->unrec_recorded);
@@ -357,8 +371,8 @@ void RealTimeEngine::applyStagedStateSnapshot_(RtEpochContext& ctx) {
     // The first predict inflates over the true gap: time steps from the
     // snapshot epoch, not from a synthetic first-epoch dt.
     first_epoch_     = false;
-    prev_tow_        = snap->snap_tow;
-    prev_epoch_time_ = GnssTime{ snap->snap_week, snap->snap_tow };
+    admission_.prev_tow        = snap->snap_tow;
+    admission_.prev_epoch_time = GnssTime{ snap->snap_week, snap->snap_tow };
 
     // --- Seam response (invariant #1) ---------------------------------------
     // A producer that itself warm-resumed emits a deliberately unsignalled
@@ -433,6 +447,9 @@ void RealTimeEngine::applyStagedStateSnapshot_(RtEpochContext& ctx) {
     restored("full");
 }
 
+/// Harvest the live filter memory into @p snap stamped at @p at (the shared
+/// body of writeStateSnapshot_ and writeStateSnapshotTo).  False
+/// + @p why when the dynamic layout is unserializable (warned once per run).
 bool RealTimeEngine::harvestStateSnapshot_(RtStateSnapshot& snap, const GnssTime& at,
                                            const std::string& epoch_prefix, std::string* why) {
     auto log = log_manager_.getLogger("rt_engine");
@@ -454,8 +471,8 @@ bool RealTimeEngine::harvestStateSnapshot_(RtStateSnapshot& snap, const GnssTime
                   return a.idx < b.idx;
               });
     if (rows.size() > n) {
-        if (!rt_snap_layout_warned_) {
-            rt_snap_layout_warned_ = true;
+        if (!rt_snap_.layout_warned) {
+            rt_snap_.layout_warned = true;
             log->warn("{}RT state snapshot: {} dynamic map entries exceed the state size "
                       "{} — layout unserializable, snapshot writes disabled this run.",
                       epoch_prefix, rows.size(), n);
@@ -467,8 +484,8 @@ bool RealTimeEngine::harvestStateSnapshot_(RtStateSnapshot& snap, const GnssTime
     const std::size_t core = n - rows.size();
     for (std::size_t k = 0; k < rows.size(); ++k) {
         if (rows[k].idx != core + k) {
-            if (!rt_snap_layout_warned_) {
-                rt_snap_layout_warned_ = true;
+            if (!rt_snap_.layout_warned) {
+                rt_snap_.layout_warned = true;
                 log->warn("{}RT state snapshot: dynamic index {} ('{}') does not tile the "
                           "dynamic block [{}..{}) — an unregistered or aliased state kind; "
                           "snapshot writes disabled this run.",
@@ -494,6 +511,7 @@ bool RealTimeEngine::harvestStateSnapshot_(RtStateSnapshot& snap, const GnssTime
     snap.phase_bias_applied = ssr_phase_bias_applied_;
     snap.code_bias_applied  = ssr_code_bias_applied_;
     // The rule for satellites without their stream records (empty unless it acted).
+    if (detachedHoldActive()) snap.held = held_.memory;   // empty unless the detached hold held something
     snap.unrec_dropped  = unrecorded_gate_.dropTimes();
     snap.unrec_recorded = unrecorded_gate_.everRecorded();
     // The initializer's seed latches (card CRS2), under the write knob: a writer without
@@ -512,8 +530,8 @@ void RealTimeEngine::writeStateSnapshot_(RtEpochContext& ctx) {
     const auto& rt = config_.getRealTimeConfig();
     if (rt.state_snapshot_path.empty()) return;
     const double now_s = TimeUtils::continuousGpsSeconds(ctx.current_time);
-    if (rt_snap_last_write_s_ >= 0.0
-        && now_s - rt_snap_last_write_s_ < rt.state_snapshot_interval_s)
+    if (rt_snap_.last_write_s >= 0.0
+        && now_s - rt_snap_.last_write_s < rt.state_snapshot_interval_s)
         return;
     auto log = log_manager_.getLogger("rt_engine");
 
@@ -527,7 +545,7 @@ void RealTimeEngine::writeStateSnapshot_(RtEpochContext& ctx) {
                   "snapshot (if any) is left intact.", ctx.epoch_prefix,
                   rt.state_snapshot_path, werr);
     else
-        rt_snap_last_write_s_ = now_s;
+        rt_snap_.last_write_s = now_s;
 }
 
 bool RealTimeEngine::writeStateSnapshotTo(const std::filesystem::path& path,
@@ -540,19 +558,19 @@ bool RealTimeEngine::writeStateSnapshotTo(const std::filesystem::path& path,
     // gate and no use of realtime.state_snapshot_path; the cadence writer's
     // last-write stamp is not advanced, because the two writers are
     // independent.
-    if (!has_processed_epoch_ || !state_manager_)
+    if (!rt_snap_.has_last_epoch || !state_manager_)
         return fail("no epoch has been processed yet — nothing to snapshot");
     if (expected_epoch
-        && (expected_epoch->week != last_processed_epoch_.week
-            || std::abs(expected_epoch->tow - last_processed_epoch_.tow) > 1.0e-3))
+        && (expected_epoch->week != rt_snap_.last_epoch.week
+            || std::abs(expected_epoch->tow - rt_snap_.last_epoch.tow) > 1.0e-3))
         return fail(fmt::format("the consumer's last processed epoch (week {} tow {:.6f}) is "
                                 "not the expected epoch (week {} tow {:.6f}) — the consumer "
                                 "did not process that tow",
-                                last_processed_epoch_.week, last_processed_epoch_.tow,
+                                rt_snap_.last_epoch.week, rt_snap_.last_epoch.tow,
                                 expected_epoch->week, expected_epoch->tow));
     RtStateSnapshot snap;
     std::string why;
-    if (!harvestStateSnapshot_(snap, last_processed_epoch_, "[RT] ", &why))
+    if (!harvestStateSnapshot_(snap, rt_snap_.last_epoch, "[RT] ", &why))
         return fail("layout unserializable: " + why);
     std::string werr;
     if (!RtStateSnapshotIO::write(path, snap, &werr))

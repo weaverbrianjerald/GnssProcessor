@@ -3,7 +3,7 @@
  * @brief Run-end report of the closed-loop integer-recovery harness (the held-out consumer).
  *
  * The harness runs inside the emit store (network/emit/EmitStore.cpp) on a consumer the setup
- * builds (network/driver/ApplicationNetworkSetup.cpp); its tallies are the driver's ClosedLoopTally.
+ * builds (network/driver/SetupUser.cpp); its tallies are the driver's ClosedLoopTally.
  *
  * The table that orders the reports is network/runend/RunEnd.cpp.
  */
@@ -79,19 +79,20 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
         std::string(cl.consumer_undifferenced ? "UNDIFFERENCED" : "BSSD")
         + " user / " + product_label;
 
-    // Verdict led by the fix rate.  WL-only AR does not fix the narrow lane, so the
-    // post-fix position stays at the WL-float level (metres) even on a good product;
-    // the WL fix rate, not the position, is the recovery metric.  A marginal result is
-    // flagged with a pointer to the A/B baseline knob, so a degraded run is not read
-    // as a clean pass.
+    // Verdict led by the fix rate.  A wide-lane-only user (network.closed_loop.ar_wl_only, the default) does not fix
+    // the narrow lane, so its position stays at the wide-lane float level (metres) even on a good product and the fix
+    // rate is its recovery metric.  Both reference files set that key false: their user fixes the narrow lane too,
+    // so the text names no lane.  A marginal result is flagged with a pointer to the A/B baseline knob,
+    // so a degraded run is not read as a clean pass.
     std::string verdict;
     if (cl_ar_fixed == 0)
-        verdict = "NO integers recovered — inspect closed_loop_trace.csv / SSR coverage";
+        verdict = "NO integers recovered.  With network.closed_loop.ar_mode 0 the user fixes none; "
+                  "otherwise inspect closed_loop_trace.csv / SSR coverage";
     else if (fix_rate >= 50.0)
-        verdict = fmt::format("RECOVERED INTEGERS — {:.0f}% WL fix rate from our own "
-                              "network products", fix_rate);
+        verdict = fmt::format("RECOVERED INTEGERS: {:.0f}% fix rate with the products "
+                              "the mode line names", fix_rate);
     else
-        verdict = fmt::format("PARTIAL — {:.0f}% WL fix rate (marginal); compare with the "
+        verdict = fmt::format("PARTIAL: {:.0f}% fix rate (marginal); compare with the "
                               "precise-products baseline (network.closed_loop."
                               "consume_network_products=false)", fix_rate);
 
@@ -101,7 +102,7 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
     log->info("  consumer epochs processed : {}", cl_epochs);
     log->info("  AR invoked / accepted     : {} / {}  ({:.1f}% fix rate)",
               cl_ar_ran, cl_ar_fixed, fix_rate);
-    log->info("  mean WL integers per fix  : {:.1f}", mean_fixed);
+    log->info("  mean integers per fix     : {:.1f}", mean_fixed);
     if (cl_first_fix_tow >= 0.0)
         log->info("  first integer fix at      : week {} tow {:.1f}",
                   cl_first_fix_week, cl_first_fix_tow);
@@ -345,7 +346,7 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
                   k.n_mark_suppressed_by_scope, k.n_mark_suppressed_by_scope_clk,
                   k.n_mark_suppressed_by_scope_cb, k.n_mark_suppressed_by_scope_pb);
     }
-    // Clock scope of a datum change (card DHH): the ON-path telemetry, printed only when
+    // Clock scope of a datum change (network.datum_change_mark_scope): the ON-path telemetry, printed only when
     // armed.  "events 0" on a run with a pivot handover means inert wiring.
     if (config_.getNetworkConfig().datum_change_mark_scope == "clock") {
         const auto& k = ctx.counters;
@@ -354,39 +355,6 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
                   "few_satellites {}",
                   k.n_dms_events, k.n_dms_clock_only, k.dms_max_residual_m, k.n_dms_refused_history,
                   k.n_dms_refused_bound, k.n_dms_refused_few);
-    }
-    // Declared-step carry counters, the consumer's ON-path telemetry.
-    // Printed only when the knob is armed, so a run with it off keeps
-    // a byte-identical summary.  Closure: carried + resets == events.
-    if (consumer->pbDiscCarryArmed()) {
-        const auto& c = consumer->pbDiscCarryCounters();
-        log->info("  pb-disc carry   : events {} (disc bumps {} + freshness flips {}) "
-                  "-> pb_disc_carried {} / pb_flip_carried {}; pb_disc_reset_first_sight {} / "
-                  "pb_disc_reset_basis {} / pb_disc_reset_bssd {} / "
-                  "pb_disc_reset_unknown_key {}; closure {}",
-                  c.events, c.disc_bumps, c.flips, c.disc_carried, c.flip_carried,
-                  c.reset_first_sight, c.reset_basis, c.reset_bssd, c.reset_unknown_key,
-                  c.closureHolds() ? "HOLDS" : "BROKEN");
-    }
-    // Every-step translation counters, the consumer's ON-path telemetry,
-    // printed only when the knob is armed so a run with it off keeps a
-    // byte-identical summary.  Both edges: the decoupling edge is what the ambiguity
-    // absorbed (declared + undeclared, with Sigma|delta|), the re-coupling edge is
-    // every cell it refused or reset, and the declared-but-empty count is the
-    // population the per-channel mark scope removes.
-    if (consumer->pbStepTranslateArmed()) {
-        const auto& t = consumer->pbStepTranslateCounters();
-        log->info("  pb step translate (PBT)   : cells {} (declared {}) -> "
-                  "n_pb_translate_declared {} / n_pb_translate_undeclared {}; "
-                  "sum_abs_translate_m {:.3f} (max |d| {:.3f} m); "
-                  "n_pb_translate_skipped_eps {} (declared-but-EMPTY {}); "
-                  "declared resets first_sight {} / basis {} / bssd {} / unknown_key {}; "
-                  "undeclared refused {}; no_pair {}; closure {}",
-                  t.cells, t.declared_seen, t.translate_declared, t.translate_undeclared,
-                  t.sum_abs_translate_m, t.max_abs_translate_m, t.skipped_eps,
-                  t.skipped_eps_declared, t.reset_first_sight, t.reset_basis,
-                  t.reset_bssd, t.reset_unknown_key, t.refused_undeclared, t.no_pair,
-                  t.closureHolds() ? "HOLDS" : "BROKEN");
     }
     // Ambiguity level check counters, the consumer's ON-path telemetry at
     // the re-coupling edge, printed only when the knob is armed so a
@@ -426,21 +394,9 @@ int networkClosedLoopRunEnd(const NetworkRunEndView& v) {
                       p.cells, p.keys, p.first_sight, p.held, p.refloats, p.disc_ignored,
                       p.closureHolds() ? "HOLDS" : "BROKEN");
     }
-    // The consumer's half of the declaration: the latch against the
-    // declared roster and the attributed freshness flips.  The harness never calls
-    // RealTimeEngine::flush(), so the census is printed here; silent on a wire that
-    // carries no declaration.
-    consumer->logRosterConsumerSummary("closed loop");
-    consumer->logPbHoldPresenceSummary("closed loop");   // held-key presence edges, silent unless armed
-    consumer->logInnovationScreenSummary("closed loop");   // pre-update innovation screen, silent unless armed
-    consumer->logCodeBiasGapSummary("closed loop");        // code-bias gap response, silent unless armed
-    consumer->logThreeCarrierSummary("closed loop");       // three-carrier slip test, silent unless armed
-    consumer->logUnrecordedGateSummary("closed loop");     // satellites without a stream record, silent unless armed
-    consumer->logArObserveSummary("closed loop");   // observe-mode integer search totals, silent unless armed
-    consumer->logArFixQualitySummary("closed loop");   // resolver endings and held integers, silent without AR
-    consumer->logReinflateSummary("closed loop");   // consumer re-inflation summary
-    consumer->logDatumHoldSummary("closed loop");   // keep-holds reaction (card DHH); silent unarmed
-    consumer->logMarkKeepSummary("closed loop");    // single-satellite mark keep (card SMK); silent unarmed
+    // The engine's own summaries, in the rt_engine log, with the counters of the declared-step carry and of
+    // the phase-bias translation.  Called here because the harness never calls RealTimeEngine::flush().
+    consumer->logUserRunEndReport("closed loop");
     // Consumer snapshots written beside the network history copies;
     // 0 written on an armed seed means no warm start is on offer.
     if (cl.state_snapshot)

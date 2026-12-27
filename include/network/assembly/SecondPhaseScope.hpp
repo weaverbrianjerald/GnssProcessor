@@ -30,13 +30,15 @@
  * per arc, so a receiver inter-signal phase state would lie in the null space of
  * the normal equations.
  *
- * Nothing here touches global state, the product cache or the configuration; the
- * callers (@c PppModel::selectUncombinedSignals, the loader, the PASS A slip scan
- * in network/slip/PassASlipScan.cpp, and the epoch observer table) supply
- * everything.
+ * None of the four touches global state, the product cache or the configuration; the
+ * callers (@c PppModel::selectUncombinedSignals, the loader and the PASS A slip scan
+ * in network/slip/PassASlipScan.cpp) supply everything.  The epoch tail below, a row of
+ * the epoch observer table, reads the run and the configuration and writes its counters.
  */
 #ifndef GNSS_PROCESSOR_NETWORK_SECOND_PHASE_SCOPE_HPP
 #define GNSS_PROCESSOR_NETWORK_SECOND_PHASE_SCOPE_HPP
+
+#include "network/assembly/LatchCauses.hpp"  // LatchCauseCounts (the slip census by cause)
 
 #include <set>
 #include <string>
@@ -70,8 +72,8 @@ bool secondPhaseAllowEntryValid(const std::string& entry, std::string* why);
  * added rows are deterministic across stations and runs, and it contains no
  * signal twice.
  *
- * An empty @p selected_phase means the band has no latched phase present this
- * epoch; the result is then empty and the caller counts the case as a fallback.
+ * An empty @p selected_phase means the band has no latched phase present this epoch;
+ * the result is then empty.  (The caller skips such a band; the PASS A slip scan counts it.)
  * The latch defines "second": a phase arriving with no canonical phase beside it
  * is not added, because it would become the only phase of the band and would be
  * seeded against a different signal's arc history.
@@ -126,18 +128,18 @@ struct NetworkRun;              // network/driver/Run.hpp
 struct NetworkEpoch;            // network/driver/Epoch.hpp
 
 /**
- * @brief Epoch tail of the second phase channel: the slip census by tier and the
+ * @brief Epoch tail of the second phase channel: the slip census by cause and the
  *        anchor census.
  *
- * Runs late in the epoch, after every slip tier has written its freeing cause and
+ * Runs late in the epoch, after PASS A's drains have written the freeing causes and
  * after the anchor election, because those are its inputs.  Read-only; every
  * class is a counter.  Returns on its first line unless
  * @c GnssConfig::networkSecondPhaseRowsActive (the `network.second_phase_channel`
  * knob or `processing.channel_mode: all`), so an unarmed run pays one flag test.
  * The witness itself is advanced in the PASS A slip scan, not here.
  *
- * @param run The run (network/driver/Run.hpp). Written: run.ctx (the carry, the
- *            counters, the cells).  Read: run.config (the knob), run.setup.stations
+ * @param run The run (network/driver/Run.hpp). Written: run.ctx (the counters only).
+ *            Read: run.ctx (the anchors seated), run.config (the knob), run.setup.stations
  *            (the names and the cell sets).
  * @param ep The epoch (network/driver/Epoch.hpp), read only.
  */
@@ -166,7 +168,7 @@ int networkSecondPhaseScopeRunEnd(const NetworkRunEndView& v);
 /// @brief Run-scope counters of SecondPhaseScope, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct SecondPhaseScopeCounters {
     /// Run-end telemetry of the second phase channel, including both edges of the
-    /// open-cell set.  The cell classes and the tier census are reduced in serial
+    /// open-cell set.  The cell classes and the slip census are reduced in serial
     /// sweeps; @c rows is summed from the per-station NetStation counters at teardown,
     /// as for the second code.
     ///
@@ -178,10 +180,10 @@ struct SecondPhaseScopeCounters {
         long long cell_open = 0;      ///< Cell openings (the re-coupling edge): a cell that was not open last epoch.
         long long cell_close = 0;     ///< Cell closings (the decoupling edge): a cell that was open last epoch and is gone.
         long long rows = 0;           ///< Second-phase rows folded into the solve, over the run.
-        /// The fallback case: an allow-listed band-1 phase this station reports for a
-        /// satellite with no latched phase of that band beside it.  Those rows are not
-        /// added (the latch decides what "second" means); the count is a finding about
-        /// the canonical latch, not about the second phase channel.
+        /// The fallback case: an allow-listed band-1 phase (under `processing.channel_mode: all` any phase of
+        /// any band) this station reports for a satellite with no latched phase of that band beside it.  The
+        /// allow-list path does not add those rows (the channel_mode widening does); the count is a finding
+        /// about the canonical latch, not about the second phase channel.
         long long fallback_rows = 0;
         long long arcs_born = 0;      ///< Distinct (station, satellite, signal) cells the run ever opened.
         long long arcs_live_max = 0;  ///< Cells open network-wide, maximum over epochs.
@@ -195,18 +197,12 @@ struct SecondPhaseScopeCounters {
         /// premise directly: zero of these means the channel added rows without ever
         /// widening a family's roster.
         long long cols_via_second = 0;
-        // --- Slip census on second-phase arcs, by tier ---
-        // Keyed on RelevelEpochState::kCause*, the producer's own tier vocabulary, so
-        // these cannot drift from what the tiers did.  A tier that reads zero here
-        // while its arcs exist does not screen the second-phase rows.
-        long long slip_arcs = 0;      ///< Second-phase arcs freed by any tier, summed over epochs.
-        long long slip_mw = 0;        ///< ... of those, with the MW wide-lane bit.
-        long long slip_lli = 0;       ///< ... with the receiver LLI bit.
-        long long slip_iftd = 0;      ///< ... with the IF-phase time-difference bit.
-        long long slip_t4 = 0;        ///< ... with the RAIM prominence-attribution (T4) bit.
-        long long slip_t3 = 0;        ///< ... with the RAIM per-satellite consensus (T3) bit.
-        long long slip_windup = 0;    ///< ... with the wind-up restart bit.
-        long long slip_gap = 0;       ///< ... with the gap re-entry bit (either gap tier).
+        // --- Slip census on second-phase arcs, by cause ---
+        // Counted from the free-epoch latch, which PASS A's drains fill.  A slip test that reads
+        // zero here while its arcs exist does not screen the second-phase rows.  RAIM's refloats
+        // act after the solve and are not in the latch.
+        long long slip_arcs = 0;            ///< Second-phase arcs in the latch, summed over epochs.
+        LatchCauseCounts slip_by_cause{};   ///< ... of those, by each cause (RelevelEpochState::kCause*).
         // --- The between-channel witness (observatory: counts, no action) ---
         long long witness_pairs = 0;  ///< (station, satellite) pair-epochs with both band-1 phases and a previous epoch.
         long long witness_jumps = 0;  ///< ... of those, whose epoch-to-epoch change exceeded 0.5 cycles.

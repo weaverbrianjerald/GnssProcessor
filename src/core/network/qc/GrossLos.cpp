@@ -7,9 +7,9 @@
  * The row walk below uses the same walk and the same family classification as
  * @c networkPostfitSigma0 (`network/diag/FrameDiag.cpp`), the pass that measures
  * the residuals this screen acts on.  If the two disagreed about which rows are
- * code, the grade (`network_pf_rows.csv`) and the response would describe
- * different populations.  The differences are that this walk is not gated on a
- * trace being open, and that it acts on what it finds.
+ * code, the grade (`network_pf_rows.csv`) and the response would describe different populations.  The
+ * differences are that this walk is not gated on a trace being open, that its statistic undoes the deweight
+ * of a declared line of sight (the trace writes the folded weight), and that it acts on what it finds.
  */
 
 #include "network/qc/GrossLos.hpp"
@@ -24,6 +24,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -61,9 +62,12 @@ GrossLosVerdict networkGrossLosAssess(const std::vector<GrossLosSample>& rows,
     d.min_rows_eff = std::max(1, min_rows);
     if (rows.empty()) return d;   // absence is not evidence of health: under_clear stays false
     std::set<std::string> sigs;
+    std::set<char> bands;   // the band digit of each row's observation code ("C1C" -> '1')
     bool all_under_clear = true;
     for (const auto& s : rows) {
         if (!std::isfinite(s.r)) continue;
+        if (s.signal.size() >= 2 && std::isdigit(static_cast<unsigned char>(s.signal[1])))
+            bands.insert(s.signal[1]);
         if (s.r > d.r_max) d.r_max = s.r;
         const double av = std::abs(s.v_m);
         if (av > d.v_abs_max) d.v_abs_max = av;
@@ -73,7 +77,7 @@ GrossLosVerdict networkGrossLosAssess(const std::vector<GrossLosSample>& rows,
         }
         if (s.r > clear_sigma) all_under_clear = false;
     }
-    // The bar as a rule (RF-3b B1, requirement F1).  `fixed` (the default) requires at
+    // The bar as a rule (network.gross_los_min_rows_rule).  `fixed` (the default) requires at
     // least min_rows rows over k whatever the line of sight has, which cannot be met
     // when it has fewer rows than the constant.  `available` reads the bar as
     // min(min_rows, the LOS's own code rows), so a one-row line of sight is reachable
@@ -83,8 +87,8 @@ GrossLosVerdict networkGrossLosAssess(const std::vector<GrossLosSample>& rows,
     const int bar_avail = std::max(1, std::min(bar_fixed, d.n_rows));
     d.min_rows_eff = min_rows_available ? bar_avail : bar_fixed;
     d.over = d.n_over >= d.min_rows_eff;
-    // The population the fixed rule cannot reach (B5, requirement F6), counted under
-    // both rules so an arm without B1 still reports what B1 would have reached: the
+    // The population the fixed rule cannot reach, counted under both rules so that a run
+    // with the fixed rule still reports what the available one would have reached: the
     // evidence clears the available bar and the line of sight has fewer rows than the
     // constant.
     d.short_over = (d.n_rows < bar_fixed) && (d.n_over >= bar_avail);
@@ -93,12 +97,35 @@ GrossLosVerdict networkGrossLosAssess(const std::vector<GrossLosSample>& rows,
     // That gap is what gives the two bars their hysteresis.
     d.under_clear = all_under_clear;
     for (const auto& s : sigs) d.signals += (d.signals.empty() ? "" : ";") + s;
+    // Whether the epoch can test the line of sight's code (read only under
+    // network.gross_los_tested_edges).  Under the free slant ionosphere the code of one band has no
+    // redundancy: the ionosphere takes its whole residual, which is then 0 to rounding.
+    d.n_bands  = static_cast<int>(bands.size());
+    d.testable = d.n_bands >= 2 && d.v_abs_max > kGrossLosTestableMinAbsV_m;
     return d;
+}
+
+int networkGrossLosHoldoffClearEpochs(int clear_epochs, int redeclare_n) {
+    const int base = std::max(1, clear_epochs);
+    int need = base;
+    for (int n = 0; n < redeclare_n && need < kGrossLosHoldoffMaxEpochs; ++n) need *= 2;
+    return std::max(base, std::min(need, kGrossLosHoldoffMaxEpochs));
+}
+
+bool networkGrossLosNoteDeclare(GrossLosState& s, double now_s) {
+    const bool inside = s.last_release_s >= 0.0 && now_s - s.last_release_s <= kGrossLosRedeclareWindow_s;
+    s.redeclare_n = inside ? s.redeclare_n + 1 : 0;
+    s.untested_ep = 0;
+    return inside;
+}
+
+void networkGrossLosNoteRelease(GrossLosState& s, double now_s) {
+    s.last_release_s = now_s;
 }
 
 GrossLosEdge networkGrossLosStep(GrossLosState& s, const GrossLosVerdict& v,
                                  int declare_epochs, int clear_epochs, double tow,
-                                 bool allow_declare) {
+                                 bool allow_declare, bool count_tested_only) {
     const int need_dec = std::max(1, declare_epochs);
     const int need_clr = std::max(1, clear_epochs);
     if (!s.gross) {
@@ -123,7 +150,14 @@ GrossLosEdge networkGrossLosStep(GrossLosState& s, const GrossLosVerdict& v,
         return GrossLosEdge::Declare;
     }
     // Declared.  Only the release bar matters; any epoch not under it resets the
-    // clearing progress.
+    // clearing progress.  Under network.gross_los_tested_edges a clear reading counts only when
+    // the epoch tests the line of sight's code: a clear reading that is not a test (a lone band,
+    // whose residual the ionosphere can take whole) is no evidence either way, so it neither
+    // counts nor resets the streak (resetting would hold a line of sight whose bands alternate
+    // until it sets).  A reading not under the bar resets as before, on one band too: a residual
+    // the ionosphere did not take is evidence (the carried phase pins the ionosphere of a warm
+    // line of sight).
+    if (count_tested_only && v.under_clear && !v.testable) { ++s.untested_ep; return GrossLosEdge::None; }
     if (!v.under_clear) { s.clear_streak = 0; return GrossLosEdge::None; }
     ++s.clear_streak;
     if (s.clear_streak < need_clr) return GrossLosEdge::None;
@@ -188,8 +222,8 @@ void networkGrossLosPublishScales(NetworkRunContext& ctx,
                      if (i >= fresh.size()) return;
                      fresh[i][net::satKey(id.sat)] = f;
                  });
-    // A station-level declaration folds all of that station's code rows (RF-3b B4,
-    // requirement F4).  The assembly's map is keyed per satellite (the same map the
+    // A station-level declaration folds all of that station's code rows
+    // (network.gross_los_station_tier).  The assembly's map is keyed per satellite (the same map the
     // per-LOS response writes), so a station-wide fold is expressed as "every
     // satellite this station was last seen screening".  That set is refreshed each
     // screened epoch, so a satellite that rises while the station is declared is folded
@@ -206,18 +240,18 @@ void networkGrossLosPublishScales(NetworkRunContext& ctx,
 }
 
 // ---------------------------------------------------------------------------
-// The hold: the bounded decoupling edge (RF-3b B2, standing invariant #7)
+// The hold: the bounded decoupling edge (network.gross_los_bound, standing invariant #7)
 // ---------------------------------------------------------------------------
 namespace {
 
-/// True when station @p si stands declared at the station tier (RF-3b B4).
+/// True when station @p si stands declared at the station tier (network.gross_los_station_tier).
 bool stationDeclaredGross(const NetworkRunContext& ctx, int si) {
     const net::GrossLosStationState* sst =
         net::get(ctx.entities.stations, StationId{si}, &net::StationState::gross_los);
     return sst != nullptr && sst->gross;
 }
 
-/// Freeze one carried entry at its pre-declaration value (RF-3b B2).  The border
+/// Freeze one carried entry at its pre-declaration value (network.gross_los_bound).  The border
 /// regression and the joint block are cleared; that is the decoupling, since a
 /// regression harvested against a level the screen has declared untrusted would keep
 /// injecting that level's relationship to the shared border at full strength.  The
@@ -232,15 +266,255 @@ LocalCarry glFreeze(const LocalCarry& src) {
     return h;
 }
 
+/// One station's code rows on the solve @p x_s, binned per satellite with the screen's statistic.  The walk
+/// of the screen (networkGrossLosScreen) and of the declaring epoch's leave-out
+/// (networkGrossLosDeclaringNow), so the two read the same rows the same way.
+/// @param est              The estimator of the solve (reconstructStation).
+/// @param R                The station's assembly.
+/// @param est_idx          The station's reduced-system index (>= 0).
+/// @param x_s              The shared solution.
+/// @param gl_scale         The code-row σ scale the assembly folded this epoch (undone in the statistic).
+/// @param by_sat           [out] Satellite to its code rows.
+/// @param folded_v_abs_max [in/out, may be null] The largest |v| on a folded row (the unbounded-edge alarm).
+/// @return false when the station has no solution to read (no rows, a shape mismatch or a failed
+///         reconstruction).
+bool glStationCodeRows(const NetworkEstimator& est, const StationAssembly& R, int est_idx,
+                       const Eigen::VectorXd& x_s, const std::map<std::string, double>& gl_scale,
+                       std::map<std::string, std::vector<GrossLosSample>>& by_sat,
+                       double* folded_v_abs_max) {
+    if (!R.ok || R.A_s.cols() != x_s.size() || R.y.size() == 0) return false;
+
+    Eigen::VectorXd x_r;
+    try { x_r = est.reconstructStation(static_cast<std::size_t>(est_idx), x_s); }
+    catch (...) { return false; }
+    if (x_r.size() != R.A_r.cols()) return false;
+
+    const Eigen::VectorXd v = R.y - R.A_s * x_s - R.A_r * x_r;
+
+    for (Eigen::Index row = 0; row < v.size(); ++row) {
+        // Only the code observations are screened: the phase side has its own tiers,
+        // the SH tie is a documented 3-sigma artifact, and the pins, prior rows and
+        // coupling rows are not observations.
+        const RowTag& tag = rowTagAt(R, row);
+        if (!isCodeObservationKind(tag.kind) || !tag.sat.valid()) continue;
+        const std::string row_sat = tag.sat.str();
+        const std::string row_sig = rowObservationCode(tag);
+
+        double gl_scale_here = 1.0;
+        if (!gl_scale.empty()) {
+            const auto sc = gl_scale.find(row_sat);
+            if (sc != gl_scale.end()) gl_scale_here = sc->second;
+        }
+        const double w = (row < R.w.size()) ? R.w(row) : 1.0;
+        // The statistic must not be reduced by the response it drives.  A
+        // declared line of sight's code rows were folded this epoch at σ × f,
+        // so |v|·√w reads f times smaller than the same residual at nominal
+        // weight.  At f = 100 a 144 m residual declared at 125 σ reads 1.3 σ one
+        // epoch later, under the 3 σ release bar, and the line of sight then
+        // alternates between declare and clear every other epoch.  Undo the fold
+        // exactly: `gl_code_sigma_scale` is the map the assembly read for this
+        // epoch (this seam republishes it only at its end), so multiplying by it
+        // restores the row's nominal σ, and both bars measure the data rather
+        // than the response.  (The within-epoch leave-out of
+        // network.gross_los_tested_edges edits a copy of the weights in the replay, never R.w,
+        // so it needs no undo here.)
+        const double r = networkGrossLosUndoDeweight(
+            std::abs(v(row)) * std::sqrt(std::max(0.0, w)), gl_scale_here);
+        if (!std::isfinite(r)) continue;
+        // The alarm of an unbounded decoupling edge: the largest |v| on a
+        // row that is actually folded.  A folded row's residual should stay a
+        // measure of the fault; a growing one (hundreds of metres) is how an
+        // unbounded decoupling edge appears from outside.  Counted whether or not
+        // network.gross_los_bound is armed, so the two arms are comparable.
+        if (gl_scale_here > 1.0 && folded_v_abs_max != nullptr) {
+            const double av_f = std::abs(v(row));
+            if (std::isfinite(av_f) && av_f > *folded_v_abs_max)
+                *folded_v_abs_max = av_f;
+        }
+        by_sat[row_sat].push_back(GrossLosSample{ row_sig, r, v(row) });
+    }
+    return true;
+}
+
+/// The tested edges' bookkeeping of a declaration (network.gross_los_tested_edges): the hold-off's update,
+/// the hand-off's census and the suffix of the declaration event's detail.
+/// @param st              [in/out] The line of sight's state (the hold-off fields).
+/// @param now_s           This epoch's continuous seconds.
+/// @param clr_epochs      gross_los_clear_epochs.
+/// @param was_left_out    The within-epoch tier left the line of sight's code out of this epoch's solve.
+/// @param tal             [in/out] The screen's run tallies.
+/// @param handed_declared [in/out] The left-out lines of sight declared this epoch.
+/// @param key             The line of sight (station index, satellite).
+/// @return ";holdoff_ep=<n>;redeclare_n=<n>;left_out=<0|1>".
+std::string glTestedDeclare(GrossLosState& st, double now_s, int clr_epochs, bool was_left_out,
+                            NetworkGrossLosTallies& tal,
+                            std::set<std::pair<int, std::string>>& handed_declared,
+                            const std::pair<int, std::string>& key) {
+    if (networkGrossLosNoteDeclare(st, now_s)) ++tal.te_redeclared;
+    const int need = networkGrossLosHoldoffClearEpochs(clr_epochs, st.redeclare_n);
+    tal.te_holdoff_max_ep = std::max<long long>(tal.te_holdoff_max_ep, need);
+    if (was_left_out) {
+        ++tal.te_left_declared;
+        handed_declared.insert(key);
+    } else {
+        ++tal.te_declared_in_solve;
+    }
+    return fmt::format(";holdoff_ep={};redeclare_n={};left_out={}", need, st.redeclare_n,
+                       was_left_out ? 1 : 0);
+}
+
+/// The tested edges' bookkeeping of a release on evidence: the hold-off's clock and the suffix of the
+/// release event's detail.
+/// @param st          [in/out] The line of sight's state.
+/// @param now_s       This epoch's continuous seconds.
+/// @param tested_need The tested epochs the release needed.
+/// @return ";tested=<n>;untested=<n>".
+std::string glTestedRelease(GrossLosState& st, double now_s, int tested_need) {
+    networkGrossLosNoteRelease(st, now_s);
+    return fmt::format(";tested={};untested={}", tested_need, st.untested_ep);
+}
+
+/// Guard 2, the whole-station stand-down of the σ bar: more than @p max_sta_frac of the station's lines of
+/// sight over the bar, once the maturity horizon has opened.
+bool glStationStanddown(bool mature, double max_sta_frac, int n_los, int n_over) {
+    return mature && max_sta_frac < 1.0 && n_los > 0 &&
+           static_cast<double>(n_over) > max_sta_frac * static_cast<double>(n_los);
+}
+
+/// The station's lines of sight over the cold-start bound this epoch.
+int glColdOverCount(const std::map<std::string, GrossLosVerdict>& verdicts, double cold_bound) {
+    int n = 0;
+    for (const auto& [sat, d] : verdicts) {
+        (void)sat;
+        if (d.n_rows > 0 && d.v_abs_max > cold_bound) ++n;
+    }
+    return n;
+}
+
+/// Whether a station stands declared at the station tier after this epoch's tier step (the tier block of
+/// networkGrossLosScreen, read without its writes): a stand-down declares or keeps it, and a standing
+/// declaration is released when its clear streak reaches @p clr_epochs.
+bool glStationTierDeclaredAfter(bool prev_gross, int prev_clear_streak, bool sta_standdown, int clr_epochs) {
+    if (sta_standdown) return true;
+    return prev_gross && prev_clear_streak + 1 < std::max(1, clr_epochs);
+}
+
 }  // namespace
+
+// ---------------------------------------------------------------------------
+// The declaring epoch's leave-out (network.gross_los_tested_edges)
+// ---------------------------------------------------------------------------
+
+std::vector<GrossLosLeftOut> networkGrossLosDeclaringNow(const NetworkRun& run, const NetworkEpoch& ep,
+                                                         const std::vector<int>& est_index_of,
+                                                         const Eigen::VectorXd& x_s) {
+    // ---- From the run and the epoch ----
+    const NetworkRunContext& ctx = run.ctx;
+    const NetworkConfig& nc = run.config.getNetworkConfig();
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const NetworkEstimator& est = run.engines.est;
+    const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
+    const double tow = ep.se.time.tow;
+    // ---- End of the bindings ----
+    std::vector<GrossLosLeftOut> out;
+    if (!ctx.knobs.gl_on || !ctx.knobs.gl_tested_edges) return out;
+
+    // The screen's constants and guards, read as networkGrossLosScreen reads them.  The screen
+    // counts the maturity horizon in emitted epochs: its Decide half runs before this epoch's
+    // emission, as this class does; its Full half runs after it, so there the epoch is counted
+    // as emitted (an epoch withheld later makes the two differ by one, and the run end counts it).
+    const long long n_emitted = ctx.counters.n_emitted + (ctx.knobs.gl_emit_exclude ? 0 : 1);
+    const bool   mature       = n_emitted >= static_cast<long long>(nc.gross_los_warmup_epochs);
+    const double max_sta_frac = nc.gross_los_max_station_frac;
+    const double cold_bound   = ctx.knobs.gl_cold_bound_m;
+    const bool   cold_window  = cold_bound > 0.0 && !mature;
+    const bool   gl2_on       = ctx.knobs.gl2_on;
+    const bool   gl_sta_tier  = ctx.knobs.gl_station_tier;
+
+    struct StationVerdicts {
+        int i{-1};
+        std::map<std::string, GrossLosVerdict> verdicts;
+        bool sta_standdown{false};
+        bool cold_standdown{false};
+    };
+    std::vector<StationVerdicts> passes;
+    std::map<std::string, int> sat_over_stations;
+    for (std::size_t i = 0; i < stations.size() && i < asm_res.size(); ++i) {
+        if (i >= est_index_of.size() || est_index_of[i] < 0) continue;
+        std::map<std::string, std::vector<GrossLosSample>> by_sat;
+        if (!glStationCodeRows(est, asm_res[i], est_index_of[i], x_s, stations[i].gl_code_sigma_scale,
+                               by_sat, nullptr))
+            continue;
+        if (by_sat.empty()) continue;
+        StationVerdicts p;
+        p.i = static_cast<int>(i);
+        int n_over = 0;
+        for (const auto& [sat, rows] : by_sat) {
+            const GrossLosVerdict d = networkGrossLosAssess(rows, nc.gross_los_k, nc.gross_los_min_rows,
+                                                            nc.gross_los_clear_sigma,
+                                                            ctx.knobs.gl_min_rows_available);
+            if (d.over) ++n_over;
+            p.verdicts.emplace(sat, d);
+        }
+        const int n_los = static_cast<int>(p.verdicts.size());
+        p.sta_standdown = glStationStanddown(mature, max_sta_frac, n_los, n_over);
+        p.cold_standdown = cold_window && max_sta_frac < 1.0 && n_los > 0 &&
+                           static_cast<double>(glColdOverCount(p.verdicts, cold_bound))
+                               > max_sta_frac * static_cast<double>(n_los);
+        if (gl2_on)
+            for (const auto& [sat, d] : p.verdicts)
+                if (d.over) ++sat_over_stations[sat];
+        passes.push_back(std::move(p));
+    }
+
+    for (const StationVerdicts& p : passes) {
+        // The station tier's state after this epoch's tier step (the screen steps it before its
+        // line-of-sight walk).
+        bool sta_declared_now = false;
+        if (gl_sta_tier) {
+            const net::GrossLosStationState* sst =
+                net::get(ctx.entities.stations, StationId{p.i}, &net::StationState::gross_los);
+            const bool prev_gross = sst != nullptr && sst->gross;
+            sta_declared_now = mature ? glStationTierDeclaredAfter(prev_gross,
+                                                                   sst != nullptr ? sst->clear_streak : 0,
+                                                                   p.sta_standdown, nc.gross_los_clear_epochs)
+                                      : prev_gross;
+        }
+        for (const auto& [sat, d] : p.verdicts) {
+            const GrossLosState* sp = net::getLos(ctx.entities.los, p.i, sat, &net::LosState::gross_los);
+            GrossLosState s = sp != nullptr ? *sp : GrossLosState{};   // a copy: nothing here is written
+            const auto so = sat_over_stations.find(sat);
+            const bool sat_down = gl2_on && mature && so != sat_over_stations.end()
+                                  && so->second >= nc.gross_los_sat_min_stations;
+            if (sat_down && s.gross) {   // the satellite stand-down's release, as the screen applies it
+                s.gross = false;
+                s.over_streak = 0;
+                s.clear_streak = 0;
+                s.cold = false;
+            }
+            if (s.gross) continue;   // declared already: its rows are folded at the deweight
+            if (cold_bound > 0.0 &&
+                networkGrossLosColdStep(s, d, cold_bound, cold_window, !p.cold_standdown, tow)
+                    == GrossLosColdEdge::Declare) {
+                out.push_back(GrossLosLeftOut{ p.i, sat, true, d });
+                continue;
+            }
+            const bool allow = mature && !p.sta_standdown && !sat_down && !sta_declared_now;
+            if (networkGrossLosStep(s, d, nc.gross_los_epochs, nc.gross_los_clear_epochs, tow, allow)
+                    == GrossLosEdge::Declare)
+                out.push_back(GrossLosLeftOut{ p.i, sat, false, d });
+        }
+    }
+    return out;
+}
 
 // ---------------------------------------------------------------------------
 // The seam
 // ---------------------------------------------------------------------------
 
 void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhase phase, EpochEvents& events) {
-    // ---- From the run and the epoch (generated by scripts/nom_ep1_cut.py,
-    //      each line checked by scripts/nom_ep1_verify.py). Reads bind through `ep`; writes bind
+    // ---- From the run and the epoch (the bindings, down to the marker that ends them, which
+    //      scripts/nom_epoch_lint.py reads). Reads bind through `ep`; writes bind
     //      through the output parameters and are marked `// written`. ----
     NetworkRunContext& ctx = run.ctx;
     const GnssConfig& config_ = run.config;
@@ -254,14 +528,15 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     const std::vector<int>& est_index_of = ep.assembly.est_index_of;
     double now_s = ep.clock.pl_now_s;
     const std::vector<std::pair<int, std::string>>& we_code_los = ep.events.solve.we_code_los;
+    const std::vector<GrossLosLeftOut>& we_gross_los = ep.events.solve.we_gross_los;
     const std::set<std::pair<int, std::string>>& pfc_prev_left = ctx.carry.postfit_code.prev_left;
     long long& pfc_quiet_onsets = ctx.carry.postfit_code.counters.quiet_onsets;   // written
     EpochEvents::Gross& gross_ev = events.gross;   // written
     // ---- End of the bindings ----
     if (phase == GrossLosPhase::Decide && !ctx.knobs.gl_emit_exclude) return;   // the driver's gate
     if (!ctx.knobs.gl_on) return;
-    // The Act half applies the response deferred by this epoch's Decide pass (RF-3b
-    // B3).  It is routed through this entry point so the driver has one call shape at
+    // The Act half applies the response deferred by this epoch's Decide pass
+    // (network.gross_los_emit_exclude).  It is routed through this entry point so the driver has one call shape at
     // both sites.
     if (phase == GrossLosPhase::Act) {
         networkGrossLosAct(ctx, log, stations, asm_res, events);
@@ -278,7 +553,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     const int    holdoff      = nc.gross_los_event_holdoff_ep;
     const int    warmup_ep    = nc.gross_los_warmup_epochs;
     const double max_sta_frac = nc.gross_los_max_station_frac;
-    // --- Whole-satellite stand-down (GL-2, docs/record/SPEC_event_harness.md §24.19).
+    // --- Whole-satellite stand-down (network.gross_los_sat_standdown; docs/record/SPEC_event_harness.md §24.19).
     const bool   gl2_on       = ctx.knobs.gl2_on;
     const int    gl2_min_sta  = nc.gross_los_sat_min_stations;
     const bool   gl2_wire     = nc.gross_los_sat_wire_withhold;
@@ -287,13 +562,13 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     // fires during ignition measures ignition (invariant #4).  Without the horizon, a
     // 20-epoch cold-start smoke run declared 520 lines of sight; the deweight removed
     // the code information the cold solve needs for the receiver clocks, and the SH
-    // health gate withheld 9 of 20 epochs.  During warm-up the screen still screens
-    // (every counter and the whole |v|/σ census are live) and only makes no
-    // declaration, so the run reports what it would have done.  The RAIM isolated-arc
-    // refloat uses the same guard (networkWarmupRampLifted) for the same reason.
+    // health gate withheld 9 of 20 epochs.  During warm-up the screen still screens and counts, but it
+    // makes no declaration on the σ bar and evaluates no station or satellite stand-down; only the
+    // cold-start bound below declares there.  The RAIM isolated-arc refloat has a guard of the same kind
+    // (networkWarmupRampLifted, under network.raim_refloat_maturity_gate, default off).
     const bool mature = ctx.counters.n_emitted >= static_cast<long long>(warmup_ep);
 
-    // --- Sub-rules of RF-3b.  Each is already ANDed with gl_on at the knob resolve, so an
+    // --- Sub-rules with keys of their own.  Each is already ANDed with gl_on at the knob resolve, so an
     // unarmed run takes the unchanged constants and path.
     const bool   mrr_avail    = ctx.knobs.gl_min_rows_available;
     const bool   gl_bound     = ctx.knobs.gl_bound;
@@ -304,6 +579,14 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     // where the σ-bar declarations are held.
     const double cold_bound   = ctx.knobs.gl_cold_bound_m;
     const bool   cold_window  = cold_bound > 0.0 && !mature;
+    // --- The tested edges (network.gross_los_tested_edges).  The lines of sight the within-epoch tier
+    // left out of this epoch's solve are declared on the verdict of the solve that held their rows
+    // (on this solve their residual carries the whole fault, as no row pulls it in).
+    const bool   tested_edges = ctx.knobs.gl_tested_edges;
+    std::map<std::pair<int, std::string>, const GrossLosLeftOut*> handed;
+    if (tested_edges)
+        for (const GrossLosLeftOut& g : we_gross_los) handed[{g.station, g.sat}] = &g;
+    std::set<std::pair<int, std::string>> handed_declared;
 
     auto& tal    = ctx.counters.gross_los;
     net::LosTable& los_rows = ctx.entities.los;   // the gross-LOS dispositions
@@ -311,8 +594,8 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     ++tal.epochs;
     ++ctx.counters.gl_seq;
     const long long seq = ctx.counters.gl_seq;
-    // This epoch's deferred work (RF-3b B3): epoch events, so the lists hold only this
-    // epoch's edges and emission sets.
+    // This epoch's deferred work goes into its gross events (gross_ev), so the lists hold only this
+    // epoch's edges and emission sets.  The edge lists are filled with network.gross_los_emit_exclude off too.
 
     auto emitEvent = [&](const char* event, const std::string& sat,
                          const std::string& station, std::optional<double> statistic,
@@ -335,10 +618,10 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     };
 
     // --- The code rows ----------------------------------------------------------
-    // A row is a code row when its contribution tag says so (
-    // filter/NetworkRowClassify): the latched code signal's rows and the second code
+    // A row is a code row when its contribution tag says so (isCodeObservationKind,
+    // network/assembly/RowClassify.hpp): the latched code signal's rows and the second code
     // channel's companion rows, with the satellite and the signal the tag names.  The
-    // network_pf_rows.csv writer (NetworkFrameDiag) reads the same tags, so the acting
+    // network_pf_rows.csv writer (network/diag/FrameDiag.cpp) reads the same tags, so the acting
     // screen and the measuring trace agree about which rows are code.  Before the tags
     // the screen inferred it from the shared columns a row touched (a code-bias or clock
     // column, and no phase-bias column or ambiguity touch above 0.5).
@@ -349,7 +632,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     int n_declared_ep = 0, n_cleared_ep = 0;
     int n_cold_edges_ep = 0;   // cold-start bound: declarations, re-erases, releases, expiries
 
-    // The satellite stand-down (GL-2) needs a network-wide tally before any line of
+    // The satellite stand-down needs a network-wide tally before any line of
     // sight is acted on: "the same satellite over the bar at >= N stations in one
     // epoch" is not knowable inside a per-station walk, and a decision taken partway
     // through the walk would depend on the station order.  The pass is therefore
@@ -367,62 +650,14 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
 
     for (std::size_t i = 0; i < stations.size() && i < asm_res.size(); ++i) {
         if (i >= est_index_of.size() || est_index_of[i] < 0) continue;
-        const StationAssembly& R = asm_res[i];
-        if (!R.ok || R.A_s.cols() != x_s.size() || R.y.size() == 0) continue;
-
-        Eigen::VectorXd x_r;
-        try { x_r = est.reconstructStation(static_cast<std::size_t>(est_index_of[i]), x_s); }
-        catch (...) { continue; }
-        if (x_r.size() != R.A_r.cols()) continue;
-
-        const Eigen::VectorXd v = R.y - R.A_s * x_s - R.A_r * x_r;
-
-        // The scale map the assembly read for this epoch.  This seam republishes it
-        // only at its own end, so the map here is the one that was folded.  The
-        // statistic undoes the fold with it; see the row build below.
-        const std::map<std::string, double>& gl_scale = stations[i].gl_code_sigma_scale;
-
+        // The station's code rows on this solve, with the screen's statistic.  The scale map
+        // is the one the assembly read for this epoch: this seam republishes it only at its
+        // own end, so the map here is the one that was folded, and the statistic undoes the
+        // fold with it (glStationCodeRows).
         std::map<std::string, std::vector<GrossLosSample>> by_sat;
-        for (Eigen::Index row = 0; row < v.size(); ++row) {
-            // Only the code observations are screened: the phase side has its own tiers,
-            // the SH tie is a documented 3-sigma artifact, and the pins, prior rows and
-            // coupling rows are not observations.
-            const RowTag& tag = rowTagAt(R, row);
-            if (!isCodeObservationKind(tag.kind) || !tag.sat.valid()) continue;
-            const std::string row_sat = tag.sat.str();
-            const std::string row_sig = rowObservationCode(tag);
-
-            double gl_scale_here = 1.0;
-            if (!gl_scale.empty()) {
-                const auto sc = gl_scale.find(row_sat);
-                if (sc != gl_scale.end()) gl_scale_here = sc->second;
-            }
-            const double w = (row < R.w.size()) ? R.w(row) : 1.0;
-            // The statistic must not be reduced by the response it drives.  A
-            // declared line of sight's code rows were folded this epoch at σ × f,
-            // so |v|·√w reads f times smaller than the same residual at nominal
-            // weight.  At f = 100 a 144 m residual declared at 125 σ reads 1.3 σ one
-            // epoch later, under the 3 σ release bar, and the line of sight then
-            // alternates between declare and clear every other epoch.  Undo the fold
-            // exactly: `gl_code_sigma_scale` is the map the assembly read for this
-            // epoch (this seam republishes it only at its end), so multiplying by it
-            // restores the row's nominal σ, and both bars measure the data rather
-            // than the response.
-            const double r = networkGrossLosUndoDeweight(
-                std::abs(v(row)) * std::sqrt(std::max(0.0, w)), gl_scale_here);
-            if (!std::isfinite(r)) continue;
-            // The requirement F2 alarm (RF-3b B5, requirement F6): the largest |v| on a
-            // row that is actually folded.  A folded row's residual should stay a
-            // measure of the fault; a growing one (hundreds of metres) is how an
-            // unbounded decoupling edge appears from outside.  Counted whether or not
-            // network.gross_los_bound is armed, so the two arms are comparable.
-            if (gl_scale_here > 1.0) {
-                const double av_f = std::abs(v(row));
-                if (std::isfinite(av_f) && av_f > tal.folded_v_abs_max_m)
-                    tal.folded_v_abs_max_m = av_f;
-            }
-            by_sat[row_sat].push_back(GrossLosSample{ row_sig, r, v(row) });
-        }
+        if (!glStationCodeRows(est, asm_res[i], est_index_of[i], x_s,
+                               stations[i].gl_code_sigma_scale, by_sat, &tal.folded_v_abs_max_m))
+            continue;
         if (by_sat.empty()) continue;
         ++tal.stations_screened;
 
@@ -434,12 +669,16 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
         for (const auto& [sat, rows] : by_sat) {
             ++tal.los_screened;
             tal.rows_screened += static_cast<long long>(rows.size());
-            const GrossLosVerdict d =
+            GrossLosVerdict d =
                 networkGrossLosAssess(rows, k, min_rows, clear_sigma, mrr_avail);
+            if (tested_edges) {
+                const auto h = handed.find({static_cast<int>(i), sat});
+                if (h != handed.end()) d = h->second->verdict;
+            }
             if (d.r_max > tal.r_max) tal.r_max = d.r_max;
             if (d.v_abs_max > tal.v_abs_max_m) tal.v_abs_max_m = d.v_abs_max;
             if (d.over) { ++tal.los_over; ++n_over_here; }
-            // Population of B1 (RF-3b B5), counted under both rules (the verdict fills
+            // What the min-rows rule decides on, counted under both rules (the verdict fills
             // it either way): LOS-epochs whose evidence clears the available bar while
             // the line of sight has fewer code rows than the configured constant.  Under
             // the fixed rule, this is what the screen cannot reach.
@@ -459,13 +698,11 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
         // 0.88-1.00, so the 0.5 default cap fires on the collapse and not on an
         // isolated line of sight.  Clears are not blocked (see the step's contract): a
         // guard that froze the release edge would leave the response with no exit.
-        // Evaluated only once the maturity horizon has opened: before that nothing can
-        // be declared, so the stand-down has nothing to guard, and emitting it through
-        // a cold start would fill the event stream with the ignition transient rather
-        // than station faults.
-        const bool sta_standdown =
-            mature && max_sta_frac < 1.0 && n_los_here > 0 &&
-            static_cast<double>(n_over_here) > max_sta_frac * static_cast<double>(n_los_here);
+        // Evaluated only once the maturity horizon has opened: before that nothing can be declared on
+        // the σ bar (the cold-start bound has a station guard of its own below), so this stand-down has
+        // nothing to guard, and emitting it through a cold start would fill the event stream with
+        // the ignition transient rather than station faults.
+        const bool sta_standdown = glStationStanddown(mature, max_sta_frac, n_los_here, n_over_here);
         if (sta_standdown) {
             ++tal.standdowns;
             ++tal.standdown_by_station[stations[i].name];
@@ -475,7 +712,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
                       fmt::format("n_over={};n_los={};reason=whole_station_not_one_los",
                                   n_over_here, n_los_here));
         }
-        // --- The station tier (RF-3b B4, requirement F4) ---------------------
+        // --- The station tier (network.gross_los_station_tier) ---------------------
         // The guard above holds only this epoch's declarations; at the next epoch, the
         // same lines of sight can declare one by one on the same evidence, turning one
         // station fault into N line-of-sight faults.  With the tier armed, the guard's
@@ -533,11 +770,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
         // clock.  Evaluated inside the horizon only, where the cold path declares.
         bool cold_standdown = false;
         if (cold_window && max_sta_frac < 1.0 && n_los_here > 0) {
-            int n_cold_over_here = 0;
-            for (const auto& [sat, d] : verdicts) {
-                (void)sat;
-                if (d.n_rows > 0 && d.v_abs_max > cold_bound) ++n_cold_over_here;
-            }
+            const int n_cold_over_here = glColdOverCount(verdicts, cold_bound);
             cold_standdown = static_cast<double>(n_cold_over_here)
                            > max_sta_frac * static_cast<double>(n_los_here);
             if (cold_standdown) {
@@ -558,7 +791,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
         passes.push_back(StationPass{ i, std::move(verdicts), sta_standdown, cold_standdown });
     }
 
-    // --- The whole-satellite stand-down (GL-2, §24.19) --------------------------
+    // --- The whole-satellite stand-down (network.gross_los_sat_standdown, §24.19) --------------------------
     // A satellite over the bar at several stations in the same epoch is not several
     // gross lines of sight; it is a satellite fault (its clock, its orbit or its code
     // bias).  In the case behind §24.19 (measured on the §24.18 arm), the per-LOS
@@ -571,20 +804,20 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     // This is the whole-station rule applied along the other axis, and it is the
     // population post-fit RAIM's cross-station consensus exists to route
     // (`network.raim_min_stations`, default 3: "a satellite so flagged at >= 3
-    // stations is refloated network-wide").  GL-2 therefore adds no response of its
-    // own; it routes the satellite to the two mechanisms the producer already has
-    // for a consensus fault:
-    //   * the per-satellite retro disc bump, by queueing the satellite into
-    //     `ctx.carry.ura_retro_sats`, the queue `NetworkSolPrep` drains into
+    // stations is refloated network-wide").  The stand-down therefore adds no response of its own to
+    // the solve (it takes the satellite's per-LOS ones back, in the Act loop below); it hands the
+    // satellite to two queues of the emission, the first the one RAIM's consensus uses, the second its own:
+    //   * the per-satellite retro disc bump, by setting the satellite's mark bit
+    //     (net::Disc::UraRetro), the queue networkSolPrep drains into
     //     `emitter.markSatDiscontinuity`, with that seam's mark-==-land semantics
     //     (a satellite absent from an emission stays pending) and its RETRO event.
-    //     NetworkSolPrep drains the queue only when one of its own arming terms is
-    //     on (the B1 retro-bump, reference-path slip marks, the datum-station slip
+    //     networkSolPrep drains the queue only when one of its own arming terms is on
+    //     (network.ura_retro_bump, reference-path slip marks, the datum-station slip
     //     re-reference, the held-basis arm, or network.gross_los_emit_exclude).
-    //     GL-2 adds no term there, so with none of them armed the queued satellites
+    //     The stand-down adds no term there, so with none of them armed the queued satellites
     //     stay pending and no mark lands;
-    //   * the per-satellite wire withhold, by queueing it into
-    //     `ctx.carry.gl2_wire_pending`, which `NetworkSolPrep` prunes out of
+    //   * the per-satellite wire withhold, by setting the satellite's
+    //     wire_prune_pending flag: networkSolPrep prunes the flagged satellites out of
     //     `sol.sats` the way the RT0-5 runaway quarantine and the RTA-10
     //     per-constellation carve-out prune theirs.  Never an epoch withhold: the
     //     epoch still emits every other satellite (adapt-and-emit).
@@ -653,7 +886,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
             GrossLosState& st = net::putLos(entities, key.first, key.second,
                                             &net::LosState::gross_los);
             st.last_seen_s = now_s;
-            // A stood-down satellite (GL-2) takes its lines of sight with it.  An
+            // A stood-down satellite takes its lines of sight with it.  An
             // already-declared one is released here: the deweight lifts, because the
             // fault is not this line of sight's, and keeping it decoupled would keep
             // removing code the solution needs (standing invariant #7's re-coupling
@@ -667,7 +900,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
                 st.clear_streak = 0;
                 ++tal.sat_los_released;
                 // The hold is part of the response, so it lifts with the response
-                // (RF-3b B2): a released line of sight must not stay frozen.
+                // (network.gross_los_bound): a released line of sight must not stay frozen.
                 gross_ev.gl_act_release.push_back({ static_cast<int>(i), sat });
                 // A cold declaration reconnects on a fresh ambiguity at every
                 // exit, this one included: its carry was harvested while the fault was in
@@ -715,13 +948,17 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
                     // carried ambiguity of a signal absent this epoch; the publish below
                     // folds the code rows.
                     gross_ev.gl_act_cold_refloat.push_back({ static_cast<int>(i), sat });
+                    std::string detail =
+                        fmt::format("n_rows={};r_max={:.1f};emitted_epochs={};"
+                                    "horizon={};episode={};deweight_sigma_x={:g};"
+                                    "response=erase",
+                                    d.n_rows, d.r_max, ctx.counters.n_emitted,
+                                    warmup_ep, st.n_declared, ctx.knobs.gl_deweight);
+                    if (tested_edges)
+                        detail += glTestedDeclare(st, now_s, clr_epochs, handed.count(key) != 0,
+                                                  tal, handed_declared, key);
                     emitEvent("gross_los_cold_declare", sat, stations[i].name, d.v_abs_max,
-                              cold_bound, "declare",
-                              fmt::format("n_rows={};r_max={:.1f};emitted_epochs={};"
-                                          "horizon={};episode={};deweight_sigma_x={:g};"
-                                          "response=erase",
-                                          d.n_rows, d.r_max, ctx.counters.n_emitted,
-                                          warmup_ep, st.n_declared, ctx.knobs.gl_deweight));
+                              cold_bound, "declare", detail);
                     continue;   // the σ-bar step has nothing to add on the declaring epoch
                 } else if (cedge == GrossLosColdEdge::Refloat) {
                     ++tal.cold_refloats;
@@ -736,7 +973,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
                                           cold_window ? 1 : 0));
                 }
             }
-            // Origin of the per-episode latency (RF-3b B5).  Stamped when an over-bar
+            // Origin of the per-episode latency.  Stamped when an over-bar
             // streak opens and cleared when it ends, so a declaration can state how
             // long the evidence stood, not only when the response acted.
             if (d.over) {
@@ -750,7 +987,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
                 st.first_over_tow    = 0.0;
                 st.first_over_age_ep = 0;
             }
-            // A station-level declaration replaces the per-LOS ones (RF-3b B4), so it
+            // A station-level declaration replaces the per-LOS ones, so it
             // forbids new per-LOS declarations at that station for as long as it
             // stands, as the guard does for one epoch.  Releases stay allowed (the
             // step's own contract).
@@ -758,8 +995,13 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
                 gl_sta_tier && stationDeclaredGross(ctx, static_cast<int>(i));
             const bool allow =
                 mature && !sta_standdown && !sat_down && !sta_declared_now;
+            // Under network.gross_los_tested_edges a release needs the hold-off's tested epochs, and
+            // a clear reading that is not a test neither counts nor resets.
+            const int clr_need =
+                tested_edges ? networkGrossLosHoldoffClearEpochs(clr_epochs, st.redeclare_n) : clr_epochs;
+            if (tested_edges && st.gross && d.under_clear && !d.testable) ++tal.te_untested_epochs;
             const GrossLosEdge edge =
-                networkGrossLosStep(st, d, dec_epochs, clr_epochs, se.time.tow, allow);
+                networkGrossLosStep(st, d, dec_epochs, clr_need, se.time.tow, allow, tested_edges);
             if (edge == GrossLosEdge::Suppressed) {
                 if (!mature)        ++tal.suppressed_warmup;
                 else if (sat_down)  ++tal.sat_los_suppressed;
@@ -773,28 +1015,32 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
                 ++tal.declared_by_station[stations[i].name];
                 ++tal.declared_by_sat[sat];
                 // --- The response (decoupling edge) --------------------------
-                // Deferred here and applied by @ref networkGrossLosAct (RF-3b B3).  The
+                // Deferred here and applied by @ref networkGrossLosAct.  The
                 // Full phase calls it at the end of this same pass (byte-identical to
                 // the unsplit screen); the split phases call it after the carry
                 // harvest.  Either way it runs after the harvest, because a
-                // local_carry entry erased or frozen before the harvest would be
+                // carried level (net::ArcState::amb) erased or frozen before the harvest would be
                 // re-stashed.
                 gross_ev.gl_act_declare.push_back({ static_cast<int>(i), sat });
-                // Per-episode latency (RF-3b B5), in over-bar screened epochs, from the
+                // Per-episode latency, in over-bar screened epochs, from the
                 // first epoch over the bar to the declaration.
                 const long long lat = static_cast<long long>(st.first_over_age_ep);
                 tal.declare_latency_sum_ep += lat;
                 if (lat > tal.declare_latency_max_ep) tal.declare_latency_max_ep = lat;
-                emitEvent("gross_los_declare", sat, stations[i].name, d.r_max, k, "declare",
-                          fmt::format("n_over={};n_rows={};min_rows_eff={};"
-                                      "v_abs_max_m={:.3f};sigs={};episode={};"
-                                      "deweight_sigma_x={:g};response={};latency_ep={};"
-                                      "first_over_tow={:.1f};wire_latency_ep={}",
-                                      d.n_over, d.n_rows, d.min_rows_eff, d.v_abs_max,
-                                      d.signals.empty() ? "-" : d.signals,
-                                      st.n_declared, ctx.knobs.gl_deweight,
-                                      gl_bound ? "hold" : "erase", lat,
-                                      st.first_over_tow, gl_emit_excl ? 0 : 1));
+                std::string detail =
+                    fmt::format("n_over={};n_rows={};min_rows_eff={};"
+                                "v_abs_max_m={:.3f};sigs={};episode={};"
+                                "deweight_sigma_x={:g};response={};latency_ep={};"
+                                "first_over_tow={:.1f};wire_latency_ep={}",
+                                d.n_over, d.n_rows, d.min_rows_eff, d.v_abs_max,
+                                d.signals.empty() ? "-" : d.signals,
+                                st.n_declared, ctx.knobs.gl_deweight,
+                                gl_bound ? "hold" : "erase", lat,
+                                st.first_over_tow, gl_emit_excl ? 0 : 1);
+                if (tested_edges)
+                    detail += glTestedDeclare(st, now_s, clr_epochs, handed.count(key) != 0,
+                                              tal, handed_declared, key);
+                emitEvent("gross_los_declare", sat, stations[i].name, d.r_max, k, "declare", detail);
                 st.first_over_age_ep = 0;
             } else if (edge == GrossLosEdge::Clear && st.cold) {
                 // The re-coupling edge of a cold declaration: the
@@ -806,23 +1052,32 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
                 ++n_cold_edges_ep;
                 gross_ev.gl_act_release.push_back({ static_cast<int>(i), sat });
                 gross_ev.gl_act_cold_refloat.push_back({ static_cast<int>(i), sat });
+                std::string detail =
+                    fmt::format("n_rows={};v_abs_max_m={:.3f};declared_tow={:.1f};"
+                                "episode={};reseed=erase",
+                                d.n_rows, d.v_abs_max, st.declared_tow, st.n_declared);
+                if (tested_edges) detail += glTestedRelease(st, now_s, clr_need);
                 emitEvent("gross_los_cold_release", sat, stations[i].name, d.r_max, clear_sigma,
-                          "release",
-                          fmt::format("n_rows={};v_abs_max_m={:.3f};declared_tow={:.1f};"
-                                      "episode={};reseed=erase",
-                                      d.n_rows, d.v_abs_max, st.declared_tow, st.n_declared));
+                          "release", detail);
             } else if (edge == GrossLosEdge::Clear) {
                 ++tal.cleared;
                 ++n_cleared_ep;
                 gross_ev.gl_act_release.push_back({ static_cast<int>(i), sat });
+                std::string detail =
+                    fmt::format("n_rows={};v_abs_max_m={:.3f};declared_tow={:.1f};"
+                                "episode={}",
+                                d.n_rows, d.v_abs_max, st.declared_tow, st.n_declared);
+                if (tested_edges) detail += glTestedRelease(st, now_s, clr_need);
                 emitEvent("gross_los_clear", sat, stations[i].name, d.r_max, clear_sigma,
-                          "clear",
-                          fmt::format("n_rows={};v_abs_max_m={:.3f};declared_tow={:.1f};"
-                                      "episode={}",
-                                      d.n_rows, d.v_abs_max, st.declared_tow, st.n_declared));
+                          "clear", detail);
             }
         }
     }
+
+    // A line of sight the within-epoch tier left out that the screen did not then declare (a guard
+    // read the re-solve differently): left out for one epoch, and counted.
+    if (tested_edges)
+        tal.te_left_not_declared += static_cast<long long>(handed.size() - handed_declared.size());
 
     // --- Absence: the streak reset and the absent-satellite edge ----------------
     // Standing invariant #1: a declared line of sight that stops being observed does
@@ -835,7 +1090,14 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
         const bool here = seen.count(key) != 0;
         if (here) return false;
         gs.over_streak  = 0;   // absence is not evidence either way
-        gs.clear_streak = 0;
+        // Under network.gross_los_tested_edges an absent epoch is an untested one: it neither counts
+        // toward a release nor resets it.
+        if (tested_edges && gs.gross) {
+            ++gs.untested_ep;
+            ++tal.te_untested_epochs;
+        } else {
+            gs.clear_streak = 0;
+        }
         const double gap = now_s - gs.last_seen_s;
         if (gap <= max_gap_s) return false;
         if (gs.gross && gs.cold) {
@@ -861,7 +1123,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
                       fmt::format("unseen_s={:.1f};declared_tow={:.1f};episode={}",
                                   gap, gs.declared_tow, gs.n_declared));
             // The expiry is the other exit from a declaration, so it drops the hold too
-            // (RF-3b B2); otherwise a frozen prior would stay on a line of sight the
+            // (network.gross_los_bound); otherwise a frozen prior would stay on a line of sight the
             // screen has stopped tracking (standing invariant #1's absent-satellite edge).
             gross_ev.gl_act_release.push_back(key);
         }
@@ -874,7 +1136,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     tal.currently_gross = now_gross;
     if (now_gross > tal.max_concurrent) tal.max_concurrent = now_gross;
 
-    // --- The emission's contributor set (RF-3b B3, requirement F3) ----------------
+    // --- The emission's contributor set (network.gross_los_emit_exclude) ----------------
     // In the Full phase the screen runs after the emit seams, so a declaration first
     // affects the wire one epoch later, and the rows that triggered it have already
     // been emitted.  With the seam split, this pass runs before the emission, and a
@@ -893,8 +1155,8 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     // mark, so the consumer is told the contributor set changed instead of seeing an
     // unsignalled step.
     if (gl_emit_excl) {
-        // Under network.gross_los_emit_edges the mark lands at the edges of a declaration only
-        // (card GLM): an onset (a line of sight leaves the contributor set) and a re-seed of the
+        // Under network.gross_los_emit_edges the mark lands at the edges of a declaration only:
+        // an onset (a line of sight leaves the contributor set) and a re-seed of the
         // carried ambiguity (the cold bound's edges).  Off, every excluded epoch is marked.
         const bool edges = ctx.knobs.gl_emit_edges;
         std::map<std::string, int> contrib, excluded, onset;
@@ -980,7 +1242,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
         }
         if (edges) {
             // A re-seed at an epoch the satellite has no excluded line of sight left (the cold
-            // release or expiry): the emitted values step there (card GLM, A0), so it is marked.
+            // release or expiry): the emitted values step there, so it is marked.
             // With too few contributors or none this epoch the mark goes to the queue directly,
             // which lands it at the satellite's next emission.
             for (const std::string& sat : reseed) {
@@ -1045,7 +1307,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
     // parallel produce reads a settled map (the phase_sigma_scale contract).
     networkGrossLosPublishScales(ctx, stations);
 
-    // The Full phase applies the deferred response here (RF-3b B3), at the
+    // The Full phase applies the deferred response here, at the
     // post-harvest site, so its ordering matches the unsplit screen.  When split, the
     // Act half runs from its own call after the harvest.
     if (phase == GrossLosPhase::Full)
@@ -1064,7 +1326,7 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
 }
 
 // ---------------------------------------------------------------------------
-// The deferred response: the post-harvest half (RF-3b B3)
+// The deferred response: the post-harvest half
 // ---------------------------------------------------------------------------
 
 void networkGrossLosAct(NetworkRunContext& ctx,
@@ -1084,8 +1346,8 @@ void networkGrossLosAct(NetworkRunContext& ctx,
     //     measured cost: with only a folded code row left to determine them, the freed
     //     states re-level from an under-determined epoch, the folded row's residual
     //     can grow to hundreds of metres, and the clear test then never passes, so
-    //     such a declaration ends by expiry rather than release (2 of 7 in the
-    //     RF-3 measurement).
+    //     such a declaration ends by expiry rather than release (2 of 7 when
+    //     this was measured).
     const auto respond = [&](int si, const std::string& sat) {
         const std::size_t i = static_cast<std::size_t>(si);
         if (i >= stations.size() || i >= asm_res.size()) return;
@@ -1168,7 +1430,7 @@ void networkGrossLosAct(NetworkRunContext& ctx,
 
     for (const auto& [si, sat] : gross_ev.gl_act_declare) respond(si, sat);
     // A station declaration applies the same response to every satellite the station
-    // was last seen screening, as one verdict rather than N sequential ones (RF-3b B4).
+    // was last seen screening, as one verdict rather than N sequential ones.
     // A station release queues a release for each of those satellites.
     for (const auto& [si, declared] : gross_ev.gl_act_station) {
         const auto* sit = net::get(ctx.entities.stations, StationId{si}, &net::StationState::gross_los);
@@ -1204,7 +1466,7 @@ void networkGrossLosAct(NetworkRunContext& ctx,
              it != ctx.entities.arcs.end() && net::arcOfLos(it->first, si, sat); ++it)
             it->second.gl_hold_amb.reset();
     }
-    // --- Re-apply the hold over whatever the harvest re-stashed (RF-3b B2).  This
+    // --- Re-apply the hold over whatever the harvest re-stashed (network.gross_los_bound).  This
     //     makes the prior fixed with zero process noise; without it, the harvest would
     //     re-level the held column from the same under-determined epoch as the erase,
     //     and the bound would have no effect.  The held iono entries are re-applied
@@ -1298,14 +1560,14 @@ void networkGrossLosColdBoundRunEnd(const NetworkRunContext& ctx,
  * @brief Run-end section: the gross line-of-sight screen.
  *
  * The gross line-of-sight screen: denominators, declarations and releases, the
- * guards, the response, the RF-3b per-rule lines, the GL-2 satellite stand-downs and the
+ * guards, the response, the lines of the sub-rules, the satellite stand-downs and the
  * identity tables. The folded-row count is summed from the stations into a local copy of
  * the tallies (it was summed into the run context).
  *
- * Gate: each section under its own condition, as in the teardown: always; `g.epochs > 0
- * && g.rows_screened == 0`; `g.los_screened > 0 && g.los_over == 0`;
- * `ctx.knobs.amb_float_kf`; always (a block); `g.declared > 0 && g.rows_deweighted ==
- * 0`; `g.los_screened > 0`; `ctx.knobs.gl2_on`.
+ * Gate: `ctx.knobs.gl_on`; with the screen off nothing prints.  Inside it each part has its own condition:
+ * always; `g.epochs > 0 && g.rows_screened == 0`; `g.los_screened > 0 && g.los_over == 0`, else
+ * `g.los_over > 0 && g.declared == 0`; `ctx.knobs.amb_float_kf`; always (a block);
+ * `g.declared > 0 && g.rows_deweighted == 0`; `g.los_screened > 0`; `ctx.knobs.gl2_on`.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -1354,10 +1616,14 @@ static int networkGrossLosScreenRunEnd(const NetworkRunEndView& v) {
                       "against a window that carries a known gross line of sight.");
         else if (g.los_over > 0 && g.declared == 0)
             log->warn("Network (gross-LOS screen): {} LOS-epoch(s) cleared the bar but NOTHING "
-                      "was declared — the evidence never persisted {} consecutive epoch(s).  "
-                      "That is the persistence gate doing its job on heavy tails, or it is "
-                      "the gate starving a real fault that flickers; the |v|/σ distribution "
-                      "in network_pf_rows.csv is what separates the two.",
+                      "was declared on it: the evidence did not persist {} consecutive "
+                      "epoch(s), or a guard held the declaration (the lines on the guards "
+                      "count those), or the line of sight was declared otherwise (by the "
+                      "cold-start bound, or before a warm resume).  In the first case it is "
+                      "the persistence gate doing its job on heavy tails, or the gate "
+                      "starving a real fault that flickers; the |v|/σ distribution in "
+                      "network_pf_rows.csv (network.trace_postfit_rows) is what separates the "
+                      "two.",
                       g.los_over, config_.getNetworkConfig().gross_los_epochs);
         log->info("Network (gross-LOS screen) GUARDS: {} LOS-epoch(s) held by the MATURITY "
                   "horizon ({} emitted epochs) and {} by the WHOLE-STATION stand-down, which "
@@ -1383,13 +1649,13 @@ static int networkGrossLosScreenRunEnd(const NetworkRunEndView& v) {
             log->info("Network (gross-LOS screen): on the float vehicle the T4 attribution "
                       "drops a carried arc instead of erasing it, so the gross screen's erase is "
                       "the stronger response of the two.");
-        // --- Per-rule readout (docs/record/refound/RF-3_code_row_qc_2026-09-22.md §4 B5,
-        //     requirement F6; RF-3b).  Every line prints in both states of the sub-knob
-        //     it reports on.  The populations a rule targets (B1's short-row count over
-        //     the bar, B2's largest folded |v|, releases and expiries) are counted in both
-        //     states, so an arm that leaves a rule off still states the population it
-        //     would have reached (invariant #4).  The counts of a rule's own actions (B2
-        //     holds, B3 exclusions, B4 station declarations) move only with it on.
+        // --- Per-rule readout (docs/record/refound/RF-3_code_row_qc_2026-09-22.md §4 B5).
+        //     The lines of min_rows_rule, bound, emit_exclude and station_tier print in both states of
+        //     their key; the two lines of gross_los_emit_edges print only with it on.  The populations
+        //     a rule targets (the short-row count over the bar, the largest folded |v|, releases and
+        //     expiries) are counted in both states, so an arm that leaves a rule off still states the
+        //     population it would have reached (invariant #4).  The counts of a rule's own actions
+        //     (holds, emission exclusions, station declarations) move only with it on.
         {
             const NetworkConfig& gnc3 = config_.getNetworkConfig();
             const bool mrr_av = gnc3.gross_los_min_rows_rule
@@ -1502,7 +1768,7 @@ static int networkGrossLosScreenRunEnd(const NetworkRunEndView& v) {
             log->info("Network (gross-LOS screen): {} by {} ({} distinct): {}",
                       what, axis, v.size(), line);
         };
-        // --- Whole-satellite stand-down (§24.19, GL-2) -------------------------
+        // --- Whole-satellite stand-down (§24.19) -------------------------
         if (ctx.knobs.gl2_on) {
             log->info("Network (gross-LOS, GL-2 whole-SATELLITE stand-down): {} satellite "
                       "stand-down edge(s) and {} release(s) over {} epoch(s) with at least "
@@ -1554,11 +1820,11 @@ static int networkGrossLosScreenRunEnd(const NetworkRunEndView& v) {
 /**
  * @brief Run-end section: the gross line-of-sight screen's cold-start bound.
  *
- * The table's row for the cold-start bound of the gross line-of-sight screen;
- * the report is the overload above, which a unit test calls directly.
+ * The second section of the subsystem's one row (networkGrossLosRunEnd below); the report is the
+ * overload above, which a unit test calls directly.
  *
- * Gate: none of its own: the row calls the report above on every run, as the teardown
- * did, and that report applies its own.
+ * Gate: none of its own: the section calls the report above on every run, and that report
+ * applies its own.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -1572,12 +1838,56 @@ static int networkGrossLosColdBoundRunEnd(const NetworkRunEndView& v) {
     return 0;
 }
 
+/**
+ * @brief Run-end section: the tested edges of the gross line-of-sight screen
+ *        (@c network.gross_los_tested_edges).
+ *
+ * The declaring epoch's leave-out (left out, declared on it, held by a guard, declared with the rows in,
+ * failed re-solves, a spent budget), the untested epochs of standing declarations, the re-declarations
+ * inside the window and the longest hold-off.  With network.raim_within_epoch off a warning says what still acts.
+ *
+ * Gate: @c network.gross_los_tested_edges set in the configuration; silent otherwise.
+ *
+ * @param v The run at its end (network/runend/RunEnd.hpp).
+ * @return 0 (this report does not set the exit code).
+ */
+static int networkGrossLosTestedEdgesRunEnd(const NetworkRunEndView& v) {
+    const NetworkRunContext& ctx = v.ctx;
+    const GnssConfig& config_ = v.config;
+    const std::shared_ptr<spdlog::logger>& log = v.log;
+
+    if (!log || !config_.getNetworkConfig().gross_los_tested_edges) return 0;
+    if (!ctx.knobs.gl_tested_edges) {
+        log->warn("Network (gross-LOS, tested edges): INERT.  network.gross_los_tested_edges was set "
+                  "while network.gross_los_screen is off; the run is the unarmed run.");
+        return 0;
+    }
+    const auto& g = ctx.counters.gross_los;
+    log->info("Network (gross-LOS, tested edges): {} line(s) of sight left out of their declaring epoch "
+              "in {} within-epoch re-solve(s); {} of them declared on the verdict handed over, {} held "
+              "by a guard on the re-solve (left out for one epoch).  {} declaration(s) with the rows "
+              "still in the declaring epoch's solve (a cold carry, network.raim_within_epoch off, a "
+              "failed re-solve or a decision that differed); {} failed re-solve(s) undone; {} epoch(s) "
+              "with the tier's re-solve budget spent before this class.",
+              g.te_left_out, g.te_resolves, g.te_left_declared, g.te_left_not_declared,
+              g.te_declared_in_solve, g.te_resolve_failed, g.te_budget_left);
+    log->info("Network (gross-LOS, tested edges): {} untested epoch(s) of standing declarations "
+              "(neither counted nor reset); {} re-declaration(s) within {:g} s of a release; longest "
+              "hold-off {} tested epoch(s).",
+              g.te_untested_epochs, g.te_redeclared, kGrossLosRedeclareWindow_s, g.te_holdoff_max_ep);
+    if (!config_.networkRaimWithinEpoch())
+        log->warn("Network (gross-LOS, tested edges): network.raim_within_epoch is off, so no declaring "
+                  "epoch is re-solved; the tested release and the hold-off still act.");
+    return 0;
+}
+
 // Run-end report of this subsystem: its sections in print order (
 // declared in network/qc/GrossLos.hpp).
 int networkGrossLosRunEnd(const NetworkRunEndView& v) {
     return networkRunEndSections(v, {
         networkGrossLosScreenRunEnd,
-        networkGrossLosColdBoundRunEnd
+        networkGrossLosColdBoundRunEnd,
+        networkGrossLosTestedEdgesRunEnd
     });
 }
 

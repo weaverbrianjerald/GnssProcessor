@@ -43,6 +43,7 @@
 #include <string>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -123,9 +124,9 @@ LocalCarry carryAt(double value_abs, const std::shared_ptr<PlHarvestBlock>& blk,
     lc.value_abs   = value_abs;
     lc.var         = blk ? blk->C(idx, idx) : 1.0;
     lc.last_seen_s = 0.0;
-    lc.coupling    = {CoupledShared{SharedParamKind::PhaseBias, "G01", "L1C", 0, 0, 'C',
+    lc.coupling    = {gnss_test::coupledShared(SharedParamKind::PhaseBias, "G01", "L1C", 0, 0, 'C',
                                     /*sh_layer=*/0, /*coeff=*/-1.0, /*s_prev=*/0.5,
-                                    /*p_prev=*/0.01}};
+                                    /*p_prev=*/0.01)};
     lc.blk     = blk;
     lc.blk_idx = idx;
     return lc;

@@ -7,27 +7,27 @@
  * latch), so "the station's primary pair" and "the pair whose two signals are
  * both on the constellation's ionosphere-free pin bands" name the same two
  * signals.  The extra-band scoping uses the same vocabulary: an extra-band signal is one whose
- * band is neither band of the pin pair; on the RF-0hv GPS posture that is band 5
+ * band is neither band of the pin pair; on GPS that is band 5
  * against the pinned L1/L2.
  *
- * The pin pair is the BIA product's satellite clock-reference pair, the same source
- * @c ReceiverBiasResolver::resolveReceiverBias uses to decide whether a receiver code
- * bias is a reference-band DCB or an extra-band IFB, and the one @c PppModel reads
- * for the clock-ref band lock.  Reading it here keeps one definition of "the pin
- * pair's bands" across the producer.
+ * The pin pair is the BIA product's satellite clock-reference pair (@c PppModel reads it for the clock-ref band lock)
+ * or, where the product names none and the caller passes the configuration, the stand-in of
+ * @c estimation.receiver_code_bias_stand_in: one rule with @c ReceiverBiasResolver::resolveReceiverBias, which decides
+ * by it whether a receiver code bias is a reference-band DCB or an extra-band IFB.  With no bias file and the stand-in
+ * off, as in the two reference files, there is no pin pair and nothing is extra-band.
  *
- * Two knobs consume it, both in `network/driver/ApplicationNetworkAssembly.cpp`:
+ * The keys that consume it:
  *
- *  - `network.cycle_slip.mw_detect_pairs` (L5P knob A) scopes which Melbourne-
- *    Wubbena pairs the network forms, in the PASS-A slip scan;
- *  - `network.extra_band_code_sigma_scale` (L5P knob B) scales the code sigma of
- *    an extra-band signal, where the row weights are formed in
- *    @c Application::networkSplitStation_.
+ *  - `network.cycle_slip.mw_detect_pairs` scopes which Melbourne-
+ *    Wubbena pairs the network forms, in the PASS-A slip scan (network/slip/PassASlipScan.cpp);
+ *  - `network.extra_band_code_sigma_scale` and `network.extra_band_phase_sigma_scale` scale the code and the
+ *    phase sigma of an extra-band signal, where the row weights are formed in
+ *    @c networkSplitStation (network/assembly/StationSplit.cpp).
  *
- * @ref GnssProcessor::networkPinBandsFor "networkPinBandsFor" is also read by network/solve/ClockLevel.cpp.
+ * @ref GnssProcessor::networkPinBandsFor "networkPinBandsFor" is also read by ClockLevel.cpp and SignalRosterSites.cpp.
  *
- * The predicates are pure and are unit-tested directly
- * (tests/test_network_extra_band_scope.cpp); only @ref GnssProcessor::networkPinBandsFor "networkPinBandsFor"
+ * The predicates are pure and are unit-tested directly (tests/network/test_extra_band_code_sigma.cpp,
+ * test_mw_detect_pair_scope.cpp); only @ref GnssProcessor::networkPinBandsFor "networkPinBandsFor"
  * touches global state, and it only reads the product cache.
  */
 #ifndef GNSS_PROCESSOR_NETWORK_EXTRA_BAND_SCOPE_HPP
@@ -43,7 +43,7 @@ class GnssConfig;
  * @struct NetworkPinBands
  * @brief The two RINEX band digits of one constellation's ionosphere-free pin pair.
  *
- * Band digits, not band names: '1' and '2' for GPS on the RF-0hv posture, '1'
+ * Band digits, not band names: '1' and '2' for GPS, '1'
  * and '5' for Galileo.  A default-constructed value is invalid and means "this
  * constellation's pin pair could not be resolved"; every consumer treats it as
  * "change nothing", not as "every band is extra".
@@ -77,15 +77,15 @@ struct NetworkPinBands {
  *         extra-band scopes (the split's code and phase deweights, the wide-lane pair scope) pass the configuration:
  *         without a product pair they then read the stand-in pair of estimation.receiver_code_bias_stand_in, through
  *         the one rule (ReceiverBiasResolver::referenceBandDigits), so their keys act without a bias file.
- * @return The pin bands, or an invalid value when the constellation has no
- *         clock-reference entry or its signals are malformed.
+ * @return The pin bands, or an invalid value when the constellation has no clock-reference entry (and, with a
+ *         configuration, no stand-in either) or its signals are malformed.
  */
 NetworkPinBands networkPinBandsFor(char system_char, const GnssConfig* reference_config = nullptr);
 
 /**
  * @brief Is @p signal on a band that is neither band of the pin pair?
  *
- * Pure.  The B5D definition of an extra-band signal, applied to one RINEX
+ * Pure.  The definition of an extra-band signal, applied to one RINEX
  * observation code.  An invalid @p pin answers false for every signal: nothing
  * is extra-band when the pin pair is unknown, so a consumer keeps its
  * pre-knob behaviour instead of acting on a guess.
@@ -119,13 +119,13 @@ bool networkMwPairInPrimaryScope(const std::string& sig1, const std::string& sig
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the extra-band code deweight.
+ * @brief Run-end report: the extra-band phase and code deweights.
  *
- * The extra-band code deweight: code rows folded at the scaled sigma and rows
- * left unscaled, summed from the stations into the report's own two counts (they were
- * summed into the run context).
+ * First the phase rows folded at the scaled sigma, then the code rows folded at theirs and the code
+ * rows left unscaled for want of a pin pair, each summed from the stations.
  *
- * Gate: returns 0 at once unless `config_.networkExtraBandCodeSigmaScale() > 1.0`.
+ * Gate: each part has its own, `config_.networkExtraBandPhaseSigmaScale() > 1.0` for the phase and
+ * `config_.networkExtraBandCodeSigmaScale() > 1.0` for the code.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).

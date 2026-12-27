@@ -3,8 +3,8 @@
  * @brief The smoothed phase-bias hold's clock clone: the pure advance and
  *        re-harvest of a clone row, and the two seams that run them each epoch.
  *
- * Seam contract: free functions over the run context that own no state; every clone
- * lives in @c ctx.carry.smh_clone.
+ * Seam contract: free functions over the run context that own no state; every clone lives in the
+ * satellite-signal table (@c SatSignalState::smh_clone and @c smh_block, network/state/Entities.hpp).
  */
 
 #include "network/emit/PbHoldClone.hpp"
@@ -86,7 +86,7 @@ void queueBlockBirth(NetworkRunContext& ctx, const std::string& key, const PbHol
     net::emplaceSig(entities, key, &SG::smh_block_pending, q);
 }
 
-/// The engagement test (section 9 of the smoothed-hold design) for a clone of either map: @c Withdrawn when the
+/// The engagement test for a clock clone or a block clone: @c Withdrawn when the
 /// temporal clock anchor's guard decoupled the parent clock this epoch, @c Disengaged when its fold was not the
 /// anchored one (the constellation's pinned clock exempt), otherwise @c None.
 PbHoldCloneDeath engagementDeath(const NetworkRunContext& ctx, const PbHoldClone& c) {
@@ -126,9 +126,11 @@ PbHoldCloneStep pbHoldCloneAdvanceRow(const PbHoldCloneInputs& in, const std::st
     }
     // The row's own keys (the parent clock for the clock row; the clock and the band pair
     // for the block member's phase-visible row).
-    std::vector<std::string> own_key(own.size());
+    // The carried identities of the own keys and of the terms (the strings converted once, here);
+    // a text that is not an identity has no stashed row, no fold inflation and matches no own key.
+    std::vector<std::optional<CarryKey>> own_key(own.size());
     for (std::size_t i = 0; i < own.size(); ++i)
-        own_key[i] = sharedCarryKey(own[i].kind, sat, own[i].signal);
+        own_key[i] = carryKeyOf(own[i].kind, sat, own[i].signal);
     std::vector<std::pair<int, double>> pterms;
     std::vector<PbHoldCloneTerm>        kept;         // pinned and outside-block terms
     std::map<char, double>              out_clk_def;  // clock-family deficit of those terms
@@ -136,8 +138,8 @@ PbHoldCloneStep pbHoldCloneAdvanceRow(const PbHoldCloneInputs& in, const std::st
     double tu_var  = 0.0;                             // kappa terms outside the block
     double rev     = 0.0;                             // the border's revision along the row
     for (const PbHoldCloneTerm& tm : row_terms) {
-        const std::string key = termKey(tm);
-        const auto pit = xe->p_of_key.find(key);
+        const std::optional<CarryKey> key = carryKeyOf(tm.kind, tm.sat, tm.signal);
+        const auto pit = key ? xe->p_of_key.find(*key) : xe->p_of_key.end();
         if (pit != xe->p_of_key.end()) {
             // A stashed dense key: the one rule (S updated, D re-attributed through P).
             pterms.emplace_back(pit->second, tm.coeff);
@@ -163,7 +165,7 @@ PbHoldCloneStep pbHoldCloneAdvanceRow(const PbHoldCloneInputs& in, const std::st
         // all but name, which the design forbids: the clone dies (so does a row whose other
         // own key, a phase bias of the block member's pair, is there).
         for (std::size_t i = 0; i < own_key.size(); ++i) {
-            if (key == own_key[i]) {
+            if (key && own_key[i] && *key == *own_key[i]) {
                 out.death       = PbHoldCloneDeath::ParentOutside;
                 out.outside_own = static_cast<int>(i);
                 return out;
@@ -171,7 +173,7 @@ PbHoldCloneStep pbHoldCloneAdvanceRow(const PbHoldCloneInputs& in, const std::st
         }
         ++out.n_outside;
         const double nan   = std::numeric_limits<double>::quiet_NaN();
-        const auto   qo    = xe->q_outside.find(key);
+        const auto   qo    = key ? xe->q_outside.find(*key) : xe->q_outside.end();
         const double prior = in.prior_of ? in.prior_of(tm) : nan;
         const double post  = (col >= 0 && in.post_of_col) ? in.post_of_col(col) : nan;
         if (col < 0 || qo == xe->q_outside.end() || !std::isfinite(prior)
@@ -233,8 +235,8 @@ PbHoldCloneStep pbHoldCloneAdvanceRow(const PbHoldCloneInputs& in, const std::st
     out.value = value - rev;
     out.var   = var + xr.var_add + dep_var + tu_var;
     // The fold's inflation along the functional, g'Qg over the own keys, when every one of
-    // them is in S (for the clock alone, its q).  The seam's off-diagonal noise lists pairs
-    // of distinct S columns only; its diagonal is in q_s.  On the clone epoch a
+    // them is in S (for the clock alone, its q).  q_off lists pairs of distinct S columns only (their diagonal is in
+    // q_s); of its two sources only a seam's pairs join two keys of one satellite.  On the clone epoch a
     // cloned clock's walk is the walk factor's, not a Q of the rows' epoch, so Q is read
     // from the exact coupling epoch over the same S index space (W stays the modelled walk since
     // birth).
@@ -243,7 +245,7 @@ PbHoldCloneStep pbHoldCloneAdvanceRow(const PbHoldCloneInputs& in, const std::st
     std::vector<int> own_s(own.size(), -1);
     bool all_s = !own.empty();
     for (std::size_t i = 0; i < own.size(); ++i) {
-        const auto pp = xe->p_of_key.find(own_key[i]);
+        const auto pp = own_key[i] ? xe->p_of_key.find(*own_key[i]) : xe->p_of_key.end();
         if (pp != xe->p_of_key.end()) own_s[i] = xe->s_of_p[static_cast<std::size_t>(pp->second)];
         if (own_s[i] < 0) all_s = false;
     }
@@ -414,8 +416,8 @@ CouplingExactEpoch pbHoldCloneOnClones(const CouplingExactEpoch& xe,
         out.clone_s.clear();
         return out;
     }
-    // A pair touching a moved key would put a walk on a clone (the seam's level noise; a
-    // seam satellite is never cloned, so this is a guard).
+    // A pair touching a moved key would put a walk on a clone.  The pairs are a seam's level noise (a seam satellite
+    // is never cloned) or, with network.clock_pivot_frame_q, the pivot's walk that two clocks share, dropped here.
     out.q_off.erase(std::remove_if(out.q_off.begin(), out.q_off.end(),
                                    [&](const std::tuple<int, int, double>& t) {
                                        const int a = std::get<0>(t), b = std::get<1>(t);
@@ -566,12 +568,12 @@ void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& nep) {
     net::SatSignalTable& sigs = ctx.entities.sat_signals;   // the clones
     net::NetworkEntities& entities = ctx.entities;   // written: sat_signals
     const long long ep = static_cast<long long>(ctx.counters.n_loop_epochs);
-    // Amendment A1: a row still pending from an earlier epoch never reached
+    // With the shared history, a row still pending from an earlier epoch never reached
     // its compression; it takes the per-row term before it advances (no-op off).
     const bool shx_on = ctx.knobs.carry_cpl_shx;
     if (shx_on) networkSharedHistoryFinalizeHoldRows(ctx, ep - 1);
 
-    // The clone lives while its parent's anchor is engaged (section 9).  A clock that the temporal clock anchor's
+    // The clone lives while its parent's anchor is engaged.  A clock that the temporal clock anchor's
     // guard decoupled this epoch (a trip, a gap, a retired frame), or one whose fold this
     // epoch was not the anchored one (LOOSE, or no clock prior folded), kills the clone
     // before the exact route reads the epoch: the LOOSE fold's q is a datum device, and
@@ -609,8 +611,8 @@ void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& nep) {
     // by retiring at them, before the exact route reads the epoch.  A re-reference withholds
     // the key's prior (no frame-free step exists); a new anchor tenure without one is a
     // continuous handover, whose pin at the successor's ledger value steps the family by an
-    // undeclared amount.  The key bridges on the phase-clock transfer and the birth is queued
-    // for this epoch's stash, on the new frame.  (The emitter's marks are read at the hold.)
+    // undeclared amount.  What the key emits does not change (a block clone never writes); the birth is
+    // queued for this epoch's stash, on the new frame.  (The emitter's marks are read at the hold.)
     {
         const auto& pa_reref   = ctx.carry.phase_anchor_reref;
         const auto& eq34_reref = eq34_reref_ev;
@@ -664,7 +666,8 @@ void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& nep) {
     in.desc_of_p.assign(static_cast<std::size_t>(std::max<Eigen::Index>(0, xe0.P.rows())), PbHoldCloneTerm{});
     for (const CarryPrior& cp : ctx.carry.prev_carry) {
         if (cp.kind == SharedParamKind::VtecSh) continue;
-        const auto pit = xe0.p_of_key.find(sharedCarryKey(cp.kind, cp.sat, cp.signal));
+        const std::optional<CarryKey> key = carryKeyOf(cp.kind, cp.sat, cp.signal);
+        const auto pit = key ? xe0.p_of_key.find(*key) : xe0.p_of_key.end();
         if (pit == xe0.p_of_key.end() || pit->second < 0
             || static_cast<std::size_t>(pit->second) >= in.desc_of_p.size()) continue;
         PbHoldCloneTerm& d = in.desc_of_p[static_cast<std::size_t>(pit->second)];
@@ -683,7 +686,7 @@ void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& nep) {
             if (a == E.active.end() || a->second.p < 0 || a->second.col < 0) continue;
             clone_of_p[a->second.p] = a->second.col;
         }
-        // BCL-a: the bias clones that stood in with a walk, the same way (empty off).
+        // The bias clones that stood in with a walk, the same way (none without network.carry_coupling_bias_clone).
         for (const std::string& key : E.xstandin) {
             const auto a = E.xactive.find(key);
             if (a == E.xactive.end() || a->second.p < 0 || a->second.col < 0) continue;
@@ -782,8 +785,8 @@ void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& nep) {
     Eigen::MatrixXd ccl_K, ccl_B;
     bool ccl_reg = false;
     std::map<char, PbHoldCloneTerm> ccl_pin;
-    // The regression is over Y = the clones and the shared history (equal to the
-    // clones off); these rows hold no history term, and r_C' B' r_C over Y's clone block is
+    // The regression is over Y = the clones and the shared history (equal to the clones with the
+    // shared history off).  For a row without a history term, r_C' B' r_C over Y's clone block is
     // Var(c | s') with the history marginalized, the correct per-row marginal.
     const Eigen::Index ccl_n0 = est.numShared() - est.numBorderNuisance();
     // With history columns registered this epoch the rows carry history terms
@@ -819,7 +822,7 @@ void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& nep) {
         return true;
     };
     // Re-express one advanced row; false (the row is then killed RowFailed) when it has clone
-    // terms and the regression is unavailable.  A no-op off (clone_of_p empty).  With the shared history,
+    // terms and the regression is unavailable.  A no-op unless ccl_need holds.  With the shared history,
     // the row's Y coefficients (clones and history) are kept pending in @p sh, projected onto
     // the history at the harvest's end, instead of adding r' B' r to the row now.
     const auto ccl_marg = [&](PbHoldCloneStep& st, PbHoldCloneShx& sh) {
@@ -892,7 +895,7 @@ void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& nep) {
                 return;
             }
         }
-        // The frame-free passed motion (section 10): the parent's step against the prior
+        // The frame-free passed motion: the parent's step against the prior
         // mean the solve folded (a declared frame step moved that mean in place, so it is
         // not a step) minus the revision of x0.  A parent with no folded prior cannot be
         // measured; the engagement test above leaves only the unanchored case, so this is
@@ -925,7 +928,7 @@ void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& nep) {
         if (st.deficit_orphan) ++ctx.counters.smh_deficit_orphan;
         if (st.parent_in_s) c.W += st.dW;
         else                c.w_valid = false;
-        // The instruments: Phi = c(t|t) - x0(t|t), and the posterior variance of the
+        // The second instrument (Phi was accumulated above, frame-free): the posterior variance of the
         // increment c(t) - c(t0) = (e_c + m)' x + const, sigma2 + g' Sigma g.
         const Eigen::Index pc = pcol;
         std::map<Eigen::Index, double> g;
@@ -940,7 +943,7 @@ void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& nep) {
                 q += ga * gb * Sig(a, b);
             }
         }
-        c.vpost = c.var + c.shx.pendingVar(ep) + q;   // X2b: the pending share is the row's
+        c.vpost = c.var + c.shx.pendingVar(ep) + q;   // the pending share is the row's
     });
 
     // The block clones, both rows on one lifetime.  The clock row takes the smoothed-hold clone's
@@ -1099,7 +1102,7 @@ void networkPbHoldCloneHarvest(NetworkRun& run, const NetworkEpoch& nep) {
     double now_s = TimeUtils::continuousGpsSeconds(nep.se.time);
     // ---- End of the bindings ----
     if (!ctx.knobs.emit_pb_hold_smoothed) return;
-    // Amendment A1: the harvest's end, earlier in the epoch, projected every
+    // With the shared history, the harvest's end, earlier in the epoch, projected every
     // row the update kept pending; a row it did not reach takes the per-row term here, before
     // the re-harvest (no-op off and when every row was projected).
     networkSharedHistoryFinalizeHoldRows(ctx, static_cast<long long>(ctx.counters.n_loop_epochs));
@@ -1166,8 +1169,8 @@ void networkPbHoldCloneHarvest(NetworkRun& run, const NetworkEpoch& nep) {
         t.coeff = -1.0;                // x0 = v - (-1)(c - s_prev) = c
         const auto sit = stash.find(parent);
         const auto pit = pinned.find(parent);
-        // Section 9: born only while the temporal clock anchor holds the clock after this epoch's
-        // guard, so every fold the clone passes is an anchored one.
+        // Born only while the temporal clock anchor holds the clock after this epoch's guard, so every fold
+        // the clone passes is an anchored one.  A clone on the pinned clock needs no anchor.
         bool engaged = true;
         if (ctx.knobs.cta_on) {
             const auto ait = ctx.carry.clk_anchor.sat.find(c.sat);
@@ -1175,7 +1178,7 @@ void networkPbHoldCloneHarvest(NetworkRun& run, const NetworkEpoch& nep) {
                       && !ctx.carry.clk_anchor.tripped.count(c.sat);
         }
         if (stash_now && pit != pinned.end()) {
-            t.s_prev = pit->second;    // the pinned clock: exactly known, a transfer of zero
+            t.s_prev = pit->second;    // the pinned clock: exactly known, a passed motion of zero
             t.p_prev = 0.0;
             ++ctx.counters.smh_births_pinned;
         } else if (stash_now && sit != stash.end() && engaged) {
@@ -1206,7 +1209,7 @@ void networkPbHoldCloneHarvest(NetworkRun& run, const NetworkEpoch& nep) {
         c.W          = 0.0;
         c.w_valid    = true;
         // The stated phase-visible variance of the key at birth and the clock's share of
-        // it: the inputs of G3's predicted hidden fraction f rho_D (section 5).
+        // it, for the clone trace (pd0_m2, f0).
         {
             const auto rc = pcc.row.find(parent);
             const auto rp = pcc.row.find(sharedCarryKey(SharedParamKind::PhaseBias, c.sat, c.signal));

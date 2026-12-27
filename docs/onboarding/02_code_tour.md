@@ -242,7 +242,7 @@ events wired to it.
 State families as armed (born: the configuration arms the family's birth site; the core layout is logged above):
   slant ionosphere:     born no (processing.uncombined_enabled); label IONO:; snapshot ION; initial std filter.initial_std.ionosphere = 5; ...
   ...
-  ambiguity:            born yes (every processed phase row); label AMB:; snapshot AMB; initial std GnssConfig::getAmbiguityStd() = 1000 (no JSON key; ...
+  ambiguity:            born yes (every processed phase row); ... initial std filter.initial_std.ambiguity = 1000 ...
   ...
   satellite code bias:  born yes (estimation.estimate_sat_biases); label SATB:; snapshot SATB; initial std filter.initial_std.sat_bias = 10; Q random walk, ...
   ...
@@ -371,13 +371,16 @@ new code goes:
 | 3 | `RealTimeEngine.cpp` (the driver) | The `ppp_state_` sync, the active-system filter, the producer's declared signal roster (`refreshDeclaredRoster_()`, in `RealTimeEngineSsrBreaks.cpp`), then `PppModel::computeModels()`, the same modelling as post-processing |
 | 4 | `RealTimeEngineAdmit.cpp` | The corrections-ready startup gate |
 | 5 | `RealTimeEngineSsrDiag.cpp` | Observability of the correction stream |
-| 6 | `RealTimeEnginePrepare.cpp` | Conditioning of the measurement set before the predict (broadcast-grade drop, WLS clock seed, BSSD re-gauge) |
+| 6 | `RealTimeEnginePrepare.cpp` | Conditioning of the measurement set before the predict (broadcast-grade drop, WLS clock seed, BSSD re-gauge); a satellite without its stream records in `RealTimeEngineUnrecorded.cpp`, the gross-row test in `RealTimeEngineGrossRows.cpp` |
 | 7 | `RealTimeEngine.cpp` (the driver) | `KalmanFilter::predict()` or `predictAided()` |
-| 8 | `RealTimeEngineSlipQc.cpp` | Cycle slips |
-| 9 | `RealTimeEngineSsrBreaks.cpp` | Reaction to jumps or resets of the correction provider |
-| 10 | `RealTimeEngineEstimate.cpp` | Kalman update loop, constraints, ambiguity resolution, traces |
+| 8 | `RealTimeEngineSlipQc.cpp` | Cycle slips; the TurboEdit repair is in `RealTimeEngineTurboEdit.cpp`, the other tests it calls in `RealTimeEngineThreeCarrier.cpp` and `RealTimeEngineGfJump.cpp`, the response to a wind-up restart in `RealTimeEngineWindUpRestart.cpp` |
+| 9 | `RealTimeEngineSsrBreaks.cpp` | Reaction to jumps or resets of the correction provider; the tests that keep a satellite's phase are in `RealTimeEngineKeepHolds.cpp`, the phase-bias reactions in `RealTimeEnginePhaseBiasStep.cpp` |
+| 10 | `RealTimeEngineEstimate.cpp` | Kalman update loop, constraints, ambiguity resolution, traces; the network's ionosphere and wet delay in `RealTimeEngineNetworkAtmosphere.cpp`, the detached hold in `RealTimeEngineDetachedHold.cpp`, the ambiguity level check in `RealTimeEngineAmbLevel.cpp` |
 | 11 | `RealTimeEngineSsrDiag.cpp` | The per-satellite consumer readout |
 | 12 | `RealTimeEngineStateSnap.cpp` | `writeStateSnapshot_()`: the filter-state snapshot, when configured |
+
+The run end of the replay, the live user and the network's built-in user is reported by `logUserRunEndReport()`
+(`RealTimeEngineRunEnd.cpp`); a plain real-time run reports in `flush()`.
 
 An epoch ends early only by returning false: from an admission gate (rows 2 and 4), or
 in the driver itself on an empty epoch, a failed state sync, an epoch with no

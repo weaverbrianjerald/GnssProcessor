@@ -82,6 +82,7 @@ struct SsrSatSpec {
     Eigen::Vector3d delta_rac{Eigen::Vector3d::Zero()};        ///< Orbit RAC delta (m).
     double          c0_m{0.0};                                 ///< Clock C0 (m).
     int             iode{-1};                                  ///< Broadcast IODE of the orbit; -1 = unknown.
+    int             clock_iode{-1};                            ///< The clock record's own broadcast-record stamp (a network's iode= token); -1 = none.
     /// True for a decoded clock that applies only with an orbit of the same IOD-SSR; false for a
     /// network clock, which applies on its own.
     bool            clock_needs_orbit{false};
@@ -424,6 +425,7 @@ inline void writeSsrSatellite(GnssProcessor::SsrCorrectionStore& store, const Ss
         SsrClockCorrection c;
         c.sat                    = s.sat;
         c.c0                     = s.c0_m;
+        c.iode                   = s.clock_iode;
         c.received_time          = t_oc;
         c.epoch_time             = t_oc;
         c.iod_ssr                = st.iod_ssr;

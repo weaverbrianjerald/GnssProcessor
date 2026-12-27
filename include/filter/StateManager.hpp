@@ -370,7 +370,7 @@ namespace GnssProcessor {
          * reseed, that partition persists for the rest of the arc.
          *
          * Refuses a frozen (pivot) row, identified by a diagonal ≤ 0: the BSSD
-         * pivot's iono state is held at (0, 0) and is left undisturbed.
+         * pivot's iono state is held at variance 0 and is left undisturbed.
          *
          * @param satellite Satellite identifier.  No-op when it has no iono state.
          * @param new_variance Requested diagonal (m²), a floor the current variance is
@@ -523,8 +523,8 @@ namespace GnssProcessor {
         /**
          * @brief Mark a set of satellites as BSSD pivots (state-freeze).
          *
-         * The BSSD S-transform freezes the pivot's per-(sat, signal) states
-         * (ionosphere, ambiguities and sat-biases) at value=0, variance=0.
+         * PivotManager freezes the pivot's states (ionosphere, ambiguities and sat-biases) at variance=0.  A
+         * handover sets their values to 0; an ionosphere or sat-bias state born at the pivot keeps its seed.
          * This set tells @c getProcessNoiseMatrix() to skip Q for every
          * per-satellite state of these satellites (ionosphere and iono rate,
          * ambiguities, satellite code and phase biases, satellite clock), so
@@ -1015,7 +1015,7 @@ namespace GnssProcessor {
          *    innovations (typically cold-start @c initial_std.sat_bias²).
          *
          * Refuses a frozen (pivot) row, identified by a diagonal ≤ 0: PivotManager
-         * holds the BSSD pivot's sat-bias at (0, 0), so this logs a warning and
+         * holds the BSSD pivot's sat-bias at variance 0, so this logs a warning and
          * leaves the pivot constraint intact.
          *
          * @param key Existing key "satellite|signal".  No-op when unknown.
@@ -1246,8 +1246,8 @@ namespace GnssProcessor {
         // satellite id in the separate map @c phase_colour_indices_ (labelled "PCOL:"),
         // seeded 0 and never written back by the network, so the linearization point
         // stays 0 and the solved local correction is the estimate itself.  The network
-        // carries the estimate between epochs (NetworkCarryState::pc_carry); the
-        // StateManager holds only the column.  Unused in every non-network mode.
+        // carries the estimate between epochs (NetworkCarryState::pc_carry) and keeps only the column here.
+        // The user's state (estimation.phase_colour_state) has its value and variance here, like any other state.
         // -------------------------------------------------------------------
 
         /// @brief Index of a satellite's phase-colour state, or -1 if absent.
@@ -1256,9 +1256,9 @@ namespace GnssProcessor {
         int getPhaseColourIndex(const std::string& satellite) const;
 
         /// @brief Read-only map satellite -> phase-colour state index.
-        /// @return The satellite-to-index map of the phase-colour family; empty outside the
-        ///         network producer.  Valid for the lifetime of the manager, but its contents
-        ///         change as states are added or pruned.
+        /// @return The satellite-to-index map of the phase-colour family; empty where no such
+        ///         column is armed (GnssConfig::phaseColourColumnArmed).  Valid for the lifetime of the
+        ///         manager, but its contents change as states are added or pruned.
         const std::map<std::string, size_t>& getPhaseColourStates() const;
 
         /// @brief Append a phase-colour state for @p satellite at value 0 and variance
@@ -1270,8 +1270,10 @@ namespace GnssProcessor {
         size_t addPhaseColourState(const std::string& satellite, double initial_var_m2);
 
         /// @brief The stationary standard deviation of the user's phase-colour state at @p elevation_deg:
-        ///        network.phase_colour_sigma_zen_m / sin(max(e, network.phase_colour_elev_floor_deg)); the zenith
-        ///        value when the elevation is not finite.
+        ///        sigma_zen / sin(max(e, floor)), with the values in force in this filter
+        ///        (GnssConfig::userColourSigmaZenM and GnssConfig::userColourElevFloorDeg, which name the keys and
+        ///        the runs that read them); the zenith value when the elevation is not
+        ///        finite.
         /// @param elevation_deg Elevation (deg).
         /// @return The standard deviation (m).
         double phaseColourStationaryStd(double elevation_deg) const;
@@ -1473,6 +1475,20 @@ namespace GnssProcessor {
          * @return The number of states reset (0 when the satellite has none).
          */
         std::size_t resetRxSatCodeBiasStatesToPrior(const std::string& satellite);
+
+        /**
+         * @brief Return one receiver-satellite code-bias state to the prior.
+         *
+         * As @ref resetRxSatCodeBiasStatesToPrior for the one state @p key ("<satellite>|<code signal>"):
+         * value 0, variance @c initial_std.rx_sat_code_bias², every cross-covariance 0, the learned
+         * mark cleared, one reset and one reset satellite counted, the state logged.  The satellite's
+         * other signals are left alone.  The built-in user calls this when the stream's code bias of
+         * that satellite and signal steps (a discontinuity or a freshness flip).
+         *
+         * @param key Key "<satellite>|<code signal>".  No-op when the state does not exist.
+         * @return True when a state was reset.
+         */
+        bool resetRxSatCodeBiasStateToPrior(const std::string& key);
 
         /**
          * @brief Mark a receiver-satellite code-bias state as learned.
@@ -1769,7 +1785,7 @@ namespace GnssProcessor {
         Eigen::MatrixXd covariance_;                //!< State covariance matrix.
         LogManager& log_manager_;                   //!< Reference to logging manager.
         const GnssConfig& config_;                  //!< Read-only configuration reference.
-        bool is_baseline_{ false };                 //!< True when configured for baseline (DD) mode: no clock/tropo/iono/system-offset states.
+        bool is_baseline_{ false };                 //!< Baseline (DD) mode: no clock, ISB, iono or absolute ZWD state.
         std::map<std::string, int> last_ssr_discontinuity_; //!< Last-seen SSR phase-bias discontinuity counter per "sat|signal" key.
         ReinflateCounters reinflate_counters_{};    //!< Raised / kept counts per re-inflation.
 
@@ -1839,6 +1855,14 @@ namespace GnssProcessor {
          * @param from_store       True when the value and variance come from the store.
          * @return The state index.
          */
+        /**
+         * @brief The body of both resets: one state of the family to the prior, logged.
+         * @param key     Key "<satellite>|<code signal>".
+         * @param raw_idx Its state index.
+         * @return True when the state was reset (false on an index out of bounds).
+         */
+        bool resetOneRxSatCodeBias_(const std::string& key, size_t raw_idx);
+
         size_t addRxSatCodeBiasStateWithVariance_(const std::string& key, double initial_value,
                                                   double initial_variance, bool from_store);
 

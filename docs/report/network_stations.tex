@@ -1,0 +1,500 @@
+\documentclass[main.tex]{subfiles}
+\begin{document}
+\ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
+\section{Station tests and station positions}\label{sec:net-stations}
+% ============================================================
+%  Station tests and station positions: band identity, measurement
+%  admission, the two rules on a station's normal block, the
+%  estimated position offset, the station verdict, the return of a
+%  station, and the earthquake response.
+%  A code signal observed by one station is in network.tex,
+%  section sec:net-cbdatum.
+% ============================================================
+\providecommand{\enuR}{\bm{R}_{\mathrm{ENU}}}  % rotation from east, north, and up to the Earth-fixed frame
+\providecommand{\staoff}{\delta\rxpos}         % offset of a station from its held coordinate
+\providecommand{\stamed}{\operatorname*{med}}  % median
+
+A station can fail as a whole. Its file can contain one band in the columns of another, its antenna can move, or one of
+its bands can disappear. Such a fault reaches the corrections of every satellite that the station tracks. The network
+therefore tests each station at three points of an epoch (\Cref{tab:sta-tests}). A test removes the smallest unit that
+contains the fault, for example one constellation at one station. The network solves the epoch without this unit and
+takes it back when the fault ends. \dcref{sec:net-qc}{The chapter on quality control} describes the tests of epochs,
+satellites, and lines of sight.
+
+Each station has a \emph{held coordinate}, the position at which the network evaluates its models. The network also
+estimates a small offset from this coordinate (\Cref{sec:sta-position}), and the station verdict reads the offset.
+
+The rank test always runs, and the reference configurations sharpen it. The other tests of \Cref{tab:sta-tests} and the
+position offset are off by default and on in the reference configurations. \Cref{tab:sta-settings} lists the settings.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\linewidth}l>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}@{}}
+\toprule
+Test & Section & Reads & Removes & Return \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{On the observations}} \\ \addlinespace[2pt]
+Band identity & \ref{sec:sta-band} & Doppler shifts, phases of a third band & a constellation at the station &
+  after \SI{600}{s} of sound epochs \\ \addlinespace[2pt]
+Measurement admission & \ref{sec:sta-admission} & code against its modeled value & one band of a satellite at the station &
+  at the fifth sound epoch in a row \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{On the normal block of the station}} \\ \addlinespace[2pt]
+One-band rule & \ref{sec:sta-block} & bands with phase rows & the receiver phase bias from the block &
+  with the second band \\ \addlinespace[2pt]
+Rank test & \ref{sec:sta-block} & pivots of the block & the station from this epoch & at the next epoch that passes \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{After the solve}} \\ \addlinespace[2pt]
+Station verdict & \ref{sec:sta-verdict} & residuals, refused integers, position offset & the station from the next epoch on &
+  after a proof of its data (\Cref{sec:sta-return}) \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{At several points of the epoch}} \\ \addlinespace[2pt]
+Earthquake response & \ref{sec:sta-open} & phase changes between epochs, residuals & no data, it frees the position offset &
+  when the offset is stable \\
+\bottomrule
+\end{tabular}
+\caption{Tests of a station in the order of an epoch.}\label{tab:sta-tests}
+\end{table}
+\codenote{\texttt{Application::networkProcessEpoch\_} in \texttt{network/driver/ApplicationNetworkEpoch.cpp}}
+
+\subsection{Band identity}\label{sec:sta-band}
+
+A receiver, or the software that writes its file, can put the measurements of one band into the columns of another. The
+network converts a phase to meters with the wavelength of the named band. If the file counts its cycles in the same
+wavelength, the phase in meters is right, and the model errs mainly in the ionosphere factor. This error follows the
+slant ionosphere and grows too slowly for the slip tests.
+
+The band-identity test compares every band that the network uses at a station with a reference band. The reference is
+the band with the lowest number in its signal names, L1 for GPS and E1 for Galileo. In this section index 1 denotes the
+reference band and index 2 the band under test.
+
+\paragraph{Doppler shift.}
+The Doppler shift $f^\sat_{\mathrm{D},\sigl}$ of a signal is proportional to its carrier frequency $f_\sigl$. For each
+satellite the test compares the ratio of the two shifts with the ratio of the two frequencies:
+\begin{equation}
+w^\sat = \frac{f^\sat_{\mathrm{D},2}}{f^\sat_{\mathrm{D},1}} - \frac{f_2}{f_1} .
+\label{eq:sta-doppler}
+\end{equation}
+The range rate and the clock rates cancel in the first ratio, so $w^\sat$ is near zero for a sound band. Galileo E6 in
+the E5a columns gives $w^\sat = 0.8117 - 0.7468 = 0.0649$. A satellite fails when $|w^\sat|$ exceeds 0.03. The test needs
+both shifts, and the one on band 1 must reach \SI{300}{Hz} in magnitude.
+
+\paragraph{Third band.}
+Many stations write no Doppler shift on the second band. For Galileo the network therefore has a second test, which
+reads the phase of a third band. This band is E5, the joint signal of E5a and E5b, or E5b alone at a station without E5.
+The other constellations have the Doppler test only.
+
+Let index 3 denote the third band and let all phases be in meters. Bands 1 and 3 give the slant ionosphere $\hat I^\sat$
+up to a constant. The combination $y^\sat$ shows whether band 2 agrees with it:
+\begin{equation}
+\hat I^\sat = \frac{\phaseo^\sat_1-\phaseo^\sat_3}{\mu_3-1}, \qquad
+y^\sat = \phaseo^\sat_2-\phaseo^\sat_1+(\mu_2-1)\,\hat I^\sat .
+\label{eq:sta-third}
+\end{equation}
+The ionosphere factors $\mu_\sigl$ are those of \dcref{eq:iono-scaling}{the notation section}. Range, clocks, and
+troposphere cancel in both values. For a sound band 2 the value of $y^\sat$ stays constant. When its column holds a
+signal with the factor $\mu'$, the value $-y^\sat$ follows $\hat I^\sat$ with the slope $\delta\mu=\mu'-\mu_2$. Galileo
+E6 in the E5a columns gives $\delta\mu=-0.275$.
+
+The test fits this slope to the last 30 minutes of each satellite. After a gap of more than \SI{45}{s}, or a step of
+more than \SI{5}{cm} in $y^\sat$ or \SI{15}{cm} in $\hat I^\sat$, the fit starts again. A satellite counts after 10
+minutes, once the standard deviation of its slope is at most 0.03. Three satellites with $|\delta\mu|>0.12$ make the test
+fail. The wrong column can also be that of band 3, which the network does not use. The constellation therefore stays when
+the Doppler shifts or the E5b phases show that bands 1 and 2 are sound.
+
+Neither test sees E5 or E5b in the E5a columns, because these frequencies lie close to E5a. E5b gives $w^\sat=0.019$ and
+$\delta\mu=-0.090$, and E5 gives less.
+
+\paragraph{Response.}
+An epoch fails in the Doppler test when one satellite fails. After \SI{90}{s} of failed epochs in a row the
+constellation leaves the network at this station. The third-band test takes the constellation out at its first failure,
+because its fit already covers at least 10 minutes.
+
+At the exit the network erases the states that it carries for the constellation at this station
+(\dcref{sec:net-carry}{the carry chapter}). It also releases the integers that it holds there
+(\dcref{sec:net-ringfix}{the chapter on integer fixing}). When GPS fails, the whole station leaves in this way, because
+GPS defines the receiver clock.
+\deviation{When the whole station leaves, the network keeps its position offset (\Cref{sec:sta-position}). An offset that
+the wrong data have moved is still there at the return.}
+
+Both tests go on reading the withheld data. The constellation returns after \SI{600}{s} of sound epochs in a row. An
+epoch is sound when at least one test judges three or more satellites and neither finds a fault in bands 1 and 2.
+\codenote{\texttt{networkBandIdentity} and \texttt{bandIdentityStep} in \texttt{network/assembly/BandIdentity.cpp},
+\texttt{thirdBandSlope} and \texttt{thirdBandVerdict} in \texttt{network/assembly/BandIdentityThird.cpp}}
+
+\subsection{Measurement admission}\label{sec:sta-admission}
+
+Some receivers displace the code and the phase of a channel together, by hundreds of meters or more. Such an offset
+cancels in every difference between code and phase. As long as it stays constant, it also cancels between epochs, so no
+slip test sees it. The admission test therefore compares the code with its modeled value $\hat\code^\sat_{\rx,\sigl}$.
+This value is the sum of range, satellite clock, relativity, hydrostatic delay, antenna corrections, and tides:
+\begin{equation}
+u^\sat_{\rx,\sigl} = \code^\sat_{\rx,\sigl}-\hat\code^\sat_{\rx,\sigl}, \qquad
+z^\sat_{\rx,\sigl} = u^\sat_{\rx,\sigl} - \stamed_{j}\Bigl(\stamed_{\sigl'}\,u^{\,j}_{\rx,\sigl'}\Bigr) .
+\label{eq:sta-admission}
+\end{equation}
+The inner median runs over the codes of satellite $j$ and gives each satellite one vote. The outer median runs over the
+satellites of the station and removes the receiver clock. Because the modeled value contains no estimated state, the test
+works from the first epoch of a satellite on. The wet delay, the slant ionosphere, the inter-system offset, the biases,
+and multipath remain in $z$. They set a lower limit for a useful bound.
+
+A band of a satellite fails when $|z|$ of one of its codes exceeds \texttt{network.adm\_bound\_m} (default
+\SI{1000}{m}, reference value \SI{300}{m}). The network then leaves out the code and the phase of this band at the
+station. The test goes on reading the band and admits it at the fifth epoch in a row within the bound.
+With \texttt{network.amb\_float\_drop\_jump\_by\_signal} (default off, on in the reference configurations) the band returns
+with a new ambiguity (\dcref{eq:veh-cover}{the cover of a measured break}). Without it a band that returns within
+\SI{900}{s} takes up the value and the variance from before the exclusion.
+
+The test needs four satellites, because the median of fewer can be the outlier itself. With fewer satellites a band
+that the test has refused stays out, and every other band enters the epoch untested. When more than half of the
+satellites fail, the median itself is in doubt. The network then leaves out every tested band of the station for this
+epoch.
+\codenote{\texttt{networkMeasurementAdmission} in \texttt{network/assembly/MeasurementAdmission.cpp}}
+
+\subsection{Normal block of a station}\label{sec:sta-block}
+
+The network eliminates the private parameters of a station through its normal block $\Nrr$ (\dcref{sec:net-schur}{the
+elimination section}). A singular block would spoil the solution of the whole epoch. The one-band rule repairs one cause
+of a singular block. For every other cause the rank test refuses the station.
+
+\paragraph{One-band rule.}
+When no satellite of constellation $g$ has phase on two bands at the station, the data cannot see a common shift
+$\kappa$ of the constellation's slant ionospheres. On the remaining band $\sigl$ two other parameters absorb the shift:
+\begin{equation}
+I^\sat_{\rx,1}\mapsto I^\sat_{\rx,1}+\kappa\quad(\sat\in\satset{g}),\qquad
+\sLight\,\delta t^{(g)}_\rx\mapsto\sLight\,\delta t^{(g)}_\rx-\mu_\sigl\,\kappa,\qquad
+\delta_{\rx,\sigl}\mapsto\delta_{\rx,\sigl}+2\mu_\sigl\,\kappa .
+\label{eq:sta-oneband}
+\end{equation}
+No code row and no phase row of this band changes. For GPS the receiver clock takes the place of the inter-system offset
+$\sLight\,\delta t^{(g)}_\rx$, and the offsets of the other constellations compensate the change of the clock.
+
+Without a carried value for one of these parameters the block is singular, and the rank test would refuse the whole
+station. The rule therefore takes the receiver phase bias $\delta_{\rx,\sigl}$ out of the block and holds it at its
+initial value. At a datum receiver the chain datum already pins this bias (\dcref{sec:net-phasedatum}{the section on the
+chain datum}), so its column stays in the block. When the second band returns, the network erases every value that it
+carries for the parameters of \Cref{eq:sta-oneband} and estimates them again.
+
+\paragraph{Rank test.}
+Before a station enters the solve, the network factors its block with pivoting, $\Nrr=\Lmat\Dmat\Lmat^{\Tr}$. At this
+point the block contains the observations, the pins of the datum, and the priors of the station's parameters. The held
+integers enter after the test, so they cannot hide a rank defect.
+
+The network refuses the station when the smallest pivot is not positive or lies below $10^{-12}$ of a reference pivot. By
+default the reference is the largest pivot. A datum pin has a weight of $10^{10}\,\mathrm{m}^{-2}$ and inflates it. With
+\texttt{network.station\_pd\_pin\_aware} the reference is the median pivot, which a few pins do not move.
+
+Rounding can hide a singular block, because it gives the null pivot a random sign and size. A second test therefore
+measures each pivot $d_k$ in units of the rounding error that the factorization can carry into it:
+\begin{equation}
+\varrho_k = \frac{d_k}{n\,\varepsilon\,\Bigl(\sum_i |v_{ki}|\sqrt{(\Nrr)_{ii}}\,\Bigr)^2},
+\qquad \bm{v}_k=\Lmat^{-\Tr}\bm{e}_k .
+\label{eq:sta-rankfloor}
+\end{equation}
+Here $n$ is the size of the block, $\varepsilon=2.2\times10^{-16}$ the machine precision, and $\bm{e}_k$ a unit vector.
+Both indices count in pivot order. The pivot $d_k=\bm{v}_k^{\Tr}\Nrr\bm{v}_k$ is the information along $\bm{v}_k$. A
+pivot of pure rounding has $\varrho_k<1$, and a sound pivot stands orders of magnitude higher. When any $\varrho_k$ lies
+below \texttt{network.station\_pd\_rank\_floor} (default 0, reference value 10), the network refuses the station. A
+refused station misses this epoch only.
+\codenote{\texttt{networkSplitStation} in \texttt{network/assembly/StationSplit.cpp},
+\texttt{networkStationSingleBandReturn} in \texttt{network/solve/StationEntry.cpp},
+\texttt{NetworkNormalEquations::pivotRounding} in \texttt{network/solve/NormalEquations.cpp},
+\texttt{networkAssemblyConsume} in \texttt{network/solve/SolveStations.cpp}}
+
+\subsection{Constrained station position}\label{sec:sta-position}
+
+An error of the held coordinate enters every row of the station. The ambiguities, the clock, and the wet delay absorb
+part of it, and the network can then decide a wrong integer. It therefore estimates an offset $\staoff_\rx$ from the
+held coordinate, with the components $\delta r_{\rx,a}$ in east, north, and up. The offset adds the term
+$-(\los^\sat_\rx)^{\Tr}\enuR\,\staoff_\rx$ to every code and phase row, where $\enuR$ rotates east, north, and up into
+the Earth-fixed frame. The network still evaluates its models at the held coordinate, so every row stays linear in the
+offset.
+
+The station carries the offset from epoch to epoch in its joint block (\dcref{eq:veh-block}{the block of all carried
+states}). After a solve the \emph{harvest} stores the estimate for the next epoch. The harvests start when the network has
+emitted six epochs (\dcref{sec:net-vehicle-epoch}{the steps of an epoch}). Each component has the prior
+\begin{equation}
+\delta r_{\rx,a}\sim N\bigl(0,\,\sigma_a^2\bigr)\;\;\text{before the first harvest}, \qquad
+\delta r_{\rx,a}\sim N\bigl(\widehat{\delta r}_{\rx,a},\,v_{\rx,a}+q_a\dt\bigr)\;\;\text{after it},
+\label{eq:sta-prior}
+\end{equation}
+with the estimate $\widehat{\delta r}_{\rx,a}$ of the last harvest, its variance $v_{\rx,a}$, and the process noise
+$q_a$. When a station returns after a gap, its offset keeps the last value, with a variance of at most $\sigma_a^2$.
+
+With the reference values the offset is a constant whose prior has a standard deviation of \SI{1}{mm} in east and north
+and \SI{2}{mm} in up. A coordinate that is wrong by centimeters moves the offset by several of these standard deviations
+and still leaves residuals. The station verdict reads both.
+
+\paragraph{Frame.}
+A no-net-translation condition keeps the network in the frame of the held coordinates. At the harvest of epoch $k$ the
+network takes the mean change of a \emph{frame set} $\mathcal{F}$ of stations and subtracts it from the offset of every
+station:
+\begin{equation}
+\bm{m}_k=\frac{1}{|\mathcal{F}|}\sum_{\rx\in\mathcal{F}}\enuR\bigl(\widehat{\staoff}_{\rx,k}-\widehat{\staoff}_{\rx,k-1}\bigr), \qquad
+\widehat{\staoff}_{\rx,k}\leftarrow\widehat{\staoff}_{\rx,k}-\enuR^{\Tr}\bm{m}_k ,
+\label{eq:sta-frame}
+\end{equation}
+with $\enuR$ evaluated at each station. The frame set contains the stations that carried an offset at both epochs, so a
+station that joins or leaves does not move the frame. A station that has returned after a verdict stays outside the set.
+\codenote{\texttt{networkStationPositionBlockCols}, \texttt{stationPositionPriorRow}, and
+\texttt{networkHarvestRxPosition} in \texttt{network/carry/StationPositionPrior.cpp}}
+
+\subsection{Station verdict}\label{sec:sta-verdict}
+
+After each solve the station verdict puts every station into one of three states: \emph{in}, \emph{suspect}, or
+\emph{out}. When a station is out, the network withholds its data at the input from the next epoch on, as if the station
+had stopped. Four rules can take a station out. The first joins two tests of the residuals, and the others collect
+evidence over windows of time.
+
+\paragraph{Residual rule.}
+The network RAIM splits the weighted phase residuals of the epoch into effects of stations, satellites, and single lines
+of sight (\dcref{eq:qc-medpolish}{the median polish of the residuals}). The verdict measures how far the effect
+$\alpha_\rx$ of a station stands above the others, in units of a robust standard deviation:
+\begin{equation}
+\zeta_\rx=\frac{\alpha_\rx-\stamed_j\alpha_j}{1.4826\,\stamed_j\bigl|\alpha_j-\stamed_i\alpha_i\bigr|} .
+\label{eq:sta-prominence}
+\end{equation}
+The congruence test (\dcref{sec:stoch-instruments}{the instruments section}) asks whether a shift of the station
+explains the residuals of its code and phase. Its statistic $t_\rx$ is a variance ratio with expectation one. The two
+tests act in turn:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item A station with $\zeta_\rx>40$ becomes \emph{suspect}. From the next epoch on it is neither datum receiver nor
+      parent of a satellite in the tree of the chain datum, as long as another station can take the role. Its data stay
+      in the solve, because the congruence test reads their residuals. After 30 minutes without such a value the station
+      is \emph{in} again.
+\item A suspect station with $t_\rx>4$ goes \emph{out}.
+\end{itemize}
+In the reference configurations the congruence test runs at every tenth epoch, and at three epochs in a row when the
+earthquake response opens a group (\Cref{sec:sta-open}). The rule starts to read a station 10 minutes after its first
+congruence test, and only once that test has formed its empirical scale.
+
+\paragraph{Window rules.}
+Three more rules take a station out directly, without the state \emph{suspect}. The first two read windows of 10 minutes
+and the third windows of 30 minutes. The last two need two windows in a row beyond their bounds. For the first rule
+\texttt{network.station\_verdict\_fraction\_windows} sets this number (default 1, reference value 2).
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \emph{Refused integers.} The ring fix refuses a link whose float lies too far from an integer
+      (\dcref{sec:net-ringfix}{the chapter on integer fixing}). A link is one station, one satellite, and a pair of
+      phase signals. A fault of the station shifts its floats and raises the share of refused links. The rule fires when
+      this share stands 0.3 or more above the median share of all stations. It skips the first hour of a station. The
+      shares also scatter while the network converges. The rule therefore waits for a window in which the median station
+      has no refused link and holds at least half of its links.
+\item \emph{Pull.} The rule measures the position offset in units of the standard deviations of its first prior,
+      $\chi_\rx=\bigl(\sum_a(\widehat{\delta r}_{\rx,a}/\sigma_a)^2\bigr)^{1/2}$. It fires when $\chi_\rx$ reaches 5 and
+      the offset exceeds \SI{2}{cm} horizontally or \SI{4}{cm} in height. The second condition protects a sound station,
+      because with the reference values a horizontal offset of \SI{5}{mm} already gives $\chi_\rx=5$. After a return the
+      rule pauses for an hour.
+\item \emph{Noise} (\texttt{network.station\_verdict\_variance}, default off). The rule compares the mean weighted
+      squared residual of a station with its level in the station's first two hours. It fires when the phase reaches 4
+      times and the code 5 times this level in the same window.
+\end{itemize}
+
+\paragraph{Stop of the network.}
+After a stop of the whole network all stations enter again at once, which looks like a fault of each of them. The
+verdict therefore starts the evidence of every rule again after a stop of more than 10 minutes. A station that is out
+stays out.
+\codenote{\texttt{stationVerdictStep}, \texttt{networkStationVerdict}, and \texttt{networkStationVerdictWithhold} in
+\texttt{network/qc/StationVerdict.cpp}, \texttt{robustProminence} in \texttt{network/qc/RobustStats.hpp}}
+
+\subsection{Return of a station}\label{sec:sta-return}
+
+A station that is out has no residuals in the network, so the tests above cannot judge its data. A user of its own, the
+\emph{station user}, proves the data. It works like the built-in user (\dcref{sec:net-user}{the chapter on the user}),
+processes the withheld data with the network's corrections, and estimates one static position.
+
+\paragraph{Proof.}
+The proof has settled when all of the following hold at one epoch:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The user has held fixed ambiguities at each of the last 60 epochs.
+\item Its stated standard deviations are at most \SI{3}{mm} in east and north and \SI{10}{mm} in up.
+\item Its mean positions over the last six windows of 10 epochs agree within \SI{5}{mm} in east and north and
+      \SI{20}{mm} in up.
+\item The mean square of its standardized residuals over these windows is at most 3.0 for the code and 0.38 for the
+      phase.
+\end{itemize}
+
+\paragraph{Coordinate.}
+The station has moved when the settled position lies more than \SI{2}{cm} from the held coordinate horizontally. The
+settled position, height included, then becomes the held coordinate. In every other case the station returns at the old
+coordinate. Height is the weak component of the proof, so the network only reports an offset of more than \SI{4}{cm} in
+height alone.
+
+\paragraph{Fresh start.}
+A returning station starts without memory. The network erases its carried states and removes its edges from the tree of
+the chain datum. The position offset starts at zero again, with the standard deviations that the proof stated. For one hour the
+station cannot be the datum receiver.
+
+\paragraph{Final exit.}
+An exit is \emph{final} in four cases:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The proof has not settled within three hours.
+\item The station goes out for the third time.
+\item The pull takes it out after a return, because such a station keeps moving.
+\item The rule on refused integers or on noise takes it out after a return at the old coordinate.
+\end{itemize}
+By default the station then stays out to the end of the run.
+
+\paragraph{Retry.}
+With \texttt{network.station\_verdict\_retry} (default off, on in the reference configurations) the network repeats the
+proof after a final exit. It first waits for the time \texttt{network.station\_verdict\_retry\_s} (default one day,
+reference value two hours) and doubles the wait after each failed retry. A retry fails when the proof does not settle, or
+when the station goes out again within a day of its return. After the third failure in a row the station stays out until
+an operator acts (\Cref{sec:sta-settings}). When \texttt{network.station\_verdict\_retry\_every\_s} (default 0, off) is
+above zero, the network goes on trying at this interval. A station that has stayed in for a day after its return starts
+over, and only the exits of the last seven days count toward the third.
+
+\paragraph{Restart of the run.}
+Two settings let the verdicts and the new held coordinates survive a restart from a state snapshot:
+\texttt{network.state\_snapshot\_station\_memory\_capture} and \texttt{network.resume\_station\_memory\_restore} (both
+default off). The position offsets start at zero again.
+\codenote{\texttt{stationUserProofStep}, \texttt{networkStationReturn}, and \texttt{networkStationVerdictColdReturn} in
+\texttt{network/qc/StationReturn.cpp}, \texttt{stationWayBackEpochEnd} in \texttt{network/qc/StationWayBack.cpp}}
+
+\subsection{Earthquake response}\label{sec:sta-open}
+
+The verdict leaves a moved station out until a proof has found its new coordinate. An earthquake moves many stations at
+once, and the network would lose them all. The earthquake response (\texttt{network.station\_open\_response}) keeps these
+stations and \emph{opens} their positions. It adds $(\SI{0.20}{m})^2$ once to the variance of each offset, so the offsets
+take up the move. \Cref{tab:sta-routes} lists the four routes that open a station. Routes A to C ask for a group of
+stations. Route D (\texttt{network.station\_open\_move}) reads each station by itself and opens a single station too. Both
+settings are off by default and on in the reference configurations.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.43\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}@{}}
+\toprule
+Route & Evidence & Opens the station & Its integers \\
+\midrule
+A & $\zeta_\rx\ge10$ at three or more stations & in this epoch, which the network solves again & kept \\ \addlinespace
+B & $t_\rx\ge10$ at a further station, at the epoch in which route A or D opens a group, or in one of the next two &
+  from the next epoch on &
+  released when decided since the move \\ \addlinespace
+C & $t_\rx\ge10$ and a horizontal shift above \SI{2}{cm} at three or more stations, in one run of the congruence test &
+  from the next epoch on & as for route B \\ \addlinespace
+D & an $F$ test finds one displacement that explains the between-epoch phase changes of the station
+  (\dcref{eq:if-dd}{the ionosphere-free slip test}) & in this epoch & kept \\
+\bottomrule
+\end{tabular}
+\caption{Routes of the earthquake response.}\label{tab:sta-routes}
+\end{table}
+
+Routes B and C open a station some epochs after its move. An integer that the ring fix has decided there since the move
+can contain a part of it. So can an ambiguity that the network has started or freed since then. The network releases
+these integers, frees these ambiguities, and keeps the older ones. For route B the move is at the epoch of route A or D.
+For route C it follows the last congruence test that found the station below the bound, but lies at most \SI{300}{s}
+back. \texttt{network.station\_open\_route\_c\_form} (default \texttt{restart}, reference value \texttt{since\_event})
+selects this rule for route C. With the default value route C frees all ambiguities of its group.
+
+An open station leaves the frame set, which keeps at least half of its stations. The opening ends when the offset has
+been stable for 30 minutes, and after two hours at the latest. During the first hour the verdict does not take the
+station out. \Cref{tab:sta-settings} gives the size of the group, the bounds, and the added variance.
+\deviation{The response has no guard after a stop of the whole network. In the first epoch back, the errors of the carried
+values and of the held integers stand out at many stations, as a moved group does. The response then opens stations that
+did not move. Four stops of one hour on observed days opened 13 to 18 stations each.}
+\codenote{\texttt{stationOpenDecide}, \texttt{networkStationOpenRouteA}, and \texttt{networkStationOpenAfterSolve} in
+\texttt{network/qc/StationOpen.cpp}, \texttt{stationMoveDecide} in \texttt{network/slip/StationMove.cpp}}
+
+\subsection{Settings}\label{sec:sta-settings}
+
+\Cref{tab:sta-settings} lists the main settings. Some of them need others, and the loader refuses a configuration that
+lacks these:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The verdict needs the network RAIM, its attribution, and the congruence test.
+\item The three window rules need the return of a station. The pull also needs the position offset.
+\item The position offset needs the joint block of the station.
+\item The retry needs the return of a station.
+\item The earthquake response needs the position offset, the adaptation within the epoch, and the congruence test. Route D
+      also needs the ionosphere-free slip test.
+\end{itemize}
+
+\begin{table}[!htb]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\toprule
+Setting & Default & Reference & Meaning \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Band identity}} \\
+\texttt{band\_identity.response}         & \texttt{off} & \texttt{park} & \texttt{park} takes a faulty constellation out \\
+\texttt{band\_identity.doppler}          & on   & on   & test with the Doppler shifts \\
+\texttt{band\_identity.doppler\_bound}   & 0.03 & 0.03 & bound on $|w^\sat|$ \\
+\texttt{band\_identity.min\_doppler\_hz} & 300  & 300  & least Doppler shift on band 1 in hertz \\
+\texttt{band\_identity.third\_band}      & off  & on   & test with a third band \\
+\texttt{band\_identity.third\_band\_bound} & 0.12 & 0.12 & bound on $|\delta\mu|$ \\
+\texttt{band\_identity.fail\_span\_s}    & 90   & 90   & failed epochs before the exit, in seconds \\
+\texttt{band\_identity.return\_span\_s}  & 600  & 600  & sound epochs before the return, in seconds \\
+\texttt{band\_identity.trace}           & off  & on   & events of single satellites \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Measurement admission}} \\
+\texttt{adm\_screen}     & off  & on  & admission test \\
+\texttt{adm\_bound\_m}   & 1000 & 300 & bound on $|z|$ in meters \\
+\texttt{adm\_min\_sats}  & 4    & 4   & least number of satellites \\
+\texttt{adm\_heal\_ep}   & 5    & 5   & epochs within the bound for the return \\
+\texttt{adm\_max\_frac}  & 0.5  & 0.5 & failing share that voids the median \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Normal block}} \\
+\texttt{station\_single\_band\_park} & off & on & one-band rule \\
+\texttt{station\_pd\_pin\_aware}     & off & on & median pivot as reference of the rank test \\
+\texttt{station\_pd\_rank\_floor}    & 0, off & 10 & least value of $\varrho_k$ \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Position offset}} \\
+\texttt{station\_position\_prior}       & off  & on    & estimated position offset \\
+\texttt{station\_position\_sigma\_h\_m} & required & 0.001 & $\sigma_a$ in east and north, in meters \\
+\texttt{station\_position\_sigma\_u\_m} & required & 0.002 & $\sigma_a$ in up, in meters, 0 holds the height \\
+\texttt{station\_position\_q\_h\_m2\_s} & 0    & 0     & $q_a$ in east and north, in $\mathrm{m}^2/\mathrm{s}$ \\
+\texttt{station\_position\_q\_u\_m2\_s} & 0    & 0     & $q_a$ in up, in $\mathrm{m}^2/\mathrm{s}$ \\
+\texttt{station\_position\_frame}       & \texttt{rate\_nnt} & \texttt{rate\_nnt} & \Cref{eq:sta-frame}, or \texttt{none} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Station verdict}} \\
+\texttt{station\_verdict}                    & off & on & residual rule \\
+\texttt{station\_verdict\_fraction}          & off & on & rule on refused integers \\
+\texttt{station\_verdict\_fraction\_windows} & 1   & 2  & windows in a row for this rule \\
+\texttt{station\_verdict\_pull}              & off & on & rule on the pull \\
+\texttt{station\_verdict\_return}            & off & on & proof and return of a station \\
+\texttt{station\_verdict\_retry}             & off & on & new proofs after a final exit \\
+\texttt{station\_verdict\_retry\_s}          & 86400 & 7200 & wait before the first retry, in seconds \\
+\texttt{station\_verdict\_retry\_every\_s}   & 0, off & 0, off & interval of further tries, in seconds \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Earthquake response}} \\
+\texttt{station\_open\_response}             & off & on & routes A, B, and C \\
+\texttt{station\_open\_group\_min}           & 3 & 3 & least number of stations in routes A and C \\
+\texttt{station\_open\_prominence\_bar}      & 10 & 10 & bound on $\zeta_\rx$ in route A \\
+\texttt{station\_open\_screen\_bar}          & 10 & 10 & bound on $t_\rx$ in routes B and C \\
+\texttt{station\_open\_route\_b\_epochs}     & 3 & 3 & epochs of route B, the first one included \\
+\texttt{station\_open\_route\_c\_form}       & \texttt{restart} & \texttt{since\_event} & ambiguities that route C frees \\
+\texttt{station\_open\_move}                 & off & on & route D \\
+\texttt{station\_open\_move\_false\_per\_day} & 0.0288 & 0.0288 & accepted false openings per day, route D \\
+\texttt{station\_open\_sigma\_h\_m}          & 0.20 & 0.20 & added deviation in east and north, in meters \\
+\texttt{station\_open\_sigma\_u\_m}          & 0.20 & 0.20 & added deviation in up, in meters \\
+\texttt{station\_open\_frame\_floor}         & 0.5 & 0.5 & least share of the frame set that stays \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the station tests and the position offset, with the prefix \texttt{network}.}
+\label{tab:sta-settings}
+\end{table}
+
+Further settings are off by default:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \texttt{network.adm\_revet} tests a band that returns after a gap against a tighter bound.
+\item \texttt{network.station\_entry\_cold} erases the carried states of a station that the rank test has refused.
+\item \texttt{network.station\_position\_sigma\_by\_station} gives single stations a prior of their own.
+\item \texttt{network.station\_verdict\_extend\_s} prolongs a proof that lacks only the precision of the height.
+\item \texttt{network.station\_verdict\_commands} names a file with the commands of an operator. A command takes a
+      station out or starts its proof, also at a new coordinate. The setting needs
+      \texttt{network.station\_verdict\_retry}.
+\item \texttt{network.station\_verdict\_up\_check} refuses the coordinate of an operator when the height of the proof
+      differs from it by more than \SI{5}{cm}.
+\end{itemize}
+
+With \texttt{network.trace\_events} and \texttt{network.trace\_topology} the run writes the decisions of these tests
+to \texttt{network\_events.csv}. The file \texttt{network\_station\_position.csv} lists the offsets of every tenth
+epoch. A second file beside the product, \texttt{station\_adopted.csv}, lists every held coordinate that a proof has
+replaced.
+\codenote{\texttt{config/GnssConfigLoadNetwork.cpp}, \texttt{NetworkBandIdentityConfig} in
+\texttt{config/BandIdentityConfig.hpp}, \texttt{StationVerdictRule} in \texttt{network/qc/StationVerdict.hpp},
+\texttt{StationUserRule} in \texttt{network/qc/StationReturn.hpp}}
+
+\ifSubfilesClassLoaded{\printbibliography}{}
+\end{document}

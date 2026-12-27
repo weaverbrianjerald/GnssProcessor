@@ -5,12 +5,13 @@
  *        file.  network/driver/EpochObservers.hpp states how to add a row,
  *        the slots and the order constraints.
  *
- * Each row's seam is declared in the header of its home file and gates itself on its first
- * line after its bindings.
+ * Each row's seam is declared in the header of its home file; a seam with a key tests it before
+ * any work.
  */
 
 #include "network/driver/EpochObservers.hpp"
 #include "network/state/StationMemory.hpp"
+#include "network/driver/EpochSchedule.hpp"   // networkEpochScheduleEdges
 #include "network/ar/RingFix.hpp"   // networkRingFixNearNullMonitor
 
 #include "network/state/Entities.hpp"
@@ -29,6 +30,7 @@
 #include "network/qc/Vcf.hpp"
 #include "network/assembly/MultiGnss.hpp"
 #include "network/assembly/ParamInventory.hpp"
+#include "network/diag/CovarianceIdentity.hpp"   // networkCovarianceIdentity
 #include "network/diag/PhaseVisibleDiag.hpp"
 #include "network/qc/PrefitCensus.hpp"
 #include "network/qc/RedundancyCensus.hpp"
@@ -36,6 +38,8 @@
 #include "network/assembly/SecondPhaseScope.hpp"
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
+#include "network/carry/ZwdBirthPrior.hpp"   // networkZwdClimatologyAlarm
+#include "network/carry/StationPositionPrior.hpp"   // networkStationPositionTrace
 
 namespace GnssProcessor {
 
@@ -47,12 +51,16 @@ const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEp
      "network/assembly/ParamInventory.cpp", Slot::Admitted, &networkParamInventoryNoteSatellites},
     {"networkStationMemoryColdStartEvent", "a resume refused for the station memory: the cold start's seam event",
      "network/state/StationMemory.cpp", Slot::Admitted, &networkStationMemoryColdStartEvent},
+    {"networkEpochScheduleEdges", "the union schedule's epochs without the clock datum station: both edges",
+     "network/driver/EpochSchedule.cpp", Slot::Admitted, &networkEpochScheduleEdges},
     // ---- BeforeColumns: after PASS A and the receiver phase-bias allocation ----
     {"networkLevelAuthorityCensus", "level-authority census (LV-6)",
      "network/carry/LevelAuthority.cpp", Slot::BeforeColumns, &networkLevelAuthorityCensus},
     // ---- AfterClockQc: after the epoch's last re-solve ----
     {"networkPhaseVisibleMonitor", "phase-visible consistency",
      "network/diag/PhaseVisibleDiag.cpp", Slot::AfterClockQc, &networkPhaseVisibleMonitor},
+    {"networkCovarianceIdentity", "the wet delay's variance against one honest step from the last epoch",
+     "network/diag/CovarianceIdentity.cpp", Slot::AfterClockQc, &networkCovarianceIdentity},
     // ---- RosterTail: after the roster audit ----
     {"networkLedgerEmitFold", "ledger emit, fold half",
      "network/emit/LedgerEmit.cpp", Slot::RosterTail, &networkLedgerEmitFold},
@@ -102,6 +110,10 @@ const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEp
      "network/state/Entities.cpp", Slot::StashTail, &net::networkEntitiesReachSample},
     {"networkWindupArcsTrace", "the stations' wind-up accumulators per arc",
      "network/diag/WindupArcs.cpp", Slot::StashTail, &networkWindupArcsTrace},
+    {"networkZwdClimatologyAlarm", "the wet delay against its climatology (median, largest, time beyond)",
+     "network/carry/ZwdBirthPrior.cpp", Slot::StashTail, &networkZwdClimatologyAlarm},
+    {"networkStationPositionTrace", "the carried station position offsets, every 10 epochs",
+     "network/carry/StationPositionPrior.cpp", Slot::StashTail, &networkStationPositionTrace},
     {"networkLiveRecord", "the live monitor's record, one line per epoch (last: every note is in)",
      "network/diag/LiveRecord.cpp", Slot::StashTail, &networkLiveRecord},
 }};

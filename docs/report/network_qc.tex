@@ -1,0 +1,705 @@
+\documentclass[main.tex]{subfiles}
+\begin{document}
+\ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
+\section{Quality control of the network}\label{sec:net-qc}
+% ============================================================
+%  Quality control of the network: the tests in epoch order, the
+%  lines of sight without a working slip detector, the residuals
+%  and their robust scale, RAIM, the gates at the emission, the
+%  instruments, the variance factors, the block test, the checks
+%  of the carried priors, and the optional tests.
+%  Whole stations: network_stations.tex.  The gross line-of-sight
+%  screen and the product: network_wire.tex.
+% ============================================================
+\providecommand{\redno}{r}                             % redundancy number of a row
+\providecommand{\sznet}{\hat\sigma_{0,\mathrm{net}}}    % robust scale of the network
+\providecommand{\kraim}{k_{\mathrm{RAIM}}}              % bound of the RAIM tests
+\providecommand{\qcmed}{\operatorname*{med}}            % median
+\providecommand{\Qblk}{\bm{Q}_B}                        % covariance of the residuals of a set of rows
+
+All stations of the network share the clocks and biases of the satellites, so one wrong observation can reach every
+emitted correction. The network therefore tests each epoch before the solve, inside it, and after it. This chapter
+describes the tests of an epoch, a satellite, and a line of sight, which is one station and one satellite. It also
+describes the instruments, which measure and report, and the variance factors of the observations and of the carried
+priors. \dcref{sec:net-stations}{The chapter on station tests} covers the faults of whole stations. The slip tests are in
+\dcref{sec:slip-network-qc}{the network part of the slip chapter}, the tests of fixed integers in
+\dcref{sec:net-ringfix}{the chapter on integer fixing}.
+
+Two kinds of fault need two kinds of response:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \emph{A wrong observation.} The network lowers its weight or leaves it out of the epoch.
+\item \emph{A wrong carried value}, for example an ambiguity after a slip. The observations are sound, and the network
+      keeps them. It loosens the prior that carries the old value, so that the data set a new one. The text calls this
+      response a \emph{refloat}.
+\end{itemize}
+The network confines each response to a line of sight, a satellite, a station, or a constellation, and it still emits the
+epoch. Only three faults cost the whole epoch: the datum or a solve fails, the rank gate refuses the epoch, or the misfit
+stays above a ceiling.
+
+The tests and instruments of this chapter are off by default, and the reference configurations switch them on. The text
+marks the exceptions. A default value in parentheses also holds in the reference configurations.
+
+\subsection{Tests in epoch order}\label{sec:net-qc-order}
+
+\Cref{tab:qc-net-tests} lists the tests that act in the reference configurations. It uses three terms:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item To \emph{mark} a satellite, the network raises the discontinuity counters of its corrections. They tell the user that
+      a value may have stepped (\dcref{sec:net-wire-steps}{the section on declared steps}).
+\item When the network \emph{withholds} an epoch, it emits no corrections and stores no carried states.
+\item The \emph{harvest} stores the carried states for the next epoch (\dcref{sec:net-carry}{the chapter on carried
+      information}). It runs after the emission, so a test at the harvest or after it changes the product one epoch later.
+\end{itemize}
+
+\begin{table}[!htb]
+\centering\footnotesize
+\caption{Tests that change the solve or the product, in epoch order.}\label{tab:qc-net-tests}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.31\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}@{}}
+\toprule
+Test & Reads & Response of the network & Described in \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Before the solve}} \\ \addlinespace[2pt]
+band identity & Doppler shifts, phases of a third band & takes the constellation out at this station &
+  \dcref{sec:sta-band}{station tests} \\
+move of a station & phase changes of all its satellites since the last epoch & opens its position &
+  \dcref{sec:sta-open}{station tests} \\
+slip tests & raw code and phase, phase minus its model & refloats the ambiguity &
+  \dcref{sec:slip-network-qc}{cycle slips} \\
+return after a gap & raw code and phase across the gap, loss of lock & refloats the ambiguity &
+  \dcref{sec:net-wire-gap}{emitted product} \\
+unvetted lines of sight & phase signals present & multiplies the $\sigma$ of the phase rows by 10 &
+  \Cref{sec:stoch-net-vet} \\
+measurement admission & code against its modeled value & leaves out the band & \dcref{sec:sta-admission}{station tests} \\
+rank of a station & pivots of its normal block & leaves out the station & \dcref{sec:sta-block}{station tests} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Inside the solve}} \\ \addlinespace[2pt]
+rank gate & null directions of the reduced normal equations & withholds the epoch &
+  \dcref{sec:net-rankgate}{network chapter} \\
+clock anchor & step of each satellite clock & loosens the prior of the clock, marks the satellite &
+  \dcref{sec:net-vehicle-clock}{float ambiguities} \\
+adaptation & post-fit phase residuals & refloats or excludes the cause, solves again & \Cref{sec:stoch-net-raim} \\
+move of a group & effects of the stations on these residuals & opens their positions, solves again &
+  \dcref{sec:sta-open}{station tests} \\
+ceiling & robust scale $\sznet$ & withholds the epoch & \Cref{sec:stoch-net-raim} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Before the emission}} \\ \addlinespace[2pt]
+gross line of sight & post-fit code residuals & marks the satellite or leaves it out &
+  \dcref{sec:net-wire-gross}{emitted product} \\
+held integers & post-fit phase residuals at held ambiguities & ends the hold at the next epoch &
+  \dcref{sec:net-ringfix-release}{integer fixing} \\
+clock runaway & median clock of a constellation & leaves out the constellation & \Cref{sec:stoch-emission-gates} \\
+step tests & each emitted clock and bias against its last value & raises the discontinuity counters &
+  \dcref{sec:net-wire-steps}{emitted product} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{At the harvest and after it}} \\ \addlinespace[2pt]
+step of a receiver bias & new estimate against the carried value & erases the carried value &
+  \dcref{sec:net-carry-events}{carried values} \\
+attribution & post-fit phase residuals & refloats the cause & \Cref{sec:stoch-net-raim} \\
+prior channel & residuals of the carried priors & loosens or erases the carried value & \Cref{sec:stoch-net-raim} \\
+response to a gross line of sight & lines of sight that the screen has declared & erases the ambiguity, multiplies the
+  $\sigma$ of the code rows by 100 & \dcref{sec:net-wire-gross}{emitted product} \\
+move of a group, found later & congruence test & opens the positions from the next epoch on &
+  \dcref{sec:sta-open}{station tests} \\
+station verdict & effect of the station, congruence test, refused integers, position offset & takes the station out &
+  \dcref{sec:sta-verdict}{station tests} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\codenote{\texttt{Application::networkProcessEpoch\_} in \texttt{network/driver/ApplicationNetworkEpoch.cpp},
+\texttt{networkSolveGlue} in \texttt{network/solve/SolveGlue.cpp}}
+
+\subsection{Lines of sight without a working detector}\label{sec:stoch-net-vet}
+
+A slip detector compares an epoch with the epochs before it. After a break in tracking this history is missing, and a slip
+across the break can have any size. With \texttt{network.signal\_integrity.census} the network therefore lowers the weight
+of the phase until the detectors work again. The other settings of this subsection have the same prefix,
+\texttt{network.signal\_integrity}.
+
+For each line of sight the network keeps a set of expected phase signals and counts the epochs in which the whole set is
+present. The count returns to zero when
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item the line of sight returns after a gap of one epoch or more,
+\item a signal of the set is missing,
+\item a signal returns or appears for the first time.
+\end{itemize}
+A signal that stays away for more than \texttt{flicker\_max\_ep} epochs (default 5) leaves the set. The line of sight is
+\emph{vetted} after \texttt{revet\_ep} complete epochs (default 3).
+
+While a line of sight is unvetted, the network multiplies the standard deviation of its phase rows by
+\texttt{unvetted\_sigma\_scale} (default 10). The code rows keep their weight, because a slip does not touch the code. A line
+of sight is exempt until its first vetting in the run. Its ambiguity has a wide prior anyway, and a lower weight would slow
+its convergence. After a restart from a saved state the carried ambiguities are tight, so for the first \texttt{revet\_ep}
+epochs no line of sight is exempt. A second test decides at the return whether the network also refloats the carried
+ambiguity (\dcref{sec:net-wire-gap}{the section on returns after a gap}).
+
+\deviation{\texttt{refloat\_on\_regain} (default on) should refloat the ambiguities of all bands when a missing signal
+returns to a line of sight that stayed present. The setting loosens no carried prior, because the station build deletes its
+request before it adds the priors. Only the test at the return acts, and it refloats the returning signal alone.}
+
+\codenote{\texttt{networkSignalIntegrity} in \texttt{network/assembly/SignalIntegrity.cpp}, \texttt{networkSplitStation} in
+\texttt{network/assembly/StationSplit.cpp}}
+
+\subsection{Residuals and their robust scale}\label{sec:net-qc-sigma0}
+
+\paragraph{Residual and redundancy.}
+The tests after the solve work on the \emph{rows} of a station. A row is an observation or a prior. Row $i$ has a post-fit
+residual $\hat v_i$, a weighted residual $\tilde v_i$, and a redundancy number $\redno_i$:
+\begin{equation}
+\hat v_i = y_i - \bm{a}_i^{\Tr}\hat{\bm{x}},
+\qquad
+\tilde v_i = |\hat v_i|\sqrt{w_i},
+\qquad
+\redno_i = 1 - w_i\,\bm{a}_i^{\Tr}\,\mathrm{Cov}(\hat{\bm{x}})\,\bm{a}_i .
+\label{eq:qc-net-residual}
+\end{equation}
+The value $y_i$ is the observed or carried value minus the computed one, and the weight $w_i$ is the inverse of the a~priori
+variance. The vector $\bm{a}_i$ holds the coefficients on the shared parameters of the satellites and the private parameters
+of the station. $\mathrm{Cov}(\hat{\bm{x}})$ is the covariance of the solution. This chapter writes the index of a row below
+a symbol and that of a satellite above it.
+
+The redundancy number lies between 0 and 1. It tells how much of a fault in row $i$ shows in the residual of this row
+(\dcref{eq:qc-redundancy}{the redundancy number of one receiver}). Without a fault $\tilde v_i^{\,2}$ has the expectation
+$\redno_i\sigma_0^2$, and $\sigma_0^2=1$ when the weights are right.
+
+\paragraph{Redundancy of the phase.}
+A phase row with a free ambiguity of its own has $\redno_i=0$, because the ambiguity absorbs every fault and the residual
+stays zero. The phase rows gain redundancy from the carried priors of their ambiguities and from held integers. The phase
+tests therefore start together with the carry, once the network has emitted
+\texttt{network.phase\_leveling\_warmup\_epochs} epochs (default 6).
+
+\paragraph{Robust scale.}
+The \emph{robust scale} describes the misfit of a whole epoch by one number. It estimates $\sigma_0$ from the median over
+the phase observations of all stations:
+\begin{equation}
+\sznet = \max\Bigl(\sigma_{\min},\; 1.4826\,\qcmed_{i}\,\tilde v_i\Bigr) .
+\label{eq:qc-sigma0-net}
+\end{equation}
+The median leaves out the phase rows whose ambiguity the datum pins. The factor $1.4826$ turns the median of absolute
+values into the standard deviation of a Gaussian variable. \texttt{network.raim\_sigma0\_floor} sets the lower bound
+$\sigma_{\min}$ (default 1.0).
+
+A few large residuals do not move a median, so the robust scale rises only when a fault has spread to many rows. The tests
+below use it as their unit. In an epoch with a poor fit they flag only what stands out from the general misfit.
+
+\paragraph{Statistic before the solve.}
+A gross error already shows before the solve, but so does an ordinary receiver clock. One millisecond moves every row of the
+station by \SI{300}{km}. The \emph{prefit statistic} $s_i$ therefore removes a median first:
+\begin{equation}
+s_i = |y_i - \bar y_i|\sqrt{w_i},
+\qquad
+\bar y_i = \qcmed_{j\in\mathcal{R}_i}\, y_j .
+\label{eq:qc-prefit}
+\end{equation}
+Here $\mathcal{R}_i$ is the set of code rows or of phase rows of the station to which row $i$ belongs. The statistic leaves out a line
+of sight that was absent at the last epoch. The start values of its parameters come from the same data, so $y_i$ is near
+zero even with a fault.
+
+\codenote{\texttt{NetworkNormalEquations::rowRedundancy} in \texttt{network/solve/NormalEquations.cpp},
+\texttt{raimPoolAdmitsRow} in \texttt{network/assembly/RowClassify.cpp}, \texttt{networkWithinEpochAdapt} in
+\texttt{network/qc/RaimWithinEpoch.cpp}, \texttt{prefitStandardizedDeviation} in \texttt{network/qc/PrefitCensus.cpp}}
+
+\subsection{Network RAIM}\label{sec:stoch-net-raim}
+
+RAIM (receiver autonomous integrity monitoring) finds faults in the misfit of redundant observations. The network applies
+the idea to the phase rows of all stations, twice in an epoch. Inside the solve it responds to a large misfit and solves
+the epoch again. After the harvest it loosens the stored states that a smaller fault has reached. \Cref{tab:qc-raim} lists
+the settings.
+
+\begin{table}[!htb]
+\centering\footnotesize
+\caption{Settings of the network RAIM, with the prefix \texttt{network}.}\label{tab:qc-raim}
+\begin{tabular}{@{}lll>{\raggedright\arraybackslash}p{0.50\linewidth}@{}}
+\toprule
+Setting & Default & Reference & Meaning \\
+\midrule
+\texttt{raim}                   & off    & on            & tests after the harvest \\
+\texttt{raim\_within\_epoch}    & off    & on            & adaptation and ceiling inside the solve \\
+\texttt{raim\_attribution}      & off    & on            & median polish names the cause after the harvest \\
+\texttt{raim\_prior\_channel}   & off    & on            & separate test of the carried priors \\
+\texttt{raim\_k\_sigma}         & 6.0    & 6.0           & bound $\kraim$ of an effect, in units of $\sznet$ \\
+\texttt{raim\_sigma0\_trigger}  & 3.0    & 3.0           & value of $\sznet$ that starts the adaptation \\
+\texttt{raim\_withhold\_sigma0} & 0, off & 6.0           & ceiling of $\sznet$ \\
+\texttt{raim\_min\_stations}    & 3      & 3             & flagged stations that make the satellite the cause \\
+\texttt{raim\_station\_drop\_bias} & 1.5 & 1.5           & divisor of the effect of a station \\
+\texttt{zwd\_event\_inflate\_m} & 0      & \SI{0.02}{m}  & standard deviation added to a carried wet delay, 0 erases it \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Attribution.}
+One fault touches many rows. The attribution finds out whether a satellite, a station, or a single line of sight explains
+them. Let $m^\sat_\rx$ be the largest weighted phase residual between station $\rx$ and satellite $\sat$. A \emph{median
+polish} splits the table of these values into four parts:
+\begin{equation}
+m^\sat_\rx = \mu + \alpha_\rx + \beta^\sat + \gamma^\sat_\rx .
+\label{eq:qc-medpolish}
+\end{equation}
+Here $\mu$ is a common level, $\alpha_\rx$ the effect of the station, and $\beta^\sat$ the effect of the satellite. The
+remainder $\gamma^\sat_\rx$ belongs to the line of sight. The polish subtracts the median of each station and of each
+satellite in turn, five times. A few large values do not move these medians, so the effects stay clean. A faulty satellite
+raises $m^\sat_\rx$ at all its stations and with it the effect $\beta^\sat$. A fault on one line of sight stays in the
+remainder.
+
+\paragraph{Adaptation within the epoch.}
+When $\sznet$ exceeds the trigger, the network looks for the cause and solves the epoch again. A station, a satellite, or a
+line of sight is a candidate when its $\alpha_\rx$, $\beta^\sat$, or $\gamma^\sat_\rx$ exceeds $\kraim\,\sznet$. The network
+takes the candidate with the largest value, under three rules:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The comparison divides $\alpha_\rx$ by \texttt{raim\_station\_drop\_bias}, because an excluded station takes sound
+      observations with it.
+\item At equal values a line of sight goes before a satellite, and a satellite before a station.
+\item The whole satellite takes the place of its line of sight when remainders of the satellite exceed the bound at
+      \texttt{raim\_min\_stations} or more stations.
+\end{itemize}
+The network excludes a chosen station from the epoch and refloats a chosen satellite or line of sight. In a refloat the
+observations keep their weight, and the new solve runs without the carried priors of the ambiguities. The network then
+repeats the test on the new solution. It stops when $\sznet$ no longer exceeds the trigger, when no candidate is left, or
+after five new solves.
+
+The new solve also runs without the held integer of a refloated ambiguity.
+\deviation{The ring fix, which holds the integers, does not learn of this refloat. The integer returns at the next epoch
+unless another test releases it.}
+
+When a new solve fails, the network rebuilds the last valid solution and ends the adaptation. A station that it cannot add
+again leaves the epoch. If the rebuild fails as well, the epoch ends without a product.
+
+The earthquake response (default off, on in the reference configurations) comes after this loop. It runs in every epoch, also
+when $\sznet$ stays below the trigger. When the effects $\alpha_\rx$ of three or more stations stand out together, it opens
+the positions of these stations: it raises the variance of their position offsets. The network then solves the epoch once
+more, within the limit of five new solves (\dcref{sec:sta-open}{the earthquake section}).
+
+\paragraph{Ceiling.}
+When $\sznet$ exceeds \texttt{raim\_withhold\_sigma0} after the adaptation, the network withholds the epoch. The next epoch
+starts from the states of the last emitted one, with the refloats that the slip tests have made since.
+
+\paragraph{Tests after the harvest.}
+The attribution runs a second time on the final residuals and finds faults that are too small to raise $\sznet$. In the
+stored states the network then refloats
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item a line of sight when $\gamma^\sat_\rx > \kraim\,\sznet$, at any value of $\sznet$,
+\item a satellite at all its stations when $\beta^\sat > \kraim\,\sznet$ and $\sznet$ exceeds the trigger.
+\end{itemize}
+The second rule waits for the trigger, because in a quiet epoch a large $\beta^\sat$ can come from a satellite that only the
+stations of one region see. The network does not refloat a whole station, because one faulty satellite raises $\alpha_\rx$ at
+all stations of a region. The station verdict reads $\alpha_\rx$ (\dcref{sec:sta-verdict}{the verdict section}).
+
+Each refloat of a stored state is a \emph{drop} (\dcref{sec:net-vehicle-drop}{the section on births and drops}). The
+ambiguity keeps its value and returns to the variance of a new arc. The phase color of the line of sight starts again from
+its prior, and the ring fix releases a held integer at the next epoch. After a flag on a single line of sight the network
+also adds $(\texttt{zwd\_event\_inflate\_m})^2$ to the variance of the station's carried wet delay.
+
+Without \texttt{raim\_attribution} a simpler rule applies. The network then refloats a satellite at all stations when
+$m^\sat_\rx$ exceeds $\kraim\,\sznet$ at \texttt{raim\_min\_stations} or more of them.
+
+\paragraph{Prior channel.}
+The tests above read observations only. The \emph{prior channel} tests the carried priors. A station adds its priors as one
+block of whitened rows (\dcref{eq:veh-block}{the joint local block}). Let $\Lmat\Lmat^{\Tr}$ be the joint covariance of the
+carried parameters before the epoch, for known satellite parameters. Row $k$ of $\Lmat^{-1}$ states the carried value of
+parameter $k$, given the parameters before it in the block. Its residual shows how far the solution has moved the parameter
+from this value. The channel forms a robust scale of its own over these rows:
+\begin{equation}
+\hat\sigma_{0,\mathrm{prior}} = \max\Bigl(\sigma_{\min},\; 1.4826\,\qcmed_{k}\,\tilde v_k\Bigr) .
+\label{eq:qc-sigma0-prior}
+\end{equation}
+It then polishes a second table, with one cell per station and subject. The subject of a row is a satellite, a receiver code
+bias, or another carried parameter of the station. The channel flags a cell whose remainder exceeds
+$\kraim\,\hat\sigma_{0,\mathrm{prior}}$. The subject decides what the network does:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{Satellite:} it refloats the line of sight as above, and only once when both tables flag it.
+\item \emph{Receiver code bias:} it erases the carried value.
+\item \emph{Wet delay:} it adds $(\texttt{zwd\_event\_inflate\_m})^2$ to the variance.
+\item \emph{Any other parameter}, such as the receiver phase bias or the position offset: it records the flag and changes
+      nothing.
+\end{itemize}
+Without the channel the rows of the carried priors join the median of \Cref{eq:qc-sigma0-net}.
+
+\codenote{\texttt{medianPolish2Way} in \texttt{network/qc/RobustStats.hpp}, \texttt{networkWithinEpochAdapt},
+\texttt{weChooseCulprit}, and \texttt{networkSigma0Ceiling} in \texttt{network/qc/RaimWithinEpoch.cpp},
+\texttt{networkPostFitRaim} in \texttt{network/qc/Raim.cpp}, \texttt{raimPriorChannelCollect} and
+\texttt{raimPriorChannelSelect} in \texttt{network/qc/RaimPriorChannel.cpp}}
+
+\subsection{Gates at the emission}\label{sec:stoch-emission-gates}
+
+Two gates can keep a part of the solution out of the product. The gross line-of-sight screen leaves out a satellite
+(\dcref{sec:net-wire-gross}{the gross line-of-sight section}), and the runaway check leaves out a constellation.
+
+\paragraph{Clock runaway.}
+\texttt{network.clock\_runaway\_check} compares the clocks of each constellation with those of all satellites. Let
+$\sLight\,\Delta\delta t^\sat$ be the solved correction to the clock of satellite $\sat$. The network leaves constellation
+$g$ out of the epoch when
+\begin{equation}
+\qcmed_{\sat\in\satset{g}}\Bigl|\,\sLight\,\Delta\delta t^\sat - \qcmed_{j}\,\sLight\,\Delta\delta t^{\,j}\Bigr|
+\label{eq:qc-runaway}
+\end{equation}
+exceeds \texttt{network.clock\_runaway\_mag\_m} (default \SI{1000}{m}). The inner median runs over the satellites of all
+constellations. The check needs a sound majority. When the faulty constellation holds half of the clocks or more, the common
+median follows the fault, and the check removes the sound constellation. With a single constellation it cannot see a common
+drift.
+
+\paragraph{Status record.}
+With \texttt{network.emit\_epoch\_status\_record} the network writes a status record for every emitted epoch
+(\dcref{sec:net-wire-contract}{the product file}). The record names the constellations that the network left out. For an
+epoch that the rank gate or the ceiling withholds, the network writes this record alone. When the datum or a solve fails, it
+writes none.
+
+The record also contains a $\sigma_0$. With \texttt{network.h\_sigma0\_prefit\_census} this number is $1.4826$ times the
+median of the prefit statistic $s_i$ over the code rows. The network forms it before the solve, so a withheld epoch has one
+too.
+
+\paragraph{Split of the right-hand side.}
+\texttt{network.rhs\_attrib\_on\_trip} records what pulled on the solution when a fault appeared. It acts when $\sznet$ rises
+above the ceiling and when a clock runaway begins. The network then writes the reduced right-hand side of this epoch and of
+the epoch before it. It splits both by the class $c$ of the rows and priors:
+\begin{equation}
+\redus^{(c)} = \bm{u}_s^{(c)} - \sum_{\rx}\Nsr^{\,\rx}\,(\Nrr^{\,\rx})^{-1}\,\bm{u}_r^{\,\rx,(c)},
+\qquad
+\sum_c \redus^{(c)} = \redus .
+\label{eq:qc-rhs-split}
+\end{equation}
+$\bm{u}_s^{(c)}$ and $\bm{u}_r^{\,\rx,(c)}$ are the parts that class $c$ adds to the shared and the private right-hand
+sides. The normal blocks are those of all classes together (\dcref{eq:net-schur-N}{the reduction of the network}), so the
+parts add up exactly.
+
+\codenote{\texttt{networkSolPrep} in \texttt{network/emit/SolPrep.cpp}, \texttt{kSolveSkips} in
+\texttt{network/solve/SolveGlue.cpp}, \texttt{networkCensusSigma0} in \texttt{network/qc/PrefitCensus.cpp},
+\texttt{networkRhsAttribDecompose} in \texttt{network/qc/RhsAttrib.cpp}}
+
+\subsection{Instruments}\label{sec:stoch-instruments}
+
+The instruments of \Cref{tab:qc-net-instruments} measure and report. Two of them also feed a decision. The congruence test
+confirms a suspect station for the station verdict (\dcref{sec:sta-verdict}{the verdict section}). It also names moved
+stations to the earthquake response (\dcref{sec:sta-open}{the earthquake section}). The class factors scale the emitted
+accuracy (\Cref{sec:net-qc-vcf}). With \texttt{network.trace\_events} an instrument writes an event to
+\texttt{network\_events.csv} when its statistic exceeds the bound in the table. A lasting fault repeats its event after 20
+epochs at the earliest.
+
+\begin{table}[!htb]
+\centering\footnotesize
+\caption{Instruments of the network, with the prefix \texttt{network} for the settings.}\label{tab:qc-net-instruments}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.29\linewidth}@{}}
+\toprule
+Instrument & Statistic & Event above & Setting \\
+\midrule
+prefit check & $s_i$ of \Cref{eq:qc-prefit} & 1000, code rows & \texttt{trace\_prefit\_census} \\
+redundancy sweep & $\redno_i$ of \Cref{eq:qc-net-residual} with $s_i$ & $s_i=1000$ at $\redno_i<0.05$, code rows &
+  \texttt{redundancy\_census\_stride} (default 0, reference value 10) \\
+minimal detectable bias & \dcref{eq:qc-mdb}{as for one receiver}, with $\sigma_i=1/\sqrt{w_i}$ & \SI{1}{m} & \texttt{mdb} \\
+congruence test & $t$ of \Cref{eq:qc-congruence} & 4 & \texttt{congruence\_screen} \\
+class factors & $f_c$, $g_c$ of \Cref{eq:qc-vcf} & none & \texttt{vcf} \\
+block test & $t_B$ of \Cref{eq:qc-block-T} & 4 & \texttt{block\_baarda} \\
+prior variances & $\hat{\bm{\sigma}}$ of \Cref{eq:qc-carry-lsvce} & none & \texttt{carry\_vce} \\
+prior residuals & $|t_j|$ of \Cref{eq:qc-prior-residual} & 4 & \texttt{prior\_residual\_census} \\
+joint factor & $\hat\sigma_{0,\mathrm{all}}^{\,2}$ of \Cref{eq:qc-sigma0-global} & none &
+  \texttt{prior\_residual\_global\_sigma0} \\
+post-fit scales & $1.4826\,\qcmed\tilde v_i$ of code and of phase & none & \texttt{trace\_postfit\_sigma0} for the network,
+  \texttt{trace\_postfit\_keyed} by station, satellite, and signal \\
+model changes & kinds of rows of each line of sight, shared parameters & every change & \texttt{trace\_topology} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Redundancy sweep.}
+At every tenth epoch a sweep computes $\redno_i$ for all rows of all stations. A clock runaway forces a sweep in its own
+epoch. When the earthquake response opens a group of stations inside the solve, the sweep runs at this epoch and at the
+next two. The sweep reports two findings:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item a code row with $\redno_i<0.05$ and $s_i>1000$, a gross error that no residual shows,
+\item a parameter that the station cannot determine, because its pivot lies below $10^{-8}$ of the median pivot of the
+      station.
+\end{itemize}
+Four other instruments use the same sweep: the minimal detectable bias, the congruence test, the class factors, and the
+block test. The last three also read the residuals. For a set $B$ of rows of one station, with the weight matrix
+$\bm{W}_B$ and the coefficients $\bm{A}_B$, the vector $\hat{\bm{v}}_B$ of residuals has the covariance
+\begin{equation}
+\Qblk = \bm{W}_B^{-1} - \bm{A}_B\,\mathrm{Cov}(\hat{\bm{x}})\,\bm{A}_B^{\Tr}
+\label{eq:qc-block-cov}
+\end{equation}
+for $\sigma_0^2=1$.
+
+\paragraph{Empirical scale.}
+The formal covariances need not match the scatter of real data. The congruence test, the block test, and the test of single
+priors therefore divide by an empirical scale. It comes from the geometric mean of a statistic $u^2$ over earlier epochs:
+\begin{equation}
+\hat\sigma_{0,f}^{\,2} = \frac{1}{c_\chi}\,\exp\Bigl(\,\overline{\ln u^2}\,\Bigr),
+\qquad
+c_\chi = \tfrac12\,e^{-\gamma_{\mathrm{E}}} \approx 0.2807 .
+\label{eq:qc-empirical-scale}
+\end{equation}
+The bar denotes a weighted mean, which a few large values hardly move. Without a fault $u^2$ follows $\sigma_0^2\chi^2_1$.
+The constant $c_\chi$ is the geometric mean of a $\chi^2_1$ variable, and $\gamma_{\mathrm{E}}$ is Euler's constant.
+
+A statistic $T$ with $m$ degrees of freedom and $\mathrm{E}\{T\}=\sigma_0^2$ enters as
+$u^2 = m\,T\,e^{\psi(1/2)-\psi(m/2)}$, where $\psi$ is the digamma function. The mean then does not depend on $m$. The weight
+of an epoch halves every 60 epochs, and the scale is 1 until the weighted count of its values reaches 200. An epoch enters
+the mean after its own tests, with its flagged values.
+
+\paragraph{Congruence test.}
+An error in the held coordinate of a station (\dcref{sec:net-stations}{the chapter on station tests}) enters all its rows.
+The receiver clock, the wet delay, and the ambiguities absorb most of it, so a test of one row or one line of sight sees
+little. The congruence test takes all code and phase rows $B$ of the station. It asks which offset of the coordinate
+explains their residuals:
+\begin{equation}
+\bm{M} = \bm{H}_B^{\Tr}\bm{W}_B\,\Qblk\,\bm{W}_B\bm{H}_B,
+\qquad
+\hat{\bm{\delta}} = \bm{M}^{+}\bm{H}_B^{\Tr}\bm{W}_B\hat{\bm{v}}_B,
+\qquad
+t = \frac{\hat{\bm{\delta}}^{\Tr}\bm{M}\,\hat{\bm{\delta}}}{q\,\hat\sigma_{0,f}^{\,2}} .
+\label{eq:qc-congruence}
+\end{equation}
+$\bm{H}_B$ holds the derivatives of the rows with respect to an error of the held coordinate, in east, north, and up.
+$\bm{M}^{+}$ is the pseudoinverse over the $q$ directions with an eigenvalue above $10^{-10}$ of the largest one, normally
+all three. One empirical scale covers the network. Without a fault $t$ has the expectation 1.
+
+The offset $\hat{\bm{\delta}}$ estimates the held coordinate minus the true one. It does not measure the full error, because
+the carried states have taken up a part of it in earlier epochs. The test also reports the smallest offset that it can
+detect in each direction, $\delta_0\sqrt{(\bm{M}^{+})_{kk}}$ with $\delta_0$ of \dcref{eq:qc-mdb}{the minimal detectable
+bias}. This value is infinite for a direction that the data do not determine.
+
+\paragraph{Labels of the values.}
+The block test and the test of single priors label each value. The label is \emph{responded} when another test has already
+acted at this epoch, \emph{frame} when the datum has changed, and \emph{clean} otherwise. With
+\texttt{network.block\_baarda\_corroborate} and \texttt{network.prior\_residual\_corroborate} the two tests also report
+whether the raw Melbourne--W\"ubbena or geometry-free combination stepped at the same epoch. The report then shows whether
+the raw data support a slip.
+
+\codenote{\texttt{networkPrefitCensus} in \texttt{network/qc/PrefitCensus.cpp}, \texttt{networkRedundancyCensus} in
+\texttt{network/qc/RedundancyCensus.cpp}, \texttt{NetworkNormalEquations::blockResidualCofactor} in
+\texttt{network/solve/NormalEquations.cpp}, \texttt{NetworkCarryVce::estimate} in \texttt{network/carry/CarryVce.hpp},
+\texttt{congruenceStatistic} in \texttt{network/qc/Congruence.hpp}, \texttt{networkPostfitSigma0} in
+\texttt{network/diag/FrameDiag.cpp}}
+
+\subsection{Variance factors of the observations}\label{sec:net-qc-vcf}
+
+The class factors measure how far the observations depart from their assumed noise. A class $c$ contains the code rows or
+the phase rows of one signal of one constellation. Two further classes pool the code rows and the phase rows of all signals.
+For each class the sweep forms
+\begin{equation}
+f_c = \frac{\sum_{i\in c}\tilde v_i^{\,2}}{\sum_{i\in c}\redno_i},
+\qquad
+g_c = \Bigl(1.4826\,\qcmed_{i\in c}\,\frac{\tilde v_i}{\sqrt{\redno_i}}\Bigr)^{2} .
+\label{eq:qc-vcf}
+\end{equation}
+The factor $f_c$ is the variance factor of one class (\dcref{eq:qc-varfac}{the variance factor of one receiver}), and $g_c$
+is its robust form. Both are close to 1 when the assumed noise is right. One faulty channel can move $f_c$ and hardly moves
+$g_c$. An exponential average with the weight \texttt{network.vcf\_ewma\_alpha} (default 0.1) smooths both over the sweeps.
+
+Three rules protect the factors:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item A sweep enters the average only with at least 50 rows in the class.
+\item Rows that another test has given a lower weight stay out. The rows of a second code on a band form a class of their
+      own.
+\item A class is \emph{identifiable} when its mean redundancy reaches 0.1.
+\end{itemize}
+A small phase factor does not prove small phase noise. The ambiguities, the slant ionosphere, and the phase color take up a
+part of the noise before it reaches a residual.
+
+\texttt{network.vcf\_apply} uses the factor of all code rows for the emitted accuracy. The scale of this accuracy is an
+average over the epochs (\dcref{eq:wire-ura}{the accuracy of a clock}). The square root of the averaged $g_c$ enters it in
+place of $\sznet$. Unlike $\sznet$, this root can fall below 1. It counts as 1 until the class is identifiable and has three
+sweeps. The weights of the solve do not change.
+
+\codenote{\texttt{networkVcfClassFactors}, \texttt{networkVcfFlush}, and \texttt{networkVcfApplyScale} in
+\texttt{network/qc/Vcf.cpp}}
+
+\subsection{Block test on a line of sight}\label{sec:stoch-block}
+
+One fault on a line of sight, for example multipath, enters the code and phase rows of all bands at once. A test of single
+rows sees only parts of it, and RAIM reads the phase alone. The block test takes the $b$ code and phase rows of one station
+and satellite as a set $B$ and tests an arbitrary bias on all of them \cite{teunissen2000adjustment}:
+\begin{equation}
+T_B = \frac{\hat{\bm{v}}_B^{\Tr}\,\Qblk^{-1}\,\hat{\bm{v}}_B}{b},
+\qquad
+t_B = \frac{T_B}{\hat\sigma_{0,f}^{\,2}} .
+\label{eq:qc-block-T}
+\end{equation}
+For $b=1$ the statistic $T_B$ is the square of \dcref{eq:qc-wtest-diag}{the $w$-test}. Without a fault $b\,T_B$ follows
+$\sigma_0^2\chi^2_b$, so $t_B$ has the expectation 1 for every block size. Each constellation has an empirical scale of its
+own.
+
+\paragraph{Estimable form.}
+The slant ionosphere of a line of sight is a free parameter that only this block determines. It absorbs one direction of
+the residuals, so $\Qblk$ is singular whatever the data, and \Cref{eq:qc-block-T} has no value.
+\texttt{network.block\_baarda\_estimable} therefore tests the directions that remain. The matrix
+$\bm{W}_B^{1/2}\Qblk\bm{W}_B^{1/2}$ has the eigenvectors $\bm{q}_k$ and the eigenvalues $\lambda_k$. Each eigenvalue lies
+between 0 and 1 and is the redundancy number of a direction, as $\redno_i$ is that of a row. The test keeps the $m$
+directions with $\lambda_k\ge\varepsilon$:
+\begin{equation}
+T_B = \frac{1}{m}\sum_{\lambda_k\ge\varepsilon}
+      \frac{\bigl(\bm{q}_k^{\Tr}\bm{W}_B^{1/2}\hat{\bm{v}}_B\bigr)^2}{\lambda_k},
+\qquad
+m = \#\{k : \lambda_k\ge\varepsilon\} .
+\label{eq:qc-block-estimable}
+\end{equation}
+\texttt{network.block\_baarda\_estimable\_eps} sets $\varepsilon$ (default 0.05). The statistic has $m$ degrees of freedom and
+equals \Cref{eq:qc-block-T} when the test keeps every direction. The test cannot see a fault along a dropped direction, such
+as a change of the slant ionosphere.
+
+\codenote{\texttt{blockEstimableForm} and \texttt{networkBlockBaardaSweepStation} in \texttt{network/qc/BlockBaarda.cpp}}
+
+\subsection{Checks of the carried priors}\label{sec:stoch-carry-vce}
+
+The carried priors link the epochs. Their variances rest on an assumed process noise, and a carried value can be out of
+date. Three instruments therefore compare the priors with the solution.
+
+\paragraph{Innovation of a prior.}
+Prior $j$ enters the epoch with the value $x_j^{-}$ and the variance $p_j$. The solution gives the estimate $\hat x_j$ with
+the variance $v_j$. The innovation $\hat e_j$ and the redundancy number $\redno_j$ of the prior are
+\begin{equation}
+\hat e_j = x_j^{-} - \hat x_j,
+\qquad
+\redno_j = 1 - \frac{v_j}{p_j},
+\qquad
+p_j = v_{j,\mathrm{prev}} + q\,\dt_j .
+\label{eq:qc-carry-innov}
+\end{equation}
+Here $v_{j,\mathrm{prev}}$ is the variance at the last harvest, $\dt_j$ the time since then, and $q$ the process-noise rate
+of the parameter. For a private parameter both variances hold for known satellite parameters
+(\dcref{eq:carry-harvest}{the harvest equation}).
+\deviation{In the solve the prior of a private parameter moves with the satellite parameters, and its variance is larger than
+$p_j$ (\dcref{eq:veh-exactrow}{the variance of the updated row}). The instruments leave out both effects. The value
+$\hat e_j$ then contains the motion of the satellite parameters, and $v_j$ can exceed $p_j$.}
+
+A negative $\redno_j$ has no meaning as a redundancy. The variance components count it as $10^{-3}$. The test of single priors
+puts the prior into a class of its own, and the joint factor leaves it out.
+
+\paragraph{Variance components.}
+The first instrument asks whether $p_j$ fits the data. It reads the carried ambiguities, the satellite phase biases, and the
+satellite code biases of each constellation. It models the variance of a prior as $\sigma_1+\sigma_2\,\dt_j$, with $\sigma_1$
+in $\mathrm{m}^2$ and $\sigma_2$ in $\mathrm{m}^2/\mathrm{s}$, and estimates both components from the squared innovations
+\cite{teunissen2008lsvce}:
+\begin{equation}
+N_{kl} = \sum_j w_j^2\,c^{(k)}_j c^{(l)}_j\,\redno_j,
+\qquad
+l_k = \sum_j w_j^2\,c^{(k)}_j\,\hat e_j^{\,2},
+\qquad
+\hat{\bm{\sigma}} = \bm{N}^{-1}\bm{l} ,
+\label{eq:qc-carry-lsvce}
+\end{equation}
+with $w_j = 1/p_j$, $c^{(1)}_j = 1$, and $c^{(2)}_j = \dt_j$. The sums treat the priors as independent and forget old epochs
+with a half-life of \texttt{network.carry\_vce\_window\_epochs} (default 60). A start value for each component, with the
+weight of one prior, keeps $\bm{N}$ regular. A constant epoch interval cannot separate the two components. The instrument
+then holds $\sigma_2$ at its start value and estimates $\sigma_1$ alone.
+
+Beside the estimate the instrument reports \Cref{eq:qc-empirical-scale} with $u^2=\hat e_j^{\,2}$, which a few outliers do not
+move. It leaves out an ambiguity that a slip test or a return after a gap has freed in this epoch. A change of the datum also
+keeps priors out.
+
+\texttt{network.carry\_vce\_apply} (default off) multiplies $p_j$ by a factor for each family and constellation. The factor
+moves by at most 5\,\% per epoch toward
+\begin{equation}
+\alpha^2 = \frac{1}{c_\chi}\,\exp\Bigl(\,\overline{\ln\frac{\hat e_j^{\,2}}{\redno_j\,p_j}}\,\Bigr)
+\label{eq:qc-carry-vce-target}
+\end{equation}
+and does not fall below 1. In this equation $p_j$ is the variance before the factor, and $\redno_j=1-v_j/(\alpha^2p_j)$
+contains the factor of the epoch. The mean leaves out the priors with $\redno_j\le10^{-3}$.
+
+\paragraph{Test of single priors.}
+The second instrument tests each prior on its own. It covers the ambiguities, the satellite phase and code biases, the wet
+delays, and the receiver code biases. Each family has an empirical scale of its own, with $u^2=\hat e_j^{\,2}/D_j$:
+\begin{equation}
+t_j = \frac{\hat e_j}{\hat\sigma_{0,f}\,\sqrt{D_j}},
+\qquad
+D_j =
+\begin{cases}
+p_j - v_j, & \text{the prior entered the solve},\\
+p_j + v_j, & \text{it did not}.
+\end{cases}
+\label{eq:qc-prior-residual}
+\end{equation}
+The first case is the dispersion of the residual of a stochastic constraint \cite{snow2024laser}. In the second case the
+prior and the solution are independent. An example is a phase bias whose datum moved by an unknown amount.
+\deviation{The code takes the second case for an ambiguity that a slip test has freed, although its prior enters the solve
+with a raised variance. It takes the first case for an ambiguity that the adaptation has refloated, although the final solve
+runs without its prior.}
+
+\paragraph{Joint variance factor.}
+The third instrument pools the phase rows $i$ of \Cref{eq:qc-sigma0-net} with the priors $j$ that entered the solve:
+\begin{equation}
+\hat\sigma_{0,\mathrm{all}}^{\,2} =
+  \frac{\sum_i \tilde v_i^{\,2} + \sum_j \hat e_j^{\,2}/p_j}
+       {\sum_i \redno_i + \sum_j \redno_j} .
+\label{eq:qc-sigma0-global}
+\end{equation}
+The ratio of the second sum in the numerator to the first shows how much of the misfit sits in the carried priors. With
+\texttt{network.raim\_redundancy\_normalize} off, its default, the network counts $\redno_i=1$ for every phase row, so the
+factor reads low.
+
+\codenote{\texttt{NetworkCarryVce} in \texttt{network/carry/CarryVce.hpp}, \texttt{NetworkCarryVceApply} in
+\texttt{network/carry/CarryVceApply.hpp}, \texttt{NetworkPriorResidual} in \texttt{network/qc/PriorResidual.hpp}}
+
+\subsection{Optional tests}\label{sec:stoch-net-pools}
+
+\Cref{tab:qc-net-optional} lists further tests and responses. All are off by default. In the reference
+configurations only \texttt{gross\_los\_tested\_edges} is on. Two of the others form the robust scale of
+\Cref{eq:qc-sigma0-net} over a part of the rows.
+
+\begin{table}[!htb]
+\centering\footnotesize
+\caption{Optional tests and responses, with the prefix \texttt{network} for the settings.}\label{tab:qc-net-optional}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}p{0.66\linewidth}@{}}
+\toprule
+Setting & Effect \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{Before the solve}} \\ \addlinespace[2pt]
+\texttt{prefit\_fuse\_sigma} & lowers the weight of a code or tie row whose $s_i$ exceeds this bound until $s_i$ equals the
+  bound \\
+\addlinespace
+\multicolumn{2}{@{}l}{\emph{Inside the solve}} \\ \addlinespace[2pt]
+\texttt{raim\_we\_code\_iono} & tests the code rows and the tie rows (\Cref{eq:qc-sigma0-pools}) \\
+\texttt{raim\_postfit\_code} & compares the code rows of each line of sight with the others of the epoch and solves again without
+  the worst one \\
+\texttt{raim\_postfit\_slip} & compares the phase step of each line of sight with the others of the epoch and refloats the worst
+  one \\
+\texttt{gross\_los\_tested\_edges} & solves the epoch once more without the code rows of each line of sight that the gross
+  line-of-sight screen would declare \\
+\texttt{raim\_withhold\_adapt\_escalate} & allows more than five new solves in an epoch that follows a withheld one \\
+\texttt{raim\_withhold\_free\_erase} & erases, in a withheld epoch, the carried ambiguities that a slip test has loosened \\
+\texttt{per\_const\_withhold} & judges each constellation alone when $\sznet$ exceeds the ceiling
+  (\Cref{eq:qc-sigma0-perconst}) \\
+\addlinespace
+\multicolumn{2}{@{}l}{\emph{Inside the solve and after the harvest}} \\ \addlinespace[2pt]
+\texttt{raim\_redundancy\_normalize} & divides $\tilde v_i$ by $\sqrt{\redno_i}$ and leaves out rows with
+  $\redno_i\le10^{-6}$ \\
+\texttt{vcf\_apply\_phase} & divides $\tilde v_i$ by the averaged phase scale of \Cref{eq:qc-vcf} \\
+\addlinespace
+\multicolumn{2}{@{}l}{\emph{After the harvest}} \\ \addlinespace[2pt]
+\texttt{raim\_refloat\_maturity\_gate} & holds back the refloat of a single line of sight until the run has emitted
+  \texttt{raim\_refloat\_maturity\_epochs} epochs (default 0, no effect) \\
+\texttt{raim\_arc\_persist\_epochs} & asks for this many flagged epochs in a row before such a refloat (default 1) \\
+\texttt{clock\_model} & predicts each satellite clock with a two-state model, tests the innovation, and gives the runaway check
+  a bound on the drift (\texttt{clock\_runaway\_rate\_m\_s}, default \SI{10}{m/s}) \\
+\texttt{clock\_monitor} & refloats a carried clock that lies more than \SI{20}{m} from the median of its constellation or moves
+  more than \SI{10}{m} in one epoch \\
+\texttt{cb\_excursion\_reinit} & loosens the carried code biases of the clock pivots when the median change of the satellite
+  clocks over one epoch exceeds \SI{50}{m} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Scale of the code and tie rows.}
+\texttt{network.raim\_we\_code\_iono} forms a robust scale for each group $p$ of rows that RAIM does not read:
+\begin{equation}
+\hat\sigma_{0,p} = 1.4826\,\qcmed_{i\in p}\,\tilde v_i .
+\label{eq:qc-sigma0-pools}
+\end{equation}
+The first group is the code rows. The second is the ionosphere tie rows, which bind the slant ionosphere to the optional
+spherical-harmonic field. The adaptation then has two more triggers, 10 for the code rows and 12 for the tie rows. Above one
+of them the network acts when no phase effect exceeds its bound. It excludes the worst station or multiplies the $\sigma$ of
+the code rows of the worst satellite by 10.
+
+\paragraph{Scale of one constellation.}
+\texttt{network.per\_const\_withhold} forms the robust scale of each constellation $g$ when $\sznet$ exceeds the ceiling:
+\begin{equation}
+\hat\sigma_{0,g} = \max\Bigl(\sigma_{\min},\; 1.4826\,\qcmed_{i\in g}\,\tilde v_i\Bigr) .
+\label{eq:qc-sigma0-perconst}
+\end{equation}
+The network emits a constellation when its scale does not exceed the ceiling and rests on at least 20 phase rows. The test is
+approximate, because a fault of one constellation reaches the others through the station parameters. When every constellation
+passes, the network emits the whole epoch with a warning.
+
+\codenote{\texttt{network/qc/PostFitCode.cpp}, \texttt{network/qc/PostFitSlip.cpp},
+\texttt{NetworkEstimator::decidePerConstWithhold} in \texttt{network/solve/Estimator.cpp}, \texttt{raimSelectIsolatedArcs} in
+\texttt{network/qc/Raim.cpp}, \texttt{networkClockQc} in \texttt{network/qc/ClockQc.cpp}}
+
+\ifSubfilesClassLoaded{\printbibliography}{}
+\end{document}

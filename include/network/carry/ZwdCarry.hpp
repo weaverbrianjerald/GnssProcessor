@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -63,12 +64,12 @@ void networkZwdCarryPrior(StationCarryFrame& carry);
 //
 // Standing invariant 1: a time-linked wet delay needs a wired response to an event of its
 // station, or the event epoch's station misfit is carried into the next epochs through a stiff
-// prior.  The column has no a priori at birth, so the response restores the birth state: the
-// station's carried entry is erased (erase and rebirth), the column folds no prior for one
-// epoch, the harvest of that epoch re-creates the entry from that epoch's posterior, and the
-// next fold is the re-coupling edge.  Armed by NetworkKnobs::zwd_event_on (the in-block route
-// under the float vehicle); counted in ZwdCarryCounters and the response table (zwd_slip_erase,
-// zwd_raim_erase).
+// prior.  With network.zwd_event_inflate_m above 0 the station's carried entry is kept and that sigma is added to its
+// own in quadrature.  At 0 (the default) the response restores the birth state: the entry is erased, the column folds
+// no carried prior for one epoch (at most the birth row of network.zwd_birth_prior_sigma_m), the harvest of that
+// epoch re-creates the entry from its posterior, and the next fold is the re-coupling edge.  Armed by
+// NetworkKnobs::zwd_event_on (the in-block route under the float vehicle); counted in ZwdCarryCounters and the
+// response table (zwd_slip_erase, zwd_raim_erase).
 
 struct NetworkRun;                          // network/driver/Run.hpp
 struct NetworkEpoch;                        // network/driver/Epoch.hpp
@@ -79,8 +80,8 @@ struct NetworkEpoch;                        // network/driver/Epoch.hpp
  *
  * An arc latched only by the gap re-entry or the wind-up restart response came back from a
  * tracking break; that is an event of the arc, not a misfit of the station, and it is not a
- * feed.  Any other cause bit, or no recorded cause, is a slip (MW, LLI, IF-TD, the
- * geometry-free jump, the event harness's tag).  The split is the latch's own
+ * feed.  Any other cause bit, or no recorded cause, counts as a slip (MW, LLI, IF-TD, the geometry-free jump or the
+ * three-carrier test, the event harness's tag, the earthquake response's restart).  The split is the latch's own
  * (AmbDropLatchSlip against AmbDropLatchReentry).
  *
  * @param relevel This epoch's free-epoch latch (the PASS-A slip responses).
@@ -89,7 +90,7 @@ struct NetworkEpoch;                        // network/driver/Epoch.hpp
 std::set<int> zwdSlipLatchStations(const RelevelEpochState& relevel);
 
 /**
- * @brief Erases one station's carried wet delay (the event response's action).
+ * @brief Erases one station's carried wet delay (the erase alone, without the edge record).
  *
  * @param sta_rows The station table (written: the station's zwd entry).
  * @param station  Station roster index.
@@ -99,7 +100,7 @@ bool zwdEventDrop(net::StationTable& sta_rows, int station);
 
 struct ZwdCarryCounters;                    // below
 struct NetworkRunTraces;                    // network/diag/RunTraces.hpp
-struct GnssTime;                            // common/GnssTypes.hpp
+struct GnssTime;                            // math/TimeUtils.hpp
 
 /**
  * @brief The station's wet-delay edge record (@c net::StationState::zwd_edge,
@@ -137,10 +138,10 @@ bool zwdEventErase(net::StationTable& sta_rows, int station, ZwdEdgeCause cause,
  *        keep its value and add @p inflate_m to its standard deviation in quadrature.
  *
  * Either way the decoupling edge opens the station's record (@ref GnssProcessor::zwdEdgeDecouple
- * "zwdEdgeDecouple"), and the entry's next fold closes it at the harvest as a re-coupling.  An
- * inflation keeps the carried value as the column's prior, so the station's wet delay is not
- * re-seeded from one epoch (standing invariant 1); it counts in
- * @c ZwdCarryCounters::n_zwd_event_inflated.
+ * "zwdEdgeDecouple").  After an erase the first fold of the re-created entry closes it at the harvest as a
+ * re-coupling; after an inflation no fold closes it (the harvest closes only the record of an entry it re-created).
+ * An inflation keeps the carried value as the column's prior, so the station's wet delay is not re-seeded from one
+ * epoch (standing invariant 1); it counts in @c ZwdCarryCounters::n_zwd_event_inflated.
  *
  * @param sta_rows  The station table (written: the station's zwd entry and zwd_edge record).
  * @param station   Station roster index.
@@ -164,7 +165,7 @@ bool zwdEventRespond(net::StationTable& sta_rows, int station, ZwdEdgeCause caus
  * change of the wet delay at the fold (the posterior minus the carried value folded, m) and
  * the threshold the folded prior's standard deviation (m), so their ratio is the re-coupling's
  * normalized step; the detail names the cause, the seconds away and, for a RAIM per-arc erase,
- * the satellite and the drop cause.
+ * the drop cause (the satellite is in the row's satellite column).
  *
  * @param counters   The run's counters (written: n_zwd_recouple_by, n_zwd_recouple).
  * @param traces     The run's trace streams (the events trace).
@@ -179,12 +180,12 @@ void zwdNoteRecouple(ZwdCarryCounters& counters, NetworkRunTraces& traces, const
                      double fold_sd_m);
 
 /**
- * @brief The slip-latch feed of the event response: erases the carried wet delay of every
- *        station with a slip latch this epoch, before PASS B builds the blocks.
+ * @brief The slip-latch feed of the event response: @ref GnssProcessor::zwdEventRespond "zwdEventRespond" (an erase,
+ *        or an inflation) at every station with a slip latch this epoch, before PASS B builds the blocks.
  *
  * Called serially by the float vehicle's drop pass (networkAmbFloatDropEpoch,
- * network/ar/AmbFloat.hpp), after PASS A has latched the epoch's slips.  The RAIM per-arc feed
- * is in networkPostFitRaim (network/qc/Raim.cpp), after the harvest, so it acts on the next
+ * network/ar/AmbFloat.hpp), after PASS A has latched the epoch's slips.  The RAIM feeds (a per-arc attribution, a
+ * prior-channel flag) are in networkPostFitRaim (network/qc/Raim.cpp), after the harvest, so they act on the next
  * epoch.  Returns at once unless NetworkKnobs::zwd_event_on.
  *
  * @param run    The run: writes ctx.entities.stations (zwd), ctx.counters
@@ -245,7 +246,7 @@ int networkZwdSeamRunEnd(const NetworkRunEndView& v);
 /// @brief Run-scope counters of ZwdCarry, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct ZwdCarryCounters {
 
-    // Siblings on the same gap predicate, for other carries (departures).
+    // The harvest's gap prune of this carry, by the leveling carry's gap test (a departure).
     long long n_cr_zwd_gap_prune      = 0;  ///< ZWD carry entries dropped by the pl_max_gap_s prune
 
     // --- Seam-scoped ZWD re-seed (network.zwd_seam_reseed) ---
@@ -258,11 +259,11 @@ struct ZwdCarryCounters {
     // --- Event response of the float vehicle's in-block route (NetworkKnobs::zwd_event_on) ---
     // Both edges of the response (standing invariant 7).  The decoupling edge is split by
     // feed; the re-coupling edge is split by the cause of the edge it closes (the station
-    // record net::StationState::zwd_edge, network/carry/ZwdEdge.hpp).  Every decoupling ends
-    // in a re-coupling, a supersession or a record still open at the run end.
-    long long n_zwd_event_drop_slip   = 0;  ///< stations whose carried wet delay was erased at a slip latch (this epoch's fold had no prior)
-    long long n_zwd_event_drop_raim   = 0;  ///< stations whose carried wet delay was erased at a RAIM per-arc attribution or a prior-channel line-of-sight flag (the next epoch's fold had no prior)
-    long long n_zwd_event_drop_prior  = 0;  ///< stations whose carried wet delay was erased at a prior-channel flag on its own block row (the next epoch's fold had no prior)
+    // record net::StationState::zwd_edge, network/carry/ZwdEdge.hpp).  An erase or a prune ends in a re-coupling, a
+    // supersession or a record open at the run end; an inflated entry's folds leave its record open to the next edge.
+    long long n_zwd_event_drop_slip   = 0;  ///< responses at a station's slip latch: the wet delay erased (no prior this epoch) or inflated
+    long long n_zwd_event_drop_raim   = 0;  ///< responses at a RAIM per-arc attribution or a prior-channel line-of-sight flag: the wet delay erased (no prior the next epoch) or inflated
+    long long n_zwd_event_drop_prior  = 0;  ///< responses at a prior-channel flag on the wet delay's own block row: erased (no prior the next epoch) or inflated
     long long n_zwd_event_inflated    = 0;  ///< of the event responses above, those that kept the carried wet delay with an inflated sigma (network.zwd_event_inflate_m) instead of erasing it
     long long n_zwd_recouple          = 0;  ///< re-coupling folds, every cause (the sum of n_zwd_recouple_by without its first-sighting cell)
     /// Folds that closed an open edge, by the edge's cause (ZwdEdgeCause): the first fold of an
@@ -273,6 +274,25 @@ struct ZwdCarryCounters {
     /// Re-created entries removed again before their first fold, by the cause of the edge that
     /// lost its re-coupling.
     ZwdEdgeTally n_zwd_superseded_by{};
+
+    // --- The wet delay's birth row and the climatology alarm (network/carry/ZwdBirthPrior.hpp) ---
+    // Measure-only: nothing here is read by the solve.  An armed birth prior with 0 rows is
+    // inert wiring (standing invariant 4).
+    long long n_zwd_birth_rows          = 0;  ///< birth rows folded (station-epochs with no carried wet delay)
+    long long n_zwd_birth_fallback_rows = 0;  ///< of those, rows on network.zwd_birth_prior_mean_m (no GPT3 value)
+    int       n_zwd_clim_stations       = 0;  ///< stations given a GPT3 climatology at setup
+    long long n_zwd_alarm_epochs        = 0;  ///< epochs the alarm read (at least one station with a carried value)
+    long long n_zwd_alarm_beyond        = 0;  ///< of those, epochs whose median departure was beyond the bound
+    double    zwd_alarm_beyond_s        = 0.0;  ///< time with the median beyond the bound (s; each such epoch adds the time since the previous read)
+    double    zwd_alarm_first_beyond_s  = std::numeric_limits<double>::quiet_NaN();  ///< first epoch beyond (continuous GPS seconds)
+    double    zwd_alarm_max_median_m    = 0.0;  ///< the median departure largest in size over the run (m, signed)
+    double    zwd_alarm_max_median_s    = std::numeric_limits<double>::quiet_NaN();  ///< ...its epoch
+    double    zwd_alarm_max_abs_m       = 0.0;  ///< one station's departure largest in size over the run (m, signed)
+    std::string zwd_alarm_max_station;          ///< ...its station
+    double    zwd_alarm_max_abs_s       = std::numeric_limits<double>::quiet_NaN();  ///< ...its epoch
+    double    zwd_alarm_last_s          = std::numeric_limits<double>::quiet_NaN();  ///< the previous epoch read (for the time beyond)
+    double    zwd_alarm_median_now_m    = std::numeric_limits<double>::quiet_NaN();  ///< this epoch's median departure (the live record)
+    double    zwd_alarm_max_now_m       = std::numeric_limits<double>::quiet_NaN();  ///< this epoch's largest departure (the live record)
 };
 
 } // namespace GnssProcessor

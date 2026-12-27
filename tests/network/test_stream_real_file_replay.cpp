@@ -134,7 +134,7 @@ std::vector<std::vector<std::string>> dataLinesByEpoch(const fs::path& p) {
 // The producer settings a replay emitter lacks, read from the run's arm.json
 // ---------------------------------------------------------------------------------------------
 
-/// The emitter settings the network run applies at setup (ApplicationNetworkSetup) and that
+/// The emitter settings the network run applies at setup (network/driver/SetupProductSink.cpp) and that
 /// the S line does not carry.  Defaults are the loader's.
 struct SetterRules {
     bool                     have_arm{false};

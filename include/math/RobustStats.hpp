@@ -2,13 +2,17 @@
 
 /**
  * @file RobustStats.hpp
- * @brief Robust order-statistics shared across the cycle-slip detectors.
+ * @brief Robust order-statistics shared by the cycle-slip detectors, the user's keep tests and the network.
  *
  * Single implementation of the median and of the median-absolute-deviation (MAD)
  * Gaussian-equivalent sigma, used by the slip detectors (MW, GF, EWL, GRAPHIC,
  * the ionosphere-variability monitor), the IF-phase median helper and
- * TurboEditResolver.  Each caller keeps its own minimum-sample guard and
- * sentinel value; only the arithmetic lives here.
+ * TurboEditResolver; by the real-time user's keep-or-reset tests (DatumHold,
+ * MarkKeep, UnsettledFloat) and its ionosphere from the network's file
+ * (NetworkIonoConstraint, NetworkIonoSameEpoch); and by the network's emitted
+ * phase frame (PhaseFrameHold) and integer-fixing reports (ArLattice,
+ * FixedCycles).  A change here moves all of them.  Each caller keeps its own
+ * minimum-sample guard and sentinel value; only the arithmetic lives here.
  *
  * Both functions take a range (or any container exposing std::begin/std::end),
  * copy it into a scratch buffer, and leave the source unmodified.
@@ -33,6 +37,10 @@ namespace RobustStats {
      * For an even count returns the mean of the two central order statistics.
      * The source range is not modified (values are copied into a scratch
      * buffer).
+     *
+     * A NaN among the values has no place in their order: what comes back then
+     * depends on where the NaN stands (one of the values, the mean of two, or
+     * NaN) and means nothing.  Keeping NaN out is the caller's part.
      *
      * @tparam InputIt Input iterator whose elements convert to @c double.
      * @param first Iterator to the first value.
@@ -65,7 +73,8 @@ namespace RobustStats {
      *        @c kMadToSigma · median(|xᵢ − median(x)|).
      *
      * Robust to outliers (a minority of gross errors does not move the MAD).
-     * The source range is not modified.
+     * The source range is not modified.  With a NaN among the values the result
+     * means nothing, as for @ref median.
      *
      * @tparam InputIt Input iterator whose elements convert to @c double.
      * @param first Iterator to the first value.

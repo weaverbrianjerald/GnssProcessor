@@ -5,13 +5,13 @@
 - **id:** TET
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-11-23 on the managing session's order (`gates/tree_edge_test/manager_ORDER.md`) after card GCB part 3 traced 2024 day 130 with GPS + BDS-3: one hold (DARW00AUS G03) became a tree edge of the chain and split the network's GPS links into two frames for 3.6 h, and nothing tests a tree edge. Measurement from existing traces only: a statistic of a tree edge against its crossing chords with its null, the known cases, a simulator run with truth, an audit of the reference days and the 2026 networks, an emulated response and a design note. No build.
-- **dates:** 2026-11-23.
-- **code:** none (existing traces). Branch `qc/tree-edge-test-2026-11-23` from `int/2026-11-23` (`bfbb172`), worktree `D:/GnssProcessorSupport/worktrees/tree_edge`.
+- **summary:** Pre-registered 2026-11-23 on the managing session's order (`gates/tree_edge_test/manager_ORDER.md`) after card GCB part 3 traced 2024 day 130 with GPS + BDS-3: one hold (DARW00AUS G03) became a tree edge of the chain and split the network's GPS links into two frames for 3.6 h, and nothing tests a tree edge. Measurement from existing traces only: a statistic of a tree edge against its crossing chords with its null, the known cases, a simulator run with truth, an audit of the reference days and the 2026 networks, an emulated response and a design note. Then built, default off: `network.ring_fix.tree_edge_test`.
+- **dates:** 2026-11-23; 2026-12-07 (2026 day 146; where the results of T1 to T3 are); 2026-12-08 (how the tree chooses its links).
+- **code:** `src/core/network/ar/RingFixTreeEdge.cpp` on the integration line, default off. The measurement: branch `qc/tree-edge-test-2026-11-23` from `int/2026-11-23` (`bfbb172`), worktree `D:/GnssProcessorSupport/worktrees/tree_edge`.
 - **run dirs (read only):** `runs_bds/_rap_gcb6_f130_{gc3,gc}_6`, `runs_nom/_rap_sen_s3_a`, `runs_nom/_rap_brp_f129_a3_2`, `runs_varrate/_rap_vre1b_s_base_6`, `runs_irm/_rap_{a22h,nbf_h}_s_6`, `runs_irm/_rap_a22h_f{129,130,132}_6`, the five 24 h networks of 2026. Tools and outputs: `D:/GnssProcessorSupport/gates/tree_edge_test/` (`tools/`, `out/`, `REPORT_0.md`).
 - **source:** the managing session's order of 2026-11-23 (13:43) on the author's words of that morning ("Continue working, prioritize the most meaningful improvements first"); card GCB part 3 (`docs/cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE-part3.md` on branch `net/gps-beidou-2026-11-22`, `bd08ea8`).
 
-**Outcome.** Open; measured from existing traces. The crossing-chord score flags the day-130 edge (DARW00AUS G03, from 92 min, 135 chords, one wide-lane cycle) and its region. It flags nothing on the clean G+C run, the two valid simulator runs, the three reference days, card SEN's run, the day-146 free frame choice, or four of the five 2026 networks (day 144: three short episodes). It cannot see the truth run's wrong groups, which are integer shifts that move no remainder. Stepping the flagged edge would lift day 130's GPS held share in hour 3 from 49 to at most 80 %. A design note proposes a cut with its own cause; nothing is built.
+**Outcome.** Built, default off, armed nowhere. The test asks whether the links that cross a tree edge agree on one offset. It finds an error at one station or satellite (DARW00AUS G03 on day 130, SEYG00SYC G19 on 2026 day 153). It does not find a shift of whole cycles, nor two wrong links planted in the simulator (T2, its main reading, missed), nor the link that made 2026 day 146 settle late, which had nearly half the network below it. On the Oregon bed its cut followed one station through 17 links. No run is planned.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -277,3 +277,87 @@ the plant from 263700 (01:15, 44 minutes after the first epoch, in the settling 
 `_rap_tet2b_plant_{flag,cut}_s`; the same form from 272700 (03:45, the settled network):
 `_rap_tet2b_plant2_{flag,cut}_s`. Each reads the epochs from the plant to the flag and to the cut, the score at the flag
 and the truth count from 60 minutes after the cut; if the two pairs differ, by how much.
+
+## 2026-12-07, 23:53: why 2026 day 146 settled late, what this test sees of it, and where its readings are
+
+Two desk studies without runs, on the GPS-only networks of 2026 days 143 to 147 and 153 to 155 (`C:/GnssProcessorSupport/runs_b8/_rap_BA8N_n<day>_6`):
+`NET146_LATE_SETTLE.md` and `TET_DAY146_DESK.md` in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`. The code was read at 46ef35a.
+
+### Why the network of day 146 settled late
+
+**One tree link, BOR1 to G10, was wrong by a third of a cycle (3.6 cm), with nearly half the network below it.**
+
+- **The link.** BOR1 is the root of the GPS tree. Below its link to G10 hang 13 of the 32 satellites and 25 of the 55 stations, with G10 at
+  only 15 to 19 degrees. The same holds on days 143, 144, 145 and 147.
+- **The error.** The 140 to 160 links across it shared an offset of about 0.34 cycle. The gate allows 0.20, and none was held, so the
+  network settled as two groups. Only the larger is flagged.
+- **The end.** At minute 47.0 G10 sank below 15 degrees at BOR1 and the tree was hung from another link. The offset fell from 0.34 to 0.06 at
+  that epoch. The first link across was held at 61.5 and the satellites were flagged at 66.5. The 5 h users had started at minute 60.
+
+| | 143 | 144 | 145 | **146** | 147 |
+|---|---|---|---|---|---|
+| common offset of the links across, minute 35 (cycle) | +0.01 | +0.03 | +0.12 | **+0.33** | -0.10 |
+| held across, just before the link went | 116 | 124 | 75 | **0** | 44 |
+| the link went at minute | 59.0 | 55.0 | 51.0 | **47.0** | 43.0 |
+
+**How much it explains.** 15 satellites were flagged after minute 60, and 14 of them share this cause. Over three hours the delay is 662
+unsettled satellite-minutes more than on the middle usual day. A desk copy of the ring fix gets back 387 of them (58 %, a lower bound)
+with that link made right. GUAM to G04, which kept G04 marked until minute 160, explains another 97 (15 %).
+
+**What put 3.6 cm into the link cannot be told.** It was no slip and not the satellite, and there is no sign of the zenith delay. A slope of the
+air at BOR1 would fit, but that is four unknowns on eight or nine links. It may be chance. Not supported as causes of the delay: the
+rough ionosphere in the north, late floats, a missing station, the order of the rings, a product.
+
+### What this test sees of it
+
+**It raises no flag on day 146.** It asks that the links across be off in the mean and that they agree.
+
+- **They are off:** by 0.26 to 0.41 cycle from minute 10 on, where 0.2 is asked.
+- **They do not agree:** 27 to 43 % lie within a tenth of a cycle of their mean, where 73 % is asked, because each also carries the errors of the
+  other tree links on its way. A lower bar would not help: on the four sound days the same link shows 21 to 67 %.
+- **GUAM to G04 cannot be flagged.** It has 5 to 11 links across, and the test needs 12.
+
+**Elsewhere it flags two links, both on day 153:** SEYG to G19 at minute 56.0, which did stand 0.38 cycle off until it went at 65.0, and SEYG to G05
+at 60.0. There is no other flag on the eight days of 6 h and none in the GPS-only simulator, so no false one.
+
+**No run was made** (the managing session): with "flag" or "cut" the network of day 146 would repeat its baseline.
+
+**A caution for any later cut:** it bars the cut link's integers for an hour as wrong. An error like that of BOR1 to G10 leaves them right.
+
+### Where the readings T1 to T3 are
+
+**In the copy of this card on `chain/tree-edge-phase-2026-11-24` (0c63ecd), which was never merged.** This is that copy's word; its run folders
+were cleared on 2026-11-30.
+
+1. **T1 and T3 held:** identical when off, and no flag on 2024 days 129, 130 and 132 nor in the simulator.
+2. **T2, the main reading, was missed:** two wrong tree links were planted in the simulator, and neither was flagged.
+3. **A second form,** which scores the link's own phase, flagged every plant after 12 minutes. But of the five plants two links were decided wrong
+   again after the cut, and the work stopped there.
+
+**On the Oregon bed** (card [ORG2](../../refound/ORG2_oregon_bed_24h_first_hold_2026-12-05.md), 2026-12-05, sections of 09:52 and 10:05) "cut" made 17
+cuts in 160 minutes, following LFLO00USA from link to link. The cut links came back to the integers they had, so those were not wrong.
+The managing session closed the test for that step.
+
+**Added 2026-12-08, 00:52: how the tree came to hang from that link, and whether a plain rule would choose better.** A desk study without runs,
+`TREE_CHOICE.md` in the same folder. Its lines were written first (`TREE_CHOICE_SPEC.md`).
+
+- **How it chooses:** neither the elevation nor the sigma enters. The root is the station with the most satellites, a tie going by name.
+  It takes all its satellites, and each of them, by number, all the stations that see it, in the order of the list. BOR1 is the root by
+  the alphabet, and G10 is its lowest number.
+- **A rule for the one link is not supported.** The highest link and the one with the smallest sigma both leave 5 satellites unsettled after
+  minute 60 on day 146, not 15. But 204 of the 221 links across would leave 7 or fewer: the one in place was bad luck.
+- **The whole tree from the highest links is supported at minute 10, and thinly at minute 20.** Read by the share of the other links that lie
+  within 0.20 cycle of an integer, days 143 to 147 and 153 to 155:
+
+| | minute 10 | minute 20 |
+|---|---|---|
+| the run's tree | 36 to 53 % | 40 to 68 % |
+| today's rule in the desk copy | 38 to 52 % | 40 to 72 % |
+| highest first | 46 to 63 %, better on all eight days | 62 to 75 %, better on seven; day 155 is 2 points lower than the run's, 6 than the copy's (5 allowed) |
+
+- **Its price:** a loop runs through 7 to 11 tree links instead of 4, and 8 to 19 tree links have 100 or more links across instead of 2 or 3. The
+  desk copy cannot say when the satellites would be flagged, nor whether the holds would be right.
+- **It needs a new key and a build.** `network.phase_datum_eq34_longevity_election` (off) is not it: that key only sorts the links each node
+  offers, the tree stays shallow, and the copy finds it no better than today's on seven of the eight days.
+
+Nothing is built or run. The other cure, a shorter wait after a change of the tree, is in card [RFT](RFT-RING-FIX-TIME-KEYS.md).

@@ -8,14 +8,18 @@
  */
 
 #include "filter/AmbiguityResolver.hpp"
+#include "filter/HeldMemory.hpp"
 #include "filter/IlsCore.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "filter/KalmanFilter.hpp"
 #include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
+#include "math/Symmetrize.hpp"
+#include "math/TimeUtils.hpp"
 #include "realtime/ThirdSignal.hpp"
 #include <cmath>
 #include <algorithm>
+#include <functional>
 #include <numeric>
 #include <limits>
 #include <set>
@@ -164,6 +168,7 @@ QbCond qbCondition(const Eigen::MatrixXd& Qb_cycles) {
 
 void AmbiguityResolver::refreshArcAges_(const StateManager& state_manager,
                                         const std::vector<PppObservation>& observations) {
+    const double now_s = observations.empty() ? -1.0 : TimeUtils::continuousGpsSeconds(observations.front().time);
     // satellite -> elevation in degrees (the same field the AR elevation mask uses).
     std::map<std::string, double> sat_elev;
     for (const auto& obs : observations) sat_elev[obs.satellite] = obs.elevation;
@@ -178,13 +183,22 @@ void AmbiguityResolver::refreshArcAges_(const StateManager& state_manager,
         present.insert(k);
         ArcState& a = arcs_[k];
 
-        // A refloat (resetAmbiguity()) re-inflates the variance but keeps the key,
-        // so counting presence alone would carry the pre-slip age across the
-        // discontinuity and report a new arc as mature.  The pending-reseed mark
-        // is the only in-place signal of a refloat, so the arc restarts on it.
-        if (state_manager.isAmbiguityPendingReseed(key)) a = ArcState{};
+        // A refloat re-inflates the variance but keeps the key, so counting
+        // presence alone would carry the pre-slip age across the discontinuity
+        // and report a new arc as mature.  The arc restarts when the key's
+        // continuity generation changes: birth, a reset or reseed request, the
+        // post-fit screen's single-row reset (noteAmbiguityDiscontinuity only),
+        // a translation and a rename all advance it.  The pending-reseed mark is
+        // not usable here: the measurement build re-seeds the key and clears the
+        // mark before the update, so the resolver never sees it.
+        const uint64_t g = state_manager.getAmbiguityGeneration(key);
+        if (a.generation != g) {
+            a = ArcState{};
+            a.generation = g;
+        }
 
         ++a.epochs;
+        if (a.start_s < 0.0) a.start_s = now_s;
         const auto it = sat_elev.find(parts->satellite);
         if (it != sat_elev.end() && it->second > 0.0) {
             // Same sin(el) form as the elevation stochastic model
@@ -206,8 +220,8 @@ void AmbiguityResolver::refreshArcAges_(const StateManager& state_manager,
     // continuity generation: birth, a refloat with the pending-reseed mark, and
     // also an edit that the post-fit screen or a slip repair makes on its own
     // copies of x and P and records with noteAmbiguityDiscontinuity only.  The
-    // pending mark alone (arcs_ above) misses that last kind, which is the
-    // single-row reset of the post-fit screen.  key_gen_ holds, per key, the
+    // pending mark alone misses that last kind, which is the single-row reset of
+    // the post-fit screen (arcs_ above reads the same generation).  key_gen_ holds, per key, the
     // generation seen last epoch and the epochs since it last changed.
     std::set<std::string> restarted_sats;   // a satellite with a key that ended or began
     std::map<std::string, std::pair<bool, bool>> starts_and_older;   // sat -> (start, older)
@@ -286,6 +300,27 @@ int AmbiguityResolver::arcAgeOf_(const std::string& sat,
     return (it == arcs_.end()) ? 0 : it->second.epochs;
 }
 
+double AmbiguityResolver::arcAgeSecondsOf_(const std::string& sat, const std::string& signal, double now_s) const {
+    const auto it = arcs_.find(sat + "|" + signal);
+    if (it == arcs_.end() || it->second.start_s < 0.0) return 0.0;
+    return 1e-3 * static_cast<double>(TimeUtils::elapsedMs(now_s, it->second.start_s));
+}
+
+std::vector<double> AmbiguityResolver::candidateAges_(const std::vector<NlCandidate>& candidates,
+                                                      const std::vector<DdPair>& pairs,
+                                                      const std::vector<PppObservation>& observations) const {
+    std::vector<double> ages(candidates.size(), 0.0);
+    if (observations.empty()) return ages;
+    const double now_s = TimeUtils::continuousGpsSeconds(observations.front().time);
+    for (std::size_t k = 0; k < candidates.size(); ++k) {
+        const DdPair& hi = pairs[candidates[k].dd_idx_1];
+        const DdPair& lo = pairs[candidates[k].dd_idx_2];
+        ages[k] = std::min({ arcAgeSecondsOf_(hi.sat_i, hi.signal, now_s), arcAgeSecondsOf_(hi.sat_ref, hi.signal, now_s),
+                             arcAgeSecondsOf_(lo.sat_i, lo.signal, now_s), arcAgeSecondsOf_(lo.sat_ref, lo.signal, now_s) });
+    }
+    return ages;
+}
+
 double AmbiguityResolver::arcInfoOf_(const std::string& sat,
                                      const std::string& signal) const {
     const auto it = arcs_.find(sat + "|" + signal);
@@ -344,6 +379,106 @@ int AmbiguityResolver::refloatSatellites(StateManager& state_manager,
 // DD pair construction
 // ===========================================================================
 
+HeldPairRekey rekeyHeldPairsToReference(std::map<std::string, AmbiguityResolution::HeldPairFix>& held,
+                                        char constellation, const std::string& sig_hi,
+                                        const std::string& r_old, const std::string& r_new) {
+    HeldPairRekey out;
+    if (r_old == r_new) return out;
+    using Fix = AmbiguityResolution::HeldPairFix;
+    const auto inGroup = [&](const Fix& h) {
+        return h.sat_ref == r_old && h.sig_hi == sig_hi && !h.sat_i.empty() && h.sat_i[0] == constellation;
+    };
+    // The bridges (r_new - r_old), one per lower signal.
+    std::map<std::string, Fix> bridge;
+    for (const auto& [k, h] : held) {
+        (void)k;
+        if (inGroup(h) && h.sat_i == r_new) bridge[h.sig_lo] = h;
+    }
+    std::vector<Fix> added;
+    for (auto it = held.begin(); it != held.end();) {
+        const Fix& h = it->second;
+        if (!inGroup(h)) { ++it; continue; }
+        const auto b = bridge.find(h.sig_lo);
+        if (h.sat_i == r_new) {                      // the bridge: becomes (r_old - r_new)
+            Fix r = h;
+            r.sat_i = r_old;  r.sat_ref = r_new;
+            r.n1 = -h.n1;     r.wl = -h.wl;
+            for (auto& e : r.extras) { e.ewl = -e.ewl; e.n = -e.n; }
+            added.push_back(std::move(r));
+            ++out.rekeyed;
+        } else if (b != bridge.end()) {              // (i - r_old) - (r_new - r_old)
+            Fix r = h;
+            r.sat_ref = r_new;
+            r.n1 = h.n1 - b->second.n1;
+            r.wl = h.wl - b->second.wl;
+            r.extras.clear();
+            for (const auto& e : h.extras) {
+                for (const auto& eb : b->second.extras) {
+                    if (eb.signal != e.signal) continue;
+                    AmbiguityResolution::HeldExtraFix x = e;
+                    x.ewl = e.ewl - eb.ewl;
+                    x.n   = e.n - eb.n;
+                    r.extras.push_back(x);
+                    break;
+                }
+            }
+            added.push_back(std::move(r));
+            ++out.rekeyed;
+        } else {
+            ++out.dropped;
+        }
+        it = held.erase(it);
+    }
+    for (auto& r : added) held[r.sat_i + "|" + r.sat_ref + "|" + r.sig_hi + "|" + r.sig_lo] = std::move(r);
+    return out;
+}
+
+std::vector<std::string> redirectPivotRelease(const std::vector<std::string>& chosen,
+                                              const std::vector<std::pair<std::string, std::string>>& contradicted,
+                                              const std::set<std::string>& frozen) {
+    std::set<std::string> out;
+    for (const auto& sat : chosen) {
+        if (!frozen.count(sat)) { out.insert(sat); continue; }
+        for (const auto& [i, r] : contradicted) {
+            if (r == sat && !frozen.count(i)) out.insert(i);
+        }
+    }
+    return { out.begin(), out.end() };
+}
+
+void AmbiguityResolver::noteSearchReferences_(const std::vector<DdPair>& pairs, double tow) {
+    std::map<std::string, std::string> ref_now;   // "G|L1C" -> reference
+    for (const DdPair& p : pairs) {
+        if (p.sat_ref.empty()) continue;
+        ref_now[p.sat_ref.substr(0, 1) + "|" + p.signal] = p.sat_ref;
+    }
+    auto log = log_manager_.getLogger("ambiguity_resolver");
+    for (const auto& [group, ref] : ref_now) {
+        ++(frozen_pivots_.count(ref) ? search_pivot_counters_.pivot_reference : search_pivot_counters_.other_reference);
+        auto it = search_ref_of_group_.find(group);
+        if (it != search_ref_of_group_.end() && it->second != ref) {
+            const std::string old_ref = it->second;
+            const HeldPairRekey rk = rekeyHeldPairsToReference(held_pairs_, group[0], group.substr(2), old_ref, ref);
+            ++search_pivot_counters_.reference_changes;
+            search_pivot_counters_.rekeyed += rk.rekeyed;
+            search_pivot_counters_.dropped += rk.dropped;
+            log->info("SPPREF tow={:.1f} group={} reference {} -> {} (new is pivot: {}); held pairs re-keyed {}, "
+                      "dropped {}", tow, group, old_ref, ref, frozen_pivots_.count(ref) ? "yes" : "no",
+                      rk.rekeyed, rk.dropped);
+        }
+        search_ref_of_group_[group] = ref;
+    }
+}
+
+std::string AmbiguityResolver::searchPivotRunEndLine() const {
+    const SearchPivotCounters& c = search_pivot_counters_;
+    return fmt::format("Search includes the pivot (end of run): group-epochs with the pivot as the search reference {}, "
+                       "with another reference {}; reference changes {}; held pairs re-keyed {}, dropped {}; release "
+                       "choices of a frozen pivot redirected {} (search_includes_pivot)",
+                       c.pivot_reference, c.other_reference, c.reference_changes, c.rekeyed, c.dropped,
+                       c.pivot_releases_redirected);
+}
+
 int AmbiguityResolver::forgetHeldPairs(const std::set<std::string>& satellites) {
     int n = 0;
     for (auto it = held_pairs_.begin(); it != held_pairs_.end();) {
@@ -375,6 +510,7 @@ std::vector<AmbiguityResolver::DdPair> AmbiguityResolver::buildDdPairs(
         std::string constellation; // first char of satellite
         int state_idx;
         double elevation;
+        bool is_pivot{ false };   // search_includes_pivot: the group's frozen BSSD pivot, its search reference
     };
     std::vector<AmbInfo> ambs;
 
@@ -385,6 +521,10 @@ std::vector<AmbiguityResolver::DdPair> AmbiguityResolver::buildDdPairs(
     // per epoch.
     const Eigen::VectorXd sv = state_manager.getStateVector();
     const Eigen::MatrixXd P  = state_manager.getCovariance();
+    // search_includes_pivot: the frozen BSSD pivots stay candidates (as their group's reference).
+    static const std::set<std::string> kNoPivots;
+    const std::set<std::string>& frozen_sats =
+        config_.search_includes_pivot ? state_manager.getFrozenPivotSatellites() : kNoPivots;
 
     for (const auto& [key, idx] : amb_map) {
         // Skip any non-PPP keys that may share the ambiguity map (e.g.
@@ -417,8 +557,13 @@ std::vector<AmbiguityResolver::DdPair> AmbiguityResolver::buildDdPairs(
         // documents intent and survives future changes that might leave
         // one or the other non-zero.
         if (info.state_idx >= sv.size()) continue;
-        if (sv(info.state_idx) == 0.0) continue;          // uninitialized seed
-        if (P(info.state_idx, info.state_idx) == 0.0) continue;  // frozen pivot
+        // search_includes_pivot: a frozen BSSD pivot (value 0 and variance 0 by construction) is kept, as its group's
+        // search reference; it passes the same mask and filters as every candidate below.
+        info.is_pivot = P(info.state_idx, info.state_idx) == 0.0 && frozen_sats.count(info.satellite) > 0;
+        if (!info.is_pivot) {
+            if (sv(info.state_idx) == 0.0) continue;          // uninitialized seed
+            if (P(info.state_idx, info.state_idx) == 0.0) continue;  // frozen pivot
+        }
 
         auto it = sat_elev.find(info.satellite);
         info.elevation = (it != sat_elev.end()) ? it->second : 0.0;
@@ -458,12 +603,16 @@ std::vector<AmbiguityResolver::DdPair> AmbiguityResolver::buildDdPairs(
     for (const auto& [gk, indices] : groups) {
         if (indices.size() < 2) continue;
 
-        // Find pivot (highest elevation)
+        // Find pivot (highest elevation); with search_includes_pivot the group's frozen BSSD pivot when it is a
+        // candidate, so the pairs are the single-difference states themselves.
         size_t ref_idx = indices[0];
         for (size_t idx : indices) {
             if (ambs[idx].elevation > ambs[ref_idx].elevation) {
                 ref_idx = idx;
             }
+        }
+        for (size_t idx : indices) {
+            if (ambs[idx].is_pivot) ref_idx = idx;
         }
 
         // Create DD pairs: each non-pivot vs pivot
@@ -587,6 +736,10 @@ AmbiguityResolution AmbiguityResolver::resolveCore_(
     // Build DD pairs
     auto pairs = buildDdPairs(state_manager, observations);
     result.num_candidates = static_cast<int>(pairs.size());
+    if (config_.search_includes_pivot) {   // the reference kinds, and the held-pair memory at a reference change
+        frozen_pivots_ = state_manager.getFrozenPivotSatellites();
+        noteSearchReferences_(pairs, observations.empty() ? 0.0 : observations.front().time.tow);
+    }
 
     // --- Closed-loop frame diagnostic.  Runs only when the ambiguity_resolver
     // logger is at debug level, like the debug dumps below, so output is
@@ -745,10 +898,15 @@ AmbiguityResolution AmbiguityResolver::resolveCore_(
             wl_result.held_left      = result.held_left;
             return wl_result;
         }
-        // The failed search's ending and ratio reach the trace; its release and reset
-        // lists do not (the empty result below is what the caller acts on).
-        result.ending       = wl_result.ending;
-        result.search_ratio = wl_result.search_ratio;
+        // The failed search's ending and ratio reach the trace, and its two lists reach the
+        // caller: a contradicted hold and a persisted wide-lane contradiction are events whether
+        // or not any pair was fixed in the same epoch (a lone contradicted pair fails the
+        // search).  The holds of the satellites to release are forgotten by now, so a list that
+        // stayed behind would leave them on their old integers with no test on them.
+        result.ending                = wl_result.ending;
+        result.search_ratio          = wl_result.search_ratio;
+        result.release_satellites    = wl_result.release_satellites;
+        result.bias_reset_satellites = wl_result.bias_reset_satellites;
         // WL-constrained AR failed: stay float.
         //
         // Do not fall through to the unconstrained LAMBDA fallback below.  That
@@ -791,7 +949,7 @@ AmbiguityResolution AmbiguityResolver::resolveCore_(
     }
 
     // Ensure Qb is symmetric positive definite
-    Qb = 0.5 * (Qb + Qb.transpose());
+    math::symmetrize(Qb);
 
     // Cross-covariance between non-ambiguity states and DD ambiguities
     // Qab(k, dd) = P(k, i) - P(k, ref)  for k in [0, na)
@@ -1197,7 +1355,7 @@ AmbiguityResolution AmbiguityResolver::resolveDd(
             Qb_meters(i, j) = P_full(entries[i].state_idx, entries[j].state_idx);
         }
     }
-    Qb_meters = 0.5 * (Qb_meters + Qb_meters.transpose());
+    math::symmetrize(Qb_meters);
 
     // Convert to cycles for MLAMBDA.  diag(D) = 1/lambda is the
     // meters→cycles transform, applied symmetrically to the covariance.
@@ -1444,216 +1602,6 @@ AmbiguityResolver::NlRowCoefficients AmbiguityResolver::nlRowCoefficients(
 }
 
 // ===========================================================================
-// Wide-lane decision by the code and the ionosphere-free phase
-// ===========================================================================
-
-WlBranchDecision decideWlBranch(double w, double sigma_w, double r0, double r1,
-                                double sigma_n, double gap, double wl_max_frac,
-                                const WlCodeForm& form) {
-    WlBranchDecision out;
-    if (!(std::isfinite(w) && std::isfinite(sigma_w))) {
-        out.reason = WlBranchReason::NotFinite;
-        return out;
-    }
-    const double d = w - std::round(w);
-    out.cap_admits  = std::abs(d) + 3.0 * sigma_w <= wl_max_frac;
-    out.code_admits = form.by_sigma ? wlCodeAdmitsBySigma(w, sigma_w, form.scale, form.alpha)
-                                    : out.cap_admits;
-
-    // Three integers within reach: the code cannot tell the neighbours apart.
-    if (1.0 + std::abs(d) <= 3.0 * sigma_w) {
-        out.reason = WlBranchReason::Reach;
-        return out;
-    }
-
-    // Decisive means the phase sits within half a gap of an integer N_1 with the
-    // three-sigma margin.  Both at once cannot happen for consistent fractions; for
-    // inconsistent inputs the phase is read as decisive for neither.
-    const double half_gap = 0.5 * gap;
-    const bool dec0 = std::abs(r0) + 3.0 * sigma_n <= half_gap;
-    const bool dec1 = std::abs(r1) + 3.0 * sigma_n <= half_gap;
-    if (dec0 != dec1) out.phase = dec1 ? WlBranchChoice::W1 : WlBranchChoice::W0;
-
-    if (out.code_admits) {
-        // The code admits W0, so the neighbour is no candidate.  A phase that is
-        // decisive for the neighbour contradicts the code: neither integer is taken.
-        if (out.phase == WlBranchChoice::W1) {
-            out.reason = WlBranchReason::Contradiction;
-        } else {
-            out.integer = WlBranchChoice::W0;
-            out.reason  = WlBranchReason::Code;
-        }
-        return out;
-    }
-
-    // The code does not admit.  The neighbour is a candidate when the code cannot
-    // exclude it.
-    out.w1_candidate = 1.0 - std::abs(d) <= 3.0 * sigma_w;
-    if (out.phase == WlBranchChoice::W0) {
-        out.integer = WlBranchChoice::W0;
-        out.reason  = WlBranchReason::PhaseW0;
-    } else if (out.phase == WlBranchChoice::W1 && out.w1_candidate) {
-        out.integer = WlBranchChoice::W1;
-        out.reason  = WlBranchReason::PhaseW1;
-    } else {
-        out.reason = WlBranchReason::Undecided;
-    }
-    return out;
-}
-
-WlBranchPersistStep stepWlBranchPersistence(const std::optional<WlBranchRun>& entry,
-                                            bool decisive, long integer,
-                                            double tow, double persist_s) {
-    WlBranchPersistStep out;
-    if (!decisive) return out;     // erased: not decisive for either integer
-
-    const double since_last = entry ? tow - entry->last_tow : 0.0;
-    const bool continues = entry && entry->integer == integer && since_last >= 0.0
-                        && since_last <= std::max(persist_s, 1.0);
-    out.keep = true;
-    out.run.integer   = integer;
-    out.run.began_tow = continues ? entry->began_tow : tow;
-    out.run.last_tow  = tow;
-    out.persisted_s   = tow - out.run.began_tow;
-    out.ripe          = out.persisted_s >= persist_s;
-    return out;
-}
-
-const char* wlBranchReasonWord(WlBranchReason reason) {
-    switch (reason) {
-        case WlBranchReason::NotFinite:     return "nonfinite";
-        case WlBranchReason::Reach:         return "reach";
-        case WlBranchReason::Code:          return "code";
-        case WlBranchReason::Contradiction: return "contradiction";
-        case WlBranchReason::PhaseW0:       return "phase_w0";
-        case WlBranchReason::PhaseW1:       return "phase_w1";
-        case WlBranchReason::Undecided:     return "undecided";
-        case WlBranchReason::Waiting:       return "waiting";
-    }
-    return "unknown";
-}
-
-namespace {
-/// The word of a choice for the @c WLBRANCH line.
-const char* wlBranchChoiceWord(WlBranchChoice c) {
-    switch (c) {
-        case WlBranchChoice::W0:   return "w0";
-        case WlBranchChoice::W1:   return "w1";
-        case WlBranchChoice::None: break;
-    }
-    return "none";
-}
-} // namespace
-
-bool AmbiguityResolver::decideWlBranchOfPair_(
-    const DdPair& p_hi, const DdPair& p_lo, double lam1, double lam2, double f1, double f2,
-    const FloatWidelane& fw, const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
-    double tow, WlBranchEpoch& epoch, int& dd_wl) {
-
-    const double nan = std::numeric_limits<double>::quiet_NaN();
-    const long   w0  = std::isfinite(fw.w) ? std::lround(fw.w) : 0L;
-    const long   w1  = w0 + ((fw.w - std::round(fw.w)) >= 0.0 ? 1L : -1L);
-
-    // The N_1 float of the iono-free row for each candidate integer.  The row is
-    // always the iono-free one here: it does not see the slant ionosphere, so the
-    // phase it reports is the one the code bias states leave undetermined.
-    double r0 = nan, r1 = nan, sigma_n = nan, gap = 0.0;
-    if (f1 > f2 && std::isfinite(fw.w)) {
-        const NlRowCoefficients row = nlRowCoefficients(f1, f2, lam1, lam2, true);
-        const int idx[4] = { p_hi.state_idx_i, p_hi.state_idx_ref,
-                             p_lo.state_idx_i, p_lo.state_idx_ref };
-        const double g[4] = { row.t_1, -row.t_1, row.t_2, -row.t_2 };
-        double base = 0.0, var = 0.0;
-        for (int a = 0; a < 4; ++a) {
-            base += g[a] * x(idx[a]);
-            for (int b = 0; b < 4; ++b) var += g[a] * g[b] * P(idx[a], idx[b]);
-        }
-        const double n0 = base + row.shift * static_cast<double>(w0);
-        const double n1 = base + row.shift * static_cast<double>(w1);
-        r0 = n0 - std::round(n0);
-        r1 = n1 - std::round(n1);
-        const double floor_cyc = config_.nl_sigma_floor_cyc;
-        if (var >= 0.0) sigma_n = std::sqrt(var + floor_cyc * floor_cyc);
-        gap = std::abs(row.shift - std::round(row.shift));
-    }
-
-    const WlCodeForm form{ config_.wl_admit_sigma_test, config_.wl_sigma_scale, config_.gate_alpha };
-    WlBranchDecision dec = decideWlBranch(fw.w, fw.sigma, r0, r1, sigma_n, gap,
-                                          config_.wl_max_frac, form);
-    if (form.by_sigma && std::isfinite(fw.w) && std::isfinite(fw.sigma)) countWlForm_(dec.code_admits, dec.cap_admits);
-
-    // The phase's integer must have been decisive for the persistence time before a
-    // decision by the phase, or a contradiction, takes effect.
-    const std::string run_key = p_hi.sat_i + "|" + p_hi.sat_ref + "|" + p_hi.signal + "|"
-                              + p_lo.signal;
-    std::optional<WlBranchRun> run;
-    if (const auto it = wl_branch_runs_.find(run_key); it != wl_branch_runs_.end())
-        run = it->second;
-    const bool decisive_phase = dec.phase != WlBranchChoice::None;
-    const long phase_integer  = dec.phase == WlBranchChoice::W1 ? w1 : w0;
-    WlBranchPersistStep step = stepWlBranchPersistence(
-        run, decisive_phase, phase_integer, tow, config_.wl_branch_persist_s);
-
-    bool contradiction_event = false;
-    if (dec.reason == WlBranchReason::PhaseW0 || dec.reason == WlBranchReason::PhaseW1) {
-        if (step.ripe) {
-            ++wl_branch_counters_.by_phase;
-        } else {
-            dec.integer = WlBranchChoice::None;
-            dec.reason  = WlBranchReason::Waiting;
-            ++wl_branch_counters_.waiting;
-        }
-    } else if (dec.reason == WlBranchReason::Contradiction && step.ripe) {
-        contradiction_event = true;
-        ++wl_branch_counters_.contradictions;
-        epoch.contradicted.emplace_back(p_hi.sat_i, p_hi.sat_ref);
-    }
-    const double persisted_s = step.persisted_s;
-    if (contradiction_event) {      // the event does not repeat every epoch
-        step.run.began_tow = tow;
-        step.persisted_s   = 0.0;
-    }
-    if (step.keep) wl_branch_runs_[run_key] = step.run;
-    else           wl_branch_runs_.erase(run_key);
-
-    ++wl_branch_counters_.evaluated;
-    if (dec.reason == WlBranchReason::Reach) ++wl_branch_counters_.refused_reach;
-    if (dec.code_admits) epoch.code_admitted.emplace_back(p_hi.sat_i, p_hi.sat_ref);
-
-    log_manager_.getLogger("ambiguity_resolver")->info(
-        "WLBRANCH tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} w={:.4f} sigma_w={:.4f} "
-        "w0={} w1={} r0={:.4f} r1={:.4f} sigma_n={:.4f} gap={:.4f} code={} cand1={} phase={} "
-        "persist={:.1f} decision={} reason={}",
-        tow, p_hi.sat_i, p_hi.sat_ref, p_hi.signal, p_lo.signal, fw.w, fw.sigma, w0, w1,
-        r0, r1, sigma_n, gap, dec.code_admits ? "admit" : "refuse", dec.w1_candidate ? 1 : 0,
-        wlBranchChoiceWord(dec.phase), persisted_s, wlBranchChoiceWord(dec.integer),
-        wlBranchReasonWord(dec.reason));
-
-    if (dec.integer == WlBranchChoice::None) return false;
-    dd_wl = static_cast<int>(dec.integer == WlBranchChoice::W1 ? w1 : w0);
-    return true;
-}
-
-void AmbiguityResolver::pruneWlBranchRuns_(double tow) {
-    // A run whose last decisive epoch is long past (or lies in the future, as after a
-    // week rollover) can never continue; dropping it keeps the map to the pairs in play.
-    const double max_age = 10.0 * std::max(config_.wl_branch_persist_s, 30.0);
-    for (auto it = wl_branch_runs_.begin(); it != wl_branch_runs_.end();) {
-        const double age = tow - it->second.last_tow;
-        it = (age > max_age || age < 0.0) ? wl_branch_runs_.erase(it) : std::next(it);
-    }
-}
-
-std::string AmbiguityResolver::wlBranchRunEndLine() const {
-    const WlBranchCounters& c = wl_branch_counters_;
-    return fmt::format("Wide-lane branch check: {} pairs evaluated, {} decided by the phase, "
-                       "{} persisted contradictions, {} pair-epochs waiting for persistence, "
-                       "{} refused for reach, {} satellites returned for a code-bias reset",
-                       c.evaluated, c.by_phase, c.contradictions, c.waiting, c.refused_reach,
-                       c.satellites_returned);
-}
-
-// ===========================================================================
 // Extra signals of a satellite pair (AmbiguityResolverConfig::extra_signals)
 // ===========================================================================
 
@@ -1746,6 +1694,81 @@ std::string AmbiguityResolver::extraSignalsRunEndLine() const {
 // Held census and endings (measure only)
 // ===========================================================================
 
+bool AmbiguityResolver::ddPairHeld_(const DdPair& p, const Eigen::MatrixXd& P) const {
+    if (held_memory_) return held_memory_->holds(p.sat_i, p.signal) && held_memory_->holds(p.sat_ref, p.signal);
+    const int n = static_cast<int>(P.rows());
+    if (p.state_idx_i < 0 || p.state_idx_i >= n || p.state_idx_ref < 0 || p.state_idx_ref >= n) return false;
+    const double var = P(p.state_idx_i, p.state_idx_i) - 2.0 * P(p.state_idx_i, p.state_idx_ref)
+                     + P(p.state_idx_ref, p.state_idx_ref);
+    return isHeldDdVariance(var, config_.hold_variance);
+}
+
+int AmbiguityResolver::referenceFreeHeldSet_(const std::vector<DdPair>& pairs, const Eigen::MatrixXd& P,
+                                             std::set<std::string>& held) const {
+    held.clear();
+    const int n = static_cast<int>(P.rows());
+    // The satellites of each (constellation, signal) group with their state, from the search's pairs.
+    std::map<std::pair<char, std::string>, std::map<std::string, int>> groups;
+    for (const DdPair& p : pairs) {
+        if (p.sat_i.empty() || p.state_idx_i < 0 || p.state_idx_i >= n || p.state_idx_ref < 0 || p.state_idx_ref >= n)
+            continue;
+        auto& g = groups[{ p.sat_i[0], p.signal }];
+        g.emplace(p.sat_i, p.state_idx_i);
+        g.emplace(p.sat_ref, p.state_idx_ref);
+    }
+    // Per group, the satellites tied by a double difference at the hold scale (connected components).
+    std::map<std::string, std::string> parent;
+    std::function<std::string(const std::string&)> root = [&](const std::string& a) {
+        std::string r = a;
+        while (parent[r] != r) r = parent[r];
+        return r;
+    };
+    std::map<std::string, int> signals_tied;                                 // satellite -> signals with a tie
+    std::map<std::pair<std::string, std::string>, int> shared;               // satellite pair -> signals tied in one group
+    for (const auto& [key, sats] : groups) {
+        std::vector<std::pair<std::string, int>> v(sats.begin(), sats.end());
+        std::map<std::string, std::string> gp;
+        for (const auto& [sat, idx] : v) gp[sat] = sat;
+        std::function<std::string(const std::string&)> groot = [&](const std::string& a) {
+            std::string r = a;
+            while (gp[r] != r) r = gp[r];
+            return r;
+        };
+        for (std::size_t a = 0; a < v.size(); ++a)
+            for (std::size_t b = a + 1; b < v.size(); ++b) {
+                const int i = v[a].second, j = v[b].second;
+                const double var = P(i, i) - 2.0 * P(i, j) + P(j, j);
+                if (!isHeldDdVariance(var, config_.hold_variance)) continue;
+                const std::string ra = groot(v[a].first), rb = groot(v[b].first);
+                if (ra != rb) gp[ra] = rb;
+            }
+        std::map<std::string, std::vector<std::string>> comp;
+        for (const auto& [sat, idx] : v) comp[groot(sat)].push_back(sat);
+        for (const auto& [r, members] : comp) {
+            if (members.size() < 2) continue;
+            for (std::size_t a = 0; a < members.size(); ++a) {
+                ++signals_tied[members[a]];
+                for (std::size_t b = a + 1; b < members.size(); ++b)
+                    ++shared[{ std::min(members[a], members[b]), std::max(members[a], members[b]) }];
+            }
+        }
+    }
+    // Held: tied on two signals or more.  Groups of held satellites: joined when they share a group on
+    // two signals; the count is the sum over those groups of the size less one.
+    for (const auto& [sat, k] : signals_tied)
+        if (k >= 2) { held.insert(sat); parent[sat] = sat; }
+    for (const auto& [ab, k] : shared) {
+        if (k < 2 || !held.count(ab.first) || !held.count(ab.second)) continue;
+        const std::string ra = root(ab.first), rb = root(ab.second);
+        if (ra != rb) parent[ra] = rb;
+    }
+    std::map<std::string, int> sizes;
+    for (const auto& sat : held) ++sizes[root(sat)];
+    int count = 0;
+    for (const auto& [r, size] : sizes) count += size - 1;
+    return count;
+}
+
 void AmbiguityResolver::censusHeldPairs_(const std::vector<DdPair>& pairs,
                                          const Eigen::MatrixXd& P,
                                          const std::vector<PppObservation>& observations,
@@ -1760,17 +1783,25 @@ void AmbiguityResolver::censusHeldPairs_(const std::vector<DdPair>& pairs,
         int& count = held_signals[{ p.sat_i, p.sat_ref }];
         if (p.state_idx_i < 0 || p.state_idx_i >= n || p.state_idx_ref < 0 || p.state_idx_ref >= n)
             continue;
-        const double var = P(p.state_idx_i, p.state_idx_i) - 2.0 * P(p.state_idx_i, p.state_idx_ref)
-                         + P(p.state_idx_ref, p.state_idx_ref);
-        if (isHeldDdVariance(var, config_.hold_variance)) ++count;
+        if (ddPairHeld_(p, P)) ++count;
     }
     std::set<std::string> held_sats;
     int n_held = 0;
-    for (const auto& [key, count] : held_signals) {
-        if (count < 2) continue;
-        ++n_held;
-        held_sats.insert(key.first);
-        held_sats.insert(key.second);
+    if (held_memory_) {
+        // The detached hold: the memory ties its members to each other, so the census reads it
+        // per satellite; a pair against the search's reference would lose every satellite when
+        // that reference leaves the memory, though the others stay tied.
+        std::map<std::string, int> held_groups;   // satellite -> signal groups holding it
+        for (const auto& [key, g] : held_memory_->groups) {
+            if (g.anchor.empty() || g.sats.empty()) continue;
+            ++held_groups[g.anchor];
+            for (const auto& [sat, e] : g.sats) ++held_groups[sat];
+        }
+        for (const auto& [sat, count] : held_groups)
+            if (count >= 2) held_sats.insert(sat);
+        n_held = held_sats.size() >= 2 ? static_cast<int>(held_sats.size()) - 1 : 0;
+    } else {
+        n_held = referenceFreeHeldSet_(pairs, P, held_sats);
     }
 
     // The edges against the previous census epoch.
@@ -1843,8 +1874,10 @@ AmbiguityResolver::UnheldSearch AmbiguityResolver::searchUnheld_(
              + P(p.state_idx_ref, p.state_idx_ref);
     };
     for (int k = 0; k < static_cast<int>(cands.size()); ++k) {
-        const bool held = isHeldDdVariance(ddVar(pairs[cands[k].dd_idx_1]), config_.hold_variance)
-                       && isHeldDdVariance(ddVar(pairs[cands[k].dd_idx_2]), config_.hold_variance);
+        const bool held = held_memory_
+                              ? (ddPairHeld_(pairs[cands[k].dd_idx_1], P) && ddPairHeld_(pairs[cands[k].dd_idx_2], P))
+                              : (isHeldDdVariance(ddVar(pairs[cands[k].dd_idx_1]), config_.hold_variance)
+                                 && isHeldDdVariance(ddVar(pairs[cands[k].dd_idx_2]), config_.hold_variance));
         (held ? us.held : us.free).push_back(k);
     }
     if (us.free.empty()) {
@@ -1873,7 +1906,7 @@ AmbiguityResolver::UnheldSearch AmbiguityResolver::searchUnheld_(
         const Eigen::LDLT<Eigen::MatrixXd> ldlt(Q_hh);
         y_f  -= Q_fh * ldlt.solve(r_h);
         Q_ff -= Q_fh * ldlt.solve(Eigen::MatrixXd(Q_fh.transpose()));
-        Q_ff  = 0.5 * (Q_ff + Q_ff.transpose());
+        math::symmetrize(Q_ff);
     }
     us.y_cond = y_f;
 
@@ -1928,9 +1961,9 @@ bool AmbiguityResolver::ratioBoundRejects_(const AmbiguityResolution& accepted) 
     return accepted.ratio > config_.ratio_upper_bound;
 }
 
-bool AmbiguityResolver::pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
-                                                const Eigen::VectorXd& q_formal_diag, int n,
-                                                double& max_frac, int& worst) {
+PairFloorTest AmbiguityResolver::pairTestBySigma_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
+                                                  const Eigen::VectorXd& q_formal_diag, int n,
+                                                  const std::vector<double>& age_s, double& max_frac, int& worst) {
     std::vector<double> frac(n), sigma(n);
     max_frac = 0.0;
     for (int k = 0; k < n; ++k) {
@@ -1938,13 +1971,16 @@ bool AmbiguityResolver::pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const 
         sigma[k] = q_formal_diag(k) > 0.0 ? std::sqrt(q_formal_diag(k)) : 0.0;
         max_frac = std::max(max_frac, std::abs(frac[k]));
     }
-    const PairSigmaTest t = testPairsBySigma(frac, sigma, config_.nl_sigma_scale, config_.gate_alpha);
+    const PairFloorTest call = testPairsWithFloor(frac, sigma, age_s, config_.nl_pair_test_floor,
+                                                  config_.nl_sigma_scale, config_.gate_alpha);
+    const PairSigmaTest& t = call.test;
     worst = t.worst >= 0 ? t.worst : 0;
     if (t.refuse) max_frac = std::abs(frac[t.worst]);   // the refused pair's own fraction
 
     FixingGateCounters& c = fixing_gate_counters_;
     ++c.pair_tests;
     c.pair_no_scale += t.no_scale;
+    if (pairTestFloorActive()) c.pair_floor.note(call);
     double cap_frac = 0.0;
     for (double f : frac) cap_frac = std::max(cap_frac, std::abs(f));
     const bool cap_refuses = cap_frac > config_.nl_max_per_pair_frac;
@@ -1956,10 +1992,32 @@ bool AmbiguityResolver::pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const 
     }
     log_manager_.getLogger("ambiguity_resolver")->debug(
         "PAIRSIGMA n={} max_stat={:.3f} threshold={:.3f} worst={} scale={:.2f} no_scale={} "
-        "cap_frac={:.3f} refuse={} cap_refuses={}",
+        "cap_frac={:.3f} refuse={} cap_refuses={}{}",
         n, t.max_stat, t.threshold, t.worst, config_.nl_sigma_scale, t.no_scale, cap_frac,
-        t.refuse ? 1 : 0, cap_refuses ? 1 : 0);
-    return t.refuse;
+        t.refuse ? 1 : 0, cap_refuses ? 1 : 0,
+        pairTestFloorActive() ? fmt::format(" plain_stat={:.3f} plain_worst={} plain_refuse={} floored={}",
+                                            call.plain.max_stat, call.plain.worst, call.plain.refuse ? 1 : 0, call.floored)
+                              : std::string());
+    return call;
+}
+
+std::string formatSearchCovarianceLine(double tow, const std::vector<std::string>& labels, const Eigen::VectorXd& y,
+                                       const Eigen::MatrixXd& q, const Eigen::MatrixXd& q_formal) {
+    const Eigen::Index n = y.size();
+    auto triangle = [n](const Eigen::MatrixXd& m) {
+        std::string out;
+        for (Eigen::Index i = 0; i < n; ++i)
+            for (Eigen::Index j = i; j < n; ++j) out += (out.empty() ? "" : " ") + fmt::format("{:.6g}", m(i, j));
+        return out;
+    };
+    std::string names, ys;
+    for (std::size_t k = 0; k < labels.size(); ++k) names += (k ? " " : "") + labels[k];
+    for (Eigen::Index k = 0; k < n; ++k) ys += (k ? " " : "") + fmt::format("{:.6f}", y(k));
+    const bool q_ok  = q.rows() == n && q.cols() == n;
+    const bool qf_ok = q_formal.rows() == n && q_formal.cols() == n;
+    return fmt::format("NLCOV tow={:.1f} n={} pairs=[{}] y=[{}] q={} qf={}", tow, n, names, ys,
+                       q_ok ? "[" + triangle(q) + "]" : std::string("none"),
+                       qf_ok ? "[" + triangle(q_formal) + "]" : std::string("none"));
 }
 
 void AmbiguityResolver::logSearchSpectrum_(double tow, const Eigen::VectorXd& y, const Eigen::MatrixXd& Q_formal,
@@ -2006,26 +2064,38 @@ std::string AmbiguityResolver::fixingGatesRunEndLine() const {
                 : std::string());
 }
 
-void AmbiguityResolver::pairRuns_(const std::vector<std::string>& keys, const std::vector<int>& dd_wl,
-                                  const Eigen::VectorXd& y, const Eigen::VectorXd& q, std::vector<double>& y0,
-                                  std::vector<double>& q0, std::vector<bool>& has_run) {
-    const long long call = ++pair_run_call_;
-    const std::size_t n = keys.size();
-    y0.assign(n, 0.0);
-    q0.assign(n, 0.0);
-    has_run.assign(n, false);
+bool AmbiguityResolver::candidateHeld_(const NlCandidate& candidate, const std::vector<DdPair>& pairs,
+                                       const Eigen::MatrixXd& P) const {
+    if (held_memory_) return false;   // the detached hold keeps its own record
+    const double hold_q = config_.hold_variance * (candidate.t_coef_1 * candidate.t_coef_1
+                                                   + candidate.t_coef_2 * candidate.t_coef_2);
+    if (hold_q > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc) return false;   // too loose a hold to tell
+    return ddPairHeld_(pairs[candidate.dd_idx_1], P) && ddPairHeld_(pairs[candidate.dd_idx_2], P);
+}
+
+void AmbiguityResolver::stepPairRuns_(PairRuns& history, NlSearchProblem& problem,
+                                      const std::vector<DdPair>& pairs) const {
+    if (!config_.nl_pair_sigma_test || !config_.nl_pair_settle_test) return;
+    const long long call = ++history.calls;
+    const std::size_t n = problem.candidates.size();
+    problem.y0.assign(n, 0.0);
+    problem.q0.assign(n, 0.0);
+    problem.has_run.assign(n, false);
     for (std::size_t k = 0; k < n; ++k) {
-        const Eigen::Index i = static_cast<Eigen::Index>(k);
-        auto& run = pair_runs_[keys[k]];
+        const Eigen::Index i  = static_cast<Eigen::Index>(k);
+        const NlCandidate& c  = problem.candidates[k];
+        const DdPair&    p_hi = pairs[c.dd_idx_1];
+        const double     y = problem.y(i), q = problem.q_conditions(i);
+        auto& run = history.runs[p_hi.sat_i + "-" + p_hi.sat_ref + "/" + p_hi.signal + "/" + pairs[c.dd_idx_2].signal];
         // The run continues only from the previous call, as a new arc, with the same wide-lane integer.
-        if (!run.empty() && (run.back().call != call - 1 || run.back().dd_wl != dd_wl[k])) run.clear();
+        if (!run.empty() && (run.back().call != call - 1 || run.back().dd_wl != c.dd_wl)) run.clear();
         if (!run.empty()) {
-            y0[k] = run.front().y;
-            q0[k] = run.front().q;
-            has_run[k] = true;
+            problem.y0[k] = run.front().y;
+            problem.q0[k] = run.front().q;
+            problem.has_run[k] = true;
         }
-        if (q(i) > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc) {
-            run.push_back({ call, dd_wl[k], y(i), q(i) });
+        if (q > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc) {
+            run.push_back({ call, c.dd_wl, y, q });
             while (static_cast<int>(run.size()) > kPairSettleWindowCalls + 1) run.pop_front();
         } else {
             run.clear();   // held: a later new arc starts its own run
@@ -2033,10 +2103,143 @@ void AmbiguityResolver::pairRuns_(const std::vector<std::string>& keys, const st
     }
 }
 
-bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
-                                              const Eigen::VectorXd& q, const std::vector<double>& y0,
-                                              const std::vector<double>& q0, const std::vector<bool>& has_run,
-                                              double tow) {
+std::vector<PairPivot> AmbiguityResolver::pivotsOf_(const std::vector<NlCandidate>& candidates,
+                                                    const std::vector<DdPair>& pairs) {
+    std::vector<PairPivot> out;
+    out.reserve(candidates.size());
+    for (const NlCandidate& c : candidates)
+        out.push_back({ pairs[c.dd_idx_1].sat_ref, pairs[c.dd_idx_1].signal, pairs[c.dd_idx_2].signal });
+    return out;
+}
+
+void AmbiguityResolver::notePivotGroups_(const std::vector<PairGroup>& groups, const GroupsCommonTest& common,
+                                         const GroupsSmallCallTest& odds, double tow) {
+    if (groups.size() < 2 || common.tested + odds.tested == 0) return;
+    FixingGateCounters& c = fixing_gate_counters_;
+    ++c.group_calls;
+    c.group_common_tests   += common.tested;
+    c.group_common_refused += common.refused;
+    c.group_small_tests    += odds.tested;
+    c.group_small_refused  += odds.refused;
+    auto log = log_manager_.getLogger("ambiguity_resolver");
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        const PairPivot&        p  = groups[g].pivot;
+        const PairCommonTest    ct = g < common.by_group.size() ? common.by_group[g] : PairCommonTest{};
+        const PairSmallCallTest sc = g < odds.by_group.size() ? odds.by_group[g] : PairSmallCallTest{};
+        log->debug("PAIRGROUP tow={:.1f} ref={} signals={}/{} pairs={} common_n={} common_t={:.3f} "
+                   "common_threshold={:.3f} small_n={} small_min_log_odds={:.2f} refuse={}",
+                   tow, p.sat_ref, p.sig_hi, p.sig_lo, groups[g].frac.size(), ct.n, ct.stat, ct.threshold, sc.n,
+                   sc.min_log_odds, ct.refuse || sc.refuse ? 1 : 0);
+    }
+}
+
+namespace {
+
+/// A condition's outcome in each of its scopes on one call of more than one pivot group, in the order of @p scopes ("group"
+/// first), counted in @p n.
+template <typename Scope, typename Read>
+auto readEveryScope(const std::array<Scope, 3>& scopes, Scope in_force, PairScopeCounts& n, const Read& read) {
+    std::array<decltype(read(in_force)), 3> out;
+    for (std::size_t s = 0; s < scopes.size(); ++s) {
+        out[s] = read(scopes[s]);
+        if (out[s].tested > 0) ++n.by_scope[s].tested;
+        if (out[s].refuse) ++n.by_scope[s].refused;
+    }
+    const bool group = out[0].refuse, now = out[static_cast<std::size_t>(in_force)].refuse;
+    if (group && !now) ++n.admits;
+    if (!group && now) ++n.refuses;
+    return out;
+}
+
+/// The run-end clause of a condition with scopes; empty when no call of more than one pivot group met it.
+std::string scopesClause(const char* condition, const std::array<const char*, 3>& names, std::size_t in_force,
+                         const PairScopeCounts& n) {
+    std::string by_scope;
+    long long   tested = 0;
+    for (std::size_t s = 0; s < names.size(); ++s) {
+        tested += n.by_scope[s].tested;
+        by_scope += fmt::format("{}{} {} calls tested, {} refused", s > 0 ? "; " : "", names[s], n.by_scope[s].tested,
+                                n.by_scope[s].refused);
+    }
+    if (tested == 0) return {};
+    return fmt::format("; {} scope in force: {} (over the calls of more than one pivot group: {}; the scope in force "
+                       "admits {} calls that group refuses and refuses {} that group admits)",
+                       condition, names[in_force], by_scope, n.admits, n.refuses);
+}
+
+} // namespace
+
+GroupsCommonTest AmbiguityResolver::commonFractionRule_(const std::vector<PairGroup>& groups, double tow) {
+    const CommonFractionScope in_force = config_.nl_pair_common_scope;
+    const auto read = [&](CommonFractionScope scope) { return testCommonFraction(scope, groups, kPairConditionAlpha); };
+    if (groups.size() < 2) return read(in_force);   // one group: every scope reads the same
+    const auto by_scope = readEveryScope(kCommonFractionScopes, in_force, fixing_gate_counters_.common_scopes, read);
+    const auto& [group, call, fisher] = by_scope;
+    if (group.tested + call.tested > 0)
+        log_manager_.getLogger("ambiguity_resolver")->debug(
+            "PAIRCOMMON tow={:.1f} scope={} groups={} group_refuses={} call_n={} call_t={:.3f} call_threshold={:.3f} "
+            "call_refuses={} joint_p={:.3e} joint_level={:.4f} fisher_refuses={}",
+            tow, commonFractionScopeName(in_force), group.tested, group.refuse ? 1 : 0, call.worst.n, call.worst.stat,
+            call.worst.threshold, call.refuse ? 1 : 0, fisher.joint_p, fisher.joint_level, fisher.refuse ? 1 : 0);
+    return by_scope[static_cast<std::size_t>(in_force)];
+}
+
+GroupsSmallCallTest AmbiguityResolver::smallCallRule_(const std::vector<PairGroup>& groups, const Eigen::MatrixXd& Q,
+                                                      std::vector<ArcGivenOthers>& given) {
+    const SmallCallScope in_force = config_.nl_pair_small_call_scope;
+    const auto read = [&](SmallCallScope scope) {
+        return testSmallCallOdds(scope, groups, Q, config_.nl_pair_small_call_given_max_sigma);
+    };
+    if (groups.size() < 2) return read(in_force);   // one group: every scope reads the same
+    const auto by_scope = readEveryScope(kSmallCallScopes, in_force, fixing_gate_counters_.small_scopes, read);
+    given = by_scope[static_cast<std::size_t>(SmallCallScope::Conditional)].given;
+    const GroupsSmallCallTest& out = by_scope[static_cast<std::size_t>(in_force)];
+    if (out.refuse && out.refused == out.refused_fit) ++fixing_gate_counters_.given_fit_refused;
+    return out;
+}
+
+void AmbiguityResolver::logRefusedPairs_(const PairCall& call, const std::vector<ArcGivenOthers>& given) const {
+    auto log = log_manager_.getLogger("ambiguity_resolver");
+    if (!log->should_log(spdlog::level::debug)) return;
+    for (std::size_t k = 0; k < call.candidates.size(); ++k) {
+        const Eigen::Index i     = static_cast<Eigen::Index>(k);
+        const DdPair&      hi    = call.pairs[call.candidates[k].dd_idx_1];
+        const DdPair&      lo    = call.pairs[call.candidates[k].dd_idx_2];
+        const double       sigma = call.q(i) > 0.0 ? std::sqrt(call.q(i)) : 0.0;
+        std::string        read;
+        for (const ArcGivenOthers& g : given)
+            if (g.place == k)
+                read = fmt::format(" given_frac={:.4f} given_sigma={:.4f} given_log_odds={:.2f}", g.frac, g.sigma,
+                                   g.log_odds);
+        log->debug("PAIRREFUSED tow={:.1f} pair={}-{} signals={}/{} float={:.4f} integer={} frac={:.4f} sigma={:.4f} "
+                   "new={}{}",
+                   call.tow, hi.sat_i, hi.sat_ref, hi.signal, lo.signal, call.y(i), std::lround(call.afix(i)),
+                   call.y(i) - call.afix(i), sigma, sigma > kPairNewArcSigmaCyc ? 1 : 0, read);
+    }
+}
+
+void AmbiguityResolver::noteGivenArcs_(const PairCall& call, const std::vector<ArcGivenOthers>& given, bool refused) {
+    auto log = log_manager_.getLogger("ambiguity_resolver");
+    for (const ArcGivenOthers& g : given) {
+        if (!refused) {
+            ++fixing_gate_counters_.given_arcs;
+            if (g.overSigma() > kGivenArcFarSigma) ++fixing_gate_counters_.given_arcs_far;
+        }
+        const DdPair& hi = call.pairs[call.candidates[g.place].dd_idx_1];
+        const DdPair& lo = call.pairs[call.candidates[g.place].dd_idx_2];
+        log->debug("PAIRGIVEN tow={:.1f} pair={}-{} signals={}/{} integer={} given_frac={:.4f} given_sigma={:.4f} "
+                   "over_sigma={:.2f} log_odds={:.2f} refuse={}",
+                   call.tow, hi.sat_i, hi.sat_ref, hi.signal, lo.signal,
+                   std::lround(call.afix(static_cast<Eigen::Index>(g.place))), g.frac, g.sigma, g.overSigma(),
+                   g.log_odds, refused ? 1 : 0);
+    }
+}
+
+bool AmbiguityResolver::pairConditionsRefuse_(const PairCall& call, const std::vector<double>& y0,
+                                              const std::vector<double>& q0, const std::vector<bool>& has_run) {
+    const Eigen::VectorXd& y    = call.y;
+    const Eigen::VectorXd& afix = call.afix;
+    const Eigen::VectorXd& q    = call.q;
     const int n = static_cast<int>(y.size());
     std::vector<double> yv(n), qv(n), frac(n), sigma(n);
     double cap_frac = 0.0;
@@ -2050,7 +2253,6 @@ bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Ei
     const bool cap_admits = cap_frac <= config_.nl_max_per_pair_frac;
     FixingGateCounters& c = fixing_gate_counters_;
     PairSettleTest st;
-    PairCommonTest ct;
     bool refuse = false;
     if (config_.nl_pair_settle_test && y0.size() == static_cast<std::size_t>(n)) {
         st = testPairsSettled(yv, qv, y0, q0, has_run, kPairConditionAlpha);
@@ -2064,9 +2266,12 @@ bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Ei
             }
         }
     }
+    // The two conditions on the pairs of one pivot (a pivot's offset reaches its own group only), each in its scope.
+    const std::vector<PairGroup> groups = groupPairsByPivot(frac, sigma, pivotsOf_(call.candidates, call.pairs));
+    GroupsCommonTest ct;
     if (config_.nl_pair_common_test) {
-        ct = testPairsCommonFraction(frac, sigma, kPairConditionAlpha);
-        if (ct.n >= 3) {
+        ct = commonFractionRule_(groups, call.tow);
+        if (ct.tested > 0) {
             ++c.common_tests;
             if (ct.refuse) {
                 ++c.common_refused;
@@ -2075,10 +2280,11 @@ bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Ei
             }
         }
     }
-    PairSmallCallTest sc;
+    GroupsSmallCallTest sc;
+    std::vector<ArcGivenOthers> given;   // the small-call rule's conditional reading, for the log lines and the counts
     if (config_.nl_pair_small_call_odds) {
-        sc = testPairsSmallCallOdds(frac, sigma);
-        if (sc.applies) {
+        sc = smallCallRule_(groups, call.Q, given);
+        if (sc.tested > 0) {
             ++c.small_tests;
             if (sc.refuse) {
                 ++c.small_refused;
@@ -2091,8 +2297,11 @@ bool AmbiguityResolver::pairConditionsRefuse_(const Eigen::VectorXd& y, const Ei
         "PAIRCOND tow={:.1f} n={} settle_measured={} settle_no_run={} settle_max={:.3f} settle_threshold={:.3f} "
         "common_n={} common_t={:.3f} common_threshold={:.3f} small_n={} small_min_log_odds={:.2f} cap_frac={:.3f} "
         "refuse={}",
-        tow, n, st.measured, st.unmeasured, st.max_stat, st.threshold, ct.n, ct.stat, ct.threshold, sc.n,
-        sc.min_log_odds, cap_frac, refuse ? 1 : 0);
+        call.tow, n, st.measured, st.unmeasured, st.max_stat, st.threshold, ct.worst.n, ct.worst.stat,
+        ct.worst.threshold, sc.worst.n, sc.worst.min_log_odds, cap_frac, refuse ? 1 : 0);
+    notePivotGroups_(groups, ct, sc, call.tow);
+    noteGivenArcs_(call, given, refuse);
+    if (refuse) logRefusedPairs_(call, given);
     return refuse;
 }
 
@@ -2107,7 +2316,38 @@ std::string AmbiguityResolver::pairConditionsRunEndLine() const {
                        c.settle_refused_cap_admits, config_.nl_pair_common_test ? "on" : "off", c.common_tests,
                        c.common_refused, c.common_refused_cap_admits, kPairConditionAlpha,
                        config_.nl_pair_small_call_odds ? "on" : "off", c.small_tests, c.small_refused,
-                       c.small_refused_cap_admits);
+                       c.small_refused_cap_admits)
+         + (c.group_calls > 0
+                ? fmt::format("; {} tested calls with more than one pivot group (common fraction {} groups tested, {} "
+                              "refused; small-call odds {} groups tested, {} refused)",
+                              c.group_calls, c.group_common_tests, c.group_common_refused, c.group_small_tests,
+                              c.group_small_refused)
+                : std::string())
+         + pairScopesClauses_()
+         + (c.held_over_bound > 0
+                ? fmt::format("; {} pair-epochs read as held through a change of reference satellite", c.held_over_bound)
+                : std::string())
+         + (pairTestFloorActive() ? c.pair_floor.clause(config_.nl_pair_test_floor) : std::string());
+}
+
+std::string AmbiguityResolver::pairScopesClauses_() const {
+    const FixingGateCounters& c = fixing_gate_counters_;
+    std::array<const char*, 3> common{}, small{};
+    for (std::size_t s = 0; s < 3; ++s) {
+        common[s] = commonFractionScopeName(kCommonFractionScopes[s]);
+        small[s]  = smallCallScopeName(kSmallCallScopes[s]);
+    }
+    const double bound = config_.nl_pair_small_call_given_max_sigma;
+    return scopesClause("common-fraction", common, static_cast<std::size_t>(config_.nl_pair_common_scope),
+                        c.common_scopes)
+         + scopesClause("small-call", small, static_cast<std::size_t>(config_.nl_pair_small_call_scope), c.small_scopes)
+         + (c.given_arcs > 0
+                ? fmt::format("; {} small-group arcs of admitted calls read given the other groups' integers, {} of them "
+                              "over {} sigma", c.given_arcs, c.given_arcs_far, kGivenArcFarSigma)
+                : std::string())
+         + (bound > 0.0 ? fmt::format("; the bound of {} sigma on those refused {} calls that their odds admit", bound,
+                                      c.given_fit_refused)
+                        : std::string());
 }
 
 bool AmbiguityResolver::decideExtraWideLanesFirst_(const std::vector<DdPair>& pairs,
@@ -2315,91 +2555,17 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     std::set<int> consumed_dd;
     int n_skipped_immature = 0;   ///< candidates dropped by the min_arc_info gate
 
-    // Satellites that sit out this epoch's search: refloated by the partner rule in
-    // refreshArcAges_, or released below for contradicting a held pair.
-    std::set<std::string> released(partner_release_.begin(), partner_release_.end());
+    // S2: the satellites that sit out this epoch's search, refloated by the partner rule in refreshArcAges_ or here for
+    // contradicting a hold.
+    ep.released.insert(partner_release_.begin(), partner_release_.end());
+    result.release_satellites = testHeldPairs_(ep, pairs, x);
+    ep.released.insert(result.release_satellites.begin(), result.release_satellites.end());
 
-    // Held-pair release: compare each remembered hold with the float state.
-    if (config_.hold_release_cyc > 0.0 && !held_pairs_.empty()) {
-        std::vector<std::pair<std::string, std::string>> held_seen, contradicted;
-        const double tow = observations.empty() ? 0.0 : observations.front().time.tow;
-        const int nx = static_cast<int>(x.size());
-        for (const WlcGroup& g : ep.groups) {
-            const auto& infos = g.signals;
-            const PrimaryExtraSplit& sp = g.split;
-            if (!sp.usable) continue;
-            const auto& hi = infos[sp.hi];
-            const auto& lo = infos[sp.lo];
-            const auto& p1 = pairs[hi.pair_idx];
-            const auto& p2 = pairs[lo.pair_idx];
-            const auto it = held_pairs_.find(p1.sat_i + "|" + p1.sat_ref + "|" + hi.signal
-                                             + "|" + lo.signal);
-            if (it == held_pairs_.end()) continue;
-            if (p1.state_idx_i < 0 || p1.state_idx_i >= nx || p1.state_idx_ref < 0
-                || p1.state_idx_ref >= nx || p2.state_idx_i < 0 || p2.state_idx_i >= nx
-                || p2.state_idx_ref < 0 || p2.state_idx_ref >= nx) continue;
-            const double dd1 = x(p1.state_idx_i) - x(p1.state_idx_ref);
-            const double dd2 = x(p2.state_idx_i) - x(p2.state_idx_ref);
-            const HoldMisfit m = holdMisfit_(it->second, dd1, dd2);
-            held_seen.emplace_back(p1.sat_i, p1.sat_ref);
-            const bool primary_bad = std::abs(m.d_wl) > config_.hold_release_cyc
-                                  || std::abs(m.d_if) > config_.hold_release_cyc;
-            if (primary_bad) {
-                log->info("HOLDREL tow={:.1f} pair={}-{} {}/{} held_n1={} held_wl={} "
-                          "d_wl={:+.3f} d_if={:+.3f} threshold={:.3f}",
-                          tow, p1.sat_i, p1.sat_ref, hi.signal, lo.signal,
-                          it->second.n1, it->second.wl, m.d_wl, m.d_if,
-                          config_.hold_release_cyc);
-            }
+    ep.branch_check = wlBranchActive();
+    if (ep.branch_check || config_.wl_admit_rounding_test || wlNewcomerActive()) pruneWlBranchRuns_(ep.now_s);
+    stepReceiverScale_(ep, pairs, observations);
 
-            // Each held extra-wide lane against the float (extra signals only): the float
-            // n_lo - n_x must stay within the threshold of the held integer.
-            bool extra_bad = false;
-            for (const auto& he : it->second.extras) {
-                for (const int xi : sp.extras) {
-                    if (infos[xi].signal != he.signal) continue;
-                    const auto& px = pairs[infos[xi].pair_idx];
-                    if (px.state_idx_i < 0 || px.state_idx_i >= nx || px.state_idx_ref < 0
-                        || px.state_idx_ref >= nx) break;
-                    const double dd_x = x(px.state_idx_i) - x(px.state_idx_ref);
-                    const double d_ewl = (dd2 / it->second.lam2 - dd_x / he.lam) - he.ewl;
-                    if (std::abs(d_ewl) > config_.hold_release_cyc) {
-                        extra_bad = true;
-                        log->info("HOLDREL tow={:.1f} pair={}-{} {}/{} held_ewl={} d_ewl={:+.3f} "
-                                  "threshold={:.3f}",
-                                  tow, p1.sat_i, p1.sat_ref, lo.signal, he.signal, he.ewl, d_ewl,
-                                  config_.hold_release_cyc);
-                    }
-                    break;
-                }
-            }
-            if (extra_bad) ++extra_counters_.releases_caused;
-            if (primary_bad || extra_bad) contradicted.emplace_back(p1.sat_i, p1.sat_ref);
-        }
-        if (!contradicted.empty()) {
-            const auto sats = chooseReleaseSatellites_(held_seen, contradicted);
-            for (const auto& sat : sats) {
-                released.insert(sat);
-                result.release_satellites.push_back(sat);
-                ++n_hold_releases_;
-                log->info("HOLDREL tow={:.1f} refloat sat={} (total {})", tow, sat,
-                          n_hold_releases_);
-            }
-            for (auto it = held_pairs_.begin(); it != held_pairs_.end();) {
-                const bool gone = released.count(it->second.sat_i)
-                               || released.count(it->second.sat_ref);
-                it = gone ? held_pairs_.erase(it) : std::next(it);
-            }
-        }
-    }
-
-    // The wide-lane decision by the iono-free phase (wl_branch_check), with what it
-    // collects over this epoch's pairs.
-    const bool   branch_check = wlBranchActive();
-    const double branch_tow   = observations.empty() ? 0.0 : observations.front().time.tow;
-    WlBranchEpoch branch_epoch;
-    if (branch_check) pruneWlBranchRuns_(branch_tow);
-
+    // S3 and S4, pair by pair: the pair's wide lane, then whether it is a narrow-lane candidate.
     for (const WlcGroup& g : ep.groups) {
         // Two primary frequencies are needed: exactly two signals, or with the extra
         // signals on, the two signals on the constellation's primary bands.
@@ -2411,63 +2577,10 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         const auto& hi = infos[sp.hi];
         const auto& lo = infos[sp.lo];
         const auto& p_a = pairs[hi.pair_idx];   // the satellite pair (both signals share it)
-        if (!released.empty() && (released.count(p_a.sat_i) || released.count(p_a.sat_ref)))
-            continue;
 
-        // The DD widelane integer: from the float states (wl_from_float) or from
-        // the MW detector's resolved WL map.
-        int wl_int_i = 0, wl_int_ref = 0;   // MW per-satellite integers (MW source only)
-        int dd_wl    = 0;
-        if (config_.wl_from_float && branch_check) {
-            // The code and the ionosphere-free phase decide together; the decision
-            // table is decideWlBranch.
-            const FloatWidelane fw = floatWidelane_(pairs[hi.pair_idx], pairs[lo.pair_idx],
-                                                    hi.wavelength, lo.wavelength, x, P);
-            const bool ok = decideWlBranchOfPair_(
-                pairs[hi.pair_idx], pairs[lo.pair_idx], hi.wavelength, lo.wavelength,
-                hi.freq, lo.freq, fw, x, P, branch_tow, branch_epoch, dd_wl);
-            if (!observations.empty()) {
-                log->info("WLFLOAT tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} "
-                          "w={:.4f} sigma={:.4f} dd_wl={} admitted={}",
-                          observations.front().time.tow, p_a.sat_i, p_a.sat_ref,
-                          hi.signal, lo.signal, fw.w, fw.sigma,
-                          ok ? static_cast<long>(dd_wl) : static_cast<long>(std::lround(fw.w)),
-                          ok ? 1 : 0);
-            }
-            if (!ok) continue;
-        } else if (config_.wl_from_float) {
-            const FloatWidelane fw = floatWidelane_(pairs[hi.pair_idx], pairs[lo.pair_idx],
-                                                    hi.wavelength, lo.wavelength, x, P);
-            const double frac = fw.w - std::round(fw.w);
-            const bool   cap  = std::isfinite(fw.w) && std::isfinite(fw.sigma)
-                             && std::abs(frac) + 3.0 * fw.sigma <= config_.wl_max_frac;
-            bool ok = cap;
-            if (config_.wl_admit_sigma_test && std::isfinite(fw.w) && std::isfinite(fw.sigma)) {
-                ok = wlCodeAdmitsBySigma(fw.w, fw.sigma, config_.wl_sigma_scale, config_.gate_alpha);
-                countWlForm_(ok, cap);
-            }
-            if (!observations.empty()) {
-                log->info("WLFLOAT tow={:.1f} sat_i={} sat_ref={} sig_hi={} sig_lo={} "
-                          "w={:.4f} sigma={:.4f} dd_wl={} admitted={}",
-                          observations.front().time.tow, p_a.sat_i, p_a.sat_ref,
-                          hi.signal, lo.signal, fw.w, fw.sigma,
-                          static_cast<long>(std::lround(fw.w)), ok ? 1 : 0);
-            }
-            if (!ok) continue;
-            dd_wl = static_cast<int>(std::lround(fw.w));
-        } else {
-            // WL key format is "SAT_SIG1_SIG2" where SIG1 is on the higher freq.
-            // DD_WL = SD_WL(sat_i) - SD_WL(sat_ref)
-            const std::string wl_key_i   = p_a.sat_i   + "_" + hi.signal + "_" + lo.signal;
-            const std::string wl_key_ref = p_a.sat_ref  + "_" + hi.signal + "_" + lo.signal;
-
-            auto it_i   = wl_ambiguities.find(wl_key_i);
-            auto it_ref = wl_ambiguities.find(wl_key_ref);
-            if (it_i == wl_ambiguities.end() || it_ref == wl_ambiguities.end()) continue;
-            wl_int_i   = it_i->second;
-            wl_int_ref = it_ref->second;
-            dd_wl      = wl_int_i - wl_int_ref;
-        }
+        const std::optional<WlcWideLane> wide_lane = decideWideLane_(g, pairs, x, P, wl_ambiguities, ep);
+        if (!wide_lane) continue;
+        const auto [dd_wl, wl_int_i, wl_int_ref, by_rule] = *wide_lane;
 
         // Maturity gate: the constituent arcs (sat_i and sat_ref, on both
         // frequencies) must have accumulated enough elevation-weighted code
@@ -2549,7 +2662,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
             for (const int xi : sp.extras)
                 to_evaluate.push_back({ infos[xi].pair_idx, infos[xi].signal, infos[xi].wavelength });
             extras = evaluateExtraWideLanes_(pairs, lo.pair_idx, lo.wavelength, to_evaluate, x, P,
-                                             branch_tow, !observations.empty());
+                                             ep.tow, !observations.empty());
         }
 
         nl_candidates.push_back({
@@ -2557,23 +2670,13 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
             f1, f2, hi.wavelength, lo.wavelength,
             dd_wl, lambda_nl,
             row.t_1, row.t_2, row.shift, row.bt_2,
-            std::move(extras)
+            std::move(extras), by_rule
         });
         consumed_dd.insert(hi.pair_idx);
         consumed_dd.insert(lo.pair_idx);
     }
 
-    // A persisted contradiction between the code and the phase names satellites whose
-    // receiver-satellite code-bias states the caller returns to their prior.
-    if (!branch_epoch.contradicted.empty()) {
-        result.bias_reset_satellites =
-            chooseReleaseSatellites_(branch_epoch.code_admitted, branch_epoch.contradicted);
-        wl_branch_counters_.satellites_returned +=
-            static_cast<long long>(result.bias_reset_satellites.size());
-        for (const auto& sat : result.bias_reset_satellites)
-            log->info("WLBRANCH tow={:.1f} contradiction: code-bias reset requested for sat={}",
-                      branch_tow, sat);
-    }
+    result.bias_reset_satellites = settleContradictions_(ep);   // S5
 
     if (n_skipped_immature > 0) {
         // An active gate logs what it removed (invariant #4); otherwise a
@@ -2587,6 +2690,51 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         result.ending = ArEnding::NoNlCandidate;
         return result;  // empty; the caller stays float (no unconstrained fallback)
     }
+
+    // S6 to S9 over every lane let in.
+    NlSearchProblem all = buildSearchProblem_(std::move(nl_candidates), pairs, x, P);
+    stepPairRuns_(pair_runs_, all, pairs);
+
+    // Candidates held through a change of reference that the pair conditions would have read as new arcs: counted here,
+    // once an epoch, since the lanes may be searched twice.
+    if (config_.nl_pair_held_through_reference && pairConditionsActive())
+        for (Eigen::Index k = 0; k < all.q_formal.size(); ++k)
+            if (all.q_conditions(k) == 0.0 && all.q_formal(k) > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc)
+                ++fixing_gate_counters_.held_over_bound;
+
+    // The lanes the rule in force lets in without the rounding form (wl_rounding_adds).  Their set has a history of its
+    // own, stepped at every epoch whether or not the set is searched, so that the settle condition reads them as it would
+    // if the rounding form let in nothing.
+    std::optional<NlSearchProblem> by_rule;
+    if (config_.wl_admit_rounding_test && config_.wl_rounding_adds) {
+        std::vector<NlCandidate> lanes;
+        for (const NlCandidate& c : all.candidates)
+            if (c.by_rule) lanes.push_back(c);
+        if (!lanes.empty()) {
+            by_rule = buildSearchProblem_(std::move(lanes), pairs, x, P);
+            stepPairRuns_(pair_runs_by_rule_, *by_rule, pairs);
+        }
+    }
+
+    WlcSearch search = searchAndAccept_(ep, all, pairs, x, P, observations);
+    if (!search.result.success && by_rule && by_rule->candidates.size() < all.candidates.size()) {
+        // Refused, and the rounding form let lanes in: the rule's own lanes, at the same epoch.
+        WlcSearch second = searchAndAccept_(ep, *by_rule, pairs, x, P, observations);
+        noteSecondSearch_(ep, all, search, *by_rule, second, pairs);
+        search = std::move(second);
+    }
+    search.result.release_satellites    = std::move(result.release_satellites);
+    search.result.bias_reset_satellites = std::move(result.bias_reset_satellites);
+    return std::move(search.result);
+}
+
+AmbiguityResolver::NlSearchProblem AmbiguityResolver::buildSearchProblem_(std::vector<NlCandidate> candidates,
+                                                                          const std::vector<DdPair>& pairs,
+                                                                          const Eigen::VectorXd& x,
+                                                                          const Eigen::MatrixXd& P) const {
+    NlSearchProblem problem;
+    problem.candidates = std::move(candidates);
+    const std::vector<NlCandidate>& nl_candidates = problem.candidates;
 
     // Build the reduced NL ambiguity vector and covariance.
     //
@@ -2603,16 +2751,11 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     // framework and would contaminate the ratio test.
     const int n_nl  = static_cast<int>(nl_candidates.size());
 
-    if (n_nl <= 0) {
-        log->debug("WL-constrained AR: no NL candidates");
-        result.ending = ArEnding::NoNlCandidate;
-        return result;
-    }
-
     // Build transformation matrix T (n_nl x pairs.size()) that maps original
     // DD vector to the NL vector.
     const int n_orig = static_cast<int>(pairs.size());
-    Eigen::MatrixXd T = Eigen::MatrixXd::Zero(n_nl, n_orig);
+    Eigen::MatrixXd& T = problem.T;
+    T = Eigen::MatrixXd::Zero(n_nl, n_orig);
 
     for (int k = 0; k < n_nl; ++k) {
         const auto& nlc = nl_candidates[k];
@@ -2642,14 +2785,15 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
 
     // Transform to reduced NL space (cycles)
     Eigen::VectorXd y_reduced = T * y_dd;           // [n_NL cycles]
-    Eigen::MatrixXd Q_reduced = T * Qdd * T.transpose();
-    Q_reduced = 0.5 * (Q_reduced + Q_reduced.transpose());
+    Eigen::MatrixXd& Q_reduced = problem.Q;
+    Q_reduced = T * Qdd * T.transpose();
+    math::symmetrize(Q_reduced);
 
     // The pair test in the fraction's own scale (nl_pair_sigma_test) reads the formal
     // sigma before the floor: its receiver-class scale is measured against that sigma.
-    const Eigen::VectorXd q_formal_diag = Q_reduced.diagonal();
-    // The whole formal matrix, kept only for the search-spectrum line (log_search_spectrum).
-    const Eigen::MatrixXd Q_formal = config_.log_search_spectrum ? Q_reduced : Eigen::MatrixXd();
+    problem.q_formal = Q_reduced.diagonal();
+    // The whole formal matrix, kept only for the search-spectrum and search-covariance lines.
+    if (config_.log_search_spectrum || config_.log_search_covariance) problem.Q_formal = Q_reduced;
 
     // Error floor on the searched covariance (nl_sigma_floor_cyc): the formal
     // sigma omits the time-correlated phase errors, so the search, the ratio,
@@ -2659,6 +2803,56 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         for (int k = 0; k < n_nl; ++k) ref_of[k] = pairs[nl_candidates[k].dd_idx_1].sat_ref;
         addSharedReferenceFloor_(Q_reduced, ref_of, config_.nl_sigma_floor_cyc);
     }
+
+    // Shift y_reduced so MLAMBDA's integer search aligns with integer N_1.
+    //
+    // Neither reduced combination is integer-valued on its own; each is N_1
+    // displaced by a known multiple of the fixed widelane:
+    //
+    //   narrowlane   y_reduced(k) = N_1 − [f2/(f1+f2)]·WL   (−0.438·WL, L1/L2)
+    //   iono-free    y_reduced(k) = N_1 + [f2/(f1−f2)]·WL   (+3.529·WL, L1/L2)
+    //
+    // Left unshifted, the narrowlane form with WL=1 sits at N_1 − 0.438, where
+    // neither integer is meaningfully closer and the ratio test sees s2/s1 ≈ 1.6
+    // regardless of float quality.  Adding the known-WL offset back gives a
+    // search variable that is integer in expectation, in both forms:
+    //
+    //   y(k) = y_reduced(k) + shift_coef·WL_int  =  N_1 + noise
+    //
+    // The search's integers are then shifted back to the reduced form so its
+    // back-transform expressions keep one form.  Q_reduced is unchanged: a
+    // constant per-row shift moves the mean, not the covariance.
+    problem.shift.resize(n_nl);
+    for (int k = 0; k < n_nl; ++k) {
+        const auto& nlc = nl_candidates[k];
+        problem.shift(k) = nlc.shift_coef * static_cast<double>(nlc.dd_wl);
+    }
+    problem.y = y_reduced + problem.shift;
+
+    // What the pair conditions read as a pair's variance: a pair already held is no new arc, also where a change of
+    // reference satellite has carried its sigma above their bound (nl_pair_held_through_reference).
+    problem.q_conditions = problem.q_formal;
+    if (config_.nl_pair_held_through_reference && pairConditionsActive())
+        for (int k = 0; k < n_nl; ++k)
+            if (candidateHeld_(nl_candidates[k], pairs, P)) problem.q_conditions(k) = 0.0;
+    return problem;
+}
+
+AmbiguityResolver::WlcSearch AmbiguityResolver::searchAndAccept_(const WlcEpoch& ep, const NlSearchProblem& problem,
+                                                                 const std::vector<DdPair>& pairs,
+                                                                 const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
+                                                                 const std::vector<PppObservation>& observations) {
+    WlcSearch out;
+    AmbiguityResolution& result = out.result;
+    const auto& log = ep.log;
+    const std::vector<NlCandidate>& nl_candidates = problem.candidates;
+    const Eigen::MatrixXd& T             = problem.T;
+    const Eigen::VectorXd& y_for_mlambda = problem.y;       // N_1 + noise
+    const Eigen::VectorXd& nl_shift      = problem.shift;
+    const Eigen::MatrixXd& Q_reduced     = problem.Q;
+    const Eigen::VectorXd& q_formal_diag = problem.q_formal;
+    const int n_nl   = static_cast<int>(nl_candidates.size());
+    const int n_orig = static_cast<int>(pairs.size());
 
     // Diagnostic: pre-fix conditioning of the NL-space matrix MLAMBDA searches.
     // Compared with the post-fix rebuild at each fix site below, it shows
@@ -2744,47 +2938,9 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         }
     };
 
-    // Run MLAMBDA on the NL-only set
-    // Shift y_reduced so MLAMBDA's integer search aligns with integer N_1.
-    //
-    // Neither reduced combination is integer-valued on its own; each is N_1
-    // displaced by a known multiple of the fixed widelane:
-    //
-    //   narrowlane   y_reduced(k) = N_1 − [f2/(f1+f2)]·WL   (−0.438·WL, L1/L2)
-    //   iono-free    y_reduced(k) = N_1 + [f2/(f1−f2)]·WL   (+3.529·WL, L1/L2)
-    //
-    // Left unshifted, the narrowlane form with WL=1 sits at N_1 − 0.438, where
-    // neither integer is meaningfully closer and the ratio test sees s2/s1 ≈ 1.6
-    // regardless of float quality.  Adding the known-WL offset back gives a
-    // search variable that is integer in expectation, in both forms:
-    //
-    //   y_for_mlambda(k) = y_reduced(k) + shift_coef·WL_int  =  N_1 + noise
-    //
-    // afix_n1 is then shifted back to the reduced form so the back-transform
-    // expressions below keep one form.  Q_reduced is unchanged: a constant
-    // per-row shift moves the mean, not the covariance.
-    Eigen::VectorXd nl_shift(n_nl);
-    for (int k = 0; k < n_nl; ++k) {
-        const auto& nlc = nl_candidates[k];
-        nl_shift(k) = nlc.shift_coef * static_cast<double>(nlc.dd_wl);
-    }
-    const Eigen::VectorXd y_for_mlambda = y_reduced + nl_shift;
-
-    // The settle condition's runs (nl_pair_settle_test): each candidate's float and formal variance
-    // at its run's first call, read before this call is appended.
-    std::vector<double> settle_y0, settle_q0;
-    std::vector<bool>   settle_has_run;
-    if (config_.nl_pair_sigma_test && config_.nl_pair_settle_test) {
-        std::vector<std::string> keys(n_nl);
-        std::vector<int>         wl(n_nl);
-        for (int k = 0; k < n_nl; ++k) {
-            const auto& nlc = nl_candidates[k];
-            keys[k] = pairs[nlc.dd_idx_1].sat_i + "-" + pairs[nlc.dd_idx_1].sat_ref + "/"
-                    + pairs[nlc.dd_idx_1].signal + "/" + pairs[nlc.dd_idx_2].signal;
-            wl[k] = nlc.dd_wl;
-        }
-        pairRuns_(keys, wl, y_for_mlambda, q_formal_diag, settle_y0, settle_q0, settle_has_run);
-    }
+    // How long each candidate's arcs have stood: the pair test's floor is for settled ones (nl_pair_test_floor_cyc).
+    const std::vector<double> candidate_age_s =
+        pairTestFloorActive() ? candidateAges_(nl_candidates, pairs, observations) : std::vector<double>();
 
     // Stage S8 for a kept subset of the candidates (partial fixing, or the free
     // candidates of search_unheld_only): two pseudo-observation rows per kept candidate
@@ -2856,7 +3012,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                        ep.tow, us.free.size(), us.held.size(), us.ratio, us.p_s, us.max_frac,
                        us.min_eig, us.hold_scale, us.bound_would_fire ? 1 : 0, arEndingName(us.ending));
         }
-        if (us.ending != ArEnding::Fixed) return result;   // nothing searched, or refused: nothing written
+        if (us.ending != ArEnding::Fixed) return out;   // nothing searched, or refused: nothing written
         const int m = static_cast<int>(us.free.size());
         for (int a = 0; a < m; ++a) {
             const auto&  nlc        = nl_candidates[us.free[a]];
@@ -2880,7 +3036,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         result.ending    = ArEnding::Fixed;
         reportFix_(ep, WlcFixPath::Unheld, n_nl, m, us.ratio, us.p_s, us.max_frac,             // S9
                    qb_pre, qbCondition(rebuildQnl(result.fixed_covariance)));
-        return result;
+        return out;
     }
 
     Eigen::VectorXd afix_n1;       // integer N_1 candidates (cycles)
@@ -2889,7 +3045,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     if (!mlambda(y_for_mlambda, Q_reduced, afix_n1, s, &d_lambda)) {
         log->debug("WL-constrained AR: MLAMBDA failed on NL problem");
         result.ending = ArEnding::SearchFailed;
-        return result;
+        return out;
     }
     // Convert back to the reduced representation expected by the back-transform
     // code below: afix_reduced = N_1 − shift_coef · WL_int, which is
@@ -2899,12 +3055,12 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     if (s(0) <= 0.0 || s(1) <= 0.0) {
         log->debug("WL-constrained AR: invalid distances s1={:.6f} s2={:.6f}", s(0), s(1));
         result.ending = ArEnding::SearchFailed;
-        return result;
+        return out;
     }
 
     result.ratio = s(1) / s(0);
     result.search_ratio = result.ratio;
-    if (config_.log_search_spectrum) logSearchSpectrum_(ep.tow, y_for_mlambda, Q_formal, s, d_lambda);
+    if (config_.log_search_spectrum) logSearchSpectrum_(ep.tow, y_for_mlambda, problem.Q_formal, s, d_lambda);
     if (config_.log_search_candidates) {   // log only: the searched pairs, their floats and the best integers
         std::string body;
         for (int k = 0; k < n_nl; ++k) {
@@ -2913,6 +3069,13 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                                 y_for_mlambda(k), static_cast<long>(std::lround(afix_n1(k))), nlc.dd_wl);
         }
         log->info("NLCAND tow={:.1f} n={} s1={:.6f} s2={:.6f}{}", ep.tow, n_nl, s(0), s(1), body);
+    }
+    if (config_.log_search_covariance) {   // log only: the searched covariance, floored and formal
+        std::vector<std::string> labels;
+        labels.reserve(static_cast<std::size_t>(n_nl));
+        for (int k = 0; k < n_nl; ++k)
+            labels.push_back(pairs[nl_candidates[k].dd_idx_1].sat_i + "-" + pairs[nl_candidates[k].dd_idx_1].sat_ref);
+        log->info("{}", formatSearchCovarianceLine(ep.tow, labels, y_for_mlambda, Q_reduced, problem.Q_formal));
     }
     log->info("WL-constrained AR: {} NL ambs, ratio={:.2f} (threshold={:.1f})",
               n_nl, result.ratio, config_.ratio_threshold);
@@ -2929,6 +3092,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
     int    worst_pair_k  = -1;
     bool   full_ok       = true;
     ArEnding refused_by  = ArEnding::None;   // the battery's first refusal of the full set
+    PairFloorTest pair_test;                 // the pair test of the full set, when the battery comes to it
 
     const double log_odds = searchLogOdds(s(0), s(1));
     const bool ratio_refuses = config_.ratio_odds_form ? !(log_odds >= kPairSmallCallMinLogOdds)
@@ -2969,8 +3133,9 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
             full_ok = false;
             refused_by = ArEnding::SuccessRate;
         } else if (config_.nl_pair_sigma_test) {
-            if (pairTestBySigmaRefuses_(y_for_mlambda, afix_n1, q_formal_diag, n_nl,
-                                        max_pair_frac, worst_pair_k)) {
+            pair_test = pairTestBySigma_(y_for_mlambda, afix_n1, q_formal_diag, n_nl, candidate_age_s,
+                                         max_pair_frac, worst_pair_k);
+            if (pair_test.test.refuse) {
                 const auto& nlc = nl_candidates[worst_pair_k];
                 log->info("WL-constrained AR rejecting fix despite passing ratio ({:.2f}) and "
                           "P_s={:.5f}: pair {}-{} |frac|={:.3f} cyc over its scaled sigma "
@@ -2979,14 +3144,17 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                           max_pair_frac);
                 full_ok = false;
                 refused_by = ArEnding::PairFrac;
+                out.pair_rule = "pair_test";
             } else if (pairConditionsActive()
-                       && pairConditionsRefuse_(y_for_mlambda, afix_n1, q_formal_diag, settle_y0, settle_q0,
-                                                settle_has_run, ep.tow)) {
+                       && pairConditionsRefuse_({ nl_candidates, pairs, y_for_mlambda, afix_n1, problem.q_conditions,
+                                                  Q_reduced, ep.tow },
+                                                problem.y0, problem.q0, problem.has_run)) {
                 log->info("WL-constrained AR rejecting fix despite passing ratio ({:.2f}), P_s={:.5f} "
                           "and the pair test: the settle or common-fraction condition refuses it",
                           result.ratio, p_s);
                 full_ok = false;
                 refused_by = ArEnding::PairFrac;
+                out.pair_rule = "pair_conditions";
             } else {
                 // Each pair's odds of its integer against the next from its own stated sd, logged at every fix the
                 // tests above admit; nl_pair_odds_gate: a pair under 1 / (1 - min_success_rate) refuses the fix.
@@ -3014,6 +3182,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
                                   std::exp(std::min(og.min_log_odds, 700.0)), std::exp(og.log_level));
                         full_ok = false;
                         refused_by = ArEnding::PairFrac;
+                        out.pair_rule = "pair_odds";
                     }
                 }
             }
@@ -3039,9 +3208,21 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         }
     }
 
+    if (pair_test.admits()) {   // the floor let the call through: an event, with its pairs
+        if (full_ok) ++fixing_gate_counters_.pair_floor.passed;
+        std::string body;
+        for (const int k : pair_test.over) {
+            const DdPair& p = pairs[nl_candidates[k].dd_idx_1];
+            body += fmt::format(" {}-{}:{:.4f}:{:.4f}:{:.0f}", p.sat_i, p.sat_ref, y_for_mlambda(k) - afix_n1(k),
+                                std::sqrt(q_formal_diag(k)), candidate_age_s[k]);
+        }
+        log->info("PAIRFLOOR tow={:.1f} n={} plain_stat={:.3f} stat={:.3f} threshold={:.3f} passed={}{}", ep.tow, n_nl,
+                  pair_test.plain.max_stat, pair_test.test.max_stat, pair_test.test.threshold, full_ok ? 1 : 0, body);
+    }
+
     if (!full_ok) {
         result.ending = refused_by;
-        if (!config_.enable_partial_ar) return result;
+        if (!config_.enable_partial_ar) return out;
 
         // Partial AR: retry on the first subset of NL candidates, in greedy
         // backward elimination, that clears the battery.  The search runs in
@@ -3051,7 +3232,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         PartialFix pf = selectFixableSubset_(y_for_mlambda, Q_reduced);
         if (!pf.success) {
             reportFix_(ep, WlcFixPath::Reject, n_nl, 0, result.ratio, 0.0, 0.0, qb_pre, QbCond{});   // S9
-            return result;
+            return out;
         }
 
         writeBackKept(pf.kept, pf.afix_cycles, true);   // S8
@@ -3063,7 +3244,7 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
         result.ending    = ArEnding::FixedPartial;
         reportFix_(ep, WlcFixPath::Partial, n_nl, m, pf.ratio, pf.p_s, pf.max_frac,          // S9
                    qb_pre, qbCondition(rebuildQnl(result.fixed_covariance)));
-        return result;
+        return out;
     }
 
     // Back-transform: recover fixed DD ambiguities in meters.  By construction
@@ -3162,7 +3343,30 @@ AmbiguityResolution AmbiguityResolver::resolveWlConstrained(
 
     reportFix_(ep, WlcFixPath::Full, n_nl, n_nl, result.ratio, p_s, max_pair_frac,            // S9
                qb_pre, qbCondition(rebuildQnl(result.fixed_covariance)));
-    return result;
+    return out;
+}
+
+void AmbiguityResolver::noteSecondSearch_(const WlcEpoch& ep, const NlSearchProblem& all, const WlcSearch& first,
+                                          const NlSearchProblem& by_rule, const WlcSearch& second,
+                                          const std::vector<DdPair>& pairs) {
+    WlSecondSearchCounters& c = wl_rounding_counters_.second;
+    ++c.searches;
+    ++c.refused_by[first.word()];
+    if (second.result.success) {
+        ++c.passed;
+        const std::set<std::string>& held = heldSatellites();
+        const auto newSatellite = [&](const AmbiguityResolution::FixedDdRow& row) {
+            return std::any_of(pairs.begin(), pairs.end(), [&](const DdPair& p) {
+                return p.state_idx_i == row.state_idx_i && (held.count(p.sat_i) == 0 || held.count(p.sat_ref) == 0);
+            });
+        };
+        const auto& rows = second.result.fixed_dd_rows;
+        if (held.empty()) ++c.first_set;
+        else if (std::any_of(rows.begin(), rows.end(), newSatellite)) ++c.added;
+    }
+    wlcLog_(ep)->info("WLFALLBACK tow={:.1f} n_all={} n_rule={} refused_by={} ratio_all={:.2f} ending={} ratio_rule={:.2f}",
+                      ep.tow, all.candidates.size(), by_rule.candidates.size(), first.word(), first.result.search_ratio,
+                      second.word(), second.result.search_ratio);
 }
 
 // ===========================================================================
@@ -3179,6 +3383,7 @@ void AmbiguityResolver::groupSatellitePairs_(const std::vector<DdPair>& pairs,
                                              WlcEpoch& ep) const {
     ep.log       = log_manager_.getLogger("ambiguity_resolver");
     ep.tow       = observations.empty() ? 0.0 : observations.front().time.tow;
+    ep.now_s     = observations.empty() ? 0.0 : TimeUtils::continuousGpsSeconds(observations.front().time);
     ep.log_lines = !observations.empty();
 
     // Build satellite -> observation map for system/frequency lookup
@@ -3220,6 +3425,104 @@ void AmbiguityResolver::groupSatellitePairs_(const std::vector<DdPair>& pairs,
         g.signals = std::move(signals);
         ep.groups.push_back(std::move(g));
     }
+}
+
+std::vector<std::string> AmbiguityResolver::testHeldPairs_(const WlcEpoch& ep, const std::vector<DdPair>& pairs,
+                                                           const Eigen::VectorXd& x) {
+    if (!(config_.hold_release_cyc > 0.0) || held_pairs_.empty()) return {};
+
+    // Each hold whose satellites, reference and signals are in this epoch, against the float state.
+    std::vector<std::pair<std::string, std::string>> tested, contradicted;   // (sat_i, sat_ref)
+    const int nx = static_cast<int>(x.size());
+    for (const WlcGroup& g : ep.groups) {
+        if (!g.split.usable) continue;
+        const WlcSignal& hi   = g.signals[g.split.hi];
+        const WlcSignal& lo   = g.signals[g.split.lo];
+        const DdPair&    p_hi = pairs[hi.pair_idx];
+        const auto hold = held_pairs_.find(g.key + "|" + hi.signal + "|" + lo.signal);
+        if (hold == held_pairs_.end()) continue;
+        if (!pairInState_(p_hi, nx) || !pairInState_(pairs[lo.pair_idx], nx)) continue;
+        tested.emplace_back(p_hi.sat_i, p_hi.sat_ref);
+        if (holdContradicted_(hold->second, g, pairs, x, ep)) contradicted.emplace_back(p_hi.sat_i, p_hi.sat_ref);
+    }
+    if (contradicted.empty()) return {};
+
+    std::vector<std::string> refloat = chooseReleaseSatellites_(tested, contradicted);
+    if (config_.search_includes_pivot) {   // a frozen pivot is never refloated: its pairs' satellites are
+        const bool has_pivot = std::any_of(refloat.begin(), refloat.end(),
+                                           [this](const std::string& sat) { return frozen_pivots_.count(sat) > 0; });
+        if (has_pivot) {
+            ++search_pivot_counters_.pivot_releases_redirected;
+            refloat = redirectPivotRelease(refloat, contradicted, frozen_pivots_);
+        }
+    }
+    const auto& log = wlcLog_(ep);
+    for (const std::string& sat : refloat) {
+        ++n_hold_releases_;
+        log->info("HOLDREL tow={:.1f} refloat sat={} (total {})", ep.tow, sat, n_hold_releases_);
+    }
+
+    // Their holds are forgotten.  Those of a satellite the partner rule already took out go too, though only here, beside
+    // a contradicted hold: an accident of the loop this comes from, kept.  refreshArcAges_ has forgotten them by now.
+    const auto sitsOut = [&](const std::string& sat) {
+        return ep.released.count(sat) > 0 || std::find(refloat.begin(), refloat.end(), sat) != refloat.end();
+    };
+    for (auto it = held_pairs_.begin(); it != held_pairs_.end();) {
+        const bool gone = sitsOut(it->second.sat_i) || sitsOut(it->second.sat_ref);
+        it = gone ? held_pairs_.erase(it) : std::next(it);
+    }
+    return refloat;
+}
+
+bool AmbiguityResolver::holdContradicted_(const AmbiguityResolution::HeldPairFix& hold, const WlcGroup& g,
+                                          const std::vector<DdPair>& pairs, const Eigen::VectorXd& x,
+                                          const WlcEpoch& ep) {
+    const auto& log = wlcLog_(ep);
+    const DdPair& p_hi = pairs[g.signals[g.split.hi].pair_idx];
+    const DdPair& p_lo = pairs[g.signals[g.split.lo].pair_idx];
+    const double dd1 = x(p_hi.state_idx_i) - x(p_hi.state_idx_ref);
+    const double dd2 = x(p_lo.state_idx_i) - x(p_lo.state_idx_ref);
+    const HoldMisfit m = holdMisfit_(hold, dd1, dd2);
+    const bool primary_bad = std::abs(m.d_wl) > config_.hold_release_cyc
+                          || std::abs(m.d_if) > config_.hold_release_cyc;
+    if (primary_bad) {
+        log->info("HOLDREL tow={:.1f} pair={}-{} {}/{} held_n1={} held_wl={} "
+                  "d_wl={:+.3f} d_if={:+.3f} threshold={:.3f}",
+                  ep.tow, p_hi.sat_i, p_hi.sat_ref, p_hi.signal, p_lo.signal,
+                  hold.n1, hold.wl, m.d_wl, m.d_if, config_.hold_release_cyc);
+    }
+
+    // Each held extra-wide lane against the float (extra signals only): the float
+    // n_lo - n_x must stay within the threshold of the held integer.
+    bool extra_bad = false;
+    for (const auto& he : hold.extras) {
+        const auto xi = std::find_if(g.split.extras.begin(), g.split.extras.end(),
+                                     [&](int k) { return g.signals[k].signal == he.signal; });
+        if (xi == g.split.extras.end()) continue;
+        const DdPair& px = pairs[g.signals[*xi].pair_idx];
+        if (!pairInState_(px, static_cast<int>(x.size()))) continue;
+        const double dd_x  = x(px.state_idx_i) - x(px.state_idx_ref);
+        const double d_ewl = (dd2 / hold.lam2 - dd_x / he.lam) - he.ewl;
+        if (std::abs(d_ewl) > config_.hold_release_cyc) {
+            extra_bad = true;
+            log->info("HOLDREL tow={:.1f} pair={}-{} {}/{} held_ewl={} d_ewl={:+.3f} "
+                      "threshold={:.3f}",
+                      ep.tow, p_hi.sat_i, p_hi.sat_ref, p_lo.signal, he.signal, he.ewl, d_ewl,
+                      config_.hold_release_cyc);
+        }
+    }
+    if (extra_bad) ++extra_counters_.releases_caused;
+    return primary_bad || extra_bad;
+}
+
+std::vector<std::string> AmbiguityResolver::settleContradictions_(const WlcEpoch& ep) {
+    if (ep.branch.contradicted.empty()) return {};
+    const auto sats = chooseReleaseSatellites_(ep.branch.code_admitted, ep.branch.contradicted);
+    wl_branch_counters_.satellites_returned += static_cast<long long>(sats.size());
+    const auto& log = wlcLog_(ep);
+    for (const auto& sat : sats)
+        log->info("WLBRANCH tow={:.1f} contradiction: code-bias reset requested for sat={}", ep.tow, sat);
+    return sats;
 }
 
 void AmbiguityResolver::reportFix_(const WlcEpoch& ep, WlcFixPath path, int n_nl, int n_fixed, double ratio,
@@ -3724,10 +4027,10 @@ AmbiguityResolution AmbiguityResolver::resolveWlOnly(
 //     applies EWL information that the per-band path's ref-relative
 //     enumeration drops without notice.
 //
-// Coincidence: when an AR-internal pivot equals the BSSD pivot, that
-// pivot's NL/WL columns are zero-covariance / zero-valued and their
-// contribution drops out of the DD; the row reduces to the sat_i side
-// only.  The Kalman update handles this naturally.
+// The frozen BSSD pivot is left out of the search (buildDdPairs), so the
+// AR-internal reference is another satellite, except under
+// search_includes_pivot, where the pivot is the reference: its zero columns
+// drop out of the DD and the row reduces to the sat_i side.
 // ===========================================================================
 
 AmbiguityResolution AmbiguityResolver::applyMwWlConstraintsNlWl_(

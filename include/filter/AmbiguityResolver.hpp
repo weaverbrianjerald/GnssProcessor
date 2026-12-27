@@ -23,8 +23,13 @@
 #include "common/PppTypes.hpp"
 #include "filter/AmbiguityResolverStages.hpp"
 #include "filter/FixingGateForms.hpp"
+#include "filter/WlReceiverScale.hpp"
 #include <Eigen/Dense>
+#include <array>
+#include <cstdint>
 #include <deque>
+#include <limits>
+#include <utility>
 #include <string>
 #include <vector>
 #include <map>
@@ -32,6 +37,8 @@
 #include <set>
 
 namespace GnssProcessor {
+
+struct HeldMemory;   // filter/HeldMemory.hpp: the detached hold's memory
 
 /**
  * @brief Quality of one MW-resolved wide-lane arc, as consumed by the WL-only
@@ -233,15 +240,104 @@ struct AmbiguityResolverConfig {
     bool   success_rate_replaces_sigma_gate{ false };  ///< The fixed position-sigma gate (max_position_sigma_m) refuses nothing; the search's success-rate test decides (counted). Main search path only.
     bool   no_ratio_upper_bound{ false };  ///< No upper bound on the ratio: a ratio above ratio_upper_bound refuses nothing (counted). The unheld search keeps its own degeneracy test.
     bool   nl_pair_sigma_test{ false };    ///< The pair test as |frac| over nl_sigma_scale times the unfloored formal sigma (testPairsBySigma) in place of nl_max_per_pair_frac.
+    PairTestFloor nl_pair_test_floor;      ///< With nl_pair_sigma_test: the floor of that test for pairs whose arcs are settled, and the age that takes (testPairsWithFloor).
     bool   nl_pair_settle_test{ false };   ///< With nl_pair_sigma_test: a call the fit admits waits while a new arc's float moves more than its nested variance allows, or has no run yet (testPairsSettled).
-    bool   nl_pair_common_test{ false };   ///< With nl_pair_sigma_test: a call whose new arcs share a common fraction (the pivot's own ambiguity off) is refused (testPairsCommonFraction).
+    bool   nl_pair_held_through_reference{ false };  ///< With a condition of the pair form: a pair the resolver holds is no new arc to the conditions, also where a change of reference satellite has carried its sigma above their bound (AmbiguityResolver::candidateHeld_).
+    bool   nl_pair_common_test{ false };   ///< With nl_pair_sigma_test: a call in which the new arcs of one pivot group share a common fraction (the pivot's own ambiguity off) is refused (testGroupsCommonFraction).
+    CommonFractionScope nl_pair_common_scope{ CommonFractionScope::Group };  ///< With nl_pair_common_test: which new arcs that condition reads together (testCommonFraction).
     /// The per-pair odds gate (@c estimation.ambiguity_resolution.nl_pair_odds_gate, testPairsByOdds): with
     /// nl_pair_sigma_test, an admitted fix is refused when a pair's odds of its integer against the next fall below
     /// 1 / (1 - min_success_rate).  Off (default): byte-identical (the per-pair PAIRODDS lines are logged either way).
     bool   nl_pair_odds_gate{ false };
-    bool   nl_pair_small_call_odds{ false };  ///< With nl_pair_sigma_test: a call with fewer new arcs than the common test needs requires each arc's odds of its integer against the next (testPairsSmallCallOdds).
+    bool   nl_pair_small_call_odds{ false };  ///< With nl_pair_sigma_test: a pivot group with fewer new arcs than the common test needs requires each arc's odds of its integer against the next (testGroupsSmallCallOdds).
+    SmallCallScope nl_pair_small_call_scope{ SmallCallScope::Group };  ///< With nl_pair_small_call_odds: which new arcs that rule counts and what it reads their odds from (testSmallCallOdds).
+    double nl_pair_small_call_given_max_sigma{ 0.0 };  ///< With that scope conditional: an arc read given the other groups' integers whose |frac| / sigma is over this refuses the call; 0: no bound.
+    /// The search includes the pivot's own pair (@c estimation.ambiguity_resolution.search_includes_pivot): a group's
+    /// frozen BSSD pivot that passes the AR elevation mask, the unresolvable flag and ar_active_systems is the group's
+    /// search reference, so the pairs are the single-difference states themselves (one more integer per group).  At a
+    /// change of the search reference the held-pair memory is re-keyed (rekeyHeldPairsToReference) and a frozen pivot is
+    /// never refloated by the release rule (redirectPivotRelease).  Off (default): byte-identical.
+    bool   search_includes_pivot{ false };
     bool   wl_admit_sigma_test{ false };   ///< The wide-lane code admission as |d| over wl_sigma_scale times sigma_w (wlCodeAdmitsBySigma) in place of |d| + 3 sigma_w <= wl_max_frac.
     double gate_alpha{ 0.01 };             ///< False-refusal rate of the two sigma forms (per call, per row).
+    /**
+     * @brief The wide-lane code admission as a test with a level
+     *        (@c estimation.ambiguity_resolution.wl_admit_rounding_test).
+     *
+     * In place of |d| + 3 sigma_w <= wl_max_frac (and of @ref wl_admit_sigma_test, which it
+     * overrides), the code admits the nearest integer W0 when the probability that rounding
+     * is wrong (@ref wlRoundingFailureProbability, from the float's stated sigma) does not
+     * exceed @ref wl_rounding_alpha (by default 1 - @ref min_success_rate, the failure budget the
+     * search already states), at every epoch of the last @ref wl_branch_persist_s with one integer.  Applies to the wide-lane
+     * decision (wl_branch_check) and to the plain float wide-lane test (wl_from_float).  The
+     * fixed rule's verdict is still computed and counted.  Off (default): byte-identical.
+     */
+    bool   wl_admit_rounding_test{ false };
+    /**
+     * @brief The level of the rounding form (@ref wl_admit_rounding_test), as resolved by
+     *        GnssConfig::getArWlRoundingAlpha (@c estimation.ambiguity_resolution.wl_rounding_alpha).
+     *
+     * Read as given: the resolver never derives it from @ref min_success_rate.  The default 1e-3
+     * is 1 - 0.999, the level of the default min_success_rate; a config built by hand that sets
+     * another min_success_rate and wants the coupled level sets this field to match.
+     */
+    double wl_rounding_alpha{ 1e-3 };
+    /// The signal pairs the rounding form applies to (@c estimation.ambiguity_resolution.wl_rounding_scope): all of them
+    /// (default, byte-identical), or those whose narrow-lane phase can contradict a wrong wide lane (@ref wlPhaseDecidable
+    /// at @ref nl_sigma_floor_cyc); the others keep the rule that stands without @ref wl_admit_rounding_test.
+    WlRoundingScope wl_rounding_scope{ WlRoundingScope::All };
+    /**
+     * @brief A settle test beside the rounding form's odds (@c estimation.ambiguity_resolution.wl_rounding_settle_test).
+     *
+     * The rounding form reads the float's stated sigma at one epoch, so a float that is far off and still drifting is
+     * admitted on whatever integer it passes.  With the key, a pair's verdict also needs the float not to have moved,
+     * over its last @ref kPairSettleWindowCalls epochs, by more than its falling variance allows
+     * (@ref testWideLaneSettled at @ref kPairConditionAlpha).  The history is written at every epoch, whatever the odds
+     * said, and starts anew at a discontinuity of any of the pair's four ambiguities, after a gap over
+     * @ref kWlSettleMaxGapS and at a hold; a held pair is not tested and a pair without a measure passes.  Read only
+     * with @ref wl_admit_rounding_test.  Off (default): byte-identical.
+     */
+    bool   wl_rounding_settle_test{ false };
+    /**
+     * @brief The settle test for a newcomer's wide lane (@c estimation.ambiguity_resolution.wl_newcomer_settle_test).
+     *
+     * On a signal pair whose narrow lane cannot tell a wrong wide lane (@ref wlPhaseDecidable is false at
+     * @ref nl_sigma_floor_cyc: today Galileo E1/E5a), a wide lane that code errors carried to a wrong integer is held for
+     * good and nothing sees it.  With the key, while the user holds a set (@ref AmbiguityResolver::heldSatellites), such a
+     * pair that is not held itself is admitted only when its float has settled: the test, its history and what starts the
+     * history anew are those of @ref wl_rounding_settle_test.  A refused pair is asked again at every epoch.
+     *
+     * Before the first set nothing is refused: there every right satellite refused weakens the search, and a smaller
+     * search can pass on wrong integers.  Once a set is held a refused newcomer costs only itself.  Read only with
+     * @ref wl_from_float.  Off (default): byte-identical.
+     */
+    bool   wl_newcomer_settle_test{ false };
+    /**
+     * @brief The rounding form's sigma enlarged by the receiver's own scale
+     *        (@c estimation.ambiguity_resolution.wl_rounding_receiver_scale).
+     *
+     * The stated sigma of a wide lane takes the code errors to be as large as modelled and independent from epoch to epoch.
+     * With the key the odds are read at that sigma times max(1, scale), the scale being what the post-fit residuals of the
+     * receiver's last 20 minutes say (filter/WlReceiverScale.hpp).  The engine hands every epoch's update over ahead of the
+     * search (@ref AmbiguityResolver::readPostFitRows).  Read only with @ref wl_admit_rounding_test.  Off (default):
+     * byte-identical.
+     */
+    bool   wl_rounding_receiver_scale{ false };
+    /**
+     * @brief The rounding form added to the rule in force instead of replacing it
+     *        (@c estimation.ambiguity_resolution.wl_rounding_adds).
+     *
+     * With the key the code admits a wide lane when the rule in force does (@ref wl_max_frac, or @ref wl_admit_sigma_test)
+     * or when the rounding form has passed for @ref wl_branch_persist_s.  A lane that passes and has not yet done so is one
+     * the code does not admit, no more: the phase may decide it.  @ref wl_rounding_settle_test then refuses the rounding
+     * form's own admissions only, and where @ref wl_rounding_scope leaves a signal pair out the rule decides alone.
+     *
+     * One lane more can cost the whole set: the search tests its candidates together.  So a search that is refused is
+     * repeated at the same epoch over the lanes that the rule in force, or the phase, lets in without the rounding form.
+     * When that set passes, its pairs alone are held; the next epoch tries the larger set first again.  Read only with
+     * @ref wl_admit_rounding_test.  Off (default): byte-identical.
+     */
+    bool   wl_rounding_adds{ false };
     double nl_sigma_scale{ 1.0 };          ///< The receiver class's narrow-lane error scale (>= 1), set by the engine from the receiver type.
     double wl_sigma_scale{ 1.0 };          ///< The receiver class's wide-lane error scale (>= 1), set by the engine from the receiver type.
     bool   log_search_spectrum{ false };   ///< Log-only: one SEARCHSPECTRUM line per narrow-lane search (the conditional variances with and without the floor).
@@ -258,6 +354,17 @@ struct AmbiguityResolverConfig {
      */
     bool   ratio_odds_form{ false };
     bool   log_search_candidates{ false }; ///< Log-only: one NLCAND line per narrow-lane search (each pair's float and best integer N_1, the wide lane, the two squared norms), so every refusal can be judged against a truth.
+    /**
+     * @brief Log only: one NLCOV line per narrow-lane search of the wide-lane-constrained path
+     *        (@c estimation.ambiguity_resolution.log_search_covariance).
+     *
+     * The line carries the searched pairs in search order, their floats N_1 (cycles) and the upper triangle of the
+     * searched covariance, both as searched (the error floor included) and formal (before the floor), so the joint
+     * success rate and ratio of any subset of the set can be recomputed offline.  It is written after the search and
+     * before the acceptance battery, at the same place as the NLCAND line.  No decision reads it.  Off (default):
+     * nothing is written and the formal matrix is not kept.
+     */
+    bool   log_search_covariance{ false };
     bool   wl_only{ false };           ///< If true, AR only applies MW-resolved WL integers as Kalman pseudo-observations; no LAMBDA NL search.
     double wl_only_pseudo_var{ 1e-4 }; ///< Pseudo-observation variance (cycles²) for WL-only constraints.  ~0.01 cycle σ.
     double wl_max_frac{ 0.40 };        ///< Max worst-case fractional residual (|frac|+3σ_mean/λ, cyc) for an MW WL to enter AR.
@@ -649,13 +756,33 @@ enum class WlBranchReason {
 };
 
 /// The outcome of @ref decideWlBranch for one satellite pair.
+/**
+ * @brief The NLCOV line of one narrow-lane search (@ref AmbiguityResolverConfig::log_search_covariance).
+ *
+ * Format: @c "NLCOV tow=<s> n=<n> pairs=[<sat_i>-<sat_ref> ...] y=[<N_1> ...] q=[<upper triangle>]
+ * qf=[<upper triangle>]", the triangles row by row (Q(0,0) Q(0,1) ... Q(0,n-1) Q(1,1) ... Q(n-1,n-1)),
+ * n (n + 1) / 2 values each, in cycles^2 at six significant digits; @c qf=none when the formal matrix is not
+ * of size n.
+ *
+ * @param tow     Epoch time [s].
+ * @param labels  One "sat_i-sat_ref" label per searched pair, in search order (size n).
+ * @param y       The searched floats N_1 [cycles] (size n).
+ * @param q       The searched covariance, error floor included [cycles^2] (n x n).
+ * @param q_formal The covariance before the floor [cycles^2] (n x n), or an empty matrix.
+ * @return The line, without a trailing newline.
+ */
+std::string formatSearchCovarianceLine(double tow, const std::vector<std::string>& labels, const Eigen::VectorXd& y,
+                                       const Eigen::MatrixXd& q, const Eigen::MatrixXd& q_formal);
+
 struct WlBranchDecision {
     WlBranchChoice integer{ WlBranchChoice::None };   ///< The chosen integer.
     WlBranchReason reason{ WlBranchReason::Undecided }; ///< The row of the decision table that fired.
-    bool           code_admits{ false };              ///< The code's own test (|d| + 3 sigma_w <= wl_max_frac) passed.
+    bool           code_admits{ false };              ///< The code admits W0: the rule in force does, or WlCodeForm::added.
+    bool           rule_admits{ false };              ///< The rule in force's own verdict.
     WlBranchChoice phase{ WlBranchChoice::None };     ///< The integer the phase is decisive for, or None.
     bool           w1_candidate{ false };             ///< The code does not admit and cannot exclude W1 (@c 1 - |d| <= 3 sigma_w).
     bool           cap_admits{ false };               ///< The fixed rule's verdict (|d| + 3 sigma_w <= wl_max_frac), whichever form decided.
+    double         p_wrong{ std::numeric_limits<double>::quiet_NaN() }; ///< The rounding failure probability (computed with the rounding form only).
 };
 
 /**
@@ -669,6 +796,10 @@ struct WlCodeForm {
     bool   by_sigma{ false };   ///< The fraction over its scaled sigma in place of the fixed rule.
     double scale{ 1.0 };        ///< The receiver class's wide-lane error scale, >= 1.
     double alpha{ 0.01 };       ///< False-refusal rate per row.
+    bool   by_rounding{ false };    ///< The rounding failure probability against @c rounding_alpha (overrides @c by_sigma).
+    double rounding_alpha{ 1e-3 };  ///< The level of the rounding form (AmbiguityResolverConfig::wl_rounding_alpha).
+    double rounding_scale{ 1.0 };   ///< What the rounding form multiplies the stated sigma by, >= 1 (AmbiguityResolverConfig::wl_rounding_receiver_scale).
+    bool   added{ false };          ///< The code admits whatever the rule says (AmbiguityResolverConfig::wl_rounding_adds: the rounding form has held).
 };
 
 /**
@@ -721,9 +852,9 @@ const char* wlBranchReasonWord(WlBranchReason reason);
 
 /// The run of one satellite pair over which the phase has been decisive for one integer.
 struct WlBranchRun {
-    long   integer{ 0 };      ///< The wide-lane integer the phase is decisive for.
-    double began_tow{ 0.0 };  ///< Epoch time the current run began [s].
-    double last_tow{ 0.0 };   ///< Epoch time of the last decisive evaluation [s].
+    long   integer{ 0 };    ///< The wide-lane integer the phase is decisive for.
+    double began_s{ 0.0 };  ///< Epoch the current run began [s, continuous GPS seconds].
+    double last_s{ 0.0 };   ///< Epoch of the last decisive evaluation [s, continuous GPS seconds].
 };
 
 /// The outcome of one @ref stepWlBranchPersistence.
@@ -741,19 +872,20 @@ struct WlBranchPersistStep {
  * phase is not decisive the entry is erased.  When it is decisive for @p integer the run
  * continues if the stored entry holds the same integer and the time since its last
  * decisive evaluation lies in [0, max(@p persist_s, 1 s)], otherwise it restarts at
- * @p tow (a negative time since the last evaluation, as at a week rollover, restarts it
- * too).  The step is ripe when the run has lasted @p persist_s; 0 is ripe at once.
+ * @p now_s (a time that runs back restarts it too).  The clock is continuous GPS seconds,
+ * so a run continues across the week's roll.  The step is ripe when the run has lasted
+ * @p persist_s; 0 is ripe at once.
  *
  * @param entry     The pair's stored run, or none.
  * @param decisive  True when the phase is decisive for an integer this epoch.
  * @param integer   That integer (used only when @p decisive).
- * @param tow       Epoch time [s].
+ * @param now_s     The epoch [s, continuous GPS seconds].
  * @param persist_s Persistence time [s], >= 0.
  * @return The updated entry or its erasure, whether it is ripe, and the run length.
  */
 WlBranchPersistStep stepWlBranchPersistence(const std::optional<WlBranchRun>& entry,
                                             bool decisive, long integer,
-                                            double tow, double persist_s);
+                                            double now_s, double persist_s);
 
 /// The run counters of the wide-lane decision (@ref AmbiguityResolverConfig::wl_branch_check).
 struct WlBranchCounters {
@@ -763,6 +895,73 @@ struct WlBranchCounters {
     long long waiting{ 0 };              ///< Pair-epochs held back because the phase had not yet persisted.
     long long refused_reach{ 0 };        ///< Pairs refused because three integers lie within reach.
     long long satellites_returned{ 0 };  ///< Satellite returns for a code-bias reset (one per satellite per epoch).
+};
+
+/// Wide lanes counted two ways.
+struct WlLaneCount {
+    long long             epochs{ 0 };   ///< Satellite-epochs.
+    std::set<std::string> satellites;    ///< The satellites, each once.
+
+    /// Count one satellite at one epoch.
+    void add(const std::string& sat) {
+        ++epochs;
+        satellites.insert(sat);
+    }
+};
+
+/// The refused searches repeated over the lanes of the rule in force
+/// (@ref AmbiguityResolverConfig::wl_rounding_adds; all zero with the key off).
+struct WlSecondSearchCounters {
+    long long searches{ 0 };                       ///< Second searches.
+    std::map<std::string, long long> refused_by;   ///< Of them, by the test that had refused the larger set.
+    long long passed{ 0 };                         ///< Of them, those accepted.
+    long long first_set{ 0 };                      ///< Of the accepted, those with no satellite held before.
+    long long added{ 0 };                          ///< Of the other accepted, those that fix a satellite not yet held.
+};
+
+/// The run counters of the wide-lane admission by the rounding failure probability
+/// (@ref AmbiguityResolverConfig::wl_admit_rounding_test; all zero with the key off).
+struct WlRoundingCounters {
+    long long tested{ 0 };               ///< Pair-epochs tested (finite float and sigma).
+    long long passed{ 0 };               ///< Pair-epochs with P_wrong <= alpha, and settled under wl_rounding_settle_test (the verdict of one epoch).
+    long long waiting{ 0 };              ///< Pair-epochs that passed but had not yet held for wl_branch_persist_s.
+    long long admitted{ 0 };             ///< Pair-epochs admitted by the code after the run had held.
+    long long admitted_cap_refuses{ 0 }; ///< Of them, pair-epochs the fixed rule would have refused.
+    long long refused_cap_admits{ 0 };   ///< Pair-epochs the fixed rule would have admitted and the test refused.
+    // wl_rounding_settle_test (zero with that key off); a held pair is in none of them
+    long long settle_tested{ 0 };        ///< Pair-epochs with an earlier epoch to compare with.
+    long long settle_unmeasured{ 0 };    ///< Pair-epochs without one, which pass.
+    long long settle_refused{ 0 };       ///< Of the tested, those whose float had not settled.
+    long long settle_refused_odds{ 0 };  ///< Of the refused, those whose odds passed: what the settle test keeps out.
+    // wl_rounding_adds (empty with that key off; waiting, admitted and admitted_cap_refuses are then zero).  Held pairs
+    // are among the admitted, and an admission is the code's word: the newcomer test comes after it.
+    WlLaneCount by_rule;                 ///< Admitted by the rule in force alone.
+    WlLaneCount by_rounding;             ///< Admitted by the rounding form alone.
+    WlLaneCount by_both;                 ///< Admitted by both.
+    WlLaneCount unripe;                  ///< The rounding form passes and has not yet held for wl_branch_persist_s.
+    WlLaneCount contradicted;            ///< It has held, and the phase is decisive for the neighbour: neither integer.
+    WlLaneCount overruled;               ///< Let in by the rounding form alone, and the phase later settled on another integer.
+    WlSecondSearchCounters second;       ///< The refused searches repeated over the lanes of the rule in force.
+    // wl_rounding_receiver_scale (empty with that key off)
+    WlLaneCount   refused_by_scale;      ///< The odds pass at the stated sigma and fail at the enlarged one.
+    WlScaleCensus scale;                 ///< The receiver's scale over the run.
+};
+
+/// What the settle test did to the wide lanes of newcomers (@ref AmbiguityResolverConfig::wl_newcomer_settle_test; empty
+/// with the key off).
+struct WlNewcomerCounters {
+    long long tested{ 0 };               ///< Satellite-epochs tested: the rule admitted the wide lane, a set was held.
+    long long refused{ 0 };              ///< Of them, those refused.
+    /// The satellites refused at least once, each with whether it was admitted later.
+    std::map<std::string, bool> satellites;
+};
+
+/// The wide-lane rule of one signal pair, and what it did (@ref AmbiguityResolverConfig::wl_rounding_scope).
+struct WlSignalPairRule {
+    double    half_gap{ 0.0 };           ///< @ref wlPhaseHalfGap of its frequencies [cycles].
+    bool      by_rounding{ false };      ///< It gets the rounding test.
+    long long tested{ 0 };               ///< Satellite-pair epochs.
+    long long admitted{ 0 };             ///< Of them, those whose wide lane the code admitted.
 };
 
 /// The outcome of the admission of one extra-wide lane (@ref admitExtraWideLane).
@@ -786,6 +985,64 @@ struct ExtraWideLaneAdmission {
  * @return Whether it is admitted, and round(e).
  */
 ExtraWideLaneAdmission admitExtraWideLane(double e, double sigma_e, double wl_max_frac);
+
+/// What @ref rekeyHeldPairsToReference did to the held-pair memory at one change of the search reference.
+struct HeldPairRekey {
+    int  rekeyed{ 0 };     ///< Entries now keyed on the new reference (the old reference's own pair included).
+    int  dropped{ 0 };     ///< Entries removed because the new reference had no remembered pair against the old one.
+};
+
+/**
+ * @brief Re-key the held-pair memory at a change of the search reference
+ *        (@ref AmbiguityResolverConfig::search_includes_pivot).
+ *
+ * The memory holds, per "sat_i|sat_ref|sig_hi|sig_lo", the integers of a held double difference (i - ref).  At a change
+ * of one group's reference from @p r_old to @p r_new, every entry of that group against @p r_old (satellites of
+ * @p constellation, higher signal @p sig_hi) is replaced:
+ *  - when the bridge (r_new - r_old) with the same two signals is remembered, an entry (i - r_old) becomes
+ *    (i - r_new) = (i - r_old) - (r_new - r_old): n1, wl and each extra signal's ewl and n are differences of two
+ *    remembered integers (an extra signal the bridge lacks is left out), and the bridge itself becomes
+ *    (r_old - r_new) with every integer negated.  No integer is asserted that was not held;
+ *  - without the bridge, the entry is dropped: the pairs against r_new carry its float and are searched again.
+ * Entries of other groups or other references are untouched.
+ *
+ * @param held           The held-pair memory (modified in place).
+ * @param constellation  The group's constellation letter (the first character of a satellite id).
+ * @param sig_hi         The group's signal (the held pair's higher-frequency signal).
+ * @param r_old          The reference before the change.
+ * @param r_new          The reference after the change.
+ * @return The counts of re-keyed and dropped entries.
+ */
+HeldPairRekey rekeyHeldPairsToReference(std::map<std::string, AmbiguityResolution::HeldPairFix>& held,
+                                        char constellation, const std::string& sig_hi,
+                                        const std::string& r_old, const std::string& r_new);
+
+/**
+ * @brief Keep frozen pivots out of the release rule's choice
+ *        (@ref AmbiguityResolverConfig::search_includes_pivot).
+ *
+ * The release rule may choose a reference that most of its held pairs contradict.  A frozen BSSD pivot has no float to
+ * refloat (its column is 0 by construction with zero variance), so a chosen frozen pivot is replaced by the
+ * non-reference satellites of the contradicted pairs it references.
+ *
+ * @param chosen        The satellites the release rule chose (@c chooseReleaseSatellites_).
+ * @param contradicted  (sat_i, sat_ref) of the contradicted held pairs.
+ * @param frozen        The frozen BSSD pivot satellites.
+ * @return The satellites to refloat, sorted, without duplicates and without a frozen pivot.
+ */
+std::vector<std::string> redirectPivotRelease(const std::vector<std::string>& chosen,
+                                              const std::vector<std::pair<std::string, std::string>>& contradicted,
+                                              const std::set<std::string>& frozen);
+
+/// The run counters of @ref AmbiguityResolverConfig::search_includes_pivot.
+struct SearchPivotCounters {
+    long long pivot_reference{ 0 };   ///< Group-epochs whose search reference is the frozen pivot.
+    long long other_reference{ 0 };   ///< Group-epochs whose reference is another satellite (the pivot failed a filter).
+    long long reference_changes{ 0 }; ///< Changes of a group's search reference.
+    long long rekeyed{ 0 };           ///< Held-pair entries re-keyed to the new reference.
+    long long dropped{ 0 };           ///< Held-pair entries dropped (no bridge to the new reference).
+    long long pivot_releases_redirected{ 0 };  ///< Release choices of a frozen pivot replaced by its pairs' satellites.
+};
 
 /// One signal of a satellite pair, as @ref splitPrimaryAndExtra reads it.
 struct PairSignal {
@@ -1063,6 +1320,15 @@ public:
     int holdReleaseCount() const { return n_hold_releases_; }
     /// Satellites refloated so far by @ref AmbiguityResolverConfig::refloat_partner_signal.
     int partnerReleaseCount() const { return n_partner_releases_; }
+    /**
+     * @brief Count one hold release by the filter's post-fit screen (filter.trace_postfit_screen).
+     *
+     * The screen resets a held satellite's phase row outside @c resolve.  The engine reports it here so the
+     * release kinds sit together; telemetry only: the held pairs and the held memory are left as they are.
+     */
+    void notePostFitScreenRelease() { ++n_postfit_screen_releases_; }
+    /// Held satellites whose phase row the post-fit screen reset (@ref notePostFitScreenRelease).
+    int postFitScreenReleaseCount() const { return n_postfit_screen_releases_; }
     /// Restarts of a third signal alone that requested no partner refloat (@ref
     /// AmbiguityResolverConfig::third_signal_restart_scope).
     int thirdSignalOnlyRestartCount() const { return n_third_only_restarts_; }
@@ -1071,6 +1337,52 @@ public:
 
     /// Run counters of the wide-lane decision (all zero with the key off).
     const WlBranchCounters& wlBranchCounters() const { return wl_branch_counters_; }
+
+    /// Run counters of the wide-lane admission by the rounding failure probability (zero with the key off).
+    const WlRoundingCounters& wlRoundingCounters() const { return wl_rounding_counters_; }
+
+    /// True when the wide-lane admission by the rounding failure probability is in force
+    /// (@ref AmbiguityResolverConfig::wl_admit_rounding_test with @c wl_from_float).
+    bool wlRoundingActive() const { return config_.wl_admit_rounding_test && config_.wl_from_float; }
+
+    /// The run-end line of the wide-lane admission by the rounding failure probability; with
+    /// @ref AmbiguityResolverConfig::wl_rounding_scope phase_decidable, also the rule of each signal pair and what it did,
+    /// and with @ref AmbiguityResolverConfig::wl_rounding_receiver_scale the receiver's scale.
+    std::string wlRoundingRunEndLine() const;
+
+    /// True when the rounding form reads the stated sigma enlarged by the receiver's scale
+    /// (@ref AmbiguityResolverConfig::wl_rounding_receiver_scale with the rounding form in force).
+    bool wlReceiverScaleActive() const { return config_.wl_rounding_receiver_scale && wlRoundingActive(); }
+
+    /**
+     * @brief Take over the post-fit rows of the epoch's committed update, for the receiver's scale.
+     *
+     * Called by the engine once per epoch, ahead of @ref resolve.  Keeps the code and phase rows between two satellites
+     * (an undifferenced user has none, and its scale stays 1) until the search of this epoch has read them.  Does nothing
+     * unless @ref wlReceiverScaleActive.
+     *
+     * @param update  The update as applied: row names, post-fit residuals and their stated variances.
+     */
+    void readPostFitRows(const EpochMeasurement& update);
+
+    /// True when the settle test for a newcomer's wide lane is in force (@ref
+    /// AmbiguityResolverConfig::wl_newcomer_settle_test with @c wl_from_float).  Not where
+    /// @ref AmbiguityResolverConfig::wl_rounding_settle_test reads every admission already.
+    bool wlNewcomerActive() const {
+        const bool all_read = config_.wl_admit_rounding_test && config_.wl_rounding_settle_test
+                           && config_.wl_rounding_scope == WlRoundingScope::All && !config_.wl_rounding_adds;
+        return config_.wl_newcomer_settle_test && config_.wl_from_float && !all_read;
+    }
+
+    /// Run counters of the settle test for a newcomer's wide lane (empty with the key off).
+    const WlNewcomerCounters& wlNewcomerCounters() const { return wl_newcomer_counters_; }
+
+    /**
+     * @brief The run-end line of the settle test for a newcomer's wide lane.
+     * @return One line with the satellite-epochs tested and refused, the satellites refused at least once, and how many
+     *         of them were admitted later; the others by name.
+     */
+    std::string wlNewcomerRunEndLine() const;
 
     /**
      * @brief The run-end line of the wide-lane decision.
@@ -1093,7 +1405,34 @@ public:
     /// Run counters of the held census and of the endings (measure only).
     const FixQualityCounters& fixQualityCounters() const { return fix_quality_; }
 
-    /// The satellites held at the last census (a satellite of a held pair, see FixQualityCounters).
+    /**
+     * @brief Count "held" from the detached hold's memory instead of a variance (key
+     *        @c estimation.ambiguity_resolution.detached_hold).
+     *
+     * With a memory set, the split of search_unheld_only reads membership of the memory: a
+     * double difference is held when both of its satellites are members of its (constellation,
+     * signal) group.  The held census (@ref heldSatellites, the trace's n_held) reads the memory
+     * per satellite, not per pair against the search's reference: a satellite is held when it
+     * is a member (anchor included) of at least two signal groups that hold another satellite,
+     * and n_held is the number of such satellites less one (the pairs against one of them).
+     * The memory ties its members to each other whatever the search's reference, so a reset or
+     * a change of that reference costs the census only the satellite that left the memory.
+     * Null (default): the variance test @ref isHeldDdVariance on the search's pairs,
+     * byte-identical.
+     *
+     * @param memory The engine's memory, which outlives the resolver's calls; nullptr to clear.
+     */
+    void setHeldMemory(const HeldMemory* memory) { held_memory_ = memory; }
+
+    /**
+     * @brief The satellites held at the last census: the one held set of the user.
+     *
+     * Without a memory, the satellites tied to another at the hold scale on two signals or more,
+     * whatever the search's reference (see referenceFreeHeldSet_); with the detached hold's
+     * memory, its members on two signal groups or more.  Read by the unrecorded rule's teardown
+     * (its forget list), the float phase scale, the ionosphere file constraint and the jump
+     * test's counters.
+     */
     const std::set<std::string>& heldSatellites() const { return held_sats_prev_; }
 
     /// Run counters of the search over the not-yet-held candidates (zero with the key off).
@@ -1109,6 +1448,9 @@ public:
             || config_.success_rate_replaces_sigma_gate;
     }
 
+    /// True when the pair test has its floor for settled arcs (nl_pair_test_floor_cyc, with nl_pair_sigma_test).
+    bool pairTestFloorActive() const { return config_.nl_pair_sigma_test && config_.nl_pair_test_floor.cyc > 0.0; }
+
     /// True when the pair form's settle or common-fraction condition is in force (each needs
     /// nl_pair_sigma_test).
     bool pairConditionsActive() const {
@@ -1117,11 +1459,36 @@ public:
     }
 
     /**
-     * @brief The run-end line of the pair form's settle and common-fraction conditions: calls
+     * @brief The run-end line of the pair form's settle, common-fraction and small-call conditions: calls
      *        tested and refused by each, and the refusals of calls the fixed cap would have admitted.
-     * @return One line; written only when @ref pairConditionsActive.
+     *
+     * A call counts once per condition, however many pivot groups it has.  A run in which the common-fraction or the
+     * small-call condition tested calls of more than one pivot group (two constellations) ends the line with the number
+     * of those calls and, over them, the groups each of the two tested and refused; any other run has no such clause.
+     * Two more clauses then give the verdict of the common-fraction condition and of the small-call rule on those calls
+     * in each of their scopes (nl_pair_common_scope, nl_pair_small_call_scope), the one in force and the two that are not.
+     * A run that admitted arcs which the conditional scope reads given the others' integers says how many, and how many of
+     * them are over kGivenArcFarSigma of their sigmas; with a bound on that fit, how many calls it refused that the odds
+     * admit.
+     * With nl_pair_held_through_reference, a run in which a hold was carried through a change of reference satellite
+     * (@ref candidateHeld_) says how often.  With the pair test's floor, the last clause says what it did.
+     *
+     * @return One line; written only when @ref pairConditionsActive or @ref pairTestFloorActive.
      */
     std::string pairConditionsRunEndLine() const;
+
+    /// True when the search includes the pivot's own pair (search_includes_pivot).
+    bool searchPivotActive() const { return config_.search_includes_pivot; }
+
+    /// The run counters of search_includes_pivot.
+    const SearchPivotCounters& searchPivotCounters() const { return search_pivot_counters_; }
+
+    /**
+     * @brief The run-end line of search_includes_pivot: group-epochs with the pivot as the search reference and with
+     *        another reference, reference changes, held-pair entries re-keyed and dropped, release choices redirected.
+     * @return One line; written only when @ref searchPivotActive.
+     */
+    std::string searchPivotRunEndLine() const;
 
     /// The run counters of the fixing-gate forms.
     const FixingGateCounters& fixingGateCounters() const { return fixing_gate_counters_; }
@@ -1227,6 +1594,12 @@ private:
     /// Test seam for the wide-lane decision through @ref resolveWlConstrained
     /// (tests/test_ar_wl_branch.cpp).
     friend struct ArWlBranchTestAccess;
+    /// Test seam for the wide-lane admission by the rounding failure probability
+    /// (tests/test_ar_wl_rounding.cpp).
+    friend struct ArWlRoundingTestAccess;
+    /// Test seam for the NLCOV line through @ref resolveWlConstrained
+    /// (tests/test_ar_search_covariance_log.cpp).
+    friend struct ArSearchCovarianceTestAccess;
     /// Test seam for the extra signals through @ref resolveWlConstrained
     /// (tests/test_ar_extra_signals.cpp).
     friend struct ArExtraSignalsTestAccess;
@@ -1236,6 +1609,10 @@ private:
     friend struct ArFixQualityTestAccess;
     /// Test seam for the search over the not-yet-held candidates (tests/test_ar_unheld_search.cpp).
     friend struct ArUnheldSearchTestAccess;
+    /// Test seam for the pair builder under search_includes_pivot (tests/test_ar_search_pivot.cpp).
+    friend struct ArSearchPivotTestAccess;
+    /// Test seam for the arc age and information (tests/test_ar_arc_age.cpp).
+    friend struct ArArcAgeTestAccess;
 
     // -----------------------------------------------------------------------
     // WL-constrained N_1 search functional
@@ -1440,16 +1817,19 @@ private:
      * @param fw        Float wide lane of the pair (@ref floatWidelane_).
      * @param x         Filter state.
      * @param P         Filter covariance.
-     * @param tow       Epoch time of week, for the log line and the persistence [s].
+     * @param tow       Epoch time of week, for the log lines [s].
+     * @param now_s     The epoch, the persistence's clock [s, continuous GPS seconds].
      * @param[in,out] epoch  The epoch's code-admitted pairs and persisted contradictions.
      * @param[out] dd_wl     The chosen DD wide-lane integer (set when admitted).
+     * @param[out] by_rule   Whether the pair is admitted without the rounding form too, by the rule in force or by the
+     *                       phase (set when admitted; false only with @ref AmbiguityResolverConfig::wl_rounding_adds).
      * @return True when the pair is admitted with @p dd_wl.
      */
     bool decideWlBranchOfPair_(const DdPair& p_hi, const DdPair& p_lo,
                                double lam1, double lam2, double f1, double f2,
                                const FloatWidelane& fw,
                                const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
-                               double tow, WlBranchEpoch& epoch, int& dd_wl);
+                               double tow, double now_s, WlBranchEpoch& epoch, int& dd_wl, bool& by_rule);
 
     /// One extra signal of a satellite pair on its way to a fix
     /// (@ref AmbiguityResolverConfig::extra_signals).
@@ -1487,13 +1867,116 @@ private:
     /**
      * @brief Drop the persistence runs of the wide-lane decision that can no longer continue.
      *
-     * Erases the entries of @c wl_branch_runs_ whose last decisive epoch is older than
-     * @c 10 * max(wl_branch_persist_s, 30 s) or lies after @p tow (a week rollover), so the
-     * map holds only the pairs in play.
+     * Erases the entries of @c wl_branch_runs_ (and of the code runs, the settle runs and the
+     * rounding lanes) whose last epoch is older than @c 10 * max(wl_branch_persist_s, 30 s) or
+     * lies after @p now_s (time that runs back), so the maps hold only the pairs in play.
      *
-     * @param tow Epoch time of week [s].
+     * @param now_s The epoch [s, continuous GPS seconds].
      */
-    void pruneWlBranchRuns_(double tow);
+    void pruneWlBranchRuns_(double now_s);
+
+    /// The rounding form's verdict for one pair at one epoch (@ref roundingVerdict_).
+    struct RoundingVerdict {
+        double       p_wrong{ 1.0 };    ///< The rounding failure probability.
+        bool         odds{ false };     ///< It is within the level.
+        bool         passes{ false };   ///< And the float has settled: the verdict of this epoch.
+        bool         ripe{ false };     ///< The run of passing epochs has held for wl_branch_persist_s.
+        double       run_s{ 0.0 };      ///< How long that run has lasted [s].
+        WlSettleTest settle;            ///< The settle test; never a refusal with wl_rounding_settle_test off.
+    };
+
+    /**
+     * @brief The rounding form's verdict for one pair, with its persistence
+     *        (@ref AmbiguityResolverConfig::wl_admit_rounding_test).
+     *
+     * Tests the pair's float, its stated sigma times the receiver's scale (1 without
+     * @ref AmbiguityResolverConfig::wl_rounding_receiver_scale), with @ref wlCodeAdmitsByRounding at the level
+     * @ref AmbiguityResolverConfig::wl_rounding_alpha (and, with
+     * @ref AmbiguityResolverConfig::wl_rounding_settle_test, with @ref wideLaneSettled_) and
+     * steps the pair's run in @c wl_code_runs_ (@ref stepWlBranchPersistence: the run of
+     * epochs passing with one integer; a failing epoch, a change of integer or a gap over
+     * the persistence time restarts it).  Counts the test against the fixed rule.
+     *
+     * @param p_hi The satellite pair on the higher frequency.
+     * @param p_lo The same pair on the lower frequency.
+     * @param fw   Its float wide lane and stated sigma [cycles], both finite.
+     * @param cap   The fixed rule's verdict for the same float.
+     * @param now_s The epoch [s, continuous GPS seconds].
+     * @return The verdict.
+     */
+    RoundingVerdict roundingVerdict_(const DdPair& p_hi, const DdPair& p_lo, const FloatWidelane& fw, bool cap,
+                                     double now_s);
+
+    /**
+     * @brief Count what the rounding form and the rule beside it made of one wide lane
+     *        (@ref AmbiguityResolverConfig::wl_rounding_adds).
+     *
+     * @param sat           The satellite (the pair's @c sat_i).
+     * @param rounding      The rounding form's verdict.
+     * @param rule_admits   The verdict of the rule in force.
+     * @param contradicted  The phase is decisive for the neighbour of the integer the code admits.
+     */
+    void countRoundingBesideRule_(const std::string& sat, const RoundingVerdict& rounding, bool rule_admits,
+                                  bool contradicted);
+
+    /**
+     * @brief The settle test of one pair, with its history (@ref AmbiguityResolverConfig::wl_rounding_settle_test).
+     *
+     * Reads the pair's earlier floats in @c wl_settle_runs_ and adds this one.  The history starts anew when the
+     * continuity generation of any of the pair's four ambiguities has moved (a slip, a reset), after a gap over
+     * @ref kWlSettleMaxGapS, and when time runs back.  A pair whose stated sigma is at most @ref kPairNewArcSigmaCyc is
+     * held (held wide lanes state 0.004 cycle or less, free ones over 0.02): it is not tested, and its history is
+     * dropped.  A pair asked twice at one epoch (by @ref roundingVerdict_ and by @ref admitNewcomer_, with
+     * @ref AmbiguityResolverConfig::wl_rounding_adds) gets one answer and adds one float.
+     *
+     * @param run_key The pair "sat_i|sat_ref|sig_hi|sig_lo".
+     * @param p_hi    The satellite pair on the higher frequency.
+     * @param p_lo    The same pair on the lower frequency.
+     * @param fw      Its float wide lane and stated sigma [cycles], both finite.
+     * @param now_s   The epoch [s, continuous GPS seconds].
+     * @return The test, no refusal without a measure; none for a held pair.
+     */
+    std::optional<WlSettleTest> wideLaneSettled_(const std::string& run_key, const DdPair& p_hi, const DdPair& p_lo,
+                                                 const FloatWidelane& fw, double now_s);
+
+    /// The continuity generations of a pair's four arcs: sat_i and sat_ref on the higher signal, then on the lower.
+    std::array<uint64_t, 4> arcGenerations_(const DdPair& p_hi, const DdPair& p_lo) const;
+
+    /**
+     * @brief Remember a wide lane that only the rounding form let in at this epoch
+     *        (@ref AmbiguityResolverConfig::wl_rounding_adds), for @ref checkRoundingLane_.
+     *
+     * @param p_hi  The satellite pair on the higher frequency.
+     * @param p_lo  The same pair on the lower frequency.
+     * @param dd_wl The integer it was let in with.
+     * @param now_s The epoch [s, continuous GPS seconds].
+     */
+    void noteRoundingLane_(const DdPair& p_hi, const DdPair& p_lo, int dd_wl, double now_s);
+
+    /**
+     * @brief Count the remembered epochs of a lane when the phase has settled on another integer (measure only).
+     *
+     * The lane is forgotten then, and at a slip or reset of one of its four arcs.
+     *
+     * @param p_hi   The satellite pair on the higher frequency.
+     * @param p_lo   The same pair on the lower frequency.
+     * @param phase  The integer the phase has been decisive for over the persistence time, if any.
+     * @param now_s  The epoch [s, continuous GPS seconds].
+     */
+    void checkRoundingLane_(const DdPair& p_hi, const DdPair& p_lo, std::optional<long> phase, double now_s);
+
+    /**
+     * @brief The wide-lane rule of a signal pair under wl_rounding_scope phase_decidable, with this test counted.
+     *
+     * @param sat    A satellite of the pair: its constellation is part of the signal pair's name.
+     * @param sig_hi The signal on the higher frequency.
+     * @param sig_lo The signal on the lower frequency.
+     * @param f1     The higher frequency [Hz].
+     * @param f2     The lower frequency [Hz].
+     * @return The entry of @c wl_signal_pairs_; null when every signal pair has one rule (scope all, or no rounding test).
+     */
+    WlSignalPairRule* wlSignalPairRule_(const std::string& sat, const std::string& sig_hi, const std::string& sig_lo,
+                                        double f1, double f2);
 
     /**
      * @brief Add the error floor of @ref AmbiguityResolverConfig::nl_sigma_floor_cyc
@@ -1563,6 +2046,19 @@ private:
 
     /// Held pairs by "sat_i|sat_ref|sig_hi|sig_lo" (hold_release_cyc > 0 only).
     std::map<std::string, AmbiguityResolution::HeldPairFix> held_pairs_;
+    /// search_includes_pivot: each group's ("G|L1C") search reference at its last search, for the re-keying.
+    std::map<std::string, std::string> search_ref_of_group_;
+    /// search_includes_pivot: the frozen BSSD pivots of the current call (read from the state at the call's start).
+    std::set<std::string> frozen_pivots_;
+    SearchPivotCounters search_pivot_counters_;   ///< Run counters of search_includes_pivot.
+
+    /**
+     * @brief search_includes_pivot: count each group's reference kind and re-key the held-pair memory where a group's
+     *        search reference changed since its last search (one SPPREF line per change).
+     * @param pairs  This call's pairs.
+     * @param tow    Epoch time of week [s], for the log line.
+     */
+    void noteSearchReferences_(const std::vector<DdPair>& pairs, double tow);
     /// Satellites queued by refloat_partner_signal in this epoch's refreshArcAges_.
     std::vector<std::string> partner_release_;
     /// Per ambiguity key: the continuity generation seen last epoch and the epochs
@@ -1570,8 +2066,12 @@ private:
     std::map<std::string, std::pair<uint64_t, int>> key_gen_;
     int n_hold_releases_{ 0 };      ///< Satellites refloated by hold_release_cyc.
     int n_partner_releases_{ 0 };   ///< Satellites refloated by refloat_partner_signal.
+    int n_postfit_screen_releases_{ 0 };  ///< Held satellites whose phase row the post-fit screen reset.
     int n_third_only_restarts_{ 0 }; ///< Satellite-epochs with a third-signal restart alone (third_signal_restart_scope).
     WlBranchCounters wl_branch_counters_;   ///< Run counters of the wide-lane decision.
+    WlRoundingCounters wl_rounding_counters_;   ///< Run counters of the rounding form (wl_admit_rounding_test).
+    /// Per signal pair "G L1C/L2W": its wide-lane rule (wl_rounding_scope phase_decidable only).
+    std::map<std::string, WlSignalPairRule> wl_signal_pairs_;
     FixingGateCounters fixing_gate_counters_;   ///< Run counters of the fixing-gate forms.
     /// One narrow-lane candidate's float and formal variance at one call (the settle condition).
     struct PairRunSample {
@@ -1580,9 +2080,15 @@ private:
         double y{ 0.0 };       ///< The float N_1 [cycles].
         double q{ 0.0 };       ///< Its formal variance before the floor [cycles^2].
     };
-    /// Per candidate "sat_i-sat_ref/sig_hi/sig_lo": its current run of consecutive calls as a new
-    /// arc with one wide-lane integer, at most kPairSettleWindowCalls + 1 samples (nl_pair_settle_test only).
-    std::map<std::string, std::deque<PairRunSample>> pair_runs_;
+    /// The settle condition's history of one set of candidates (nl_pair_settle_test only).
+    struct PairRuns {
+        long long calls{ 0 };   ///< The epochs at which the set had a candidate.
+        /// Per candidate "sat_i-sat_ref/sig_hi/sig_lo": its current run of consecutive calls as a new
+        /// arc with one wide-lane integer, at most kPairSettleWindowCalls + 1 samples.
+        std::map<std::string, std::deque<PairRunSample>> runs;
+    };
+    PairRuns pair_runs_;           ///< Of every lane let in.
+    PairRuns pair_runs_by_rule_;   ///< Of the lanes let in without the rounding form (wl_rounding_adds only).
     /// One held extra-wide lane (ewl_decided_first): its integer and the two wavelengths.
     struct EwlHold {
         std::string sat_i, sat_ref;   ///< The satellite pair.
@@ -1606,10 +2112,43 @@ private:
     struct RatioOddsCounters {
         long long tested{ 0 }, admitted_ratio_refuses{ 0 }, refused_ratio_admits{ 0 };
     } ratio_odds_counters_;
-    long long pair_run_call_{ 0 };   ///< Resolver calls that built a narrow-lane problem (nl_pair_settle_test only).
     ExtraSignalCounters extra_counters_;    ///< Run counters of the extra signals.
     /// Per pair "sat_i|sat_ref|sig_hi|sig_lo": the run of the phase's decisive integer (wl_branch_check only).
     std::map<std::string, WlBranchRun> wl_branch_runs_;
+    /// Per pair "sat_i|sat_ref|sig_hi|sig_lo": the run of epochs the rounding form passed with one integer
+    /// (wl_admit_rounding_test only).
+    std::map<std::string, WlBranchRun> wl_code_runs_;
+    /// The last floats of one pair's wide lane (the settle test of the rounding form).
+    struct WlSettleRun {
+        std::array<uint64_t, 4>   generations{};     ///< Of sat_i and sat_ref on sig_hi, then on sig_lo.
+        double                    last_s{ 0.0 };     ///< Epoch of the newest float [s, continuous GPS seconds].
+        std::deque<WlFloatSample> floats;            ///< Oldest first, at most kPairSettleWindowCalls.
+        WlSettleTest              test;              ///< The answer for the newest float.
+    };
+    /// Per pair "sat_i|sat_ref|sig_hi|sig_lo": its wide-lane floats since the last discontinuity, gap or hold
+    /// (wl_rounding_settle_test and wl_newcomer_settle_test only).
+    std::map<std::string, WlSettleRun> wl_settle_runs_;
+    /// A wide lane that only the rounding form let in (measure only).
+    struct RoundingLane {
+        int                     dd_wl{ 0 };        ///< The integer it was let in with.
+        long long               epochs{ 0 };       ///< At how many epochs.
+        std::array<uint64_t, 4> generations{};     ///< Of its arcs then (@ref arcGenerations_).
+        double                  last_s{ 0.0 };     ///< Epoch at which the pair was last decided [s, continuous GPS seconds].
+    };
+    /// Per pair "sat_i|sat_ref|sig_hi|sig_lo" (wl_rounding_adds with wl_branch_check only).
+    std::map<std::string, RoundingLane> rounding_lanes_;
+    WlNewcomerCounters wl_newcomer_counters_;   ///< Run counters of the settle test for newcomers.
+    /// One post-fit row between two satellites.
+    struct PostFitRow {
+        std::string pivot;             ///< The satellite the row is differenced against.
+        double      residual{ 0.0 };   ///< Post-fit residual [m].
+        double      sigma{ 0.0 };      ///< Stated sigma of the row [m].
+    };
+    /// By "sat|signal": the rows handed over for this epoch, until its search has read them
+    /// (wl_rounding_receiver_scale only).
+    std::map<std::string, PostFitRow> postfit_rows_;
+    WlScaleWindow   wl_scale_window_;    ///< The residuals of the last 20 minutes (wl_rounding_receiver_scale only).
+    WlReceiverScale wl_receiver_scale_;  ///< The receiver's scale at this epoch; 1 with wl_rounding_receiver_scale off.
 
     // -----------------------------------------------------------------------
     // Held census and endings (measure only)
@@ -1635,6 +2174,25 @@ private:
 
     FixQualityCounters fix_quality_;           ///< Run counters of the census and the endings.
     std::set<std::string> held_sats_prev_;     ///< Held satellites at the previous census epoch.
+    const HeldMemory* held_memory_{ nullptr };   ///< The detached hold's memory (null: held by variance).
+    /// A DD pair is held: both satellites members of the memory's group when one is set, else its variance at hold scale.
+    bool ddPairHeld_(const DdPair& p, const Eigen::MatrixXd& P) const;
+    /**
+     * @brief The held set free of the search's reference, and its count (no memory).
+     *
+     * Per (constellation, signal) group of the search's pairs, the satellites tied by a double
+     * difference at the hold scale (@ref isHeldDdVariance) form groups (connected components);
+     * a satellite is held when it belongs to a group of two or more on two signals or more.
+     * Held satellites sharing a group on two signals are joined, and the count is the sum over
+     * those groups of the size less one (the variance census's count when the reference is held).
+     *
+     * @param pairs The search's double-difference pairs of the epoch.
+     * @param P     The covariance the pairs index.
+     * @param held  Written: the held satellites.
+     * @return The count of held pairs (sum of group sizes less one).
+     */
+    int referenceFreeHeldSet_(const std::vector<DdPair>& pairs, const Eigen::MatrixXd& P,
+                              std::set<std::string>& held) const;
     UnheldSearchCounters unheld_counters_;     ///< Run counters of search_unheld_only.
 
     // -----------------------------------------------------------------------
@@ -1706,8 +2264,10 @@ private:
      * only a proxy.
      */
     struct ArcState {
-        int    epochs{ 0 };   ///< Consecutive epochs since arc birth / last refloat.
-        double info{ 0.0 };   ///< Sum of sin^2(elevation) over those epochs.
+        int      epochs{ 0 };       ///< Consecutive epochs since arc birth / last refloat.
+        double   info{ 0.0 };       ///< Sum of sin^2(elevation) over those epochs.
+        uint64_t generation{ 0 };   ///< The key's continuity generation the arc started at (StateManager::getAmbiguityGeneration).
+        double   start_s{ -1.0 };   ///< The time of its first epoch [continuous GPS seconds]; negative while no epoch had one.
     };
 
     /// Per-ambiguity-key arc maturity, maintained by refreshArcAges_ (@c GnssProcessor::AmbiguityResolver::refreshArcAges_).
@@ -1720,16 +2280,26 @@ private:
      * An arc ends in two ways, and each resets the counter:
      *   - the key leaves the state vector (set-out / prune), detected by absence;
      *     the entry is dropped, so a re-acquired key starts a new arc;
-     *   - the key is refloated in place by @c StateManager::resetAmbiguity, which
-     *     zeroes the covariance row/col and re-inflates the variance but keeps
-     *     the key.  Counting presence alone would report a freshly refloated arc
-     *     as mature; @c isAmbiguityPendingReseed is the marker that restarts it.
+     *   - the key's continuity generation changes
+     *     (@c StateManager::getAmbiguityGeneration): a refloat in place by
+     *     @c StateManager::resetAmbiguity (which zeroes the covariance row/col and
+     *     re-inflates the variance but keeps the key), the post-fit screen's
+     *     single-row reset recorded with @c StateManager::noteAmbiguityDiscontinuity
+     *     only, a translation (@c StateManager::shiftAmbiguity) and a rename.
+     *     Counting presence alone would report a freshly refloated arc as mature.
+     *     The pending-reseed mark (@c StateManager::isAmbiguityPendingReseed) is
+     *     not the marker: the measurement build re-seeds the key and clears it
+     *     before the resolver runs, so an arc keyed on it never restarted.
      */
     void refreshArcAges_(const StateManager& state_manager,
                          const std::vector<PppObservation>& observations);
 
     /// Arc age (epochs) of @c "SAT|SIGNAL"; 0 if unknown.
     int arcAgeOf_(const std::string& sat, const std::string& signal) const;
+
+    /// How long the arc of @c "SAT|SIGNAL" has stood at @p now_s [s, continuous GPS seconds in]; 0 if unknown.  The time
+    /// since its first epoch, so it means the same at any data rate.
+    double arcAgeSecondsOf_(const std::string& sat, const std::string& signal, double now_s) const;
 
     /// Accumulated sin^2(el) information of @c "SAT|SIGNAL"; 0 if unknown.
     double arcInfoOf_(const std::string& sat, const std::string& signal) const;
@@ -1762,19 +2332,12 @@ private:
         PrimaryExtraSplit      split;     ///< Its two primary signals and its extras (@ref splitPrimaryAndExtra).
     };
 
-    /// The outcome of the held-pair test for one remembered hold (stage S2).
-    struct HoldCheckRecord {
-        std::string key;                              ///< The hold's key "sat_i|sat_ref|sig_hi|sig_lo".
-        HoldCheck   outcome{ HoldCheck::KeyMiss };    ///< What the test did with it.
-        double      d_wl{ 0.0 };   ///< Float minus held wide lane [WL cycles]; tested holds only.
-        double      d_if{ 0.0 };   ///< Float minus held iono-free combination [NL cycles]; tested holds only.
-    };
-
     /// The DD wide-lane integer of one satellite pair (stage S3).
     struct WlcWideLane {
         int dd_wl{ 0 };        ///< DD wide-lane integer N_1 - N_2 [cycles].
         int wl_int_i{ 0 };     ///< Per-satellite MW integer of sat_i (MW source only, else 0).
         int wl_int_ref{ 0 };   ///< Per-satellite MW integer of sat_ref (MW source only, else 0).
+        bool by_rule{ true };  ///< Let in without the rounding form too (false only with wl_rounding_adds).
     };
 
     /// One narrow-lane candidate: a satellite pair on two primary signals with a known DD
@@ -1796,16 +2359,44 @@ private:
         double bt_coef_2;     ///< N_2 = n_reduced_fixed + bt_coef_2·WL (= shift_coef − 1).
         /// The pair's admitted extra signals (extra_signals); empty with the key off.
         std::vector<ExtraCandidate> extras;
+        bool by_rule{ true };   ///< Its wide lane is let in without the rounding form too (@ref WlcWideLane).
+    };
+
+    /// The search problem of one set of narrow-lane candidates (stage S6); every entry per candidate, in their order.
+    struct NlSearchProblem {
+        std::vector<NlCandidate> candidates;   ///< The set.
+        Eigen::MatrixXd T;              ///< Map from the DD vector [m] to the search variables [cycles].
+        Eigen::VectorXd shift;          ///< The known wide lane's share of each float, so that @ref y = T DD + shift.
+        Eigen::VectorXd y;              ///< The searched floats, N_1 plus noise [cycles].
+        Eigen::MatrixXd Q;              ///< Their covariance, with the error floor [cycles^2].
+        Eigen::VectorXd q_formal;       ///< Their variances before the floor [cycles^2].
+        Eigen::MatrixXd Q_formal;       ///< The covariance before the floor, for log lines (empty without them).
+        Eigen::VectorXd q_conditions;   ///< What the pair conditions read as variances: @ref q_formal, and with nl_pair_held_through_reference 0 for a held candidate (@ref candidateHeld_).
+        // The settle condition's runs (@ref stepPairRuns_; empty without nl_pair_settle_test)
+        std::vector<double> y0;         ///< The float at its run's first call [cycles].
+        std::vector<double> q0;         ///< The variance then [cycles^2].
+        std::vector<bool>   has_run;    ///< Whether an earlier call of its run exists.
+    };
+
+    /// What the search of one set came to (stages S7 to S9).
+    struct WlcSearch {
+        AmbiguityResolution result;       ///< Accepted with its write-back, or refused with the ending and the ratio.
+        const char* pair_rule{ nullptr }; ///< The rule of the pair form that refused it, where the ending is PairFrac.
+
+        /// How it ended, in a word: the pair form's rule that refused it, or @ref arEndingName.
+        std::string word() const {
+            return result.ending == ArEnding::PairFrac && pair_rule ? pair_rule : arEndingName(result.ending);
+        }
     };
 
     /// What crosses the stages of @ref resolveWlConstrained in one epoch.
     struct WlcEpoch {
         std::shared_ptr<spdlog::logger> log;   ///< The ambiguity_resolver logger, fetched once by S1.
         double tow{ 0.0 };           ///< Epoch time of week [s]; 0 without observations.
+        double now_s{ 0.0 };         ///< The same epoch in continuous GPS seconds: the wide-lane memory's clock.
         bool   log_lines{ false };   ///< Observations are present: the per-pair info lines are written.
         std::vector<WlcGroup> groups;               ///< S1: the satellite pairs, in key order.
         std::set<std::string> released;             ///< S2: satellites that sit out this epoch's search.
-        std::vector<HoldCheckRecord> hold_checks;   ///< S2: one record per remembered hold.
         bool branch_check{ false };                 ///< The wide-lane branch check is active this epoch.
         WlBranchEpoch branch;                       ///< S3: code-admitted pairs and persisted contradictions.
         std::vector<NlCandidate> candidates;        ///< S4: the narrow-lane candidates, in key order.
@@ -1879,40 +2470,116 @@ private:
     bool ratioBoundRejects_(const AmbiguityResolution& accepted) const;
 
     /**
+     * @brief How long the youngest of each candidate's four arcs has stood: both satellites, both primary signals.
+     * @param candidates   The narrow-lane candidates.
+     * @param pairs        The epoch's DD pairs.
+     * @param observations The epoch's observations (its time); without one every age is 0.
+     * @return Per candidate, the age [s].
+     */
+    std::vector<double> candidateAges_(const std::vector<NlCandidate>& candidates, const std::vector<DdPair>& pairs,
+                                       const std::vector<PppObservation>& observations) const;
+
+    /**
      * @brief The narrow-lane pair test in the fraction's own scale on the full set
-     *        (@ref AmbiguityResolverConfig::nl_pair_sigma_test), with its counters.
+     *        (@ref AmbiguityResolverConfig::nl_pair_sigma_test), with its counters and with its floor for
+     *        settled arcs (@ref AmbiguityResolverConfig::nl_pair_test_floor).
      *
      * @param y             The searched floats (N_1-aligned) [cycles].
      * @param afix          The best integer candidate [cycles].
      * @param q_formal_diag The diagonal of the searched covariance before the error floor [cycles^2].
      * @param n             Number of candidates.
+     * @param age_s         Per candidate, how long its youngest arc has stood [s]; read only with the floor.
      * @param max_frac      Written: the refused pair's |frac| when refused, else the largest |frac|.
      * @param worst         Written: the index of the pair with the largest statistic.
-     * @return True when the call is refused.
+     * @return The test; PairFloorTest::test holds the verdict.
      */
-    bool pairTestBySigmaRefuses_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
-                                 const Eigen::VectorXd& q_formal_diag, int n,
-                                 double& max_frac, int& worst);
+    PairFloorTest pairTestBySigma_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix,
+                                   const Eigen::VectorXd& q_formal_diag, int n, const std::vector<double>& age_s,
+                                   double& max_frac, int& worst);
+
+    /**
+     * @brief True when the resolver holds a narrow-lane candidate, whichever satellite it is now expressed against:
+     *        both of its DD pairs are at the hold's own scale (@ref ddPairHeld_).  Asked with
+     *        nl_pair_held_through_reference.
+     *
+     * For the pair conditions a sigma of at most kPairNewArcSigmaCyc (0.01 cycle) means held.  That is so of a pair the
+     * search has just written: at the reference user's hold variance of 1e-7 m^2 its row reads 0.0088 cycle on GPS
+     * L1/L2.  When its reference satellite is then reset, the pairs that are left are expressed against another
+     * satellite, each as the difference of two holds, and read 0.0123 cycle.  As new arcs they would lock the settle
+     * condition: it waits for a variance to fall that nothing lowers any more, and it refuses the fix that would.
+     *
+     * The covariance is asked, not the memory of held pairs: that forgets every pair of a satellite at its reset, so all
+     * of a reset reference's, while the covariance still ties the satellites that were held through it.
+     *
+     * Never true where hold_variance on both signals itself reads above kPairNewArcSigmaCyc (so loose a hold does not
+     * tell a held pair from a float), nor with the detached hold (@ref setHeldMemory).
+     *
+     * @param candidate The candidate.
+     * @param pairs     The epoch's DD pairs.
+     * @param P         The covariance the search's problem is formed from.
+     * @return True when the candidate is held.
+     */
+    bool candidateHeld_(const NlCandidate& candidate, const std::vector<DdPair>& pairs, const Eigen::MatrixXd& P) const;
+
+    /**
+     * @brief Stage S6: the search problem of one set of candidates (rules W10, W11), without the settle condition's runs.
+     *
+     * @param candidates The set, not empty.
+     * @param pairs      The epoch's DD pairs.
+     * @param x          Filter state.
+     * @param P          Filter covariance.
+     * @return The problem.
+     */
+    NlSearchProblem buildSearchProblem_(std::vector<NlCandidate> candidates, const std::vector<DdPair>& pairs,
+                                        const Eigen::VectorXd& x, const Eigen::MatrixXd& P) const;
 
     /**
      * @brief Each candidate's run for the settle condition: its float and formal variance at the
-     *        run's first call, read before this call is appended (nl_pair_settle_test).
+     *        run's first call, read before this call is appended (nl_pair_settle_test; else nothing).
      *
      * A run is a candidate's consecutive calls as a new arc (formal sigma above
      * kPairNewArcSigmaCyc) with one wide-lane integer; a missed call, a held call or a new
      * wide-lane integer starts a new run.  At most kPairSettleWindowCalls calls back.
      *
-     * @param keys    Per candidate, its key "sat_i-sat_ref/sig_hi/sig_lo".
-     * @param dd_wl   Per candidate, its wide-lane integer.
-     * @param y       The floats N_1 [cycles].
-     * @param q       The formal variances before the floor [cycles^2].
-     * @param y0      Written: per candidate, the float at its run's first call.
-     * @param q0      Written: the formal variance then.
-     * @param has_run Written: whether an earlier call of its run exists.
+     * A set is stepped once an epoch: a second call counts as another epoch, which ends the run of every candidate that
+     * is not in it.  So each set has a history of its own.
+     *
+     * @param[in,out] history The set's history.
+     * @param[in,out] problem The set's problem; its y0, q0 and has_run are written.
+     * @param pairs           The epoch's DD pairs.
      */
-    void pairRuns_(const std::vector<std::string>& keys, const std::vector<int>& dd_wl, const Eigen::VectorXd& y,
-                   const Eigen::VectorXd& q, std::vector<double>& y0, std::vector<double>& q0,
-                   std::vector<bool>& has_run);
+    void stepPairRuns_(PairRuns& history, NlSearchProblem& problem, const std::vector<DdPair>& pairs) const;
+
+    /**
+     * @brief Stages S7 to S9 on one set of candidates: the search, its acceptance tests and, when accepted, the
+     *        write-back and the report lines (rules W12 to W18).
+     *
+     * A refused search changes nothing a later one reads: it writes counters and log lines only.
+     *
+     * @param ep           The epoch (time and logger).
+     * @param problem      The set's problem.
+     * @param pairs        The epoch's DD pairs.
+     * @param x            Filter state.
+     * @param P            Filter covariance.
+     * @param observations The epoch's observations (the time).
+     * @return The outcome; its release and reset lists are the caller's to fill.
+     */
+    WlcSearch searchAndAccept_(const WlcEpoch& ep, const NlSearchProblem& problem, const std::vector<DdPair>& pairs,
+                               const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
+                               const std::vector<PppObservation>& observations);
+
+    /**
+     * @brief Count a second search (@ref AmbiguityResolverConfig::wl_rounding_adds) and write its @c WLFALLBACK line.
+     *
+     * @param ep      The epoch (time and logger).
+     * @param all     The larger set's problem.
+     * @param first   Its search, refused.
+     * @param by_rule The problem of the rule's own lanes.
+     * @param second  Its search.
+     * @param pairs   The epoch's DD pairs.
+     */
+    void noteSecondSearch_(const WlcEpoch& ep, const NlSearchProblem& all, const WlcSearch& first,
+                           const NlSearchProblem& by_rule, const WlcSearch& second, const std::vector<DdPair>& pairs);
 
     /**
      * @brief The extra-wide lanes decided first (@ref AmbiguityResolverConfig::ewl_decided_first): the release edges
@@ -1932,21 +2599,103 @@ private:
                                     Eigen::MatrixXd& P_out, std::vector<std::string>& release);
 
     /**
-     * @brief The pair form's settle and common-fraction conditions on a call the fit admitted,
-     *        with their counters and a PAIRCOND debug line.
+     * @brief The pivot of each narrow-lane candidate: its reference satellite and its two signals.
      *
-     * @param y        The searched floats (N_1-aligned) [cycles].
-     * @param afix     The best integer candidate [cycles].
-     * @param q        The formal variances before the floor [cycles^2].
-     * @param y0       Per candidate, the float at its run's first call (pairRuns_).
+     * @param candidates The call's narrow-lane candidates.
+     * @param pairs      The epoch's DD pairs.
+     * @return One pivot per candidate, in their order.
+     */
+    static std::vector<PairPivot> pivotsOf_(const std::vector<NlCandidate>& candidates,
+                                            const std::vector<DdPair>& pairs);
+
+    /// One narrow-lane search as the pair form's conditions read it; every entry per candidate, in their order.
+    struct PairCall {
+        const std::vector<NlCandidate>& candidates;   ///< The call's narrow-lane candidates.
+        const std::vector<DdPair>&      pairs;        ///< The epoch's DD pairs.
+        const Eigen::VectorXd&          y;            ///< The searched floats (N_1-aligned) [cycles].
+        const Eigen::VectorXd&          afix;         ///< The best integer candidate [cycles].
+        const Eigen::VectorXd&          q;            ///< The formal variances before the floor [cycles^2]; with nl_pair_held_through_reference, 0 for a held candidate (@ref candidateHeld_).
+        const Eigen::MatrixXd&          Q;            ///< The covariance the search ran on, with the floor [cycles^2].
+        double                          tow;          ///< Epoch time of week [s], for the log lines.
+    };
+
+    /**
+     * @brief The pair form's settle, common-fraction and small-call conditions on a call the fit
+     *        admitted, with their counters, a PAIRCOND debug line and, on a refused call, its pairs.
+     *
+     * The settle condition reads each candidate alone; the common-fraction condition and the
+     * small-call rule read the candidates of one pivot at a time, unless their scopes say otherwise
+     * (@ref testCommonFraction, @ref testSmallCallOdds).
+     *
+     * @param call     The call.
+     * @param y0       Per candidate, the float at its run's first call (@ref stepPairRuns_).
      * @param q0       The formal variance then.
      * @param has_run  Whether an earlier call of the run exists.
-     * @param tow      Epoch time of week [s], for the line.
-     * @return True when either armed condition refuses the call.
+     * @return True when an armed condition refuses the call.
      */
-    bool pairConditionsRefuse_(const Eigen::VectorXd& y, const Eigen::VectorXd& afix, const Eigen::VectorXd& q,
-                               const std::vector<double>& y0, const std::vector<double>& q0,
-                               const std::vector<bool>& has_run, double tow);
+    bool pairConditionsRefuse_(const PairCall& call, const std::vector<double>& y0, const std::vector<double>& q0,
+                               const std::vector<bool>& has_run);
+
+    /**
+     * @brief The common-fraction condition on one call in the scope in force; on a call of more than one pivot group,
+     *        the counters of every scope and a PAIRCOMMON debug line with what each reads.
+     *
+     * @param groups The call's pivot groups.
+     * @param tow    Epoch time of week [s], for the line.
+     * @return The outcome in the scope in force.
+     */
+    GroupsCommonTest commonFractionRule_(const std::vector<PairGroup>& groups, double tow);
+
+    /**
+     * @brief The small-call rule on one call in the scope in force; on a call of more than one pivot group, the
+     *        counters of every scope (they are equal on any other).
+     *
+     * @param groups The call's pivot groups.
+     * @param Q      The covariance the search ran on [cycles^2].
+     * @param given  Written: the arcs the conditional scope reads given the other groups' integers, whichever scope
+     *               is in force.
+     * @return The outcome in the scope in force.
+     */
+    GroupsSmallCallTest smallCallRule_(const std::vector<PairGroup>& groups, const Eigen::MatrixXd& Q,
+                                       std::vector<ArcGivenOthers>& given);
+
+    /**
+     * @brief The PAIRREFUSED debug lines of a call the pair conditions refused, one per candidate: its float, the
+     *        integer the search chose, its fraction and sigma, whether it is a new arc, and what the conditional
+     *        scope of the small-call rule reads of it.
+     *
+     * @param call  The call.
+     * @param given The arcs read given the other groups' integers (@ref smallCallRule_).
+     */
+    void logRefusedPairs_(const PairCall& call, const std::vector<ArcGivenOthers>& given) const;
+
+    /**
+     * @brief The arcs of a call that the conditional scope of the small-call rule reads given the other groups' integers:
+     *        one PAIRGIVEN debug line each, and the run-end counts of those in an admitted call.
+     *
+     * @param call    The call.
+     * @param given   Those arcs (@ref smallCallRule_).
+     * @param refused Whether the pair conditions refuse the call.
+     */
+    void noteGivenArcs_(const PairCall& call, const std::vector<ArcGivenOthers>& given, bool refused);
+
+    /**
+     * @brief Count a call of more than one pivot group that the common-fraction or the small-call condition
+     *        tested, and write one PAIRGROUP debug line per group.
+     *
+     * Any other call leaves no trace here: its PAIRCOND line says it all.
+     *
+     * @param groups The call's pivot groups.
+     * @param common Their common-fraction outcome (empty when that condition is off).
+     * @param odds   Their small-call outcome (empty when that rule is off).
+     * @param tow    Epoch time of week [s], for the lines.
+     */
+    void notePivotGroups_(const std::vector<PairGroup>& groups, const GroupsCommonTest& common,
+                          const GroupsSmallCallTest& odds, double tow);
+
+    /// The run-end line's clauses on the scopes of the common-fraction condition and of the small-call rule, one for
+    /// each that met a call of more than one pivot group.
+    std::string pairScopesClauses_() const;
 
     /// Count one wide-lane row of the admission form against the fixed rule's verdict.
     void countWlForm_(bool form_admits, bool cap_admits);
@@ -1984,6 +2733,142 @@ private:
                               WlcEpoch& ep) const;
 
     /**
+     * @brief Stage S2: test the remembered holds against the float state (rules W3, W3a;
+     *        @ref AmbiguityResolverConfig::hold_release_cyc).
+     *
+     * A hold is tested when this epoch has its satellites, its reference and its two primary signals; any other stays as
+     * it is.  The satellites to refloat for the contradicted ones are chosen by @ref chooseReleaseSatellites_, never a
+     * frozen pivot under search_includes_pivot (@ref redirectPivotRelease).  Nothing is tested with the key at 0.
+     *
+     * Writes of its own: @c held_pairs_ (the holds of the returned satellites are forgotten), @c n_hold_releases_,
+     * @c search_pivot_counters_, the counter of @ref holdContradicted_, and the @c HOLDREL lines.
+     *
+     * @param ep     The epoch: its groups, and in @c released the satellites the partner rule already took out.
+     * @param pairs  The epoch's DD pairs.
+     * @param x      Filter state.
+     * @return The satellites to refloat, sorted; they sit out this epoch's search.
+     */
+    std::vector<std::string> testHeldPairs_(const WlcEpoch& ep, const std::vector<DdPair>& pairs,
+                                            const Eigen::VectorXd& x);
+
+    /**
+     * @brief Does the float contradict one hold: its wide lane, its ionosphere-free combination (@ref holdMisfit_) or a
+     *        held extra-wide lane off by more than @ref AmbiguityResolverConfig::hold_release_cyc?
+     *
+     * Writes of its own: @c extra_counters_.releases_caused and one @c HOLDREL line for each thing that is off.
+     *
+     * @param hold   The hold.
+     * @param g      Its satellite pair in this epoch, with a usable split.
+     * @param pairs  The epoch's DD pairs; the pair's two primary ones lie inside @p x.
+     * @param x      Filter state.
+     * @param ep     The epoch (time and logger).
+     * @return True when the hold is contradicted.
+     */
+    bool holdContradicted_(const AmbiguityResolution::HeldPairFix& hold, const WlcGroup& g,
+                           const std::vector<DdPair>& pairs, const Eigen::VectorXd& x, const WlcEpoch& ep);
+
+    /**
+     * @brief The receiver's scale at this epoch (rule W5e), once, ahead of every pair's wide lane.
+     *
+     * Forms one value (@ref wlScaleValue) for each pair the wide-lane decision will read: a usable split, neither satellite
+     * sitting out, held pairs included.  A pair one of whose four post-fit rows is missing, or is differenced against another
+     * satellite than the pair's reference, is left out.  Does nothing unless @ref wlReceiverScaleActive.
+     *
+     * Writes of its own: @c wl_scale_window_, @c wl_receiver_scale_, the scale in @c wl_rounding_counters_, and one
+     * @c WLSCALE line; it empties @c postfit_rows_.
+     *
+     * @param ep            The epoch, after S2.
+     * @param pairs         Its DD pairs.
+     * @param observations  Its observations (the time).
+     */
+    void stepReceiverScale_(const WlcEpoch& ep, const std::vector<DdPair>& pairs,
+                            const std::vector<PppObservation>& observations);
+
+    /// True when both ambiguities of a DD pair lie inside a state of @p nx entries.
+    static bool pairInState_(const DdPair& p, int nx) {
+        return p.state_idx_i >= 0 && p.state_idx_i < nx && p.state_idx_ref >= 0 && p.state_idx_ref < nx;
+    }
+
+    /**
+     * @brief Stage S3: the DD wide-lane integer of one satellite pair (rules W4, W5a, W5b, W5c, W5d).
+     *
+     * A pair with a satellite that sits out (@c WlcEpoch::released) has none.  With
+     * @ref AmbiguityResolverConfig::wl_from_float the integer comes from the float states, by the code and the
+     * ionosphere-free phase together (@ref decideWlBranchOfPair_, when @c WlcEpoch::branch_check is set) or by the code
+     * alone (@ref admitFloatWideLane_), a newcomer's is then tested for having settled (@ref admitNewcomer_), and one
+     * @c WLFLOAT line says the outcome; without it, from the Melbourne-Wubbena detector's map.
+     *
+     * Writes of its own: none; those of the form that decides are named there.
+     *
+     * @param g               The satellite pair, with a usable split.
+     * @param pairs           The epoch's DD pairs.
+     * @param x               Filter state.
+     * @param P               Filter covariance.
+     * @param wl_ambiguities  The detector's integers by "SAT_SIGHI_SIGLO" (read without wl_from_float only).
+     * @param[in,out] ep      The epoch; the branch check adds to its @c branch.
+     * @return The wide lane, or nothing when the pair has none this epoch.
+     */
+    std::optional<WlcWideLane> decideWideLane_(const WlcGroup& g, const std::vector<DdPair>& pairs,
+                                               const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
+                                               const std::map<std::string, int>& wl_ambiguities, WlcEpoch& ep);
+
+    /**
+     * @brief Does the code admit the float wide lane of one pair, without the branch check?
+     *
+     * By the rule in force, which is the sigma rule (@ref AmbiguityResolverConfig::wl_admit_sigma_test) or the fixed rule
+     * |d| + 3 sigma_w <= wl_max_frac.  Where @ref AmbiguityResolverConfig::wl_admit_rounding_test covers the signal pair,
+     * by the rounding test (@ref roundingVerdict_) in the rule's place, or by either with
+     * @ref AmbiguityResolverConfig::wl_rounding_adds.
+     *
+     * Writes of its own: @c wl_rounding_counters_ and the pair's run in @c wl_code_runs_ (with its settle history in
+     * @c wl_settle_runs_) under the rounding test, @c fixing_gate_counters_ under the sigma rule, the signal pair's entry
+     * of @c wl_signal_pairs_ under wl_rounding_scope, and the @c WLROUND line.
+     *
+     * @param p_hi  DD pair on the higher frequency.
+     * @param p_lo  DD pair on the lower frequency (same satellites).
+     * @param f1    Higher frequency [Hz].
+     * @param f2    Lower frequency [Hz].
+     * @param fw    Float wide lane of the pair (@ref floatWidelane_).
+     * @param ep    The epoch (time and logger).
+     * @param[out] by_rule  Whether the rule in force alone admits it (true where the rounding test stands in its place).
+     * @return True when round(w) is admitted.
+     */
+    bool admitFloatWideLane_(const DdPair& p_hi, const DdPair& p_lo, double f1, double f2,
+                             const FloatWidelane& fw, const WlcEpoch& ep, bool& by_rule);
+
+    /**
+     * @brief Whether a wide lane keeps its admission: the settle test for a newcomer
+     *        (@ref AmbiguityResolverConfig::wl_newcomer_settle_test).
+     *
+     * Reads the pairs whose narrow lane cannot tell a wrong wide lane (@ref wlPhaseDecidable).  Their history is written at
+     * every epoch, whatever the rule said and with no set held, so that it is there when the first set is.
+     *
+     * Writes of its own: the pair's settle history in @c wl_settle_runs_, @c wl_newcomer_counters_, and the @c WLNEWCOMER
+     * line at each refusal and at a satellite's first admission after one.
+     *
+     * @param p_hi     The satellite pair on the higher frequency; its @c sat_i is the newcomer.
+     * @param p_lo     The same pair on the lower frequency.
+     * @param f1       The higher frequency [Hz].
+     * @param f2       The lower frequency [Hz].
+     * @param fw       Its float wide lane and stated sigma [cycles].
+     * @param admitted Whether the wide-lane rule admitted it.
+     * @param ep       The epoch (time and logger).
+     * @return @p admitted, or false when the test refuses.
+     */
+    bool admitNewcomer_(const DdPair& p_hi, const DdPair& p_lo, double f1, double f2, const FloatWidelane& fw,
+                        bool admitted, const WlcEpoch& ep);
+
+    /**
+     * @brief Stage S5: answer the epoch's persisted contradictions between the code and the phase (rule W9).
+     *
+     * Writes of its own: @c wl_branch_counters_.satellites_returned and one @c WLBRANCH line a satellite.
+     *
+     * @param ep  The epoch, after S3 has seen every pair.
+     * @return The satellites whose receiver-satellite code-bias states the caller returns to their prior, sorted.
+     */
+    std::vector<std::string> settleContradictions_(const WlcEpoch& ep);
+
+    /**
      * @brief Stage S9: write the summary line and the QBCOND line of a search outcome.
      *
      * @param ep        The epoch (its logger).
@@ -2010,6 +2895,9 @@ private:
      * excluded to avoid contaminating the ratio test.  The fixed NL
      * integers are back-transformed to the original signal domain.  The
      * @c min_arc_info maturity gate applies here.
+     *
+     * The wide lanes are decided once.  With @ref AmbiguityResolverConfig::wl_rounding_adds a refused search is repeated
+     * over those that need no rounding form; the ending and the ratio returned are the last search's.
      *
      * @param pairs            DD pairs (from buildDdPairs).
      * @param x                Full state vector.

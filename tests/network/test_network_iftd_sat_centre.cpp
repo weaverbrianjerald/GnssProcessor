@@ -22,7 +22,12 @@
  *   - the driver: a common step of one satellite flags nowhere (it flags at every station with
  *     the knob off), a station slip on top of it is still a slip, a step of the reference
  *     satellite of two stations is kept there by the re-test, and the loader keeps the knob
- *     off by default and replaces a bad minimum.
+ *     off by default and replaces a bad minimum;
+ *   - the driver with the value "satellite" of the key (network/slip/SatelliteStep.hpp):
+ *     the same four epochs, the two chains the reference gate has moved included;
+ *   - the readings that are applied to the clocks (network/solve/ClockStepMove.hpp): a station back
+ *     from an absence is not read, a satellite every station has as its reference is read in the
+ *     epoch after its step, and a chain whose reference has just changed says nothing of it.
  */
 
 #include <gtest/gtest.h>
@@ -35,6 +40,7 @@
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/slip/RawObservables.hpp"
+#include "network/slip/SatelliteStep.hpp"
 #include "network/slip/SlipQc.hpp"
 #include "network/state/StationParams.hpp"
 #include "rinex/MultiRinexSync.hpp"
@@ -51,6 +57,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -322,13 +329,15 @@ struct CentreDriverHarness {
     std::shared_ptr<spdlog::logger> log{ quietLogger() };
     IfTdPairTallies            tally;
     bool                       on;
+    bool                       satellite;     ///< The key's value is "satellite".
     SlipQcCounters             counters;
     std::size_t                resets{ 0 };   ///< Reference reset keys the detectors returned.
 
-    explicit CentreDriverHarness(bool on_) : on(on_) {
+    explicit CentreDriverHarness(bool on_, bool satellite_ = false) : on(on_), satellite(satellite_) {
         const bool ok = loadConfig(on ? "on" : "off",
-                                   iftdConfig(on ? ", \"if_phase_td_sat_centre\": true"
-                                                 : std::string{}),
+                                   iftdConfig(!on ? std::string{}
+                                              : satellite ? ", \"if_phase_td_sat_centre\": \"satellite\""
+                                                          : ", \"if_phase_td_sat_centre\": true"),
                                    config, log_manager);
         EXPECT_TRUE(ok);
         for (int i = 0; i < kStations; ++i) {
@@ -353,8 +362,11 @@ struct CentreDriverHarness {
                           i == local_sta ? local : BandOffset{}));
             resets += pa.sta_if_resets[i].size();
         }
+        const SatelliteStepEpoch steps =
+            satellite ? satelliteStepEpoch(stations, present, /*i_lo=*/0, kStations, /*all_pairs=*/false)
+                      : SatelliteStepEpoch{};
         IfTdSatCentreSink sink{ config.getNetworkConfig().slip_qc.if_phase_td_sat_centre_min_stations,
-                                counters };
+                                counters, /*columns=*/nullptr, satellite ? &steps : nullptr };
         networkSlipIfTdDriver(pa, config, stations, present, /*i_lo=*/0, kStations,
                               /*carry_invariant=*/false, /*carry_warm=*/false,
                               carry_slipped_ambs, /*trace_flag_rates=*/false, fr, se,
@@ -427,14 +439,157 @@ TEST(IfTdSatCentreDriver, AReferenceThatAlsoSlippedIsRefloated) {
     EXPECT_EQ(h.counters.if_td_centre_refsat_refloated, 1);
 }
 
+/// The four epochs above with the value "satellite".
+TEST(IfTdSatCentreDriver, TheSatelliteFormFlagsACommonStepNowhere) {
+    CentreDriverHarness h(/*on=*/true, /*satellite=*/true);
+    h.epoch(0);
+    h.epoch(1);
+    h.epoch(2, clockStep("G04", 0.50));
+    EXPECT_EQ(h.T().flagged, 0);
+    EXPECT_EQ(h.counters.if_td_centre_flags_removed, kStations);
+    EXPECT_EQ(h.counters.if_td_centre_flags_added, 0);
+}
+
+TEST(IfTdSatCentreDriver, TheSatelliteFormStillFlagsAStationSlipOnTopOfTheStep) {
+    CentreDriverHarness h(/*on=*/true, /*satellite=*/true);
+    h.epoch(0);
+    h.epoch(1);
+    h.epoch(2, clockStep("G04", 0.50), l1Slip("G04", 2.0), /*local_sta=*/5);
+    EXPECT_EQ(h.T().flagged, 1);
+}
+
+/// The gate fires at the two stations whose reference stepped and moves their chains: both resets are kept and no value
+/// of the moved chains flags.
+TEST(IfTdSatCentreDriver, TheSatelliteFormKeepsTheMovedChains) {
+    CentreDriverHarness h(/*on=*/true, /*satellite=*/true);
+    h.epoch(0);
+    h.epoch(1);
+    const std::size_t before = h.resets;
+    h.epoch(2, clockStep("G01", 0.50));
+    EXPECT_EQ(h.resets - before, 2u);
+    EXPECT_EQ(h.stations[0].if_slip->getLastRefRebased().size(), 1u) << "the chain was moved";
+    EXPECT_EQ(h.stations[2].if_slip->getLastRefRebased().size(), 0u);
+    EXPECT_EQ(h.counters.if_td_centre_refsat_kept, 2);
+    EXPECT_EQ(h.counters.if_td_centre_refsat_refloated, 0);
+    EXPECT_EQ(h.T().flagged, 0);
+    h.epoch(3, clockStep("G01", 0.50));   // the clock stays where it stepped to: no new step
+    EXPECT_TRUE(h.stations[0].if_slip->getLastRefRebased().empty()) << "the record is the epoch's";
+}
+
+TEST(IfTdSatCentreDriver, TheSatelliteFormRefloatsAReferenceThatAlsoSlipped) {
+    CentreDriverHarness h(/*on=*/true, /*satellite=*/true);
+    h.epoch(0);
+    h.epoch(1);
+    h.epoch(2, clockStep("G01", 0.50), l1Slip("G01", 2.0), /*local_sta=*/0);
+    EXPECT_EQ(h.counters.if_td_centre_refsat_kept, 1);
+    EXPECT_EQ(h.counters.if_td_centre_refsat_refloated, 1);
+}
+
 // --- the loader ------------------------------------------------------------------------
+
+// --- the readings that are applied to the clocks (network/solve/ClockStepMove.hpp) ----------------
+
+namespace {
+
+/// Eight stations' detectors, epoch by epoch, and the steps read from them.
+struct ReadingHarness {
+    CentreDriverHarness h{ /*on=*/false };
+    bool                g01_everywhere{ false };   ///< Every station has G01 as its reference.
+    std::size_t         e{ 0 };
+    double              last_s{ 0.0 }, before_s{ 0.0 };   ///< The last epoch and the one before it, by their stamps.
+
+    /// The next epoch: @p common reaches every station, a station of @p away misses it, no station sees @p lost.
+    void epoch(const BandOffset& common = {}, const std::set<int>& away = {}, const std::string& lost = "") {
+        before_s = std::exchange(last_s, 1.0e9 + 30.0 * static_cast<double>(e));
+        for (int i = 0; i < kStations; ++i) {
+            h.present[static_cast<std::size_t>(i)] = away.count(i) == 0;
+            if (away.count(i)) continue;
+            auto obs = makeEpoch(e, static_cast<std::size_t>(g01_everywhere ? i % 2 : i), common, {});
+            obs.erase(std::remove_if(obs.begin(), obs.end(), [&](const PppObservation& o) { return o.satellite == lost; }),
+                      obs.end());
+            IfPhaseSlipDetector& det = *h.stations[static_cast<std::size_t>(i)].if_slip;
+            det.setEpochStamp(last_s);
+            det.detect(obs);
+        }
+        ++e;
+    }
+    std::map<std::string, SatelliteStepRead> read(bool for_clocks) const {
+        return satelliteStepReads(satelliteStepEpoch(h.stations, h.present, /*i_lo=*/0, kStations, /*all_pairs=*/false, {},
+                                                     for_clocks ? std::optional<double>(before_s) : std::nullopt));
+    }
+};
+
+}  // namespace
+
+/// G04's clock steps while three stations are away.  When they are back, their differences still hold the step, and the
+/// five that stayed read the epoch alone.  With too few of those the satellite is not read rather than read wrong.
+TEST(SatelliteStepForClocks, AStationBackFromAnAbsenceIsNotRead) {
+    for (const int n_away : { 3, 5 }) {
+        ReadingHarness r;
+        std::set<int>  away;
+        for (int i = 0; i < n_away; ++i) away.insert(i);
+        r.epoch();
+        r.epoch();
+        r.epoch(clockStep("G04", 0.50), away);
+        r.epoch(clockStep("G04", 0.50));
+        const auto all = r.read(/*for_clocks=*/false), clocks = r.read(/*for_clocks=*/true);
+        EXPECT_EQ(all.at("G04").n, kStations);
+        if (n_away == 3) {
+            EXPECT_EQ(clocks.at("G04").n, 5);
+            EXPECT_LT(std::abs(clocks.at("G04").step_m), 0.008);
+        } else {
+            EXPECT_NEAR(all.at("G04").step_m, 0.50, 0.008) << "the step a second time";
+            EXPECT_EQ(clocks.count("G04"), 0u);
+        }
+    }
+    // An absence of the whole network leaves one span for all: the step is in it.
+    ReadingHarness r;
+    r.epoch();
+    r.epoch();
+    r.e += 20;
+    r.epoch(clockStep("G04", 0.50));
+    EXPECT_NEAR(r.read(/*for_clocks=*/true).at("G04").step_m, 0.50, 0.008);
+}
+
+/// G01 is every station's reference.  Its step fires the reference gates, which reset its gradient, so in the epoch after
+/// it has no value of its own: read for the clocks it is read all the same, and a clock that comes back is seen to.
+TEST(SatelliteStepForClocks, AReferenceIsReadInTheEpochAfterItsStep) {
+    ReadingHarness r;
+    r.g01_everywhere = true;
+    r.epoch();
+    r.epoch();
+    r.epoch(clockStep("G01", 0.50));
+    ASSERT_EQ(r.read(/*for_clocks=*/true).count("G01"), 1u);
+    EXPECT_NEAR(r.read(/*for_clocks=*/true).at("G01").step_m, 0.50, 0.008);
+    r.epoch();   // back at its level
+    EXPECT_EQ(r.read(/*for_clocks=*/false).count("G01"), 0u);
+    const auto clocks = r.read(/*for_clocks=*/true);
+    ASSERT_EQ(clocks.count("G01"), 1u);
+    EXPECT_TRUE(clocks.at("G01").reference_only);
+    EXPECT_NEAR(clocks.at("G01").step_m, -0.50, 0.008);
+    EXPECT_DOUBLE_EQ(clocks.at("G01").share, 1.0);
+}
+
+/// Every station loses its reference and takes G02.  The chains' values lose their common part, G02's step with it, so
+/// they would read a step of G02 as none: read for the clocks they say nothing of it.
+TEST(SatelliteStepForClocks, AChainSaysNothingOfAReferenceItHasJustTaken) {
+    ReadingHarness r;
+    r.g01_everywhere = true;
+    r.epoch();
+    r.epoch();
+    r.epoch(clockStep("G02", 0.50), {}, /*lost=*/"G01");
+    ASSERT_EQ(r.read(/*for_clocks=*/false).count("G02"), 1u);
+    EXPECT_LT(std::abs(r.read(/*for_clocks=*/false).at("G02").step_m), 0.008);
+    EXPECT_EQ(r.read(/*for_clocks=*/true).count("G02"), 0u);
+    EXPECT_LT(std::abs(r.read(/*for_clocks=*/true).at("G04").step_m), 0.008);
+}
 
 TEST(IfTdSatCentreDriver, ConfigDefaultsOff) {
     LogManager log;
     GnssConfig cfg;
     ASSERT_TRUE(loadConfig("default", iftdConfig(""), cfg, log));
     const SlipQcConfig& sq = cfg.getNetworkConfig().slip_qc;
-    EXPECT_FALSE(sq.if_phase_td_sat_centre);
+    EXPECT_EQ(sq.if_phase_td_sat_centre, SlipQcConfig::IfTdCentre::None);
     EXPECT_EQ(sq.if_phase_td_sat_centre_min_stations, 4);
 }
 
@@ -443,7 +598,8 @@ TEST(IfTdSatCentreDriver, ConfigParsesTheKnobAndReplacesABadMinimum) {
     GnssConfig cfg;
     ASSERT_TRUE(loadConfig("armed", iftdConfig(
         ", \"if_phase_td_sat_centre\": true, \"if_phase_td_sat_centre_min_stations\": 6"), cfg, log));
-    EXPECT_TRUE(cfg.getNetworkConfig().slip_qc.if_phase_td_sat_centre);
+    EXPECT_EQ(cfg.getNetworkConfig().slip_qc.if_phase_td_sat_centre,
+              SlipQcConfig::IfTdCentre::StationAndSatellite);
     EXPECT_EQ(cfg.getNetworkConfig().slip_qc.if_phase_td_sat_centre_min_stations, 6);
     GnssConfig bad;
     ASSERT_TRUE(loadConfig("bad", iftdConfig(

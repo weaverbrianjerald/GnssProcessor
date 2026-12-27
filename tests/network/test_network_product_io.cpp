@@ -968,6 +968,8 @@ TEST(NetworkProductIoTest, HeaderLegendDeclaresEveryEmittedField) {
     c.gf_pin_pair["G"]           = "C1C-C2L";
     c.disc_phase_visible_min_sats = 4;   // the phase-visible step test (discpv=)
     c.link_iono                  = true;   // the K and L records (liono=, card NIW)
+    c.zwd                        = true;   // the K and W records (zwd=, card RGW)
+    c.tropo                      = "gpt3/nmf/off";   // the wet delays' posture (tropo=, card RGW)
     c.present                    = true;
 
     // An epoch arming every optional record / field channel.
@@ -1005,6 +1007,7 @@ TEST(NetworkProductIoTest, HeaderLegendDeclaresEveryEmittedField) {
                 /*retro_sats=*/{"G01"}, /*disc_source=*/&emit);       // disc fields on C/B/P
         w.writeLinkIono({{"CIT100USA", {-2493304.0631, -4655215.5487, 3565497.3458}}},   // K and L records (card NIW)
                         {{"CIT100USA", "G01", 45.25, 6.893144, true}});
+        w.writeZwd({{"CIT100USA", 0.123456, 1.234567e-3}});          // W record (card RGW)
         w.writeContract(c);                                           // mid-file S line (RTA-5)
     }
 
@@ -1079,7 +1082,7 @@ TEST(NetworkProductIoTest, HeaderLegendDeclaresEveryEmittedField) {
 
     // The test itself keeps emitting every record type; a channel dropped from
     // the arming set would leave that record type unchecked.
-    for (const char* t : {"E", "C", "B", "P", "G", "I", "R", "U", "S", "H", "K", "L"})
+    for (const char* t : {"E", "C", "B", "P", "G", "I", "R", "U", "S", "H", "K", "L", "W"})
         EXPECT_EQ(tags_seen.count(t), 1u) << "test no longer emits record type " << t;
 
     // The P legend line declares the σ tokens that a producer with
@@ -1102,16 +1105,20 @@ TEST(NetworkProductIoTest, HeaderLegendDeclaresEveryEmittedField) {
     std::filesystem::remove(v1);
     { NetworkProductWriter w(v1); ASSERT_TRUE(w.good()); w.write(makeEpoch(kT0, 0.1)); }
     // The link-ionosphere declarations (the K and L lines and the S line's [,liono=1]) are written only on a
-    // contract that arms them (card NIW), which a v1 header has not, so the parity leaves them out.
+    // contract that arms them (card NIW), which a v1 header has not, so the parity leaves them out; likewise the
+    // wet-delay declarations (the W line and the S line's [,zwd=1][,tropo=...], card RGW).
     auto legendLines = [](const std::string& p) {
         std::vector<std::string> out;
         std::ifstream in(p);
         std::string   line;
         while (std::getline(in, line)) {
             if (line.size() < 4 || line[0] != '#' || line[3] != ',') continue;
-            if (line.rfind("# K,", 0) == 0 || line.rfind("# L,", 0) == 0) continue;
+            if (line.rfind("# K,", 0) == 0 || line.rfind("# L,", 0) == 0 || line.rfind("# W,", 0) == 0) continue;
             const auto at = line.find("[,liono=1]");
             if (at != std::string::npos) line.erase(at, 10);
+            const std::string zwd_tokens = "[,zwd=1][,tropo=<a priori>/<mapping>/<gradients>]";
+            const auto zt = line.find(zwd_tokens);
+            if (zt != std::string::npos) line.erase(zt, zwd_tokens.size());
             out.push_back(line);
         }
         return out;
@@ -2879,6 +2886,72 @@ TEST(NetworkProductTailTest, HeartbeatSurfacesLatestStatusAcrossWithheldEpochs) 
     EXPECT_FALSE(store.getProducerStatus().has_value());   // cleared with the store
 
     std::filesystem::remove(scratch);
+    std::filesystem::remove(path);
+}
+
+// A live user started after the producer has finished reads the whole file in its first poll: every epoch, in order,
+// the last one held until its terminator, and the same records as a tail that read the file in many polls.
+TEST(NetworkProductTailTest, AWholeFinishedFileInOnePollGivesEveryRecordInOrder) {
+    const std::string path = tempFile("gnss_netprod_whole_file.txt");
+    std::filesystem::remove(path);
+    constexpr int kEpochs = 2000;
+    {
+        NetworkProductWriter w(path);
+        ASSERT_TRUE(w.good());
+        for (int k = 0; k < kEpochs; ++k) {
+            GnssTime t = kT0;
+            t.tow += 30.0 * k;
+            w.write(makeEpoch(t, -0.7));
+        }
+    }
+    NetworkProductTail whole(path);
+    const auto recs = whole.poll();
+    ASSERT_EQ(recs.size(), static_cast<std::size_t>(kEpochs - 1));   // the last epoch awaits its terminator
+    for (int k = 0; k < kEpochs - 1; ++k) EXPECT_DOUBLE_EQ(recs[k].epoch.epoch_time.tow, kT0.tow + 30.0 * k) << k;
+    EXPECT_TRUE(whole.poll().empty());   // nothing new, the partial epoch kept
+
+    std::filesystem::remove(path);
+}
+
+// A live user's handover needs every heartbeat in file order (the withheld epochs), and one poll of a file written
+// ahead of the user reads many: the tail keeps them when asked, and only then.
+TEST(NetworkProductTailTest, KeepsEveryHeartbeatInFileOrderWhenAsked) {
+    const std::string path = tempFile("gnss_netprod_hbeat_keep.txt");
+    std::filesystem::remove(path);
+    GnssTime t2 = kT0; t2.tow += 30.0;   // withheld epoch
+    GnssTime t3 = kT0; t3.tow += 60.0;
+    GnssTime t4 = kT0; t4.tow += 90.0;
+    {
+        NetworkProductWriter w(path);
+        ASSERT_TRUE(w.good());
+        w.writeEpochStatus(makeStatus(kT0, NetworkProducerStatus::State::Ok, 1.0, 2, "-"));
+        w.write(makeEpoch(kT0, -0.7));
+        w.writeEpochStatus(makeStatus(t2, NetworkProducerStatus::State::WithheldSigma0, 12.5, 0, "*"));
+        w.writeEpochStatus(makeStatus(t3, NetworkProducerStatus::State::Partial, 4.2, 2, "C"));
+        w.write(makeEpoch(t3, -0.7));
+        w.writeEpochStatus(makeStatus(t4, NetworkProducerStatus::State::Ok, 1.1, 2, "-"));
+        w.write(makeEpoch(t4, -0.7));
+    }
+    NetworkProductTail kept(path);
+    kept.keepStatuses();
+    const auto recs = kept.poll();
+    ASSERT_EQ(recs.size(), 2u);   // the last epoch awaits its terminator
+    const auto st = kept.takeStatuses();
+    ASSERT_EQ(st.size(), 4u);
+    EXPECT_DOUBLE_EQ(st[0].time.tow, kT0.tow);
+    EXPECT_DOUBLE_EQ(st[1].time.tow, t2.tow);
+    EXPECT_EQ(st[1].state, NetworkProducerStatus::State::WithheldSigma0);
+    EXPECT_DOUBLE_EQ(st[2].time.tow, t3.tow);
+    EXPECT_DOUBLE_EQ(st[3].time.tow, t4.tow);
+    EXPECT_TRUE(kept.takeStatuses().empty());   // taken once
+    ASSERT_TRUE(kept.lastStatus().has_value());
+    EXPECT_DOUBLE_EQ(kept.lastStatus()->time.tow, t4.tow);
+
+    NetworkProductTail plain(path);   // not asked: none kept, the latest still surfaced
+    EXPECT_EQ(plain.poll().size(), 2u);
+    EXPECT_TRUE(plain.takeStatuses().empty());
+    ASSERT_TRUE(plain.lastStatus().has_value());
+    EXPECT_DOUBLE_EQ(plain.lastStatus()->time.tow, t4.tow);
     std::filesystem::remove(path);
 }
 

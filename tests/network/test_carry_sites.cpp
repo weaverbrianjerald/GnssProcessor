@@ -1,6 +1,6 @@
 /**
  * @file test_carry_sites.cpp
- * @brief The carried references of the border (filter/NetworkCarrySites),
+ * @brief The carried references of the border (network/state/CarrySites),
  *        the one traversal over them, and each re-base mechanism's walk through it.
  *
  * The section 5 test: a carried state with every site populated for one satellite, a shift of
@@ -40,6 +40,7 @@
 #include <utility>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarriedTerms.hpp"   // setCarriedText: a carried term with its identity
 
 using namespace GnssProcessor;
 
@@ -55,7 +56,7 @@ CarryPrior prior(SharedParamKind kind, const std::string& sat, const std::string
 CoupledShared term(SharedParamKind kind, const std::string& sat, const std::string& sig,
                    double coeff, double s_prev, double p_prev) {
     CoupledShared cs;
-    cs.kind = kind; cs.sat = sat; cs.signal = sig;
+    cs.kind = kind; gnss_test::setCarriedText(cs, sat, sig);
     cs.coeff = coeff; cs.s_prev = s_prev; cs.p_prev = p_prev;
     return cs;
 }
@@ -98,6 +99,8 @@ void populateEverySite(NetworkCarryState& c, net::NetworkEntities& c_ent, Shared
     net::put(c_ent.stations, StationId{0}, &net::StationState::signals, "GPS_DCB",
              &net::StationSignalState::rx_cb) = local(next(), t());
     net::putLos(c_ent, 0, "G01", &net::LosState::pc) = local(next(), t());
+    // The station position holds an entry an axis; one is enough for a reference in the site.
+    net::put(c_ent.stations, StationId{0}, &net::StationState::pos).enu[2] = local(next(), t());
 }
 
 /// Every referenced double (and its variance) in the traversal's order: the bitwise
@@ -229,22 +232,44 @@ TEST(CarrySites, EveryLocalCarryMapIsASite) {
         EXPECT_TRUE(containers.count((*it)[1].str()))
             << "the local carry map " << (*it)[1].str() << " has no site in NetworkCarrySites";
     }
-    // The station carries moved to the entity tables: each LocalCarry
-    // field of an entity row is a site under the member it was (its FieldDecl row's `was`).
+    // The station carries moved to the entity tables: each field there that holds a LocalCarry (one, an array of them,
+    // one in a std container) is a site, under the member it was (its FieldDecl row's `was`) or, when it never was
+    // one, under its own name.  A field of a struct that an entity row holds counts through the row's field.
     const std::string ent_h = readFile(root / "include" / "network" / "state" / "Entities.hpp");
     ASSERT_FALSE(ent_h.empty());
-    const std::regex field(R"(std::optional<LocalCarry>\s+(\w+)\s*;)");
-    for (std::sregex_iterator it(ent_h.begin(), ent_h.end(), field), end; it != end; ++it) {
-        ++maps;
-        std::string was;
+    const auto containerOf = [](const std::string& entity_field) {
         for (const net::EntityFields& t : net::kEntityFieldTables)
             for (const net::FieldDecl& d : *t.fields)
-                if ((*it)[1].str() == d.name) was = d.was;
-        EXPECT_TRUE(containers.count(was))
-            << "the entity field " << (*it)[1].str() << " (was " << was
-            << ") has no site in NetworkCarrySites";
+                if (entity_field == d.name) return std::string(*d.was != '\0' ? d.was : d.name);
+        return std::string();
+    };
+    const std::regex opens(R"(^\s*struct\s+(\w+)\s*(?::[^{]*)?\{)");
+    const std::regex field(R"(^\s*(?:std::[^;()]*\bLocalCarry\b[^;()]*>|LocalCarry)\s+(\w+)\s*)"
+                           R"((?:\[\w+\])?\s*(?:\{[^;]*\})?\s*;)");
+    for (const char* form : {"    LocalCarry held;", "    LocalCarry held[3];", "    LocalCarry held{};",
+                             "    std::optional<LocalCarry> held;",
+                             "    std::array<std::optional<LocalCarry>, 3> held{};"})
+        EXPECT_TRUE(std::regex_search(form, field)) << form;
+    std::istringstream lines(ent_h);
+    std::string holder;   // the struct the line stands in
+    std::set<std::string> seen;
+    for (std::string line; std::getline(lines, line);) {
+        std::smatch m;
+        if (std::regex_search(line, m, opens)) holder = m[1].str();
+        if (!std::regex_search(line, m, field)) continue;
+        ++maps;
+        std::string entity_field = m[1].str();
+        std::smatch h;
+        if (std::regex_search(ent_h, h, std::regex("std::optional<" + holder + ">\\s+(\\w+)\\s*;")))
+            entity_field = h[1].str();
+        const std::string container = containerOf(entity_field);
+        seen.insert(container);
+        EXPECT_TRUE(containers.count(container))
+            << "the entity field " << entity_field << " of " << holder << " (container '" << container
+            << "') has no site in NetworkCarrySites";
     }
-    EXPECT_EQ(maps, 9) << "the nine local carry maps (the two dead iono carries are deleted)";
+    EXPECT_EQ(maps, 10) << "the local carries of the entity tables";
+    EXPECT_TRUE(seen.count("pos")) << "the station position's array of carries is seen by the scan";
     // A carried container of LocalCarry by any other shape (a vector, a pointer) is a site
     // the scan above cannot see.
     EXPECT_EQ(body.find("std::vector<LocalCarry>"), std::string::npos);
@@ -270,7 +295,7 @@ TEST(CarrySites, MechanismTableStatesTheHandListsAndTheirGaps) {
     const S couplings[] = {S::AmbiguityCoupling, S::ZwdCoupling,
                            S::IonoBlockCoupling, S::HoldAmbiguityCoupling,
                            S::HoldIonoBlockCoupling, S::RxClockCoupling,
-                           S::RxPhaseBiasCoupling, S::RxCodeBiasCoupling};
+                           S::RxPhaseBiasCoupling, S::RxCodeBiasCoupling, S::RxPositionCoupling};
     // The ephemeris re-level: two of the local carries.
     EXPECT_TRUE(moves(M::EphRelevel, S::AmbiguityCoupling));
     EXPECT_TRUE(moves(M::EphRelevel, S::ZwdCoupling));
@@ -544,6 +569,30 @@ void expectOwedMoved(CarryMechanism m, const CarrySiteCounts& counts, bool compl
 
 }  // namespace
 
+// The station position carries one entry an axis: the walk visits each that is set, and the re-level moves each axis's
+// clock term once with network.carry_rebase_complete and none without it.
+TEST(CarrySites, EveryAxisOfTheStationPositionIsWalked) {
+    NetworkCarryState c;
+    net::NetworkEntities c_ent;
+    auto& pos = net::put(c_ent.stations, StationId{0}, &net::StationState::pos);
+    for (int a = 0; a < 3; ++a)
+        pos.enu[static_cast<std::size_t>(a)] =
+            local(0.01 * (a + 1), {term(SharedParamKind::Clock, "G01", "", 1.0 + a, 5.0 + a, 1e-5)});
+    const auto s_prev = [&](int a) { return pos.enu[static_cast<std::size_t>(a)]->coupling.front().s_prev; };
+    int visits = 0;
+    forEachCarriedReference(c, c_ent, carrySiteBit(CarrySite::RxPositionCoupling), [&](const CarriedRef&) {
+        ++visits;
+        return false;
+    });
+    EXPECT_EQ(visits, 3);
+    for (const bool complete : {false, true}) {
+        CarrySiteCounts counts;
+        ephCutoverShiftCarry(c, c_ent, "G01", 0.25, true, &counts, complete);
+        EXPECT_EQ(counts.moved[static_cast<int>(CarrySite::RxPositionCoupling)], complete ? 3 : 0);
+        for (int a = 0; a < 3; ++a) EXPECT_DOUBLE_EQ(s_prev(a), 5.0 + a - (complete ? 0.25 : 0.0)) << a;
+    }
+}
+
 // The owed exemptions are the known gaps: disjoint from the
 // moved sites, never the phase hold's held value, none for the two handover transforms, and the
 // by-design exemptions stay exempt with the knob.
@@ -559,18 +608,20 @@ TEST(CarrySites, OwedSitesAreTheHandListsGaps) {
               mask({S::CxuPivot, S::CbExcPrevClk, S::PbHoldPrevClock,
                     S::IonoBlockCoupling, S::HoldAmbiguityCoupling,
                     S::HoldIonoBlockCoupling, S::RxClockCoupling, S::RxPhaseBiasCoupling,
-                    S::RxCodeBiasCoupling, S::PhaseColourCoupling}));
+                    S::RxCodeBiasCoupling, S::PhaseColourCoupling, S::RxPositionCoupling}));
     EXPECT_EQ(carryMechanismOwedSites(M::Handover), 0u);
     EXPECT_EQ(carryMechanismOwedSites(M::HandoverBeforeRows), 0u);
     EXPECT_EQ(carryMechanismOwedSites(M::Eq34Shift),
               mask({S::PbLevelPrev, S::HoldAmbiguityValue, S::IonoBlockCoupling,
                     S::HoldAmbiguityCoupling, S::HoldIonoBlockCoupling,
-                    S::RxClockCoupling, S::RxCodeBiasCoupling, S::PhaseColourCoupling}));
+                    S::RxClockCoupling, S::RxCodeBiasCoupling, S::PhaseColourCoupling,
+                    S::RxPositionCoupling}));
     EXPECT_EQ(carryMechanismOwedSites(M::DeclaredHandover),
               mask({S::PbLevelPrev, S::PinBridge, S::HoldAmbiguityValue, S::ZwdCoupling,
                     S::IonoBlockCoupling, S::HoldAmbiguityCoupling,
                     S::HoldIonoBlockCoupling, S::RxClockCoupling,
-                    S::RxPhaseBiasCoupling, S::RxCodeBiasCoupling, S::PhaseColourCoupling}));
+                    S::RxPhaseBiasCoupling, S::RxCodeBiasCoupling, S::PhaseColourCoupling,
+                    S::RxPositionCoupling}));
     for (int m = 0; m < kCarryMechanisms; ++m) {
         const auto mech = static_cast<M>(m);
         const std::uint32_t owed = carryMechanismOwedSites(mech);
@@ -673,7 +724,7 @@ TEST(CarrySites, Eq34ShiftCompleteMovesTheOwedSites) {
         EXPECT_EQ(movedTotal(counts), n_expect) << "complete=" << complete;
         // The legacy counters keep their meaning: the carried values, and every coupling term.
         EXPECT_EQ(nv, 3) << "complete=" << complete;
-        EXPECT_EQ(nt, complete ? 9 : 3);
+        EXPECT_EQ(nt, complete ? 10 : 3);
         expectOwedMoved(CarryMechanism::Eq34Shift, counts, complete,
                         [](CarrySite) { return false; });
         EXPECT_EQ(counts.visited[static_cast<int>(CarrySite::PbHold)], 0);
@@ -718,7 +769,7 @@ TEST(CarrySites, DeclaredHandoverCompleteMovesTheOwedSites) {
         // biases, and every coupling term.
         EXPECT_EQ(a, 1);
         EXPECT_EQ(b, 1);
-        EXPECT_EQ(t, complete ? 9 : 1);
+        EXPECT_EQ(t, complete ? 10 : 1);
         expectOwedMoved(CarryMechanism::DeclaredHandover, counts, complete,
                         [](CarrySite) { return false; });
         EXPECT_EQ(counts.visited[static_cast<int>(CarrySite::PbHold)], 0);

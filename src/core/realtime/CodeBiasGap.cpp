@@ -4,6 +4,7 @@
  */
 
 #include "realtime/CodeBiasGap.hpp"
+#include "common/Constants.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -92,7 +93,8 @@ std::vector<std::string> CodeBiasGap::windowSatellites() const {
 }
 
 std::optional<CodeBiasGap::EventKind> CodeBiasGap::sample(const std::string& sat,
-                                                          std::optional<double> offset_cyc) {
+                                                          std::optional<double> offset_cyc,
+                                                          std::optional<double> raw_cyc) {
     auto it = windows_.find(sat);
     if (it == windows_.end()) return std::nullopt;
     Window& w = it->second;
@@ -101,25 +103,39 @@ std::optional<CodeBiasGap::EventKind> CodeBiasGap::sample(const std::string& sat
         ++w.run;
         w.sum += *offset_cyc;
         ++ctr_.tested_epochs;
+        if (raw_cyc) {
+            w.raw_sum += *raw_cyc;
+            ++ctr_.antenna_epochs;
+            const double move = *offset_cyc - *raw_cyc;
+            if (std::abs(move) > std::abs(ctr_.antenna_max_cyc)) {
+                ctr_.antenna_max_cyc = move;
+                ctr_.antenna_max_sat = sat;
+            }
+        }
         if (w.run >= cfg_.revalidate_ep) {
             const double mean = w.sum / w.run;
             const int n = w.run;
             const bool release = std::abs(mean) > kReleaseCycles;
+            const std::optional<double> raw_mean =
+                raw_cyc ? std::optional<double>(w.raw_sum / w.run) : std::nullopt;
+            if (raw_mean && release != (std::abs(*raw_mean) > kReleaseCycles))
+                ++(release ? ctr_.antenna_released : ctr_.antenna_kept);
             windows_.erase(it);
             if (release) {
                 ++ctr_.released;
-                events_.push_back({ EventKind::Released, sat, "", mean, n });
+                events_.push_back({ EventKind::Released, sat, "", mean, n, raw_mean });
                 windows_[sat] = Window{};   // the re-floated satellite is barred and tested again
                 ++ctr_.windows;
                 return EventKind::Released;
             }
             ++ctr_.validated;
-            events_.push_back({ EventKind::Validated, sat, "", mean, n });
+            events_.push_back({ EventKind::Validated, sat, "", mean, n, raw_mean });
             return EventKind::Validated;
         }
     } else {
         w.run = 0;
         w.sum = 0.0;
+        w.raw_sum = 0.0;
     }
     // A run already under way finishes past the window's end; a window with no run ends.
     if (w.age >= cfg_.window_ep && w.run == 0) {
@@ -158,13 +174,23 @@ std::map<std::string, double> CodeBiasGap::medianRemoved(const std::map<std::str
 double CodeBiasGap::correctedMelbourneWubbena(double f1, double f2, double phi1_m, double phi2_m,
                                               double p1_m, double p2_m, double pb1_m, double pb2_m,
                                               double cb1_m, double cb2_m) {
-    constexpr double kC = 299792458.0;
+    constexpr double kC = Constants::SPEED_OF_LIGHT;
     const double l1 = kC / f1;
     const double l2 = kC / f2;
     const double lw = kC / (f1 - f2);
     const double phase_wl = (phi1_m - pb1_m) / l1 - (phi2_m - pb2_m) / l2;
     const double code_nl = (f1 * (p1_m - cb1_m) + f2 * (p2_m - cb2_m)) / (f1 + f2);
     return phase_wl - code_nl / lw;
+}
+
+double CodeBiasGap::laneMinusCode(const HeldLane& lane, bool antenna) {
+    const double mw = correctedMelbourneWubbena(lane.f1, lane.f2, lane.phi1_m, lane.phi2_m, lane.p1_m,
+                                                lane.p2_m, lane.pb1_m, lane.pb2_m, lane.cb1_m, lane.cb2_m);
+    const double offset = (lane.n1 - lane.n2) - mw;
+    if (!antenna) return offset;
+    // The combination is linear: what the model's four values put into it comes off as one number.
+    return offset + correctedMelbourneWubbena(lane.f1, lane.f2, lane.mod_phi1_m, lane.mod_phi2_m,
+                                              lane.mod_p1_m, lane.mod_p2_m, 0.0, 0.0, 0.0, 0.0);
 }
 
 CodeBiasGap::Mode codeBiasGapModeFromString(const std::string& s) {

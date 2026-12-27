@@ -10,6 +10,7 @@
 
 #include "filter/KalmanKernels.hpp"
 #include "filter/KalmanFilter.hpp"
+#include "math/Symmetrize.hpp"
 #include <Eigen/Dense>
 #include <cmath>
 #include <vector>
@@ -161,7 +162,7 @@ namespace kalman {
         }
 
         P = F_full * P * F_full.transpose() + Q_full;
-        P = 0.5 * (P + P.transpose());
+        math::symmetrize(P);
     }
 
     // ===================================================================

@@ -10,6 +10,7 @@
 
 #include "realtime/RealTimeEngine.hpp"
 #include "common/GnssIdentity.hpp"
+#include "filter/KalmanFilter.hpp"     // KalmanFilter::covAudit (processing.cov_audit)
 #include "filter/StateKeySchema.hpp"   // StateKeys::makeAmbiguityKey
 #include "math/TimeUtils.hpp"
 #include "products/SsrCorrectionStore.hpp"
@@ -157,15 +158,25 @@ void RealTimeEngine::traceSsrConsumer(RtEpochContext& ctx) {
 // committed; nothing is written back, so the consumer's solve is byte-identical
 // with the knob armed.
 
+/// Record what a reaction (an SSR datum-break reaction or the level check)
+/// did to one key, for this epoch's rows.  @p key is
+/// "<sat>|<signal>" for the phase/code-bias reactions and "<sat>|CLK" for the
+/// clock one; the declared level step writes "<sat>|LVL" and the broadcast-baseline
+/// jump "<sat>|EPH", which no row reads.  Repeated actions on one key in one epoch
+/// are joined with ';'.  No-op unless armed.
 void RealTimeEngine::noteConsumerSatEvent_(const std::string& key, const char* action) {
-    if (!consumer_sat_trace_) return;   // unarmed: not even a map write
-    auto& slot = consumer_sat_events_[key];
+    if (!consumer_trace_.armed) return;   // unarmed: not even a map write
+    auto& slot = consumer_trace_.events[key];
     if (slot.empty()) slot = action;
     else { slot += ';'; slot += action; }
 }
 
+/// Harvest this epoch's per-(sat, raw phase signal) rows into
+/// consumer_trace_.rows.  Runs at the processEpoch tail
+/// (post-update, post-AR) so the states and residuals it reads are the
+/// committed ones; no-op unless consumer_trace_.armed.
 void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
-    if (!consumer_sat_trace_) return;
+    if (!consumer_trace_.armed) return;
 
     const GnssTime& current_time = ctx.current_time;
     const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
@@ -198,6 +209,10 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
     // satellite: (pivot, innovation, residual, root of the row's variance).
     struct SdRow { std::string pivot; double innov{ 0.0 }, res{ 0.0 }, sigma{ 0.0 }; };
     std::map<std::string, SdRow> sd_of;
+    // A pair's label repeats on its code and phase rows of every signal, which the update writes next to each
+    // other: the label is split once per run of equal labels, and a row with the same label reuses that split.
+    std::string split_label;
+    SatPairId split_pair;
     if (ctx.update_applied) {
         const auto& mu = ctx.meas_update;
         const auto n_lbl = static_cast<Eigen::Index>(
@@ -214,7 +229,11 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
                 if (sig.empty() || (sig[0] != 'C' && sig[0] != 'L') || i >= mu.innovations.size() ||
                     i >= mu.residuals.size())
                     continue;
-                const SatPairId pair = SatPairId::splitAtFirstDash(sat);
+                if (sat != split_label) {   // a label with a separator is never empty, so the first row splits
+                    split_pair = SatPairId::splitAtFirstDash(sat);
+                    split_label = sat;
+                }
+                const SatPairId& pair = split_pair;
                 double var = 0.0;
                 if (mu.R_full.rows() > i && mu.R_full.cols() > i) var = mu.R_full(i, i);
                 else if (mu.R_v.size() > i) var = mu.R_v(i);
@@ -228,11 +247,14 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
         }
     }
 
-    const Eigen::VectorXd x = state_manager_->getStateVector();
+    // The detached hold reports its output (the float conditioned on the held integers).
+    const bool held_out = held_.fix_valid && detachedHoldActive()
+                       && held_.fix_x.size() == static_cast<Eigen::Index>(state_manager_->getStateSize());
+    const Eigen::VectorXd x = held_out ? held_.fix_x : state_manager_->getStateVector();
     auto stateAt = [&](int idx, double& v, double& var) {
         if (idx < 0 || idx >= static_cast<int>(x.size())) return false;
         v   = x(idx);
-        var = state_manager_->getStateVariance(idx);
+        var = held_out ? held_.fix_P(idx, idx) : state_manager_->getStateVariance(idx);
         return true;
     };
 
@@ -255,7 +277,7 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
         const bool   have_clk = static_cast<bool>(oc) && oc->has_clock;
         const double clk_m    = have_clk ? oc->c0 : 0.0;
         const auto   clk_disc = clk_store.getClockDiscontinuity(sat);
-        const auto   ev_clk   = consumer_sat_events_.find(sat + "|CLK");
+        const auto   ev_clk   = consumer_trace_.events.find(sat + "|CLK");
 
         double iono_v = 0.0, iono_var = 0.0;
         const bool have_iono =
@@ -313,14 +335,14 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
             // What the consumer did with each declaration this epoch: invariant
             // #7's re-coupling edge, read from the consumer's side.
             {
-                const auto it = consumer_sat_events_.find(sat + "|" + sig);
-                if (it != consumer_sat_events_.end()) r.ev_pb = it->second;
+                const auto it = consumer_trace_.events.find(sat + "|" + sig);
+                if (it != consumer_trace_.events.end()) r.ev_pb = it->second;
             }
             if (!code_sig.empty()) {
-                const auto it = consumer_sat_events_.find(sat + "|" + code_sig);
-                if (it != consumer_sat_events_.end()) r.ev_cb = it->second;
+                const auto it = consumer_trace_.events.find(sat + "|" + code_sig);
+                if (it != consumer_trace_.events.end()) r.ev_cb = it->second;
             }
-            if (ev_clk != consumer_sat_events_.end()) r.ev_clk = ev_clk->second;
+            if (ev_clk != consumer_trace_.events.end()) r.ev_clk = ev_clk->second;
 
             {
                 const auto it = innov_of.find(sat + "|" + sig);
@@ -362,9 +384,35 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
                                  r.amb_m, r.amb_var);
             r.have_iono = have_iono; r.iono_m = iono_v; r.iono_var = iono_var;
 
-            consumer_sat_rows_.push_back(std::move(r));
+            consumer_trace_.rows.push_back(std::move(r));
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Covariance audit (processing.cov_audit): measure-only
+// ---------------------------------------------------------------------------
+
+/**
+ * @brief The covariance audit's checkpoint (processing.cov_audit): records the covariance after the epoch step
+ *        named @p step.  Measure-only; a no-op when the key is off.
+ * @param step Name of the step that ran just before.
+ */
+void RealTimeEngine::auditCovariance_(const char* step) {
+    if (!kalman_filter_ || !kalman_filter_->covAudit().armed() || !state_manager_) return;
+    kalman_filter_->covAudit().check(step, state_manager_->getCovariance(), state_manager_->getStateLabels());
+}
+
+/**
+ * @brief The covariance audit's run-end line (processing.cov_audit): steps checked, the first step with a
+ *        non-positive variance and with a negative eigenvalue, the smallest eigenvalue, matrices dumped.
+ *        Silent unless armed.  Printed by @c logUserRunEndReport and @c flush().
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
+void RealTimeEngine::logCovAuditSummary(const char* tag) const {
+    if (!kalman_filter_ || !kalman_filter_->covAudit().armed()) return;   // silent unless armed (byte-identical)
+    log_manager_.getLogger("rt_engine")->info("[RT] [{}] {}", tag, kalman_filter_->covAudit().runEndLine());
 }
 
 } // namespace GnssProcessor

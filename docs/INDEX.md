@@ -21,6 +21,8 @@ references an active file cites. Closed material is in [the record](record/INDEX
 | --- | --- |
 | [status/OPEN_ITEMS.md](status/OPEN_ITEMS.md) | What is owed, by area |
 | [status/OPEN_ITEMS_CODE_DEFECTS.md](status/OPEN_ITEMS_CODE_DEFECTS.md) | Defects found in the code, fixed or owed |
+| [status/OPEN_ITEMS_REFERENCE_AUDIT.md](status/OPEN_ITEMS_REFERENCE_AUDIT.md) | Code findings of the audit of the mathematical reference (2026-12-22), by when each comes due |
+| [LEFT_OFF.md](LEFT_OFF.md) | What was built and is not switched on, by what it waits for; generated from the ledger |
 | [status/OPEN_ITEMS_BUILT_OFF.md](status/OPEN_ITEMS_BUILT_OFF.md) | Keys built and left off, and what each waits on |
 | [status/OPEN_ITEMS_CONSUMER_REALTIME.md](status/OPEN_ITEMS_CONSUMER_REALTIME.md) | The consumer and the real-time engine |
 
@@ -54,6 +56,11 @@ references an active file cites. Closed material is in [the record](record/INDEX
   saved state (`scripts/warm_start.py`: the command, the soundness checks, what crosses the seam).
 - [onboarding/09_chain_and_ring_fix.md](onboarding/09_chain_and_ring_fix.md): the chain datum and the
   ring fix (one epoch in order, the identities they key on, every rule with its key and verdict).
+- [onboarding/names.md](onboarding/names.md): the short names in comments and log lines (`D2`, `Q3`,
+  `IF-TD`, `RTB-7`), each with a sentence, its key and its file, with
+  [onboarding/names_user.md](onboarding/names_user.md) for the product file, the live service and the user;
+  [onboarding/project_words.md](onboarding/project_words.md): the words the project uses in a sense of
+  its own (arm, posture, seam) and its numbers of steps.
 - [report/README.md](report/README.md): the mathematical reference (LaTeX, one PDF per
   component and one combined volume).
 - [OVERVIEW.md](OVERVIEW.md): architecture, capabilities, build targets, config sections.

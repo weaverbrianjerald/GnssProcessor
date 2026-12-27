@@ -18,6 +18,7 @@
 #include "products/ProductParser.hpp"
 #include "common/Constants.hpp"
 #include "products/ProductDiskCache.hpp"
+#include "products/FileExtension.hpp"
 #include <charconv>
 #include <cmath>
 #include <fstream>
@@ -153,7 +154,7 @@ namespace GnssProcessor {
     std::vector<std::filesystem::path> ProductParser::getPathsByExtension(const std::string& ext) const {
         std::vector<std::filesystem::path> paths;
         for (const auto& path : config_.getProductPaths())
-            if (path.extension() == ext && std::filesystem::exists(path))
+            if (hasFileExtension(path, ext) && std::filesystem::exists(path))
                 paths.push_back(path);
         return paths;
     }
@@ -183,6 +184,11 @@ namespace GnssProcessor {
     // =================================================================
     // SP3 orbit parsing
     // =================================================================
+    //
+    // parseSp3, parseClk and parseAtx are the readers whose records ProductDiskCache keeps.  They read no
+    // configuration; the one option that changes their records is the calendar conversion of
+    // TimeUtils::gregorianGpsToGpsTime.  An option added to one of them is added to ProductParseOptions
+    // (ProductDiskCache.hpp) in the same commit, which puts it into the cache files' names.
 
     bool ProductParser::parseSp3(const std::vector<std::filesystem::path>& sp3_paths, std::vector<OrbitData>& orbits) {
         try {
@@ -1357,7 +1363,6 @@ namespace GnssProcessor {
             auto logger = log_manager_.getLogger("product_parser");
             std::string line;
             size_t line_count = 0;
-            bool in_header = true;
 
             auto parse_coeffs = [&](const std::string& label, std::istringstream& iss) {
                 double c0, c1, c2, c3;
@@ -1377,8 +1382,10 @@ namespace GnssProcessor {
 
             while (std::getline(file, line)) {
                 ++line_count;
-                if (in_header && line.find("END OF HEADER") != std::string::npos) { in_header = false; continue; }
-                if (in_header && line.find("IONOSPHERIC CORR") != std::string::npos) {
+                // The header ends here, and nothing after it is read: every test below is of a header line.
+                // (A RINEX 4 file has no IONOSPHERIC CORR header line; its ION body records were never read.)
+                if (line.find("END OF HEADER") != std::string::npos) break;
+                if (line.find("IONOSPHERIC CORR") != std::string::npos) {
                     // Normalise Fortran 'D' exponents to 'E' (see the matching note in
                     // Ionosphere.cpp).  IGS BRDC files use either form (e.g. 'E' on 2024
                     // DOY 129, 'D' on DOY 131), and operator>>(double) accepts only 'E',
@@ -1451,8 +1458,21 @@ namespace GnssProcessor {
         // armed: read from it on a hit, written to it after a parse.  The records read back
         // are bit for bit the parsed ones, so the result is the same either way.
         std::optional<ProductDiskCache> disk_cache = openDiskCache(config_, log_manager_);
+        // The three kinds' cache files are read at once (ProductDiskCacheLoads), each taken below where it
+        // was loaded alone, so the log and every result are those of the serial loads.  The source lists are
+        // found here as the path getters find them, without their log lines; a kind whose list differs at its
+        // take is read serially then.  With the cache off, no thread starts.
+        std::optional<ProductDiskCacheLoads> cache_loads;
+        if (disk_cache) {
+            using Paths = std::vector<std::filesystem::path>;
+            Paths atx;
+            const auto atx_path = config_.getProductPath("ATX");
+            if (!atx_path.empty() && std::filesystem::exists(atx_path)) atx.push_back(atx_path);
+            cache_loads.emplace(*disk_cache, load_precise_orbits ? getPathsByExtension(".SP3") : Paths{},
+                                load_precise_clocks ? getPathsByExtension(".CLK") : Paths{}, std::move(atx));
+        }
         auto parseCached = [&](const std::vector<std::filesystem::path>& sources, auto& dest, auto parse) {
-            if (disk_cache && disk_cache->load(sources, dest)) return true;
+            if (cache_loads && cache_loads->take(sources, dest)) return true;
             const bool parsed = parse();
             if (parsed && disk_cache) disk_cache->store(sources, dest);
             return parsed;

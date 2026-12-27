@@ -41,8 +41,8 @@ namespace GnssProcessor {
 
     // Shared validation constants for satellite geometry
     namespace {
-        constexpr double MIN_SAT_NORM  = 2.0e7;  // ~20 000 km (lowest MEO orbit)
-        constexpr double MAX_SAT_NORM  = 4.5e7;  // ~45 000 km (above BeiDou GEO)
+        constexpr double MIN_SAT_NORM  = Constants::SATELLITE_RADIUS_MIN;
+        constexpr double MAX_SAT_NORM  = Constants::SATELLITE_RADIUS_MAX;
         constexpr double MIN_RX_NORM   = 6.1e6;  // Earth surface min with margin
         constexpr double MAX_RX_NORM   = 6.6e6;  // Earth surface max + moderate altitude
         constexpr double MAX_VEL_NORM  = 5.0e3;  // ~5 km/s (GNSS satellites)
@@ -121,14 +121,29 @@ namespace GnssProcessor {
         auto index = std::make_shared<ClockIndex>();
         index->clocks = clocks;
         index->by_sat.reserve(300);
-        for (const auto& c : *clocks)
-            index->by_sat[c.satellite].push_back(&c);
+        // A parsed product lists each satellite's samples together (ProductParser::parseClk writes them satellite by
+        // satellite), so the satellite is looked up once per run of equal satellites.  Each sample still joins its
+        // satellite's vector in the product's order; the map's elements keep their addresses when it grows.
+        std::vector<const ClockData*>* run = nullptr;
+        const std::string* run_sat = nullptr;
+        for (const auto& c : *clocks) {
+            if (run == nullptr || c.satellite != *run_sat) {
+                run = &index->by_sat[c.satellite];
+                run_sat = &c.satellite;
+            }
+            run->push_back(&c);
+        }
+        const auto earlier = [](const ClockData* a, const ClockData* b) {
+            return (a->time.week * TimeUtils::SECONDS_IN_WEEK + a->time.tow) <
+                (b->time.week * TimeUtils::SECONDS_IN_WEEK + b->time.tow);
+        };
         for (auto& [sat, vec] : index->by_sat) {
-            std::sort(vec.begin(), vec.end(),
-                [](const ClockData* a, const ClockData* b) {
-                    return (a->time.week * TimeUtils::SECONDS_IN_WEEK + a->time.tow) <
-                        (b->time.week * TimeUtils::SECONDS_IN_WEEK + b->time.tow);
-                });
+            // A vector strictly increasing under the comparator has one sorted order, itself, so the sort is skipped;
+            // any other (two samples at one time included) goes through the same std::sort on the same input.
+            bool strictly_increasing = true;
+            for (std::size_t i = 1; i < vec.size() && strictly_increasing; ++i)
+                strictly_increasing = earlier(vec[i - 1], vec[i]);
+            if (!strictly_increasing) std::sort(vec.begin(), vec.end(), earlier);
         }
         cache[clocks.get()] = index;
         built = true;
@@ -155,6 +170,27 @@ namespace GnssProcessor {
     // =================================================================
     // Clock interpolation
     // =================================================================
+
+    int GnssCorrections::broadcastWireStampedIode(const std::string& satellite, const GnssTime& time) const {
+        // The orbit is pinned only on a "brdc:" wire; that wire also declares the stamped clock, so the stamp is
+        // stampedClockIode's.
+        if (!ssrStore().broadcastReferencedWire()) return -1;
+        return stampedClockIode(satellite, time);
+    }
+
+    int GnssCorrections::stampedClockIode(const std::string& satellite, const GnssTime& time) const {
+        const SsrCorrectionStore& store = ssrStore();
+        if (!store.stampedClockWire()) return -1;
+        // The window of the clock application below (getSatelliteClockCorrection), so the record tested (and on a
+        // "brdc:" wire the record whose orbit is pinned) is the record whose clock correction is applied.
+        const double ssr_max_age = config_ ? config_->getSsrMaxAge() : 60.0;
+        const double clk_hold    = config_ ? config_->getSsrClockStaleHoldFactor() : 0.0;
+        const double apply_window =
+            std::max(SsrCorrectionStore::clockHoldWindow(ssr_max_age, clk_hold), ssr_age_window_floor_s_);
+        const auto ssr = store.getOrbitClock(satellite, time, apply_window);
+        if (!ssr || !ssr->has_clock || ssr->has_orbit) return -1;
+        return ssr->clock_iode;
+    }
 
     double GnssCorrections::getSatelliteClockCorrection(const std::string& satellite, const GnssTime& time,
         bool* broadcast_grade) const {
@@ -221,8 +257,10 @@ namespace GnssProcessor {
         // ssr_max_age, and the output is byte-identical.
         const double ssr_max_age = config_ ? config_->getSsrMaxAge() : 60.0;
         const double clk_hold    = config_ ? config_->getSsrClockStaleHoldFactor() : 0.0;
+        // A carry scope (ScopedSsrAgeWindowFloor, card U1S) widens the window so the carry's two ends share one
+        // record; outside one the floor is 0 and the window is as configured.
         const double apply_window =
-            SsrCorrectionStore::clockHoldWindow(ssr_max_age, clk_hold);
+            std::max(SsrCorrectionStore::clockHoldWindow(ssr_max_age, clk_hold), ssr_age_window_floor_s_);
         const auto ssr = ssrStore().getOrbitClock(satellite, time, apply_window);
         if (!ssr) {
             if (auto se = ssrStore().getSsrEpoch(satellite)) {
@@ -1181,11 +1219,17 @@ namespace GnssProcessor {
     bool GnssCorrections::loadOceanTideFromEot20(const std::string& nc_path,
                                                  const Eigen::Vector3d& station_ecef) {
         OtlStationCoefficients coeffs;
-        if (ocean_tide_model_.parseEot20Load(nc_path, station_ecef, coeffs)) {
+        if (readOceanTideFromEot20(nc_path, station_ecef, coeffs)) {
             ocean_tide_model_.setStationCoefficients(coeffs);
             return true;
         }
         return false;
+    }
+
+    bool GnssCorrections::readOceanTideFromEot20(const std::string& nc_path,
+                                                 const Eigen::Vector3d& station_ecef,
+                                                 OtlStationCoefficients& coeffs) const {
+        return ocean_tide_model_.parseEot20Load(nc_path, station_ecef, coeffs);
     }
 
     bool GnssCorrections::loadOceanTideFromBLQ(const std::string& blq_path, const std::string& station_name) {
@@ -1504,7 +1548,8 @@ namespace GnssProcessor {
         const double fhr = (mjd - std::floor(mjd)) * 24.0;
 
         const Eigen::Vector3d disp =
-            computeSolidEarthTideDisplacement(receiver_pos, sun_pos, moon_pos, jc, fhr);
+            computeSolidEarthTideDisplacement(receiver_pos, sun_pos, moon_pos, jc, fhr,
+                                              solid_tide_iers_2007_sign_);
 
         const double stide = disp.dot(los);
         if (!std::isfinite(stide)) return 0.0;
@@ -1519,7 +1564,9 @@ namespace GnssProcessor {
     // Port of the IERS Conventions dehanttideinel routine (Dehant / Mathews /
     // Gipson), checked line by line against the POINT C translation
     // (reference_software/point/.../SolidEarth.cpp) and validated against the
-    // official IERS dehanttideinel test vector (see SolidEarthTideTest).  The
+    // official IERS dehanttideinel test vector (see SolidEarthTideTest).  One
+    // sign of the second step is a choice, setSolidEarthTideIers2007Sign: with
+    // it off the vector is met to 0.06 mm, with it on to 0.0002 mm.  The
     // permanent (zero-frequency) tide is retained, which gives conventional
     // tide-free coordinates, matching IGS/ITRF.
     //
@@ -1648,8 +1695,10 @@ namespace GnssProcessor {
 
         // STEP2DIU: Step-2 diurnal frequency correction (IERS 2010 Table 7.3a, 31 lines).
         // Columns: Doodson multipliers [s,h,p,N',ps], then dR_in, dR_out, dT_in, dT_out (mm).
+        // iers2007Sign: the east part subtracts its dT_out column, as the IERS routine does
+        // since its correction of 20 June 2007; off adds it, as the routine did before.
         Eigen::Vector3d st2Diurnal(double fhr, double jc, double lon,
-                                   double cPhi, double sPhi, double cLa, double sLa) {
+                                   double cPhi, double sPhi, double cLa, double sLa, bool iers2007Sign) {
             static constexpr double T[31][9] = {
                 {-3., 0., 2., 0., 0., -0.01,  0.00,  0.00,  0.00},
                 {-3., 2., 0., 0., 0., -0.01,  0.00,  0.00,  0.00},
@@ -1692,7 +1741,7 @@ namespace GnssProcessor {
                 const double st = std::sin(theta), ct = std::cos(theta);
                 dr += (r[5]*st + r[6]*ct) * 2.0 * sPhi * cPhi;
                 dn += (r[7]*st + r[8]*ct) * c2Phi;
-                de += (r[7]*ct + r[8]*st) * sPhi;
+                de += (iers2007Sign ? r[7]*ct - r[8]*st : r[7]*ct + r[8]*st) * sPhi;
             }
             dr *= 1e-3; dn *= 1e-3; de *= 1e-3;
             return Eigen::Vector3d(dr * cLa * cPhi - de * sLa - dn * sPhi * cLa,
@@ -1732,7 +1781,7 @@ namespace GnssProcessor {
 
     Eigen::Vector3d GnssCorrections::computeSolidEarthTideDisplacement(
         const Eigen::Vector3d& xSta, const Eigen::Vector3d& xSun,
-        const Eigen::Vector3d& xMon, double jc, double fhr) {
+        const Eigen::Vector3d& xMon, double jc, double fhr, bool iers_2007_sign) {
         const double rSta = xSta.norm(), rSun = xSun.norm(), rMon = xMon.norm();
         if (!(rSta > 0.0 && rSun > 0.0 && rMon > 0.0)) return Eigen::Vector3d::Zero();
 
@@ -1781,7 +1830,7 @@ namespace GnssProcessor {
         disp += st1L1    (xSun, xMon, fac2Sun, fac2Mon, cPhi, sPhi, cLa, sLa);
 
         // Step-2 frequency dependence: diurnal (Table 7.3a) + long-period (Table 7.3b).
-        disp += st2Diurnal(fhr, jc, lon, cPhi, sPhi, cLa, sLa);
+        disp += st2Diurnal(fhr, jc, lon, cPhi, sPhi, cLa, sLa, iers_2007_sign);
         disp += st2Lon   (fhr, jc, cPhi, sPhi, cLa, sLa);
         return disp;
     }
@@ -1832,7 +1881,7 @@ namespace GnssProcessor {
         bias_signals_.clear();
         size_t skipped_zero_code = 0;
         size_t skipped_glonass_code = 0;
-        // Code bias entries that are not applied, and so are left out of the index:
+        // Code bias entries that are no coverage, so left out of the index (getBiasCorrection still returns them):
         //
         // 1. Zero-valued entries.  Some MGEX products ship placeholder
         //    C2I/C6I entries for BeiDou with bias=0.0 (every satellite, every
@@ -1897,6 +1946,18 @@ namespace GnssProcessor {
     // =================================================================
     // Phase wind-up
     // =================================================================
+
+    bool GnssCorrections::rawWindUpAngle(const std::string& satellite, System system,
+        const Eigen::Vector3d& rx_pos, const Eigen::Vector3d& sat_pos, const Eigen::Vector3d& sun_pos,
+        const Eigen::Vector3d& sat_vel, bool correct_velocity_frame,
+        const SatAttitude::NoonTurnLaw* noon_turn_law, double& angle_rad) const {
+        WindUpGeometry geo;
+        if (!windUpGeometry(satellite, system, rx_pos, sat_pos, sun_pos, sat_vel,
+                            correct_velocity_frame, noon_turn_law, geo))
+            return false;
+        angle_rad = geo.angle_rad;
+        return true;
+    }
 
     bool GnssCorrections::windUpGeometry(const std::string& satellite,
         System system,

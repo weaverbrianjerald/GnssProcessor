@@ -3,7 +3,10 @@
  * @brief Engine side of the consumer's response to a code signal whose satellite code bias is
  *        missing from the stream (processing.ssr_code_bias_gap_response; realtime/CodeBiasGap.hpp).
  *
- * Three seams and the run-end line:
+ * Four seams and the run-end line:
+ *  - refreshLatchBiasCoverage_ (before computeModels, network.closed_loop.code_latch_bias_coverage):
+ *    hands the first-epoch latch the (satellite, code) pairs with a stream code bias, so a band
+ *    latches a code the stream corrects and no gap opens for it;
  *  - observeCodeBiasGaps_ (with the datum-break reactions, before the update): asks the store
  *    whether each code signal of a modelled satellite has its bias, with the freshness test of the
  *    apply site (addSsrBias), and records the edges;
@@ -20,7 +23,9 @@
 #include "realtime/RealTimeEngine.hpp"
 #include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
+#include "config/NetworkConfigTypes.hpp"   // NetworkConfig (getNetworkConfig().closed_loop)
 #include "filter/StateKeySchema.hpp"
+#include <fmt/format.h>
 #include <cmath>
 #include <iterator>
 #include <optional>
@@ -41,6 +46,45 @@ constexpr double kHeldIntegerTolCyc = 0.01;
 
 }  // namespace
 
+/**
+ * @brief Hand the latch the (satellite, code) pairs whose code bias is on the stream
+ *        at this epoch (network.closed_loop.code_latch_bias_coverage), before
+ *        @c computeModels decides a constellation's canonical signals.  Runs while a
+ *        constellation of the epoch is undecided; the freshness test is the apply
+ *        site's, as in @c observeCodeBiasGaps_.  No-op unarmed.
+ * @param obs The epoch's observations of the active systems.
+ */
+void RealTimeEngine::refreshLatchBiasCoverage_(const std::vector<RinexObservation>& obs) {
+    if (!config_.getNetworkConfig().closed_loop.code_latch_bias_coverage) return;
+    // Only while a constellation of this epoch is still undecided: the latch reads the set at
+    // that constellation's first epoch and never again.
+    bool undecided = false;
+    for (const auto& o : obs)
+        if (!ppp_model_->canonicalDecided(systemName(o.system))) { undecided = true; break; }
+    if (!undecided) return;
+
+    const SsrCorrectionStore& ssr = ssrStore();
+    const bool   gate    = config_.enableSsrBiasMaxAge();
+    const double max_age = config_.getSsrBiasMaxAge() * config_.getSsrBiasStaleHoldFactor();
+    std::set<std::pair<std::string, std::string>> pairs;
+    for (const auto& o : obs) {
+        for (const auto& kv : o.measurements) {
+            const std::string& sig = kv.first;
+            if (sig.size() < 3 || obsTypeOf(sig) != ObsType::Code) continue;
+            const bool has = gate ? ssr.hasCodeBias(o.satellite, sig, o.time, max_age)
+                                  : ssr.hasCodeBias(o.satellite, sig);
+            if (has) pairs.emplace(o.satellite, sig);
+        }
+    }
+    ppp_model_->setLatchCodeBiasCoverage(std::move(pairs));
+}
+
+/**
+ * @brief The gap edges of this epoch: for every code signal of a modelled satellite the
+ *        stream corrects, whether its code bias is present; logs and traces each edge.
+ *        Runs with the datum-break reactions, before the update. No-op unarmed.
+ * @param ctx Epoch context; @c modeled_obs and @c current_time are read.
+ */
 void RealTimeEngine::observeCodeBiasGaps_(RtEpochContext& ctx) {
     const CodeBiasGap::Mode mode = codeBiasGapModeFromString(config_.getSsrCodeBiasGapResponse());
     if (mode == CodeBiasGap::Mode::Off) return;
@@ -59,6 +103,10 @@ void RealTimeEngine::observeCodeBiasGaps_(RtEpochContext& ctx) {
                 : "stays in the update (revalidate: the open edge writes nothing)",
             code_bias_gap_.config().window_ep, code_bias_gap_.config().revalidate_ep,
             CodeBiasGap::kReleaseCycles);
+        if (config_.ssrCodeBiasGapAntenna())
+            log_manager_.getLogger("rt_engine")->info(
+                "[RT] Code-bias gap response: the test's code and phase carry the model's antenna "
+                "corrections of each band (processing.ssr_code_bias_gap_antenna).");
     }
 
     const SsrCorrectionStore& ssr = ssrStore();
@@ -95,6 +143,11 @@ void RealTimeEngine::observeCodeBiasGaps_(RtEpochContext& ctx) {
     flushCodeBiasGapEvents_();
 }
 
+/**
+ * @brief Add the code rows without their bias to the update's exclusions (mode full).
+ *        The BSSD pivot's rows are kept in and counted. No-op unless armed in full.
+ * @param excluded Row keys ("<sat>_<signal>") held out of the update (written).
+ */
 void RealTimeEngine::addCodeBiasGapExclusions_(std::set<std::string>& excluded) {
     if (!code_bias_gap_.armed()) return;
     const auto keys = code_bias_gap_.excludedRowKeys();
@@ -111,6 +164,14 @@ void RealTimeEngine::addCodeBiasGapExclusions_(std::set<std::string>& excluded) 
     code_bias_gap_.notePivotKept(n_pivot);
 }
 
+/**
+ * @brief After the update and before the integer search: test the holds of every
+ *        satellite in its re-validation window against the returned code, re-float a
+ *        satellite whose hold is more than half a wide-lane cycle off, then bar the
+ *        unheld ambiguities of the barred satellites from the search (mode full).
+ *        No-op unarmed.
+ * @param ctx Epoch context; @c modeled_obs and @c current_time are read.
+ */
 void RealTimeEngine::revalidateCodeBiasGaps_(RtEpochContext& ctx) {
     if (!code_bias_gap_.armed()) return;
 
@@ -122,15 +183,21 @@ void RealTimeEngine::revalidateCodeBiasGaps_(RtEpochContext& ctx) {
     const bool   gate    = config_.enableSsrBiasMaxAge();
     const double max_age = config_.getSsrBiasMaxAge() * config_.getSsrBiasStaleHoldFactor();
     const PppUtils& utils = ppp_model_->pppUtils();
-    const Eigen::VectorXd x = state_manager_->getStateVector();
+    Eigen::VectorXd x = state_manager_->getStateVector();
+    // The detached hold: "held" is read on the float conditioned on the held integers (empty: the state's own).
+    Eigen::MatrixXd P_held;
+    if (detachedHoldActive()) heldView_(x, P_held);
+    auto varianceOf = [&](int i) { return P_held.size() > 0 ? P_held(i, i) : state_manager_->getStateVariance(i); };
     auto log = log_manager_.getLogger("rt_engine");
 
     // --- Test the holds of the satellites in their window ---
     if (!window_sats.empty()) {
         // d = held wide lane - corrected Melbourne-Wubbena, for every held satellite with clean
         // code this epoch; the per-system median then removes the receiver's wide-lane bias and
-        // the frame's pivot.
-        std::map<std::string, double> d;
+        // the frame's pivot.  With the antenna corrections in d, d_raw is the same without them, for
+        // the counters and the log.
+        const bool antenna = config_.ssrCodeBiasGapAntenna();
+        std::map<std::string, double> d, d_raw;
         for (const auto& obs : ctx.modeled_obs) {
             const std::string& sat = obs.satellite;
             // One phase signal per band (the lexically smallest with its code), two lowest bands.
@@ -167,8 +234,8 @@ void RealTimeEngine::revalidateCodeBiasGaps_(RtEpochContext& ctx) {
             const int i1 = state_manager_->getAmbiguityIndex(StateKeys::makeAmbiguityKey(sat, s1));
             const int i2 = state_manager_->getAmbiguityIndex(StateKeys::makeAmbiguityKey(sat, s2));
             if (i1 < 0 || i2 < 0 || i1 >= x.size() || i2 >= x.size()) continue;
-            const double v1 = state_manager_->getStateVariance(i1);
-            const double v2 = state_manager_->getStateVariance(i2);
+            const double v1 = varianceOf(i1);
+            const double v2 = varianceOf(i2);
             if (!(v1 < kHeldVarianceM2) || !(v2 < kHeldVarianceM2)) continue;
             const double n1 = x(i1) / lam1, n2 = x(i2) / lam2;
             if (std::abs(n1 - std::round(n1)) > kHeldIntegerTolCyc
@@ -177,18 +244,35 @@ void RealTimeEngine::revalidateCodeBiasGaps_(RtEpochContext& ctx) {
             const double f1 = Constants::SPEED_OF_LIGHT / lam1;
             const double f2 = Constants::SPEED_OF_LIGHT / lam2;
             if (!(std::abs(f1 - f2) > 1.0)) continue;
-            const double mw = CodeBiasGap::correctedMelbourneWubbena(
-                f1, f2, obs.observed.at(s1), obs.observed.at(s2), obs.observed.at(c1),
-                obs.observed.at(c2), pb1->bias_m, pb2->bias_m, cb1, cb2);
-            d[sat] = (std::round(n1) - std::round(n2)) - mw;
+            CodeBiasGap::HeldLane lane;
+            lane.f1 = f1;  lane.f2 = f2;
+            lane.n1 = std::round(n1);  lane.n2 = std::round(n2);
+            lane.phi1_m = obs.observed.at(s1);  lane.phi2_m = obs.observed.at(s2);
+            lane.p1_m = obs.observed.at(c1);  lane.p2_m = obs.observed.at(c2);
+            lane.pb1_m = pb1->bias_m;  lane.pb2_m = pb2->bias_m;
+            lane.cb1_m = cb1;  lane.cb2_m = cb2;
+            if (antenna) {
+                // The model's value of the same four observations; without all four no test.
+                const auto m1 = obs.modeled.find(s1), m2 = obs.modeled.find(s2);
+                const auto k1 = obs.modeled.find(c1), k2 = obs.modeled.find(c2);
+                const auto none = obs.modeled.end();
+                if (m1 == none || m2 == none || k1 == none || k2 == none) continue;
+                lane.mod_phi1_m = m1->second;  lane.mod_phi2_m = m2->second;
+                lane.mod_p1_m = k1->second;  lane.mod_p2_m = k2->second;
+                d_raw[sat] = CodeBiasGap::laneMinusCode(lane, false);
+            }
+            d[sat] = CodeBiasGap::laneMinusCode(lane, antenna);
         }
         const std::map<std::string, double> off = CodeBiasGap::medianRemoved(d);
+        const std::map<std::string, double> off_raw = CodeBiasGap::medianRemoved(d_raw);
+        auto offsetOf = [](const std::map<std::string, double>& m, const std::string& sat) {
+            const auto it = m.find(sat);
+            return it == m.end() ? std::nullopt : std::optional<double>(it->second);
+        };
 
         std::vector<std::string> release;
         for (const auto& sat : window_sats) {
-            const auto it = off.find(sat);
-            const auto verdict = code_bias_gap_.sample(
-                sat, it == off.end() ? std::nullopt : std::optional<double>(it->second));
+            const auto verdict = code_bias_gap_.sample(sat, offsetOf(off, sat), offsetOf(off_raw, sat));
             if (verdict && *verdict == CodeBiasGap::EventKind::Released) release.push_back(sat);
         }
         if (!release.empty()) {
@@ -241,6 +325,11 @@ void RealTimeEngine::flushCodeBiasGapEvents_() {
     const auto& events = code_bias_gap_.events();
     if (events.empty()) return;
     auto log = log_manager_.getLogger("rt_engine");
+    // A verdict's mean without the antenna corrections, when they are in the test; else nothing.
+    auto rawMean = [](const CodeBiasGap::Event& e) {
+        return e.raw_mean_cyc
+            ? fmt::format("; {:+.3f} without the antenna corrections", *e.raw_mean_cyc) : std::string();
+    };
     for (const auto& e : events) {
         const char* name = codeBiasGapEventName(e.kind);
         switch (e.kind) {
@@ -256,11 +345,12 @@ void RealTimeEngine::flushCodeBiasGapEvents_() {
             break;
         case CodeBiasGap::EventKind::Validated:
             log->info("[RT] Code-bias gap: hold of {} VALIDATED (mean offset {:+.3f} cycle over {} "
-                      "epochs)", e.sat, e.mean_cyc, e.n);
+                      "epochs{})", e.sat, e.mean_cyc, e.n, rawMean(e));
             break;
         case CodeBiasGap::EventKind::Released:
             log->info("[RT] Code-bias gap: hold of {} RELEASED (mean offset {:+.3f} cycle over {} "
-                      "epochs, beyond {:.1f})", e.sat, e.mean_cyc, e.n, CodeBiasGap::kReleaseCycles);
+                      "epochs, beyond {:.1f}{})", e.sat, e.mean_cyc, e.n, CodeBiasGap::kReleaseCycles,
+                      rawMean(e));
             break;
         case CodeBiasGap::EventKind::Expired:
             log->info("[RT] Code-bias gap: window of {} ended without a verdict", e.sat);
@@ -271,7 +361,26 @@ void RealTimeEngine::flushCodeBiasGapEvents_() {
     code_bias_gap_.clearEvents();
 }
 
+/**
+ * @brief The run-end lines of the code latch that counts on the stream's code biases (silent unless
+ *        network.closed_loop.code_latch_bias_coverage) and of the code-bias gap response (silent unless
+ *        processing.ssr_code_bias_gap_response).  Printed by @c logUserRunEndReport and @c flush().
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logCodeBiasGapSummary(const char* tag) const {
+    // The first-epoch latch counted on the stream's code biases, before the gap line: the
+    // rule decides which code each band carries, the gap response then sees what is left.
+    if (config_.getNetworkConfig().closed_loop.code_latch_bias_coverage) {
+        const auto& b = ppp_model_->latchBiasCoverageCounters();
+        log_manager_.getLogger("rt_engine")->info(
+            "[RT] Code latch counted on the stream's code biases ({}, "
+            "network.closed_loop.code_latch_bias_coverage): code cells ruled {} (moved {}) / fallen "
+            "back {} (no stream code bias on the band); satellites without the moved latch's code {}{}",
+            tag, b.ruled, b.moved, b.fallback, b.sats_without_code,
+            !b.armed ? "; INERT: no coverage set reached the latch"
+                     : (b.ruled == 0 ? "; INERT: no stream code bias reached the latch" : ""));
+    }
     if (!code_bias_gap_.armed()) return;   // silent unless armed (byte-identical)
     const auto& c = code_bias_gap_.counters();
     log_manager_.getLogger("rt_engine")->info(
@@ -282,6 +391,14 @@ void RealTimeEngine::logCodeBiasGapSummary(const char* tag) const {
         tag, codeBiasGapModeName(code_bias_gap_.config().mode), c.opened, c.closed, c.gap_epochs,
         c.rows_excluded, c.pivot_kept, c.barred_epochs, c.windows, c.validated, c.released,
         c.expired, c.tested_epochs, code_bias_gap_.closureHolds() ? "HOLDS" : "BROKEN");
+    if (!config_.ssrCodeBiasGapAntenna()) return;
+    log_manager_.getLogger("rt_engine")->info(
+        "[RT] Code-bias gap response ({}), antenna corrections in the test: {} held epochs; largest "
+        "move of a tested offset {:+.3f} cycle ({}); holds kept that the test without them would "
+        "release {}, holds released that it would keep {}{}",
+        tag, c.antenna_epochs, c.antenna_max_cyc,
+        c.antenna_max_sat.empty() ? std::string("none") : c.antenna_max_sat, c.antenna_kept,
+        c.antenna_released, c.antenna_epochs == 0 ? "; INERT: no hold was tested" : "");
 }
 
 }  // namespace GnssProcessor

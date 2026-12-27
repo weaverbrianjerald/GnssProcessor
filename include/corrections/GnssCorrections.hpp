@@ -191,6 +191,38 @@ namespace GnssProcessor {
             bool* broadcast_grade = nullptr) const;
 
         /**
+         * @brief The broadcast record a broadcast-referenced network wire's clock refers to.
+         *
+         * On a wire whose store declares @c SsrCorrectionStore::broadcastReferencedWire (S line "brdc:<nav>",
+         * a network on the broadcast orbit and clock), each clock record corrects the broadcast clock of the
+         * record it is stamped with and carries no orbit: the network evaluated that record's orbit too.  The
+         * record is fetched with the clock application's own freshness window (@ref getSatelliteClockCorrection),
+         * so the orbit is pinned to the record whose clock correction is applied.
+         *
+         * @param satellite Satellite identifier ("G01").
+         * @param time      Query epoch.
+         * @return The stamped record's IODE (SSR convention); -1 when the store does not declare the wire, when no
+         *         clock record is fresh, or when the record carries no stamp.
+         */
+        int broadcastWireStampedIode(const std::string& satellite, const GnssTime& time) const;
+
+        /**
+         * @brief The broadcast record a stamped-clock wire's clock refers to, for the rule that leaves out a
+         *        satellite whose record is not held.
+         *
+         * As @ref broadcastWireStampedIode, on every wire whose store declares
+         * @c SsrCorrectionStore::stampedClockWire: a "brdc:" wire and a "sp3+brdc:" wire (precise orbit,
+         * broadcast clock), whose orbit is not pinned to the record.  Same freshness window as the clock
+         * application, so the record tested is the record whose clock correction would be applied.
+         *
+         * @param satellite Satellite identifier ("G01").
+         * @param time      Query epoch.
+         * @return The stamped record's IODE (SSR convention); -1 when the store declares neither wire, when no
+         *         clock record is fresh, or when the record carries no stamp.
+         */
+        int stampedClockIode(const std::string& satellite, const GnssTime& time) const;
+
+        /**
          * @brief Interpolate clock values from clock samples.
          * @param satellite Satellite identifier string.
          * @param time Epoch for interpolation.
@@ -294,7 +326,9 @@ namespace GnssProcessor {
          * port of the IERS dehanttideinel routine (Step 1 in-phase degree 2/3,
          * Step 1 out-of-phase diurnal/semidiurnal + L1, Step 2 diurnal
          * Table 7.3a and long-period Table 7.3b); the permanent tide is
-         * retained (not removed), matching the IGS/ITRF convention.
+         * retained (not removed), matching the IGS/ITRF convention.  One sign
+         * of the diurnal table's east part is set with
+         * @ref setSolidEarthTideIers2007Sign.
          */
         double computeSolidEarthTide(const Eigen::Vector3d& receiver_pos, const Eigen::Vector3d& sat_pos,
             const Eigen::Vector3d& sun_pos, const Eigen::Vector3d& moon_pos,
@@ -315,11 +349,23 @@ namespace GnssProcessor {
          * @param jc   Julian centuries from J2000 (TT≈UT at tide precision),
          *             including the intra-day fraction.
          * @param fhr  UT fractional hour of day (supplies the diurnal τ term).
+         * @param iers_2007_sign The sign of @ref setSolidEarthTideIers2007Sign.
          * @return Station displacement vector in ECEF (meters).
          */
         static Eigen::Vector3d computeSolidEarthTideDisplacement(
             const Eigen::Vector3d& xSta, const Eigen::Vector3d& xSun,
-            const Eigen::Vector3d& xMon, double jc, double fhr);
+            const Eigen::Vector3d& xMon, double jc, double fhr, bool iers_2007_sign);
+
+        /**
+         * @brief Which sign the solid tide's second step gives the out-of-phase
+         *        part of the east component in the diurnal band.
+         * @param on True subtracts it, as the IERS routine (STEP2DIU of
+         *           dehanttideinel) does since its correction of 20 June 2007 and
+         *           as its published test vector needs; false adds it, as the
+         *           routine did before, and keeps the original evaluation bit
+         *           for bit.  The two differ by at most 0.16 mm of east.
+         */
+        void setSolidEarthTideIers2007Sign(bool on) { solid_tide_iers_2007_sign_ = on; }
 
         /**
          * @brief Compute ocean tide correction (ECEF displacement).
@@ -521,6 +567,67 @@ namespace GnssProcessor {
          */
         void setSatStateProvider(SatStateProvider provider) { sat_state_provider_ = std::move(provider); }
 
+        /**
+         * @brief The raw (wrapped) wind-up angle of one geometry, touching no accumulator, counter or trace.
+         *
+         * The angle computePhaseWindUp starts from, with the same sign rule and satellite frame, for callers that
+         * difference two epochs themselves and keep their own continuity (the user's 1 s carry, card U1S).  The
+         * accumulated state the filter reads is left exactly as it was.
+         *
+         * @param[in]  satellite              Satellite identifier.
+         * @param[in]  system                 Satellite system.
+         * @param[in]  rx_pos                 Receiver ECEF position (meters).
+         * @param[in]  sat_pos                Satellite ECEF position (meters).
+         * @param[in]  sun_pos                Sun ECEF position (meters).
+         * @param[in]  sat_vel                Satellite ECEF velocity (m/s).
+         * @param[in]  correct_velocity_frame See computePhaseWindUp.
+         * @param[in]  noon_turn_law          See computePhaseWindUp; null for the nominal attitude.
+         * @param[out] angle_rad              The angle in (-pi, pi] when true is returned.
+         * @return False for a degenerate line of sight, receiver or dipole.
+         */
+        bool rawWindUpAngle(const std::string& satellite, System system, const Eigen::Vector3d& rx_pos,
+            const Eigen::Vector3d& sat_pos, const Eigen::Vector3d& sun_pos, const Eigen::Vector3d& sat_vel,
+            bool correct_velocity_frame, const SatAttitude::NoonTurnLaw* noon_turn_law, double& angle_rad) const;
+
+        /**
+         * @brief The least age window (s) of this instance's SSR lookups; 0 (the default) leaves every lookup as
+         *        configured.  Above 0, the satellite clock overlay (@ref getSatelliteClockCorrection) and the SSR
+         *        orbit of the geometry that owns this instance are applied up to this age, in both directions,
+         *        where the configured window (processing.ssr_max_age_s and the stale-hold factor) is smaller.
+         *
+         * Set only inside @ref ScopedSsrAgeWindowFloor, by the user's 1 s carry (network.closed_loop.cadence
+         * "network_epochs"): the carry differences its model between the anchor and the current second, and both
+         * ends must use one correction record however old, or the difference is wrong by the correction itself
+         * (past 30 s the current end lost its clock overlay while the anchor end kept it: 0.36 m on COVL).  The
+         * filter never runs inside the scope.
+         *
+         * @return The floor in seconds (0 when no carry scope is open).
+         */
+        double ssrAgeWindowFloor() const { return ssr_age_window_floor_s_; }
+
+        /**
+         * @brief Opens a scope in which @ref ssrAgeWindowFloor is @p floor_s, restoring the earlier value at its end.
+         *        Not copyable; one thread (the engine's).
+         */
+        class ScopedSsrAgeWindowFloor {
+        public:
+            /**
+             * @param corrections The instance whose lookups the scope widens (the geometry's own).
+             * @param floor_s     The floor in seconds.
+             */
+            ScopedSsrAgeWindowFloor(const GnssCorrections& corrections, double floor_s)
+                : corrections_(corrections), previous_s_(corrections.ssr_age_window_floor_s_) {
+                corrections_.ssr_age_window_floor_s_ = floor_s;
+            }
+            ~ScopedSsrAgeWindowFloor() { corrections_.ssr_age_window_floor_s_ = previous_s_; }
+            ScopedSsrAgeWindowFloor(const ScopedSsrAgeWindowFloor&) = delete;
+            ScopedSsrAgeWindowFloor& operator=(const ScopedSsrAgeWindowFloor&) = delete;
+
+        private:
+            const GnssCorrections& corrections_;
+            double previous_s_;
+        };
+
         /// @brief Counters of the gap bridge (all zero unless computePhaseWindUp ran with a bridge).
         /// @return Reference to this instance's (per-receiver) bridge counters; valid for its lifetime.
         const WindUpBridge::Counters& windUpBridgeCounters() const { return wu_bridge_counters_; }
@@ -591,6 +698,18 @@ namespace GnssProcessor {
          */
         bool loadOceanTideFromEot20(const std::string& nc_path,
                                     const Eigen::Vector3d& station_ecef);
+
+        /**
+         * @brief Read what loadOceanTideFromEot20() would load, without loading it, for a
+         *        caller that checks or changes it first (setOceanTideCoefficients()).
+         * @param nc_path       Path to EOT20_load.nc.
+         * @param station_ecef  Receiver ECEF position (meters).
+         * @param[out] coeffs   The grid's coefficients at the station.
+         * @return True if synthesis succeeded.
+         */
+        bool readOceanTideFromEot20(const std::string& nc_path,
+                                    const Eigen::Vector3d& station_ecef,
+                                    OtlStationCoefficients& coeffs) const;
 
         /**
          * @brief Check whether station-specific OTL coefficients are available.
@@ -701,6 +820,9 @@ namespace GnssProcessor {
         // simulator's shared-provider fan-out runs one process per station for
         // this reason.  Re-key to (station, satellite) before sharing an instance.
         mutable std::unordered_map<std::string, WindUpState> prev_windup_;
+
+        /// The least SSR age window (s) while a ScopedSsrAgeWindowFloor is open, else 0 (@ref ssrAgeWindowFloor).
+        mutable double ssr_age_window_floor_s_{ 0.0 };
 
         /// Satellite-state source of the gap bridge (see @ref setSatStateProvider); empty by default.
         SatStateProvider sat_state_provider_;
@@ -940,6 +1062,8 @@ namespace GnssProcessor {
         // satellite so multi-signal / multi-pass calls emit one row per epoch.
         mutable std::ofstream windup_trace_;
         mutable std::unordered_map<std::string, double> windup_trace_epoch_;
+
+        bool solid_tide_iers_2007_sign_{ false };  ///< See @ref setSolidEarthTideIers2007Sign.
 
         OceanTideModel ocean_tide_model_;  ///< Ocean tidal loading model
 

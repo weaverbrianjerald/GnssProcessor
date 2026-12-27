@@ -18,3 +18,8 @@ gnss_processor.exe config/baseline_multi.json
 | `baseline_multi.json` | Baseline-Multi | Custom (drop in `baseline.rovers`) | Same tuning as Baseline-Single, star topology |
 
 For per-field documentation see [`docs/CONFIG.md`](../docs/CONFIG.md).
+
+`live/live_producer.json` is not a config: it is the live posture, an overlay of the keys a live run sets on top of a
+network file (the producer) and its live user, one reason per key. `scripts/live_posture.py apply` writes the arm
+(`--resume` for a start from a snapshot); `show` lists each key with the base's value and the live one. It changes no
+reference file and `make_golden_config.py` does not read it.

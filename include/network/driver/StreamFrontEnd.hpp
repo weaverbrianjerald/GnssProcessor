@@ -12,8 +12,8 @@
  * by-station map key downstream), and feeds the wait-budget
  * @c NetworkStreamAligner.  Aligned epochs reach the solve thread through the
  * bounded @c SyncedEpochQueue, whose backpressure drops whole epochs, oldest
- * first.  Bytes are never dropped, so framer and decoder state stay coherent
- * under any solve lag.
+ * first.  A slow solve never makes the front end drop bytes, so framer and decoder state stay
+ * coherent; an NTRIP or TCP client drops its oldest bytes only when the sweep leaves 4 MB unread.
  *
  * Station identity: the MSM decoder has no station concept, so N streams
  * decoded through one parser would merge into one station.  Here every frame
@@ -193,10 +193,10 @@ public:
 private:
     /// Minimal per-lane byte source (NTRIP / TCP / RTCM3 dump file).
     ///
-    /// A deliberate small duplicate of the file-local @c RealtimeStream in
-    /// ApplicationRealtime.cpp.  That class is private to the single-rover
-    /// driver TU, and moving it out would change a validated RT path.
-    /// Consolidating the two into a shared realtime/ transport seam is open
+    /// A small duplicate of @c RealtimeStream (realtime/RealtimeStream.hpp), the byte source
+    /// of the single-receiver streaming paths (@c Application::runRealTime and
+    /// @c Application::runClosedLoopLive).  The duplicate dates from when that class was
+    /// private to ApplicationRealtime.cpp; moving the lanes to the shared class is open
     /// follow-up work.
     struct LaneByteSource {
         enum class Kind { Ntrip, Tcp, File };

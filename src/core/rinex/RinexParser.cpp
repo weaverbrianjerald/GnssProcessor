@@ -1,4 +1,6 @@
 #include "rinex/RinexParser.hpp"
+#include "config/BandIdentityConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
 #include "products/ProductParser.hpp"
 #include "math/Coordinates.hpp"
 #include "math/TimeUtils.hpp"
@@ -7,9 +9,12 @@
 #include <stdexcept>
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <set>
+#include <string_view>
 #include "logging/SafeLogger.hpp"
 #include "common/Constants.hpp"
+#include "common/GnssIdentity.hpp"   // rinexLetter (the system in the intake's log line)
 #include "common/PppTypes.hpp"
 
 namespace GnssProcessor {
@@ -120,6 +125,43 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief Convert an observation field (already trimmed) to a double: the value std::stod gives.
+         *
+         * The fields of an observation record are F14.3: a sign only when negative (Doppler, some phases), digits
+         * and one decimal point, blank when the observation is missing (the callers skip blanks before this). No
+         * exponent is written in an observation record (the D exponent of the navigation records is parsed by
+         * ProductParser, not here). A field made only of the characters "-0123456789." that std::from_chars reads
+         * to its end is converted by std::from_chars: both it and std::stod (strtod) round a decimal string
+         * correctly, so the double is the same. Anything else (a '+', an exponent, inner blanks, "nan", a hex
+         * form, trailing characters, an out-of-range value) goes through std::stod exactly as before, with its
+         * exceptions.
+         * @param s The trimmed field.
+         * @return The value.
+         * @throws std::invalid_argument, std::out_of_range As std::stod.
+         */
+        double obsFieldToDouble(std::string_view s) {
+            const bool plain = !s.empty() && s.find_first_not_of("-0123456789.") == std::string_view::npos;
+            if (plain) {
+                double v = 0.0;
+                const char* const end = s.data() + s.size();
+                const auto r = std::from_chars(s.data(), end, v);
+                if (r.ec == std::errc() && r.ptr == end) return v;
+            }
+            return std::stod(std::string(s));
+        }
+
+        /**
+         * @brief The field with leading and trailing characters of @p ws removed (empty when the field is all
+         *        @p ws): the same characters trimInPlace and the v3 erase pair removed.
+         */
+        std::string_view trimmedView(std::string_view s, const char* ws) {
+            const auto first = s.find_first_not_of(ws);
+            if (first == std::string_view::npos) return {};
+            const auto last = s.find_last_not_of(ws);
+            return s.substr(first, last - first + 1);
+        }
+
+        /**
          * @brief Parse an integer from a fixed-width substring; returns false on blank/invalid.
          */
         bool parseFixedInt(const std::string& line, size_t off, size_t len, int& out) {
@@ -156,6 +198,21 @@ namespace GnssProcessor {
             case 'S': return System::SBAS;
             default:  return System::Unknown;
             }
+        }
+
+        /**
+         * @brief Whether a record holds Doppler alone.
+         *
+         * The band identity check has the parser keep the Doppler.  A satellite with no code and no phase was dropped
+         * before, and is dropped still, so that the check changes nothing in the epoch's satellites.
+         *
+         * @param obs The record.
+         * @return True when every observation of it is a Doppler.
+         */
+        bool dopplerOnly(const RinexObservation& obs) {
+            for (const auto& kv : obs.measurements)
+                if (kv.first.empty() || kv.first[0] != 'D') return false;
+            return true;
         }
     } // anonymous namespace
 
@@ -205,6 +262,10 @@ namespace GnssProcessor {
      *     - Builds the `observations_` vector of `RinexObservation` and sets
      *       `time_of_first_obs_`; stops early at the parse window set by
      *       `setMaxObservationSpanSeconds()`.
+     *     - In RINEX 3 and 4, skips each event record (epoch flag 2 to 6) by its own
+     *       count of lines.  A record without a time (flag in column 32, count in
+     *       columns 33 to 35) is recognized by its blank time and skipped by the
+     *       count read from those columns.
      *     - Stores GLONASS measurements as recorded: the call to
      *       `rescaleGlonassMeasurement(...)` is commented out.
      *     - Assigns measurement variances from `config_.getDefaultMeasurementNoise()`
@@ -216,6 +277,7 @@ namespace GnssProcessor {
      *         false on any error or when no observations were produced.
      */
     bool RinexParser::parse() {
+        const bool drop_doppler_only = bandIdentityConfig(config_.getNetworkConfig().band_identity).readsDoppler();
         std::filesystem::path rinex_path = config_.getObservationPath();
         if (rinex_path.empty() || !std::filesystem::exists(rinex_path)) {
             log_manager_.getLogger("rinex_parser")->error("Observation RINEX file path invalid or does not exist: {}", rinex_path.string());
@@ -249,6 +311,7 @@ namespace GnssProcessor {
             zero_sentinels_skipped_ = 0;
             header_ = RinexHeader(); // Reset header
             applied_obs_code_renames_.clear();
+            v2_engine_codes_.clear();
             time_of_first_obs_ = GnssTime{ 0, 0.0 };
             glonass_freq_slots_.clear();
             bool is_rinex_3x = false;
@@ -256,6 +319,8 @@ namespace GnssProcessor {
             std::vector<std::string> current_obs_types;
 
             std::string line;
+            std::string obs_buf;   // RINEX 2: one satellite's observation block (reused)
+            std::string oline;     // RINEX 2: one line of that block (reused)
             bool in_header = true;
             bool first_epoch = true;
 
@@ -380,26 +445,7 @@ namespace GnssProcessor {
                         }
                         // The network's phase-family intake (setObsCodeRenames): declared codes read under their
                         // family's name, unless the file declares that name too.
-                        if (const auto rn = obs_code_renames_.find(current_system); rn != obs_code_renames_.end()) {
-                            const std::vector<std::string> declared = current_obs_types;
-                            std::string renamed, kept;
-                            for (std::string& code : current_obs_types) {
-                                const auto to = rn->second.find(code);
-                                if (to == rn->second.end()) continue;
-                                if (std::find(declared.begin(), declared.end(), to->second) != declared.end()) {
-                                    kept += (kept.empty() ? "" : " ") + code;
-                                    continue;
-                                }
-                                renamed += (renamed.empty() ? "" : " ") + code + ">" + to->second;
-                                applied_obs_code_renames_[current_system].emplace_back(code, to->second);
-                                code = to->second;
-                            }
-                            if (!renamed.empty() || !kept.empty())
-                                log_manager_.getLogger("rinex_parser")->info(
-                                    "Phase-family intake for system {}: read as {}{}{}", sys,
-                                    renamed.empty() ? "(none)" : renamed, kept.empty() ? "" : "; kept (both declared): ",
-                                    kept);
-                        }
+                        applyObsCodeRenames_(current_system, sys, current_obs_types);
                         if (!current_obs_types.empty()) {
                             header_.obs_types[current_system] = current_obs_types;
                             std::string obs_types_str;
@@ -676,15 +722,31 @@ namespace GnssProcessor {
                     // Parse observation data
                     if (is_rinex_3x) {
                         if (line.length() < 26 || line[0] != '>') continue;
+                        // An event record (flag 2 to 5) may leave the time blank, as the header-information
+                        // record that closes some daily files does (">", blanks, "4210": flag 4, 210 lines).
+                        // Read word by word, its flag and count would be taken for the year and the rest left
+                        // unread, so it is skipped here by the count in its fixed columns (flag in column 32,
+                        // count in 33 to 35; RINEX 3 and 4), and the records after it are read.
+                        if (line.find_first_not_of(' ', 1) >= 31) {
+                            int event_flag = 0;
+                            int event_lines = 0;
+                            parseFixedInt(line, 31, 1, event_flag);
+                            parseFixedInt(line, 32, 3, event_lines);
+                            log_manager_.getLogger("rinex_parser")->debug(
+                                "Skipping event record without a time (flag {}, {} lines): {}",
+                                event_flag, event_lines, line);
+                            for (int i = 0; i < event_lines && std::getline(file, line); ++i) {}
+                            continue;
+                        }
                         std::istringstream iss(line);
-                        char marker;
-                        int year, month, day, hour, min, flag;
-                        double sec;
-                        int num_sats;
+                        char marker = '\0';
+                        int year = 0, month = 0, day = 0, hour = 0, min = 0, flag = 0;
+                        double sec = 0.0;
+                        int num_sats = 0;   // stays 0 when the line ends before the count
                         iss >> marker >> year >> month >> day >> hour >> min >> sec >> flag >> num_sats;
                         if (!iss || marker != '>' || flag > 1) {
                             log_manager_.getLogger("rinex_parser")->debug("Skipping invalid epoch line: {}", line);
-                            for (int i = 0; i < num_sats; ++i) std::getline(file, line);
+                            for (int i = 0; i < num_sats && std::getline(file, line); ++i) {}
                             continue;
                         }
                         GnssTime epoch_time = TimeUtils::GnssTimeFromDate(year, month, day, hour, min, sec, header_.time_system);
@@ -736,12 +798,11 @@ namespace GnssProcessor {
                             obs.time = epoch_time;
                             obs.receiver_id = header_.marker_name;
 
-                            auto obs_types = header_.obs_types[system];
+                            const auto& obs_types = header_.obs_types[system];
                             // Share one obs-code layout across every observation of this
                             // system (codes stored once); pre-size the flat value stores so
                             // the operator[] writes below hit existing indices.
                             obs.attachLayout(getObsLayout(system, obs_types));
-                            std::istringstream data_iss(line.substr(3));
                             for (size_t j = 0; j < obs_types.size(); ++j) {
                                 // Apply the processing.rinex_types filter: skip any
                                 // observation whose RINEX-3 type letter (C/L/D/S)
@@ -756,19 +817,16 @@ namespace GnssProcessor {
                                 if (start_pos + 16 > line.length()) {
                                     continue; // Incomplete observation data
                                 }
-                                std::string field = line.substr(start_pos, 16);
-                                std::string value_str = field.substr(0, 14);
-                                std::string lli_str = field.substr(14, 1);
-                                std::string snr_str = field.substr(15, 1);
-
-                                // Trim whitespace from value_str
-                                value_str.erase(0, value_str.find_first_not_of(" \t"));
-                                value_str.erase(value_str.find_last_not_of(" \t") + 1);
+                                // Views into the line: the 14-character value (trimmed of blanks and
+                                // tabs) and the LLI character; the SNR character is not consumed.
+                                const std::string_view field(line.data() + start_pos, 16);
+                                const std::string_view value_str = trimmedView(field.substr(0, 14), " \t");
+                                const char lli_c = field[14];
                                 if (value_str.empty()) {
                                     continue; // Empty observation
                                 }
                                 try {
-                                    double value = std::stod(value_str);
+                                    double value = obsFieldToDouble(value_str);
                                     // RINEX 3 zero-sentinel guard, armed by
                                     // processing.rinex_skip_zero_values (off by
                                     // default; docs/record/SPEC_rinex_zero_sentinel.md): the
@@ -838,19 +896,15 @@ namespace GnssProcessor {
                                     }
 
                                     obs.variances[obs_types[j]] = variance;
-                                    if (!lli_str.empty() && lli_str.find_first_of("0123456789") != std::string::npos) {
-                                        obs.lli_flags[obs_types[j]] = std::stoi(lli_str);
-                                    }
-                                    else {
-                                        obs.lli_flags[obs_types[j]] = 0;
-                                    }
+                                    // A digit is the flag (std::stoi of the one character); anything else is 0.
+                                    obs.lli_flags[obs_types[j]] = (lli_c >= '0' && lli_c <= '9') ? lli_c - '0' : 0;
                                 }
                                 catch (const std::exception& e) {
                                     log_manager_.getLogger("rinex_parser")->debug("Invalid observation value for {} {}: {}", sat_id, obs_types[j], e.what());
                                 }
                             }
-                            if (!obs.measurements.empty()) {
-                                observations_.push_back(obs);
+                            if (!obs.measurements.empty() && !(drop_doppler_only && dopplerOnly(obs))) {
+                                observations_.push_back(std::move(obs));
                             }
                         }
                     }
@@ -1017,12 +1071,12 @@ namespace GnssProcessor {
                         for (const auto& sat_id : sat_ids) {
                             // Read the per-satellite obs block into a single buffer, each line
                             // padded to 80 chars, so obs[j] sits at a fixed offset even when
-                            // the source file strips trailing whitespace.
-                            std::string obs_buf;
+                            // the source file strips trailing whitespace.  The buffer and the
+                            // line string are reused across satellites and epochs.
+                            obs_buf.clear();
                             obs_buf.reserve(80 * lines_per_sat);
                             bool short_block = false;
                             for (size_t k = 0; k < lines_per_sat; ++k) {
-                                std::string oline;
                                 if (!std::getline(file, oline)) {
                                     short_block = true;
                                     break;
@@ -1051,20 +1105,17 @@ namespace GnssProcessor {
                             obs.receiver_id = header_.marker_name;
 
                             // Share one obs-code layout per system.  RINEX 2 codes are
-                            // stored in their translated v3 form (see translateV2ObsCodeToV3
-                            // below), so the layout is built from the translated declared
-                            // list, once per system, then cached.
+                            // stored under their engine names (v2EngineCodes_: translated
+                            // to three characters, then the phase-family intake's renames),
+                            // so the layout is built from those names, once per system,
+                            // then cached.
+                            const std::vector<std::string>& engine_codes = v2EngineCodes_(system);
                             {
                                 auto cached = obs_layouts_.find(system);
                                 if (cached != obs_layouts_.end()) {
                                     obs.attachLayout(cached->second);
                                 } else {
-                                    std::vector<std::string> v3_codes;
-                                    v3_codes.reserve(n_obs_types);
-                                    for (size_t j = 0; j < n_obs_types; ++j)
-                                        v3_codes.push_back(
-                                            translateV2ObsCodeToV3(shared_obs_types[j], system));
-                                    obs.attachLayout(getObsLayout(system, v3_codes));
+                                    obs.attachLayout(getObsLayout(system, engine_codes));
                                 }
                             }
 
@@ -1086,15 +1137,15 @@ namespace GnssProcessor {
                                 const size_t base = line_idx * 80 + slot_idx * 16;
                                 if (base + 16 > obs_buf.size()) break;
 
-                                std::string value_str = obs_buf.substr(base, 14);
+                                const std::string_view value_str =
+                                    trimmedView(std::string_view(obs_buf).substr(base, 14), " \t\r\n");
                                 const char lli_c = obs_buf[base + 14];
                                 // (SNR strength indicator is at base+15; not currently consumed.)
 
-                                trimInPlace(value_str);
                                 if (value_str.empty()) continue;
 
                                 double value = 0.0;
-                                try { value = std::stod(value_str); }
+                                try { value = obsFieldToDouble(value_str); }
                                 catch (const std::exception&) {
                                     log_manager_.getLogger("rinex_parser")->debug(
                                         "Invalid v2 obs value '{}' for {} {}",
@@ -1104,10 +1155,10 @@ namespace GnssProcessor {
                                 // Per RINEX 2.x: 0.0 indicates "observation not made".
                                 if (value == 0.0) continue;
 
-                                // Translate the v2 2-char code into the v3 3-char form the
-                                // downstream pipeline (PppModel, MeasurementModel, etc.) expects.
-                                const std::string v3_code =
-                                    translateV2ObsCodeToV3(shared_obs_types[j], system);
+                                // The v2 2-char code under its engine name: the v3 3-char form
+                                // the downstream pipeline (PppModel, MeasurementModel, etc.)
+                                // expects, renamed by the phase-family intake (v2EngineCodes_).
+                                const std::string& v3_code = engine_codes[j];
 
                                 obs.measurements[v3_code] = value;
 
@@ -1126,8 +1177,8 @@ namespace GnssProcessor {
                                 obs.lli_flags[v3_code] = lli;
                             }
 
-                            if (!obs.measurements.empty()) {
-                                observations_.push_back(obs);
+                            if (!obs.measurements.empty() && !(drop_doppler_only && dopplerOnly(obs))) {
+                                observations_.push_back(std::move(obs));
                             }
                         }
                     }
@@ -1155,6 +1206,49 @@ namespace GnssProcessor {
             file.close();
             return false;
         }
+    }
+
+    void RinexParser::applyObsCodeRenames_(System system, const std::string& label, std::vector<std::string>& codes) {
+        const auto rn = obs_code_renames_.find(system);
+        if (rn == obs_code_renames_.end()) return;
+        const std::vector<std::string> declared = codes;
+        std::string renamed, kept;
+        for (std::string& code : codes) {
+            const auto to = rn->second.find(code);
+            if (to == rn->second.end()) continue;
+            if (std::find(declared.begin(), declared.end(), to->second) != declared.end()) {
+                kept += (kept.empty() ? "" : " ") + code;
+                continue;
+            }
+            renamed += (renamed.empty() ? "" : " ") + code + ">" + to->second;
+            applied_obs_code_renames_[system].emplace_back(code, to->second);
+            code = to->second;
+        }
+        if (!renamed.empty() || !kept.empty())
+            log_manager_.getLogger("rinex_parser")->info(
+                "Phase-family intake for system {}: read as {}{}{}", label,
+                renamed.empty() ? "(none)" : renamed, kept.empty() ? "" : "; kept (both declared): ",
+                kept);
+    }
+
+    const std::vector<std::string>& RinexParser::v2EngineCodes_(System system) {
+        if (const auto it = v2_engine_codes_.find(system); it != v2_engine_codes_.end()) return it->second;
+        // RINEX 2.x shares one type list across systems; the header parse stores it under every system.
+        const auto& shared = header_.obs_types[System::GPS];
+        std::vector<std::string> codes;
+        codes.reserve(shared.size());
+        for (const std::string& v2_code : shared) codes.push_back(translateV2ObsCodeToV3(v2_code, system));
+        applyObsCodeRenames_(system, std::string(1, rinexLetter(system)), codes);
+        return v2_engine_codes_.emplace(system, std::move(codes)).first->second;
+    }
+
+    std::vector<std::string> RinexParser::engineObsCodes(System system) const {
+        if (header_.version < 3.0) {
+            const auto it = v2_engine_codes_.find(system);
+            return it == v2_engine_codes_.end() ? std::vector<std::string>{} : it->second;
+        }
+        const auto it = header_.obs_types.find(system);
+        return it == header_.obs_types.end() ? std::vector<std::string>{} : it->second;
     }
 
     Eigen::Vector3d RinexParser::getArpPositionXyz() const {

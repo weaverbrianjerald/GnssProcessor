@@ -171,12 +171,23 @@ std::optional<SsrCorrectionStore::OrbitClockCorrection>
 SsrCorrectionStore::getOrbitClock(const std::string& sat,
                                   const GnssTime&    query_time,
                                   double             max_age_s) const {
-    SatRecord rec_copy;
+    // A snapshot, taken under the lock, of the four parts of the satellite's record that this function reads.
+    // The rest of the record (the code and phase biases with their maps, the URA, the slant ionosphere and the
+    // header) is not read here, so it is not copied.
+    struct OrbitClockParts {
+        std::optional<SsrOrbitCorrection>    orbit;
+        std::optional<SsrClockCorrection>    clock;
+        std::optional<SsrCombinedCorrection> combined;
+        std::optional<SsrHighRateClock>      hrclock;
+    } rec_copy;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto it = by_sat_.find(sat);
         if (it == by_sat_.end()) return std::nullopt;
-        rec_copy = it->second;
+        rec_copy.orbit    = it->second.orbit;
+        rec_copy.clock    = it->second.clock;
+        rec_copy.combined = it->second.combined;
+        rec_copy.hrclock  = it->second.hrclock;
     }
 
     OrbitClockCorrection out;
@@ -336,6 +347,20 @@ SsrCorrectionStore::getClockDiscontinuity(const std::string& sat) const {
     const auto it = by_sat_.find(sat);
     if (it == by_sat_.end() || !it->second.clock) return std::nullopt;
     return it->second.clock->disc_counter;   // 0 for RTCM-decoded / toggle-off clocks
+}
+
+double SsrCorrectionStore::getClockWander(const std::string& sat) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = by_sat_.find(sat);
+    if (it == by_sat_.end() || !it->second.clock) return 0.0;
+    return it->second.clock->wander_m;   // 0 without the wnd= token
+}
+
+void SsrCorrectionStore::setClockWander(const std::string& sat, double wander_m) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = by_sat_.find(sat);
+    if (it == by_sat_.end() || !it->second.clock) return;
+    it->second.clock->wander_m = wander_m;
 }
 
 std::optional<double> SsrCorrectionStore::getUra(const std::string& sat,
@@ -526,6 +551,26 @@ void SsrCorrectionStore::setOrbitEchoMaxSkew(double max_skew_s) {
 double SsrCorrectionStore::orbitEchoMaxSkew() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return orbit_echo_max_skew_s_;
+}
+
+void SsrCorrectionStore::setBroadcastReferencedWire(bool on) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    broadcast_referenced_wire_ = on;
+}
+
+bool SsrCorrectionStore::broadcastReferencedWire() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return broadcast_referenced_wire_;
+}
+
+void SsrCorrectionStore::setStampedClockWire(bool on) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    stamped_clock_wire_ = on;
+}
+
+bool SsrCorrectionStore::stampedClockWire() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return stamped_clock_wire_ || broadcast_referenced_wire_;
 }
 
 void SsrCorrectionStore::setCombinedSigmaAgeCoeff(double agek) {

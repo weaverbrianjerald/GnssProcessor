@@ -17,7 +17,7 @@
  *
  * Order of the groups (group, then the knob that arms it):
  *   captureHeader              always: epoch, counters, URA estimate, warm-up ramp
- *   captureSharedCarry         always: D rows
+ *   captureSharedCarry         always: D rows; the parked entries (DP rows) under network.state_snapshot_park_capture
  *   captureEntityRecords       always: V C J K L Z Y R A I X
  *   captureFrame               network.state_snapshot_frame_capture
  *   captureCoupling            network.state_snapshot_coupling_capture with the conditional coupling:
@@ -37,11 +37,11 @@
  *
  * Order dependencies:
  *   - The capture runs after the epoch's emit and flush: the snapshot copies the state the next epoch starts from.
- *   - The record order is the order of the writer's recordToSnapshot calls, which the parser reads back in
- *     kRestoreOrder (network/state/Entities.cpp); the restore of each group is expressed in the frame of the
- *     groups before it, so the frame group precedes the datum, emit and hold groups.
+ *   - The groups fill the snapshot in memory; NetworkStateSnapshotIO::serialize (products/NetworkStateSnapshot.cpp)
+ *     fixes the order of the lines in the file, the parser takes the record groups in any order, and the warm resume
+ *     restores them in kRestoreOrder (network/state/Entities.cpp): the frame before the datum, emit and hold groups.
  *   - The station layer comes before the receiver code-bias linearization group, which is driven by the RC rows
- *     the station group wrote (one RL row beside each RC row).
+ *     the station group wrote (at most one RL row beside each RC row).
  *   - The emitter state is serialized after every group that reads run state, and the file is written last;
  *     the history copy and the consumer's snapshot beside it follow the main write.
  *   - The snapshot time stamp of the last write (last_snapshot_write_s) is set after the whole write.
@@ -59,6 +59,7 @@
 #include "network/state/ChainMemory.hpp"     // the chain memory section (network.state_snapshot_chain_capture)
 #include "network/state/StationMemory.hpp"   // the station memory section (network.state_snapshot_station_memory_capture)
 #include "network/state/StationParams.hpp"   // the stations' parameter sets: the code-bias linearization points
+#include "network/state/CouplingSnapshotTerm.hpp"   // the QS dictionary and a row's QL entries
 #include "math/TimeUtils.hpp"                // GnssTime
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkStateSnapshot.hpp"
@@ -118,6 +119,7 @@ void captureHeader(const SnapshotScope& scope) {
     snap.snap_tow           = t.tow;
     snap.wall_utc           = NetworkStateSnapshotIO::utcNowIso();
     snap.generation_id      = generation_id;
+    snap.run_count          = ctx.counters.run_count;
     snap.config_fingerprint = live_fingerprint;
     snap.n_emitted          = n_emitted;
     snap.n_skipped          = n_skipped;
@@ -138,7 +140,7 @@ void captureHeader(const SnapshotScope& scope) {
 }
 
 /**
- * @brief Copies the shared (border) carry priors into the D records; parked entries are not written.
+ * @brief Copies the shared (border) carry priors into the D records, and with the park capture the parked ones into DP.
  * @param scope The run, the epoch time and the snapshot being built.
  */
 void captureSharedCarry(const SnapshotScope& scope) {
@@ -185,7 +187,7 @@ void captureSharedCarry(const SnapshotScope& scope) {
 }
 
 /**
- * @brief Writes the records every snapshot carries: pivots, satellite clocks and biases, leveling and wet-delay carries, URA and the ephemeris-cutover rows.
+ * @brief Writes the records every snapshot carries: pivots, satellite clock states, leveling and wet-delay carries, URA and the ephemeris-cutover rows.
  * @param scope The run, the epoch time and the snapshot being built.
  */
 void captureEntityRecords(const SnapshotScope& scope) {
@@ -261,66 +263,13 @@ void captureCouplingRows(const SnapshotScope& scope) {
     // library with it), and a frame-only writer stays available for cheap legs.  Layout: a dictionary of shared columns keyed on
     // (identity, ŝ_prev, P_prev), plus one packed line per carried row.
     //
-    // The value pair is part of the dictionary key, not only the payload, because
-    // networkHarvestColumn assigns cs.s_prev = x_s(j) and cs.p_prev = cov_df(j,j) from the
-    // shared column alone (network/carry/LocalCarryHarvest.cpp): rows of
-    // one harvest epoch agree, but a station whose harvest failed hits `continue`
-    // before the stash and keeps an older coupling, so a file can hold L rows with an
-    // older last_seen_s.  An identity-only hoist would restore those rows against the
-    // wrong frame.
-    //
-    // Row atomicity: a row is written whole or not at all.  A truncated
-    // coefficient vector loses the exact gauge identity Mᵀg_s = −g_r(c); every
-    // coupling row then observes the clock gauge, and the null-space rank gate withholds
-    // each epoch that carries rows, which is worse than the diagonal degrade an empty
-    // vector already gives.  fmt writes "nan"/"inf", and the parser's strtod would
-    // accept and consume them, so the finite screen here is required, not a second
-    // guard.
-    using CplKey = std::tuple<int, std::string, std::string, int, int, int, int,
-                              double, double>;
-    const auto keyOf = [](const CoupledShared& cs) {
-        return CplKey{static_cast<int>(cs.kind), cs.sat, cs.signal, cs.n, cs.m,
-                      static_cast<int>(cs.trig), cs.sh_layer, cs.s_prev, cs.p_prev};
-    };
-    std::map<CplKey, int> dict_id;          // scratch; ordered => deterministic
+    // The dictionary key (identity, s_prev, P_prev) and the row atomicity:
+    // couplingSnapshotPack (network/state/CouplingSnapshotTerm.hpp).
+    CouplingSnapshotDict dict;              // scratch; ordered => deterministic
     std::vector<std::pair<int, double>> ents;
     long long n_terms = 0, n_drop = 0;
     const auto pack = [&](const std::vector<CoupledShared>& cpl) -> bool {
-        ents.clear();
-        // Screen the whole row before hoisting anything.  Returning from inside the
-        // build loop below would leave the columns already pushed for terms 0..k-1
-        // in snap.coupling_dict as orphan QS records that no QL/QZ line references:
-        // they inflate snap_cpl_dict_last (the '{}-column dictionary' the run-end
-        // line prints), and if every row drops, hasCouplingState() stays true and a
-        // v3 header is written for a file with a dictionary and zero rows, a shape
-        // the format description rules out.  Row atomicity covers the
-        // dictionary half as well.
-        for (const CoupledShared& cs : cpl)
-            if (!std::isfinite(cs.coeff) || !std::isfinite(cs.s_prev)
-                || !std::isfinite(cs.p_prev) || cs.p_prev < 0.0)
-                return false;               // omit the whole row, never part of it
-        ents.reserve(cpl.size());
-        for (const CoupledShared& cs : cpl) {
-            const CplKey k = keyOf(cs);
-            auto it = dict_id.find(k);
-            if (it == dict_id.end()) {
-                NetworkStateSnapshot::CouplingCol q;
-                q.kind     = static_cast<int>(cs.kind);
-                q.sat      = cs.sat;
-                q.signal   = cs.signal;
-                q.sh_n     = cs.n;
-                q.sh_m     = cs.m;
-                q.sh_trig  = static_cast<int>(cs.trig);
-                q.sh_layer = cs.sh_layer;   // own field, not the D-record "L1" tag
-                q.s_prev   = cs.s_prev;
-                q.p_prev   = cs.p_prev;
-                it = dict_id.emplace(
-                         k, static_cast<int>(snap.coupling_dict.size())).first;
-                snap.coupling_dict.push_back(std::move(q));
-            }
-            ents.emplace_back(it->second, cs.coeff);   // harvest order preserved
-        }
-        return !ents.empty();
+        return couplingSnapshotPack(cpl, dict, snap.coupling_dict, ents);
     };
     net::forEach(ctx.entities.arcs, &net::ArcState::amb,
                  [&](const ArcId& id, const LocalCarry& lc) {
@@ -412,7 +361,7 @@ void captureDatum(const SnapshotScope& scope) {
     // extend-only retained set (together, what networkElectChainDatum's sticky seed
     // reads), and the time-linked code-bias previous-value map and ever-seen set.
     //
-    // These are plain copies of ctx.carry after the emit, into `snap` only: the writer
+    // These are plain copies of the entity tables after the emit, into `snap` only: the writer
     // run's products and every trace are byte-identical, so the knob can be added to
     // an existing recipe.  Every container is empty on a run that does not arm the
     // datum it belongs to (phase_datum_eq34 / code_datum_time_linked), so arming the
@@ -423,11 +372,11 @@ void captureDatum(const SnapshotScope& scope) {
     net::recordToSnapshot("EQT", ctx, snap);   // the arcs
     net::recordToSnapshot("EQE", ctx, snap);   // the lines of sight
     net::recordToSnapshot("EQR", ctx, snap);   // the arcs
-    // Non-finite screen on the code-bias values only: the eq34 targets and
-    // elevations are rounded or geometric quantities the election recomputes,
-    // while code_bias_prev_ is the quantity the veteran-referenced sum-to-zero RHS
-    // differences against.  A nan there would survive the parse (strtod accepts
-    // it) and corrupt the restored datum, so it is dropped at the source.
+    // Non-finite screen on the code-bias values only (in the CBP row of network/state/Entities.cpp): the eq34
+    // targets and elevations are rounded or geometric quantities the election recomputes,
+    // while ChannelState::code_bias_prev is the quantity the veteran-referenced sum-to-zero RHS
+    // differences against.  The parser refuses the whole file for one non-finite value there,
+    // so such a value is dropped at the source: one key starts cold instead of the whole run.
     net::recordToSnapshot("CBP", ctx, snap);   // the constellation channels
     net::recordToSnapshot("CBS", ctx, snap);   // the satellites
     // The IF-pin pair that produced those values, the third container of the same
@@ -488,7 +437,7 @@ void captureHold(const SnapshotScope& scope) {
     NetworkRunContext& ctx = run.ctx;
     NetworkStateSnapshot& snap = scope.snap;
 
-    // Hold capture (network.state_snapshot_hold_capture, card CRS2): the write half of
+    // Hold capture (network.state_snapshot_hold_capture): the write half of
     // the emit-side phase-bias hold.  The emit block above carries the re-base frame
     // under the hold; this carries the hold itself: every held key's generation, held
     // value and transfer references, the common emitted-clock step per constellation
@@ -527,7 +476,7 @@ void captureChainMemory(const SnapshotScope& scope) {
 }
 
 /**
- * @brief Writes the station memory section (every station's wind-up accumulator).
+ * @brief Writes the station memory section (the stations' wind-up, slip, screen and verdict states).
  * @param scope The run, the epoch time and the snapshot being built.
  */
 void captureStationMemory(const SnapshotScope& scope) {
@@ -536,9 +485,9 @@ void captureStationMemory(const SnapshotScope& scope) {
     NetworkRunContext& ctx = run.ctx;
     NetworkStateSnapshot& snap = scope.snap;
 
-    // Station memory capture (network.state_snapshot_station_memory_capture): every station's wind-up accumulator,
-    // exactly as kept, as one verbatim section (network/state/StationMemory).  Copies taken after the epoch; the
-    // products and every trace are unchanged.
+    // Station memory capture (network.state_snapshot_station_memory_capture): every station's wind-up accumulator, slip
+    // history, gross line-of-sight states, verdict and adopted coordinate, exactly as kept, as one verbatim section
+    // (network/state/StationMemory).  Copies taken after the epoch; the products and every trace are unchanged.
     long long n_records = 0;
     snap.station_memory = networkStationMemoryWrite(run, n_records);
     ctx.counters.snap_station_memory_records_last = n_records;
@@ -555,22 +504,22 @@ void captureStationLayer(const SnapshotScope& scope) {
     NetworkStateSnapshot& snap = scope.snap;
 
     // Station-layer capture (network.state_snapshot_station_capture): the write half of
-    // the two per-station memories that otherwise restart cold at every warm resume.  The frame and datum blocks carry
+    // two of the per-station memories that otherwise restart cold at a warm resume.  The frame and datum blocks carry
     // the network's realization and the emit block the level on top of it; these two
     // are the station layer underneath: the receiver code-bias posterior per
     // (station, CB family) and the per-LOS SH representation-error deviation.
     //
-    // These are plain copies of ctx.carry after the emit, into `snap` only, with the
+    // These are plain copies of the entity tables after the emit, into `snap` only, with the
     // same write-side discipline as the datum and emit blocks, so the knob can be
     // added to an existing recipe.  A run that arms neither carry
     // (network.carry_rx_code_bias / the SH deviation carry) exports empty maps and writes no
     // rows, so arming the capture there costs nothing.
     //
-    // The non-finite screen is at the source, as for code_bias_prev: a nan that strtod
-    // would accept on the way back in becomes the prior the next fold's innovation
-    // differences against (rx-CB) or the GM level the next harvest ages (SH deviation).  An
+    // The non-finite screen is at the source, as for code_bias_prev: the value is the prior the next fold's
+    // innovation differences against (rx-CB) or the GM level the next harvest ages (SH deviation), and the
+    // parser refuses the whole file for one non-finite field of an RC or SD row.  An
     // entry dropped here is only cold on the resume (the behaviour without the
-    // capture, for that one key), whereas a corrupt entry cannot be recovered.
+    // capture, for that one key), whereas a corrupt entry would cost the whole resume.
     net::recordToSnapshot("RC", ctx, snap);   // the station signals
     net::recordToSnapshot("SD", ctx, snap);   // the lines of sight
     ctx.counters.snap_station_rows_last =
@@ -605,13 +554,13 @@ void captureCanonicalSignals(const SnapshotScope& scope) {
     // Canonical-signal capture (network.state_snapshot_signal_capture): the write half of
     // the per-station latch that no other snapshot group holds, PppModel's
     // per-(constellation, band, obs-type)
-    // canonical signal, decided from the satellite counts of that station's first
-    // processed epoch and then locked for the run.
+    // canonical signal, decided from the satellite counts of each constellation's first
+    // epoch at that station and then locked for the run.
     //
-    // It is one of the two snapshot groups that cannot be read out of ctx.carry (the
-    // latch is inside each station's model), which is why this function reads
-    // `stations`; the RL block below is the other, and it reads the station's own
-    // state vector.
+    // The latch is inside each station's model, which is why this function
+    // reads `stations`.  Two other groups read them as well: the RL block below
+    // (the station's own parameter set) and the station memory section above
+    // (the models' wind-up records and the held coordinates).
     //
     // Read-only with respect to the models and written into `snap` alone, with the
     // same write-side discipline as the datum, emit and station blocks, so the knob
@@ -633,7 +582,7 @@ void captureCanonicalSignals(const SnapshotScope& scope) {
 }
 
 /**
- * @brief Writes the receiver code-bias linearization points (RL rows), one beside each receiver code-bias carry row.
+ * @brief Writes the receiver code-bias linearization points (RL rows), at most one beside each code-bias carry row.
  * @param scope The run, the epoch time and the snapshot being built.
  */
 void captureRxCbLinearization(const SnapshotScope& scope) {
@@ -645,9 +594,9 @@ void captureRxCbLinearization(const SnapshotScope& scope) {
 
     // Code-bias linearization-point capture (network.state_snapshot_rxcb_lin_capture):
     // the reference of the RC row.  The RC row above carries the rx-CB carry's numerator;
-    // the gate that decides whether that prior is folded tests `value_abs − x_lin(cb)`
-    // against a fixed 5.13 m bar, and x_lin is the one-shot seed that
-    // the first-epoch code-bias seed wrote on this station's first processed
+    // on the diagonal route the gate that decides whether that prior is folded tests `value_abs − x_lin(cb)` against
+    // ten sigma, at least 5 m (the in-block route, network.carry_rx_code_bias_in_block, has no such test), and x_lin is
+    // the one-shot seed that the first-epoch code-bias seed wrote on this station's first processed
     // epoch and never revises.  It is not in ctx.carry but in the station's own parameter
     // set, which is why this block reads `stations`.
     //
@@ -656,19 +605,19 @@ void captureRxCbLinearization(const SnapshotScope& scope) {
     // enters linearly, and nothing here writes one.
     // Keyed exactly as the RC rows, (roster index, CB state key), so the restore can
     // pair them without a second identity, and screened for finiteness at the source
-    // for a stronger form of the RC reason: a non-finite linearization point would
-    // corrupt the first epoch's iono and ambiguity seeds through the raw residual,
-    // not only one fold.
+    // for the RC reason: the parser refuses the whole file for one non-finite value,
+    // which would otherwise corrupt the first epoch's iono and ambiguity seeds
+    // through the raw residual.
     //
-    // Driven by the RC rows themselves, not by the station's code-bias state set: one
-    // RL row beside each RC row, and no orphans.  A station carries more code-bias
-    // states than the rx-CB carry holds (a GPS L1/L2/L5 lineage has GPS_DCB and
-    // GPS_IFB5 per station while only GPS_DCB is carried), and a reference with no
+    // Driven by the RC rows themselves, not by the station's code-bias state set: at
+    // most one RL row beside each RC row, and no orphans.  A station can hold more code-bias
+    // states than the rx-CB carry does (a GPS L1/L2/L5 lineage has GPS_DCB and GPS_IFB5 per station, and
+    // GPS_IFB5 is carried only under network.estimate_rx_extra_band_code_delay), and a reference with no
     // carry to judge has no consumer; restoring it would be an unmeasured state
-    // change.  Iterating what was written also makes the pairing structural: the RL
-    // count equals the RC count, so a restore cannot bind a frame to a carry the file
-    // does not hold.  The loader's requirement on state_snapshot_station_capture is
-    // what makes this non-empty.
+    // change.  Iterating what was written also keeps a restore from binding a frame to a carry
+    // the file does not hold.  The RL count can be below the RC count: a carry whose station holds
+    // no such state at this epoch, or a non-finite one, gets no RL row.  The loader's
+    // requirement on state_snapshot_station_capture is what makes this non-empty.
     for (const auto& [key, l] : snap.rx_cb_carry) {
         (void)l;
         if (key.first < 0 || key.first >= static_cast<int>(stations.size())) continue;
@@ -776,7 +725,7 @@ void writeHistoryCopy(const SnapshotScope& scope) {
     // The closed-loop consumer's own snapshot beside this history copy, with the
     // same suffix and tow.  The consumer processed this epoch
     // inside networkEmitStore (earlier in the same loop iteration);
-    // writeStateSnapshotTo refuses (writes nothing, counts and logs it) if its
+    // writeStateSnapshotTo refuses (writes nothing; counted and logged below) if its
     // last processed epoch is not `t`, so the file on disk cannot carry a
     // different tow than the copy beside it.  Consumer memory only: the
     // producer's snapshot, solve and products are unaffected.
@@ -814,9 +763,9 @@ void networkWriteStateSnapshot(NetworkRun& run, const NetworkEpoch& ep) {
 
 
     // --- Periodic atomic state snapshot ---------------------------
-    // Written at the end of emitted epochs only (skipped epochs return earlier in the
-    // driver and change no carry state), every state_snapshot_interval_s of product
-    // time.  It is written after this epoch's product emit and flush, through the
+    // Written at the end of emitted epochs only, every state_snapshot_interval_s of product time.  A skipped epoch
+    // returns earlier in the driver, even when it has changed a carry (a bounded drop is applied before the solve
+    // that fails): the next snapshot holds the change.  Written after this epoch's product emit and flush, through the
     // snapshot's own temp file and rename; this block never flushes or reorders the
     // product writer, so emission is unaffected.  An empty path (the default) leaves
     // the output byte-identical.
@@ -824,12 +773,12 @@ void networkWriteStateSnapshot(NetworkRun& run, const NetworkEpoch& ep) {
         && (last_snapshot_write_s < 0.0
             || pl_now_s - last_snapshot_write_s >= nc.state_snapshot_interval_s)) {
         // Cold-state exclusions.  The snapshot carries the producer's own state:
-        // the cross-epoch carries (phase level, iono, ZWD), clock oscillators, pivots,
-        // generation id, URA/ramp metrics and the emitter's disc-counter, baseline and
-        // first-sighting bookkeeping, plus the optional capture groups below.  The
-        // per-station filter state is not snapshotted, by design: per-station cycle-slip
-        // arcs and slip-detector history, per-station ambiguity / iono /
-        // receiver-bias marks, and per-station covariance.  On a warm resume those layers
+        // the cross-epoch carries (satellite clocks and biases, SH-VTEC, phase level, ZWD), clock oscillators,
+        // pivots, generation id, URA/ramp metrics and the emitter's disc-counter, baseline and first-sighting
+        // bookkeeping, plus the optional capture groups below.  The per-station filter state is left out by default,
+        // among it the slip detectors' history (the station memory section holds its raw part and the GF arcs), the
+        // slant ionosphere, receiver clock and receiver phase-bias carries, the receiver code biases (the station
+        // layer holds them) and the station covariance.  On a warm resume the layers left out
         // cold-start and re-warm within a few epochs, and the post-fit RAIM absorbs the
         // transient; serializing the large per-station covariance blocks would add nothing
         // the re-warm does not already provide.  That is the accepted recovery-budget trade.

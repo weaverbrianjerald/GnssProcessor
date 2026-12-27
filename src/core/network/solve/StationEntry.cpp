@@ -150,15 +150,27 @@ long long networkStationSingleBandReturn(net::NetworkEntities& entities, int sta
     return dropped;
 }
 
+namespace {
+
+/// Whether a key of @ref net::StationState::signals belongs to one constellation.  The keys in use:
+/// "" (the receiver clock: the time reference's), "<system>" (its inter-system offset),
+/// "<system>_..." (its receiver code and phase biases) and "<letter>|<signal>" (a chain band).
+bool signalKeyOf(const std::string& key, System sys) {
+    const std::string name = systemName(sys);
+    return key == name || key.rfind(name + "_", 0) == 0 || key.rfind(constellationKey(sys) + "|", 0) == 0;
+}
+
+}  // namespace
+
 StationColdDrop networkStationColdDrop(net::NetworkEntities& entities, int station,
-                                       const std::string& name) {
+                                       const std::string& name, const std::optional<System>& only) {
     StationColdDrop d;
     const StationId sid{station};
     // The station's own carries and its receiver-side parent edges.
-    d.carries += static_cast<long long>(net::drop(entities.stations, sid, &net::StationState::zwd));
+    if (!only) d.carries += static_cast<long long>(net::drop(entities.stations, sid, &net::StationState::zwd));
     if (auto it = entities.stations.find(sid); it != entities.stations.end()) {
         for (auto& [key, sig] : it->second.signals) {
-            (void)key;
+            if (only && !signalKeyOf(key, *only)) continue;
             if (sig.rx_clk) { sig.rx_clk.reset(); ++d.carries; }
             if (sig.rx_clk_rate) { sig.rx_clk_rate.reset(); ++d.carries; }
             if (sig.rpb) { sig.rpb.reset(); ++d.carries; }
@@ -169,6 +181,7 @@ StationColdDrop networkStationColdDrop(net::NetworkEntities& entities, int stati
     // Its lines of sight: the slant ionosphere and the phase colour.
     for (auto it = entities.los.lower_bound(LosId{sid, SatId{}});
          it != entities.los.end() && it->first.station == sid; ++it) {
+        if (only && it->first.sat.sys != *only) continue;
         net::LosState& L = it->second;
         if (L.iono_blk) { L.iono_blk.reset(); ++d.carries; }
         if (L.gl_hold_iono_blk) { L.gl_hold_iono_blk.reset(); ++d.carries; }
@@ -177,6 +190,7 @@ StationColdDrop networkStationColdDrop(net::NetworkEntities& entities, int stati
     // Its arcs: the leveling ambiguities and the chain's pin targets.
     for (auto it = net::arcsOfStation(entities.arcs, station);
          it != entities.arcs.end() && it->first.station == sid; ++it) {
+        if (only && it->first.sat.sys != *only) continue;
         net::ArcState& A = it->second;
         if (A.amb) { A.amb.reset(); ++d.carries; }
         if (A.gl_hold_amb) { A.gl_hold_amb.reset(); ++d.carries; }
@@ -185,7 +199,7 @@ StationColdDrop networkStationColdDrop(net::NetworkEntities& entities, int stati
     }
     // The satellites whose parent edge the station held.
     for (auto& [key, S] : entities.sat_signals) {
-        (void)key;
+        if (name.empty() || (only && key.sat.sys != *only)) continue;
         if (S.anchor_incumbent && *S.anchor_incumbent == name) {
             S.anchor_incumbent.reset();
             ++d.chain_cells;
@@ -328,7 +342,7 @@ void networkStationEntryTrack(NetworkRun& run, const NetworkEpoch& ep,
             c.sen_out_epochs_sum += e.out_epochs;
             c.sen_out_epochs_max = std::max(c.sen_out_epochs_max, e.out_epochs);
             if (topo)
-                traces.emitEvent(se.time, "TOPOLOGY", "sta_returned", "", name,
+                traces.emitEvent(se.time, "TOPOLOGY", "sta_entry_returned", "", name,
                                  static_cast<double>(e.out_epochs), std::nullopt, "recouple",
                                  fmt::format("epochs_out={};refused_at={:.1f};family={};"
                                              "first_entry={};cold={}",
@@ -352,9 +366,10 @@ int networkStationEntryRunEnd(const NetworkRunEndView& v) {
     }
     if (ctx.knobs.single_band_park)
         v.log->info("Network (station single-band park): {} station-epoch(s) with a constellation "
-                    "on one band, {} receiver phase-bias column(s) held at their carried value, "
-                    "{} of the station-epochs admitted; {} park episode(s) opened, {} closed, "
-                    "{} carried bias(es) dropped at a close (reborn loose); measure-only: {} free "
+                    "on one band, {} receiver phase-bias column(s) held at their seed of 0 (the "
+                    "carried value is not read), {} of the station-epochs admitted; {} park "
+                    "episode(s) opened, {} closed, {} carried entr(y/ies) dropped at a close "
+                    "(reborn loose); measure-only: {} free "
                     "direction(s) counted in refused stations.  0 parked is no single-band "
                     "constellation (or inert wiring).",
                     c.sen_park_station_epochs, c.sen_park_columns, c.sen_park_kept,

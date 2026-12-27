@@ -3,11 +3,11 @@
  * @brief The epoch admission of the network producer: the start-offset fast-forward and the
  *        per-epoch admission verdict.
  *
- * Every statement below a "From ..." preamble is the frozen text of
- * Application::networkProcessEpoch_ (main 7141240), moved by scripts/nom_ep2_cut.py and checked
- * by scripts/nom_ep2_verify.py.  The two declared changes: a `return LoopSignal::Next;` became
- * `return EpochAdmission::Skip;` and a `return LoopSignal::Stop;` became
- * `return EpochAdmission::Stop;`, and each function ends with `return EpochAdmission::Process;`.
+ * The statements were cut from Application::networkProcessEpoch_ (main 7141240) by scripts/nom_ep2_cut.py: a
+ * `return LoopSignal::Next;` became `return EpochAdmission::Skip;`, a `return LoopSignal::Stop;` became
+ * `return EpochAdmission::Stop;`, and each function ends with `return EpochAdmission::Process;`.  They have changed
+ * since: the start offset is compared on the millisecond grid, the staged records follow the run's feed rule, and the
+ * trip hand-off is no longer cleared here (it is an event of the epoch, EpochEvents::Qc::rhs_trip_pending).
  */
 #include "network/driver/EpochAdmission.hpp"
 
@@ -89,8 +89,9 @@ EpochAdmission networkAdmitEpoch(NetworkRun& run, const NetworkEpoch& ep) {
     // observation from its own epoch.
     if (ctx.knobs.dg_on) ctx.carry.dg_spec.clear();
 
-    // Feeds the staged broadcast nav records whose availability (toc, GPS scale)
-    // this epoch has reached.  The store's current/previous retention then evolves
+    // Feeds the staged broadcast nav records whose availability (toc, or the
+    // transmission time plus the switch delay, GPS scale) this epoch has reached.
+    // The store's current/previous retention then evolves
     // as under live arrival: IODE rolls happen at their true times (the
     // re-levels fire), and the fit-window guard sees fresh records instead of the
     // end-of-day pair a bulk load would leave.  The first processed epoch catches up
@@ -100,7 +101,7 @@ EpochAdmission networkAdmitEpoch(NetworkRun& run, const NetworkEpoch& ep) {
         auto& eph_store = LiveEphemerisStore::getInstance();
         const double now_s = TimeUtils::continuousGpsSeconds(se.time);
         while (brdc_nav_cursor < brdc_nav_staged.size()
-               && navAvailabilityGpsSeconds(brdc_nav_staged[brdc_nav_cursor]) <= now_s) {
+               && navAvailabilityGpsSeconds(brdc_nav_staged[brdc_nav_cursor], setup.brdc_feed_timing) <= now_s) {
             eph_store.insert(brdc_nav_staged[brdc_nav_cursor], /*from_igs=*/true);
             ++brdc_nav_cursor;
         }
@@ -112,8 +113,8 @@ EpochAdmission networkAdmitEpoch(NetworkRun& run, const NetworkEpoch& ep) {
         setup.brdc_apriori->feedStore(LiveEphemerisStore::getInstance(),
                                       TimeUtils::continuousGpsSeconds(se.time));
 
-    // Optional max-duration cutoff (processing.max_duration_s): anchor on the
-    // first synced epoch, stop once the elapsed data span reaches the limit.
+    // Optional max-duration cutoff (processing.max_duration_s): anchor on the first
+    // epoch past the start offset, stop once the elapsed data span reaches the limit.
     if (ctx.knobs.max_duration_s > 0.0) {
         const double now_s = TimeUtils::continuousGpsSeconds(se.time);
         if (!max_dur_anchored) { max_dur_anchor_s = now_s; max_dur_anchored = true; }

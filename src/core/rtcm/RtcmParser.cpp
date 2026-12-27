@@ -23,6 +23,7 @@
 #include "math/TimeUtils.hpp"
 #include "logging/SafeLogger.hpp"
 #include <chrono>
+#include <cmath>
 #include <fstream>
 #include <string>
 
@@ -55,6 +56,18 @@ bool isMsm5Type(uint16_t mt) {
     // 1075 GPS, 1085 GLO, 1095 GAL, 1105 SBAS, 1115 QZS, 1125 BDS, 1135 NavIC.
     if (mt < 1071 || mt > 1137) return false;
     return ((mt - 1071) % 10) == 4;  // MSM5 sits at offset 4 within each per-system block.
+}
+
+/// The header the caller joins epochs by, from a whole MSM decode.
+RtcmMsmFrameHeader msmHeaderOf(uint16_t msg_type, const RtcmMsm::MsmDecodeResult& res) {
+    RtcmMsmFrameHeader h;
+    h.msg_type = static_cast<int>(msg_type);
+    h.system = res.system;
+    h.msm_subtype = res.msm_subtype;
+    h.station_id = res.station_id;
+    h.epoch_time = res.epoch_time;
+    h.multi_message = res.multi_message;
+    return h;
 }
 
 bool isMsm4Type(uint16_t mt) {
@@ -206,28 +219,31 @@ bool RtcmParser::parseFrame(const uint8_t* frame, std::size_t len) {
     if (isMsm7Type(msg_type)) {
         const auto res = RtcmMsm::decodeMsm7(payload, pl, msg_type, anchorGpsSeconds(), observations_);
         if (!res.ok) {
-            rtcmLog()->warn("RTCM {}: MSM7 decode incomplete (truncated payload?)", msg_type);
+            rtcmLog()->warn("RTCM {}: MSM7 not decoded: a NavIC message (no decoder) or a truncated payload", msg_type);
         }
         warnIfUnderConsumed(msg_type, "MSM7", pl, res.bits_consumed, res.ok);
         if (res.ok) updateTimeAnchor(res.epoch_time);
+        if (res.ok) last_msm_ = msmHeaderOf(msg_type, res);
         return res.ok;
     }
     if (isMsm5Type(msg_type)) {
         const auto res = RtcmMsm::decodeMsm5(payload, pl, msg_type, anchorGpsSeconds(), observations_);
         if (!res.ok) {
-            rtcmLog()->warn("RTCM {}: MSM5 decode incomplete (truncated payload?)", msg_type);
+            rtcmLog()->warn("RTCM {}: MSM5 not decoded: a NavIC message (no decoder) or a truncated payload", msg_type);
         }
         warnIfUnderConsumed(msg_type, "MSM5", pl, res.bits_consumed, res.ok);
         if (res.ok) updateTimeAnchor(res.epoch_time);
+        if (res.ok) last_msm_ = msmHeaderOf(msg_type, res);
         return res.ok;
     }
     if (isMsm4Type(msg_type)) {
         const auto res = RtcmMsm::decodeMsm4(payload, pl, msg_type, anchorGpsSeconds(), observations_);
         if (!res.ok) {
-            rtcmLog()->warn("RTCM {}: MSM4 decode incomplete (truncated payload?)", msg_type);
+            rtcmLog()->warn("RTCM {}: MSM4 not decoded: a NavIC message (no decoder) or a truncated payload", msg_type);
         }
         warnIfUnderConsumed(msg_type, "MSM4", pl, res.bits_consumed, res.ok);
         if (res.ok) updateTimeAnchor(res.epoch_time);
+        if (res.ok) last_msm_ = msmHeaderOf(msg_type, res);
         return res.ok;
     }
 
@@ -252,7 +268,8 @@ bool RtcmParser::decodeLegacySsr(const uint8_t* payload, std::size_t len, uint16
         ssr_phase_biases_, ssr_uras_, ssr_hrclocks_);
     last_ssr_header_ = result.header;
     if (!result.ok) {
-        rtcmLog()->warn("RTCM {}: legacy SSR decode incomplete (truncated payload?)", msg_type);
+        rtcmLog()->warn("RTCM {}: legacy SSR not decoded in full: message 1264 (no decoder) or a truncated "
+                        "payload", msg_type);
     }
     if (result.ok) {
         updateTimeAnchor(result.header.epoch_time);
@@ -430,8 +447,32 @@ bool RtcmParser::parse() {
     return frames_decoded > 0;
 }
 
+bool isRtcmMsm6Type(int msg_type) {
+    return msg_type >= 1071 && msg_type <= 1137 && ((msg_type - 1071) % 10) == 5;
+}
+
+bool rtcmMsmEpochSeconds(const std::vector<uint8_t>& frame, double near_gps_s, double& seconds) {
+    constexpr double kWeekS = 604800.0;
+    constexpr double kBdtToGpsS = 14.0;
+    if (frame.size() < 3 + 8 || frame[0] != 0xD3) return false;
+    RtcmBitReader r(frame.data() + 3, frame.size() - 3);
+    const int type = static_cast<int>(r.u(12));   // DF002
+    r.skip(12);                                    // DF003
+    if (type < 1071 || type > 1137 || ((type - 1071) % 10) > 6) return false;
+    const int block = (type - 1071) / 10;          // 0 GPS, 1 GLONASS, 2 Galileo, 3 SBAS, 4 QZSS, 5 BeiDou
+    double tow_s = 0.0;
+    if (block == 0 || block == 2 || block == 4) tow_s = r.u(30) * 1e-3;            // DF004, DF248, DF428
+    else if (block == 5) tow_s = r.u(30) * 1e-3 + kBdtToGpsS;                     // DF427 (BDT)
+    else return false;
+    if (!r.ok()) return false;
+    const double week = std::round((near_gps_s - tow_s) / kWeekS);
+    seconds = week * kWeekS + tow_s;
+    return true;
+}
+
 void RtcmParser::clear() {
     last_msg_type_ = -1;
+    last_msm_.reset();
     observations_.clear();
     ssr_orbits_.clear();
     ssr_clocks_.clear();

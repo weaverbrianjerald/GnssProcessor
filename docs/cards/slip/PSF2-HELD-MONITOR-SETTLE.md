@@ -6,7 +6,7 @@
 - **topic:** slip
 - **status:** open
 - **summary:** The continuation of card PSF (its file reached the 60 KB bar). E1's second round (`network.ring_fix.postfit_monitor`, off): the degrees of freedom pooled over the last 10 epochs, and a level shared by a station named a station event. Built `4372e6d`; its six checks read on 2026-12-02: identical when off, ladder and clean simulator clean, GUAM G09 unchanged, day 145's false level-tier release gone. Day 147's MAJU00MHL G30 is still released by the level tier and re-decided one cycle off, so round 2 alone does not fix day 147. Item (a), the settle test before a decision (`network.ring_fix.settle_test`, off), is built and replayed: it holds that wrong re-decision.
-- **dates in the text:** 2026-12-02
+- **dates in the text:** 2026-12-02; 2026-12-22 (one scale for both systems, read and kept); 2026-12-23 (both keys on both file sets)
 - **knobs / posture:** `network.ring_fix.postfit_monitor`, `network.ring_fix.settle_test`; both default off, nothing armed.
 - **code:** branch `qc/gf-burst-2026-12-01`: `4372e6d` (E1 round 2); the settle test after it.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_e1b_*` (E1 round 2's checks); scripts and outputs `D:/GnssProcessorSupport/gates/gf_burst/e12/` (`cs_replay11.py`, `cs_replay12.py`, `grade_e1b.py`).
@@ -257,3 +257,38 @@ a G06 mark there.
 
 **Reading.** The second round does what the item was for. On days 145 to 147 the gross code rows of CUSV00THA G06 no
 longer move G06's product, and no mark is emitted for them, which is what card SMK's users needed.
+
+## 2026-12-22: one scale for GPS and Galileo in the held-link monitor, read and kept
+
+**Occasion.** The order for the first row on two systems (`gates/week_1221/orders/forgotten_three_rows.md`) stopped at a line of the port inventory of 2026-12-06: the monitor and the settle test put both constellations into one scale.
+
+**What the code does.** `RingFixPostfit.cpp` groups the held links by elevation band only; `RingFixMonitorRow` carries no system. The settle test (`RingFix.cpp`) takes all candidates of an epoch into one cross-section, each over its own stated sigmas.
+
+**What it costs, measured on day 146 of 2026** (`gates/forgotten_1222/pooled_scale.py`, the record of round 50f): Galileo's residual scatters 0.83 to 0.93 times as much as GPS's by band (one epoch), 0.75 to 0.88 times (mean of ten epochs).
+Beyond six spreads, per 1,000 values: GPS 9.9, Galileo 5.1 in one scale; 8.3 and 6.9 each in its own.
+
+**A split does not mend it.** The card census replayed the monitor on the record's nine two-system runs (`gates/week_1221/reports/cards-census_13.md`): split by system it releases four right holds on the simulator, in one scale none; on the eight
+mornings 8 releases against 6; today's fixed 30 mm makes 25. The run lengths of 4 and 7 epochs were derived with one scale. So the test runs as coded.
+
+**State, 2026-12-22: runs missing.** In the run gate's line with a forecast frozen (`gates/forgotten_1222/FORECAST_BC_FROZEN_20261222_150805.md`): nine networks on two systems, nine on GPS alone, twelve planted wrong holds with their own
+controls, stations that creep without being opened, the network's stop of day 154. The two keys are read together, never one alone. It is a new test: the author arms it or not.
+
+## 2026-12-23: both keys on two systems, on GPS alone, on planted holds, at creeping stations and at a stop
+
+Engine m1222r50f; forecast `gates/forgotten_1222/FORECAST_BC_FROZEN_20261222_163417.md`; controls the record of round 50f and runs of their own for the planted cases. Read by one reader.
+
+| read | result | forecast |
+|---|---|---|
+| eleven planted wrong holds, two systems | nine released as soon as by the fixed rule (2.0 minutes); **S08 E07 after 7.5 and S12 G11 after 6.0 minutes**, the fixed rule after 2.0 each. All decided again rightly, no other link wrong | **missed** (within 4 minutes) |
+| planted hold D, GPS alone | released after 2.0 minutes, 4 wrong link-epochs. The fixed rule: 33.5 minutes, 8,071 wrong link-epochs on 68 links | better than forecast |
+| clean simulator | 0 wrong; one right hold released on each set (S29 G27; S27 G15) | two systems missed (none) |
+| the eight days | releases by the monitor on two systems 0, 0, 1, 1, 5, 0, 0, 3, on GPS alone 0, 0, 0, 0, 2, 0, 0, 1; the fixed rule 25 and 16 | the first of each met, four more than forecast |
+| held share; contradicted holds | within 0.19 point; two systems 126 against 131, GPS alone 52 against 51 | met |
+| held integers unlike the record's | two systems 0; GPS alone 5 and 54 link-epochs on one link each (days 147, 155) | met |
+| three stations that creep (40 mm up, 25 mm east, 20 mm down in half an hour to an hour) | no right hold released, 0 wrong; the station verdict acts at none of them | missed, on the good side |
+| the stop of day 154 | nothing unlike the control | met |
+| 120 receivers on each set | middle of the changes 0.00 mm, none worse by over 5 mm | met |
+
+**What speaks against an arming, by the frozen forecast:** two planted holds stand four and five and a half minutes longer than today. **What speaks for it:** plant D, which ruins the network for two hours under the fixed rule.
+
+**State, 2026-12-26: with the author.** The two belong on one page: whether a rule that waits for its own statistics in two of twelve cases is worth the one case the fixed rule cannot see.

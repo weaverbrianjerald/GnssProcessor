@@ -83,6 +83,13 @@ signal that PathResolver should fill it in.  This lets a config
 override one specific input while letting everything else
 auto-resolve.
 
+**The ocean tide loading grid is the exception.** An empty
+`data_download.nc_path` is not filled in: the grid is read only where
+a configuration names it, although PathResolver lists and counts the
+file under `static/nc/`. In internal mode a relative path is read
+under the data root: the starting configurations write
+`static/nc/EOT20_load.nc`.
+
 **Internal-mode bootstrap.** `data/` is `.gitignore`d except for
 README shells.  Populate it once after a fresh clone:
 ```

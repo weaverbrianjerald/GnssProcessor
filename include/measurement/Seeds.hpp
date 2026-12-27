@@ -244,7 +244,7 @@ struct IonosphereSeed {
  *        <tt>(satellite, signal)</tt> gives true when it does.
  *
  * The single-receiver filter answers from its model's product tables
- * (@c PppModel::hasBiasEntry); the process-wide cache behind them is not read by the seed.
+ * (@c GnssCorrections::hasBiasEntry); the process-wide cache behind them is not read by the seed.
  */
 using BiasPresence = std::function<bool(const std::string& satellite, const std::string& signal)>;
 

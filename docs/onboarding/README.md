@@ -14,7 +14,7 @@ Each page ends with a working result.
 | 7 | [Network tour](07_network_tour.md) | One network run read from its tables: what it estimates, its eight stages, where a quantity lives | 1 day, when a task touches the network |
 | 8 | [Adding a network parameter](08_adding_a_network_parameter.md) | The recipe for a new per-station state of the network producer, with the wet delay as the worked example | ½ day, when a task adds a station state |
 | 9 | [The chain datum and the ring fix](09_chain_and_ring_fix.md) | The chain datum's and the ring fix's seams in the order a run reaches them, the identities they key on, and every rule with its key, its ledger verdict and the function that applies it | ½ day, when a task touches the chain or the ring fix |
-| 10 | [Workbook: network theory](workbook/workbook.pdf) | A course of 41 progressive questions with an answer key, from one receiver to the real network: the estimation theory and reference (S-basis) choices of the network, each answer checked against a card, a line of code or a run (LaTeX source `workbook/workbook.tex`) | about 7 hours, after page 7 |
+| 10 | [Workbook: network theory](workbook/workbook.pdf) | A course of 43 progressive questions with an answer key, from one receiver to the real network: the estimation theory and reference (S-basis) choices of the network, with answers derived by hand, read from the code or read from extracts of finished runs (LaTeX source `workbook/workbook.tex`) | about 7 hours, after page 7 |
 
 Afterwards, [CONTRIBUTING.md](../../CONTRIBUTING.md) is the one-page reference: the five
 rules, the merge-request checklist, and a table that maps each kind of change to its
@@ -42,7 +42,7 @@ A check-list from an empty folder to a plotted Nome position series and the prod
 second day. Each step names what a correct result looks like.
 
 1. **Get the programs.** Either
-   - the binaries folder, unpacked anywhere: in both files of `config\`,
+   - the binaries folder, unpacked anywhere: in the three files of `config\`,
      `files.internal_data_root` is set to the absolute path of the folder's own `data\`
      (forward slashes) ([binaries](binaries_handoff.md#using-the-folder)); or
    - the source:
@@ -54,8 +54,10 @@ second day. Each step names what a correct result looks like.
      machine (2026-12-03). The clone has no `data\static\`: the bootstrap
      ([Setup, step 6](01_setup.md#step-6-download-the-test-data), Earthdata login) fills it, or
      the binaries folder's `data\static\` is copied in.
-2. **Check the CPU** (binaries folder): `pwsh -File check_cpu.ps1` prints
-   `AVX2 supported: True`.
+2. **Check the CPU** (binaries folder):
+   `powershell -ExecutionPolicy Bypass -File check_cpu.ps1` prints `AVX2 supported: True`
+   (Windows PowerShell 5.1 of a new machine or PowerShell 7; `-ExecutionPolicy Bypass` lets
+   the one script run where scripts are disabled).
 3. **Run the Nome day**; `logs\` is written in the folder the run starts from:
    - binaries folder: `bin\gnss_processor.exe config\ppp_start_dual.json`, started in the
      binaries folder itself (the sample's `observation_path` is relative to it);
@@ -69,6 +71,11 @@ second day. Each step names what a correct result looks like.
    shows `Resolved 10 product files into config`. Kinematic hours 2 to 23 have a median 3D
    offset of 1.70 cm from the station's 24 h static solution
    ([own_rinex.md](own_rinex.md), step 5).
+
+   The best Nome result of the shipped configs comes from `config\ppp_rtk_start.json`
+   (PPP-RTK with integer ambiguity fixing, four systems, every band), run the same way:
+   median 3D 1.15 cm in hours 2 to 23, integers fixed at 25 % of those epochs, the first fix
+   after 40 min. Each run rewrites `logs\`; renaming the folder first keeps the earlier run.
 4. **Find the outputs** in `logs\` of the folder the run started from:
    - `state_trace.csv`: the positions, one row per epoch;
    - `measurement_residuals.csv`: the residuals;
@@ -95,6 +102,8 @@ These pages are looked up, not read in order.
 | [Event legs](event_legs.md) | Resumed runs from one seed: the tool, the matched null, what a leg can be compared with |
 | [Warm start](warm_start.md) | A network run resumed at a chosen time from a saved state: one command, the checks that say the start is sound, what crosses the seam |
 | [Where new code goes](where_new_code_goes.md) | The decision trees of the network producer and the real-time engine, at full length |
+| [Names in the comments and in the log](names.md) | What `D2`, `Q3`, `IF-TD` or `RTB-7` stand for: a sentence, the key and the file for each; with [the product file, the live service and the user](names_user.md) |
+| [The project's own words](project_words.md) | Arm, posture, seam, gauge and the numbers of steps, in a sentence or two each; worth reading once |
 | [Network dashboard](network_view.md) | One network run on one interactive page in layers (receivers, satellites, slips, stochastic model, ...): making it, making a run that can be viewed, comparing two runs, reading it; the live monitor that follows a running engine |
 | [CLAUDE.md history](claude_md_history.md) | Descriptive and historical text cut from `CLAUDE.md` |
 

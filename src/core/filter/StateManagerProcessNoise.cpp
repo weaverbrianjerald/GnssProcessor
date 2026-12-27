@@ -3,12 +3,12 @@
  * \brief StateManager's process noise and transition matrices.
  *
  * Owns getProcessNoiseMatrix, a short driver over one function per block of Q, and
- * getTransitionMatrix.  The blocks are called in the order of the original single
- * function: motion, then (baseline mode) the baseline block and return, else the
- * receiver clock, phase clock, troposphere, slant ionosphere, receiver code bias,
- * satellite code bias, satellite phase bias, satellite clock, inter-system offsets and
- * ambiguities.  Every entry of Q is written by exactly one block, so the order of the
- * calls does not change Q.  The three satellite signal families share one function
+ * getTransitionMatrix.  The blocks are called in this order: motion, then (baseline
+ * mode) the baseline block and return, else the receiver clock, phase clock, troposphere,
+ * slant ionosphere, receiver code bias, satellite code bias, satellite phase bias,
+ * satellite clock, receiver-satellite code bias, inter-system offsets, the user's phase
+ * color and ambiguities.  Every entry of Q is written by exactly one block, so the order of the
+ * calls does not change Q.  The satellite signal families and the receiver-satellite code bias share one function
  * over the family table (step U6e), and the frozen-pivot skip of every block reads the
  * family's satellite-of-key rule (isFrozenPivotKey_).
  */
@@ -75,7 +75,7 @@ namespace GnssProcessor {
         //    clock; a small random walk follows drift between epochs while the
         //    carried prior provides continuity.
         // A frozen-pivot satellite is the BSSD pivot or the S-basis datum, held at
-        // (value 0, variance 0); Q there would let it drift off the datum.
+        // variance 0; Q there would let it drift off the datum.
         addSatelliteRandomWalkQ_(Q, StateFamily::SatBias, pn, dt);
         addSatelliteRandomWalkQ_(Q, StateFamily::SatPhaseBias, pn, dt);
         addSatelliteRandomWalkQ_(Q, StateFamily::SatClock, pn, dt);
@@ -370,7 +370,7 @@ namespace GnssProcessor {
         // gains sigma(e)^2 (1 - rho^2) with rho = exp(-dt / tau), at this epoch's elevation.  The network carries its
         // own estimate and never reads this block (the user flag is off there).
         if (!config_.userPhaseColourState()) return;
-        const double tau = config_.getNetworkConfig().phase_colour_tau_s;
+        const double tau = config_.userColourTauS();   // the value in force (the getter names its source)
         const double rho = std::exp(-dt / tau);
         for (const auto& [sat, idx] : phase_colour_indices_) {
             const double sd = phaseColourStationaryStd(getPhaseColourElevation(sat));
@@ -384,7 +384,7 @@ namespace GnssProcessor {
 
         // The user's Gauss-Markov phase term decays by exp(-dt / tau) (estimation.phase_colour_state).
         if (config_.userPhaseColourState()) {
-            const double rho = std::exp(-dt / config_.getNetworkConfig().phase_colour_tau_s);
+            const double rho = std::exp(-dt / config_.userColourTauS());
             for (const auto& [sat, idx] : phase_colour_indices_) F(idx, idx) = rho;
         }
 

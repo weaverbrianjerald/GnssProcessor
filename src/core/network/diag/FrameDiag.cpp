@@ -4,8 +4,8 @@
  *        information ratio.
  *
  * See FrameDiag.hpp for the derivation and the row-classification rules.
- * All three functions are measure-only: they read the solved system and write CSV
- * rows, events and counters.
+ * All three functions only read the normals or the solved system and write CSV rows, events and counters.  The station
+ * verdict's rule V, when armed, acts on one of the results: the variance windows networkPostfitSigma0 fills.
  */
 
 #include "network/diag/FrameDiag.hpp"
@@ -16,6 +16,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/RowClassify.hpp"   // sharedColumnFamily, rowClassOfKind, rowTagAt
 #include "network/diag/RunTraces.hpp"
+#include "network/qc/StationVerdict.hpp"   // stationVerdictNetVarianceEpoch (the network variance ratio)
 
 #include <Eigen/Dense>
 #include <fmt/format.h>
@@ -27,6 +28,7 @@
 #include <iterator>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -86,9 +88,9 @@ void networkShSpectrum(NetworkRun& run, const NetworkEpoch& ep) {
     if (!ctx.knobs.trace_sh_spectrum) return;   // arming gate
     if (!traces.sh_spectrum_trace.is_open()) return;
 
-    // reducedSharedNormals() is the cached Schur complement the datum rank gate
-    // tested this epoch.  By the post-solve call site the reduction has already
-    // happened, so this is a cache read, not a second reduce.
+    // reducedSharedNormals() is the cached Schur complement of the accepted solve: what the rank gate tested plus the
+    // priors folded after it (networkPostGatePriors), added by addSharedInfo to the cached reduction in place.  By the
+    // post-solve call site the reduction has already happened, so this is a cache read, not a second reduce.
     const Eigen::MatrixXd& Nss = est.reducedSharedNormals();
     const Eigen::Index n = Nss.rows();
     if (n <= 0) return;
@@ -154,10 +156,10 @@ void networkShSpectrum(NetworkRun& run, const NetworkEpoch& ep) {
     }
     for (int f = 0; f < kFamilyCount; ++f) o << ',' << fmt::format("{:.6f}", mass[f]);
     for (int f = 0; f < kFamilyCount; ++f) o << ',' << span[f];
-    // The absolute null-space cutoff the rank gate applies this epoch
-    // (rankGateTol · max(λmax,1)).  Without it ev_min cannot be interpreted: these
-    // are the pre-datum reduced normals (solve() applies the datum to a copy), so the
-    // smallest eigenvalues legitimately include the declared gauge freedoms.  A small
+    // An absolute null-space cutoff in the rank gate's form (rankGateTol · max(λmax,1)), with the λmax of this matrix,
+    // which holds the priors folded after the gate; the gate's own cutoff used the λmax before them.
+    // Without it ev_min cannot be interpreted: these are pre-datum normals (solve() applies the datum to a copy),
+    // so the smallest eigenvalues can include declared gauge freedoms.  A small
     // λ_min is meaningful only relative to this cutoff.
     o << ',' << fmt::format("{:.9e}", est.rankGateTol() * std::max(ev_max, 1.0));
     o << '\n';
@@ -255,6 +257,13 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
     };
 
     std::vector<double> pool_all, pool_code, pool_phase;
+    // The station verdict's network variance ratio reads each station's rows here; rule V, when armed, acts on it.
+    const bool net_var = ctx.knobs.station_verdict;
+    const double now_s = static_cast<double>(se.time.week) * 604800.0 + se.time.tow;
+    // A network-wide gap starts the verdict again: rows from before it are not read with rows after it.  The verdict
+    // writes this epoch after this observer, so the gap is the time since its last epoch.
+    if (net_var && stationVerdictRestartDue(stationVerdictGapS(ctx.counters, now_s)))
+        stationVerdictNetVarianceRestart(ctx.counters);
     // The rows trace's lines of this epoch are formatted into one buffer and written once,
     // after the station loop: the same bytes, without a temporary string per field.  The
     // rows trace has no other writer, so its line order is unchanged.
@@ -273,6 +282,9 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
 
         // Keyed: this station's own {code, phase} pools (STA row written below).
         std::vector<double> sta_code, sta_phase;
+        // The network variance ratio: this station's sums of w v^2 (r squared) and row counts.
+        double nv_code_z2 = 0.0, nv_phase_z2 = 0.0;
+        long long nv_code_n = 0, nv_phase_n = 0;
         // Rows: this station's satellite -> elevation (deg) off the modelled set,
         // built only while the rows trace is open (no cost otherwise).
         std::map<std::string, double> sta_el;
@@ -305,6 +317,8 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
             pool_all.push_back(r);
             if (phase_row)      pool_phase.push_back(r);
             else if (code_row)  pool_code.push_back(r);
+            if (net_var && phase_row) { nv_phase_z2 += r * r; ++nv_phase_n; }
+            else if (net_var && code_row) { nv_code_z2 += r * r; ++nv_code_n; }
             if (keyed && (phase_row || code_row)) {
                 auto& sta_pool = phase_row ? sta_phase : sta_code;
                 sta_pool.push_back(r);
@@ -340,6 +354,18 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
         }
         if (keyed && (!sta_code.empty() || !sta_phase.empty()))
             writeKeyedRow("STA", stations[i].name, sta_code, sta_phase);
+        if (net_var) {
+            const std::optional<StationNetVarWindow> nw = stationVerdictNetVarianceEpoch(
+                ctx.counters, static_cast<int>(i), static_cast<int>(stations_n), now_s, nv_code_z2, nv_code_n,
+                nv_phase_z2, nv_phase_n);
+            if (nw && nw->read && nw->ratio_phase >= StationVerdictRule::kNetVarPhaseBar)
+                traces.emitEvent(se.time, "TOPOLOGY", "sta_var_net", "", stations[i].name, nw->ratio_phase,
+                                 StationVerdictRule::kNetVarPhaseBar, "measure_only",
+                                 fmt::format("window={};phase={:.4f};code={:.4f};base_phase={:.4f};base_code={:.4f};"
+                                             "ratio_code={:.3f};n_phase={};n_code={}",
+                                             nw->window, nw->phase, nw->code, nw->base_phase, nw->base_code,
+                                             nw->ratio_code, nw->phase_n, nw->code_n));
+        }
     }
     if (rows_text.size() > 0)
         traces.pf_rows_trace.write(rows_text.data(), static_cast<std::streamsize>(rows_text.size()));
@@ -365,10 +391,12 @@ void networkPostfitSigma0(NetworkRun& run, const NetworkEpoch& ep) {
     else if (ctx.counters.pf_epochs_total == 0 && !ctx.counters.pf_empty_logged) {
         // An inert diagnostic must say so, not look clean.
         ctx.counters.pf_empty_logged = true;
-        log->warn("Network (P1-4): network.trace_postfit_sigma0 is ON but the first "
-                  "computed epoch pooled 0 residual rows — every station was skipped "
-                  "(no solve membership, dimension mismatch, or reconstruct failure). "
-                  "The sigma0_pf columns will stay blank.");
+        log->warn("Network (P1-4): the post-fit residual pass is ON "
+                  "(network.trace_postfit_sigma0, network.trace_postfit_keyed or "
+                  "network.trace_postfit_rows) but the first computed epoch pooled 0 "
+                  "residual rows: every station was skipped (no solve membership, dimension "
+                  "mismatch, or reconstruct failure) or had no finite residual.  The "
+                  "sigma0_pf columns stay blank at every such epoch.");
     }
 }
 
@@ -518,12 +546,14 @@ static int networkPostfitRunEnd(const NetworkRunEndView& v) {
     // would rest on an empty file.
     if (config_.getNetworkConfig().trace_postfit_sigma0)
         log->info("Network (P1-4 post-fit σ̂0): {} emitted epoch(s) pooled a post-fit "
-                  "residual statistic (last epoch: {} rows = {} code + {} phase; σ̂0 "
-                  "{:.4f} all / {:.4f} code / {:.4f} phase).  Read the CODE number: "
-                  "with free ambiguities every phase row is fitted exactly by its own "
-                  "ambiguity, so the phase pool is identically zero and DILUTES the "
-                  "pooled statistic — that zero is the finding (no phase-side "
-                  "redundancy, hence no phase fault detection without phase-leveling). "
+                  "residual statistic (last epoch: {} rows, {} of them code and {} phase, "
+                  "the rest pins, priors and other rows; σ̂0 "
+                  "{:.4f} all / {:.4f} code / {:.4f} phase).  Where no "
+                  "ambiguity is carried, every phase row is fitted exactly by its own free "
+                  "ambiguity: the phase number is then zero and dilutes the pooled one (no "
+                  "phase-side redundancy, so no phase fault shows), and the CODE number is "
+                  "the one to read.  Where ambiguities are carried (network.phase_leveling) "
+                  "the phase rows are tested, and the phase number is a measurement.  "
                   "MEASURE-ONLY — the A4 withhold ceiling still reads the within-epoch "
                   "RAIM's sigma0_adapt, so this run's emit decisions are unchanged.",
                   ctx.counters.pf_epochs_total, ctx.carry.ep_pf_rows,

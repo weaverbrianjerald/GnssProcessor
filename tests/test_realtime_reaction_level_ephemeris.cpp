@@ -67,8 +67,8 @@ struct EphemerisJumpTestAccess {
         }
         e.reactToEphemerisJumps_(ctx);
     }
-    static const EphemerisJumpLedger& ledger(RealTimeEngine& e) { return e.eph_jump_; }
-    static long long reseeded(RealTimeEngine& e) { return e.eph_jump_reseeded_sats_; }
+    static const EphemerisJumpLedger& ledger(RealTimeEngine& e) { return e.eph_jump_.ledger; }
+    static long long reseeded(RealTimeEngine& e) { return e.eph_jump_.reseeded_sats; }
     static std::set<std::string> targets(const std::string& sat, bool is_pivot,
                                          const std::set<std::string>& state_sats) {
         return RealTimeEngine::ephemerisJumpTargets(sat, is_pivot, state_sats);

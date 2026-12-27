@@ -7,11 +7,11 @@
 * @note Built and wired on the network path; staged on the user and kinematic
 *       paths.  The network estimator pins station positions, which meets the
 *       static-site precondition of the position-uncertainty gating below.  The
-*       detector is compiled (see CMakeLists.txt), and when
-*       `network.cycle_slip.if_phase_td` is set, network setup
-*       (ApplicationNetworkSetup.cpp, called from Application::runNetwork)
-*       builds one per non-pivot station, or one per station under the
-*       prioritized phase datum.  On that path it runs with deferred flagging:
+*       detector is compiled (see CMakeLists.txt), and when `network.cycle_slip.if_phase_td` is set, network
+*       setup (network/driver/SetupStations.cpp, a stage of networkSetup_) builds one per non-pivot station.
+*       The pivot gets one too under the prioritized phase datum, and under the chain datum with
+*       `network.cycle_slip.unpinned_station_detectors`: it carries arcs there that it does not anchor
+*       (GnssConfig::networkStationNeedsSlipDetectors).  On that path it runs with deferred flagging:
 *       the driver pools the stations' double differences by signal pair, flags
 *       against the pooled MAD, and feeds the flags to the invariant-carry slip
 *       funnel (C3c) and, when the phase-leveling carry is the active
@@ -283,6 +283,9 @@ namespace GnssProcessor {
             /// the post-flag evaluation that a reset leaves out.  Always false
             /// while no driver re-seeds.
             bool after_reseed{ false };
+            /// The epoch this difference runs from, by the driver's clock (@ref setEpochStamp): the last one in which
+            /// the station stored the chain, so a station back from an absence names the epoch it left.
+            double since_s{ 0.0 };
         };
 
         /**
@@ -337,6 +340,27 @@ namespace GnssProcessor {
         const std::map<std::string, double>& getLastRefFireMedians() const {
             return last_ref_fire_median_m_;
         }
+
+        /**
+         * @brief The reference reset keys of the last detect() call whose chain the gate re-based.
+         *
+         * A coherent fire takes the reference's step (@ref getLastRefFireMedians) out of the chain's
+         * gradients, so the published double differences no longer carry it; an incoherent one
+         * resets the reference only.  The satellites' own steps (network/slip/SatelliteStep.hpp)
+         * need to know which chains have been moved.  Cleared at the start of every detect() call.
+         *
+         * @return Reset keys, a subset of the keys of @ref getLastRefFireMedians.
+         */
+        const std::set<std::string>& getLastRefRebased() const { return last_ref_rebased_; }
+
+        /**
+         * @brief The chains (@ref IfJumpInfo::state_key) whose reference satellite changed at the last detect() call.
+         *
+         * The previous gradients of such a chain are moved onto the new reference by the median of
+         * their changes, so its published double differences have lost an unknown common part.
+         * Cleared at the start of every detect() call.
+         */
+        const std::set<std::string>& getLastRefChanged() const { return last_ref_changed_; }
 
         /**
          * @brief Evaluate every distinct pair of a satellite's phase bands (§14.10).
@@ -410,7 +434,7 @@ namespace GnssProcessor {
          * @par The network.slip_qc defaults table
          * Every field mirrors one member of the network's slip-QC configuration
          * (@c SlipQcConfig, config/GnssConfigTypes.hpp), and network setup copies
-         * each one from there (ApplicationNetworkSetup.cpp), so the values a run
+         * each one from there (network/driver/SetupStations.cpp), so the values a run
          * uses come from the configuration, not from these defaults.  The
          * defaults matter to a default-constructed gate (the unit tests) and must
          * equal the configuration's, or the tests certify a gate the field runs
@@ -656,6 +680,16 @@ namespace GnssProcessor {
          */
         void setDeferFlagging(bool defer) { defer_flagging_ = defer; }
 
+        /**
+         * @brief The epoch the next detect() call stands for, by the driver's own clock.
+         *
+         * The stored gradients are dated by it (@ref IfJumpInfo::since_s).  The stations of one network epoch
+         * differ in their own time tags; dated by the driver, two stations whose differences run from the same
+         * epoch say so exactly.  Read by nothing in the detector.
+         * @param seconds Continuous GPS seconds; 0 until the first call.
+         */
+        void setEpochStamp(double seconds) { epoch_stamp_s_ = seconds; }
+
     private:
         const GnssConfig& config_;
         LogManager& log_manager_;
@@ -709,6 +743,9 @@ namespace GnssProcessor {
         struct ConstellationState {
             /** Previous epoch between-satellite IF OMC gradients keyed by satellite ID. */
             std::map<std::string, double> prev_grad;
+
+            /** The epoch of @c prev_grad, by the driver's clock (@ref setEpochStamp). */
+            double prev_s{ 0.0 };
 
             /** Satellites whose prev_grad entry a driver kept after a flag
              *  (@ref reseedSatellite).  Read by the next published sample
@@ -787,6 +824,10 @@ namespace GnssProcessor {
         /// Reference reset key to the reference arm's step (m) of the last detect()
         /// call (@ref getLastRefFireMedians).
         std::map<std::string, double> last_ref_fire_median_m_;
+        /// Reference reset keys whose chain the last detect() call re-based (@ref getLastRefRebased).
+        std::set<std::string> last_ref_rebased_;
+        /// Chains whose reference changed at the last detect() call (@ref getLastRefChanged).
+        std::set<std::string> last_ref_changed_;
 
         /** @brief Per-satellite data collected during observation grouping. */
         struct SatData {
@@ -1116,6 +1157,9 @@ namespace GnssProcessor {
 
         /** Current epoch time (the prefix of the slip log line). */
         mutable GnssTime current_epoch_;
+
+        /** The driver's epoch (@ref setEpochStamp), seconds. */
+        double epoch_stamp_s_{ 0.0 };
 
         /** Model-nuisance gate threshold, m; 0 ⇒ disabled (§6.14.6 item 3). */
         double nuisance_max_m_{ 0.0 };

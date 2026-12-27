@@ -1,536 +1,412 @@
 % ============================================================
-%  State vector layout
+%  State vector: layout, core states, families of dynamic states,
+%  keys, and the parameters of a network station.
+%  Part of foundations.tex, which supplies the section heading.
+%  Sources: filter/StateManager*, filter/StateFamily.hpp,
+%  filter/StateKeySchema.hpp, measurement/MeasurementModelStates,
+%  measurement/ReceiverBias, network/state/StationParams,
+%  network/assembly/{LocalBirth,SharedAdmission,ParamRegistry}.
 % ============================================================
 
-The Kalman filter operates on a state vector $\stateV_k \in \mathbb{R}^{n_k}$
-whose dimension $n_k$ varies across epochs.  A per-satellite or
-per-(satellite, signal) state is appended when its satellite or signal is
-first required, and removed when it is absent from the epoch's measurement
-set (for example, after the satellite sets below the elevation mask).  A
-cycle slip does not remove the ambiguity state; it re-seeds it (see the
-ambiguity paragraph below).  \texttt{StateManager} holds all bookkeeping:
-the key$\to$index maps, the appending of rows, and the compaction of
-$\stateV$ and $\covM$ on removal, which shifts every later index down by
-one (there is no free list).  \texttt{KalmanFilter} reads the state
-through that interface and never indexes it by hard-coded offsets.  The
-dynamic part of the vector is a set of families, each with one key$\to$index
-map, declared once in a table (\Cref{sec:state-families}).
-
-This section describes the single-receiver layout (PPP, PPP-RTK and the
-baseline modes).  The network estimator keeps no \texttt{StateManager}: each
-of its stations owns a parameter set of its own, described in
-\Cref{sec:state-network}.
-
-\subsection{Schematic layout}
-
-In schematic form, suppressing the epoch index $k$:
-\begin{align}
-\stateV \;=\; \big[\,
-& \underbrace{\rxpos_\rx^{\Tr}}_{3} \,,\,
-  \underbrace{\bm{v}_\rx^{\Tr}}_{0\text{ or }3} \,,\,
-  \underbrace{\sLight\,\mathrm{d}t_\rx}_{1} \,,\,
-  \underbrace{(\sLight\,\delta t^{(g)}_\rx)_{g\neq g_{\mathrm{ref}}}^{\Tr}}_{|\sysset|-1} \,,\, \notag\\
-& \underbrace{\zwd_\rx,\,(g_N, g_E)}_{1+0\text{ or }1+2} \,,\,
-  \underbrace{(\sLight\,\mathrm{d}t^{\phi}_\rx)}_{0\text{ or }1} \,,\, \notag\\
-& \underbrace{(I^\sat_{\rx,1})_{\sat \in \mathcal{V}_k}^{\Tr}}_{|\mathcal{V}_k|} \,,\,
-  \underbrace{(N^\sat_{\rx,\sigl})_{(\sat,\sigl) \in \mathcal{A}_k}^{\Tr}}_{|\mathcal{A}_k|} \,,\, \notag\\
-& \underbrace{(B_{\rx,\sigl})_{\sigl \in \sigset}^{\Tr}}_{|\sigset|} \,,\,
-  \underbrace{(B^\sat_\sigl)_{(\sat,\sigl) \in \mathcal{D}_k}^{\Tr}}_{|\mathcal{D}_k|}
-\,\big]^{\Tr}.
-\end{align}
-where
+The filter of a single receiver estimates the state vector $\stateV$, which has two parts:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
-\item $\mathcal{V}_k$ is the set of satellites visible at epoch $k$
-      (above the elevation mask, with valid orbit and clock products and
-      at least one tracked signal);
-\item $\mathcal{A}_k \subseteq \mathcal{V}_k \times \sigset$ is the set
-      of phase-tracked (satellite, signal) pairs;
-\item $\mathcal{D}_k \subseteq \mathcal{V}_k \times \sigset$ is the
-      subset of (satellite, signal) pairs that carry a satellite
-      code-bias state: the pairs for which the BIA product lacks a
-      satellite OSB (\texttt{estimation.estimate\_sat\_biases}).
+\item The \emph{core} holds the position, the clocks, and the troposphere. The velocity and an inertial sensor add
+      optional states. The configuration fixes the size of the core at the start of a run.
+\item The \emph{dynamic states}, such as the ambiguities, belong to single satellites, signals, or bands. They come and
+      go with the observations.
 \end{itemize}
-The schematic omits several conditional refinements, detailed below: the
-rate states that accompany velocity (a receiver clock rate and one
-inter-system clock-rate offset per non-reference constellation, both
-absent under BSSD); the optional per-satellite slant-ionosphere rate
-under \texttt{enable\_iono\_rate}; the receiver inter-signal code biases;
-the nine-state inertial augmentation of \dcref{sec:imu}{the inertial-aiding
-document}; and the removal of the whole receiver-side clock and
-inter-system-offset block under the BSSD parameterisation
-(\Cref{sec:bssd}).
+This section lists the states, the settings that switch them on, and the keys that name them.
+\dcref{sec:kf-predict}{The section on the time update} gives their process noise, and \dcref{sec:estinfra-init}{the
+section on state seeds} gives their first values. A network station has a set of parameters in place of a state vector
+(\Cref{sec:state-network}).
 
-The schematic groups the states by physical role; it is not the storage
-order.  \texttt{StateManager} places a fixed core first
-(\texttt{StateManagerLayout.cpp}), in the order position, receiver clock
-(absent under BSSD), ZWD, velocity, receiver clock rate, phase clock, the
-two troposphere gradients, the nine inertial states, the inter-system time
-offsets and the inter-system clock-rate offsets, each present only when
-enabled.  Every dynamic state (ionosphere, ionosphere rate, ambiguity,
-receiver code bias, satellite code bias) is appended after the core in
-order of creation, so the categories interleave; each category is addressed
-only through its key map, as described under dynamic indexing below.
+Three terms recur. A \emph{row} is the linearized equation of one observation, and a \emph{partial} is the coefficient of
+a state in it. \emph{Uncombined} processing forms the rows of each signal alone, whereas plain PPP combines two signals
+into ionosphere-free rows (\Cref{sec:obs-signals}).
 
-\subsection{Component-by-component description}
+\subsection{Layout}\label{sec:state-layout}
 
-\paragraph{Position $\rxpos_\rx \in \mathbb{R}^3$.}
-ECEF Cartesian position of the antenna reference point.  Always present.
-\texttt{Application::initializePosition} seeds it from the RINEX header
-approximate position, shifted from the marker to the antenna reference
-point by the header's antenna H/E/N offset (or from the Station
-Information File coordinate when that a-priori source is enabled).  The
-seed must lie within the linearisation radius of the geometric range
-model (\Cref{sec:obs-geometry}).  The per-epoch Weighted Least-Squares
-(WLS) solution seeds the receiver clock (on the first epoch, after a
-clock jump and after a data gap); it re-seeds the position only in the
-kinematic gap-recovery branch of \texttt{Application::handleGap}.
+The class \texttt{StateManager} holds the state vector and its covariance $\covM$. The index of a state in both is its
+\emph{column}. The states stand in this order:
+\begin{align}
+\stateV = \big[\,
+& \underbrace{\rxpos_\rx^{\Tr}}_{3},\;
+  \underbrace{\sLight\,\mathrm{d}t_\rx}_{0\text{ or }1},\;
+  \underbrace{\zwd_\rx}_{1},\;
+  \underbrace{\bm{v}_\rx^{\Tr}}_{0\text{ or }3},\;
+  \underbrace{\sLight\,\dot{\mathrm{d}t}_\rx}_{0\text{ or }1},\;
+  \underbrace{\sLight\,\mathrm{d}t^{\phi}_\rx}_{0\text{ or }1},\;
+  \underbrace{\gN,\,\gE}_{0\text{ or }2},\notag\\
+& \underbrace{\imupsi^{\Tr},\,\biasa^{\Tr},\,\biasg^{\Tr}}_{0\text{ or }9},\;
+  \underbrace{\big(\sLight\,\delta t^{(g)}_\rx\big)}_{0\text{ or }|\sysset|-1},\;
+  \underbrace{\big(\sLight\,\dot{\delta t}{}^{(g)}_\rx\big)}_{0\text{ or }|\sysset|-1},\notag\\
+& \big(I^\sat_{\rx,1}\big),\;
+  \big(\dot I^\sat_{\rx,1}\big),\;
+  \big(\lambda_\sigl N^\sat_{\rx,\sigl}\big),\;
+  \big(\xi^\sat_\rx\big),\;
+  \big(B_{\rx,\cdot}\big),\;
+  \big({-}B^\sat_\sigl\big),\;
+  \big(D^\sat_{\rx,\sigl}\big)
+\,\big]^{\Tr}.
+\label{eq:state-layout}
+\end{align}
+The number below a group counts its states, and $|\sysset|$ is the number of constellations, GPS included. The first two
+lines are the core, and the third lists the kinds of dynamic states. A new dynamic state joins the end of the vector, so
+the kinds mix. \Cref{tab:state-core,tab:state-families} explain the symbols.
 
-\paragraph{Velocity $\bm{v}_\rx \in \mathbb{R}^3$.}
-Optional.  Enabled by \texttt{estimation.estimate\_velocity = true};
-tightly-coupled IMU integration forces it on.  With velocity present,
-position and velocity form a coupled continuous-white-noise-acceleration
-(CWNA, integrated-random-walk) block driven by a single acceleration
-spectral density, \texttt{process\_noise.acceleration\_psd\_q}
-(\dcref{eq:kf-Q-cwna}{the CWNA process-noise model in the estimation
-document}); the scalar \texttt{position\_q} of the velocity-free case is
-then unused.  When BSSD is off, velocity estimation also adds a receiver
-clock-rate state $\sLight\,\dot{\mathrm{d}t}_\rx$ and one inter-system
-clock-rate offset (ISBR) per non-reference constellation, each
-CWNA-coupled to its bias counterpart (\texttt{clock\_rate\_q},
-\texttt{system\_time\_rate\_offset\_q}).  Under BSSD both rate states are
-omitted, because same-system single differencing cancels them.
+An \emph{undifferenced} filter takes the observations as they are. A \emph{differenced} filter works with differences
+between satellites (\Cref{sec:bssd}). The differences cancel the receiver clock, the inter-system offsets, and their
+rates, so this filter has no states for them. It keeps the states of the pivot satellite, against which it differences
+the others. \Cref{tab:bssd-columns} shows what a difference does to each kind of state.
+\codenote{\texttt{StateManager::layoutCore\_} in \texttt{filter/StateManagerLayout.cpp}}
 
-\paragraph{Receiver clock $\sLight\,\mathrm{d}t_\rx$.}
-Single state, in metres.  Its process noise is large
-(\texttt{clock\_bias\_q} $\sim 10^4\,\text{m}^2$ per second), so the
-state is in effect re-estimated each epoch.  This follows oscillator
-drift without imposing a stochastic model that may not match the
-receiver's oscillator.  Under the BSSD (between-satellite
-single-difference) parameterisation (\Cref{sec:bssd}) the receiver clock
-is unobservable and the state is not allocated; neither are the
-inter-system offsets below, so PPP-RTK SD mode has no receiver-side clock
-block.
+\subsection{Core states}\label{sec:state-core}
 
-\paragraph{Inter-system time offsets $\sLight\,\delta t^{(g)}_\rx$.}
-One per active constellation other than GPS, which is the fixed
-reference in \texttt{StateManager}.  These absorb the per-constellation
-clock biases that arise from mixing analysis-centre clock products across
-systems (``GAL\,$-$\,GPS time offset,'' etc.).
+\Cref{tab:state-core} lists the core states. The settings of its second column are off by default, and the reference
+configurations switch on only the gradients. A state starts with a standard deviation, its \emph{initial sigma}. The last
+column gives the key of this sigma in \texttt{filter.initial\_std} and its default.
 
-\paragraph{Tropospheric ZWD and gradients.}
-$\zwd_\rx$ is the zenith wet delay.  The zenith hydrostatic delay
-$\zhd_\rx$ is deterministic, from the Saastamoinen model
-\cite{saastamoinen1972atmospheric}.  The total slant tropospheric delay
-is
-\begin{equation}
-T^\sat_\rx \;=\;
-m_h(\theta^\sat_\rx)\,\zhd_\rx
-\;+\;
-m_w(\theta^\sat_\rx)\,\zwd_\rx
-\;+\;
-m_g(\theta^\sat_\rx) \big[
-g_N \cos\alpha^\sat_\rx + g_E \sin\alpha^\sat_\rx
-\big],
-\label{eq:tropo-mapping}
-\end{equation}
-with elevation $\theta^\sat_\rx$, azimuth $\alpha^\sat_\rx$, the mapping
-functions $m_h, m_w$ (the Niell tables by default, labelled \texttt{Gmf}
-in the configuration, or VMF3 with GPT3 coefficients when configured) and
-the Chen--Herring gradient mapping
-$m_g(\theta) = 1/(\sin\theta\tan\theta + 0.0032)$
-\cite{chen1997effects}
-(\dcref{sec:atmos}{the atmosphere document}).  The gradients $(g_N, g_E)$
-are optional.
-
-\paragraph{Per-satellite slant ionosphere $I^\sat_{\rx,1}$.}
-Uncombined processing in every mode except the baseline modes
-(\texttt{processing.uncombined\_enabled}, forced on for the PPP-RTK family;
-\texttt{GnssConfig::carriesSlantIonosphere}).  One state per visible
-satellite, expressed at the L1 frequency; signal-specific delays follow
-\Cref{eq:iono-scaling}.  The seed is formed from the geometry-free
-combination of the satellite's BIA-covered code residuals
-(\texttt{seedIonosphere}, \dcref{sec:estinfra-init}{the first-epoch seeding section of the estimator-infrastructure document}).  With fewer than two
-covered codes on different bands, the seed is zero and the initial standard
-deviation is inflated tenfold.  The initial variance, like the process noise,
-is scaled by the obliquity factor.  The process noise is a random walk
-whose zenith spectral density \texttt{ionosphere\_q} is projected onto the
-slant by the squared obliquity factor $1/\sin^2\theta^\sat_\rx$
-(\dcref{eq:kf-Q-iono}{the ionospheric process-noise model in the
-estimation document}), so low-elevation states vary faster.  It is applied
-on every run that carries the states, in PPP as in PPP-RTK; without it the
-state would be a constant that cannot follow a slant delay moving by metres
-per pass.  These
-explicit per-satellite states let PPP-RTK keep integer ambiguity recovery
-without forming the ionosphere-free combination, which amplifies code
-noise by a factor of $\sim 3$.  Under \texttt{estimation.enable\_iono\_rate}
-(default off), each visible satellite also carries a slant-ionosphere
-rate, so that the pair forms a constant-velocity block
-$[\,I^\sat_{\rx,1},\,\dot I^\sat_{\rx,1}\,]$.  The rate
-$\dot I^\sat_{\rx,1}$ has no direct observation ($H=0$); only the
-$F$-coupling into the level state drives it.  It has its own spectral
-density \texttt{process\_noise.iono\_rate\_psd} and its own slip response
-(\texttt{reinflateIonosphereRateVariance}), and lets the filter track a
-linear slant ramp rather than a pure random walk.  The rate state is a
-satellite-specific dynamic row, not a core state: it is appended with its
-level state, pruned with it and treated with the other per-satellite
-states in gap recovery, but after prunes and re-adds it need not sit next
-to the level state, so it is addressed only through its own map
-(\texttt{iono\_rate\_indices\_}).
-
-\paragraph{Carrier-phase ambiguities $N^\sat_{\rx,\sigl}$.}
-One state per phase-tracked $(\sat, \sigl)$ pair, in metres (the state
-value is $\lambda N$; the \texttt{nl\_wl} basis below is the exception,
-carrying integers in cycles).  The ambiguities are float through the
-prediction and update cycle; when AR is enabled, the LAMBDA-family
-algorithms in \texttt{filter/AmbiguityResolver}
-\cite{teunissen1995lambda} resolve them to integers afterwards.  A cycle
-slip calls \texttt{StateManager::resetAmbiguity}, which decorrelates the
-state rather than repairing it: the ambiguity's covariance row and column
-are zeroed, its diagonal is reset to $\sigma_m^2$, and the key is marked
-pending re-seed.  The state value is left unchanged by the reset;
-\texttt{ensureRequiredStates} (in \texttt{MeasurementModel}) then overwrites it with a
-geometry-based seed (\texttt{seedAmbiguity}, \dcref{sec:estinfra-init}{the first-epoch seeding section of the estimator-infrastructure document}).
-This is the project's reset-over-repair convention:
-a slipped ambiguity has no trustworthy correlation with the rest of the
-state, so its cross-covariances are cleared.  A reset for a key that is
-not in the state (for example, a signal excluded by the band filter) is
-refused and creates no state.
-
-\paragraph{Receiver code biases $B_{\rx,\sigl}$.}
-These absorb the receiver-side inter-frequency biases that the OSB
-convention does not reference to zero.  They are not one per signal.
-The receiver-bias rule (\texttt{ReceiverBiasResolver::resolveReceiverBias},
-\texttt{measurement/ReceiverBias.hpp}) keys them per (system,
-frequency band): both bands of the system's clock-reference signal pair
-map to one per-system differential code bias (\texttt{"<system>\_DCB"}),
-each band with its own coefficient, and every other band gets its own
-inter-frequency bias (\texttt{"<system>\_IFB<band>"}).  Like the receiver
-clock they are receiver-common, so under BSSD they receive no process
-noise and the SD transform zeroes their columns.  The same rule serves the
-network estimator, whose stations additionally give a second code of a
-band, one that is not the station's latched canonical code on that band, a
-receiver inter-signal code bias (\texttt{"<system>\_ISC\_<signal>"}, unit
-coefficient, GLONASS excluded; \texttt{network.second\_code\_channel} or
-\texttt{processing.channel\_mode: all}).  The network treatment, with its
-carry, is in \Cref{sec:state-network}.
-
-\paragraph{Per-slot GLONASS inter-frequency bias $B^{(g,b)}_{\rx,k}$.}
-Optional, off by default.  GLONASS FDMA assigns each slot $k\in[-7,+6]$
-a distinct carrier frequency $f = f_{\mathrm{base}} + k\,\Delta f$, so
-the receiver group delay differs per slot and a single per-band IFB state
-cannot represent it.  With \texttt{estimation.glonass\_ifb.enable = true}
-and its prerequisite \texttt{estimation.estimate\_ifb} (without which the
-loader warns and the flag is inert), the receiver-bias rule instead
-creates one state per (FDMA band $b\in\{$G1,\,G2$\}$, slot $k$) with
-unit measurement coefficient, keyed
-\texttt{"GLONASS\_IFB<band>\_k<$\pm$slot>"}.  The central channel $k=0$
-is the held datum and has no state; the GLONASS inter-system time offset
-absorbs its constant.  The CDMA bands (G3/G4/G6) have a slot-independent
-frequency; with the flag on, the GLONASS branch of the rule
-returns no receiver bias key for them (it
-handles every GLONASS signal and does not fall through to the per-band
-path).  With the flag off, GLONASS carries no per-band IFB state on a
-non-reference band.  Unlike the receiver-common biases, these columns
-survive between-satellite single differencing, because two GLONASS
-satellites on different slots do not cancel.  \texttt{BssdTransform} and
-\texttt{StateManager} therefore exempt them from the receiver-block
-zeroing and from the process-noise suppression (via
-\texttt{isGlonassPerSlotIfbKey}); only the inter-slot differences are
-estimable in SD.
-
-\paragraph{Satellite code biases $B^\sat_\sigl$.}
-Per (satellite, signal) pair, but only for a pair whose OSB the BIA file
-does not supply, typically a third-frequency signal in a triple-frequency
-setup (\texttt{estimation.estimate\_sat\_biases}).  The network estimator
-estimates its own satellite code biases as parameters instead, covering every
-raw code and not using the external \texttt{.BIA} (\Cref{sec:state-network}).
-These states are weakly stochastic (\texttt{sat\_bias\_q} $\sim 10^{-10}$),
-because the underlying physical biases are nearly stationary over a day.
-
-\paragraph{Inertial augmentation.}
-With IMU integration enabled, the core state gains nine entries: a
-three-axis attitude error and the three-axis accelerometer and gyroscope
-biases.  The strapdown mechanisation propagates them, rather than the
-random-walk process model.  \dcref{sec:imu}{The inertial-aiding document}
-treats them in full.
-
-\paragraph{Baseline differential troposphere.}
-In baseline mode the core is the position alone; double differencing
-cancels the receiver clocks and inter-system offsets, and on a short
-baseline the ionosphere and troposphere, so none of those states exists.
-An optional single differential zenith-wet-delay state
-$\Delta\zwd_{\rx_{\mathrm{rov}}\rx_{\mathrm{ref}}}$ follows the position
-(\texttt{baseline.estimate\_differential\_tropo}, \Cref{sec:dd}).  This is
-the only mode in which \texttt{StateManager} reads its
-\texttt{core\_state\_size} constructor argument; the PPP and PPP-RTK paths
-ignore it and derive the core layout from the configuration.
-
-\subsection{Declared state families}\label{sec:state-families}
-
-The dynamic families are declared once, in \texttt{include/filter/StateFamily.hpp}
-(\texttt{kStateFamilies}).  Each row gives the family's label prefix and
-snapshot tag, the variance re-inflation it answers to, its gap response, the
-rule that names the satellite of a key (a state whose satellite is a frozen
-pivot gets no process noise), its process-noise rule and spectral-density
-key, the configuration that enables its birth and the source of its initial
-variance.  Every place that visits all families (the state size, the index
-shift on removal, the state labels, the real-time snapshot) reads the table.
-\Cref{tab:state-families} lists the rows.  At run start
-\texttt{StateManager::logFamiliesAsArmed} prints one line per family: whether
-the configuration births it, the label and tag, the initial standard
-deviation with its source, the process-noise rule with its value and the
-events wired to it (re-inflation, reset, prune, gap decoupling, the
-frozen-pivot skip, the snapshot).  A family that is born and has no process
-noise reads \texttt{Q none} in that line.
-
-\begin{table}[tbp]
+\begin{table}[htbp]
 \centering
-\caption{The dynamic state families of \texttt{StateManager}
-(\texttt{kStateFamilies}).  The configuration keys of the process noise are
-under \texttt{filter.process\_noise}, those of the initial standard deviation
-under \texttt{filter.initial\_std}.}
-\label{tab:state-families}
-\small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.7cm}
-                >{\raggedright\arraybackslash}p{2.3cm}
-                >{\raggedright\arraybackslash}p{4.3cm}
-                >{\raggedright\arraybackslash}p{3.2cm}
-                >{\raggedright\arraybackslash}p{2.0cm}@{}}
+\footnotesize\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}>{\raggedright\arraybackslash}p{0.29\linewidth}@{}}
 \toprule
-Family & Key example & Born under & Process noise & Initial std \\
+State & Exists & Initial sigma \\
 \midrule
-slant ionosphere & \texttt{G05} & \texttt{processing.uncombined\_enabled}, not a baseline mode & obliquity random walk, \texttt{ionosphere\_q} & \texttt{ionosphere} \\
-ionosphere rate & \texttt{G05} & and \texttt{estimation.enable\_iono\_rate} & CWNA with the level, \texttt{iono\_rate\_psd} & \texttt{ionosphere\_rate} \\
-ambiguity & \texttt{G05\_L1C} & every processed phase row & random walk, \texttt{ambiguity\_q} & \SI{1000}{m}, no key \\
-receiver code bias & \texttt{GPS\_IFB5} & uncombined and \texttt{estimation.estimate\_ifb} & random walk, \texttt{code\_bias\_q} & \texttt{code\_bias} \\
-satellite code bias & \texttt{G05|C1W} & \texttt{estimation.estimate\_sat\_biases} & random walk, \texttt{sat\_bias\_q} & \texttt{sat\_bias} \\
-satellite phase bias & \texttt{G05|L1C|PB} & network, \texttt{estimation.estimate\_sat\_phase\_biases} & random walk, \texttt{sat\_phase\_bias\_q} & \texttt{sat\_phase\_bias} \\
-receiver phase bias & \texttt{GPS\_RPB\_L1C} & network, \texttt{network.phase\_datum\_eq34} & none & \texttt{sat\_phase\_bias} \\
-phase colour & \texttt{G05} & \texttt{network.phase\_colour\_state} & none & set by the creating code \\
-satellite clock & \texttt{G05|SC} & network, \texttt{estimation.estimate\_sat\_clocks} & random walk, \texttt{sat\_clock\_q} & \texttt{sat\_clock} \\
+% position, clock, wet delay
+position $\rxpos_\rx$ & always & \texttt{position}, \SI{100}{m} \\
+receiver clock $\sLight\,\mathrm{d}t_\rx$ & in an undifferenced filter & \texttt{clock}, \SI{1000}{m} \\
+zenith wet delay $\zwd_\rx$ & always & \texttt{troposphere}, \SI{0.5}{m} \\
+% motion
+velocity $\bm{v}_\rx$ & with \texttt{estimation.estimate\_velocity}, or with tight inertial coupling &
+  \texttt{velocity}, \SI{100}{m/s} \\
+clock rate $\sLight\,\dot{\mathrm{d}t}_\rx$ & with the velocity, in an undifferenced filter &
+  \texttt{clock\_rate}, \SI{1}{m/s} \\
+% phase clock, gradients
+phase clock $\sLight\,\mathrm{d}t^{\phi}_\rx$ & with \texttt{estimation.estimate\_phase\_clock} &
+  \texttt{phase\_clock}, \SI{1000}{m} \\
+gradients $\gN$, $\gE$ & with \texttt{estimation.estimate\_tropo\_gradients} & \texttt{tropo\_gradient}, \SI{1}{mm} \\
+% inertial sensor
+attitude error $\imupsi$, sensor biases $\biasa$, $\biasg$ & with \texttt{imu.enabled} & keys of the section
+  \texttt{imu} \\
+% other constellations
+inter-system offset $\sLight\,\delta t^{(g)}_\rx$ & for every constellation but GPS, in an undifferenced filter &
+  \texttt{system\_time\_offset}, \SI{1000}{m} \\
+offset rate $\sLight\,\dot{\delta t}{}^{(g)}_\rx$ & with the velocity, in an undifferenced filter &
+  \texttt{system\_time\_rate\_offset}, \SI{1}{cm/s} \\
 \bottomrule
 \end{tabular}
+\caption{Core states in PPP and PPP-RTK.}
+\label{tab:state-core}
 \end{table}
 
-The rows with a network birth condition name parameters that a network run
-keeps in the station's own parameter set, not in \texttt{StateManager}
-(\Cref{sec:state-network}).  The core block (position, clock, ZWD, velocity,
-gradients, inertial states, inter-system offsets) is index-stable by
-construction and is not a family; its process noise is built by
-\texttt{StateManagerProcessNoise.cpp}.
+\paragraph{Position and motion.}
+The position $\rxpos_\rx$ is that of the antenna reference point in the Earth-fixed frame. Post-processing starts at the
+configured position. Without one it takes the position of a station information file, or else the one in the header of
+the observation file (\dcref{sec:trf-engine}{the section on station coordinates}). The real-time engine skips the
+station information file, but it can take a position from a stream (\dcref{sec:rt-apriori}{the section on the a~priori
+position}). \dcref{sec:imu}{The chapter on inertial aiding} describes the velocity, the attitude error, and the sensor
+biases.
 
-\subsection{Dynamic indexing}\label{sec:state-indexing}
+\paragraph{Clocks.}
+GPS is the time reference, and every other constellation has an inter-system offset. This offset absorbs the difference
+between the time references and the difference between the receiver's delays for the two constellations. A filter without
+a clock rate gives the receiver clock so much process noise that every epoch determines it almost anew. It therefore
+needs no model of the oscillator.
 
-\texttt{StateManager} addresses the variable-dimension blocks through
-key$\to$index maps.  \texttt{include/filter/StateKeySchema.hpp} defines
-every key format once, each with a \texttt{make} builder and, for the
-categories that are read back, a \texttt{parse} helper (the ionosphere
-and inter-system time-offset keys have no parser, since the key is the
-bare satellite or system name).  Some call sites still build keys by
-string concatenation rather than through the builders (for example the
-double-difference keys in \texttt{MeasurementModel},
-\texttt{DdPivotManager} and \texttt{KalmanFilter}); the strings they
-produce match the schema formats.  The one function that renders a typed
-parameter identity as a user-side key is \texttt{userKey}
-(\texttt{measurement/UserParamView.hpp}).  The formats are:
+An optional \emph{phase clock} absorbs the difference between the receiver's phase delay and its code delay. It has the
+partial $+1$ in every phase row. When the filter sets the first value of this state, it also replaces the sigma of the
+table by that of one code observation (\dcref{sec:estinfra-init}{the section on state seeds}). A differenced filter
+keeps the phase clock in its vector, where it has no effect.
+
+\paragraph{Troposphere.}
+The slant delay $T^\sat_\rx$ of the troposphere has a hydrostatic, a wet, and a gradient part
+(\dcref{eq:atmos-tropo-total}{the equation of the slant delay}). A model supplies the zenith hydrostatic delay
+$\zhd_\rx$. The filter estimates the zenith wet delay $\zwd_\rx$, which starts at \SI{0.1}{m}. With the setting of
+\Cref{tab:state-core} it also estimates the gradients $\gN$ toward the north and $\gE$ toward the east.
+\dcref{sec:atmos}{The atmosphere chapter} derives the hydrostatic delay and the mapping functions.
+
+\paragraph{Baseline modes.}
+The core of a baseline filter is the position of the rover. \texttt{baseline.estimate\_differential\_tropo} (default
+off) adds the difference between the zenith wet delays of the two receivers (\Cref{sec:dd}). The dynamic states are the
+double-difference ambiguities.
+\codenote{\texttt{StateManager::seedCoreVariances\_} and \texttt{StateManager::layoutBaseline\_} in
+\texttt{filter/StateManagerLayout.cpp}, \texttt{PppModel::initializeState} in \texttt{model/PppModel.cpp}}
+
+\subsection{Families of dynamic states}\label{sec:state-families}
+
+Dynamic states of one kind form a \emph{family}, and \Cref{tab:state-families} lists the families of the filter. The
+settings of its third column are off by default, but PPP-RTK forces uncombined processing on. The last column again gives
+keys of \texttt{filter.initial\_std} with their defaults.
+
+The code declares all families in one table, \texttt{kStateFamilies}, which has three more entries for parameters of the
+network (\Cref{sec:state-network}). Post-processing prints this table at the start of a run.
+
+\begin{table}[htbp]
+\centering
+\footnotesize\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.225\linewidth}>{\raggedright\arraybackslash}p{0.142\linewidth}>{\raggedright\arraybackslash}p{0.31\linewidth}>{\raggedright\arraybackslash}p{0.245\linewidth}@{}}
+\toprule
+State & One for each & Exists with & Initial sigma \\
+\midrule
+% ionosphere
+slant ionosphere $I^\sat_{\rx,1}$ & satellite & \texttt{processing.uncombined\_enabled} &
+  \texttt{ionosphere}, \SI{5}{m} over $\sinel$ \\
+ionosphere rate $\dot I^\sat_{\rx,1}$ & satellite & \texttt{estimation.enable\_iono\_rate} &
+  \texttt{ionosphere\_rate}, \SI{0.1}{m/s} \\
+% phase
+ambiguity $\lambda_\sigl N^\sat_{\rx,\sigl}$ & satellite, signal & every phase signal in use &
+  \texttt{ambiguity}, \SI{1000}{m} \\
+phase color $\xi^\sat_\rx$ & satellite & \texttt{estimation.phase\_colour\_state} & $\sigma(\elev)$ of its process \\
+% code
+receiver code bias $B_{\rx,\cdot}$ & pair, band, or channel & \texttt{estimation.estimate\_ifb} & \texttt{code\_bias},
+  \SI{10}{m} \\
+satellite code bias $-B^\sat_\sigl$ & satellite, signal & \texttt{estimation.estimate\_sat\_biases} &
+  \texttt{sat\_bias}, \SI{10}{m} \\
+receiver-satellite code bias $D^\sat_{\rx,\sigl}$ & satellite, signal &
+  \texttt{estimation.estimate\_rx\_sat\_code\_bias} & \texttt{rx\_sat\_code\_bias}, \SI{0.15}{m}, reference value
+  \SI{0.05}{m} \\
+% values from the network
+error of a network slant delay & satellite & \texttt{network.closed\_loop.iono\_file\_error\_state} & sigma of that
+  delay \\
+\bottomrule
+\end{tabular}
+\caption{Families of dynamic states.}
+\label{tab:state-families}
+\end{table}
+
+\paragraph{Life of a state.}
+A state enters the vector at the first epoch whose observations need it, and it leaves at the first epoch whose
+observations do not. \texttt{StateManager} then removes it from the vector and the covariance, and the column of every
+later state drops by one. Two kinds of state can stay longer. A receiver-satellite code bias remains until the end of the
+run. With \texttt{estimation.cycle\_slip.turbo\_edit\_bridge\_lli} (default off) an ambiguity and its slant ionosphere
+can wait through a short gap for a repair (\dcref{sec:slip-te-softlli}{the hold across a loss of lock}).
+
+\paragraph{Slant ionosphere.}
+The state $I^\sat_{\rx,1}$ is the delay on GPS L1, and \Cref{eq:iono-scaling} scales it to every other signal.
+Ionosphere-free rows (\Cref{eq:obs-if}) do not contain it, and a baseline filter has no such state. When the codes give
+no first value, the state starts at zero with ten times the sigma of the table (\dcref{sec:estinfra-init}{the section on
+state seeds}). The optional rate enters no row. It acts through the time update alone (\dcref{eq:kf-F-iono}{the
+transition of the ionosphere rate}).
+
+\paragraph{Ambiguities.}
+The filter estimates one float ambiguity per satellite and phase signal, in meters. With ionosphere-free rows it
+estimates one per pair of signals. The integer search reads these states after the update (\dcref{sec:ar}{the chapter on
+integer ambiguities}). A cycle slip normally \emph{resets} the ambiguity (\dcref{sec:slip}{the chapter on cycle
+slips}). The filter then clears the covariances of the state, restores its initial sigma, and takes a new value from the
+phase of the epoch.
+
+\paragraph{Wide-lane basis.}
+The filter can also express the ambiguities of uncombined rows as wide lanes. With
+\texttt{estimation.state\_ambiguity\_basis} set to \texttt{nl\_wl} (default \texttt{per\_band}), the lowest band that a
+satellite shows becomes its reference band $a$. The filter then estimates the ambiguity $N_a$ (NL) and, for every other
+band $b$, the wide lane $N_a - N_b$ (WL), all in cycles. The partials contain the wavelengths (\Cref{tab:obs-terms}).
+When the reference band changes, the satellite gets new states. The network always estimates one ambiguity per signal.
+
+\paragraph{Phase color.}
+Multipath and other slow errors of the phase stay correlated over minutes. One state per satellite, $\xi^\sat_\rx$,
+absorbs them. It has the partial $+1$ in every phase row of the satellite and does not enter the code rows. The state is
+a first-order Gauss--Markov process with a correlation time and a variance $\sigma^2(\elev)$ that grows toward the
+horizon (\dcref{eq:kf-Q-color}{the process noise of the phase color}). It starts at zero with this variance and leaves
+with the last phase row of its satellite. After a gap it starts anew, so a gap needs no rule of its own.
+
+In a single epoch the color acts like a common shift of all ambiguities of the satellite. Only time separates the two,
+because the ambiguities stay constant while the color decays. The state needs uncombined processing with one ambiguity
+per signal.
+
+The reference configurations switch the state on at the \emph{built-in user}, the receiver that runs inside a network run
+and applies its corrections (\dcref{sec:net-user}{the chapter on the user}).
+\dcref{tab:user-settings}{The table of the user's settings}
+gives its sigma, correlation time, and elevation floor. A run without a network configuration has no keys for these three
+values and takes the defaults of a network station (\Cref{sec:state-network}). When a configuration sets
+\texttt{network.phase\_colour\_state} alone, as the frozen float configurations do, the state of its user is a constant.
+\codenote{\texttt{kStateFamilies} in \texttt{filter/StateFamily.hpp}, \texttt{StateManager::logFamiliesAsArmed} in
+\texttt{filter/StateManagerFamilies.cpp}, \texttt{MeasurementModel::ensureRequiredStates} in
+\texttt{measurement/MeasurementModelStates.cpp}, \texttt{StateManager::resetAmbiguity} in
+\texttt{filter/StateManager.cpp}}
+
+\paragraph{Receiver code biases.}
+A receiver delays the codes of two bands differently. In uncombined processing \texttt{estimation.estimate\_ifb} adds
+states for these delays, and the bias file decides which ones exist. This file names two code signals per constellation,
+the \emph{clock-reference pair}, to which the satellite clocks refer. The two bands of the pair share one
+\emph{differential code bias} (DCB), and \dcref{eq:estinfra-bias-coef}{the equation of the code-bias coefficients} gives
+its partials. Every other band has an \emph{inter-frequency bias} (IFB) with the partial $1$.
+
+Without a bias file the filter knows no pair and creates neither kind of state. The receiver's delay then becomes part of
+its clock and its slant ionospheres. The reference configurations read no bias file (\texttt{files.use\_bias\_file},
+default on, reference value off). \texttt{estimation.receiver\_code\_bias\_stand\_in} (default off) puts two configured
+bands in the place of the missing pair and creates the inter-frequency biases only.
+
+\paragraph{GLONASS code biases.}
+GLONASS satellites transmit on different frequencies, so the code delay of a receiver depends on the frequency channel
+$k$ of the satellite, from $-7$ to $+6$. With \texttt{estimation.glonass\_ifb.enable} (default off) the filter estimates
+one state $B^{(g,b)}_{\rx,k}$ per channel on each of the bands G1 and G2, with the partial $1$. This setting needs
+\texttt{estimation.estimate\_ifb}. Channel $0$ is the reference and has no state, because the inter-system offset
+contains its delay. On the other GLONASS bands all satellites share one frequency, and the filter adds no state.
+
+\paragraph{Satellite code biases.}
+A satellite code bias is \emph{published} when the bias file or the received corrections contain it. With
+\texttt{estimation.estimate\_sat\_biases} the filter estimates a bias for every code signal without a published one, for
+example on a third frequency. The state holds the bias as \Cref{eq:obs-code} contains it, with the minus sign:
+$-B^\sat_\sigl$.
+
+\paragraph{Receiver-satellite code biases.}
+A published satellite code bias is an average over many receivers. A single receiver can differ from it by a nearly
+constant amount for each satellite and signal, and the state $D^\sat_{\rx,\sigl}$ is this difference. Its partial is
+$+1$ in the code row of the signal.
+
+The state starts at zero when the filter first applies a published bias to the signal. It then follows a random walk,
+also while the satellite is out of view. Two events return it to its prior, which has the value zero, the initial sigma,
+and no correlations:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
-\item iono key: \texttt{"<sys><prn>"}, e.g.\ \texttt{"G05"} (delimiter-free);
-\item ambiguity key: \texttt{"<sys><prn>\_<signal>"}, e.g.\ \texttt{"G05\_L1C"},
-      split on the \emph{first} underscore, so an iono-free combination
-      \texttt{"G05\_L1C\_L5Q"} retains its compound signal;
-\item satellite signal-bias key (code): \texttt{"<sys><prn>|<signal>"},
-      e.g.\ \texttt{"G05|C1W"}, with a pipe delimiter and its own map,
-      disjoint from the underscore ambiguity namespace;
-\item satellite phase-bias key (network): \texttt{"<sys><prn>|<signal>|PB"},
-      e.g.\ \texttt{"G05|L1C|PB"}, where the trailing \texttt{|PB} keeps it
-      disjoint from the code-bias namespace;
-\item receiver phase-bias key (network): \texttt{"<system>\_RPB\_<signal>"},
-      e.g.\ \texttt{"Galileo\_RPB\_L5Q"}, where the \texttt{\_RPB\_} infix keeps
-      it disjoint from the receiver code-bias namespace (which matches on
-      \texttt{IFB}/\texttt{DCB});
-\item satellite clock key (network): \texttt{"<sat>|SC"}, e.g.\
-      \texttt{"G05|SC"}, per satellite rather than per signal; the trailing
-      \texttt{|SC} discriminator gives the clock its own namespace;
-\item receiver code-bias key: \texttt{"<system>\_IFB<band>"} or
-      \texttt{"<system>\_DCB"}; the per-slot GLONASS variant appends an
-      FCN marker, \texttt{"GLONASS\_IFB<band>\_k<$\pm$slot>"} (e.g.\
-      \texttt{"GLONASS\_IFB1\_k-4"});
-\item receiver inter-signal code-bias key (network):
-      \texttt{"<system>\_ISC\_<signal>"}, e.g.\ \texttt{"GPS\_ISC\_C1W"}, stored
-      in the receiver code-bias map; the \texttt{\_ISC\_} infix matches neither
-      the IFB nor the DCB parser;
-\item inter-system time-offset key: the bare system name
-      (\texttt{"Galileo"}, \dots; GPS is the reference and never appears);
-\item double-difference ambiguity key (baseline):
-      \texttt{"DD|<cons>|<sat>|<code>|<pivot>"}.
+\item The code bias of the signal steps, expires, or returns in the corrections. Only a user that the network's file
+      configures responds to this event, for example the built-in user.
+\item The code and the phase disagree about a wide lane (\dcref{sec:ar-userwl}{the wide-lane decision}).
 \end{itemize}
-Addressing states by key rather than by position removes the index
-bookkeeping errors of hand-managed dynamic state vectors, and lets the
-BSSD and DD S-transforms (\Cref{sec:diff}) operate as block operations on
-the relevant key sets.
+A shift that all satellites share acts like a receiver code bias. The data therefore determine only the differences of
+these states between satellites.
 
-Two further categories in the schema header are absent from the list
-above, because they are not rows of $\stateV$.  The first is the BSSD
-pivot absolute-seed lookup key (\texttt{"<cons>|<band>"}).  Its builder
-has no production caller and it has no parser: \texttt{MeasurementModel}
-builds the \texttt{pivot\_abs\_seeds} keys by concatenation, with the full
-phase signal code in place of the band (\texttt{"GPS|L1C"}), plus
-narrow-lane and wide-lane variants under the \texttt{nl\_wl} basis.  The
-second is the spherical-harmonic VTEC coefficient key
-(\texttt{"SH|<n>|<m>|<C|S>"}, with the second shell on the distinct
-\texttt{SH2} prefix), which names a column of the network's shared border,
-not a \texttt{StateManager} state, and has a \texttt{make}/\texttt{parse}
-pair.  It belongs to the optional co-estimated map that the reference
-configurations do not use.  Both appear in
-\dcref{tab:gen-state-keys}{the generated key-format table of the appendix},
-which is derived from the schema header by a script and is therefore the
-completeness reference for the list above.
+The key \texttt{network.closed\_loop.rx\_sat\_code\_bias} (default off, on in the reference configurations) gives these
+states to a user that the network's file configures. A receiver with a file of its own needs the key of
+\Cref{tab:state-families}. Both need uncombined processing. \texttt{estimation.rx\_sat\_code\_bias\_systems} lists the
+constellations (default GPS). Post-processing can keep the learned values in a file for the next run
+(\texttt{estimation.rx\_sat\_code\_bias\_store}, default empty).
 
-\paragraph{Ambiguity basis.}
-By default the ambiguity block carries one per-band float ambiguity per
-tracked (satellite, signal), in metres.  Setting
-\texttt{estimation.state\_ambiguity\_basis = "nl\_wl"} switches the
-whole run to a narrow-lane\,/\,wide-lane parameterisation.  Each satellite
-has a reference band, the lowest-numbered band it is observed on that
-epoch, and carries one narrow-lane state tied to that band (key
-\texttt{"<sat>\_NL\_<band>"}) and one wide-lane state for each other
-observed band, paired with the reference band
-(\texttt{"<sat>\_WL\_<a>\_<b>"}, with the band digits in ascending order,
-semantically $N_a - N_b$).  A change of reference band produces new keys,
-and the old states are pruned.  Both kinds are in cycles rather than
-metres, so the wide-lane and \textsc{lambda} arithmetic stays native to
-integers; the Jacobian carries the wavelength scaling
-(\Cref{tab:obs-terms}).  The two bases never coexist in a single state
-vector.  The network estimator does not use this basis.
+\paragraph{Error of a network slant delay.}
+A user can take slant delays from nearby stations of the network (\dcref{sec:atmos}{the atmosphere chapter}). The last
+family of \Cref{tab:state-families} describes the slow error of such a delay. \Cref{eq:state-layout} omits it.
+
+\paragraph{State of the built-in user.}
+The built-in user of the reference configurations runs a differenced filter. Its core has six states: the position, the
+zenith wet delay, and the two gradients. Each satellite with two bands adds a slant ionosphere, a phase color, and two
+ambiguities. Each GPS satellite also adds two receiver-satellite code biases, one per band.
+\codenote{\texttt{ReceiverBiasResolver::resolveReceiverBias} in \texttt{measurement/ReceiverBias.cpp},
+\texttt{MeasurementModel::ensureSatCodeBiasStates} and \texttt{MeasurementModel::ensureRxSatCodeBiasStates} in
+\texttt{measurement/MeasurementModelStates.cpp}, \texttt{RealTimeEngine::resetRxSatCodeBiasOnStep\_} in
+\texttt{realtime/RealTimeEngineSsrBreaks.cpp}, \texttt{Application::buildRxSatCodeBiasStore\_} in
+\texttt{app/PppSetup.cpp}}
+
+\subsection{Keys}\label{sec:state-indexing}
+
+A \emph{key} is the name of a dynamic state, for example \texttt{G05\_L1C} for an ambiguity. The column of a state
+changes when an earlier state leaves the vector, but its key stays the same. \texttt{StateManager} keeps one map from key
+to column for each family. Five rules cover the keys of the filter:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item A satellite appears with its RINEX number and a signal with its RINEX code. In a family with one state per
+      satellite the key is the satellite alone, such as \texttt{G05}.
+\item An underscore joins the parts of an ambiguity key. The code splits this key at the first underscore, because the
+      key of an ionosphere-free pair contains a second one (\texttt{G05\_L1C\_L2W}).
+\item The key of a double-difference ambiguity also names the constellation and the pivot, as in
+      \texttt{DD|GPS|G05|L1C|G01}. A new pivot therefore gives the state a new key.
+\item A vertical bar joins the satellite and the signal of a bias, as in \texttt{G05|C1W}.
+\item The key of a receiver code bias starts with the name of the constellation, as in \texttt{GPS\_IFB5} or
+      \texttt{GLONASS\_IFB1\_k-4}.
+\end{itemize}
+Two families can use the same text, because each has its own map. A list that mixes families therefore puts a prefix
+before each key, such as \texttt{AMB:G05\_L1C} in the exported normal equations (\dcref{sec:stoch-vf}{the section on the
+variance factor}). A trace of a single family has no prefix.
+
+The network names its parameters in logs and files by the same rules, for example \texttt{G05|L1C|PB} for a satellite
+phase bias. \dcref{tab:gen-state-keys}{The generated key table} lists every format, the network's included, with the
+function that builds it. One of its rows names no state: the seed of a pivot satellite.
+\codenote{\texttt{filter/StateKeySchema.hpp}, \texttt{StateManager::getStateLabels} in \texttt{filter/StateManager.cpp},
+\texttt{userKey} in \texttt{measurement/UserParamView.cpp}}
 
 \subsection{Network station parameters}\label{sec:state-network}
 
-The network estimator runs no \texttt{KalmanFilter} and keeps no
-\texttt{StateManager}.  Each station owns a parameter set
-(\texttt{StationParams}, \texttt{network/state/StationParams.hpp}): its
-columns in column order, each with a typed identity (kind, form, satellite,
-signal), the linearisation point the epoch's rows are evaluated at, and the
-disposition the station split gave it.  The set is the station's own state
-and the network its only writer.  A station's layout holds the receiver
-position (held at the roster coordinate and never estimated), the receiver
-clock, the zenith wet delay and one inter-system bias per active
-non-reference constellation.  The families born during the run are the
-per-satellite slant ionosphere, the ambiguities (always one per band), the
-receiver code biases and, when armed, the phase colour.  The set also names
-the shared satellite parameters the station's rows reference: the satellite
-clock correction and the satellite phase and code biases.  The optional
-columns of the single-receiver filter (velocity, clock rate, phase clock,
-gradients, inertial states, NL/WL ambiguities, between-satellite
-differencing) are not part of it, and a network run that enables one is
-warned at start.  The rows of a station are built from the set by the
-shared observation equation (\Cref{sec:obs-shared}); the births of the
-local families and their first-epoch seeds are in
-\texttt{network/assembly/LocalBirth.cpp} (\dcref{sec:estinfra-init}{the first-epoch seeding section of the estimator-infrastructure document}).
+A network station uses neither \texttt{StateManager} nor the Kalman filter. It owns a set of parameters, each with an
+identity, a point of linearization, and a \emph{disposition}. The identity is the kind of the parameter, with its
+satellite and signal where it has them. The disposition says how the solve treats the parameter at this epoch
+(\dcref{tab:net-dispositions}{the table of dispositions}). The rows of the station come from the same observation
+equation as the rows of the filter (\Cref{sec:obs-shared}).
 
-\paragraph{Parameters as armed.}
-The network declares each kind of parameter once
-(\texttt{network/assembly/ParamRegistry.hpp}) and prints a table at run
-start, \texttt{network/assembly/ParamInventory.hpp}, that counts every class of
-parameter (kind, constellation, signal or band) by what the network did
-with each instance on the epoch: estimated in the shared border, estimated
-in the station's local block, held at its seed outside the solve, absorbed
-(a shared parameter that a gate withheld from the station, another column
-taking it up), pinned (the station coordinates), dropped, or unobserved.  A
-declared rule whose premise does not hold on the run is printed as a warning
-under the table.
+\Cref{tab:state-network} lists the parameters. The first group is \emph{private} to a station. All stations share the
+second group, which describes the satellites and, as an option, the ionosphere (\dcref{sec:atmos-shvtec}{the ionosphere
+field of the network}). The index $\sat$ of a symbol stands for one parameter per satellite and $\sigl$ for one per
+signal. A bar marks a satellite bias with the sign of the observation, so $\bar B^\sat_\sigl = -B^\sat_\sigl$ and
+$\bar b^\sat_\sigl = -b^\sat_\sigl$. The settings of the second column are off by default. The reference configurations
+switch on all of them except the two with a dagger.
 
-\paragraph{Time linking.}
-The estimator solves the normal equations of an epoch.  It links epochs
-with explicit carried priors in information form, of effective variance
-$\mathrm{var}_{\mathrm{eff}} = \mathrm{var} + q\,\dt$, not through a
-$\Qmat(\dt)$ (\dcref{sec:net}{the network-mode document}).  The satellite-side
-densities \texttt{sat\_clock\_q}, \texttt{sat\_phase\_bias\_q} and
-\texttt{sat\_code\_bias\_q} are read as those carry rates.  They can be set
-through the legacy \texttt{filter.process\_noise.*} keys or through the
-network-scoped \texttt{network.process\_noise} class table, whose per-class
-fallbacks equal the legacy defaults.
+\paragraph{Rates between epochs.}
+The network solves one epoch at a time and \emph{carries} parts of the solution into the next epoch as a prior
+(\dcref{sec:net-carry}{the chapter on carried information}). The third column of the table names the rate $q$ of a
+parameter, which adds $q\,\dt$ to the variance of this prior. A rate of zero makes the parameter a constant. The receiver
+phase bias is an exception, because the network carries it only with a rate above zero. A parameter that starts
+\emph{anew} has no prior from the last epoch. The same holds for a parameter whose carry is off.
+\dcref{tab:carry-families}{The table of carried columns} gives the switch and the gap limit of each carry.
 
-\paragraph{Satellite clocks $\sLight\,\Delta\delta t^\sat$.}
-Gated by \texttt{estimation.estimate\_sat\_clocks}, which the
-network-estimator loader forces on together with the phase-bias flag
-(\texttt{GnssConfigLoadNetwork.cpp}, the line that logs
-\emph{forcing estimate\_sat\_clocks + estimate\_sat\_phase\_biases}) and
-which \texttt{GnssConfig::applyNetworkConsumerCouplings} turns off again for
-the closed-loop user, who takes the same quantity as a known correction.  The
-network estimates an explicit per-satellite clock correction
-$\Delta\delta t^\sat$ (in metres, relative to the a-priori precise or
-real-time product clock already removed from the modelled value), so
-the emitted clocks stay consistent with the chosen S-system datum.  There
-is one parameter per satellite, shared by all its signals.  The satellite orbit
-stays fixed from the product; only the clock is estimated.  It enters each
-row with the partial $-1$ (\Cref{sec:obs-shared}); its identity is spelled
-\texttt{"<sat>|SC"}.
+The section \texttt{network.process\_noise} can set six of the ten rates in one place. It has no entry for the station
+position, the receiver code bias, or the anchored clock. When a configuration also sets the key of the table, that key
+wins.
 
-\paragraph{Satellite phase biases $\bar b^\sat_\sigl$.}
-Gated by \texttt{estimation.estimate\_sat\_phase\_biases}; the JSON
-default is off and the network-estimator loader forces it on, as above.  The
-user side imports the satellite phase bias as a known SSR correction
-(\dcref{sec:ssr}{the SSR-corrections document}) or absorbs it into the float
-ambiguity.  The network instead carries an explicit per-(satellite, signal)
-phase-bias parameter on the undifferenced phase rows: the estimable bias of
-\textcite{odijk2003fast}, which lumps the network pivot-receiver ambiguity.
-On a single station's row it is collinear with the per-receiver float
-ambiguity; only the joint network estimator separates it, across stations
-(\dcref{sec:net-phasebias}{the explicit phase-bias section of the
-network-mode document}).  Its identity is spelled \texttt{"<sat>|<signal>|PB"},
-disjoint from the code-bias namespace.  It is near-stationary between epochs,
-with the carry rate \texttt{sat\_phase\_bias\_q}.
+\begin{table}[htbp]
+\centering
+\footnotesize\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.235\linewidth}>{\raggedright\arraybackslash}p{0.225\linewidth}>{\raggedright\arraybackslash}p{0.265\linewidth}ll@{}}
+\toprule
+ & & & \multicolumn{2}{l@{}}{Rate in \si{m^2/s}} \\
+\cmidrule(l){4-5}
+Parameter & Exists with & Between epochs & Default & Reference \\
+\midrule
+% private: clocks, troposphere
+\multicolumn{5}{@{}l}{\emph{Private to a station}} \\
+receiver clock $\sLight\,\mathrm{d}t_\rx$ & always & anew & & \\
+inter-system offset $\sLight\,\delta t^{(g)}_\rx$ & always & anew & & \\
+zenith wet delay $\zwd_\rx$ & always & \texttt{zwd\_carry\_q} & $10^{-9}$ & $5\times10^{-8}$ \\
+gradients $\gN$, $\gE$ & \texttt{estimate\_tropo\_gradients}\textsuperscript{\dag} & anew & & \\
+% private: position
+position offset, horizontal & \texttt{station\_position\_prior} & \texttt{station\_position\_q\_h\_m2\_s} & 0 & 0 \\
+\quad the same, vertical & \texttt{station\_position\_prior} & \texttt{station\_position\_q\_u\_m2\_s} & 0 & 0 \\
+% private: one per satellite
+slant ionosphere $I^\sat_{\rx,1}$ & always & anew & & \\
+ambiguity $\lambda_\sigl N^\sat_{\rx,\sigl}$ & always & \texttt{phase\_leveling\_q\_amb} & 0 & 0 \\
+phase color $\xi^\sat_\rx$ & \texttt{phase\_colour\_state} & Gauss--Markov process & & \\
+% private: biases of the receiver
+receiver phase bias $\delta_{\rx,\sigl}$ & \texttt{phase\_datum\_eq34} & \texttt{phase\_datum\_eq34\_rpb\_q\_m2s} &
+  $3\times10^{-6}$ & $3\times10^{-6}$ \\
+receiver code bias $B_{\rx,\cdot}$ & \texttt{second\_code\_channel}, or a bias file & \texttt{rx\_cb\_carry\_q} &
+  $10^{-9}$ & $10^{-9}$ \\
+\midrule
+% shared: satellite clock
+\multicolumn{5}{@{}l}{\emph{Shared by all stations}} \\
+clock correction $\sLight\,\Delta\delta t^\sat$, loose & always & \texttt{filter.process\_noise.}\newline\texttt{sat\_clock\_q} &
+  $10^{-2}$ & $10^{-3}$ \\
+\quad the same, anchored & \texttt{clock\_temporal\_anchor} & \texttt{clock\_anchor\_q} & $10^{-4}$ &
+  $2.9\times10^{-8}$ \\
+% shared: satellite biases, ionosphere
+phase bias $\bar b^\sat_\sigl$ & always & \texttt{filter.process\_noise.}\newline\texttt{sat\_phase\_bias\_q} & $10^{-12}$ &
+  $10^{-12}$ \\
+code bias $\bar B^\sat_\sigl$ & \texttt{estimate\_sat\_code\_bias} &
+  \texttt{filter.process\_noise.}\newline\texttt{sat\_code\_bias\_q} & $10^{-10}$ & $10^{-10}$ \\
+ionosphere coefficients & \texttt{estimate\_iono\_sh}\textsuperscript{\dag} & random walk & & \\
+\bottomrule
+\end{tabular}
+\caption{Parameters of the network and their rates, with keys that omit the prefix \texttt{network}.}
+\label{tab:state-network}
+\end{table}
 
-\paragraph{Satellite code biases.}
-In the network's satellite-OSB mode (\texttt{network.estimate\_sat\_code\_bias},
-armed in the reference configurations) the parameter set covers every raw code
-$(\sat,\sigl)$, not only the pairs the BIA file leaves uncovered, and the
-external \texttt{.BIA} is not used, so the network's own estimate is the
-single code-bias source.  The datum that makes it estimable is derived in
-\dcref{sec:net}{the network-mode document}.  The carry rate is
-\texttt{sat\_code\_bias\_q}.
+\paragraph{Phase color of a station.}
+The phase color of a station follows the same process as that of the filter (\dcref{eq:carry-color}{the decay of a phase
+color}). The reference configurations keep the defaults of its three settings:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{network.phase\_colour\_sigma\_zen\_m} is the sigma at the zenith, \SI{5}{mm}.
+\item \texttt{network.phase\_colour\_tau\_s} is the correlation time, \SI{300}{s}.
+\item \texttt{network.phase\_colour\_elev\_floor\_deg} is the elevation floor, \ang{20}.
+\end{itemize}
 
-\paragraph{Receiver code biases and inter-signal biases.}
-The receiver code-bias rule is the one of the single-receiver filter
-(above).  On the network, a code that is not the station's latched canonical
-code on its band gets the separate receiver inter-signal code bias.  These
-columns have no Kalman time update, because the network runs no
-\texttt{KalmanFilter}; they are re-estimated each epoch unless
-\texttt{network.carry\_rx\_code\_bias} is armed (loader default off; armed in
-the reference configurations).  That setting adds a diagonal random-walk
-carry ($\mathrm{var} + q\,\dt$) held in the network run state.  Two guards
-protect it: at load, the loader forces the carry off unless the code datum is
-time-linked (\texttt{network.code\_datum\_time\_linked}); at inject time, an
-innovation gate (\texttt{rxCbInjectGate}, \texttt{network/driver/RunTypes.hpp})
-withholds the fold when the carried level and the station's own estimate
-disagree at receiver-reset scale.  With the satellite code biases estimated,
-the receiver inter-frequency biases of the bands outside a constellation's
-clock-reference pair stay in the set at the value their first-epoch seed gave
-them and are left out of the station's local block, unless
-\texttt{network.estimate\_rx\_extra\_band\_code\_delay} is armed
-(\dcref{sec:net-constellations}{the constellation-scope section of the
-network-mode document}).
+\paragraph{Satellite clock and receiver code bias.}
+A satellite clock is \emph{anchored} while the network ties it closely to its last value
+(\dcref{sec:net-vehicle-clock}{the satellite clock anchor}). In the reference configurations a station has a receiver
+code bias only for a second code on band~1. \dcref{sec:net-constellations}{The section on constellations and signals}
+explains this code, the signals that share their parameters, such as L1C and L1X, and the rules for GLONASS.
 
-\paragraph{Receiver phase biases $\delta_{\rx,\sigl}$.}
-The receiver-side counterpart of the satellite phase bias, gated by
-\texttt{network.phase\_datum\_eq34} (the single-receiver-chain phase datum;
-see \dcref{sec:net}{the network-mode document}).  The setting is off in the
-reference configurations, which use the held phase-datum basis of the float
-vehicle (\dcref{sec:net-vehicle}{the float-vehicle document}).  When armed,
-each $\delta_{\rx,\sigl}$ is an estimable parameter, so the receiver
-fractional phase bias no longer lumps into the emitted satellite phase bias.
-It is per (receiver, system, signal), spelled \texttt{"<system>\_RPB\_<signal>"}.
-Unlike every other bias parameter described here, these are local, each
-observed by a single station.  At \texttt{network.phase\_datum\_eq34\_rpb\_q\_m2s}
-$=0$ each $\delta_{\rx,\sigl}$ is re-estimated every epoch; at the non-zero
-default (\SI{3e-6}{\metre\squared\per\second}) a local time-linking prior
-toward the previous estimate, of variance $\mathrm{var} + q\,\dt$, suppresses
-the per-epoch bounce that a weakly observable local parameter otherwise injects,
-anti-correlated, into every individual float ambiguity.  The prior is erased
-for any $(\sat,\sigl)$ whose chain frame stepped at that epoch's election
-(\texttt{network/solve/ChainDatum.hpp}).
-
-\paragraph{Phase colour.}
-With \texttt{network.phase\_colour\_state} a per-satellite nuisance state with
-the partial $+1$ on every phase row of the satellite is born at value zero;
-it is off in the reference configurations.
+\paragraph{Scope of the filter's settings.}
+The settings of the filter's optional states do not reach a station. For example,
+\texttt{estimation.estimate\_tropo\_gradients} gives gradients to the built-in user, whereas a station needs the key of
+\Cref{tab:state-network}. Only the settings of the receiver code biases act on users and stations alike. The loader
+switches \texttt{estimation.estimate\_ifb} on when \texttt{network.estimate\_sat\_code\_bias} is on.
+\codenote{\texttt{startStationParams} in \texttt{network/state/StationParams.cpp}, \texttt{networkBirthLocalStates} in
+\texttt{network/assembly/LocalBirth.cpp}, \texttt{networkAdmitSharedStates} in
+\texttt{network/assembly/SharedAdmission.cpp}, \texttt{networkReceiverPhaseBiasAllocation} in
+\texttt{network/solve/PhaseAnchorEpoch.cpp}, \texttt{NetworkParamRegistry::build} in
+\texttt{network/assembly/ParamRegistry.cpp}}

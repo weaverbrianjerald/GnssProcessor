@@ -56,7 +56,7 @@ void networkClockQc(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitHando
     double pl_now_s = ep.clock.pl_now_s;
     double dt = ep.clock.dt;
     std::set<std::string>& clock_refloat_sats = handoff.clock_refloat_sats;  // written
-    std::set<std::string>& retro_flag_sats = handoff.retro_flag_sats;  // written
+    std::set<std::string>& retro_flag_sats = handoff.retro_flag_sats;  // read only (the bookkeeping below)
     bool retro_feed = ep.solve.retro_feed;
     EpochEvents::Qc& qc_ev = events.qc;   // written
     // ---- End of the bindings ----
@@ -118,7 +118,7 @@ void networkClockQc(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitHando
             prmRespond(ctx.counters.prm_resp, ResponseSite::ClkOscWipe,
                        static_cast<long long>(net::present(ctx.entities.sats, &net::SatelliteState::clock_osc)));
             net::dropAll(entities.sats, &net::SatelliteState::clock_osc);   // datum moved: every carried offset is in the retired frame (t_last dropped with it)
-            // Record the datum-change oscillator wipe as an event; nothing else reports it.
+            // Record the datum-change oscillator wipe as an event, with its epoch (the response table only counts it).
             emitEvent("T5_clock_model", "datum_osc_wipe", "", "", std::nullopt, std::nullopt,
                       "clear_osc", "datum re-reference");
         } else {
@@ -291,9 +291,9 @@ void networkClockQc(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitHando
     // σ̂0 stays ≈1, and the stiff sat_clock_q carry then holds the wrong value for the rest
     // of the run.  This monitor detects that mode.  On the final (post-adaptation) solution
     // it flags any satellite whose de-meaned clock exceeds clk_mon_abs or whose one-epoch
-    // jump exceeds clk_mon_jump, and refloats its carried shared state (the stash skips it),
-    // so the next epoch injects no stale prior and the clock re-estimates freely toward its
-    // data and a-priori-anchor value.  De-meaning by the median removes the per-epoch datum
+    // jump exceeds clk_mon_jump, and refloats its carried shared state: with clk_mon_reinit_sig > 0 (the default)
+    // the stash keeps it marked for that loose sigma, else it skips it, and the clock re-estimates toward its data
+    // and a-priori-anchor value.  De-meaning by the median removes the per-epoch datum
     // gauge (a few metres, not error); the jump test runs only across adjacent stable-datum
     // epochs.  clock_refloat_sats may already hold within-epoch / post-fit RAIM satellites
     // (only under clock_monitor_couple_raim); those are refloated here too (ext).
@@ -432,7 +432,7 @@ void networkClockQc(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitHando
     // Off (default): the whole block is skipped; no baseline map is maintained, no
     // set is written and no bump is queued, so the output is byte-identical.
     if (nc.cb_excursion_reinit && nc.cb_excursion_median_m > 0.0) {
-        // prev: the satellites' previous solved clocks, SatelliteState::cb_exc_prev_clk.
+        // The baseline is the satellites' previous solved clocks, SatelliteState::cb_exc_prev_clk.
         auto& mark = qc_ev.cb_excursion_sats;   // read by this epoch's stash
 
         std::map<std::string, double> now;

@@ -123,9 +123,12 @@ const std::array<ResponseSiteSpec, kResponseSites> kTable{{
     {R::ZwdGapPrune, "zwd_gap_prune", K::Zwd, E::Gap, P::GapPrune, Src::Increment, kNoDisp,
      "ZwdCarry.cpp harvest prune", "wet delays erased"},
     {R::ZwdSlipErase, "zwd_slip_erase", K::Zwd, E::Slip, P::EraseAndRebirth, Src::Increment, kNoDisp,
-     "ZwdCarry.cpp networkZwdEventResponse", "stations whose carried wet delay was erased (a slip latch of the station this epoch)"},
+     "ZwdCarry.cpp networkZwdEventResponse",
+     "carried wet delays erased, or kept with a raised variance (a slip latch of the station this epoch)"},
     {R::ZwdRaimErase, "zwd_raim_erase", K::Zwd, E::Slip, P::EraseAndRebirth, Src::Increment, kNoDisp,
-     "Raim.cpp attribution (T4, per arc)", "stations whose carried wet delay was erased (a RAIM per-arc attribution of the station)"},
+     "Raim.cpp attribution (T4, per arc) and prior channel",
+     "carried wet delays erased, or kept with a raised variance (a RAIM per-arc attribution of the station, or a RAIM "
+     "flag on the wet delay's own carried prior)"},
     // --- Satellite clock ---------------------------------------------------------------
     {R::ClkDeparted, "clk_departed", K::SatClock, E::Gap, P::Marginalize, Src::Departed, kNoDisp,
      "BorderPrior.cpp the D2 fold (departed flag)", "key-epochs folded with the column departed"},
@@ -136,7 +139,7 @@ const std::array<ResponseSiteSpec, kResponseSites> kTable{{
     {R::ClkSeed, "clk_seed", K::SatClock, E::Readmit, P::SeedAtVarPlusQGap, Src::Disposition,
      dispOf(CarryDisposition::Seeded), "CarryDisposition.cpp carryFoldDecide (Seeded)", "clocks seeded"},
     {R::ClkParkDiscard, "clk_park_discard", K::SatClock, E::Readmit, P::Discard, Src::Increment, kNoDisp,
-     "BorderStash.cpp READMIT (column back, not consumed)", "parked clocks dropped"},
+     "BorderStash.cpp READMIT (column back, not stashed again)", "parked clocks dropped"},
     {R::ClkParkDiscardDatum, "clk_park_discard_datum", K::SatClock, E::Handover, P::Discard, Src::Increment, kNoDisp,
      "BorderPrior.cpp READMIT frame drop at a clock-datum change", "parked clocks dropped"},
     {R::ClkReinit, "clk_reinit", K::SatClock, E::Slip, P::Reinit, Src::Disposition,
@@ -165,7 +168,7 @@ const std::array<ResponseSiteSpec, kResponseSites> kTable{{
     {R::CbSeed, "cb_seed", K::SatCodeBias, E::Readmit, P::SeedAtVarPlusQGap, Src::Disposition,
      dispOf(CarryDisposition::Seeded), "CarryDisposition.cpp carryFoldDecide (Seeded)", "code biases seeded"},
     {R::CbParkDiscard, "cb_park_discard", K::SatCodeBias, E::Readmit, P::Discard, Src::Increment, kNoDisp,
-     "BorderStash.cpp READMIT (column back, not consumed)", "parked code biases dropped"},
+     "BorderStash.cpp READMIT (column back, not stashed again)", "parked code biases dropped"},
     {R::CbParkDiscardDatum, "cb_park_discard_datum", K::SatCodeBias, E::Handover, P::Discard, Src::Increment, kNoDisp,
      "BorderPrior.cpp READMIT frame drop at a clock-datum change", "parked code biases dropped"},
     {R::CbReinit, "cb_reinit", K::SatCodeBias, E::Slip, P::Reinit, Src::Disposition,
@@ -261,10 +264,10 @@ bool responseSiteArmed(ResponseSite s, const NetworkKnobs& k, const GnssConfig& 
             if (ev.mode == "free_epoch") injectFreeEpoch = true;
             else                         injectArcErase = true;
         }
-    // A latch with a slip-detector cause (MW, LLI, IF-TD) or the harness's free-epoch tag.
+    // The slip latch by MW (with LLI), IF-TD or the harness; not the GF jump, three-carrier or earthquake causes.
     const bool slipLatch = config.networkCycleSlipMwDetect() || config.networkCycleSlipIfPhaseTd()
                            || injectFreeEpoch;
-    // local_carry is structurally empty under carry_invariant (the free-ambiguity lineage).
+    // The ambiguity carry (net::ArcState::amb) is empty under carry_invariant (the free-ambiguity lineage).
     const bool ambCarried = k.pl_on && !k.carry_invariant;
     const bool t4 = config.networkRaimAttribution() || injectArcErase;
     switch (s) {
@@ -308,7 +311,8 @@ bool responseSiteArmed(ResponseSite s, const NetworkKnobs& k, const GnssConfig& 
         case R::AmbPendingReseedSkip: return k.pl_on && !k.carry_invariant;
         case R::AmbT2ReplayFree:
             return k.pl_on && !k.carry_invariant && config.networkRaimWithinEpoch();
-        case R::AmbGapSkip:           return levelInject;
+        // Also the float vehicle's, for an entry from before a stop whose held integers are tested together.
+        case R::AmbGapSkip:           return levelInject || (k.pl_on && !k.carry_invariant && nc.ring_fix.network_stop_test_level > 0.0);
         case R::AmbGapPrune:          return ambCarried;
         case R::AmbRaimDrop:          return k.raim_on && k.pl_on && k.amb_float_kf;
         case R::AmbRaimErase:         return k.raim_on && ambCarried && !k.amb_float_kf;
@@ -473,15 +477,28 @@ void networkResponseLatchTally(NetworkRunContext& ctx, const EpochEvents& events
 }
 
 const char* latchCauseName(int i) {
-    static const char* const kNames[kLatchCauses] = {
-        "mw", "lli", "if_td", "t4_attrib", "t3_consensus", "windup", "gap_reentry", "gf_jump",
-        "none"};
-    return (i >= 0 && i < kLatchCauses) ? kNames[i] : "?";
+    if (i == kLatchCauses - 1) return "none";
+    return (i >= 0 && i < kLatchCauses) ? kLatchCauseRows[i].name : "?";
+}
+
+void latchCauseCount(std::uint16_t bits, LatchCauseCounts& n) {
+    for (std::size_t c = 0; c < n.size(); ++c)
+        if ((bits >> c) & 1u) ++n[c];
+}
+
+std::string latchCauseWords(const LatchCauseCounts& n) {
+    constexpr std::size_t kConsensus = latchCausePlace("t3_consensus");   // the bit nothing sets
+    std::string out;
+    for (std::size_t c = 0; c < n.size(); ++c) {
+        if (c == kConsensus && n[c] == 0) continue;
+        out += fmt::format("{}{} {}", out.empty() ? "" : ", ", kLatchCauseRows[c].words, n[c]);
+    }
+    return out;
 }
 
 // ---- Run-end reports (generated by scripts/nom_td_cut.py) ----
 
-// Run-end report: the declared responses of the carried instances (PRM 3a).
+// Run-end report: the declared responses of the carried instances.
 int networkResponsesRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
     const GnssConfig& config_ = v.config;
@@ -516,7 +533,7 @@ int networkResponsesRunEnd(const NetworkRunEndView& v) {
         if (!armed && n > 0) {
             ++n_undeclared;
             log->warn("Network (param responses, run end): site {} responded {} time(s) on a "
-                      "run where it is not declared armed (filter/Responses.cpp "
+                      "run where it is not declared armed (network/assembly/Responses.cpp "
                       "responseSiteArmed): the declaration is wrong.", rs.name, n);
         }
     }
@@ -570,6 +587,7 @@ int networkResponsesRunEnd(const NetworkRunEndView& v) {
     }
     std::string latch, jl;
     for (int c = 0; c < kLatchCauses; ++c) {
+        if (c == kLatchCauseStationOpen && !ctx.knobs.station_open && C.prm_latch_keys[c] == 0) continue;
         jl += fmt::format("{}{{\"cause\":\"{}\",\"keys\":{},\"carried\":{}}}", c ? "," : "",
                           latchCauseName(c), C.prm_latch_keys[c], C.prm_latch_carried[c]);
         if (C.prm_latch_keys[c] == 0) continue;

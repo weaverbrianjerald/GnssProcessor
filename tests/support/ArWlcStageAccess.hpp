@@ -22,8 +22,10 @@
 #include <spdlog/spdlog.h>
 
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -54,13 +56,58 @@ struct ArWlcStageTestAccess {
                                    const std::vector<PppObservation>& obs) {
         return r.resolveWlConstrained(pairs, x, P, {}, obs);
     }
+    /// The whole resolver body with the wide-lane map of the Melbourne-Wubbena detector ("SAT_SIGHI_SIGLO" to integer).
+    static AmbiguityResolution runWithMap(AmbiguityResolver& r, const std::vector<Pair>& pairs,
+                                          const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
+                                          const std::map<std::string, int>& wl_map,
+                                          const std::vector<PppObservation>& obs) {
+        return r.resolveWlConstrained(pairs, x, P, wl_map, obs);
+    }
+    /// The held census, as AmbiguityResolver::resolve runs it ahead of the resolver body.
+    static void census(AmbiguityResolver& r, const std::vector<Pair>& pairs, const Eigen::MatrixXd& P,
+                       const std::vector<PppObservation>& obs) {
+        AmbiguityResolution result;
+        r.censusHeldPairs_(pairs, P, obs, result);
+    }
+    /// Let satellites sit out the next search, as AmbiguityResolver::refreshArcAges_ does for a partner refloat.
+    static void sitOut(AmbiguityResolver& r, const std::vector<std::string>& sats) { r.partner_release_ = sats; }
+    /// Name the frozen pivots, as AmbiguityResolver::resolve reads them from the state manager.
+    static void freezePivots(AmbiguityResolver& r, const std::set<std::string>& sats) { r.frozen_pivots_ = sats; }
+    /// Restart one ambiguity's arc, as AmbiguityResolver::resolve sees a slip or a reset.
+    static void restartArc(AmbiguityResolver& r, const std::string& sat, const std::string& signal) {
+        ++r.arcs_[sat + "|" + signal].generation;
+    }
     /// Put one hold in the resolver's memory, as AmbiguityResolver::resolve does after a fix.
     static void hold(AmbiguityResolver& r, const AmbiguityResolution::HeldPairFix& h) {
         r.held_pairs_[h.sat_i + "|" + h.sat_ref + "|" + h.sig_hi + "|" + h.sig_lo] = h;
     }
+    /// Let the arc of one ambiguity stand since @p start_s [continuous GPS seconds].
+    static void startArc(AmbiguityResolver& r, const std::string& sat, const std::string& signal, double start_s) {
+        r.arcs_[sat + "|" + signal].start_s = start_s;
+    }
+    /// How often the settle condition's history was stepped: of every lane let in, and of the lanes of the rule in force.
+    static long long historyCalls(const AmbiguityResolver& r) { return r.pair_runs_.calls; }
+    static long long ruleHistoryCalls(const AmbiguityResolver& r) { return r.pair_runs_by_rule_.calls; }
     static std::size_t heldCount(const AmbiguityResolver& r) { return r.held_pairs_.size(); }
     static bool isHeld(const AmbiguityResolver& r, const std::string& key) {
         return r.held_pairs_.count(key) > 0;
+    }
+    /// The wide-lane memory's pruning at @p now_s [continuous GPS seconds].
+    static void prune(AmbiguityResolver& r, double now_s) { r.pruneWlBranchRuns_(now_s); }
+    /// Put one persistence run of the wide-lane decision in the memory.
+    static void addBranchRun(AmbiguityResolver& r, const std::string& key, const WlBranchRun& run) {
+        r.wl_branch_runs_[key] = run;
+    }
+    static std::size_t branchRunCount(const AmbiguityResolver& r) { return r.wl_branch_runs_.size(); }
+    /// The settle test of one pair at @p now_s [continuous GPS seconds], with a float of @p w and @p sigma [cycles].
+    static std::optional<WlSettleTest> settled(AmbiguityResolver& r, const std::string& key, const Pair& p_hi,
+                                               const Pair& p_lo, double w, double sigma, double now_s) {
+        return r.wideLaneSettled_(key, p_hi, p_lo, AmbiguityResolver::FloatWidelane{ w, sigma }, now_s);
+    }
+    /// How many floats the settle history of @p key holds.
+    static std::size_t settleFloats(const AmbiguityResolver& r, const std::string& key) {
+        const auto it = r.wl_settle_runs_.find(key);
+        return it == r.wl_settle_runs_.end() ? 0 : it->second.floats.size();
     }
 };
 

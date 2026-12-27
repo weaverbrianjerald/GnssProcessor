@@ -42,7 +42,7 @@ that is what the abstraction buys.
 | Group | Viewer (CSV) |
 |-------|--------------|
 | State / position | `state` (state_trace) · `wls` (wls_trace) · `baseline` (baseline_trace) |
-| Measurement | `measurement_residuals`, `residual_strip`†, `plot_satellite_signals` (measurement_residuals) · `dops` (dop_trace) · `satellite_status`, `satellite_strip` (satellite_status_trace) |
+| Measurement | `measurement_residuals`, `residual_strip`†, `plot_satellite_signals` (measurement_residuals) · `residual_skyplot` (measurement_residuals + satellite_status_trace: residuals and their RMS by azimuth and elevation, for multipath) · `dops` (dop_trace) · `satellite_status`, `satellite_strip` (satellite_status_trace) |
 | State (per-sat) | `ambiguities`, `ambiguity_locktime` (ambiguity_trace) · `ionosphere`, `iono_strip` (ionosphere_trace) · `sat_biases` (sat_bias_trace) |
 | Cycle-slip | `mwwl_trace` (mwwl_trace) · `turbo_edit_trace` (turbo_edit_trace) · `slip_gate_strip`, `slip_conditions` (mwwl/turbo) · `graphic_trace`, `gf_trace`, `if_slip_trace` (staged detectors) |
 | **Network** (PPP-RTK NETWORK producer) | `network_map` (network_stations.csv / config) · `network_health` (network_trace) · `network_products` (network_solution) · `network_iono_map` (network_ionosphere) · `network_closed_loop` (closed_loop_trace) |

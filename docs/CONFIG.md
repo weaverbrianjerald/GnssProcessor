@@ -88,7 +88,8 @@ two shared bands are dropped in this mode.
 Adds a single Δzwd state (= ZWD_rover − ZWD_reference) to the baseline filter. Wet delay is
 otherwise unmodeled at both stations and only cancels in BRSD when both stations see nearly
 identical wet path delay — typically violated above ~10 km of baseline, especially with
-altitude differences. H column for phase DDs becomes `(mf_w_i − mf_w_p)`. Single-state model
+altitude differences. H column for phase DDs becomes `(mf_w_i − mf_w_p)`, and the innovation of a
+phase DD takes the state's value out with the same factor. Single-state model
 adequate up to ~100 km; beyond that you'd want separate ZWDs per station.
 
 ### `baseline.enable_pivot_handover`
@@ -119,6 +120,13 @@ config uses the default** — `config/baseline_single.json:53` and
 `config/baseline_multi.json:60` ship 25.0; `ppp_internal`, `ppp_prod`, `ppp_rtk_internal`,
 `ppp_rtk_kinematic_multi` and `ppp_rtk_prod` ship 30.0; `ppp_rtk_internal_AR` ships 35.0. The
 shipped default sits well above practice; set the value explicitly rather than relying on it.
+
+## `between_satellite_sd.pivot_needs_state`
+
+A satellite needs states in the filter to become the pivot. Default false. A handover converts the
+constellation's ambiguities and ionospheres with those of the new pivot; with a satellite that has
+just entered there is nothing to convert with, and the states stay relative to the old pivot. When
+true, such a satellite is refused. Card: `docs/cards/user-ar/PNS-PIVOT-NEEDS-STATES.md`.
 
 ---
 

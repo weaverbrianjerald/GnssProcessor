@@ -290,33 +290,84 @@ card list `docs/refound/CARDS.md`). Every network arm is a copy of one:
 ```
 config/golden/golden_field_refound.json   # field DOY-129, 58 sta, WTZZ00DEU held-out consumer
 config/golden/golden_sim_refound.json     # sim truth bed, 60 sta (runs/simnet60_quiet_col_24h), SZZ000SIM
+config/golden/golden_field_n{143..147}_refound.json # the field file on 2026 days 143 to 147 (standard E26): 55 sta, 17 test receivers held out
+config/golden/golden_{field,sim}_gps_refound.json # GPS-only lineage (card GOR): the generated files above with active_systems [GPS]
+config/golden/golden_field_gps_n{143..147}_refound.json # the GPS-only field file on the same five days
 config/golden/golden_field_bds_refound.json # third lineage: the frozen field file + BeiDou B1I/B3I (card BDG)
 config/golden/golden_{field,sim}_rf0hv18.json # FROZEN lineages: the float-vehicle posture before 2026-11-19
 python scripts/make_golden_config.py --verify   # at session start and after ANY ledger change
 ```
 
-Posture, one on two beds, since 2026-11-19 (card IRM: the author's ruling that the integer-fixing
-configuration is the main reference): GPS L1/L2 + Galileo E1/E5a, dual frequency; self-contained
-(satellite GF code bias pinned at broadcast T_GD, no GIM, no Kaula prior); free per-LOS slant
-ionosphere (no SH); float vehicle (`ambiguity_vehicle: float_kf`) on the phase-leveling carry with
-gauge projection and the exact coupling update, with the eq34 chain as the phase datum (pair family,
-event rows, carry shift, receiver phase bias in the block) and network integer fixing ring by ring
-(`network.ring_fix.*`, card NRF: odds gate, certain order, held-first, pairs E:L1C/L5Q and G:L1C/L2W,
-settled flags, entry re-validation, near-null monitor); the single Galileo network
-(`network.phase_families`); the bad-epoch response (card BER); exact epoch time; GPS band 1 on L1C
-first; Q3 clock anchor and clock step test; gross-LOS screen with its 12 m cold bound; accumulated
-wind-up with restart refloat. Since 2026-11-20 also armed in both reference files (not in the frozen
-or BeiDou lineages): the tracking-break response (`network.ring_fix.resume_response` = release, card NRF
-sections 130 to 132) and the single-station code pin (`network.code_pin_single_leg_hold`, card CPW). Since 2026-11-22 (the author's "Adopt all improvements") also armed there, and only there: the built-in user's code-bias gap response (`network.closed_loop.code_bias_gap_response` = full, card CBG), which leaves out a code signal whose stream code bias is missing, bars a new fix of that satellite and re-tests its holds after the bias returns. Since 2026-11-23 also there, and only there: no CODE bias file reaches the run (`files.use_bias_file` false: PathResolver returns no `.bia` or `.bsx`) and the built-in fixing user counts the network's phase biases as coverage (`model_corrections.bias_coverage_requires_apply` true), card NBF, the author's "Yes, drop the CODE bias file from the reference"; and, by the author's "Yes, arm all four": the built-in user's out-of-date corrections rule (`network.closed_loop.drop_unrecorded` and `drop_unrecorded_phase_bias`, card USC), station-entry switch A (`network.station_single_band_park`, card SEN; switch B `network.station_entry_cold` off), the 300 m admission bound (`network.adm_bound_m` 300, card SCE) and the emit-mark fix (`network.gross_los_emit_edges`, card GLM). Off with the chain: the held basis, the prioritized datum and the
-phase-bias hold (card IRDU stage B: the hold freezes the cold estimate). Field golden only: ocean
-tide loading from the SIF registry and the GPS IIF / IIR noon-turn attitude (the sim fixture carries
-neither). Sim golden only: the ring fix's truth audit (`network.ring_fix.truth_root`). The held-out
-consumer is the fixing, differenced user in both reference files since 2026-11-19 (card IRM: the author's
-"Yes, fixing user"); it stays float and undifferenced in the frozen and BeiDou lineages. No lanes, F3, SH constraint or seams. The float-vehicle
-posture before that date (held basis, prioritized datum, phase-bias hold; the paragraph:
-`docs/onboarding/claude_md_history.md`) is kept generated and verified as the frozen lineages
-`golden_{field,sim}_rf0hv18`; the tools whose arms are defined on it read those (`scenario_matrix.py`,
-`prm_ab.py`, `clock_level/scb_arms.py`, `clock_level/sfr_calib.py`).
+Posture, one on two beds: the integer-fixing configuration, the main reference since 2026-11-19 (card
+IRM), as armed on 2026-12-07. The manifest entries `golden_{field,sim}_refound` list every step with
+its date, its card and the author's words; the paragraph as it stood from 2026-11-23 to 2026-12-07 is
+in `docs/onboarding/claude_md_history.md`.
+
+- **Network.** GPS L1/L2 + Galileo E1/E5a, dual frequency; self-contained (satellite GF code bias
+  pinned at broadcast T_GD, no GIM, no Kaula prior, no CODE bias file: `files.use_bias_file` false,
+  card NBF); free per-LOS slant ionosphere (no SH); float vehicle (`ambiguity_vehicle: float_kf`) on
+  the phase-leveling carry with gauge projection and the exact coupling update, with the eq34 chain
+  as the phase datum (pair family, event rows, carry shift, receiver phase bias in the block) and
+  network integer fixing ring by ring (`network.ring_fix.*`, card NRF: odds gate, certain order,
+  held-first, pairs E:L1C/L5Q and G:L1C/L2W, settled flags, entry re-validation, near-null monitor,
+  the tracking-break response `resume_response` release, the sign release on every hold, no cap on
+  the decisions of an epoch); the single Galileo network (`network.phase_families`); the bad-epoch
+  response (card BER); exact epoch time; GPS band 1 on L1C first; Q3 clock anchor and clock step
+  test, with the clock scope of a pure datum change (`network.datum_change_mark_scope` clock);
+  gross-LOS screen with its 12 m cold bound and the emit-mark fix (`network.gross_los_emit_edges`,
+  card GLM); accumulated wind-up with restart refloat; the single-station code pin
+  (`network.code_pin_single_leg_hold`, card CPW); station-entry switch A
+  (`network.station_single_band_park`, card SEN; switch B `network.station_entry_cold` off); the 300 m
+  admission bound (`network.adm_bound_m`, card SCE); the slip detectors at every station whose arcs
+  are not pinned (`network.cycle_slip.unpinned_station_detectors`); the parsed-product cache
+  (`files.enable_product_parse_cache`). Since 2026-12-07 the check of a station's band identity
+  (`network.band_identity`, card SBI: response park, the Doppler and the third-band trigger, trace
+  on): the failing constellation of a station (GPS: the whole station) leaves the network until it
+  reads sound again, and nothing changes at a station that does not fail. Off with the chain: the
+  held basis, the prioritized datum and the phase-bias hold (card IRDU stage B: the hold freezes the
+  cold estimate). No lanes, F3, SH constraint or seams.
+- **Built-in user.** The fixing, differenced user (card IRM: the author's "Yes, fixing user"), which
+  counts the network's phase biases as coverage (`model_corrections.bias_coverage_requires_apply`,
+  card NBF), with the code-bias gap response (`network.closed_loop.code_bias_gap_response` full, card
+  CBG) and the out-of-date corrections rule (`network.closed_loop.drop_unrecorded` and
+  `drop_unrecorded_phase_bias`, card USC). Since 2026-12-06 it carries the user keys of the GPS-only
+  lineage (the GPS + Galileo port; record `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md`):
+  its holds kept through a pure datum change and at a mark whose products did not step
+  (`network.closed_loop.datum_change_keep_holds`, `mark_keep_unstepped`); the gross-row test acting;
+  the receiver-satellite code bias (prior 0.05 m, GPS satellites only); the innovation
+  identification; the geometry-free jump test (`estimation.cycle_slip.gf_jump_m` 8, GPS satellites
+  only); the data-driven fixing gates of `estimation.ambiguity_resolution` (`no_ratio_upper_bound`,
+  `success_rate_replaces_sigma_gate`, `search_includes_pivot`, the `nl_pair` tests with the
+  small-call scope `conditional`, `min_success_rate` 0.99); the code choice of the first epoch by
+  bias coverage (`network.closed_loop.code_latch_bias_coverage`); the phase colour as a decaying
+  state (`estimation.phase_colour_state`, each bed with its own values); two troposphere gradients
+  (`estimation.estimate_tropo_gradients`); a loss-of-lock reset only for a bit on a signal the user
+  takes (`estimation.cycle_slip.lli_taken_signals_only`, with `lli_slip_mask` 3). Since 2026-12-07
+  the floor of the pair test (`nl_pair_test_floor_cyc` 0.04 for arcs that have stood 600 s; the
+  author's "Yes, arm it").
+- **Field files only:** ocean tide loading from the SIF registry, the GPS IIF / IIR noon-turn attitude
+  and the GPS yaw laws with the corrected Sun (`processing.enable_eclipse_attitude`,
+  `estimation.enable_sun_frame_correction`); the sim fixture carries none of them. **Sim files
+  only:** the ring fix's truth audit (`network.ring_fix.truth_root`).
+- **The 2026 day files** `golden_field_n143..n147_refound`: the field file with only the day's keys
+  pinned (the poster's day network of 55 stations, its 17 test receivers held out, built-in user
+  WTZZ00DEU, kept by the author's "Keep WTZZ" of 2026-12-07). They are the field beds of the
+  evaluation standard E26 (card GOR, the author's ruling of 2026-11-30: 2026 days only, the user
+  validation begins after the network has converged). A user key is judged on the rows of the 17
+  receivers and the simulator, not on the built-in user's late hours.
+- **The GPS-only lineage** `golden_{field,sim}_gps_refound` and its day files (card GOR, step 1 of the
+  author's depth-first roadmap of 2026-11-30): the generated two-system file with
+  `processing.active_systems` [GPS]. It leaves out the band-identity check, the small-call scope,
+  the floor of the pair test and the gradients, and carries instead the wide-lane rounding test with
+  its settle test (`wl_admit_rounding_test`, `wl_rounding_settle_test`; the author's "Yes, with lock
+  key" of 2026-12-07) and a receiver-satellite code-bias prior of 0.12 m. The GPS + Galileo files
+  stay the primary posture.
+- **The frozen lineages** `golden_{field,sim}_rf0hv18` keep the float-vehicle posture before
+  2026-11-19 (held basis, prioritized datum, phase-bias hold; the paragraph:
+  `docs/onboarding/claude_md_history.md`), generated and verified; the tools whose arms are defined
+  on it read those (`scenario_matrix.py`, `prm_ab.py`, `clock_level/scb_arms.py`,
+  `clock_level/sfr_calib.py`). There and in the BeiDou lineage the built-in user stays float and
+  undifferenced.
 
 - **The BeiDou golden is a separate lineage** (card BDG, 2026-11-02: the author's course B of card BDSB): generated
   from the field golden's output plus `processing.active_systems` with BeiDou, its B1I / B3I priorities,
@@ -366,6 +417,8 @@ posture before that date (held basis, prioritized datum, phase-bias hold; the pa
   unrecoverable. Not armed: `prefit_fuse_sigma`. Deleted from the code on 2026-10-14 (card RKD,
   `docs/record/refound/RKD_retired_key_deletion_2026-10-14.md`): `sh_health_gate`, the old lane layer
   (`mw_wl.*`, `lane_carry.*`; lanes return only as card AB3's new build) and `emit_pb_filter*`.
+
+**Baseline of the reference files as armed on 2026-12-07: owed.** Its rows are run on the engine of merge round 27 (`gnss_processor_m1207r27.exe`, sha256[:16] 02326f7568382ffd) and are recorded in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md`. Until its paragraph is written here: the two-system files before the floor of the pair test have their rows in ROW.md section 29 (standard E26, the 17 receivers started at 03:00: field first lasting hold 18.0 min and 1.52 cm settled, simulator 25.5 min and 1.90 cm with 0 wrong holds; network truth audit on the simulator 406,770 held link-epochs right, 0 wrong); the GPS-only files as armed have theirs in sections 30, 36 and 37; an arm is compared against a same-exe control of the same file. The `_arm_h` paragraph below describes the files of 2026-11-23 on the 2024 days.
 
 **Baseline of the reference files: `_arm_h` (2026-11-23, orders 2 and 3 of that day).** Runs `D:/GnssProcessorSupport/runs_irm/_rap_arm_h_{s,f129,f130,f132,n145}_6` (6 h, 4 threads, the reference files without the CODE bias file and with the four switches of the author's "Yes, arm all four"; exe `gnss_processor_int1123k.exe`, sha256[:16] a638ca112925ed1e, the sources of `int/2026-11-23` at 4b4275d) against `_rap_nbf_h_*_6` (the same files before the four switches, exe `gnss_processor_nbf1123.exe`, sha256[:16] 4799852583448865, itself read against `_rap_a22h_*_6`); census users `_rap_arm_<doy>_<site>` (16 sites, DOY 129, 130, 132); records `D:/GnssProcessorSupport/gates/adopt_2026-11-23/ADOPTED.md`, `REPORT_nbf_step4.md`, `REPORT_nbf_day130.md`. Every run exit 0, every epoch emitted. Built-in user 3D median by hour 1 to 6: field DOY 129 WTZZ00DEU 2.28 0.09 0.03 0.01 0.01 0.01 m, DOY 130 2.04 0.11 0.02 0.04 0.04 0.04 m, DOY 132 0.60 0.05 0.03 0.03 0.02 0.01 m; sim SZZ000SIM 0.69 0.10 0.03 0.03 0.02 0.02 m (from 00:31:00). Sim truth audit: 406,385 held link-epochs right, 0 wrong; the sim identical in products and traces to `_rap_nbf_h_s_6`. Dropping the bias file (`_nbf_h` against `_a22h`): held integers equal in the cycle form on DOY 129, 132, 2026 day 145 and the sim; on DOY 130 the reference holds two wrong network integers (KOKV00USA G31 from 04:02, GAMB00PYF G08 from 03:03, one narrow-lane cycle each, to the end of the run: 587 of 289,065 held link-epochs), decided at a fraction of 0.19 and 0.20 cycle with a stated sigma of 0.110 and 0.120 where the reference with the bias file refused them for 45 to 100 minutes (open; no receiver of the 16 worse by 1 cm). Without the bias file the marks on DOY 129 fall from 1,053 to 298. The post-fit phase contradicts six more holds of these runs, which the reference with the bias file held too: DOY 129 GCGO00USA G32 (01:47 to 05:34); DOY 130 SGOC00LKA G13 (01:52 to 04:20), PARK00AUS G26 (00:26 to 03:02) and KOKV00USA G32 (01:02 to 04:06, with G21 of the same station, counted once); DOY 132 SOLO00SLB G27 (01:22 to 04:23) and SOLO00SLB E19 (03:13 to 05:59); none on the sim. They stand in `_rap_nbf_h` with the same spans and signs (card HLA addendum 3, `gates/held_link_audit/out/build_six_in_nbf.txt`), and the four switches leave the integers unchanged; open, card HLA on the unmerged branch `qc/held-link-audit-2026-11-23`, where a release on the phase's sign is being built default off. The four switches (`_arm_h` against `_nbf_h`): integers free of frames 0 different on every day, held share within 0.43 point, DOY 129's user -2.3 to -3.6 mm in hours 4 to 6 and its marks 88 against 298, the 16 receivers within 0.3 mm (median of the hours 2 to 6 change) on each day. The `_rap_n20` paragraph it replaces: `docs/onboarding/claude_md_history.md`.
 

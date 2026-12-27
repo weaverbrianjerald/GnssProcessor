@@ -24,12 +24,14 @@
 #include "common/Constants.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <fstream>
 #include <map>
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <system_error>
 
 namespace GnssProcessor {
 
@@ -63,7 +65,58 @@ namespace GnssProcessor {
         constexpr double A_H_STORED_MAX = 1.8;
         constexpr double A_W_STORED_MIN = 0.2;
         constexpr double A_W_STORED_MAX = 1.2;
+
+        // The longest token the fast row reader takes; a longer one sends its row to the stream.  The grid's
+        // tokens are a dozen characters, and a short token keeps the stream's digit-count limit out of play.
+        constexpr std::ptrdiff_t FAST_TOKEN_MAX = 32;
+
+        // The whitespace of the classic locale (the stream's locale here: nothing sets a global locale).
+        bool isClassicSpace(char c) {
+            return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r';
+        }
+
+        // Reads the first N_COLS tokens of a grid row with std::from_chars.  It succeeds only when the row
+        // holds at least N_COLS tokens (split at classic whitespace, as the stream splits them) and each of
+        // the first N_COLS is consumed whole by from_chars into a zero or normal value.  Tokens after the
+        // N_COLS-th are not read, as the stream loop does not read them.  On any other row it returns false
+        // (v may hold partial values) and the caller reads the row with the stream: a short row, a sign
+        // '+', "nan", "inf", hex, a bare exponent, an out-of-range or subnormal value, a token with trailing
+        // characters or a long token all take the stream path, so they read as before.
+        bool fastParseRow(const std::string& line, double (&v)[N_COLS]) {
+            const char* p = line.data();
+            const char* const end = p + line.size();
+            for (int k = 0; k < N_COLS; ++k) {
+                while (p != end && isClassicSpace(*p)) ++p;
+                if (p == end) return false;
+                const char* tok_end = p;
+                while (tok_end != end && !isClassicSpace(*tok_end)) ++tok_end;
+                if (tok_end - p > FAST_TOKEN_MAX) return false;
+                double x = 0.0;
+                const std::from_chars_result r = std::from_chars(p, tok_end, x);
+                if (r.ec != std::errc() || r.ptr != tok_end) return false;
+                const int cls = std::fpclassify(x);
+                if (cls != FP_ZERO && cls != FP_NORMAL) return false;
+                v[k] = x;
+                p = tok_end;
+            }
+            return true;
+        }
     } // namespace
+
+    bool Gpt3::parseRow(const std::string& line, double (&v)[N_COLS], int* columns_read) {
+        int parsed = 0;
+        if (fastParseRow(line, v)) {
+            parsed = N_COLS;
+        } else {
+            // Any row the fast reader declines is read as before.
+            std::istringstream iss(line);
+            while (parsed < N_COLS && (iss >> v[parsed])) {
+                ++parsed;
+            }
+        }
+        if (columns_read) *columns_read = parsed;
+        return parsed == N_COLS;
+    }
 
     double Gpt3::harmonic(const double coeffs[5], double doy) {
         const double omega = 2.0 * Constants::PI * doy / 365.25;
@@ -106,13 +159,9 @@ namespace GnssProcessor {
         size_t row = 0;
         while (std::getline(f, line)) {
             if (line.empty()) continue;
-            std::istringstream iss(line);
             double v[N_COLS];
             int parsed = 0;
-            while (parsed < N_COLS && (iss >> v[parsed])) {
-                ++parsed;
-            }
-            if (parsed < N_COLS) {
+            if (!parseRow(line, v, &parsed)) {
                 logger->error("GPT3: row {} has only {} columns (expected {})",
                               row, parsed, N_COLS);
                 cells_.clear();
@@ -140,6 +189,8 @@ namespace GnssProcessor {
             c.Hs   = v[23];
             for (int i = 0; i < 5; ++i) c.a_h[i] = v[24 + i] * A_COEFF_SCALE;  // VMF hydrostatic a
             for (int i = 0; i < 5; ++i) c.a_w[i] = v[29 + i] * A_COEFF_SCALE;  // VMF wet a
+            for (int i = 0; i < 5; ++i) c.la[i]  = v[34 + i];  // water-vapour decrease factor
+            for (int i = 0; i < 5; ++i) c.Tm[i]  = v[39 + i];  // weighted-mean temperature (K)
             cells_.push_back(c);
             ++row;
         }
@@ -171,21 +222,15 @@ namespace GnssProcessor {
         return entry;
     }
 
-    bool Gpt3::query(double lat_deg, double lon_deg, double h_ellipsoidal_m, double doy,
-                     Result& out) const {
-        if (!loaded_) return false;
-        if (!std::isfinite(lat_deg) || !std::isfinite(lon_deg) ||
-            !std::isfinite(h_ellipsoidal_m) || !std::isfinite(doy)) {
-            return false;
-        }
-
+    Gpt3::Bracket Gpt3::bracketOf(double lat_deg, double lon_deg) {
+        Bracket br;
         // --- latitude bracket ---
         // Grid latitudes run 87.5°, 82.5°, ..., -87.5° (north to south).
         double lat_idx = (LAT_FIRST - lat_deg) / LAT_STEP;
         lat_idx = std::clamp(lat_idx, 0.0, static_cast<double>(N_LAT - 1));
-        int i_lat = static_cast<int>(std::floor(lat_idx));
-        if (i_lat >= N_LAT - 1) i_lat = N_LAT - 2;
-        const double f_lat = lat_idx - i_lat;
+        br.i_lat = static_cast<int>(std::floor(lat_idx));
+        if (br.i_lat >= N_LAT - 1) br.i_lat = N_LAT - 2;
+        br.f_lat = lat_idx - br.i_lat;
 
         // --- longitude bracket with wrap-around ---
         // Grid longitudes run 2.5°, 7.5°, ..., 357.5° east, wrapping.
@@ -194,11 +239,24 @@ namespace GnssProcessor {
         double lon_idx = (lon_norm - LON_FIRST) / LON_STEP;
         while (lon_idx < 0.0)               lon_idx += N_LON;
         while (lon_idx >= N_LON)            lon_idx -= N_LON;
-        int i_lon = static_cast<int>(std::floor(lon_idx));
-        if (i_lon < 0) i_lon = 0;
-        if (i_lon >= N_LON) i_lon = N_LON - 1;
-        const double f_lon = lon_idx - i_lon;
-        const int i_lon_next = (i_lon + 1) % N_LON;
+        br.i_lon = static_cast<int>(std::floor(lon_idx));
+        if (br.i_lon < 0) br.i_lon = 0;
+        if (br.i_lon >= N_LON) br.i_lon = N_LON - 1;
+        br.f_lon = lon_idx - br.i_lon;
+        br.i_lon_next = (br.i_lon + 1) % N_LON;
+        return br;
+    }
+
+    bool Gpt3::query(double lat_deg, double lon_deg, double h_ellipsoidal_m, double doy,
+                     Result& out) const {
+        if (!loaded_) return false;
+        if (!std::isfinite(lat_deg) || !std::isfinite(lon_deg) ||
+            !std::isfinite(h_ellipsoidal_m) || !std::isfinite(doy)) {
+            return false;
+        }
+        const Bracket br = bracketOf(lat_deg, lon_deg);
+        const int i_lat = br.i_lat, i_lon = br.i_lon, i_lon_next = br.i_lon_next;
+        const double f_lat = br.f_lat, f_lon = br.f_lon;
 
         // Per-corner reduction: harmonic eval of P/T/Q/dT/a_h/a_w followed by
         // the exponential (pressure) and lapse (temperature) extrapolation from
@@ -244,6 +302,61 @@ namespace GnssProcessor {
         out.a_h           = w00 * v00.a_h    + w01 * v01.a_h    + w10 * v10.a_h    + w11 * v11.a_h;
         out.a_w           = w00 * v00.a_w    + w01 * v01.a_w    + w10 * v10.a_w    + w11 * v11.a_w;
         return true;
+    }
+
+    double Gpt3::askneNordiusZwd(double e_hPa, double Tm_K, double lambda) {
+        // The constants of the published asknewet.m.
+        constexpr double K1 = 77.604;                    // K/hPa
+        constexpr double K2 = 64.79;                     // K/hPa
+        constexpr double K2P = K2 - K1 * 18.0152 / 28.9644;   // K/hPa
+        constexpr double K3 = 377600.0;                  // K^2/hPa
+        const double rd = R_GAS / M_DRY;                 // J/(kg K), specific gas constant of dry air
+        return 1.0e-6 * (K2P + K3 / Tm_K) * rd / (lambda + 1.0) / G_MEAN * e_hPa;
+    }
+
+    bool Gpt3::queryWet(double lat_deg, double lon_deg, double h_ellipsoidal_m, double doy,
+                        WetResult& out) const {
+        if (!loaded_) return false;
+        if (!std::isfinite(lat_deg) || !std::isfinite(lon_deg) ||
+            !std::isfinite(h_ellipsoidal_m) || !std::isfinite(doy)) {
+            return false;
+        }
+        const Bracket br = bracketOf(lat_deg, lon_deg);
+
+        // Per corner: the water-vapour pressure at the grid height, reduced to the
+        // station's height with the corner's own lambda and pressure ratio.
+        struct CornerWet { double e_hPa, Tm_K, la; };
+        auto reduce = [&](const Cell& c) -> CornerWet {
+            const double p_grid_Pa = harmonic(c.p,  doy);
+            const double T_grid_K  = harmonic(c.T,  doy);
+            const double q_grid    = harmonic(c.Q,  doy) * Q_SCALE;
+            const double la        = harmonic(c.la, doy);
+            const double Tm_K      = harmonic(c.Tm, doy);
+
+            const double dh = (h_ellipsoidal_m - c.undu) - c.Hs;
+            const double Tv_K = T_grid_K * (1.0 + VIRTUAL_T_Q * q_grid);
+            const double c_per_m = G_MEAN * M_DRY / (R_GAS * Tv_K);
+            const double ratio = std::exp(-c_per_m * dh);          // p(station) / p(grid)
+
+            const double e0_hPa = q_grid * p_grid_Pa / (0.622 + 0.378 * q_grid) * 0.01;
+            return { e0_hPa * std::pow(ratio, la + 1.0), Tm_K, la };
+        };
+
+        const CornerWet v00 = reduce(cells_[static_cast<size_t>(br.i_lat)     * N_LON + br.i_lon]);
+        const CornerWet v01 = reduce(cells_[static_cast<size_t>(br.i_lat)     * N_LON + br.i_lon_next]);
+        const CornerWet v10 = reduce(cells_[static_cast<size_t>(br.i_lat + 1) * N_LON + br.i_lon]);
+        const CornerWet v11 = reduce(cells_[static_cast<size_t>(br.i_lat + 1) * N_LON + br.i_lon_next]);
+
+        const double w00 = (1.0 - br.f_lat) * (1.0 - br.f_lon);
+        const double w01 = (1.0 - br.f_lat) * br.f_lon;
+        const double w10 = br.f_lat         * (1.0 - br.f_lon);
+        const double w11 = br.f_lat         * br.f_lon;
+
+        out.e_hPa  = w00 * v00.e_hPa + w01 * v01.e_hPa + w10 * v10.e_hPa + w11 * v11.e_hPa;
+        out.Tm_K   = w00 * v00.Tm_K  + w01 * v01.Tm_K  + w10 * v10.Tm_K  + w11 * v11.Tm_K;
+        out.lambda = w00 * v00.la    + w01 * v01.la    + w10 * v10.la    + w11 * v11.la;
+        out.zwd_m  = askneNordiusZwd(out.e_hPa, out.Tm_K, out.lambda);
+        return std::isfinite(out.zwd_m) && out.zwd_m > 0.0;
     }
 
 } // namespace GnssProcessor

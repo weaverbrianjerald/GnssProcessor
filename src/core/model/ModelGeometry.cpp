@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <mutex>
 #include <numeric>
 #include <unordered_map>
 
@@ -37,6 +38,13 @@ namespace GnssProcessor {
     namespace Model {
 
         // All interpolation goes through the Interpolate:: class methods.
+
+        namespace {
+            // The SP3 node filter and window of getSatellitePV, shared with the per-satellite
+            // table that loadData() builds for it, so the two cannot drift apart.
+            constexpr size_t kSp3WindowPoints = 11;     // nodes in the interpolation window
+            constexpr size_t kSp3MinPoints    = 9;      // fewest valid nodes for an SP3 fit
+        }  // namespace
 
         // =================================================================
         // Construction / product loading
@@ -76,28 +84,104 @@ namespace GnssProcessor {
                                        : SsrCorrectionStore::getInstance();
         }
 
-        void Geometry::loadData() {
-            log_manager_.getLogger("geometry")->debug("Begin satellite orbit index");
-
-            orbit_index_.clear();
+        std::shared_ptr<const Geometry::SatOrbitTable>
+        Geometry::buildOrbitTable(std::shared_ptr<const std::vector<OrbitData>> records) {
+            auto t = std::make_shared<SatOrbitTable>();
+            t->records = std::move(records);
 
             // Build orbit index: satellite -> vector of pointers to OrbitData.
-            // The index stores raw pointers into the shared orbits_ vector, which
-            // stays alive because this Geometry holds a shared_ptr<const> to it.
-            for (const OrbitData& od : *orbits_) {
+            // The index stores raw pointers into the records, which stay alive
+            // because the table holds a shared_ptr<const> to them.
+            for (const OrbitData& od : *t->records) {
                 if (od.satellite.empty()) continue;
-                orbit_index_[od.satellite].push_back(&od);
+                t->index[od.satellite].push_back(&od);
             }
 
             // Sort per-satellite entries by time (ascending) to make interpolation/search predictable
-            for (auto& kv : orbit_index_) {
+            for (auto& kv : t->index) {
                 auto& vec = kv.second;
                 std::sort(vec.begin(), vec.end(), [](const OrbitData* a, const OrbitData* b) {
                     return TimeUtils::continuousGpsSeconds(a->time) < TimeUtils::continuousGpsSeconds(b->time);
                     });
             }
 
-            log_manager_.getLogger("geometry")->info("Built orbit index for {} satellites", orbit_index_.size());
+            // Per satellite, what getSatellitePV reads that depends on the records alone: the SP3
+            // interval and the gap bound, the records passing the node filter with their epochs, and
+            // whether every record's IODE is unknown.  Built here once, never inside the const query
+            // (worker threads call it concurrently), from the sorted index above.
+            for (const auto& kv : t->index) {
+                const auto& sat_orbits = kv.second;
+                SatOrbitNodes& table = t->nodes[kv.first];
+
+                // The epoch interval: the median of the first ten positive spacings between
+                // consecutive records, 300 s when there is none.
+                double sp3_interval = 300.0; // fallback = 5-minutes
+                if (sat_orbits.size() >= 2) {
+                    std::vector<double> spacings;
+                    spacings.reserve(std::min<size_t>(sat_orbits.size() - 1, 10));
+                    for (size_t i = 0; i + 1 < sat_orbits.size() && spacings.size() < 10; ++i) {
+                        double dt = TimeUtils::continuousGpsSeconds(sat_orbits[i + 1]->time)
+                                  - TimeUtils::continuousGpsSeconds(sat_orbits[i]->time);
+                        if (dt > 0.0) spacings.push_back(dt);
+                    }
+                    if (!spacings.empty()) {
+                        std::sort(spacings.begin(), spacings.end());
+                        sp3_interval = spacings[spacings.size() / 2]; // median
+                    }
+                }
+                table.sp3_interval = sp3_interval;
+                table.max_span = sp3_interval * (kSp3WindowPoints - 1) + 1.0;
+
+                // The node filter: a valid, finite position with its norm inside the orbit shell.
+                table.valid.reserve(sat_orbits.size());
+                for (const OrbitData* o : sat_orbits) {
+                    if (!o->position_valid || !o->position.allFinite()) continue;
+                    double norm = o->position.norm();
+                    if (norm <= Constants::SATELLITE_RADIUS_MIN || norm >= Constants::SATELLITE_RADIUS_MAX) continue;
+                    table.valid.push_back({ o, TimeUtils::continuousGpsSeconds(o->time) });
+                }
+
+                table.iode_all_unknown = std::all_of(sat_orbits.begin(), sat_orbits.end(),
+                    [](const OrbitData* o) { return o->iode == -1; });
+            }
+
+            return t;
+        }
+
+        std::shared_ptr<const Geometry::SatOrbitTable>
+        Geometry::sharedOrbitTable(const std::shared_ptr<const std::vector<OrbitData>>& records) {
+            // Keyed by the vector's address.  A live entry's table holds that vector, so the address
+            // cannot be reused by another vector while the entry can be locked.
+            static std::mutex registry_mutex;
+            static std::unordered_map<const std::vector<OrbitData>*, std::weak_ptr<const SatOrbitTable>> registry;
+
+            const std::lock_guard<std::mutex> lock(registry_mutex);
+            auto& entry = registry[records.get()];
+            if (auto live = entry.lock()) {
+                return live;
+            }
+            auto built = buildOrbitTable(records);
+            entry = built;
+            // Drop the entries whose tables every Geometry has released.
+            for (auto it = registry.begin(); it != registry.end();) {
+                if (it->second.expired()) it = registry.erase(it);
+                else ++it;
+            }
+            return built;
+        }
+
+        void Geometry::loadData() {
+            log_manager_.getLogger("geometry")->debug("Begin satellite orbit index");
+
+            // The index and node tables depend on the orbit records alone: every Geometry on the
+            // same records (a network run's station models on the product cache's vector) shares
+            // one table; the first one builds it.
+            orbit_table_ = sharedOrbitTable(orbits_);
+
+            log_manager_.getLogger("geometry")->info("Built orbit index for {} satellites", orbit_table_->index.size());
+
+            // The solid tide's sign choice (default off: the original evaluation, bit for bit).
+            corrections_.setSolidEarthTideIers2007Sign(config_.getModelCorrections().solid_tide_iers_2007_sign);
 
             // Ocean tidal loading source precedence: SIF → BLQ → EOT20 grid → zero.
             //   1. If station info is enabled (or model_corrections.otl_from_sif is
@@ -109,7 +193,8 @@ namespace GnssProcessor {
             //      (includes horizontal components).
             //   3. Else, if EOT20_load.nc is available, synthesize per-station
             //      radial coefficients from the global load grid by bilinear
-            //      interpolation at the receiver's a priori ECEF position.
+            //      interpolation at the receiver's a priori ECEF position, unless
+            //      the grid fails its check there (otl_grid_max_departure_mm).
             //   4. Else OceanTideModel applies zero displacement.  A
             //      latitude-scaled approximation is not used: it is phase-blind
             //      and can inject a biased oscillation into the up component.
@@ -167,8 +252,8 @@ namespace GnssProcessor {
             if (nodal)
                 log->info("OTL: nodal corrections and UTC Greenwich argument on");
 
-            bool loaded = false;
-            const char* source = "SIF";   // names the source of the run-start line under otl_from_sif
+            // The source that serves this station: none until one of the three below does.
+            ocean_tide_source_ = OceanTideSource::None;
 
             // Highest fidelity: per-station FES2014b coefficients from a SIF.
             // Unlike the EOT20 grid (radial only), the SIF carries all three
@@ -206,7 +291,7 @@ namespace GnssProcessor {
                             "Ocean tide loading source: SIF 3-component FES2014b{} (marker '{}' -> {})",
                             otl_from_sif ? (drop_translation ? ", BLQ rows, diurnal translation removed" : ", BLQ rows") : "",
                             otl_from_sif ? marker_trim : station_name, si->id);
-                        loaded = true;
+                        ocean_tide_source_ = OceanTideSource::Registry;
                     } else if (otl_from_sif) {
                         log->warn("OTL: SIF has no ocean tide loading block for marker '{}'{}; "
                                   "trying BLQ, then EOT20", station_name,
@@ -218,11 +303,10 @@ namespace GnssProcessor {
                 }
             }
 
-            if (!loaded && !otl_blq_path.empty() && !station_name.empty()) {
+            if (ocean_tide_source_ == OceanTideSource::None && !otl_blq_path.empty() && !station_name.empty()) {
                 if (corrections_.loadOceanTideFromBLQ(otl_blq_path.string(), station_name)) {
                     log->info("OTL: loaded BLQ coefficients for station '{}'", station_name);
-                    source = "BLQ";
-                    loaded = true;
+                    ocean_tide_source_ = OceanTideSource::BlqFile;
                 } else {
                     log->warn("OTL: BLQ '{}' had no entry for station '{}'; trying EOT20 fallback",
                               otl_blq_path.string(), station_name);
@@ -231,28 +315,42 @@ namespace GnssProcessor {
                 log->warn("OTL: BLQ path configured but RINEX marker name is empty; trying EOT20 fallback");
             }
 
-            if (!loaded && !eot20_path.empty() && std::filesystem::exists(eot20_path)
+            if (ocean_tide_source_ == OceanTideSource::None && !eot20_path.empty()
+                && std::filesystem::exists(eot20_path)
                 && station_ecef.allFinite() && station_ecef.norm() > 1e6) {
-                if (corrections_.loadOceanTideFromEot20(eot20_path.string(), station_ecef)) {
-                    log->info("OTL: synthesized coefficients from EOT20 grid '{}'", eot20_path.string());
-                    source = "EOT20 grid (radial only)";
-                    loaded = true;
-                } else {
+                OtlStationCoefficients coeffs;
+                const double max_departure_mm = config_.getModelCorrections().otl_grid_max_departure_mm;
+                if (!corrections_.readOceanTideFromEot20(eot20_path.string(), station_ecef, coeffs)) {
                     log->warn("OTL: EOT20 synthesis failed for '{}'; OTL displacement will be zero",
                               eot20_path.string());
+                } else if (const std::string refusal = oceanTideGridRefusal(coeffs, max_departure_mm, marker_trim);
+                           !refusal.empty()) {
+                    // Where the grid does not hold a tide, no loading is the smaller error (default off).
+                    log_manager_.getLogger("main_log")->warn("{}", refusal);
+                    ocean_tide_source_ = OceanTideSource::GridRefused;
+                } else {
+                    // Loading in the frame of the products, as for the registry above (default off).
+                    const bool drop_translation = config_.getModelCorrections().otl_grid_remove_diurnal_translation;
+                    if (drop_translation)
+                        removeOtlDiurnalTranslation(coeffs, station_ecef, OtlTranslationRows::UpOnly);
+                    corrections_.setOceanTideCoefficients(coeffs);
+                    log->info("OTL: synthesized coefficients from EOT20 grid '{}'{}", eot20_path.string(),
+                              drop_translation ? ", diurnal translation removed" : "");
+                    ocean_tide_source_ = drop_translation ? OceanTideSource::GridWithoutTranslation
+                                                          : OceanTideSource::Grid;
                 }
             }
 
-            if (!loaded) {
+            if (ocean_tide_source_ == OceanTideSource::None) {
                 log->info("OTL: no BLQ or EOT20 source available; ocean tidal loading disabled (zero displacement)");
             }
 
             // Under otl_from_sif the run start lists every station's source, so a station
             // the SIF does not serve is visible in the main log as well.
-            if (otl_from_sif && !(loaded && std::string(source) == "SIF")) {
+            if (otl_from_sif && ocean_tide_source_ != OceanTideSource::Registry) {
                 log_manager_.getLogger("main_log")->info(
                     "Ocean tide loading source: {} (marker '{}')",
-                    loaded ? source : "none, zero displacement", marker_trim);
+                    oceanTideSourceText(ocean_tide_source_), marker_trim);
             }
         }
 
@@ -268,7 +366,7 @@ namespace GnssProcessor {
             const Eigen::Vector3d& rx_pos, Eigen::Vector3d& sat_pos,
             Eigen::Vector3d& sat_vel, Eigen::Vector3d& sun_pos) const
         {
-            constexpr double kMinSatNorm = 1.9e7;   // as computeEmissionState
+            constexpr double kMinSatNorm = Constants::SATELLITE_RADIUS_MIN;   // as computeEmissionState
             const double c = Constants::SPEED_OF_LIGHT;
             const double omegaE = Constants::EARTH_ANGULAR_VELOCITY;
 
@@ -630,7 +728,7 @@ namespace GnssProcessor {
 
             // Step 4: Interpolate satellite orbit at corrected emission time
             auto [pos_em, vel_em] = getSatellitePV(obs.satellite, emission_time);
-            if (pos_em.norm() < 1.9e7 || !pos_em.allFinite()) {
+            if (pos_em.norm() < Constants::SATELLITE_RADIUS_MIN || !pos_em.allFinite()) {
                 log_manager_.getLogger("geometry")->warn(
                     "Invalid satellite position at emission time for {} at TOW {:.3f}: norm={:.3e} m",
                     obs.satellite, emission_time.tow, pos_em.norm());
@@ -778,10 +876,10 @@ namespace GnssProcessor {
 
             // --- Eclipse exclusion (seed) ---
             // Drop satellites in Earth's umbral shadow when
-            // processing.exclude_eclipsing_satellites is on.  Yaw attitude
-            // during eclipse and post-shadow recovery is block-specific and
-            // not modelled here; without yaw input the antenna PCO/PCV and
-            // phase wind-up are unreliable for these satellites.  The shadow
+            // processing.exclude_eclipsing_satellites is on.  The yaw in the
+            // shadow follows a law of the block; where none is in force
+            // (eclipseExclusionApplies) the antenna PCO/PCV and the phase
+            // wind-up are unreliable and the satellite is dropped.  The shadow
             // test is sensitive to sat_pos only at the sub-metre level, so
             // the seed-pass position suffices: the refinement shifts sat_pos
             // by about 100 μm, which cannot change the eclipse state.
@@ -1006,10 +1104,10 @@ namespace GnssProcessor {
         std::pair<Eigen::Vector3d, Eigen::Vector3d> Geometry::getSatellitePV(
             const std::string& satellite, const GnssTime& time) const
         {
-            constexpr size_t IGS_POINTS = 11;
-            constexpr size_t MIN_POINTS = 9;
-            constexpr double MIN_POS_NORM = 1.9e7;   // ~19,000 km (lowest MEO orbit)
-            constexpr double MAX_POS_NORM = 4.5e7;   // ~45,000 km (above BeiDou GEO ~42,164 km)
+            constexpr size_t IGS_POINTS = kSp3WindowPoints;
+            constexpr size_t MIN_POINTS = kSp3MinPoints;
+            constexpr double MIN_POS_NORM = Constants::SATELLITE_RADIUS_MIN;
+            constexpr double MAX_POS_NORM = Constants::SATELLITE_RADIUS_MAX;
             constexpr double MAX_VEL_NORM = 5.0e3;    // ~5 km/s (GNSS satellites: ~3-4 km/s)
 
             const auto zero_result = std::make_pair(Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero());
@@ -1041,8 +1139,14 @@ namespace GnssProcessor {
                 // an ephemeris cutover the receiver can be one version ahead of
                 // the SSR stream; the store then uses the retained previous
                 // record instead of dropping the satellite to broadcast grade.
-                const auto ssr = ssrStore().getOrbitClock(satellite, time, config_.getSsrMaxAge());
-                const int ssr_iode = (ssr && ssr->has_orbit) ? ssr->iode : -1;
+                // A carry scope widens the window (GnssCorrections::ssrAgeWindowFloor, 0 outside one).
+                const double max_age = std::max(config_.getSsrMaxAge(), corrections_.ssrAgeWindowFloor());
+                const auto ssr = ssrStore().getOrbitClock(satellite, time, max_age);
+                int ssr_iode = (ssr && ssr->has_orbit) ? ssr->iode : -1;
+                // A broadcast-referenced network wire (S line "brdc:<nav>") carries no orbit: the network evaluated
+                // the orbit of the record its clock is stamped with, so the orbit is pinned to that record.  -1 on
+                // every other wire, where the closest-toe pick below is unchanged.
+                if (ssr_iode < 0) ssr_iode = corrections_.broadcastWireStampedIode(satellite, time);
                 auto bc = LiveEphemerisStore::getInstance()
                               .computeSatellitePV(satellite, time, ssr_iode);
                 if (!bc) return std::nullopt;
@@ -1070,53 +1174,29 @@ namespace GnssProcessor {
                 return std::make_pair(pos, vel);
             };
 
-            // O(1) index lookup
-            auto it = orbit_index_.find(satellite);
-            if (it == orbit_index_.end()) {
+            // O(1) lookup of the satellite's table (its keys are those of the orbit index)
+            auto it = orbit_table_->nodes.find(satellite);
+            if (it == orbit_table_->nodes.end()) {
                 if (auto r = liveFallback()) return *r;
                 log_manager_.getLogger("geometry")->warn("getSatellitePV: no orbit data for {}", satellite);
                 return zero_result;
             }
 
-            const auto& sat_orbits = it->second;  // Already sorted chronologically in loadData()
+            const SatOrbitNodes& sat_table = it->second;  // Built by loadData() from the sorted records
             const double t_query = TimeUtils::continuousGpsSeconds(time);
 
-            // Detect the SP3 epoch interval from the actual orbit data rather than
-            // assuming a fixed 900 s (15 min) or 300 s (5 min) spacing. Use the
-            // median of the first few consecutive-node spacings for robustness
-            // against occasional gaps.
-            double sp3_interval = 300.0; // fallback = 5-minutes
-            if (sat_orbits.size() >= 2) {
-                std::vector<double> spacings;
-                spacings.reserve(std::min<size_t>(sat_orbits.size() - 1, 10));
-                for (size_t i = 0; i + 1 < sat_orbits.size() && spacings.size() < 10; ++i) {
-                    double dt = TimeUtils::continuousGpsSeconds(sat_orbits[i + 1]->time)
-                              - TimeUtils::continuousGpsSeconds(sat_orbits[i]->time);
-                    if (dt > 0.0) spacings.push_back(dt);
-                }
-                if (!spacings.empty()) {
-                    std::sort(spacings.begin(), spacings.end());
-                    sp3_interval = spacings[spacings.size() / 2]; // median
-                }
-            }
-            const double MAX_SPAN = sp3_interval * (IGS_POINTS - 1) + 1.0;
+            // The SP3 epoch interval, detected from the orbit data rather than
+            // assuming a fixed 900 s (15 min) or 300 s (5 min) spacing: the median
+            // of the first few consecutive-node spacings, robust against
+            // occasional gaps (loadData() computes it once per satellite).
+            const double sp3_interval = sat_table.sp3_interval;
+            const double MAX_SPAN = sat_table.max_span;
 
-            // === Step 1: collect all valid nodes for this satellite ===
-            // Precompute continuous GPS seconds for each orbit node to avoid
-            // redundant recomputation inside sort comparators.
-            struct NodeEntry {
-                const OrbitData* ptr;
-                double t;   // precomputed continuousGpsSeconds
-            };
-            std::vector<NodeEntry> valid_nodes;
-            valid_nodes.reserve(sat_orbits.size());
-
-            for (const OrbitData* o : sat_orbits) {
-                if (!o->position_valid || !o->position.allFinite()) continue;
-                double norm = o->position.norm();
-                if (norm <= MIN_POS_NORM || norm >= MAX_POS_NORM) continue;
-                valid_nodes.push_back({ o, TimeUtils::continuousGpsSeconds(o->time) });
-            }
+            // === Step 1: all valid nodes for this satellite ===
+            // The records passing the node filter, in ascending epoch order, each
+            // with its continuous GPS seconds precomputed (loadData()).
+            using NodeEntry = SatOrbitNode;
+            const std::vector<NodeEntry>& valid_nodes = sat_table.valid;
 
             if (valid_nodes.size() < MIN_POINTS) {
                 if (auto r = liveFallback()) return *r;
@@ -1363,10 +1443,13 @@ namespace GnssProcessor {
             // post-processing behaviour is unchanged.  When OrbitData carries
             // an iode from a broadcast-nav source, the gate rejects
             // corrections referenced to a different ephemeris.
+            // When every record's IODE is unknown (SP3 records: loadData() keeps the
+            // flag), the closest record's IODE is -1 for every query and the scan
+            // below is skipped; the satellite has records here (it has valid nodes).
             int brdc_iode = -1;
-            {
-                const auto it_idx = orbit_index_.find(satellite);
-                if (it_idx != orbit_index_.end() && !it_idx->second.empty()) {
+            if (!sat_table.iode_all_unknown) {
+                const auto it_idx = orbit_table_->index.find(satellite);
+                if (it_idx != orbit_table_->index.end() && !it_idx->second.empty()) {
                     const double t_query = TimeUtils::continuousGpsSeconds(time);
                     const OrbitData* closest = nullptr;
                     double best_dt = std::numeric_limits<double>::max();
@@ -1381,7 +1464,9 @@ namespace GnssProcessor {
 
             {
                 bool applied_apc = false;
-                if (auto ssr = ssrStore().getOrbitClock(satellite, time, config_.getSsrMaxAge());
+                // A carry scope widens the window (GnssCorrections::ssrAgeWindowFloor, 0 outside one).
+                const double max_age = std::max(config_.getSsrMaxAge(), corrections_.ssrAgeWindowFloor());
+                if (auto ssr = ssrStore().getOrbitClock(satellite, time, max_age);
                     ssr && ssr->has_orbit
                     && SsrCorrectionStore::iodeMatches(brdc_iode, ssr->iode)) {
                     const double dt = TimeUtils::continuousGpsSeconds(time)

@@ -4,13 +4,15 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 614 public const getters without arguments; 1473 dump statements.
+// 658 public const getters without arguments; 1709 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
 //   getNetworkConfig.stations (std::vector<StationConfig>: size, then each element)
 //   getNetworkConfig.inject.events (std::vector<NetworkInjectEvent>: size, then each element)
 //   getNetworkConfig.sat_phase_bias_q_classes (std::vector<NetworkPbQClass>: size, then each element)
+//   getNetworkConfig.clock_anchor_q_classes (std::vector<NetworkClockQClass>: size, then each element)
+//   getNetworkConfig.station_position_sigma_by_station (std::vector<NetworkStationPositionSigma>: size, then each element)
 //
 // Credentials (printed as <set> or <empty>, never as their text):
 //   getRealTimeConfig.ntrip_password
@@ -27,6 +29,9 @@
 //
 // NOT PRINTED (private members of GnssConfig that no getter above reads):
 //   enable_ssr_bias_max_age_explicit_ (bool)
+//   user_colour_sigma_zen_m_ (double)
+//   user_colour_tau_s_ (double)
+//   user_colour_elev_floor_deg_ (double)
 //   has_reference_velocity_ (bool)
 
 add("getZhdPressure", cfg.getZhdPressure());
@@ -101,6 +106,10 @@ add("ephemerisJumpReseed", cfg.ephemerisJumpReseed());
 add("ephemerisJumpThresholdM", cfg.ephemerisJumpThresholdM());
 add("getSsrPhaseBiasStepTranslateEpsM", cfg.getSsrPhaseBiasStepTranslateEpsM());
 add("ambLevelCheck", cfg.ambLevelCheck());
+add("covAudit", cfg.covAudit());
+add("getCovAuditDumpFromS", cfg.getCovAuditDumpFromS());
+add("getCovAuditDumpToS", cfg.getCovAuditDumpToS());
+add("enableExactSymmetrize", cfg.enableExactSymmetrize());
 add("getAmbLevelCheckWindowEp", cfg.getAmbLevelCheckWindowEp());
 add("getAmbLevelCheckK", cfg.getAmbLevelCheckK());
 add("getAmbLevelCheckMode", cfg.getAmbLevelCheckMode());
@@ -112,9 +121,11 @@ add("getInnovationScreenMaxFraction", cfg.getInnovationScreenMaxFraction());
 add("getInnovationScreenRefloatEp", cfg.getInnovationScreenRefloatEp());
 add("getInnovationScreenPhaseFloorM", cfg.getInnovationScreenPhaseFloorM());
 add("getInnovationScreenCodeFloorM", cfg.getInnovationScreenCodeFloorM());
+add("getGrossRowTest", cfg.getGrossRowTest());
 add("getSsrCodeBiasGapResponse", cfg.getSsrCodeBiasGapResponse());
 add("getSsrCodeBiasGapRevalidateEp", cfg.getSsrCodeBiasGapRevalidateEp());
 add("getSsrCodeBiasGapWindowEp", cfg.getSsrCodeBiasGapWindowEp());
+add("ssrCodeBiasGapAntenna", cfg.ssrCodeBiasGapAntenna());
 add("enableObsSsrSync", cfg.enableObsSsrSync());
 add("getObsSsrSyncMaxHoldS", cfg.getObsSsrSyncMaxHoldS());
 add("getRinexTypes", cfg.getRinexTypes());
@@ -168,15 +179,19 @@ add("getModelCorrections.enable_higher_order_ionosphere", cfg.getModelCorrection
 add("getModelCorrections.enable_relativistic_correction", cfg.getModelCorrections().enable_relativistic_correction);
 add("getModelCorrections.enable_shapiro_delay", cfg.getModelCorrections().enable_shapiro_delay);
 add("getModelCorrections.enable_solid_earth_tide", cfg.getModelCorrections().enable_solid_earth_tide);
+add("getModelCorrections.solid_tide_iers_2007_sign", cfg.getModelCorrections().solid_tide_iers_2007_sign);
 add("getModelCorrections.enable_ocean_tide_loading", cfg.getModelCorrections().enable_ocean_tide_loading);
 add("getModelCorrections.otl_from_sif", cfg.getModelCorrections().otl_from_sif);
 add("getModelCorrections.otl_nodal_corrections", cfg.getModelCorrections().otl_nodal_corrections);
 add("getModelCorrections.otl_remove_diurnal_translation", cfg.getModelCorrections().otl_remove_diurnal_translation);
+add("getModelCorrections.otl_grid_remove_diurnal_translation", cfg.getModelCorrections().otl_grid_remove_diurnal_translation);
+add("getModelCorrections.otl_grid_max_departure_mm", cfg.getModelCorrections().otl_grid_max_departure_mm);
 add("getModelCorrections.enable_pole_tide", cfg.getModelCorrections().enable_pole_tide);
 add("getModelCorrections.enable_ocean_pole_tide", cfg.getModelCorrections().enable_ocean_pole_tide);
 add("getModelCorrections.enable_atmospheric_loading", cfg.getModelCorrections().enable_atmospheric_loading);
 add("getModelCorrections.enable_satellite_pco", cfg.getModelCorrections().enable_satellite_pco);
 add("getModelCorrections.enable_satellite_pcv", cfg.getModelCorrections().enable_satellite_pcv);
+add("getModelCorrections.satellite_pcv_azimuth_from_y", cfg.getModelCorrections().satellite_pcv_azimuth_from_y);
 add("getModelCorrections.enable_receiver_pco", cfg.getModelCorrections().enable_receiver_pco);
 add("getModelCorrections.enable_receiver_pcv", cfg.getModelCorrections().enable_receiver_pcv);
 add("getModelCorrections.receiver_antenna_type_override", cfg.getModelCorrections().receiver_antenna_type_override);
@@ -223,12 +238,16 @@ add("getNavigationPath", cfg.getNavigationPath());
 add("getActiveSystems", cfg.getActiveSystems());
 add("configExtendsChain", cfg.configExtendsChain());
 add("getResidualThreshold", cfg.getResidualThreshold());
+add("tracePostfitScreen", cfg.tracePostfitScreen());
 add("enableVarianceFactor", cfg.enableVarianceFactor());
 add("enableDataSnooping", cfg.enableDataSnooping());
 add("dataSnoopingCritical", cfg.dataSnoopingCritical());
 add("enableFullRKernel", cfg.enableFullRKernel());
 add("logInnovationTest", cfg.logInnovationTest());
 add("innovationIdentification", cfg.innovationIdentification());
+add("innovationIdentificationPivotHandover", cfg.innovationIdentificationPivotHandover());
+add("innovationIdentificationIterate", cfg.innovationIdentificationIterate());
+add("innovationIdentificationUnpromptedSlipM", cfg.innovationIdentificationUnpromptedSlipM());
 add("getBadMeasPercent", cfg.getBadMeasPercent());
 add("getAmbiguityStd", cfg.getAmbiguityStd());
 add("getCodeNoiseAmplify", cfg.getCodeNoiseAmplify());
@@ -289,6 +308,9 @@ add("networkColdClockSeed", cfg.networkColdClockSeed());
 add("networkAprioriSource", cfg.networkAprioriSource());
 add("networkAprioriBrdcClock", cfg.networkAprioriBrdcClock());
 add("networkBrdcSelect", cfg.networkBrdcSelect());
+add("networkBrdcGalileoFnav", cfg.networkBrdcGalileoFnav());
+add("networkBrdcFeedTransmission", cfg.networkBrdcFeedTransmission());
+add("networkBrdcSwitchDelayS", cfg.networkBrdcSwitchDelayS());
 add("networkAprioriClockTrack", cfg.networkAprioriClockTrack());
 add("networkAprioriClockTrackPhaseClockHold", cfg.networkAprioriClockTrackPhaseClockHold());
 add("networkAprioriClockAnchorSigmaM", cfg.networkAprioriClockAnchorSigmaM());
@@ -378,6 +400,7 @@ add("networkCycleSlipTurboEditDnMax", cfg.networkCycleSlipTurboEditDnMax());
 add("networkCycleSlipMwDetect", cfg.networkCycleSlipMwDetect());
 add("networkCycleSlipDatumStationDetect", cfg.networkCycleSlipDatumStationDetect());
 add("networkCycleSlipUnpinnedStationDetectors", cfg.networkCycleSlipUnpinnedStationDetectors());
+add("networkCycleSlipLliModelledOnly", cfg.networkCycleSlipLliModelledOnly());
 add("networkCycleSlipIfPhaseTd", cfg.networkCycleSlipIfPhaseTd());
 add("networkCycleSlipIfPhaseTdKMad", cfg.networkCycleSlipIfPhaseTdKMad());
 add("networkCycleSlipIfPhaseTdFloorFrac", cfg.networkCycleSlipIfPhaseTdFloorFrac());
@@ -429,6 +452,7 @@ add("networkStickyPivot", cfg.networkStickyPivot());
 add("networkClockDatumSumToZero", cfg.networkClockDatumSumToZero());
 add("networkClockDatumBroadcastAnchored", cfg.networkClockDatumBroadcastAnchored());
 add("networkCodeDatumTimeLinked", cfg.networkCodeDatumTimeLinked());
+add("networkCodeDiscSkipSetChange", cfg.networkCodeDiscSkipSetChange());
 add("networkCodePinSingleLegHold", cfg.networkCodePinSingleLegHold());
 add("networkCodeDatumPairContinuity", cfg.networkCodeDatumPairContinuity());
 add("networkCodeDatumFamilyDifference", cfg.networkCodeDatumFamilyDifference());
@@ -445,6 +469,7 @@ add("networkPhaseDatumEq34RpbQ", cfg.networkPhaseDatumEq34RpbQ());
 add("networkPhaseDatumEq34RpbInBlock", cfg.networkPhaseDatumEq34RpbInBlock());
 add("networkPhaseDatumEq34CarryShift", cfg.networkPhaseDatumEq34CarryShift());
 add("networkPhaseDatumEq34LongevityElection", cfg.networkPhaseDatumEq34LongevityElection());
+add("networkPhaseDatumEq34HighestFirst", cfg.networkPhaseDatumEq34HighestFirst());
 add("networkPhaseDatumEq34ExtendOnly", cfg.networkPhaseDatumEq34ExtendOnly());
 add("networkCarryInvariant", cfg.networkCarryInvariant());
 add("networkCarryInvariantQz", cfg.networkCarryInvariantQz());
@@ -477,6 +502,7 @@ add("networkClockTemporalAnchor", cfg.networkClockTemporalAnchor());
 add("networkClockAnchorQ", cfg.networkClockAnchorQ());
 add("networkClockAnchorVarFloorM2", cfg.networkClockAnchorVarFloorM2());
 add("networkClockAnchorMaxGapS", cfg.networkClockAnchorMaxGapS());
+add("networkClockAnchorAgeFromStash", cfg.networkClockAnchorAgeFromStash());
 add("networkClockAnchorK", cfg.networkClockAnchorK());
 add("networkClockAnchorAbsM", cfg.networkClockAnchorAbsM());
 add("networkClockAnchorSigmaFloorM", cfg.networkClockAnchorSigmaFloorM());
@@ -650,6 +676,7 @@ add("getGlobalVtecShConfig.rep_error_demean", cfg.getGlobalVtecShConfig().rep_er
 add("enableCioFrame", cfg.enableCioFrame());
 add("enableSunFrameCorrection", cfg.enableSunFrameCorrection());
 add("getBssdPivotMinElevation", cfg.getBssdPivotMinElevation());
+add("bssdPivotNeedsState", cfg.bssdPivotNeedsState());
 add("getPivotSlipMinCycles", cfg.getPivotSlipMinCycles());
 add("getPersistentBiasMinCycles", cfg.getPersistentBiasMinCycles());
 add("getStuckCodeBiasConfig.enabled", cfg.getStuckCodeBiasConfig().enabled);
@@ -676,9 +703,15 @@ add("getCycleSlipConfig.turbo_edit", cfg.getCycleSlipConfig().turbo_edit);
 add("getCycleSlipConfig.turbo_edit_mw_only_veto", cfg.getCycleSlipConfig().turbo_edit_mw_only_veto);
 add("getCycleSlipConfig.three_carrier_m", cfg.getCycleSlipConfig().three_carrier_m);
 add("getCycleSlipConfig.three_carrier_code_outlier", cfg.getCycleSlipConfig().three_carrier_code_outlier);
+add("getCycleSlipConfig.gf_jump_m", cfg.getCycleSlipConfig().gf_jump_m);
+add("getCycleSlipConfig.gf_jump_witness", cfg.getCycleSlipConfig().gf_jump_witness);
+add("getCycleSlipConfig.pair_step_cyc", cfg.getCycleSlipConfig().pair_step_cyc);
 add("getCycleSlipConfig.turbo_edit_max_gap_s", cfg.getCycleSlipConfig().turbo_edit_max_gap_s);
 add("getCycleSlipConfig.turbo_edit_bridge_lli", cfg.getCycleSlipConfig().turbo_edit_bridge_lli);
 add("getCycleSlipConfig.lli_slip_mask", cfg.getCycleSlipConfig().lli_slip_mask);
+add("getCycleSlipConfig.lli_taken_signals_only", cfg.getCycleSlipConfig().lli_taken_signals_only);
+add("getCycleSlipConfig.lli_one_band_reset", cfg.getCycleSlipConfig().lli_one_band_reset);
+add("getCycleSlipConfig.windup_restart_refloat", cfg.getCycleSlipConfig().windup_restart_refloat);
 add("getCycleSlipConfig.turbo_edit_wl_settle_max_s", cfg.getCycleSlipConfig().turbo_edit_wl_settle_max_s);
 add("getCycleSlipConfig.turbo_edit_split_max_sigma", cfg.getCycleSlipConfig().turbo_edit_split_max_sigma);
 add("getCycleSlipConfig.mw_sigma_multiplier", cfg.getCycleSlipConfig().mw_sigma_multiplier);
@@ -704,6 +737,14 @@ add("enableSubcycleSlipSuppression", cfg.enableSubcycleSlipSuppression());
 add("estimateIfb", cfg.estimateIfb());
 add("getEstimationPhaseColourState", cfg.getEstimationPhaseColourState());
 add("userPhaseColourState", cfg.userPhaseColourState());
+add("phaseColourColumnArmed", cfg.phaseColourColumnArmed());
+add("userColourOwnKeyOnly", cfg.userColourOwnKeyOnly());
+add("userColourSigmaZenM", cfg.userColourSigmaZenM());
+add("userColourTauS", cfg.userColourTauS());
+add("userColourElevFloorDeg", cfg.userColourElevFloorDeg());
+add("userColourDoseSource", cfg.userColourDoseSource());
+add("phaseColourColumnText", cfg.phaseColourColumnText());
+add("userRxSatCodeBiasArmed", cfg.userRxSatCodeBiasArmed());
 add("codeBiasReinflateStd", cfg.codeBiasReinflateStd());
 add("clockDiscIsbReinflateStd", cfg.clockDiscIsbReinflateStd());
 add("lockSignalsToClockRef", cfg.lockSignalsToClockRef());
@@ -844,6 +885,13 @@ add("getBaselineConfig.reference.position_ecef", cfg.getBaselineConfig().referen
 add("getBaselineConfig.reference.has_position", cfg.getBaselineConfig().reference.has_position);
 add("getBaselineConfig.reference.fixed", cfg.getBaselineConfig().reference.fixed);
 add("getBaselineConfig.reference.position_from_sif", cfg.getBaselineConfig().reference.position_from_sif);
+add("getBaselineConfig.reference.antenna", cfg.getBaselineConfig().reference.antenna);
+add("getBaselineConfig.reference.radome", cfg.getBaselineConfig().reference.radome);
+add("getBaselineConfig.reference.antenna_delta_hen", cfg.getBaselineConfig().reference.antenna_delta_hen);
+add("getBaselineConfig.reference.approx_position_ecef", cfg.getBaselineConfig().reference.approx_position_ecef);
+add("getBaselineConfig.reference.has_approx_position", cfg.getBaselineConfig().reference.has_approx_position);
+add("getBaselineConfig.reference.receiver_type", cfg.getBaselineConfig().reference.receiver_type);
+add("getBaselineConfig.reference.has_header", cfg.getBaselineConfig().reference.has_header);
 add("getBaselineConfig.reference.transport.input_type", cfg.getBaselineConfig().reference.transport.input_type);
 add("getBaselineConfig.reference.transport.host", cfg.getBaselineConfig().reference.transport.host);
 add("getBaselineConfig.reference.transport.port", cfg.getBaselineConfig().reference.transport.port);
@@ -865,6 +913,13 @@ add("getBaselineConfig.reference.transport.reconnect_delay_s", cfg.getBaselineCo
         add(p1_ + ".has_position", v1_[i1_].has_position);
         add(p1_ + ".fixed", v1_[i1_].fixed);
         add(p1_ + ".position_from_sif", v1_[i1_].position_from_sif);
+        add(p1_ + ".antenna", v1_[i1_].antenna);
+        add(p1_ + ".radome", v1_[i1_].radome);
+        add(p1_ + ".antenna_delta_hen", v1_[i1_].antenna_delta_hen);
+        add(p1_ + ".approx_position_ecef", v1_[i1_].approx_position_ecef);
+        add(p1_ + ".has_approx_position", v1_[i1_].has_approx_position);
+        add(p1_ + ".receiver_type", v1_[i1_].receiver_type);
+        add(p1_ + ".has_header", v1_[i1_].has_header);
         add(p1_ + ".transport.input_type", v1_[i1_].transport.input_type);
         add(p1_ + ".transport.host", v1_[i1_].transport.host);
         add(p1_ + ".transport.port", v1_[i1_].transport.port);
@@ -899,6 +954,13 @@ add("isBaselineMode", cfg.isBaselineMode());
         add(p1_ + ".has_position", v1_[i1_].has_position);
         add(p1_ + ".fixed", v1_[i1_].fixed);
         add(p1_ + ".position_from_sif", v1_[i1_].position_from_sif);
+        add(p1_ + ".antenna", v1_[i1_].antenna);
+        add(p1_ + ".radome", v1_[i1_].radome);
+        add(p1_ + ".antenna_delta_hen", v1_[i1_].antenna_delta_hen);
+        add(p1_ + ".approx_position_ecef", v1_[i1_].approx_position_ecef);
+        add(p1_ + ".has_approx_position", v1_[i1_].has_approx_position);
+        add(p1_ + ".receiver_type", v1_[i1_].receiver_type);
+        add(p1_ + ".has_header", v1_[i1_].has_header);
         add(p1_ + ".transport.input_type", v1_[i1_].transport.input_type);
         add(p1_ + ".transport.host", v1_[i1_].transport.host);
         add(p1_ + ".transport.port", v1_[i1_].transport.port);
@@ -927,9 +989,14 @@ add("getNetworkConfig.inject.enable", cfg.getNetworkConfig().inject.enable);
         add(p2_ + ".duration_s", v2_[i2_].duration_s);
         add(p2_ + ".mode", v2_[i2_].mode);
         add(p2_ + ".step_m", v2_[i2_].step_m);
+        add(p2_ + ".factor", v2_[i2_].factor);
         add(p2_ + ".east_m", v2_[i2_].east_m);
         add(p2_ + ".north_m", v2_[i2_].north_m);
         add(p2_ + ".up_m", v2_[i2_].up_m);
+        add(p2_ + ".ramp_s", v2_[i2_].ramp_s);
+        add(p2_ + ".table", v2_[i2_].table);
+        add(p2_ + ".code_sigma_m", v2_[i2_].code_sigma_m);
+        add(p2_ + ".phase_sigma_m", v2_[i2_].phase_sigma_m);
         add(p2_ + ".scope", v2_[i2_].scope);
         add(p2_ + ".sigma_m", v2_[i2_].sigma_m);
     }
@@ -937,6 +1004,8 @@ add("getNetworkConfig.inject.enable", cfg.getNetworkConfig().inject.enable);
 add("getNetworkConfig.clock_datum_station", cfg.getNetworkConfig().clock_datum_station);
 add("getNetworkConfig.clock_datum_satellite", cfg.getNetworkConfig().clock_datum_satellite);
 add("getNetworkConfig.epoch_sync_tolerance_s", cfg.getNetworkConfig().epoch_sync_tolerance_s);
+add("getNetworkConfig.epoch_schedule", cfg.getNetworkConfig().epoch_schedule);
+add("getNetworkConfig.epoch_schedule_min_stations", cfg.getNetworkConfig().epoch_schedule_min_stations);
 add("getNetworkConfig.closed_loop.enable", cfg.getNetworkConfig().closed_loop.enable);
 add("getNetworkConfig.closed_loop.station.name", cfg.getNetworkConfig().closed_loop.station.name);
 add("getNetworkConfig.closed_loop.station.rinex_path", cfg.getNetworkConfig().closed_loop.station.rinex_path);
@@ -944,6 +1013,13 @@ add("getNetworkConfig.closed_loop.station.position_ecef", cfg.getNetworkConfig()
 add("getNetworkConfig.closed_loop.station.has_position", cfg.getNetworkConfig().closed_loop.station.has_position);
 add("getNetworkConfig.closed_loop.station.fixed", cfg.getNetworkConfig().closed_loop.station.fixed);
 add("getNetworkConfig.closed_loop.station.position_from_sif", cfg.getNetworkConfig().closed_loop.station.position_from_sif);
+add("getNetworkConfig.closed_loop.station.antenna", cfg.getNetworkConfig().closed_loop.station.antenna);
+add("getNetworkConfig.closed_loop.station.radome", cfg.getNetworkConfig().closed_loop.station.radome);
+add("getNetworkConfig.closed_loop.station.antenna_delta_hen", cfg.getNetworkConfig().closed_loop.station.antenna_delta_hen);
+add("getNetworkConfig.closed_loop.station.approx_position_ecef", cfg.getNetworkConfig().closed_loop.station.approx_position_ecef);
+add("getNetworkConfig.closed_loop.station.has_approx_position", cfg.getNetworkConfig().closed_loop.station.has_approx_position);
+add("getNetworkConfig.closed_loop.station.receiver_type", cfg.getNetworkConfig().closed_loop.station.receiver_type);
+add("getNetworkConfig.closed_loop.station.has_header", cfg.getNetworkConfig().closed_loop.station.has_header);
 add("getNetworkConfig.closed_loop.station.transport.input_type", cfg.getNetworkConfig().closed_loop.station.transport.input_type);
 add("getNetworkConfig.closed_loop.station.transport.host", cfg.getNetworkConfig().closed_loop.station.transport.host);
 add("getNetworkConfig.closed_loop.station.transport.port", cfg.getNetworkConfig().closed_loop.station.transport.port);
@@ -972,6 +1048,8 @@ add("getNetworkConfig.closed_loop.pb_step_translate", cfg.getNetworkConfig().clo
 add("getNetworkConfig.closed_loop.pb_step_translate_eps_m", cfg.getNetworkConfig().closed_loop.pb_step_translate_eps_m);
 add("getNetworkConfig.closed_loop.datum_change_keep_holds", cfg.getNetworkConfig().closed_loop.datum_change_keep_holds);
 add("getNetworkConfig.closed_loop.mark_keep_unstepped", cfg.getNetworkConfig().closed_loop.mark_keep_unstepped);
+add("getNetworkConfig.closed_loop.keep_test_form", cfg.getNetworkConfig().closed_loop.keep_test_form);
+add("getNetworkConfig.closed_loop.unsettled_float", cfg.getNetworkConfig().closed_loop.unsettled_float);
 add("getNetworkConfig.closed_loop.level_step_inflate", cfg.getNetworkConfig().closed_loop.level_step_inflate);
 add("getNetworkConfig.closed_loop.level_step_inflate_k", cfg.getNetworkConfig().closed_loop.level_step_inflate_k);
 add("getNetworkConfig.closed_loop.amb_level_check", cfg.getNetworkConfig().closed_loop.amb_level_check);
@@ -986,15 +1064,29 @@ add("getNetworkConfig.closed_loop.innovation_screen_max_fraction", cfg.getNetwor
 add("getNetworkConfig.closed_loop.innovation_screen_refloat_ep", cfg.getNetworkConfig().closed_loop.innovation_screen_refloat_ep);
 add("getNetworkConfig.closed_loop.innovation_screen_phase_floor_m", cfg.getNetworkConfig().closed_loop.innovation_screen_phase_floor_m);
 add("getNetworkConfig.closed_loop.innovation_screen_code_floor_m", cfg.getNetworkConfig().closed_loop.innovation_screen_code_floor_m);
+add("getNetworkConfig.closed_loop.gross_row_test", cfg.getNetworkConfig().closed_loop.gross_row_test);
 add("getNetworkConfig.closed_loop.code_bias_gap_response", cfg.getNetworkConfig().closed_loop.code_bias_gap_response);
 add("getNetworkConfig.closed_loop.code_bias_gap_revalidate_ep", cfg.getNetworkConfig().closed_loop.code_bias_gap_revalidate_ep);
 add("getNetworkConfig.closed_loop.code_bias_gap_window_ep", cfg.getNetworkConfig().closed_loop.code_bias_gap_window_ep);
+add("getNetworkConfig.closed_loop.code_bias_gap_antenna", cfg.getNetworkConfig().closed_loop.code_bias_gap_antenna);
+add("getNetworkConfig.closed_loop.code_latch_bias_coverage", cfg.getNetworkConfig().closed_loop.code_latch_bias_coverage);
+add("getNetworkConfig.closed_loop.user_colour_own_key_only", cfg.getNetworkConfig().closed_loop.user_colour_own_key_only);
+add("getNetworkConfig.closed_loop.user_colour_sigma_zen_m", cfg.getNetworkConfig().closed_loop.user_colour_sigma_zen_m);
+add("getNetworkConfig.closed_loop.user_colour_tau_s", cfg.getNetworkConfig().closed_loop.user_colour_tau_s);
+add("getNetworkConfig.closed_loop.user_colour_elev_floor_deg", cfg.getNetworkConfig().closed_loop.user_colour_elev_floor_deg);
+add("getNetworkConfig.closed_loop.rx_sat_code_bias", cfg.getNetworkConfig().closed_loop.rx_sat_code_bias);
 add("getNetworkConfig.closed_loop.state_snapshot", cfg.getNetworkConfig().closed_loop.state_snapshot);
 add("getNetworkConfig.closed_loop.replay_products_path", cfg.getNetworkConfig().closed_loop.replay_products_path);
+add("getNetworkConfig.closed_loop.epoch_wait_s", cfg.getNetworkConfig().closed_loop.epoch_wait_s);
+add("getNetworkConfig.closed_loop.replay_latency_s", cfg.getNetworkConfig().closed_loop.replay_latency_s);
+add("getNetworkConfig.closed_loop.contract_check_running", cfg.getNetworkConfig().closed_loop.contract_check_running);
+add("getNetworkConfig.closed_loop.live", cfg.getNetworkConfig().closed_loop.live);
+add("getNetworkConfig.closed_loop.brdc_receiver_lag_s", cfg.getNetworkConfig().closed_loop.brdc_receiver_lag_s);
 add("getNetworkConfig.closed_loop.iono_file", cfg.getNetworkConfig().closed_loop.iono_file);
 add("getNetworkConfig.closed_loop.iono_file_logs", cfg.getNetworkConfig().closed_loop.iono_file_logs);
 add("getNetworkConfig.closed_loop.iono_file_stations", cfg.getNetworkConfig().closed_loop.iono_file_stations);
 add("getNetworkConfig.closed_loop.iono_file_combine", cfg.getNetworkConfig().closed_loop.iono_file_combine);
+add("getNetworkConfig.closed_loop.iono_file_nearest_sites", cfg.getNetworkConfig().closed_loop.iono_file_nearest_sites);
 add("getNetworkConfig.closed_loop.iono_file_sigma_elev_deg", cfg.getNetworkConfig().closed_loop.iono_file_sigma_elev_deg);
 add("getNetworkConfig.closed_loop.iono_file_sigma_m", cfg.getNetworkConfig().closed_loop.iono_file_sigma_m);
 add("getNetworkConfig.closed_loop.iono_file_test_k", cfg.getNetworkConfig().closed_loop.iono_file_test_k);
@@ -1005,7 +1097,54 @@ add("getNetworkConfig.closed_loop.iono_file_sigma_m_by_system", cfg.getNetworkCo
 add("getNetworkConfig.closed_loop.iono_file_sigma_form", cfg.getNetworkConfig().closed_loop.iono_file_sigma_form);
 add("getNetworkConfig.closed_loop.iono_file_pivot_anchor", cfg.getNetworkConfig().closed_loop.iono_file_pivot_anchor);
 add("getNetworkConfig.closed_loop.iono_file_error_state", cfg.getNetworkConfig().closed_loop.iono_file_error_state);
+add("getNetworkConfig.closed_loop.iono_file_local", cfg.getNetworkConfig().closed_loop.iono_file_local);
+add("getNetworkConfig.closed_loop.iono_file_local_shape", cfg.getNetworkConfig().closed_loop.iono_file_local_shape);
+add("getNetworkConfig.closed_loop.iono_file_local_nugget_share", cfg.getNetworkConfig().closed_loop.iono_file_local_nugget_share);
+add("getNetworkConfig.closed_loop.iono_file_local_signal_share", cfg.getNetworkConfig().closed_loop.iono_file_local_signal_share);
+add("getNetworkConfig.closed_loop.iono_file_local_window_s", cfg.getNetworkConfig().closed_loop.iono_file_local_window_s);
+add("getNetworkConfig.closed_loop.iono_file_local_refit_s", cfg.getNetworkConfig().closed_loop.iono_file_local_refit_s);
+add("getNetworkConfig.closed_loop.iono_file_local_amp_epoch", cfg.getNetworkConfig().closed_loop.iono_file_local_amp_epoch);
+add("getNetworkConfig.closed_loop.iono_file_local_amp_recent_s", cfg.getNetworkConfig().closed_loop.iono_file_local_amp_recent_s);
+add("getNetworkConfig.closed_loop.iono_file_local_amp_min", cfg.getNetworkConfig().closed_loop.iono_file_local_amp_min);
 add("getNetworkConfig.closed_loop.iono_source", cfg.getNetworkConfig().closed_loop.iono_source);
+add("getNetworkConfig.closed_loop.zwd_prior.set", cfg.getNetworkConfig().closed_loop.zwd_prior != nullptr);
+if (cfg.getNetworkConfig().closed_loop.zwd_prior != nullptr) {
+    add("getNetworkConfig.closed_loop.zwd_prior.mode", (*cfg.getNetworkConfig().closed_loop.zwd_prior).mode);
+    add("getNetworkConfig.closed_loop.zwd_prior.logs", (*cfg.getNetworkConfig().closed_loop.zwd_prior).logs);
+    add("getNetworkConfig.closed_loop.zwd_prior.sigma_m", (*cfg.getNetworkConfig().closed_loop.zwd_prior).sigma_m);
+    add("getNetworkConfig.closed_loop.zwd_prior.max_km", (*cfg.getNetworkConfig().closed_loop.zwd_prior).max_km);
+    add("getNetworkConfig.closed_loop.zwd_prior.neighbour_m", (*cfg.getNetworkConfig().closed_loop.zwd_prior).neighbour_m);
+    add("getNetworkConfig.closed_loop.zwd_prior.sigma_rule", (*cfg.getNetworkConfig().closed_loop.zwd_prior).sigma_rule);
+    add("getNetworkConfig.closed_loop.zwd_prior.sigma_bins_km", (*cfg.getNetworkConfig().closed_loop.zwd_prior).sigma_bins_km);
+    add("getNetworkConfig.closed_loop.zwd_prior.sigma_bins_m", (*cfg.getNetworkConfig().closed_loop.zwd_prior).sigma_bins_m);
+    add("getNetworkConfig.closed_loop.zwd_prior.slope_sd_per_km", (*cfg.getNetworkConfig().closed_loop.zwd_prior).slope_sd_per_km);
+    add("getNetworkConfig.closed_loop.zwd_prior.source", (*cfg.getNetworkConfig().closed_loop.zwd_prior).source);
+}
+add("getNetworkConfig.closed_loop.carry.set", cfg.getNetworkConfig().closed_loop.carry != nullptr);
+if (cfg.getNetworkConfig().closed_loop.carry != nullptr) {
+    add("getNetworkConfig.closed_loop.carry.cadence", (*cfg.getNetworkConfig().closed_loop.carry).cadence);
+    add("getNetworkConfig.closed_loop.carry.network_interval_s", (*cfg.getNetworkConfig().closed_loop.carry).network_interval_s);
+    add("getNetworkConfig.closed_loop.carry.outage_after_s", (*cfg.getNetworkConfig().closed_loop.carry).outage_after_s);
+    add("getNetworkConfig.closed_loop.carry.residual_k", (*cfg.getNetworkConfig().closed_loop.carry).residual_k);
+    add("getNetworkConfig.closed_loop.carry.min_sats_mark", (*cfg.getNetworkConfig().closed_loop.carry).min_sats_mark);
+    add("getNetworkConfig.closed_loop.carry.pdop_mark", (*cfg.getNetworkConfig().closed_loop.carry).pdop_mark);
+    add("getNetworkConfig.closed_loop.carry.gf_elev_deg", (*cfg.getNetworkConfig().closed_loop.carry).gf_elev_deg);
+    add("getNetworkConfig.closed_loop.carry.gf_max_m", (*cfg.getNetworkConfig().closed_loop.carry).gf_max_m);
+    add("getNetworkConfig.closed_loop.carry.gap_bridge_max_s", (*cfg.getNetworkConfig().closed_loop.carry).gap_bridge_max_s);
+    add("getNetworkConfig.closed_loop.carry.gf_bridge_factor", (*cfg.getNetworkConfig().closed_loop.carry).gf_bridge_factor);
+    add("getNetworkConfig.closed_loop.carry.white_gps_m", (*cfg.getNetworkConfig().closed_loop.carry).white_gps_m);
+    add("getNetworkConfig.closed_loop.carry.white_gal_m", (*cfg.getNetworkConfig().closed_loop.carry).white_gal_m);
+    add("getNetworkConfig.closed_loop.carry.growth_v0_m2", (*cfg.getNetworkConfig().closed_loop.carry).growth_v0_m2);
+    add("getNetworkConfig.closed_loop.carry.growth_m2_per_s", (*cfg.getNetworkConfig().closed_loop.carry).growth_m2_per_s);
+    add("getNetworkConfig.closed_loop.carry.clock_interp_mid_gps_m", (*cfg.getNetworkConfig().closed_loop.carry).clock_interp_mid_gps_m);
+    add("getNetworkConfig.closed_loop.carry.clock_interp_mid_gal_m", (*cfg.getNetworkConfig().closed_loop.carry).clock_interp_mid_gal_m);
+    add("getNetworkConfig.closed_loop.carry.clock_interp_interval_s", (*cfg.getNetworkConfig().closed_loop.carry).clock_interp_interval_s);
+    add("getNetworkConfig.closed_loop.carry.sigma0_max", (*cfg.getNetworkConfig().closed_loop.carry).sigma0_max);
+    add("getNetworkConfig.closed_loop.carry.max_iterations", (*cfg.getNetworkConfig().closed_loop.carry).max_iterations);
+    add("getNetworkConfig.closed_loop.carry.trace_spans", (*cfg.getNetworkConfig().closed_loop.carry).trace_spans);
+    add("getNetworkConfig.closed_loop.carry.wander_term", (*cfg.getNetworkConfig().closed_loop.carry).wander_term);
+    add("getNetworkConfig.closed_loop.carry.wander_floor_m", (*cfg.getNetworkConfig().closed_loop.carry).wander_floor_m);
+}
 add("getNetworkConfig.closed_loop.ar_observe", cfg.getNetworkConfig().closed_loop.ar_observe);
 add("getNetworkConfig.closed_loop.ar_search", cfg.getNetworkConfig().closed_loop.ar_search);
 add("getNetworkConfig.closed_loop.ar_determined_sigma_cyc", cfg.getNetworkConfig().closed_loop.ar_determined_sigma_cyc);
@@ -1048,6 +1187,8 @@ add("getNetworkConfig.ring_fix.oracle_until_s", cfg.getNetworkConfig().ring_fix.
 add("getNetworkConfig.ring_fix.audit_frame_file", cfg.getNetworkConfig().ring_fix.audit_frame_file);
 add("getNetworkConfig.ring_fix.pairs", cfg.getNetworkConfig().ring_fix.pairs);
 add("getNetworkConfig.ring_fix.wl_frac_max", cfg.getNetworkConfig().ring_fix.wl_frac_max);
+add("getNetworkConfig.ring_fix.wl_window_test", cfg.getNetworkConfig().ring_fix.wl_window_test);
+add("getNetworkConfig.ring_fix.wl_window_level", cfg.getNetworkConfig().ring_fix.wl_window_level);
 add("getNetworkConfig.ring_fix.sigma_scale", cfg.getNetworkConfig().ring_fix.sigma_scale);
 add("getNetworkConfig.ring_fix.max_frac_cyc", cfg.getNetworkConfig().ring_fix.max_frac_cyc);
 add("getNetworkConfig.ring_fix.code_event_window_s", cfg.getNetworkConfig().ring_fix.code_event_window_s);
@@ -1070,7 +1211,13 @@ add("getNetworkConfig.ring_fix.nn_guard_tol_gf_m", cfg.getNetworkConfig().ring_f
 add("getNetworkConfig.ring_fix.nn_guard_max_if_m", cfg.getNetworkConfig().ring_fix.nn_guard_max_if_m);
 add("getNetworkConfig.ring_fix.entry_revalidate", cfg.getNetworkConfig().ring_fix.entry_revalidate);
 add("getNetworkConfig.ring_fix.resume_response", cfg.getNetworkConfig().ring_fix.resume_response);
+add("getNetworkConfig.ring_fix.network_stop_s", cfg.getNetworkConfig().ring_fix.network_stop_s);
+add("getNetworkConfig.ring_fix.network_stop_test_level", cfg.getNetworkConfig().ring_fix.network_stop_test_level);
 add("getNetworkConfig.ring_fix.window_monitor", cfg.getNetworkConfig().ring_fix.window_monitor);
+add("getNetworkConfig.ring_fix.lock_alarm", cfg.getNetworkConfig().ring_fix.lock_alarm);
+add("getNetworkConfig.ring_fix.link_iono_screen", cfg.getNetworkConfig().ring_fix.link_iono_screen);
+add("getNetworkConfig.ring_fix.link_iono_screen_false_per_day", cfg.getNetworkConfig().ring_fix.link_iono_screen_false_per_day);
+add("getNetworkConfig.ring_fix.link_iono_screen_refuse_at_zero", cfg.getNetworkConfig().ring_fix.link_iono_screen_refuse_at_zero);
 add("getNetworkConfig.ring_fix.sign_release", cfg.getNetworkConfig().ring_fix.sign_release);
 add("getNetworkConfig.ring_fix.postfit_monitor", cfg.getNetworkConfig().ring_fix.postfit_monitor);
 add("getNetworkConfig.ring_fix.settle_test", cfg.getNetworkConfig().ring_fix.settle_test);
@@ -1180,9 +1327,14 @@ add("getNetworkConfig.process_noise.src", cfg.getNetworkConfig().process_noise.s
 add("getNetworkConfig.product_output_path", cfg.getNetworkConfig().product_output_path);
 add("getNetworkConfig.product_flush_per_epoch", cfg.getNetworkConfig().product_flush_per_epoch);
 add("getNetworkConfig.emit_link_iono", cfg.getNetworkConfig().emit_link_iono);
+add("getNetworkConfig.emit_zwd", cfg.getNetworkConfig().emit_zwd);
+add("getNetworkConfig.emit_epoch_end", cfg.getNetworkConfig().emit_epoch_end);
+add("getNetworkConfig.emit_wander_term", cfg.getNetworkConfig().emit_wander_term);
+add("getNetworkConfig.emit_brdc_records", cfg.getNetworkConfig().emit_brdc_records);
 add("getNetworkConfig.parallel_stations", cfg.getNetworkConfig().parallel_stations);
 add("getNetworkConfig.parallel_min_stations", cfg.getNetworkConfig().parallel_min_stations);
 add("getNetworkConfig.parallel_max_threads", cfg.getNetworkConfig().parallel_max_threads);
+add("getNetworkConfig.phase_datum_eq34_highest_first", cfg.getNetworkConfig().phase_datum_eq34_highest_first);
 add("getNetworkConfig.eq34_anchor_min_arc_ep", cfg.getNetworkConfig().eq34_anchor_min_arc_ep);
 add("getNetworkConfig.eq34_prior_realization_max_gap_s", cfg.getNetworkConfig().eq34_prior_realization_max_gap_s);
 add("getNetworkConfig.phase_datum_time_linked", cfg.getNetworkConfig().phase_datum_time_linked);
@@ -1199,6 +1351,7 @@ add("getNetworkConfig.parallel_coupling_prepare", cfg.getNetworkConfig().paralle
 add("getNetworkConfig.parallel_iono_traces", cfg.getNetworkConfig().parallel_iono_traces);
 add("getNetworkConfig.sbasis_values_first", cfg.getNetworkConfig().sbasis_values_first);
 add("getNetworkConfig.parallel_carry_harvest", cfg.getNetworkConfig().parallel_carry_harvest);
+add("getNetworkConfig.parallel_ring_fix_readings", cfg.getNetworkConfig().parallel_ring_fix_readings);
 add("getNetworkConfig.parallel_carry", cfg.getNetworkConfig().parallel_carry);
 add("getNetworkConfig.trace_stations", cfg.getNetworkConfig().trace_stations);
 add("getNetworkConfig.trace_ionosphere", cfg.getNetworkConfig().trace_ionosphere);
@@ -1214,6 +1367,7 @@ add("getNetworkConfig.trace_dd_fractional_max_pairs", cfg.getNetworkConfig().tra
 add("getNetworkConfig.trace_dd_fractional_ref", cfg.getNetworkConfig().trace_dd_fractional_ref);
 add("getNetworkConfig.w6_iono_constraint", cfg.getNetworkConfig().w6_iono_constraint);
 add("getNetworkConfig.sat_gf_datum", cfg.getNetworkConfig().sat_gf_datum);
+add("getNetworkConfig.sat_gf_latch", cfg.getNetworkConfig().sat_gf_latch);
 add("getNetworkConfig.sat_gf_datum_time_linked", cfg.getNetworkConfig().sat_gf_datum_time_linked);
 add("getNetworkConfig.sat_isc_state", cfg.getNetworkConfig().sat_isc_state);
 add("getNetworkConfig.sat_gf_extra_band_free", cfg.getNetworkConfig().sat_gf_extra_band_free);
@@ -1232,6 +1386,40 @@ add("getNetworkConfig.estimate_rx_extra_band_code_delay", cfg.getNetworkConfig()
 add("getNetworkConfig.sat_phase_bias_drift.enable", cfg.getNetworkConfig().sat_phase_bias_drift.enable);
 add("getNetworkConfig.sat_phase_bias_drift.window_s", cfg.getNetworkConfig().sat_phase_bias_drift.window_s);
 add("getNetworkConfig.sat_phase_bias_drift.level", cfg.getNetworkConfig().sat_phase_bias_drift.level);
+{
+    const auto& v1_ = cfg.getNetworkConfig().clock_anchor_q_classes;
+    add("getNetworkConfig.clock_anchor_q_classes.size", v1_.size());
+    for (std::size_t i1_ = 0; i1_ < v1_.size(); ++i1_) {
+        const std::string p1_ = std::string("getNetworkConfig.clock_anchor_q_classes") + "[" + std::to_string(i1_) + "]";
+        add(p1_ + ".system", v1_[i1_].system);
+        add(p1_ + ".block", v1_[i1_].block);
+        add(p1_ + ".sats", v1_[i1_].sats);
+        add(p1_ + ".q_m2ps", v1_[i1_].q_m2ps);
+    }
+}
+add("getNetworkConfig.clock_anchor_step_release", cfg.getNetworkConfig().clock_anchor_step_release);
+add("getNetworkConfig.clock_anchor_step_release_floor_m", cfg.getNetworkConfig().clock_anchor_step_release_floor_m);
+add("getNetworkConfig.clock_anchor_step_release_k", cfg.getNetworkConfig().clock_anchor_step_release_k);
+add("getNetworkConfig.zwd_birth_prior_sigma_m", cfg.getNetworkConfig().zwd_birth_prior_sigma_m);
+add("getNetworkConfig.zwd_birth_prior_mean_m", cfg.getNetworkConfig().zwd_birth_prior_mean_m);
+add("getNetworkConfig.zwd_climatology_alarm_m", cfg.getNetworkConfig().zwd_climatology_alarm_m);
+add("getNetworkConfig.station_position_prior", cfg.getNetworkConfig().station_position_prior);
+add("getNetworkConfig.station_position_sigma_h_m", cfg.getNetworkConfig().station_position_sigma_h_m);
+add("getNetworkConfig.station_position_sigma_u_m", cfg.getNetworkConfig().station_position_sigma_u_m);
+add("getNetworkConfig.station_position_q_h_m2_s", cfg.getNetworkConfig().station_position_q_h_m2_s);
+add("getNetworkConfig.station_position_q_u_m2_s", cfg.getNetworkConfig().station_position_q_u_m2_s);
+add("getNetworkConfig.station_position_frame", cfg.getNetworkConfig().station_position_frame);
+{
+    const auto& v1_ = cfg.getNetworkConfig().station_position_sigma_by_station;
+    add("getNetworkConfig.station_position_sigma_by_station.size", v1_.size());
+    for (std::size_t i1_ = 0; i1_ < v1_.size(); ++i1_) {
+        const std::string p1_ = std::string("getNetworkConfig.station_position_sigma_by_station") + "[" + std::to_string(i1_) + "]";
+        add(p1_ + ".station", v1_[i1_].station);
+        add(p1_ + ".sigma_h_m", v1_[i1_].sigma_h_m);
+        add(p1_ + ".sigma_u_m", v1_[i1_].sigma_u_m);
+        add(p1_ + ".from_tow_s", v1_[i1_].from_tow_s);
+    }
+}
 add("getNetworkConfig.second_code_channel", cfg.getNetworkConfig().second_code_channel);
 add("getNetworkConfig.second_code_signals", cfg.getNetworkConfig().second_code_signals);
 add("getNetworkConfig.second_code_sigma_scale", cfg.getNetworkConfig().second_code_sigma_scale);
@@ -1245,11 +1433,15 @@ add("getNetworkConfig.ambiguity_vehicle", cfg.getNetworkConfig().ambiguity_vehic
 add("getNetworkConfig.amb_float_birth_var_m2", cfg.getNetworkConfig().amb_float_birth_var_m2);
 add("getNetworkConfig.amb_float_drop_var_m2", cfg.getNetworkConfig().amb_float_drop_var_m2);
 add("getNetworkConfig.amb_float_drop_jump_k", cfg.getNetworkConfig().amb_float_drop_jump_k);
+add("getNetworkConfig.amb_float_drop_jump_by_signal", cfg.getNetworkConfig().amb_float_drop_jump_by_signal);
 add("getNetworkConfig.amb_float_drop_gap_cover", cfg.getNetworkConfig().amb_float_drop_gap_cover);
 add("getNetworkConfig.amb_float_drop_declared_var_m2", cfg.getNetworkConfig().amb_float_drop_declared_var_m2);
 add("getNetworkConfig.amb_float_drop_floor_after_ep", cfg.getNetworkConfig().amb_float_drop_floor_after_ep);
 add("getNetworkConfig.amb_float_declared_handover", cfg.getNetworkConfig().amb_float_declared_handover);
 add("getNetworkConfig.phase_colour_state", cfg.getNetworkConfig().phase_colour_state);
+add("getNetworkConfig.coupling_absent_update", cfg.getNetworkConfig().coupling_absent_update);
+add("getNetworkConfig.trace_station_return", cfg.getNetworkConfig().trace_station_return);
+add("getNetworkConfig.trace_covariance_identity", cfg.getNetworkConfig().trace_covariance_identity);
 add("getNetworkConfig.estimate_tropo_gradients", cfg.getNetworkConfig().estimate_tropo_gradients);
 add("getNetworkConfig.tropo_gradient_prior_sigma_m", cfg.getNetworkConfig().tropo_gradient_prior_sigma_m);
 add("getNetworkConfig.phase_colour_sigma_zen_m", cfg.getNetworkConfig().phase_colour_sigma_zen_m);
@@ -1317,6 +1509,7 @@ add("getNetworkConfig.gross_los_min_rows_rule", cfg.getNetworkConfig().gross_los
 add("getNetworkConfig.gross_los_bound", cfg.getNetworkConfig().gross_los_bound);
 add("getNetworkConfig.gross_los_emit_exclude", cfg.getNetworkConfig().gross_los_emit_exclude);
 add("getNetworkConfig.gross_los_emit_edges", cfg.getNetworkConfig().gross_los_emit_edges);
+add("getNetworkConfig.gross_los_tested_edges", cfg.getNetworkConfig().gross_los_tested_edges);
 add("getNetworkConfig.gross_los_station_tier", cfg.getNetworkConfig().gross_los_station_tier);
 add("getNetworkConfig.gross_los_cold_bound_m", cfg.getNetworkConfig().gross_los_cold_bound_m);
 add("getNetworkConfig.sim_zero_iono_sigma_m", cfg.getNetworkConfig().sim_zero_iono_sigma_m);
@@ -1366,6 +1559,7 @@ add("getNetworkConfig.trace_postfit_keyed", cfg.getNetworkConfig().trace_postfit
 add("getNetworkConfig.trace_postfit_rows", cfg.getNetworkConfig().trace_postfit_rows);
 add("getNetworkConfig.trace_station_block", cfg.getNetworkConfig().trace_station_block);
 add("getNetworkConfig.trace_station_pd_null", cfg.getNetworkConfig().trace_station_pd_null);
+add("getNetworkConfig.station_pd_rank_floor", cfg.getNetworkConfig().station_pd_rank_floor);
 add("getNetworkConfig.trace_consumer_sat", cfg.getNetworkConfig().trace_consumer_sat);
 add("getNetworkConfig.disc_mark_scope", cfg.getNetworkConfig().disc_mark_scope);
 add("getNetworkConfig.datum_change_mark_scope", cfg.getNetworkConfig().datum_change_mark_scope);
@@ -1379,7 +1573,62 @@ add("getNetworkConfig.emit_pb_hold_phase_clock", cfg.getNetworkConfig().emit_pb_
 add("getNetworkConfig.emit_pb_hold_smoothed", cfg.getNetworkConfig().emit_pb_hold_smoothed);
 add("getNetworkConfig.station_prior_before_pd", cfg.getNetworkConfig().station_prior_before_pd);
 add("getNetworkConfig.station_single_band_park", cfg.getNetworkConfig().station_single_band_park);
+add("getNetworkConfig.stop_windup_walk", cfg.getNetworkConfig().stop_windup_walk);
 add("getNetworkConfig.station_entry_cold", cfg.getNetworkConfig().station_entry_cold);
+add("getNetworkConfig.station_verdict", cfg.getNetworkConfig().station_verdict);
+add("getNetworkConfig.station_verdict_plant", cfg.getNetworkConfig().station_verdict_plant);
+add("getNetworkConfig.station_verdict_return", cfg.getNetworkConfig().station_verdict_return);
+add("getNetworkConfig.station_verdict_fraction", cfg.getNetworkConfig().station_verdict_fraction);
+add("getNetworkConfig.station_verdict_fraction_windows", cfg.getNetworkConfig().station_verdict_fraction_windows);
+add("getNetworkConfig.station_verdict_pull", cfg.getNetworkConfig().station_verdict_pull);
+add("getNetworkConfig.station_verdict_variance", cfg.getNetworkConfig().station_verdict_variance);
+add("getNetworkConfig.station_open.set", cfg.getNetworkConfig().station_open != nullptr);
+if (cfg.getNetworkConfig().station_open != nullptr) {
+    add("getNetworkConfig.station_open.response", (*cfg.getNetworkConfig().station_open).response);
+    add("getNetworkConfig.station_open.group_min", (*cfg.getNetworkConfig().station_open).group_min);
+    add("getNetworkConfig.station_open.prominence_bar", (*cfg.getNetworkConfig().station_open).prominence_bar);
+    add("getNetworkConfig.station_open.screen_bar", (*cfg.getNetworkConfig().station_open).screen_bar);
+    add("getNetworkConfig.station_open.route_b_epochs", (*cfg.getNetworkConfig().station_open).route_b_epochs);
+    add("getNetworkConfig.station_open.sigma_h_m", (*cfg.getNetworkConfig().station_open).sigma_h_m);
+    add("getNetworkConfig.station_open.sigma_u_m", (*cfg.getNetworkConfig().station_open).sigma_u_m);
+    add("getNetworkConfig.station_open.frame_floor", (*cfg.getNetworkConfig().station_open).frame_floor);
+    add("getNetworkConfig.station_open.route_c_since_event", (*cfg.getNetworkConfig().station_open).route_c_since_event);
+    add("getNetworkConfig.station_open.move", (*cfg.getNetworkConfig().station_open).move);
+    add("getNetworkConfig.station_open.move_false_per_day", (*cfg.getNetworkConfig().station_open).move_false_per_day);
+}
+add("getNetworkConfig.station_way_back.set", cfg.getNetworkConfig().station_way_back != nullptr);
+if (cfg.getNetworkConfig().station_way_back != nullptr) {
+    add("getNetworkConfig.station_way_back.retry", (*cfg.getNetworkConfig().station_way_back).retry);
+    add("getNetworkConfig.station_way_back.retry_s", (*cfg.getNetworkConfig().station_way_back).retry_s);
+    add("getNetworkConfig.station_way_back.every_s", (*cfg.getNetworkConfig().station_way_back).every_s);
+    add("getNetworkConfig.station_way_back.commands", (*cfg.getNetworkConfig().station_way_back).commands);
+}
+add("getNetworkConfig.station_return.set", cfg.getNetworkConfig().station_return != nullptr);
+if (cfg.getNetworkConfig().station_return != nullptr) {
+    add("getNetworkConfig.station_return.up_check", (*cfg.getNetworkConfig().station_return).up_check);
+    add("getNetworkConfig.station_return.up_bar_m", (*cfg.getNetworkConfig().station_return).up_bar_m);
+    add("getNetworkConfig.station_return.extend_s", (*cfg.getNetworkConfig().station_return).extend_s);
+}
+add("getNetworkConfig.band_identity.set", cfg.getNetworkConfig().band_identity != nullptr);
+if (cfg.getNetworkConfig().band_identity != nullptr) {
+    add("getNetworkConfig.band_identity.trace", (*cfg.getNetworkConfig().band_identity).trace);
+    add("getNetworkConfig.band_identity.response", (*cfg.getNetworkConfig().band_identity).response);
+    add("getNetworkConfig.band_identity.doppler_bound", (*cfg.getNetworkConfig().band_identity).doppler_bound);
+    add("getNetworkConfig.band_identity.min_doppler_hz", (*cfg.getNetworkConfig().band_identity).min_doppler_hz);
+    add("getNetworkConfig.band_identity.fail_span_s", (*cfg.getNetworkConfig().band_identity).fail_span_s);
+    add("getNetworkConfig.band_identity.return_span_s", (*cfg.getNetworkConfig().band_identity).return_span_s);
+    add("getNetworkConfig.band_identity.doppler", (*cfg.getNetworkConfig().band_identity).doppler);
+    add("getNetworkConfig.band_identity.third_band", (*cfg.getNetworkConfig().band_identity).third_band);
+    add("getNetworkConfig.band_identity.third_band_bound", (*cfg.getNetworkConfig().band_identity).third_band_bound);
+}
+add("getNetworkConfig.pace.set", cfg.getNetworkConfig().pace != nullptr);
+if (cfg.getNetworkConfig().pace != nullptr) {
+    add("getNetworkConfig.pace.speed", (*cfg.getNetworkConfig().pace).speed);
+    add("getNetworkConfig.pace.anchor_wall_unix_s", (*cfg.getNetworkConfig().pace).anchor_wall_unix_s);
+    add("getNetworkConfig.pace.anchor_data_gps_s", (*cfg.getNetworkConfig().pace).anchor_data_gps_s);
+    add("getNetworkConfig.pace.stall_at_gps_s", (*cfg.getNetworkConfig().pace).stall_at_gps_s);
+    add("getNetworkConfig.pace.stall_s", (*cfg.getNetworkConfig().pace).stall_s);
+}
 add("getNetworkConfig.trace_section_timers", cfg.getNetworkConfig().trace_section_timers);
 add("getNetworkConfig.write_run_manifest", cfg.getNetworkConfig().write_run_manifest);
 add("getNetworkConfig.health_interval_s", cfg.getNetworkConfig().health_interval_s);
@@ -1448,14 +1697,32 @@ add("getArWlBranchPersistS", cfg.getArWlBranchPersistS());
 add("getArNoRatioUpperBound", cfg.getArNoRatioUpperBound());
 add("getArSuccessRateReplacesSigmaGate", cfg.getArSuccessRateReplacesSigmaGate());
 add("getArNlPairSigmaTest", cfg.getArNlPairSigmaTest());
+add("getArNlPairTestFloorCyc", cfg.getArNlPairTestFloorCyc());
+add("getArNlPairTestFloorMinAgeS", cfg.getArNlPairTestFloorMinAgeS());
 add("getArNlPairSettleTest", cfg.getArNlPairSettleTest());
+add("getArNlPairHeldThroughReference", cfg.getArNlPairHeldThroughReference());
 add("getArNlPairCommonTest", cfg.getArNlPairCommonTest());
+add("getArNlPairCommonScope", cfg.getArNlPairCommonScope());
 add("getArNlPairSmallCallOdds", cfg.getArNlPairSmallCallOdds());
+add("getArNlPairSmallCallScope", cfg.getArNlPairSmallCallScope());
+add("getArNlPairSmallCallGivenMaxSigma", cfg.getArNlPairSmallCallGivenMaxSigma());
+add("getArSearchIncludesPivot", cfg.getArSearchIncludesPivot());
+add("getArDetachedHold", cfg.getArDetachedHold());
+add("getArHoldTest", cfg.getArHoldTest());
 add("getArNlPairOddsGate", cfg.getArNlPairOddsGate());
 add("getArWlAdmitSigmaTest", cfg.getArWlAdmitSigmaTest());
+add("getArWlAdmitRoundingTest", cfg.getArWlAdmitRoundingTest());
+add("getArWlRoundingAlpha", cfg.getArWlRoundingAlpha());
+add("isArWlRoundingAlphaSet", cfg.isArWlRoundingAlphaSet());
+add("getArWlRoundingScope", cfg.getArWlRoundingScope());
+add("getArWlRoundingSettleTest", cfg.getArWlRoundingSettleTest());
+add("getArWlNewcomerSettleTest", cfg.getArWlNewcomerSettleTest());
+add("getArWlRoundingReceiverScale", cfg.getArWlRoundingReceiverScale());
+add("getArWlRoundingAdds", cfg.getArWlRoundingAdds());
 add("getArGateAlpha", cfg.getArGateAlpha());
 add("getArLogSearchSpectrum", cfg.getArLogSearchSpectrum());
 add("getArLogSearchCandidates", cfg.getArLogSearchCandidates());
+add("getArLogSearchCovariance", cfg.getArLogSearchCovariance());
 add("getArRatioOddsForm", cfg.getArRatioOddsForm());
 add("getArNlSigmaScaleByReceiverClass", cfg.getArNlSigmaScaleByReceiverClass());
 add("getArWlSigmaScaleByReceiverClass", cfg.getArWlSigmaScaleByReceiverClass());

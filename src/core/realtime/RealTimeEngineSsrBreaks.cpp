@@ -2,38 +2,44 @@
  * @file RealTimeEngineSsrBreaks.cpp
  * @brief SSR datum-break reactions for RealTimeEngine::processEpoch.
  *
- * Five relocated handlers react when the network producer moves its datum
- * (reactToGenerationChange, logProducerStatus, resetOnPhaseBiasDisc,
- * reinflateOnCodeBiasDisc, reinflateOnClockDisc); the file also holds the
- * declared-roster consumer and the hold, carry and translate variants that
- * resetOnPhaseBiasDisc dispatches.  The broadcast-baseline jump response
+ * The reactions to a change of the producer's datum: the solution generation (reactToGenerationChange), the
+ * producer's status (logProducerStatus), the code biases (reinflateOnCodeBiasDisc), the clocks
+ * (reinflateOnClockDisc) and the declared level steps (reactToDeclaredLevelSteps_), with the declared-roster
+ * consumer.  Two groups that the driver calls between them have files of their own: the tests that keep a
+ * satellite's phase (RealTimeEngineKeepHolds.cpp) and the phase-bias reactions (RealTimeEnginePhaseBiasStep.cpp).
+ * The broadcast-baseline jump response
  * (reactToEphemerisJumps_) sits here too: it answers a change of the broadcast
  * record under the SSR rather than a step of the SSR itself.
  *
- * Order matters: reactToGenerationChange applies the union of the
- * finer-grained reactions globally (a producer restart re-realizes every
- * bias and level at once, with disc counters re-seeded to 0), so it must
- * run before the per-signal handlers, which would otherwise see 0->0 as "no
- * change".  All five are no-ops without SSR content, so live RTCM streams
- * stay byte-identical.
+ * Order matters: reactToGenerationChange answers for all signals at once (a
+ * producer restart re-realizes every bias and level, with disc counters
+ * re-seeded to 0): it resets every ambiguity and re-inflates every receiver
+ * code-bias state.  It must run before the per-signal handlers, which would
+ * otherwise see 0->0 as "no change".  The SSR reactions are no-ops without SSR
+ * content, so live RTCM streams stay byte-identical.
  */
 
 #include "realtime/RealTimeEngine.hpp"
-#include "common/GnssIdentity.hpp"
-#include "math/TimeUtils.hpp"
-#include "common/PppUtils.hpp"
-#include "measurement/StateInitializer.hpp"
-#include "products/SsrCorrectionStore.hpp"
+
 #include "common/Constants.hpp"           // the L1 reference frequency
+#include "common/GnssIdentity.hpp"
 #include "common/SignalBand.hpp"          // a phase signal's carrier
+#include "config/NetworkConfigTypes.hpp"
 #include "filter/StateKeySchema.hpp"      // the ambiguity keys
+#include "math/TimeUtils.hpp"
+#include "measurement/StateInitializer.hpp"
+#include "products/LiveEphemerisStore.hpp" // the user's broadcast records
+#include "products/SsrCorrectionStore.hpp"
+
 #include <Eigen/Dense>
+#include <fmt/format.h>
+
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <fmt/format.h>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace GnssProcessor {
@@ -49,39 +55,46 @@ constexpr long long kRosterFlipEventCap = 400;
 // The declared signal roster at the consumer
 // ---------------------------------------------------------------------------
 
+/// Read the producer's declared signal roster out of the SSR store once per
+/// epoch, before @c computeModels, and hand it to the latch.
+/// The latch is decided inside that call at a constellation's first
+/// epoch, so a declaration that arrives later is too late, and the counters
+/// record that.  No-op on every wire that carries no declaration (every
+/// producer before the declared roster, every RTCM stream), which keeps a legacy
+/// consumer byte-identical.
 void RealTimeEngine::refreshDeclaredRoster_() {
-    ++roster_consumer_.epochs;
+    ++declared_roster_.counters.epochs;
     NetworkSignalDeclaration decl = ssrStore().declaredRoster();
-    const bool changed = (decl != ssr_declared_roster_);
-    if (decl.present) ++roster_consumer_.epochs_declared;
+    const bool changed = (decl != declared_roster_.declaration);
+    if (decl.present) ++declared_roster_.counters.epochs_declared;
     if (changed) {
-        if (ssr_declared_roster_.present) ++roster_consumer_.decl_changes;
-        ssr_declared_roster_ = std::move(decl);
+        if (declared_roster_.declaration.present) ++declared_roster_.counters.decl_changes;
+        declared_roster_.declaration = std::move(decl);
     }
     // The latch is decided inside computeModels at a constellation's first epoch,
     // so the declaration must reach the model before that call.  It is handed
     // over on every change and on the first epoch, so a mid-run change also
     // reaches a constellation whose latch is not yet decided.
-    if (changed || roster_consumer_.epochs == 1)
-        ppp_model_->setDeclaredSignalRoster(ssr_declared_roster_,
+    if (changed || declared_roster_.counters.epochs == 1)
+        ppp_model_->setDeclaredSignalRoster(declared_roster_.declaration,
                                             config_.consumerRosterLatch());
 
-    if (declared_roster_logged_) return;
+    if (declared_roster_.logged) return;
     // Log one line, once, in either direction: an armed knob on a wire that
     // carries no declaration is inert and reports it (standing invariant 4), and
     // a declaration arriving at an unarmed consumer is logged as the phase-5a
     // observatory.
     auto log = log_manager_.getLogger("rt_engine");
-    if (ssr_declared_roster_.present) {
-        declared_roster_logged_ = true;
+    if (declared_roster_.declaration.present) {
+        declared_roster_.logged = true;
         log->info("[RT] Signal identity: the producer DECLARES its signal roster on this "
                   "wire: {}.  The consumer's band latch {} it (network.closed_loop."
                   "roster_latch {}), and every freshness flip is attributed against it.",
-                  signalDeclarationSummary(ssr_declared_roster_),
+                  signalDeclarationSummary(declared_roster_.declaration),
                   config_.consumerRosterLatch() ? "FOLLOWS" : "is only COMPARED with",
                   config_.consumerRosterLatch() ? "armed" : "off");
-    } else if (config_.consumerRosterLatch() && roster_consumer_.epochs > 1) {
-        declared_roster_logged_ = true;
+    } else if (config_.consumerRosterLatch() && declared_roster_.counters.epochs > 1) {
+        declared_roster_.logged = true;
         log->warn("[RT] Signal identity: network.closed_loop.roster_latch is armed but this "
                   "wire carries NO declared signal roster (the producer did not arm "
                   "network.ledger_emit), so the knob is INERT: the latch keeps the "
@@ -89,14 +102,34 @@ void RealTimeEngine::refreshDeclaredRoster_() {
     }
 }
 
+/// Classify one fresh-to-stale (or stale-to-fresh) freshness flip against the
+/// declaration and the family's presence on the wire, count it, and write an
+/// @c ARC event carrying its identity, up to a per-run cap
+/// (E3).
+///
+/// @param key       "sat|signal" (phase) or "CB|sat|signal" (code).
+/// @param sat       Satellite id.
+/// @param signal    RINEX signal.
+/// @param cons      Constellation display name.
+/// @param domain    "phase" or "code".
+/// @param was_fresh The flag's previous value.
+/// @param now_fresh Its value now.
+/// @param on_wire   Whether an ungated read finds a record for this key.
+/// @param t         Epoch time.
+/// @return true when the flip is absent by declaration (the network declares
+///         no family for this signal) and @c network.closed_loop.roster_latch
+///         is armed: the one class whose response the declared roster
+///         suppresses.  The reset reaction withholds its reset on true; the
+///         carry and translation reactions record the flip and keep their
+///         own answer.
 bool RealTimeEngine::noteFreshnessFlip_(const std::string& key, const std::string& sat,
                                         const std::string& signal, const std::string& cons,
                                         const char* domain, bool was_fresh, bool now_fresh,
                                         bool on_wire, const GnssTime& t) {
     (void)key;
-    ++roster_consumer_.flips;
-    if (domain[0] == 'p') ++roster_consumer_.flips_phase; else ++roster_consumer_.flips_code;
-    if (now_fresh) ++roster_consumer_.flip_to_fresh; else ++roster_consumer_.flip_to_stale;
+    ++declared_roster_.counters.flips;
+    if (domain[0] == 'p') ++declared_roster_.counters.flips_phase; else ++declared_roster_.counters.flips_code;
+    if (now_fresh) ++declared_roster_.counters.flip_to_fresh; else ++declared_roster_.counters.flip_to_stale;
 
     // The three-way split of E3, read in this order because each test is only
     // meaningful when the one before it failed:
@@ -105,24 +138,24 @@ bool RealTimeEngine::noteFreshnessFlip_(const std::string& key, const std::strin
     //   2. it does, but the store holds no record for this satellite: the family
     //      exists and is absent here (the dropouts of the multi-site consumer);
     //   3. a record exists and the age gate refused it: a genuine staleness.
-    const bool have_decl = ssr_declared_roster_.present;
+    const bool have_decl = declared_roster_.declaration.present;
     const FlipAttribution att = signalDeclarationAttributeFlip(
-        ssr_declared_roster_, cons, signal, domain[0] == 'p', on_wire);
+        declared_roster_.declaration, cons, signal, domain[0] == 'p', on_wire);
     const char* cls = flipAttributionName(att);
     switch (att) {
-    case FlipAttribution::NoDeclaration: ++roster_consumer_.flip_no_decl;    break;
-    case FlipAttribution::Undeclared:    ++roster_consumer_.flip_undeclared; break;
-    case FlipAttribution::OffWire:       ++roster_consumer_.flip_off_wire;   break;
-    case FlipAttribution::Stale:         ++roster_consumer_.flip_stale;      break;
+    case FlipAttribution::NoDeclaration: ++declared_roster_.counters.flip_no_decl;    break;
+    case FlipAttribution::Undeclared:    ++declared_roster_.counters.flip_undeclared; break;
+    case FlipAttribution::OffWire:       ++declared_roster_.counters.flip_off_wire;   break;
+    case FlipAttribution::Stale:         ++declared_roster_.counters.flip_stale;      break;
     }
     const bool undeclared = (att == FlipAttribution::Undeclared);
 
-    if (roster_consumer_.flip_events < kRosterFlipEventCap) {
-        ++roster_consumer_.flip_events;
+    if (declared_roster_.counters.flip_events < kRosterFlipEventCap) {
+        ++declared_roster_.counters.flip_events;
         // Record the identity of the flip (satellite, signal, from, to, epoch)
         // on the ARC tier the other lifecycle edges use, for both edges
         // of the gate.
-        if (consumer_sat_trace_)
+        if (consumer_trace_.armed)
             noteConsumerSatEvent_(sat + "|" + signal,
                                   now_fresh ? "flip_to_fresh" : "flip_to_stale");
         auto log = log_manager_.getLogger("rt_engine");
@@ -132,7 +165,7 @@ bool RealTimeEngine::noteFreshnessFlip_(const std::string& key, const std::strin
                   now_fresh ? "fresh" : "stale", cls, on_wire ? 1 : 0,
                   have_decl ? 1 : 0, t.tow);
     } else {
-        ++roster_consumer_.flip_events_suppressed;
+        ++declared_roster_.counters.flip_events_suppressed;
     }
     // Only the Undeclared class is suppressed, and only with the knob armed (C2).
     return undeclared && config_.consumerRosterLatch();
@@ -142,8 +175,16 @@ const PppModel::DeclaredLatchCounters& RealTimeEngine::declaredLatchCounters() c
     return ppp_model_->declaredLatchCounters();
 }
 
+/**
+ * @brief One INFO block with both censuses.  Silent when no
+ *        declaration was ever seen and @c network.closed_loop.roster_latch is off,
+ *        so a consumer of a wire without a declaration prints nothing.
+ *
+ * @param tag Where the line comes from (for example "closed loop", "end of replay").
+ */
 void RealTimeEngine::logRosterConsumerSummary(const char* tag) const {
-    const auto& r = roster_consumer_;
+    if (!ppp_model_) return;   // an engine that was never initialized has no census
+    const auto& r = declared_roster_.counters;
     const auto& d = ppp_model_->declaredLatchCounters();
     // Silent when no declaration was ever seen and the knob is off: a consumer of
     // an earlier wire prints nothing, so its log is byte-identical.
@@ -200,7 +241,7 @@ void RealTimeEngine::reactToGenerationChange(RtEpochContext& ctx) {
             // Record the global reset per ambiguity key, so the per-satellite rows
             // of that epoch show it and a mass reset is not mistaken for an
             // undeclared one.  No-op unarmed.
-            if (consumer_sat_trace_)
+            if (consumer_trace_.armed)
                 for (const auto& k : keys) {
                     const auto parts = StateKeys::parseAmbiguityKey(k);
                     if (!parts) continue;
@@ -218,292 +259,6 @@ void RealTimeEngine::reactToGenerationChange(RtEpochContext& ctx) {
         }
         last_ssr_generation_id_ = *gid;
     }
-}
-
-/**
- * @brief A datum change of the network -> keep or reset each satellite, re-validate, count
- *        (card DHH, @c network.closed_loop.datum_change_keep_holds).
- *
- * Under @c network.datum_change_mark_scope "clock" a datum change steps only the clock
- * counters of its constellation; a satellite whose phase counter stepped too is handled by
- * the phase reactions below as before.  For the others the drift-corrected step of the
- * applied correction (clock c0 plus phase bias, per phase signal) is compared with the
- * median of the stepped satellites (@ref decideDatumHold); a kept satellite keeps its
- * states, the receiver clock takes the common step (reinflateOnClockDisc), a refused one has
- * its ambiguities reset as on a phase discontinuity.  The re-coupling edge is the hold
- * release rule, whose releases are counted for kDatumHoldWindowEpochs epochs.
- */
-void RealTimeEngine::reactToDatumChange_(RtEpochContext& ctx) {
-    if (!config_.ssrDatumChangeKeepHolds()) return;   // arming gate
-    auto log = log_manager_.getLogger("rt_engine");
-    const std::string& epoch_prefix = ctx.epoch_prefix;
-    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
-    const auto& ssr = ssrStore();
-
-    // Re-coupling edge: the integer search of the previous epoch, inside the window.
-    if (dhh_window_left_ > 0) {
-        if (last_ar_ran_) dhh_counters_.released_in_window += last_ar_result_.held_left;
-        if (--dhh_window_left_ == 0 && last_ar_ran_)
-            dhh_counters_.held_at_window_end += last_ar_result_.n_held_pairs;
-    }
-    if (!config_.enableBetweenSatelliteSd()) {
-        if (!dhh_inert_logged_)
-            log->warn("{}network.closed_loop.datum_change_keep_holds is armed on an undifferenced "
-                      "user: inert (the check rests on between-satellite differences).", epoch_prefix);
-        dhh_inert_logged_ = true;
-        return;
-    }
-
-    // Gather: for every observed satellite with a clock, its counters and the applied
-    // correction of each raw phase signal; a satellite of a datum change is one whose clock
-    // counter stepped (after a first sighting) while none of its phase counters did.
-    std::vector<DatumHoldSample> samples;
-    std::map<std::string, std::vector<std::string>> codes_of;   // stepped sat -> its phase signals
-    struct Update { std::string key; double t_s; double value_m; };
-    std::vector<Update> updates;
-    for (const auto& obs : modeled_obs) {
-        const auto oc = ssr.getOrbitClock(obs.satellite, obs.time);
-        const auto clk_ctr = ssr.getClockDiscontinuity(obs.satellite);
-        if (!oc || !clk_ctr) continue;
-        const double t_s = oc->epoch_time.week * 604800.0 + oc->epoch_time.tow;
-        const auto last_clk = dhh_last_clk_ctr_.find(obs.satellite);
-        const bool clk_stepped = last_clk != dhh_last_clk_ctr_.end() && last_clk->second != *clk_ctr;
-        dhh_last_clk_ctr_[obs.satellite] = *clk_ctr;
-        bool pb_stepped = false;
-        std::vector<std::pair<std::string, double>> corr;   // signal -> c0 + phase bias
-        for (const auto& kv : obs.modeled) {
-            const std::string& code = kv.first;
-            if (obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
-            const auto pb = ssr.getPhaseBias(obs.satellite, code);
-            if (!pb) continue;
-            const std::string key = obs.satellite + "|" + code;
-            const auto last_pb = dhh_last_pb_ctr_.find(key);
-            if (last_pb != dhh_last_pb_ctr_.end() && last_pb->second != pb->discontinuity_counter)
-                pb_stepped = true;
-            dhh_last_pb_ctr_[key] = pb->discontinuity_counter;
-            corr.emplace_back(code, oc->c0 + pb->bias_m);
-        }
-        for (const auto& [code, value] : corr) {
-            const std::string key = obs.satellite + "|" + code;
-            if (clk_stepped && !pb_stepped) {
-                DatumHoldSample s;
-                s.sat           = obs.satellite;
-                s.constellation = obs.satellite.empty() ? 'G' : obs.satellite[0];
-                s.signal        = code;
-                const auto h = dhh_hist_.find(key);
-                const auto n = dhh_hist_n_.find(key);
-                if (h != dhh_hist_.end() && n != dhh_hist_n_.end() && n->second >= 2) {
-                    const double dt1 = t_s - h->second[0].first;
-                    const double dt2 = h->second[0].first - h->second[1].first;
-                    if (dt1 > 0.0 && std::abs(dt1 - dt2) < 1e-3) {
-                        s.has_step = true;
-                        s.step_m = (value - h->second[0].second) - (h->second[0].second - h->second[1].second);
-                    }
-                }
-                samples.push_back(s);
-                codes_of[obs.satellite].push_back(code);
-            }
-            updates.push_back({key, t_s, value});
-        }
-    }
-    // The histories advance once per product epoch (a repeated product epoch is not a step).
-    for (const auto& u : updates) {
-        auto& h = dhh_hist_[u.key];
-        int& n = dhh_hist_n_[u.key];
-        if (n > 0 && h[0].first == u.t_s) continue;
-        h[1] = h[0];
-        h[0] = { u.t_s, u.value_m };
-        n = std::min(n + 1, 2);
-    }
-    if (samples.empty()) return;
-
-    // Decoupling edge: keep or refuse each satellite.
-    const auto verdicts = decideDatumHold(samples);
-    ++dhh_counters_.changes_met;
-    if (last_ar_ran_) dhh_counters_.holds_at_change += last_ar_result_.n_held_pairs;
-    dhh_window_left_ = kDatumHoldWindowEpochs;
-    const double reset_std = config_.getAmbiguityStd();
-    std::size_t kept = 0;
-    for (const auto& v : verdicts) {
-        if (v.keep) {
-            ++kept;
-            ++dhh_counters_.sats_kept;
-            dhh_counters_.max_residual_m = std::max(dhh_counters_.max_residual_m, v.residual_m);
-            continue;
-        }
-        ++dhh_counters_.sats_refused;
-        switch (v.why) {
-            case DatumHoldRefusal::NoHistory:     ++dhh_counters_.refused_no_history; break;
-            case DatumHoldRefusal::OverBound:     ++dhh_counters_.refused_over_bound; break;
-            case DatumHoldRefusal::FewSatellites: ++dhh_counters_.refused_few;        break;
-            case DatumHoldRefusal::None:          break;
-        }
-        for (const auto& code : codes_of[v.sat]) {
-            state_manager_->resetAmbiguity(StateKeys::makeAmbiguityKey(v.sat, code), reset_std);
-            noteConsumerSatEvent_(v.sat + "|" + code, "dhh_refused");   // consumer satellite trace (no-op unarmed)
-            noteAmbLevelDisturbed_(v.sat);                               // ambiguity level check (no-op unarmed)
-        }
-        log->info("{}Datum change: {} refused ({}, residual {:.4f} m): ambiguities reset",
-                  epoch_prefix, v.sat, datumHoldRefusalName(v.why), v.residual_m);
-    }
-    log->info("{}Datum change: {} satellite(s) of a clock-only step, {} kept, {} refused; holds "
-              "re-validated over the next {} epochs.", epoch_prefix, verdicts.size(), kept,
-              verdicts.size() - kept, kDatumHoldWindowEpochs);
-}
-
-void RealTimeEngine::logDatumHoldSummary(const char* tag) const {
-    if (!config_.ssrDatumChangeKeepHolds()) return;   // key off: never printed (byte-identical)
-    const auto& c = dhh_counters_;
-    log_manager_.getLogger("rt_engine")->info(
-        "Datum-change keep-holds ({}): changes met {}; satellites kept {} / refused {} "
-        "(no_history {} / over_bound {} / few_satellites {}); max residual kept {:.4f} m; "
-        "holds at change {}; released in the re-validation window {}; held at window end {}",
-        tag, c.changes_met, c.sats_kept, c.sats_refused, c.refused_no_history,
-        c.refused_over_bound, c.refused_few, c.max_residual_m, c.holds_at_change,
-        c.released_in_window, c.held_at_window_end);
-}
-
-/**
- * @brief A single-satellite mark without a product step -> keep the satellite, re-validate,
- *        count (card SMK, @c network.closed_loop.mark_keep_unstepped).
- *
- * The network marks one satellite (its phase counters step) for reasons of its own, such as
- * the gross line-of-sight screen's emit mark.  When the products did not move at the mark, the
- * reset of the satellite's ambiguities discards phase information the mark does not concern.
- * Here, ahead of resetOnPhaseBiasDisc, every observed satellite's applied correction (clock c0
- * plus phase bias, per phase signal) is followed; at an epoch with marked satellites
- * @ref decideMarkKeep compares each marked satellite's drift-corrected step with the median of
- * the unmarked satellites.  A kept satellite's counter steps are consumed (noteSsrDiscontinuity),
- * so the reset path leaves it alone; a refused one is reset by the reset path, as without the
- * key.  The re-coupling edge is the hold release rule, whose releases are counted for
- * kMarkKeepWindowEpochs epochs, and the post-fit phase test, which still sees every row.
- */
-void RealTimeEngine::keepUnsteppedMarks_(RtEpochContext& ctx) {
-    if (!config_.ssrMarkKeepUnstepped()) return;   // arming gate
-    auto log = log_manager_.getLogger("rt_engine");
-    const std::string& epoch_prefix = ctx.epoch_prefix;
-    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
-    const auto& ssr = ssrStore();
-
-    // Re-coupling edge: the integer search of the previous epoch, inside the window.
-    if (smk_window_left_ > 0) {
-        if (last_ar_ran_) smk_counters_.released_in_window += last_ar_result_.held_left;
-        --smk_window_left_;
-    }
-    if (!config_.enableBetweenSatelliteSd() || config_.ssrPhaseBiasStepTranslate()
-        || config_.ssrPhaseBiasDiscCarry()) {
-        if (!smk_inert_logged_)
-            log->warn("{}network.closed_loop.mark_keep_unstepped is armed on a user that is "
-                      "undifferenced or carries / translates phase-bias steps itself: inert.",
-                      epoch_prefix);
-        smk_inert_logged_ = true;
-        return;
-    }
-
-    // Gather one sample per (observed satellite, raw phase signal with a bias); a key whose
-    // entry carries a hold generation belongs to the phase-bias hold reaction and is left out.
-    const PppUtils& utils = ppp_model_->pppUtils();
-    std::vector<MarkKeepSample> samples;
-    std::map<std::string, std::vector<std::pair<std::string, int>>> marks_of;   // sat -> (signal, counter)
-    struct Update { std::string key; double t_s; double value_m; };
-    std::vector<Update> updates;
-    for (const auto& obs : modeled_obs) {
-        const auto oc = ssr.getOrbitClock(obs.satellite, obs.time);
-        if (!oc) continue;
-        const double t_s = oc->epoch_time.week * 604800.0 + oc->epoch_time.tow;
-        for (const auto& kv : obs.modeled) {
-            const std::string& code = kv.first;
-            if (obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
-            const auto pb = ssr.getPhaseBias(obs.satellite, code);
-            if (!pb || pb->hold_generation != 0) continue;
-            const std::string key = obs.satellite + "|" + code;
-            MarkKeepSample s;
-            s.sat           = obs.satellite;
-            s.constellation = obs.satellite.empty() ? 'G' : obs.satellite[0];
-            s.signal        = code;
-            s.wavelength_m  = utils.getWavelength(obs.system, code, obs.satellite);
-            const auto last_ctr = smk_last_pb_ctr_.find(key);
-            s.marked = last_ctr != smk_last_pb_ctr_.end() && last_ctr->second != pb->discontinuity_counter;
-            smk_last_pb_ctr_[key] = pb->discontinuity_counter;
-            const auto last_flag = smk_last_flag_.find(key);
-            s.settled = pb->signal_integer && last_flag != smk_last_flag_.end() && last_flag->second;
-            smk_last_flag_[key] = pb->signal_integer;
-            const double value = oc->c0 + pb->bias_m;
-            const auto h = smk_hist_.find(key);
-            const auto n = smk_hist_n_.find(key);
-            if (h != smk_hist_.end() && n != smk_hist_n_.end() && n->second >= 2) {
-                const double dt1 = t_s - h->second[0].first;
-                const double dt2 = h->second[0].first - h->second[1].first;
-                if (dt1 > 0.0 && std::abs(dt1 - dt2) < 1e-3) {
-                    s.has_step = true;
-                    s.step_m = (value - h->second[0].second) - (h->second[0].second - h->second[1].second);
-                }
-            }
-            if (s.marked) marks_of[obs.satellite].emplace_back(code, pb->discontinuity_counter);
-            samples.push_back(s);
-            updates.push_back({key, t_s, value});
-        }
-    }
-    // The histories advance once per product epoch (a repeated product epoch is not a step).
-    for (const auto& u : updates) {
-        auto& h = smk_hist_[u.key];
-        int& n = smk_hist_n_[u.key];
-        if (n > 0 && h[0].first == u.t_s) continue;
-        h[1] = h[0];
-        h[0] = { u.t_s, u.value_m };
-        n = std::min(n + 1, 2);
-    }
-    if (marks_of.empty()) return;
-
-    // Decoupling edge: keep or refuse each marked satellite.
-    const auto verdicts = decideMarkKeep(samples);
-    ++smk_counters_.epochs_marked;
-    bool any_kept = false;
-    for (const auto& v : verdicts) {
-        if (!v.keep) {
-            ++smk_counters_.sats_refused;
-            switch (v.why) {
-                case MarkKeepRefusal::DatumWide:     ++smk_counters_.refused_datum_wide; break;
-                case MarkKeepRefusal::Unsettled:     ++smk_counters_.refused_unsettled;  break;
-                case MarkKeepRefusal::NoHistory:     ++smk_counters_.refused_no_history; break;
-                case MarkKeepRefusal::NoScale:       ++smk_counters_.refused_no_scale;   break;
-                case MarkKeepRefusal::NoPower:       ++smk_counters_.refused_no_power;   break;
-                case MarkKeepRefusal::OverBound:     ++smk_counters_.refused_over_bound; break;
-                case MarkKeepRefusal::None:          break;
-            }
-            log->info("{}Single-satellite mark: {} refused ({}, residual {:.3f} cycle, bound {:.3f} = {:.2f} "
-                      "robust sigmas of {} steps): left to the phase-bias reset", epoch_prefix, v.sat,
-                      markKeepRefusalName(v.why), v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref);
-            continue;
-        }
-        any_kept = true;
-        ++smk_counters_.sats_kept;
-        smk_counters_.max_residual_cyc = std::max(smk_counters_.max_residual_cyc, v.residual_cyc);
-        for (const auto& [code, ctr] : marks_of[v.sat]) {
-            state_manager_->noteSsrDiscontinuity(v.sat + "|" + code, ctr);   // consumed: no reset
-            noteConsumerSatEvent_(v.sat + "|" + code, "mark_kept");          // consumer satellite trace (no-op unarmed)
-        }
-        log->info("{}Single-satellite mark: {} kept (residual {:.3f} cycle, bound {:.3f} = {:.2f} robust "
-                  "sigmas of {} steps): its ambiguities and holds are untouched", epoch_prefix, v.sat,
-                  v.residual_cyc, v.bound_cyc, v.multiplier, v.n_ref);
-    }
-    if (any_kept) {
-        if (last_ar_ran_) smk_counters_.holds_at_keep += last_ar_result_.n_held_pairs;
-        smk_window_left_ = kMarkKeepWindowEpochs;
-    }
-}
-
-void RealTimeEngine::logMarkKeepSummary(const char* tag) const {
-    if (!config_.ssrMarkKeepUnstepped()) return;   // key off: never printed (byte-identical)
-    const auto& c = smk_counters_;
-    log_manager_.getLogger("rt_engine")->info(
-        "Single-satellite mark keep ({}): epochs with a mark {}; satellites kept {} / refused {} "
-        "(datum_wide {} / unsettled {} / no_history {} / no_scale {} / no_power {} / over_bound {}); "
-        "max residual kept {:.3f} cycle; holds at keep {}; released in the re-validation window {}",
-        tag, c.epochs_marked, c.sats_kept, c.sats_refused, c.refused_datum_wide,
-        c.refused_unsettled, c.refused_no_history, c.refused_no_scale, c.refused_no_power,
-        c.refused_over_bound,
-        c.max_residual_cyc, c.holds_at_keep, c.released_in_window);
 }
 
 /**
@@ -535,520 +290,55 @@ void RealTimeEngine::logProducerStatus(RtEpochContext& ctx) {
 }
 
 /**
- * @brief SSR phase-bias discontinuity / freshness flip -> ambiguity reset.
+ * @brief The built-in user's receiver-satellite code-bias state of (@p satellite, @p code) back to the prior
+ *        when the stream's code bias of that pair steps (network.closed_loop.rx_sat_code_bias; card RSCBU).
  *
- * Relocated verbatim from the pre-cut RealTimeEngine::processEpoch
- * (frozen lines 1708-1751); see scripts/rt_seam_verify.py.
+ * A reset, not a repair: the published bias the state was the deviation from has changed.  Counted by kind
+ * and logged.  No-op unless armed on the derived consumer or when the pair has no state.
+ *
+ * @param satellite    Satellite ("G05").
+ * @param code         Raw code signal of the stream record ("C1C").
+ * @param flip         True for a freshness flip, false for a discontinuity counter.
+ * @param epoch_prefix The epoch's log prefix.
  */
-void RealTimeEngine::resetOnPhaseBiasDisc(RtEpochContext& ctx) {
-    // Held keys are handled first, keyed on the data rather than on a consumer
-    // knob: the consumer cannot know that the producer armed network.emit_pb_hold,
-    // it can only read SsrPhaseBiasEntry::hold_generation.  Every key handled
-    // there lands in ctx.pb_hold_handled and is skipped by whichever of the three
-    // reactions below runs, so each key is visited once per epoch (the same
-    // guarantee the PBT-before-CC dispatch gives).  With an unheld product the set
-    // stays empty and all three bodies are unchanged.
-    reactToPbHold_(ctx);
-    // With the step translation armed, it replaces the whole reaction for declared
-    // and undeclared steps alike, so it is dispatched before the declared-step carry.
-    // That precedence is what gives the once-only guarantee when both knobs are
-    // on: one seam reacts per epoch, it visits each (sat, signal) key once, and
-    // PbStepTranslateLedger::react makes at most one shiftAmbiguity call per cell.
-    // carryOnPhaseBiasDisc_ is then never entered, so a declared step cannot be
-    // translated twice.
-    if (config_.ssrPhaseBiasStepTranslate()) { translatePhaseBiasStep_(ctx); return; }
-    // With the declared-step carry armed, the whole reaction is the carry seam;
-    // everything below is the original reset path, verbatim.
-    if (config_.ssrPhaseBiasDiscCarry()) { carryOnPhaseBiasDisc_(ctx); return; }
-
-    auto log = log_manager_.getLogger("rt_engine");
-    const std::string& epoch_prefix = ctx.epoch_prefix;
-    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
-
-    const auto& ssr = ssrStore();
-    const double reset_std = config_.getAmbiguityStd();
-    const bool   bias_age_gate = config_.enableSsrBiasMaxAge();
-    // Stale hold (A5): probe with the same effective limit the apply site uses
-    // (hold_factor × max_age), so the flip detector fires when the applied
-    // ssr_bias_term steps: once per real outage, not once per provider-update
-    // cycle hovering near max_age.
-    const double bias_max_age  = config_.getSsrBiasMaxAge()
-                               * config_.getSsrBiasStaleHoldFactor();
-    const bool   presence_on_hold = config_.ssrPbHoldPresenceFlip();
-    for (const auto& obs : modeled_obs) {
-        for (const auto& kv : obs.modeled) {
-            const std::string& code = kv.first;
-            if (obsTypeOf(code) != ObsType::Phase) continue;             // phase only
-            if (isIonoFreePairLabel(code)) continue;           // raw signal only
-            const std::string key = obs.satellite + "|" + code;
-            // A key the hold seam claimed skips the discontinuity-counter reaction,
-            // which the hold owns.  With processing.ssr_pb_hold_presence_flip
-            // off it skips the A5 edge below as well; armed, that edge runs as on an
-            // unheld key.
-            const bool claimed = ctx.pb_hold_handled.count(key) > 0;
-            if (claimed && !presence_on_hold) continue;
-            if (!claimed) {
-                if (auto pb = ssr.getPhaseBias(obs.satellite, code)) {
-                    if (state_manager_->noteSsrDiscontinuity(
-                            key, pb->discontinuity_counter)) {
-                        state_manager_->resetAmbiguity(StateKeys::makeAmbiguityKey(obs.satellite, code), reset_std);
-                        noteConsumerSatEvent_(key, "reset_disc");   // consumer satellite trace (no-op unarmed)
-                        noteAmbLevelDisturbed_(obs.satellite);      // ambiguity level check (no-op unarmed)
-                        log->info("{}SSR phase-bias discontinuity: reset {} {}",
-                                  epoch_prefix, obs.satellite, code);
-                    }
-                }
-            }
-            // With the bias staleness gate on, a phase bias that goes stale (age-gated
-            // out) mid-arc and later returns steps the applied ssr_bias_term by the
-            // full bias with no producer disc-counter change; the ambiguity would
-            // absorb the jump unannounced and the next AR would fix a wrong integer.
-            // Track whether the bias is currently applied (fresh within the gate) and
-            // reset the ambiguity on any fresh↔stale flip, so the step re-floats.
-            // With the gate off there are no flips, so the output is byte-identical
-            // (A5, P1-4).
-            if (bias_age_gate) {
-                const bool applied_now =
-                    static_cast<bool>(ssr.getPhaseBias(obs.satellite, code, obs.time, bias_max_age));
-                const auto it = ssr_phase_bias_applied_.find(key);
-                if (it != ssr_phase_bias_applied_.end() && it->second != applied_now) {
-                    // The flip is recorded as an ARC row naming the satellite, the
-                    // signal, both sides of the edge and the epoch, and attributed
-                    // against the producer's declared roster and the family's
-                    // presence on the wire.  The attribution also decides the
-                    // response: a signal the network declares no family for is
-                    // structurally absent, not stale, so resetting its ambiguity
-                    // would re-float on a non-event.  Suppression needs
-                    // network.closed_loop.roster_latch and a declaration, so every
-                    // earlier wire keeps the existing reaction unchanged.
-                    const bool suppress = noteFreshnessFlip_(
-                        key, obs.satellite, code, systemName(obs.system),
-                        "phase", it->second, applied_now,
-                        static_cast<bool>(ssr.getPhaseBias(obs.satellite, code)),
-                        obs.time);
-                    countPbHoldPresenceEdge_(key, applied_now, suppress);
-                    if (suppress) {
-                        ++roster_consumer_.flip_suppressed;
-                        log->info("{}SSR phase-bias freshness flip ({} -> {}) on {} {}: NOT a "
-                                  "staleness: the producer declares no phase-bias family for "
-                                  "this signal, so the ambiguity is left alone",
-                                  epoch_prefix, it->second ? "fresh" : "stale",
-                                  applied_now ? "fresh" : "stale", obs.satellite, code);
-                    } else {
-                        state_manager_->resetAmbiguity(StateKeys::makeAmbiguityKey(obs.satellite, code), reset_std);
-                        noteConsumerSatEvent_(key, "reset_flip");   // consumer satellite trace (no-op unarmed)
-                        noteAmbLevelDisturbed_(obs.satellite);      // ambiguity level check (no-op unarmed)
-                        log->info("{}SSR phase-bias freshness flip ({} -> {}): reset {} {}",
-                                  epoch_prefix, it->second ? "fresh" : "stale",
-                                  applied_now ? "fresh" : "stale", obs.satellite, code);
-                    }
-                }
-                ssr_phase_bias_applied_[key] = applied_now;
-            }
-        }
-    }
+void RealTimeEngine::resetRxSatCodeBiasOnStep_(const std::string& satellite, const std::string& code,
+                                               bool flip, const std::string& epoch_prefix) {
+    if (!config_.userRxSatCodeBiasArmed()) return;   // the built-in user's key off: untouched
+    if (!state_manager_->resetRxSatCodeBiasStateToPrior(StateKeys::makeRxSatCodeBiasKey(satellite, code)))
+        return;
+    ++(flip ? rx_sat_cb_resets_.flip : rx_sat_cb_resets_.disc);
+    log_manager_.getLogger("rt_engine")->info(
+        "{}RSCB return to the prior: {} {} (stream code-bias {})", epoch_prefix, satellite, code,
+        flip ? "freshness flip" : "discontinuity");
 }
 
 /**
- * @brief SSR phase-bias discontinuity / freshness flip -> ambiguity carry
- *        (amb -= Δ), the knob-on counterpart of resetOnPhaseBiasDisc.
+ * @brief The receiver-satellite code-bias family on the built-in user
+ *        (network.closed_loop.rx_sat_code_bias; card RSCBU): one INFO line with the family's counters
+ *        and its returns to the prior by kind, then one line per state with its final value and sd
+ *        ("RSCB final <sat> <signal>: value <m>, sd <m>").  Silent unless armed on the derived consumer.
+ *        Printed by @c logUserRunEndReport and @c flush().
  *
- * New code, not a relocation.  The per-key sweep matches the reset reaction
- * (the raw phase signals of every modeled satellite, the same ungated read for
- * the disc counter and the same gated (hold_factor × max_age) read for the A5
- * applied flag) and adds the value the measurement model applies this epoch,
- * taken with the same read the model makes (MeasurementModel.cpp ssr_bias_term:
- * gated ⇒ getPhaseBias(sat, code, obs.time, max_age); ungated otherwise; 0 when
- * it yields nothing).  Δ = applied_now − applied_prev is one translation per
- * event, whether the event is a counter bump, a flip, or both in the same epoch.
- * PbDiscCarryLedger::react decides and mutates; a refusal takes the existing reset.
- *
- * Update site: the ledger's record() runs at the tail of each key's iteration,
- * after the reaction.  This epoch's Δ is therefore taken against the value the
- * model applied at the previous update, and the next epoch's Δ against the
- * value the update after this reaction is about to apply.  The A5 flag map is
- * refreshed at the same site with the same value the reset path would write.
+ * @param tag Where the lines come from (for example "closed loop", "end of replay").
  */
-void RealTimeEngine::carryOnPhaseBiasDisc_(RtEpochContext& ctx) {
+void RealTimeEngine::logRxSatCodeBiasSummary(const char* tag) const {
+    if (!config_.userRxSatCodeBiasArmed() || !state_manager_) return;   // silent unless armed (byte-identical)
     auto log = log_manager_.getLogger("rt_engine");
-    const std::string& epoch_prefix = ctx.epoch_prefix;
-    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
-
-    const auto& ssr = ssrStore();
-    const double reset_std = config_.getAmbiguityStd();
-    const bool   bias_age_gate = config_.enableSsrBiasMaxAge();
-    const double bias_max_age  = config_.getSsrBiasMaxAge()
-                               * config_.getSsrBiasStaleHoldFactor();
-    const bool basis_nlwl = (config_.getStateAmbiguityBasis() == StateAmbiguityBasis::NlWl);
-    const bool bssd       = config_.enableBetweenSatelliteSd();
-    const bool presence_on_hold = config_.ssrPbHoldPresenceFlip();
-    for (const auto& obs : modeled_obs) {
-        for (const auto& kv : obs.modeled) {
-            const std::string& code = kv.first;
-            if (obsTypeOf(code) != ObsType::Phase) continue;             // phase only
-            if (isIonoFreePairLabel(code)) continue;           // raw signal only
-            const std::string key     = obs.satellite + "|" + code;
-            // A claimed key: the hold owns its counter; armed, its A5 edge
-            // is carried here as an unheld key's is.
-            const bool claimed = ctx.pb_hold_handled.count(key) > 0;
-            if (claimed && !presence_on_hold) continue;
-            const std::string amb_key = StateKeys::makeAmbiguityKey(obs.satellite, code);
-
-            // The disc-counter bump: the ungated read, exactly as the reset path.
-            bool bump = false;
-            if (!claimed)
-                if (auto pb = ssr.getPhaseBias(obs.satellite, code))
-                    bump = state_manager_->noteSsrDiscontinuity(key, pb->discontinuity_counter);
-
-            // The value the model applies this epoch (the model's own read).
-            const auto applied = bias_age_gate
-                ? ssr.getPhaseBias(obs.satellite, code, obs.time, bias_max_age)
-                : ssr.getPhaseBias(obs.satellite, code);
-            const bool   applied_now   = static_cast<bool>(applied);
-            const double applied_now_m = applied ? applied->bias_m : 0.0;
-
-            // The A5 freshness flip, on the same flag memory the reset path keeps
-            // (and the RT snapshot restores); only tracked under the gate.
-            bool flip = false;
-            if (bias_age_gate) {
-                const auto it = ssr_phase_bias_applied_.find(key);
-                flip = (it != ssr_phase_bias_applied_.end() && it->second != applied_now);
-            }
-            if (flip) {
-                // The flip census and its ARC row, as on the reset path.  Its
-                // suppression verdict is not applied: the carry shifts the ambiguity
-                // by the step it applies and keeps its convergence, so a flip of a
-                // family the network does not declare costs no re-float to avoid.
-                (void)noteFreshnessFlip_(key, obs.satellite, code, systemName(obs.system),
-                                         "phase", !applied_now, applied_now,
-                                         static_cast<bool>(ssr.getPhaseBias(obs.satellite, code)),
-                                         obs.time);
-                countPbHoldPresenceEdge_(key, applied_now, false);
-            }
-
-            const auto d = pb_disc_carry_.react(*state_manager_, key, amb_key, bump, flip,
-                                                applied_now_m, basis_nlwl, bssd, reset_std);
-            // Any action other than None wrote this key (a carry shifts the value, a
-            // refusal resets it), so the level window for this satellite restarts
-            //.
-            if (d.action != PbDiscCarryLedger::Action::None)
-                noteAmbLevelDisturbed_(obs.satellite);          // ambiguity level check (no-op unarmed)
-            using A = PbDiscCarryLedger::Action;
-            switch (d.action) {
-                case A::None: break;
-                case A::CarriedDisc:
-                    noteConsumerSatEvent_(key, "carry_disc");   // consumer satellite trace (no-op unarmed)
-                    log->info("{}SSR phase-bias discontinuity: carried {} {} by {:+.3f} m",
-                              epoch_prefix, obs.satellite, code, -d.delta_m);
-                    break;
-                case A::CarriedFlip:
-                    noteConsumerSatEvent_(key, "carry_flip");   // consumer satellite trace (no-op unarmed)
-                    log->info("{}SSR phase-bias freshness flip ({} -> {}): carried {} {} by "
-                              "{:+.3f} m", epoch_prefix, applied_now ? "stale" : "fresh",
-                              applied_now ? "fresh" : "stale", obs.satellite, code,
-                              -d.delta_m);
-                    break;
-                default:
-                    // A refused carry took the reset; the event names the refusal so
-                    // the row differs from a plain declared reset.
-                    noteConsumerSatEvent_(key, PbDiscCarryLedger::actionName(d.action));
-                    log->info("{}SSR phase-bias {}: reset {} {} ({} — carry refused)",
-                              epoch_prefix, bump ? "discontinuity" : "freshness flip",
-                              obs.satellite, code, PbDiscCarryLedger::actionName(d.action));
-                    break;
-            }
-
-            // Update site (after the reaction): the value the coming update applies.
-            pb_disc_carry_.record(key, applied_now_m);
-            if (bias_age_gate) ssr_phase_bias_applied_[key] = applied_now;
-        }
+    const auto& family = state_manager_->getRxSatCodeBiasStates();
+    const Eigen::VectorXd& x = state_manager_->getStateVector();
+    const Eigen::MatrixXd& P = state_manager_->getCovariance();
+    const auto& c = state_manager_->rxSatCodeBiasCounters();
+    log->info("[RT] Receiver-satellite code bias on the built-in user ({}): states {}, born {}, returns to the "
+              "prior {} (wide-lane contradiction {}, stream discontinuity {}, freshness flip {}; satellites {})",
+              tag, family.size(), c.born, c.reset, rx_sat_cb_resets_.wide_lane, rx_sat_cb_resets_.disc,
+              rx_sat_cb_resets_.flip, c.reset_satellites);
+    for (const auto& [key, raw_idx] : family) {
+        const auto idx = static_cast<Eigen::Index>(raw_idx);
+        if (idx >= x.size() || idx >= P.rows()) continue;
+        const auto parts = StateKeys::parseRxSatCodeBiasKey(key);
+        log->info("RSCB final {} {}: value {:+.4f} m, sd {:.4f} m", parts ? parts->satellite : key,
+                  parts ? parts->signal : std::string(), x(idx), std::sqrt(std::max(P(idx, idx), 0.0)));
     }
-}
-
-/**
- * @brief Every phase-bias product step, declared or not -> ambiguity translation.
- *        Replaces resetOnPhaseBiasDisc / carryOnPhaseBiasDisc_.
- *
- * New code, not a relocation.  The per-key sweep matches the reset and carry
- * reactions (the raw phase signals of every modeled satellite, the same ungated
- * read for the disc counter and the same gated (hold_factor × max_age) read for
- * the A5 applied flag), with one difference: the reaction keys on the step in
- * the applied value, not on the declaration.
- *
- * Applied-value guard: Δ is formed from the value the measurement model
- * applies, taken here with the model's own read (the `ssr_bias_term` block in
- * MeasurementModel.cpp buildJacobianRow: gated ⇒ getPhaseBias(sat, code,
- * obs.time, max_age), ungated otherwise, 0 when it yields nothing).  The
- * previous side of the difference is this ledger's record of that same read at
- * the last epoch, never a fresh re-read of the product, so an interpolation
- * change, a provider update landing mid-epoch or a staleness hold cannot make
- * the translation disagree with the step the phase row took.
- *
- * Update site: the ledger's record() runs at the tail of each key's iteration,
- * after the reaction.  This epoch's Δ is therefore taken against the value the
- * model applied at the previous update, and the next epoch's Δ against the
- * value the update after this reaction is about to apply.  The A5 flag map is
- * refreshed at the same site with the same value the reset path would write,
- * and the disc counter is advanced by the same noteSsrDiscontinuity call, so
- * flipping the knob mid-lineage cannot leave either memory stale.
- */
-void RealTimeEngine::translatePhaseBiasStep_(RtEpochContext& ctx) {
-    auto log = log_manager_.getLogger("rt_engine");
-    const std::string& epoch_prefix = ctx.epoch_prefix;
-    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
-
-    const auto& ssr = ssrStore();
-    const double reset_std = config_.getAmbiguityStd();
-    const double eps_m     = config_.getSsrPhaseBiasStepTranslateEpsM();
-    const bool   bias_age_gate = config_.enableSsrBiasMaxAge();
-    const double bias_max_age  = config_.getSsrBiasMaxAge()
-                               * config_.getSsrBiasStaleHoldFactor();
-    const bool basis_nlwl = (config_.getStateAmbiguityBasis() == StateAmbiguityBasis::NlWl);
-    const bool bssd       = config_.enableBetweenSatelliteSd();
-    const bool presence_on_hold = config_.ssrPbHoldPresenceFlip();
-    for (const auto& obs : modeled_obs) {
-        for (const auto& kv : obs.modeled) {
-            const std::string& code = kv.first;
-            if (obsTypeOf(code) != ObsType::Phase) continue;             // phase only
-            if (isIonoFreePairLabel(code)) continue;           // raw signal only
-            const std::string key     = obs.satellite + "|" + code;
-            // A claimed key: the hold owns its counter; armed, its A5 edge
-            // is translated here as an unheld key's step is.
-            const bool claimed = ctx.pb_hold_handled.count(key) > 0;
-            if (claimed && !presence_on_hold) continue;
-            const std::string amb_key = StateKeys::makeAmbiguityKey(obs.satellite, code);
-
-            // The disc-counter bump: the ungated read, exactly as the reset path.
-            bool bump = false;
-            if (!claimed)
-                if (auto pb = ssr.getPhaseBias(obs.satellite, code))
-                    bump = state_manager_->noteSsrDiscontinuity(key, pb->discontinuity_counter);
-
-            // The value the model applies this epoch (the model's own read).
-            const auto applied = bias_age_gate
-                ? ssr.getPhaseBias(obs.satellite, code, obs.time, bias_max_age)
-                : ssr.getPhaseBias(obs.satellite, code);
-            const bool   applied_now   = static_cast<bool>(applied);
-            const double applied_now_m = applied ? applied->bias_m : 0.0;
-
-            // The A5 freshness flip, on the same flag memory the reset path keeps
-            // (and the RT snapshot restores); only tracked under the gate.
-            bool flip = false;
-            if (bias_age_gate) {
-                const auto it = ssr_phase_bias_applied_.find(key);
-                flip = (it != ssr_phase_bias_applied_.end() && it->second != applied_now);
-            }
-            // Under a hold the applied value is constant within a generation, and the
-            // hold seam already re-floated a generation change, so for a claimed key
-            // only the presence edge is translated; any other epoch is recorded only
-            //.
-            if (claimed && !flip) {
-                pb_step_translate_.record(key, applied_now, applied_now_m);
-                if (bias_age_gate) ssr_phase_bias_applied_[key] = applied_now;
-                continue;
-            }
-            if (flip) {
-                // The flip census and its ARC row, as on the reset path.  Its
-                // suppression verdict is not applied: the translation answers the
-                // flip through its own ledger (a translation or a declared reset),
-                // and that answer is unchanged by the census.
-                (void)noteFreshnessFlip_(key, obs.satellite, code, systemName(obs.system),
-                                         "phase", !applied_now, applied_now,
-                                         static_cast<bool>(ssr.getPhaseBias(obs.satellite, code)),
-                                         obs.time);
-                countPbHoldPresenceEdge_(key, applied_now, false);
-            }
-
-            const auto d = pb_step_translate_.react(*state_manager_, key, amb_key,
-                                                    bump || flip, applied_now, applied_now_m,
-                                                    basis_nlwl, bssd, eps_m, reset_std);
-            // Every action except None, SkippedEps and RefusedUndeclared wrote this
-            // key (a translation shifts the value, a declared refusal resets it), so
-            // the level window for this satellite restarts.  The three that write
-            // nothing leave the window alone, so an empty declaration does not cost
-            // the check a whole window.
-            if (d.action != PbStepTranslateLedger::Action::None
-                && d.action != PbStepTranslateLedger::Action::SkippedEps
-                && d.action != PbStepTranslateLedger::Action::RefusedUndeclared)
-                noteAmbLevelDisturbed_(obs.satellite);          // ambiguity level check (no-op unarmed)
-            using A = PbStepTranslateLedger::Action;
-            switch (d.action) {
-                case A::None:
-                case A::SkippedEps:
-                    break;                                       // nothing written
-                case A::TranslateDeclared:
-                    noteConsumerSatEvent_(key, "translate_disc");   // consumer satellite trace (no-op unarmed)
-                    log->info("{}SSR phase-bias DECLARED step: translated {} {} by {:+.3f} m",
-                              epoch_prefix, obs.satellite, code, -d.delta_m);
-                    break;
-                case A::TranslateUndeclared:
-                    noteConsumerSatEvent_(key, "translate_undeclared");  // consumer satellite trace (no-op unarmed)
-                    log->info("{}SSR phase-bias UNDECLARED step: translated {} {} by {:+.3f} m",
-                              epoch_prefix, obs.satellite, code, -d.delta_m);
-                    break;
-                case A::RefusedUndeclared:
-                    // An undeclared step blocked by a refusal class: as on the
-                    // original path, nothing is written, but the refusal is recorded
-                    // as an event so it is not silent (invariant #4).
-                    noteConsumerSatEvent_(key, PbStepTranslateLedger::actionName(d.action));
-                    break;
-                default:
-                    // A declared cell the translation could not reach took the
-                    // existing reset; the event names the refusal so the CST row
-                    // differs from a plain declared reset.
-                    noteConsumerSatEvent_(key, PbStepTranslateLedger::actionName(d.action));
-                    log->info("{}SSR phase-bias declared step: reset {} {} ({} — translate "
-                              "refused)", epoch_prefix, obs.satellite, code,
-                              PbStepTranslateLedger::actionName(d.action));
-                    break;
-            }
-
-            // Update site (after the reaction): the value the coming update applies.
-            pb_step_translate_.record(key, applied_now, applied_now_m);
-            if (bias_age_gate) ssr_phase_bias_applied_[key] = applied_now;
-        }
-    }
-}
-
-void RealTimeEngine::logPbStepTranslateSummary_(const char* tag) {
-    if (!config_.ssrPhaseBiasStepTranslate()) return;   // knob off: never printed (byte-identical)
-    const auto& c = pb_step_translate_.counters();
-    log_manager_.getLogger("rt_engine")->info(
-        "SSR phase-bias STEP translation ({}): cells {} (declared {}) -> "
-        "n_pb_translate_declared {} / n_pb_translate_undeclared {}; "
-        "sum_abs_translate_m {:.3f} (max |d| {:.3f} m); "
-        "n_pb_translate_skipped_eps {} (of which declared-but-EMPTY {}); "
-        "declared resets first_sight {} / basis {} / bssd {} / unknown_key {}; "
-        "undeclared refused {}; no_pair {}; closure {}; {} keys recorded",
-        tag, c.cells, c.declared_seen, c.translate_declared, c.translate_undeclared,
-        c.sum_abs_translate_m, c.max_abs_translate_m, c.skipped_eps,
-        c.skipped_eps_declared, c.reset_first_sight, c.reset_basis, c.reset_bssd,
-        c.reset_unknown_key, c.refused_undeclared, c.no_pair,
-        c.closureHolds() ? "HOLDS" : "BROKEN", pb_step_translate_.size());
-}
-
-/**
- * @brief Reaction to a held phase bias.
- *
- * New code, not a relocation.  Dispatched first inside @ref resetOnPhaseBiasDisc,
- * and keyed on the wire rather than on a knob: a consumer cannot know that the
- * producer armed @c network.emit_pb_hold, it can only see a nonzero
- * @c SsrPhaseBiasEntry::hold_generation.  Zero there means an unheld product (every
- * RTCM stream, every pre-PBH file, every run with the hold off) and this seam
- * handles nothing, so the three reactions after it are byte-identical.
- *
- * Under a hold the emitted value is constant within a generation, which changes
- * the meaning of both signals the original reactions key on:
- *
- *  - The discontinuity counter no longer implies a value step.  It is still read,
- *    so the per-key memory in @c StateManager advances and a key that later leaves
- *    the hold does not produce a spurious reset from a stale comparison, but the
- *    reaction is suppressed and counted: the hold exists so that the consumer
- *    does not react to the producer's discontinuity marks.
- *  - The generation becomes the declaration.  A change of a previously seen nonzero
- *    generation means the producer re-levelled this key, so the ambiguity re-floats
- *    through the existing reset path (@c StateManager::resetAmbiguity at
- *    @c getAmbiguityStd, the same call @c reset_disc uses) and notifies the ambiguity level check
- *    as that reset does.  A first sighting is not a change: there is no prior
- *    state that could have drifted against it.
- *
- * The A5 freshness flip is not handled or suppressed here: it is a step in the
- * applied correction (a bias gated out and back in), which the hold does not
- * touch.  Keys this seam handled are recorded in @c ctx.pb_hold_handled and skipped
- * downstream, so a held key is never visited twice in one epoch.
- *
- * The presence-edge fix corrects two premises above.  A first sighting has no prior state only
- * when the row is new: a held bias that appears on a phase row the consumer was
- * already using without it steps the applied correction by the whole bias, and so
- * does one that leaves the row.  And the A5 edge is reachable on the closed-loop
- * postures, because the harness arms the staleness gate on its derived consumer;
- * the downstream skip of a claimed key is what left both edges unanswered (the
- * wire's L1W family flips at the stations that track it, e.g. G32 L1W appearing at
- * 92.4 m).  With @c processing.ssr_pb_hold_presence_flip armed the downstream
- * reactions skip only a claimed key's counter reaction and run its A5 edge.
- */
-void RealTimeEngine::reactToPbHold_(RtEpochContext& ctx) {
-    auto log = log_manager_.getLogger("rt_engine");
-    const std::string& epoch_prefix = ctx.epoch_prefix;
-    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
-
-    const auto&  ssr       = ssrStore();
-    const double reset_std = config_.getAmbiguityStd();
-    for (const auto& obs : modeled_obs) {
-        for (const auto& kv : obs.modeled) {
-            const std::string& code = kv.first;
-            if (obsTypeOf(code) != ObsType::Phase) continue;             // phase only
-            if (isIonoFreePairLabel(code)) continue;           // raw signal only
-            // The ungated read, exactly as the three reactions below make it.
-            const auto pb = ssr.getPhaseBias(obs.satellite, code);
-            if (!pb || pb->hold_generation == 0) continue;        // not held: unchanged path
-            const std::string key = obs.satellite + "|" + code;
-            ctx.pb_hold_handled.insert(key);
-
-            // Consume the counter so StateManager's per-key memory tracks, then let
-            // the ledger record that it was ignored.
-            const bool disc_changed =
-                state_manager_->noteSsrDiscontinuity(key, pb->discontinuity_counter);
-            const auto d = pb_hold_.react(key, pb->hold_generation, disc_changed);
-            if (d.action == PbHoldLedger::Action::Refloat) {
-                state_manager_->resetAmbiguity(StateKeys::makeAmbiguityKey(obs.satellite, code), reset_std);
-                noteConsumerSatEvent_(key, "reset_hold_gen");   // consumer satellite trace (no-op unarmed)
-                noteAmbLevelDisturbed_(obs.satellite);          // ambiguity level check (no-op unarmed)
-                log->info("{}SSR phase-bias HOLD generation {} -> {}: reset {} {}",
-                          epoch_prefix, d.previous_generation, pb->hold_generation,
-                          obs.satellite, code);
-            }
-        }
-    }
-}
-
-void RealTimeEngine::logPbHoldSummary_(const char* tag) {
-    // Printed only when a held entry was seen, so a consumer reading an unheld
-    // product is byte-identical.  A run that reports 0 cells here had an inert
-    // hold on the producer side, however clean the wire reads.
-    const auto& c = pb_hold_.counters();
-    if (c.cells == 0) return;
-    log_manager_.getLogger("rt_engine")->info(
-        "SSR phase-bias HOLD ({}): cells {} over {} held key(s) -> first_sight {} / held {} / "
-        "refloats {} (generation changes re-floated through the reset path); "
-        "disc-counter changes IGNORED {} (no value step under a hold); closure {}",
-        tag, c.cells, c.keys, c.first_sight, c.held, c.refloats, c.disc_ignored,
-        c.closureHolds() ? "HOLDS" : "BROKEN");
-}
-
-void RealTimeEngine::countPbHoldPresenceEdge_(const std::string& key, bool applied_now,
-                                              bool suppressed) {
-    if (!config_.ssrPbHoldPresenceFlip() || !pb_hold_.recorded(key)) return;
-    if (applied_now) ++pb_hold_presence_.appear; else ++pb_hold_presence_.vanish;
-    if (suppressed) ++pb_hold_presence_.suppressed;
-}
-
-void RealTimeEngine::logPbHoldPresenceSummary(const char* tag) const {
-    // Printed only when armed and a held entry was seen, so every other consumer
-    // keeps a byte-identical log.  Armed with held keys and 0 edges means no held
-    // bias appeared on, or left, a row in use: an inert knob on this wire.
-    if (!config_.ssrPbHoldPresenceFlip() || pb_hold_.counters().cells == 0) return;
-    const auto& c = pb_hold_presence_;
-    log_manager_.getLogger("rt_engine")->info(
-        "[RT] SSR phase-bias HOLD presence edges ({}, phase-bias hold): {} (appear {} / vanish {}) "
-        "answered by the A5 reaction ({}), {} left alone by the declared roster",
-        tag, c.appear + c.vanish, c.appear, c.vanish,
-        config_.ssrPhaseBiasStepTranslate() ? "translate"
-        : config_.ssrPhaseBiasDiscCarry()   ? "carry" : "reset",
-        c.suppressed);
-}
-
-void RealTimeEngine::logPbDiscCarrySummary_(const char* tag) {
-    if (!config_.ssrPhaseBiasDiscCarry()) return;   // knob off: never printed (byte-identical)
-    const auto& c = pb_disc_carry_.counters();
-    log_manager_.getLogger("rt_engine")->info(
-        "SSR phase-bias declared-step carry ({}): events {} (disc bumps {} + freshness flips {}) "
-        "-> pb_disc_carried {} / pb_flip_carried {}; pb_disc_reset_first_sight {} / "
-        "pb_disc_reset_basis {} / pb_disc_reset_bssd {} / pb_disc_reset_unknown_key {}; "
-        "closure carried + resets == events: {}; {} keys recorded",
-        tag, c.events, c.disc_bumps, c.flips, c.disc_carried, c.flip_carried,
-        c.reset_first_sight, c.reset_basis, c.reset_bssd, c.reset_unknown_key,
-        c.closureHolds() ? "HOLDS" : "BROKEN", pb_disc_carry_.size());
 }
 
 /**
@@ -1086,6 +376,7 @@ void RealTimeEngine::reinflateOnCodeBiasDisc(RtEpochContext& ctx) {
                         noteConsumerSatEvent_(obs.satellite + "|" + code, "reinflate_disc");
                         log->info("{}SSR code-bias discontinuity: {} {} (datum re-reference)",
                                   epoch_prefix, obs.satellite, code);
+                        resetRxSatCodeBiasOnStep_(obs.satellite, code, false, epoch_prefix);
                     }
                 }
                 // Code analogue of the phase flip (A5, P1-4): with the bias
@@ -1113,7 +404,7 @@ void RealTimeEngine::reinflateOnCodeBiasDisc(RtEpochContext& ctx) {
                             it->second, applied_now,
                             ssr.hasCodeBias(obs.satellite, code), obs.time);
                         if (suppress) {
-                            ++roster_consumer_.flip_suppressed;
+                            ++declared_roster_.counters.flip_suppressed;
                             log->info("{}SSR code-bias freshness flip ({} -> {}) on {} {}: NOT a "
                                       "datum re-reference: the producer declares no code-bias "
                                       "family for this signal, so the receiver code-bias states "
@@ -1129,6 +420,7 @@ void RealTimeEngine::reinflateOnCodeBiasDisc(RtEpochContext& ctx) {
                                       epoch_prefix, it->second ? "applied" : "absent",
                                       applied_now ? "applied" : "absent",
                                       obs.satellite, code);
+                            resetRxSatCodeBiasOnStep_(obs.satellite, code, true, epoch_prefix);
                         }
                     }
                     ssr_code_bias_applied_[fkey] = applied_now;
@@ -1276,6 +568,16 @@ void RealTimeEngine::reinflateOnClockDisc(RtEpochContext& ctx) {
         state_manager_->reinflateSystemTimeOffsetVariance(sys, isb_std * isb_std);
 }
 
+/**
+ * @brief Log this consumer's state-manager re-inflation counters.
+ *
+ * One line, "[RT] state re-inflations (<tag>): code_bias raised=N kept=M | isb ... |
+ * iono ... | iono_rate ... | sat_bias ... | sat_phase_bias ... | sat_clock ...", on the
+ * @c rt_engine logger.  A nonzero kept count names a re-inflation that left a larger
+ * current variance in place, where the earlier rule would have lowered it.
+ *
+ * @param tag Where the line comes from ("end of run", "closed loop", "end of replay").
+ */
 void RealTimeEngine::logReinflateSummary(const char* tag) const {
     if (!state_manager_) return;
     log_manager_.getLogger("rt_engine")->info(
@@ -1286,12 +588,24 @@ void RealTimeEngine::logReinflateSummary(const char* tag) const {
             "[RT] declared level steps ({}): {} (satellite, epoch) above the dead "
             "band, {} answered along the phase-blind direction, {} refused; mean sigma "
             "{:.4f} m, max {:.4f} m, scale k {:.2f}.",
-            tag, level_step_events_, level_step_inflated_, level_step_refused_,
-            level_step_inflated_ > 0
-                ? level_step_sigma_sum_ / static_cast<double>(level_step_inflated_) : 0.0,
-            level_step_sigma_max_, config_.ssrLevelStepInflateK());
+            tag, level_steps_.events, level_steps_.inflated, level_steps_.refused,
+            level_steps_.inflated > 0
+                ? level_steps_.sigma_sum_m / static_cast<double>(level_steps_.inflated) : 0.0,
+            level_steps_.sigma_max_m, config_.ssrLevelStepInflateK());
 }
 
+/**
+ * @brief Answer a declared code-level step (processing.ssr_level_step_inflate).
+ *
+ * For each satellite of this epoch whose declared step totals in the SSR store moved
+ * since the engine last read them (the first reading only records), the change of
+ * each of its code signals' prediction is -(clock step) + (that signal's code-bias
+ * step), and sigma is the largest.  The engine's covariance then gains
+ * (k sigma)^2 v v^T along the satellite's phase-blind direction v (ionosphere +1,
+ * each phase ambiguity +alpha_f): the direction an undifferenced consumer absorbed the
+ * old code level in, which the next epochs' code rows re-determine while the phase
+ * rows stay as they were.  No-op when unarmed.
+ */
 void RealTimeEngine::reactToDeclaredLevelSteps_(RtEpochContext& ctx) {
     if (!config_.ssrLevelStepInflate() || !state_manager_) return;
     constexpr double kDeadBandM = 1e-4;
@@ -1311,9 +625,9 @@ void RealTimeEngine::reactToDeclaredLevelSteps_(RtEpochContext& ctx) {
         const auto cur = ssr.getDeclaredLevelSteps(sat);
         const SsrCorrectionStore::DeclaredLevelSteps now =
             cur ? *cur : SsrCorrectionStore::DeclaredLevelSteps{};
-        auto it = level_steps_seen_.find(sat);
-        if (it == level_steps_seen_.end()) {   // the first reading only records
-            level_steps_seen_.emplace(sat, now);
+        auto it = level_steps_.seen.find(sat);
+        if (it == level_steps_.seen.end()) {   // the first reading only records
+            level_steps_.seen.emplace(sat, now);
             continue;
         }
         const double d_clock = now.clock_m - it->second.clock_m;
@@ -1327,10 +641,10 @@ void RealTimeEngine::reactToDeclaredLevelSteps_(RtEpochContext& ctx) {
         }
         it->second = now;
         if (!(sigma > kDeadBandM)) continue;
-        ++level_step_events_;
+        ++level_steps_.events;
         const int iono_idx = state_manager_->getIonosphereIndex(sat);
         if (iono_idx < 0 || !(state_manager_->getStateVariance(iono_idx) > 0.0)) {
-            ++level_step_refused_;   // no ionosphere state, or a frozen (pivot) row
+            ++level_steps_.refused;   // no ionosphere state, or a frozen (pivot) row
             continue;
         }
         std::vector<std::pair<int, double>> v;
@@ -1344,14 +658,14 @@ void RealTimeEngine::reactToDeclaredLevelSteps_(RtEpochContext& ctx) {
             v.emplace_back(ai, (Constants::GPS_L1_FREQ * Constants::GPS_L1_FREQ) / (f * f));
         }
         if (v.size() < 2) {   // without an ambiguity the direction is not phase-blind
-            ++level_step_refused_;
+            ++level_steps_.refused;
             continue;
         }
         const double s = config_.ssrLevelStepInflateK() * sigma;
         inflations.emplace_back(std::move(v), s * s);
-        ++level_step_inflated_;
-        level_step_sigma_sum_ += sigma;
-        level_step_sigma_max_  = std::max(level_step_sigma_max_, sigma);
+        ++level_steps_.inflated;
+        level_steps_.sigma_sum_m += sigma;
+        level_steps_.sigma_max_m  = std::max(level_steps_.sigma_max_m, sigma);
         noteConsumerSatEvent_(sat + "|LVL", "level_step_inflate");
     }
     if (inflations.empty()) return;
@@ -1366,12 +680,28 @@ void RealTimeEngine::reactToDeclaredLevelSteps_(RtEpochContext& ctx) {
 // Broadcast-baseline jumps
 // ---------------------------------------------------------------------------
 
+/**
+ * @brief Answer a broadcast-baseline jump (processing.ephemeris_jump_reseed).
+ *
+ * For each satellite of this epoch whose orbit came from the live broadcast store
+ * (@c PppObservation::live_orbit; an SP3-modelled satellite is not tested), the
+ * broadcast record its geometry uses (the selection @c Geometry makes: the version
+ * matching the SSR orbit IOD when held) is handed to eph_jump_.ledger.  A change of
+ * the record's orbit or clock content is
+ * logged with both sources and the modelled-range change Δρ.  When |Δρ| exceeds
+ * the threshold, the states that absorbed the old record's range are re-seeded
+ * (reseedAfterEphemerisJump_): the satellite itself, or, when it is a
+ * between-satellite pivot, every other satellite of its constellation, whose
+ * single-differenced states all carry the pivot's range.  Runs before the
+ * measurement update, so this epoch's rows re-determine the states.  No-op when
+ * unarmed.
+ */
 void RealTimeEngine::reactToEphemerisJumps_(RtEpochContext& ctx) {
     if (!config_.ephemerisJumpReseed() || !state_manager_) return;
     const auto& store = LiveEphemerisStore::getInstance();
     if (store.isEmpty()) return;
     auto log = log_manager_.getLogger("rt_engine");
-    eph_jump_.setThreshold(config_.ephemerisJumpThresholdM());
+    eph_jump_.ledger.setThreshold(config_.ephemerisJumpThresholdM());
 
     // The pivot of each constellation under between-satellite differencing.
     const std::map<std::string, std::string> no_pivots;
@@ -1391,8 +721,8 @@ void RealTimeEngine::reactToEphemerisJumps_(RtEpochContext& ctx) {
         const int ssr_iode = (ssr && ssr->has_orbit) ? ssr->iode : -1;
         const auto rec = store.selectedRecord(obs.satellite, ctx.current_time, ssr_iode);
         if (!rec) continue;
-        const auto ev = eph_jump_.observe(obs.satellite, *rec, ctx.current_time,
-                                          ppp_state_.position);
+        const auto ev = eph_jump_.ledger.observe(obs.satellite, *rec, ctx.current_time,
+                                                 ppp_state_.position);
         if (!ev) continue;
         if (ev->jump) {
             jumps.push_back(*ev);
@@ -1426,7 +756,7 @@ void RealTimeEngine::reactToEphemerisJumps_(RtEpochContext& ctx) {
         const std::string cons = systemName(systemOfSat(ev.satellite));
         const auto pit = pivots.find(cons);
         const bool is_pivot = pit != pivots.end() && pit->second == ev.satellite;
-        if (is_pivot) ++eph_jump_pivot_;
+        if (is_pivot) ++eph_jump_.pivot_jumps;
         const std::set<std::string> targets =
             ephemerisJumpTargets(ev.satellite, is_pivot, state_sats);
         int n_amb = 0;
@@ -1441,12 +771,25 @@ void RealTimeEngine::reactToEphemerisJumps_(RtEpochContext& ctx) {
                   "range by {:+.3f} m (threshold {:.1f} m): re-seeded {}{} ({} ambiguities "
                   "reset)",
                   ctx.epoch_prefix, ev.satellite, source(ev.old_from_igs), ev.old_iode,
-                  source(ev.new_from_igs), ev.new_iode, ev.range_jump_m, eph_jump_.threshold(),
+                  source(ev.new_from_igs), ev.new_iode, ev.range_jump_m, eph_jump_.ledger.threshold(),
                   is_pivot ? fmt::format("the {} pivot's partners ", cons) : std::string(),
                   names.empty() ? std::string("nothing (no state)") : names, n_amb);
     }
 }
 
+/**
+ * @brief Re-seed one satellite's states after a broadcast-baseline jump.
+ *
+ * Ionosphere (and its rate) and satellite-bias variances are raised to at least
+ * the jump's square, and every ambiguity of the satellite is reset at a standard
+ * deviation of at least the jump (pending a geometry seed).  The state values are
+ * kept: with the raised variance the next update moves them to what the new record
+ * explains.  States that do not exist are skipped by the primitives.
+ *
+ * @param sat    Satellite id.
+ * @param jump_m |Δρ| of the jump (m).
+ * @return The number of ambiguities reset.
+ */
 int RealTimeEngine::reseedAfterEphemerisJump_(const std::string& sat, double jump_m) {
     const double var = jump_m * jump_m;
     state_manager_->reinflateIonosphereVariance(sat, var);
@@ -1461,11 +804,23 @@ int RealTimeEngine::reseedAfterEphemerisJump_(const std::string& sat, double jum
     int n = 0;
     for (const auto& k : amb_keys)
         if (state_manager_->resetAmbiguity(k, amb_std)) ++n;
-    ++eph_jump_reseeded_sats_;
-    eph_jump_amb_resets_ += n;
+    ++eph_jump_.reseeded_sats;
+    eph_jump_.amb_resets += n;
     return n;
 }
 
+/**
+ * @brief The satellites whose states a jump of @p sat re-seeds.
+ *
+ * @p sat alone, unless it is its constellation's between-satellite pivot: then
+ * every satellite of that constellation in @p state_sats except the pivot.
+ *
+ * @param sat        The satellite whose record jumped.
+ * @param is_pivot   @p sat is the pivot of its constellation.
+ * @param state_sats Satellites holding any state (ionosphere, satellite bias or
+ *                   ambiguity) this epoch.
+ * @return The satellites to re-seed.
+ */
 std::set<std::string> RealTimeEngine::ephemerisJumpTargets(
         const std::string& sat, bool is_pivot, const std::set<std::string>& state_sats) {
     if (!is_pivot) return { sat };
@@ -1478,13 +833,13 @@ std::set<std::string> RealTimeEngine::ephemerisJumpTargets(
 
 void RealTimeEngine::logEphemerisJumpSummary_(const char* tag) const {
     if (!config_.ephemerisJumpReseed()) return;
-    const auto& c = eph_jump_.counters();
+    const auto& c = eph_jump_.ledger.counters();
     log_manager_.getLogger("rt_engine")->info(
         "[RT] broadcast-baseline jumps ({}): {} record change(s), {} source switch(es); "
         "{} below {:.1f} m, {} undecided, {} jump(s) ({} of a pivot); {} satellite re-seed(s), "
         "{} ambiguity reset(s); largest |range change| {:.3f} m{}{}; closure {}.",
-        tag, c.record_changes, c.source_switches, c.below_threshold, eph_jump_.threshold(),
-        c.undecided, c.jumps, eph_jump_pivot_, eph_jump_reseeded_sats_, eph_jump_amb_resets_,
+        tag, c.record_changes, c.source_switches, c.below_threshold, eph_jump_.ledger.threshold(),
+        c.undecided, c.jumps, eph_jump_.pivot_jumps, eph_jump_.reseeded_sats, eph_jump_.amb_resets,
         c.max_abs_jump_m, c.max_jump_satellite.empty() ? "" : " on ",
         c.max_jump_satellite, c.closureHolds() ? "holds" : "BROKEN");
 }

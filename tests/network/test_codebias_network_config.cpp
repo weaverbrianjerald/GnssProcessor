@@ -1131,6 +1131,129 @@ TEST(NetworkAprioriSourceConfig, BrdcRtsWithIonoShIsLegal) {
     std::error_code ec; fs::remove(p, ec);
 }
 
+// Validation 1, second legal path: the satellite code bias with no ionosphere
+// constraint and its geometry-free direction pinned at the broadcast group delay.
+// The pin is read from the navigation message, so the combination is live and loads.
+TEST(NetworkAprioriSourceConfig, BrdcRtsCodeBiasPinnedAtBroadcastTgdIsLegal) {
+    LogManager log;
+    const fs::path p = writeTempConfig("apri_brdc_tgd",
+        networkConfig(kGpsGal, kPriosGps,
+                      "    \"apriori_source\": \"brdc_rts\",\n"
+                      "    \"estimate_sat_code_bias\": true,\n"
+                      "    \"w6_iono_constraint\": \"none\",\n"
+                      "    \"sat_gf_datum\": \"broadcast_tgd\",\n"));
+    GnssConfig cfg;
+    ASSERT_TRUE(cfg.loadFromJson(p, log));
+    EXPECT_EQ(cfg.networkAprioriSource(), NetworkAprioriSource::BrdcRts);
+    EXPECT_TRUE(cfg.estimateNetworkSatCodeBias());
+    EXPECT_FALSE(cfg.estimateNetworkIonoSh());
+    std::error_code ec; fs::remove(p, ec);
+}
+
+// The same posture with any other geometry-free datum is refused as before: a pin at
+// zero, or no pin at all, leaves the code-bias slice without a live datum value.
+TEST(NetworkAprioriSourceConfig, BrdcRtsCodeBiasWithoutBroadcastTgdPinIsError) {
+    LogManager log;
+    for (const char* datum : { "zero", "none" }) {
+        const fs::path p = writeTempConfig(std::string("apri_brdc_gf_") + datum,
+            networkConfig(kGpsGal, kPriosGps,
+                          std::string("    \"apriori_source\": \"brdc_rts\",\n"
+                                      "    \"estimate_sat_code_bias\": true,\n"
+                                      "    \"w6_iono_constraint\": \"none\",\n"
+                                      "    \"sat_gf_datum\": \"") + datum + "\",\n"));
+        GnssConfig cfg;
+        EXPECT_FALSE(cfg.loadFromJson(p, log)) << "sat_gf_datum = " << datum;
+        std::error_code ec; fs::remove(p, ec);
+    }
+}
+
+// network.brdc_galileo_source: "fnav" is read under brdc_rts only; the default is "any" (every Galileo record);
+// any other value, and "fnav" under another a priori source, is refused.
+TEST(NetworkAprioriSourceConfig, BrdcGalileoSourceFnavUnderBrdcRtsOnly) {
+    LogManager log;
+    const std::string pinned = "    \"estimate_sat_code_bias\": true,\n"
+                               "    \"w6_iono_constraint\": \"none\",\n"
+                               "    \"sat_gf_datum\": \"broadcast_tgd\",\n";
+    {
+        const fs::path p = writeTempConfig("apri_brdc_galsrc_default",
+            networkConfig(kGpsGal, kPriosGps, "    \"apriori_source\": \"brdc_rts\",\n" + pinned));
+        GnssConfig cfg;
+        ASSERT_TRUE(cfg.loadFromJson(p, log));
+        EXPECT_FALSE(cfg.networkBrdcGalileoFnav());
+        std::error_code ec; fs::remove(p, ec);
+    }
+    {
+        const fs::path p = writeTempConfig("apri_brdc_galsrc_fnav",
+            networkConfig(kGpsGal, kPriosGps, "    \"apriori_source\": \"brdc_rts\",\n"
+                                              "    \"brdc_galileo_source\": \"fnav\",\n" + pinned));
+        GnssConfig cfg;
+        ASSERT_TRUE(cfg.loadFromJson(p, log));
+        EXPECT_TRUE(cfg.networkBrdcGalileoFnav());
+        std::error_code ec; fs::remove(p, ec);
+    }
+    {
+        const fs::path p = writeTempConfig("apri_brdc_galsrc_bad",
+            networkConfig(kGpsGal, kPriosGps, "    \"apriori_source\": \"brdc_rts\",\n"
+                                              "    \"brdc_galileo_source\": \"inav\",\n" + pinned));
+        GnssConfig cfg;
+        EXPECT_FALSE(cfg.loadFromJson(p, log));
+        std::error_code ec; fs::remove(p, ec);
+    }
+    {
+        const fs::path p = writeTempConfig("apri_sp3_galsrc_fnav",
+            networkConfig(kGpsGal, kPriosGps, "    \"brdc_galileo_source\": \"fnav\",\n"));
+        GnssConfig cfg;
+        EXPECT_FALSE(cfg.loadFromJson(p, log));
+        std::error_code ec; fs::remove(p, ec);
+    }
+}
+
+// network.brdc_feed and network.brdc_switch_delay_s: "transmission" is read under brdc_rts only, the delay only with
+// it and only from 0 to 3600 s; the defaults are "toc" and 0.
+TEST(NetworkAprioriSourceConfig, BrdcFeedTransmissionAndSwitchDelayUnderBrdcRtsOnly) {
+    LogManager log;
+    const std::string brdc = "    \"apriori_source\": \"brdc_rts\",\n"
+                             "    \"estimate_sat_code_bias\": true,\n"
+                             "    \"w6_iono_constraint\": \"none\",\n"
+                             "    \"sat_gf_datum\": \"broadcast_tgd\",\n";
+    const auto load = [&](const char* name, const std::string& body, GnssConfig& cfg) {
+        const fs::path p = writeTempConfig(name, networkConfig(kGpsGal, kPriosGps, body));
+        const bool ok = cfg.loadFromJson(p, log);
+        std::error_code ec; fs::remove(p, ec);
+        return ok;
+    };
+    {
+        GnssConfig cfg;
+        ASSERT_TRUE(load("apri_brdc_feed_default", brdc, cfg));
+        EXPECT_FALSE(cfg.networkBrdcFeedTransmission());
+        EXPECT_DOUBLE_EQ(cfg.networkBrdcSwitchDelayS(), 0.0);
+    }
+    {
+        GnssConfig cfg;
+        ASSERT_TRUE(load("apri_brdc_feed_tx", brdc + "    \"brdc_feed\": \"transmission\",\n"
+                                                     "    \"brdc_switch_delay_s\": 120,\n", cfg));
+        EXPECT_TRUE(cfg.networkBrdcFeedTransmission());
+        EXPECT_DOUBLE_EQ(cfg.networkBrdcSwitchDelayS(), 120.0);
+    }
+    {
+        GnssConfig cfg;
+        EXPECT_FALSE(load("apri_brdc_feed_bad", brdc + "    \"brdc_feed\": \"ttom\",\n", cfg));
+    }
+    {
+        GnssConfig cfg;   // a delay without the transmission feed
+        EXPECT_FALSE(load("apri_brdc_feed_delay_toc", brdc + "    \"brdc_switch_delay_s\": 120,\n", cfg));
+    }
+    {
+        GnssConfig cfg;   // out of range
+        EXPECT_FALSE(load("apri_brdc_feed_delay_big", brdc + "    \"brdc_feed\": \"transmission\",\n"
+                                                             "    \"brdc_switch_delay_s\": 4000,\n", cfg));
+    }
+    {
+        GnssConfig cfg;   // the transmission feed under the precise a priori
+        EXPECT_FALSE(load("apri_sp3_feed_tx", "    \"brdc_feed\": \"transmission\",\n", cfg));
+    }
+}
+
 // service_mode does not arm apriori_source (an input-source selection, orthogonal
 // to the toggle bundle): a service run left at the default stays Sp3, and an
 // explicit brdc_rts is preserved through the bundle.

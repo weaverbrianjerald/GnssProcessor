@@ -5,9 +5,12 @@
  */
 
 #include "network/carry/CouplingExact.hpp"
+#include "network/solve/Estimator.hpp"   // SharedParamKind (the typed key)
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
+#include <type_traits>   // the plain-value check of CarriedId
 #include <vector>
 #ifdef _OPENMP
 #include <omp.h>
@@ -35,8 +38,8 @@ namespace {
 /// depends on the tile of @c nr columns it falls in, not on how many columns share the call.  The
 /// blocks start at multiples of 4, so with @c nr = 4 each column keeps its tile, and the solve over a
 /// block equals the whole solve's columns when the block gets the whole solve's @c kc and @c mc.  This
-/// holds for either accepted tile: SSE2 doubles (@c mr = 4, the default build) and AVX2 with fused
-/// multiply-add (@c mr = 12, `/arch:AVX2`).  tests/network/test_harvest_coupling_parallel.cpp checks
+/// holds for either accepted tile: SSE2 doubles (@c mr = 4, `GNSS_ARCH=SSE2`) and AVX2 with fused multiply-add
+/// (@c mr = 12, `/arch:AVX2`, the default build).  tests/network/test_harvest_coupling_parallel.cpp checks
 /// it against the whole solve on the tile of the build it runs in.
 bool inverseSplitExact(Eigen::Index n, Eigen::Index width, Eigen::Index last) {
     using Traits = Eigen::internal::gebp_traits<double, double>;
@@ -120,7 +123,7 @@ bool couplingExactFactor(CouplingExactEpoch& ep, int solve_threads) {
         }
         A(a, a) += ep.q_s(a);
     }
-    for (const auto& [a, b, v] : ep.q_off)   // the seam's level noise
+    for (const auto& [a, b, v] : ep.q_off)   // a seam's level noise, the pivot's walk two clocks share
         if (a >= 0 && b >= 0 && a < n && b < n) A(a, b) += v;
     if (!A.allFinite()) return false;
     // Correlation scaling, as the dense fold inverts its block: the matrix mixes
@@ -145,36 +148,186 @@ bool couplingExactFactor(CouplingExactEpoch& ep, int solve_threads) {
     return true;
 }
 
+namespace {
+
+// The packing of CarryKey: every field fits its bits (the header's layout).
+static_assert(static_cast<int>(SharedParamKind::Clock) == 0 && static_cast<int>(SharedParamKind::CodeBias) == 1
+                  && static_cast<int>(SharedParamKind::PhaseBias) == 2,
+              "CarryKey packs the kind plus 1 into two bits");
+static_assert(static_cast<unsigned>(System::Unknown) < 256u, "CarryKey packs the constellation into eight bits");
+static_assert(sizeof(char) == 1 && sizeof(ObsType) == 1, "CarryKey packs each observable character into eight bits");
+
+}  // namespace
+
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, const SatId& sat,
+                                   const std::optional<ObservableId>& signal) {
+    if (kind != SharedParamKind::Clock && kind != SharedParamKind::CodeBias && kind != SharedParamKind::PhaseBias)
+        return std::nullopt;
+    if (!sat.valid()) return std::nullopt;   // PRN 1 to 99: eight bits
+    std::uint64_t k = (static_cast<std::uint64_t>(static_cast<int>(kind) + 1) << 48)
+                    | (static_cast<std::uint64_t>(static_cast<unsigned>(sat.sys)) << 40)
+                    | (static_cast<std::uint64_t>(sat.prn) << 32);
+    if (kind != SharedParamKind::Clock && signal) {
+        k |= (std::uint64_t{1} << 24)
+           | (static_cast<std::uint64_t>(static_cast<unsigned char>(signal->type)) << 16)
+           | (static_cast<std::uint64_t>(static_cast<unsigned char>(signal->signal.digit)) << 8)
+           |  static_cast<std::uint64_t>(static_cast<unsigned char>(signal->signal.attribute));
+    }
+    return CarryKey{k};
+}
+
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, std::string_view sat, std::string_view signal) {
+    const std::optional<SatId> s = SatId::parse(sat);
+    if (!s || s->str() != sat) return std::nullopt;   // canonical renderings only: one text, one key
+    std::optional<ObservableId> o;
+    if (kind != SharedParamKind::Clock && !signal.empty()) {
+        o = ObservableId::parse(s->sys, signal);
+        if (!o || o->str() != signal) return std::nullopt;
+    }
+    return carryKeyOf(kind, *s, o);
+}
+
+static_assert(std::is_trivially_copyable_v<CarriedId> && std::is_trivially_destructible_v<CarriedId>,
+              "a carried term's identity is a plain value");
+
+std::string CarriedId::satText() const { return sat ? sat->str() : std::string(); }
+
+std::string CarriedId::signalText() const { return signal ? signal->str() : std::string(); }
+
+std::optional<CarriedId> carriedIdOf(std::string_view sat, std::string_view signal) {
+    CarriedId id;
+    if (!sat.empty()) {
+        const std::optional<SatId> s = SatId::parse(sat);
+        if (!s || s->str() != sat) return std::nullopt;   // canonical renderings only
+        id.sat = *s;
+    }
+    if (!signal.empty()) {
+        if (!id.sat) return std::nullopt;                  // a signal names a satellite's observable
+        const std::optional<ObservableId> o = ObservableId::parse(id.sat->sys, signal);
+        if (!o || o->str() != signal) return std::nullopt;
+        id.signal = *o;
+    }
+    return id;
+}
+
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, const CarriedId& id) {
+    if (!id.sat) return std::nullopt;
+    return carryKeyOf(kind, *id.sat, id.signal);
+}
+
+std::optional<CarryKey> carryKeyCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
+                                        CouplingExactRunCounters& c, spdlog::logger* log) {
+    const std::optional<CarryKey> k = carryKeyOf(kind, sat, signal);
+    if (k) return k;
+    ++c.cxu_keys_no_identity;
+    if (log && !c.cxu_keys_no_identity_warned) {
+        c.cxu_keys_no_identity_warned = true;
+        log->warn("Network (exact coupling update): a carried entry has no typed identity (kind {}, satellite "
+                  "'{}', signal '{}'); the exact update treats it as not stashed. Further ones are counted "
+                  "in the run-end report.",
+                  static_cast<int>(kind), sat, signal);
+    }
+    return std::nullopt;
+}
+
+CarriedId carriedIdCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
+                           CouplingExactRunCounters& c, spdlog::logger* log) {
+    const std::optional<CarriedId> id = carriedIdOf(sat, signal);
+    if (id) return *id;
+    ++c.cpl_terms_no_identity;
+    if (log && !c.cpl_terms_no_identity_warned) {
+        c.cpl_terms_no_identity_warned = true;
+        log->warn("Network (carried terms): a coupling term built from texts has no typed identity (kind {}, "
+                  "satellite '{}', signal '{}'); it is kept without one (no key, no column: a departed "
+                  "term). Further ones are counted in the run-end report.",
+                  static_cast<int>(kind), sat, signal);
+    }
+    return CarriedId{};
+}
+
 CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
                                   const std::vector<std::pair<int, double>>& terms) {
     CouplingExactRow r;
+    couplingExactRow(ep, terms, r);
+    return r;
+}
+
+namespace {
+
+/// The per-row temporaries of couplingExactRow, one set per thread, reused row to row: each is
+/// cleared or assigned whole at the row's start before it is read.
+struct ExactRowTemps {
+    /// The D terms in the order met, with that order (the stable order of the sort by P row).
+    std::vector<std::tuple<int, int, double>> md;
+    /// Clock-family sums per constellation letter, ascending by letter (a handful of letters).
+    std::vector<std::pair<char, double>> clk_old;
+    Eigen::VectorXd gd;   ///< Q_S M_S
+};
+
+}  // namespace
+
+void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<int, double>>& terms,
+                      CouplingExactRow& r) {
+    // Every field from its default first: nothing of the row this storage held before is read.
     const Eigen::Index nS = ep.nS();
-    r.m_s = Eigen::VectorXd::Zero(nS);
-    r.u_d = Eigen::VectorXd::Zero(nS);
-    r.z   = Eigen::VectorXd::Zero(nS);
-    if (!ep.ok) return r;
-    std::map<int, double> md;                        // D terms, a repeated P row summed
-    std::map<char, double> clk_old;
+    r.ok = false;
+    r.m_s.setZero(nS);
+    r.u_d.setZero(nS);
+    r.z.setZero(nS);
+    r.g.clear();
+    r.m_d.clear();
+    r.var_add = 0.0;
+    r.var_raw = 0.0;
+    r.clk_deficit.clear();
+    r.n_s = 0;
+    for (int& n : r.n_d_route) n = 0;
+    if (!ep.ok) {
+        r.m_new.resize(0);   // as a new row holds it
+        return;
+    }
+    thread_local ExactRowTemps w;
+    // The D terms in the order met; a repeated P row is summed below, from 0.0 in that order,
+    // and the rows come out ascending (what a std::map<int, double> would hold).
+    std::vector<std::tuple<int, int, double>>& md = w.md;
+    md.clear();
+    // Clock-family sums per constellation letter, ascending by letter, each from 0.0 in the
+    // order met (a handful of letters).
+    std::vector<std::pair<char, double>>& clk_old = w.clk_old;
+    clk_old.clear();
     for (const auto& [p, c] : terms) {
         if (p < 0 || p >= static_cast<int>(ep.s_of_p.size()) || c == 0.0 || !std::isfinite(c))
             continue;
-        if (ep.clk_p[static_cast<std::size_t>(p)])
-            clk_old[ep.cc_p[static_cast<std::size_t>(p)]] += c;
+        if (ep.clk_p[static_cast<std::size_t>(p)]) {
+            const char cc = ep.cc_p[static_cast<std::size_t>(p)];
+            auto it = std::lower_bound(clk_old.begin(), clk_old.end(), cc,
+                                       [](const auto& e, char k) { return e.first < k; });
+            if (it == clk_old.end() || it->first != cc) it = clk_old.insert(it, {cc, 0.0});
+            it->second += c;
+        }
         const int s = ep.s_of_p[static_cast<std::size_t>(p)];
         if (s >= 0) {
             r.m_s(s) += c;
             ++r.n_s;
         } else {
-            md[p] += c;
+            md.emplace_back(p, static_cast<int>(md.size()), c);   // (P row, order met, coefficient)
             const int route = ep.route_p[static_cast<std::size_t>(p)];
             if (route >= 0 && route < kCouplingExactRoutes) ++r.n_d_route[route];
         }
     }
-    r.m_d.assign(md.begin(), md.end());
-    // g = Q_S M_S; Q_S is diagonal except on a switch-on seam's epoch (q_off), where the
-    // level noise couples a satellite's clock and phase-bias columns.  Every formula below
-    // holds for a general symmetric Q_S.
-    Eigen::VectorXd gd = ep.q_s.cwiseProduct(r.m_s);
+    // By P row, then by the order met: the order of a stable sort by P row, without its buffer.
+    std::sort(md.begin(), md.end(), [](const auto& x, const auto& y) {
+        return std::get<0>(x) != std::get<0>(y) ? std::get<0>(x) < std::get<0>(y)
+                                                : std::get<1>(x) < std::get<1>(y);
+    });
+    for (const auto& [p, seq, c] : md) {
+        if (r.m_d.empty() || r.m_d.back().first != p) r.m_d.emplace_back(p, 0.0);
+        r.m_d.back().second += c;
+    }
+    // g = Q_S M_S; Q_S is diagonal except for the pairs of q_off: a switch-on seam's level noise (a satellite's
+    // clock and phase-bias columns) and the pivot's walk two clocks share (network.clock_pivot_frame_q).
+    // Every formula below holds for a general symmetric Q_S.
+    Eigen::VectorXd& gd = w.gd;
+    gd = ep.q_s.cwiseProduct(r.m_s);
     for (const auto& [a, b, v] : ep.q_off)
         if (a >= 0 && b >= 0 && a < nS && b < nS) gd(a) += v * r.m_s(b);
     for (Eigen::Index s = 0; s < nS; ++s) {
@@ -208,7 +361,6 @@ CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
             r.clk_deficit[ep.cc_p[static_cast<std::size_t>(p)]] -= r.m_new(s);
     }
     r.ok = r.m_new.allFinite() && r.z.allFinite() && std::isfinite(r.var_raw);
-    return r;
 }
 
 double couplingExactCross(const CouplingExactEpoch& ep, const CouplingExactRow& a,
@@ -227,11 +379,19 @@ double couplingExactCross(const CouplingExactEpoch& ep, const CouplingExactRow& 
 
 // ---- Run-end reports (generated by scripts/nom_td_cut.py) ----
 
-// Run-end report: the exact coupling time update (CTU, WSX, SCL, SCL2).
+// Run-end report: the exact coupling time update.
 int networkCouplingExactRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
     const std::shared_ptr<spdlog::logger>& log = v.log;
 
+    // Printed only when the count is not zero, and before the exact update's gate: the harvest and
+    // the warm-resume restore build terms with the exact update off too.
+    if (ctx.counters.cpl_terms_no_identity > 0)
+        log->warn("Network (carried terms): {} coupling term(s) built from texts had no typed identity (a "
+                  "satellite or signal text that is not a canonical rendering), counted once per descriptor "
+                  "and epoch at the harvest and once per term at the warm-resume restore; each was kept "
+                  "without one (no key, no column).",
+                  ctx.counters.cpl_terms_no_identity);
     if (!ctx.knobs.carry_cpl_exact) return 0;
     // Run-end telemetry (invariant 4).  `rows exact = 0` means the rule never
     // ran and every row took the scalar kappa, however clean the rest reads.  The rows
@@ -242,6 +402,11 @@ int networkCouplingExactRunEnd(const NetworkRunEndView& v) {
     using Rt = CouplingExactDRoute;
     const auto d = [&](Rt r) { return X.terms_d[static_cast<int>(r)]; };
     const auto kd = [&](Rt r) { return c.cxu_keys_d[static_cast<int>(r)]; };
+    if (c.cxu_keys_no_identity > 0)
+        log->warn("Network (exact coupling time update): {} carried entr(ies), counted once per epoch, had "
+                  "no typed identity (satellite or signal text not a canonical rendering); the exact update "
+                  "treated them as not stashed.",
+                  c.cxu_keys_no_identity);
     log->info("Network (exact coupling time update): {} epoch(s), {} built, "
               "{} unfactored, {} without a valid stash; keys {} in S, D {} departed / {} "
               "reinit / {} reref / {} skipped; {} negative inflation(s) clamped.",
@@ -289,6 +454,24 @@ int networkCouplingExactRunEnd(const NetworkRunEndView& v) {
                       "pair took the term (no whitened local block, or no two exact rows in "
                       "one): the knob is INERT for this run.");
     }
+    // The absent update of an absent station's rows, and the returning station's rows by route.
+    if (ctx.knobs.coupling_absent)
+        log->info("Network (absent update, network.coupling_absent_update): {} absent station-epoch(s) with "
+                  "carried rows; rows {} exact, {} fallback ({} on an unbuilt epoch, {} refused by the exact "
+                  "route), {} left (harvested before the stash), {} left (no stash), {} handed back at the "
+                  "horizon; {} epoch(s) stood aside (clock clones or shared history armed).",
+                  c.abs_station_epochs, c.abs_rows_exact, c.abs_rows_fb_unfactored + c.abs_rows_fb_refused,
+                  c.abs_rows_fb_unfactored, c.abs_rows_fb_refused, c.abs_rows_left_stale,
+                  c.abs_rows_left_nostash, c.abs_rows_expired, c.abs_unsupported_epochs);
+    if (ctx.knobs.coupling_absent && c.abs_station_epochs > 0 && c.abs_rows_exact == 0)
+        log->warn("Network: network.coupling_absent_update is ARMED and stations were absent with carried "
+                  "rows, but no row took the exact route: the update is INERT for this run.");
+    if (ctx.knobs.trace_station_return)
+        log->info("Network (station returns, network.trace_station_return): {} return(s); rows at the return "
+                  "{}: {} exact, {} scalar, {} written by the absent update's fallback; {} absent update(s) "
+                  "over those absences.",
+                  c.ret_events, c.ret_rows, c.ret_rows_exact, c.ret_rows_scalar, c.ret_rows_fallback,
+                  c.ret_absent_updates);
     networkClockCloneRunEnd(ctx, log);   // the clock clone's run-end line and INERT warning; no-op off
     networkSharedHistoryRunEnd(ctx, log);   // the shared history's run-end line and INERT warning; no-op off
     if (c.cxu_fold_reexpressed_in_s > 0 || c.cxu_fold_retired_in_s > 0)

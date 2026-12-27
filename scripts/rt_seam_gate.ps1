@@ -13,6 +13,21 @@
 #   Copy-Item build\x64-Release\gnss_processor.exe build\x64-Release\gnss_rtseam.exe
 #   scripts\rt_seam_gate.ps1 -Exe build\x64-Release\gnss_rtseam.exe -Label pre
 #
+# -DataRoot <dir> (optional) runs each arm on a wrapper config that extends
+# config/_rtseam_<arm>.json and sets files.internal_data_root to <dir>, so a
+# worktree whose own data/ holds no day folders reaches the bundled inputs
+# (C:\GnssProcessor\data) without a junction and without editing a tracked
+# config.  The wrappers are written to runs\rtseam_goldens\_dataroot\ (one per
+# arm, the same for every label, so the engine's "Configuration loaded from"
+# log line is identical between two captures), and the capture manifest
+# records the root.  Without -DataRoot every arm runs its config directly, as
+# before.  The wrapper is used only for the arms of -DataRootArms (default the
+# three SBF arms, whose config/sbf_replay.json reads "./data"); the arm cl
+# carries its own absolute root (C:/GnssProcessor/data_brdc_rts, broadcast
+# products only) and runs its config directly.
+#
+#   scripts\rt_seam_gate.ps1 -Exe <exe> -Label r12 -Root <worktree> -DataRoot C:\GnssProcessor\data
+#
 # Release ONLY (standing directive): Debug's unoptimized Eigen turns a
 # minutes-long run into hours, and verification integers are build-config
 # sensitive at the ppm level, so a Debug capture can never be compared against a
@@ -21,7 +36,9 @@ param(
     [Parameter(Mandatory = $true)][string] $Exe,
     [Parameter(Mandatory = $true)][string] $Label,
     [string[]] $Arms = @('sbf', 'sbf_bssd', 'sbf_te', 'cl'),
-    [string]   $Root = 'C:\GnssProcessor'
+    [string]   $Root = 'C:\GnssProcessor',
+    [string]   $DataRoot = '',
+    [string[]] $DataRootArms = @('sbf', 'sbf_bssd', 'sbf_te')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,9 +58,19 @@ New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
 @{ exe = $exeFull; exe_mtime_utc = $exeStamp; label = $Label
    git_head = (git -C $Root rev-parse HEAD)
    git_dirty = [bool](git -C $Root status --porcelain)
+   data_root = $DataRoot
+   data_root_arms = $(if ($DataRoot) { $DataRootArms -join ',' } else { '' })
 } | ConvertTo-Json | Set-Content (Join-Path $outRoot 'capture_manifest.json')
 
 $logDir = Join-Path $Root 'logs'
+
+# With -DataRoot: one wrapper config per arm, label-independent (see the header).
+$wrapDir = Join-Path $Root 'runs\rtseam_goldens\_dataroot'
+if ($DataRoot) {
+    if (-not (Test-Path $DataRoot)) { throw "DataRoot not found: $DataRoot" }
+    New-Item -ItemType Directory -Force -Path $wrapDir | Out-Null
+    Write-Host "Data root   : $DataRoot"
+}
 
 foreach ($arm in $Arms) {
     $cfg = Join-Path $Root "config\_rtseam_$arm.json"
@@ -58,12 +85,20 @@ foreach ($arm in $Arms) {
     $armOut = Join-Path $outRoot $arm
     New-Item -ItemType Directory -Force -Path $armOut | Out-Null
 
+    $runCfg = $cfg
+    if ($DataRoot -and ($DataRootArms -contains $arm)) {
+        $runCfg = Join-Path $wrapDir "_rtseam_$arm.json"
+        $wrap = [ordered]@{ extends = ((Resolve-Path $cfg).Path -replace '\\', '/')
+                            files   = [ordered]@{ internal_data_root = ($DataRoot -replace '\\', '/') } }
+        $wrap | ConvertTo-Json | Set-Content -Encoding ASCII $runCfg
+    }
+
     # Config is POSITIONAL (src/main.cpp: argv[1]), and log_dir is the relative
     # path "logs" -- so the run must happen from $Root or the artifacts land
     # somewhere the capture never sees.
     Push-Location $Root
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    & $exeFull $cfg *>&1 | Tee-Object -FilePath (Join-Path $armOut 'console.log') | Out-Null
+    & $exeFull $runCfg *>&1 | Tee-Object -FilePath (Join-Path $armOut 'console.log') | Out-Null
     $rc = $LASTEXITCODE
     $sw.Stop()
     Pop-Location

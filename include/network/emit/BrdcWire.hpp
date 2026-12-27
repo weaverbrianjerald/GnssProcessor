@@ -6,10 +6,10 @@
  *
  * The producer's a priori is the continuous a_s(t) = brdc_k(t) + O_s,k
  * (@c BrdcClockApriori), so its estimate C_est is a correction to that.  A consumer holds
- * the broadcast record k, not the offset table, so each clock record goes out as
- * C_wire = C_est + O_s,k with @c iode = k: brdc_k(t) + C_wire = a_s(t) + C_est.  Nothing
- * in the solve moves; the seam runs after the emit-side hold (every reader of C_est,
- * CLK-R, the holds, has run) and before the store push and the product write.
+ * the broadcast record k, not the offset table, so each clock record goes out as C_wire = C_est + O_s,k with
+ * @c iode = k: brdc_k(t) + C_wire = a_s(t) + C_est.  Under network.apriori_clock_track the solve's a priori is
+ * a_s + U_s and the wire adds the track U_s as well.  Nothing in the solve moves; the seam runs after every reader
+ * of C_est (the clock re-base, the holds) and before the store push and the product write.
  *
  * Telemetry: the run-end counters of @c NetworkServiceCounters (@c nbp_*) and the O trace
  * @c network_brdc_offset.csv, which lets a grader form C - O.
@@ -17,6 +17,8 @@
 
 #include <memory>
 #include <array>
+#include <cstddef>
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
@@ -31,22 +33,55 @@ struct NetworkRunTraces;
 struct NetworkSetupResult;
 struct SyncedEpoch;
 struct NetworkSolutionEpoch;
+class  NetworkProductWriter;
+
+/**
+ * @brief The stamped broadcast records on their way to the product file (@c network.emit_brdc_records): the
+ *        epoch's stamps, the records already in the file and the run counters.
+ *
+ * Writer-life state: a producer that restarts opens a new file with all of it empty, so its first emitted epoch
+ * writes every record it stamps.  Untouched with the key off.
+ */
+struct NetworkBrdcRecordWire {
+    std::map<std::string, int> stamped;   ///< This epoch's stamps: satellite to record index (the stamp seam's).
+    std::set<int> written;                ///< Record indices already written to this product file.
+    bool again{false};                    ///< A periodic contract re-broadcast was written this epoch.
+    long long records_new{0};             ///< A records written for a record's first epoch.
+    long long records_again{0};           ///< A records written again after a re-broadcast.
+    long long rebroadcasts{0};            ///< Re-broadcasts the epoch's records followed.
+    double bytes{0.0};                    ///< Bytes of A records, newlines included.
+};
+
+/**
+ * @brief Write the A records of the epoch about to be written (@c network.emit_brdc_records).
+ *
+ * Each stamped record not yet in the file, in satellite order; after a periodic re-broadcast every stamped record of
+ * the epoch.  Called immediately before the epoch block, after its H line, so a reader attaches the records to that
+ * epoch.  Clears @c again.
+ *
+ * @param setup  The setup: the selector's records, the record wire (written).
+ * @param writer The product file.
+ * @return The number of records written.
+ * @note Writes nothing unless the key is armed and the selector exists (the caller checks the key).
+ */
+std::size_t networkBrdcRecordsWrite(NetworkSetupResult& setup, NetworkProductWriter& writer);
 
 /**
  * @brief Stamp this epoch's clock records with the selected ephemeris and add its offset.
  *
- * For each clock-bearing satellite of @p sol: @c clock_iode = the IODE of the record the
- * native selector chose at the epoch, @c clock_c0_m += O_s,k (m); the store's holding of
- * that record is checked (the in-process consumer reads the same store this epoch); one
- * O-trace row is written; the run-end counters advance.  A satellite with no selectable
- * record keeps its value and @c clock_iode -1 (counted as unstamped).
+ * For each clock-bearing satellite of @p sol: @c clock_iode = the IODE of the record the native selector chose at
+ * the epoch, @c clock_c0_m += O_s,k (m) and, under network.apriori_clock_track, the satellite's track U;
+ * @c record_step_m = the offset's step when that record changed since its last stamp (0 when not known); the store's
+ * holding of it is checked (the in-process consumer reads the same store this epoch); one O-trace row is written; the
+ * run-end counters advance.  A satellite without a selectable record keeps its value and @c clock_iode -1.  Under
+ * @c network.emit_brdc_records the epoch's stamps (satellite to record) are noted for the A
+ * records (@ref networkBrdcRecordsWrite).
  *
  * @param ctx     Run context (counters, the per-satellite previous stamp, knobs).
- * @param config_ Configuration (unused beyond the knob already in @p ctx; kept for the
- *                seam contract).
+ * @param config_ Configuration (@c network.emit_brdc_records).
  * @param log     Logger.
  * @param traces  Trace streams (the O trace).
- * @param setup   Setup handoff (the selector).
+ * @param setup   Setup handoff (the selector; the A records' stamps, written).
  * @param se      This epoch.
  * @param sol     This epoch's emission, modified in place.
  *
@@ -65,7 +100,7 @@ void networkBrdcWire(NetworkRunContext& ctx,
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the native broadcast clock a priori (NBP).
+ * @brief Run-end report: the native broadcast clock a priori.
  *
  * The native broadcast clock a priori.
  *
@@ -88,6 +123,7 @@ struct BrdcWireCounters {
     long long nbp_held{0};                 ///< stamped records the store held (current or previous) at consume
     long long nbp_not_held{0};             ///< stamped records the store did not hold
     long long nbp_switches{0};             ///< stamp changes of a satellite between its emissions (cut-overs seen on the wire)
+    long long nbp_step_unknown{0};         ///< switches whose old record had no segment before (record step left 0)
     double    nbp_offset_min_m{0.0};       ///< smallest O on the wire (m)
     double    nbp_offset_max_m{0.0};       ///< largest O on the wire (m)
     std::set<std::pair<std::string, int>> nbp_records;   ///< distinct (satellite, IODE) stamped

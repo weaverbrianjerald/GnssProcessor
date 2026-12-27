@@ -170,6 +170,14 @@ public:
     int thirdSignalPivotResponses() const { return n_third_pivot_responses_; }
     int thirdSignalSdRefloats() const { return n_third_sd_refloats_; }
 
+    /// Handovers to a satellite without states of its own (@ref markStateHolders): nothing was converted.
+    int statelessHandovers() const { return n_stateless_handovers_; }
+    /// Handovers to such a satellite that were refused; zero with
+    /// @c estimation.between_satellite_sd.pivot_needs_state off.
+    int statelessRefusals() const { return n_stateless_refusals_; }
+    /// The run-end line with the two counts.
+    std::string statelessPivotRunEndLine() const;
+
     /// Get the current pivot satellite map (constellation name -> satellite ID).
     const std::map<std::string, std::string>& getPivotSatellites() const {
         return pivot_sat_;
@@ -294,8 +302,8 @@ public:
      *   - @c StateManager's frozen-pivot set is cleared so iono and
      *     sat-bias process noise applies to all satellites again
      *
-     * The iono / sat-bias / ambiguity state values of the old pivot are
-     * not modified here; they remain at value=0 with variance=0 (the
+     * The iono / sat-bias / ambiguity states of the old pivot are not
+     * modified here; they keep their values with variance=0 (the
      * frozen-pivot signature).  The caller (handleGap) is expected to drop
      * those states via the relevant
      * @c StateManager::pruneXxxStatesExcept({}) calls before the
@@ -326,6 +334,9 @@ private:
         /// when its |age| exceeds its constellation's freshest qualified peer by
         /// more than kPivotToeSpreadMaxS (1200 s, in PivotManager.cpp).
         double      eph_toe_age_s{0.0};
+        /// Whether a handover to this satellite would convert its
+        /// constellation's states (@ref markStateHolders).
+        bool        has_states{true};
     };
 
     /** Per-constellation aggregated info for the current epoch. */
@@ -427,12 +438,101 @@ private:
         const std::map<std::string, SatInfo>& sat_info,
         const std::set<std::string>& exclude_sats = {}) const;
 
+    /// The smallest |broadcast-ephemeris age| (s) of the constellation's satellites at or above the
+    /// pivot elevation threshold and not excluded.
+    double freshestEphemerisAge(
+        const std::string& cons,
+        const std::map<std::string, SatInfo>& sat_info,
+        const std::set<std::string>& exclude_sats) const;
+
+    /**
+     * @brief The best pivot of one constellation by (coverage, score).
+     *
+     * @param cons            Constellation name.
+     * @param sat_info        Per-satellite info.
+     * @param exclude_sats    Satellites left out.
+     * @param above_threshold Only satellites at or above the pivot elevation threshold whose broadcast
+     *                        ephemeris is not outlier-stale.
+     * @param states_only     Only satellites with states (@c SatInfo::has_states).
+     * @return The satellite; empty when none qualifies.
+     */
+    std::string bestCandidate(
+        const std::string& cons,
+        const std::map<std::string, SatInfo>& sat_info,
+        const std::set<std::string>& exclude_sats,
+        bool above_threshold,
+        bool states_only) const;
+
+    // -------------------------------------------------------------------
+    // A pivot needs states of its own (pivot_needs_state)
+    // -------------------------------------------------------------------
+
+    /**
+     * @brief Mark in @p sat_info which satellites have the states a handover converts with.
+     *
+     * A handover subtracts the new pivot's ambiguity and ionosphere from those of its constellation.  A
+     * satellite lacks states when it brings a phase signal of which the constellation has ambiguities and
+     * it has none itself, or when the constellation has ionosphere states and it has none.  A signal of
+     * which no satellite has an ambiguity asks for nothing: there is nothing to convert, as at a cold start.
+     * On the NL/WL basis any ambiguity column of the satellite is enough, because the handover re-seeds the
+     * columns its new pivot lacks.
+     */
+    void markStateHolders(
+        const std::vector<PppObservation>& observations,
+        const StateManager& state_manager,
+        std::map<std::string, SatInfo>& sat_info) const;
+
+    /**
+     * @brief The pivot to take in place of one without states
+     *        (@c estimation.between_satellite_sd.pivot_needs_state).
+     *
+     * A @p choice with states, or no change of pivot, is returned as it is.  Otherwise, in this order:
+     *   1. @p alternative, the best satellite with states that the caller's own search allows;
+     *   2. the present pivot, if it is observed and not excluded;
+     *   3. the best satellite with states at any elevation;
+     *   4. @p choice: no satellite has states.
+     * Results 1 to 3 are counted and logged as a refusal.
+     *
+     * @param cons         Constellation name.
+     * @param present      The present pivot.
+     * @param choice       The satellite chosen without the rule.
+     * @param alternative  Result 1, empty when there is none.
+     * @param sat_info     Per-satellite info.
+     * @param exclude_sats Satellites that must not become the pivot.
+     * @param epoch_prefix Log prefix.
+     * @return The pivot.
+     */
+    std::string pivotHoldingStates(
+        const std::string& cons,
+        const std::string& present,
+        const std::string& choice,
+        const std::string& alternative,
+        const std::map<std::string, SatInfo>& sat_info,
+        const std::set<std::string>& exclude_sats,
+        const std::string& epoch_prefix);
+
+    /// Apply @ref pivotHoldingStates to the pivot chosen for each constellation that already has one.
+    void keepPivotsWithStates(
+        std::map<std::string, std::string>& chosen,
+        const std::map<std::string, SatInfo>& sat_info,
+        const std::set<std::string>& exclude_sats,
+        const std::string& epoch_prefix);
+
+    /// Count and log a handover whose new pivot has no states.
+    void noteStatelessHandover(
+        const std::string& cons,
+        const std::string& old_pivot,
+        const std::string& pivot,
+        const std::map<std::string, SatInfo>& sat_info,
+        const std::string& epoch_prefix);
+
     /**
      * @brief Handle a disturbed pivot for one constellation.
      *
      * Searches the constellation for a replacement (any satellite other
      * than the disturbed pivot and not in @p exclude_sats, ranked by
-     * (coverage, score)).  If one is found, updates @p pivot and returns
+     * (coverage, score); with pivot_needs_state, see @ref pivotHoldingStates).
+     * If one is found, updates @p pivot and returns
      * true.  If none exists, re-zeroes the disturbed pivot's carrier-ambiguity
      * columns (@ref satelliteAmbiguityColumns) in place (value and covariance
      * row/column set to 0) and returns false.
@@ -614,6 +714,8 @@ private:
     std::map<std::string, std::pair<std::string, std::string>> clean_handovers_;
     int n_third_pivot_responses_{ 0 };   ///< Pivots kept at a third-signal restart (third_signal_restart_scope).
     int n_third_sd_refloats_{ 0 };       ///< Single differences refloated by those responses.
+    int n_stateless_handovers_{ 0 };     ///< Handovers to a satellite without states.
+    int n_stateless_refusals_{ 0 };      ///< Handovers to a satellite without states that were refused (pivot_needs_state).
 };
 
 } // namespace GnssProcessor

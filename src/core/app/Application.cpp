@@ -33,6 +33,7 @@
 #include "filter/RxSatCodeBiasLearning.hpp"   // noteLearnedRxSatCodeBiases: the per-epoch learned test
 #include "products/PathResolver.hpp"
 #include "products/ProductCache.hpp"
+#include "math/Symmetrize.hpp"    // the exact symmetrization's run-end line (processing.enable_exact_symmetrize)
 #include "math/TimeUtils.hpp"     // the calendar conversion's rule (processing.exact_epoch_time)
 #include <algorithm>
 #include <chrono>
@@ -325,6 +326,20 @@ bool Application::loadInputData() {
 // Main entry point
 // ---------------------------------------------------------------------------
 
+namespace {
+
+/// The exact symmetrization's run-end line (processing.enable_exact_symmetrize), written after every mode's run when
+/// the key is on: its state and the calls served on the exact branch, so "on, 0 calls" is readable from a run.
+/// Silent when the key is off (byte-identical logs).
+void logExactSymmetrizeRunEnd(LogManager& log_manager) {
+    if (!math::exactSymmetrize()) return;
+    log_manager.getLogger("main_log")->info(
+        "Exact symmetrization (processing.enable_exact_symmetrize): on, {} calls on the exact branch",
+        math::exactSymmetrizeCalls());
+}
+
+}  // namespace
+
 int Application::run() {
     // --- Phase 1: Logging & configuration ---
     if (!initLoggingAndConfig()) return 1;
@@ -344,14 +359,20 @@ int Application::run() {
             "Eigen thread count: {} (OpenMP default)", Eigen::nbThreads());
     }
 
+    // Every mode's run returns through finish(), which writes the run-end lines common to all modes.
+    const auto finish = [this](int rc) {
+        logExactSymmetrizeRunEnd(log_manager_);
+        return rc;
+    };
+
     // --- Branch on application mode ---
     if (config_.getAppMode() == AppMode::RealTime) {
-        return runRealTime();
+        return finish(runRealTime());
     }
 
     // --- Branch on processing mode: Baseline modes take the DD pipeline. ---
     if (config_.isBaselineMode()) {
-        return runBaseline();
+        return finish(runBaseline());
     }
 
     // --- Branch on processing mode: the network producer takes the joint
@@ -367,7 +388,7 @@ int Application::run() {
         // error line and returns 1.  A successful run never reaches it, so its
         // output is byte-identical.  See docs/record/SPEC_event_harness.md §6b (HB-1).
         try {
-            return runNetwork();
+            return finish(runNetwork());
         } catch (const std::exception& e) {
             auto log = log_manager_.getLogger("main_log");
             log->error("{}", e.what());
@@ -377,7 +398,7 @@ int Application::run() {
     }
 
     // --- The PPP / PPP-RTK pipeline: the spine below ---
-    return runPpp();
+    return finish(runPpp());
 }
 
 // ---------------------------------------------------------------------------

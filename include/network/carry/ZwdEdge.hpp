@@ -11,15 +11,15 @@
  *
  * | moment                          | writer                                            | record                                   |
  * | ------------------------------- | ------------------------------------------------- | ---------------------------------------- |
- * | decoupling edge (entry removed) | slip-latch erase, RAIM per-arc erase, prior-channel erase, gap prune | @ref GnssProcessor::zwdEdgeDecouple "zwdEdgeDecouple": cause, second, satellite |
+ * | decoupling edge (removed or inflated) | slip latch, RAIM per-arc flag, prior-channel flag, gap prune | @ref GnssProcessor::zwdEdgeDecouple "zwdEdgeDecouple": cause, second, satellite |
  * | the harvest re-creates the entry | @c networkHarvestZwd                             | @ref GnssProcessor::zwdEdgeCreate "zwdEdgeCreate": creation second (a station with no record is a first sighting) |
  * | the entry's first fold          | @c networkHarvestZwd (the fold is PASS B's record) | @ref GnssProcessor::zwdEdgeFold "zwdEdgeFold": the re-coupling, record cleared |
  * | a fold after an absence          | @c networkHarvestZwd                             | @ref GnssProcessor::zwdEdgeFold "zwdEdgeFold": cause @c Return (the entry was kept within the gap horizon) |
  *
  * A re-created entry that is removed again before its first fold never re-coupled: the second
  * decoupling supersedes the first, and @ref GnssProcessor::zwdEdgeDecouple "zwdEdgeDecouple" reports it.  A record still waiting
- * at the run end is counted by @ref GnssProcessor::zwdEdgePendingByCause "zwdEdgePendingByCause".  Every decoupling therefore ends in
- * exactly one of: a re-coupling, a supersession, or a pending record at the run end.
+ * at the run end is counted by @ref GnssProcessor::zwdEdgePendingByCause "zwdEdgePendingByCause".  Every removal it records ends in
+ * a re-coupling, a supersession or a pending record.  An inflated entry's folds leave its record open to the next edge.
  *
  * Measure-only: nothing on the solve path reads the record.  Written only while the response is
  * armed (NetworkKnobs::zwd_event_on), so an unarmed run leaves the field empty.  Plain value
@@ -39,9 +39,9 @@ namespace GnssProcessor {
 /// fold is not an ordinary one.
 enum class ZwdEdgeCause : std::uint8_t {
     FirstSighting = 0,  ///< The station's first entry: its first fold is a birth, not a re-coupling.
-    SlipLatch     = 1,  ///< Erased at a slip latch of the station (networkZwdEventResponse).
-    RaimArc       = 2,  ///< Erased at a RAIM per-arc attribution or a prior-channel line-of-sight flag (the arc response of networkPostFitRaim).
-    RaimPrior     = 3,  ///< Erased at a prior-channel flag on the wet delay's own block row.
+    SlipLatch     = 1,  ///< Erased or inflated at a slip latch of the station (networkZwdEventResponse).
+    RaimArc       = 2,  ///< Erased or inflated at a RAIM per-arc attribution or a prior-channel line-of-sight flag (networkPostFitRaim).
+    RaimPrior     = 3,  ///< Erased or inflated at a prior-channel flag on the wet delay's own block row.
     GapPrune      = 4,  ///< Pruned past the gap horizon: the station was away longer than the horizon.
     Return        = 5,  ///< Not removed: the station came back within the horizon and its entry folds after a gap.
 };
@@ -53,10 +53,10 @@ inline constexpr std::size_t kZwdEdgeCauses = 6;
 using ZwdEdgeTally = std::array<long long, kZwdEdgeCauses>;
 
 /**
- * @brief The name of a cause in the events trace and the run-end text.
+ * @brief The name of a cause in the detail of the events trace's ZWD rows.
  * @param c The cause.
  * @return "first_sighting", "slip_latch", "raim_attribution", "raim_prior", "gap_prune" or
- *         "return".
+ *         "return_in_horizon".
  */
 const char* zwdEdgeCauseName(ZwdEdgeCause c);
 
@@ -66,7 +66,7 @@ const char* zwdEdgeCauseName(ZwdEdgeCause c);
 struct ZwdCoupleEdge {
     ZwdEdgeCause cause{ZwdEdgeCause::FirstSighting};  ///< Why the entry stopped folding (never @c Return: a return keeps its entry).
     double       decoupled_s{0.0};  ///< Continuous-GPS second of the decoupling edge (the creation second for a first sighting).
-    double       created_s{0.0};    ///< Second of the harvest that re-created the entry; 0 while the entry is absent.
+    double       created_s{0.0};    ///< Second of the harvest that re-created the entry; 0 while it is absent or kept.
     std::string  sat;               ///< The satellite of a RAIM per-arc erase; empty for every other cause.
     std::string  via;               ///< The drop cause of a RAIM per-arc erase (@c t4_attrib, @c t4_prior); empty otherwise.
 };
@@ -82,9 +82,9 @@ struct ZwdRecouple {
 /**
  * @brief The decoupling edge: records why and when the station's carried wet delay was removed.
  *
- * Called by every site that removes the entry (it must have removed one).  A record that was
- * already open with a re-created entry (its @c created_s set) loses its re-coupling: the new
- * decoupling supersedes it.
+ * Called by the event response (which may keep the entry, inflated) and by the gap prune; a station's cold entry
+ * (networkStationColdDrop) removes the entry without it.  A record that was already open with a re-created entry
+ * (its @c created_s set) loses its re-coupling: the new decoupling supersedes it.
  *
  * @param edge   The station's record (written).
  * @param cause  Why the entry was removed (not @c FirstSighting, not @c Return).
@@ -101,8 +101,8 @@ std::optional<ZwdEdgeCause> zwdEdgeDecouple(std::optional<ZwdCoupleEdge>& edge, 
 /**
  * @brief The harvest creates the station's entry (there was none): stamps the creation second.
  *
- * A station with no open record has never carried a wet delay on this run: its record opens as
- * a first sighting.
+ * A station with no open record gets one as a first sighting: its first entry on this run, or the first after a
+ * cold entry (networkStationColdDrop), which removes the carried wet delay without a record.
  *
  * @param edge  The station's record (written).
  * @param now_s The harvest's second.
@@ -121,8 +121,8 @@ void zwdEdgeCreate(std::optional<ZwdCoupleEdge>& edge, double now_s);
  *
  * @param edge   The station's record (written: cleared at the re-coupling).
  * @param folded PASS B folded the station's carried wet delay this epoch.
- * @param gap_s  Seconds since the entry was last stashed (this harvest's second minus its
- *               @c last_seen_s).
+ * @param gap_s  Seconds since the entry was last stashed (its @c last_seen_s), or since the station's last present
+ *               epoch when the absent update kept the entry on the stash (network.coupling_absent_update).
  * @param dt_s   Seconds since the previous processed epoch (0 on the first epoch).
  * @param now_s  The harvest's second.
  * @return The re-coupling this fold closes; empty when it closes none.

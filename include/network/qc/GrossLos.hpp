@@ -5,12 +5,12 @@
  *
  * ## Coverage gap addressed
  *
- * Every other post-fit tier of the producer screens carried-ambiguity phase rows
- * only.  The admission rule of @c networkPostFitRaim (Raim.cpp) is the declared
- * one of network/assembly/RowClassify.hpp: a row enters the pool of an
+ * Post-fit RAIM admits no code row.  The admission rule of @c networkPostFitRaim (Raim.cpp) is the
+ * declared one of network/assembly/RowClassify.hpp: a row enters the pool of an
  * ambiguity column when its coefficient on the column exceeds 0.5 and its kind is one
  * @c raimPoolAdmitsKind admits (the observation phase rows, the coupling and block
- * carried-prior rows, and the SD-EWL constraint rows).  No code kind is admitted.
+ * carried-prior rows, and the SD-EWL constraint rows); with @c network.raim_prior_channel or
+ * @c network.raim_pool_data_rows_only only the observation phase rows enter, each in its own column's pool.
  *
  * An uncombined phase row carries @f$+1@f$ on its ambiguity column; a code row
  * carries zero on every ambiguity column and is of a kind the rule does not admit.  A
@@ -20,11 +20,11 @@
  * isolated-arc attribution.  A gross code error on one line of sight is out of
  * reach of post-fit RAIM altogether, not merely under-weighted.
  *
- * The one tier that visits the row is the MDB rider, and its statistic is a
- * reliability number, @f$\delta_0\sigma_i/\sqrt{r_i}@f$ (the largest fault that
- * could stay hidden there), which never reads @f$v_i@f$.  Its action column is
- * the string literal @c "observe" (Mdb.cpp), and Mdb.hpp states
- * that no decision reads its @c mdb_event_m threshold.
+ * Among the tiers that visit a code row, the MDB rider reads no residual (its statistic
+ * @f$\delta_0\sigma_i/\sqrt{r_i}@f$ is the largest fault that could stay hidden there), and the block-Baarda and
+ * station-congruence censuses test a line of sight or a station and change no row.  Two tests inside the solve
+ * act on code rows, each off by default: the within-epoch post-fit code test (@c network.raim_postfit_code)
+ * and the within-epoch code pool (@c network.raim_we_code_iono).
  *
  * Field cases: without this screen, a line of sight with
  * post-fit code residuals of tens to hundreds of metres on every signal is
@@ -53,14 +53,14 @@
  *    single heavy-tailed row is one band's multipath.  Absence resets the streak:
  *    an unobserved epoch is not evidence either way, the same rule RAIM's
  *    isolated-arc persistence gate uses.
- *  - **Response (the decoupling edge).**  The refloat vocabulary the RAIM
- *    attribution erase already uses, so the two responses stay consistent: erase
- *    the LOS's entries in @c ctx.entities.arcs (its zero-q phase levels),
- *    erase the LOS's in-block iono carry (@c LosState::iono_blk, so its slant
- *    iono is re-drawn rather than carried from a value estimated jointly with
- *    a level that is no longer trusted), and mark its ambiguities pending-reseed.
- *    Under @c network.gross_los_bound those entries are held at their
- *    pre-declaration values instead of erased (see @ref GnssProcessor::networkGrossLosAct "networkGrossLosAct").
+ *  - **Response (the decoupling edge).**  The LOS's carried ambiguity levels (@c ArcState::amb, its zero-q
+ *    phase levels) are erased, and with them its in-block iono carry (@c LosState::iono_blk, so its slant
+ *    iono is re-drawn rather than carried from a value estimated jointly with a level that is no longer
+ *    trusted) and its phase-colour carry (@c LosState::pc); its ambiguities are marked pending-reseed.  RAIM's
+ *    attribution responds on the same carries, but on the float vehicle it drops a level to a stated prior.
+ *    Under @c network.gross_los_bound the levels and the iono carry are held at their
+ *    pre-declaration values instead, the phase colour is left alone and nothing is marked pending-reseed
+ *    (see @ref GnssProcessor::networkGrossLosAct "networkGrossLosAct").
  *    From the next assembly on, the LOS's code rows fold at σ × @c
  *    NetworkConfig::gross_los_deweight.  This is a cap, not a drop: the row
  *    keeps its sign and still re-anchors the float if the LOS's phase side goes
@@ -91,7 +91,7 @@
  *  - **Declaration.**  Inside the horizon, a line of sight whose largest post-fit code
  *    |v| (metres, @ref GnssProcessor::GrossLosVerdict::v_abs_max "GrossLosVerdict::v_abs_max") exceeds the bound is declared at
  *    once: one epoch, no row count, no persistence.  The response is the screen's own
- *    (the erase, pending-reseed and code fold below); @ref GnssProcessor::GrossLosState::cold "GrossLosState::cold" records
+ *    (the erase, pending-reseed and code fold above); @ref GnssProcessor::GrossLosState::cold "GrossLosState::cold" records
  *    which path declared it.  A station with more than
  *    @c gross_los_max_station_frac of its lines of sight over the bound declares none
  *    of them (a station fault, as for the σ bar), with its own event.
@@ -110,6 +110,35 @@
  * The cold path's edges are counted apart from the σ-bar path's (@c cold_* in
  * @ref GnssProcessor::NetworkGrossLosTallies "NetworkGrossLosTallies") and reported by @ref GnssProcessor::networkGrossLosColdBoundRunEnd "networkGrossLosColdBoundRunEnd".
  * Off (bound 0, the default), nothing on this path runs and the run is byte-identical.
+ *
+ * ## The tested edges (@c network.gross_los_tested_edges)
+ *
+ * Without the key both edges of a declaration can act on evidence that does not hold: the declaring
+ * epoch is solved, emitted and harvested with the gross rows at full weight (the response runs after
+ * the harvest), and a release counts an epoch on which the line of sight's code cannot be tested.  On
+ * 2026 day 146 (gates/gross_row_2026-12-18/GROSS_ROW_EDGES.md) PARK00AUS to E33 was declared four times
+ * and released four times in ten minutes: two releases rested on an epoch with one code row whose
+ * residual was 0.000, and E33's emitted clock stepped -100 mm at the declaring epoch of a 57.5 m row.
+ * The key has three parts:
+ *
+ *  - **The declaring epoch.**  The within-epoch tier (stage 13, @ref GnssProcessor::networkWithinEpochAdapt "networkWithinEpochAdapt")
+ *    asks @ref GnssProcessor::networkGrossLosDeclaringNow "networkGrossLosDeclaringNow" which lines of sight this screen would
+ *    declare on the current solve, leaves every code row of each of them out of the epoch (the
+ *    post-fit code test's leave-out: σ x 1000 in the replay, phase kept) and re-solves once.  The
+ *    emission, the carry posterior and the harvest then read a solve without the rows.  The screen
+ *    declares those lines of sight at this epoch on the verdict of the solve that held the rows
+ *    (@ref GnssProcessor::GrossLosLeftOut "GrossLosLeftOut"), so the decision is taken once, and the emission's onset of each is
+ *    quiet (no product step, so no mark owed).
+ *  - **The release counts tested epochs only.**  A clear epoch adds to the clear streak only when the
+ *    line of sight has code on two bands or more and a residual over 1 mm (@ref GnssProcessor::GrossLosVerdict::testable "GrossLosVerdict::testable");
+ *    a clear reading that is not a test, and an epoch without the line of sight, neither count nor
+ *    reset the streak.  A reading over the release bar resets it as before, on one band too (a residual
+ *    the ionosphere did not take is evidence).  The absent-satellite expiry is unchanged.
+ *  - **A hold-off that grows.**  A line of sight declared again within @ref GnssProcessor::kGrossLosRedeclareWindow_s "kGrossLosRedeclareWindow_s"
+ *    of its last release needs @c gross_los_clear_epochs x 2^n tested epochs to release (n its
+ *    re-declarations inside the window, at most @ref GnssProcessor::kGrossLosHoldoffMaxEpochs "kGrossLosHoldoffMaxEpochs" epochs).
+ *
+ * Off (the default) nothing of the three runs, no event detail changes, and the run is byte-identical.
  *
  * The epoch always emits: this is adapt-and-emit, and an epoch withhold would be
  * graded as an adaptation failure.  The per-LOS screen never drops a station or a
@@ -136,7 +165,8 @@
  * sight that RAIM already refloated this epoch has no further effect.
  */
 
-#include "network/solve/Estimator.hpp"   // NetworkEstimator (reconstructStation / labels)
+#include "network/qc/GrossLosTypes.hpp"  // GrossLosSample, GrossLosVerdict, GrossLosLeftOut
+#include "network/solve/Estimator.hpp"   // NetworkEstimator (reconstructStation)
 #include "network/driver/RunTypes.hpp"    // NetStation / StationAssembly
 #include "rinex/MultiRinexSync.hpp"      // SyncedEpoch
 
@@ -171,8 +201,8 @@ struct NetworkRunTraces;    // network/diag/RunTraces.hpp, included in the .cpp 
  *  - @c los_screened > 0, @c los_over == 0 → it screened real residuals and
  *                                            nothing cleared the bar (no
  *                                            opportunity, not no capability).
- *  - @c los_over > 0, @c declared == 0     → evidence existed but never persisted
- *                                            for @c gross_los_epochs epochs.
+ *  - @c los_over > 0, @c declared == 0     → evidence existed but never persisted, a guard held it (@c suppressed_*,
+ *                                            @c sat_los_suppressed) or the cold bound declared it (@c cold_declared).
  *
  * Every member stays at zero unless @c ctx.knobs.gl_on, so an unarmed run
  * allocates nothing and reports nothing.
@@ -202,7 +232,7 @@ struct NetworkGrossLosTallies {
     long long currently_gross = 0;   ///< Declared and not yet cleared, at run end.
     long long max_concurrent = 0;    ///< Largest simultaneous declared set over the run.
     long long rows_deweighted = 0;   ///< Code rows actually folded at the deweighted σ (counted in the assembly).
-    long long amb_refloated = 0;     ///< Ambiguity columns the declaration response reached: erased and marked pending-reseed, or held under @c network.gross_los_bound.
+    long long amb_refloated = 0;     ///< Ambiguity columns a declaration or a cold-bound erase reached: erased and marked pending-reseed, or held (gross_los_bound).
     long long iono_erased = 0;       ///< Per-LOS iono carry entries erased.
     double    r_max = 0.0;           ///< Largest standardized code residual any screened LOS reached.
     double    v_abs_max_m = 0.0;     ///< Largest |v| (metres) any screened LOS reached.
@@ -228,8 +258,8 @@ struct NetworkGrossLosTallies {
     long long emit_mark_onset = 0;    ///< Marks landed at an onset (a line of sight left the contributor set).
     long long emit_mark_reseed = 0;   ///< Marks landed at a re-seed with no onset (cold refloat, release or expiry).
     long long emit_mark_standing = 0; ///< Satellite-epochs of a standing declaration emitted unmarked.
-    long long emit_release_marked = 0;   ///< Releases (line of sight back in the set) at an epoch the satellite was marked.
-    long long emit_release_unmarked = 0; ///< Releases at an epoch the satellite was not marked (an ordinary clear).
+    long long emit_release_marked = 0;   ///< Satellite-epochs with a release or an expiry, the satellite marked then.
+    long long emit_release_unmarked = 0; ///< The same, the satellite not marked then (an ordinary clear or expiry).
     long long emit_mark_queued_withheld = 0; ///< Edge marks at an epoch the satellite was withheld or had too few contributors: queued, landing at its next emission.
     long long emit_mark_owed_set = 0;    ///< Marks owed for the next decided epoch (a re-seed's response epoch).
     long long emit_mark_late = 0;        ///< Owed marks handed to the mark queue at a later decided epoch than their edge.
@@ -250,10 +280,21 @@ struct NetworkGrossLosTallies {
     long long cold_refloats_after_hold = 0; ///< The subset of @ref cold_refloats taken after the maturity horizon opened.
     long long cold_released = 0;         ///< Releases of a cold declaration (re-coupling edges), each with a carry re-seed.
     long long cold_expired = 0;          ///< Expiries of a cold declaration, each with a carry re-seed.
-    long long cold_amb_erased = 0;       ///< Carried ambiguity entries removed by the re-erases and the re-seeds.
+    long long cold_amb_erased = 0;       ///< Carried ambiguities removed by the declarations, re-erases and re-seeds.
     double    cold_v_over_max_m = 0.0;   ///< Largest post-fit code |v| (m) over the bound.
     double    cold_v_under_max_m = 0.0;  ///< Largest post-fit code |v| (m) under the bound inside the horizon, on a line of sight not declared: the run's clean-population maximum, i.e. the bound's margin.
     std::map<std::string, long long> cold_declared_by_los;  ///< Cold declarations per "STATION:SAT".
+    // --- The tested edges (all zero unless network.gross_los_tested_edges) -----------------
+    long long te_left_out = 0;          ///< Lines of sight whose code rows the within-epoch tier left out of their declaring epoch (landed re-solves).
+    long long te_resolves = 0;          ///< Landed re-solves (at most one an epoch; none if the code test had left all out).
+    long long te_resolve_failed = 0;    ///< Re-solves that failed and were undone (the rows stayed in that epoch).
+    long long te_budget_left = 0;       ///< Epochs on which the tier's re-solve budget was spent before this class.
+    long long te_left_declared = 0;     ///< Left-out lines of sight the screen then declared (the decision taken once).
+    long long te_left_not_declared = 0; ///< Left-out lines of sight a guard of the screen then held (left out for one epoch, not declared).
+    long long te_declared_in_solve = 0; ///< Declarations with the rows still in the declaring epoch's solve (no left-out: the class did not run, failed, or the decision differed).
+    long long te_untested_epochs = 0;   ///< Epochs of a standing declaration with a clear reading that is not a test, or without the line of sight (neither counted nor reset).
+    long long te_redeclared = 0;        ///< Declarations within the re-declaration window of the line of sight's last release.
+    long long te_holdoff_max_ep = 0;    ///< Largest clear requirement the hold-off set, in epochs.
 };
 
 /**
@@ -269,7 +310,7 @@ struct NetworkGrossLosTallies {
  * level is erased at every declaration.
  *
  * The undo is exact because the fold is exact and happens in one place
- * (`Application::networkSplitStation_`), with the factor taken from the same
+ * (networkSplitStation, network/assembly/StationSplit.cpp), with the factor taken from the same
  * @c NetStation::gl_code_sigma_scale map this seam reads before republishing it.
  *
  * @param r_folded @f$|v|\sqrt{w}@f$ as measured, with the fold already in @c w.
@@ -277,37 +318,6 @@ struct NetworkGrossLosTallies {
  * @return the statistic the row would have had at its nominal σ.
  */
 double networkGrossLosUndoDeweight(double r_folded, double scale);
-
-/**
- * @brief One code row of a line of sight, as the pure decision rule sees it.
- */
-struct GrossLosSample {
-    std::string signal;      ///< The row's observation code, from its contribution tag; empty when the tag names no signal.
-    double      r{0.0};      ///< @f$|v|\sqrt{w}@f$: the residual in units of the row's own σ.
-    double      v_m{0.0};    ///< The signed residual, metres (event detail only).
-};
-
-/**
- * @brief The per-epoch verdict on one line of sight.  @see networkGrossLosAssess
- */
-struct GrossLosVerdict {
-    bool        over{false};     ///< The epoch's evidence clears the declaration bar.
-    bool        under_clear{false}; ///< Every code row sits under the clear bar (the release evidence).
-    int         n_rows{0};       ///< Code rows examined.
-    int         n_over{0};       ///< Code rows above @c k.
-    double      r_max{0.0};      ///< Largest standardized residual on the LOS.
-    double      v_abs_max{0.0};  ///< Largest |v| (metres) on the LOS.
-    std::string signals;         ///< ';'-joined distinct non-empty signal labels of the rows over @c k (event detail).
-    /// The bar this verdict was taken at: @c min_rows under the fixed rule,
-    /// @c min(min_rows, n_rows) under the available one.  Written to the
-    /// event detail so a declaration states the bar it cleared rather than the
-    /// configured constant.
-    int         min_rows_eff{0};
-    /// The evidence clears the available bar and the LOS has fewer code rows than the
-    /// configured @c min_rows: the population the fixed rule cannot reach.
-    /// Computed under either rule, so an arm with the fixed rule still reports it.
-    bool        short_over{false};
-};
 
 /**
  * @brief Pure function: adjudicate one line of sight's code rows for this epoch.
@@ -323,6 +333,9 @@ struct GrossLosVerdict {
  *    to release: a line of sight sitting there keeps its current disposition,
  *    which is what gives the hysteresis effect.  An empty row set gives
  *    @c under_clear = false for the same reason: absence is not evidence of health.
+ *
+ * It also fills @ref GnssProcessor::GrossLosVerdict::n_bands "n_bands" and @ref GnssProcessor::GrossLosVerdict::testable "testable", which only
+ * @c network.gross_los_tested_edges reads.
  *
  * @param rows        This LOS's code rows this epoch (may be empty).
  * @param k           Declaration bar, in units of the row's own σ.
@@ -366,7 +379,49 @@ struct GrossLosState {
     /// memory of a warm resume: a resumed run marks a standing declaration once, at its first
     /// epoch, which is the edge its own stream sees.
     bool   emit_out{false};
+    /// Re-declarations inside @ref GnssProcessor::kGrossLosRedeclareWindow_s "kGrossLosRedeclareWindow_s" of the last release: the hold-off's
+    /// exponent (@c network.gross_los_tested_edges only; @ref GnssProcessor::networkGrossLosNoteDeclare "networkGrossLosNoteDeclare").
+    int    redeclare_n{0};
+    /// Continuous seconds of the line of sight's last release; negative = none
+    /// (@c network.gross_los_tested_edges only; @ref GnssProcessor::networkGrossLosNoteRelease "networkGrossLosNoteRelease").
+    double last_release_s{-1.0};
+    /// Untested epochs of the standing declaration (@c network.gross_los_tested_edges only; release event
+    /// detail).  These three are not carried by the station memory of a warm resume: a resumed run starts
+    /// the hold-off afresh.
+    int    untested_ep{0};
 };
+
+/// A line of sight declared again within this many seconds of its last release takes a longer hold-off
+/// (@c network.gross_los_tested_edges).
+inline constexpr double kGrossLosRedeclareWindow_s = 1800.0;
+/// The hold-off's largest clear requirement, in tested epochs.
+inline constexpr int kGrossLosHoldoffMaxEpochs = 16;
+
+/**
+ * @brief Pure function: the clear requirement of a declaration under the growing hold-off.
+ * @param clear_epochs @c gross_los_clear_epochs (at least 1).
+ * @param redeclare_n  The line of sight's re-declarations inside the window (0 = a first declaration).
+ * @return @p clear_epochs x 2^redeclare_n, at most @ref kGrossLosHoldoffMaxEpochs and never under
+ *         @p clear_epochs.
+ */
+int networkGrossLosHoldoffClearEpochs(int clear_epochs, int redeclare_n);
+
+/**
+ * @brief Pure function: record a declaration for the hold-off.  A declaration within
+ *        @ref kGrossLosRedeclareWindow_s of the last release raises @c redeclare_n by one; a later one, or a
+ *        first one, sets it to 0.  @c untested_ep restarts.
+ * @param s     [in/out] the line of sight's carried state.
+ * @param now_s This epoch's continuous seconds (week x 604800 + TOW).
+ * @return true when the declaration fell inside the window.
+ */
+bool networkGrossLosNoteDeclare(GrossLosState& s, double now_s);
+
+/**
+ * @brief Pure function: record a release for the hold-off (@c last_release_s = @p now_s).
+ * @param s     [in/out] the line of sight's carried state.
+ * @param now_s This epoch's continuous seconds.
+ */
+void networkGrossLosNoteRelease(GrossLosState& s, double now_s);
 
 /**
  * @brief Pure function: advance one line of sight's emission-exclusion edge by one screened
@@ -460,13 +515,18 @@ enum class GrossLosEdge {
  *                      whole-station stand-down (@c network.gross_los_max_station_frac),
  *                      a stood-down satellite or a standing station-level
  *                      declaration (@c network.gross_los_station_tier).
+ * @param count_tested_only @c network.gross_los_tested_edges: while declared, a clear reading whose verdict is
+ *                      not @ref GnssProcessor::GrossLosVerdict::testable "testable" neither counts toward the release nor resets
+ *                      the clear streak (it returns @c None and adds one to @c untested_ep); a reading not
+ *                      under the release bar resets the streak whatever its bands.  False (the default)
+ *                      keeps the original rule.
  * @return the edge, if any; @c GrossLosEdge::Suppressed when a guard held a
  *         complete declaration (a population with its own run-end counter, so a
  *         guard is never silent).
  */
 GrossLosEdge networkGrossLosStep(GrossLosState& s, const GrossLosVerdict& v,
                                  int declare_epochs, int clear_epochs, double tow,
-                                 bool allow_declare = true);
+                                 bool allow_declare = true, bool count_tested_only = false);
 
 /// The edge a @ref GnssProcessor::networkGrossLosColdStep "networkGrossLosColdStep" transition produced.
 enum class GrossLosColdEdge {
@@ -554,12 +614,12 @@ enum class GrossLosPhase {
 /**
  * @brief Apply the response the decision half deferred.
  *
- * Runs at the post-harvest site: at the end of a @c Full pass, or from the
- * driver's @c Act call when the seam is split.  For every line of sight declared
- * this epoch (directly, or through a station-level declaration) it applies the
- * carry response: the erase, or the hold under @c network.gross_los_bound.  For
- * every one released or expired it drops the hold.  Under the hold, while any
- * carried level is held, it re-applies the held entries (levels and iono) over
+ * Runs at the post-harvest site: at the end of a @c Full pass, or from the driver's @c Act call when
+ * the seam is split.  For every line of sight declared this epoch (directly, or through a station-level
+ * declaration) it applies the carry response: the erase, or the hold under @c network.gross_los_bound.
+ * For every edge of the cold-start bound (declaration, re-erase, release, expiry) it erases, and sweeps
+ * every other carried ambiguity of the line of sight.  For every one released or expired it drops the hold.
+ * Under the hold, while any carried level is held, it re-applies the held entries (levels and iono) over
  * whatever the harvest re-stashed, which keeps the folded code row's residual a
  * measure of the fault rather than a random walk.
  *
@@ -580,6 +640,29 @@ struct NetworkRun;              // network/driver/Run.hpp
 struct NetworkEpoch;            // network/driver/Epoch.hpp
 
 /**
+ * @brief The lines of sight this screen would declare at this epoch on the solve @p x_s
+ *        (@c network.gross_los_tested_edges: the declaring epoch's leave-out).
+ *
+ * Called by the within-epoch tier (stage 13) on its current solve, before the emission, the carry
+ * install and the harvest.  It reads the same rows as the screen (the same walk and statistic), takes
+ * the same verdicts and applies the same declaration rules and guards on copies of the carried states:
+ * the cold-start bound inside the maturity horizon with the cold station guard, and the σ bar with its
+ * streak, the maturity horizon, the whole-station stand-down, the satellite stand-down and the station
+ * tier.  It writes nothing.  A line of sight already declared is not returned: its rows are already
+ * folded at the deweight.
+ *
+ * @param run          The run (read: ctx, config, stations, estimator).
+ * @param ep           The epoch (read: the assembly's rows and the epoch time).
+ * @param est_index_of Station to reduced-system index of the current solve (< 0 = absent).
+ * @param x_s          The current shared solution.
+ * @return One entry per line of sight that would be declared, with the verdict it would be declared on.
+ *         Empty when the screen or the key is off.
+ */
+std::vector<GrossLosLeftOut> networkGrossLosDeclaringNow(const NetworkRun& run, const NetworkEpoch& ep,
+                                                         const std::vector<int>& est_index_of,
+                                                         const Eigen::VectorXd& x_s);
+
+/**
  * @brief Run the gross-LOS screen for this epoch (the seam).
  *
  * Walks each station in the solve once, forms @f$v = y - A_s x_s - A_r x_r@f$,
@@ -587,13 +670,13 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * @c networkPostfitSigma0 reads), bins them per satellite, and
  * drives the state machine above.
  *
- * Mutates persistent carries.  The response erases (or, under
- * @c network.gross_los_bound, holds) @c ctx.entities.arcs entries and marks
- * parameter-set ambiguities pending-reseed for every declared LOS, and erases (or
- * holds) the in-block iono carry (@c LosState::iono_blk) for it.  The decision
- * rewrites the dispositions in @c ctx.entities (@c LosState::gross_los,
- * @c StationState::gross_los, @c SatelliteState::gl2_down), which the next epoch's
- * assembly reads through @c NetStation::gl_code_sigma_scale.
+ * Mutates persistent carries.  The response erases every declared LOS's carried levels
+ * (@c ArcState::amb), in-block iono (@c LosState::iono_blk) and phase colour (@c LosState::pc) and marks its
+ * ambiguities pending-reseed; under @c network.gross_los_bound it holds the levels and the iono instead and
+ * marks nothing.  The decision rewrites the dispositions @c LosState::gross_los and @c StationState::gross_los,
+ * which the next epoch's assembly reads through @c NetStation::gl_code_sigma_scale, and the satellites'
+ * @c gl2_down, @c gl2_since, @c wire_prune_pending, @c gl_mark_owed and mark bit (@c Disc::UraRetro), of which
+ * networkSolPrep reads the prune flag and the mark bit.
  * The response must therefore run after the carry harvest and before the epoch
  * stash tail; the caller places the @c Full or @c Act call immediately after
  * @ref GnssProcessor::networkPostFitRaim "networkPostFitRaim" inside the @c SB_RAIM bracket.  A @c Decide call runs
@@ -607,23 +690,23 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx),
  *            run.traces (traces), run.setup.stations (stations). Read: run.config (config_),
  *            run.log (log), run.engines.est (est).
- * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se), ep.solve.x_s
- *           (x_s), ep.assembly.asm_res (asm_res), ep.assembly.est_index_of (est_index_of),
- *           ep.clock.pl_now_s (now_s).
+ * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se), ep.solve.x_s (x_s),
+ *           ep.assembly.asm_res (asm_res), ep.assembly.est_index_of (est_index_of), ep.clock.pl_now_s (now_s),
+ *           ep.events.solve.we_code_los (we_code_los), ep.events.solve.we_gross_los (we_gross_los).
  * @param phase Which half to run. @c Full runs both in one call. (Kept explicit: its
  *     argument differs between call sites.)
  *
  * The bindings:
- *   - @p ctx = run.ctx: [in/out] knobs, carry (streaks + declared set + the two carry maps it
- *     erases from) and counters.
+ *   - @p ctx = run.ctx: [in/out] knobs, entity tables (streaks, declared set, the carries the response erases or
+ *     holds), the post-fit code test's state (its last left-outs, its quiet-onset count) and counters.
  *   - @p config_ = run.config: Live config: the @c network.gross_los_* block.
- *   - @p log = run.log: "main_log": one summary line per epoch with any edge.
- *   - @p traces = run.traces: GROSSLOS-tier events (both edges + expiry).
+ *   - @p log = run.log: "main_log": one line per epoch with a σ-bar declaration or clear and one per epoch with a
+ *     cold-bound edge (none for a σ-bar expiry, a station edge or a satellite edge alone).
+ *   - @p traces = run.traces: GROSSLOS-tier events (line-of-sight, station, satellite and emission edges).
  *   - @p se = ep.se: This epoch (week/TOW stamp).
- *   - @p stations = run.setup.stations: [in/out] names key the events;
- *     @c markPendingReseed on the station parameter set at a declaration.
- *   - @p est = run.engines.est: Estimator (reconstructStation / sharedColumnLabel; both
- *     const).
+ *   - @p stations = run.setup.stations: [in/out] names key the events; the code-scale map is republished, and
+ *     @c markPendingReseed is called on the station parameter set by the erase.
+ *   - @p est = run.engines.est: Estimator (reconstructStation, const).
  *   - @p x_s = ep.solve.x_s: Post-fit shared solution vector.
  *   - @p asm_res = ep.assembly.asm_res: Per-station assembly (A_s / A_r / y / w / pl_amb /
  *     qc_amb).
@@ -662,13 +745,13 @@ void networkGrossLosPublishScales(NetworkRunContext& ctx,
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the gross line-of-sight screen and its cold-start bound.
+ * @brief Run-end report: the gross line-of-sight screen, its cold-start bound and its tested edges.
  *
  * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
  * beside it in GrossLos.cpp, print in this order, each gated on its own knob:
  *   - networkGrossLosScreenRunEnd: the gross line-of-sight screen.
  *   - networkGrossLosColdBoundRunEnd: the gross line-of-sight screen's cold-start bound.
- *
+ *   - networkGrossLosTestedEdgesRunEnd: its tested edges (@c network.gross_los_tested_edges).
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0, or the last non-zero verdict of its sections.
  */
@@ -682,7 +765,7 @@ struct GrossLosCounters {
     /// ctx.knobs.gl_on; the denominators separate "seam never ran" from "no code row
     /// reached it" from "nothing cleared the bar" from "evidence never persisted".
     NetworkGrossLosTallies gross_los;
-    long long n_cr_gross_los          = 0;  ///< level entries erased by a gross line-of-sight declaration.  As with the RAIM attribution erase, the arc is still tracked and its next harvest re-stashes it.  Zero unless network.gross_los_screen.
+    long long n_cr_gross_los          = 0;  ///< level entries erased by a declaration or by a re-erase or re-seed of the cold bound.  The arc is still tracked and its next harvest re-stashes it.  Zero unless network.gross_los_screen.
     long long n_pc_erase_gross        = 0;  ///< entries erased by the gross line-of-sight erase
     /// Screened-epoch sequence number, the holdoff's clock.
     long long gl_seq{ 0 };

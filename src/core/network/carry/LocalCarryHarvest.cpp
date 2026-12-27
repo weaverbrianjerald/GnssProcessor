@@ -19,7 +19,9 @@
 #include "network/carry/RxCodeBiasCarry.hpp"
 #include "network/carry/RxPhaseBiasCarry.hpp"
 #include "network/carry/SlantIonoCarry.hpp"
+#include "network/carry/StationPositionPrior.hpp"
 #include "network/carry/ZwdCarry.hpp"
+#include "network/carry/CouplingAbsent.hpp"     // networkCouplingAbsentUpdate
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
@@ -88,7 +90,9 @@ void networkHarvestLocalCarries(NetworkRun& run, const NetworkEpoch& ep, EpochEv
         networkHarvestRxClock(run, ep, border, blocks);
         networkHarvestRxCbBlock(run, ep, border, blocks);
         networkHarvestRxPbBlock(run, ep, border, blocks);
+        networkHarvestRxPosition(run, ep, border, blocks);
         networkHarvestZwd(run, ep, border, blocks);
+        networkCouplingAbsentUpdate(run, ep, border);   // an absent station's rows on this stash
         networkHarvestBorderEnd(run, ep, border);
         networkHarvestRxPhaseBias(run, ep);
     }
@@ -109,6 +113,7 @@ HarvestBorder networkHarvestBorderBegin(NetworkRun& run, const NetworkEpoch& ep)
     const std::set<std::string>& shared_phase_keys = ep.pass_a.shared_phase_keys;
     const std::vector<std::pair<std::string, std::string>>& registered_code_keys = ep.columns.registered_code_keys;
     const bool   carry_cpl_cond = ctx.knobs.carry_cpl_cond;
+    spdlog::logger* const log = run.log.get();   // the one warning of a descriptor without an identity
     // ---- End of the bindings ----
     HarvestBorder border;
     // Build, once per epoch, the shared column → identity descriptor map and the
@@ -116,7 +121,7 @@ HarvestBorder networkHarvestBorderBegin(NetworkRun& run, const NetworkEpoch& ep)
     // the free shared border can be stashed in a layout-stable (identity-keyed) form.
     // Empty and unused on the legacy diagonal path → byte-identical.
     std::map<Eigen::Index, CoupledShared>& col2desc = border.col2desc;
-    Eigen::MatrixXd& cov_df = border.cov_df;   // shared covariance, datum-pinned + ensemble-gauge cols zeroed
+    Eigen::MatrixXd& cov_df = border.cov_df;   // shared covariance, datum-pinned cols zeroed
     // The clones' posterior regression on the rest of the border, once per
     // epoch (network/carry/ClockClone.hpp).  Inert off and when no clone is registered.
     ClockCloneHarvest& ccl_h = border.ccl_h;
@@ -125,20 +130,21 @@ HarvestBorder networkHarvestBorderBegin(NetworkRun& run, const NetworkEpoch& ep)
             if (col >= 0 && col < est.numShared()) col2desc.emplace(col, std::move(d));
         };
         for (const std::string& sat : registered_clock_sats) {
-            try { CoupledShared d; d.kind = SharedParamKind::Clock; d.sat = sat;
+            try { CoupledShared d; d.kind = SharedParamKind::Clock;
+                  d.id = carriedIdCounted(d.kind, sat, {}, ctx.counters, log);
                   regcol(std::move(d), est.clockColumn(sat)); } catch (...) {}
         }
         for (const auto& pk : shared_phase_keys) {
             const auto parts = StateKeys::parseSatPhaseBiasKey(pk);
             if (!parts) continue;
             try { CoupledShared d; d.kind = SharedParamKind::PhaseBias;
-                  d.sat = parts->satellite; d.signal = parts->signal;
+                  d.id = carriedIdCounted(d.kind, parts->satellite, parts->signal, ctx.counters, log);
                   regcol(std::move(d),
                          est.phaseBiasColumn(parts->satellite, parts->signal)); } catch (...) {}
         }
         for (const auto& kv : registered_code_keys) {
             try { CoupledShared d; d.kind = SharedParamKind::CodeBias;
-                  d.sat = kv.first; d.signal = kv.second;
+                  d.id = carriedIdCounted(d.kind, kv.first, kv.second, ctx.counters, log);
                   regcol(std::move(d), est.codeBiasColumn(kv.first, kv.second)); } catch (...) {}
         }
         if (config_.estimateNetworkIonoSh() && sh_model)
@@ -152,14 +158,13 @@ HarvestBorder networkHarvestBorderBegin(NetworkRun& run, const NetworkEpoch& ep)
                                  est.vtecCoeffColumn(c.n, c.m, c.trig, lay.layer)); } catch (...) {}
                 }
         // P_prev,jj, with which a departed shared column is marginalized next epoch:
-        // the datum-frame marginal variance (datum-pinned and ensemble-gauge columns
-        // exactly 0, mirroring conditionalLocalVarianceDiag's frame).
+        // the datum-frame marginal variance (datum-pinned columns exactly 0, mirroring
+        // conditionalLocalVarianceDiag's frame).
         cov_df = est.sharedCovariance();
         for (const auto& p : plan.shared_datum)
             if (p.column >= 0 && p.column < cov_df.rows()) {
                 cov_df.row(p.column).setZero(); cov_df.col(p.column).setZero();
             }
-        est.zeroPhaseGaugeColumns(cov_df);
         ccl_h = networkClockCloneHarvestBegin(ctx, est, plan.shared_datum, col2desc);
         border.desc_of_col.assign(static_cast<std::size_t>(est.numShared()), nullptr);
         for (const auto& [col, desc] : col2desc)
@@ -234,7 +239,7 @@ std::vector<CoupledShared> networkHarvestCouplingRow(const Eigen::VectorXd& row,
             const double mj = row(j);
             if (std::abs(mj) <= thr) continue;          // sparsify near-zero entries
             if (!described(j)) continue;                // col not in the enumerated shared set
-            // A datum-pinned or ensemble-gauge column is kept in the row
+            // A datum-pinned column is kept in the row
             // (coefficient and its ŝ_prev RHS term) with p_prev = 0 ("exactly
             // known"; the zeroed cov_df diagonal mirrors
             // conditionalLocalVarianceDiag's frame).  The full regression row is
@@ -387,7 +392,8 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
         && !(rxclk_blk_on && !R.pl_rxclk.empty())
         && !(rxcb_blk_on && !R.pl_cb.empty())
         && !(rpb_blk_on && !R.pl_rpb.empty())
-        && !(ctx.knobs.pc_on && !R.pl_pc.empty())) return sb;
+        && !(ctx.knobs.pc_on && !R.pl_pc.empty())
+        && !(ctx.knobs.pos_prior_on && R.pl_pos_present)) return sb;
     const std::size_t est_idx = static_cast<std::size_t>(est_index_of[i]);
     std::vector<Eigen::Index> cols;
     cols.reserve(R.pl_amb.size() + 1 + R.pl_iono.size() + R.pl_rxclk.size());
@@ -395,7 +401,7 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
     // Iono in the local block: the station's present per-LOS iono columns become
     // block indices n_amb … n_amb+k−1, appended before the ZWD so the ZWD keeps
     // its invariant that the appended column is the last row.  Every per-column
-    // solve below then gathers (N_rr⁻¹)_{c_a, icol} at no extra cost, the same
+    // solve of the kinds' harvests (networkHarvestColumn) then gathers (N_rr⁻¹)_{c_a, icol} at no extra cost, the same
     // gather that already covers the ambiguity-ambiguity terms.  R.pl_iono is
     // PASS B's record of what it pushed, so a station whose block was never built
     // keeps `cols` as it was.
@@ -404,7 +410,7 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
     if (iono_in_cols)
         for (const auto& t : R.pl_iono) cols.push_back(std::get<1>(t));
     // ZWD in the local block: the station's ZWD column becomes the block's last index,
-    // so every per-column solve below gathers its
+    // so every per-column solve of the kinds' harvests gathers its
     // (N_rr⁻¹)_{c_a, zcol} cross term at no extra cost, the same gather that
     // already covers the ambiguity-ambiguity terms.  It is appended after the
     // ambiguity columns so the pl rows keep their indices `a`; networkHarvestZwd
@@ -413,7 +419,7 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
     // Receiver clock in the local block: the station's receiver-clock (and ISB)
     // columns become the next block indices, appended after the iono columns and
     // before the ZWD so the ZWD keeps its last-row invariant.  Every per-column
-    // solve below then gathers (N_rr⁻¹)_{c_a, rcol} at no extra cost.
+    // solve of the kinds' harvests then gathers (N_rr⁻¹)_{c_a, rcol} at no extra cost.
     const Eigen::Index rxclk_row0 = static_cast<Eigen::Index>(cols.size());
     const bool rxclk_in_cols = rxclk_blk_on && !R.pl_rxclk.empty();
     if (rxclk_in_cols)
@@ -437,6 +443,12 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
     const bool pc_in_cols = ctx.knobs.pc_on && !R.pl_pc.empty();
     if (pc_in_cols)
         for (const PlPc& pp : R.pl_pc) cols.push_back(pp.col);
+    // The station's present position columns (east, north, up; network.station_position_prior),
+    // carried or born this epoch, after the phase colours and before the ZWD.
+    const Eigen::Index pos_row0 = static_cast<Eigen::Index>(cols.size());
+    if (ctx.knobs.pos_prior_on && R.pl_pos_present)
+        for (const Eigen::Index pcol : R.pl_pos)
+            if (pcol >= 0) cols.push_back(pcol);
     const bool zwd_in_cols = zwd_blk_on && R.pl_zwd_present
                              && R.pl_zwd.col >= 0;
     if (zwd_in_cols) cols.push_back(R.pl_zwd.col);
@@ -448,7 +460,7 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
     } catch (...) { return sb; }
     // Local block (network.phase_leveling_local_block or the float_kf vehicle): this
     // station-epoch's harvest cross-covariance block C(a,b) = (N_rr⁻¹)_{c_a c_b} over
-    // `cols`.  One shared_ptr per station-epoch, filled row by row below from
+    // `cols`.  One shared_ptr per station-epoch, filled row by row by the kinds' harvests from
     // each column's own n_c solve (the gather stationRegression already performs),
     // and referenced by every entry stashed at this harvest.  It is re-stashed
     // whole every epoch from the posterior, so Σ does not drift across epochs; the
@@ -466,7 +478,7 @@ StationHarvestBlock networkHarvestStationBlock(NetworkRun& run, const NetworkEpo
     }
     // ---- The station's layout, recorded once ----
     sb.ok   = true;
-    sb.span = harvestBlockSpans(iono_row0, rxclk_row0, rxcb_row0, rxpb_row0, pc_row0,
+    sb.span = harvestBlockSpans(iono_row0, rxclk_row0, rxcb_row0, rxpb_row0, pc_row0, pos_row0,
                                 static_cast<Eigen::Index>(cols.size()), zwd_in_cols);
     sb.cols = std::move(cols);
     sb.xr   = std::move(xr);
@@ -493,14 +505,16 @@ void networkHarvestBorderEnd(NetworkRun& run, const NetworkEpoch& ep, HarvestBor
 
 std::array<BlockSpan, kBlockSegmentCount> harvestBlockSpans(
     Eigen::Index iono_row0, Eigen::Index rxclk_row0, Eigen::Index rxcb_row0,
-    Eigen::Index rxpb_row0, Eigen::Index pc_row0, Eigen::Index n_cols, bool zwd_in_cols) {
+    Eigen::Index rxpb_row0, Eigen::Index pc_row0, Eigen::Index pos_row0, Eigen::Index n_cols,
+    bool zwd_in_cols) {
     const Eigen::Index z = n_cols - (zwd_in_cols ? 1 : 0);
     return {{BlockSpan{0, iono_row0},
              BlockSpan{iono_row0, rxclk_row0 - iono_row0},
              BlockSpan{rxclk_row0, rxcb_row0 - rxclk_row0},
              BlockSpan{rxcb_row0, rxpb_row0 - rxcb_row0},
              BlockSpan{rxpb_row0, pc_row0 - rxpb_row0},
-             BlockSpan{pc_row0, z - pc_row0},
+             BlockSpan{pc_row0, pos_row0 - pc_row0},
+             BlockSpan{pos_row0, z - pos_row0},
              BlockSpan{z, zwd_in_cols ? Eigen::Index{1} : Eigen::Index{0}}}};
 }
 

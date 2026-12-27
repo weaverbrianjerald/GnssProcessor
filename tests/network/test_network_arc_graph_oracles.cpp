@@ -1,4 +1,4 @@
-// Frozen oracles for filter/NetworkArcGraph (AGT-1 to AGT-4): suite NetworkArcGraphOracle.
+// Frozen oracles for network/ar/ArcGraph (AGT-1 to AGT-4): suite NetworkArcGraphOracle.
 //
 // The module replaces five pieces of legacy graph code.  Before any caller moves (AGT-2 to
 // AGT-4), each replacement is proven decision-identical against a frozen verbatim copy of the
@@ -60,6 +60,7 @@
 #include "network/carry/Coupling.hpp"
 #include "network/assembly/Responses.hpp"
 #include "network/driver/RunTypes.hpp"
+#include "network/state/CarryDisposition.hpp"   // carryFoldDecide (an old frame's phase bias)
 #include "network/state/StationParams.hpp"
 #include "logging/LogManager.hpp"
 
@@ -91,6 +92,7 @@
 #include <utility>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 namespace GnssProcessor {
 namespace {
@@ -3828,7 +3830,7 @@ struct ChainRun {
 ChainRun runLiveChainElection(NetworkRunContext& ctx, const GnssConfig& cfg, const ChainWorld& w,
                               const ChainEpoch& e, const std::shared_ptr<spdlog::logger>& log,
                               const std::set<std::pair<int, std::string>>& freed = {}, double now_s = 0.0,
-                              const std::map<std::pair<int, std::string>, std::uint8_t>& cause = {}) {
+                              const std::map<std::pair<int, std::string>, std::uint16_t>& cause = {}) {
     ChainRun r;
     r.stations.resize(w.names.size());
     for (std::size_t i = 0; i < w.names.size(); ++i) r.stations[i].name = w.names[i];
@@ -4654,16 +4656,19 @@ void perturbChainLedger(std::mt19937& rng, const ChainEpoch& e, NetworkRunContex
                 n.adm_generation       = 1;
                 n.adm_state            = GnssProcessor::ArcState::Tracking;
                 n.ep_adm_state_changed = epoch;
+                n.ep_adm_run_start     = epoch;
                 continue;
             }
             if (chance(rng, 0.03)) {   // reborn
                 ++r->adm_generation;
                 r->adm_state            = GnssProcessor::ArcState::Tracking;
                 r->ep_adm_state_changed = epoch;
+                r->ep_adm_run_start     = epoch;
             } else if (chance(rng, 0.03)) {   // a new run, or the gap and the return
                 r->adm_state = r->adm_state == GnssProcessor::ArcState::Tracking
                                    ? GnssProcessor::ArcState::Gap : GnssProcessor::ArcState::Reentered;
                 r->ep_adm_state_changed = epoch;
+                if (r->adm_state == GnssProcessor::ArcState::Reentered) r->ep_adm_run_start = epoch + 1;
             }
             if (chance(rng, 0.01)) net::putAmbFlagEp(ctx.entities, static_cast<int>(i), amb) = epoch;
         }
@@ -5130,6 +5135,67 @@ TEST(NetworkArcGraphOracle, KeptRowHasNoPruneFallbackToZero) {
             EXPECT_EQ(bed.ctx->counters.eq34_kept_held, 0) << what;
         }
         EXPECT_EQ(bed.ctx->counters.eq34_mismatch_epochs, 0) << what;
+    }
+}
+
+TEST(NetworkArcGraphOracle, KeptRowAndAnEpochWithheldRightAfterAnArcsReturn) {
+    // The path A - G01 - B - G02.  The arc B - G02 is away at epochs 4 and 5, back at 6 as a tree edge; the election of
+    // 7 runs and the epoch is withheld, so the roster audit never sees it; 8 and 9 are accepted.  The arc's phase never
+    // broke after 6: the ledger dates its run once, at the return, and every election holds the edge.  The control
+    // dates the run again at 8, where the ledger's state changed, as the stamp read it before: the election of 9 lets
+    // the edge go and reads its target again from the carry of the time before the pin.
+    LogManager lm;
+    const std::vector<std::string> names{"AAAA", "BBBB"};
+    const double lam = nominalWavelengthOfDigitM(System::GPS, '1');
+    ASSERT_GT(lam, 0.0);
+    const ChainEpoch whole = arcsChainEpoch(2, {{0, "G01"}, {1, "G01"}, {1, "G02"}});
+    const ChainEpoch away  = arcsChainEpoch(2, {{0, "G01"}, {1, "G01"}});
+    for (const bool from_return : {false, true}) {
+        const std::string what = from_return ? "dated once" : "the control, dated twice";
+        KeptBed bed = makeKeptBed(lm, true, 8300 + (from_return ? 1 : 0), names);
+        ASSERT_TRUE(bed.cfg && bed.ctx) << what;
+        ASSERT_TRUE(bed.ctx->knobs.eq34_row_kept) << what;
+        const auto& c = bed.ctx->counters;
+        for (long long ep = 1; ep <= 10; ++ep) {
+            const std::string at = what + ", epoch " + std::to_string(ep);
+            const double now_s = 30.0 * static_cast<double>(ep);
+            const bool out = ep == 4 || ep == 5;
+            bed.ctx->arc_ledger.beginEpoch(ep, now_s);
+            if (ep == 9) {
+                // The integer the edge was pinned at, and the stale chord carry the as-built rule re-reads.
+                putPrevTarget(*bed.ctx, 1, "G02", "L1C", 5.0 * lam);
+                putStaleCarry(*bed.ctx, 1, "G02", "L1C", 8.2 * lam);
+                const auto id = net::arcKey({1, "G02", "L1C"});
+                ASSERT_TRUE(id.has_value()) << at;
+                ArcRecord& rec = net::put(bed.ctx->entities.arcs, *id, &net::ArcState::ledger);
+                EXPECT_EQ(rec.ep_adm_run_start, 7) << at;       // the epoch after the return
+                EXPECT_EQ(rec.ep_adm_state_changed, 8) << at;   // Tracking, one accepted epoch late
+                if (!from_return) rec.ep_adm_run_start = rec.ep_adm_state_changed;
+            }
+            const ChainRun r = bed.elect(out ? away : whole, {}, now_s);
+            ASSERT_TRUE(r.events.phase_datum.chain) << at;
+            const ChainEdgeObs* e = keptEdge(*r.events.phase_datum.chain, 1, "G02");
+            ASSERT_EQ(e != nullptr, !out) << at;
+            if (ep == 7 || ep == 8) EXPECT_TRUE(e->row_armed) << at;   // the first election after the return holds it
+            if (ep == 9) {
+                EXPECT_TRUE(e->incumbent_same) << at;
+                EXPECT_EQ(e->row_armed, from_return) << at;
+                EXPECT_NEAR(e->target_m, (from_return ? 5.0 : 8.0) * lam, 1e-12) << at;
+                EXPECT_NEAR(e->pinmove_m, (from_return ? 0.0 : 3.0) * lam, 1e-12) << at;   // three cycles in the frame
+                EXPECT_EQ(e->step_m, from_return ? 0.0 : -e->pinmove_m) << at;
+                EXPECT_EQ(c.eq34_kept_not_ended, from_return ? 0 : 1) << at;
+                EXPECT_EQ(c.eq34_kept_from_return, from_return ? 1 : 0) << at;
+            }
+            if (ep == 10) EXPECT_TRUE(e->row_armed) << at;   // one election only, in the control too
+            if (ep == 7) continue;                           // withheld: no roster audit
+            std::set<ArcLedger::Key> admitted{{0, "G01", "L1C"}, {1, "G01", "L1C"}};
+            if (!out) admitted.insert({1, "G02", "L1C"});
+            std::vector<std::pair<ArcLedger::Key, ArcStep>> steps;
+            bed.ctx->arc_ledger.admitEpoch(admitted, steps);
+        }
+        EXPECT_EQ(c.eq34_kept_not_ended, from_return ? 0 : 1) << what;
+        EXPECT_EQ(c.eq34_kept_from_return, from_return ? 1 : 0) << what;
+        EXPECT_EQ(c.eq34_mismatch_epochs, 0) << what;
     }
 }
 
@@ -6885,8 +6951,8 @@ TEST(NetworkArcGraphOracle, RootRowPinsANewRootAtTheCarriedBiasOfTheBlockRouteAn
             lc.value_abs   = 12.375;   // a bias in the chain's frame: metres, not a fraction of a cycle
             lc.var         = 4.0;      // the block's own variance, not the collapsed one of the time link
             lc.last_seen_s = 0.0;
-            lc.coupling    = {CoupledShared{SharedParamKind::PhaseBias, "G02", "L1C", 0, 0, 'C',
-                                            /*sh_layer=*/0, /*coeff=*/-1.0, /*s_prev=*/0.25, /*p_prev=*/0.01}};
+            lc.coupling    = {gnss_test::coupledShared(SharedParamKind::PhaseBias, "G02", "L1C", 0, 0, 'C',
+                                            /*sh_layer=*/0, /*coeff=*/-1.0, /*s_prev=*/0.25, /*p_prev=*/0.01)};
             lc.blk     = blk;
             lc.blk_idx = 1;
             net::put(bed.ctx->entities.stations, StationId{1}, &net::StationState::signals, gpsRpbKey(),
@@ -7625,7 +7691,7 @@ TEST(NetworkArcGraphOracle, SlipRowDeseatsASlippedEdgeAndTheRehostRowReleasesThe
     putStaleCarry(*bed.ctx, 1, "G02", "L1C", 3.1 * lam);   // the slipped arc
     putRpbCarry(*bed.ctx, 2);
     putPbPrior(*bed.ctx, "G02");
-    const std::map<std::pair<int, std::string>, std::uint8_t> cause{{latchKey(1, "G02"), std::uint8_t{132}}};
+    const std::map<std::pair<int, std::string>, std::uint16_t> cause{{latchKey(1, "G02"), std::uint16_t{132}}};
     const ChainRun r = runLiveChainElection(*bed.ctx, *bed.cfg, bed.world, arcsChainEpoch(3, kSlipArcs),
                                             bed.log, {latchKey(1, "G02")}, 0.0, cause);
     ASSERT_TRUE(r.events.phase_datum.chain);
@@ -7724,6 +7790,27 @@ TEST(NetworkArcGraphOracle, SlipRowWithNoRehostRowLeavesTheNewEdgeAsBuilt) {
     EXPECT_EQ(slCounters(*bed.ctx)[kSlDeseated], 1);
 }
 
+// The latch's ninth cause: an arc the earthquake response restarted counts under that cause and under no other.
+TEST(NetworkArcGraphOracle, SlipRowCountsAnArcTheEarthquakeResponseFreedUnderThatCause) {
+    LogManager lm;
+    const std::vector<std::string> names{"AAAA", "BBBB"};
+    const double lam = nominalWavelengthOfDigitM(System::GPS, '1');
+    ASSERT_GT(lam, 0.0);
+    const ArcList arcs{{0, "G01"}, {1, "G01"}, {1, "G02"}};
+    KeptBed bed = makeSlipBed(lm, {"kept", "returning", "rehost", "slip"}, 8722, names);
+    ASSERT_TRUE(bed.cfg && bed.ctx);
+    bed.elect(arcsChainEpoch(2, arcs));
+    putPrevTarget(*bed.ctx, 1, "G02", "L1C", 7.0 * lam);
+    const std::map<std::pair<int, std::string>, std::uint16_t> cause{
+        {latchKey(1, "G02"), std::uint16_t{RelevelEpochState::kCauseStationOpen}}};
+    runLiveChainElection(*bed.ctx, *bed.cfg, bed.world, arcsChainEpoch(2, arcs), bed.log, {latchKey(1, "G02")}, 0.0,
+                         cause);
+    EXPECT_EQ(slCounters(*bed.ctx)[kSlReleased], 1);
+    LatchCauseCounts want{};
+    want[static_cast<std::size_t>(kLatchCauseStationOpen)] = 1;
+    EXPECT_EQ(bed.ctx->counters.eq34_sl_by_cause, want);
+}
+
 // A slipped arc with no other route stays in the tree (the second pass admits it) and the row releases it: the moved
 // side takes the slip, at the arc's previous target.  The as-built draft is kept for the observatory.
 TEST(NetworkArcGraphOracle, SlipRowReleasesASlippedEdgeNoOtherRouteCanReplaceAtItsPreviousTarget) {
@@ -7738,7 +7825,7 @@ TEST(NetworkArcGraphOracle, SlipRowReleasesASlippedEdgeNoOtherRouteCanReplaceAtI
     putPrevTarget(*bed.ctx, 1, "G02", "L1C", 7.0 * lam);
     putStaleCarry(*bed.ctx, 1, "G02", "L1C", 5.3 * lam);
     putPbPrior(*bed.ctx, "G02");
-    const std::map<std::pair<int, std::string>, std::uint8_t> cause{{latchKey(1, "G02"), std::uint8_t{64}}};
+    const std::map<std::pair<int, std::string>, std::uint16_t> cause{{latchKey(1, "G02"), std::uint16_t{64}}};
     const ChainRun r = runLiveChainElection(*bed.ctx, *bed.cfg, bed.world, arcsChainEpoch(2, arcs), bed.log,
                                             {latchKey(1, "G02")}, 0.0, cause);
     ASSERT_TRUE(r.events.phase_datum.chain);
@@ -7974,7 +8061,7 @@ TEST(NetworkArcGraphOracle, SlipRowOnAPairFamilyMovesBothBandsForASlipOnOne) {
     ASSERT_TRUE(bed.cfg && bed.ctx);
     ASSERT_TRUE(bed.ctx->knobs.eq34_pair_family);
     bed.elect(twoBandChainEpoch(3, kSlipArcs));
-    const std::map<std::pair<int, std::string>, std::uint8_t> cause{{latchKey(1, "G02"), std::uint8_t{1}}};
+    const std::map<std::pair<int, std::string>, std::uint16_t> cause{{latchKey(1, "G02"), std::uint16_t{1}}};
     const ChainRun r = runLiveChainElection(*bed.ctx, *bed.cfg, bed.world, twoBandChainEpoch(3, kSlipArcs),
                                             bed.log, {latchKey(1, "G02")}, 0.0, cause);
     ASSERT_TRUE(r.events.phase_datum.chain);
@@ -8037,6 +8124,46 @@ TEST(NetworkArcGraphOracle, SlipRowOnAPairFamilyReleasesOnlyTheLatchedBandOfAnAr
     EXPECT_EQ(obs.releases[0].signal, "L2W");
     EXPECT_EQ(r.events.phase_datum.eq34_reref, (std::set<std::pair<std::string, std::string>>{{"G02", "L2W"}}));
     EXPECT_TRUE(obs.deseats.empty());
+}
+
+// An epoch that ends without a stored solution after its election.  The tree is the incumbent all the same, so the next
+// election finds no change; the re-reference and the release stay marked until the stash and the emission of a stored
+// epoch, and the satellite's carried phase bias, still in the old frame, stays out of the fold.
+TEST(NetworkArcGraphOracle, TheMarksOfAnEpochWithoutAStoredSolutionReachTheNextOne) {
+    LogManager lm;
+    const std::vector<std::string> names{"AAAA", "BBBB"};
+    const ArcList arcs{{0, "G01"}, {1, "G01"}, {1, "G02"}};
+    KeptBed bed = makeSlipBed(lm, {"kept", "rehost", "slip"}, 8722, names, /*pair=*/true);
+    ASSERT_TRUE(bed.cfg && bed.ctx);
+    auto& carry = bed.ctx->carry;
+    bed.elect(twoBandChainEpoch(2, arcs));
+    bed.elect(twoBandChainEpoch(2, arcs));
+    carry.phase_anchor_reref.clear();   // the stash of a stored epoch
+    carry.chain_release_keys.clear();   // and its emission
+    const std::set<std::pair<std::string, std::string>> key{{"G02", "L2W"}};
+    const ChainRun r = bed.elect(twoBandChainEpoch(2, arcs), {latchKey(1, "G02", "L2W")});
+    ASSERT_TRUE(r.events.phase_datum.chain);
+    ASSERT_EQ(r.events.phase_datum.eq34_reref, key);
+    ASSERT_EQ(chainDeclaredKeys(*r.events.phase_datum.chain), key);
+    // Neither stash nor emission: the epoch was withheld.
+    const ChainRun next = bed.elect(twoBandChainEpoch(2, arcs));
+    ASSERT_TRUE(next.events.phase_datum.chain);
+    EXPECT_TRUE(next.events.phase_datum.eq34_reref.empty());
+    EXPECT_TRUE(chainDeclaredKeys(*next.events.phase_datum.chain).empty());
+    EXPECT_EQ(carry.phase_anchor_reref, key);
+    EXPECT_EQ(carry.chain_release_keys, key);
+    CarryPrior old_frame;
+    old_frame.kind   = SharedParamKind::PhaseBias;
+    old_frame.sat    = "G02";
+    old_frame.signal = "L2W";
+    old_frame.value  = 0.3;
+    old_frame.var    = 1e-6;
+    const auto fold = [&] {
+        return carryFoldDecide(*bed.ctx, NetworkEstimator{}, old_frame, 30.0, 0.0, 0.0, next.events).disposition;
+    };
+    EXPECT_EQ(fold(), CarryDisposition::Reref);
+    carry.phase_anchor_reref.clear();   // a stored epoch's stash
+    EXPECT_NE(fold(), CarryDisposition::Reref);
 }
 
 // A slip on the root's own edge: the child's subtree re-attaches elsewhere and the root stays the root, its pin as it was.
@@ -8195,7 +8322,7 @@ TEST(NetworkArcGraphOracle, SlipRowDeseatsAndReleasesExactlyTheLatchedEdgesAndEr
             perturbChainLedger(rng, e, ctx, ep);
             perturbReturning(rng, w, e, ctx);
             std::set<std::pair<int, std::string>> freed;
-            std::map<std::pair<int, std::string>, std::uint8_t> cause;
+            std::map<std::pair<int, std::string>, std::uint16_t> cause;
             // A dense latch at the first election, where most vertices are births; a sparse one after it.
             const double p_latch = ep == 0 ? 0.5 : 0.08;
             for (std::size_t i = 0; i < e.present.size(); ++i)
@@ -8486,21 +8613,21 @@ TEST(NetworkArcGraphOracle, SlipRowDeseatsAndReleasesExactlyTheLatchedEdgesAndEr
             const std::size_t kR = static_cast<std::size_t>(ChainReleaseRow::Returning);
             ASSERT_EQ(ds(kSlDeseated), static_cast<long long>(obs.deseats.size())) << at;
             long long want_family = 0;
-            std::array<long long, 8> want_cause{};
+            LatchCauseCounts want_cause{};
             for (const ChainDeseatObs& d : obs.deseats) {
                 if (!d.band_latched) ++want_family;
-                for (std::size_t c = 0; c < 8; ++c)
+                for (std::size_t c = 0; c < want_cause.size(); ++c)
                     if ((d.cause >> c) & 1u) ++want_cause[c];
             }
             for (const ChainEdgeObs& o : obs.edges) {   // the released edges count under their bits too
                 if (!o.slip_released) continue;
                 const auto fc = cause.find({o.station, StateKeys::makeAmbiguityKey(o.sat, o.signal)});
                 const unsigned bits = fc == cause.end() ? 0u : fc->second;
-                for (std::size_t c = 0; c < 8; ++c)
+                for (std::size_t c = 0; c < want_cause.size(); ++c)
                     if ((bits >> c) & 1u) ++want_cause[c];
             }
             ASSERT_EQ(ds(kSlDeseatedFamily), want_family) << at;
-            for (std::size_t c = 0; c < 8; ++c)
+            for (std::size_t c = 0; c < want_cause.size(); ++c)
                 ASSERT_EQ(ctx.counters.eq34_sl_by_cause[c] - cause0[c], want_cause[c]) << at;
             ASSERT_EQ(ds(kSlReleased), want_released) << at;
             ASSERT_EQ(ds(kSlBirth), want_birth) << at;

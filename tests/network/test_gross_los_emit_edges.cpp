@@ -227,8 +227,14 @@ TEST(GrossLosEmitEdgesInject, ACodeStepNeedsAStationASatAStepAndAWindow) {
         EXPECT_DOUBLE_EQ(ev[0].duration_s, 1800.0);
     }
     {
+        // A duration of 0 holds the step to the run end (the receiver code bias step); a
+        // negative one is refused.
         LogManager lm; GnssConfig cfg;
-        EXPECT_FALSE(loadWith(codeStepBlock(1000.0, 20.0, 0.0), cfg, lm, "cs_nowin"));
+        EXPECT_TRUE(loadWith(codeStepBlock(1000.0, 20.0, 0.0), cfg, lm, "cs_toend"));
+    }
+    {
+        LogManager lm; GnssConfig cfg;
+        EXPECT_FALSE(loadWith(codeStepBlock(1000.0, 20.0, -60.0), cfg, lm, "cs_nowin"));
     }
     {
         LogManager lm; GnssConfig cfg;

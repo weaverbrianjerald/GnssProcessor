@@ -10,35 +10,36 @@
  * The orchestrator is a list of calls, one per carried kind, in a fixed order; each kind's
  * harvest lives in the file of its carry:
  *
- *   carried state                       harvest                                  file
- *   anchor handover ledger              networkHarvestHandoverLedger             filter/NetworkLevelingCarry
- *   ambiguities (local_carry)           networkHarvestAmbiguityStation,          filter/NetworkLevelingCarry
- *                                       networkAmbiguityMonitorFeeds,
- *                                       networkPruneAmbiguities
- *   ionosphere-free variance trace      networkAmbIfTraceStation                 filter/NetworkAmbStateTrace
- *   phase colour (pc_carry)             networkHarvestPhaseColourStation,        filter/NetworkPhaseColourCarry
+ *   carried state (its entity field)    harvest                                  file
+ *   anchor handover ledger              networkHarvestHandoverLedger             network/carry/LevelingCarry
+ *   ambiguities (amb)                   networkHarvestAmbiguityStation,          network/carry/LevelingCarry
+ *                                       networkAmbiguityMonitorFeeds, networkPruneAmbiguities
+ *   ionosphere-free variance trace      networkAmbIfTraceStation                 network/diag/AmbStateTrace
+ *   phase colour (pc)                   networkHarvestPhaseColourStation,        network/carry/PhaseColourCarry
  *                                       networkPrunePhaseColour
- *   slant ionosphere (iono_blk_carry)   networkHarvestSlantIonoBlock             filter/NetworkSlantIonoCarry
- *   receiver clock (rx_clk_carry/rate)  networkHarvestRxClock                    filter/NetworkRxClockCarry
- *   receiver code bias (rx_cb_carry)    networkHarvestRxCbBlock,                 filter/NetworkRxCodeBiasCarry
+ *   slant ionosphere (iono_blk)         networkHarvestSlantIonoBlock             network/carry/SlantIonoCarry
+ *   receiver clock (rx_clk, its rate)   networkHarvestRxClock                    network/carry/RxClockCarry
+ *   receiver code bias (rx_cb)          networkHarvestRxCbBlock,                 network/carry/RxCodeBiasCarry
  *                                       networkRxCbDatumGaugeCensus,
  *                                       networkHarvestRxCbCarry
  *   eq34 receiver phase bias, in block  networkHarvestRxPbBlock                  network/carry/RxPhaseBiasCarry
- *   zenith wet delay (zwd_carry)        networkHarvestZwd, networkZwdSeamWindowStep  filter/NetworkZwdCarry
- *   eq34 receiver phase bias (rpb)      networkHarvestRxPhaseBias                filter/NetworkChainDatum
- *   the first post-resume harvest       networkResumeCouplingCensusRow,          app/NetworkWarmResume
+ *   station position (pos)              networkHarvestRxPosition                 network/carry/StationPositionPrior
+ *   zenith wet delay (zwd)              networkHarvestZwd, networkZwdSeamWindowStep  network/carry/ZwdCarry
+ *   an absent station's ZWD and rx-CB   networkCouplingAbsentUpdate              network/carry/CouplingAbsent
+ *   eq34 receiver phase bias (rpb)      networkHarvestRxPhaseBias                network/solve/ChainDatum
+ *   the first post-resume harvest       networkResumeCouplingCensusRow,          network/state/WarmResume
  *                                       networkResumeFirstEpochRetire
  *
- * The order is load-bearing (each constraint is checked by scripts/nom_hv1_verify.py):
+ * The order is load-bearing (scripts/nom_hv1_verify.py checked it at the cut; it reads the files' former places):
  *   1. The handover ledger reads each arc's first-stash variance from the previous epoch's
  *      carry, so it runs before the ambiguity stash rewrites it.
- *   2. Per station: the block layout, the ambiguity rows, the ionosphere-free trace (it reads
- *      the rows just written), then phase colour.  The shared-history notes therefore run
- *      ambiguities then phase colour per station, then kind by kind (every station's
- *      ionosphere, then receiver clock, receiver code bias, receiver phase bias and ZWD); the shared history's compression
- *      is sensitive to that order.
- *   3. The ambiguity rows read the pending-reseed mark before they clear it; RAIM and the
- *      gross line-of-sight screen run after the harvest because they set new marks.
+ *   2. Per station: the block layout (every station's first, when network.parallel_carry_harvest acts), the
+ *      ambiguity rows, the ionosphere-free trace (it reads the rows just written), then phase colour.  The
+ *      shared-history notes therefore run ambiguities then phase colour per station, then kind by kind (every
+ *      station's ionosphere, then receiver clock, receiver code bias, receiver phase bias and ZWD); the shared
+ *      history's compression is sensitive to that order.
+ *   3. The ambiguity rows read the pending-reseed mark before they clear it; RAIM and the response half
+ *      of the gross line-of-sight screen run after the harvest because they set new marks.
  *   4. The leveling clock pl_prev_now_s is advanced after every station (the stash's trace age
  *      reads the previous stamp) and before the prunes.
  *   5. Every writer of an F3 block row runs before networkHarvestBorderEnd (the clone end and
@@ -92,7 +93,7 @@ struct HarvestColumnAhead {
 struct HarvestBorder {
     std::map<Eigen::Index, CoupledShared> col2desc;  ///< Shared column -> its identity (clock, phase bias, code bias, SH coefficient).
     std::vector<const CoupledShared*> desc_of_col;   ///< The same identities by shared column (null: not in the enumerated set); the row walk's constant-time lookup into @c col2desc.
-    Eigen::MatrixXd      cov_df;  ///< The shared covariance in the datum frame: datum-pinned and ensemble-gauge columns zeroed.
+    Eigen::MatrixXd      cov_df;  ///< The shared covariance in the datum frame: datum-pinned columns zeroed.
     ClockCloneHarvest    ccl_h;   ///< Clock clones: the clones' posterior regression on the rest of the border.
     SharedHistoryHarvest shx_h;   ///< Shared history: where each harvested row's entry was written.
     /// The columns computed ahead of the walk, by estimator slot then local column; empty unless
@@ -105,9 +106,9 @@ struct HarvestBorder {
 /// block build (the carry steps of network/assembly/StationBuild.hpp) must
 /// open a block on the same station-epochs; it pairs entries by block identity and row
 /// index, not by this order.
-enum class BlockSegment : int { Amb, Iono, RxClock, RxCodeBias, RxPhaseBias, PhaseColour, Zwd };
+enum class BlockSegment : int { Amb, Iono, RxClock, RxCodeBias, RxPhaseBias, PhaseColour, RxPosition, Zwd };
 /// Number of @ref BlockSegment values (array sizing of the per-segment spans).
-inline constexpr std::size_t kBlockSegmentCount = 7;
+inline constexpr std::size_t kBlockSegmentCount = 8;
 
 /// One segment's rows of the block: its first row and its column count (0: absent).
 /// @c row0 is the segment's first block row; @c n is its column (row) count.
@@ -121,13 +122,15 @@ struct BlockSpan { Eigen::Index row0{0}; /**< First block row of the segment. */
  * @param rxcb_row0   First row of the receiver code-bias segment.
  * @param rxpb_row0   First row of the receiver phase-bias segment.
  * @param pc_row0     First row of the phase-colour segment.
+ * @param pos_row0    First row of the station position segment (network.station_position_prior).
  * @param n_cols      The block's column count, the ZWD column included.
  * @param zwd_in_cols The ZWD column is the block's last.
  * @return Each segment's {first row, column count}, in BlockSegment order.
  */
 std::array<BlockSpan, kBlockSegmentCount> harvestBlockSpans(
     Eigen::Index iono_row0, Eigen::Index rxclk_row0, Eigen::Index rxcb_row0,
-    Eigen::Index rxpb_row0, Eigen::Index pc_row0, Eigen::Index n_cols, bool zwd_in_cols);
+    Eigen::Index rxpb_row0, Eigen::Index pc_row0, Eigen::Index pos_row0, Eigen::Index n_cols,
+    bool zwd_in_cols);
 
 /**
  * @brief The run's observed spacing between two carry stamps, in seconds, or 0 when it is not a
@@ -173,14 +176,14 @@ struct StationHarvestBlock {
 /**
  * @brief Harvest, stash and prune the station-local carries from this epoch's solve.
  *
- * The table of contents above, in its order.  Writes run state only (the carried maps, the
- * service counters, the station models' reseed marks and L5B tallies, the VCE and
- * prior-residual engines); reads the epoch's solution, assembly, columns and clock.
+ * The table of contents above, in its order.  Writes run state (the carried states, the service counters, the
+ * stations' reseed marks and @c l5b tallies, the VCE and prior-residual engines), event rows and @p events.harvest;
+ * reads the epoch's solution, assembly, columns, clock and earlier events.
  * Called by networkLeveling at the SB_LEVELING spine line.
  *
- * @param run The run: its context (carry, counters, knobs), setup (stations) and engines.
- * @param ep  This epoch after the solve: solve.x_s, solve.plan, assembly, columns,
- *            pass_a.shared_phase_keys and clock (carry_warm, pl_now_s) are read.
+ * @param run The run: its context (carry, counters, knobs), setup (stations), engines and traces.
+ * @param ep  This epoch after the solve: se.time, solve.x_s, solve.plan, assembly, columns, clock (carry_warm,
+ *            pl_now_s, dt), pass_a.shared_phase_keys and events (slip, phase_datum, code_datum) are read.
  * @param events The epoch's events; writes harvest.
  */
 void networkHarvestLocalCarries(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& events);
@@ -280,7 +283,7 @@ void networkHarvestColumnsAhead(NetworkRun& run, const NetworkEpoch& ep,
  * @brief Close the border: the clones' within-station covariance into the F3 blocks, then the
  *        shared-history compression (both no-ops when their knobs are off).
  * @param run    The run (the context).
- * @param ep     This epoch (read by no statement; the seam form).
+ * @param ep     This epoch (clock.pl_now_s, the harvest's stamp for the shared-history compression).
  * @param border This harvest's border, after the last carried row.
  */
 void networkHarvestBorderEnd(NetworkRun& run, const NetworkEpoch& ep, HarvestBorder& border);

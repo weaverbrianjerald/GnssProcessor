@@ -17,7 +17,7 @@
 #include "network/carry/SharedHistory.hpp"   // sharedHistoryRowTerms
 #include "config/GnssConfigTypes.hpp"    // GlobalVtecShConfig::q_per_degree (couplingQ)
 #include "filter/StateKeySchema.hpp"     // StateKeys::parseSatPhaseBiasKey (coupling-row dump)
-#include "common/GnssIdentity.hpp"       // letterOfSat: a term's constellation letter
+#include "common/GnssIdentity.hpp"       // SatId, SignalId, ObsType: a term's typed identity
 
 #include <spdlog/spdlog.h>               // debug dump of the coupling rows (log->info)
 #include <fmt/format.h>                  // gauge-sum formatting in the coupling-row dump
@@ -32,7 +32,7 @@
 #include <utility>
 #include <vector>
 
-// The run-end reports at the end of this file:
+// The run-end reports, the PASS B serial stages and the station steps below:
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
 #include "network/runend/RunEnd.hpp"
@@ -52,17 +52,58 @@
 
 namespace GnssProcessor {
 
-Eigen::Index CouplingRowBuilder::resolveSharedCol(const CoupledShared& cs) const {
+namespace {
+
+/// The row of a term in the satellite-signal table, by the rule @c net::satSignalKey applies to
+/// the term's texts: an absent satellite is the no-satellite @c SatId{}, @p sat_wide or an absent
+/// signal is the satellite-wide @c SignalId{}, and a signal has a row only when it is a phase
+/// observable with a frequency digit and an upper-case attribute.
+/// @param id       The term's identity.
+/// @param sat_wide True for the satellite-wide row.
+/// @return The row's identity, or @c std::nullopt when the signal has none.
+std::optional<SatSignalId> sigRowOf(const CarriedId& id, bool sat_wide) {
+    const SatId s = id.sat ? *id.sat : SatId{};
+    if (sat_wide || !id.signal) return SatSignalId{s, SignalId{}};
+    const SignalId& g = id.signal->signal;
+    if (id.signal->type != ObsType::Phase || g.digit < '0' || g.digit > '9' || g.attribute < 'A'
+        || g.attribute > 'Z')
+        return std::nullopt;
+    return SatSignalId{s, SignalId{s.sys, g.digit, g.attribute}};
+}
+
+/// The constellation letter of a term's satellite, or '\0' when it has none.
+/// @param cs The term.
+/// @return The letter.
+char letterOfTerm(const CoupledShared& cs) { return cs.id.sat ? cs.id.sat->letter() : '\0'; }
+
+/// The column of a term whose key is already built (@p key: carryKeyOf(cs.kind, cs.id), or none), as
+/// CouplingRowBuilder::resolveSharedCol gives it: a satellite term with a key through the estimator's
+/// typed index; SH-VTEC and a term without a key by text; -1 when the column is not registered.
+Eigen::Index sharedColOfKeyed(const NetworkEstimator& est, const CoupledShared& cs,
+                              const std::optional<CarryKey>& key) {
+    // A satellite term with a typed key: the estimator's typed index, no key text and no throw
+    // (-1 exactly where the text lookup below throws).
+    if (cs.kind != SharedParamKind::VtecSh && key) return est.sharedColumnOf(key->packed);
     try {
+        // SH-VTEC, and a term without a key (no identity): the lookups by text, as before.
         switch (cs.kind) {
-            case SharedParamKind::Clock:     return est.clockColumn(cs.sat);
-            case SharedParamKind::PhaseBias: return est.phaseBiasColumn(cs.sat, cs.signal);
-            case SharedParamKind::CodeBias:  return est.codeBiasColumn(cs.sat, cs.signal);
+            case SharedParamKind::Clock:     return est.clockColumn(cs.id.satText());
+            case SharedParamKind::PhaseBias: return est.phaseBiasColumn(cs.id.satText(), cs.id.signalText());
+            case SharedParamKind::CodeBias:  return est.codeBiasColumn(cs.id.satText(), cs.id.signalText());
             case SharedParamKind::VtecSh:
                 return est.vtecCoeffColumn(cs.n, cs.m, cs.trig, cs.sh_layer);
         }
     } catch (...) {}
     return -1;  // departed (unregistered this epoch)
+}
+
+}  // namespace
+
+Eigen::Index CouplingRowBuilder::resolveSharedCol(const CoupledShared& cs) const {
+    // SH-VTEC never takes a key: it is looked up by its coefficient (n, m, trig, layer).
+    const std::optional<CarryKey> key =
+        cs.kind != SharedParamKind::VtecSh ? carryKeyOf(cs.kind, cs.id) : std::optional<CarryKey>{};
+    return sharedColOfKeyed(est, cs, key);
 }
 
 double CouplingRowBuilder::couplingQ(const CoupledShared& cs) const {
@@ -71,7 +112,7 @@ double CouplingRowBuilder::couplingQ(const CoupledShared& cs) const {
         case SharedParamKind::CodeBias:  return q_cb;
         case SharedParamKind::PhaseBias:
             return (pb_q_classes != nullptr && pb_q_sats != nullptr)
-                       ? networkPhaseBiasQ(*pb_q_classes, *pb_q_sats, cs.sat, cs.signal, q_pb)
+                       ? networkPhaseBiasQ(*pb_q_classes, *pb_q_sats, cs.id.satText(), cs.id.signalText(), q_pb)
                        : q_pb;   // both set when a class or the band-5 drift estimate is armed
         case SharedParamKind::VtecSh: {
             // Per-layer q ladder.  It must stay consistent with the injector's
@@ -132,9 +173,11 @@ bool CouplingRowBuilder::tuReinitSince(const CoupledShared& cs, double since_s) 
     // folding it as a full-weight present term injects that step as row bias,
     // whether or not the border time update is armed.
     if (!carry_cpl_tu && !carry_cpl_reinit) return false;
-    const auto hit = [&](const std::string& sig) {
+    const auto hit = [&](bool sat_wide) {
+        const std::optional<SatSignalId> row = sigRowOf(cs.id, sat_wide);
+        if (!row) return false;
         const std::map<SharedParamKind, double>* h =
-            net::getSig(sat_signals, cs.sat, sig, &net::SatSignalState::tu_reinit);
+            net::get(sat_signals, *row, &net::SatSignalState::tu_reinit);
         if (!h) return false;
         const auto it = h->find(cs.kind);
         return it != h->end() && it->second > since_s;
@@ -143,14 +186,14 @@ bool CouplingRowBuilder::tuReinitSince(const CoupledShared& cs, double since_s) 
     // moves for many reasons and cannot show whether the per-signal widening acts;
     // this counter counts only the terms this rule diverts, i.e. where the exact
     // (kind, sat, signal) probe fires and the sat-wide probe would not.
-    if (carry_cpl_reinit && !cs.signal.empty() && hit(cs.signal) && !hit(std::string{}))
+    if (carry_cpl_reinit && cs.id.signal && hit(false) && !hit(true))
         ++R.cpl_reinit_diverted;
-    // The clock-QC feeds mark a whole satellite (empty signal = sat-wide wildcard);
-    // the realization-step feeds mark one (sat, signal) family.  Probing the exact
+    // The clock-QC and datum-slip feeds mark a whole satellite (empty signal = sat-wide wildcard);
+    // the other realization-step feeds mark one (sat, signal) family.  Probing the exact
     // key first and the wildcard second reproduces the sat-wide matching when only
     // the sat-wide feeds are populated.
-    if (!carry_cpl_reinit) return hit(std::string{});
-    return hit(cs.signal) || (!cs.signal.empty() && hit(std::string{}));
+    if (!carry_cpl_reinit) return hit(true);
+    return hit(false) || (cs.id.signal && hit(true));
 }
 
 bool CouplingRowBuilder::readmitDiverted(const CoupledShared& cs) {
@@ -160,8 +203,8 @@ bool CouplingRowBuilder::readmitDiverted(const CoupledShared& cs) {
     // still settling from the cold seed, so conditioning a stiff carried row on it
     // injects that settling as row bias (and F3's dense L⁻¹ then mixes it into every
     // ambiguity of the station block).
-    if (!sats || cs.kind == SharedParamKind::VtecSh || cs.sat.empty()) return false;
-    const long long* until = net::getSat(*sats, cs.sat, &net::SatelliteState::readmit_marg);
+    if (!sats || cs.kind == SharedParamKind::VtecSh || !cs.id.sat) return false;
+    const long long* until = net::get(*sats, *cs.id.sat, &net::SatelliteState::readmit_marg);
     if (!until || loop_ep >= *until) return false;
     ++R.cpl_readmit_diverted;
     return true;
@@ -174,18 +217,20 @@ ContributionKind localBlockColKind(const LocalBlockCol& c) {
     if (c.is_rx_cb)  return ContributionKind::BlockRxCbCarry;
     if (c.is_rx_pb)  return ContributionKind::BlockRxPbCarry;
     if (c.is_pc)     return ContributionKind::BlockPhaseColourCarry;
+    if (c.is_rx_pos) return ContributionKind::BlockRxPositionCarry;
     return ContributionKind::BlockAmbiguityCarry;
 }
 
 void CouplingRowBuilder::buildCplRow(Eigen::Index col, double x_lin_val,
                                      const LocalCarry& lc, double var_eff,
-                                     double gap, const SatId& sat, const SignalId& signal) {
+                                     double gap, const SatId& sat, const SignalId& signal,
+                                     RowVarParts* parts) {
     // Scalar path.  The loop body lives in scalarRowIngredients so that the
     // F3 block path shares it; the operations and their order are those of the
     // former inline sequence, so the scalar path is byte-identical to it.
     PendCplRow row;
     double sigma2 = 0.0;
-    if (!scalarRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2)) return;
+    if (!scalarRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2, nullptr, parts)) return;
     row.w = 1.0 / sigma2;
     row.tag = RowTag{ContributionKind::CouplingScalar, sat, signal};
     crows.push_back(std::move(row));
@@ -194,7 +239,7 @@ void CouplingRowBuilder::buildCplRow(Eigen::Index col, double x_lin_val,
 bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val,
                                               const LocalCarry& lc, double var_eff,
                                               double gap, PendCplRow& row, double& sigma2,
-                                              CouplingExactRow* xr_keep) {
+                                              CouplingExactRow* xr_keep, RowVarParts* parts) {
     // A row harvested at the stash the dense block belongs to takes the exact
     // route; any other row (harvested earlier, so its regression is on an older border
     // than P describes) keeps the time-update route below, counted.  Off: cxu is null and
@@ -203,7 +248,7 @@ bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val
         if (!cxu->ok) {
             ++R.cxu.rows_unfactored;
         } else if (std::abs(lc.last_seen_s - cxu->stash_s) <= 1e-6) {
-            return exactRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2, xr_keep);
+            return exactRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2, xr_keep, parts);
         } else {
             ++R.cxu.rows_stale;
         }
@@ -224,8 +269,8 @@ bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val
     // reinit or frame step, or by the re-admission window) perturb the coefficient
     // vector in the same way.
     const auto note_trunc = [&](const CoupledShared& cs) {
-        if (carry_cpl_gauge && !cs.sat.empty() && cs.kind != SharedParamKind::VtecSh)
-            trunc[{letterOfSat(cs.sat), static_cast<int>(cs.kind)}] += cs.coeff;
+        if (carry_cpl_gauge && cs.id.sat && cs.kind != SharedParamKind::VtecSh)
+            trunc[{letterOfTerm(cs), static_cast<int>(cs.kind)}] += cs.coeff;
     };
     for (const CoupledShared& cs : lc.coupling) {
         const Eigen::Index c = resolveSharedCol(cs);
@@ -267,15 +312,11 @@ bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val
                 m = kap * cs.coeff;
                 ++R.cpl_terms_shrunk;
             }
-            ents.push_back(TuEnt{c, m, cs.coeff, cs.s_prev,
-                                 cs.sat.empty() ? '\0' : letterOfSat(cs.sat),
-                                 cs.kind});
+            ents.push_back(TuEnt{c, m, cs.coeff, cs.s_prev, letterOfTerm(cs), cs.kind});
             continue;
         }
         if (buffer_all) {   // unshrunk, but routed through the buffer
-            ents.push_back(TuEnt{c, cs.coeff, cs.coeff, cs.s_prev,
-                                 cs.sat.empty() ? '\0' : letterOfSat(cs.sat),
-                                 cs.kind});
+            ents.push_back(TuEnt{c, cs.coeff, cs.coeff, cs.s_prev, letterOfTerm(cs), cs.kind});
             continue;
         }
         row.shared.emplace_back(c, cs.coeff);
@@ -291,16 +332,92 @@ bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val
     // Off the exact route the history columns are not this row's
     // generation, so its history terms are marginalized at their harvest variance.
     if (shx) sharedHistoryRowTerms(*shx, lc, nullptr, dep_var, R.cxu);
-    sigma2 = var_eff + dep_var + tu_var;
+    const RowVarParts vp{dep_var, tu_var, 0.0, false};
+    sigma2 = rowVarSigma2(var_eff, vp);
     if (!(sigma2 > 0.0) || !std::isfinite(rhs)) return false;  // skip: σ² ≤ 0 or non-finite RHS
     row.y = rhs;
+    if (parts) *parts = vp;
     return true;
 }
+
+namespace {
+
+/// Per-column sums of one coupling row, kept as the additions in the order they are made.
+///
+/// @ref sortedInto gives one (column, sum) per column in ascending column order, each sum formed
+/// from 0.0 in the order its additions were made: the values and the order a
+/// std::map<Eigen::Index, double> filled with operator[] += would give, without a tree node
+/// per column.
+struct RowColumnSums {
+    std::vector<std::tuple<Eigen::Index, int, double>> adds;   ///< (column, order added, addend)
+
+    /// @brief Forget every addition (a new row).
+    void clear() { adds.clear(); }
+
+    /// @brief Add @p m to column @p c.
+    /// @param c The shared column.
+    /// @param m The addend.
+    void add(Eigen::Index c, double m) { adds.emplace_back(c, static_cast<int>(adds.size()), m); }
+
+    /**
+     * @brief The sums by column, into @p out (cleared first).  Sorts the additions in place by
+     *        column and then by the order added, which is the order a stable sort by column
+     *        gives, without the stable sort's buffer; each column's additions are summed in the
+     *        order they were made.
+     * @param out One (column, sum) per column, ascending.
+     */
+    void sortedInto(std::vector<std::pair<Eigen::Index, double>>& out) {
+        std::sort(adds.begin(), adds.end(), [](const auto& x, const auto& y) {
+            return std::get<0>(x) != std::get<0>(y) ? std::get<0>(x) < std::get<0>(y)
+                                                    : std::get<1>(x) < std::get<1>(y);
+        });
+        out.clear();
+        for (const auto& [c, seq, m] : adds) {
+            if (out.empty() || out.back().first != c) out.emplace_back(c, 0.0);
+            out.back().second += m;
+        }
+    }
+};
+
+/// Per-constellation sums of one coupling row (a handful of letters), ascending by letter;
+/// each sum is formed from 0.0 in the order its additions were made, as a std::map<char, double>
+/// filled with operator[] += would hold it.
+struct RowLetterSums {
+    std::vector<std::pair<char, double>> sums;   ///< (letter, sum), ascending by letter
+
+    /// @brief Forget every sum (a new row).
+    void clear() { sums.clear(); }
+
+    /// @brief Add @p d to letter @p cc.
+    /// @param cc The constellation letter ('\0' for none).
+    /// @param d  The addend.
+    void add(char cc, double d) {
+        auto it = std::lower_bound(sums.begin(), sums.end(), cc,
+                                   [](const auto& e, char k) { return e.first < k; });
+        if (it == sums.end() || it->first != cc) it = sums.insert(it, {cc, 0.0});
+        it->second += d;
+    }
+};
+
+/// The working storage of one exact coupling row, one set per thread (thread_local in
+/// exactRowIngredients), reused row to row so that a station's rows allocate nothing once the
+/// buffers have grown.  Every member is cleared (or written whole) at the start of each row,
+/// before it is read, so a row that failed or returned early leaves nothing the next row reads.
+struct ExactRowScratch {
+    RowColumnSums emit;                                   ///< the row's coefficients per column
+    RowLetterSums out_clk_def;                            ///< clock-family deficit outside the block
+    RowLetterSums def;                                    ///< the deficit onto the pivots
+    std::vector<std::pair<int, double>> pterms;           ///< the stashed dense terms
+    std::vector<std::pair<Eigen::Index, double>> sums;    ///< the per-column sums, ascending
+    CouplingExactRow xr;                                  ///< the row's exact update
+};
+
+}  // namespace
 
 bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
                                              const LocalCarry& lc, double var_eff,
                                              double gap, PendCplRow& row, double& sigma2,
-                                             CouplingExactRow* xr_keep) {
+                                             CouplingExactRow* xr_keep, RowVarParts* parts) {
     const CouplingExactEpoch& xe = *cxu;
     CouplingExactCounters& X = R.cxu;
     row.local_col = col;
@@ -309,9 +426,18 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     double tu_var  = 0.0;                    // Σ M²·κ·q over the scalar terms (no dense row; SH)
     // Every coefficient is accumulated per column: the dense spread over S, a pinned term
     // and the pivot's deficit can land on one column, and the append assigns (does not add).
-    std::map<Eigen::Index, double> emit;
-    std::map<char, double> out_clk_def;      // clock-family deficit of the terms outside the block
-    std::vector<std::pair<int, double>> pterms;
+    // The storage is the thread's, cleared here at the row's start (never at its end).
+    thread_local ExactRowScratch w;
+    RowColumnSums& emit = w.emit;
+    emit.clear();
+    RowLetterSums& out_clk_def = w.out_clk_def;   // clock-family deficit of the terms outside the block
+    out_clk_def.clear();
+    RowLetterSums& def = w.def;
+    def.clear();
+    std::vector<std::pair<int, double>>& pterms = w.pterms;
+    pterms.clear();
+    std::vector<std::pair<Eigen::Index, double>>& sums = w.sums;
+    sums.clear();
     for (const CoupledShared& cs : lc.coupling) {
         if (cs.kind == SharedParamKind::VtecSh) {
             // Never in the dense block: the time-update treatment, unchanged.
@@ -331,12 +457,14 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
                 m = kap * cs.coeff;
                 ++R.cpl_terms_shrunk;
             }
-            emit[c] += m;
+            emit.add(c, m);
             rhs += m * cs.s_prev;
             continue;
         }
-        const std::string key = sharedCarryKey(cs.kind, cs.sat, cs.signal);
-        const auto pit = xe.p_of_key.find(key);
+        // The term's carried key, from its typed identity (no parse); a term without a satellite
+        // has no stashed row and no fold inflation.
+        const std::optional<CarryKey> key = carryKeyOf(cs.kind, cs.id);
+        const auto pit = key ? xe.p_of_key.find(*key) : xe.p_of_key.end();
         if (pit != xe.p_of_key.end()) {
             // A stashed dense key: the one rule (S updated, D re-attributed).
             pterms.emplace_back(pit->second, cs.coeff);
@@ -352,34 +480,34 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
             }
             continue;
         }
-        const char cc      = cs.sat.empty() ? '\0' : letterOfSat(cs.sat);
+        const char cc      = letterOfTerm(cs);
         const bool is_clk  = (cs.kind == SharedParamKind::Clock);
-        const Eigen::Index c = resolveSharedCol(cs);
+        const Eigen::Index c = sharedColOfKeyed(est, cs, key);   // the key built above (never SH-VTEC here)
         if (!(cs.p_prev > 0.0)) {
             // Datum-pinned: exactly known, kept as harvested.
             if (c < 0) {
-                if (is_clk) out_clk_def[cc] += cs.coeff;
+                if (is_clk) out_clk_def.add(cc, cs.coeff);
                 ++X.terms_out_departed;
                 ++R.cpl_terms_departed;
                 continue;
             }
             ++X.terms_pinned;
             ++R.cpl_terms_present;
-            emit[c] += cs.coeff;
+            emit.add(c, cs.coeff);
             rhs += cs.coeff * cs.s_prev;
             continue;
         }
         if (c < 0 || tuReinitSince(cs, lc.last_seen_s) || readmitDiverted(cs)) {
             // No dense row and not carried into this epoch: marginalized, as the scalar path does.
             dep_var += cs.coeff * cs.coeff * cs.p_prev;
-            if (is_clk) out_clk_def[cc] += cs.coeff;
+            if (is_clk) out_clk_def.add(cc, cs.coeff);
             ++X.terms_out_departed;
             ++R.cpl_terms_departed;
             continue;
         }
         // Present with no dense row (the fold's diagonal leftover): the time update's kappa at the
         // inflation the fold applies to that key, where the mirror has it.
-        const auto qo = xe.q_outside.find(key);
+        const auto qo = key ? xe.q_outside.find(*key) : xe.q_outside.end();
         const double qj = (qo != xe.q_outside.end()) ? qo->second : couplingQ(cs) * gap;
         double m = cs.coeff;
         if (qj > 0.0) {
@@ -388,13 +516,14 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
             m = kap * cs.coeff;
             ++R.cpl_terms_shrunk;
         }
-        if (is_clk) out_clk_def[cc] += cs.coeff - m;
+        if (is_clk) out_clk_def.add(cc, cs.coeff - m);
         ++X.terms_out_scalar;
         ++R.cpl_terms_present;
-        emit[c] += m;
+        emit.add(c, m);
         rhs += m * cs.s_prev;
     }
-    CouplingExactRow xr = couplingExactRow(xe, pterms);
+    CouplingExactRow& xr = w.xr;
+    couplingExactRow(xe, pterms, xr);   // writes every field of xr
     if (!xr.ok) {
         ++X.rows_unfactored;
         return false;                        // non-finite update: the row is not emitted
@@ -402,7 +531,7 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     for (Eigen::Index s = 0; s < xe.nS(); ++s) {
         const double m = xr.m_new(s);
         if (m == 0.0) continue;
-        emit[xe.col_of_s[static_cast<std::size_t>(s)]] += m;
+        emit.add(xe.col_of_s[static_cast<std::size_t>(s)], m);
         rhs += m * xe.shat_s(s);
         X.shrink_abs_sum += std::abs(xr.m_s(s) - m);
     }
@@ -418,13 +547,16 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     // The clock-family deficit onto the constellation's pinned pivot: the row keeps its
     // harvest identity along the declared clock gauge (the only null direction the rank
     // gate declares here), so the gate sees the same null space as without the projection.
-    std::map<char, double> def = xr.clk_deficit;
-    for (const auto& [cc, d] : out_clk_def) def[cc] += d;
-    for (const auto& [cc, d] : def) {
+    // def starts each letter at 0.0 + d where it was a copy of d: the two differ only for d = -0.0,
+    // which the d == 0.0 test below skips either way and whose sum with a non-zero addend is equal,
+    // so no output moves.
+    for (const auto& [cc, d] : xr.clk_deficit) def.add(cc, d);
+    for (const auto& [cc, d] : out_clk_def.sums) def.add(cc, d);
+    for (const auto& [cc, d] : def.sums) {
         if (d == 0.0) continue;
         const auto pv = xe.pivot.find(cc);
         if (pv == xe.pivot.end()) {
-            // The stash's pivot left the layout (its satellite set, or a pivot handover):
+            // No clock column for the stash's pivot this epoch, or none recorded (a handover alone keeps the column):
             // spread the deficit evenly over the constellation's present clock columns in S,
             // which keeps the row's clock-family sum at its harvest value and so its
             // blindness to the declared gauge (the gauge restore, used only here).  With no
@@ -441,46 +573,88 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
             }
             const double share = d / static_cast<double>(cs.size());
             for (Eigen::Index s : cs) {
-                emit[xe.col_of_s[static_cast<std::size_t>(s)]] += share;
+                emit.add(xe.col_of_s[static_cast<std::size_t>(s)], share);
                 rhs += share * xe.shat_s(s);
             }
             ++X.gauge_spread;
             continue;
         }
-        emit[pv->second.first] += d;
+        emit.add(pv->second.first, d);
         rhs += d * pv->second.second;
         ++X.gauge_held;
     }
     // The row's terms on the shared-history columns (constant, no walk, prior
     // mean 0, so the right-hand side does not move; no gauge member, so no deficit); a stale
     // generation or a column not registered marginalizes them.  No-op off.
-    if (shx) sharedHistoryRowTerms(*shx, lc, &emit, dep_var, X);
+    // The history adds come after every other addition, as they always did; it takes the
+    // map form of the sums.
+    emit.sortedInto(sums);
+    if (shx) {
+        std::map<Eigen::Index, double> emit_map(sums.begin(), sums.end());
+        sharedHistoryRowTerms(*shx, lc, &emit_map, dep_var, X);
+        sums.assign(emit_map.begin(), emit_map.end());
+    }
     if (xr.var_raw < 0.0) ++X.var_negative;
     X.var_add_sum += xr.var_add;
     ++X.rows_exact;
     row.shared.clear();
-    row.shared.reserve(emit.size());
-    for (const auto& [c, m] : emit)
+    row.shared.reserve(sums.size());
+    for (const auto& [c, m] : sums)
         if (m != 0.0) row.shared.emplace_back(c, m);
     X.terms_emitted += static_cast<long long>(row.shared.size());
-    sigma2 = var_eff + dep_var + tu_var + xr.var_add;
+    const RowVarParts vp{dep_var, tu_var, xr.var_add, true};
+    sigma2 = rowVarSigma2(var_eff, vp);
     if (!(sigma2 > 0.0) || !std::isfinite(rhs)) return false;
     row.y = rhs;
+    if (parts) *parts = vp;
     if (xr_keep) *xr_keep = std::move(xr);   // the pair term reads it in the block
     return true;
 }
 
+void couplingRowBuilderArm(CouplingRowBuilder& cb, const NetworkRunContext& ctx) {
+    // Re-admission re-coupling edge (network.readmit_coupling_marg_ep): the
+    // open marginalization windows (written serially at the stash, read-only
+    // here).
+    if (ctx.knobs.readmit_marg_ep > 0 && net::present(ctx.entities.sats, &net::SatelliteState::readmit_marg) > 0) {
+        cb.sats = &ctx.entities.sats;   // readmit_marg
+        cb.loop_ep      = static_cast<long long>(ctx.counters.n_loop_epochs);
+    }
+    // The exact time update's epoch inputs (built serially before PASS B
+    // by networkCouplingExactPrepare; read-only here).
+    if (ctx.knobs.carry_cpl_exact) {
+        // The rows read the copy with each cloned clock on its clone
+        // when it was built this epoch (rows_on is false off and on any epoch it
+        // was not); the exact time update's own epoch otherwise.
+        cb.cxu       = ctx.carry.ccl.rows_on ? &ctx.carry.ccl.rows_epoch
+                                             : &ctx.carry.cxu_epoch;
+        cb.cxu_cross = ctx.knobs.carry_cpl_exact_cross;
+        if (ctx.knobs.carry_cpl_shx) cb.shx = &ctx.carry.shx;
+    }
+    // The phase-bias process-noise classes (network.sat_phase_bias_q_classes): the coupling rows read each
+    // phase-bias term's rate by its satellite's block (written at setup, read-only here).  Unarmed: q_pb.
+    if (!ctx.knobs.pb_q_classes.empty() || ctx.knobs.pb_drift.enable) {   // the classes, or the band-5 drift
+        cb.pb_q_classes = &ctx.knobs.pb_q_classes;
+        cb.pb_q_sats    = &ctx.entities.sats;
+    }
+}
+
 bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols) {
-    // Local block (F3, network.phase_leveling_local_block, SPEC_amb_iono_split_overcount).
+    // Local block (F3: the float vehicle, or network.phase_leveling_local_block; SPEC_amb_iono_split_overcount).
     //
-    // (1) Per column, the scalar-path ingredients, i.e. the row buildCplRow would
-    //     have emitted for it: +1/local, the present shared terms (κ-shrunk by the
-    //     time update, gauge-restored), the RHS, and
-    //     σ² = var_eff + Σ_departed M²P_prev + Σ_present M²κqΔt.  The departed terms
-    //     stay per row, on Σ's diagonal, as on the scalar path.  A column refused by
-    //     the scalar screen is dropped from the block and counted.
+    // (1) Per column, the row buildCplRow would have emitted for it (scalarRowIngredients): +1/local,
+    //     the present shared terms (re-expressed by the exact update, or on the scalar route
+    //     κ-shrunk by the time update and gauge-restored), the RHS, and σ² = var_eff +
+    //     Σ_departed M²P_prev + Σ_present M²κqΔt, on the exact route plus its addend M'BM.  The
+    //     departed terms stay per row, on Σ's diagonal, as on the scalar path.  A column refused
+    //     by the scalar screen is dropped from the block and counted.
     // xr: the row's exact-route result, kept only for the pair term (ok false otherwise).
-    struct Ing { PendCplRow row; double sigma2{0.0}; const LocalBlockCol* c{nullptr}; CouplingExactRow xr; };
+    struct Ing {
+        PendCplRow row;
+        double sigma2{0.0};
+        const LocalBlockCol* c{nullptr};
+        CouplingExactRow xr;
+        RowVarParts parts;   ///< The parts of sigma2 besides the column's variance (kept for the position columns).
+    };
     const bool wsx = cxu_cross && cxu != nullptr && cxu->ok;
     std::vector<Ing> ing;
     ing.reserve(cols.size());
@@ -488,10 +662,11 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
         Ing g;
         g.c = &c;
         if (!scalarRowIngredients(c.col, c.x_lin, *c.lc, c.var_eff, c.gap, g.row, g.sigma2,
-                                  wsx ? &g.xr : nullptr)) {
+                                  wsx ? &g.xr : nullptr, c.is_rx_pos ? &g.parts : nullptr)) {
             ++R.pl_blk_col_refused;
             if (c.is_pc) R.pc_refused.push_back(c.col);   // the injector backstops it
             if (c.is_rx_cb) R.rxcb_refused.push_back(c.col);   // not a fold
+            if (c.is_rx_pos) R.pos_refused.push_back(c.col);   // the backstop row covers it
             continue;
         }
         // The ZWD column (B9-in-block) is counted only after it survives the scalar
@@ -510,6 +685,7 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
         }
         if (c.is_rx_cb) ++R.pl_blk_rxcb_cols;   // RXCB-IN-BLOCK, same rule
         if (c.is_rx_pb) ++R.pl_blk_rxpb_cols;   // the receiver phase bias in the block, same rule
+        if (c.is_rx_pos) ++R.pl_blk_pos_cols;   // the station position offsets, same rule
         ing.push_back(std::move(g));
     }
     const Eigen::Index n = static_cast<Eigen::Index>(ing.size());
@@ -654,6 +830,10 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
         row.tag = blk.rows[static_cast<std::size_t>(k)].tag;   // the primary column's
         crows.push_back(std::move(row));
     }
+    // The position columns' variance parts, for an opening in the in-epoch re-solve (the rows of a block
+    // that was not positive definite are not kept: their fallback records its own).
+    for (const Ing& g : ing)
+        if (g.c->is_rx_pos) R.pos_var_parts.emplace_back(g.c->col, g.parts);
     R.pl_blk = std::move(blk);
     ++R.pl_blk_blocks;
     R.pl_blk_rows += n;
@@ -663,10 +843,10 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
 }
 
 void CouplingRowBuilder::appendCouplingRows() {
-    // Batch-append the coupling rows to this station's block (one conservativeResize, as
-    // appendShIonoRows does).  R.carry_cols is left empty so that the serial consume
-    // skips addStationPrior; the coupling lives entirely in R.A_s/R.A_r, consumed by
-    // addStation.
+    // Batch-append the coupling rows to this station's block (grown once, as in networkAppendShIonoRows).
+    // The coupling lives entirely in R.A_s/R.A_r, consumed by addStation, and adds nothing to
+    // R.carry_cols: that channel holds the diagonal priors only (ring-fix holds, an oracle pin, the
+    // receiver code-bias rows outside the block), which the serial consume folds with addStationPrior.
     const Eigen::Index add = static_cast<Eigen::Index>(crows.size());
     if (add > 0) {
         const Eigen::Index m0 = R.A_s.rows();
@@ -760,20 +940,21 @@ void foldAndDumpCouplingRows(bool carry_cpl_cond,
     std::map<Eigen::Index, CoupledShared> cpl_col2desc_dbg;
     if (carry_cpl_cond && n_cpl_row_dump > 0) {
         for (const std::string& sat : registered_clock_sats) {
-            try { CoupledShared d; d.kind = SharedParamKind::Clock; d.sat = sat;
+            try { CoupledShared d; d.kind = SharedParamKind::Clock;
+                  d.id = carriedIdOf(sat, {}).value_or(CarriedId{});
                   cpl_col2desc_dbg.emplace(est.clockColumn(sat), std::move(d)); } catch (...) {}
         }
         for (const auto& pk : shared_phase_keys) {
             const auto parts = StateKeys::parseSatPhaseBiasKey(pk);
             if (!parts) continue;
             try { CoupledShared d; d.kind = SharedParamKind::PhaseBias;
-                  d.sat = parts->satellite; d.signal = parts->signal;
+                  d.id = carriedIdOf(parts->satellite, parts->signal).value_or(CarriedId{});
                   cpl_col2desc_dbg.emplace(
                       est.phaseBiasColumn(parts->satellite, parts->signal), std::move(d)); } catch (...) {}
         }
         for (const auto& kv : registered_code_keys) {
             try { CoupledShared d; d.kind = SharedParamKind::CodeBias;
-                  d.sat = kv.first; d.signal = kv.second;
+                  d.id = carriedIdOf(kv.first, kv.second).value_or(CarriedId{});
                   cpl_col2desc_dbg.emplace(
                       est.codeBiasColumn(kv.first, kv.second), std::move(d)); } catch (...) {}
         }
@@ -803,8 +984,8 @@ void foldAndDumpCouplingRows(bool carry_cpl_cond,
                 std::map<char, double> gsum;
                 for (const auto& [col, d] : cpl_col2desc_dbg)
                     if (d.kind != SharedParamKind::VtecSh && col < Rc.A_s.cols()
-                        && !d.sat.empty())
-                        gsum[letterOfSat(d.sat)] += Rc.A_s(row, col);
+                        && d.id.sat)
+                        gsum[letterOfTerm(d)] += Rc.A_s(row, col);
                 std::string gs;
                 for (const auto& [cch, v] : gsum) gs += fmt::format("{}:{:+.3e} ", cch, v);
                 log->info("Network (coupling-carry debug): TOW {:.1f} sta {} cplrow {} local_col {}: "
@@ -858,7 +1039,7 @@ static int networkCouplingCarryRunEnd(const NetworkRunEndView& v) {
 }
 
 /**
- * @brief Run-end section: coupling reinit sources (1g) and gauge projection (1f).
+ * @brief Run-end section: coupling reinit sources and gauge projection.
  *
  * The coupling rows' realization-step reinit sources and their datum-gauge
  * projection.
@@ -891,9 +1072,9 @@ static int networkCouplingProjectionRunEnd(const NetworkRunEndView& v) {
                       "PBGAUGE / eq34 / datum-slip event counts before reading an A/B as "
                       "'no effect'.");
     }
-    // Coupling-row datum-gauge projection readout.  The projection acts only on
-    // truncated rows, so "0 held / 0 orphan" with departed terms > 0 is a miswire, not a
-    // quiet run; the line distinguishes the two (invariant #4).
+    // Coupling-row datum-gauge projection readout.  The projection acts only on truncated rows off the
+    // exact route, while the departed total also counts the exact rows' terms: "0 held / 0 orphan" with
+    // departed terms > 0 is a miswire without the exact update, and with it can be a run of exact rows.
     if (carry_cpl_cond && ctx.knobs.carry_cpl_gauge) {
         log->info("Network (coupling gauge): coupling-row datum-gauge projection — {} "
                   "(constellation,kind) family sum(s) HELD at their harvest value against a "
@@ -966,9 +1147,9 @@ void networkCouplingReinitHistory(NetworkRun& run, const NetworkEpoch& ep) {
     // Coupling-row time update (network.carry_coupling_time_update): record
     // the (kind, sat) shared keys whose carried state folds this epoch with the loose
     // clock-monitor reinit variance (the D2 inflate_q path: the stash marks the
-    // flagged sat's clock and its phase-/code-bias entries, independently of kind;
-    // the phase-hold path keeps its pb time-locked by design and is stashed with
-    // inflate_q=false, so mirroring the stash flags reproduces the fold's exact
+    // flagged sat's clock and its phase- and code-bias entries, and under
+    // network.cb_excursion_reinit an excursion satellite's code biases alone, so
+    // mirroring the stash flags entry by entry reproduces the fold's exact
     // per-kind treatment).  A coupling term on such a column must not shrink-carry:
     // the reinit decorrelates the border column from its stashed value, so the term
     // is fully marginalized (κ=0, σ² += M²·P_prev), mirroring the dense fold's
@@ -991,9 +1172,9 @@ void networkCouplingReinitHistory(NetworkRun& run, const NetworkEpoch& ep) {
     // keeps a coupling[] entry on that column holding a retired-frame ŝ_prev; folded
     // at full weight, that injects the step as row bias at conditional-variance
     // confidence.  The step is unknown (unlike the eq34 D4 S-transform, which knows
-    // its own shift and re-bases the carry exactly), so the departed route is the
-    // only correct treatment.  Both reref sets are resolved at the phase-datum
-    // election, strictly before this serial write and hence before PASS B reads it.
+    // its own shift and re-bases the carry exactly), so the departed route is the only correct treatment.
+    // Both reref sets are complete before this serial write and hence before PASS B reads it: the phase-datum
+    // election fills them, after a tested network stop has added every carried phase bias to the anchor set.
     if (carry_cpl_tu || carry_cpl_reinit) {
         for (const CarryPrior& cp : prev_carry)
             if (cp.inflate_q)
@@ -1007,9 +1188,9 @@ void networkCouplingReinitHistory(NetworkRun& run, const NetworkEpoch& ep) {
         }
     }
     if (carry_cpl_reinit) {
-        // The anchored-election handovers (QUEUE item 1(d)) and the eq34 chain
-        // datum's re-references: both are sets of (sat, signal), which is exactly
-        // the granularity at which a phase-bias datum is realized.
+        // The anchored-election handovers, with the phase biases a tested network stop leaves out
+        // (networkRingFixNetworkStop), and the eq34 chain datum's re-references: both are sets of
+        // (sat, signal), which is exactly the granularity at which a phase-bias datum is realized.
         for (const auto& [sat, sig] : ctx.carry.phase_anchor_reref)
             net::putSig(entities, sat, sig, &net::SatSignalState::tu_reinit)[SharedParamKind::PhaseBias] = pl_now_s;
         for (const auto& [sat, sig] : eq34_reref)
@@ -1025,9 +1206,9 @@ void networkCouplingReinitHistory(NetworkRun& run, const NetworkEpoch& ep) {
 void networkLocalBlockTally(NetworkRunContext& ctx,
                            const std::vector<StationAssembly>& asm_res) {
     const bool   pl_local_block = ctx.knobs.pl_local_block; // station-wide jointly whitened local block at inject (F3); off = byte-identical
-    // Block telemetry (F3, network.phase_leveling_local_block): keyed on the knob, not the
-    // live predicate, so an armed but inert posture still prints its zeros at run end
-    // (invariant #4).
+    // Block telemetry (F3: the float vehicle, or network.phase_leveling_local_block): keyed on the
+    // resolved knob, not the live predicate, so an armed but inert posture still prints its zeros
+    // at run end (invariant #4).
     if (pl_local_block)
         for (const StationAssembly& Rc : asm_res) {
             ctx.counters.n_pl_blk_blocks       += Rc.pl_blk_blocks;
@@ -1134,11 +1315,12 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
     std::vector<char>& rxcb_ifb = carry.rxcb_ifb;
     std::vector<LocalBlockCol>& rpb_bc = carry.rpb_bc;
     std::vector<LocalBlockCol>& pc_bc = carry.pc_bc;
+    std::vector<LocalBlockCol>& pos_bc = carry.pos_bc;
     // The alias lines of networkPassB_ this function reads, verbatim.
     const double pl_max_gap_s  = ctx.knobs.pl_max_gap_s;
     // Record, per folded ambiguity column, the variance the fold actually used and the
-    // route it took, into this station's own StationAssembly (network.trace_amb_state,
-    // RF-1 §7.4).  Measure-only; when off the map is never touched, so the produce loop
+    // route it took, into this station's own StationAssembly
+    // (network.trace_amb_state).  Measure-only; when off the map is never touched, so the produce loop
     // pays one bool test per folded column.
     const bool   amb_state_tr  = ctx.knobs.trace_amb_state;
     const auto&  vce_apply     = ctx.carry.vce_apply;     // carry variance factor α², unity when off (M2 v2)
@@ -1146,56 +1328,56 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
     // loader warns that the knob is inert without them).  A single const bool, so the
     // off path never reaches a block branch.
     const bool   pl_blk_on = ctx.knobs.pl_blk_on;
-    // ZWD carry random-walk process noise (B9, m²/s): both fold sites read
-    // `zwd_q_eff` below rather than a bare `zwd_q` alias, so a seam window's own q
-    // cannot be missed at one of them (RS-10b).
-    // Seam-scoped ZWD re-seed and unconditional Z-row capture (§17 finding 3).
-    // zwd_seam_live: the post-resume inject window is open; run the exact B9 fold.
-    // zwd_capture: snapshot-armed run; record R.pl_zwd for the harvest (no inject).
-    // Both are stable across the parallel produce phase (the countdown decrements
-    // serially at the post-solve harvest).
+    // ZWD carry random-walk process noise (m²/s): the in-block column here and the diagonal
+    // row of the later step networkZwdCarryPrior (ZwdCarry.cpp) both read NetworkKnobs::zwdQEff
+    // rather than a bare `zwd_q` alias, so a seam window's own q cannot be missed at one of them.
+    // zwd_seam_live: the post-resume inject window is open.  Here it only selects that q (the
+    // in-block column is gated on zwd_blk_on).  Stable across the parallel produce phase (the
+    // countdown decrements serially at the post-solve harvest).  The unconditional capture of
+    // the ZWD record on a snapshot-armed run (zwd_capture) is a build step of its own,
+    // networkZwdRowCapture.
     const bool   zwd_seam_live = ctx.carry.zwd_seam_ep_left > 0;
-    // The ZWD carry's effective RW q for this epoch's folds (RS-10b,
+    // The ZWD carry's effective RW q for this epoch's folds (see
     // docs/record/SPEC_event_harness.md §21.21).  network.zwd_carry_q is in the warm-resume
     // fingerprint (a continuous carry q must cold-start), while the seam response
     // that borrows its weight is not, by design, so without a separate knob the seam
     // window's stiffness could not be tuned on a resume leg.
     // network.zwd_seam_reseed_q (default -1 = unset) replaces it, and only while the
     // window is live: a continuous carry_zwd row of a non-resumed epoch never sees
-    // it, and an unset knob leaves this exactly `zwd_q` (byte-identical).  Resolved
-    // once here, from the same `zwd_seam_live` the fold gates read, so the diagonal
-    // B9 row, the B9-in-block column and the harvest's prior-residual census cannot
+    // it, and an unset knob leaves this exactly `zwd_q` (byte-identical).  The diagonal
+    // row, this in-block column and the harvest's prior-residual census each resolve it
+    // through zwdQEff from the same countdown (zwd_seam_ep_left), so they cannot
     // disagree about which q was folded.
     const double zwd_q_eff     = ctx.knobs.zwdQEff(zwd_seam_live);
     // Live predicate for B9-in-block (network.carry_zwd_in_block): the carried ZWD
     // column joins the F3 whitened block instead of folding as a diagonal coupling row
     // outside it.  Conjoined with pl_blk_on, so a station-epoch that takes the
     // per-column route (F3 off, coupling rows off) is never touched; there the ZWD
-    // keeps its B9 row.  The loader already refuses the arm without carry_zwd +
-    // phase_leveling_local_block; this is the live half of the same gate.
+    // keeps its B9 row.  The loader already switches the arm off without carry_zwd and a station block (the
+    // float vehicle's, or network.phase_leveling_local_block's); this is the live half of that gate.
     const bool   zwd_blk_on    = ctx.knobs.zwd_blk_on;
     const net::StationTable& sta_rows = ctx.entities.stations;   // zwd: read-only in the parallel build
     // ---- End of the bindings ----
 
     if (!(legacy_local_inject && do_amb_carry)) return;
-    // Off: iono_bc and rxclk_bc are always empty, so this predicate reduces
-    // to `if (!pl_pend.empty())` (byte-identical).  On, it also admits a
-    // station whose ambiguity set is entirely young/stale/absent but whose
-    // iono or receiver-clock carry is live: those columns still whiten
-    // jointly among themselves, which is the correct prior, and the
-    // pl_pend-driven code below is a no-op on an empty pl_pend.
+    // With every in-block family off the six column lists are empty, so this predicate reduces
+    // to `if (!pl_pend.empty())` (byte-identical).  With one on, it also admits a station whose
+    // ambiguity set is entirely stale or absent but which has a live carry of that family (iono,
+    // receiver clock, code bias or phase bias, phase colour, position): those columns still
+    // whiten jointly among themselves, which is the correct prior, and the pl_pend-driven code
+    // below is a no-op on an empty pl_pend.
     if (!pl_pend.empty() || !iono_bc.empty() || !rxclk_bc.empty()
-        || !rxcb_bc.empty() || !rpb_bc.empty() || !pc_bc.empty()) {
+        || !rxcb_bc.empty() || !rpb_bc.empty() || !pc_bc.empty() || !pos_bc.empty()) {
         bool blk_done = false;
         if (pl_blk_on) {
-            // Local block (F3, network.phase_leveling_local_block,
+            // Local block (F3: the float vehicle, or network.phase_leveling_local_block;
             // SPEC_amb_iono_split_overcount): the station's admitted columns as
             // one jointly whitened block.  The tail (var floor, VCE factor) is
-            // applied per column exactly as the per-row routes apply it, on the
+            // applied per ambiguity column exactly as the per-row routes apply it, on the
             // diagonal only, and the builder reads the harvested conditional
             // cross covariances for the off-diagonals (see buildLocalBlock).
-            // Every carried entry of this station that is not in pl_pend
-            // (departed / stale / freed / reseed / non-finite x_lin) is thereby
+            // Every carried entry of this station that is not in pl_pend (departed, reseed,
+            // non-finite x_lin; on the leveling vehicle also stale or freed) is thereby
             // marginalized out of the block: invariant #7's decoupling edge,
             // counted here and never conditioned on.  A non-SPD factor falls
             // through to the per-column route below and is counted.
@@ -1232,17 +1414,17 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
             // block the joint Σ carries the harvested (N_rr⁻¹) cross terms,
             // so the ZWD's overlap with the ambiguities is subtracted exactly.
             //
-            // The predicates are the B9 injector's own, re-read here (the
-            // behaviour is not duplicated: the diagonal route below is skipped
-            // for exactly the station-epochs this pushes).  Two deliberate
-            // differences from an ambiguity column:
-            //   * No networkAmbCarryFinishVar tail: the var floor and the M2 VCE factor
+            // The predicates are the diagonal injector's own (the later step
+            // networkZwdCarryPrior, ZwdCarry.cpp), re-read here (the behaviour is not
+            // duplicated: that step skips its row when the block holding this column
+            // factorized).  Two deliberate differences from an ambiguity column:
+            //   * No networkAmbCarryFinishVar tail: the var floor and the VCE factor
             //     are keyed to the phase-leveling ambiguity family (α² is a
             //     per-satellite lookup), so the block's ZWD diagonal is the
-            //     same zvar_eff the B9 row would have used; vce_fac 1.0 leaves
+            //     same zvar_eff the diagonal row would have used; vce_fac 1.0 leaves
             //     the cross terms unscaled.
             //   * It is recorded (R.pl_zwd / R.pl_zwd_present) here as well as
-            //     in the B9 block below; the values are identical, and the
+            //     in that step; the values are identical, and the
             //     harvest needs the record whichever route folded.
             bool zwd_pushed = false;
             if (zwd_blk_on) {
@@ -1272,8 +1454,8 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
                                         zwd_pushed = true;
                                     }
                                 }
-                                // A gap refusal here is
-                                // counted at the diagonal B9 gate below, which
+                                // A gap refusal here is counted at the gate of
+                                // the later step networkZwdCarryPrior, which
                                 // it always reaches (ZwdGapSkip, once per entry).
                             }
                         }
@@ -1288,7 +1470,7 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
             // the algebra (Σ is symmetric and the pairing is by harvest-block
             // pointer, not by position).
             for (const LocalBlockCol& ic : iono_bc) bc.push_back(ic);
-            // RX-CLK-in-block: the station's receiver-clock family as the last
+            // RX-CLK-in-block: the station's receiver-clock family as more
             // columns of this same block, so the whole station (ambiguities,
             // ZWD, iono, clock) folds through one Cholesky and every
             // local-local overlap is subtracted by the harvested cross terms
@@ -1296,25 +1478,27 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
             // algebra (Σ is symmetric and the pairing is by harvest-block
             // pointer, not by position).
             for (const LocalBlockCol& rc : rxclk_bc) bc.push_back(rc);
-            // RXCB-IN-BLOCK: the receiver code-bias columns last.
+            // RXCB-IN-BLOCK: the receiver code-bias columns next.
             for (const LocalBlockCol& cc : rxcb_bc) bc.push_back(cc);
             // The eq34 receiver phase-bias columns after them (empty without
             // network.phase_datum_eq34_rpb_in_block).
             for (const LocalBlockCol& pb : rpb_bc) bc.push_back(pb);
-            // The phase-colour columns last.
+            // The phase-colour columns.
             for (const LocalBlockCol& pc : pc_bc) bc.push_back(pc);
+            // The station position offsets last (empty without network.station_position_prior).
+            for (const LocalBlockCol& pp : pos_bc) bc.push_back(pp);
             blk_done = bc.empty() ? true : cb.buildLocalBlock(bc);
             if (!blk_done) {
                 ++R.pl_blk_fallback;
                 // Record the failed block's dimension so the serial scatter
-                // can warn with identities (RF-1 step 3, design risk #3).
+                // can warn with identities.
                 // Kept here (produce-phase local) rather than logged here:
                 // this loop runs in parallel, and a log from it would come
                 // out in thread order.
                 R.pl_blk_fallback_dim =
                     static_cast<long long>(bc.size());
             }
-            // The block route's fold record (RF-1 §7.4), only on success: a
+            // The block route's fold record, only on success: a
             // fallback re-emits every pending column through networkAmbCarryEmitRow
             // below, which records the route it actually took.  That
             // distinction is design risk #3 (a non-SPD factor changing the
@@ -1386,13 +1570,40 @@ void networkStationLocalBlock(StationCarryFrame& carry) {
                     }
                 }
             }
-            // B9-in-block: when the ZWD folded through the block, the diagonal
-            // B9 row below must not also fire (that would be the double count
-            // the in-block route removes), and network_zwd.csv's `carried` flag
-            // stays accurate.  On a non-SPD block the flag stays false and the
-            // diagonal row runs, counted as pl_blk_zwd_fallback_diag at that
-            // site; the fallback is the plain B9 behaviour, never "no ZWD
-            // memory".
+            // The station position offsets: folded through the block unless the scalar screen
+            // refused the column; on a block that is not positive definite each takes the scalar
+            // coupling row.  The fold is recorded per axis, and an axis that folded on neither
+            // route takes the backstop row in networkStationPositionRows.
+            for (const LocalBlockCol& pp : pos_bc) {
+                std::size_t axis = 3;
+                for (std::size_t a = 0; a < 3; ++a) {
+                    const auto ph = h2local.find(st.params.position[a]);
+                    if (ph != h2local.end() && static_cast<Eigen::Index>(ph->second) == pp.col) axis = a;
+                }
+                if (axis == 3) continue;
+                if (blk_done) {
+                    if (std::find(R.pos_refused.begin(), R.pos_refused.end(), pp.col)
+                        == R.pos_refused.end())
+                        R.pl_pos_folded[axis] = true;
+                } else {
+                    ++R.pl_blk_pos_not_folded;
+                    const std::size_t n0 = cb.crows.size();
+                    RowVarParts parts;
+                    cb.buildCplRow(pp.col, pp.x_lin, *pp.lc, pp.var_eff, pp.gap, SatId{}, SignalId{}, &parts);
+                    if (cb.crows.size() > n0) {
+                        R.pl_pos_folded[axis] = true;
+                        ++R.pos_fallback_rows;
+                        R.pos_var_parts.emplace_back(pp.col, parts);
+                    }
+                }
+            }
+            // B9-in-block: when the ZWD was pushed and the block factorized, the diagonal
+            // row of the later step networkZwdCarryPrior (ZwdCarry.cpp) must not also fire
+            // (that would be the double count the in-block route removes), and network_zwd.csv's
+            // `carried` flag reads 1 (also for a ZWD column the scalar screen refused).  On a
+            // non-SPD block the flag stays false and the diagonal row runs, counted as
+            // pl_blk_zwd_fallback_diag at that site; the fallback is the plain
+            // diagonal behaviour, never "no ZWD memory".
             if (zwd_pushed && blk_done) {
                 R.pl_zwd_in_block = true;
                 R.pl_zwd_injected = true;   // a carry was actually folded (L7)

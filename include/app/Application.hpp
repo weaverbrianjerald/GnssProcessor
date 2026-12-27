@@ -366,7 +366,8 @@ private:
     /**
      * @brief Stage 4b: stamp the epoch on the state manager and the log, compute the
      *        time step and the data-gap flags, and advance the previous-epoch markers
-     *        (@c prev_tow_, @c prev_epoch_time_, @c last_processed_tow_).
+     *        (@c prev_epoch_time_, @c last_processed_time_).  The step is taken with the
+     *        week (pppEpochStepS), so it is 30 s across a week's roll.
      * @param w The epoch's working value; writes dt, gap_detected and long_gap.
      */
     void stepEpochClock_(PppEpochWork& w);
@@ -795,6 +796,14 @@ private:
     void reportProcessingTime_(const PppRunEndView& v);
 
     /**
+     * @brief Report: the source of the receiver's ocean tide loading, the line of the run
+     *        start (logOceanTideSource): a warning when no source serves the receiver.
+     *        Silent with model_corrections.enable_ocean_tide_loading off.
+     * @param v The run-end view (unused).
+     */
+    void reportOceanTideRunEnd_(const PppRunEndView& v);
+
+    /**
      * @brief Report: the state manager's re-inflation counters.
      * @param v Reads is_ppp_rtk.
      */
@@ -812,11 +821,20 @@ private:
     void reportRxSatCodeBiasRunEnd_(const PppRunEndView& v);
 
     /**
+     * @brief Report: the handovers to a reference satellite without states of its own, made and
+     *        refused (@c estimation.between_satellite_sd.pivot_needs_state).  Silent without
+     *        between-satellite differences.
+     * @param v The run-end view (unused).
+     */
+    void reportStatelessPivotsRunEnd_(const PppRunEndView& v);
+
+    /**
      * @brief Report: the wide-lane decision by the iono-free phase.
      *
      * Prints the resolver's one run-end line (pairs evaluated, decided by the phase,
-     * contradictions, refused for reach, satellites returned for a reset).  Does
-     * nothing unless @c estimation.ambiguity_resolution.wl_branch_check is in force.
+     * contradictions, refused for reach, satellites returned for a reset) when
+     * @c estimation.ambiguity_resolution.wl_branch_check is in force, and that of the
+     * settle test for a newcomer's wide lane when @c wl_newcomer_settle_test is.
      *
      * @param v The run-end view (unused).
      */
@@ -1213,7 +1231,7 @@ private:
     LoopSignal networkProcessEpoch_(NetworkRun& run, const SyncedEpoch& se_raw);
 
     friend struct NetworkEpochContractProbe;   // tests/network/test_network_epoch_contract.cpp reads the five private seam types
-    friend struct ApplicationMemberOrderProbe;  // tests/test_application_member_order.cpp compares member addresses (destruction order)
+    friend struct ApplicationMemberOrderProbe;  // tests/test_minor_defect_fixes.cpp: member addresses, teardown order
 
     /**
      * @brief Consumer-only replay (Q5): drive the held-out PPP-RTK consumer from
@@ -1236,6 +1254,25 @@ private:
      * @return 0 on clean shutdown, non-zero on error.
      */
     int runConsumerReplay();
+
+    /**
+     * @brief The live user of a network-mode file (@c network.closed_loop.live): the replay's user
+     *        (app/ClosedLoopUser.hpp) fed from the receiver stream of the @c realtime section and from the product
+     *        file as the producer writes it.
+     *
+     * Dispatched from @c runNetwork() in place of @c runConsumerReplay when the key is set.  The product file's head
+     * (its S line and first record) is waited for, up to 15 minutes; the SBF blocks are decoded by the user's engine
+     * (their navigation into the live store), joined into epochs by time, each closed on the receiver's last block of
+     * its time (the end-of-epoch block, or the block that ends every epoch; a time-out of 0.3 s when one is lost on a
+     * timed input; realtime/ObsEpochAssembly.hpp), cleared of
+     * the inactive systems and handed to the user, which runs the window, the handover and the filter; the product
+     * file's tail is polled every 200 ms and its records and heartbeats appended.  With @c network.pace armed the
+     * blocks are passed on at the shared clock and the age of each output row is traced.  The user's settings line
+     * is printed at the start.  Implemented in @c ApplicationRealtime.cpp.
+     *
+     * @return 0 on a clean end, non-zero on error.
+     */
+    int runClosedLoopLive();
 
     /**
      * @brief Check that every @c network.stations[] entry has an explicit
@@ -1560,15 +1597,14 @@ private:
     // (satellite clock, corrections, geometry) are captured the same way
     // as in PPP.  DD is then formed by subtracting per-receiver residuals
     // rather than recomputing geometry from scratch.
-    std::unique_ptr<StateManager> ref_state_manager_; /**< Baseline reference station state (position-only, fixed). */
+    std::unique_ptr<StateManager> ref_state_manager_; /**< Baseline reference station state (its position, fixed). */
     std::unique_ptr<PppModel>     ref_ppp_model_;     /**< PppModel instance bound to the reference station. */
     PppState                      ref_ppp_state_;     /**< Reference-station PppState (fixed position, zero clock/tropo). */
 
     bool first_epoch_{true};                  /**< True until the Kalman predict of the first processed epoch (its last reader) clears it; gates the initial-dt assumption, decimation skip, processing.max_duration_s anchor, IMU-aided predict, and WLS clock seeding. */
-    double prev_tow_{0.0};                    /**< Previous epoch TOW for dt computation. */
-    double last_processed_tow_{std::numeric_limits<double>::lowest()}; /**< TOW of the most recently processed epoch; the getGnssRate() decimation measures the spacing from here.  Set together with prev_tow_ after the decimation skip, so a skipped input epoch updates neither. */
+    GnssTime last_processed_time_{0, 0.0};    /**< The most recently processed epoch; the getGnssRate() decimation measures the spacing from here, with the week (pppDecimationSkips, app/PppEpochClock.hpp).  Set together with prev_epoch_time_ after the decimation skip, so a skipped input epoch updates neither. */
     double max_duration_anchor_s_{0.0};       /**< Continuous GPS seconds of the first processed epoch; the processing.max_duration_s cutoff measures elapsed data time from here. Only meaningful once first_epoch_ has cleared. */
-    GnssTime prev_epoch_time_{0, 0.0};        /**< Previous epoch full GnssTime for IMU integration. */
+    GnssTime prev_epoch_time_{0, 0.0};        /**< The previous processed epoch: the time step (pppEpochStepS, app/PppEpochClock.hpp, with the week) and the IMU integration. */
 
     /// Pre-update position captured at the top of each runFilterUpdateLoop;
     /// used by runGeometryRelinearization for its |Δpos| gate on both the IEKF

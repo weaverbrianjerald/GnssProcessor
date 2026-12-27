@@ -429,3 +429,67 @@ Each is an event at both edges: an `INJECT` row with action `injected` at onset 
 `scripts/event_leg.py` now defaults to `config/golden/golden_sim_refound.json` (sim seeds add `--extra '{"network":{"start_offset_hours":0.504167}}'`, or keep a base that sets it), writes under `--runs-root` or `RAPID_RUNS_ROOT`, takes a list of events or `@file` for `--event`, and arms `resume_rxcb_lin_restore` only where `rx_code_bias_datum` is off.
 
 **The standing matrix.** `scripts/scenario_matrix.py seed|make|run|grade|report` runs the frozen rows of `scripts/smx/matrix.json` (one event per row on a converged seed, event minus a matched null, bars frozen before the run) on each clock-level posture, for any Release exe, and writes one table per exe to `D:/GnssProcessorSupport/gates/smx/<label>/report.md`; `report --control <label2>` compares two labels made with the same exe and must read IDENTICAL. The recipe and the bars are in the card, sections 5 and 6.
+
+---
+
+## 2026-12-17: whole-station shapes (a code step at every satellite, the noise kind)
+
+Two shapes for the station-fault desk study (`D:/GnssProcessorSupport/gates/station_faults_2026-12-17/STATION_FAULT_SPEC.md`, section 3.3), default off and byte-identical when `network.inject` is absent. A schedule that loaded before loads to the same events and acts the same: `code_step` with one satellite and a positive duration is unchanged, and its onset row keeps its text.
+
+| kind | fields | acts on |
+|---|---|---|
+| `code_step` (wider scope) | `sat` "all" or a constellation's letter ("G") besides one satellite; optional `signal`, one code observable ("C1C"); `duration_s` 0 holds the step to the run end (a negative one is refused) | `step_m` metres on the code observables in scope at the station, the phase, Doppler and strength untouched: a receiver code bias step on one signal at every satellite, or, on every code signal, a receiver clock step seen by the code alone |
+| `noise` | `station`; `sat` as above (empty is "all"); optional `signal`, one code or phase observable; `code_sigma_m`, `phase_sigma_m` (metres, at least one positive); `duration_s` (0: to the run end) | white Gaussian noise drawn afresh at every epoch on each code and phase observable in scope (the phase as cycles of its wavelength), the same sigma at every elevation; the producer's weights do not know of it |
+
+The noise draw (`networkInjectNoiseDraw`, `include/network/carry/Inject.hpp`) is a function of the event's index, the station, the satellite, the observable and the epoch to the millisecond: FNV-1a and splitmix64 on the key, Box-Muller on two 53-bit uniforms, written out so that it does not depend on the standard library's normal distribution. A rerun draws the same values; two observables, two epochs or two events draw independently. The run end adds one line when a noise event is scheduled (`noise: N observable(s) moved by a draw over the run`); a noise event with a positive duration has a `released` row like the other windowed kinds.
+
+Unit cases: `tests/network/test_network_inject_station_faults.cpp` (suites `NetworkInjectStationFaultsConfig`, `NetworkInjectStationFaultsRejects`, `NetworkInjectStationFaults`); the line-of-sight case of `GrossLosEmitEdgesInject` now reads a duration of 0 as the run end and refuses a negative one. Ledger rows: `network.inject.events[].code_sigma_m` and `phase_sigma_m`.
+
+---
+
+## 2026-12-18: an antenna that moves (the antenna_move kind)
+
+Ordered by the managing session on 2026-12-18 for the station verdict's return (card [SVD](../raim-qc/SVD-STATION-VERDICT.md)) and for the station position prior; plan and forecast `D:/GnssProcessorSupport/gates/station_verdict_build2/ANTENNA_MOVE_PLAN.md`. Default off and byte-identical when `network.inject` is absent.
+
+| kind | fields | acts on |
+|---|---|---|
+| `antenna_move` | `station`; `mode` `step` (the default: `east_m`, `north_m`, `up_m` from `tow`), `ramp` (that vector reached linearly at `tow` + `ramp_s`, held after) or `table` (rows [seconds after `tow`, east_m, north_m, up_m]: nothing before the first row, linear between rows, two rows at one second a jump, the last row held); `duration_s` (0: to the run end; positive: the antenna put back) | every code observable of the station by the range change dr to its satellite and every phase observable by dr cycles of its wavelength, dr = \|p - (r + d)\| - \|p - r\| exactly: p the satellite at the transmission time in the Earth-fixed frame of the reception, from the station's own model geometry (the producer's orbit source); r the station's coordinate as found at arm time; d the displacement in its local East, North, Up. The Doppler is untouched |
+
+**What a test measures with each kind.**
+
+| | `station_step` | `antenna_move` |
+|---|---|---|
+| what moves | the held coordinate (the model) | the observations (the antenna) |
+| the network's mismatch for a step d | the antenna at -d from the held coordinate | the antenna at +d from the held coordinate: for a step, the mismatch of a `station_step` of -d, to the first order exactly |
+| readers of the data alone (the time-differenced slip detectors, a station-user of the verdict's return, the position prior) | a still antenna: nothing happens | the antenna moving: a step is a jump of the geometry in the time-differenced phase, a ramp a drift |
+| a station-user of the verdict's return | learns truth minus the held coordinate; an adoption returns the station to truth | learns the moved antenna; an adoption moves the held coordinate to it |
+| truth for grading | the configured coordinate | the configured coordinate plus d(t) |
+| a motion during a proof, a drift the prior must follow | cannot be made (the data never move) | made |
+
+So `station_step` tests the response to a wrong model with the data still (a wrong coordinate, a planted offset); `antenna_move` tests the response to a station that moves (an earthquake as the station's own data record it, a drift), and it is the only kind with which a reader of one station's data can see the move.
+
+Edges and counters: an `INJECT` row `antenna_move_onset` at the first epoch that moves an observable (the mode, the displacement then, the observables moved), a `released` row `antenna_return` at a positive duration's end, the run-end line (observables moved over the run, the largest range change, records of a moved station without a satellite position, antennas put back) and the never-fired error (a station off the roster, or without a model, cannot fire). Two events at one station add. A satellite without a position at the epoch is left unshifted and counted; the geometry stage has no position for it either.
+
+Unit cases: `tests/network/test_network_inject_antenna_move.cpp` (suites `NetworkInjectAntennaMoveConfig`, `NetworkInjectAntennaMoveRejects`, `NetworkInjectAntennaMoveDisplacement`, `NetworkInjectAntennaMoveRange`, `NetworkInjectAntennaMove`). Ledger rows: `network.inject.events[].ramp_s` and `network.inject.events[].table`; the row of `mode` names the kind's three modes. The proofs (the earthquake in the data, a drift during the return's proof) are on card SVD.
+
+### 2026-12-18 02:15: the kind's first proofs (card SVD, section 10)
+
+On engine m1218amv (commit 71375e3): an earthquake written as an `antenna_move` table at S48 (the negative of the held-coordinate earthquake e7) gives the station verdict the same out edge (02:06:00) and an adoption within 0.2 cm of e7's, one minute later; the 22 user rows equal e7's within 0.01 cm. What only the data-side kind shows: the time-differenced phase test at S48 reads deviations of 4.7 to 33.4 cm at the seven shaking epochs (one line of sight flagged at the 23 cm step; e7 under 1.6 cm, none) and its own scale widens with them (the median bar 10.7 cm before, 39.3 cm just after). A ramp and a continuing drift (`mode` ramp) make the return land 1.6 to 1.9 cm short of the antenna, and a station still drifting after its return holds wrong integers from a 6 cm gap on without being named. With no `antenna_move` scheduled, six runs equal the engine before the kind (m1217sv2) in every file but three timing files and every log line, `station_step` among them.
+
+## 2026-12-22: an epoch without a stored solution (the withhold kind)
+
+Built for card [WEP](../network-vehicle/WEP-WITHHELD-EPOCHS.md). No run of the record holds an epoch that ends between the election and the stash, so nothing could show what such an epoch loses. Default off and byte-identical when `network.inject` is absent.
+
+| kind | fields | acts on |
+|---|---|---|
+| `withhold` | `tow`; `duration_s` (every epoch of the window; 0: the one epoch at `tow`); `mode`, the exit by its disposition in `network_epoch_status.csv`: `datum_failed`, `gate_withheld`, `solve_failed`, `we_restore_failed` or `sigma0_withheld` | the solve (`networkSolveGlue`): behind the stage that owns the exit, the epoch ends through that exit's row of `kSolveSkips` |
+
+The stages before the exit have run and written what they write; the harvest, the stash, the emission and the roster's audit do not run. The exits differ in what has run: at `gate_withheld` the anchored clocks are not folded yet, at `sigma0_withheld` the solve and the within-epoch adaptation have run. The counters of the stage itself (the rank gate's withholds) do not move: the stage passed.
+
+Edges and counters: an `INJECT` row `withhold` at the first epoch, a `released` row `withhold_end` at a positive duration's end, the disposition in `network_epoch_status.csv` at every epoch, a run-end line with the count. An event that never comes to its exit fails the run end like every other.
+
+Unit cases: `tests/network/test_network_inject_scenarios.cpp`.
+
+## Dated note, 2026-12-27: counts of wrong integers made with the simulator's graders
+
+`simnet_amb_integer.py`, `simnet_dd_reref.py`, `simnet_drift_age.py`, `simnet_t4_census.py`, `event_grade.py`, `event_frame_grade.py` and `event_dose_grade.py` left out the whole turns of wind-up at an arc's start until this day. On simulator runs that accumulate the wind-up (the golden files since 2026-10-01, card WUP) they called right integers wrong: on the record's row of 2026-12-23, 27.9 % of the double differences between fixed links on Galileo and 13.6 % on GPS, where none is wrong. Absolute shares of wrong or off integers from such runs before this date are too high. Comparisons of two runs with the same arcs carry the same error on both sides. The engine's own truth audit was not affected. Mended in `scripts/simnet_windup_turns.py`.

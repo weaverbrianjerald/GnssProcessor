@@ -30,32 +30,191 @@
  * @f$M^\top BM = m_{new}^\top g + g^\top z + (M_D^\top P_{DD}M_D - u^\top z)@f$, using
  * @f$P_{SS}-P_{SS}FP_{SS} = P_{SS}FQ_S@f$.  The producer applies the per-row form (the design note above,
  * section 9.1 item 3): each row gets its own @f$M^\top BM@f$, and the time-update
- * covariance between rows is dropped, across stations and within a station alike.  The
- * same split gives that covariance (@ref GnssProcessor::couplingExactCross "couplingExactCross"); the unit gate uses it for
- * its joint reference recursion, which equals the batch.  Adding it inside the station
- * blocks was measured on the sim bed (2026-09-28) and drove a level drift through the
- * S-basis completion, so the producer does not use it.
+ * covariance between rows is dropped, across stations always and within a station unless
+ * network.carry_coupling_exact_cross adds it (default off).  The same split gives that covariance
+ * (@ref GnssProcessor::couplingExactCross "couplingExactCross"); the unit gate uses it for its joint reference
+ * recursion, which equals the batch.  Added inside the station blocks it first drove a level drift through the S-basis
+ * completion (sim bed, 2026-09-28); why it stays off in every golden file is in its row of the config ledger.
  *
- * The functions here are pure (no run context), so the unit gate
+ * The update's own functions (factor, row, cross term, keys) are pure (no run context), so the unit gate
  * (tests/network/test_coupling_exact_update.cpp) drives the same code as the producer.
  */
 
+#include "common/GnssIdentity.hpp"   // SatId, ObservableId: the typed key
+
+namespace spdlog { class logger; }
+
 #include <Eigen/Dense>
 
+#include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <map>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 namespace GnssProcessor {
+
+enum class SharedParamKind;   // network/solve/Estimator.hpp (Clock, CodeBias, PhaseBias, VtecSh)
+struct CouplingExactRunCounters;   // below
+
+/**
+ * @brief Typed identity of a dense-carried shared parameter: the key of
+ *        @ref CouplingExactEpoch::p_of_key and @ref CouplingExactEpoch::q_outside.
+ *
+ * The same identity as the string of @c sharedCarryKey (network/driver/RunTypes.hpp), "sat|CLK",
+ * "sat|CB|signal" or "sat|PB|signal", held as one 64-bit value: the carried kind, the satellite
+ * and, for a code or phase bias, the observable (a clock carries no signal, as its string
+ * carries none).  Built by @ref carryKeyOf from the typed identities, or from the strings at the
+ * boundary where a caller holds only strings.
+ *
+ * Packing (bit 0 the lowest): 0 to 7 the observable's tracking attribute, 8 to 15 its frequency
+ * digit, 16 to 23 its observation type character, 24 set when there is an observable, 32 to 39
+ * the PRN (1 to 99), 40 to 47 the constellation (@c System, below 256), 48 to 49 the kind plus 1
+ * (Clock 1, CodeBias 2, PhaseBias 3).  Every field fits its bits, so two different identities
+ * never share a value.
+ */
+struct CarryKey {
+    std::uint64_t packed{0};   ///< the packed identity (0 is no identity)
+
+    /// @brief Equality of two keys.
+    /// @param a First key.
+    /// @param b Second key.
+    /// @return True when the packed identities are equal.
+    friend bool operator==(CarryKey a, CarryKey b) { return a.packed == b.packed; }
+    /// @brief Inequality of two keys.
+    /// @param a First key.
+    /// @param b Second key.
+    /// @return @c !(a == b).
+    friend bool operator!=(CarryKey a, CarryKey b) { return a.packed != b.packed; }
+};
+
+/**
+ * @brief Hash of a @ref CarryKey, for the unordered key maps: one multiply in place of the
+ *        byte-wise @c std::hash of the packed value.
+ *
+ * The packed value is folded (its high half, kind, constellation and PRN, onto its low half,
+ * the observable), multiplied by an odd constant and folded again, so the low bits a bucket
+ * index reads depend on every field; a clock key, whose low half is zero, would otherwise land
+ * in one bucket with every other clock.  Each of the three steps is invertible on 64 bits, so two
+ * different keys never share a hash value.  The maps that take this hash are looked up only
+ * (@ref CouplingExactEpoch::p_of_key, @ref CouplingExactEpoch::q_outside): their bucket order is
+ * never read, so the hash changes no output.
+ */
+struct CarryKeyHash {
+    /// @brief The hash.
+    /// @param k The key.
+    /// @return The mixed packed value (a bijection of @c k.packed on 64-bit @c std::size_t).
+    std::size_t operator()(CarryKey k) const noexcept {
+        std::uint64_t x = k.packed ^ (k.packed >> 32);
+        x *= 0x9E3779B97F4A7C15ull;
+        return static_cast<std::size_t>(x ^ (x >> 32));
+    }
+};
+
+/**
+ * @brief The key of a dense-carried shared parameter from its typed identity.
+ * @param kind   Clock, CodeBias or PhaseBias.
+ * @param sat    The satellite.
+ * @param signal The observable of a code or phase bias; ignored for a clock (its key carries no
+ *               signal); @c std::nullopt for a bias whose signal is empty.
+ * @return The key; @c std::nullopt for another kind (SH-VTEC never enters the dense block) or
+ *         an invalid satellite.
+ */
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, const SatId& sat,
+                                   const std::optional<ObservableId>& signal);
+
+/**
+ * @brief The key from the strings @c sharedCarryKey reads, at the boundary where a caller holds
+ *        only strings (for example a @c CarryPrior; a @c CoupledShared holds typed parts).
+ *
+ * The satellite is parsed with @c SatId::parse and the signal with @c ObservableId::parse, and
+ * each is taken only when its canonical rendering is the text itself ("G05", "L1C"), so two
+ * different strings never give one key: the strings the network writes are renderings of typed
+ * identities ("G05" from @c SatId, "C1W" and "L1C" from @c SignalId::obsCode).  The signal is
+ * read for a code or phase bias only, as @c sharedCarryKey reads it; an empty signal there is
+ * no observable, as the string "sat|CB|" names it.
+ *
+ * @param kind   Clock, CodeBias or PhaseBias.
+ * @param sat    Satellite id, e.g. "G05".
+ * @param signal Observation code, e.g. "L1C" (read for CodeBias and PhaseBias only).
+ * @return The key; @c std::nullopt for another kind or for a text that is not a canonical
+ *         rendering.
+ */
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, std::string_view sat, std::string_view signal);
+
+/**
+ * @brief The typed satellite and signal of a carried regression term (@c CoupledShared), in
+ *        place of the two strings the term held.
+ *
+ * Each part is either present, the typed identity whose canonical rendering is the text the
+ * network writes ("G05" from @c SatId, "L1C" or "C1W" from @c ObservableId), or absent, which
+ * is the empty text: no satellite (an SH-VTEC term) or no signal (a clock, a bias whose signal
+ * is empty, an SH-VTEC term).  The renderings give back the texts byte for byte, so every file
+ * that writes them (the warm-resume snapshot) is unchanged.  A plain
+ * value: trivially copyable and destructible, so a vector of terms is freed in one step.
+ */
+struct CarriedId {
+    std::optional<SatId>        sat;      ///< the satellite; absent for no satellite
+    std::optional<ObservableId> signal;   ///< the observable; absent for no signal
+
+    /// @brief The satellite's text: its canonical rendering ("G05"), or "" when absent.
+    /// @return The text.
+    std::string satText() const;
+    /// @brief The signal's text: its canonical rendering ("L1C"), or "" when absent.
+    /// @return The text.
+    std::string signalText() const;
+
+    /// @brief Equality of the two parts.
+    /// @param a First identity.
+    /// @param b Second identity.
+    /// @return True when both parts are equal (absent equals absent).
+    friend bool operator==(const CarriedId& a, const CarriedId& b) {
+        return a.sat == b.sat && a.signal == b.signal;
+    }
+    /// @brief Inequality of the two parts.
+    /// @param a First identity.
+    /// @param b Second identity.
+    /// @return @c !(a == b).
+    friend bool operator!=(const CarriedId& a, const CarriedId& b) { return !(a == b); }
+};
+
+/**
+ * @brief The typed identity of a term's two texts, by the rule of the string @ref carryKeyOf.
+ *
+ * An empty text is an absent part.  A non-empty satellite is parsed with @c SatId::parse and a
+ * non-empty signal with @c ObservableId::parse (in the satellite's constellation), each taken
+ * only when its canonical rendering is the text itself, so @ref CarriedId::satText and
+ * @ref CarriedId::signalText give the texts back byte for byte.
+ *
+ * @param sat    Satellite text, e.g. "G05", or "".
+ * @param signal Signal text, e.g. "L1C", or "".
+ * @return The identity; @c std::nullopt when a non-empty text is not a canonical rendering, or
+ *         a signal is given without a satellite.
+ */
+std::optional<CarriedId> carriedIdOf(std::string_view sat, std::string_view signal);
+
+/**
+ * @brief The key of a dense-carried shared parameter from a term's typed identity: the typed
+ *        @ref carryKeyOf, with no parse.
+ * @param kind Clock, CodeBias or PhaseBias.
+ * @param id   The term's identity.
+ * @return The key; @c std::nullopt for another kind or an absent satellite.  For an identity
+ *         built by @ref carriedIdOf it equals the string @ref carryKeyOf of the same texts.
+ */
+std::optional<CarryKey> carryKeyOf(SharedParamKind kind, const CarriedId& id);
 
 /// Why a stashed border column is outside @c S this epoch (section 9.1 item 5).
 enum class CouplingExactDRoute : int {
     Present   = 0,   ///< in S: present and folded with a finite inflation
     Departed  = 1,   ///< absent from this epoch's layout
     Reinit    = 2,   ///< decorrelated by the fold (a clock-monitor reinit, inflate_q)
-    Reref     = 3,   ///< skipped by the fold for a frame re-reference (phase-anchor or eq34 handover)
+    Reref     = 3,   ///< skipped by the fold for a frame re-reference (phase-anchor or eq34 handover, network stop)
     Skipped   = 4,   ///< skipped by the fold for another rule (no prior entry, clock model, var_eff <= 0)
 };
 
@@ -66,7 +225,7 @@ inline constexpr int kCouplingExactRoutes = 5;
 struct CouplingExactCounters {
     long long rows_exact{0};         ///< rows updated by the one rule
     long long rows_stale{0};         ///< rows harvested before the stash that P belongs to: scalar-kappa route
-    long long rows_unfactored{0};    ///< rows met on an epoch whose P_SS + Q_S did not factor: scalar-kappa route
+    long long rows_unfactored{0};    ///< rows on an epoch with no factor (scalar-kappa route) or of a non-finite update
     long long terms_s{0};            ///< harvested terms on an S column, updated exactly
     long long terms_d[kCouplingExactRoutes]{};   ///< harvested terms on a D column, re-attributed, by route
     long long terms_pinned{0};       ///< datum-pinned terms kept outside S and D with their coefficient
@@ -86,8 +245,8 @@ struct CouplingExactCounters {
     long long cross_blocks{0};       ///< local blocks that took the term
     long long cross_pairs{0};        ///< row pairs that took the term
     long long cross_pairs_skipped{0};///< row pairs with a member off the exact route (no term)
-    /// |rho| of the added term against the pair's diagonal, by class: [0] two ambiguity
-    /// rows, [1] a pair with a receiver code-bias row.
+    /// |rho| of the added term against the pair's diagonal, by class: [0] a pair without a receiver
+    /// code-bias row (any two of the other columns), [1] a pair with one.
     long long cross_rho_hist[2][kCrossRhoBins]{};
     double    cross_rho_max[2]{};    ///< largest |rho| seen per class, indexed as @c cross_rho_hist
     double    cross_abs_sum{0.0};    ///< summed |M_i'BM_k| over the pairs (m^2)
@@ -146,7 +305,7 @@ struct CouplingExactCounters {
 };
 
 /// The per-epoch inputs of the exact update: built serially once per epoch, before the
-/// parallel PASS-B produce, and read-only inside it (the factor's solve is const).
+/// parallel PASS-B produce, and read-only inside it (the rows only multiply by the inverse @c F).
 ///
 /// The index space "P row" is the stashed dense border block (@c prev_carry_cov, the
 /// clock, phase-bias and code-bias entries of the previous kept epoch, in the datum frame
@@ -158,7 +317,9 @@ struct CouplingExactEpoch {
     bool   inverse_split{false};         ///< the factor's inverse took the column split (@ref ldltInverseColumns)
     double stash_s{0.0};                 ///< content time (continuous GPS s) of the stash @c P belongs to
     Eigen::MatrixXd P;                   ///< the stashed border posterior (m^2)
-    std::map<std::string, int> p_of_key; ///< sharedCarryKey identity -> P row
+    /// Carried identity (@ref CarryKey) -> P row.  Looked up only (find, operator[], erase, clear):
+    /// no reader iterates it, so its order is not output.
+    std::unordered_map<CarryKey, int, CarryKeyHash> p_of_key;
     std::vector<int>  s_of_p;            ///< P row -> S index, or -1 (D)
     std::vector<int>  route_p;           ///< P row -> CouplingExactDRoute (as int)
     std::vector<char> clk_p;             ///< P row -> 1 for a satellite-clock key
@@ -180,15 +341,16 @@ struct CouplingExactEpoch {
     std::map<char, std::pair<Eigen::Index, double>> pivot;
     /// The fold's inflation of carried keys that have no dense row (they fold through the
     /// diagonal leftovers), keyed like @c p_of_key: the scalar fallback of those terms.
-    std::map<std::string, double> q_outside;
+    /// Looked up only, as @c p_of_key.
+    std::unordered_map<CarryKey, double, CarryKeyHash> q_outside;
     /// Off-diagonal process noise between S columns, (S index, S index, m^2), both orders
-    /// listed (the level noise of a switch-on seam, V u u' over a satellite's
-    /// clock and phase-bias columns, whose diagonal is in @c q_s).  Empty on every other
-    /// epoch, which leaves Q_S diagonal as before.
+    /// listed: a switch-on seam's level noise (V u u' over a satellite's clock and phase-bias columns) and, with
+    /// network.clock_pivot_frame_q, the pivot's walk that two clocks of a constellation share; both have their
+    /// diagonal in @c q_s.  Empty on every other epoch, which leaves Q_S diagonal as before.
     std::vector<std::tuple<int, int, double>> q_off;
-    /// Clock clones (network.carry_coupling_clock_clone): S index -> 1 when the column is a
-    /// clock clone (the rows' copy of the epoch puts a cloned clock on its clone at Q = 0).
-    /// Empty on the exact update's own epoch and whenever the knob is off; read only by the counters.
+    /// Clones (network.carry_coupling_clock_clone, also of the biases with its companions): S index -> 1 when the
+    /// column is a clone (the rows' copy puts a cloned key there at Q = 0).  Empty on the exact update's own epoch and
+    /// with the knob off.  Read by the counters, the noise-pair drop, the clock anchor's guard and the smoothed hold.
     std::vector<char> clone_s;
 
     /**
@@ -257,11 +419,21 @@ struct CouplingExactRow {
 /// @param ep     The factored epoch of this solve (read only).
 /// @param terms  The row's stashed terms: (row of the stashed block @c P, harvested coefficient).
 ///               A row index out of range, a zero or a non-finite coefficient is skipped.
-/// @return The row's update.  @c ok is false when @p ep is not @c ok (the vectors are then
-///         zero) or an output is not finite; otherwise @c m_new holds the new coefficients over
+/// @return The row's update.  @c ok is false when @p ep is not @c ok (@c m_new is then empty and the
+///         other vectors zero) or an output is not finite; otherwise @c m_new holds the new coefficients over
 ///         S and @c var_add the inflation @f$M^\top B M@f$ (m^2, clamped at 0).
 CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
                                   const std::vector<std::pair<int, double>>& terms);
+
+/// @brief Update one row into @p r, reusing its storage: the same update as the form above (the
+/// same values in the same order, every field), for a caller that updates many rows and keeps one
+/// @c CouplingExactRow as scratch.  Every field of @p r is reset at the start, so nothing of an
+/// earlier row (one that failed or was left early by its caller) can be read.
+/// @param ep    The factored epoch of this solve (read only).
+/// @param terms The row's stashed terms, as above.
+/// @param r     The row's update (written whole; its vectors keep their capacity).
+void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<int, double>>& terms,
+                      CouplingExactRow& r);
 
 /// @brief The time-update covariance @f$M_a^\top B M_b@f$ of two rows updated against the same
 /// epoch.  Equals @c a.var_raw for @p a == @p b.  The producer's per-row form drops it;
@@ -279,13 +451,13 @@ double couplingExactCross(const CouplingExactEpoch& ep, const CouplingExactRow& 
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the exact coupling time update (CTU, WSX, SCL, SCL2).
+ * @brief Run-end report: the exact coupling time update.
  *
- * The exact coupling time update with the within-station bracket;
- * inside its gate it calls the clock-clone and shared-history
+ * First, whatever the knobs, the warning on coupling terms without a typed identity (if there are
+ * any).  The rest returns 0 at once unless `ctx.knobs.carry_cpl_exact`: the exact coupling time
+ * update with the within-station bracket, the absent update (network.coupling_absent_update),
+ * the station returns (network.trace_station_return), and the clock-clone and shared-history
  * reports.
- *
- * Gate: returns 0 at once unless `ctx.knobs.carry_cpl_exact`.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -297,12 +469,58 @@ int networkCouplingExactRunEnd(const NetworkRunEndView& v);
 /// @brief Run-scope counters of CouplingExact, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct CouplingExactRunCounters {
     // Exact-update run totals (invariant 4): the per-station row and term counts folded
-    // serially after PASS B, the epoch builds, and what the fold changed after the rows
-    // were built from the shared decision: keys in S that a
-    // clock-pivot handover re-expressed (the S-transform) or retired, on the handover
-    // epochs the fold counts.
+    // serially after PASS B, and the entries and terms whose texts had no typed identity.
+    // The epoch builds, the keys by route and what the fold changed after the rows were built
+    // (keys in S that a clock-pivot handover re-expressed or retired) are the cxu_* members of
+    // BorderCounters (network/state/BorderCounters.hpp).
     CouplingExactCounters cxu{};   ///< the exact update's run totals, summed over the stations
+    /// Carried entries (one per entry and epoch) whose satellite or signal text is not a typed identity
+    /// (@ref carryKeyOf gave no key): left out of @c p_of_key and @c q_outside, so the exact update
+    /// treated them as not stashed.  0 on every run whose carry holds renderings only.
+    long long cxu_keys_no_identity{0};
+    bool cxu_keys_no_identity_warned{false};   ///< the run's one warning was written
+    /// Coupling terms built from texts (@ref carriedIdCounted: the harvest's shared-column descriptors,
+    /// one per descriptor and epoch, and the warm-resume restore, one per restored term) whose satellite
+    /// or signal text is not a canonical rendering: kept with no identity (no key, no column: a departed
+    /// term).  0 on every run whose texts are renderings only.
+    long long cpl_terms_no_identity{0};
+    bool cpl_terms_no_identity_warned{false};   ///< the run's one warning of the term builders was written
 };
+
+/**
+ * @brief The key of a carried entry at a writer of the key maps, counting an entry that has none.
+ *
+ * @ref carryKeyOf of the strings; when it gives no key, @c cxu_keys_no_identity is raised and, the
+ * first time in the run, one warning names the kind, the satellite text and the signal text.
+ *
+ * @param kind   The entry's kind.
+ * @param sat    Its satellite text.
+ * @param signal Its signal text.
+ * @param c      The run's counters (the count and the warning latch are written).
+ * @param log    Logger for the one warning; may be null (no warning, the count still rises).
+ * @return The key, or @c std::nullopt (counted) when the text is not an identity.
+ */
+std::optional<CarryKey> carryKeyCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
+                                        CouplingExactRunCounters& c, spdlog::logger* log);
+
+/**
+ * @brief A term's typed identity from its texts, counting texts that have none: @ref carriedIdOf,
+ *        and on failure the count @c cpl_terms_no_identity and its one warning.
+ *
+ * Used where a term is built from texts (the harvest's shared-column descriptors, the warm-resume
+ * restore of the snapshot's coupling dictionary).  A text that is not a canonical rendering
+ * raises @c cpl_terms_no_identity and, the first time in the run, writes the warning; the term
+ * then has no identity (both parts absent): no key, no estimator column, a departed term.
+ *
+ * @param kind   The term's kind (for the warning).
+ * @param sat    Satellite text.
+ * @param signal Signal text.
+ * @param c      The run's counters (the count and the warning latch are written).
+ * @param log    Logger for the one warning; may be null (no warning, the count still rises).
+ * @return The identity, or an identity with both parts absent (counted).
+ */
+CarriedId carriedIdCounted(SharedParamKind kind, std::string_view sat, std::string_view signal,
+                           CouplingExactRunCounters& c, spdlog::logger* log);
 
 struct NetworkRunContext;   // network/state/RunContext.hpp
 struct StationAssembly;     // network/driver/RunTypes.hpp

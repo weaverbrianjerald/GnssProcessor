@@ -32,7 +32,8 @@ slip, a refloat, a gap, a chain event or the residual monitor.
 Terms: the **record** is `ChainEpochObs` (`include/network/solve/ChainFrame.hpp`): the
 epoch's tree edges, components, chords, cut releases and root handovers, written by every election
 and read by the ring fix, the stream and the observatory. The **latch** is
-`RelevelEpochState::free_ambs`: the arcs a slip detector or a re-entry response freed this epoch. A
+`RelevelEpochState::free_ambs`: the arcs freed for this epoch before the solve (by a slip detector,
+the wind-up restart, a gap re-entry or the earthquake response; RAIM acts after the solve and is not in it). A
 **cut release** releases a tree edge: its child and subtree (the moved side) take an unknown step,
 and every carry relating the moved side to the rest is erased.
 
@@ -45,6 +46,8 @@ The seams in the order a run reaches them: the setup, one epoch of `Application:
 | # | place | seam (file) | armed by | reads; writes |
 | --- | --- | --- | --- | --- |
 | 0 | setup, from `runNetwork` | `networkRingFixArm` (`ar/RingFixSeams.cpp`) | `network.ring_fix.enable` | `ctx.carry.ring_fix` (null when off) |
+| 0b | after the epoch's clock, before PASS A | `networkStopReturn` (`slip/StopReturn.cpp`) | `network.stop_windup_walk` | the wind-up accumulators and the orbits; after a stop of the whole network: the accumulators walked through it, the arcs walked (`ctx.carry.stop_return`), with the joint test the slip detectors cleared, events |
+| 0a | before the phase datum | `networkRingFixNetworkStop` (`ar/RingFixStop.cpp`) | `network.ring_fix.network_stop_s` above 0 | the time since the last epoch; after a stop of the whole network: every held link through the resume response, the held cascade links, the last tree targets, events |
 | 1 | phase datum, after the measurement admission | `networkPhaseAnchorEpoch` (`solve/PhaseAnchorEpoch.cpp`) | always; the chain branch needs `ctx.knobs.phase_datum_prioritized`, true whenever `network.phase_datum_eq34` is | the candidates (`networkBuildPhaseDatumCandidates`), the hygiene (`networkAnchorHygiene`); then 2, or without the chain `networkElectPhaseAnchors` |
 | 2 | inside 1 | `networkElectChainDatum` (`solve/ChainDatum.cpp`) | `network.phase_datum_eq34` | candidates, latch, held links, chain memory; pins, `shared_phase_keys`, `events.phase_datum` (the record, `this_epoch_anchor`, `eq34_reref`), carries, chain memory |
 | 3 | after 1 | `networkReceiverPhaseBiasAllocation` (`solve/PhaseAnchorEpoch.cpp`) | `network.phase_datum_eq34` | `shared_phase_keys`; the stations' RPB columns |
@@ -53,6 +56,7 @@ The seams in the order a run reaches them: the setup, one epoch of `Application:
 | 6 | PASS B, parallel | `networkRingFixPriors` (`ar/RingFixSeams.cpp`, step `ring_hold`) | the leveling carry injects, the table is not empty | the hold table; a prior row (sigma 1e-4 m) per held column off the tree |
 | 7 | PASS B, serial | `networkRingFixStationTally` (`ar/RingFixSeams.cpp`); `networkEq34PinAudit` (`solve/ChainDatum.cpp`) | the ring fix's state; the chain and the consume's verdict | row counts; counters, the pin audit, `ArcState::eq34_seed_realized` |
 | 8 | the solve | `networkSolveGlue` (`solve/SolveGlue.cpp`) | always; bridges: `network.phase_datum_time_linked` | the pin bridges (`networkInjectPinBridgePrior`, stage 4); `networkRankGate` (stage 8) withholds a mis-pinned datum |
+| 8a | inside 8, after the primary solve | `networkRingFixStopTest` (`ar/RingFixStopTest.cpp`) | `network.ring_fix.network_stop_test_level` above 0 and a link waiting | the captured epoch (`networkReplayEpoch`), the chords' loops; the solution, the hold rows left out (`ws.hold_rows_out`), the released links, events |
 | 9 | after the lattice step | `networkRingFixDecide` (`ar/RingFixSeams.cpp`; stages `ar/RingFixDecide.cpp`) | the ring fix's state, an armed record | solve, assembly, record, lattice; held links, settled flags, `network_ring_fix.csv`, events |
 | 10 | solution prep; emission | `ringFixStampSettledFlags` (`ar/RingFix.cpp`, in `networkSolPrep`); `chainDeclaredKeys` (`solve/ChainFrame.cpp`, in `networkEmitStore`) | `network.ring_fix.settled_flags`; `network.disc_step_class_pairs` | settled flags, record; `signal_integer`, `wide_lane_integer`, the released keys declared |
 | 11 | leveling harvest | `networkHarvestRxPhaseBias` (`solve/ChainDatum.cpp`) | the chain, `network.phase_datum_eq34_rpb_q_m2s` above 0 | solved RPBs; `StationSignalState::rpb` |
@@ -97,7 +101,8 @@ step that applies:
    `network.ring_fix.held_first_by_life`.
 3. `chainIncumbentStep`: the front vertex's unattached neighbours through its incumbent arcs.
 4. `chainNewEdgeStep`: the front vertex's new edges that pass the test, one at a time when held or
-   lead arcs are given.
+   lead arcs are given. Under `network.phase_datum_eq34_highest_first` (default off, card HFT): one new
+   edge, the link of the highest elevation on offer from every attached vertex.
 
 The test (`chainNewEdgeOk`) refuses a slipped arc and an ineligible host while those refusals are
 armed (`chainForestRules`). A second pass, run only when a refusal is armed and a vertex is
@@ -135,6 +140,25 @@ decided chord is held from the next epoch's PASS B. Its stages
 `networkRingFixDecideNearNull` last: its moves act on the next epoch.
 
 **A held link across its own tracking break.** With `network.ring_fix.resume_response` on, the release stage (`networkRingFixHoldReleases`) reads the slip layer's gap resumptions of the epoch (`GapResumption`, `SigResumption`, final after PASS A) for each held link's station and satellite and classes them (`ringFixResumeClassOf`: shifted, unmeasured on the link's pair or one of its signals, or clean). `ringFixResumeStep` runs before `ringFixReleaseStep` and leaves chain and slip releases to it. Under `release` a shifted or unmeasured link is released in that epoch, cause `resume`. Under `revalidate` it is suspended: not held (so every reader of a held link, the cut entry check and keep-carry included, treats it as not held), its carried entries re-opened, its integers kept in `RingFixLink::crossing`; the decision (`ringFixDecideStep`) holds it again at them after `kRingFixPersistEpochs` agreeing gate passes, and a pass at other integers, `kRingFixResumeExpiryEpochs` decision epochs, a slip, a chain event, a cut (`ringFixEndCrossingsAtCuts`) or a new break give them up. Events: RINGFIX `release` (cause `resume`), `resume_suspend`, `resume_clear`; an open suspension is saved in the ring fix's memory as an `RX` line.
+
+**A stop of the whole network.** The resumption records above need a missed processed epoch, and a stop of the whole network processes none: the epoch index goes on by one and no record exists. With `network.ring_fix.network_stop_s` above 0 (`networkRingFixNetworkStop`, `ar/RingFixStop.cpp`), the first epoch more than that many seconds after the last one puts every held link through `ringFixResumeStep` with the reading `unmeasured`, before the election. The held cascade links are released with them (cause `resume`) and the last epoch's tree targets are forgotten, so a former tree edge is not held at them. Events: RINGFIX `network_stop`, one per stop, and the response's own rows.
+
+**The second answer to a stop: the integers kept and tested.** Two keys: the first is armed in the reference files, the test's is off. With `network.stop_windup_walk`
+(`networkStopReturn`, `slip/StopReturn.cpp`) every wind-up accumulator that was live before the stop is walked through it from the orbits,
+before any station model of the first epoch back reads it, so the held integers keep their whole cycles; an arc whose satellite was at
+the horizon ends. With `network.ring_fix.network_stop_test_level` above 0 the stop releases only the links of ended arcs. The others wait (`stop_pending`):
+after a stop longer than the leveling carry's horizon no carried ambiguity from before it is folded (`ringFixStopEntryEnded`, read by the ambiguity carry), and no carried satellite phase bias is folded in the first epoch back. After its primary solve the epoch is solved again without
+their rows (`networkRingFixStopTest`), and each arc in their loops, a link's own or a tree edge, is tested for whole cycles on the floats' joint
+covariance (`ringFixStopJointTest`: chi-square with one degree of freedom per band, at the level). The worst arc above the bound is named, until none is left. A named
+link is released. A named tree edge leaves the tree alone, since its links still hold each other: its pins are loosened for the epoch, a request asks the next election
+to unseat it (the slip row's de-seat path), and it returns as an ordinary link through the ring fix's own gate. Where it cannot be unseated (an edge of one band alone, or no
+other route to its child) the links through it are released. The epoch is solved a last time with the accepted rows. A link's own float says nothing at that epoch, since the
+wet delays start afresh; given all the other integers it is known to a fraction of a cycle. An arc on which one cycle on both bands would be missed more than one
+time in five is counted as unproven and named in the trace (`stop_unproven`); its link stays, but at the station of a named arc it is released as well: the arcs are named one at a time,
+and with several slips at a station a wrong link can stay behind a loose wet delay (URUM00CHN on 2026 day 154). Events: WINDUP `stop_walk` and `stop_arc_ended`, RINGFIX `stop_test`, `stop_test_released`,
+`stop_edge_named`, `stop_edge_unseated`, `stop_edge_returned` and `stop_edge_decided`.
+Once that test is made, a satellite clock the stop alone made too old for the clock anchor (`ringFixStopReleasedClock`) is held again after its first in-band
+epoch, not after `network.clock_anchor_recouple_epochs`; every other loose clock waits as configured (`solve/ClockAnchor.cpp`).
 
 **One owner for a held entry.** Whether a held link entering the tree carries its integer as a
 known step is decided by `chainEntryStep` (`ar/RingFix.cpp`) for three askers (`ChainEntryKind`):
@@ -231,6 +255,8 @@ frozen numbers are constants of `include/network/ar/RingFix.hpp` (`kRingFixWindo
 | keep-carry | a re-host onto a held link whose carry sits on the integer keeps it at step 0 | `rehost_keep_carry` | RECOMMEND_SCOPED | `chainHeldInteger`, `applyRehostRow` (`ChainDatum.cpp`) |
 | entry check | a held entry is known only after a clean gap check and, on Galileo E1/E5a, a near-null signature off a step | `entry_revalidate` | RECOMMEND_SCOPED | `chainEntryStep` (`RingFix.cpp`), `networkRingFixHoldCuts` |
 | resume response | a held link whose own station and satellite resume after a break with a shifted or unmeasured level is released (`release`) or suspended until its own float confirms its integers (`revalidate`); a clean measured resumption keeps the hold | `resume_response` | UNVALIDATED | `ringFixResumeStep`, `ringFixResumeClassOf` (`RingFix.cpp`), `networkRingFixHoldReleases` |
+| stop of the network | a time without any epoch above the key is a tracking gap for every held link: the resume response, before the election | `network_stop_s` | UNVALIDATED | `ringFixStopLength`, `networkRingFixNetworkStop` (`RingFixStop.cpp`) |
+| stop of the network, second answer | the held integers of the arcs the wind-up was walked through are kept, suspended and tested together in the first epoch back; a named link is released, a named tree edge is unseated and its links stay | `network_stop_test_level` (needs `network_stop_s`, `network.stop_windup_walk`, `network.raim_within_epoch`) | UNVALIDATED | `networkRingFixStopTest`, `ringFixStopJointTest` (`RingFixStopTest.cpp`), `networkStopReturn` (`slip/StopReturn.cpp`) |
 | window monitor | measure only: on every held link the residual's CUSUM in the robust scale of the other links of its class (station, network receiver class), with the fixed forms O2b, O1 and O2a beside it; episodes as events, nothing released | `window_monitor` | UNVALIDATED | `ringFixWindowStep`, `networkRingFixWindowMonitor` (`RingFixWindow.cpp`) |
 | sign release | on every held link the trailing 30-minute mean of the narrow-lane projection of its two post-fit phase residuals, against the other held links of its elevation band; past 5 scales for 20 epochs on a hold decided at the fraction limit or more, the residual monitor's release (trigger sign); the released integers barred for 60 min, a decision on them again marks the link physical for its arc | `sign_release`, `sign_release_min_frac` | UNVALIDATED | `ringFixSignStep`, `networkRingFixWindowMonitor` (`RingFixWindow.cpp`), `ringFixReleaseStep`, `ringFixDecideStep`, `ringFixApplyCuts` (`RingFix.cpp`) |
 | tree-edge test | a tree edge scored against the float chords that cross it (oriented remainders, n, m, s); flagged when they agree on one non-zero remainder (`flag`), and the flagged edge cut at the next election (`cut`, cause `tree_edge_split`: the slip row's de-seat, or its release when no other route exists; the link's carried entries re-open and its integers are barred for 60 min) | `tree_edge_test` | UNVALIDATED | `arcgraph::crossingScores` (`ArcGraph.cpp`), `ringFixTreeEdgeFlagStep`, `ringFixTreeEdgeChooseCuts`, `networkRingFixTreeEdgeTest` (`RingFixTreeEdge.cpp`), `chainArcCut` (`ChainDatum.cpp`), `networkRingFixHoldTreeEdgeCuts` (`RingFixHold.cpp`) |

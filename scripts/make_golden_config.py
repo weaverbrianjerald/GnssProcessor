@@ -16,6 +16,10 @@ What: config/golden/golden_manifest.json lists one entry per lineage:
     unset        keys removed (e.g. retired hand-tunings that a promoted gate supersedes)
     exceptions   ledger recommendations that are deliberately left unarmed, each with the
                  reason (the verify step accepts exactly these and nothing else)
+    pins_from, exceptions_from
+                 the name of another entry whose pins / exceptions this entry takes, its own
+                 laid on top, so that a set two entries share (a day's station list, a
+                 lineage's exceptions) is written once
 
 Generate (default) writes each golden as a flat config (no extends) with a provenance
 comment, rewrites the run paths under runs/<name>/, then verifies.
@@ -102,6 +106,21 @@ def _rewrite_run_paths(cfg, name):
 def _sha(path):
     """sha256[:16] of the file with CRLF read as LF, so a CRLF checkout records the same hash."""
     return hashlib.sha256(io.open(path, "rb").read().replace(b"\r\n", b"\n")).hexdigest()[:16]
+
+
+def resolve_entry(entry, by_name, _seen=()):
+    """The entry with the pins and exceptions it takes from other entries (pins_from,
+    exceptions_from) laid under its own."""
+    out = dict(entry)
+    for field in ("pins", "exceptions"):
+        source = entry.get(field + "_from")
+        if not source:
+            continue
+        if source not in by_name or source in _seen or source == entry["name"]:
+            raise SystemExit(f"{entry['name']}: {field}_from names {source!r}, which is unknown or a loop")
+        taken = resolve_entry(by_name[source], by_name, _seen + (entry["name"],))
+        out[field] = {**(taken.get(field) or {}), **(entry.get(field) or {})}
+    return out
 
 
 def generate(entry, ledger_path, when):
@@ -211,6 +230,27 @@ def selftest():
     ledger["knobs"].pop()
     fails = verify(entry, ledger)
     assert len(fails) == 1 and "STALE" in fails[0], fails
+    # the ledger's own row of the user's phase-colour state: a success-rate bar below 0.999 without the state must FAIL
+    state, rate = "estimation.phase_colour_state", "estimation.ambiguity_resolution.min_success_rate"
+    colour = {"knobs": [k for k in json.load(io.open(LEDGER, encoding="utf-8"))["knobs"] if k["knob"] == state]}
+    for pins, want in (({rate: 0.99}, 1), ({rate: 0.99, state: False}, 1), ({rate: 0.99, state: True}, 0),
+                       ({}, 0), ({rate: 0.999}, 0), ({state: True}, 0)):
+        arm = {**entry, "pins": pins, "exceptions": {}}
+        generate(arm, lp, "selftest")
+        fails = verify(arm, colour)
+        assert len(fails) == want and all("UNARMED" in f and state in f for f in fails), (pins, fails)
+    # an entry takes another's pins and exceptions, its own on top; an unknown name or a loop stops
+    by_name = {"day": {"name": "day", "pins": {"a.x": 1, "a.y": 2}, "exceptions": {"k": "why"}},
+               "user": {"name": "user", "pins_from": "day", "exceptions_from": "day", "pins": {"a.y": 3}},
+               "loop": {"name": "loop", "pins_from": "loop"}}
+    got = resolve_entry(by_name["user"], by_name)
+    assert got["pins"] == {"a.x": 1, "a.y": 3} and got["exceptions"] == {"k": "why"}, got
+    for bad in (by_name["loop"], {"name": "b", "pins_from": "nobody"}):
+        try:
+            resolve_entry(bad, by_name)
+        except SystemExit:
+            continue
+        raise AssertionError(bad)
     print("selftest: PASS")
     return 0
 
@@ -232,7 +272,8 @@ def main():
     man = json.load(io.open(a.manifest, encoding="utf-8"))
     ledger = json.load(io.open(a.ledger, encoding="utf-8"))
     when = _dt.date.today().isoformat()
-    entries = [e for e in man["goldens"] if not a.only or e["name"] == a.only]
+    by_name = {e["name"]: e for e in man["goldens"]}
+    entries = [resolve_entry(e, by_name) for e in man["goldens"] if not a.only or e["name"] == a.only]
     if not entries:
         raise SystemExit(f"no golden named {a.only}")
     fails = []

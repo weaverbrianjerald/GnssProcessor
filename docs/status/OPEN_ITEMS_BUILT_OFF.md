@@ -1,5 +1,9 @@
 # Open items: built and switched off
 
+> **2026-12-26: this register is no longer fed.** [LEFT_OFF.md](../LEFT_OFF.md), generated from the config ledger, takes its
+> place: every key below that has a ledger row stands there with its state, its age and its next step, or is in use today.
+> The text below is kept as it was (last fed on 2026-11-09); where the two differ, the generated page holds.
+
 Split from [OPEN_ITEMS.md](OPEN_ITEMS.md) on 2026-10-28, which is near the 60 KB bar: the register of
 work that is built, checked at least for the off path, and not armed, ordered by the evidence that it
 helps. The register rules are those of the main page (one line per item, each with its evidence). The

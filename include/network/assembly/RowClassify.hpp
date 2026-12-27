@@ -30,9 +30,9 @@
  *    its name because both are trace contracts (the census columns, the event text).
  *  - @c iono_sh_row: the SH-VTEC to slant-ionosphere tie rows.  A data class, but it
  *    carries no receiver clock, so the census does not common-mode-centre it.
- *  - @c pivot_pin / @c local_pin_row: the station constraint rows (ambiguity and eq34
- *    pins, GLONASS anchors, GIM and zero-ionosphere rows, SD-EWL rows) and the phase-colour prior
- *    rows: a hard gauge pin when the row's weight is at least
+ *  - @c pivot_pin / @c local_pin_row: the station constraint rows (ambiguity and eq34 pins, the anchor-level hold,
+ *    GLONASS anchors, GIM and zero-ionosphere rows, SD-EWL rows) and the prior rows of the gradients, the phase
+ *    colour, the wet delay and the position: a hard gauge pin when the row's weight is at least
  *    @ref GnssProcessor::kNetPivotPinWeight "kNetPivotPinWeight", a soft local prior or anchor row otherwise.
  *  - @c cpl_row: the coupling rows and the whitened carried-prior block rows
  *    (@ref GnssProcessor::contributionInCouplingRegion "contributionInCouplingRegion"); they are statements about the carry, not data.
@@ -48,14 +48,14 @@
  * coefficient on the column exceeds 0.5 and its kind is one @ref GnssProcessor::raimPoolAdmitsKind "raimPoolAdmitsKind"
  * declares: the observation phase rows, the coupling and block carried-prior rows, and the
  * SD-EWL constraint rows.
- * The prior rows are in it on purpose until a later science decision changes that.  Every
- * admission is counted per kind (@c RaimPoolAdmissionTally, network/qc/Raim.hpp), and a
+ * Every admission is counted per kind (@c RaimPoolAdmissionTally, network/qc/Raim.hpp), and a
  * row of any other kind that clears 0.5 is counted as refused (expected 0).
  *
- * The knob @c network.raim_pool_data_rows_only (default off) replaces the rule in
- * both pools by @ref GnssProcessor::raimPoolAdmitsRow "raimPoolAdmitsRow"'s second setting: the observation phase rows only,
- * each to the pool of the column its tag names.  The refused counts then hold the
- * carried-prior and SD-EWL rows that cleared 0.5.
+ * Either of the keys @c network.raim_pool_data_rows_only and @c network.raim_prior_channel (both default off,
+ * the second on in the reference files) replaces the rule in both pools by the second setting of
+ * @ref GnssProcessor::raimPoolAdmitsRow "raimPoolAdmitsRow": the observation phase rows only, each to the pool of the
+ * column its tag names.  The refused counts then hold the carried-prior and SD-EWL rows that cleared 0.5; the
+ * prior channel tests the carried-prior rows on their own (network/qc/RaimPriorChannel.hpp).
  */
 
 #include <cstddef>
@@ -171,8 +171,8 @@ bool isPhaseObservationKind(ContributionKind k);
  * | @c DataCode, @c DataCodeCompanion | @c obs_code |
  * | @c DataPhase, @c DataPhaseSecond | @c obs_phase |
  * | @c ShIonoTie | @c iono_sh_row |
- * | @c AmbiguityPin, the three eq34 rows, @c AnchorLevelHold, both GLONASS anchors, @c SimZeroIono, @c GimIono, @c SdEwl, @c PhaseColourBirth, @c PhaseColourBackstop | @c pivot_pin when @p w >= @ref GnssProcessor::kNetPivotPinWeight "kNetPivotPinWeight", else @c local_pin_row |
- * | @c CouplingScalar, the six @c Block*Carry kinds | @c cpl_row |
+ * | @c AmbiguityPin, the three eq34 rows, @c AnchorLevelHold, both GLONASS anchors, @c SimZeroIono, @c TropoGradientPrior, @c GimIono, @c SdEwl, @c PhaseColourBirth, @c PhaseColourBackstop, @c ZwdBirth, @c RxPositionPrior | @c pivot_pin when @p w >= @c kNetPivotPinWeight, else @c local_pin_row |
+ * | @c CouplingScalar, the eight @c Block*Carry kinds | @c cpl_row |
  * | every other kind (a diagonal prior or a shared kind, which no row should carry), and @c Unset | @c obs_other (unclassified) |
  *
  * @param k The row's kind.
@@ -219,15 +219,15 @@ NetRowClass classifyRow(const StationAssembly& R, Eigen::Index row, std::string*
  *
  * Admitted: the observation phase rows (@c DataPhase, @c DataPhaseSecond, which carry
  * exactly +1 on their ambiguity column), the carried-prior rows of the coupling region
- * (@c CouplingScalar and the six @c Block*Carry kinds: a whitened block
+ * (@c CouplingScalar and the eight @c Block*Carry kinds: a whitened block
  * row is one row of L⁻¹ and touches the ambiguity columns pushed before its own), and the
  * SD-EWL constraint rows (@c SdEwl: whitened between-satellite rows on the ambiguity
  * columns, which were measured clearing 0.5).  The rule
- * reproduces the population the coefficient test alone admits; the prior and constraint
- * rows are kept on purpose, pending the science question of whether they stay.
+ * reproduces the population the coefficient test alone admits.  It is in force only with
+ * network.raim_pool_data_rows_only and network.raim_prior_channel both off (@ref raimPoolAdmitsRow).
  *
  * @param k The row's kind.
- * @return True for the ten admitted kinds.
+ * @return True for the twelve admitted kinds.
  */
 bool raimPoolAdmitsKind(ContributionKind k);
 
@@ -256,9 +256,9 @@ bool rowTagNamesColumn(const RowTag& row, const RowTag& column);
 
 /**
  * @brief The carried-phase RAIM pools' admission of one row to the pool of one ambiguity
- *        column, under both settings of @c network.raim_pool_data_rows_only.
+ *        column, with the run's knob off or on (network.raim_pool_data_rows_only or network.raim_prior_channel).
  *
- *  - **Off** (today's declared rule): the row's coefficient on the column exceeds 0.5 and
+ *  - **Off** (neither key on): the row's coefficient on the column exceeds 0.5 and
  *    @ref GnssProcessor::raimPoolAdmitsKind "raimPoolAdmitsKind" admits its kind, so a whitened carried-prior row enters the
  *    pool of every column it clears.
  *  - **On**: the row is an observation phase row (@ref GnssProcessor::isPhaseObservationKind "isPhaseObservationKind") whose tag

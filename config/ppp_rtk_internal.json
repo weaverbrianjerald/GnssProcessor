@@ -34,6 +34,10 @@
   },
 
   "estimation": {
+    "cycle_slip": {
+      "lli_slip_mask": 3                       // loss-of-lock bits read as a slip: bits 0 and 1 only (bit 2 is anti-spoofing in RINEX 2.11, Galileo BOC in RINEX 3); absent = 7
+    },
+    "accumulate_phase_windup": true,  // fractional wind-up wraps at +-0.5 cycle: a one-cycle step on a pivot reaches every SD row
     "estimate_velocity": false,
     "estimate_sat_biases": true,
     //"estimate_ifb": true, // GLONASS inter-frequency bias estimation, depricated
@@ -128,7 +132,7 @@
     "download_rinex": true,
     "download_products": true,
     "atx_path": "C:/GnssProcessorSupport/products/atx/igs20.atx",
-    "nc_path": "C:/GnssProcessorSupport/products/nc/EOT20_load.nc",
+    "nc_path": "static/nc/EOT20_load.nc",   // ocean tide loading grid, under internal_data_root
     "crx2rnx_path": "C:/GnssProcessorSupport/exe/crx2rnx.exe",
     "keep_zip_after_unzip": false
   },

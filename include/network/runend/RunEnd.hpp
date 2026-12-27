@@ -16,8 +16,8 @@
  * row with what it reports and its home file, so it reads as the run end's table of
  * contents.
  *
- * One report per subsystem: a subsystem, the file a report lives in,
- * has one row.  A subsystem that prints several blocks writes each as a file-local section
+ * One report per subsystem: a subsystem, the file a report lives in, has one row; a few files (StationEntry.cpp and
+ * ClockClone.cpp among them) print in another's.  A subsystem with several blocks writes each as a file-local section
  * (`static int networkXxxRunEnd(const NetworkRunEndView& v)`, gated on its own knob) and
  * its row's report lists them in print order with @ref GnssProcessor::networkRunEndSections "networkRunEndSections".  The walk
  * (@ref GnssProcessor::networkRunEndCallRow "networkRunEndCallRow") prints one heading line, `Network[run-end] <row name>`, ahead
@@ -33,24 +33,24 @@
  *      \<Subsystem\>RunEnd.cpp beside it, added to CMakeLists.txt.
  *   2. Add one row to kNetworkRunEndReports where its lines belong in the run end, and
  *      raise kNetworkRunEndReportCount by one.
- * A report is const on the run: it reads the context and writes only its log lines, its
- * own run-manifest record, and the files named below.  A per-station sum it prints is
- * summed into a local, never into the run context.
+ * A report is const on the run: it reads the context and writes only its log lines, its own run-manifest record and
+ * its own file (network_contract_check.csv, station_adopted.csv, network_flag_rates.csv, network_run_summary.csv).  A
+ * per-station sum it prints is summed into a local, never into the run context.
  *
  * The order constraints (the table is walked top to bottom):
- *   - The first row writes the estimability RUN row and closes every trace stream.  No
- *     later report writes to a trace stream: a closed stream drops a write silently.  The
- *     run manifest has its own append path.
+ *   - The first row writes the estimability RUN row and closes the trace streams NetworkRunTraces::closeAll lists; the
+ *     others (the ring fix's and chain frame's among them) close in its destructor, after the walk.  No later report
+ *     writes to a trace stream: a closed one drops a write silently.  The run manifest has its own append path.
  *   - Every run-manifest record (parameters as armed, contributions as armed, signals as
  *     planned, param_dispositions, param_sites, param_responses) is appended before the
  *     manifest's `complete` record, which stays the manifest's last line.
- *   - The product contract round trip closes the product writer, so it comes before the
- *     closed-loop summary; the run-summary report's shared-product line, which
- *     scripts/pc_gate_verdict.py reads as the run's done marker, comes after every
- *     artifact is written.
- *   - The injection, canonical-pair, roster, all-channel, multi-GNSS and ledger-emit
- *     reports are the last rows, before networkTeardown's zero-emit guard, so they are on
- *     record for a run that produced nothing.
+ *   - The product contract round trip closes the product writer, so it comes before the closed-loop summary; the
+ *     run-summary report's shared-product line, which scripts/pc_gate_verdict.py reads as the run's done marker, comes
+ *     after every file a report writes, but before the trace streams that closeAll leaves open are flushed (in the
+ *     destructor of NetworkRunTraces).
+ *   - The injection, canonical-pair, all-channel, multi-GNSS and ledger-emit reports are
+ *     the last five rows, in this order, before networkTeardown's zero-emit guard, so they
+ *     are on record for a run that produced nothing.
  *   - The exit code: a later non-zero verdict replaces an earlier one.  The joint-block
  *     PD-fallback bar (networkAmbVehicleRunEnd) precedes the injection verdict
  *     (networkInjectRunEnd), so the injection verdict wins when it is non-zero; a run that
@@ -59,10 +59,10 @@
  *     match, windows of N lines, done markers), so a row moves only with its readers.
  *     Since TD2 the readers that took first or last matches read the run-end block in
  *     message order (scripts/grade_slip_agreement.py, scripts/refound_grade.py).
- *   - A subsystem whose sections must sit at two places in this order (the run artifacts:
- *     the trace close first, the manifest's complete record after every record, the run
- *     summary last) keeps one row per place; of the run artifacts only the run summary
- *     prints.
+ *   - A subsystem whose sections must sit at several places in this order (the run artifacts:
+ *     the trace close first, the manifest's complete record after every other record, the
+ *     run summary right after it, before the closed-loop report) keeps one row per place; of
+ *     the run artifacts only the run summary prints.
  */
 
 #include <array>
@@ -86,10 +86,10 @@ struct NetworkRunEndInputs;
 struct NetworkRunEndView {
     const NetworkRunContext&               ctx;     ///< The run context: knobs, carry state, service counters.
     const GnssConfig&                      config;  ///< The run configuration.
-    const std::shared_ptr<spdlog::logger>& log;     ///< The main_log logger every run-end line goes to (the consumer's three summaries go to rt_engine).
-    NetworkRunTraces&                      traces;  ///< The trace streams (closed by the first row) and the run manifest's append path.
+    const std::shared_ptr<spdlog::logger>& log;     ///< The main_log logger every run-end line goes to (the consumer's own summaries go to rt_engine).
+    NetworkRunTraces&                      traces;  ///< The trace streams (the first row closes most) and the manifest's append path.
     NetworkSetupResult&                    setup;   ///< The setup handoff: stations, the product writer (closed by the contract round trip), the consumer.
-    const NetworkRunEndInputs&             run;     ///< The driver-owned groups: engines, emit engines, lanes, timing, closed-loop tally.
+    const NetworkRunEndInputs&             run;     ///< The driver-owned groups: engines, emit engines, timing, closed-loop tally.
     double                                 loop_ms; ///< The epoch-loop wall, ms, measured once by networkTeardown before the walk.
 };
 
@@ -104,7 +104,7 @@ struct NetworkRunEndRow {
 };
 
 /// The number of rows of @ref kNetworkRunEndReports.
-inline constexpr std::size_t kNetworkRunEndReportCount = 93;
+inline constexpr std::size_t kNetworkRunEndReportCount = 106;
 
 /// The run-end reports in print order (defined in network/runend/RunEnd.cpp).
 extern const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndReports;

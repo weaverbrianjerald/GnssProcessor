@@ -223,6 +223,7 @@ BrdcClockApriori::stampWire(NetworkSolutionEpoch& sol, const GnssTime& t,
         r.c_est_m = s.clock_c0_m;
         if (const auto ev = evaluate(s.sat, t)) {
             r.iode     = ev->iode;
+            r.record   = ev->record;
             r.offset_m = ev->offset_s * Constants::SPEED_OF_LIGHT;
             r.brdc_m   = ev->brdc_s * Constants::SPEED_OF_LIGHT;
             s.clock_iode = ev->iode;
@@ -233,6 +234,30 @@ BrdcClockApriori::stampWire(NetworkSolutionEpoch& sol, const GnssTime& t,
             }
             const auto pit = prev_iode.find(s.sat);
             r.switched = (pit != prev_iode.end() && pit->second != ev->iode);
+            if (r.switched) {
+                // The old record's offset: the latest segment before this one that selected it.  The table
+                // builds O_new = O_old + brdc_old(t_cut) - brdc_new(t_cut), so a_s is continuous and the
+                // wire's step is O_new - O_old.
+                const std::vector<Segment>* segs = segments(s.sat);
+                bool found = false;
+                double off_old = 0.0;
+                if (segs) {
+                    for (const Segment& g : *segs) {
+                        if (g.record < 0 || g.record == ev->record) continue;
+                        if (g.start_s > continuousSeconds(t)) break;
+                        if (LiveEphemerisStore::ssrIode(records_[static_cast<std::size_t>(g.record)]) != pit->second)
+                            continue;
+                        off_old = g.offset_s;   // the latest such segment wins
+                        found = true;
+                    }
+                }
+                if (found) {
+                    r.record_step_m = (ev->offset_s - off_old) * Constants::SPEED_OF_LIGHT;
+                    s.record_step_m += r.record_step_m;   // beside a measured clock step the producer applied
+                } else {
+                    r.step_unknown = true;
+                }
+            }
             prev_iode[s.sat] = ev->iode;
         }
         rows.push_back(std::move(r));

@@ -6,30 +6,32 @@
  *
  * The body started as a copy of the former SB_NETAR block, dedented 4 spaces.  The
  * alias preamble reconstructs the three run-TU aliases the body reads (nc / netar /
- * n_emitted); every other name is a parameter named as the former run-TU local.  See
+ * n_emitted); the bindings above it take the other names from the run and the epoch.  See
  * ProducerAr.hpp.
  *
- * Three additive departures from the relocated text, all outside the arithmetic (the
- * trace additions; docs/network_ambiguity_resolution_
- * design.md, 2026-09-10 note §4.1, "a fix count is not a grade"):
+ * What differs from the relocated text.  First the trace additions, outside the arithmetic
+ * (docs/record/network_ambiguity_resolution_design.md, the order of the phases of 2026-09-10, item 1:
+ * "A fix count is not a grade"):
  *   1. `DDrow` carries the six identity strings a truth join needs;
- *   2. the cap's `order` comes from @ref netar::lowestSigmaOrder so the trace can
- *      invert it (@ref netar::mapFixToBasis); the sort, comparator and subset are
- *      the same, so the search is unchanged;
+ *   2. the search's `order` comes from @ref netar::maskedSearchOrder so the trace can invert it
+ *      (@ref netar::mapFixToBasis); without a masked DD it is the cap's own lowest-sigma order;
  *   3. run-end tallies and the per-DD `network_producer_ar.csv` writer.
- * The solve is untouched, and the block is skipped entirely when
- * `network.ambiguity_resolution.enable` is off, so with it off the products are
- * byte-identical.
+ * Then the suspect-corner mask, the tree and cycle bases, the decorrelated and block searches and the
+ * hand-over to networkFixedCycles.  The search is skipped when `network.ambiguity_resolution.enable` is
+ * off, so with it off the products are byte-identical; the NEQ export runs under its own key,
+ * `network.neq_export_epoch`.
  */
 
 #include "network/ar/ProducerAr.hpp"
 
+#include "common/Constants.hpp"
 #include "network/state/RunContext.hpp"     // ctx.counters.n_emitted
 #include "config/GnssConfig.hpp"         // config_.getNetworkConfig() / .ambiguity_resolution
 #include "config/NetworkConfigTypes.hpp"
-#include "common/GnssIdentity.hpp"       // systemOfSat, systemFromName, constellationKey, SignalId
+#include "common/GnssIdentity.hpp"       // systemFromName, constellationKey, SatId, SignalId
 #include "common/GnssTypes.hpp"          // System
 #include "filter/IlsCore.hpp"            // ils::IlsGateConfig / IlsResult / ilsFix
+#include "math/Symmetrize.hpp"           // math::symmetrize
 #include "network/ar/ArcGraph.hpp"    // arcgraph:: the observation graph and its tree basis
 #include "network/ar/ArCycleBasis.hpp" // the sticky full-coverage cycle basis
 #include "network/ar/ArcLife.hpp"     // the arc life stamp and the search's track of a life
@@ -65,7 +67,6 @@
 
 // The run-end reports at the end of this file:
 #include "network/runend/RunEnd.hpp"
-#include <limits>
 #include <memory>
 #include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun
@@ -205,7 +206,7 @@ std::vector<PairLane> pairLanes(const std::vector<DdPairKey>& keys,
     for (int b = 0; b < n_dd; ++b)
         if (row_of[static_cast<std::size_t>(b)] >= 0) by_key[keys[static_cast<std::size_t>(b)].key].push_back(b);
     const bool have_cond = a_cond.size() == n_search && Q_cond.rows() == n_search;
-    constexpr double kC = 299792458.0;
+    constexpr double kC = Constants::SPEED_OF_LIGHT;
     for (const auto& [key, members] : by_key) {
         (void)key;
         if (members.size() != 2) continue;
@@ -371,8 +372,8 @@ using ArRequestOf = std::function<int(const ArRec&)>;
 /// strings per DD cost little next to the joint conditional covariance.
 /// `suspect`: the four corners' mask states combined; a DD with any cause bit set
 /// stays in the basis and the trace but is not searched.
-/// The cycle-basis fields are set only under cycle_basis: the first four are the
-/// trace's columns, the last two what the lattice observatory is offered when the DD is fixed.
+/// The cycle-basis fields are set only under cycle_basis: the first four are the trace's columns; the last two go
+/// to the lattice observatory when the DD is fixed and, for every row, to the fixed-cycle fold (arSearchedCycles).
 struct DDrow {
     int i_rj, i_rp, i_fj, i_fp; double dd_m, lambda;
     std::string cons, signal, sat_j, ref_sat, sta_r, ref_sta;
@@ -389,8 +390,8 @@ struct DDrow {
 ///
 /// The star, per (constellation, signal): a reference satellite (tracked at the most stations)
 /// and a reference station (tracking the reference satellite and the most satellites); one DD per
-/// (other station r, other satellite j) that both r and the reference station track.  Appends one
-/// row per DD; returns the (constellation, signal) pools that took part.
+/// (other station r, other satellite j) that both r and the reference station track, where r also tracks the
+/// reference satellite.  Appends one row per DD; returns the (constellation, signal) pools that took part.
 int arSignalBasisRows(bool tree_basis, ArPools& ar_pool, const SyncedEpoch& se,
                       const std::vector<NetStation>& stations, const ArRequestOf& reqOf,
                       std::vector<DDrow>& dds, const std::shared_ptr<spdlog::logger>& log) {
@@ -541,7 +542,7 @@ ArCycleInput arCycleInputOf(const NetworkRunContext& ctx, const ArFamilySpec& fa
                     const auto fc = relevel.free_cause.find(keys.amb);
                     readings->emplace(arc, ArArcReading{step.edge, step.change,
                                                         fc == relevel.free_cause.end()
-                                                            ? std::uint8_t{0} : fc->second});
+                                                            ? std::uint16_t{0} : fc->second});
                 }
                 arcgraph::ArcRow& row =
                     dense[static_cast<std::size_t>(ks->second) * n_sta + static_cast<std::size_t>(station_slot[i])];
@@ -755,8 +756,8 @@ std::vector<SearchedCycle> arSearchedCycles(const std::vector<DDrow>& dds, const
 }  // namespace
 
 ArEpochFixes networkProducerAr(NetworkRun& run, const NetworkEpoch& ep) {
-    // ---- From the run and the epoch (generated by scripts/nom_ep1_cut.py,
-    //      each line checked by scripts/nom_ep1_verify.py). Reads bind through `ep`; writes bind
+    // ---- From the run and the epoch (the bindings, down to the marker that ends them, which
+    //      scripts/nom_epoch_lint.py reads). Reads bind through `ep`; writes bind
     //      through the output parameters and are marked `// written`. ----
     NetworkRunContext& ctx = run.ctx;
     const GnssConfig& config_ = run.config;
@@ -778,12 +779,12 @@ ArEpochFixes networkProducerAr(NetworkRun& run, const NetworkEpoch& ep) {
     const auto& nc        = config_.getNetworkConfig();
     const auto& netar     = nc.ambiguity_resolution;
     auto&       n_emitted = ctx.counters.n_emitted;
-    // What this search hands the lattice observatory (filled only under
-    // trace_lattice, which the loader arms only with the cycle basis).  The same
-    // hand-over goes to the fixed-cycle fold, which also receives every searched DD's float
-    // and every pooled arc's live column (fold_armed; the loader arms the fold only with the
-    // cycle basis).  Neither is read by anything the solve or the emission reads unless the
-    // fold is armed.
+    // What this search hands networkFixedCycles (network/ar/FixedCycles.hpp).  Under trace_lattice or an armed
+    // fold (handover): the determined DDs and every band-arc's life reading.  Under the fold (fold_armed) also
+    // every searched DD's float and every pooled arc's live column.  The loader arms both only with the cycle
+    // basis.  This solve reads none of it.  A product can change in two ways: the emission reads the held solve
+    // under fixed_cycles.fold emit, and the ring fix, whose holds enter later solves, refuses an integer that
+    // the ledger of trace_lattice contradicts.
     ArEpochFixes lattice_fixes;
     const bool   lattice_armed = netar.cycle_basis && netar.trace_lattice;
     const bool   fold_armed    = netar.cycle_basis && netar.fixed_cycle_fold != FixedCycleFold::Off;
@@ -801,14 +802,14 @@ ArEpochFixes networkProducerAr(NetworkRun& run, const NetworkEpoch& ep) {
                            relevel, ctx.entities.arcs,
                            &ctx.counters.netar_suspect);
 
-    // --- Producer-side network AR (Phase 2: DD fixability attempt, log only) ---
+    // --- Producer-side network AR (Phase 2: DD fixability attempt) -------------
     // The between-station double-difference ambiguities are datum-invariant
     // estimable quantities, so this fix attempt is independent of the phase-bias
     // datum in use.  Phase 2 is read-only (re-pin and re-solve belong to Phase 3):
     // it reconstructs the per-station float ambiguities, forms an independent DD
-    // basis (star topology per (const,signal)), builds the exact DD covariance
-    // from est.jointConditionalCovariance, converts to cycles, and runs
-    // ils::ilsFix to log how many integers the network could fix.  Gated on
+    // basis (star, tree or cycle basis), reads back the DD covariance (the joint one, or
+    // only the blocks of the block search), converts to cycles, and searches with
+    // ils::ilsFix or, under decorrelated_partial, its decorrelated or block form.  Gated on
     // network.ambiguity_resolution.enable and min_epochs; byte-identical when off.
     if (netar.enable && n_emitted >= static_cast<size_t>(std::max(0, netar.min_epochs))
         && x_s.size() > 0) {
@@ -950,11 +951,11 @@ ArEpochFixes networkProducerAr(NetworkRun& run, const NetworkEpoch& ep) {
                 }
             } else {
                 Eigen::MatrixXd cov_undiff;
-                // Carry-aware readback (docs/record/SPEC_carry_aware_covariance.md §6).  With the
-                // knob off (default), Q_cyc, and with it FFR, ADOP and the partial-AR
-                // ordering below, is built from a covariance the solve does not use; that
-                // expression is kept unchanged.  With it on, the probe uses the
-                // estimator's own covariance.
+                // Carry-aware readback (docs/record/SPEC_carry_aware_covariance.md §6), for a run whose
+                // solve folded the invariant carry's DD priors.  There, with the knob off (default), Q_cyc,
+                // and with it the success rate and the partial-AR ordering below, is built from a covariance
+                // the solve does not use; with it on, the probe uses the estimator's own.  Without
+                // network.carry_invariant nothing is folded, the two are the same and the knob is disarmed.
                 try { cov_undiff = est.jointConditionalCovariance(reqs, plan.shared_datum,
                                                                   ar_carry_aware); }
                 catch (...) { cov_undiff = Eigen::MatrixXd(); }
@@ -971,7 +972,7 @@ ArEpochFixes networkProducerAr(NetworkRun& run, const NetworkEpoch& ep) {
                     for (int a = 0; a < nd; ++a)
                         for (int b = 0; b < nd; ++b)
                             Q_cyc(a, b) = cov_dd_m(a, b) / (lam[static_cast<std::size_t>(a)] * lam[static_cast<std::size_t>(b)]);
-                    Q_cyc = 0.5 * (Q_cyc + Q_cyc.transpose());
+                    math::symmetrize(Q_cyc);
                     have_q = true;
                 }
             }
@@ -1148,17 +1149,17 @@ ArEpochFixes networkProducerAr(NetworkRun& run, const NetworkEpoch& ep) {
                 if (fix.ok) {
                     ++c.netar_fix_epochs;
                     c.netar_dd_fixed += n_fixed;
-                    // ratio / p_succ describe an accepted fix; on a rejected epoch they
-                    // are failure diagnostics, and one median over both populations
-                    // cannot be interpreted.  Only accepted epochs are tallied.
+                    // ratio / p_succ describe an accepted fix; on a rejected epoch ilsFix leaves
+                    // them 0 (the failure diagnostics are full_ratio / full_p_succ), so one median
+                    // over both populations cannot be interpreted.  Only accepted epochs are tallied.
                     c.netar_ratio.push_back(fix.ratio);
                     c.netar_p_succ.push_back(fix.p_succ);
                 }
                 // --- Per-DD trace (network.ambiguity_resolution.trace) --------------
-                // Every DD in the basis gets a row, not only the searched subset: the
-                // fixability ceiling the grader reports (share of DDs whose float is
-                // within 0.25 cyc of truth) refers to the population the cap chose
-                // from, which a subset-only trace cannot provide.
+                // Every DD in the basis gets a row, not only the searched subset: the grader
+                // reports the float errors (|frac| p50, shares under 0.15 and 0.25 cycle) of the
+                // whole basis the cap chose from beside the subset's, which a subset-only trace
+                // cannot provide.  Its fixability ceiling counts the searched DDs only.
                 if (traces.producer_ar_trace.is_open()) {
                     auto& os = traces.producer_ar_trace;
                     // ratio / p_succ: the accepted fix's values on a fixed epoch, the

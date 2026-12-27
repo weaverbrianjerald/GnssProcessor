@@ -7,8 +7,9 @@
  *
  * ### What the set is
  *
- * A station's model is a list of columns: the receiver position (held, never estimated), the
- * receiver clock, the zenith wet delay, and the families the network allocates per
+ * A station's model is a list of columns: the receiver position (held, or with
+ * network.station_position_prior east, north and up offsets about it), the receiver clock, the zenith wet delay, the
+ * troposphere gradients (network.estimate_tropo_gradients only), and the families the network allocates per
  * station (inter-system biases, slant ionosphere and phase colour per satellite, ambiguities
  * per satellite and signal, receiver phase and code biases), together with the shared border
  * parameters the station's rows reference (satellite clocks and satellite phase and code
@@ -32,17 +33,17 @@
  * written inside the parallel produce phase by the station's own build, and by the serial
  * stages that withhold, prune or mark a station's parameters:
  *  - the station's layout at construction (@ref GnssProcessor::startStationParams "startStationParams"): the receiver position,
- *    clock and wet delay, and one inter-system bias per active constellation other than the
- *    time reference;
+ *    clock and wet delay, the troposphere gradients when the network estimates them, and one inter-system bias per
+ *    active constellation other than the time reference (moving the held coordinate later moves the position's x_lin);
  *  - the births, re-seeds and prunes of the local families, once per epoch before the rows
- *    (network/assembly/LocalBirth.hpp);
+ *    (network/assembly/LocalBirth.hpp; the receiver phase biases in networkReceiverPhaseBiasAllocation);
  *  - the admission and pruning of the shared satellite parameters the station references
  *    (network/assembly/SharedAdmission.hpp and the screens that remove observations);
  *  - the re-seed marks of the ambiguities (@ref GnssProcessor::markPendingReseed "markPendingReseed"), set by the slip
  *    detectors and the screens and consumed by the next birth;
  *  - the split's dispositions (@ref GnssProcessor::settleStationParams "settleStationParams").
  * A birth appends the parameter, so a parameter born in an epoch is the last of its station.
- * A reader asks the set by identity; none holds a state-key text for a column.
+ * A reader asks the set by identity; one that still holds a state-key text converts it (@ref findAmbiguity and others).
  *
  * ### What a reader sees, and when
  *
@@ -111,10 +112,10 @@ struct StationShared {
     std::map<SatId, int>       sat_clock;       ///< Satellite clocks, in the order of "G05|SC".
     std::map<SatSignalId, int> sat_phase_bias;  ///< Satellite phase biases, in the order of "G05|L1C|PB".
     std::map<SatSignalId, int> sat_code_bias;   ///< Satellite code biases, in the order of "G05|C1C".
-    /// The shared parameters the gates withheld from the station this epoch, in the order the
-    /// gates ran: cleared when the station's shared parameters are admitted, appended by each
-    /// gate that withholds one.  @ref settleStationParams sorts them into @ref absorbed and
-    /// @ref absorbed_no_absorber.
+    /// The shared parameters the gates of @ref AbsorbedReason withheld from the station this epoch, in the order they
+    /// ran: cleared when the station's shared parameters are admitted, appended by each of those gates (the two-station
+    /// rule of the satellite code biases prunes without a note).  @ref settleStationParams sorts them into
+    /// @ref absorbed and @ref absorbed_no_absorber.
     std::vector<AbsorbedParam> withheld;
     /// Labels of withheld parameters whose identity could not be typed (a signal the
     /// constellation does not carry), in the gates' order: "absorbed <container>:<key>".
@@ -142,7 +143,7 @@ struct CodeBiasRestore {
 /**
  * @brief Which first-epoch seeds of a station have run.
  *
- * A seed that finds no reference observation retries on the next epoch and does not latch.
+ * The first two retry on the next epoch while they find no reference observation; the code-bias seed runs once.
  */
 struct SeedLatches {
     bool isb{false};         ///< The inter-system biases are seeded.
@@ -155,12 +156,12 @@ struct SeedLatches {
  *
  * Every typed map holds a slot index.  A parameter with no typed map (a form only the
  * single-receiver filter allocates: iono-free, narrow-lane or wide-lane ambiguity, phase
- * clock, gradients) still has its slot, counted in @ref untyped.
+ * clock) still has its slot, counted in @ref untyped.
  */
 struct StationParams {
     std::vector<LocalSlot> slots;   ///< Every parameter, in column order.
 
-    std::array<int, 3> position{-1, -1, -1};   ///< Slots of the receiver position components (x, y, z).
+    std::array<int, 3> position{-1, -1, -1};   ///< Slots of the receiver position components (x, y, z; with network.station_position_prior the split's columns are east, north and up offsets).
     int clock{-1};                              ///< Slot of the receiver clock.
     int zwd{-1};                                ///< Slot of the zenith wet delay.
     /// Slots of the troposphere gradients, north and east; -1 unless the network estimates
@@ -361,7 +362,8 @@ std::string stateLabel(const LocalSlot& slot, std::size_t index);
 /**
  * @brief The set of a station before its first epoch: the fixed layout.
  *
- * Slots 0 to 2 are the receiver position (held at @p position, never estimated), slot 3 the
+ * Slots 0 to 2 are the receiver position (held at @p position, or with
+ * network.station_position_prior estimated as east, north and up offsets about it), slot 3 the
  * receiver clock, slot 4 the zenith wet delay; under network.estimate_tropo_gradients slots 5
  * and 6 the north and east troposphere gradients; then one inter-system bias for each active
  * constellation other than the time reference, in the order of the configuration's list.

@@ -5,7 +5,7 @@
  *        counts, and one remainder for every later occurrence of a key not kept.
  *
  * A run-end line that reports "N skipped" without naming what was skipped hides a wrong setup or a silent
- * loss behind an anonymous number (card CNN).  A @ref BoundedTally keeps the first @ref kBoundedTallyCap
+ * loss behind an anonymous number.  A @ref BoundedTally keeps the first @ref kBoundedTallyCap
  * distinct keys in the order they were first seen, each with its own count, and adds every occurrence of a
  * key past the bound to @ref BoundedTally::more.  The memory is bounded whatever the run's length, the
  * total is exact (@ref BoundedTally::total), and the kept keys are the earliest ones, which are the ones a
@@ -23,7 +23,7 @@
 
 namespace GnssProcessor {
 
-/// The number of distinct keys a @ref BoundedTally keeps by name (card CNN, decision 3: ten, then "and N more").
+/// The number of distinct keys a @ref BoundedTally keeps by name (ten, then "and N more").
 inline constexpr std::size_t kBoundedTallyCap = 10;
 
 /**

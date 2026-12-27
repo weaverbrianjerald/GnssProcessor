@@ -86,7 +86,7 @@ int otherEnd(const ArcGraph& g, int arc, int vertex) {
     return vertex == sv ? kv : sv;
 }
 
-/// One popcount of a 64-bit word, as the ARL Prim counts.
+/// The number of set bits of a 64-bit word; BitRows::common sums them to count the satellites two stations share.
 int popcount64(std::uint64_t w) { return static_cast<int>(std::bitset<64>(w).count()); }
 
 /// Satellite bitmasks of a set of stations (64 satellites per word).
@@ -667,11 +667,45 @@ void chainIncumbentStep(ChainWalk& w) {
     if (!w.lead_on || !took) w.inc_q.pop_front();
 }
 
+/// The new-edge step under highest first (rules.highest_first): one new edge, the arc of the highest elevation among all
+/// that join an attached vertex to an unattached one and pass the new-edge test (the lowest arc index on a tie), so the
+/// incumbent queue re-attaches the fragment it reached before the next one.  With none left the new queue empties, which
+/// ends the pass: every attached vertex was offered at once.
+void chainHighestEdgeStep(ChainWalk& w) {
+    const auto attachedAt = [&](int v) { return w.visited[static_cast<std::size_t>(v)] != 0; };
+    int best = -1, best_child = -1;
+    for (int a = 0; a < static_cast<int>(w.g.rows.size()); ++a) {
+        if (!usable(w.g, a, w.mask)) continue;
+        const int sta = stationVertex(w.g, w.g.row_station[static_cast<std::size_t>(a)]);
+        const int sat = satVertex(w.g, w.g.row_sat[static_cast<std::size_t>(a)]);
+        if (attachedAt(sta) == attachedAt(sat)) continue;
+        if (!chainNewEdgeOk(w, a)) continue;
+        if (best >= 0
+            && !(w.g.rows[static_cast<std::size_t>(a)].elevation_deg
+                 > w.g.rows[static_cast<std::size_t>(best)].elevation_deg))
+            continue;
+        best       = a;
+        best_child = attachedAt(sta) ? sat : sta;
+    }
+    if (best < 0) {
+        w.new_q.clear();
+        return;
+    }
+    chainRecord(w, best, best_child, /*from_incumbent=*/false);
+    w.f.edges.back().highest_first = true;
+    chainAttach(w, best_child);
+}
+
 /// The new-edge step.  Without held arcs and lead arcs, the plain breadth-first step: the front vertex leaves the new
 /// queue and every unattached neighbour through an arc that passes the new-edge test is attached.  With held first or
 /// lead arcs, one new edge at a time, so the incumbent queue re-attaches the fragment it reached and that fragment's
-/// lead and held arcs are tried before the next one; the front leaves the queue once it has no new edge left.
+/// lead and held arcs are tried before the next one; the front leaves the queue once it has no new edge left.  Under
+/// highest first the step is chainHighestEdgeStep.
 void chainNewEdgeStep(ChainWalk& w) {
+    if (w.rules.highest_first) {
+        chainHighestEdgeStep(w);
+        return;
+    }
     if (w.rules.held_arcs == nullptr && !w.lead_on) {
         const int v = w.new_q.front();
         w.new_q.pop_front();
@@ -1338,7 +1372,7 @@ void closeSharedChords(ShortBasisBuild& w, bool full_coverage) {
             for (int j = 0; j < static_cast<int>(w.g.sats.size()); ++j) {
                 const int a_rj = w.arc(r, j), a_pj = w.arc(p, j);
                 if (j == k || !w.isChordShared(a_rj) || !w.shared(a_pj)) continue;
-                // ParentOnly is ARL tree_basis verbatim; Full also checks that every other term
+                // ParentOnly is the tree_basis verbatim; Full also checks that every other term
                 // is a tree arc or an earlier pivot (it always is for a baseline-rule forest).
                 if (full_coverage && !(ok(a_pj) && ok(w.arc(p, k)) && ok(w.arc(r, k)))) continue;
                 w.emitDd(r, p, j, k, CycleKind::PartnerDd, /*band_only=*/false, all_bands);

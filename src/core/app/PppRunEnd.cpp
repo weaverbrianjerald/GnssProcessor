@@ -48,9 +48,11 @@ void Application::reportPppRunEnd_(const PppRunEndView& v) {
         { "RTS smoother and its trace", "processing.run_smoother",        &Application::runSmootherPass_ },
         { "normal-equation export",     "processing.enable_neq_export",   &Application::exportNormalEquations_ },
         { "processing time",            "always",                         &Application::reportProcessingTime_ },
+        { "ocean tide loading source",  "model_corrections.enable_ocean_tide_loading", &Application::reportOceanTideRunEnd_ },
         { "state re-inflations",        "always",                         &Application::reportReinflations_ },
         { "receiver-satellite code bias", "estimation.estimate_rx_sat_code_bias", &Application::reportRxSatCodeBiasRunEnd_ },
-        { "wide-lane branch check",     "estimation.ambiguity_resolution.wl_branch_check", &Application::reportWlBranchRunEnd_ },
+        { "reference satellites",       "estimation.between_satellite_sd.enabled", &Application::reportStatelessPivotsRunEnd_ },
+        { "wide-lane decision",         "estimation.ambiguity_resolution.wl_branch_check, wl_newcomer_settle_test", &Application::reportWlBranchRunEnd_ },
         { "extra signals",              "estimation.ambiguity_resolution.extra_signals", &Application::reportExtraSignalsRunEnd_ },
         { "Kalman filter timings",      "always",                        &Application::reportKalmanFilterRunEnd_ },
         { "cycle-slip counters",        "always",                         &Application::reportCycleSlipRunEnd_ },
@@ -69,7 +71,7 @@ void Application::reportWindUpCensus_(const PppRunEndView&) {
     // per-day step rate in SPEC_phase_windup_sign §7 comes from this path, so a
     // PPP run with the census on cross-checks the network census calibration.
     if (config_.traceWindUpCensus() && ppp_model_) {
-        const auto& w = ppp_model_->windUpCensus();
+        const auto& w = ppp_model_->antenna().windUpCensus();
         auto wu_log = log_manager_.getLogger("ppp_model");
         const bool acc = config_.accumulatePhaseWindUp();
         if (wu_log) {
@@ -103,7 +105,7 @@ void Application::reportWindUpCensus_(const PppRunEndView&) {
     }
     // Wind-up gap bridge (estimation.phase_windup_gap_bridge): the single-receiver counters.
     if (config_.phaseWindUpGapBridge() && ppp_model_) {
-        const auto& b = ppp_model_->windUpBridgeCounters();
+        const auto& b = ppp_model_->antenna().windUpBridgeCounters();
         auto wu_log = log_manager_.getLogger("ppp_model");
         if (wu_log) {
             wu_log->info("Wind-up gap bridge: {} gap(s) in the bridged range [{:.0f}, {:.0f}) s: "
@@ -115,7 +117,7 @@ void Application::reportWindUpCensus_(const PppRunEndView&) {
                          b.bridged, b.bridged_stepped, b.refused(), b.refused_no_state,
                          b.refused_umbra, b.refused_noon_turn, b.refused_step, b.refused_closure,
                          b.beyond_horizon, b.samples);
-            for (const auto& ev : ppp_model_->windUpBridgeEvents())
+            for (const auto& ev : ppp_model_->antenna().windUpBridgeEvents())
                 wu_log->info("Wind-up gap bridge attempt: {} at TOW {:.0f} s, gap {:.0f} s: {}{}",
                              ev.satellite, std::fmod(ev.t_now_s, 604800.0), ev.gap_s,
                              WindUpBridge::outcomeName(ev.outcome),
@@ -319,12 +321,36 @@ void Application::reportRxSatCodeBiasRunEnd_(const PppRunEndView&) {
 }
 
 // ---------------------------------------------------------------------------
-// Report: the wide-lane decision by the iono-free phase (wl_branch_check)
+// Report: the handovers to a reference satellite without states (pivot_needs_state)
+// ---------------------------------------------------------------------------
+
+void Application::reportStatelessPivotsRunEnd_(const PppRunEndView&) {
+    if (!config_.enableBetweenSatelliteSd() || !meas_model_) return;
+    log_manager_.getLogger("main_log")->info("{}", meas_model_->getPivotManager().statelessPivotRunEndLine());
+}
+
+// ---------------------------------------------------------------------------
+// Report: the wide-lane decision by the iono-free phase (wl_branch_check), and the
+// settle test for a newcomer's wide lane (wl_newcomer_settle_test)
 // ---------------------------------------------------------------------------
 
 void Application::reportWlBranchRunEnd_(const PppRunEndView&) {
-    if (!ambiguity_resolver_ || !ambiguity_resolver_->wlBranchActive()) return;
+    if (!ambiguity_resolver_) return;
+    if (ambiguity_resolver_->wlNewcomerActive())   // silent unless armed
+        log_manager_.getLogger("main_log")->info("{}", ambiguity_resolver_->wlNewcomerRunEndLine());
+    if (!ambiguity_resolver_->wlBranchActive()) return;
     log_manager_.getLogger("main_log")->info("{}", ambiguity_resolver_->wlBranchRunEndLine());
+    if (ambiguity_resolver_->wlRoundingActive())   // silent unless armed
+        log_manager_.getLogger("main_log")->info("{}", ambiguity_resolver_->wlRoundingRunEndLine());
+}
+
+// ---------------------------------------------------------------------------
+// Report: the source of the receiver's ocean tide loading, as at the run start
+// ---------------------------------------------------------------------------
+
+void Application::reportOceanTideRunEnd_(const PppRunEndView&) {
+    if (!ppp_model_) return;
+    logOceanTideSource(log_manager_.getLogger("main_log"), "", ppp_model_->getGeometry().oceanTideSource());
 }
 
 // ---------------------------------------------------------------------------

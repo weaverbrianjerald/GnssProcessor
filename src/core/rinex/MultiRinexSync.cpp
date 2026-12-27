@@ -7,9 +7,11 @@
 #include "math/TimeUtils.hpp"
 #include "common/PppUtils.hpp"   // system names for retainSystems
 #include "config/NetworkConfigTypes.hpp"
+#include <fmt/format.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <set>
 #include <utility>
 #include <vector>
@@ -322,7 +324,13 @@ namespace GnssProcessor {
                        ref_name);
             return false;
         }
-        const auto& ref_epochs = ref_it->second;
+        schedule_report_ = SyncScheduleReport{};
+        if (schedule_.union_of_stations)
+            return synchronizeUnion(per_station, ref_name, baseline_config_.epoch_sync_tolerance_s);
+        // Each epoch's observations are moved into the schedule, not copied: per_station is local to this
+        // call, every reference epoch is read once, and a rover epoch is taken at most once (its cursor moves
+        // past a matched index, and the search reads only the epoch times behind it).
+        auto& ref_epochs = ref_it->second;
 
         const double tol = baseline_config_.epoch_sync_tolerance_s;
 
@@ -339,10 +347,10 @@ namespace GnssProcessor {
             if (name != ref_name) { rover_hits[name] = 0; rover_misses[name] = 0; }
         }
 
-        for (const auto& [t, ref_obs] : ref_epochs) {
+        for (auto& [t, ref_obs] : ref_epochs) {
             SyncedEpoch se;
             se.time = t;
-            se.by_station[ref_name] = ref_obs;
+            se.by_station[ref_name] = std::move(ref_obs);
 
             for (auto& [name, epochs] : per_station) {
                 if (name == ref_name) continue;
@@ -356,7 +364,7 @@ namespace GnssProcessor {
                 }
                 const size_t idx = findEpochWithin(epochs, cur, t, tol);
                 if (idx < epochs.size()) {
-                    se.by_station[name] = epochs[idx].second;
+                    se.by_station[name] = std::move(epochs[idx].second);
                     cur = idx + 1;
                     ++rover_hits[name];
                 } else {
@@ -374,6 +382,222 @@ namespace GnssProcessor {
             log->info("  rover '{}': {}/{} matched ({:.1f}%), {} missing",
                       name, hits, ref_epochs.size(), pct, misses);
         }
+        return true;
+    }
+
+    // ===================================================================
+    // The union schedule
+    // ===================================================================
+
+    void MultiRinexSync::matchStations(std::map<std::string, PerEpochObs>& per_station,
+                                       std::map<std::string, size_t>& cursors,
+                                       const std::string& skip, const GnssTime& t, double tol_s,
+                                       SyncedEpoch& se,
+                                       std::map<std::string, size_t>& hits,
+                                       std::map<std::string, size_t>& misses) {
+        // The matching of the reference schedule's loop in synchronize(), for one epoch: each station's cursor
+        // moves past the epochs earlier than t - tol, the first epoch within the tolerance is taken, and a taken
+        // epoch is never read again.
+        const double t_lo = TimeUtils::continuousGpsSeconds(t) - tol_s;
+        for (auto& [name, epochs] : per_station) {
+            if (name == skip) continue;
+            size_t& cur = cursors[name];
+            while (cur < epochs.size() && TimeUtils::continuousGpsSeconds(epochs[cur].first) < t_lo) ++cur;
+            const size_t idx = findEpochWithin(epochs, cur, t, tol_s);
+            if (idx < epochs.size()) {
+                se.by_station[name] = std::move(epochs[idx].second);
+                cur = idx + 1;
+                ++hits[name];
+            } else {
+                ++misses[name];
+            }
+        }
+    }
+
+    std::string SyncScheduleReport::outsideText() const {
+        if (outside.empty()) return "no station read outside the run";
+        std::string text;
+        for (const auto& [name, n] : outside)
+            text += fmt::format("{}{} {} epoch(s)", text.empty() ? "read outside the run: " : ", ", name, n);
+        return text;
+    }
+
+    bool MultiRinexSync::synchronizeUnion(std::map<std::string, PerEpochObs>& per_station,
+                                          const std::string& ref_name, double tol) {
+        auto log = log_manager_.getLogger("main_log");
+        SyncScheduleReport rep;
+        rep.union_of_stations = true;
+
+        // The key stations, and the grid step: each key station's most common epoch spacing (on the millisecond
+        // grid), then the most common among the stations; std::map walks ascending, so a tie keeps the smaller.
+        std::vector<std::string> keys;
+        std::map<long long, std::size_t> votes;
+        for (const auto& [name, epochs] : per_station) {
+            if (schedule_.not_keys.count(name)) continue;
+            keys.push_back(name);
+            std::map<long long, std::size_t> spacing;
+            for (std::size_t i = 1; i < epochs.size(); ++i) {
+                const long long d = TimeUtils::elapsedMs(TimeUtils::continuousGpsSeconds(epochs[i].first),
+                                                         TimeUtils::continuousGpsSeconds(epochs[i - 1].first));
+                if (d > 0) ++spacing[d];
+            }
+            long long mode = 0;
+            std::size_t most = 0;
+            for (const auto& [d, n] : spacing)
+                if (n > most) { most = n; mode = d; }
+            if (mode > 0) ++votes[mode];
+        }
+        rep.key_stations = keys.size();
+        long long step_ms = 0;
+        std::size_t most = 0;
+        for (const auto& [d, n] : votes)
+            if (n > most) { most = n; step_ms = d; }
+        if (step_ms <= 0) {
+            log->error("MultiRinexSync: union schedule: the {} key station(s) give no epoch spacing", keys.size());
+            return false;
+        }
+        const double step = 1.0e-3 * static_cast<double>(step_ms);
+        if (step <= 2.0 * tol) {
+            log->error("MultiRinexSync: union schedule: the grid step {:.3f} s is not above twice the sync tolerance "
+                       "{:.3f} s, so the grid would not separate the epochs", step, tol);
+            return false;
+        }
+        rep.step_s = step;
+
+        // The grid epoch of a time, and whether the time lies within the tolerance of it.
+        auto onGrid = [step, tol](const GnssTime& t, long long& k) {
+            const double s = TimeUtils::continuousGpsSeconds(t);
+            k = std::llround(s / step);
+            return std::abs(s - static_cast<double>(k) * step) <= tol;
+        };
+
+        // The grid epochs the reference station holds (each of its epochs is scheduled whether on the grid or not).
+        PerEpochObs& ref_epochs = per_station.at(ref_name);
+        std::set<long long> ref_keys;
+        for (const auto& [t, obs] : ref_epochs) {
+            long long k = 0;
+            if (onGrid(t, k)) ref_keys.insert(k);
+        }
+
+        // The grid epochs the other key stations hold, each station counted once per grid epoch, with the tag of
+        // the first holder in name order; their epochs off the grid make none.
+        struct Held { int stations = 0; GnssTime tag{}; };
+        std::map<long long, Held> held;
+        std::vector<double> off_grid_s;      // the times of those epochs (continuous GPS seconds), for the report
+        for (const std::string& name : keys) {
+            if (name == ref_name) continue;
+            bool have_last = false;
+            long long last = 0;
+            for (const auto& [t, obs] : per_station.at(name)) {
+                long long k = 0;
+                if (!onGrid(t, k)) { off_grid_s.push_back(TimeUtils::continuousGpsSeconds(t)); continue; }
+                if (have_last && k == last) continue;   // a second epoch of the station at one grid epoch
+                have_last = true;
+                last = k;
+                Held& h = held[k];
+                if (h.stations++ == 0) h.tag = t;
+            }
+        }
+
+        // The added epochs: the grid epochs the reference station does not hold that the floor's key stations do.
+        struct Added { double s; GnssTime tag; };
+        std::vector<Added> added;
+        std::vector<double> under_floor_s;   // the times of the epochs the floor leaves out, for the report
+        for (const auto& [k, h] : held) {
+            if (ref_keys.count(k)) continue;
+            const double s = TimeUtils::continuousGpsSeconds(h.tag);
+            if (h.stations < schedule_.min_stations) { under_floor_s.push_back(s); continue; }
+            added.push_back({s, h.tag});
+        }
+
+        // The schedule: the reference station's epochs in their order, each added epoch placed before the first
+        // reference epoch later than it, so that with nothing added it is the reference schedule.
+        constexpr std::size_t kAdded = std::numeric_limits<std::size_t>::max();
+        struct Entry { GnssTime t; std::size_t ref_index; };
+        std::vector<Entry> entries;
+        entries.reserve(ref_epochs.size() + added.size());
+        std::size_t a = 0;
+        for (std::size_t i = 0; i < ref_epochs.size(); ++i) {
+            const double s = TimeUtils::continuousGpsSeconds(ref_epochs[i].first);
+            while (a < added.size() && added[a].s < s) entries.push_back({added[a++].tag, kAdded});
+            entries.push_back({ref_epochs[i].first, i});
+        }
+        while (a < added.size()) entries.push_back({added[a++].tag, kAdded});
+
+        // The run's part of the schedule, by the epoch loop's own rules: it begins at the first epoch that has
+        // reached the start offset from the schedule's first, and ends its length after that epoch.  The end is the
+        // loop's comparison, on the same doubles, so the count is the loop's also for an epoch at the very end.
+        const double first_s = TimeUtils::continuousGpsSeconds(entries.front().t);
+        double run_first_s = first_s;
+        for (const Entry& e : entries) {
+            run_first_s = TimeUtils::continuousGpsSeconds(e.t);
+            if (TimeUtils::offsetReached(run_first_s, first_s, schedule_.run_offset_s)) break;
+        }
+        auto inRun = [&](double s) {
+            return TimeUtils::offsetReached(s, first_s, schedule_.run_offset_s)
+                && (schedule_.run_length_s <= 0.0 || s - run_first_s < schedule_.run_length_s);
+        };
+        for (const double s : off_grid_s)    if (inRun(s)) ++rep.off_grid;
+        for (const double s : under_floor_s) if (inRun(s)) ++rep.under_floor;
+
+        // The key stations read outside the time a file that begins with the schedule covers.
+        for (const std::string& name : keys) {
+            std::size_t n = 0;
+            for (const auto& [t, obs] : per_station.at(name)) {
+                const double s = TimeUtils::continuousGpsSeconds(t);
+                if (s < first_s - tol || (parse_window_s_ > 0.0 && s > first_s + parse_window_s_ + tol)) ++n;
+            }
+            if (n > 0) rep.outside.emplace_back(name, n);
+        }
+
+        std::map<std::string, size_t> cursors, hits, misses;
+        for (const auto& [name, _] : per_station) {
+            cursors[name] = 0;
+            if (name != ref_name) { hits[name] = 0; misses[name] = 0; }
+        }
+        synced_.clear();
+        synced_.reserve(entries.size());
+        std::size_t span = 0;
+        GnssTime span_start{};
+        for (const Entry& e : entries) {
+            SyncedEpoch se;
+            se.time = e.t;
+            const bool in_run = inRun(TimeUtils::continuousGpsSeconds(e.t));
+            if (in_run) ++rep.epochs;
+            if (e.ref_index != kAdded) {
+                se.by_station[ref_name] = std::move(ref_epochs[e.ref_index].second);
+                if (in_run) ++rep.reference_epochs;
+                span = 0;
+            } else if (in_run) {
+                ++rep.without_reference;
+                if (span++ == 0) {
+                    ++rep.spans_without_reference;
+                    span_start = e.t;
+                }
+                if (span > rep.longest_span_epochs) {
+                    rep.longest_span_epochs = span;
+                    rep.longest_span_start  = span_start;
+                }
+            }
+            matchStations(per_station, cursors, ref_name, se.time, tol, se, hits, misses);
+            synced_.push_back(std::move(se));
+        }
+        schedule_report_ = rep;
+
+        // The lines of the reference schedule first, in its words (with nothing added they are its lines to the
+        // byte), then the union's own line.
+        log->info("MultiRinexSync: aligned {} epochs against reference '{}'", synced_.size(), ref_name);
+        for (const auto& [name, n_hits] : hits) {
+            const size_t n_miss = misses[name];
+            const double pct = synced_.empty() ? 0.0 : 100.0 * n_hits / synced_.size();
+            log->info("  rover '{}': {}/{} matched ({:.1f}%), {} missing", name, n_hits, synced_.size(), pct, n_miss);
+        }
+        log->info("MultiRinexSync: union schedule of {} key station(s) on a {:.3f} s grid: {} epochs in the run, {} of "
+                  "the reference '{}', {} without it in {} span(s) (the longest {} epoch(s)), {} under the floor of {} "
+                  "station(s), {} station epoch(s) off the grid; {}",
+                  rep.key_stations, rep.step_s, rep.epochs, rep.reference_epochs, ref_name, rep.without_reference,
+                  rep.spans_without_reference, rep.longest_span_epochs, rep.under_floor, schedule_.min_stations,
+                  rep.off_grid, rep.outsideText());
         return true;
     }
 

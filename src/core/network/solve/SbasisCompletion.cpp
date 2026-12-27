@@ -88,6 +88,13 @@ Eigen::VectorXd networkSbcContinuityTargets(const NetworkRunContext& ctx, const 
                 }
             } catch (...) { /* departed key: no target */ }
         }
+        // A clock pivot is pinned and not carried: its target is the value it is pinned at, which a step of
+        // its clock can have moved from 0.
+        if (ctx.knobs.cta_step_move)
+            net::forEach(ctx.entities.constellations, &net::ConstellationState::cxu_pivot,
+                         [&](System, const std::pair<std::string, double>& pinned) {
+                try { sbc_x_prev(est.clockColumn(pinned.first)) = pinned.second; } catch (...) {}
+            });
         net::forEach(ctx.entities.sat_signals, &net::SatSignalState::pb_level_prev,
                      [&](const SatSignalId& id, double v) {
             if (id.sat == SatId{} || id.signal == SignalId{} || !std::isfinite(v)) return;
@@ -263,9 +270,9 @@ int networkSbasisCompletionRunEnd(const NetworkRunEndView& v) {
 
     // SBC (network.sbasis_complete) run-end telemetry.  An armed completion that never
     // fired on a multi-constellation run means either that the deficiency it targets
-    // never occurred (fine) or that the block is miswired.  The observed-count envelope in
-    // the datum graph gate line above separates the two: a max above the declared
-    // dimension with n_sbc_epochs == 0 is the miswire.
+    // never occurred (fine) or that the block is miswired.  The observed-count envelope (in the
+    // warning below, and in the gate's own line when its tolerance is not the default) separates
+    // the two: a max above the declared dimension with n_sbc_epochs == 0 is the miswire.
     // Refusals are counted per cause because each needs a different fix.
     if (!ctx.knobs.sbasis_complete_on) return 0;
     if (v.config.getNetworkConfig().sbasis_values_first)

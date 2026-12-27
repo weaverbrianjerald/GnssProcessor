@@ -12,6 +12,7 @@
 #include "network/carry/Coupling.hpp"
 #include "network/solve/Estimator.hpp"
 #include "config/GnssConfigTypes.hpp"
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 #include <Eigen/Dense>
 
@@ -73,8 +74,8 @@ TEST(NetworkCouplingTest, BuildScalarPresentColumnMakesPendRow) {
     LocalCarry lc;
     lc.value_abs = 2.0;
     lc.last_seen_s = 0.0;
-    lc.coupling = { CoupledShared{SharedParamKind::Clock, "G01", "", 0, 0, 'C', /*sh_layer=*/0,
-                                  /*coeff=*/0.8, /*s_prev=*/1.5, /*p_prev=*/0.2} };
+    lc.coupling = { gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C', /*sh_layer=*/0,
+                                  /*coeff=*/0.8, /*s_prev=*/1.5, /*p_prev=*/0.2) };
     auto cb = f.builder(/*tu=*/false);
     cb.buildCplRow(/*col=*/0, /*x_lin_val=*/0.5, lc, /*var_eff=*/0.04, /*gap=*/30.0);
 
@@ -99,8 +100,8 @@ TEST(NetworkCouplingTest, BuildScalarDepartedColumnMarginalizesIntoVariance) {
     LocalCarry lc;
     lc.value_abs = 0.0;
     lc.last_seen_s = 0.0;
-    lc.coupling = { CoupledShared{SharedParamKind::Clock, "G99", "", 0, 0, 'C', /*sh_layer=*/0,
-                                  /*coeff=*/0.5, /*s_prev=*/3.0, /*p_prev=*/9.0} };  // G99 not registered
+    lc.coupling = { gnss_test::coupledShared(SharedParamKind::Clock, "G99", "", 0, 0, 'C', /*sh_layer=*/0,
+                                  /*coeff=*/0.5, /*s_prev=*/3.0, /*p_prev=*/9.0) };  // G99 not registered
     auto cb = f.builder(/*tu=*/false);
     cb.buildCplRow(/*col=*/1, /*x_lin_val=*/0.0, lc, /*var_eff=*/0.01, /*gap=*/30.0);
 
@@ -119,8 +120,8 @@ TEST(NetworkCouplingTest, BuildScalarTimeUpdateShrinksPresentColumn) {
     LocalCarry lc;
     lc.value_abs = 0.0;
     lc.last_seen_s = 0.0;
-    lc.coupling = { CoupledShared{SharedParamKind::Clock, "G01", "", 0, 0, 'C', /*sh_layer=*/0,
-                                  /*coeff=*/1.0, /*s_prev=*/0.0, /*p_prev=*/1.0} };
+    lc.coupling = { gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C', /*sh_layer=*/0,
+                                  /*coeff=*/1.0, /*s_prev=*/0.0, /*p_prev=*/1.0) };
     const double q_clock = 1e-4, gap = 30.0;
     auto cb = f.builder(/*tu=*/true);
     cb.buildCplRow(/*col=*/0, /*x_lin_val=*/0.0, lc, /*var_eff=*/0.01, gap);
@@ -156,9 +157,9 @@ TEST(NetworkCouplingTest, GaugeProjectOffLeavesTruncatedFamilySumShort) {
     lc.value_abs = 0.0;
     lc.last_seen_s = 0.0;
     lc.coupling = {
-        CoupledShared{SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0, 0.5, 1.0, 0.2},
-        CoupledShared{SharedParamKind::Clock, "G02", "", 0, 0, 'C', 0, 0.3, 2.0, 0.2},
-        CoupledShared{SharedParamKind::Clock, "G99", "", 0, 0, 'C', 0, 0.2, 3.0, 0.4},  // departed
+        gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0, 0.5, 1.0, 0.2),
+        gnss_test::coupledShared(SharedParamKind::Clock, "G02", "", 0, 0, 'C', 0, 0.3, 2.0, 0.2),
+        gnss_test::coupledShared(SharedParamKind::Clock, "G99", "", 0, 0, 'C', 0, 0.2, 3.0, 0.4),  // departed
     };
     auto cb = f.builder(/*tu=*/false, /*gauge=*/false);
     cb.buildCplRow(0, 0.0, lc, /*var_eff=*/0.01, /*gap=*/30.0);
@@ -180,9 +181,9 @@ TEST(NetworkCouplingTest, GaugeProjectHoldsTruncatedFamilySumAtHarvestValue) {
     lc.value_abs = 5.0;
     lc.last_seen_s = 0.0;
     lc.coupling = {
-        CoupledShared{SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0, 0.5, 1.0, 0.2},
-        CoupledShared{SharedParamKind::Clock, "G02", "", 0, 0, 'C', 0, 0.3, 2.0, 0.2},
-        CoupledShared{SharedParamKind::Clock, "G99", "", 0, 0, 'C', 0, 0.2, 3.0, 0.4},  // departed
+        gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0, 0.5, 1.0, 0.2),
+        gnss_test::coupledShared(SharedParamKind::Clock, "G02", "", 0, 0, 'C', 0, 0.3, 2.0, 0.2),
+        gnss_test::coupledShared(SharedParamKind::Clock, "G99", "", 0, 0, 'C', 0, 0.2, 3.0, 0.4),  // departed
     };
     auto cb = f.builder(/*tu=*/false, /*gauge=*/true);
     cb.buildCplRow(0, 1.0, lc, /*var_eff=*/0.01, /*gap=*/30.0);
@@ -213,8 +214,8 @@ TEST(NetworkCouplingTest, GaugeProjectCountsOrphanWhenWholeFamilyDeparted) {
     lc.value_abs = 0.0;
     lc.last_seen_s = 0.0;
     lc.coupling = {
-        CoupledShared{SharedParamKind::Clock, "G98", "", 0, 0, 'C', 0, 0.4, 1.0, 0.1},  // departed
-        CoupledShared{SharedParamKind::Clock, "G99", "", 0, 0, 'C', 0, 0.2, 1.0, 0.1},  // departed
+        gnss_test::coupledShared(SharedParamKind::Clock, "G98", "", 0, 0, 'C', 0, 0.4, 1.0, 0.1),  // departed
+        gnss_test::coupledShared(SharedParamKind::Clock, "G99", "", 0, 0, 'C', 0, 0.2, 1.0, 0.1),  // departed
     };
     auto cb = f.builder(/*tu=*/false, /*gauge=*/true);
     cb.buildCplRow(0, 0.0, lc, /*var_eff=*/0.01, /*gap=*/30.0);
@@ -233,8 +234,8 @@ TEST(NetworkCouplingTest, GaugeProjectIsIdenticalWhenNothingTruncated) {
     lc.value_abs = 2.0;
     lc.last_seen_s = 0.0;
     lc.coupling = {
-        CoupledShared{SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0, 0.5, 1.0, 0.2},
-        CoupledShared{SharedParamKind::Clock, "G02", "", 0, 0, 'C', 0, 0.3, 2.0, 0.2},
+        gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0, 0.5, 1.0, 0.2),
+        gnss_test::coupledShared(SharedParamKind::Clock, "G02", "", 0, 0, 'C', 0, 0.3, 2.0, 0.2),
     };
     auto off = f.builder(/*tu=*/false, /*gauge=*/false);
     off.buildCplRow(0, 0.5, lc, 0.01, 30.0);
@@ -267,8 +268,8 @@ TEST(NetworkCouplingTest, ReinitSourcesRouteToDepartedWithTimeUpdateOff) {
     LocalCarry lc;
     lc.value_abs = 0.0;
     lc.last_seen_s = 50.0;            // harvested before the re-realization at t=100
-    lc.coupling = { CoupledShared{SharedParamKind::PhaseBias, "G01", "L1C", 0, 0, 'C', 0,
-                                  /*coeff=*/0.7, /*s_prev=*/9.0, /*p_prev=*/0.25} };
+    lc.coupling = { gnss_test::coupledShared(SharedParamKind::PhaseBias, "G01", "L1C", 0, 0, 'C', 0,
+                                  /*coeff=*/0.7, /*s_prev=*/9.0, /*p_prev=*/0.25) };
 
     // kappa off, reinit-sources off: the stale column folds as a full-weight present term.
     auto legacy = f.builder(/*tu=*/false, /*gauge=*/false, /*reinit=*/false);
@@ -296,8 +297,8 @@ TEST(NetworkCouplingTest, ReinitSatWideWildcardMatchesAnySignal) {
     LocalCarry lc;
     lc.value_abs = 0.0;
     lc.last_seen_s = 50.0;
-    lc.coupling = { CoupledShared{SharedParamKind::PhaseBias, "G01", "L1C", 0, 0, 'C', 0,
-                                  0.7, 9.0, 0.25} };
+    lc.coupling = { gnss_test::coupledShared(SharedParamKind::PhaseBias, "G01", "L1C", 0, 0, 'C', 0,
+                                  0.7, 9.0, 0.25) };
     auto cb = f.builder(/*tu=*/false, /*gauge=*/false, /*reinit=*/true);
     cb.buildCplRow(0, 0.0, lc, 0.01, 30.0);
     ASSERT_EQ(cb.crows.size(), 1u);
@@ -312,8 +313,8 @@ TEST(NetworkCouplingTest, AppendScalarScattersRowsIntoStationBlock) {
     LocalCarry lc;
     lc.value_abs = 2.0;
     lc.last_seen_s = 0.0;
-    lc.coupling = { CoupledShared{SharedParamKind::Clock, "G01", "", 0, 0, 'C', /*sh_layer=*/0,
-                                  0.8, 1.5, 0.2} };
+    lc.coupling = { gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C', /*sh_layer=*/0,
+                                  0.8, 1.5, 0.2) };
     auto cb = f.builder(/*tu=*/false);
     cb.buildCplRow(/*col=*/0, /*x_lin_val=*/0.5, lc, /*var_eff=*/0.04, /*gap=*/30.0);
     cb.appendCouplingRows();
@@ -341,12 +342,12 @@ TEST(NetworkCouplingTest, Eq34RebaseShiftsOnlyMatchingPhaseBiasSprev) {
     NetworkCarryState carry; net::NetworkEntities carry_ent;
     LocalCarry lc{0.0, 1e-4, 100.0};
     lc.coupling = {
-        CoupledShared{SharedParamKind::PhaseBias, "G05", "L1C", 0, 0, 'C', 0, 0.25, 1.5, 0.01},
-        CoupledShared{SharedParamKind::PhaseBias, "G07", "L1C", 0, 0, 'C', 0, 0.25, 1.5, 0.01},  // other sat
-        CoupledShared{SharedParamKind::PhaseBias, "G05", "L2W", 0, 0, 'C', 0, 0.25, 1.5, 0.01},  // other signal
-        CoupledShared{SharedParamKind::Clock,     "G05", "",    0, 0, 'C', 0, 0.50, 3.0, 0.02},  // clock, shifted sat
-        CoupledShared{SharedParamKind::CodeBias,  "G05", "L1C", 0, 0, 'C', 0, 0.10, -2.0, 0.03}, // code bias, same key
-        CoupledShared{SharedParamKind::VtecSh,    "",    "",    2, 1, 'S', 0, 0.05, 4.0, 0.04},  // SH coefficient
+        gnss_test::coupledShared(SharedParamKind::PhaseBias, "G05", "L1C", 0, 0, 'C', 0, 0.25, 1.5, 0.01),
+        gnss_test::coupledShared(SharedParamKind::PhaseBias, "G07", "L1C", 0, 0, 'C', 0, 0.25, 1.5, 0.01),  // other sat
+        gnss_test::coupledShared(SharedParamKind::PhaseBias, "G05", "L2W", 0, 0, 'C', 0, 0.25, 1.5, 0.01),  // other signal
+        gnss_test::coupledShared(SharedParamKind::Clock,     "G05", "",    0, 0, 'C', 0, 0.50, 3.0, 0.02),  // clock, shifted sat
+        gnss_test::coupledShared(SharedParamKind::CodeBias,  "G05", "L1C", 0, 0, 'C', 0, 0.10, -2.0, 0.03), // code bias, same key
+        gnss_test::coupledShared(SharedParamKind::VtecSh,    "",    "",    2, 1, 'S', 0, 0.05, 4.0, 0.04),  // SH coefficient
     };
     net::put(carry_ent.stations, StationId{0}, &net::StationState::zwd) = lc;
     const std::map<std::pair<std::string, std::string>, double> shift{{{"G05", "L1C"}, 0.75}};
@@ -382,9 +383,9 @@ TEST(NetworkCouplingTest, Eq34RebaseSkipsZeroAndNonFiniteShifts) {
     NetworkCarryState carry; net::NetworkEntities carry_ent;
     LocalCarry lc{0.0, 1e-4, 100.0};
     lc.coupling = {
-        CoupledShared{SharedParamKind::PhaseBias, "G05", "L1C", 0, 0, 'C', 0, 0.25, 1.5, 0.01},
-        CoupledShared{SharedParamKind::PhaseBias, "G07", "L1C", 0, 0, 'C', 0, 0.25, 1.5, 0.01},
-        CoupledShared{SharedParamKind::PhaseBias, "G09", "L1C", 0, 0, 'C', 0, 0.25, 1.5, 0.01},
+        gnss_test::coupledShared(SharedParamKind::PhaseBias, "G05", "L1C", 0, 0, 'C', 0, 0.25, 1.5, 0.01),
+        gnss_test::coupledShared(SharedParamKind::PhaseBias, "G07", "L1C", 0, 0, 'C', 0, 0.25, 1.5, 0.01),
+        gnss_test::coupledShared(SharedParamKind::PhaseBias, "G09", "L1C", 0, 0, 'C', 0, 0.25, 1.5, 0.01),
     };
     net::put(carry_ent.stations, StationId{0}, &net::StationState::zwd) = lc;
     long long n_values = 0, n_terms = 0;
@@ -415,8 +416,8 @@ TEST(NetworkCouplingTest, ReadmitWindowDivertsThePresentColumnAndExpires) {
     LocalCarry lc;
     lc.value_abs = 2.0;
     lc.last_seen_s = 0.0;
-    lc.coupling = { CoupledShared{SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0,
-                                  /*coeff=*/0.8, /*s_prev=*/1.5, /*p_prev=*/0.2} };
+    lc.coupling = { gnss_test::coupledShared(SharedParamKind::Clock, "G01", "", 0, 0, 'C', 0,
+                                  /*coeff=*/0.8, /*s_prev=*/1.5, /*p_prev=*/0.2) };
     const double var = 0.01;
 
     BuilderFixture off_f;
@@ -471,8 +472,8 @@ TEST(NetworkCouplingTest, ReadmitWindowDivertsThePresentColumnAndExpires) {
     LocalCarry lsh;
     lsh.value_abs = 1.0;
     lsh.last_seen_s = 0.0;
-    lsh.coupling = { CoupledShared{SharedParamKind::VtecSh, "", "", 1, 0, 'C', 0,
-                                   /*coeff=*/0.3, /*s_prev=*/2.0, /*p_prev=*/0.05} };
+    lsh.coupling = { gnss_test::coupledShared(SharedParamKind::VtecSh, "", "", 1, 0, 'C', 0,
+                                   /*coeff=*/0.3, /*s_prev=*/2.0, /*p_prev=*/0.05) };
     net::SatTable empty_sat;   // readmit_marg
     net::put(empty_sat, *net::satIdKey(""), &net::SatelliteState::readmit_marg) = 100;
     BuilderFixture sh_f;

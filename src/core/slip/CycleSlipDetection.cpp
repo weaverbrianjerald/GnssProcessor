@@ -11,7 +11,11 @@
 #include "slip/CycleSlipManager.hpp"
 #include "slip/CycleSlipEpochWork.hpp"
 #include "filter/StateKeySchema.hpp"
+#include <algorithm>
+#include <cmath>
 #include <iterator>
+#include <limits>
+#include <string>
 
 namespace GnssProcessor {
 
@@ -79,6 +83,22 @@ void CycleSlipManager::detectMwSlips(SlipEpochWork& w) {
     slip_results =
         mw_ ? mw_->detectLargeMwResets(modeled_obs)
             : std::vector<MwSlipResult>{};
+    // Under estimation.cycle_slip.lli_taken_signals_only: each satellite whose loss-of-lock bits reset nothing.
+    if (mw_)
+        for (const auto& e : mw_->drainPassedOverLockLosses())
+            w.log->info("{}Loss of lock on a signal not taken: {} {}, no reset", w.epoch_prefix, e.satellite,
+                        e.signals);
+    // Under estimation.cycle_slip.lli_one_band_reset: each satellite reset without a wide-lane pair, with the sigma its
+    // ambiguity had (read here, before any reset).
+    if (mw_) {
+        const auto sigma_of = [&w](const std::string& amb_key) {
+            const int idx = w.state_manager.getAmbiguityIndex(amb_key);
+            return idx < 0 ? std::numeric_limits<double>::quiet_NaN()
+                           : std::sqrt(std::max(0.0, w.state_manager.getStateVariance(idx)));
+        };
+        for (const auto& e : mw_->drainOneBandLockLosses(sigma_of))
+            w.log->info("{}{}", w.epoch_prefix, MwSlipDetector::oneBandLockLossText(e));
+    }
 }
 
 // ===========================================================================

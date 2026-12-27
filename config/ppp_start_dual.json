@@ -1,6 +1,8 @@
 /// PPP, dual-frequency starting configuration for own RINEX files.
 /// A copy of ppp_internal.json with five keys changed (marked "changed"): GPS L1/L2 and Galileo
-/// E1/E5a only, one signal per band, accumulated phase wind-up and one Eigen thread. These are
+/// E1/E5a only, one signal per band, one Eigen thread and the satellite status trace (elevation
+/// and azimuth for the residual sky plot of pyviz); accumulated phase wind-up as in
+/// ppp_internal.json. These are
 /// signals the CODE MGEX bias file covers, so no satellite code-bias state is needed for an
 /// uncovered signal, and the modelled wind-up never steps by one cycle mid-pass. Kinematic as written; static: set
 /// filter.process_noise.position_q to 0.0. The two paths in "files" are to be replaced with
@@ -46,7 +48,10 @@
   },
 
   "estimation": {
-    "accumulate_phase_windup": true,           // changed (base: absent = fractional, wraps at +-0.5 cycle)
+    "cycle_slip": {
+      "lli_slip_mask": 3                       // loss-of-lock bits read as a slip: bits 0 and 1 only (bit 2 is anti-spoofing in RINEX 2.11, Galileo BOC in RINEX 3); absent = 7
+    },
+    "accumulate_phase_windup": true,           // as in ppp_internal.json (absent = fractional mode, which wraps at +-0.5 cycle)
     "estimate_velocity": false,
     "estimate_sat_biases": true,
     "between_satellite_sd": {
@@ -120,7 +125,7 @@
     "download_rinex": true,
     "download_products": true,
     "atx_path": "C:/GnssProcessorSupport/products/atx/igs20.atx",
-    "nc_path": "C:/GnssProcessorSupport/products/nc/EOT20_load.nc",
+    "nc_path": "static/nc/EOT20_load.nc",   // ocean tide loading grid, under internal_data_root
     "crx2rnx_path": "C:/GnssProcessorSupport/exe/crx2rnx.exe",
     "keep_zip_after_unzip": false
   },
@@ -129,6 +134,7 @@
     "enable_main_log": true,
     "enable_state_trace": true,
     "enable_residual_trace": true,
+    "enable_sat_status_trace": true,           // changed (base: off): satellite_status_trace.csv, elevation and azimuth for the residual sky plot
     "enable_kalman_filter": true,
     "enable_bssd_pivot_manager": true,
     "enable_state_manager": true,

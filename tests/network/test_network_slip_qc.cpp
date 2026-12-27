@@ -1,7 +1,7 @@
 /**
  * @file test_network_slip_qc.cpp
  * @brief Unit coverage of the shared raw slip-observable seam
- *        (slip/NetworkRawObservables) that the LLI qualification and the gap instrument of the slip-QC
+ *        (network/slip/RawObservables) that the LLI qualification and the gap instrument of the slip-QC
  *        hardening decide on: docs/record/SPEC_slip_qc_hardening.md §3 (requirement M6)
  *        and §5 (requirement G1).
  *
@@ -93,6 +93,7 @@ struct RawHarness {
     std::vector<RawSlipHistory> hist;
     RawSlipEpoch                epoch;
     SlipQcCounters              counters;
+    std::vector<LossOfLockScope> scopes;      ///< The phases whose digit is asked, by station; none: every phase.
     long long                   epoch_idx{ 0 };
 
     /// Compute + qualify one processed epoch, exactly as the run loop does.
@@ -102,7 +103,7 @@ struct RawHarness {
         const std::vector<bool> present(static_cast<std::size_t>(n), true);
         networkComputeRawObservables(modeled, present, n, utils, epoch);
         networkQualifyRawObservables(modeled, present, n, epoch_idx, params,
-                                     hist, epoch, counters);
+                                     hist, epoch, counters, scopes);
         ++epoch_idx;
     }
 
@@ -302,6 +303,29 @@ TEST(SlipQcRawObservables, LliBytesArePassedThroughPerBand) {
 // ===========================================================================
 // networkQualifyRawObservables: LLI qualification (M6)
 // ===========================================================================
+
+// The share of satellites with a loss of lock counts the phases that are asked: digits on a phase the network does not
+// model (GPS L5 beside L1 and L2) leave a station credible when the scope names the modelled ones.
+TEST(SlipQcQualify, DigitsOnAPhaseNotAskedDoNotCostAStationItsCredibility) {
+    std::map<std::string, std::set<std::string>> taken;
+    for (int s = 1; s <= 6; ++s) taken["G0" + std::to_string(s)] = { "L1C", "L2W" };
+    for (const bool scoped : { false, true }) {
+        RawHarness h;
+        h.params.lli_corroborate = true;
+        if (scoped) h.scopes = { LossOfLockScope{ &taken } };
+        for (int e = 0; e < 3; ++e) {
+            std::vector<PppObservation> sta;
+            for (int s = 1; s <= 6; ++s) {
+                sta.push_back(makeDualObs("G0" + std::to_string(s), 100.0 + s, 60.0 + s, /*lli=*/false,
+                                          0.002 * static_cast<double>(e % 2)));
+                sta.back().lli_flags["L5Q"] = 1;
+            }
+            h.run({ sta });
+        }
+        EXPECT_DOUBLE_EQ(h.epoch.lli_frac.at(0), scoped ? 0.0 : 1.0);
+        EXPECT_EQ(h.epoch.lli_credible.at(0) != 0, scoped);
+    }
+}
 
 // Some receivers (four JPN stations in the audit) assert LLI on nearly every
 // tracked satellite every epoch with no observable jump; a quiet station asserts

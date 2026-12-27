@@ -1,6 +1,7 @@
 #pragma once
 
 #include "filter/StateManager.hpp"
+#include "filter/CovarianceAudit.hpp"       // AmbiguityBirthTrace (processing.cov_audit)
 #include "measurement/RowRules.hpp"             // RowProducts, PivotSignalMap (the row rules are free functions)
 #include "model/PppModel.hpp"
 #include "config/GnssConfig.hpp"
@@ -461,6 +462,9 @@ namespace GnssProcessor {
         const GnssConfig& config_;
         LogManager& log_manager_;
 
+        /// One line per ambiguity seed (processing.cov_audit; measure only).
+        AmbiguityBirthTrace amb_birth_;
+
         /// Non-owning SSR store override; nullptr -> process-wide singleton.
         /// Set via setSsrStore() for the closed-loop consumer (see header).
         const SsrCorrectionStore* ssr_store_override_{ nullptr };
@@ -690,8 +694,8 @@ namespace GnssProcessor {
          * the variance is the one the reset set.  (e)
          * model_corrections.ambiguity_std_substituted_atx when
          * loosen_amb_q_for_substituted_atx is on and the signal's ATX was
-         * substituted, else GnssConfig::getAmbiguityStd(), 1000 m with no JSON key
-         *.  (f) GLONASS under BSSD; a signal without applied
+         * substituted, else GnssConfig::getAmbiguityStd() (filter.initial_std.ambiguity,
+         * 1000 m by default).  (f) GLONASS under BSSD; a signal without applied
          * phase-bias coverage; an iono-free pair also without receiver ATX.
          * (g) The key from StateInitializer::resolveReceiverBias (DCB, IFB, ISC,
          * or GLONASS per-slot IFB; the GLONASS network keeps per-slot keys only).
@@ -704,7 +708,7 @@ namespace GnssProcessor {
          * (j) A raw code (uncombined) of a satellite of a constellation in
          * estimation.rx_sat_code_bias_systems whose published bias is applied (.BIA or SSR
          * coverage, the test of (h) reversed) and that the BSSD pivot tracks; never pruned.
-         * A (satellite, signal) has a satellite code-bias state or this one, never both.
+         * A pair that loses its coverage gets the state of row 13 beside this one, until the coverage returns.
          * (k) The store's value, with the store's sigma grown by the random walk over the age
          * of the entry (setRxSatCodeBiasStore).
          *
@@ -900,7 +904,7 @@ namespace GnssProcessor {
 
         /**
          * @brief The row loop's per-satellite geometry gate: a finite satellite
-         *        position at least 1.9e7 m from the geocentre, a finite range of
+         *        position beyond Constants::SATELLITE_RADIUS_MIN, a finite range of
          *        at least 1.5e7 m, an elevation at or above the mask, a finite
          *        line of sight of norm at least 0.5, and a finite positive wet
          *        mapping function.
@@ -1145,15 +1149,24 @@ namespace GnssProcessor {
         /**
          * @brief State write 3 of 3 (not code_only): a DD ambiguity state for each
          *        phase row without one, seeded with the row's pre-ambiguity
-         *        innovation, its variance filter.initial_std.ambiguity squared
-         *        (1e8 when not positive); records each row's state column.
+         *        innovation less the differential wet delay's part, its variance
+         *        filter.initial_std.ambiguity squared (1e8 when not positive);
+         *        records each row's state column.
          * @param dd The working value (row columns filled).
          */
         void ddEnsureAmbiguities(DdBuild& dd);
 
         /**
-         * @brief Each row's innovation (a phase row minus its ambiguity) and the
-         *        rows kept for the update.
+         * @brief The column of the differential zenith wet delay (rover minus
+         *        reference) in the state.
+         * @return The column, or -1 when the state is not estimated
+         *         (baseline.estimate_differential_tropo off).
+         */
+        Eigen::Index ddWetDelayColumn() const;
+
+        /**
+         * @brief Each row's innovation (a phase row minus its ambiguity and the
+         *        differential wet delay's part) and the rows kept for the update.
          *
          * The ambiguity is read from the state after the three state writes,
          * which each row's state column indexes and the KalmanFilter updates.

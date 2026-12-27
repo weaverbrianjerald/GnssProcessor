@@ -161,6 +161,62 @@ bool decodeQzss1044(RtcmBitReader& r, int current_week, std::vector<BroadcastEph
 }
 
 // ---------------------------------------------------------------------------
+// 1045: Galileo F/NAV ephemeris.  The fields of 1046 up to the E1/E5a group delay, then the E5a signal health and
+// data validity and 7 reserved bits.
+// ---------------------------------------------------------------------------
+bool decodeGalileo1045(RtcmBitReader& r, int current_week, std::vector<BroadcastEphemeris>& out) {
+    const int    sat    = static_cast<int>(r.u(6));    // DF252
+    const int    wn     = static_cast<int>(r.u(12));   // DF289 Galileo week (GST)
+    const int    iodnav = static_cast<int>(r.u(10));   // DF290
+    r.u(8);                                            // DF291 SISA
+    const double idot   = r.s(14) * p2(-43) * kPi;     // DF292
+    const double toc    = r.u(14) * 60.0;              // DF293 (60 s)
+    const double af2    = r.s(6)  * p2(-59);           // DF294
+    const double af1    = r.s(21) * p2(-46);           // DF295
+    const double af0    = r.s(31) * p2(-34);           // DF296
+    const double crs    = r.s(16) * p2(-5);            // DF297
+    const double dn     = r.s(16) * p2(-43) * kPi;     // DF298
+    const double m0     = r.s(32) * p2(-31) * kPi;     // DF299
+    const double cuc    = r.s(16) * p2(-29);           // DF300
+    const double e      = r.u(32) * p2(-33);           // DF301
+    const double cus    = r.s(16) * p2(-29);           // DF302
+    const double sqrtA  = r.u(32) * p2(-19);           // DF303
+    const double toe    = r.u(14) * 60.0;              // DF304 (60 s)
+    const double cic    = r.s(16) * p2(-29);           // DF305
+    const double om0    = r.s(32) * p2(-31) * kPi;     // DF306
+    const double cis    = r.s(16) * p2(-29);           // DF307
+    const double i0     = r.s(32) * p2(-31) * kPi;     // DF308
+    const double crc    = r.s(16) * p2(-5);            // DF309
+    const double w      = r.s(32) * p2(-31) * kPi;     // DF310
+    const double omdot  = r.s(24) * p2(-43) * kPi;     // DF311
+    const double bgd_a  = r.s(10) * p2(-32);           // DF312 BGD E1/E5a
+    const int    e5ahs  = static_cast<int>(r.u(2));    // DF314 E5a signal health
+    r.u(1);                                            // DF315 E5a data validity
+    r.u(7);                                            // reserved
+    if (!r.ok()) return false;
+
+    BroadcastEphemeris eph;
+    eph.satellite = formatSat('E', sat);
+    eph.system    = System::Galileo;
+    eph.iode      = iodnav;
+    eph.health    = e5ahs;
+    eph.data_source = kGalileoSourceFnav;
+    eph.received_time = nowReceiveTime();
+    KeplerianEphemeris& k = eph.kepler;
+    // Galileo week numbering: GST week 0 = GPS week 1024.
+    const int gal_full = resolveWeek(current_week > 0 ? current_week - 1024 : 0, wn, 12);
+    const int gw = (current_week > 0) ? gal_full + 1024 : wn + 1024;
+    k.toe = GnssTime{gw, toe};
+    k.toc = GnssTime{gw, toc};
+    k.sqrt_a = sqrtA; k.e = e; k.i0 = i0; k.idot = idot;
+    k.omega0 = om0; k.omega_dot = omdot; k.omega = w; k.m0 = m0; k.delta_n = dn;
+    k.crs = crs; k.crc = crc; k.cus = cus; k.cuc = cuc; k.cis = cis; k.cic = cic;
+    k.af0 = af0; k.af1 = af1; k.af2 = af2; k.tgd0 = bgd_a; k.tgd1 = 0.0;   // F/NAV carries no E1/E5b delay
+    out.push_back(std::move(eph));
+    return true;
+}
+
+// ---------------------------------------------------------------------------
 // 1046: Galileo I/NAV ephemeris
 // ---------------------------------------------------------------------------
 bool decodeGalileo1046(RtcmBitReader& r, int current_week, std::vector<BroadcastEphemeris>& out) {
@@ -201,6 +257,7 @@ bool decodeGalileo1046(RtcmBitReader& r, int current_week, std::vector<Broadcast
     eph.system    = System::Galileo;
     eph.iode      = iodnav;
     eph.health    = e1bhs;
+    eph.data_source = kGalileoSourceInav;
     eph.received_time = nowReceiveTime();
     KeplerianEphemeris& k = eph.kepler;
     // Galileo week numbering: GST week 0 = GPS week 1024.
@@ -339,7 +396,7 @@ bool decodeGlonass1020(RtcmBitReader& r, double anchor_gps_seconds,
 
 bool isBroadcastEphemerisType(uint16_t msg_type) {
     return msg_type == 1019 || msg_type == 1020 || msg_type == 1042 ||
-           msg_type == 1044 || msg_type == 1046;
+           msg_type == 1044 || msg_type == 1045 || msg_type == 1046;
 }
 
 DecodeResult decodeBroadcast(
@@ -361,6 +418,7 @@ DecodeResult decodeBroadcast(
     switch (msg_type) {
     case 1019: result.ok = decodeGps1019(r, current_gps_week, out);     break;
     case 1044: result.ok = decodeQzss1044(r, current_gps_week, out);    break;
+    case 1045: result.ok = decodeGalileo1045(r, current_gps_week, out); break;
     case 1046: result.ok = decodeGalileo1046(r, current_gps_week, out); break;
     case 1042: result.ok = decodeBeidou1042(r, current_gps_week, out);  break;
     case 1020: result.ok = decodeGlonass1020(r, anchor_gps_seconds, out, result.glonass_tod_s); break;

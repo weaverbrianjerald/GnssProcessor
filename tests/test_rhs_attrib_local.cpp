@@ -11,9 +11,8 @@
  * four ambiguities, a pre-PD receiver DCB datum prior at every station (the only closure of
  * the station's geometry-free level direction), a post-PD ambiguity carry and a coupling row
  * at two stations, and a datum that pins G01's clock to a non-zero value.  The phase datum
- * is either the first station's ambiguity pins or the ensemble sum-to-zero gauges (the
- * second variant gives the reconstruction its gauge correction); a third variant adds one
- * DD-prior block to the pin datum (the DD correction and the dd_fold class).  Each station
+ * is the first station's ambiguity pins; a second variant adds one
+ * DD-prior block (the DD correction and the dd_fold class).  Each station
  * has a real state manager, so the local-column names are the production ones.  The
  * contracts:
  *  - the label parser accepts `LOC:` labels and keeps the colons of the key;
@@ -125,9 +124,9 @@ void buildStationSet(Fixture& f, NetStation& st, StationAssembly& R) {
 }
 
 /// One station's rows: per satellite P1, P2, L1, L2; the first station pins its four
-/// ambiguities when @p pins; stations 1 and 2 carry a coupling row on G02 L1C.
-void buildRows(Fixture& f, int r, bool pins, StationAssembly& R) {
-    const bool pivot = pins && r == 0;
+/// ambiguities (the phase datum); stations 1 and 2 carry a coupling row on G02 L1C.
+void buildRows(Fixture& f, int r, StationAssembly& R) {
+    const bool pivot = r == 0;
     const bool coupled = r > 0;
     const Eigen::Index m = 8 + (pivot ? 4 : 0) + (coupled ? 1 : 0);
     const Eigen::Index ns = f.est.numShared();
@@ -213,12 +212,11 @@ void buildRows(Fixture& f, int r, bool pins, StationAssembly& R) {
     }
 }
 
-/// Build, fold and solve the fixture.  @p pins: the first station's ambiguity pins are
-/// the phase datum; otherwise the ensemble sum-to-zero gauges are.  @p zero_sta /
+/// Build, fold and solve the fixture.  @p zero_sta /
 /// @p zero_row: one row whose prefit is set to zero (a perturbation of the fixture).
 /// @p dd: also fold one DD-prior block on the G01/G02 L1C double difference of stations 1
-/// and 2 (the invariant DD carry; it needs the pin datum, the two folds being exclusive).
-void solveFixture(Fixture& f, bool pins, int zero_sta = -1, Eigen::Index zero_row = -1,
+/// and 2 (the invariant DD carry).
+void solveFixture(Fixture& f, int zero_sta = -1, Eigen::Index zero_row = -1,
                   bool dd = false) {
     const char* sats[2] = {"G01", "G02"};
     for (int s = 0; s < 2; ++s) {
@@ -237,7 +235,7 @@ void solveFixture(Fixture& f, bool pins, int zero_sta = -1, Eigen::Index zero_ro
         st.name = "STA" + std::to_string(r);
         StationAssembly& R = f.asm_res[static_cast<std::size_t>(r)];
         buildStationSet(f, st, R);
-        buildRows(f, r, pins, R);
+        buildRows(f, r, R);
         if (r == zero_sta) R.y(zero_row) = 0.0;
         const NetworkNormalEquations::StationPrior prior{R.prior_cols, R.prior_dNrr, R.prior_dur};
         const std::size_t slot = f.est.addStation(R.A_s, R.A_r, R.w, R.y, prior);
@@ -249,7 +247,6 @@ void solveFixture(Fixture& f, bool pins, int zero_sta = -1, Eigen::Index zero_ro
         }
     }
     if (dd) {
-        ASSERT_TRUE(pins) << "the DD priors and the ensemble gauges are exclusive";
         NetworkNormalEquations::DdPriorBlock blk;
         blk.rows.push_back({{slots[1], kN1a, 1.0}, {slots[1], kN1b, -1.0},
                             {slots[2], kN1a, -1.0}, {slots[2], kN1b, 1.0}});
@@ -257,18 +254,6 @@ void solveFixture(Fixture& f, bool pins, int zero_sta = -1, Eigen::Index zero_ro
         blk.zhat = Eigen::VectorXd::Constant(1, 0.3);
         f.est.contributionKind(CK::DdPriorBlock);
         f.est.setDdPriors({blk});
-    }
-    if (!pins) {
-        std::vector<NetworkNormalEquations::SumZeroGauge> gauges;
-        const Eigen::Index amb[4] = {kN1a, kN2a, kN1b, kN2b};
-        const Eigen::Index pbc[4] = {f.pb1[0], f.pb2[0], f.pb1[1], f.pb2[1]};
-        for (int a = 0; a < 4; ++a) {
-            NetworkNormalEquations::SumZeroGauge g;
-            for (const std::size_t slot : slots) g.terms.emplace_back(slot, amb[a]);
-            g.shared_col = pbc[a];
-            gauges.push_back(std::move(g));
-        }
-        f.est.setPhaseSumZeroGauges(std::move(gauges));
     }
     NetworkEstimator::SharedPrior p;
     p.kind = SharedParamKind::Clock;
@@ -339,7 +324,7 @@ std::size_t countOf(const std::string& hay, const std::string& needle) {
 /// The magnitude the reconstruction parts cancel from (their tolerance scale).
 double partsScale(const NetworkNormalEquations::StationReconstructionParts& p) {
     return std::max({1.0, p.free.cwiseAbs().maxCoeff(), p.feedback.cwiseAbs().maxCoeff(),
-                     p.sumzero.cwiseAbs().maxCoeff(), p.ddprior.cwiseAbs().maxCoeff()});
+                     p.ddprior.cwiseAbs().maxCoeff()});
 }
 
 /// The relative rounding a solve with @p N can show: a small multiple of the machine
@@ -352,10 +337,10 @@ double solveRounding(const Eigen::MatrixXd& N) {
 }
 
 /// Check every resolved target of @p ls against the kernel and the dense route.
-/// @p fb_complete: the class decomposition attributes every fold of the reduced system, so
+/// The class decomposition attributes every fold of the reduced system, so
 /// the feedback's network split must close on the feedback.
 void checkClosure(const Fixture& f, const NetworkAttribFrame& frame,
-                  const NetworkRhsLocalShares& ls, bool fb_complete = true) {
+                  const NetworkRhsLocalShares& ls) {
     for (const auto& t : ls.targets) {
         SCOPED_TRACE(t.label);
         ASSERT_TRUE(t.resolved) << t.note;
@@ -365,7 +350,7 @@ void checkClosure(const Fixture& f, const NetworkAttribFrame& frame,
         ASSERT_LT(k, frame.sta_name.size());
         // The shares account for the solve's increment, to the rounding of the station's
         // normals.
-        const double tol = solveRounding(frame.Nrr[k]) * std::max(1.0, t.scale);
+        const double tol = solveRounding(frame.Nrr(k)) * std::max(1.0, t.scale);
         EXPECT_LE(t.closure_abs, tol);
         EXPECT_LE(std::abs(t.unattributed), tol) << "every channel of u_r is attributed";
         // The solved value is the estimator's own reconstruction.
@@ -407,7 +392,7 @@ void checkClosure(const Fixture& f, const NetworkAttribFrame& frame,
         }
         EXPECT_NEAR(cols, t.feedback, 1e-12 * std::max(1.0, t.scale));
         EXPECT_NEAR(sta + folds, t.fb_network, 1e-12 * fb_scale);
-        if (fb_complete) EXPECT_LE(t.fb_closure, 1e-7 * fb_scale);
+        EXPECT_LE(t.fb_closure, 1e-7 * fb_scale);
         EXPECT_NEAR(own, own_rows, 1e-7 * fb_scale);
 
         // The station nets: sorted by |net|; the target station's net is its direct shares
@@ -491,7 +476,7 @@ TEST(RhsAttribLocalTest, KeyResolvesOnTheFullNameThenOnAUniqueBareKey) {
 
 TEST(RhsAttribLocalTest, SharesCloseOnTheSolvedIncrementAndMatchADenseSolve) {
     Fixture f;
-    solveFixture(f, /*pins=*/true);
+    solveFixture(f);
     const NetworkAttribFrame frame = captureFrame(f);
     ASSERT_TRUE(frame.valid);
     ASSERT_EQ(frame.local_names.size(), 3u);
@@ -515,11 +500,10 @@ TEST(RhsAttribLocalTest, SharesCloseOnTheSolvedIncrementAndMatchADenseSolve) {
     // The kernel's parts sum to its reconstruction.
     for (std::size_t k = 0; k < 3; ++k) {
         const auto& p = frame.local_parts[k];
-        const Eigen::VectorXd sum = p.free + p.feedback + p.sumzero + p.ddprior;
+        const Eigen::VectorXd sum = p.free + p.feedback + p.ddprior;
         EXPECT_LE((sum - p.x_r).cwiseAbs().maxCoeff(),
-                  solveRounding(frame.Nrr[k]) * partsScale(p)) << k;
+                  solveRounding(frame.Nrr(k)) * partsScale(p)) << k;
         EXPECT_EQ(p.x_r, f.est.reconstructStation(frame.slot[k], f.x_s));
-        EXPECT_EQ(p.sumzero.cwiseAbs().maxCoeff(), 0.0) << "no gauge on the pin datum";
     }
 
     const std::vector<std::string> labels{"LOC:STA1:GPS_DCB", "LOC:STA1:CLK",
@@ -600,7 +584,7 @@ TEST(RhsAttribLocalTest, SharesCloseOnTheSolvedIncrementAndMatchADenseSolve) {
 TEST(RhsAttribLocalTest, WholeEffectOfARowEqualsTheChangeWhenItsPrefitIsRemoved) {
     const std::string label = "LOC:STA1:GPS_DCB";
     Fixture f;
-    solveFixture(f, /*pins=*/true);
+    solveFixture(f);
     const NetworkAttribFrame frame = captureFrame(f);
     const NetworkRhsAttribDecomposition dec = networkRhsAttribDecompose(frame);
     const NetworkRhsLocalShares ls = networkRhsAttribLocalShares(frame, dec, {label}, false);
@@ -614,7 +598,7 @@ TEST(RhsAttribLocalTest, WholeEffectOfARowEqualsTheChangeWhenItsPrefitIsRemoved)
     // Row 1 of STA1 (its own G01 C2W code row).
     {
         Fixture g;
-        solveFixture(g, /*pins=*/true, /*zero_sta=*/1, /*zero_row=*/1);
+        solveFixture(g, /*zero_sta=*/1, /*zero_row=*/1);
         const Eigen::VectorXd xr =
             g.est.reconstructStation(static_cast<std::size_t>(g.est_index_of[1]), g.x_s);
         const auto* q = findPart(t, "ROW", "data_code", 1);
@@ -625,7 +609,7 @@ TEST(RhsAttribLocalTest, WholeEffectOfARowEqualsTheChangeWhenItsPrefitIsRemoved)
     // Row 4 of STA2 (its G02 C1C code row): no direct share, the whole effect through x_s.
     {
         Fixture g;
-        solveFixture(g, /*pins=*/true, /*zero_sta=*/2, /*zero_row=*/4);
+        solveFixture(g, /*zero_sta=*/2, /*zero_row=*/4);
         const Eigen::VectorXd xr =
             g.est.reconstructStation(static_cast<std::size_t>(g.est_index_of[1]), g.x_s);
         const NetworkRhsLocalShares::Part* los = nullptr;
@@ -640,88 +624,6 @@ TEST(RhsAttribLocalTest, WholeEffectOfARowEqualsTheChangeWhenItsPrefitIsRemoved)
     }
 }
 
-TEST(RhsAttribLocalTest, GaugeCorrectionIsItsOwnShareAndTheSharesStillClose) {
-    Fixture f;
-    solveFixture(f, /*pins=*/false);
-    const NetworkAttribFrame frame = captureFrame(f);
-    ASSERT_TRUE(frame.valid);
-    double sz = 0.0;
-    for (std::size_t k = 0; k < frame.local_parts.size(); ++k) {
-        const auto& p = frame.local_parts[k];
-        sz = std::max(sz, p.sumzero.cwiseAbs().maxCoeff());
-        const Eigen::VectorXd sum = p.free + p.feedback + p.sumzero + p.ddprior;
-        EXPECT_LE((sum - p.x_r).cwiseAbs().maxCoeff(),
-                  solveRounding(frame.Nrr[k]) * partsScale(p)) << k;
-    }
-    EXPECT_GT(sz, 1e-6) << "the ensemble gauges correct the reconstruction";
-
-    const std::vector<std::string> labels{
-        "LOC:STA2:" + StateKeys::makeAmbiguityKey("G01", "L1C"), "LOC:STA2:GPS_DCB"};
-    const NetworkRhsAttribDecomposition dec = networkRhsAttribDecompose(frame);
-    const NetworkRhsLocalShares ls = networkRhsAttribLocalShares(frame, dec, labels);
-    ASSERT_TRUE(ls.valid);
-    checkClosure(f, frame, ls, /*fb_complete=*/false);
-    const auto* sz_part = findPart(ls.targets[0], "SUMZERO", "");
-    ASSERT_NE(sz_part, nullptr);
-    EXPECT_GT(std::abs(sz_part->share), 1e-6);
-
-    // The class decomposition does not attribute the right-hand side the ensemble gauges
-    // fold into the reduced system.  Formed independently from the dense station blocks
-    // (per gauge n_r = N_rr^-1 e_col, beta = sum (n_r)_col, g = sum N_sr n_r,
-    // gamma = sum (N_rr^-1 u_r)_col; the fold adds g gamma / beta), that right-hand side is
-    // exactly the class closure's gap, and its share through the shared solution is
-    // exactly the gap of the feedback's split (FBCLOSURE), so both gaps are that one term.
-    const Eigen::Index n = frame.n;
-    std::vector<Eigen::MatrixXd> Nrr(3), Nsr(3);
-    std::vector<Eigen::VectorXd> ur(3);
-    for (std::size_t r = 0; r < 3; ++r) denseBlocks(f.asm_res[r], Nrr[r], Nsr[r], ur[r]);
-    Eigen::VectorXd gauge_rhs = Eigen::VectorXd::Zero(n);
-    for (const Eigen::Index col : {Eigen::Index{kN1a}, Eigen::Index{kN2a}, Eigen::Index{kN1b},
-                                   Eigen::Index{kN2b}}) {
-        double beta = 0.0, gamma = 0.0;
-        Eigen::VectorXd g = Eigen::VectorXd::Zero(n);
-        for (std::size_t r = 0; r < 3; ++r) {
-            const Eigen::VectorXd n_r = Nrr[r].ldlt().solve(Eigen::VectorXd::Unit(kNLocal, col));
-            beta += n_r(col);
-            g += Nsr[r] * n_r;
-            gamma += Nrr[r].ldlt().solve(ur[r])(col);
-        }
-        gauge_rhs += g * (gamma / beta);
-    }
-    ASSERT_GT(gauge_rhs.cwiseAbs().maxCoeff(), 1e-3) << "the gauges fold a right-hand side";
-    Eigen::VectorXd cls_sum = Eigen::VectorXd::Zero(n);
-    for (const auto& [cls, v] : dec.class_total) cls_sum += v;
-    const double rhs_tol = 1e-9 * std::max(1.0, frame.b_red.cwiseAbs().maxCoeff());
-    EXPECT_LE((cls_sum + gauge_rhs - frame.b_red).cwiseAbs().maxCoeff(), rhs_tol)
-        << "the class closure's gap is the gauges' right-hand side";
-
-    // The solve's constrained operator, formed densely (the datum pins G01's clock), and
-    // each target's feedback gain g_s = N_c^-1 h, h = -N_sr N_rr^-1 e_k, pinned entry zero.
-    Eigen::MatrixXd Nc = frame.N_red;
-    const Eigen::Index pc = f.clk[0];
-    const double s = std::max(1.0, frame.N_red.diagonal().cwiseAbs().maxCoeff());
-    Nc.row(pc).setZero();
-    Nc.col(pc).setZero();
-    Nc(pc, pc) = s;
-    for (const auto& t : ls.targets) {
-        SCOPED_TRACE(t.label);
-        ASSERT_TRUE(t.resolved && t.fb_split);
-        if (t.local_col < 0) continue;   // the level direction: covered by checkClosure
-        const Eigen::VectorXd h =
-            -(Nsr[2] * Nrr[2].ldlt().solve(Eigen::VectorXd::Unit(kNLocal, t.local_col)));
-        Eigen::VectorXd gs = Nc.ldlt().solve(h);
-        gs(pc) = 0.0;
-        const double gap = -gs.dot(gauge_rhs);
-        EXPECT_GT(std::abs(gap), 1e-6);
-        double fb_scale = 1.0;
-        for (const auto& q : t.parts)
-            if (q.record == "FBSTA" || q.record == "FBFOLD")
-                fb_scale = std::max(fb_scale, std::abs(q.share));
-        EXPECT_NEAR(t.fb_network - t.feedback, gap, 1e-7 * fb_scale)
-            << "FBCLOSURE is the gauges' right-hand side, through the shared solution";
-    }
-}
-
 // With a DD-prior block the class decomposition holds the fold (its dd_fold class), so both
 // closures hold; the reconstruction carries the DD correction (DDPRIOR), the feedback's
 // split a dd_fold part, and a row's whole effect is its two shares plus what it moves
@@ -730,15 +632,15 @@ TEST(RhsAttribLocalTest, GaugeCorrectionIsItsOwnShareAndTheSharesStillClose) {
 TEST(RhsAttribLocalTest, DdPriorFoldIsAttributedWholeAndTheSharesClose) {
     const std::string label = "LOC:STA1:" + StateKeys::makeAmbiguityKey("G01", "L1C");
     Fixture f;
-    solveFixture(f, /*pins=*/true, -1, -1, /*dd=*/true);
+    solveFixture(f, -1, -1, /*dd=*/true);
     const NetworkAttribFrame frame = captureFrame(f);
     ASSERT_TRUE(frame.valid);
     ASSERT_EQ(frame.dd_blocks.size(), 1u);
     for (std::size_t k = 0; k < frame.local_parts.size(); ++k) {
         const auto& p = frame.local_parts[k];
-        const Eigen::VectorXd sum = p.free + p.feedback + p.sumzero + p.ddprior;
+        const Eigen::VectorXd sum = p.free + p.feedback + p.ddprior;
         EXPECT_LE((sum - p.x_r).cwiseAbs().maxCoeff(),
-                  solveRounding(frame.Nrr[k]) * partsScale(p)) << k;
+                  solveRounding(frame.Nrr(k)) * partsScale(p)) << k;
         EXPECT_EQ(p.x_r, f.est.reconstructStation(frame.slot[k], f.x_s)) << k;
         if (frame.sta_name[k] == "STA0")
             EXPECT_EQ(p.ddprior.cwiseAbs().maxCoeff(), 0.0) << "STA0 is in no DD term";
@@ -751,7 +653,7 @@ TEST(RhsAttribLocalTest, DdPriorFoldIsAttributedWholeAndTheSharesClose) {
     const NetworkRhsLocalShares ls =
         networkRhsAttribLocalShares(frame, dec, {label, "LOC:STA1:GPS_DCB"});
     ASSERT_TRUE(ls.valid);
-    checkClosure(f, frame, ls, /*fb_complete=*/true);
+    checkClosure(f, frame, ls);
     const auto ddFold = [](const NetworkRhsLocalShares::Target& t) {
         for (const auto& q : t.parts)
             if (q.record == "FBFOLD" && q.kind == "dd_fold") return q.share;
@@ -766,7 +668,7 @@ TEST(RhsAttribLocalTest, DdPriorFoldIsAttributedWholeAndTheSharesClose) {
     // Row 1 of STA1 (its G01 C2W code row), removed and re-solved.
     const auto& t = ls.targets[0];
     Fixture g;
-    solveFixture(g, /*pins=*/true, /*zero_sta=*/1, /*zero_row=*/1, /*dd=*/true);
+    solveFixture(g, /*zero_sta=*/1, /*zero_row=*/1, /*dd=*/true);
     const NetworkAttribFrame frame_g = captureFrame(g);
     const NetworkRhsAttribDecomposition dec_g = networkRhsAttribDecompose(frame_g);
     const NetworkRhsLocalShares ls_g = networkRhsAttribLocalShares(frame_g, dec_g, {label}, false);
@@ -786,7 +688,7 @@ TEST(RhsAttribLocalTest, CaptureRecordsTheLocalInputsOnlyWhenALocLabelAsksForThe
     EXPECT_FALSE(rhsAttribNamesLocalColumns({"CLK:G01", "CB:G01:C1W"}));
     EXPECT_FALSE(rhsAttribNamesLocalColumns({}));
     Fixture f;
-    solveFixture(f, /*pins=*/true);
+    solveFixture(f);
     const NetworkAttribFrame plain = captureFrame(f, /*with_xs=*/true, /*local=*/false);
     ASSERT_TRUE(plain.valid);
     EXPECT_EQ(plain.x_s.size(), f.x_s.size()) << "x_s is captured for the cols_ readout";
@@ -805,7 +707,7 @@ TEST(RhsAttribLocalTest, CaptureRecordsTheLocalInputsOnlyWhenALocLabelAsksForThe
 
 TEST(RhsAttribLocalTest, UnknownLabelsKeepTheirSlotAndAreNamedOnce) {
     Fixture f;
-    solveFixture(f, /*pins=*/true);
+    solveFixture(f);
     const NetworkAttribFrame frame = captureFrame(f);
     ASSERT_TRUE(frame.valid);
 
@@ -845,7 +747,7 @@ TEST(RhsAttribLocalTest, UnknownLabelsKeepTheirSlotAndAreNamedOnce) {
     EXPECT_NE(targets[2].find("no local column of that key"), std::string::npos) << targets[2];
     EXPECT_NE(targets[3].find("malformed label"), std::string::npos) << targets[3];
     EXPECT_NE(targets[4].find("GFDIR:STA1,STA1,"), std::string::npos) << targets[4];
-    for (const char* rec : {",ROW,", ",FOLD,", ",FOLDLOS,", ",KIND,", ",FEEDBACK,", ",SUMZERO,",
+    for (const char* rec : {",ROW,", ",FOLD,", ",FOLDLOS,", ",KIND,", ",FEEDBACK,",
                             ",DDPRIOR,", ",UNATTRIBUTED,", ",TOTAL,", ",SOLVED,",
                             ",CLOSURE_ABS,", ",CLOSURE_REL,", ",FBCOL,", ",FBSTA,",
                             ",FBLOS,", ",FBFOLD,", ",FBTOTAL,", ",FBCLOSURE,", ",NETSTA,",

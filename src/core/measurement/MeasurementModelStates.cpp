@@ -27,6 +27,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 namespace GnssProcessor {
@@ -113,7 +114,7 @@ namespace GnssProcessor {
         RequiredStates need;
         need.is_uncombined = config_.isUncombinedEnabled();
         need.nlwl = (config_.getStateAmbiguityBasis() == StateAmbiguityBasis::NlWl);
-        need.pc_on = config_.getNetworkConfig().phase_colour_state || config_.userPhaseColourState();
+        need.pc_on = config_.phaseColourColumnArmed();
         need.bssd_active = config_.enableBetweenSatelliteSd();
 
         collectRequiredStates(observations, need);
@@ -274,7 +275,7 @@ namespace GnssProcessor {
                 const auto iono_seed_opt = seedIonosphere(
                     residualSeedInput(), obs,
                     [this](const std::string& satellite, const std::string& signal) {
-                        return ppp_model_.hasBiasEntry(satellite, signal);
+                        return ppp_model_.getCorrections().hasBiasEntry(satellite, signal);
                     });
                 if (iono_seed_opt.has_value())
                     log_manager_.getLogger("state_initializer")->debug(
@@ -444,6 +445,8 @@ namespace GnssProcessor {
                 if (needs_seed) {
                     const Eigen::VectorXd x_now = state_manager_.getStateVector();
                     double seed = ambiguitySeed(obs, ref_type, x_now);
+                    const double abs_seed = seed;
+                    double pivot_seed = std::numeric_limits<double>::quiet_NaN();   // not differenced
 
                     if (bssd_active) {
                         const std::string cons = systemName(systemOfSat(obs.satellite));
@@ -456,12 +459,15 @@ namespace GnssProcessor {
                             // anchor in BssdTransform's per-signal group;
                             // state = 0 by construction.
                             seed = 0.0;
+                            pivot_seed = abs_seed;
                         } else {
                             // SD against the pivot's same-signal seed.
                             const std::string pkey = StateKeys::makePivotSeedKey(cons, ref_type);
                             auto ps_it = pivot_abs_seeds.find(pkey);
-                            if (ps_it != pivot_abs_seeds.end())
+                            if (ps_it != pivot_abs_seeds.end()) {
                                 seed -= ps_it->second;
+                                pivot_seed = ps_it->second;
+                            }
                         }
                     }
 
@@ -483,6 +489,11 @@ namespace GnssProcessor {
                             bssd_active ? " (SD)" : "");
                     }
                     state_manager_.clearPendingReseed(amb_key);
+                    if (amb_birth_.armed()) {
+                        const int idx = state_manager_.getAmbiguityIndex(amb_key);
+                        amb_birth_.record(obs.time.tow, amb_key, existing_idx < 0 ? "new" : "reseed", seed, abs_seed,
+                                          pivot_seed, std::sqrt(std::max(0.0, state_manager_.getStateVariance(idx))));
+                    }
                 }
             }
 
@@ -1096,11 +1107,11 @@ namespace GnssProcessor {
                                                      const std::string& epoch_prefix,
                                                      const RequiredStates& need) {
         // --- Receiver-satellite code-bias states (user filter, uncombined raw code) ---
-        // The receiver's deviation from the published satellite code bias, so a signal whose
-        // published bias is applied (.BIA entry or SSR record) gets one: the signals without
-        // coverage keep the satellite code-bias state of ensureSatCodeBiasStates, and the two
-        // never share a (satellite, signal).  A state is born once, at the first epoch its
-        // pair is processed, and is never pruned: it outlives the arcs.
+        // The receiver's deviation from the published satellite code bias, so a signal gets one at
+        // the first processed epoch with its published bias applied (.BIA entry or SSR record).  The
+        // state is never pruned: it outlives the arcs.  With estimate_sat_biases a signal without
+        // coverage has the satellite code-bias state of ensureSatCodeBiasStates, and a signal that
+        // loses its coverage has both, each with +1 on its code rows, until the coverage returns.
         if (!config_.estimateRxSatCodeBias() || !need.is_uncombined
             || config_.getProcessingMode() == ProcessingMode::PPP_RTK_Network)
             return;

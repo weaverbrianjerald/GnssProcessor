@@ -471,6 +471,12 @@ struct SimConfig {
         /// @c processing.enable_eclipse_attitude to model the same truth.  Needs
         /// @c sat_antenna (the laws are read per block from the ATX).  Default false.
         bool eclipse_attitude{ false };
+        /// The satellite PCV tables are read at the azimuth the ANTEX format defines, from the
+        /// body Y axis toward X; false reads the mirror image, from X toward Y.  A run graded on
+        /// such a fixture sets @c model_corrections.satellite_pcv_azimuth_from_y to the same
+        /// value.  Needs @c sat_antenna.  Default false, the reading of the fixtures made before
+        /// the key.
+        bool sat_pcv_azimuth_from_y{ false };
     } corrections;   ///< Switches and parameters of the injected IERS/IGS correction stack.
 
     /// Visibility screen.

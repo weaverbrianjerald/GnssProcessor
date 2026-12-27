@@ -57,6 +57,8 @@
 #include <tuple>
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "../support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
+#include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -526,9 +528,9 @@ struct RowFixture {
         R.A_r = Eigen::MatrixXd::Zero(0, 10);
         R.w.resize(0);
         R.y.resize(0);
-        const std::vector<std::string> keys = {sharedCarryKey(SharedParamKind::Clock, "G01", ""),
-                                               sharedCarryKey(SharedParamKind::PhaseBias, "G01", "L1C"),
-                                               sharedCarryKey(SharedParamKind::Clock, "G02", "")};
+        const std::vector<CarryKey> keys = {gnss_test::testCarryKey(SharedParamKind::Clock, "G01"),
+                                            gnss_test::testCarryKey(SharedParamKind::PhaseBias, "G01", "L1C"),
+                                            gnss_test::testCarryKey(SharedParamKind::Clock, "G02")};
         ep.stash_s = kStash;
         ep.P.resize(3, 3);
         ep.P << 0.20, 0.15, 0.05,
@@ -575,7 +577,7 @@ LocalCarry rowCarry(double seen_s) {
     const double shat[3] = {1.5, 0.3, -0.7};
     const double pp[3] = {0.20, 0.18, 0.12};
     for (int p = 0; p < 3; ++p)
-        lc.coupling.push_back(CoupledShared{kinds[p], sats[p], sigs[p], 0, 0, 'C', 0, m[p], shat[p], pp[p]});
+        lc.coupling.push_back(gnss_test::coupledShared(kinds[p], sats[p], sigs[p], 0, 0, 'C', 0, m[p], shat[p], pp[p]));
     lc.shx_coef    = {0.004, -0.003};
     lc.shx_stash_s = seen_s;
     return lc;
@@ -1185,13 +1187,12 @@ TEST(NetworkSharedHistoryTest, KeepsTheClockGaugeWithAPinnedPivotColumn) {
     for (int c = 0; c < 3; ++c) {
         CoupledShared d;
         d.kind = SharedParamKind::Clock;
-        d.sat  = c == 0 ? "G01" : (c == 1 ? "G02" : "G03");
+        gnss_test::setCarriedText(d, c == 0 ? "G01" : (c == 1 ? "G02" : "G03"));
         col2desc[c] = d;
     }
     CoupledShared pb;
     pb.kind = SharedParamKind::PhaseBias;
-    pb.sat = "G02";
-    pb.signal = "L1C";
+    gnss_test::setCarriedText(pb, "G02", "L1C");
     col2desc[3] = pb;
     ClockCloneHarvest h = networkClockCloneHarvestBegin(ctx, est, datum, col2desc);
     ASSERT_TRUE(h.on);

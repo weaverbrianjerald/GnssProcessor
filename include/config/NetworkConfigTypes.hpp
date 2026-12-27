@@ -13,11 +13,20 @@
 #include <cstddef>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
 namespace GnssProcessor {
+
+    struct UserZwdPriorConfig;   // config/UserZwdPriorConfig.hpp (network.closed_loop.zwd_prior*)
+    struct UserCarryConfig;      // config/UserCarryConfig.hpp (network.closed_loop.cadence, carry.*)
+    struct NetworkBandIdentityConfig;   // config/BandIdentityConfig.hpp (network.band_identity.*)
+    struct NetworkPaceConfig;   // config/PaceConfig.hpp (network.pace.*)
+    struct NetworkStationOpenConfig;   // config/StationOpenConfig.hpp (network.station_open_*)
+    struct NetworkStationWayBackConfig;   // config/StationWayBackConfig.hpp (network.station_verdict_retry*)
+    struct NetworkStationReturnConfig;   // config/StationReturnConfig.hpp (network.station_verdict_up_check, network.station_verdict_extend_s)
 
     /**
      * @brief Closed-loop integer-recovery harness configuration (held-out consumer).
@@ -194,6 +203,40 @@ namespace GnssProcessor {
          */
         bool          mark_keep_unstepped{ false };
         /**
+         * @brief What the two keep tests above read (@c network.closed_loop.keep_test_form:
+         *        "clock_plus_bias" (default, byte-identical), "applied" or "applied_iono_free").
+         *
+         * The row applies the phase bias less the clock correction c0; @ref datum_change_keep_holds
+         * and @ref mark_keep_unstepped were built on their sum ("clock_plus_bias"), so they refuse a
+         * harmless move of clock and bias together and can pass a step in which the two move
+         * oppositely.  "applied" reads the bias less the clock in both, per signal.
+         * "applied_iono_free" tests a marked satellite's signal pair on the ionosphere-free step of
+         * the applied correction, with a floor from the row's own sigma, and on its wide-lane step;
+         * the datum test reads it as "applied" (realtime/AppliedCorrection.hpp, realtime/MarkKeep.hpp).
+         * Any other value is refused.  Read by the consumer engine through
+         * @c getNetworkConfig().closed_loop, never by the producer; without effect unless one of the
+         * two keys is armed.
+         */
+        std::string   keep_test_form{ "clock_plus_bias" };
+        /**
+         * @brief The user keeps a float through a satellite's unsettled time
+         *        (@c network.closed_loop.unsettled_float: "off" (default, byte-identical),
+         *        "step_variance" or "fixed_variance").
+         *
+         * Read by the consumer engine through @c getNetworkConfig().closed_loop (no derived
+         * processing key).  The reaction is @c RealTimeEngine::keepUnsettledFloat_
+         * (RealTimeEngineSsrBreaks.cpp), between the mark keep and the phase-bias reset: a pair
+         * whose phase counter stepped while its two integer flags are not both up (or rose this
+         * epoch) keeps the ionosphere-free combination of its two ambiguities as a float and
+         * re-floats only the null direction, with process noise on the ionosphere-free functional:
+         * the variance of each step ("step_variance") or a fixed 1.1 mm an epoch with a 10 mm bound
+         * ("fixed_variance"); see realtime/UnsettledFloat.hpp.  An undifferenced user, one without
+         * @c network.require_signal_integer_for_ar, or one with the phase-bias carry or step
+         * translation armed logs that it is inert.  A pair with a held ambiguity is reset, as with
+         * the key off.  Any other value is refused by the loader.
+         */
+        std::string   unsettled_float{ "off" };
+        /**
          * @brief The consumer answers a declared code-level step by raising its
          *        variance along the stepped satellite's phase-blind ionosphere-ambiguity
          *        direction (@c network.closed_loop.level_step_inflate, default false ⇒
@@ -277,6 +320,18 @@ namespace GnssProcessor {
         /// default 1.0).
         double        innovation_screen_code_floor_m{ 1.0 };
         /**
+         * @brief The consumer's gross-error test of each satellite's code before the seed, the
+         *        slip detectors and the measurement update (key
+         *        @c network.closed_loop.gross_row_test: "off", the default and byte-identical,
+         *        "measure" or "act"; realtime/GrossRowTest.hpp).
+         *
+         * @c deriveClosedLoopConsumerConfig copies "measure" and "act" into the consumer
+         * engine's config as @c processing.gross_row_test (@c GnssConfig::getGrossRowTest); any
+         * other value reads as off.  It never reaches the producer's solve or its resume
+         * fingerprint.  See @c RealTimeEngine::testGrossRows_ (RealTimeEnginePrepare.cpp).
+         */
+        std::string   gross_row_test{ "off" };
+        /**
          * @brief The consumer's response to a code signal whose satellite code bias is missing
          *        from the stream (key @c network.closed_loop.code_bias_gap_response: "off", the
          *        default and byte-identical, "revalidate" or "full"; realtime/CodeBiasGap.hpp).
@@ -291,6 +346,77 @@ namespace GnssProcessor {
         /// Epochs after the return in which a hold of the satellite is tested
         /// (@c code_bias_gap_window_ep, default 120).
         int           code_bias_gap_window_ep{ 120 };
+        /// The test of a hold after the return takes the model's antenna corrections of each band
+        /// (@c network.closed_loop.code_bias_gap_antenna, default false and byte-identical), derived
+        /// into the consumer engine as @c processing.ssr_code_bias_gap_antenna.
+        bool          code_bias_gap_antenna{ false };
+        /**
+         * @brief The consumer's code latch counted on the stream's code biases (key
+         *        @c network.closed_loop.code_latch_bias_coverage, default false and byte-identical).
+         *
+         * At a constellation's first epoch the consumer decides each band's code signal by count
+         * (@c PppModel::decideConstellationCanonicals).  With this key, a code candidate counts only
+         * the satellites whose code bias for that code is on the stream at that epoch, so a band
+         * whose most-tracked code the stream does not correct (C2L where the stream carries C2W)
+         * latches the corrected one; a band where no code candidate has a stream code bias keeps
+         * today's counts.  Read by the consumer engine from this struct
+         * (@c RealTimeEngine::refreshLatchBiasCoverage_); it never reaches the producer's solve or
+         * its resume fingerprint.
+         */
+        bool          code_latch_bias_coverage{ false };
+        /**
+         * @brief At a user, only @c estimation.phase_colour_state arms a phase-colour column (key
+         *        @c network.closed_loop.user_colour_own_key_only, default false and byte-identical).
+         *
+         * Off (default): a user (the built-in user of a network run and the replay user) carries a
+         * phase-colour column when @c network.phase_colour_state is true, even with
+         * @c estimation.phase_colour_state off: one constant column per satellite on every phase
+         * row, born at (@c network.phase_colour_sigma_zen_m)^2 with no decay and no process noise.
+         * On: the user carries a column only under @c estimation.phase_colour_state (the user's
+         * Gauss-Markov state); the network key then acts on the producer's own stations only.
+         * @c deriveClosedLoopConsumerConfig sets the consumer-only mark read by
+         * @c GnssConfig::phaseColourColumnArmed; both users take their configuration from that
+         * call (@c ApplicationNetworkSetup and @c Application::runConsumerReplay).  Never read by
+         * the producer's solve or its resume fingerprint.
+         */
+        bool          user_colour_own_key_only{ false };
+        /**
+         * @brief The user's phase-colour dose: zenith sigma of the user's Gauss-Markov state, m (key
+         *        @c network.closed_loop.user_colour_sigma_zen_m; unset = @c network.phase_colour_sigma_zen_m).
+         *
+         * The user's state (@c estimation.phase_colour_state) has the stationary sigma
+         * sigma(e) = sigma_zen / sin(max(e, floor)) and the correlation time tau.  Without these three
+         * keys a user reads them from the network's own colour keys, so a reference file cannot give
+         * its built-in user a dose of its own without changing the network's products.  Each key,
+         * when set, replaces the network key's value at the users only (the built-in user of a network
+         * run and the replay user, both through @c GnssConfig::deriveClosedLoopConsumerConfig); unset
+         * (the stored value is negative, the default) the user reads the network key, byte-identical.
+         * The network key's constant column at a user (@c network.phase_colour_state without
+         * @c estimation.phase_colour_state) keeps the network key's birth sigma.  Never read by the
+         * producer's solve or its resume fingerprint.  Set: finite and > 0.
+         */
+        double        user_colour_sigma_zen_m{ -1.0 };
+        /**
+         * @brief The user's phase-colour correlation time, s (key @c network.closed_loop.user_colour_tau_s;
+         *        unset = @c network.phase_colour_tau_s).  Set: finite and > 0.  See @ref user_colour_sigma_zen_m.
+         */
+        double        user_colour_tau_s{ -1.0 };
+        /**
+         * @brief The user's phase-colour elevation floor of sigma(e), deg (key
+         *        @c network.closed_loop.user_colour_elev_floor_deg; unset = @c network.phase_colour_elev_floor_deg).
+         *        Set: in [0, 90).  See @ref user_colour_sigma_zen_m.
+         */
+        double        user_colour_elev_floor_deg{ -1.0 };
+        /**
+         * @brief The receiver-satellite code-bias family (card RSCB) in the built-in user (key
+         *        @c network.closed_loop.rx_sat_code_bias, default false and byte-identical).
+         *
+         * @c deriveClosedLoopConsumerConfig arms the family's existing flag and the consumer-only
+         * mark @c GnssConfig::userRxSatCodeBiasArmed on the derived consumer config; the producer's
+         * configuration never carries either, so its solve, wire and resume fingerprint are
+         * untouched.  The family's own keys (systems, prior, random walk) are read as configured.
+         */
+        bool          rx_sat_code_bias{ false };
         /**
          * @brief Warm start of the closed-loop consumer in the event harness
          *        (@c network.closed_loop.state_snapshot, default false; false is
@@ -330,6 +456,65 @@ namespace GnssProcessor {
          */
         std::string   replay_products_path;
         /**
+         * @brief The longest wait for a network epoch, on the receiver's own clock
+         *        (@c network.closed_loop.epoch_wait_s, default 0, card RGW version 2).
+         *
+         * Above 0 the user's epoch t_n reaches the filter only through the handover of
+         * realtime/NetworkEpochHandover.hpp: when network epoch t_n is complete, it is handed over with every network
+         * record at or before it; when the producer withheld it, or when the newest observation is more than this
+         * many seconds past t_n without it, the update of t_n is skipped and counted.  The network rows therefore
+         * always enter at age 0.  0 (default): every epoch is handed over at once, as before (byte-identical).
+         */
+        double        epoch_wait_s{ 0.0 };
+        /**
+         * @brief A test delay of the network product on the replay path
+         *        (@c network.closed_loop.replay_latency_s, default 0, card RGW version 2).
+         *
+         * Above 0 a network epoch t_n becomes visible to the user only when its newest observation reaches
+         * t_n + this many seconds, as a live user would see a product arriving late; needs @ref epoch_wait_s at least
+         * as large.  With the handover the result at the network's epochs equals latency 0 to the byte: the test of
+         * card RGW version 2.  0 (default): no delay.
+         */
+        double        replay_latency_s{ 0.0 };
+        /**
+         * @brief The running check of the product's S line (@c network.closed_loop.contract_check_running, default
+         *        false).
+         *
+         * Every S line the user reads after the first (each producer start writes one; @c contract_rebroadcast_s
+         * repeats it) is compared, token by token, with the one it started on (products/ContractRunningCheck.hpp), at
+         * the handover of the record it precedes.  A contract token that differs bars fixing: every hold is released,
+         * no epoch searches, the trace's @c ar_gate reads @c contract_refused and the 1 s rows carry the mark
+         * @c contract, until an S line that matches arrives (fixing resumes from the float).  A new generation id is
+         * counted (the engine resets on it); a new producer run alone is counted, with one information line.  A
+         * run-end line gives the counts.  False (default): the S line is checked once, at the start, as before.
+         */
+        bool          contract_check_running{ false };
+        /**
+         * @brief The held-out station's user runs live (@c network.closed_loop.live, default false).
+         *
+         * The user of this network-mode file reads its observations from the receiver stream of the @c realtime
+         * section (@c realtime.input_type, @c input_format "sbf", @c input_path) and its network records from the
+         * product file named by @ref replay_products_path as the producer writes it, instead of the station's RINEX
+         * file and the finished product file (@c Application::runClosedLoopLive).  Everything else is the replay's
+         * user (app/ClosedLoopUser.hpp): the configuration of @c GnssConfig::deriveClosedLoopConsumerConfig, the
+         * engine and its wiring, the handover of the network records, the window, the trace files and the run end.
+         * The station's RINEX file still gives the header (antenna, eccentricity, approximate position).  Needs
+         * @ref replay_products_path; @c network.pace paces it in a rehearsal.  False (default): the replay,
+         * unchanged.  A user-mode file never reads this key: its live path is unchanged.
+         */
+        bool          live{ false };
+        /**
+         * @brief A test lag of the receiver's broadcast records on the replay of a broadcast-referenced wire
+         *        (@c network.closed_loop.brdc_receiver_lag_s, default 0).
+         *
+         * Read only when the product's S line names the transmission feed (@c brdcfeed=transmission): the replay then
+         * feeds each broadcast record into the user's store this many seconds after its transmission time, as a
+         * receiver that hears its records late.  Below the network's switch delay (@c brdcswitch=) the user holds every
+         * record the network stamps; above it the stamped-record rule leaves a satellite out until its record arrives.
+         * Refused when negative, or above 0 on a product fed by toc.  A test key, never for a live user.
+         */
+        double        brdc_receiver_lag_s{ 0.0 };
+        /**
          * @brief Apply the network's slant ionosphere, read from a network run's traces, to the consumer
          *        (@c network.closed_loop.iono_file, default false, byte-identical when off).
          *
@@ -360,8 +545,13 @@ namespace GnssProcessor {
         /// default "pair"): @c pair (two receivers at the user's site: their mean aligned by the median of their
         /// difference; a satellite they disagree on beyond @ref iono_file_test_k sigma is not used), @c plane (a plane
         /// in east and north over the receivers' between-satellite differences, evaluated at the consumer's a
-        /// priori position) or @c single (one receiver).
+        /// priori position) or @c single (one receiver); @c nearest is the plane over only the
+        /// @ref iono_file_nearest_sites sites nearest that position (same-epoch form only).
         std::string   iono_file_combine{ "pair" };
+        /// The sites the @c nearest combination fits its plane over (@c network.closed_loop.iono_file_nearest_sites,
+        /// default 6, the fewest whose same-epoch weight is finite): the sites nearest the consumer's a priori
+        /// position.  Read with @ref iono_file_combine "nearest" only, where below 6 is refused.
+        int           iono_file_nearest_sites{ 6 };
         /// Lower edges (degrees, increasing) of the elevation bins of the correction's sigma
         /// (@c network.closed_loop.iono_file_sigma_elev_deg); a satellite below the first edge gets no correction.
         std::vector<double> iono_file_sigma_elev_deg;
@@ -411,12 +601,46 @@ namespace GnssProcessor {
         /// is withheld until the run has a tau.  The rows then carry the error states and a floor covariance.  Needs
         /// @ref iono_file_combine "plane" and @ref iono_file_sigma_form "epoch".  False: byte-identical (card IOG).
         bool          iono_file_error_state{ false };
+        /// The local ionosphere term on the plane rows (@c network.closed_loop.iono_file_local, default false,
+        /// realtime/NetworkIonoLocal.hpp): each valid plane correction is moved by the collocated residual of its
+        /// sites, a' = a + c^T K^-1 e, with the exact error variance of that prediction under a covariance fitted in
+        /// the run from the sites' plane residuals over the preceding window, scaled by an amplitude factor; the row's
+        /// test is normal at alpha 1e-3.  Its edges (on, off by cause, sites in and out, and under
+        /// @ref iono_file_error_state a pass restart at each switch) are counted.  Needs
+        /// @ref iono_file_combine "plane" and @ref iono_file_sigma_form "epoch".  False: byte-identical.
+        bool          iono_file_local{ false };
+        /// local: the correlation shape, "gauss" (exp(-(d / L)^2), default) or "exp" (exp(-d / L)).
+        std::string   iono_file_local_shape{ "gauss" };
+        /// local: the nugget sn^2 over the window's mean squared site residual (default 0.20).
+        double        iono_file_local_nugget_share{ 0.20 };
+        /// local: the signal s_l^2 over the same (default 0.80).
+        double        iono_file_local_signal_share{ 0.80 };
+        /// local: the covariance window, the preceding this many seconds (default 3600).
+        double        iono_file_local_window_s{ 3600.0 };
+        /// local: the fit is refreshed every this many seconds (default 600).
+        double        iono_file_local_refit_s{ 600.0 };
+        /// local: amplitude term, the epoch's own plane scale over the window's mean (default true).
+        bool          iono_file_local_amp_epoch{ true };
+        /// local: amplitude term, the mean plane scale over the preceding this many seconds over the window's mean
+        /// (default 0: off).
+        double        iono_file_local_amp_recent_s{ 0.0 };
+        /// local: amplitude floor; the factor is the largest of the terms enabled (default 0: none; 1 bounds the
+        /// variance below by the window's level).
+        double        iono_file_local_amp_min{ 0.0 };
         /// Where the consumer's network ionosphere comes from (@c network.closed_loop.iono_source, default "file",
         /// card NIW): @c file reads the four traces of the network run in @ref iono_file_logs; @c wire reads the same
         /// values from the product file the consumer replays (the @c K and @c L records of
         /// @c network.emit_link_iono), so @ref iono_file_logs is not needed.  Both fill one table, so the
         /// constraint, its sigma and its error state are the same code either way.
         std::string   iono_source{ "file" };
+        /// The user's wet-delay seed from a network run's station wet delays (@c network.closed_loop.zwd_prior*;
+        /// the fields and their defaults are in config/UserZwdPriorConfig.hpp, held apart so that a change to them
+        /// recompiles only their readers).  Null when the closed_loop object is absent; mode "off" by default.
+        std::shared_ptr<const UserZwdPriorConfig> zwd_prior;
+        /// The user's cadence and its 1 s carry (@c network.closed_loop.cadence, @c network_interval_s,
+        /// @c outage_after_s, @c carry.*; the fields and their defaults are in config/UserCarryConfig.hpp, held apart
+        /// like @ref zwd_prior).  Null when the closed_loop object is absent; cadence "every_epoch" by default.
+        std::shared_ptr<const UserCarryConfig> carry;
         /**
          * @brief Run the observe-mode integer search on the consumer's float
          *        (@c network.closed_loop.ar_observe, default false, byte-identical).
@@ -546,6 +770,13 @@ namespace GnssProcessor {
      * With all three masters off, the producer is byte-identical.
      */
     struct SlipQcConfig {
+        /// What the pooled IF-TD slip test takes out of its values
+        /// (@c network.cycle_slip.if_phase_td_sat_centre; see @ref if_phase_td_sat_centre).
+        enum class IfTdCentre {
+            None,                 ///< (default, @c false) one network median per signal pair.
+            StationAndSatellite,  ///< @c true: the station's and the satellite's part of the station x satellite fit.
+            Satellite             ///< @c "satellite": the satellite's part only, with its reference satellite's put back.
+        };
         // --- Hardened IF-TD reference-satellite gate --------------
         bool   ref_gate{ false };            ///< Master arm (network.cycle_slip.if_phase_td_ref_gate).
         /// Run the reference arm on the additional gradient chains of
@@ -913,14 +1144,22 @@ namespace GnssProcessor {
          * is within the gate's physical floor, refloated otherwise.  The common-band scope's
          * flag preview centres the same way.
          *
+         * The value above is @c true.  It takes the station's part out as well, and with it a slip
+         * of the station's reference satellite that the reference gate did not catch.  The value
+         * @c "satellite" does not: a value loses its satellite's part and gets its
+         * reference satellite's part back, so what remains is the station's.  It reads the
+         * satellites with 5 or more stations and the ones that are only ever a reference
+         * (network/slip/SatelliteStep.hpp), and re-tests a reset the same way.
+         *
          * Solve-affecting (it decides which arcs refloat); default off (every branch is the
          * pre-knob one, byte-identical).  Not fingerprinted: no carried state changes meaning.
          * Inert without @c network.cycle_slip.if_phase_td.
          */
-        bool   if_phase_td_sat_centre{ false };
+        IfTdCentre if_phase_td_sat_centre{ IfTdCentre::None };
         /// Fewest non-reference samples a satellite needs for its column to be fitted
         /// (@c network.cycle_slip.if_phase_td_sat_centre_min_stations; at least 3).  A thinner
-        /// satellite keeps the station centring only.
+        /// satellite keeps the station centring only.  Read by the value @c true; the value
+        /// @c "satellite" uses 5.
         int    if_phase_td_sat_centre_min_stations{ 4 };
 
         // --- Oracle slip response, simulation only (the level-preserving ceiling) ---
@@ -1377,6 +1616,26 @@ namespace GnssProcessor {
     };
 
     /**
+     * @brief Which navigation records the broadcast group delay of the geometry-free pin is
+     *        latched from (@c network.sat_gf_latch; read only with
+     *        @c network.sat_gf_datum = broadcast_tgd).
+     *
+     * Either rule gives one value per satellite for the producer's life, so the datum cannot
+     * churn within a run.  @c Window, the default, takes the low median of the satellite's
+     * healthy records whose clock epoch lies in the processing window (the start plus
+     * @c processing.max_duration_s): the pin of a satellite whose broadcast value changes later
+     * in the window then depends on how long the run is.  @c Start takes only what a producer
+     * started live holds at its start: the record in force among those already transmitted
+     * (the transmission time, else the clock epoch), and for a satellite with no record by
+     * then its first record.  A resume with the chain-memory restore keeps the writer's values
+     * under either rule.
+     */
+    enum class NetworkSatGfLatch {
+        Window,   ///< (default) the low median of the healthy records in the processing window
+        Start     ///< the record in force at the start among those transmitted by then, else the first record
+    };
+
+    /**
      * @brief Ionosphere constraint of the W6 satellite code-bias slice
      *        (@c network.w6_iono_constraint) (
      *        docs/record/refound/RF-0_baseline_2026-09-14.md).
@@ -1760,20 +2019,46 @@ namespace GnssProcessor {
         /// release)
         /// | @c code_step (@ref step_m metres added to every code observable of @ref sat at
         /// @ref station from @ref tow for @ref duration_s, phase untouched: a gross code error on
-        /// one line of sight, the gross line-of-sight screen's input; card GLM).
+        /// one line of sight, the gross line-of-sight screen's input; card GLM.  @ref sat may also be
+        /// "all" (every satellite of the station) or a constellation's letter ("G"), @ref signal one
+        /// code observable ("C1C", the others untouched), and @ref duration_s 0 holds the step to the
+        /// run end: a receiver code bias step on one signal, or, on every code signal, a receiver
+        /// clock step seen by the code alone)
+        /// | @c doppler_scale (the Doppler of the band @ref signal ("D5") of the constellation @ref sat
+        /// (its letter, "E") at @ref station multiplied by @ref factor from @ref tow for @ref duration_s:
+        /// a band that holds another band's measurements, the band identity check's input)
+        /// | @c noise (white Gaussian noise of @ref code_sigma_m metres on every code observable and
+        /// @ref phase_sigma_m metres on every phase observable of @ref station, drawn afresh at every
+        /// epoch from @ref tow for @ref duration_s or, when 0, to the run end; @ref sat narrows it as
+        /// for @c code_step and @ref signal to one code or phase observable: a receiver noisier than
+        /// its weights say)
+        /// | @c antenna_move (the observations of @ref station shifted by the range change of a moved antenna: every
+        /// code observable by dr metres and every phase observable by dr cycles of its wavelength, dr the change of
+        /// the geometric range to each satellite when the antenna moves by a displacement d(t) in the station's local
+        /// East, North, Up; the held coordinate stays.  @ref mode "step" (the default: (@ref east_m, @ref north_m,
+        /// @ref up_m) from @ref tow on), "ramp" (linear from 0 at @ref tow to that vector at @ref tow + @ref ramp_s,
+        /// held after) or "table" (the rows of @ref table); @ref duration_s 0 holds the last displacement to the run
+        /// end, a positive one puts the antenna back at @ref tow + @ref duration_s.  The honest form of a station that
+        /// moves, where @c station_step moves the model instead)
+        /// | @c withhold (the epoch ends without a stored or emitted solution, through the exit of the solve that
+        /// @ref mode names: every epoch from @ref tow for @ref duration_s, or the one epoch at @ref tow when 0).
         std::string kind;
         /// GPS seconds-of-week at which the event starts.  The run's week is implied
         /// (a leg never spans a rollover); matched with a +/-0.25 s half-epoch guard.
         double      tow{ -1.0 };
-        std::string station;        ///< Station name (slip, outage, arc_erase, rx_clock_step, fixed_cycle_plant, ring_fix_plant, station_step).
+        std::string station;        ///< Station name (slip, outage, arc_erase, rx_clock_step, fixed_cycle_plant, ring_fix_plant, station_step, code_step, doppler_scale, noise, antenna_move).
         /// Satellite id, e.g. "G05" (every kind but a station-wide one); @c outage also
-        /// takes "all", every satellite of the station (a whole-station outage).
+        /// takes "all", every satellite of the station (a whole-station outage).  @c code_step and
+        /// @c noise take "all" or a constellation's letter ("G") as well; @c noise reads an empty
+        /// one as "all".
         std::string sat;
         /// RINEX-3 phase code, e.g. "L1C" (slip, fixed_cycle_plant); "all" or a code
         /// (anchor_handover); for @c outage an optional ";"-separated list of phase codes, the
         /// signals that lose lock (each with its code, Doppler and strength observables of the
         /// same band and tracking attribute) while the satellite's other signals track; empty
-        /// or "all" drops the whole record.
+        /// or "all" drops the whole record.  @c code_step: one code observable ("C1C"), or empty or
+        /// "all" for every one; @c noise: one code or phase observable ("C1C", "L1C"), or empty or
+        /// "all" for every one.
         std::string signal;
         /// slip: cycles added to the phase observable; fixed_cycle_plant: the integer shift of
         /// the arc (a non-zero integer); ring_fix_plant: the integer shift of both bands' held
@@ -1783,8 +2068,9 @@ namespace GnssProcessor {
         /// slip: also raise LLI bit 0x1 on the onset epoch; outage: raise it on every
         /// dropped phase observable at the first epoch back.
         bool        flag_lli{ false };
-        /// outage: window length (the return is a natural re-admission); sat_health and
-        /// station_step: how long the flag or the step holds, 0 for the rest of the run.
+        /// outage: window length (the return is a natural re-admission); sat_health,
+        /// station_step, code_step and noise: how long the flag, the step or the noise holds, 0 for
+        /// the rest of the run; antenna_move: when the antenna is put back (d = 0), 0 for never.
         double      duration_s{ 0.0 };
         /// @c anchor_handover: "cold" | "continuous".
         ///
@@ -1801,19 +2087,44 @@ namespace GnssProcessor {
         /// @c ring_fix_plant: "" (default, at a held link) | "to_tree" (at the moment a held link
         /// enters the chain's tree, band 1 only; see @ref kind) | "chord" (at a held link, both bands
         /// with their carried entries).
+        ///
+        /// @c antenna_move: "step" (default) | "ramp" | "table", the shape of the displacement in time (see @ref kind).
+        ///
+        /// @c withhold: the exit, by its disposition in network_epoch_status.csv: "datum_failed" | "gate_withheld" |
+        /// "solve_failed" | "we_restore_failed" | "sigma0_withheld".  The stages before that exit have run.
         std::string mode;
         /// Metres of non-dispersive range step.  @c sat_clock_step adds it to the
         /// a-priori satellite clock of @ref sat (at every station); @c rx_clock_step
         /// adds it to the receiver clock of @ref station (for every satellite), the
         /// exact dual.  In both cases the step persists from @ref tow on.  @c code_step adds it
-        /// to the code observables only of @ref sat at @ref station, inside its window.
+        /// to the code observables only of @ref sat (one satellite, every one, or one
+        /// constellation's) at @ref station, every code or the one code @ref signal, while it holds.
         double      step_m{ 0.0 };
-        /// @c station_step only: the step of the held coordinate in metres, along the local
+        /// @c doppler_scale only: what the band's Doppler is multiplied by (the other band's frequency over
+        /// this one's: Galileo E6 in the E5a columns, 1.08696).
+        double      factor{ 1.0 };
+        /// @c station_step: the step of the held coordinate in metres, along the local
         /// East, North and Up at the station (the observations are unchanged, so a step of
         /// +d in the held coordinate is the antenna moving by -d).  At least one is non-zero.
+        /// @c antenna_move with @ref mode "step" or "ramp": the antenna's displacement (the held
+        /// coordinate unchanged, so it is the antenna moving by +d).
         double      east_m{ 0.0 };
-        double      north_m{ 0.0 };   ///< @c station_step: North component (m).
-        double      up_m{ 0.0 };      ///< @c station_step: Up component (m).
+        double      north_m{ 0.0 };   ///< @c station_step, @c antenna_move: North component (m).
+        double      up_m{ 0.0 };      ///< @c station_step, @c antenna_move: Up component (m).
+        /// @c antenna_move with @ref mode "ramp" only: the ramp's length (s), positive: the displacement grows
+        /// linearly from 0 at @ref tow to (@ref east_m, @ref north_m, @ref up_m) at @c tow + @c ramp_s and holds after.
+        double      ramp_s{ 0.0 };
+        /// @c antenna_move with @ref mode "table" only: rows [seconds after @ref tow, east (m), north (m), up (m)], the
+        /// seconds not negative and not decreasing.  No displacement before the first row, linear between rows (two
+        /// rows at one second make a jump), the last row held after.
+        std::vector<std::array<double, 4>> table;
+        /// @c noise only: the sigma (m) of the white noise added to each code observable, drawn
+        /// afresh at every epoch, the same at every elevation.  0 leaves the code alone.
+        double      code_sigma_m{ 0.0 };
+        /// @c noise only: the sigma (m) of the white noise added to each phase observable (as
+        /// cycles of its wavelength), the same at every elevation.  0 leaves the phase alone; one
+        /// of the two is positive.
+        double      phase_sigma_m{ 0.0 };
         /// @c oracle_pin only: which arcs are held at the fixture's true integers
         /// (include/network/slip/OraclePin.hpp, docs/record/SPEC_oracle_pin.md).  One of
         ///   - @c all                        : every carried non-anchor arc;
@@ -1893,6 +2204,16 @@ namespace GnssProcessor {
         /// @c network.ring_fix.wl_frac_max: a bound on the wide lane's fraction at the decision (cycles, in (0, 0.5));
         /// 0 (default): no bound.
         double wl_frac_max{ 0.0 };
+        /// @c network.ring_fix.wl_window_test: a decision's wide lane is tested with the variance its own arc shows:
+        /// five windows of the single-epoch lanes since the ambiguities were born (Student's t, four degrees of
+        /// freedom), scored together with the ionosphere-free row; the pair must beat every other one by the odds of
+        /// @c wl_window_level.  "count" forms and counts it beside the decision and changes nothing; "refuse" refuses
+        /// what does not pass (cause wl_window) and asks again at the next epoch.  Needs rule "gated" or "log".
+        /// "off" (default): not formed, byte-identical.
+        std::string wl_window_test{ "off" };
+        /// @c network.ring_fix.wl_window_level: the wrong lanes accepted in 1,000 decisions, in (0, 1000); the odds
+        /// asked for are 1,000 over it.  Default 1.  Read only with @c wl_window_test on.
+        double wl_window_level{ 1.0 };
         /// @c network.ring_fix.sigma_scale: the odds gate computes the log-odds of N1 and of the wide lane with this
         /// factor times their formal sigmas (in [1, 100]; needs gate "odds").  1 (default): the formal sigmas.
         double sigma_scale{ 1.0 };
@@ -2018,6 +2339,28 @@ namespace GnssProcessor {
         /// integers, or a frozen number of decision epochs pass.  A clean measured resumption keeps the hold under
         /// both.  Events at both edges and run-end counters.
         std::string resume_response{ "off" };
+        /// @c network.ring_fix.network_stop_s: a time without any epoch longer than this is a tracking gap for every
+        /// held link (seconds; network/ar/RingFixStop.hpp).  The slip layer's resumption records need a missed processed
+        /// epoch, and a stop of the whole network (a hole in the file that sets the epochs, a stopped stream, a restart)
+        /// processes none, so resume_response alone does not see it.  At the first epoch after such a stop every held
+        /// link takes the reading unmeasured and that response, before the election; the held cascade links are released
+        /// with them, and no former tree edge is held at its old target.  Set it above the network's epoch interval; 300 s
+        /// is where the wind-up accumulation restarts.  Needs resume_response.  In [60, 86400]; 0 (default): off,
+        /// byte-identical.  Events and a run-end line.
+        double network_stop_s{ 0.0 };
+        /// @c network.ring_fix.network_stop_test_level: the second answer to such a stop, in place of the resume response
+        /// (network/ar/RingFixStopTest.hpp): the held integers are kept, suspended at the first epoch back and tested together
+        /// on their joint covariance in that epoch's solve.  One arc at a time is tested at this level (a chi-square of one
+        /// degree of freedom per band): a named link is released, a named tree edge gives up its pins and is unseated by the next
+        /// election while its links stay, and the accepted links are in the epoch's solution.  The carried satellite phase biases are left out of that epoch, and after a stop longer
+        /// than the leveling carry's horizon the ionosphere-free slip detectors start anew (their difference would span the
+        /// stop).  A satellite clock the stop alone made too old for the clock anchor is held again after its first in-band
+        /// epoch, not after @c network.clock_anchor_recouple_epochs (ringFixStopReleasedClock).  At a station where an arc is
+        /// named, a link on which a slip could have been missed (kRingFixStopProvenPower) is released with it.
+        /// Needs @c network_stop_s, @c network.stop_windup_walk (accumulators that restart together put whole cycles
+        /// on dozens of arcs, which the test cannot sort out), @c network.raim_within_epoch (its capture is what the epoch
+        /// is solved again from) and the chain's slip row, which unseats the edge.  In (0, 0.1]; 0 (default): off, byte-identical.  Events, counters and a run-end line.
+        double network_stop_test_level{ 0.0 };
         /// @c network.ring_fix.window_monitor: the windowed residual monitor of held links, measure only (card NRF
         /// section 132): on every held link the scaled sums in the robust scale of the other links of its class over
         /// the trailing hour (station class and network receiver class), the fixed forms O2b, O1 and O2a beside them,
@@ -2025,6 +2368,36 @@ namespace GnssProcessor {
         /// window_close events, counters at both edges.  Nothing is released and no product changes.  False
         /// (default): off, byte-identical.
         bool window_monitor{ false };
+        /// @c network.ring_fix.lock_alarm: the lock alarm, measure only (network/ar/RingFixLock.hpp).  Every epoch,
+        /// on the float (not held) links of the pair families: a satellite with at least 8 of them is LOCKED when the
+        /// circular mean of their signed fractions n_if - n1 is 0.2 cycle or more from an integer, 80 % of them lie
+        /// within 0.1 cycle of that mean and 80 % exceed 3 times their stated sigma: every float of the satellite
+        /// off by one common fraction that its sigma calls impossible (a satellite level locked by the first holds of
+        /// the others).  RINGFIX lock_on / lock_off events at both edges, the count and the satellites in the live
+        /// record ("lock"), a run-end line.  Nothing is released and no product changes.  False (default): off,
+        /// byte-identical.
+        bool lock_alarm{ false };
+        /// @c network.ring_fix.link_iono_screen: the link ionosphere screen (network/ar/RingFixScreen.hpp).  Every
+        /// epoch, the slant ionosphere of every link with a whole pair (held, a tree edge, or about to be decided, at
+        /// the pair it would take) against the surface of its neighbours on the same satellite, the link left out of the
+        /// fit and of its scale: Student's t on the epoch alone.  A link is named when zero is refused and a whole step
+        /// of its pair is not (Galileo E1/E5a 0.565 m, the pair (3, 4), which the ionosphere-free phase cannot see).  A
+        /// named decision is refused, a named hold released by the monitor's path, a named tree edge cut at the next
+        /// election; no pair is moved.  A link whose neighbours are too far for a step to show is not tested, so a
+        /// global network is left as it is.  RINGFIX screen_refuse / screen_release / screen_cut events, a run-end
+        /// report.  Needs rule "gated", order "certain" and the chain's slip row.  False (default): off, byte-identical.
+        bool link_iono_screen{ false };
+        /// @c network.ring_fix.link_iono_screen_false_per_day: the refusals of zero a day accepted over the whole
+        /// network with nothing wrong.  An epoch's level is its share of the day by the seconds since the epoch before,
+        /// divided among the links it tests, so the rate is the same at every epoch interval and network size.  Default
+        /// 1.6: 1e-6 a link and epoch on 45 stations at 30 s.  Above 0.  Read only with link_iono_screen.
+        double link_iono_screen_false_per_day{ 1.6 };
+        /// @c network.ring_fix.link_iono_screen_refuse_at_zero: a pair about to be decided is refused as soon as zero is
+        /// refused and a whole step of the pair fits, also where the epoch's scatter cannot tell half a step (there the
+        /// screen leaves the link untested, and it is decided).  What else a named link has to pass stays: the same with
+        /// any one other link of its station or satellite let go, and most of their links standing.  Held links and tree
+        /// edges are named as without it.  Read only with link_iono_screen.  False (default): off, byte-identical.
+        bool link_iono_screen_refuse_at_zero{ false };
         /// @c network.ring_fix.sign_release: the sign release of held links (card HLA).  The window monitor forms, on
         /// every held link, the narrow-lane projection of its two post-fit phase residuals, its trailing 30-minute
         /// mean within the hold and z against the robust scale of the other held links' means of its elevation band
@@ -2177,6 +2550,51 @@ namespace GnssProcessor {
     };
 
     /**
+     * @brief One rate class of the satellite clock anchor: the satellites of one block, or the satellites named,
+     *        take their own anchored random-walk rate (@c network.clock_anchor_q_classes).
+     *
+     * A class names either a block (@ref system and @ref block: every satellite of that constellation whose
+     * antenna file's block type at the run's start matches, compared without spaces and in upper case) or a list
+     * of satellites (@ref sats, e.g. "G27"), never both.  A satellite named in a list takes the first list naming
+     * it; else the first block class whose block it has; else @c network.clock_anchor_q.  The rate replaces
+     * @c network.clock_anchor_q wherever the anchor reads it for that satellite: the anchored fold, the pinned
+     * pivot's walk in the pivot frame and the clock-level monitor's contrast.
+     */
+    struct NetworkClockQClass {
+        char                     system{ 'G' };   ///< Constellation letter of a block class ('G'); unused for a list.
+        std::string              block{};         ///< ATX block type of a block class ("BLOCK IIR-M"); empty for a list.
+        std::vector<std::string> sats{};          ///< The satellites of a list class ("G27"); empty for a block class.
+        double                   q_m2ps{ 0.0 };   ///< The class's anchored random-walk rate (m^2/s), > 0.
+    };
+
+    /**
+     * @brief One station born at its own sigmas under the station position prior
+     *        (@c network.station_position_sigma_by_station; network/carry/StationPositionPrior.hpp).
+     *
+     * The station's east, north and up offsets are born at 0 under these sigmas instead of the network's
+     * (@c network.station_position_sigma_h_m and @c network.station_position_sigma_u_m): a station whose
+     * coordinate is known to be wrong is opened so that the data can move it.  The station is out of the frame
+     * condition's set: its change does not enter the mean that the condition removes, so its learning moves the
+     * other stations not at all (the mean is still removed from it, so it stays in the network's frame).
+     *
+     * With a start time (@c from_tow_s at or above 0) the station is opened during the run: until then it is
+     * carried as every other station (the network's sigmas, in the frame set); at the first epoch at or after
+     * the start time each carried axis's variance grows once by the station's own sigma squared (a step of
+     * unknown size, the cross terms kept) and the station leaves the frame set.  An axis born after the start
+     * time is born at the own sigma.
+     */
+    struct NetworkStationPositionSigma {
+        std::string station{};          ///< The station's name, as in @c network.stations.
+        double      sigma_h_m{ 0.0 };   ///< Its birth sigma of the east and north offsets (m), each axis, > 0.
+        double      sigma_u_m{ 0.0 };   ///< Its birth sigma of the up offset (m): > 0, or 0 when the network holds up.
+        /// The second of the GPS week from which the station is opened (the entry's optional "from_tow",
+        /// 0 to 604800, on the scale of network.inject's "tow"), in the week of the run's first epoch; a second
+        /// before the run's first epoch in that week opens it from the start.  Below 0 (the field absent): opened
+        /// from the run's first epoch.
+        double      from_tow_s{ -1.0 };
+    };
+
+    /**
      * @brief The in-run estimate of each satellite's band-5 phase-bias drift (@c network.sat_phase_bias_drift.*;
      *        network/carry/PhaseBiasDrift.hpp).
      *
@@ -2200,12 +2618,31 @@ namespace GnssProcessor {
         double level{ 1.0e-6 };
     };
 
+    /**
+     * @brief Which epochs the network's file source schedules (@c network.epoch_schedule;
+     *        network/driver/EpochSchedule.hpp, rinex/MultiRinexSync.hpp @c SyncSchedule).
+     */
+    enum class NetworkEpochSchedule {
+        DatumStation, ///< (default) the clock datum station's epochs: an epoch its file lacks is not scheduled, whatever the other stations hold; the schedule before the key, byte-identical.
+        Union         ///< The datum station's epochs, built as before, and the grid epochs it lacks that at least epoch_schedule_min_stations producer stations hold.
+    };
+
     struct NetworkConfig {
         std::vector<StationConfig> stations;  ///< Peer stations (>=2); each needs a known ECEF (held fixed).
         NetworkInjectConfig inject;           ///< Event-harness fault injector (network.inject.*; absent => off, byte-identical; docs/record/SPEC_event_harness.md).
         std::string clock_datum_station;      ///< Pivot receiver whose clock defines network time ("" => first station).
         std::string clock_datum_satellite;    ///< Optional reference satellite pinned for the clock gauge ("" => auto: highest-elevation tracked, per constellation).
         double epoch_sync_tolerance_s{ 0.01 };///< Max time-tag difference when matching epochs across stations.
+        /// @c network.epoch_schedule (@ref NetworkEpochSchedule): the file source's schedule.  Default
+        /// @c DatumStation, the schedule before the key.  @c Union needs the eq34 chain or the prioritized
+        /// phase datum (the loader refuses it otherwise: the legacy single-pivot datum skips an epoch without
+        /// the datum station); under @c network.streaming it is inert (the live aligner's own rule is
+        /// @c network.streaming.require_datum_station).
+        NetworkEpochSchedule epoch_schedule{ NetworkEpochSchedule::DatumStation };
+        /// @c network.epoch_schedule_min_stations: the union schedule's floor, the producer stations a grid epoch
+        /// without the clock datum station needs to be scheduled (default 2, the streaming front end's floor);
+        /// at least 1.  Read only under @c Union.
+        int epoch_schedule_min_stations{ 2 };
         ClosedLoopConfig closed_loop;         ///< Optional closed-loop integer-recovery harness (held-out consumer).
         NetworkArConfig  ambiguity_resolution;///< Producer-side integer fixing (default off: float product).
         NetworkRingFixConfig ring_fix;        ///< Integer fixing ring by ring on the eq34 chain (network.ring_fix.*; default off).
@@ -2247,6 +2684,45 @@ namespace GnssProcessor {
         /// before this key flags the unknown records and turns unhealthy: a live stream gets this key only when every
         /// reader is of a build that knows them.  False: no record, no token, the product file byte-identical.
         bool emit_link_iono{false};
+        /// Write the stations' wet delays into the product file (@c network.emit_zwd, default false, card RGW): after
+        /// each emitted epoch's records (and its @c L records), one @c W record per station with a wet-delay row at
+        /// that epoch (the station, @c zwd_m and @c std_m at the rounding of @c network_zwd.csv), and once the @c K
+        /// records of the stations, as with @ref emit_link_iono.  The S line carries @c zwd=1 and
+        /// @c tropo=<a priori>/<mapping>/<gradients> (the troposphere posture the user's seed must equal) and the
+        /// legend declares @c K and @c W.  Needs @c product_output_path.  The same standing condition as
+        /// @ref emit_link_iono: a live tail of a build before this key flags @c W and turns unhealthy.  False: no
+        /// record, no token, the product file byte-identical.
+        bool emit_zwd{false};
+        /// The live wire (@c network.emit_epoch_end, default false, card RGW version 2): a @c Z record
+        /// (@c Z,week,tow) after each emitted epoch's last record, so a live tail completes the epoch at once rather
+        /// than when the next epoch begins; and, with @c network.contract_rebroadcast_s, the @c K records of the stations
+        /// after each periodic contract re-broadcast (with @ref emit_link_iono or @ref emit_zwd), so a tail joined
+        /// mid-file learns the stations.  The S line carries @c zend=1 and the legend declares @c Z.  Wants
+        /// @c product_flush_per_epoch (warned without it).  A live tail of a build before this key flags @c Z and
+        /// turns unhealthy, as with @ref emit_zwd.  False: no record, no token, the product file byte-identical.
+        bool emit_epoch_end{false};
+        /// The satellites' wander term on the wire (@c network.emit_wander_term, default false): each C record carries
+        /// @c wnd=<m>, the rms over the trailing 30 minutes of the 30 s step of the satellite's level (the clock less
+        /// the ionosphere-free combination of its pair's phase biases), read across a broadcast record change, without
+        /// the steps the wire declares (datum changes, marks, changes of the integer flags or counters), the
+        /// constellation's median taken out; 10 steps or more, else no token (products/WanderTerm.hpp).  The S line
+        /// carries @c wnd=1 and the legend declares the token.  Computed after the emission from what the wire
+        /// carries: the solve, its integers and every other record are unchanged.  Not carried across a warm resume
+        /// (the term starts again, silently, for 5 minutes).  Read by the 1 s user's carry
+        /// (@c network.closed_loop.carry.wander_term).  False: no token, the product file byte-identical.
+        bool emit_wander_term{false};
+        /// The stamped broadcast records on the wire (@c network.emit_brdc_records, default false; under
+        /// @c network.apriori_source @c sp3_brdc_clock only): each broadcast record a C record is stamped with
+        /// (@c iode=) is written as an @c A record before the first epoch block that stamps it, every record of the
+        /// epoch again after each periodic contract re-broadcast (@c network.contract_rebroadcast_s), and every
+        /// record of the first emitted epoch of a producer's run, so a user that joins late or after a restart of the
+        /// producer finds the records in force without reading the file from its start.  The S line carries
+        /// @c brdcrec=1 and the legend declares @c A.  The live user of a "sp3+brdc:" wire runs only on a wire that
+        /// declares it: its store then holds the network's records (the receiver's own are not inserted).  The
+        /// solve, the clocks and every other record are unchanged.  Inert under every other a priori (warned at
+        /// setup).  A reader of a build before this key flags @c A and turns unhealthy, as with @ref emit_zwd.
+        /// False: no record, no token, the product file byte-identical.
+        bool emit_brdc_records{false};
 
         // --- Per-station compute parallelism (PASS A geometry + PASS B assembly) ---
         // The per-station geometry/measurement-model work is embarrassingly
@@ -2259,6 +2735,13 @@ namespace GnssProcessor {
         bool parallel_stations{ true };   ///< Master enable for per-station threading (only takes effect above @ref parallel_min_stations).
         int  parallel_min_stations{ 10 }; ///< Parallelize only when the network has strictly more than this many stations.
         int  parallel_max_threads{ 0 };   ///< Optional worker-thread cap (0 => omp_get_max_threads()).
+
+        /// @c network.phase_datum_eq34_highest_first: the eq34 chain's tree grows from the highest links.  Each new tree
+        /// edge is the link of the highest satellite elevation among all that join the part already hung to the rest
+        /// (Prim's rule, so long chains are allowed); edges kept from the last election and held links keep their
+        /// precedence.  Off (default): breadth first by satellite and station order.  Inert unless
+        /// @c network.phase_datum_eq34.  Read through @c GnssConfig::networkPhaseDatumEq34HighestFirst.
+        bool phase_datum_eq34_highest_first{ false };
 
         // --- eq34 reattach hygiene ---------
         // The phase datum may be re-hosted only onto an arc whose ambiguity has
@@ -2318,6 +2801,7 @@ namespace GnssProcessor {
         bool parallel_iono_traces{ false };       ///< Form the iono diagnostics' per-station trace rows (slant ionosphere, ZWD, gradients, receiver states: back-substitution, conditional variances, formatting) in parallel, each station into its own buffer; the buffers are written in station order.
         bool sbasis_values_first{ false };        ///< The S-basis completion decides on the eigenvalues alone and computes eigenvectors only on an epoch whose near-null count exceeds the declared dimension; the rank gate then reads those eigenvalues instead of decomposing the same matrix again.
         bool parallel_carry_harvest{ false };     ///< Compute the carry harvest's kernels (the handover ledger's variances, every carried column's border regression and coupling row) in parallel ahead of its serial walk, which reads them in its own order and keeps every write.
+        bool parallel_ring_fix_readings{ false }; ///< Compute every station's chord readings for the ring fix's decision (its chord rows, its reconstruction, its chord floats and their 2x2 conditional covariances) in parallel, each into its own slot, ahead of the readings loop, which reads the slots in station order and keeps every write (the chord-float record, the counters, the decisions' readings).
         // Thread the dense per-block linear algebra of the invariant carry across all
         // cores.  @ref parallel_seam parallelizes the carry only over the few
         // (const,signal) blocks (byte-identical) and leaves each block's O(K²–K³) dense
@@ -2395,6 +2879,10 @@ namespace GnssProcessor {
         /// @c Plan::declared_dimension is untouched.  Requires
         /// @c w6_iono_constraint = @c None.  Solve-affecting when armed.
         NetworkSatGfDatum sat_gf_datum{ NetworkSatGfDatum::NoneMode };
+        /// Which navigation records the broadcast group delays are latched from
+        /// (@ref NetworkSatGfLatch).  Default @c Window is the rule before the key, unchanged.
+        /// Read only with @ref sat_gf_datum = @c BroadcastTgd.
+        NetworkSatGfLatch sat_gf_latch{ NetworkSatGfLatch::Window };
         /// Time-link the RHS of the geometry-free rows: a change pin on the
         /// geometry-free combination that carries the previous kept epoch's solved
         /// value, with the absolute `c*T_GD` (or 0 under @c Zero) used only at first
@@ -2532,6 +3020,90 @@ namespace GnssProcessor {
         /// @c network.sat_phase_bias_drift.*: the in-run band-5 phase-bias drift estimate (NetworkPbDriftConfig).
         /// Takes precedence over a class for a drifting satellite.  Fingerprinted when enabled.
         NetworkPbDriftConfig sat_phase_bias_drift{};
+        /// @c network.clock_anchor_q_classes: the satellite clock anchor's rate classes, a list of objects
+        /// {"system": "G", "block": "BLOCK IIR-M", "q": 6e-5} or {"sats": ["G27", "E19"], "q": 2e-5}
+        /// (NetworkClockQClass).  An anchored satellite of a class folds at the class's rate instead of
+        /// network.clock_anchor_q; the pinned pivot's walk in the pivot frame (network.clock_pivot_frame_q) and the
+        /// clock-level monitor's contrast take the same rate.  Needs network.clock_temporal_anchor (refused
+        /// without it).  The blocks are resolved once at setup (network/solve/ClockAnchorQClass).  Fingerprinted
+        /// when non-empty.  Empty (default): one rate for every satellite, byte-identical.
+        std::vector<NetworkClockQClass> clock_anchor_q_classes{};
+        /// @c network.clock_anchor_step_release: release a satellite's clock anchor at the epoch the network's phase
+        /// shows its clock step.  The step is the satellite's own part of the IF-TD pool's
+        /// station x satellite fit about its constellation's median (network/slip/SatelliteStep.hpp); beyond the
+        /// larger of @ref clock_anchor_step_release_floor_m and @ref clock_anchor_step_release_k times the satellite's
+        /// own ordinary step the satellite enters @c EpochEvents::Slip::sat_clock_step, and the anchor answers as it
+        /// answers a pooled clock event: the clock folds loose in that epoch, its value moved by the step first
+        /// (network/solve/ClockStepMove.hpp), and the emitter reads across it.  In four cases the edge writes the clock
+        /// mark instead: a step within its own noise there (few stations, or few earlier readings of the satellite), which
+        /// moves no value, one that fewer than three quarters of the stations bear out, one that was read late after an
+        /// outage, and a run that does not apply steps to its clocks (clockStepMoveOffReason).  The usual
+        /// cause is a change of the a priori clock product at midnight.  Needs network.clock_temporal_anchor and
+        /// network.cycle_slip.if_phase_td (refused without them).  Not seen: a step under the bar, a satellite with
+        /// fewer than 5 readings, a step common to a constellation.  Changes the solve on a release only; not
+        /// fingerprinted.  Default off: the steps are still read, and applied to
+        /// the clock pivots and to a satellite that the pooled clock event rule names.
+        bool   clock_anchor_step_release{false};
+        /// @c network.clock_anchor_step_release_floor_m: smallest step that is released (m); above 0.
+        double clock_anchor_step_release_floor_m{0.02};
+        /// @c network.clock_anchor_step_release_k: the bar in ordinary steps of the satellite (1.4826 times the median
+        /// size of its last 60, read once there are 10; the floor alone before); above 0.
+        double clock_anchor_step_release_k{4.0};
+        /// @c network.zwd_birth_prior_sigma_m: the error of the wet-delay climatology for the whole network at
+        /// once (m), e.g. 0.05.  When above 0, a station whose wet delay folds no carried value at an epoch (its
+        /// first epochs, an erased carry, a gap past network.phase_leveling_max_gap_s) gets one row on its wet
+        /// delay: mean = the GPT3 climatology at the station and the run's start (network/carry/ZwdBirthPrior),
+        /// sigma = this value times the root of the number of stations, so the network's common wet delay is
+        /// held to this value and each station alone is free.  The root of N makes the region's COMMON error this
+        /// value and leaves a single station nearly free, so a station born again while the others are carried
+        /// is hardly held by its row: on purpose, its neighbours hold it.  Fingerprinted when above 0.  0
+        /// (default): off, byte-identical.
+        double zwd_birth_prior_sigma_m{0.0};
+        /// @c network.zwd_birth_prior_mean_m: the birth row's mean (m) at a station without a GPT3 value (no
+        /// grid loaded).  Read only with network.zwd_birth_prior_sigma_m above 0.  Default 0.10.
+        double zwd_birth_prior_mean_m{0.10};
+        /// @c network.zwd_climatology_alarm_m: the bound (m) of the wet-delay alarm, a measure-only instrument.
+        /// Every epoch it reads the stations' carried wet delay less the GPT3 climatology: its median and its
+        /// largest absolute value, the minutes with the median beyond the bound and the first such epoch, in
+        /// the live record and at run end.  Needs network.carry_zwd (the values it reads).  0 (default): off.
+        double zwd_climatology_alarm_m{0.0};
+        /// @c network.station_position_prior: carry each station's east, north and up offsets about its
+        /// roster coordinate as three columns of the station's whitened block (network/carry/StationPositionPrior).
+        /// The columns are born at zero under @ref station_position_sigma_h_m and @ref station_position_sigma_u_m,
+        /// walk at @ref station_position_q_h_m2_s and @ref station_position_q_u_m2_s, and the network's common
+        /// translation is held by @ref station_position_frame.  The geometry stays evaluated at the roster
+        /// coordinate; only the offsets are estimated.  Needs the station block (network.ambiguity_vehicle
+        /// float_kf, or network.phase_leveling_local_block with network.carry_conditional_coupling): the loader
+        /// refuses it otherwise.  Fingerprinted when on.  False (default): every coordinate is held, byte-identical.
+        bool station_position_prior{false};
+        /// @c network.station_position_sigma_h_m: the birth sigma of the east and north offsets (m), each axis.
+        /// No default: the loader refuses the prior without a value above 0.  The coordinate's own error, not
+        /// the part every station shares (the frame condition holds that).
+        double station_position_sigma_h_m{0.0};
+        /// @c network.station_position_sigma_u_m: the birth sigma of the up offset (m).  No default: the loader
+        /// refuses the prior without the key.  0 keeps up held at the coordinate (two columns, east and north).
+        double station_position_sigma_u_m{0.0};
+        /// @c network.station_position_q_h_m2_s: the random walk of the east and north offsets (m^2/s), each
+        /// axis.  0 (default): a static unknown, learned and kept.
+        double station_position_q_h_m2_s{0.0};
+        /// @c network.station_position_q_u_m2_s: the random walk of the up offset (m^2/s).  0 (default): static.
+        double station_position_q_u_m2_s{0.0};
+        /// @c network.station_position_frame: how the network's common translation is held.  "rate_nnt"
+        /// (default): after each harvest the mean change of the carried positions over the stations carried
+        /// before it is removed from every harvested station (a no-net-translation condition on the rate), so
+        /// the frame stays the roster's mean and a station leaving or joining steps nothing.  "none": the
+        /// common translation is left to the data and the priors (a test of what the condition prevents).
+        std::string station_position_frame{"rate_nnt"};
+        /// @c network.station_position_sigma_by_station: stations born at their own sigmas, a list of objects
+        /// {"station": "S48000SIM", "sigma_h_m": 0.05, "sigma_u_m": 0.10} (NetworkStationPositionSigma), each
+        /// with an optional "from_tow" (the second of the GPS week from which the station is opened; absent:
+        /// from the first epoch).  An opened station is out of the frame condition's set.  Each station at most
+        /// once and named in
+        /// @c network.stations; sigma_h_m above 0; sigma_u_m above 0, or 0 exactly when
+        /// @c network.station_position_sigma_u_m is 0 (up is held or carried for every station alike).  Read
+        /// only with @c network.station_position_prior; fingerprinted when non-empty.  Empty (default): every
+        /// station at the network's sigmas, byte-identical.
+        std::vector<NetworkStationPositionSigma> station_position_sigma_by_station{};
         /// A network station contributes, as code-only rows, every allow-listed band-1
         /// code it reports for a satellite besides the code its canonical latch selected
         /// (docs/record/refound/SCC_second_code_channel_2026-09-21.md, R1).
@@ -2684,6 +3256,20 @@ namespace GnssProcessor {
         /// birth variance, which the epoch's solve would spread into the line of sight's ionosphere, the other
         /// band and the receiver's states.  0 (default): the drop as before.  Read only on the float vehicle.
         double amb_float_drop_jump_k{ 0.0 };
+        /// @c network.amb_float_drop_jump_by_signal: the step of @ref amb_float_drop_jump_k is also measured for a signal
+        /// whose partner changed between the two epochs, or that stands alone, and a band the common-band scope
+        /// (@c network.cycle_slip.common_band_scope) would keep beside a flagged one goes with it when its own step is
+        /// 5 m or more (network/slip/CommonBandScope.hpp).  The pair of the raw row gives a step
+        /// only when both epochs hold the same two signals; with this, every signal reported at both epochs has its
+        /// own phase-minus-code step.  Without it, a receiver that loses its second band and falls back on another
+        /// hides a slip of the first band, and the drop leaves a prior at the pre-slip level with the birth variance.
+        /// It also gives up the old level at a return whose break nobody measured: one the receiver flags but no pair
+        /// spans, one nobody flags (it implies @c network.cycle_slip.gap_reentry_relevel_unmeasurable), one whose pair of
+        /// signals changed across the gap, one after more than @c network.phase_leveling_max_gap_s, and a band the input
+        /// screen lets back (@c network.adm_screen).
+        /// False (default): the pair's steps alone, and such a return as before.  Read only with @ref amb_float_drop_jump_k above 0, which the
+        /// loader requires.
+        bool amb_float_drop_jump_by_signal{ false };
         /// @c network.amb_float_drop_gap_cover ("off" | "step" | "free"): the drop of a band latched at its return
         /// after a tracking gap covers the band's measured step across the gap ("step", scaled by
         /// @ref amb_float_drop_jump_k, which must then be positive) or frees a band whose return the gap
@@ -2735,6 +3321,45 @@ namespace GnssProcessor {
         /// coupling; refuses carry_invariant.  Default false is
         /// byte-identical.
         bool phase_colour_state{ false };
+        /**
+         * @brief The absent update of a station's carried rows (@c network.coupling_absent_update).
+         *
+         * A station out of the solve misses every harvest, so its carried rows reach its return on an
+         * older stash and take the scalar time update.  With this key, at each epoch a station is
+         * absent, its carried wet delay and receiver code bias rows that were harvested at the stash in
+         * force take the exact route as for a present station with no observation, and are written back
+         * as harvested at this epoch (value, conditional variance, coupling row); the random walk is
+         * added each epoch.  A row the exact route cannot take on that stash (factor not formed, update
+         * not finite) takes the fallback: its marginal variance on the stash plus q times the gap, its
+         * coupling cleared.  A row off the stash is left as it is.  The family horizon is unchanged.
+         * Requires @c network.carry_coupling_exact_update (the loader fails without it).  Default off:
+         * byte-identical.
+         */
+        bool coupling_absent_update{ false };
+        /**
+         * @brief The returning station's carried rows by route, measure-only
+         *        (@c network.trace_station_return).
+         *
+         * At each return of a station to the solve, one event TOPOLOGY sta_return_rows with
+         * epochs_absent, the rows at the return, how many took the exact route, the scalar route
+         * and the absent update's fallback, and the absent updates written; one run-end line in the
+         * exact update's report.  Reads the path with @ref coupling_absent_update off too.  Default
+         * off: byte-identical.
+         */
+        bool trace_station_return{ false };
+        /**
+         * @brief The covariance identity check, measure-only (@c network.trace_covariance_identity).
+         *
+         * What enters an epoch as prior must carry the joint covariance the last epoch left, plus the
+         * stated noise.  Every kept epoch the check forms, beside the engine's normals, the normals of
+         * one honest step from the last epoch's own posterior on the same data, and writes for every
+         * station the ratio of the engine's wet-delay variance to the honest one (1 is honest, below 1 the
+         * step invented information): @c network_covariance_identity.csv, an event for the lowest
+         * ratios and run-end lines (network/diag/CovarianceIdentity.hpp).  Requires
+         * @c network.carry_coupling_exact_update and the station's whitened block; refused with the clock
+         * clone, whose border columns it does not read.  Default off: byte-identical.
+         */
+        bool trace_covariance_identity{ false };
         /// Estimate a north and an east troposphere gradient per station
         /// (network.estimate_tropo_gradients): two local columns of every station's block,
         /// born at 0 and estimated afresh every epoch (uncarried), with the partials
@@ -3134,6 +3759,19 @@ namespace GnssProcessor {
         /// Read only under @ref gross_los_emit_exclude; changes the product's discontinuity marks
         /// and counters, never the solve.
         bool   gross_los_emit_edges{ false };
+        /// The tested edges of a declaration (gates/gross_row_2026-12-18/GROSS_ROW_EDGES.md).  Off (the
+        /// original behaviour): the declaring epoch is solved, emitted and harvested with the gross code rows
+        /// at full weight (the response runs after the harvest), a release counts an epoch on which the line of
+        /// sight's code cannot be tested (one band, or a residual of 0), and a line of sight released and
+        /// declared again keeps the same short hold.  On, three parts: (a) the within-epoch tier leaves every
+        /// code row of a line of sight the screen would declare out of the epoch and re-solves it before the
+        /// emission and the harvest (requires network.raim_within_epoch and a warm carry; inert otherwise);
+        /// (b) a release counts only epochs with code on two bands or more and a residual over 1 mm, and an
+        /// untested epoch neither counts nor resets the streak; (c) a line of sight declared again within
+        /// 1800 s of its last release needs @ref gross_los_clear_epochs x 2^n tested epochs to release (n its
+        /// re-declarations in the window, at most 16 epochs).  Solve-affecting; requires @ref gross_los_screen.
+        /// Not fingerprinted, like the screen's other keys.
+        bool   gross_los_tested_edges{ false };
         /// Station-level tier of the whole-station guard (RF-3b B4, F4).  Off (the
         /// original behaviour): when the guard fires (@ref gross_los_max_station_frac) it
         /// only holds this epoch's declarations, and the next epoch declares the same
@@ -3549,6 +4187,36 @@ namespace GnssProcessor {
          */
         bool trace_station_pd_null{ false };
         /**
+         * @brief The floor of the station rank test against rounding
+         *        (@c network.station_pd_rank_floor).
+         *
+         * @c NetworkNormalEquations::addStation refuses a station whose local block has a
+         * pivot that is not positive or lies below 1e-12 of the reference pivot.  A block
+         * that is singular in exact arithmetic still factorizes in floating point, and its
+         * null pivot is then rounding: its sign and size are chance, so the block is refused
+         * at some epochs and admitted at others (VOIM00MDG, day 153 06:30:00: refused five
+         * epochs, admitted at the sixth with a pivot 30 times below the rounding it can
+         * carry, after which its integer decisions went wrong).
+         *
+         * The floor compares each pivot @f$d_k@f$ of the block's LDLᵀ with the rounding the
+         * factorization can carry into it, @f$n\,\varepsilon\,(\sum_i |v_i|\sqrt{N_{ii}})^2@f$,
+         * where @f$v = L^{-T} e_k@f$ is the direction whose information the pivot is.  A block
+         * whose smallest ratio lies below this value is refused like any other rejected block
+         * (the same drop, the same events and the same return).  The desk table of
+         * 2026-12-21: singular synthetic blocks give at most 0.16 (dense random rows, weights
+         * over eight decades; 0.043 for blocks shaped like a station), VOIM00MDG's admitted
+         * block 0.033; 319 real blocks of five exported epochs at least 5.2e4, and the model of
+         * the data rows over every admitted station-epoch of the eight field days, the
+         * simulator and four Oregon days at least 4.1e4 (the model lies within a factor 17 of
+         * the exported blocks, so at least about 2.4e3).  Suggested value 10, near the
+         * geometric middle: 60 times the largest singular block, 240 times below the weakest
+         * admitted block by the model.
+         *
+         * Range 0 (off) or (0, 1000].  Off: nothing is computed, byte-identical.  On: one
+         * triangular inverse of the local block per station-epoch.
+         */
+        double station_pd_rank_floor{ 0.0 };
+        /**
          * @brief Per-satellite readout of the closed-loop consumer
          *        (@c network.trace_consumer_sat) to @c logs/closed_loop_sat_trace.csv
          *
@@ -3826,6 +4494,21 @@ namespace GnssProcessor {
          */
         bool station_single_band_park{ false };
         /**
+         * @brief The phase wind-up walked through a stop of the whole network
+         *        (@c network.stop_windup_walk; network/slip/StopReturn.hpp).
+         *
+         * The accumulated wind-up restarts from the raw angle after a gap of
+         * @c estimation.phase_windup_max_gap_s, which loses the whole cycles.  When no epoch reaches
+         * the network for that long, every accumulator restarts in the same epoch and the integers
+         * held around the chain's loops are wrong by those cycles.  On, at the first epoch after
+         * such a stop every accumulator that was live before it is walked through the stop from the
+         * orbit products alone, before any station model is evaluated, and holds the value it would
+         * hold had every epoch been processed.  An arc whose satellite was at the horizon during the
+         * stop, or without an orbit, ends there and restarts as before.  Events and a run-end line.
+         * Inert without @c estimation.accumulate_phase_windup.  Default off: byte-identical.
+         */
+        bool stop_windup_walk{ false };
+        /**
          * @brief A station's entry after an absence from the solve is a re-coupling with a
          *        cold entry (@c network.station_entry_cold).
          *
@@ -3842,6 +4525,158 @@ namespace GnssProcessor {
          * counters.  Default off: byte-identical.
          */
         bool station_entry_cold{ false };
+        /**
+         * @brief The station verdict (@c network.station_verdict): a whole station whose data
+         *        are faulty is barred from the chain's datum roles and, when the fault is
+         *        confirmed, taken out of the network to the end of the run.
+         *
+         * Two instruments name a station, each read at its own cadence
+         * (network/qc/StationVerdict.hpp): RAIM's attribution names it with a prominence over
+         * 40 at an epoch (the station becomes SUSPECT: from the next epoch it is neither the
+         * datum receiver of a component nor the host of a satellite in the chain's election;
+         * its observations stay in), and the congruence screen confirms it with t over 4 at a
+         * swept epoch while it is suspect (the station goes OUT: from the next epoch its
+         * observations are withheld at the network's input, as a station outage).  A suspect
+         * station that RAIM does not name again for 30 minutes is cleared.  Nothing is read
+         * before the congruence screen is calibrated for the station nor in the station's
+         * first 10 minutes in the solve.  Every edge is an event with the station's identity
+         * (@c network.trace_topology) and a run-end counter.  Without
+         * @c network.station_verdict_return a station out stays out to the end of the run (the
+         * run-end report says so); the rule of the integer level is
+         * @c network.station_verdict_fraction and the rule of the position prior
+         * @c network.station_verdict_pull.  Requires @c network.raim,
+         * @c network.raim_attribution and @c network.congruence_screen (the loader fails
+         * without them).  Default off: byte-identical.
+         */
+        bool station_verdict{ false };
+        /**
+         * @brief Planted verdicts, the operator's command (@c network.station_verdict_plant):
+         *        an entry "STATION@tow" takes the named station out at the epoch of that time
+         *        of week (its observations withheld from the next epoch), counted apart from
+         *        the verdicts the rules give; it returns as any out station does (a settled
+         *        station-user, with @ref station_verdict_return).  An entry
+         *        "STATION@out@back" keeps it out by the operator's word until the epoch of the
+         *        second time (the next week's when it is under the first: the week's roll
+         *        between them), with no station-user and no settle limit; from that epoch it
+         *        returns through its proof as any out station does.  It requires
+         *        @ref station_verdict_return (the loader fails without it).  Inert
+         *        without @ref station_verdict.  A test instrument: its times are times of week, so
+         *        in a run longer than a week an entry names the same time in every week.  A
+         *        warm resume keeps a planted station out, its return time read from this list
+         *        again.  Default empty.
+         */
+        std::vector<std::string> station_verdict_plant;
+        /**
+         * @brief The return of a station the verdict took out (@c network.station_verdict_return), after
+         *        proof, at a position the network has learned itself (the author's ruling of 2026-12-17).
+         *
+         * From the epoch a station's observations are withheld, a still user of the network's own
+         * products (the built-in user's engine, position process noise 0) processes them.  When it has
+         * settled (a lasting hold, a stated sigma of at most 0.3, 0.3, 1.0 cm east, north, up, its last
+         * six 5-minute window means within 0.5, 0.5, 2.0 cm, held pairs at every epoch of the last 30
+         * minutes) the station returns cold: at its held coordinate when the settled position is within
+         * 2 cm horizontally and 4 cm vertically of it (or within 3 stated sigmas), else at the settled
+         * position, which replaces the held coordinate (an adoption).  A station not settled 3 hours
+         * after its out edge, or out for the third time, stays out to the end.  Requires
+         * @c network.station_verdict and @c network.closed_loop.consume_network_products (the loader
+         * fails without them).  Default off: build 1 of the verdict to the byte.
+         */
+        bool station_verdict_return{ false };
+        /**
+         * @brief The verdict's rule of the integer level, rule K (@c network.station_verdict_fraction): a
+         *        station whose share of ring-fix rows refused for fraction stands out from the network's goes
+         *        out (the managing session's design of 2026-12-18, ge-port-rows's trigger).
+         *
+         * In windows of 10 minutes from the network's first epoch, a station's share of the ring fix's rows
+         * (every system) refused for fraction, less the median share over the stations with rows in the
+         * window, at 0.3 or more in one window takes the station out at the epoch that closes the window, by
+         * the verdict's own out edge: its observations are withheld, its station-user proves it, and it
+         * returns adopted or at its held coordinate.  A window is read only after the station has had rows in
+         * each of the 6 windows before it (its first hour in the run, after an entry and after a return is
+         * not read), and after a window in which the network itself was fit to be read: the median station
+         * with no row refused for fraction and half of its rows held.  That start is the same at the run's
+         * first epoch and after a network-wide gap; the event @c verdict_k_reads says when the rule begins to
+         * read and the run-end report how long it did not.  Named again after a return at its held coordinate (no adoption), a station stays out
+         * to the end.  An adoption with no horizontal move and a vertical one over 1 cm is counted as
+         * antenna-like (measure only).  Requires @c network.station_verdict and
+         * @c network.station_verdict_return (the loader fails without them).  Default off: the verdict and
+         * its return to the byte.
+         */
+        bool station_verdict_fraction{ false };
+        /**
+         * @brief Rule K's counting windows (@c network.station_verdict_fraction_windows): a station is named
+         *        when its signal (its share of ring-fix rows refused for fraction, less the window's median
+         *        share) is at or over the bar in this many read windows of 10 minutes in a row.
+         *
+         * 1 (the default) is rule K as built: one window names.  Counted on the eight 2026 field days with two
+         * systems: one window names 7 of 429 station-days, two windows 3; on the simulator's cases two windows
+         * name 10 minutes later.  A window under the bar, a window not read, a window the network passed whole
+         * and an out edge start the count again.  The window state is not in the snapshot, so the count is not
+         * fingerprinted.  1 to 6; a value other than 1 requires @c network.station_verdict_fraction.
+         */
+        int station_verdict_fraction_windows{ 1 };
+        /**
+         * @brief The verdict's rule of the position prior, the pull (@c network.station_verdict_pull): a station
+         *        whose carried position offset stands far outside its prior goes out.
+         *
+         * At each epoch a station's pull is its carried position offset (network.station_position_prior) over
+         * its birth sigma, sqrt((e^2 + n^2) / sigma_h^2 + u^2 / sigma_u^2), the up term only on a carried up
+         * axis.  Its largest value in each window of 10 minutes (rule K's windows, from the network's first
+         * epoch) at 5 or more, with the carried offset at that pull beyond the return's floors of "moved"
+         * (2 cm horizontal or 4 cm up, StationUserRule; a bar in sigmas alone names a healthy field station
+         * under a 1 mm prior), for two windows in a row takes the station out at the epoch that closes the
+         * second, by the verdict's own out edge: its observations are withheld, its station-user proves it, and
+         * it returns adopted or at its held coordinate.  The pull is read only when the prior says it is readable
+         * (every estimated axis harvested at the last harvest, the station not in an opening of
+         * network.station_position_sigma_by_station), and not in a station's first hour after its position's
+         * re-birth at a return (its position is learning again; the re-birth divides by the station-user's
+         * stated sigma).  Named by this rule after a return (adopted or at its held coordinate), a station is
+         * moving steadily, which a still station-user cannot prove (its adoption lags a moving antenna): that
+         * out edge is final for the run, with no second proof (sta_unstable, reason moving); out a third time
+         * it stays out (the return's rule).  On the simulator: 0 false names in 355 right stations with the prior on.  Requires
+         * @c network.station_verdict, @c network.station_verdict_return and @c network.station_position_prior
+         * (the loader fails without them).  Default off: the verdict, its return and rule K to the byte.
+         */
+        bool station_verdict_pull{ false };
+        /**
+         * @brief The verdict's rule of the station's own noise, rule V (@c network.station_verdict_variance): a
+         *        station whose post-fit rows in the network grew noisier than its own start goes out (the managing
+         *        session's ruling of 2026-12-18 after the 24-hour field day).
+         *
+         * It reads the network variance ratio the verdict measures: each station's post-fit rows (the rows
+         * networkPostfitSigma0 forms), as the mean of w v^2 over a window of 30 minutes, code and phase apart,
+         * against the median of the station's own first four windows.  A window with the phase ratio at 4 or more
+         * and the code ratio at 5 or more, the second of two such windows in a row, takes the station out at the
+         * epoch that closes it, by the verdict's own out edge (the return's proof follows).  Named again after a
+         * return at its held coordinate, the station stays out to the end.  The station's reference starts again
+         * after an adoption (its first four windows after it).  Named at the desk: the smallest fault factor the
+         * bars name over two windows is 6.4 on the simulator's tenfold-noise case, and the 2026 field days stay a
+         * factor 2.1 to 3.0 below them (a 24-hour day included).  Requires @c network.station_verdict,
+         * @c network.station_verdict_return and a post-fit trace (@c network.trace_postfit_sigma0,
+         * @c network.trace_postfit_keyed or @c network.trace_postfit_rows: the rows are formed only with one of
+         * them); the loader fails without them.  Default off: the verdict to the byte.
+         */
+        bool station_verdict_variance{ false };
+        /// The earthquake response (@c network.station_open_*; the fields and their defaults are in
+        /// config/StationOpenConfig.hpp, held apart so that a change to them does not recompile every reader of this
+        /// header).  Null outside the network mode; off by default: nothing is opened, byte-identical.
+        std::shared_ptr<const NetworkStationOpenConfig> station_open;
+        /// The way back of a station the verdict holds out for good (@c network.station_verdict_retry*; the fields
+        /// and their defaults are in config/StationWayBackConfig.hpp).  Null outside the network mode; off by
+        /// default: a final station stays out to the end of the run, byte-identical.
+        std::shared_ptr<const NetworkStationWayBackConfig> station_way_back;
+        /// Two additions to the return of a station out (@c network.station_verdict_up_check,
+        /// @c network.station_verdict_extend_s; the fields and their defaults are in
+        /// config/StationReturnConfig.hpp).  Null outside the network mode; off by default, byte-identical.
+        std::shared_ptr<const NetworkStationReturnConfig> station_return;
+        /// The check of a station's band identity at the network's input (@c network.band_identity.*; the fields
+        /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not
+        /// recompile every reader of this header).  Null outside the network mode: the check is off.
+        std::shared_ptr<const NetworkBandIdentityConfig> band_identity;
+        /// The shared clock of a live rehearsal (@c network.pace.*, read by the producer and by the live path; the
+        /// fields and their defaults are in config/PaceConfig.hpp, held apart so that a change to them does not
+        /// recompile every reader of this header).  Off by default (speed 0): nothing waits, byte-identical.
+        std::shared_ptr<const NetworkPaceConfig> pace;
         bool trace_section_timers{ false };  ///< Per-epoch section-timer breakdown of the network solve (D0): @c NetworkEstimator wall-clock accumulators around assembly / Schur reduce / constrained point-solve / the explicit shared-covariance full inverse / the per-station covariance consumers.  Arms @c NetworkNormalEquations::setPerfTiming so those primitives record their milliseconds; the driver logs a @c "Network (D0)" line per emitted epoch and an end-of-run "RUN TOTALS" line, so a profiling run shows which term dominates and therefore which Tier-D scaling option (D1 selected inverse / D2 rate split / D3-D4 channel and ordering) is worth pursuing.  Diagnostic only: no product bytes, no decision change; when off, every instrumented primitive skips the clock read entirely (no measurable overhead, numerically byte-identical).
         bool write_run_manifest{ false }; ///< Write @c network_run_manifest.json (JSONL, two records) (L15): a run-provenance snapshot at startup (config path and FNV-1a-64 hash of the config bytes, build stamp, and the full network.* toggle/knob dump), plus an end-of-run record with the epoch counts and loop wall time.  Makes an archived @c logs/ folder self-describing (which toggle set produced it) even when the code is uncommitted.  Does not read git state.  Off by default.
         double health_interval_s{ 0.0 };  ///< Operator health-record cadence in seconds of processed (content) time (RTB-6).  When > 0, the producer appends a machine-readable @c network_service_health.csv row every @c health_interval_s of data: cumulative epochs emitted / skipped / gate-withheld / σ̂0-withheld / runaway, the σ̂0 EWMA (−1 sentinel = unavailable when its feeding tiers @c emit_ura, @c raim and @c phase_leveling are not all armed; the value would otherwise stay at its 1.0 initial value), stations present, clock satellites, mean ms per epoch over the health window just ended, last-emit age, and the realized per-constellation clock pivots ("G:G05;E:E11"; empty before the first emit).  A service run is thereby observable without waiting for the exit-time summary (every other health output assumes a finite run).  Distinct from the RTA-10 per-epoch product @c H status record (this is an aggregate operator heartbeat, not product content) and from the pyviz @c network_health viewer (which reads @c network_trace.csv, a different output, hence this file's @c service name).  Column semantics: @c docs/rt_service_operations.md.  Negative values clamp to 0 with a warning.  Default 0 = off: no file, byte-identical.

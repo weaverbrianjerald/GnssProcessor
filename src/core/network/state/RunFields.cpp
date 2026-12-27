@@ -3,15 +3,15 @@
  * @brief The run remainder's field declarations: @c net::kRunFields.
  *
  * One row per member of @c NetworkCarryState left in the run state (and per member of its
- * @c ResumeHandoff group), and one per member that step N4g moved to
- * @c NetworkServiceCounters, so every former @c NetworkCarryState member has exactly one
- * @c FieldDecl row here or in an entity table (G1, checked by scripts/nom_n4_verify.py
- * --whole).  @c name is the path from the run context ("carry.prev_carry",
- * "carry.resume.adm", "counters.carry_born_total"); @c was is the former member.  The
- * rows carry no functions: a run record keeps its copy block in the snapshot writer and
- * reader, and the reach table samples the entity tables only.  Generated from
- * scripts/nom3_designs/N4_fields.tsv (persistence column); a new run member gets its row
- * here in the same commit.
+ * @c ResumeHandoff group and of the ring fix's state), one per former member moved to
+ * @c NetworkServiceCounters, and one per former member moved to @c EpochEvents, so every former
+ * @c NetworkCarryState member has exactly one @c FieldDecl row here or in an entity table (checked by
+ * scripts/nom_n4_verify.py --whole).  @c name is the path from the run context ("carry.prev_carry",
+ * "carry.resume.adm", "counters.carry_born_total") or, for an "events." row, from the epoch; @c was is the
+ * former member ("" or its own name for a newer one).  The rows carry no functions: a run record keeps its copy
+ * block in the snapshot writer and reader, and the reach table samples the entity tables only.  First generated
+ * from scripts/nom3_designs/N4_fields.tsv (persistence column); a newer member has no line there and gets its row
+ * here by hand, in the same commit.
  */
 #include "network/state/Entities.hpp"
 
@@ -26,6 +26,8 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.prev_carry_cov", "prev_carry_cov", Persist::Record, "QK+QP", "", nullptr, nullptr, nullptr},
     {"carry.cxu_stash_s", "cxu_stash_s", Persist::ResumeSeeded, "", "", nullptr, nullptr, nullptr},
     {"carry.cxu_stash_valid", "cxu_stash_valid", Persist::ResumeSeeded, "", "", nullptr, nullptr, nullptr},
+    {"carry.clock_steps_s", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.clock_steps_dt_s", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.clm_prev_pclk", "clm_prev_pclk", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.clm_prev_s", "clm_prev_s", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.readmit_now_s", "readmit_now_s", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
@@ -42,8 +44,12 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.slip_oracle", "slip_oracle", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.oracle_pin", "oracle_pin", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix", "ring_fix", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.stop_return", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.postfit_slip", "postfit_slip", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.postfit_code", "postfit_code", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.verdict_windows", "verdict_windows", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.station_open", "station_open", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.station_commands", "station_commands", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     // The members of the ring fix's state (network/ar/RingFix.hpp, NetworkRingFix), one row each: the pointer above
     // is reset at every run start, and what each member is between epochs is declared here.
     // Its settings, read from the configuration (and the audit and truth files) once at setup.
@@ -96,16 +102,22 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.nn_max_if_m", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.entry_revalidate", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.resume_response", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.network_stop_s", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.network_stop_test_level", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.nn_monitor", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.window_monitor", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.lock_alarm", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.link_iono_screen", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.link_iono_screen_false_per_day", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.link_iono_screen_refuse_at_zero", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.sign_release", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.sign_min_frac", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.postfit_monitor", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.settle_test", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.tree_edge_mode", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.nn_guard_release", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
-    // Its memory, carried from epoch to epoch; not in the snapshot, so a resumed leg starts it empty (the run
-    // counters and the near-null monitor's measure-only state included).
+    // Its memory, carried from epoch to epoch.  A resumed leg starts it empty (the run counters and the monitors too),
+    // unless the chain memory section restores the rows links to untied_last_move_s (network.resume_chain_restore).
     {"carry.ring_fix.links", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.last_tree_s", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.certified_edges", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
@@ -119,8 +131,13 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.untied_last_move_s", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.nn_mon", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.window", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.lock", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.stop", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.stop_pending", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.stop_edges", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.postfit", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.settle", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.wl_window", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.tree_edge", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.counters", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.cascade_counters", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
@@ -136,6 +153,10 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.keep_evidence", "", Persist::EngineEpoch, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.untied_outcomes", "", Persist::EngineEpoch, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.keep_refusals", "", Persist::EngineEpoch, "", "", nullptr, nullptr, nullptr},
+    // The chord floats of the ring fix's readings: opened at each epoch's readings (the earlier epoch's stations
+    // dropped), read by the chain frame's chord table after the same epoch's solve, its two reuse counts kept for the
+    // run end; never in the snapshot, so a resumed leg starts it empty.  Measure-only.
+    {"carry.ring_fix.chord_floats", "", Persist::EngineEpoch, "", "", nullptr, nullptr, nullptr},
     {"carry.zwd_seam_ep_left", "zwd_seam_ep_left", Persist::ResumeSeeded, "", "", nullptr, nullptr, nullptr},
     {"carry.resume_slip_warmup_left", "resume_slip_warmup_left", Persist::ResumeSeeded, "", "", nullptr, nullptr, nullptr},
     {"carry.resume_d5_warmup_left", "resume_d5_warmup_left", Persist::ResumeSeeded, "", "", nullptr, nullptr, nullptr},
@@ -374,12 +395,13 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ep_pf_phase_rows", "ep_pf_phase_rows", Persist::EngineEpoch, "", "", nullptr, nullptr, nullptr},
     {"carry.ep_h_sigma0_census", "ep_h_sigma0_census", Persist::EngineEpoch, "", "", nullptr, nullptr, nullptr},
     // Hand-offs a later stage drains: a skipped or withheld epoch before the drain leaves
-    // them set, and the next epoch reads them (clm_seam_q: the D2 inject; phase_anchor_reref,
-    // sts_carry_pivot: the stash; refsat_mark_sats: the emit prep; amb_state_rows: the
+    // them set, and the next epoch reads them (clm_seam_q: the D2 inject; phase_anchor_reref, sts_carry_pivot:
+    // the stash; chain_release_keys: the emission; refsat_mark_sats: the emit prep; amb_state_rows: the
     // carry-state trace; the ISC sets: cleared only by an epoch whose code datum registers
     // code columns).
     {"carry.clm_seam_q", "clm_seam_q", Persist::Pending, "", "", nullptr, nullptr, nullptr},
     {"carry.phase_anchor_reref", "phase_anchor_reref", Persist::Pending, "", "", nullptr, nullptr, nullptr},
+    {"carry.chain_release_keys", "chain_release_keys", Persist::Pending, "", "", nullptr, nullptr, nullptr},
     {"carry.sts_carry_pivot", "sts_carry_pivot", Persist::Pending, "", "", nullptr, nullptr, nullptr},
     {"carry.refsat_mark_sats", "refsat_mark_sats", Persist::Pending, "", "", nullptr, nullptr, nullptr},
     {"carry.amb_state_rows", "amb_state_rows", Persist::Pending, "", "", nullptr, nullptr, nullptr},

@@ -205,6 +205,34 @@ public:
     std::optional<double> ephCutoverShiftMetres(const std::string& sat,
                                                 const GnssTime& time, int old_iode) const;
 
+    /**
+     * @brief The step a broadcast record change puts on a network clock estimated against the
+     *        broadcast orbit and clock (@c brdc_rts), in metres: the old record's clock less the
+     *        new one's, plus the new record's orbit less the old one's along the radial direction.
+     *
+     * Under @c brdc_rts the producer re-levels its clock by the clock difference at the cut-over
+     * (@ref ephCutoverShiftMetres), and its geometry moves to the new record's orbit, whose
+     * radial change the clock absorbs (a range longer by the radial change reads as a later
+     * satellite clock).  A user adds the new record's clock and computes the new record's orbit,
+     * so the level it reads did not move by this step.  The emitter's continuity tests re-base
+     * their stored clock baselines by it (NetworkSatSolution::record_step_m).  The radial part
+     * stands for the line of sight of every station (cosine of the off-nadir angle at least 0.97
+     * for GPS and Galileo).  Both records must be held (current or previous) and are evaluated
+     * at @p time.
+     *
+     * @param sat          Satellite id ("G01").
+     * @param time         The emission epoch.
+     * @param old_iode     The SSR-convention IODE of the satellite's previous emission.
+     * @param new_iode     The SSR-convention IODE stamped at this emission.
+     * @param orbit_radial Whether the orbit's radial change is part of the step: true where the orbit
+     *                     follows the record (@c brdc_rts, the "brdc:" products), false where only the
+     *                     clock does ("sp3+brdc:" products, whose orbit is the precise one).
+     * @return The step (m); @c std::nullopt when either record is not held or the satellite
+     *         has no usable record.
+     */
+    std::optional<double> recordStepMetres(const std::string& sat, const GnssTime& time, int old_iode,
+                                           int new_iode, bool orbit_radial = true) const;
+
     /// @brief Signed age (seconds, query − toe) of the closest-toe held
     ///        ephemeris for @p sat, or @c std::nullopt when none is held.
     ///
@@ -308,7 +336,98 @@ public:
     ///         ephemeris is held.
     std::map<std::string, int> glonassFreqChannels() const;
 
+    /**
+     * @brief Which Galileo navigation message the store accepts.
+     *
+     * The IGS merged navigation files and streams carry two Galileo messages per upload: F/NAV, whose clock
+     * refers to the (E1, E5a) ionosphere-free pair, and I/NAV, whose clock refers to (E1, E5b).  The two share
+     * IODnav and differ in the clock by the group delay difference (0.2 m median, up to 0.6 m, IGS files of
+     * 2026 days 316 and 318).  A network whose a priori is the broadcast orbit and clock (@c brdc_rts) and the
+     * users of its products must evaluate the same message, so both set the store to one source.
+     */
+    enum class GalileoNavSource {
+        Any,   ///< Every Galileo record is accepted (the default: the freshest toe wins, an equal toe overwrites).
+        FNav   ///< Only Galileo records whose data-source word marks F/NAV (bit 1, E5a-I) are accepted.
+    };
+
+    /**
+     * @brief Set which Galileo navigation message @ref insert and @ref insertTransmitted accept.
+     *
+     * With @c FNav a Galileo record whose data-source word is absent (the RTCM decoders carry none) or does
+     * not mark F/NAV is ignored and counted (@ref galileoSourceRejected).  Records already held are kept.
+     * Configuration: survives @ref clear.  The default @c Any leaves the store as it was.
+     *
+     * @param source The accepted source.
+     */
+    void setGalileoSource(GalileoNavSource source);
+
+    /// @brief The accepted Galileo navigation message (see @ref setGalileoSource).
+    /// @return The source.
+    GalileoNavSource galileoSource() const;
+
+    /// @brief Galileo records ignored for their source since the last @ref setGalileoSource.
+    /// @return The count.
+    std::size_t galileoSourceRejected() const;
+
+    /**
+     * @brief Whether a record is a Galileo F/NAV record (data-source bit 1, E5a-I).
+     * @param eph The record.
+     * @return True for a Galileo record whose data-source word is present and marks F/NAV.
+     */
+    static bool isGalileoFnav(const BroadcastEphemeris& eph);
+
+    /**
+     * @brief The name of a source for logs and the network product's S line ("any", "fnav").
+     * @param source The source.
+     * @return A static string.
+     */
+    static const char* galileoSourceName(GalileoNavSource source);
+
+    /**
+     * @brief Keep a third, earlier record per satellite, which only an IODE match selects.
+     *
+     * On an IODE change the store demotes the current record to "previous"; with this setting on, the previous
+     * record it replaces is kept as the earlier one instead of being dropped.  The closest-toe pick still chooses
+     * between current and previous only; @c pickForSsr (the clock and orbit queries with an IODE) also finds the
+     * earlier record.  For the user of a broadcast-referenced network wire whose store runs ahead of the network:
+     * when two records arrive within the network's switch delay, the record the network stamps is the store's third
+     * newest.  Configuration: survives @ref clear.  Off (the default) leaves the store as it was.
+     *
+     * @param keep True to keep the earlier record.
+     */
+    void setKeepEarlierRecord(bool keep);
+
+    /// @brief Whether the store keeps a third, earlier record (see @ref setKeepEarlierRecord).
+    /// @return The setting.
+    bool keepEarlierRecord() const;
+
+    /**
+     * @brief Accept or ignore the receiver's own records (@ref insert with @c from_igs false) of every system but
+     *        GLONASS.
+     *
+     * For the live user of a network wire that carries its stamped broadcast records (the A records,
+     * @c network.emit_brdc_records): the store then holds the network's records only, inserted by
+     * @ref insertTransmitted, so a receiver record of a newer upload cannot take a satellite over while the network
+     * still stamps the earlier one.  GLONASS records, which no such wire carries, are still accepted.  An ignored
+     * record is counted (@ref receiverRecordsIgnored).  Configuration: survives @ref clear.  True (the default)
+     * leaves the store as it was.
+     *
+     * @param accept False to ignore the receiver's records.
+     */
+    void setReceiverRecords(bool accept);
+
+    /// @brief Whether the store accepts the receiver's own records (see @ref setReceiverRecords).
+    /// @return The setting.
+    bool receiverRecords() const;
+
+    /// @brief Receiver records ignored under @ref setReceiverRecords (false) since the setting was last made.
+    /// @return The count.
+    std::size_t receiverRecordsIgnored() const;
+
 private:
+    /// True when @p eph is a Galileo record the source setting excludes (counted).  Caller holds the mutex.
+    bool rejectForSource_(const BroadcastEphemeris& eph);
+
     LiveEphemerisStore() = default;
     ~LiveEphemerisStore() = default;
 
@@ -323,7 +442,16 @@ private:
         /// The source of @c previous, carried over from @c current_from_igs when the
         /// current record is demoted.
         bool                              previous_from_igs{true};
+        /// The record @c previous replaced, kept only while @ref setKeepEarlierRecord is on; found only by an IODE
+        /// match (@c pickForSsr), never by the closest-toe pick.
+        std::optional<BroadcastEphemeris> earlier;
+        /// The source of @c earlier, carried over from @c previous_from_igs.
+        bool                              earlier_from_igs{true};
     };
+
+    /// Demote the current record of @p rec to previous (and, when kept, the previous to earlier).  Caller holds the
+    /// mutex.
+    void demote_(SatRecord& rec) const;
 
     /// Broadcast SV clock bias of a Keplerian or GLONASS record at @p time [s].
     static double clockBias(const BroadcastEphemeris& eph, const GnssTime& time);
@@ -347,6 +475,11 @@ private:
 
     mutable std::mutex                          mutex_;
     std::unordered_map<std::string, SatRecord>  by_sat_;
+    GalileoNavSource                            galileo_source_{GalileoNavSource::Any};  ///< Configuration: survives clear().
+    std::size_t                                 galileo_source_rejected_{0};             ///< Records ignored for their source.
+    bool                                        keep_earlier_{false};                    ///< Configuration: survives clear().
+    bool                                        receiver_records_{true};                 ///< Configuration: survives clear().
+    std::size_t                                 receiver_records_ignored_{0};            ///< Receiver records ignored by that setting.
 };
 
 } // namespace GnssProcessor

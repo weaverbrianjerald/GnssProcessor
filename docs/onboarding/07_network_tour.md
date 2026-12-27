@@ -2,7 +2,9 @@
 
 **Goal:** follow the multi-station network producer from what a run prints, not from its
 files. After this page, a network run's tables, its stages and the place a given
-quantity lives can be found without reading the driver.
+quantity lives can be found without reading the driver. The short names in log lines and comments
+(`D2`, `Q3`, `IF-TD`) are explained on [a page of their own](names.md), and the words the project
+uses in a sense of its own (arm, posture, seam) on [another](project_words.md).
 
 Pages 1 and 2 come first. This page grows with the reorganization of the network
 producer (card NOM, `docs\record\refound\NOM_network_object_model_2026-10-08.md`): each step of
@@ -219,7 +221,8 @@ it. Headers are included with the full prefix, for example
 | `runend` | the run-end report table and its walker, and the driver-level reports |
 
 The product I/O (`NetworkProductIO`, `NetworkProductEmitter`) and `NetworkStateSnapshot`
-stay in `include\products\`: the consumers and the real-time engine include them.
+stay in `include\products\`: the consumers and the real-time engine include them. The emitter's passes over
+the whole epoch, which run before an emission's first record, are in `NetworkProductEmitterPrepass.cpp`, its state file's block in `NetworkProductEmitterState.cpp`.
 
 ## One epoch, in eight stages
 

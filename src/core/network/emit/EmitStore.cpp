@@ -28,6 +28,7 @@
 #include "filter/StateKeySchema.hpp"
 #include "math/Coordinates.hpp"
 #include "products/NetworkProductIO.hpp"
+#include "products/WanderTerm.hpp"        // the wander term's run-end report
 #include "realtime/ArObserve.hpp"         // absorbWireChain, arEpochErrors (observe-mode integer search)
 #include "realtime/ConsumerTrace.hpp"     // closed_loop_trace.csv row schema
 
@@ -196,7 +197,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
         // (b) Connected-component partition of the (receiver,satellite) bipartite
         //     graph per (const,signal): the common fractional δ is shared only within
         //     a component (each elects its own datum receiver r1).  This epoch's shared
-        //     arcs, the same walk buildCarryDdPriors does, go to the shared union-find
+        //     arcs, the same walk networkBuildCarryDdPriors does, go to the shared union-find
         //     (networkEmitRebaseComponents, on arcgraph::Dsu).
         EmitRebaseArcs rb_arcs;   // (const,signal) -> (station index, satellite), walk order
         for (size_t i = 0; i < stations.size(); ++i) {
@@ -286,13 +287,14 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             e.sat    = s.sat;
             e.c0_m   = s.clock_c0_m;
             e.forced = clkForced(s.sat);
+            if (ctx.knobs.cta_step_move) e.known_step_m = s.record_step_m;
             ce.push_back(std::move(e));
         }
         if (!ce.empty()) {
-            // Seam rule (F1): the first armed epoch of a warm-resumed lineage is a
-            // datum event, because the engine cold-starts in the solve frame while a
-            // consumer may still hold the previous run's held-frame products.  It is
-            // marked as a re-anchor of every constellation present.
+            // Seam rule (F1): the first armed epoch of a warm-resumed lineage whose held frame was not
+            // restored (network.resume_frame_restore) is a datum event, because the engine cold-starts in
+            // the solve frame while a consumer may still hold the previous run's held-frame products.  It
+            // is marked as a re-anchor of every constellation present.
             const bool resume_seam = ctx.knobs.clk_frame_hold
                                      && clk_rebase_engine.counters().epochs == 0
                                      && n_emitted > 0;
@@ -336,7 +338,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             for (const auto& e : ce)
                 if (e.marked) clk_marks.insert(e.sat);
             if (!clk_marks.empty()) {
-                // CLK-R stage 2 is a clock step test: the emitted clock value moved
+                // This is a clock step test: the emitted clock value moved
                 // and nothing says the biases did, so under the per-channel scope
                 // this mark reports the clock channel only.
                 emitter.markSatDiscontinuity(clk_marks,   // R record + per-sat counters (B1 retro path)
@@ -348,17 +350,17 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
         }
     }
     // Emit-side phase-bias hold (docs/record/refound/PBH_phase_bias_hold_2026-09-19.md §5).
-    // It is the last writer of the emitted phase bias; only read-only
-    // steps (the warm-resume seam census below, the SID capture and declaration build)
-    // follow it before emitToStore.
+    // Between it and emitToStore the phase biases still move by the phase-visible frame below
+    // (network.emit_phase_frame_hold) and gain the phase-family members' copies, and the
+    // broadcast wire stamp moves the clocks; the other steps only read or mark.
     // That position has three consequences: it holds what the emission re-base
     // produced instead of being overwritten by it; it
-    // runs before the emitter's phase-bias value-jump test, so the declared population
-    // screens the value the consumer receives; and every marking site of the epoch but
-    // the warm-resume seam declaration has already run, so the seam's
-    // pendingMarkChannels read sees the set of channels about to be declared (which the
-    // coupled clock+phase-bias cost census needs; the seam declaration, which reads the
-    // held emission, follows the hold and is not in that set on the one epoch it can
+    // runs before the emitter's phase-bias value-jump test, so that test screens the value the
+    // consumer receives; and every marking site of the epoch but three (the warm-resume seam
+    // declaration, the phase-visible frame's own marks and the chain's release marks) has
+    // already run, so the hold's pendingMarkChannels read sees every channel declared so far
+    // (which the coupled clock+phase-bias cost census needs; the seam declaration reads the
+    // held emission, so it follows the hold and is not in that set on the one epoch it can
     // fire).  The on-disk write below consumes the same `sol`, so the file and the
     // in-process store carry the same held values.  Off: immediate return,
     // byte-identical.
@@ -367,19 +369,19 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
     const std::vector<PbPreholdSample> pb_prehold = networkPbPreholdSample(ctx, sol);
     networkPbHold(ctx, config_, log, traces, emitter, se, sol);
     networkPbPreholdWrite(ctx, traces, se, pb_prehold, sol, chain_obs);
-    // Warm-resume phase-bias seam declaration (SPEC_event_harness §21.9, RS-4).
-    // The CLK-R rule above marks a resume only when the held-frame clock engine comes
+    // Warm-resume phase-bias seam declaration (SPEC_event_harness §21.9).
+    // The clock re-base above marks a resume only when the held-frame clock engine comes
     // back cold (`epochs == 0`), so a lineage that restores the frame is not marked
     // there.  In that case the clock is continuous across the seam but the phase-bias
     // level need not be, and nothing else (`datum_changed`, an R record) declares it.
-    // The census reads the EMITTED phase bias, so it runs after the hold, the last
-    // writer of that value, and before emitToStore, which overwrites the emitter's
-    // per-key baselines (the previous run's emitted values) that it compares with.
-    // Before card CRS2 it ran ahead of the hold and read the raw estimate; the two
-    // coincided while a resumed hold first-sighted every key at that estimate, and
-    // differ by the hold's whole accumulated deviation (20 m per key, card CRS) once
+    // The census reads the EMITTED phase bias, so it runs after the hold (the phase-visible frame below
+    // starts cold on a resume and moves nothing at this epoch) and before emitToStore, which overwrites the
+    // emitter's per-key baselines (the previous run's emitted values) that it compares with.
+    // Ahead of the hold it would read the raw estimate: the two
+    // coincide while a resumed hold first-sights every key at that estimate, and
+    // differ by the hold's whole accumulated deviation (20 m per key was seen) once
     // the hold is restored, a step the wire does not carry: read there, the census
-    // declared every resume of a restored hold and its counter steps re-inflated every
+    // would declare every resume of a restored hold, and its counter steps would re-inflate every
     // consumer's inter-system bias and receiver code biases for nothing.
     // One shot (the latch is cleared whether or not anything is marked), warm resumes
     // only (nothing sets the latch on a cold start), and outputs only: `sol` is not
@@ -407,10 +409,10 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
                                          t.max_abs_delta_m));
         }
         if (!pb_marked.empty()) {
-            // Same wiring as the CLK-R mark: the emitter consumes the forced bump inside
+            // Same wiring as the clock re-base's mark: the emitter consumes the forced bump inside
             // emitToStore, so the on-disk E record carries the same constellation set;
             // otherwise a replay diverges from live.  The set is merged onto whatever the
-            // CLK-R block left in *ser_consts_use (`serialized_consts` unless it
+            // clock re-base left in *ser_consts_use (`serialized_consts` unless it
             // re-anchored).
             emitter.markDatumChange(pb_marked);
             pb_ser_consts = *ser_consts_use;
@@ -419,7 +421,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
         }
     }
     // The phase-visible clock's held frame (network.emit_phase_frame_hold): after
-    // the hold, the last writer of the phase biases, each constellation's phase-visible common
+    // the hold, whose phase biases it moves, each constellation's phase-visible common
     // mode is held as the clock frame hold holds the code side's.  A leash re-anchor or the
     // warm-resume seam is a datum change of the constellation, marked with the clock
     // re-anchor's wiring.  Off: immediate return, byte-identical.
@@ -436,10 +438,10 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             clk_reanchor_marked = true;
         }
     }
-    // Native broadcast clock: the wire refers to the stamped broadcast ephemeris.  After the hold (the
-    // last reader of C_est) and before the store push and the product write, so the file
-    // and the in-process consumer carry C_wire = C_est + O with iode=k.  Off: immediate
-    // return, byte-identical.
+    // Native broadcast clock: the wire refers to the stamped broadcast ephemeris.  After the two holds (the
+    // last readers of C_est) and before the store push and the product write, so the file
+    // and the in-process consumer carry C_wire = C_est + O, plus the track U under network.apriori_clock_track,
+    // with iode=k.  Off: immediate return, byte-identical.
     networkBrdcWire(ctx, config_, log, traces, setup, se, sol);
     // Ledger-emit capture.  It runs between the hold (which
     // stamps the generations into `sol`) and emitToStore (which overwrites the
@@ -469,9 +471,11 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
         }
     }
     // The step declaration's release increments (network.disc_step_class_pairs): every satellite signal the
-    // chain released at this epoch is declared on the phase channel, in addition to the class rule.
-    if (emitter.stepClassArmed() && chain_obs != nullptr && chain_obs->armed)
-        emitter.markReleasedSignals(withPhaseFamilyMembers(ctx.roster.phase_families, chainDeclaredKeys(*chain_obs)));
+    // chain released since the last emission, at an epoch withheld in between too, is declared on the phase channel,
+    // in addition to the class rule.
+    if (emitter.stepClassArmed())
+        emitter.markReleasedSignals(withPhaseFamilyMembers(ctx.roster.phase_families, ctx.carry.chain_release_keys));
+    ctx.carry.chain_release_keys.clear();
     // The phase-family members' records, after every writer of their identities' records and before the store push
     // and the file, so both carry them (network.phase_families; no table: nothing is written).
     ctx.roster.phase_family_member_records +=
@@ -481,9 +485,14 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
     // The continuity guard (network.ring_fix.continuity_guard_cyc) lowered flags in the store's records; the file
     // below is written from `sol` (written), so the same flags are lowered there.  Off, nothing changes.
     if (emitter.continuityGuardArmed()) emitter.applyContinuityGuardFlags(sol);
-    // The declaration reaches the in-process consumer here, immediately after this
-    // epoch's records and before the closed-loop consumer reads them below, which is
-    // the position the file replay gives it.
+    // The wander term (network.emit_wander_term): each satellite's token from the levels as emitted, after the counters
+    // of this emission and the guard's flags, put on the store's clock record and, through `sol` (written), on the
+    // file.  The datum changes and marks are those the E and R records below declare.  Off, nothing happens.
+    if (emitter.wanderTermArmed())
+        emitter.stampWanderTerm(sol, network_store, global_bump, *ser_consts_use, *retro_use);
+    // The declaration reaches the in-process consumer here, after this epoch's records and
+    // before the closed-loop consumer reads them below.  A file replay sets it just before the
+    // epoch's records; either way the reader of an epoch already holds it.
     if (ctx.ledger_emit.armed && ctx.ledger_emit.decl.present)
         network_store.setDeclaredRoster(ctx.ledger_emit.decl);
     // --- Drain the mark-scope census of this emit --------------------
@@ -520,7 +529,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
                                          (e.marked & NetworkProductEmitter::kDiscChanPhaseBias) ? "pb" : ""));
         }
     }
-    // --- Drain the clock scope of a datum change (card DHH) -----------------------
+    // --- Drain the clock scope of a datum change ----------------------------------
     // One DATUM_SCOPE row per satellite of a scoped constellation: "clock_only" with its
     // residual, or "all_channels" with the reason the purity check kept every channel.
     // Empty with network.datum_change_mark_scope off, so this block is a no-op there.
@@ -549,15 +558,15 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
         ctx.counters.n_dms_events += static_cast<long long>(scoped.size());
     }
     // Periodic S-contract re-broadcast (RTA-5): a current S line (refreshed realized
-    // pivots) every contract_rebroadcast_s seconds of product time, and also on any
-    // epoch with a datum change, a phase-datum root change or a clock re-anchor, so a
-    // late joiner sees the contract and a post-handover reader sees the pivots the
+    // pivots) every contract_rebroadcast_s seconds of product time, and also on any epoch with a datum
+    // change, a phase-datum root change, a clock re-anchor or a mark of the phase-visible frame, so a late
+    // joiner sees the contract and a post-handover reader sees the pivots the
     // product is now realized in.  Pivots refresh from last_pivot, the merged
     // emit-baseline map NetworkSolPrep advanced this epoch together with this epoch's
     // bump: it holds this epoch's realized pivot for every present constellation and
     // the last emitted pivot for an absent one, i.e. the datum of the product as of
-    // this emit.  pending_contract is refreshed in place so the end-of-run round-trip
-    // self-check compares against the last written contract.  The S line is written
+    // this emit.  pending_contract is refreshed in place, so the end-of-run self-check compares the pivots of
+    // the last S line written (networkSolPrep refreshes the cbpin= pairs at every emit).  The S line is written
     // before the epoch block so it positionally precedes the epochs it describes; the
     // elapsed > 0 guard keeps the first emitted epoch to a single S line (the header
     // line just written).  Off (0): no extra S lines, byte-identical.  The contract is
@@ -585,6 +594,12 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             }
             product_writer->writeContract(pending_contract);
             last_contract_emit_s = pl_now_s;
+            // A periodic re-broadcast takes the stations' K records with it (network.emit_epoch_end):
+            // the link stage writes them in this epoch's block.
+            if (due && nc.emit_epoch_end) setup.link_iono.sites_again = true;
+            // It takes the epoch's stamped broadcast records with it too (network.emit_brdc_records), so a user that
+            // joins mid-file finds the records in force.
+            if (due && nc.emit_brdc_records) setup.brdc_records.again = true;
         }
     }
     if (product_writer) {
@@ -643,18 +658,28 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             }
             product_writer->writeEpochStatus(hst);
         }
-        // *_use point at the caller's sets unless this epoch added a clock frame
-        // re-anchor mark, clock step marks or a phase-bias resume-seam mark (then they
-        // point at the merged locals above).  The on-disk E/R records describe every
-        // bump the emitToStore call above consumed; otherwise replay diverges from
-        // live.
+        // *_use point at the caller's sets unless this epoch added a clock frame re-anchor mark, clock step
+        // marks, a phase-bias resume-seam mark or a mark of the phase-visible frame (then they point at the
+        // merged locals above).  The on-disk E/R records describe every forced mark the emitToStore call above
+        // consumed; otherwise replay diverges from live.  The chain's release marks are in neither: a replay
+        // takes those steps from the serialized counters (network.serialize_disc_counters).
         const bool any_bump = global_bump || !ser_consts_use->empty();
+        // The broadcast records this epoch's C records stamp (network.emit_brdc_records): each record before the
+        // first epoch that stamps it, all of them after a periodic re-broadcast; after the H line, so a reader
+        // attaches them to this epoch.
+        if (nc.emit_brdc_records) networkBrdcRecordsWrite(setup, *product_writer);
         product_writer->write(sol, any_bump, global_bump ? std::set<char>{} : *ser_consts_use,
                               *retro_use,
                               // Post-emit counter source (RTA-4): emitToStore ran
                               // above, so the emitter's counters are this epoch's
                               // store-record values.
                               ser_disc_ctrs ? &emitter : nullptr);
+        // The epoch's last record when no link stage follows (network.emit_epoch_end); with
+        // network.emit_link_iono or emit_zwd the link stage writes it after its records.
+        if (nc.emit_epoch_end && !nc.emit_link_iono && !nc.emit_zwd) {
+            product_writer->writeEpochEnd(sol.epoch_time.week, sol.epoch_time.tow);
+            ++setup.link_iono.epoch_ends;
+        }
         // Per-epoch flush (RTA-6) so a live tail consumer (NetworkProductTail)
         // sees this epoch block now, not at an ofstream-buffer boundary.  It also
         // covers the S re-broadcast written above (same stream).  Changes no bytes;
@@ -685,7 +710,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             // value (metres on L1, Odijk-2016 Table 11) into the store before
             // the consumer reads it, so it applies the tight ionosphere-weighted
             // prior instead of floating its slant iono.  Uses the same IPP geometry
-            // and SH evaluation as the producer's SH iono rows (appendShIonoRows),
+            // and SH evaluation as the producer's SH iono rows (networkAppendShIonoRows),
             // at the consumer geometry.  Off (default): nothing is pushed and the
             // consumer applies nothing (byte-identical).  In-process only; not part
             // of the on-disk product.
@@ -845,10 +870,10 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
                                   "consumer satellite(s) (TOW {:.1f}).", n_iono, se.time.tow);
                 }
             }
-            // The chain components of this epoch's phase biases reach the observe-mode
-            // search with the products (the in-process counterpart of the replay driver's
-            // read of the P records' cmp= tokens).  Nothing is copied unless the search is
-            // armed, and a producer that stamps no component leaves the context empty.
+            // The observe-mode search's chain context takes the chain components of this epoch's
+            // phase biases (the in-process counterpart of the replay driver's read of the P records'
+            // cmp= tokens).  Nothing is copied unless the search is armed.  No stage of this producer
+            // stamps a component (NetworkPhaseBias::chain_component), so the component map stays empty here.
             if (consumer->arObserveArmed()) {
                 WireChainContext chain = consumer->wireChainContext();
                 absorbWireChain(chain, sol);
@@ -1158,8 +1183,8 @@ static int networkProductContractRunEnd(const NetworkRunEndView& v) {
                           .count());
         }
         // Machine-readable check result (L14).  The pivot-map round-trip is checked
-        // separately (checkContract compares only the expected-side pivots, so a
-        // realized-pivot mismatch is not in `mism`) and also fails 'overall'.  Written on
+        // separately (checkContract compares only the expected-side pivots, so a pivot
+        // that only the file carries is not in `mism`) and also fails 'overall'.  Written on
         // PASS as well: an absent file means the check never ran (a crash, for example),
         // which is distinct from a recorded FAIL; zero emitted epochs write their own FAIL
         // row in the branch above.
@@ -1201,7 +1226,7 @@ static int networkProductContractRunEnd(const NetworkRunEndView& v) {
  *        vote set and the below-minimum state).
  *
  * Gate: the emitter armed with the test (a positive minimum voter count).  A replay of the
- * product file from its first epoch prints the same counts (ApplicationConsumerReplay.cpp).
+ * product file from its first epoch prints the same counts (logRunEndSummaries, app/ClosedLoopUser.cpp).
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -1230,17 +1255,28 @@ static int networkPhaseVisibleStepRunEnd(const NetworkRunEndView& v) {
 }
 
 /**
- * @brief Run-end report of the step-class declaration (network.disc_step_class_pairs): the
- *        classified satellite-family-epochs by class, the signals declared, and how its
- *        verdicts differ from the value test's on the same keys.
+ * @brief Run-end report of the broadcast record changes the continuity tests were re-based over, and of the
+ *        step-class declaration (network.disc_step_class_pairs): the classified satellite-family-epochs by
+ *        class, the signals and releases declared, and how its verdicts differ from the value test's.
  *
- * Gate: the emitter armed with at least one family.
+ * Gates: the first line when a broadcast record changed, armed or not; the second with at least one family armed.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
  */
 static int networkStepClassRunEnd(const NetworkRunEndView& v) {
-    if (!v.setup.emitter || !v.setup.emitter->stepClassArmed()) return 0;
+    if (!v.setup.emitter) return 0;
+    // The steps of the emitted clocks that the continuity tests read across (NetworkSatSolution::record_step_m):
+    // broadcast record changes, and measured clock steps the producer follows (network/solve/ClockStepMove.hpp).
+    // Written only when there was one.
+    if (v.setup.emitter->recordStepRebases() > 0 || v.setup.emitter->recordChangesUnstepped() > 0)
+        v.log->info("Network (known clock steps): {} satellite emission(s) re-based the continuity tests' clock "
+                    "baselines by a step the producer knows, a broadcast record's change or a measured step of the "
+                    "clock itself (largest |step| {:.4f} m); each test compared the level a user reads.  {} record "
+                    "change(s) without a known step were read as before.",
+                    v.setup.emitter->recordStepRebases(), v.setup.emitter->recordStepMaxAbsM(),
+                    v.setup.emitter->recordChangesUnstepped());
+    if (!v.setup.emitter->stepClassArmed()) return 0;
     const NetworkProductEmitter& em = *v.setup.emitter;
     const StepClassCounters& c = em.stepClassCounters();
     v.log->info("Network (step-class declaration, tolerance {:.3f} cycle): family-epochs {} ({} below "
@@ -1259,8 +1295,28 @@ static int networkStepClassRunEnd(const NetworkRunEndView& v) {
 }
 
 /**
- * @brief Run-end report of the unsettled steps (network.ring_fix.unsettled_steps): the phase-key steps raised per
- *        held family, while unsettled and at the settling.
+ * @brief Run-end report of the code set-change skip (network.code_disc_skip_set_change): the code channels whose
+ *        satellite set changed and the (satellite, code signal) emissions whose counter that change alone would
+ *        have stepped, which the time-linked datum's emitter no longer declares.
+ *
+ * Gate: the emitter armed with the skip.
+ *
+ * @param v The run at its end (network/runend/RunEnd.hpp).
+ * @return 0 (this report does not set the exit code).
+ */
+static int networkCodeSetChangeSkipRunEnd(const NetworkRunEndView& v) {
+    if (!v.setup.emitter || !v.setup.emitter->codeDiscSkipSetChange()) return 0;
+    const NetworkProductEmitter& em = *v.setup.emitter;
+    v.log->info("Network (code counters, set changes): code channel set changes seen {}; (satellite, code "
+                "signal) counter steps not declared {} (the set change alone would have stepped them; the "
+                "band-set trigger, forced and re-seed marks and the value-jump test still step).",
+                em.codeSetChangesSeen(), em.codeSetStepsNotDeclared());
+    return 0;
+}
+
+/**
+ * @brief Run-end report of the unsettled steps (network.ring_fix.unsettled_steps): the phase-key steps raised per held
+ *        family, per cascade's third signal and for the signals of no held family, while unsettled and at the settling.
  *
  * Gate: the emitter armed with at least one family.
  *
@@ -1298,6 +1354,34 @@ static int networkContinuityGuardRunEnd(const NetworkRunEndView& v) {
     return 0;
 }
 
+/**
+ * @brief Run-end report: the wander term (network.emit_wander_term), its kept steps, the steps it left out by reason,
+ *        the tokens it gave and each constellation's spread of the satellites' last tokens.
+ *
+ * Gate: the emitter's term armed.  "0 satellite samples" on an armed run means no satellite had its pair on the wire.
+ *
+ * @param v The run at its end (network/runend/RunEnd.hpp).
+ * @return 0 (this report does not set the exit code).
+ */
+static int networkWanderTermRunEnd(const NetworkRunEndView& v) {
+    if (!v.setup.emitter || !v.setup.emitter->wanderTermArmed()) return 0;
+    const WanderCounters& c = v.setup.emitter->wanderCounters();
+    v.log->info("Network (wander term, wnd=): {} emissions, {} satellite samples; steps kept {} ({} read across a "
+                "record change); left out: first sighting {}, gap {}, declared {}, flags or counters {}, record "
+                "change without a step {}, constellation under {} {}; tokens given {} (largest {:.4f} m).",
+                c.epochs, c.samples, c.kept, c.rebased, c.first, c.gap, c.declared, c.marks, c.record_unknown,
+                kWanderMinMedianSats, c.few_sats, c.tokens, c.max_token_m);
+    std::map<char, std::vector<double>> by_cons;
+    for (const auto& [sat, w] : c.last_token_m)
+        if (!sat.empty()) by_cons[sat[0]].push_back(w);
+    for (auto& [cons, ws] : by_cons) {
+        std::sort(ws.begin(), ws.end());
+        v.log->info("Network (wander term, wnd=): {} last tokens of {} satellites: smallest {:.4f}, median {:.4f}, "
+                    "largest {:.4f} m.", cons, ws.size(), ws.front(), wanderMedian(ws), ws.back());
+    }
+    return 0;
+}
+
 // Run-end report of this subsystem: its sections in print order (
 // declared in network/emit/EmitStore.hpp).
 int networkEmitStoreRunEnd(const NetworkRunEndView& v) {
@@ -1307,8 +1391,10 @@ int networkEmitStoreRunEnd(const NetworkRunEndView& v) {
         networkProductContractRunEnd,
         networkPhaseVisibleStepRunEnd,
         networkStepClassRunEnd,
+        networkCodeSetChangeSkipRunEnd,
         networkUnsettledStepsRunEnd,
-        networkContinuityGuardRunEnd
+        networkContinuityGuardRunEnd,
+        networkWanderTermRunEnd
     });
 }
 

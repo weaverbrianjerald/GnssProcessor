@@ -17,9 +17,9 @@
  * slipped and re-taps the chord, instead of folding the stale carried value again.
  *
  * The sets travel through the epoch: one @ref GnssProcessor::WithinEpochCulprits "WithinEpochCulprits" lives in the epoch's
- * workspace (@c EpochWorkspace::we_culprits, network/driver/RunTypes.hpp), the T2 block is
- * its only writer, and the driver's rebuild callback reads that member of the same
- * workspace.  The block clears the sets when it starts and when it ends (after copying the
+ * workspace (@c EpochWorkspace::we_culprits, network/driver/RunTypes.hpp), the T2 block is its only writer, and the
+ * rebuild (networkBuildCarryDdPriors, called by every replay of network/qc/RaimWithinEpoch.cpp) reads that member of
+ * the same workspace.  The block clears the sets when it starts and when it ends (after copying the
  * landed state to @c NetworkSolveGlueResult::we_landed for the fixed-cycle ledger), so the
  * primary build of every epoch withholds nothing.
  *
@@ -36,11 +36,12 @@
  * ## Off
  *
  * The rebuild runs only under @c network.carry_invariant, and the tier only with
- * @c network.raim_within_epoch and a warm phase-leveling carry.  With either off the sets
- * stay empty or unread and the run is unchanged; both goldens run without
- * @c carry_invariant.
+ * @c network.raim_within_epoch and a warm phase-leveling carry.  With the tier off the sets stay empty.  With
+ * @c carry_invariant off, as in both goldens, the rebuild returns before it reads them, but the replay's own re-add of
+ * the stations (network/qc/RaimWithinEpoch.cpp) still reads them and refloats or excludes what they name.
  */
 
+#include <array>
 #include <cstddef>
 #include <map>
 #include <set>
@@ -54,22 +55,23 @@ struct NetworkRunEndView;
  * @brief The culprits of the within-epoch tier's re-solve: what the re-solve refloats or
  *        excludes.
  *
- * Station indices are roster (app) indices, the index of a station in the run's station
- * list.  Two readers: during the T2 block, the DD-carry rebuild of each re-solve reads the
- * epoch workspace's instance (satellites and arcs only: an excluded station is out of the
- * estimator, so no rebuild sees it); after the block, the fixed-cycle ledger reads the
- * landed copy (@c NetworkSolveGlueResult::we_landed; networkArLatticeEvidence).
+ * Station indices are roster (app) indices, the index of a station in the run's station list.  The readers: during the
+ * T2 block, the block's own replay (weReplay and weReaddStation, network/qc/RaimWithinEpoch.cpp: every member) and the
+ * DD-carry rebuild of each re-solve (satellites and arcs only: an excluded station is out of the estimator, so no
+ * rebuild sees it); after the block, the fixed-cycle ledger, which reads the landed copy
+ * (@c NetworkSolveGlueResult::we_landed; networkArLatticeEvidence).
  */
 struct WithinEpochCulprits {
     std::set<std::string>                sats;      ///< Satellites refloated at every station.
     std::map<int, std::set<std::string>> arcs;      ///< Station to the satellites refloated at that station only.
     std::set<int>                        stations;  ///< Stations excluded from the re-solve.
-    /// Station to the satellites whose ring-fix hold rows the re-solve withholds too: the post-fit slip flag's
-    /// dispatched links (network.raim_postfit_slip), released from their hold in the same epoch.
-    std::map<int, std::set<std::string>> hold_release;
     /// Station to the satellites whose code rows the re-solve leaves out (their phase stays): the post-fit code test's
-    /// culprits (network.raim_postfit_code).
+    /// culprits (network.raim_postfit_code) and the gross line-of-sight screen's (network.gross_los_tested_edges).
     std::map<int, std::set<std::string>> code_los;
+    /// Station to its opened sigmas (east and north, up; m): the earthquake response's route A
+    /// (network.station_open_response, network/qc/StationOpen.hpp) re-solves with these stations' positions opened
+    /// (their position rows' variances as an opening from this epoch makes them).
+    std::map<int, std::array<double, 2>> pos_open;
 
     /**
      * @brief The number of (station, satellite) arcs in @ref arcs.
@@ -113,8 +115,8 @@ struct WithinEpochCulprits {
         sats.clear();
         arcs.clear();
         stations.clear();
-        hold_release.clear();
         code_los.clear();
+        pos_open.clear();
     }
 };
 
@@ -192,10 +194,10 @@ bool withinEpochCulpritReportArmed(bool carry_invariant, bool raim_within_epoch)
  * @brief The clause that says why a run's re-solves had no satellite or arc culprit
  *        (verdict NoCulprit), from what the tier's phase pool saw.
  *
- * The tier names a satellite or an arc culprit only from its phase pool, which walks the
- * leveling ambiguity columns of each station block (@c StationAssembly::pl_amb).  Under
- * @c network.carry_invariant the assembly fills none of them, so the pool admits no row and
- * the tier cannot name such a culprit: on that lineage the withhold is structurally idle
+ * Apart from the post-fit slip flag (@c network.raim_postfit_slip), which names arcs from the links' phase steps, the
+ * tier names a satellite or an arc culprit only from its phase pool, which walks the leveling ambiguity columns of each
+ * station block (@c StationAssembly::pl_amb).  Under @c network.carry_invariant the assembly fills none of them, so the
+ * pool admits no row and names no such culprit: on that lineage, without the flag, the withhold is structurally idle
  * until the within-epoch pool is re-hosted onto the carry-neutral census, as the post-fit
  * pool was (docs/record/SPEC_raim_pool_rehost.md, deferral D1).  The clause tells the three quiet
  * cases apart, so a structurally idle withhold is not read as a quiet field (standing
@@ -233,7 +235,7 @@ struct WithinEpochCulpritsCounters {
     /// satellite or arc culprit (the writer's end), the DD-carry rebuilds that read one
     /// and what they withheld (the reader's end), both counted only under
     /// carry_invariant.  Reported by networkWithinEpochCulpritWithholdRunEnd
-    /// (filter/NetworkWithinEpochCulprits).
+    /// (src/core/network/qc/WithinEpochCulprits.cpp).
     WithinEpochCulpritTally we_culprit_withhold;
 };
 

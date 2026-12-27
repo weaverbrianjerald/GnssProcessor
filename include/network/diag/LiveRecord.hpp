@@ -19,8 +19,8 @@
  * classification has one owner.
  *
  * Four notes and one observer build an epoch's line:
- *   - NetworkRunTraces::emitEpochStatus notes how the epoch ended (every processed epoch,
- *     a skipped one included, reaches one disposition site);
+ *   - NetworkRunTraces::emitEpochStatus notes how the epoch ended: every skipped epoch reaches it, an emitted one only
+ *     while network.trace_epoch_status is on (networkStashStatus), so with that key off its line has no "disp";
  *   - NetworkRunTraces::emitEvent notes each event;
  *   - networkRingFixDecide notes the integer fixing's links, with network.ring_fix armed: each
  *     link with a float this epoch and whether it is held in this epoch's solve (the state
@@ -78,6 +78,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace spdlog { class logger; }
@@ -169,6 +170,19 @@ struct LiveEpochValues {
     double s0_phase{kLiveNoValue};               ///< The same over every phase row.
     std::vector<LiveStationValues>   stations;   ///< One per header station, in the header's order.
     std::vector<LiveSatelliteValues> satellites; ///< In satellite-id order.
+    /// The wet-delay alarm (network.zwd_climatology_alarm_m), only when armed: the stations' median
+    /// departure from the GPT3 climatology (m), the largest departure (m, signed) and the minutes so far
+    /// with the median beyond the bound.  Written as "zwd":[median,largest,minutes]; absent when unarmed.
+    std::optional<std::array<double, 3>> zwd_clim;
+    /// The lock alarm (network.ring_fix.lock_alarm), only when armed: whether it read this epoch,
+    /// and the satellites it found locked with their mean fractions (cycles), in satellite-id order.
+    /// Written as "lock":[count,{"G12":0.41,...}], "lock":null on an epoch the alarm did not read;
+    /// absent when unarmed.
+    struct Lock {
+        bool read{false};                                      ///< The alarm read this epoch.
+        std::vector<std::pair<std::string, double>> sats;      ///< The locked satellites and their mean fractions.
+    };
+    std::optional<Lock> lock;
 };
 
 /// One event of the epoch, as NetworkRunTraces::emitEvent received it.
@@ -190,7 +204,7 @@ inline constexpr std::size_t kLiveDetailBytes = 200;
 struct LiveEpochLine {
     GnssTime t;                                 ///< The epoch.
     std::string disposition;                    ///< How it ended (empty: not noted).
-    std::optional<int> n_present;               ///< Stations in the solve, from the status row.
+    std::optional<int> n_present;               ///< Stations present, from the status row (a refused one counts).
     std::optional<int> n_clock_sats;            ///< Registered satellite clocks, from the status row.
     std::optional<std::array<double, 4>> user;  ///< Held-out user error: 3D, east, north, up (m).
     std::vector<LiveEvent> events;              ///< The events noted for the epoch.

@@ -5,6 +5,8 @@
 
 #include "products/NetworkProductIO.hpp"
 #include "products/SsrCorrectionStore.hpp"
+#include "products/FileExtension.hpp"
+#include "common/GnssIdentity.hpp"           // systemOfSat (the A records)
 #include "config/GnssConfig.hpp"             // windUpModeOf
 #include "math/TimeUtils.hpp"                // IGS long-name spans on the GPS time scale
 
@@ -14,6 +16,8 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <map>
@@ -21,6 +25,7 @@
 #include <optional>
 #include <regex>
 #include <stdexcept>
+#include <string_view>
 
 namespace GnssProcessor {
 
@@ -29,21 +34,95 @@ std::string windUpModeOf(const GnssConfig& config) {
     return config.accumulatePhaseWindUp() ? kWindUpModeAccumulated : kWindUpModeFractional;
 }
 
+bool satellitePcvAzimuthFromY(const GnssConfig& config) {
+    const auto& mc = config.getModelCorrections();
+    return mc.enable_satellite_pcv && mc.satellite_pcv_azimuth_from_y;
+}
+
 namespace {
 
 /// Split @p line on ',' into raw fields (no trimming; RINEX obs codes and sat
-/// IDs never contain commas, so this is lossless for this format).
-std::vector<std::string> splitCsv(const std::string& line) {
-    std::vector<std::string> out;
+/// IDs never contain commas, so this is lossless for this format).  The fields
+/// are written into @p out, which is reused from line to line so that a field's
+/// string keeps its storage: after every split, out.size() is this line's field
+/// count, so no field of an earlier, longer line remains readable.
+void splitCsv(std::string_view line, std::vector<std::string>& out) {
+    std::size_t n = 0;
     std::size_t start = 0;
     while (true) {
         const std::size_t comma = line.find(',', start);
-        if (comma == std::string::npos) { out.push_back(line.substr(start)); break; }
-        out.push_back(line.substr(start, comma - start));
+        const std::size_t end = (comma == std::string_view::npos) ? line.size() : comma;
+        if (n == out.size()) out.emplace_back();
+        out[n++].assign(line.data() + start, end - start);
+        if (comma == std::string_view::npos) break;
         start = comma + 1;
     }
-    return out;
+    out.resize(n);
 }
+
+// The numeric fields of a record.  std::from_chars reads a field only when it
+// consumes the whole field (and, for a double, gives a normal number or zero);
+// any other field goes to std::stod / std::stoi / std::stoul with the same
+// argument, as before.  A leading space or '+', a hexadecimal or infinite value,
+// trailing text, a subnormal or an out-of-range value therefore keeps its old
+// value or exception.  from_chars and the library's strtod both round correctly,
+// so a field read either way is the same double.
+
+/// std::stod(@p s), read by std::from_chars when the field is a plain number.
+double parseDoubleField(const std::string& s) {
+    double v = 0.0;
+    const char* const first = s.data();
+    const char* const last = first + s.size();
+    const auto r = std::from_chars(first, last, v);
+    if (r.ec == std::errc() && r.ptr == last && (v == 0.0 || std::isnormal(v))) return v;
+    return std::stod(s);
+}
+
+/// std::stoi(@p s), read by std::from_chars when the field is a plain integer.
+int parseIntField(const std::string& s) {
+    int v = 0;
+    const char* const first = s.data();
+    const char* const last = first + s.size();
+    const auto r = std::from_chars(first, last, v);
+    if (r.ec == std::errc() && r.ptr == last) return v;
+    return std::stoi(s);
+}
+
+/// std::stoul(@p s), read by std::from_chars when the field is a plain unsigned integer.
+unsigned long parseULongField(const std::string& s) {
+    unsigned long v = 0;
+    const char* const first = s.data();
+    const char* const last = first + s.size();
+    const auto r = std::from_chars(first, last, v);
+    if (r.ec == std::errc() && r.ptr == last) return v;
+    return std::stoul(s);
+}
+
+/// The rest of an opened file, read in large blocks.  Text mode, as std::getline read it (CRLF arrives as LF).
+std::string readRest(std::ifstream& in) {
+    constexpr std::size_t kBlock = std::size_t{1} << 22;
+    std::string buf;
+    std::vector<char> block(kBlock);
+    while (in.read(block.data(), static_cast<std::streamsize>(kBlock)) || in.gcount() > 0)
+        buf.append(block.data(), static_cast<std::size_t>(in.gcount()));
+    return buf;
+}
+
+/// The lines of a block as std::getline gives them: split at '\n', a last line without one still counts, and a
+/// final '\n' adds no line.
+struct BlockLines {
+    const std::string& buf;
+    std::size_t pos{ 0 };
+
+    bool next(std::string_view& line) {
+        if (pos >= buf.size()) return false;
+        const std::size_t nl = buf.find('\n', pos);
+        const std::size_t end = (nl == std::string::npos) ? buf.size() : nl;
+        line = std::string_view(buf).substr(pos, end - pos);
+        pos = (nl == std::string::npos) ? buf.size() : nl + 1;
+        return true;
+    }
+};
 
 /**
  * @brief Line-at-a-time epoch assembler shared by the batch reader and the tail.
@@ -84,6 +163,10 @@ struct LineAssembler {
     /// fully withheld epoch therefore never attaches to a later epoch.
     NetworkProducerStatus pending_h;
     bool                  pending_h_valid{false};
+    /// The broadcast records (A lines) not yet attached to an epoch.  The producer writes them before the epoch
+    /// block whose C records stamp them, so they attach to the next E record (NetworkProductRecord::brdc_records),
+    /// as the S line does.
+    std::vector<BroadcastEphemeris> pending_brdc;
     /// The declared signal roster block under assembly (E2).
     /// A declaration replaces the previous one wholesale, so the producer writes
     /// every row together and the first @c N record after any non-@c N line
@@ -112,6 +195,8 @@ struct LineAssembler {
     /// Sticky parse-status flag with read()'s *ok semantics: false after any
     /// malformed line or unknown tag; parsing continues past it.
     bool ok{true};
+    /// Epochs completed by their Z record (card RGW version 2).
+    std::size_t epoch_ends{0};
 
     /// Find-or-create the per-satellite solution within the current epoch.  The
     /// returned reference is used immediately by the caller before any further
@@ -120,22 +205,43 @@ struct LineAssembler {
         const auto it = sat_index.find(sat);
         if (it != sat_index.end()) return cur.epoch.sats[it->second];
         sat_index[sat] = cur.epoch.sats.size();
-        NetworkSatSolution s;
-        s.sat = sat;
-        cur.epoch.sats.push_back(std::move(s));
+        cur.epoch.sats.emplace_back().sat = sat;
         return cur.epoch.sats.back();
     }
+
+    /// Satellites of the last completed epoch: the next epoch's vector is reserved at this count.
+    std::size_t sats_reserve{ 0 };
+
+    /// Complete the epoch under assembly into @p completed and start a fresh one.  The fresh epoch's satellite
+    /// vector is reserved at the completed one's count: NetworkSatSolution's maps make its move constructor
+    /// throwing, so a growing vector copies every satellite with all its maps.
+    void completeEpoch(std::optional<NetworkProductRecord>& completed) {
+        sats_reserve = cur.epoch.sats.size();
+        completed = std::move(cur);
+        startEpoch();
+    }
+
+    /// A fresh epoch record, its satellite vector reserved.
+    void startEpoch() {
+        cur = NetworkProductRecord{};
+        cur.epoch.sats.reserve(sats_reserve);
+        sat_index.clear();
+    }
+
+    /// The fields of the line being consumed (see splitCsv: its size is the line's field count).
+    std::vector<std::string> fields;
 
     /// Consume one raw line (with or without a trailing '\r'; never a '\n').
     /// Returns the epoch that was under assembly when this line completes it (an
     /// E or H line flushes its predecessor); nullopt otherwise.
-    std::optional<NetworkProductRecord> consume(const std::string& raw) {
+    std::optional<NetworkProductRecord> consume(std::string_view raw) {
         std::optional<NetworkProductRecord> completed;
-        std::string line = raw;
-        if (!line.empty() && line.back() == '\r') line.pop_back();  // tolerate CRLF
+        std::string_view line = raw;
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);  // tolerate CRLF
         if (line.empty() || line[0] == '#') return completed;
 
-        const std::vector<std::string> f = splitCsv(line);
+        splitCsv(line, fields);
+        const std::vector<std::string>& f = fields;
         if (f.empty() || f[0].empty()) return completed;
         const std::string& tag = f[0];
 
@@ -145,16 +251,15 @@ struct LineAssembler {
         try {
             if (tag == "E") {
                 if (f.size() < 6) { ok = false; return completed; }
-                if (have_cur) completed = std::move(cur);
-                cur = NetworkProductRecord{};
-                sat_index.clear();
+                if (have_cur) completeEpoch(completed);
+                else startEpoch();
                 have_cur = false;
-                cur.epoch.epoch_time.week = std::stoi(f[1]);
-                cur.epoch.epoch_time.tow  = std::stod(f[2]);
-                cur.epoch.iod_ssr         = std::stoi(f[3]);
-                cur.epoch.provider_id     = std::stoi(f[4]);
-                cur.epoch.solution_id     = std::stoi(f[5]);
-                cur.datum_changed         = (f.size() > 6) && (std::stoi(f[6]) != 0);
+                cur.epoch.epoch_time.week = parseIntField(f[1]);
+                cur.epoch.epoch_time.tow  = parseDoubleField(f[2]);
+                cur.epoch.iod_ssr         = parseIntField(f[3]);
+                cur.epoch.provider_id     = parseIntField(f[4]);
+                cur.epoch.solution_id     = parseIntField(f[5]);
+                cur.datum_changed         = (f.size() > 6) && (parseIntField(f[6]) != 0);
                 // Optional affected-constellation set, field 8 (A2).  A field holding '=' is a
                 // key=value token, which the legend lets a reader ignore, never the set.
                 if (f.size() > 7 && f[7].find('=') == std::string::npos)
@@ -180,6 +285,9 @@ struct LineAssembler {
                     cur.declaration_refresh = declaration;
                     decl_fresh              = false;
                 }
+                // The broadcast records written before this epoch (network.emit_brdc_records).
+                if (!pending_brdc.empty()) cur.brdc_records = std::move(pending_brdc);
+                pending_brdc.clear();
                 have_cur = true;
             } else if (tag == "N") {   // declared signal roster
                 if (!decl_block_open) {
@@ -191,7 +299,7 @@ struct LineAssembler {
                 if (!have_cur || f.size() < 3) { ok = false; return completed; }
                 NetworkSatSolution& s = satSolution(f[1]);
                 s.has_clock  = true;
-                s.clock_c0_m = std::stod(f[2]);
+                s.clock_c0_m = parseDoubleField(f[2]);
                 // Optional positional fields: c1 (field 4, B3b), then the post-emit
                 // clock disc counter (field 5, RTA-4).  Self-describing key=value
                 // tokens (iode=, oiod=, oepoch=, ...) follow them (RTF-2).  A
@@ -200,33 +308,35 @@ struct LineAssembler {
                 // file without key=value tokens parses as c1 plus clock disc only.
                 std::size_t k = 3;
                 if (k < f.size() && f[k].find('=') == std::string::npos)
-                    s.clock_c1_m_s = std::stod(f[k++]);                    // drift c1 (B3b)
+                    s.clock_c1_m_s = parseDoubleField(f[k++]);                    // drift c1 (B3b)
                 if (k < f.size() && f[k].find('=') == std::string::npos)   // clock disc (RTA-4)
-                    cur.serialized_disc.clock[f[1]] = std::stoi(f[k++]);
+                    cur.serialized_disc.clock[f[1]] = parseIntField(f[k++]);
                 for (; k < f.size(); ++k) {   // brdc_rts anchor and orbit echo
                     if (f[k].rfind("iode=", 0) == 0) {
-                        s.clock_iode = std::stoi(f[k].substr(5));
+                        s.clock_iode = parseIntField(f[k].substr(5));
                     } else if (f[k].rfind("oiod=", 0) == 0) {
-                        s.orbit_iod_ssr = std::stoi(f[k].substr(5));
+                        s.orbit_iod_ssr = parseIntField(f[k].substr(5));
                     } else if (f[k].rfind("oepoch=", 0) == 0) {
                         const std::string v = f[k].substr(7);
                         const auto colon = v.find(':');
                         if (colon != std::string::npos) {
-                            s.orbit_epoch.week = std::stoi(v.substr(0, colon));
-                            s.orbit_epoch.tow  = std::stod(v.substr(colon + 1));
+                            s.orbit_epoch.week = parseIntField(v.substr(0, colon));
+                            s.orbit_epoch.tow  = parseDoubleField(v.substr(colon + 1));
                         }
                     } else if (f[k].rfind("sigcc=", 0) == 0) {   // combined code-correction σ (M4)
-                        s.sigcc_m = std::stod(f[k].substr(6));
+                        s.sigcc_m = parseDoubleField(f[k].substr(6));
                     } else if (f[k].rfind("rho=", 0) == 0) {     // code/phase correction correlation (M4)
-                        s.rho = std::stod(f[k].substr(4));
+                        s.rho = parseDoubleField(f[k].substr(4));
                     } else if (f[k].rfind("lvl=", 0) == 0) {     // declared level step
-                        s.level_step_m = std::stod(f[k].substr(4));
+                        s.level_step_m = parseDoubleField(f[k].substr(4));
+                    } else if (f[k].rfind("wnd=", 0) == 0) {     // the satellite's wander term
+                        s.wander_m = parseDoubleField(f[k].substr(4));
                     }
                     // Unknown key=value tokens are ignored (forward-compatible).
                 }
             } else if (tag == "B") {
                 if (!have_cur || f.size() < 4) { ok = false; return completed; }
-                satSolution(f[1]).code_bias_m[f[2]] = std::stod(f[3]);
+                satSolution(f[1]).code_bias_m[f[2]] = parseDoubleField(f[3]);
                 // Fields >= 5, in any order: the positional post-emit code disc counter
                 // (RTA-4) and the `isc=` key=value token (RF-0f).  A field containing
                 // '=' is never parsed as the counter, as with the C record's iode=/oiod=
@@ -238,19 +348,19 @@ struct LineAssembler {
                         if (f[k].substr(4) == "obs")
                             satSolution(f[1]).isc_observed.insert(f[2]);
                     } else if (f[k].rfind("lvl=", 0) == 0) {   // R-A: declared follow step
-                        satSolution(f[1]).cb_level_step_m[f[2]] = std::stod(f[k].substr(4));
+                        satSolution(f[1]).cb_level_step_m[f[2]] = parseDoubleField(f[k].substr(4));
                     } else if (f[k].find('=') == std::string::npos && !f[k].empty()) {
                         try {
-                            cur.serialized_disc.code[f[1] + "|" + f[2]] = std::stoi(f[k]);
+                            cur.serialized_disc.code[f[1] + "|" + f[2]] = parseIntField(f[k]);
                         } catch (...) { /* malformed counter: ignored */ }
                     }
                 }
             } else if (tag == "P") {
                 if (!have_cur || f.size() < 6) { ok = false; return completed; }
                 NetworkPhaseBias pb;
-                pb.bias_m            = std::stod(f[3]);
-                pb.signal_integer    = (std::stoi(f[4]) != 0);
-                pb.wide_lane_integer = std::stoi(f[5]);
+                pb.bias_m            = parseDoubleField(f[3]);
+                pb.signal_integer    = (parseIntField(f[4]) != 0);
+                pb.wide_lane_integer = parseIntField(f[5]);
                 // Fields >= 7, in any order: the positional post-emit phase disc counter
                 // (a bare int, RTA-4) and key=value tokens such as the σ token
                 // sigma=<val> (T3d), the hold generation gen=<n> and the chain component
@@ -258,17 +368,17 @@ struct LineAssembler {
                 // S line, so the two forms coexist.
                 for (std::size_t k = 6; k < f.size(); ++k) {
                     if (f[k].rfind("sigma=", 0) == 0)
-                        pb.sigma_m = std::stod(f[k].substr(6));
+                        pb.sigma_m = parseDoubleField(f[k].substr(6));
                     else if (f[k].rfind("sigc=", 0) == 0)   // combined phase-correction σ (M4)
-                        pb.sigc_m = std::stod(f[k].substr(5));
+                        pb.sigc_m = parseDoubleField(f[k].substr(5));
                     else if (f[k].rfind("gen=", 0) == 0)    // hold generation
                         pb.hold_generation =
-                            static_cast<std::uint32_t>(std::stoul(f[k].substr(4)));
+                            static_cast<std::uint32_t>(parseULongField(f[k].substr(4)));
                     else if (f[k].rfind("cmp=", 0) == 0)    // chain component of the bias
                         pb.chain_component =
-                            static_cast<std::uint32_t>(std::stoul(f[k].substr(4)));
+                            static_cast<std::uint32_t>(parseULongField(f[k].substr(4)));
                     else if (f[k].find('=') == std::string::npos)
-                        cur.serialized_disc.phase[f[1] + "|" + f[2]] = std::stoi(f[k]);
+                        cur.serialized_disc.phase[f[1] + "|" + f[2]] = parseIntField(f[k]);
                 }
                 satSolution(f[1]).phase_bias[f[2]] = pb;
             } else if (tag == "R") {   // retro-bump satellite set, per-sat disc (B1)
@@ -279,34 +389,58 @@ struct LineAssembler {
             } else if (tag == "U") {   // per-sat URA quality channel (B1)
                 if (!have_cur || f.size() < 3) { ok = false; return completed; }
                 NetworkSatSolution& s = satSolution(f[1]);
-                s.clock_ura_m = std::stod(f[2]);
+                s.clock_ura_m = parseDoubleField(f[2]);
                 s.has_ura     = true;
             } else if (tag == "K") {   // a station of the link-ionosphere records (card NIW)
                 if (!have_cur || f.size() < 5) { ok = false; return completed; }
                 NetworkProductSite site;
                 site.name = f[1];
-                for (std::size_t a = 0; a < 3; ++a) site.ecef[a] = std::stod(f[2 + a]);
+                for (std::size_t a = 0; a < 3; ++a) site.ecef[a] = parseDoubleField(f[2 + a]);
                 cur.link_sites.push_back(std::move(site));
             } else if (tag == "L") {   // one link's slant ionosphere at this epoch (card NIW)
                 if (!have_cur || f.size() < 6) { ok = false; return completed; }
                 NetworkProductLinkIono link;
                 link.station       = f[1];
                 link.sat           = f[2];
-                link.elevation_deg = std::stod(f[3]);
-                link.iono_m        = std::stod(f[4]);
+                link.elevation_deg = parseDoubleField(f[3]);
+                link.iono_m        = parseDoubleField(f[4]);
                 link.integer       = f[5] == "1";
                 cur.link_iono.push_back(std::move(link));
+            } else if (tag == "W") {   // one station's wet delay at this epoch (card RGW)
+                if (!have_cur || f.size() < 4) { ok = false; return completed; }
+                NetworkProductZwd row;
+                row.station = f[1];
+                row.zwd_m   = parseDoubleField(f[2]);
+                row.std_m   = parseDoubleField(f[3]);
+                cur.zwd.push_back(std::move(row));
+            } else if (tag == "A") {   // a broadcast record the next epoch's C records stamp
+                BroadcastEphemeris eph;
+                if (!brdcRecordFromWire(f, eph)) { ok = false; return completed; }
+                pending_brdc.push_back(std::move(eph));
             } else if (tag == "T" || tag == "Y") {
                 // Reserved for the producer's tile form of the ionosphere (card NIW, option B: a tile header and a
                 // tile's per-satellite plane).  A reader of this build skips them without flagging the stream, so
                 // that form can be added without a second change of the readers.
             } else if (tag == "G") {   // per-epoch wall-clock time of generation (RT0-4)
                 if (!have_cur || f.size() < 3) { ok = false; return completed; }
-                cur.epoch.generation_time.week = std::stoi(f[1]);
-                cur.epoch.generation_time.tow  = std::stod(f[2]);
+                cur.epoch.generation_time.week = parseIntField(f[1]);
+                cur.epoch.generation_time.tow  = parseDoubleField(f[2]);
             } else if (tag == "I") {   // per-epoch solution-generation id (RTA-3)
                 if (!have_cur || f.size() < 2) { ok = false; return completed; }
-                cur.epoch.generation_id = static_cast<uint32_t>(std::stoul(f[1]));
+                cur.epoch.generation_id = static_cast<uint32_t>(parseULongField(f[1]));
+            } else if (tag == "Z") {   // the end of an emitted epoch (card RGW version 2)
+                // Completes the epoch under assembly at once, so a live tail delivers it without waiting for the
+                // next epoch's H or E line.  A Z that names another epoch than the one under assembly (or comes
+                // with none) completes nothing and flags the stream.
+                if (f.size() < 3) { ok = false; return completed; }
+                if (!have_cur || cur.epoch.epoch_time.week != parseIntField(f[1])
+                    || std::abs(cur.epoch.epoch_time.tow - parseDoubleField(f[2])) > 1e-6) {
+                    ok = false;
+                    return completed;
+                }
+                completeEpoch(completed);
+                have_cur = false;
+                ++epoch_ends;
             } else if (tag == "H") {   // epoch-status heartbeat, positional (RTA-10)
                 if (f.size() < 7) { ok = false; return completed; }
                 // An H line always begins a new epoch unit: the producer writes it
@@ -316,17 +450,15 @@ struct LineAssembler {
                 // latency across withheld stretches: the withheld epoch's H both
                 // flushes the previous emitted epoch and surfaces the status.
                 if (have_cur) {
-                    completed = std::move(cur);
-                    cur       = NetworkProductRecord{};
-                    sat_index.clear();
+                    completeEpoch(completed);
                     have_cur = false;
                 }
                 NetworkProducerStatus st;
-                st.time.week        = std::stoi(f[1]);
-                st.time.tow         = std::stod(f[2]);
+                st.time.week        = parseIntField(f[1]);
+                st.time.tow         = parseDoubleField(f[2]);
                 st.state            = NetworkProducerStatus::parseState(f[3]);
-                st.sigma0           = std::stod(f[4]);
-                st.n_sats_published = std::stoi(f[5]);
+                st.sigma0           = parseDoubleField(f[4]);
+                st.n_sats_published = parseIntField(f[5]);
                 st.withheld         = f[6];
                 latest_status   = st;
                 pending_h       = st;
@@ -336,15 +468,16 @@ struct LineAssembler {
                 if (f.size() >= 11) {
                     SbasisContract c;
                     c.present = true;
+                    c.s_line  = std::string(line);   // the line as read, for a token-by-token comparison
                     c.decl.reference_receiver_id = f[1];
-                    c.decl.bias_sign             = std::stod(f[2]);
+                    c.decl.bias_sign             = parseDoubleField(f[2]);
                     c.decl.windup_yaw_model_id   = f[3];
-                    c.decl.amb_datum       = static_cast<SbasisDeclaration::AmbDatum>(std::stoi(f[4]));
-                    c.decl.isb_datum       = static_cast<SbasisDeclaration::IsbDatum>(std::stoi(f[5]));
-                    c.decl.emit_code_bias  = (std::stoi(f[6]) != 0);
-                    c.decl.code_bias_datum = static_cast<SbasisDeclaration::CodeBiasDatum>(std::stoi(f[7]));
-                    c.disc_threshold_m     = std::stod(f[8]);
-                    c.emit_clock_disc      = (std::stoi(f[9]) != 0);
+                    c.decl.amb_datum       = static_cast<SbasisDeclaration::AmbDatum>(parseIntField(f[4]));
+                    c.decl.isb_datum       = static_cast<SbasisDeclaration::IsbDatum>(parseIntField(f[5]));
+                    c.decl.emit_code_bias  = (parseIntField(f[6]) != 0);
+                    c.decl.code_bias_datum = static_cast<SbasisDeclaration::CodeBiasDatum>(parseIntField(f[7]));
+                    c.disc_threshold_m     = parseDoubleField(f[8]);
+                    c.emit_clock_disc      = (parseIntField(f[9]) != 0);
                     c.apriori_product_id   = f[10];
                     // Trailing fields 12+: '<const>:<pivot_sat>' realized-pivot
                     // entries, plus key=value extensions such as 'gid=' / 'stale='
@@ -352,13 +485,17 @@ struct LineAssembler {
                     // (RTA-12).  Unknown shapes are ignored (forward-compatible).
                     for (std::size_t k = 11; k < f.size(); ++k) {
                         if (f[k].rfind("gid=", 0) == 0) {
-                            c.generation_id = static_cast<uint32_t>(std::stoul(f[k].substr(4)));
+                            c.generation_id = static_cast<uint32_t>(parseULongField(f[k].substr(4)));
+                        } else if (f[k].rfind("run=", 0) == 0) {
+                            c.run_count = static_cast<uint32_t>(parseULongField(f[k].substr(4)));
+                        } else if (f[k].rfind("runt=", 0) == 0) {
+                            c.run_start = f[k].substr(5);   // "<week>/<tow>", verbatim
                         } else if (f[k].rfind("stale=", 0) == 0) {
-                            c.staleness_horizon_s = std::stod(f[k].substr(6));
+                            c.staleness_horizon_s = parseDoubleField(f[k].substr(6));
                         } else if (f[k].rfind("cbjump=", 0) == 0) {
-                            c.code_bias_jump_test = (std::stoi(f[k].substr(7)) != 0);
+                            c.code_bias_jump_test = (parseIntField(f[k].substr(7)) != 0);
                         } else if (f[k].rfind("clkset=", 0) == 0) {
-                            c.clock_disc_on_set_change = (std::stoi(f[k].substr(7)) != 0);
+                            c.clock_disc_on_set_change = (parseIntField(f[k].substr(7)) != 0);
                         } else if (f[k].rfind("frame=", 0) == 0) {
                             c.frame_id = f[k].substr(6);
                         } else if (f[k].rfind("cepoch=", 0) == 0) {
@@ -370,25 +507,45 @@ struct LineAssembler {
                         } else if (f[k].rfind("pdr=", 0) == 0) {
                             c.decl.eq34_datum_receiver = f[k].substr(4);   // diagnostic
                         } else if (f[k].rfind("agek=", 0) == 0) {
-                            c.age_scale_k = std::stod(f[k].substr(5));      // age-scaling coeff (M4)
+                            c.age_scale_k = parseDoubleField(f[k].substr(5));      // age-scaling coeff (M4)
                         } else if (f[k].rfind("discfrac=", 0) == 0) {
-                            c.disc_threshold_frac_cycles = std::stod(f[k].substr(9));  // per-λ jump gate (H3)
+                            c.disc_threshold_frac_cycles = parseDoubleField(f[k].substr(9));  // per-λ jump gate (H3)
                         } else if (f[k].rfind("discpv=", 0) == 0) {
-                            c.disc_phase_visible_min_sats = std::stoi(f[k].substr(7));  // phase-visible step test
+                            c.disc_phase_visible_min_sats = parseIntField(f[k].substr(7));  // phase-visible step test
                         } else if (f[k].rfind("discscope=", 0) == 0) {
                             c.disc_mark_scope_channel = (f[k].substr(10) == "channel");  // disc mark scope
                         } else if (f[k].rfind("dmscope=", 0) == 0) {
                             c.datum_mark_clock_scope = (f[k].substr(8) == "clock");  // datum-change mark scope
+                        } else if (f[k].rfind("cbsetskip=", 0) == 0) {
+                            c.code_disc_skip_set_change = (f[k].substr(10) == "1");  // code set-change term dropped
                         } else if (f[k].rfind("liono=", 0) == 0) {
                             c.link_iono = (f[k].substr(6) == "1");  // the K and L records (card NIW)
+                        } else if (f[k].rfind("zwd=", 0) == 0) {
+                            c.zwd = (f[k].substr(4) == "1");        // the K and W records (card RGW)
+                        } else if (f[k].rfind("tropo=", 0) == 0) {
+                            c.tropo = f[k].substr(6);               // the wet delays' posture, verbatim (card RGW)
+                        } else if (f[k].rfind("zend=", 0) == 0) {
+                            c.epoch_end = (f[k].substr(5) == "1");  // the Z record (card RGW version 2)
+                        } else if (f[k].rfind("wnd=", 0) == 0) {
+                            c.wander_term = (f[k].substr(4) == "1");   // the C records' wnd= token
+                        } else if (f[k].rfind("brdcrec=", 0) == 0) {
+                            c.brdc_records = (f[k].substr(8) == "1");  // the A records
                         } else if (f[k].rfind("wumode=", 0) == 0) {
                             // Wind-up mode the producer ran, stored verbatim so a mode a
                             // later build adds survives a round trip.  Dispatched here,
                             // ahead of the ':' pivot fallback, like the other
                             // key=value tokens.
                             c.windup_mode = f[k].substr(7);
+                        } else if (f[k].rfind("satpcvaz=", 0) == 0) {
+                            c.sat_pcv_azimuth_from_y = (f[k].substr(9) == "y");  // the satellite PCV tables' azimuth
+                        } else if (f[k].rfind("galsrc=", 0) == 0) {
+                            c.galileo_source = f[k].substr(7);   // Galileo message of a brdc: wire, verbatim
+                        } else if (f[k].rfind("brdcfeed=", 0) == 0) {
+                            c.brdc_feed = f[k].substr(9);        // feed rule of a brdc: wire, verbatim
+                        } else if (f[k].rfind("brdcswitch=", 0) == 0) {
+                            c.brdc_switch_delay_s = parseDoubleField(f[k].substr(11));   // the network's switch delay
                         } else if (f[k].rfind("pbhold=", 0) == 0) {
-                            const int ph = std::stoi(f[k].substr(7));
+                            const int ph = parseIntField(f[k].substr(7));
                             c.emit_pb_hold = (ph != 0);               // phase-bias hold
                             c.emit_pb_hold_phase_clock = (ph == 2);   // phase-clock mode
                             // pbhold=4 (the removed block member) still reads as a
@@ -457,16 +614,79 @@ struct LineAssembler {
         std::optional<NetworkProductRecord> completed;
         closeDeclBlock();   // a trailing N block still becomes the reader's current one
         if (have_cur) {
-            completed = std::move(cur);
-            cur = NetworkProductRecord{};
-            sat_index.clear();
+            completeEpoch(completed);
             have_cur = false;
         }
         return completed;
     }
 };
 
+/// A GnssTime as <week>:<tow>, the tow with the shortest decimal that parses back to it.
+std::string wireTime(const GnssTime& t) {
+    return fmt::format("{}:{}", t.week, t.tow);
+}
+
+/// Parse <week>:<tow>; false without the colon or on a number that does not parse (std::stoi / std::stod throw).
+bool parseWireTime(const std::string& s, GnssTime& t) {
+    const auto colon = s.find(':');
+    if (colon == std::string::npos) return false;
+    t.week = parseIntField(s.substr(0, colon));
+    t.tow  = parseDoubleField(s.substr(colon + 1));
+    return true;
+}
+
+/// The A line's field count: the tag, 8 identity and time fields, 15 orbital elements, 3 clock terms, 2 group
+/// delays and the fit interval.
+constexpr std::size_t kBrdcRecordFields = 1 + 8 + 15 + 3 + 2 + 1;
+
 } // namespace
+
+// ===========================================================================
+// The stamped broadcast records (A lines, network.emit_brdc_records)
+// ===========================================================================
+
+std::string nbpNavigationName(const std::string& apriori_product_id) {
+    if (!isNbpAprioriId(apriori_product_id)) return {};
+    const std::string rest = apriori_product_id.substr(std::strlen(kNbpAprioriPrefix));
+    const auto first = rest.find('|');
+    if (first == std::string::npos) return {};
+    const auto second = rest.find('|', first + 1);
+    return rest.substr(first + 1, second == std::string::npos ? std::string::npos : second - first - 1);
+}
+
+std::string brdcRecordToWire(const BroadcastEphemeris& eph) {
+    const KeplerianEphemeris& k = eph.kepler;
+    std::string line = fmt::format("A,{},{},{},{},{},{},{},{}", eph.satellite, eph.iode, eph.iodc, eph.health,
+                                   eph.data_source, wireTime(k.toe), wireTime(k.toc),
+                                   eph.has_transmission_time ? wireTime(eph.transmission_time) : std::string("-"));
+    for (const double v : { k.sqrt_a, k.e, k.i0, k.idot, k.omega0, k.omega_dot, k.omega, k.m0, k.delta_n, k.crs, k.crc,
+                            k.cus, k.cuc, k.cis, k.cic, k.af0, k.af1, k.af2, k.tgd0, k.tgd1, eph.fit_interval })
+        line += fmt::format(",{}", v);
+    return line;
+}
+
+bool brdcRecordFromWire(const std::vector<std::string>& f, BroadcastEphemeris& out) {
+    if (f.size() != kBrdcRecordFields || f[0] != "A" || f[1].empty()) return false;
+    const System sys = systemOfSat(f[1]);
+    if (sys != System::GPS && sys != System::Galileo && sys != System::BeiDou && sys != System::QZSS) return false;
+    out = BroadcastEphemeris{};
+    out.satellite   = f[1];
+    out.system      = sys;
+    out.iode        = parseIntField(f[2]);
+    out.iodc        = parseIntField(f[3]);
+    out.health      = parseIntField(f[4]);
+    out.data_source = parseIntField(f[5]);
+    KeplerianEphemeris& k = out.kepler;
+    if (!parseWireTime(f[6], k.toe) || !parseWireTime(f[7], k.toc)) return false;
+    out.has_transmission_time = (f[8] != "-");
+    if (out.has_transmission_time && !parseWireTime(f[8], out.transmission_time)) return false;
+    double* const fields[] = { &k.sqrt_a, &k.e, &k.i0, &k.idot, &k.omega0, &k.omega_dot, &k.omega, &k.m0,
+                               &k.delta_n, &k.crs, &k.crc, &k.cus, &k.cuc, &k.cis, &k.cic, &k.af0, &k.af1, &k.af2,
+                               &k.tgd0, &k.tgd1, &out.fit_interval };
+    std::size_t i = 9;
+    for (double* v : fields) *v = parseDoubleField(f[i++]);
+    return true;
+}
 
 // ===========================================================================
 // NetworkProductWriter
@@ -527,6 +747,8 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
         out_ << ',' << cst << ':' << sat;
     if (contract.generation_id != 0)          // only when armed, for byte-identity (RTA-3)
         out_ << ",gid=" << contract.generation_id;
+    if (contract.run_count != 0)              // the producer run and its first epoch, with the id only
+        out_ << ",run=" << contract.run_count << ",runt=" << contract.run_start;
     if (contract.staleness_horizon_s > 0.0)   // only when armed, for byte-identity (RTA-11)
         out_ << ",stale=" << fmt::format("{}", contract.staleness_horizon_s);
     if (contract.code_bias_jump_test)         // only when armed (byte-identity)
@@ -619,6 +841,11 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
     // when armed, so a producer without it writes the S line byte-for-byte.
     if (contract.datum_mark_clock_scope)
         out_ << ",dmscope=clock";
+    // A code channel's satellite set change stepped no code counter
+    // (network.code_disc_skip_set_change, time-linked code datum): a replay-emitter rule,
+    // written only when armed, so a producer without it writes the S line byte-for-byte.
+    if (contract.code_disc_skip_set_change)
+        out_ << ",cbsetskip=1";
     // The emitted phase bias is held at the first value of its generation
     // (network.emit_pb_hold), so a P record's bias_m is constant over a
     // generation, not a per-epoch estimate.  This governs how the whole phase-bias
@@ -644,9 +871,37 @@ void NetworkProductWriter::writeSLine_(const SbasisContract& contract) {
     // token skips it.
     if (!contract.windup_mode.empty())
         out_ << ",wumode=" << contract.windup_mode;
+    // The satellite PCV tables were read at the azimuth the ANTEX format defines; written only when so, and a file
+    // without the token is of the mirror image.
+    if (contract.sat_pcv_azimuth_from_y)
+        out_ << ",satpcvaz=y";
+    // The Galileo message of a broadcast orbit and clock a priori (network.brdc_galileo_source); written only when set.
+    if (!contract.galileo_source.empty())
+        out_ << ",galsrc=" << contract.galileo_source;
+    // The feed rule of a broadcast orbit and clock a priori (network.brdc_feed) and the network's switch delay;
+    // written only when the rule is not the default (toc).
+    if (!contract.brdc_feed.empty())
+        out_ << ",brdcfeed=" << contract.brdc_feed << ",brdcswitch=" << fmt::format("{:g}", contract.brdc_switch_delay_s);
     // The product carries the K and L records (network.emit_link_iono, card NIW); written only when armed.
     if (contract.link_iono)
         out_ << ",liono=1";
+    // The product carries the K and W records and the posture of the wet delays (network.emit_zwd, card RGW);
+    // written only when armed.
+    if (contract.zwd)
+        out_ << ",zwd=1";
+    if (!contract.tropo.empty())
+        out_ << ",tropo=" << contract.tropo;
+    // The product ends each emitted epoch with a Z record (network.emit_epoch_end, card RGW version 2); written
+    // only when armed.
+    if (contract.epoch_end)
+        out_ << ",zend=1";
+    // The C records carry the satellites' wander term (network.emit_wander_term); written only when armed.
+    if (contract.wander_term)
+        out_ << ",wnd=1";
+    // The product carries the stamped broadcast records, the A records (network.emit_brdc_records); written only
+    // when armed.
+    if (contract.brdc_records)
+        out_ << ",brdcrec=1";
     out_ << '\n';
 }
 
@@ -660,6 +915,25 @@ void NetworkProductWriter::writeLinkIono(const std::vector<NetworkProductSite>& 
     for (const NetworkProductLinkIono& l : links)
         out_ << fmt::format("L,{},{},{:.2f},{:.6f},{}\n", l.station, l.sat, l.elevation_deg, l.iono_m,
                             l.integer ? 1 : 0);
+}
+
+void NetworkProductWriter::writeZwd(const std::vector<NetworkProductZwd>& rows) {
+    if (!out_) return;
+    // The text of network_zwd.csv's two columns (card RGW), so the wire and the trace hold the same doubles.
+    for (const NetworkProductZwd& r : rows)
+        out_ << fmt::format("W,{},{:.6f},{:.6e}\n", r.station, r.zwd_m, r.std_m);
+}
+
+void NetworkProductWriter::writeEpochEnd(int week, double tow) {
+    if (!out_) return;
+    out_ << "Z," << week << ',' << fmt::format("{}", tow) << '\n';   // the E line's own format for the epoch
+}
+
+std::size_t NetworkProductWriter::writeBrdcRecord(const BroadcastEphemeris& eph) {
+    if (!out_) return 0;
+    const std::string line = brdcRecordToWire(eph);
+    out_ << line << '\n';
+    return line.size() + 1;
 }
 
 void NetworkProductWriter::writeContract(const SbasisContract& contract) {
@@ -706,7 +980,10 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
     out_ << "# fields in [] are optional (present only when the producing toggle is armed);\n"
             "# 'key=value' tokens are self-describing; unknown keys are ignorable.\n"
             "# E,week,tow,iod_ssr,provider_id,solution_id,datum_changed[,datum_consts]\n"
-            "# C,sat,clock_c0_m[,clock_c1_m_s[,clock_disc]][,iode=<n>[,oiod=<n>][,oepoch=<week>:<tow>]][,sigcc=<m>[,rho=<r>]][,lvl=<m>]\n"
+            "# C,sat,clock_c0_m[,clock_c1_m_s[,clock_disc]][,iode=<n>[,oiod=<n>][,oepoch=<week>:<tow>]][,sigcc=<m>[,rho=<r>]][,lvl=<m>]"
+         // The wander term (network.emit_wander_term), declared only on a stream whose contract arms it (as dmscope=).
+         << ((contract && contract->wander_term) ? "[,wnd=<m>]" : "")
+         << "\n"
             "# B,sat,signal,code_bias_m[,code_disc][,isc=obs][,lvl=<m>]\n"
             "# P,sat,signal,bias_m,signal_integer,wide_lane_integer[,phase_disc][,sigma=<m>][,sigc=<m>][,gen=<n>]\n"
             "# G,week,tow                    (RT0-4 wall-clock time-of-generation)\n"
@@ -725,8 +1002,17 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
          // to the build before the token; the declaration still names every token the
          // stream can carry.
          << ((contract && contract->datum_mark_clock_scope) ? "[,dmscope=clock]" : "")
+         // The code set-change skip, declared only on a stream whose contract arms it (as dmscope=).
+         << ((contract && contract->code_disc_skip_set_change) ? "[,cbsetskip=1]" : "")
          << "[,pbhold=<1|2|3>][,wumode=<off|fractional|accumulated>]"
+         << ((contract && contract->sat_pcv_azimuth_from_y) ? "[,satpcvaz=y]" : "")
          << ((contract && contract->link_iono) ? "[,liono=1]" : "")
+         << ((contract && contract->zwd) ? "[,zwd=1][,tropo=<a priori>/<mapping>/<gradients>]" : "")
+         << ((contract && contract->epoch_end) ? "[,zend=1]" : "")
+         << ((contract && !contract->galileo_source.empty()) ? "[,galsrc=<source>]" : "")
+         << ((contract && !contract->brdc_feed.empty()) ? "[,brdcfeed=<rule>,brdcswitch=<s>]" : "")
+         << ((contract && contract->wander_term) ? "[,wnd=1]" : "")
+         << ((contract && contract->brdc_records) ? "[,brdcrec=1]" : "")
          << "   (B6 S-basis contract)\n"
             "# N,constellation,band_digit[,ph=<sig>[+<sig>...]][,co=<sig>[+<sig>...]]"
             "[,comp=<sig>[+<sig>...]][,dph=<sig>][,dco=<sig>]"
@@ -734,10 +1020,27 @@ void NetworkProductWriter::writeHeader_(const SbasisContract* contract) {
             " REPLACES the previous declaration wholesale)\n";
     // The link-ionosphere records (network.emit_link_iono, card NIW), declared only when armed so a producer without
     // them writes the legend byte-for-byte.
-    if (contract && contract->link_iono)
-        out_ << "# K,station,ecef_x_m,ecef_y_m,ecef_z_m   (a station of the L records; in the first emitted epoch's block)\n"
-                "# L,station,sat,elevation_deg,iono_total_m,integer   (one link's slant ionosphere on GPS L1 at this"
+    // The wet-delay records (network.emit_zwd, card RGW) likewise: K names the stations of either.
+    const bool link_iono = contract && contract->link_iono;
+    const bool zwd = contract && contract->zwd;
+    if (link_iono || zwd)
+        out_ << "# K,station,ecef_x_m,ecef_y_m,ecef_z_m   (a station of the "
+             << (link_iono && zwd ? "L and W" : link_iono ? "L" : "W")
+             << " records; in the first emitted epoch's block)\n";
+    if (link_iono)
+        out_ << "# L,station,sat,elevation_deg,iono_total_m,integer   (one link's slant ionosphere on GPS L1 at this"
                 " epoch; integer 1 when the network holds the link's integers)\n";
+    if (zwd)
+        out_ << "# W,station,zwd_m,std_m   (a station's zenith wet delay and its formal sigma at this epoch)\n";
+    // The epoch-end record (network.emit_epoch_end, card RGW version 2), declared only when armed.
+    if (contract && contract->epoch_end)
+        out_ << "# Z,week,tow   (the end of an emitted epoch: a live reader completes the epoch here)\n";
+    // The stamped broadcast records (network.emit_brdc_records), declared only when armed.
+    if (contract && contract->brdc_records)
+        out_ << "# A,sat,iode,iodc,health,data_source,toe,toc,ttom,sqrt_a,e,i0,idot,omega0,omega_dot,omega,m0,"
+                "delta_n,crs,crc,cus,cuc,cis,cic,af0,af1,af2,tgd0,tgd1,fit   (a broadcast record the next epoch's C "
+                "records stamp; times <week>:<tow> on the record's own scale, ttom - when absent; written before the "
+                "first epoch that stamps it and again after each periodic re-broadcast)\n";
 }
 
 std::size_t NetworkProductWriter::writeSignalDeclaration(
@@ -837,6 +1140,10 @@ void NetworkProductWriter::write(const NetworkSolutionEpoch& sol, bool datum_cha
             // wire is byte-identical.
             if (s.level_step_m != 0.0 && std::isfinite(s.level_step_m))
                 out_ << ",lvl=" << fmt::format("{}", s.level_step_m);
+            // The satellite's wander term (network.emit_wander_term): written only when positive and finite, so a
+            // wire without the key is byte-identical.
+            if (s.wander_m > 0.0 && std::isfinite(s.wander_m))
+                out_ << ",wnd=" << fmt::format("{}", s.wander_m);
             out_ << '\n';
         }
         for (const auto& [signal, bias_m] : s.code_bias_m) {
@@ -922,8 +1229,23 @@ std::vector<NetworkProductRecord> NetworkProductReader::read(const std::string& 
     assembler.track_contract = (contract_out != nullptr);
     assembler.track_statuses = (statuses_out != nullptr);
 
-    std::string line;
-    while (std::getline(in, line))
+    // The file in large blocks, its lines as std::getline gave them.
+    const std::string text = readRest(in);
+    BlockLines lines{ text };
+    std::string_view line;
+    // Every record begins with an E line of six fields or more, so those lines bound the record count.  Reserving
+    // it keeps the vector from growing: NetworkProductRecord's move constructor can throw (std::map, std::set), so
+    // growth would copy every record read so far.
+    {
+        std::size_t e_lines = 0;
+        BlockLines count{ text };
+        while (count.next(line))
+            if (line.size() > 1 && line[0] == 'E' && line[1] == ',' &&
+                std::count(line.begin(), line.end(), ',') >= 5)
+                ++e_lines;
+        out.reserve(e_lines);
+    }
+    while (lines.next(line))
         if (auto rec = assembler.consume(line)) out.push_back(std::move(*rec));
     if (auto rec = assembler.finish()) out.push_back(std::move(*rec));
 
@@ -1034,6 +1356,14 @@ bool NetworkProductReader::checkContract(const SbasisContract& file,
         note(fmt::format("windup_mode: file '{}' vs expected '{}' (a different carrier-phase "
                          "frame, absorbed by the ambiguities and invisible in the residuals)",
                          file.windup_mode, expected.windup_mode));
+    // The azimuth of the satellite PCV tables, compared in both directions: a file without the token was made with the
+    // mirror image.  The two sides then model one signal of a satellite with an azimuth-dependent table differently,
+    // and the consumer's ambiguities, clocks and phase-noise states absorb most of it.
+    if (file.sat_pcv_azimuth_from_y != expected.sat_pcv_azimuth_from_y)
+        note(fmt::format("sat_pcv_azimuth_from_y: file {} vs expected {} (the satellite antenna's phase-center tables are "
+                         "read at mirrored azimuths on the two sides; model_corrections.satellite_pcv_azimuth_from_y must "
+                         "be the network's)",
+                         file.sat_pcv_azimuth_from_y, expected.sat_pcv_azimuth_from_y));
     if (file.decl.amb_datum != expected.decl.amb_datum)       note("amb_datum differs");
     if (file.decl.isb_datum != expected.decl.isb_datum)       note("isb_datum differs");
     if (file.decl.emit_code_bias != expected.decl.emit_code_bias)
@@ -1121,6 +1451,11 @@ bool NetworkProductReader::checkContract(const SbasisContract& file,
     if (file.datum_mark_clock_scope != expected.datum_mark_clock_scope)
         note(fmt::format("datum_mark_clock_scope: file {} vs expected {}",
                          file.datum_mark_clock_scope, expected.datum_mark_clock_scope));
+    // The code set-change skip: a mismatch means the producer stepped the code counters at a
+    // different set of channel changes than the replay reconstructs.
+    if (file.code_disc_skip_set_change != expected.code_disc_skip_set_change)
+        note(fmt::format("code_disc_skip_set_change: file {} vs expected {}",
+                         file.code_disc_skip_set_change, expected.code_disc_skip_set_change));
     // The emit-side phase-bias hold.  This is not a replay-emitter
     // parameter but a statement about how the P records are read: when held, a
     // bias_m is constant over a generation and a phase_disc bump carries no value
@@ -1176,6 +1511,36 @@ bool NetworkProductReader::checkContract(const SbasisContract& file,
     return ok;
 }
 
+uint32_t NetworkProductReader::headRunCount(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return 0;
+    constexpr std::size_t kHeadBytes = 1u << 20;   // the header's S line is within the first lines
+    std::size_t read = 0;
+    std::string line;
+    std::vector<std::string> f;
+    while (read < kHeadBytes && std::getline(in, line)) {
+        read += line.size() + 1;
+        if (line.rfind("S,", 0) != 0) continue;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        splitCsv(line, f);
+        for (std::size_t k = 11; k < f.size(); ++k)
+            if (f[k].rfind("run=", 0) == 0) {
+                try {
+                    return static_cast<uint32_t>(parseULongField(f[k].substr(4)));
+                } catch (const std::exception&) {
+                    return 0;
+                }
+            }
+        return 0;
+    }
+    return 0;
+}
+
+uint32_t NetworkProductReader::nextRunCount(uint32_t snapshot_run, uint32_t replaced_file_run) {
+    if (snapshot_run == 0) return 1;
+    return std::max(snapshot_run, replaced_file_run) + 1;
+}
+
 NetworkProductEmitter NetworkProductReader::makeReplayEmitter(const SbasisContract& contract) {
     // With present=false (v1 file, no S line) the SbasisContract defaults apply: the
     // emitter's default threshold, no clock-disc channel, no staleness horizon, and
@@ -1189,6 +1554,7 @@ NetworkProductEmitter NetworkProductReader::makeReplayEmitter(const SbasisContra
                             contract.disc_mark_scope_channel,    // disc mark scope
                             contract.disc_phase_visible_min_sats);   // phase-visible step test
     e.setDatumMarkClockScope(contract.datum_mark_clock_scope);       // datum-change mark scope, dmscope=
+    e.setCodeDiscSkipSetChange(contract.code_disc_skip_set_change);  // code set-change term dropped, cbsetskip=
     return e;
 }
 
@@ -1271,8 +1637,10 @@ struct NetworkProductTail::Impl {
         offset = 0;
         partial.clear();
         skip_to_newline = false;
+        const bool keep_statuses = assembler.track_statuses;
         assembler = LineAssembler{};
         assembler.track_contract = true;
+        assembler.track_statuses = keep_statuses;
         emitter = NetworkProductEmitter{};
         emitter_from_contract  = false;
         warned_default_emitter = false;
@@ -1321,6 +1689,14 @@ bool                  NetworkProductTail::healthy() const  { return impl_->assem
 std::size_t           NetworkProductTail::epochsDelivered() const { return impl_->delivered; }
 std::optional<NetworkProducerStatus> NetworkProductTail::lastStatus() const {
     return impl_->assembler.latest_status;   // reset with the assembler on rotation (RTA-10)
+}
+
+void NetworkProductTail::keepStatuses() { impl_->assembler.track_statuses = true; }
+
+std::vector<NetworkProducerStatus> NetworkProductTail::takeStatuses() {
+    std::vector<NetworkProducerStatus> out;
+    out.swap(impl_->assembler.statuses);
+    return out;
 }
 
 std::vector<NetworkProductRecord> NetworkProductTail::poll() {
@@ -1372,11 +1748,15 @@ std::vector<NetworkProductRecord> NetworkProductTail::poll() {
     }
 
     // Hand every complete line to the shared assembler; the partial trailing
-    // line stays buffered until its newline arrives on a later poll.
+    // line stays buffered until its newline arrives on a later poll.  The lines
+    // are read from a moving start and the consumed bytes erased once, after the
+    // loop: erasing each line from the front copies the rest of the buffer, which
+    // for one poll of a whole finished file grows with the square of its size.
+    std::size_t start = 0;
     std::size_t nl_pos;
-    while ((nl_pos = im.partial.find('\n')) != std::string::npos) {
-        const std::string line = im.partial.substr(0, nl_pos);
-        im.partial.erase(0, nl_pos + 1);
+    while ((nl_pos = im.partial.find('\n', start)) != std::string::npos) {
+        const std::string line = im.partial.substr(start, nl_pos - start);
+        start = nl_pos + 1;
         if (auto rec = im.assembler.consume(line)) out.push_back(std::move(*rec));
         // First S contract: adopt the producer's replay-emitter construction, but
         // only while no epoch has been replayed yet, because the emitter carries
@@ -1395,6 +1775,7 @@ std::vector<NetworkProductRecord> NetworkProductTail::poll() {
             }
         }
     }
+    im.partial.erase(0, start);
     return out;
 }
 
@@ -1460,7 +1841,7 @@ std::string aprioriIdentityForWindow(const std::vector<std::filesystem::path>& p
         std::vector<std::string> all, in_force;
         bool parsed_all = true;
         for (const auto& p : product_paths) {
-            if (p.extension().string() != ext) continue;
+            if (!hasFileExtension(p, ext)) continue;
             const std::string name = p.filename().string();
             all.push_back(name);
             double s = 0.0, e = 0.0;

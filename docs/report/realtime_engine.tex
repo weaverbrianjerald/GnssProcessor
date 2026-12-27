@@ -1,22 +1,12 @@
 % ============================================================
 %  Real-time engine
-%  Streaming architecture: NTRIP transport, RTCM/MSM decode,
-%  observation/SSR time synchronisation, per-epoch RT update.
-%
-%  Sources: src/core/realtime/{RealTimeEngine,RealTimeEngineAdmit,
-%  RealTimeEngineIngest,RealTimeEngineInit,RealTimeEnginePrepare,
-%  RealTimeEngineScreen,RealTimeEngineSlipQc,RealTimeEngineSsrBreaks,
-%  RealTimeEngineSsrDiag,RealTimeEngineEstimate,RealTimeEngineStateSnap,
-%  InnovationScreen,EphemerisJumpLedger,PbDiscCarryLedger,
-%  PbStepTranslateLedger,AmbLevelCheck,ConsumerSatTrace,RtStateSnapshot,
-%  NtripClient,TcpClient,RtcmStreamReader}.cpp,
-%  include/realtime/{EpochCadence,PbHoldLedger}.hpp,
-%  src/core/rtcm/{RtcmParser,RtcmMsmDecoder,
-%  RtcmSsrDecoder,RtcmNavDecoder,RtcmSignalMap}.cpp, src/core/sbf/{SbfStreamReader,
-%  SbfParser,Meas3Decoder,SbfSignalMap,SubframeAssembler}.cpp,
-%  src/core/app/ApplicationRealtime.cpp, src/core/math/{TimeUtils,
-%  Coordinates}.cpp, src/core/rinex/RinexParser.cpp,
-%  src/core/products/{SsrCorrectionStore,LiveEphemerisStore}.cpp.
+%  First the drivers of the engine.  Then the way of a stream from
+%  the received bytes to the observations of one epoch: connections,
+%  messages, stream time, epoch assembly, broadcast ephemerides,
+%  corrections, a priori position.  Then one epoch of the engine,
+%  its optional tests in the order of the epoch's steps, the
+%  positions between network epochs, the filter-state snapshot, and
+%  the assessment of a run.  The code notes name the source files.
 % ============================================================
 \documentclass[main.tex]{subfiles}
 \begin{document}
@@ -24,1071 +14,1034 @@
 
 \section{Real-time engine}\label{sec:rt}
 
-The real-time path reuses the estimator, measurement model and state
-manager of post-processing and reorganises the control flow around a
-\emph{streaming} contract.  Complete RTCM\,3 (or SBF) frames arrive one
-at a time from a file or a network socket and are decoded into
-observations, corrections and broadcast ephemeris.  A buffered epoch
-passes through the \dcref{sec:kf}{Kalman-filter} predict/update cycle as
-soon as its boundary is detected.  Post-processing iterates a closed
-list of epochs in time order with the full orbit and clock product set
-on disk; the engine sees each epoch once, receives corrections that may
-lead or lag the observations, and cannot look ahead.  The entry point is
-\texttt{Application::runRealTime} (\texttt{src/core/app/Application\-Realtime.cpp}),
-which constructs a \texttt{RealTimeEngine}
-(\texttt{src/core/realtime/RealTimeEngine.cpp}) and drives it from a
-single-threaded multi-source poll loop.  The engine takes its input
-through the frame feeds \texttt{feedRtcmFrame} and \texttt{feedSbfFrame};
-at stream end \texttt{flush} processes whatever epochs are still
-buffered.  This section covers the parts specific to that path.  The estimation mathematics, the observation
-equations and the SSR correction model are documented elsewhere and are
-only cross-referenced here.
+Epoch by epoch, the real-time engine estimates the position of one receiver. It sees each epoch once and cannot look
+ahead. It shares the filter, the measurement model, and the state manager with post-processing.
 
-\subsection{Streaming control flow}\label{sec:rt-flow}
+Five drivers feed the engine (\Cref{sec:rt-drivers}). One of them, the \emph{real-time run}, reads live or recorded
+streams. After the drivers, the chapter follows a stream from the received bytes to the input of one epoch
+(\dcref{fig:rt-stream}{the figure of the streams}). From \Cref{sec:rt-epoch} on, it describes the engine itself,
+whatever the driver.
 
-The poll loop holds one \texttt{RealtimeStream} per logical source and
-services the sources in turn without blocking on any one of them:
+% ------------------------------------------------------------
+\subsection{Drivers of the engine}\label{sec:rt-drivers}
+
+A \emph{driver} collects observations and corrections and calls the engine once per epoch. Of the five drivers in
+\Cref{tab:rt-drivers}, the real-time run works with any receiver. The other four belong to the network estimator
+(\dcref{sec:net}{the chapter on the network estimator}), which computes satellite corrections from the data of many
+stations. It writes them to a \emph{product file} (\dcref{sec:net-wire-contract}{the section on the product file}). These
+four run the engine as a \emph{user}, a receiver that works with the network's corrections
+(\dcref{sec:net-user}{the chapter on the user of the network's corrections}).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}@{}}
+\toprule
+Driver & Observations & Corrections & Selected by \\
+\midrule
+real-time run & receiver stream, live or recorded & corrections stream, product file, or both
+  & \texttt{app\_mode} set to \texttt{real\_time} \\ \addlinespace
+built-in user & data of the test station, aligned with the network & those of the running network
+  & \texttt{network.closed\_loop.enable} (default off, on in the reference configurations) \\ \addlinespace
+replay & file of the test station & finished product file
+  & \texttt{network.closed\_loop.replay\_products\_path} (default empty) \\ \addlinespace
+live user & receiver stream & product file while the network writes it
+  & the same path and \texttt{network.closed\_loop.live} (default off) \\ \addlinespace
+station user & withheld data of a network station & those of the running network
+  & \texttt{network.station\_verdict\_return} (default off, on in the reference configurations) \\
+\bottomrule
+\end{tabular}
+\caption{Drivers of the engine.}
+\label{tab:rt-drivers}
+\end{table}
+
+The built-in user, the replay, and the live user are the same user with three kinds of input. This user works at the
+\emph{test station}, which the network leaves out of its solution. The configuration file of the network also configures
+the user (\dcref{sec:ssr-netuser}{the section on its configuration}). The network calls its built-in user after it has
+written the products of an epoch, so this user applies the corrections of its own epoch.
+
+The \emph{station user} is the same user with a static position. It checks the data of a station that the network has taken
+out, before this station returns (\dcref{sec:sta-return}{the section on the return of a station}). The reference
+configurations use the built-in user and the station user. Both work on the RINEX files of the network run.
+
+\paragraph{Replay of stored corrections.}
+With \texttt{network.closed\_loop.replay\_products\_path} set, the program runs the user in place of the network. The
+replay reads the whole product file and the observations of the test station. From the first record on, it treats each
+epoch in three steps:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item It takes every record of the network up to the time of the epoch, in the order of the file. A later record stays out.
+\item It passes these records to its correction store through an emitter like that of the network. The emitter takes the
+      discontinuity counters from the file (\dcref{sec:net-wire-contract}{the section on the product file}).
+\item The engine processes the epoch.
+\end{enumerate}
+The user therefore receives what a live reader of the file would have received.
+
+\paragraph{Live user.}
+The live user joins the messages of its receiver into epochs (\Cref{sec:rt-epochs}) and reads the product file while the
+network writes it. An epoch can arrive before the network's record of the same time. With
+\texttt{network.closed\_loop.epoch\_wait\_s} above zero (default 0) the user holds the epoch until the record arrives. This
+wait counts in observation time, so a replay reproduces it. The user skips the epoch in three cases:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
-\item a \emph{primary} stream carrying rover observations (RTCM\,3 MSM
-      or Septentrio SBF, from a file replay, an NTRIP mountpoint, or a
-      raw TCP socket);
-\item an optional \emph{corrections} stream (typically an IGS-RTS NTRIP
-      mountpoint carrying SSR);
-\item an optional \emph{ephemeris} stream (broadcast nav for an
-      obs-only station that does not co-broadcast 1019/1020/\ldots).
+\item The wait ends without a record of the epoch, or a later record arrives first.
+\item The network withheld the epoch.
+\item The epoch lies between two epochs of the network.
 \end{itemize}
-Each iteration drains a bounded burst from every active source through
-its framer and dispatches the complete frames to the engine
-(\texttt{pumpFrames}).  The primary drain is capped at
-\SI{1}{\mebi\byte} per iteration, and the corrections and ephemeris
-streams are read one \SI{4}{\kibi\byte} chunk per iteration, so a
-high-rate observation stream cannot starve the sparse SSR and navigation
-streams.  When a live network-product tail is configured, the loop also
-polls it at about \SI{5}{\hertz} and wakes the obs/SSR hold buffer of
-\Cref{sec:rt-sync} when new products arrive.  The loop exits when every
-source is inactive (file EOF or client stopped), when a stop is
-requested (Ctrl+C or the console-close handler), or when the
-\texttt{processing.max\_duration\_s} data-time budget latches.  On exit
-the engine flushes the final buffered epoch before teardown, so no
-observations or trace rows are lost.
+A skipped epoch leaves the states and the held integers as they are. Its loss-of-lock flags reach the next epoch that runs.
+The replay follows the same rules when the wait is set.
 
-A socket source counts as \emph{active} while its client is running,
-whether or not it is connected at that moment.  A transient drop or the
-pre-connect window at startup therefore does not end the session; the
-client reconnects in the background.
+\paragraph{Check of the product file.}
+Before the first epoch the replay and the live user check the conventions that the file declares. By default they refuse
+a file without this declaration (\dcref{sec:net-wire-contract}{the section on the product file}). The file also names the
+a~priori orbits and clocks of the network. When these are broadcast records, the replay needs the navigation file of the
+network. The live user takes the records from the product (\texttt{network.emit\_brdc\_records}, default off) and refuses a
+product on broadcast orbits.
 
-\subsection{NTRIP and TCP transport}\label{sec:rt-ntrip}
+\codenote{\texttt{Application::runRealTime} in \texttt{app/ApplicationRealtime.cpp}, \texttt{networkSetupClosedLoopUser} in
+\texttt{network/driver/SetupUser.cpp}, \texttt{networkStationReturn} in \texttt{network/qc/StationReturn.cpp},
+\texttt{Application::runNetwork} in \texttt{network/driver/ApplicationNetwork.cpp}, \texttt{Application::runConsumerReplay}
+in \texttt{app/ApplicationConsumerReplay.cpp}, \texttt{Application::runClosedLoopLive} in
+\texttt{app/ApplicationClosedLoopLive.cpp}, \texttt{app/ClosedLoopUser.cpp}, \texttt{NetworkEpochQueue} in
+\texttt{realtime/NetworkEpochHandover.cpp}}
 
-\paragraph{Caster connection.}
-\texttt{NtripClient} (\texttt{src/core/realtime/NtripClient.cpp}) is an
-NTRIP\,v2 client built on libcurl.  A background thread holds the HTTP
-GET open and appends the received bytes to a mutex-guarded buffer with a
-hard cap of \SI{4}{\mebi\byte}.  When the cap is reached the buffer
-drops its oldest bytes.  Callers read through a blocking
-\texttt{read} or a timeout-bounded \texttt{tryRead}; the multi-stream
-loop uses the latter, so one stream cannot block the others.  The
-request carries the NTRIP\,v2 headers (\texttt{Ntrip-Version:
-Ntrip/2.0} and a \texttt{User-Agent}), and the mountpoint is the URL
-path.  HTTP Basic authentication (\texttt{CURLAUTH\_BASIC}) is supplied
-when a username is configured.  An optional NMEA GGA sentence for VRS
-mountpoints is sent as the NTRIP\,v2 \texttt{Ntrip-GGA} request header on
-the GET; the request is never turned into a POST.
+% ------------------------------------------------------------
+\subsection{Streams}\label{sec:rt-flow}
 
-\paragraph{Transport security.}
-The transport defaults to plain HTTP, which serves plain-HTTP casters
-such as IGS-IP (\texttt{igs-ip.net}) unchanged.  A \texttt{use\_tls}
-flag selects the \texttt{https} URL scheme and sets
-\texttt{CURLUSESSL\_ALL}, as required for port-443 casters such as CDDIS
-that offer no plain-HTTP endpoint.  Certificate verification
-(\texttt{SSL\_VERIFYPEER}/\texttt{VERIFYHOST}) stays on unless a
-testing-only \texttt{tls\_insecure} override disables it for self-signed
-or mis-chained casters.  Both flags default off, so a plain-HTTP run is
-unaffected.
+A real-time run reads up to three byte streams:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The \emph{primary} stream holds the observations of the receiver. \texttt{realtime.input\_format} is
+      \texttt{rtcm} (default) for RTCM~3 or \texttt{sbf} for the Septentrio Binary Format (SBF).
+\item An optional \emph{corrections} stream holds satellite corrections in State Space Representation (SSR).
+\item An optional \emph{ephemeris} stream holds broadcast ephemerides, for a receiver that sends none.
+\end{itemize}
+The optional streams use RTCM~3. The live user reads the primary stream alone.
 
-\paragraph{Reconnection.}
-The receive loop reconnects automatically.  After each transfer ends it
-classifies and logs the outcome: a transport error, a non-200 HTTP
-status (with hints for 401, 403 and 404), a connection that delivered
-zero bytes (an idle mountpoint, or a VRS mountpoint that needs a GGA
-position), or a clean stream end.  It then always waits
-\texttt{reconnect\_delay\_s} plus a uniform 0--2000\,ms jitter before
-retrying, so a misconfigured mountpoint appears in the log as an error
-and several streams dropped by one caster outage do not reconnect in
-lockstep.  An NTRIP\,v1 caster answers ``ICY 200 OK'', which libcurl
-reports as status code 0; the loop treats code 0 as success.
+\Cref{tab:rt-sources} lists the sources of a stream with their keys. The section \texttt{realtime} holds the keys of the
+primary stream. Its subsections \texttt{realtime.corrections} and \texttt{realtime.ephemeris} repeat them for the optional
+streams, and \texttt{enabled} (default off) switches such a stream on.
 
-\paragraph{Raw TCP.}
-\texttt{TcpClient} (\texttt{src/core/realtime/TcpClient.cpp}) serves a
-receiver that pushes RTCM or SBF over a TCP server socket.  It follows the
-pattern of the NTRIP client: a background thread appends the received bytes
-to a mutex-guarded buffer with the same \SI{4}{\mebi\byte} cap, and the poll
-loop reads through \texttt{tryRead}.  After a closed connection or an error it
-redials after \texttt{reconnect\_delay\_s} (default \SI{5}{\second}, without
-jitter).  A receiver that stops sending without closing the socket (a hung
-output task, or a dropped route that leaves no reset) would keep the stream
-silent for good.  With \texttt{realtime.tcp\_silent\_timeout\_s} greater than
-zero, a connection that delivers no byte for that long is closed and redialed
-through the same path.  The corrections and ephemeris streams have the same key
-in their own blocks (\texttt{realtime.corrections},
-\texttt{realtime.ephemeris}).  The default is $0$ (off, byte-identical), and
-a positive value has to exceed the longest interval between messages of the
-stream, which for an ephemeris-only stream can be a minute or more.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}@{}}
+\toprule
+\texttt{input\_type} & Address & After a lost connection \\
+\midrule
+\texttt{ntrip} (default) & \texttt{ntrip\_host}, \texttt{ntrip\_port} (2101), \texttt{ntrip\_mountpoint}
+  & connects again after \texttt{reconnect\_delay\_s} (\SI{5}{s}) and a random time of up to \SI{2}{s} \\
+\texttt{tcp} & \texttt{tcp\_host}, \texttt{tcp\_port} (28784)
+  & connects again after \texttt{reconnect\_delay\_s} (\SI{5}{s}) \\
+\texttt{file} & \texttt{input\_path} & the stream ends with the file \\
+\bottomrule
+\end{tabular}
+\caption{Sources of a stream, with defaults in parentheses.}
+\label{tab:rt-sources}
+\end{table}
 
-\subsection{RTCM\,3 framing and CRC}\label{sec:rt-framing}
+One thread reads the streams in turn and hands complete frames to the engine. In one pass it takes up to
+\SI{1}{\mebi\byte} from the primary stream and \SI{4}{\kibi\byte} from each optional stream, and it waits at most
+\SI{50}{ms} for a silent socket. Dense observations therefore cannot hold up the sparse corrections.
 
-\texttt{RtcmStreamReader} (\texttt{src/core/realtime/RtcmStreamReader.cpp})
-turns an arbitrary byte stream into discrete RTCM\,3 frames and so
-separates transport from parsing.  An RTCM\,3 frame is
+The engine decodes the RTCM frames of all streams alike. It takes an observation or a station position on an optional
+stream for the receiver's own, so the optional streams must carry neither.
+
+\texttt{realtime.network\_products\_path} (default empty) adds the product file of a running network as a source of
+corrections (\dcref{sec:ssr-netuser}{the section on the configuration of the user}). The thread reads its new records about
+five times a second, and so does the live user.
+
+The network reads the live streams of its stations through a front end of its own. This front end uses the same
+connections, frame reader, and parser (\dcref{sec:net-arch}{the section on the architecture of the network}).
+
+\paragraph{End of a run.}
+A run ends when every stream is inactive, when the operator presses Ctrl+C, or when the data span reaches
+\texttt{processing.max\_duration\_s} (default 0, no limit). A file is inactive after its end, but a socket stays active
+while it is disconnected. A run with a recorded file and a live corrections stream therefore lasts until the operator stops
+it. The run ends with an error when the corrections of a product file refer to broadcast orbits. Such corrections need the
+broadcast records of the network, which the run does not receive.
+
+At the end the engine processes the epoch that it still holds. Closing the console window can end the process before this
+step.
+
+\paragraph{Output.}
+A run writes its logs and traces to the folder \texttt{logs}. The engine writes the position of every processed epoch to
+\texttt{rt\_engine.log} and to \texttt{state\_trace.csv}. The two files need the switches \texttt{enable\_rt\_engine} and
+\texttt{enable\_state\_trace} in the section \texttt{logging} (default off). The logs \texttt{ntrip.log} and
+\texttt{main\_log.log}, which the next sections name, need \texttt{enable\_ntrip} and \texttt{enable\_main\_log}.
+
+\paragraph{Shared clock.}
+A run reads a file as fast as it can process it. \texttt{network.pace.speed} (default 0, off) plays recorded data at the
+pace of a clock that a network and its user share. When the host clock reads $t_{\text{wall}}$, the data time is
 \begin{equation}
-\underbrace{\texttt{0xD3}}_{\text{preamble}}\;
-\underbrace{[\,6\text{ reserved}\,|\,10\text{-bit length }L\,]}_{\text{2 bytes}}\;
-\underbrace{[\,\text{payload, }L\text{ bytes}\,]}_{}\;
-\underbrace{[\,\text{CRC-24Q}\,]}_{3\text{ bytes}},
+t_{\text{data}} = t_0 + v\,(t_{\text{wall}} - t_{\text{wall},0}) ,
+\label{eq:rt-pace}
+\end{equation}
+with the speed $v$. The anchors $t_0$ and $t_{\text{wall},0}$ are \texttt{network.pace.anchor\_data\_gps\_s} and
+\texttt{network.pace.anchor\_wall\_unix\_s}. The network starts an epoch when the data time reaches it. The user takes a
+frame from its file when the data time reaches the time of the frame, and it passes over frames from before its start. In a
+real-time run this file must be SBF. \texttt{output\_age.csv} lists how long after its epoch each position came out.
+
+\codenote{\texttt{Application::runRealTime} in \texttt{app/ApplicationRealtime.cpp}, \texttt{pumpFrames} in
+\texttt{realtime/RealtimeStream.hpp}, \texttt{app/StopRequest.cpp}, \texttt{realtime/PaceClock.cpp},
+\texttt{realtime/PacedFrames.cpp}}
+
+% ------------------------------------------------------------
+\subsection{NTRIP and TCP connections}\label{sec:rt-ntrip}
+
+Each socket has a thread that stores the received bytes in a buffer of \SI{4}{\mebi\byte}. A full buffer loses its
+oldest bytes.
+
+\paragraph{NTRIP.}
+The Networked Transport of RTCM via Internet Protocol (NTRIP) sends streams over HTTP. Its server is a \emph{caster}. The
+client speaks version~2 and cannot read a caster that answers in version~1. A \emph{mountpoint} names one stream of the
+caster and is the path of the request. For a virtual reference station the caster also needs the position of the receiver.
+The client sends a fixed one with each request, the GGA sentence \texttt{nmea\_gga} of the configuration, in the header
+\texttt{Ntrip-GGA}.
+
+\texttt{ntrip\_use\_tls} (default off) selects HTTPS, which some casters require. The client then checks the certificate of
+the caster, unless \texttt{ntrip\_tls\_insecure} (default off) is set for a test.
+
+The login comes from \texttt{ntrip\_user} and \texttt{ntrip\_password}. Without a password the client reads the entry
+of the caster in the netrc file \texttt{data\_download.netrc\_path}. An empty path means \texttt{.netrc} or
+\texttt{\_netrc} in the home directory. The client reads the file at every connection, so a changed password needs no
+restart. It sends the login as HTTP Basic authentication, which plain HTTP does not protect.
+
+\texttt{ntrip.log} gives the reason for the end of each transfer, with a hint for the HTTP codes 401, 403, and 404.
+The random part of the delay in \Cref{tab:rt-sources} keeps several streams of one caster from reconnecting at the same
+moment.
+
+\paragraph{TCP.}
+A receiver can stop sending while its connection stays open. With \texttt{tcp\_silent\_timeout\_s} (default 0, off)
+the client closes a connection that has been silent for this time and connects again. The value must exceed the longest
+pause between two messages. On an ephemeris stream this pause can reach a minute or more.
+
+\codenote{\texttt{NtripClient::receiveLoop} in \texttt{realtime/NtripClient.cpp}, \texttt{resolveNtripCredentials} in
+\texttt{realtime/NtripCredentials.cpp}, \texttt{TcpClient::receiveLoop} in \texttt{realtime/TcpClient.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Frames and messages}\label{sec:rt-framing}
+
+An RTCM~3 frame has four parts \cite{rtcm10403}:
+\begin{equation}
+\underbrace{\texttt{0xD3}}_{\text{1 byte}}\;
+\underbrace{[\,\text{6 reserved bits}\,|\,\text{10 bits for the length }\ell\,]}_{\text{2 bytes}}\;
+\underbrace{[\,\text{payload}\,]}_{\ell\text{ bytes}}\;
+\underbrace{[\,\text{CRC-24Q}\,]}_{\text{3 bytes}} .
 \label{eq:rt-frame}
 \end{equation}
-so the total frame length is $3 + L + 3$.  \texttt{nextFrame} scans for
-the \texttt{0xD3} preamble (discarding other bytes), reads the 10-bit
-payload length (a length above 1023 bytes is rejected as a false
-preamble), waits until the full $3+L+3$ bytes are buffered, and verifies
-the trailing 24-bit Qualcomm CRC (CRC-24Q, table-driven) computed over
-header$+$payload.  On a CRC mismatch the reader advances past the
-candidate preamble byte and resumes scanning, so a corrupt or misframed
-byte cannot stall it.  Only CRC-valid frames are emitted, and the
-downstream parser (\texttt{RtcmParser}) relies on frame integrity.  The
-reader counts extracted frames and discarded bytes for stream-health
-diagnostics, and stamps each frame with the steady-clock instant at which its
-bytes were handed over (\texttt{lastFrameReceipt}), which the engine uses
-only for the receive-to-process latency in its backlog warning.
+The first byte is the preamble, and the checksum CRC-24Q covers the first three bytes and the payload. The reader looks for
+a preamble, waits for the $\ell+6$ bytes of the frame, and tests the checksum. After a failed test it drops one byte and
+searches again, so a damaged frame costs no other frame. An SBF block starts with the characters \texttt{\$@} and has the
+checksum CRC-16/XMODEM. Its reader works in the same way. At the end of a run \texttt{main\_log.log} gives the number of
+frames and of dropped bytes for each stream.
 
-\paragraph{Septentrio SBF.}
-A parallel binary path decodes Septentrio SBF frames into the same
-observation and ephemeris outputs (\texttt{src/core/sbf/}).
-\texttt{SbfStreamReader} performs the \texttt{\$@} (\texttt{0x24\,0x40})
-sync and the CRC-16/XMODEM check, and \texttt{SbfParser} dispatches
-blocks by ID and decodes the \texttt{MeasEpoch} observations.
-\texttt{Meas3Decoder} unpacks the compact, differentially encoded
-\texttt{Meas3Ranges} observations; GLONASS FDMA slots are resolved
-through \texttt{SbfSignalMap}.  \texttt{SubframeAssembler} rebuilds
-broadcast ephemeris from raw navigation messages: GPS and QZSS LNAV
-subframes 1 to 3 with $\mathrm{IODE}_{SF2} = \mathrm{IODE}_{SF3} =
-\mathrm{IODC} \bmod 256$, Galileo I/NAV word types 1 to 4 with a common
-IODnav (word type 5 adds the BGDs and the health) and BeiDou D1 subframes 1
-to 3; GLONASS raw strings are not assembled.  This section covers only the
-framing and the feed seam (\Cref{sec:rt-flow,sec:rt-apriori}).  The
-\texttt{Meas3Ranges} differential range reconstruction is the direct
-analogue of \eqref{eq:rt-msm-code} and \eqref{eq:rt-msm-phase} below and
-the one part of the SBF path that is algebra rather than ICD
-bookkeeping.  It is \emph{not} yet derived in this reference, and no
-other document derives it: this is a known gap.  The remaining SBF detail
-(\texttt{SubframeAssembler} ICD scaling, the \texttt{SbfSignalMap}
-tables, the framing constants) belongs in the Doxygen headers and is out
-of scope here.
+\Cref{tab:rt-messages} lists what the engine decodes. The engine skips every other message, including the observations of
+MSM6. The live user refuses MSM6 with an error message.
 
-\paragraph{Galileo I/NAV pages.}
-A 128-bit I/NAV word is rebuilt from the 234-bit page held in the eight
-navigation words of a \texttt{GALRawINAV} block.  The receiver drops the 6 tail
-bits of the even half page, so the even half occupies page bits $0$ to $113$
-and the odd half starts at bit $114$ (even/odd flag and page type, then its $16$
-data bits at bits $116$ to $131$).  The word is the $112$ data bits of the even
-half (page bits $2$ to $113$) followed by those $16$ bits.  The CRC-24Q over
-the $196$ protected bits (page bits $0$ to $195$) equals page bits $196$ to
-$219$ under this layout, and matches none with the odd data placed at bit
-$120$.  The IODnav lives in the even half.  An odd half read $6$ bits late
-therefore leaves the record self-consistent while its last $16$ bits, which
-carry low-order bits of $\sqrt{A}$, IDOT, $C_{rs}$, $a_{f1}$ and $a_{f2}$, are
-wrong, and the orbit is off by up to about \SI{300}{\metre}, with the SSR
-correction applied on top of it
-(\texttt{docs/record/cards/realtime/INAV-ODD-PAGE.md}).
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}@{}}
+\toprule
+Content & RTCM message & SBF block & Use \\
+\midrule
+observations & 107$x$ GPS, 108$x$ GLONASS, 109$x$ Galileo, 110$x$ SBAS, 111$x$ QZSS, 112$x$ BeiDou, with
+  $x = 4$, 5, or 7 (MSM4, MSM5, MSM7)
+  & \texttt{MeasEpoch}, \texttt{Meas3Ranges} & \Cref{sec:rt-msm} \\
+\addlinespace
+broadcast ephemerides & 1019 GPS, 1020 GLONASS, 1042 BeiDou, 1044 QZSS, 1045 Galileo F/NAV, 1046 Galileo I/NAV
+  & \texttt{GPSNav}, \texttt{GLONav}, \texttt{GALNav}, \texttt{BDSNav}, \texttt{QZSNav}, raw frames in
+    \texttt{GPSRawCA}, \texttt{GALRawINAV}, \texttt{BDSRaw} & \Cref{sec:rt-eph} \\
+\addlinespace
+corrections & 1057--1068, 1240--1263, 1265--1270, 4076 (IGS-SSR) & none & \Cref{sec:rt-sync} \\
+\addlinespace
+station position & 1005, 1006 & \texttt{PVTGeodetic} & \Cref{sec:rt-apriori} \\
+\addlinespace
+receiver and antenna names & 1033 & none & log, check by the live user \\
+\addlinespace
+GLONASS code-phase biases & 1230 & none & log \\
+\bottomrule
+\end{tabular}
+\caption{Messages and blocks that the engine decodes.}
+\label{tab:rt-messages}
+\end{table}
 
-The top-level \texttt{RtcmParser} (\texttt{src/core/rtcm/RtcmParser.cpp})
-reads the 12-bit message type DF002 from the first 12 bits of the
-payload (the frame header carries only the length) and dispatches on it:
-1005/1006 station coordinates; 1033 receiver and antenna descriptors and
-1230 GLONASS code-phase biases (both logged, neither consumed); 4076
-IGS-SSR; legacy SSR (1057--1068, 1240--1270); broadcast ephemeris
-(1019/1020/1042/1044/1046); and MSM4, MSM5 and MSM7 observations.  Any
-other type is ignored and logged at trace level.  The
-week that promotes a truncated epoch field to a full \texttt{GnssTime}
-comes from the parser's per-stream time tracker rather than from the
-host clock at each frame (\Cref{sec:rt-time}).  One parser instance
-serves the primary, corrections and ephemeris streams, so all three share
-one GPS timeline.
+\codenote{\texttt{RtcmStreamReader::nextFrame} in \texttt{realtime/RtcmStreamReader.cpp}, \texttt{RtcmParser::parseFrame}
+in \texttt{rtcm/RtcmParser.cpp}, \texttt{SbfStreamReader::nextFrame} in \texttt{sbf/SbfStreamReader.cpp},
+\texttt{SbfParser::parseFrame} in \texttt{sbf/SbfParser.cpp}}
 
-\subsection{MSM observation decode}\label{sec:rt-msm}
+% ------------------------------------------------------------
+\subsection{Observations}\label{sec:rt-msm}
 
-A single body (\texttt{decodeMsmImpl},
-\texttt{src/core/rtcm/RtcmMsmDecoder.cpp}) decodes every MSM observation
-message.  It is parameterised over an \texttt{MsmVariant} descriptor that
-supplies the per-field bit widths, scale factors, sentinels and
-capability flags.  Three variants are instantiated: MSM4, MSM5 and MSM7.
-The variant mechanism can describe MSM6, but no MSM6 entry exists, so
-MSM6 is not decoded.  The header carries a 64-bit satellite mask, a
-32-bit signal mask and an $N_{\text{sat}}\times N_{\text{sig}}$ cell
-mask; the number of cells is
-$N_{\text{cell}} = \operatorname{popcount}(\text{cell mask})$.  Each
-field block is packed contiguously across all satellites or all cells, in
-mask order, and is decoded into parallel vectors before recombination.
-RTCM counts SBAS satellites from $1$ at PRN~120, and the decoders name
-satellite $n$ as S$(n+19)$, so PRN~120 is S20 as in RINEX and SBF
-(\texttt{rtcm/RtcmSatId.hpp}).
+\paragraph{Multiple Signal Messages.}
+A Multiple Signal Message (MSM) holds the observations of one constellation at one epoch. One decoder reads the
+variants MSM4, MSM5, and MSM7. A mask of 64 bits names the satellites, and a mask of 32 bits names the signals. A third
+mask marks the \emph{cells}, the pairs of satellite and signal with data. The message is ordered by field. It sends one
+field for all satellites or all cells, then the next field. The decoder names SBAS satellites as RINEX does, so PRN~120 is
+\texttt{S20}.
 
-\paragraph{Range reconstruction.}
-For each satellite the rough range in milliseconds is the sum of the
-8-bit integer part (DF397) and the 10-bit modulo part
-($2^{-10}\,\text{ms}$, DF398).  Each cell adds a signed fine term with a
-variant-specific scale.  With $c$ the speed of light, the pseudorange and
-carrier phase of a cell are
+A range has a rough part per satellite and a fine part per cell. The rough part is $n_{\text{int}}$ whole milliseconds
+(data field DF397) and $n_{\text{mod}}$ steps of $2^{-10}$ milliseconds (DF398). The cell adds the signed fields
+$n_{\code}$ of the code and $n_{\phaseo}$ of the phase. The pseudorange, the phase in meters, and the phase $L$ in cycles
+follow from
 \begin{align}
-\code &= c\cdot 10^{-3}\Big(
-  n_{\text{int}} + n_{\text{mod}}\,2^{-10}
-  + n_{\text{fine}}^{\code}\,\sigma_{\code}\Big),
+\code &= 10^{-3}\,\sLight\,\bigl(n_{\text{int}} + 2^{-10}\,n_{\text{mod}} + \kappa_{\code}\,n_{\code}\bigr),
 \label{eq:rt-msm-code}\\
-\phaseo_{[\text{m}]} &= c\cdot 10^{-3}\Big(
-  n_{\text{int}} + n_{\text{mod}}\,2^{-10}
-  + n_{\text{fine}}^{\phaseo}\,\sigma_{\phaseo}\Big),
-\qquad
-\phaseo_{[\text{cyc}]} = \phaseo_{[\text{m}]} / \lambda,
+\phaseo &= 10^{-3}\,\sLight\,\bigl(n_{\text{int}} + 2^{-10}\,n_{\text{mod}} + \kappa_{\phaseo}\,n_{\phaseo}\bigr),
+\qquad L = \phaseo/\lambda ,
 \label{eq:rt-msm-phase}
 \end{align}
-with fine scales $\sigma_{\code}=2^{-24}$, $\sigma_{\phaseo}=2^{-29}$
-for MSM4 (and MSM5) and $\sigma_{\code}=2^{-29}$, $\sigma_{\phaseo}=2^{-31}$ for
-MSM7 (all in ms).  Cells holding the RTCM-defined invalid sentinel are
-skipped.  Carrier phase is emitted in cycles, the RINEX-3 convention the
-observation model consumes (\dcref{sec:obs}{the observation-equations
-section}); when the wavelength $\lambda$ cannot be resolved, the phase
-is stored in metres under the same observation code.  The decoder also
-produces CNR (DF403 in whole dB-Hz for MSM4/5, DF408 in 1/16 dB-Hz for
-MSM7) and, for MSM5/7, a Doppler value from the rough$+$fine
-phase-range-rate (the negated rate over the wavelength).  The
-half-cycle-ambiguity bit
-(DF420) sets the LLI half-cycle flag.
+with the speed of light $\sLight$ in meters per second and the wavelength $\lambda$ of the signal. The scales of the fine
+fields are $\kappa_{\code}=2^{-24}$ and $\kappa_{\phaseo}=2^{-29}$ for MSM4 and MSM5, and $\kappa_{\code}=2^{-29}$ and
+$\kappa_{\phaseo}=2^{-31}$ for MSM7. MSM4 and MSM5 resolve the code to \SI{18}{mm}, and MSM7 resolves it to \SI{0.6}{mm}.
 
-\paragraph{DF419 extended-satellite-info gating.}
-The 4-bit DF419 ``extended satellite information'' field determines the
-framing of the per-satellite block.  In MSM5 and MSM7 it is present in
-the bitstream for every constellation, but only GLONASS assigns it a
-meaning (the FDMA frequency-channel number).  The decoder therefore
-gates two operations separately:
+The engine keeps phases in cycles, as RINEX does. The decoder leaves out an observable whose fine field is marked
+invalid, a satellite whose rough range is invalid, and a signal without an entry in its table. It also reads the signal
+strength, in steps of 1~dB-Hz for MSM4 and MSM5 and of 1/16~dB-Hz for MSM7. MSM5 and MSM7 add the range rate. Its negative,
+divided by the wavelength, is the Doppler shift. A message that leaves eight or more bits unread reveals a misread field,
+and the parser warns.
+
+\deviation{The signal table of the decoder is wrong for BeiDou B1C. It takes the data signal at mask position 30 for the B2
+signal \texttt{8X} at \SI{1191.795}{MHz}, and the pilot at position 31 for the data signal. The table has no entry for
+position 32, so the decoder loses the combined signal of B1C and that of L1C on GPS and QZSS.}
+
+\paragraph{GLONASS.}
+A GLONASS satellite transmits L1 and L2 at $f = f_{\text{base}} + k\,\Delta f$. The base frequency $f_{\text{base}}$ and
+the channel spacing $\Delta f$ belong to the band, and the channel $k$ from $-7$ to $+6$ belongs to the satellite. MSM5 and
+MSM7 send the channel in the field DF419, and the decoder needs it to convert the phase to cycles. The field exists for
+every constellation but has a meaning for GLONASS only. MSM4 lacks it, so a run with GLONASS needs MSM5 or MSM7. The
+observation model takes the channel from the ephemeris of the satellite. Until one arrives, it uses a built-in table.
+
+\deviation{The decoder keeps the GLONASS phases of MSM4 in meters, and the observation model reads them as cycles.}
+
+\paragraph{SBF blocks.}
+\texttt{MeasEpoch} sends each epoch whole. \texttt{Meas3Ranges} saves space with a full \emph{reference epoch} every
+$T$ seconds and small differences in between. The block states $T$, and the time of week of a reference epoch is a
+multiple of $T$. The decoder drops a difference whose reference epoch it has not seen. Each satellite has one
+\emph{master} signal, and its other signals refer to the master. \Cref{tab:rt-meas3} gives the pseudorange $\code$ in
+meters and the phase $L$ in cycles for each kind of record. The public guide to SBF does not describe this block, so the
+formulas follow the decoder of RTKLIB \cite{takasu2009rtklib} in its fork \texttt{demo5}.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Record & Pseudorange $\code$ & Phase $L$ \\
+\midrule
+master, short & $B + 10^{-3} n_\code$ & $\code/\lambda + 10^{-3} n_L - 131.072$ \\
+master, long & $10^{-3} n_\code$ & $\code/\lambda + 10^{-3} n_L - 2097.152$ \\
+master, short difference & $\code_0 + \dot{\code}_0\tau + 10^{-3} n_\code - 8.192$
+  & $L_0 + (\code-\code_0)/\lambda + 10^{-3} n_L - 8.192$ \\
+master, long difference & $\code_0 + \dot{\code}_0\tau + 10^{-3} n_\code - 65.536$
+  & $L_0 + (\code-\code_0)/\lambda + 10^{-3} n_L - 32.768$ \\
+other signal, short & $\code_{\mathrm m} \pm (10^{-3} n_\code - 10)$
+  & $\code/\lambda + (\lambda/\lambda_{\mathrm m})(L_{\mathrm m} - \code_{\mathrm m}/\lambda_{\mathrm m})
+    + 10^{-3} n_L - 32.768$ \\
+other signal, long & $\code_{\mathrm m} + 10^{-3} n_\code - 262.144$
+  & $\code/\lambda + 10^{-3} n_L - 2097.152$ \\
+other signal, difference & $\code_0 + \lambda (L - L_0) + 10^{-3} n_\code - 2.048$
+  & $L_0 + (\lambda_{\mathrm m}/\lambda)(L_{\mathrm m} - L_{\mathrm m,0}) + 10^{-3} n_L - 0.128$ \\
+\bottomrule
+\end{tabular}
+\caption{Observables of a \texttt{Meas3Ranges} block.}
+\label{tab:rt-meas3}
+\end{table}
+
+In the table $n_\code$ and $n_L$ are the integer fields of the record, and $\lambda$ is the wavelength of its signal. The
+index $0$ marks the values of the reference epoch, and the index $\mathrm{m}$ marks those of the master. The time since the
+reference epoch is $\tau$, and the reference epoch sends the range rate $\dot{\code}_0$ in steps of \SI{0.064}{m/s}. The
+base range $B$ is \SI{19000}{km} for GPS and GLONASS, \SI{20000}{km} for BeiDou, and \SI{22000}{km} for Galileo. It is
+\SI{34000}{km} for SBAS, QZSS, and a BeiDou satellite with the long-range flag. The plus sign holds when the master has the
+higher frequency. A field $n_L = 0$ marks a missing phase, except in the last row.
+
+The \texttt{Meas3Ranges} decoder reads the main antenna only. It keeps one reference epoch per process, so a process can
+read this format from only one receiver. The Doppler shift comes in a companion block, which the engine does not decode.
+
+\deviation{The \texttt{MeasEpoch} decoder ignores the antenna number of a signal. With two antennas it takes the
+observations of both for those of the main antenna.}
+
+\paragraph{Loss-of-lock flags.}
+A phase carries two flags, the first two bits of the RINEX loss-of-lock indicator (LLI). The first says that the receiver
+lost the lock, and the second says that the phase may be off by half a cycle. \Cref{tab:rt-lli} lists how each input sets
+them. \dcref{sec:slip}{The chapter on cycle slips} gives the response of the user. Without the first flag only the slip
+tests can find a slip.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.52\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
+\toprule
+Input & Lock lost & Half cycle \\
+\midrule
+RTCM & the lock time falls, or it is zero and was zero or unknown before. Needs
+  \texttt{realtime.msm\_lli\_from\_locktime} (default off) & field DF420 \\
+\addlinespace
+RTCM, live user & the same cases, or a lock time shorter than the time since the last epoch of the signal. Always on
+  & field DF420 \\
+\addlinespace
+\texttt{Meas3Ranges} & the lock time falls & lock indicator zero \\
+\addlinespace
+\texttt{MeasEpoch} & never & flag of the block \\
+\bottomrule
+\end{tabular}
+\caption{Loss-of-lock flags by input. A difference of \texttt{Meas3Ranges} repeats the flags of its reference epoch.}
+\label{tab:rt-lli}
+\end{table}
+
+\codenote{\texttt{decodeMsmImpl} in \texttt{rtcm/RtcmMsmDecoder.cpp}, \texttt{rtcm/RtcmSignalMap.cpp},
+\texttt{SbfParser::decodeMeasEpoch} in \texttt{sbf/SbfParser.cpp}, \texttt{Meas3Decoder::decode} in
+\texttt{sbf/Meas3Decoder.cpp}, \texttt{LockTimeTracker} in \texttt{rtcm/LockTimeTracker.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Stream time}\label{sec:rt-time}
+
+RTCM shortens its times. A message gives its epoch as the time of week, or in most GLONASS messages as the time of day. An
+ephemeris of GPS, QZSS, or Galileo gives a shortened week number. The parser completes these times with the \emph{stream
+time}, the last epoch that it decoded from an observation or a correction message. It places an epoch in the week or day
+nearest to the stream time, and it completes a week number to the nearest full one. An ephemeris does not change the
+stream time, because its reference epoch can lie hours away. All streams of a run share one parser and one stream time. SBF
+blocks carry the full week.
+
+\paragraph{First message.}
+The first message of a run finds no stream time, and the parser starts from the host clock.
+\texttt{realtime.leap\_seconds} (default 18) converts this clock to GPS time. A real-time run can therefore replay an RTCM
+file only within half a week of its recording. After that the observations land in the wrong week. The ephemerides of GPS,
+Galileo, and BeiDou state their week, so the engine finds them too old and rejects them. The live user avoids this error,
+because its stream time starts at the first record of the network.
+
+\paragraph{System times.}
+The parser brings the times of two constellations to GPS time:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
-\item \emph{bitstream consumption} is gated on the MSM variant
-      (\texttt{honour\_ext\_sat\_info}, true for MSM5/MSM7, false for
-      MSM4/MSM6): when set, $4\,N_{\text{sat}}$ bits are read for all
-      systems;
-\item \emph{interpretation} is gated separately on the system
-      descriptor; only GLONASS maps the value to a channel.
+\item \emph{BeiDou.} It adds \SI{14}{s} to an observation epoch.
+\item \emph{GLONASS.} An epoch counts from midnight of GLONASS time, which is UTC(SU) plus three hours.
+      \dcref{eq:frame-glonass-tod}{The conversion of the GLONASS time of day} takes the stream time as its anchor and the
+      leap seconds from the engine's own table. A GLONASS MSM also sends the day of the week, which the parser ignores.
 \end{itemize}
-Reading DF419 only for GLONASS (or skipping it in MSM7) under-consumes
-the per-satellite block by $4\,N_{\text{sat}}$ bits, so the per-cell
-fine pseudoranges are read from the wrong bit offset.  The rough range
-survives but the fine terms are biased, which produces an L1/L2 split of
-order hundreds of metres with the wrong sign on the geometry-free
-combination.  These observations look plausible and pass an over-read
-check.  Gating on the variant is the fix for the GPS L1/L2 geometry-free
-sign anomaly, and it matches RTCM\,10403.3 and the cssrlib reference.  As a
-second guard, the parser's \texttt{warnIfUnderConsumed} warns whenever a
-decode leaves $\ge 8$ payload bits unread, which detects this class of
-misalignment where the bit reader's over-read flag does not.
+A GLONASS ephemeris (message 1020) gives a time of day only. When it arrives before the first observation or correction,
+the parser holds it and dates it from the epoch of that message. It holds up to 48 such ephemerides. A stream of navigation
+messages alone fills this buffer, and the parser then dates them from the host clock.
 
-\subsection{Broadcast nav, SSR and station coordinates}\label{sec:rt-other}
+\codenote{\texttt{RtcmParser::anchorGpsSeconds}, \texttt{RtcmParser::updateTimeAnchor}, and
+\texttt{RtcmParser::deferGlonassEphemeris} in \texttt{rtcm/RtcmParser.cpp}, \texttt{promoteEpoch} in
+\texttt{rtcm/RtcmMsmDecoder.cpp}, \texttt{TimeUtils::glonassTodToGpsTime} in \texttt{math/TimeUtils.cpp}}
 
-\paragraph{Broadcast ephemeris.}
-Messages 1019 (GPS LNAV), 1044 (QZSS), 1046 (Galileo I/NAV), 1042
-(BeiDou D1) and 1020 (GLONASS) are decoded by \texttt{RtcmNavDecoder}
-into a common \texttt{BroadcastEphemeris} and pushed into the
-process-wide \texttt{LiveEphemerisStore}, from which the geometry layer
-resolves satellite orbits when no SP3/CLK file is loaded.  The field
-order differs by message (QZSS, for example, leads with its clock
-block).  GLONASS carries a sign-magnitude PZ-90 state vector, which is
-integrated separately.
+% ------------------------------------------------------------
+\subsection{Epoch assembly}\label{sec:rt-epochs}
 
-\paragraph{SSR corrections.}
-\texttt{RtcmSsrDecoder} decodes both the legacy SSR messages and the
-IGS-SSR 4076 container and pushes the records into the shared
-\texttt{SsrCorrectionStore} with their SSR header (provider epoch and
-IOD-SSR), so staleness and IOD diagnostics refer to the provider
-solution rather than to the time of receipt.  The store holds orbit,
-clock, combined, code-bias, phase-bias, URA and high-rate-clock records
-per satellite.  The orbit and clock query paths read the store directly,
-so no per-epoch wiring is needed.  The correction mathematics (the
-radial/along/cross orbit projection, the clock and bias application, the
-ionosphere model) is documented in \dcref{sec:ssr}{the SSR-corrections
-section} and is not repeated here.  Each stream has an ingest policy
-(\texttt{realtime.corrections.corrections\_accept}).  The default
-\texttt{all} pushes every record.  The policy \texttt{orbit\_only} pushes
-orbit and URA records and only the orbit part of a combined record, and drops
-every record that carries clock or bias content, so that the clock of an RTS
-stream cannot shadow an injected network clock.  Two reactions to the stream are
-specific to the real-time path:
+RTCM sends one message per constellation. The engine collects the observations of one time and processes them when the
+first observation of another epoch arrives. It therefore runs one interval late. Two times of week up to \SI{0.5}{s} apart
+count as one epoch, so the interval must exceed \SI{0.5}{s}. Before this test the engine removes the constellations outside
+\texttt{processing.active\_systems}, so that they cannot split an epoch.
+
+An SBF observation block holds a whole epoch, and the engine processes it at once. A receiver that logs both
+\texttt{MeasEpoch} and \texttt{Meas3Ranges} sends two blocks for one time. The engine uses the first and skips the second as
+a repeated epoch.
+
+\paragraph{Live user.}
+The live user joins all blocks or messages of one time. A later one adds the observables that the earlier ones lack, and
+its loss-of-lock flags. An epoch ends at the first of these events:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
-\item an incremented IGS-SSR phase-bias \emph{discontinuity counter}
-      for a signal breaks the integer property of that signal's
-      ambiguity.  By default the engine resets the affected ambiguity
-      before the same epoch's measurement update
-      (\texttt{StateManager::noteSsrDiscontinuity} detects the counter
-      change).  Two opt-in settings replace the reset: the declared-step
-      carry \texttt{processing.ssr\_phase\_bias\_disc\_carry} and the step
-      translation \texttt{processing.ssr\_phase\_bias\_step\_translate}
-      (which also covers undeclared steps and takes precedence).  Both
-      shift the ambiguity by the phase-bias step instead of re-floating it
-      (\dcref{sec:ssr-pbstep}{the SSR phase-bias step section});
-\item every SSR push re-attempts a held observation epoch
-      (\Cref{sec:rt-sync}), because the correction horizon has just
-      advanced.
+\item The receiver sends its end mark. In SBF this is the block \texttt{EndOfMeas}, in RTCM an MSM whose multiple-message
+      bit is clear.
+\item In a stream without end marks, a block arrives whose kind has always come last so far, in at least three epochs.
+\item A block of a later time arrives.
+\item \SI{0.3}{s} have passed since the first block. This limit holds for a socket and for the shared clock of
+      \Cref{sec:rt-flow}.
 \end{itemize}
+A receiver can place the mark elsewhere, for example after each constellation. When a block follows the mark of its own
+epoch, the user ignores the marks from then on.
 
-\paragraph{Station coordinates (1005/1006).}
-\texttt{decodeStationCoords} reads the antenna reference point (ARP) as
-three signed 38-bit ECEF components in \SI{0.1}{\milli\metre} units;
-1006 adds a 16-bit antenna height in the same unit.  A reference
-station that streams its own coordinates thereby supplies an a-priori
-seed (\Cref{sec:rt-apriori}).
+\codenote{\texttt{RealTimeEngine::feedRtcmFrame} and \texttt{RealTimeEngine::feedSbfFrame} in
+\texttt{realtime/RealTimeEngine.cpp}, \texttt{obsEpochAdd} in \texttt{realtime/ObsEpochAssembly.cpp}}
 
-\subsection{Time-system handling}\label{sec:rt-time}
+% ------------------------------------------------------------
+\subsection{Broadcast ephemerides}\label{sec:rt-eph}
 
-Streaming messages carry truncated, system-specific epoch fields, which
-are promoted to a common GPS-time \texttt{GnssTime}.  Each parser
-instance keeps a tracker, in continuous GPS seconds, of the last decoded
-stream epoch.  It promotes every mod-week or time-of-day field by
-\emph{nearest continuation} to that tracker: the week (or day) that
-minimises $|\Delta t|$, as in RTKLIB's \texttt{adjweek}
-(\texttt{RtcmParser::anchorGpsSeconds}).  On this path the host clock
-(\texttt{TimeUtils::nowContinuousGpsSeconds}, POSIX UTC plus the leap
-offset, which \texttt{realtime.leap\_seconds} overrides) is read only at cold start, on the first time-bearing frame
-after construction, so a skewed host clock or a race at a week rollover
-cannot move an established stream to another week.  Each successful
-MSM or SSR epoch advances the tracker (\texttt{updateTimeAnchor}).  The
-Keplerian broadcast-nav decoders read the tracker for their week but do
-not advance it.  The anchor below is the tracker's current value.  The
-1020 GLONASS ephemeris \textsc{toe} is dated from the same tracker; a
-1020 that arrives before any MSM or SSR frame has set it is held and
-dated by the first such frame (see the GLONASS item below).
+With a live input or a corrections stream, a real-time run takes its satellite orbits and clocks from broadcast ephemerides
+(\dcref{sec:products}{the chapter on satellite orbits and clocks}). They arrive in RTCM messages, in decoded SBF blocks, and
+in raw SBF frames. A Septentrio receiver sends a decoded block only when the ephemeris changes. The engine therefore also
+assembles ephemerides from the raw frames, which arrive continuously. It accepts a set of frames when its parts belong
+together:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
-\item \textbf{Flat ms-of-week systems} (GPS/GAL/QZS/SBAS/BDS MSM):
-      the 30-bit epoch is milliseconds of week.  BeiDou adds the
-      constant \SI{14}{\second} BDT$\to$GPS offset and re-wraps the
-      result into the week.
-\item \textbf{GLONASS} carries its 30-bit MSM epoch as a 3-bit
-      day-of-week followed by a 27-bit time-of-day in ms.  Reading only
-      27 bits misaligns the satellite mask and corrupts the whole
-      GLONASS decode.  \texttt{TimeUtils::glonassTodToGpsTime} promotes
-      the ms-of-day: it places the reported time-of-day in the
-      GLONASS\,$=$\,UTC(SU)$+$\SI{3}{\hour} (``Moscow'') day nearest the
-      stream-time tracker and converts back to GPS time, re-adding the
-      leap seconds:
+\item GPS: subframes 1 to 3 with $\mathrm{IODE}_2 = \mathrm{IODE}_3 = \mathrm{IODC} \bmod 256$,
+\item Galileo I/NAV: word types 1 to 4 with one IODnav, where word type 5 adds the group delays and the health,
+\item BeiDou D1: subframes 1 to 3 with $t_{oe} = t_{oc}$.
+\end{itemize}
+The issues of data IODE, IODC, and IODnav number a set of parameters. The reference time of its orbit is $t_{oe}$, and that
+of its clock is $t_{oc}$. The engine assembles no GLONASS strings and no D2 frames of the geostationary BeiDou satellites.
+
+\deviation{The engine takes a BeiDou set from raw frames only when its age of data (AODE) differs from that of the last
+set. Most hourly updates repeat the old value, and the engine drops them. Without decoded blocks it loses a BeiDou satellite
+two hours after the reference time of the last set that it took.}
+
+The engine keeps the newest ephemeris of each satellite and the last one with another issue of data.
+\dcref{sec:prod-selection}{The section on the ephemeris store} gives the rules for accepting, choosing, and aging a record.
+Those rules distinguish the records of an IGS broadcast stream from those of the receiver. A real-time run counts every
+RTCM record as an IGS record, even one that the receiver sent. An SBF record counts as a record of the receiver, and so does
+an RTCM record of the live user.
+
+The engine does not test the health of a satellite. For Galileo it keeps one record for both navigation messages, although
+their clocks differ. The clock of F/NAV refers to E1 and E5a, and that of I/NAV refers to E1 and E5b. Of two records with
+the same reference time the later arrival stays, so a stream should carry only one of the two messages. With corrections of
+the IGS this is I/NAV (\dcref{sec:ssr-iod}{the section on the issue of data and age limits}).
+
+\codenote{\texttt{SubframeAssembler::consume} in \texttt{sbf/SubframeAssembler.cpp},
+\texttt{RealTimeEngine::ingestSbfNavigation\_} in \texttt{realtime/RealTimeEngine.cpp}, \texttt{LiveEphemerisStore::insert} in
+\texttt{products/LiveEphemerisStore.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Corrections and time alignment}\label{sec:rt-sync}
+
+The engine stores the newest SSR record of each kind for every satellite: orbit, clock, combined orbit and clock, code
+bias, phase bias, accuracy, and high-rate clock. \dcref{sec:ssr}{The chapter on corrections} explains how the model applies
+them. \dcref{sec:ssr-pbstep}{The section on phase-bias steps} describes the answer to a step of a phase bias.
+
+\paragraph{Accepted records.}
+\texttt{corrections\_accept} in the section of an optional stream selects the records that the engine stores. The default
+\texttt{all} keeps every record. \texttt{orbit\_only} keeps the orbits, the accuracies, and the orbit part of a combined
+record. It suits a run that takes the clocks and biases from the product file of a network and only the orbits from the
+stream.
+
+\paragraph{Age of a record.}
+The store keeps the epoch of a solution and the time of its receipt, which the RTCM decoder takes from the host clock. The
+age limit \texttt{processing.ssr\_max\_age\_s} (default \SI{30}{s}, reference value \SI{20}{s}) compares the epoch of the
+observations with the time of receipt. When a corrections stream is a recording, its orbits and clocks therefore fail the
+limit, and the engine does not apply them. \dcref{sec:ssr-iod}{The section on the issue of data and age limits} gives the
+rules for orbits and clocks, and \dcref{sec:ssr-bias}{the section on satellite biases} gives the limit of a bias.
+
+\paragraph{Wait for corrections.}
+Live observations arrive before the corrections for their epoch. When the corrections pause for longer than the age limit,
+an epoch falls back to uncorrected broadcast clocks. With \texttt{processing.enable\_obs\_ssr\_sync} (default off) the engine
+holds an epoch that lies beyond the \emph{horizon}
 \begin{equation}
-t_{\text{GPS}} =
-  \big(\,t_{\text{day}}^{0} + \tilde{t}_{\text{TOD}}\,\big)
-  - \Delta_{\text{Moscow}} + \Delta_{\text{leap}},
-\label{eq:rt-glo-time}
-\end{equation}
-      where $t_{\text{day}}^{0}$ is the Moscow-day midnight nearest the
-      anchor and $\tilde{t}_{\text{TOD}}$ is the reported time-of-day
-      placed into that day by resolving the midnight wrap toward the
-      nearest match ($\pm\SI{12}{\hour}$).  The 3-bit day-of-week is
-      read but not used, since the anchor resolves the day.  The same
-      conversion promotes any GLONASS SSR epoch against the tracker.  It
-      also promotes the 1020 ephemeris \texttt{toe} against the same
-      tracker, so a file replay of historical data keeps each GLONASS
-      ephemeris on the day of its observations.  A 1020 that arrives
-      before any MSM or SSR frame has set the tracker has no stream
-      epoch to be dated from.  It is held (at most 48 records) and dated
-      by the first such frame; an input that carries navigation messages
-      only fills the hold, which is then dated from the host clock.
-\item \textbf{GLONASS FDMA wavelength.}  GLONASS L1/L2 are
-      frequency-division: each slot transmits on
-      $f = f_{\text{base}} + k\,\Delta f$ with channel
-      $k \in [-7,+6]$, so the carrier wavelength is per satellite.  The
-      decoder maps DF419 to the channel as $k = v - 7$ for the valid
-      range and uses it in \Cref{eq:rt-msm-phase}.  The channel is also
-      stored on the observation, so the slot map and the MW combinations
-      can resolve frequency.  When DF419 is absent (MSM4/MSM6) or holds a
-      reserved value, the channel is marked unknown and the phase is
-      stored in metres; a default of zero would decode to a false
-      $k=-7$.
-\end{itemize}
-Each decoded record carries its own content epoch
-(\texttt{epoch\_time}).  The synchronisation logic of
-\Cref{sec:rt-sync} compares against that epoch, not against the time of
-arrival.
-
-\subsection{Observation/SSR synchronisation}\label{sec:rt-sync}
-
-PPP-RTK needs observations time-\emph{aligned} with the corrections
-rather than with the host clock.  In a live session the observation
-stream commonly runs ahead of a lagging SSR stream.  An observation
-epoch that no satellite's SSR can cover is processed entirely at
-broadcast grade (and, with \texttt{drop\_broadcast\_grade}, loses every
-satellite).  The opt-in \texttt{processing.enable\_obs\_ssr\_sync} hold
-buffer prevents this.  With $t_{\text{obs}}$ the observation epoch, the
-SSR coverage horizon is the freshest stored SSR content epoch
-(\texttt{SsrCorrectionStore::newestSsrEpoch}) plus the maximum SSR age:
-\begin{equation}
-t_{\text{horizon}} =
-  t_{\text{SSR}}^{\text{newest}} + \tau_{\text{max}},
-\qquad
-\tau_{\text{max}} = \texttt{ssr\_max\_age\_s}.
+t_{\text{horizon}} = t_{\text{SSR}}^{\text{newest}} + \tau_{\text{max}} .
 \label{eq:rt-horizon}
 \end{equation}
-The decision is:
+Here $t_{\text{SSR}}^{\text{newest}}$ is the newest solution epoch in the store, from a message of any kind, and
+$\tau_{\text{max}}$ is the age limit. A run with a product file reads the store of that file. The hold follows three rules:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
-\item $t_{\text{obs}} \le t_{\text{horizon}}$: SSR covers the epoch.  The
-      epoch is processed normally and any hold is cleared;
-\item $t_{\text{obs}} > t_{\text{horizon}}$: the epoch is
-      \emph{deferred}.  The hold buffer keeps only the latest such epoch
-      (skip-to-latest semantics), and \texttt{drainHeldObs} re-attempts
-      it as soon as an SSR push (or a new network-product epoch,
-      through \texttt{notifyProductsAdvanced}) advances the horizon.
+\item The engine processes an epoch at or before the horizon.
+\item It holds a later epoch and tries it again after every stored correction and after every new epoch of a product
+      file. A newer epoch replaces the held one.
+\item After \texttt{processing.obs\_ssr\_sync\_max\_hold\_s} (default \SI{30}{s}) of host-clock time the engine declares an
+      outage. It then processes every epoch until one lies within the horizon again.
 \end{itemize}
-A liveness backstop keeps a dead SSR feed from starving the filter.  If
-a hold persists past \texttt{obs\_ssr\_sync\_max\_hold\_s} of host-clock
-time, the engine latches a degraded ``outage'' state and passes every
-epoch through (at broadcast grade, or dropped by the existing path)
-until SSR covers the observations again.  The held epoch is drained with
-skip-to-latest \emph{bypassed}, so the SSR-aligned epoch is not
-discarded.  The final \texttt{flush} bypasses both the hold and
-skip-to-latest, so the last epoch is always processed.  The feature is
-inert when disabled, before the first epoch, and in any run without a
-live SSR orbit and clock source.
+The horizon uses solution epochs, and the age limit uses times of receipt. The hold therefore starts earlier than the age
+limit requires, by the delay of the stream. It acts after the first processed epoch, in a real-time run with a corrections
+stream or with a socket as its primary stream. The engine never holds the last epoch of a run.
 
-A separate, coarser \texttt{enable\_obs\_skip\_to\_latest} drops
-observation epochs whose lag behind the \emph{host-clock} GPS time
-exceeds \texttt{obs\_skip\_max\_lag\_s} (default \SI{5}{\second}), so a
-backlogged stream
-fast-forwards to the freshest epoch.  The skip returns before any
-continuity state is touched, so the next processed epoch measures its
-time step from the last accepted one and trips the gap path
-(\Cref{sec:rt-epoch}) when the skipped span exceeds the gap tolerance.
+\paragraph{Late observations.}
+With \texttt{processing.enable\_obs\_skip\_to\_latest} (default off) the engine skips an epoch that lies more than
+\texttt{processing.obs\_skip\_max\_lag\_s} (default \SI{5}{s}) behind the host clock. A run that has fallen behind then
+catches up. The rule spares an epoch released from the hold and the last epoch of a run. It suits live data only, because
+every epoch of a replay lies behind the host clock. The log warns of observations that lag by more than
+\texttt{processing.rt\_backlog\_warn\_s} (default \SI{5}{s}).
 
-\subsection{Ephemeris management}\label{sec:rt-eph}
+\codenote{\texttt{RealTimeEngine::ingestSsrRecords} in \texttt{realtime/RealTimeEngineIngest.cpp},
+\texttt{RealTimeEngine::admitBacklogAndSync} in \texttt{realtime/RealTimeEngineAdmit.cpp},
+\texttt{SsrCorrectionStore::newestSsrEpoch} in \texttt{products/SsrCorrectionStore.cpp}}
 
-\texttt{LiveEphemerisStore} keeps, per satellite, the current record and
-one previous record (the current record is demoted to previous when the
-IODE changes), and evaluates the orbit and clock against the appropriate
-one.  Its policies in real time are the following.
-\begin{itemize}[leftmargin=*, itemsep=0pt]
-\item \textbf{Freshest-\textsc{toe} selection.}  An incoming record is
-      rejected when its \texttt{toe}, expressed in continuous GPS
-      seconds (\texttt{toeGpsContinuous}, which reconciles the BDT and
-      GLONASS time scales), is older than the held record's by more than
-      \SI{1}{\second}.  A stale or re-ordered broadcast therefore never
-      overwrites a newer one.  A record from the IGS stream is also
-      protected from a receiver-decoded record at equal \texttt{toe}:
-      the IGS-RTS SSR deltas are computed against the IGS broadcast, and
-      a receiver ephemeris with different fit parameters would make the
-      pairing inconsistent.  Receiver nav replaces an IGS-stream record
-      only when its reference epoch is at least \SI{1800}{\second} newer
-      (the GLONASS nominal \texttt{toe} step), which indicates that the
-      IGS stream has stalled on that satellite.
-\item \textbf{\textsc{toe}-aware and IOD-aware selection.}  For orbit
-      and clock evaluation the store picks the record whose
-      \texttt{toe} is nearest the query epoch (\texttt{pick}).  For an
-      SSR-corrected satellite it first selects the record the SSR delta
-      was computed for (\texttt{pickForSsr}, which matches the SSR IODE
-      against the current and the retained previous record).  Across an
-      ephemeris cutover the receiver can be one IOD ahead of the SSR
-      stream; without this re-reference the IOD mismatch would drop the
-      satellite to broadcast grade.
-\item \textbf{Fit-window guard.}  A satellite whose selected record has
-      $|t - t_{oe}|$ beyond \SI{4}{\hour} (GPS, QZSS), \SI{2}{\hour} (Galileo,
-      BeiDou) or \SI{0.5}{\hour} (GLONASS) is skipped with a warning instead of
-      receiving an extrapolated position.  The bound is about the broadcast
-      fit interval with a margin of about two.
-\item \textbf{SSR matching convention.}  For the IOD gate of
-      \dcref{sec:ssr-iod}{the SSR-corrections section} the store converts the
-      broadcast issue of data (\texttt{LiveEphemerisStore::ssrIode}): the IODE
-      for GPS and QZSS, the low 8 bits of the Galileo IODnav, and
-      $\lfloor t_{oe}/720\rfloor \bmod 240$ for BeiDou.
-\end{itemize}
+% ------------------------------------------------------------
+\subsection{A~priori position}\label{sec:rt-apriori}
 
-\subsection{A-priori seeding from RTCM 1005/1006}\label{sec:rt-apriori}
-
-A \emph{live} SBF/RTCM observation stream carries no RINEX \texttt{APPROX
-POSITION} record (a file-fed source does; see the third item below).
-Without an a-priori position the engine falls back to a coarse
-Earth-centred seed at the geographic pole.  \texttt{seedInitialState}
-calls \texttt{PppModel::initializeState} and then applies the fallback,
-since a state write before that call would be overwritten.  The model it
-calls is built by \texttt{initProcessingComponents}, so
-\texttt{seedInitialState} must follow it in the construction order.  From there almost every
-satellite sits below the elevation mask, the first
-\texttt{computeModels} yields no usable satellite, WLS never runs and
-the filter cannot bootstrap.  The engine therefore seeds the a-priori
-position from the stream itself until the Kalman filter owns the
-position:
-\begin{itemize}[leftmargin=*, itemsep=0pt]
-\item from a \emph{PVTGeodetic} solution in an SBF stream
-      (\texttt{feedSbfFrame});
-\item from an RTCM \emph{1005/1006} station ARP
-      (\texttt{feedRtcmFrame}), the RTCM analogue of the PVT seed.  This
-      makes \texttt{receiver.reference\_position} optional for any
-      station that streams 1005/1006.  An optional blunder gate
-      (\texttt{realtime.arp\_blunder\_gate\_m}; 0, the
-      default, disables it) rejects a broadcast ARP that disagrees with
-      an existing a-priori by more than that distance, so a wrong
-      mountpoint or stale 1005 coordinates cannot move the seed;
-\item from the RINEX header of a \emph{file-fed} source, reduced from the
-      marker to the antenna reference point through
-      \texttt{ANTENNA: DELTA H/E/N}
-      (\texttt{RinexParser::getArpPositionXyz}, which calls
-      \texttt{Coordinates::markerToArp}).  The position state, and the
-      ATX PCO/PCV applied to it, refer to the ARP rather than the
-      monument, so seeding on \texttt{APPROX POSITION XYZ} unreduced
-      would start the filter one eccentricity away.  The reduction is an
-      exact no-op for a zero or absent eccentricity, so a live SBF/RTCM
-      stream is unaffected; it matters only for the file-fed closed-loop
-      user, whose header carries a real eccentricity.  The reduction
-      is not applied twice: \texttt{PppModel::initializeState} reduces
-      from the \emph{raw} marker, and only while the state position is
-      still zero or non-finite.
-\end{itemize}
-A configured \texttt{reference\_position} always takes precedence.  The
-seed is applied only while \texttt{first\_epoch\_} is set.  The startup
-gate keeps that flag set through warmup, so a 1005/1006 message that
-arrives a few seconds into the stream (these messages are sent less
-often than the \SI{1}{\hertz} observations) still seeds before the first
-estimation epoch.  The flag clears in the first epoch that passes the
-startup gate, after measurement conditioning and before the predict
-(\Cref{sec:rt-epoch}).  From then on the filter owns the position, and a
-decoded ARP or PVT is only logged for comparison.
-
-\subsection{The per-epoch real-time update}\label{sec:rt-epoch}
-
-\texttt{processEpoch} runs the predict/update pipeline of
-post-processing, with streaming-specific guards in front and the
-post-processing-only stages removed.  It is a thin ordered driver.  Each
-step is a private member function (a \emph{seam}), with one file per
-concern: admission (\texttt{RealTimeEngineAdmit.cpp}), the frame ingest
-(\texttt{RealTimeEngineIngest.cpp}), construction
-(\texttt{RealTimeEngineInit.cpp}), measurement-set
-preparation (\texttt{RealTimeEnginePrepare.cpp}), slip QC
-(\texttt{RealTimeEngineSlipQc.cpp}), SSR datum-break reactions
-(\texttt{RealTimeEngineSsrBreaks.cpp}), the pre-update innovation screen
-(\texttt{RealTimeEngineScreen.cpp}), estimation
-(\texttt{RealTimeEngineEstimate.cpp}), observability
-(\texttt{RealTimeEngineSsrDiag.cpp}) and the filter-state snapshot
-(\texttt{RealTimeEngineStateSnap.cpp}).  The ordered driver itself is
-\texttt{RealTimeEngine.cpp}.  Seams exchange per-epoch values
-through \texttt{RtEpochContext}, which holds nothing beyond the epoch; a
-value that must survive to the next epoch is a member of the engine.
-The four admission gates are the only seams that may end an epoch early.
-The driver itself also ends an epoch when no observation of an active
-system remains or when \texttt{computeModels} fails; after the startup
-gate every step runs unconditionally.  An optional staged filter-state
-snapshot (warm resume, \Cref{sec:rt-snapshot}) is restored before the gates, so the first time
-step spans the actual outage.  In order:
+The engine needs a position before its first update. It takes the first of these that exists:
 \begin{enumerate}[leftmargin=*, itemsep=0pt]
-\item \textbf{Lag, sync and duration gates.}  The host-clock backlog
-      warning, the obs$\leftrightarrow$SSR hold of \Cref{sec:rt-sync}
-      and the skip-to-latest drop form the first gate
-      (\texttt{admitBacklogAndSync}); the \texttt{max\_duration\_s} latch
-      is the second (\texttt{gateMaxDuration}).  Both run before any
-      continuity state is touched.
-\item \textbf{Step and gap detection} (the third gate,
-      \texttt{stepTimeAndDetectGap}).
-      $\dt = t_k - t_{k-1}$, with a week-rollover correction; the first
-      epoch assumes \SI{1}{\second}.  A non-advancing $\dt \le 0$ is a
-      duplicate (a second co-timestamped SBF block or a retransmit) and
-      is skipped with the state untouched.  Folding it in would
-      double-count the measurements and pass $\dt = 0$ to the
-      process-noise build, which throws.  A $\dt$ above the gap
-      tolerance flags a gap.  The tolerance is
-      \texttt{processing.data\_gap\_tolerance\_s} when set.  When unset
-      it is 1.5 times the median of the most recent nine spacings of
-      accepted epochs (\texttt{EpochCadence}), as in post-processing, but never
-      below \SI{1}{\second}: that is also the value until a first spacing has
-      been measured, and a stream of \SI{1.5}{\hertz} or faster keeps it.
-      A spacing is judged before it joins the window.
-\item \textbf{Models and startup gate} (the fourth gate,
-      \texttt{gateCorrectionsReady}).  Observations
-      are filtered to the active systems and run through
-      \texttt{computeModels}.  The signal roster that the network declares in
-      its product, when the stream carries one, is handed to the model first
-      (\texttt{refreshDeclaredRoster\_}), because the model decides a
-      constellation's canonical signals on its first epoch; on a stream without
-      a declaration this does nothing.  When
-      \texttt{estimation.defer\_until\_corrections\_ready.enabled} is set,
-      estimation (no predict, no update) is deferred until enough cm-grade
-      broadcast$+$SSR satellites are present: 5 in total and 4 per
-      active constellation by default, the per-constellation floor
-      reduced to what the constellation currently fields but never
-      below two.  A timeout (\texttt{timeout\_s}, default $0$: none) forces a
-      degraded start.  The filter then
-      initialises code and phase together on a clean state instead of
-      cold-starting on metre-grade broadcast clocks.
-\item \textbf{Measurement-set conditioning.}  After two observability
-      sweeps (the SSR coverage log and the SSR trace of the user),
-      \texttt{dropBroadcastGrade} removes broadcast-grade satellites
-      when the startup gate's \texttt{drop\_broadcast\_grade} is set.  In
-      modes with a receiver-clock state, \texttt{seedClockFromWls}
-      replaces the filter clock with a WLS clock estimate when the two
-      differ by at least \SI{5e-5}{\second} (\texttt{kJumpThresh},
-      \SI{0.05}{\milli\second}, about \SI{15}{\kilo\metre}), after a
-      gap, or on the first epoch.  Under BSSD (no receiver-clock state)
-      \texttt{regaugeBssd} subtracts the
-      median of the epoch's code innovations, one receiver clock common
-      to all satellites, from every code and phase observable.  This
-      common-mode shift leaves the single differences
-      exactly unchanged and keeps the per-satellite bias states at DCB
-      scale instead of absorbing the full unsteered receiver clock.  The
-      clock seed and the BSSD re-gauge are mutually exclusive: the first
-      requires a receiver-clock state, the second its absence.  The
-      first-epoch flag (\texttt{first\_epoch\_}) clears at the end of
-      this step.
-\item \textbf{Predict.}  \texttt{predictAided} over $(t_{k-1}, t_k]$,
-      the aiding path shared with post-processing; for a GNSS-only
-      stream it delegates byte-identically to \texttt{predict}$(\dt)$ of
-      \dcref{sec:kf}{the estimation-engine section}.
-\item \textbf{Cycle-slip detection and repair}
-      (\texttt{detectAndRepairSlips}).  The MW detector, the
-      optional TurboEdit MW$+$GF joint repair and the soft-LLI gap
-      bridge run before the update, with the detectors and repair
-      machinery of \dcref{sec:slip}{the cycle-slip section}.  They are
-      enabled under \texttt{estimation.cycle\_slip}.  TurboEdit is for
-      high-rate data only; its GF-arc gap tolerance is 1.5 times the
-      configured stream rate (\SI{1}{\hertz} if none is set), because a
-      live stream has no RINEX interval header.
-\item \textbf{SSR datum-break reactions.}  These react to the network
-      moving its datum, or to the broadcast baseline moving under the
-      corrections, and do nothing without SSR content.  The order is
-      fixed.  A change of the SSR solution-generation id
-      (\texttt{reactToGenerationChange}) resets every ambiguity and
-      re-inflates the receiver code-bias states; it runs first because it
-      subsumes the per-signal reactions.  \texttt{logProducerStatus} logs
-      a status transition of the network.  \texttt{resetOnPhaseBiasDisc}
-      claims held phase biases first and then resets (or, with the carry or
-      translation settings, shifts) the ambiguity of a signal
-      whose phase bias shows a discontinuity or a freshness flip, as
-      described in \dcref{sec:ssr-pbstep}{the SSR phase-bias step section}.
-      \texttt{reinflateOnCodeBiasDisc} re-inflates the receiver
-      code-bias states of a constellation on a code-bias datum
-      re-reference, and
-      \texttt{reinflateOnClockDisc} re-inflates the affected
-      inter-system bias states on a clock datum re-reference.  Then the
-      opt-in declared-level-step reaction
-      \texttt{reactToDeclaredLevelSteps\_}
-      (\texttt{processing.ssr\_level\_step\_inflate}, default off)
-      compares each satellite's network-declared clock and code-bias
-      levels with their previous values.  When the
-      resulting step in a code signal's level exceeds a
-      \SI{0.1}{\milli\metre} dead band, it inflates the covariance along
-      the direction that moves the modelled code but not the modelled
-      phase (the satellite's slant ionosphere together with its
-      ambiguities, each ambiguity weighted by the squared ratio of the
-      GPS L1 frequency to its signal frequency).  The added standard
-      deviation is the step size times a configured scale.  A satellite
-      without an ionosphere state or an ambiguity is refused.  The reaction
-      failed its bars and is off in the reference configurations
-      (\texttt{config/golden/golden\_field\_refound.json} and
-      \texttt{config/golden/golden\_sim\_refound.json}; ledger verdict
-      KEEP\_OFF).  Last, the opt-in broadcast-baseline jump
-      response \texttt{reactToEphemerisJumps\_} (\Cref{sec:rt-ephjump}).
-\item \textbf{Measurement update} (\texttt{runMeasurementUpdate}).  With
-      \texttt{network.closed\_loop.innovation\_screen} the first pass is built
-      by the innovation screen of \Cref{sec:rt-screen}, with the rows that it
-      holds out excluded.  The outlier and
-      forced-pivot-handover rebuild loop of the post-processing driver
-      (shared via \texttt{EpochUpdateSupport}): rebuild on
-      \texttt{NeedsMeasurementRebuild}, forward each constellation's
-      forced pivot handover, re-inflate reset-satellite states, clear
-      the MW/TurboEdit arc history of KF-reset signals, and remove one
-      outlier per pass.  Phase signals held by the soft-LLI bridge are
-      excluded from the update.
-\item \textbf{Pseudo-observation constraints.}  After the update and
-      before AR, so the reduced covariance reaches the resolver.  An
-      optional soft a-priori ZWD pseudo-observation
-      (\texttt{applyZwdConstraint}, \texttt{estimation.zwd\_constraint})
-      anchors the BSSD [up,\,ZWD] near-null subspace.  When the engine
-      consumes a network ionosphere product,
-      \texttt{applyNetworkIonoPrior} constrains each satellite's
-      ionosphere state with a slant-ionosphere prior from the same
-      epoch, with an error block common to each constellation.
-\item \textbf{Ambiguity resolution} (\texttt{resolveAmbiguities}).
-      After a successful float update,
-      MLAMBDA AR runs on the committed state with the configuration
-      surface of post-processing and is fed the MW-resolved wide-lane
-      integers (\dcref{sec:ar}{the ambiguity-resolution section}).  The
-      closed-loop network-bias validation suppresses the wide-lane
-      integers, so AR runs on the float state alone.
-\item \textbf{State extraction and trace} (\texttt{writeEpochTraces}).
-      The posterior is synced back to the PPP state and the trace rows
-      are written.  The optional
-      ambiguity-level check (\Cref{sec:rt-amblevel}), the per-satellite
-      readout of the user (\texttt{network.trace\_consumer\_sat}, measure-only)
-      and the periodic filter-state snapshot (\Cref{sec:rt-snapshot}) follow.
+\item the configured position \texttt{receiver.reference\_position\_ecef},
+\item the latest position from a stream: \texttt{PVTGeodetic} in SBF, or the antenna reference point (ARP) in RTCM 1005 or
+      1006,
+\item the marker position in the header of an observation file, moved to the ARP
+      (\dcref{sec:frame-arp}{the section on the antenna reference point}),
+\item the point $(0, 0, \SI{6371.23}{km})$ on the rotation axis.
 \end{enumerate}
+The last point is a placeholder, and nothing moves it before the first update. A receiver therefore needs one of the other
+three sources. The built-in user of the reference configurations takes the third, from the file of the test station.
 
-\paragraph{Post-processing stages skipped in real time.}
-Non-causal and batch stages do not fit a streaming pipeline without
-look-ahead and are absent:
+The engine takes no antenna type from a stream. A run on a stream sets it with
+\texttt{model\_corrections.\allowbreak receiver\_antenna\_type\_override}.
+
+\paragraph{Positions from a stream.}
+The engine accepts a position from a stream until it has processed its first epoch. From then on the filter estimates the
+position. Station messages are sparse, so the filter can start before the first one. The start gate (\Cref{sec:rt-epoch})
+delays the first epoch and gives them time to arrive.
+
+\texttt{realtime.arp\_blunder\_gate\_m} (default 0, off) rejects an ARP that lies farther than this distance from a position
+that the stream gave earlier. The first message of a run passes without a test. Against a configured position the setting
+only warns.
+
+\paragraph{Live user.}
+The live user takes its position, antenna, and eccentricity from the RINEX header of the test station. Without a file it
+reads them from \texttt{network.closed\_loop.station}. It compares the messages 1005, 1006, and 1033 with these values and
+applies none of them. It warns of a position more than \SI{0.10}{m} away, an antenna height more than \SI{1}{mm} off, and
+another antenna name.
+
+\codenote{\texttt{RealTimeEngine::seedInitialState} in \texttt{realtime/RealTimeEngineInit.cpp},
+\texttt{RealTimeEngine::seedAprioriFromStationCoords} in \texttt{realtime/RealTimeEngineIngest.cpp},
+\texttt{PppModel::initializeState} in \texttt{model/PppModel.cpp}, \texttt{realtime/RtcmLiveInput.cpp}}
+
+% ------------------------------------------------------------
+\subsection{One epoch of the engine}\label{sec:rt-epoch}
+
+\texttt{RealTimeEngine::processEpoch} takes one observation epoch through the steps of \Cref{tab:rt-epoch}, always in this
+order. Many functions belong to optional mechanisms and return at once when their setting is off.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}r>{\raggedright\arraybackslash}p{0.31\linewidth}>{\raggedright\arraybackslash}p{0.39\linewidth}>{\raggedright\arraybackslash}p{0.18\linewidth}@{}}
+\toprule
+ & Step & Functions in the order of their calls & File \\
+\midrule
+1 & \emph{Warm resume.} Restores a stored filter state, once per run (\Cref{sec:rt-snapshot})
+  & \mbox{\texttt{applyStagedStateSnapshot\_}} & StateSnap \\ \addlinespace
+2 & \emph{Admission.} Waits for corrections, ends a run at its time limit, measures the time step
+  & \texttt{admitBacklogAndSync}, \texttt{gateMaxDuration}, \texttt{stepTimeAndDetectGap} & Admit \\ \addlinespace
+3 & \emph{Models.} Removes inactive constellations, prepares the choice of signals, computes the modeled observations
+  & \mbox{\texttt{refreshDeclaredRoster\_}}, \mbox{\texttt{refreshLatchBiasCoverage\_}}, \texttt{PppModel::computeModels}
+  & SsrBreaks, CodeBiasGap \\ \addlinespace
+4 & \emph{Start gate.} Waits until enough satellites have corrections
+  & \texttt{gateCorrectionsReady} & Admit \\ \addlinespace
+5 & \emph{Satellites left out.} Logs the coverage of the corrections, removes satellites without them and gross errors
+  & \texttt{logSsrCoverage}, \texttt{traceSsrConsumer}, \texttt{dropUnheldStamped}, \texttt{dropBroadcastGrade},
+    \texttt{dropUnrecorded}, \mbox{\texttt{testGrossRows\_}}
+  & SsrDiag, Prepare, Unrecorded, GrossRows \\ \addlinespace
+6 & \emph{Receiver clock.} Seeds the clock state, or removes the common clock from the observations
+  & \texttt{seedClockFromWls} or \texttt{regaugeBssd} & Prepare \\ \addlinespace
+7 & \emph{Time update.} Propagates the state over the time step
+  & \texttt{KalmanFilter::predict} or \texttt{KalmanFilter::predictAided} & (main file) \\ \addlinespace
+8 & \emph{Cycle slips.} Tests the phases, resets the ambiguities that slipped
+  & \texttt{detectAndRepairSlips}, \mbox{\texttt{respondToWindUpRestarts\_}}
+  & SlipQc, TurboEdit, ThreeCarrier, GfJump, WindUpRestart \\ \addlinespace
+9 & \emph{Changes of the corrections.} Adapts the states to steps and gaps of the corrections and to jumps of a broadcast
+    record (\Cref{sec:rt-ephjump})
+  & \texttt{reactToGenerationChange}, \mbox{\texttt{reactToDatumChange\_}}, \mbox{\texttt{keepUnsteppedMarks\_}},
+    \mbox{\texttt{keepUnsettledFloat\_}}, \texttt{logProducerStatus}, \texttt{resetOnPhaseBiasDisc},
+    \texttt{reinflateOnCodeBiasDisc}, \mbox{\texttt{observeCodeBiasGaps\_}}, \texttt{reinflateOnClockDisc},
+    \mbox{\texttt{reactToDeclaredLevelSteps\_}}, \texttt{reactToEphemerisJumps\_}
+  & SsrBreaks, KeepHolds, PhaseBiasStep, CodeBiasGap \\ \addlinespace
+10 & \emph{Measurement update.} Repeats the update until the post-fit test finds no error, after an optional screen
+     (\Cref{sec:rt-screen})
+  & \texttt{runMeasurementUpdate}, inside it \texttt{screenInnovations\_} & Estimate, Screen \\ \addlinespace
+11 & \emph{Pseudo-observations.} Adds priors on the wet delay and the ionosphere
+  & \texttt{applyZwdConstraint}, \texttt{applyNetworkIonoPrior}, \mbox{\texttt{applyNetworkIonoFile\_}},
+    \mbox{\texttt{applyNetworkZwdPrior\_}}
+  & Estimate, \mbox{NetworkAtmosphere} \\ \addlinespace
+12 & \emph{Integers.} Tests held integers after a gap of a code bias, searches for new ones
+  & \mbox{\texttt{revalidateCodeBiasGaps\_}}, \texttt{resolveAmbiguities} & CodeBiasGap, Estimate, DetachedHold \\ \addlinespace
+13 & \emph{Output.} Writes the traces, checks the ambiguities against the code (\Cref{sec:rt-amblevel}), stores the filter
+     state
+  & \texttt{writeEpochTraces}, \mbox{\texttt{checkAmbiguityLevel\_}}, \mbox{\texttt{traceConsumerSat\_}}, \texttt{writeStateSnapshot\_}
+  & Estimate, AmbLevel, SsrDiag, StateSnap \\
+\bottomrule
+\end{tabular}
+\caption{One epoch of the engine. The last column gives the ending of \texttt{RealTimeEngine*.cpp}.}
+\label{tab:rt-epoch}
+\end{table}
+
+Each file holds the private member functions of one concern. \texttt{RtEpochContext} carries the values of the epoch from
+step to step. A value that must survive the epoch is a member of the engine.
+\dcref{sec:slip-user-response}{The section on slip handling at the user} describes step 8, and
+\dcref{sec:ar}{the chapter on integer ambiguities} describes the search of step 12.
+
+\paragraph{Epochs that end early.}
+Steps 2 to 4 can end an epoch, and the filter then keeps its state. An epoch that passes step 4 runs through all later
+steps.
 \begin{itemize}[leftmargin=*, itemsep=0pt]
-\item the backward RTS \dcref{sec:kf}{smoother} is disabled under
-      \texttt{AppMode::RealTime}, because smoothing requires the full
-      forward trajectory and cannot run causally;
-\item geometry relinearisation (the IEKF second pass) is a
-      post-processing-only refinement and is not replicated;
-\item precise SP3/CLK products are not loaded when a live
-      broadcast$+$SSR source replaces them (a real-time \emph{file}
-      replay without corrections still loads them).  Orbit and clock are
-      gated separately, so a configuration with precise orbits and
-      network clocks loads the SP3 file and skips the CLK file;
-\item the stages that need a GIM have no source in the stream:
-      higher-order ionosphere, GIM ionosphere weighting and adaptive
-      ionospheric process noise are skipped with a warning when enabled.
+\item Step 2 ends an epoch that waits for its corrections or lags too far behind (\Cref{sec:rt-sync}). It also ends an
+      epoch past the time limit of the run and an epoch that repeats the last time.
+\item Step 3 ends an epoch without an observation of an active constellation, and an epoch in which the model finds no
+      usable satellite.
+\item Step 4 ends every epoch until the start gate opens.
 \end{itemize}
 
-\subsection{Pre-update innovation screen}\label{sec:rt-screen}
+\paragraph{Time step and data gap.}
+The time step $\dt = t_k - t_{k-1}$ counts from the last processed epoch. At the first epoch it is \SI{1}{s}. A step above
+the gap tolerance is a \emph{data gap}. \texttt{processing.data\_gap\_tolerance\_s} sets the tolerance. Its default 0
+selects 1.5 times the median of the last nine steps, but at least \SI{1}{s}. At the second epoch no step is known yet, so a
+stream slower than \SI{1}{Hz} has a data gap there. After a data gap the slip tests that compare two epochs start new arcs,
+and the receiver clock gets a new seed.
+\deviation{The engine compares times of week only. An epoch that arrives after a newer one therefore gets a step of almost
+a week. An epoch that ends in step 3 still counts as $t_{k-1}$, and the next time update leaves its interval out.}
 
-The measurement update spreads one gross row over every state the row
-touches, and the post-fit residuals are computed after the state has
-absorbed the error.  The screen tests the innovations against the predicted
-state instead, while that state is still unspoiled.  The statistic, the
-sequential removal, the episodes and the counters are in
-\texttt{realtime/InnovationScreen} (pure arithmetic); the engine side is
-\texttt{RealTimeEngineScreen.cpp}.  The screen is enabled by
-\texttt{network.closed\_loop.innovation\_screen} (derived into
-\texttt{processing.innovation\_screen}; default OFF and byte-identical).  It
-runs inside \texttt{runMeasurementUpdate}, after the predict, the slip detection
-and the datum-break reactions, and before the first update pass.
+\paragraph{Start gate.}
+The start gate holds the filter back until the corrections cover enough satellites
+(\texttt{estimation.defer\_until\_corrections\_ready.enabled}, default off). A satellite whose broadcast clock has no
+correction contributes only its code, with a range error of meters. A filter that starts on such satellites takes these
+errors into its first states. The gate opens when \texttt{min\_satellites} (default 5) satellites have a corrected clock and
+each active constellation has \texttt{min\_satellites\_per\_system} (default 4) of them. A constellation with fewer
+satellites in view needs all of them, and at least two. A filter in between-satellite differences waits for GLONASS only
+when it differences GLONASS too. After \texttt{timeout\_s} seconds (default 0, no limit) the gate opens in any case.
+
+\paragraph{Satellites left out.}
+\texttt{estimation.defer\_until\_corrections\_ready.drop\_broadcast\_grade} (default off) removes the satellites without a
+corrected clock from every epoch, even when the gate is off. The user of a network has two further rules. It leaves out
+satellites without corrections (\dcref{sec:user-unrecorded}{the section on satellites without corrections}) and tests the
+code for gross errors (\dcref{sec:user-grossrow}{the section on gross errors in the code}). Some products correct the clock
+of a broadcast record. With such a product the engine also removes a satellite whose record it does not hold.
+
+\paragraph{Receiver clock.}
+A filter with a clock state gets the clock seed of post-processing (\dcref{sec:estinfra-wls}{the section on the
+receiver-clock seed}). A filter in between-satellite differences has no clock state. The engine then subtracts the median
+of the observed minus the modeled codes from every code and phase observation. Differences between satellites keep their
+values. A satellite-bias state takes its first value from the code of one satellite, and without this step the receiver
+clock would enter it.
+
+\paragraph{Changes of the corrections.}
+\dcref{sec:user-steps}{The section on steps of the corrections} and \dcref{sec:user-cbgap}{the section on a missing code
+bias} describe the answers of step 9. Two rules fix their order. The answer to a new solution identifier comes first. Such
+an identifier marks a cold start of the network. The discontinuity counters then begin at zero again, so the functions that
+follow could miss a step. The tests that can keep ambiguities run before the reset at a phase-bias step, and the reset
+spares the satellites that they keep.
+
+\paragraph{Update and pseudo-observations.}
+The measurement update repeats its passes as in post-processing (\dcref{sec:kf-loop}{the section on the update loop}). An
+earlier step can hold rows back, for example a code without its bias. These rows stay out of every pass. The
+pseudo-observations follow the update, so the integer search reads the covariance that they have tightened.
+\dcref{sec:user-atmosphere}{The section on the ionosphere and wet delay of the network} describes the priors that come from
+a network.
+\deviation{A requested change of the pivot readmits all rows of its constellation, including those that an earlier step held
+back.}
+
+\paragraph{Fixed prior on the wet delay.}
+With between-satellite differences the height and the wet delay are nearly collinear. After a poor start their errors can
+grow in opposite directions. \texttt{estimation.zwd\_constraint.enabled} (default off) pulls the zenith wet delay toward
+\texttt{apriori\_m} (default \SI{0.10}{m}) at every epoch, with the standard deviation \texttt{sigma\_m} (default
+\SI{0.30}{m}). The filter counts the prior as new information each time, so its weight grows with the data rate. At
+\SI{1}{Hz} the prior alone brings the sigma of the wet delay down to \SI{5.5}{mm} with the default process noise.
+
+\paragraph{Differences from post-processing.}
+The engine leaves out several parts of post-processing:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item the backward smoother and the iterated update at the improved position (\texttt{processing.relinearize\_geometry}),
+\item the thinning of the data to \texttt{processing.gnss\_rate\_s},
+\item the recovery after a data gap, which clears cross-covariances or drops the satellite states
+      (\dcref{sec:estinfra-gap}{the section on data gaps}),
+\item the measurement rows of aiding sources, so that aiding enters the time update only,
+\item the slip manager, which step 8 replaces,
+\item the SP3 and CLK files, when a live stream replaces them (\dcref{sec:products}{the chapter on satellite orbits and
+      clocks}),
+\item higher-order ionosphere, the constraint to a global ionosphere map, and the adaptive process noise of the ionosphere.
+\end{itemize}
+The engine warns when a file switches on a mechanism of the last item.
+
+\codenote{\texttt{RealTimeEngine::processEpoch} in \texttt{realtime/RealTimeEngine.cpp}, \texttt{RtEpochContext} in
+\texttt{realtime/RealTimeEngine.hpp}, the gap tolerance in \texttt{realtime/EpochCadence.hpp}, the warnings in
+\texttt{RealTimeEngine::initProcessingComponents} in \texttt{realtime/RealTimeEngineInit.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Jumps of the broadcast record}\label{sec:rt-ephjump}
+
+A user on broadcast orbits computes the range from a broadcast record and adds the SSR correction
+(\dcref{sec:ssr}{the chapter on corrections}). The record changes with a new issue of data, with new content under the same
+issue, or when the source switches between the IGS stream and the receiver. The broadcast part of the range then steps by
+\begin{equation}
+\delta\geomrange^{\sat} = (\los^{\sat})^{\Tr}\bigl(\satpos_{\mathrm{new}} - \satpos_{\mathrm{old}}\bigr)
+  - \sLight\,\bigl(\mathrm{d}t^{\sat}_{\mathrm{new}} - \mathrm{d}t^{\sat}_{\mathrm{old}}\bigr) .
+\label{eq:rt-ephjump}
+\end{equation}
+The engine evaluates the satellite position $\satpos$ and the satellite clock $\mathrm{d}t^{\sat}$ of both records at the
+same epoch. Two good records differ by far less than the threshold below. A large step shows that one of them is wrong. The
+states of the satellite have followed the old record and no longer fit the new one.
+
+\texttt{processing.ephemeris\_jump\_reseed} (default off) switches on the test and its answer. When the step exceeds
+\texttt{processing.ephemeris\_jump\_threshold\_m} (default \SI{10}{m}), the engine changes the states of the satellite
+before the measurement update:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item It keeps the values of the ionosphere and the satellite biases. It raises their variances to at least
+      $(\delta\geomrange^{\sat})^2$ and clears their correlations with other states.
+\item It raises the variance of an ionosphere rate to at least its initial value.
+\item It gives every ambiguity of the satellite a new seed, with a standard deviation of at least
+      $|\delta\geomrange^{\sat}|$.
+\end{itemize}
+When the satellite is the pivot, the engine treats every other satellite of the constellation in this way, because each
+difference contains the range of the pivot. The test covers only satellites whose orbit comes from a broadcast record. It
+cannot judge a change when the old record is beyond its fit window.
+
+\codenote{\texttt{realtime/EphemerisJumpLedger.cpp}, \texttt{RealTimeEngine::reactToEphemerisJumps\_} in
+\texttt{realtime/RealTimeEngineSsrBreaks.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Innovation screen}\label{sec:rt-screen}
+
+The screen tests the innovations of an epoch before the first pass of the update. An update spreads a gross error over every
+state it touches, and the post-fit residuals then blame other rows too. In the innovations the error stays on its own row.
+\texttt{network.closed\_loop.innovation\_screen} (default off) switches the screen on. The screen tests only rows that
+contain a single satellite. It therefore has no effect on a user in between-satellite differences, such as the user of the
+reference configurations.
 
 \paragraph{Statistic.}
-Let $\jacH$ be the design matrix of the first pass, $\covM^{-}$ the predicted
-covariance, $\Rmat$ the measurement noise and $\innov$ the innovation vector.
-Only undifferenced single-satellite code and phase rows are eligible
-(\texttt{processing.innovation\_screen\_rows}: \texttt{all}, \texttt{phase} or
-\texttt{code}).  Differenced rows, aiding rows and combinations are
-marginalised out of the covariance, so a fault in one of them cannot make an
-eligible row look wrong.  The innovation covariance of the $m$ eligible rows is
+The screen takes the code and phase rows of the first pass. The covariance of their innovations $\innov$ is
 \begin{equation}
-\Smat = \jacH\,\covM^{-}\jacH^\Tr + \Rmat + \operatorname{diag}(f_i^{2}),
+\Smat = \jacH\,\tilde{\covM}\,\jacH^\Tr + \Rmat + \operatorname{diag}(f_i^{2}),
 \label{eq:rt-screen-S}
 \end{equation}
-with $f_i$ a model-error floor per row class
-(\texttt{processing.innovation\_screen\_phase\_floor\_m}, default $0.3$\,m, and
-\texttt{processing.innovation\_screen\_code\_floor\_m}, default $1.0$\,m).  The
-formal noise is millimetres on phase while the innovations of a healthy user
-spread over decimetres, so without the floor the statistic flags ordinary rows.
-The robust inflations that the filter applies inside the update are not in
-$\Smat$.  Row $i$ is tested against what all other rows imply for it,
+with the design matrix $\jacH$, the predicted covariance $\tilde{\covM}$, and the noise $\Rmat$. The floor $f_i$ of
+\Cref{tab:rt-screen} covers errors of the models and corrections that $\Rmat$ omits. The screen compares row $i$ with its
+prediction from all other rows:
 \begin{equation}
 w_i = \frac{(\Smat^{-1}\innov)_i}{\sqrt{(\Smat^{-1})_{ii}}},
 \qquad
 \sigma_i = \frac{1}{\sqrt{(\Smat^{-1})_{ii}}} .
 \label{eq:rt-screen-w}
 \end{equation}
-The ratio $(\Smat^{-1}\innov)_i / (\Smat^{-1})_{ii}$ is the innovation of row
-$i$ minus its prediction from the other rows, and $\sigma_i$ is the standard
-deviation of that difference.  Without a fault $w_i$ is standard normal, and a
-gross error $d$ on row $i$ alone shifts it by $d/\sigma_i$.  The marginal form
-$\nu_i/\sqrt{S_{ii}}$ is not used.  A receiver clock with random-walk noise and
-a free position put tens of metres into every $S_{ii}$, which hides any fault
-below that size, while the conditional form lets the other rows fix the common
-clock, geometry and troposphere first.  A row whose own state is loose (a new
-ambiguity) has a large $\sigma_i$ and cannot trip, since it carries no prior to
-contradict.
+Here $\sigma_i$ is the standard deviation of the difference between the innovation and its prediction. Without an error $w_i$
+is standard normal, and an error $d$ on row $i$ shifts it by $d/\sigma_i$. The plain ratio $\nu_i/\sqrt{S_{ii}}$ would hide
+errors of tens of meters, because $S_{ii}$ contains the whole uncertainty of the predicted clock and position. For
+$\sigma_i$ the other rows have already determined both. A row with a new ambiguity has a large $\sigma_i$ and passes.
 
-\paragraph{Sequential removal and abstention.}
-The eligible row with the largest $|w_i|$ is flagged when it exceeds $k$
-(\texttt{processing.innovation\_screen\_k}, default $6$).  With
-$\bm{T} = \Smat^{-1}$, $\bm{g} = \Smat^{-1}\innov$ and $j$ the flagged row, the
-removal updates both by the rank-one downdate
+\paragraph{Removal.}
+One gross row can hide another, so the screen removes one row at a time. It flags the row with the largest $|w_i|$ above the
+bound $k$. With $\bm{T} = \Smat^{-1}$, $\bm{g} = \Smat^{-1}\innov$, and the flagged row $j$, the removal changes the
+remaining elements by
 \begin{equation}
 T_{ab} \leftarrow T_{ab} - \frac{T_{aj}\,T_{jb}}{T_{jj}},
 \qquad
 g_a \leftarrow g_a - \frac{T_{aj}\,g_j}{T_{jj}},
 \label{eq:rt-screen-downdate}
 \end{equation}
-and the test repeats until no remaining row exceeds $k$, so that two gross rows
-cannot hide each other in the one-pass statistic.  A screen that would exclude
-most of an epoch has decided that the prior is wrong, so it abstains: nothing is
-excluded, the epoch goes to the update and the post-fit tests as it would
-without the screen, and the epoch is counted with its reason.  It abstains when
-more than \texttt{processing.innovation\_screen\_max\_fraction} (default
-$0.25$) of the epoch's rows would be flagged, when fewer than six rows would
-remain, or when $\Smat$ is not positive definite.
-
-\paragraph{Exclusion as an event at both edges.}
-In the mode \texttt{act} (\texttt{processing.innovation\_screen\_mode}) a
-flagged row is held out of the update through the exclusion keys that the
-measurement model reads when it builds the pass; in the mode \texttt{observe}
-everything is computed and counted and nothing is written.  The decoupling edge
-is the event \emph{Exclude}, with the identity of the row, $w_i$, $\sigma_i$,
-the innovation and the number of consecutive flagged epochs.  The re-coupling
-edge is a re-validation: every epoch tests every row again, including the rows
-excluded at the epoch before.  An exclusion episode ends in exactly one way.
+and the test repeats. The screen abstains and excludes nothing in three cases:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
-\item \emph{Readmit}: the key passes the test again and its row enters the
-      update.
-\item \emph{Refloat}: a phase key has been flagged on
-      \texttt{processing.innovation\_screen\_refloat\_ep} (default $3$)
-      consecutive epochs.  A persistent step cannot heal while its ambiguity is
-      held out of the update, so the ambiguity is re-floated through the
-      first-sighting reset (\texttt{StateManager::resetAmbiguity} at the
-      configured ambiguity $\sigma$, with the Melbourne-W\"ubbena and TurboEdit
-      arcs of the signal forgotten) and the row enters the update in the same
-      epoch.  A code row has no state to heal and stays excluded while it
-      fails.
-\item \emph{Lost}: the key leaves the epoch's row set while excluded.
-\item \emph{Released}: the screen abstained, and every open exclusion ends with
-      its row in the update.
+\item It would flag more than the allowed share of the tested rows.
+\item Fewer than six rows would remain.
+\item The matrix $\Smat$ is not positive definite.
 \end{itemize}
-At run end the counters close: episodes opened equal readmitted plus re-floated
-plus lost plus released plus still open, and every screened epoch with eligible
-rows is exactly one of clean, flagged or abstained.  The counters also give the
-epochs by their largest $|w_i|$ in eight buckets (below 2, then edges at 3, 4, 5,
-6, 10 and 100), which shows the false-flag rate of a healthy run before the
-screen is allowed to act.
 
-The screen is built and not armed (ledger verdict UNVALIDATED).  On the
-real-data reference configuration it flagged no row.  At the 16 further test
-stations it flagged only one Galileo E5a code row that the update already leaves
-out, and a \SI{92}{\metre} step on one phase row moved the position by at most
-\SI{1.5}{\centi\metre}, so no benefit was shown
-(\texttt{docs/record/refound/NIS\_consumer\_innovation\_screen\_2026-10-17.md},
-section 9).
+\paragraph{Excluded rows.}
+An excluded row stays out of every pass of the epoch, and the next epoch tests it again. A phase row that keeps failing gets
+a new ambiguity and returns to the update in the same epoch. A code row stays out for as long as it fails.
 
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{0.50\linewidth}@{}}
+\toprule
+Key in \texttt{network.closed\_loop} & Default & Meaning \\
+\midrule
+\texttt{innovation\_screen\_k} & 6 & bound $k$ on $|w_i|$ \\
+\texttt{innovation\_screen\_mode} & \texttt{act} & \texttt{observe} counts and excludes nothing \\
+\texttt{innovation\_screen\_rows} & \texttt{all} & \texttt{phase} or \texttt{code} tests one kind of row \\
+\texttt{innovation\_screen\_max\_fraction} & 0.25 & largest share of flagged rows \\
+\texttt{innovation\_screen\_refloat\_ep} & 3 & failed epochs in a row until a phase row gets a new ambiguity \\
+\texttt{innovation\_screen\_phase\_floor\_m} & \SI{0.3}{m} & $f_i$ of a phase row \\
+\texttt{innovation\_screen\_code\_floor\_m} & \SI{1.0}{m} & $f_i$ of a code row \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the innovation screen. A real-time run sets the same names in \texttt{processing}.}
+\label{tab:rt-screen}
+\end{table}
+
+\codenote{\texttt{InnovationScreen::evaluate} in \texttt{realtime/InnovationScreen.cpp},
+\texttt{RealTimeEngine::screenInnovations\_} in \texttt{realtime/RealTimeEngineScreen.cpp}}
+
+% ------------------------------------------------------------
 \subsection{Ambiguity-level check}\label{sec:rt-amblevel}
 
-A carried or translated ambiguity (\dcref{sec:ssr-pbstep}{the SSR phase-bias
-step section}) is continuous, and nothing establishes that it is correct.  The
-check re-validates the float ambiguities of a dual-frequency satellite against
-the level of its own code (\texttt{AmbLevelCheck},
-\texttt{RealTimeEngine::checkAmbiguityLevel\_};
-\texttt{processing.amb\_level\_check}, derived from
-\texttt{network.closed\_loop.amb\_level\_check}; default OFF).  It runs after the
-update, the constraints and AR.  It reads the committed pre-fit innovations of
-the two lowest bands of a satellite, $i_{\phi1}, i_{\phi2}$ on phase and
-$i_{c1}, i_{c2}$ on code, in which the satellite clock, code bias and phase bias
-are already applied.  Two combinations measure the inconsistency between the code
-level and the float ambiguities:
+An answer to a phase-bias step can shift an ambiguity and keep its covariance (\dcref{sec:ssr-pbstep}{the section on
+phase-bias steps}). An ambiguity that was wrong before the shift stays wrong after it. The level check therefore compares the
+ambiguities of a satellite with its own code. \texttt{network.closed\_loop.amb\_level\_check} (default off) switches the
+check on. A real-time run sets the same names in \texttt{processing}. Like the innovation screen, the check has no effect on
+a user in between-satellite differences.
+
+The check runs after the integer search. It reads the innovations of the two lowest bands of a satellite,
+$\nu_{\phaseo,1}$ and $\nu_{\phaseo,2}$ on phase, $\nu_{\code,1}$ and $\nu_{\code,2}$ on code. The predicted values already
+include the clock, the code bias, and the phase bias of the corrections. Two combinations measure the difference between the
+code and the float ambiguities:
 \begin{align}
 m_{\mathrm{WL}} &= \frac{1}{\lamwl}\left[
-  \frac{f_1 i_{\phi1} - f_2 i_{\phi2}}{f_1 - f_2}
-  - \frac{f_1 i_{c1} + f_2 i_{c2}}{f_1 + f_2}\right]
+  \frac{f_1 \nu_{\phaseo,1} - f_2 \nu_{\phaseo,2}}{f_1 - f_2}
+  - \frac{f_1 \nu_{\code,1} + f_2 \nu_{\code,2}}{f_1 + f_2}\right]
   \quad\text{(cycles)},
 \label{eq:rt-level-wl}\\
-m_{\mathrm{IF}} &= \frac{f_1^{2}(i_{\phi1} - i_{c1})
-  - f_2^{2}(i_{\phi2} - i_{c2})}{f_1^{2} - f_2^{2}}
+m_{\mathrm{IF}} &= \frac{f_1^{2}(\nu_{\phaseo,1} - \nu_{\code,1})
+  - f_2^{2}(\nu_{\phaseo,2} - \nu_{\code,2})}{f_1^{2} - f_2^{2}}
   \quad\text{(m)}.
 \label{eq:rt-level-if}
 \end{align}
-Both are free of geometry, troposphere and first-order ionosphere: the
-coefficients of each combination sum to one on the geometry, and the
-ionosphere cancels between the phase and code parts.  A phase-only receiver
-clock and errors of the corrections do not cancel, so a trip identifies an
-ambiguity error only together with other evidence.
+Here $f_1$ and $f_2$ are the frequencies of the two bands, and $\lamwl$ is the wavelength of their wide lane. In each
+combination the phase part and the code part contain the geometry with coefficient one. Their difference is free of
+geometry, troposphere, receiver clock, and first-order ionosphere. A clock that moves the phase alone remains, and so do
+errors of the corrections. A failed check therefore proves an ambiguity error only together with other evidence.
 
-Each epoch adds one sample per satellite to a window of
-\texttt{processing.amb\_level\_check\_window\_ep} samples (default $20$).  When
-the window is full, the check trips if
+The check averages the last $n$ samples of a satellite, one per epoch (\texttt{amb\_level\_check\_window\_ep}, default 20).
+With a full window it fails when
 \begin{equation}
 |\bar{m}_{\mathrm{WL}}| > k\,\sigma_{\mathrm{WL}}
 \quad\text{or}\quad
 |\bar{m}_{\mathrm{IF}}| > k\,\sigma_{\mathrm{IF}},
 \qquad
-\sigma = \max\!\big(s/\sqrt{n},\ \text{floor}\big),
+\sigma = \max\bigl(s/\sqrt{n},\ \sigma_{\min}\bigr) .
 \label{eq:rt-level-trip}
 \end{equation}
-with $k$ = \texttt{processing.amb\_level\_check\_k} (default $4$), $s/\sqrt{n}$
-the standard error of the window mean, and floors of $0.02$ cycles (WL) and
-$0.05$\,m (IF).  The WL test runs first.  The $\sigma$ is a floored estimated
-standard error and not a calibrated ambiguity uncertainty: for independent
-zero-mean Gaussian samples and inactive floors the ratio follows Student's $t$
-with $n-1$ degrees of freedom, and temporal correlation and the changing state
-need separate calibration.  The window restarts whenever the ambiguity of
-either band is born, reset, reseeded or translated (the generation tokens of
-\texttt{StateManager}), or when a state is missing or at the reset variance, so
-an epoch that holds a translation cannot trip.  A trip empties the window.  In
-the mode \texttt{act} (\texttt{processing.amb\_level\_check\_mode}) both
-ambiguities of the satellite are re-floated through the reset path of the
-datum-break reactions; the mode \texttt{observe} only counts.  Every full-window
-evaluation is exactly one of no trip, WL trip or IF trip.  A between-satellite
-differenced user contributes no rows, and the check has no effect there.  The
-setting is off in the reference configurations (ledger verdict KEEP\_OFF):
-under the network's phase-bias hold the translations restart its window.
+The factor $k$ is \texttt{amb\_level\_check\_k} (default 4), and $s$ is the standard deviation of the samples. Successive
+samples are correlated, so $k$ does not translate into a probability. The floor $\sigma_{\min}$ is 0.02~cycle for the wide
+lane and \SI{0.05}{m} for the ionosphere-free combination.
 
-\subsection{Broadcast-baseline jump response}\label{sec:rt-ephjump}
+The window starts again when one of the two ambiguities is born, reset, or shifted. It therefore never mixes samples from
+before and after such a change. A failed check resets both ambiguities. With \texttt{amb\_level\_check\_mode} set to
+\texttt{observe} (default \texttt{act}) the check only counts.
 
-The range model of the user starts from a broadcast record (orbit and clock)
-and adds the SSR correction.  When the record that a satellite uses is
-replaced (a new issue of data, a same-IOD overwrite, or a switch between the
-IGS broadcast stream and the receiver's own navigation message), the modelled
-range moves by
+\codenote{the combinations in \texttt{realtime/AmbLevelCheck.hpp}, \texttt{AmbLevelCheck::push} in
+\texttt{realtime/AmbLevelCheck.cpp}, \texttt{RealTimeEngine::checkAmbiguityLevel\_} in
+\texttt{realtime/RealTimeEngineAmbLevel.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Positions between network epochs}\label{sec:rt-carry}
+
+A receiver can record faster than the network solves. The filter weights the observations of successive epochs as
+independent, although their errors are correlated. At the full rate of the receiver it therefore states too small a sigma,
+and the engine warns once. With \texttt{network.closed\_loop.cadence} set to \texttt{network\_epochs} (default
+\texttt{every\_epoch}) the filter runs only at the epochs of the network. These are the multiples of
+\texttt{network.closed\_loop.network\_interval\_s} (default \SI{30}{s}). The filter receives the loss-of-lock flags of all
+epochs in between.
+
+Between two updates the engine still gives a position at every epoch of the receiver. It comes from the change of the
+ionosphere-free phase $\phaseo_{\mathrm{IF}}$ of the GPS and Galileo satellites since the last update. The engine writes these
+positions to \texttt{closed\_loop\_carry.csv}, and the filter never uses them.
+
+The last update gave the position $\rxpos_a$ at time $t_a$. Since then the phase of satellite $\sat$ in constellation $g$,
+less the model $M^{\sat}$ of the filter, has changed by
 \begin{equation}
-\Delta\rho = \bm{u}^{\Tr}(\bm{p}_{\mathrm{new}} - \bm{p}_{\mathrm{old}})
-  - \sLight\,(\mathrm{d}t_{\mathrm{new}} - \mathrm{d}t_{\mathrm{old}}),
-\label{eq:rt-ephjump}
+\phaseo^{\sat}_{\mathrm{IF}}(t) - \phaseo^{\sat}_{\mathrm{IF}}(t_a)
+  - \bigl[M^{\sat}(t,\rxpos_0) - M^{\sat}(t_a,\rxpos_a)\bigr]
+  = -(\los^{\sat})^{\Tr}\,\delta\rxpos + \sLight\,\slipd{\mathrm{d}t}_{g} + \varepsilon^{\sat} .
+\label{eq:rt-carry-row}
 \end{equation}
-with both records evaluated at the same epoch and $\bm{u}$ the unit line of
-sight from the receiver to the satellite.  Consecutive records of a healthy
-satellite agree to well under a metre.  A large $\Delta\rho$ means that one
-record was wrong and that the ionosphere, satellite-bias and ambiguity states of
-the satellite absorbed the error of the old one; a Galileo record assembled at
-the wrong page offset (\Cref{sec:rt-framing}) is an example.
+Here $\delta\rxpos$ is the step from the linearization point $\rxpos_0$, $\slipd{\mathrm{d}t}_{g}$ is the change of the
+receiver clock for the constellation, and $\varepsilon^{\sat}$ is the noise. The ambiguity cancels, and $M^{\sat}$ includes
+the wind-up. The engine models both ends with the newest corrections, so a change of the corrections cancels too. Weighted
+least squares gives $\delta\rxpos$, with a variance per satellite that grows with $t - t_a$.
 
-\texttt{EphemerisJumpLedger} remembers the record that each satellite used last
-and reports a change of its orbit or clock content with $\Delta\rho$.  Only
-satellites whose orbit came from the broadcast store in this epoch are tested.
-A change is exactly one of undecided (the old record is beyond its fit window),
-below the threshold, or a jump.  The response \texttt{reactToEphemerisJumps\_}
-acts on a jump above \texttt{processing.ephemeris\_jump\_threshold\_m} (default
-$10$\,m) when \texttt{processing.ephemeris\_jump\_reseed} is set (default OFF:
-measured and logged, nothing written).  The state values are kept and their
-covariance is broken: the variances of the ionosphere of the satellite (and of
-its rate) and of every satellite-bias state are raised to at least
-$\Delta\rho^{2}$, and every ambiguity of the satellite is reset at a standard
-deviation of at least $|\Delta\rho|$.  For the between-satellite pivot of a
-constellation, every other satellite of that constellation that holds a state is
-re-seeded instead, because each single-differenced state carries the range of
-the pivot.  A configuration with precise orbits and live clocks
-(\texttt{realtime.use\_precise\_orbits}) is not covered, because the orbit of its
-satellites is not from the broadcast store.  The response is not armed: over a
-6\,h real replay it saw 377 record changes, the largest \SI{0.83}{\metre}, and
-wrote nothing, and it is not yet graded on a real jump
-(\texttt{docs/record/cards/realtime/EPH-JUMP-RESEED.md}).
+A satellite leaves the solution until the next update after a loss of lock, a gap of more than \SI{6}{s}, a jump of its
+geometry-free phase, or a large residual. When the residuals of the whole solution are too large, the engine gives no
+position until the next update. It also gives none when too few satellites remain, or when the last update is older than
+\texttt{network.closed\_loop.outage\_after\_s} (default \SI{120}{s}).
 
-\subsection{Filter-state snapshot and warm resume}\label{sec:rt-snapshot}
+\codenote{\texttt{RealTimeEngine::submitObservationEpoch} in \texttt{realtime/RealTimeEngineCarry.cpp}, \texttt{solveCarry}
+and \texttt{carryRowVariance} in \texttt{realtime/PhaseCarry.cpp}, the limits in \texttt{config/UserCarryConfig.hpp}}
 
-The engine can write its filter memory periodically and resume from it after a
-restart, so that the first hours of convergence are not repeated
-(\texttt{realtime.state\_snapshot\_path}; empty, the default, switches the whole
-seam off and is byte-identical).  The file (\texttt{realtime/RtStateSnapshot}) is
-line-tagged text with round-trip-exact doubles, strict parsing, a record count at
-the end and an atomic write through a temporary file.  It holds the state vector,
-the full covariance, the kind and key of every dynamic state, the
-solution-generation id and epoch counter, the discontinuity-counter memory of
-the state manager and the applied maps of the staleness gate.  The last three
-are the continuity baselines of the corrections: they keep the datum-break
-reactions armed against everything the network did during the outage.  The file
-is rewritten at the tail of an epoch every
-\texttt{realtime.state\_snapshot\_interval\_s} of data time (default $10$\,s).  A
-hash over the facts that fix what a state means (systems, signals, frequency
-mode, wind-up convention, correction routing, state shape and AR settings)
-guards the resume.
+% ------------------------------------------------------------
+\subsection{Filter-state snapshot}\label{sec:rt-snapshot}
 
-The resume is a single step at the first processed epoch, before the admission
-gates, because the hash depends on setters called after construction and the age
-needs a real epoch time.  The snapshot is discarded, with a logged reason and a
-cold start, in these cases: the age $t_k - t_{\mathrm{snap}}$ is not positive
-(resuming at or before the snapshot epoch would double-count its measurements);
-the age exceeds \texttt{realtime.state\_snapshot\_horizon\_s} (default
-$300$\,s, since every restored arc would carry unbounded exposure to slips in the
-gap); the hash differs; or the layout preconditions fail (a manager that is not
-core-only, a different core size, a duplicate key).  Two scopes restore
-(\texttt{realtime.state\_snapshot\_restore\_scope}).  The scope \texttt{core}
-(default) restores the core block (position, clock, tropospheric delay,
-inter-system biases) and the baselines, and the dynamic states are re-created as
-on a cold start.  The scope \texttt{full} replays the exact dynamic layout and
-restores the state and covariance wholesale; it resolves the kind of every
-dynamic row before it restores the first one, so a kind unknown to this build
-(a newer writer) is refused while the manager is still untouched and the cold
-start follows.  In both scopes the previous-epoch time becomes the snapshot
-epoch, so the first predict inflates over the true outage and the first spacing
-is flagged as a data gap.
+The engine can write its filter state to a file and resume from it after a restart. \Cref{tab:rt-snapshot} lists the
+settings. An empty path, the default, switches the mechanism off. In a network run
+\texttt{network.closed\_loop.state\_snapshot} (default off) writes such a file for the built-in user, beside every copy of
+the network's own snapshot that \texttt{network.state\_snapshot\_keep\_history} keeps.
 
-With \texttt{realtime.state\_snapshot\_seam\_refloat} (default ON) the resume
-also answers an unsignalled transient of a network that itself resumed warm.
-The variance of the tropospheric delay is re-inflated to its initial value with
-zeroed cross-covariances and the value kept, so that the transient can move into
-the delay as on a cold start, and the variances of the inter-system biases are
-re-inflated with the values kept.  In the \texttt{full} scope every restored
-ambiguity is also marked for re-seeding.  The snapshot does not hold the
-applied-value map of the phase-bias carry and translation
-(\dcref{sec:ssr-pbstep}{the SSR phase-bias step section}).  The setting is
-UNVALIDATED in the ledger: it was built for warm-resumed closed-loop runs, and
-no benefit was graded on a continuous product stream
-(\texttt{docs/record/cards/consumer/CC-declared-step-carry.md}).
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{0.48\linewidth}@{}}
+\toprule
+Key in \texttt{realtime} & Default & Meaning \\
+\midrule
+\texttt{state\_snapshot\_path} & empty & file to write and to resume from \\
+\texttt{state\_snapshot\_interval\_s} & \SI{10}{s} & data time between two writes \\
+\texttt{state\_snapshot\_horizon\_s} & \SI{300}{s} & largest age of a file that the engine restores \\
+\texttt{state\_snapshot\_restore\_scope} & \texttt{core} & restore the core alone, or everything with \texttt{full} \\
+\texttt{state\_snapshot\_seam\_refloat} & on & loosen stiff states at the resume \\
+\texttt{state\_snapshot\_latch\_capture} & off & write which seeds of the first epoch have run \\
+\texttt{state\_snapshot\_latch\_restore} & off & do not repeat those seeds after the resume \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the filter-state snapshot.}
+\label{tab:rt-snapshot}
+\end{table}
 
-\subsection{Assessing a real-time run}\label{sec:rt-assess}
+\paragraph{Contents.}
+The file holds the state vector and its covariance. The vector has a \emph{core} of states that every epoch has, such as
+position, clock, wet delay, and inter-system offsets. Its \emph{dynamic} states come and go with a satellite or a signal, and
+the file names the kind and key of each. The file also holds the values from which the engine recognizes a step of the
+corrections. These are the identifier of the solution, the discontinuity counters, the flags of the applied biases, and the
+satellites left out for a missing correction. A hash covers the settings that give a state its meaning, such as
+constellations, signals, wind-up mode, and integer fixing. The engine writes a temporary file and renames it, so a crash
+leaves the last good file.
 
-A streaming run has no answer key, unlike a simulated one.  The
-self-referenced statistic of the ordinary state viewer (scatter about
-the run's own median) cannot see an error \emph{common} to every epoch,
-and a correction-driven pipeline is most likely to make that kind of
-error.  A static receiver on a surveyed mark supplies the
-missing datum.  Let
-$\rxpos_{\text{ref}}$ be the surveyed antenna position
-(\texttt{receiver.reference\_position\_ecef}) with geodetic latitude and
-longitude $(\varphi,\lambda)$, and $\hat{\rxpos}_k$ the filter's
-posterior position at epoch $k$.  The error is the ECEF difference
-rotated into the local horizon frame at the \emph{reference} point,
+Three kinds of dynamic state (\dcref{tab:state-families}{the table of state families}) have no entry in the format: phase
+color, receiver-satellite code bias, and the error of a network slant delay. While the state vector holds one of them, the
+engine writes no file and warns once. The user of the reference configurations holds the first two and therefore cannot
+write a snapshot.
+
+\paragraph{Resume.}
+The engine restores the file at its first epoch, before the admission, so the first time step spans the outage. It starts
+cold, with a reason in the log, in these cases:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The file is missing or damaged.
+\item The epoch is not later than that of the file, or later by more than the horizon.
+\item The hash differs.
+\item The size of the core differs, dynamic states exist already, or the file names a key twice.
+\item With scope \texttt{full}, the file names a kind of state that the program does not know.
+\end{itemize}
+Both scopes restore the values from which the engine recognizes a step. A step of the corrections during the outage therefore
+still meets its answer. The file lacks one value, the applied phase bias. An answer that shifts the ambiguity
+(\dcref{sec:ssr-pbstep}{the section on phase-bias steps}) therefore falls back to a reset at the first epoch after a resume.
+
+The first epoch after a resume also repeats the seeds of a cold start. They replace the restored inter-system offsets and
+receiver code biases by values from the code of that epoch. The two latch settings of \Cref{tab:rt-snapshot} together prevent
+this.
+\deviation{When the start gate ends the first epoch after a resume, the next time update leaves the outage out.}
+
+\paragraph{Restart of the network.}
+After a network has resumed from its own snapshot, its products drift for some time, and no counter declares this drift.
+Stiff states of the user would resist it. \texttt{state\_snapshot\_seam\_refloat} therefore returns the variances of the wet
+delay and of the inter-system offsets to their initial size and keeps the values. With scope \texttt{full} it also seeds
+every ambiguity again. The scope \texttt{full} suits a network that kept running through the outage, because its products
+then continue without such a drift.
+
+\codenote{\texttt{realtime/RealTimeEngineStateSnap.cpp}, \texttt{RtStateSnapshotIO} in \texttt{realtime/RtStateSnapshot.cpp},
+the kinds of state in \texttt{filter/StateFamily.hpp}}
+
+% ------------------------------------------------------------
+\subsection{Assessment of a run}\label{sec:rt-assess}
+
+A static receiver on a surveyed point shows the error of a real-time run. The scatter about the median of the run cannot show
+an error that all epochs share. The run report therefore contains a \emph{scorecard}, which compares the positions of
+\texttt{state\_trace.csv} with the surveyed position $\rxpos_{\mathrm{ref}}$. \texttt{pyviz/run\_report.py} takes this
+position from its option \texttt{-{}-ref-ecef}, or from \texttt{receiver.reference\_position\_ecef} in the configuration that
+\texttt{-{}-run-config} names. Without a position it draws no scorecard.
+
+The scorecard rotates the position error of epoch $k$ into the local frame at the reference point, with latitude $\geolat$
+and longitude $\geolon$:
 \begin{equation}
-\begin{bmatrix} e_k \\ n_k \\ u_k \end{bmatrix}
-= \bm{R}(\varphi,\lambda)\,
-  \bigl(\hat{\rxpos}_k - \rxpos_{\text{ref}}\bigr),
-\qquad
-\bm{R} =
-\begin{bmatrix}
--\sin\lambda & \cos\lambda & 0\\
--\sin\varphi\cos\lambda & -\sin\varphi\sin\lambda & \cos\varphi\\
- \cos\varphi\cos\lambda &  \cos\varphi\sin\lambda & \sin\varphi
-\end{bmatrix},
+(e_k,\,n_k,\,u_k)^{\Tr}
+  = \bm{R}_{\mathrm{ENU}}(\geolat,\geolon)^{\Tr}\,\bigl(\hat{\rxpos}_k - \rxpos_{\mathrm{ref}}\bigr) .
 \label{eq:rt-enu-error}
 \end{equation}
-with $\varepsilon^{\text{3D}}_k = \lVert(e_k,n_k,u_k)\rVert$ and
-$\varepsilon^{\text{H}}_k = \lVert(e_k,n_k)\rVert$.  The difference is
-taken in ECEF before the rotation, so the rotation origin cancels and
-\eqref{eq:rt-enu-error} is exact rather than a local-tangent
-approximation.
+Here $\bm{R}_{\mathrm{ENU}}$ is the rotation of \dcref{eq:frame-enu}{the local East-North-Up frame}. The three-dimensional
+error is $\varepsilon^{\mathrm{3D}}_k = \lVert(e_k,n_k,u_k)\rVert$, and the horizontal error is
+$\varepsilon^{\mathrm{H}}_k = \lVert(e_k,n_k)\rVert$.
 
-\paragraph{Convergence must be suffix-stable.}
-The first epoch whose error falls below a threshold measures the noise
-of a solution, not the solution.  A float PPP-RTK trajectory dips under
-any loose bound long before it \emph{holds} it, and a run that later
-diverges scores the same as one that does not.  The convergence epoch
-for threshold $\theta$ is therefore defined as
+\paragraph{Convergence epoch.}
+An error can fall below a threshold and rise above it again. The convergence epoch is therefore the first one from which the
+error stays within the threshold $\varepsilon_{\max}$ to the end of the run:
 \begin{equation}
-k^{\star}(\theta) = \min\Bigl\{\,k :
-  \max_{j \ge k}\ \varepsilon^{\text{3D}}_j \le \theta \,\Bigr\},
+k^{\star}(\varepsilon_{\max}) = \min\Bigl\{\,k :
+  \max_{j \ge k}\ \varepsilon^{\mathrm{3D}}_j \le \varepsilon_{\max} \,\Bigr\}.
 \label{eq:rt-converge}
 \end{equation}
-the first epoch from which the error stays within $\theta$ for the
-\emph{entire remainder} of the run ($k^\star = \varnothing$ when no such
-epoch exists, the correct verdict for a run that never settles).  The
-suffix maximum is computed in one reverse cumulative pass.  The suffix
-function counts a non-finite error as a violation, but the scorecard
-first drops every trace row whose position is non-finite, so an epoch
-without a position is skipped rather than breaking the hold.  The metric
-is reported at the four thresholds $\theta \in \{1.0, 0.5, 0.2, 0.1\}$\,m
-in place of a single number, which keeps it informative for runs of very
-different quality.  The steady-state statistics are taken over
-$k \ge k^{\star}$ of the coarsest threshold achieved, so the convergence
-transient is excluded from the accuracy claim by construction; when no
-threshold is held, they fall back to the second half of the run and the
-summary flags the fallback.  The window is stated alongside the number
-it produced.
+A run that never settles has no convergence epoch. The scorecard first drops the epochs without a finite position. It reports
+$k^{\star}$ for thresholds of 1.0, 0.5, 0.2, and \SI{0.1}{m}. The steady-state statistics start at $k^{\star}(\SI{1.0}{m})$.
+When the run never settles below \SI{1.0}{m}, they cover its second half, and the summary says so.
 
-\paragraph{Covariance credibility.}
-Grading the solution against the surveyed point also tests whether the
-filter's own uncertainty is credible.  With $\covM_k^{xx}$ the position
-block of the posterior covariance, the rotation-invariant scalar
+\paragraph{Formal uncertainty.}
+The position block $\covM_{\rxpos,k}$ of the covariance gives one number that no rotation changes:
 \begin{equation}
-\sigma^{\text{3D}}_k = \sqrt{\operatorname{tr} \covM_k^{xx}}
-= \sqrt{\sigma_x^2 + \sigma_y^2 + \sigma_z^2}
+\sigma^{\mathrm{3D}}_k = \sqrt{\operatorname{tr} \covM_{\rxpos,k}}
+= \sqrt{\sigma_x^2 + \sigma_y^2 + \sigma_z^2} .
 \label{eq:rt-sigma3d}
 \end{equation}
-is compared directly with $\varepsilon^{\text{3D}}_k$.  The trace is
-invariant under the rotation \eqref{eq:rt-enu-error}, so no per-axis
-horizon $\sigma$ has to be constructed from a trace that carries only
-the diagonal.  A float solution whose error persistently exceeds
-$3\sigma^{\text{3D}}$ is \emph{overconfident} as well as inaccurate.
-This is the usual signature of unmodelled correction error absorbed by
-ambiguity and bias states whose formal variances do not reflect it.  The
-simulator dashboard applies the same covariance-optimism diagnostic
-against its answer key; here the surveyed mark takes the place of the
-truth trajectory.
+An error that stays above $3\sigma^{\mathrm{3D}}$ shows an overconfident filter.
 
-\paragraph{What the reference does not certify.}
-The surveyed point grades \emph{position} only.  A static run cannot
-separate a receiver-clock error from a common-mode range error, and
-under BSSD (\Cref{sec:rt-epoch}) there is no receiver-clock state to
-grade.  The per-satellite bias states are gauge-fixed, so their absolute
-values cannot be checked against an external reference either.  A
-position that grades well therefore certifies the geometry and the
-correction stack \emph{jointly}, not any single component.  The
-real-time scorecard viewer (\texttt{pyviz/gnssviz/viewers/rt\_scorecard.py})
-of the report built by \texttt{pyviz/run\_report.py --run-config}
-implements \eqref{eq:rt-enu-error}--\eqref{eq:rt-sigma3d}.  An explicit
-\texttt{--ref-ecef} overrides the configured reference position.
+\paragraph{Limits.}
+The surveyed point grades the position only. A static run cannot separate the receiver clock from a range error that all
+satellites share, and the level of the satellite-bias states is arbitrary. The scorecard takes the surveyed position as it
+is. This position must be that of the antenna reference point at the time of the run.
+
+\paragraph{Traces of the network's user.}
+The user at the test station (\Cref{sec:rt-drivers}) writes its own error. Each epoch gives one row of
+\texttt{closed\_loop\_trace.csv} with the error against the known position, its formal standard deviations, and the outcome
+of the integer search. \texttt{network.trace\_consumer\_sat} (default off, on in the reference configurations) adds one row
+per satellite and phase signal in \texttt{closed\_loop\_sat\_trace.csv}.
+
+\codenote{\texttt{pyviz/gnssviz/viewers/rt\_scorecard.py}, \texttt{realtime/ConsumerTrace.hpp},
+\texttt{realtime/ConsumerSatTrace.hpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

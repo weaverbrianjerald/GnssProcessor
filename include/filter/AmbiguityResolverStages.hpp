@@ -9,7 +9,7 @@
  * decision rules it owns.  The rule names (W1 to W18, with W3a) are those of the rule
  * table of the user fixing audit (docs/refound/UFA_user_fixing_audit_2026-11-18.md,
  * section 2), so a rule in the audit maps to one stage here and to one function in
- * src/core/filter/AmbiguityResolver.cpp.
+ * src/core/filter/AmbiguityResolver.cpp (S3 in AmbiguityResolverWideLane.cpp).
  *
  * The table is declaration only: no code walks it, and changing a row changes no
  * output.  The order of the rows is the order of the calls.
@@ -17,6 +17,8 @@
 #pragma once
 
 #include <cstddef>
+#include <utility>
+#include <vector>
 
 namespace GnssProcessor {
 
@@ -43,13 +45,13 @@ inline constexpr WlcStageRow kWlcStages[] = {
       "WlcEpoch::groups (signals of each satellite pair and their primary/extra split), tow",
       "W1 pair usable, W2 primary split" },
     { "S2", "testHeldPairs_",
-      "groups, float state x; held_pairs_",
-      "WlcEpoch::released, WlcEpoch::hold_checks, result.release_satellites; erases released holds",
+      "groups, float state x, the satellites already sitting out; held_pairs_",
+      "result.release_satellites, which join WlcEpoch::released; erases their holds",
       "W3 hold test, W3a silent hold skips" },
     { "S3", "decideWideLane_",
       "one group, x, P, released, branch epoch time; wide-lane map",
-      "the pair's DD wide-lane integer or a skip; WlcEpoch::branch",
-      "W4 released, W5a branch check, W5b float wide lane, W5c MW wide lane" },
+      "the pair's DD wide-lane integer, marked when only the rounding form lets it in, or a skip; WlcEpoch::branch",
+      "W4 released, W5a branch check, W5b float wide lane, W5c MW wide lane, W5d newcomer settled, W5e receiver scale" },
     { "S4", "gateCandidate_",
       "one group and its wide lane, x, P",
       "one entry of WlcEpoch::candidates or a skip; WlcEpoch::n_skipped_immature",
@@ -59,13 +61,13 @@ inline constexpr WlcStageRow kWlcStages[] = {
       "result.bias_reset_satellites",
       "W9 contradiction response" },
     { "S6", "buildSearchProblem_",
-      "candidates, pairs, x, P",
-      "the search problem: T, y, nl_shift, floored Q, conditioning before the fix",
+      "a set of candidates, pairs, x, P",
+      "the set's search problem: T, y, shift, floored Q",
       "W10 no candidates, W11 search problem" },
     { "S7", "searchAndAccept_",
-      "the search problem",
+      "the search problem; with wl_rounding_adds, a refused set's smaller one (the lanes of the rule in force)",
       "integers, distances, ratio, P_s, worst pair; verdict full, partial (kept subset) or reject",
-      "W12 search, W13 ratio low, W14 ratio high, W15 success rate, W16 per-pair cap, W17 partial" },
+      "W12 search, W12a second search, W13 ratio low, W14 ratio high, W15 success rate, W16 per-pair cap, W17 partial" },
     { "S8", "writeBack_",
       "candidates, kept indices, integers, x, P",
       "result.fixed_state, fixed_covariance, fixed_dd_rows, held_pairs",
@@ -200,6 +202,27 @@ inline constexpr double kHeldVarianceFactor = 10.0;
  */
 constexpr bool isHeldDdVariance(double var_m2, double hold_variance_m2) {
     return hold_variance_m2 > 0.0 && var_m2 <= kHeldVarianceFactor * hold_variance_m2;
+}
+
+/**
+ * @brief Is one between-satellite ambiguity held, read from its pairs: the census rule
+ *        (@ref isHeldDdVariance) on the difference with some partner ambiguity.
+ *
+ * A held ambiguity is constrained in a difference with its pair's other end, not on its own:
+ * its own variance keeps the receiver-wide part (3.6e-4 m^2 on a field user), while the
+ * difference sits at the hold variance.  A float ambiguity has no such partner.
+ *
+ * @param var_i             The ambiguity's own variance [m^2].
+ * @param partners          Each partner (same signal, same constellation): its variance and
+ *                          the covariance with the ambiguity [m^2].
+ * @param hold_variance_m2  The fix's pseudo-observation variance [m^2].
+ * @return True when var_i + var_j - 2 cov_ij is held for at least one partner.
+ */
+inline bool isHeldByAnyPair(double var_i, const std::vector<std::pair<double, double>>& partners,
+                            double hold_variance_m2) {
+    for (const auto& [var_j, cov_ij] : partners)
+        if (isHeldDdVariance(var_i + var_j - 2.0 * cov_ij, hold_variance_m2)) return true;
+    return false;
 }
 
 /**

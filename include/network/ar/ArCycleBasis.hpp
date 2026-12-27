@@ -2,11 +2,11 @@
 /**
  * @file ArCycleBasis.hpp
  * @brief The producer AR search on a sticky, L1/L2-consistent, full-coverage cycle basis
- *        (@c network.ambiguity_resolution.cycle_basis, log-only).
+ *        (@c network.ambiguity_resolution.cycle_basis; log-only but for the fold's emission and the ring fix's veto).
  *
  * ## What it replaces
  *
- * The @c tree_basis (through filter/NetworkArcGraph since AGT-2) grows one Prim tree per
+ * The @c tree_basis (through network/ar/ArcGraph.hpp too) grows one Prim tree per
  * (constellation, signal), from scratch at every search, and closes only the chords whose
  * satellite the link parent tracks.  On the AGT-0 references that covers 344 of the 362
  * cycle directions per band at 60 stations and 2 017 of 2 052 at 300, keeps 97.7 and 95.0 %
@@ -47,9 +47,9 @@
  *
  * ## Memory
  *
- * @c ctx.carry.ar_basis, one @ref GnssProcessor::ArBasisMemory "ArBasisMemory" per family, keyed by the family's bands.  Not
- * snapshotted and not fingerprinted: the search is log-only, and a resumed leg rebuilds (a
- * build with no stored basis, counted).
+ * One @ref GnssProcessor::ArBasisMemory "ArBasisMemory" per family, keyed by the family's bands, in its constellation's row
+ * (@c net::ConstellationState::ar_basis).  Not snapshotted and not fingerprinted: the search by itself changes
+ * no product, and a resumed leg rebuilds (a build with no stored basis, counted).
  *
  * ## What one search hands the lattice observatory (step AGT-6)
  *
@@ -89,7 +89,7 @@ using ArFamilyKey = std::vector<SignalId>;
 /// A search DD's identity: (signal, sta_r, ref_sta, sat_j, ref_sat).
 using ArDdIdentity = std::tuple<SignalId, StationId, StationId, SatId, SatId>;
 
-/// One family's memory between searches (@c ctx.carry.ar_basis; file banner).
+/// One family's memory between searches (@c net::ConstellationState::ar_basis; file banner).
 struct ArBasisMemory {
     long long                            last_search_ep{0};  ///< Loop epoch of the search that stored it (0 = never).
     std::vector<arcgraph::IncumbentLink> links;      ///< That search's links in attachment order (the incumbent).
@@ -237,7 +237,7 @@ struct ArCycleBasisCounters {
 struct ArArcReading {
     ArcLifeEdge  edge{ArcLifeEdge::None};  ///< @ref GnssProcessor::ArcLifeStep::edge "ArcLifeStep::edge": a new life (FirstSeen, Freed, StampChange) or not (None, Echo).
     unsigned     change{0};                ///< @ref GnssProcessor::ArcLifeStep::change "ArcLifeStep::change": the @ref ArcLifeField bits that changed since the last search.
-    std::uint8_t free_cause{0};            ///< @c RelevelEpochState::free_cause bits of the arc's ambiguity key this epoch (0 unless freed).
+    std::uint16_t free_cause{0};           ///< @c RelevelEpochState::free_cause bits of the arc's ambiguity key this epoch (0 unless freed).
 };
 
 /// One single-signal DD the search determined, as a cycle.
@@ -276,7 +276,7 @@ struct ArEpochFixes {
     bool                          searched{false};  ///< The cycle basis was built at this search (the search block ran).
     std::vector<ArFixedCycle>     fixed;            ///< The determined DDs (the trace's kept rows), in basis order.
     std::map<ArcId, ArArcReading> arcs;             ///< Every band-arc this search read, with its life reading.
-    std::vector<SearchedCycle>    floats;           ///< Every PartnerDd and BorrowedDd row of the search with its float, in basis order; empty unless the fold is armed or the covariance did not return.
+    std::vector<SearchedCycle>    floats;           ///< Every PartnerDd and BorrowedDd row of the search with its float, in basis order; empty with the fold off or when the covariance did not return.
     std::map<ArcId, ArcColumn>    columns;          ///< Every pooled band-arc's live column; empty unless the fold is armed.
 };
 
@@ -303,8 +303,8 @@ void arCycleTallyLife(ArCycleBasisCounters& c, const ArcLifeStep& step);
 /**
  * @brief The run-end clause of the cycle basis (a clause of the producer AR run-end report):
  *        coverage per band against the lattice dimension, rows by kind, links kept and
- *        re-seats by cause, the map, the lives and the cost; a warning when the basis is armed
- *        and never built a row, or (sticky) never kept a link.
+ *        re-seats by cause, the map, the lives and the cost; a warning when the basis is armed and never
+ *        built a row or (sticky) never kept a link, and when a band's rows and fallbacks miss its lattice dimension.
  * @param c      The run's counters.
  * @param sticky @c network.ambiguity_resolution.cycle_basis_sticky.
  * @param log    The run-end logger.

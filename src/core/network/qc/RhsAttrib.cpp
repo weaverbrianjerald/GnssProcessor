@@ -20,13 +20,13 @@
  * and the DD folds.  Rows are classed by their tags, station priors and shared folds by
  * their kinds' names, so the classes sum to the kernel's reduced RHS by construction.
  *
- * Known caveat, detected by the closure row: a within-epoch RAIM replay
- * rebuilds the kernel from modified row stacks after the shared-info captures
- * ran, and the closure row then reports the mismatch.  That RAIM tier is
- * carry_warm-gated, so it is inert with phase leveling off.
+ * Known caveat, detected by the closure row: a within-epoch replay (the RAIM tier, or the test of the
+ * held integers after a stop) folds edited copies of the station rows, and the frame holds the rows as
+ * assembled (the shared captures are the replay's own).  The closure row then reports the mismatch.
+ * The RAIM tier is carry_warm-gated, so it is inert with phase leveling off.
  *
  * Structure (SPEC_prefit_census_observability INC-0 / INC-5):
- *   - the row classifier lives in filter/NetworkRowClassify (it reads the rows' tags),
+ *   - the row classifier lives in network/assembly/RowClassify (it reads the rows' tags),
  *     one classifier shared with the census, the fuse and the topology ledger;
  *   - the decomposition runs off a @ref NetworkAttribFrame, so one code path
  *     serves the live epoch and a retained previous epoch.  The live path stores
@@ -76,7 +76,7 @@ struct AttribRow {
 
 /// 2-norm of @p v over the shared columns of family @p want, for the dumped
 /// per-family norms.  (@ref NetColFam is the enum of the classifier in
-/// NetworkRowClassify; the dump's column order sh/pb/cb/clk is part of the CSV
+/// network/assembly/RowClassify; the dump's column order sh/pb/cb/clk is part of the CSV
 /// contract.)
 double famNorm(const NetworkAttribFrame& f, const std::vector<NetColFam>& fam,
                const Eigen::VectorXd& v, NetColFam want) {
@@ -84,6 +84,50 @@ double famNorm(const NetworkAttribFrame& f, const std::vector<NetColFam>& fam,
     for (Eigen::Index c = 0; c < f.n; ++c)
         if (fam[static_cast<std::size_t>(c)] == want) s += v(c) * v(c);
     return std::sqrt(s);
+}
+
+/// Write @p x at position @p k of @p v: assigned into the element already there (whose
+/// matrices and vectors keep their storage when the size is the same), appended past the end.
+/// Filled for k = 0, 1, 2, ... in order, the vector holds what push_back would have given it.
+template <class T, class U>
+void putAt(std::vector<T>& v, std::size_t k, U&& x) {
+    if (k < v.size()) v[k] = std::forward<U>(x);
+    else              v.push_back(std::forward<U>(x));
+}
+
+/// Drop the elements of @p v from position @p k on (the tail an earlier, larger capture left).
+template <class T>
+void cutTo(std::vector<T>& v, std::size_t k) {
+    if (v.size() > k) v.erase(v.begin() + static_cast<std::ptrdiff_t>(k), v.end());
+}
+
+/// The heavy buffers of a retained frame, taken out before the frame is reset and put back
+/// for the refill, so the retention path (one capture per epoch) does not free and allocate
+/// every station's assembly and kernel blocks again at every epoch.  Only storage is kept:
+/// every element is overwritten or dropped, so the refilled frame holds the same values, in
+/// the same order and with the same sizes, as a capture into an empty frame.
+struct RetainedBuffers {
+    std::vector<StationAssembly>                       asm_own;
+    std::vector<Eigen::MatrixXd>                       Nsr;
+    std::vector<Eigen::LDLT<Eigen::MatrixXd>>          Nrr_ldlt;
+    std::vector<Eigen::VectorXd>                       ur;
+    std::vector<NetworkEstimator::AttribCapture>       captures;
+    std::vector<NetworkNormalEquations::DdPriorBlock>  dd_blocks;
+    Eigen::VectorXd                                    b_red;
+    Eigen::MatrixXd                                    N_red;
+};
+
+RetainedBuffers takeRetainedBuffers(NetworkAttribFrame& f) {
+    RetainedBuffers b;
+    b.asm_own   = std::move(f.asm_own);
+    b.Nsr       = std::move(f.Nsr);
+    b.Nrr_ldlt  = std::move(f.Nrr_ldlt);
+    b.ur        = std::move(f.ur);
+    b.captures  = std::move(f.captures);
+    b.dd_blocks = std::move(f.dd_blocks);
+    b.b_red     = std::move(f.b_red);
+    b.N_red     = std::move(f.N_red);
+    return b;
 }
 
 } // namespace
@@ -97,7 +141,9 @@ std::size_t NetworkAttribFrame::bytes() const {
         return static_cast<std::size_t>(v.size()) * sizeof(double);
     };
     for (const auto& m : Nsr) b += mat(m);
-    for (const auto& m : Nrr) b += mat(m);
+    // The factor's matrix (the size of the N_rr it rebuilds); the transpositions and the
+    // factor's work vector are not counted.
+    for (const auto& l : Nrr_ldlt) b += static_cast<std::size_t>(l.rows() * l.cols()) * sizeof(double);
     for (const auto& v : ur)  b += vec(v);
     for (const auto& R : asm_own) {
         b += mat(R.A_s) + mat(R.A_r) + vec(R.w) + vec(R.y)
@@ -107,10 +153,33 @@ std::size_t NetworkAttribFrame::bytes() const {
     for (const auto& blk : dd_blocks) b += mat(blk.Pz) + vec(blk.zhat);
     b += mat(N_red) + vec(b_red) + vec(x_s);
     for (const auto& p : local_parts)
-        b += vec(p.free) + vec(p.feedback) + vec(p.sumzero) + vec(p.ddprior) + vec(p.x_r);
+        b += vec(p.free) + vec(p.feedback) + vec(p.ddprior) + vec(p.x_r);
     for (const auto& names : local_names)
         for (const auto& s : names) b += s.capacity();
     return b;
+}
+
+Eigen::MatrixXd NetworkAttribFrame::Nrr(std::size_t k) const {
+    const Eigen::LDLT<Eigen::MatrixXd>& l = Nrr_ldlt[k];
+    if (l.rows() == 0) return Eigen::MatrixXd(0, 0);   // a station without locals
+    return l.reconstructedMatrix();
+}
+
+Eigen::Index NetworkAttribFrame::nrrSize(std::size_t k) const {
+    return Nrr_ldlt[k].rows();
+}
+
+void networkAttribTakeAssemblies(NetworkAttribFrame& f, std::vector<StationAssembly>& asm_res) {
+    if (!f.assemblies_pending) return;
+    // Each item's block is exchanged with a kept one: the frame ends with the values a copy
+    // would have made, the epoch's vector with the previous epoch's blocks.
+    const std::size_t items = f.sta_index.size();
+    if (f.asm_own.size() != items) f.asm_own.resize(items);
+    for (std::size_t k = 0; k < items; ++k) std::swap(f.asm_own[k], asm_res[f.sta_index[k]]);
+    f.asm_ptr.clear();
+    f.asm_ptr.reserve(items);
+    for (const StationAssembly& R : f.asm_own) f.asm_ptr.push_back(&R);
+    f.assemblies_pending = false;
 }
 
 void NetworkAttribFrame::clear() {
@@ -125,7 +194,17 @@ void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
                                const std::vector<int>& est_index_of,
                                bool own_assemblies,
                                const Eigen::VectorXd* x_s,
-                               bool local_readout) {
+                               bool local_readout,
+                               bool hand_over) {
+    // The retention path refills the frame of the previous epoch: its heavy buffers are kept
+    // for the refill (storage only, every element is overwritten or dropped below).  Any other
+    // capture starts from an empty frame, as before.  With hand_over the assemblies are not
+    // copied here: the epoch's last step swaps them in (networkRhsAttribHandOver), and until
+    // then the kept blocks stay in asm_own as storage.
+    const bool copy_now   = own_assemblies && !hand_over;
+    const bool take_later = own_assemblies && hand_over;
+    RetainedBuffers keep;
+    if (own_assemblies) keep = takeRetainedBuffers(out);
     out.clear();
     out.week = se.time.week;
     out.tow  = se.time.tow;
@@ -144,39 +223,54 @@ void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
 
     // Admission predicate: folded into the kernel this epoch, block built,
     // dimensions agree.  It appears twice; keep the two copies textually
-    // identical.  The second pass fills asm_ptr and must select the same
-    // stations in the same order, or a station would be paired with another
-    // station's kernel blocks.  It is written twice rather than hoisted because
-    // asm_own reallocates while the first pass fills it, so the pointers cannot
-    // be taken until it is complete.
+    // identical.  The second copy fills asm_ptr when no assembly is copied
+    // here (the live path, and a hand-over); it must select the same stations in
+    // the same order, or a station would be paired with another station's kernel
+    // blocks.  When the assemblies are copied the pointers are taken from asm_own
+    // once it is complete (reserved below, it does not reallocate while filled).
     std::vector<std::size_t> roster;   // each item's station index, for the local readout below
     // Each per-item vector takes at most one entry per station.  Reserving them first
     // means none reallocates while it is filled: a reallocation of asm_own copies every
     // assembly already held, and the retained frame is captured at every epoch.
     const std::size_t max_items = std::min(stations.size(), asm_res.size());
+    // On the retention path the kept buffers come back first; on any other path they are empty.
+    out.Nsr     = std::move(keep.Nsr);
+    out.Nrr_ldlt = std::move(keep.Nrr_ldlt);
+    out.ur      = std::move(keep.ur);
+    out.asm_own = std::move(keep.asm_own);
     roster.reserve(max_items);
     out.sta_name.reserve(max_items);
     out.slot.reserve(max_items);
     out.Nsr.reserve(max_items);
-    out.Nrr.reserve(max_items);
+    out.Nrr_ldlt.reserve(max_items);
     out.ur.reserve(max_items);
-    if (own_assemblies) out.asm_own.reserve(max_items);
+    if (copy_now) out.asm_own.reserve(max_items);
     for (std::size_t i = 0; i < stations.size() && i < asm_res.size(); ++i) {
         if (i >= est_index_of.size() || est_index_of[i] < 0) continue;
         const StationAssembly& R = asm_res[i];
         if (!R.ok || R.A_s.cols() != n || R.y.size() == 0) continue;
         const std::size_t slot = static_cast<std::size_t>(est_index_of[i]);
+        const std::size_t k = roster.size();   // this item's position in every per-item vector
         roster.push_back(i);
         out.sta_name.push_back(stations[i].name);
         out.slot.push_back(slot);
-        out.Nsr.push_back(kernel.stationCrossBlock(slot));
-        out.Nrr.push_back(kernel.stationLocalNormals(slot));
-        out.ur.push_back(kernel.stationLocalRhs(slot));
-        if (own_assemblies) out.asm_own.push_back(R);
+        putAt(out.Nsr, k, kernel.stationCrossBlock(slot));
+        // N_rr is kept as the kernel's factor and rebuilt where it is read (Nrr(k)); a
+        // station without locals keeps an empty factor, as stationLocalNormals returns an
+        // empty block for it.
+        if (kernel.numLocal(slot) > 0) putAt(out.Nrr_ldlt, k, kernel.stationLocalFactor(slot));
+        else                           putAt(out.Nrr_ldlt, k, Eigen::LDLT<Eigen::MatrixXd>());
+        putAt(out.ur, k, kernel.stationLocalRhs(slot));
+        if (copy_now) putAt(out.asm_own, k, R);
     }
-    // Pointers are taken last because asm_own may reallocate while it is filled.
+    // The tail a previous, larger capture left in the kept buffers.
+    cutTo(out.Nsr, roster.size());
+    cutTo(out.Nrr_ldlt, roster.size());
+    cutTo(out.ur, roster.size());
+    if (!take_later) cutTo(out.asm_own, copy_now ? roster.size() : 0);
+    // Pointers are taken last: into asm_own, complete by now, or into asm_res when nothing was copied.
     out.asm_ptr.reserve(out.sta_name.size());
-    if (own_assemblies) {
+    if (copy_now) {
         for (const StationAssembly& R : out.asm_own) out.asm_ptr.push_back(&R);
     } else {
         for (std::size_t i = 0; i < stations.size() && i < asm_res.size(); ++i) {
@@ -187,6 +281,12 @@ void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
         }
     }
 
+    // Copy-assigned into the kept buffers (empty off the retention path): the same values,
+    // into storage of the right size where the previous epoch left it.
+    out.captures  = std::move(keep.captures);
+    out.dd_blocks = std::move(keep.dd_blocks);
+    out.b_red     = std::move(keep.b_red);
+    out.N_red     = std::move(keep.N_red);
     out.captures  = est.attribCaptures();
     out.dd_blocks = est.ddPriorInputs();
     out.b_red     = kernel.reducedSharedRhs();
@@ -215,6 +315,8 @@ void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
             out.local_parts.push_back(std::move(parts));
         }
     }
+    out.sta_index = roster;
+    out.assemblies_pending = take_later;
     out.valid     = true;
 }
 
@@ -254,7 +356,7 @@ NetworkRhsAttribDecomposition networkRhsAttribDecompose(const NetworkAttribFrame
 
         const Eigen::MatrixXd& Nsr = f.Nsr[k];
         Eigen::LDLT<Eigen::MatrixXd>& ldlt = slot_ldlt[slot];
-        ldlt.compute(f.Nrr[k]);
+        ldlt.compute(f.Nrr(k));
         slot_nrr_inv_ur[slot] = ldlt.solve(f.ur[k]);
         slot_item[slot] = k;
         auto& amb_lbl = slot_amb_label[slot];
@@ -335,7 +437,7 @@ NetworkRhsAttribDecomposition networkRhsAttribDecompose(const NetworkAttribFrame
             auto lit = slot_ldlt.find(si);
             auto iit = slot_item.find(si);
             if (lit == slot_ldlt.end() || iit == slot_item.end()) { ok = false; break; }
-            const Eigen::Index nl = f.Nrr[iit->second].rows();
+            const Eigen::Index nl = f.nrrSize(iit->second);
             Eigen::MatrixXd CrT = Eigen::MatrixXd::Zero(nl, K);
             for (const auto& [k, ct] : terms) {
                 if (ct.first < 0 || ct.first >= nl) { ok = false; break; }
@@ -538,8 +640,8 @@ void functionalShares(const NetworkAttribFrame& f, const NetworkRhsAttribDecompo
         const Eigen::Index nr = R.A_r.cols();
         Eigen::MatrixXd R_loc = Eigen::MatrixXd::Zero(nr, J);
         Eigen::MatrixXd T_loc = Eigen::MatrixXd::Zero(nr, J);
-        if (nr > 0 && f.Nrr[k].rows() == nr && Nsr.cols() == nr) {
-            const Eigen::LDLT<Eigen::MatrixXd> ldlt(f.Nrr[k]);
+        if (nr > 0 && f.nrrSize(k) == nr && Nsr.cols() == nr) {
+            const Eigen::LDLT<Eigen::MatrixXd> ldlt(f.Nrr(k));
             R_loc = ldlt.solve(Nsr.transpose() * H);
             T_loc = ldlt.solve(Nsr.transpose() * G);
         }
@@ -909,7 +1011,8 @@ LocalGains localGains(const NetworkAttribFrame& f, const ConstrainedOperator& op
                       std::size_t k, const Eigen::LDLT<Eigen::MatrixXd>& ldlt,
                       const Eigen::VectorXd& p, bool refine) {
     LocalGains G;
-    const Eigen::MatrixXd& Nrr = f.Nrr[k];
+    // N_rr is read only by the two refinement residuals: rebuilt once, and only when they run.
+    const Eigen::MatrixXd Nrr = refine ? f.Nrr(k) : Eigen::MatrixXd();
     G.g = ldlt.solve(p);
     if (refine) G.g += ldlt.solve(p - Nrr * G.g);
     G.h = -(f.Nsr[k] * G.g);
@@ -1074,9 +1177,8 @@ void fillLocalTarget(const NetworkAttribFrame& f, const NetworkRhsAttribDecompos
     t.kernel_free  = p.dot(lp.free);
     t.unattributed = t.kernel_free - attributed;
     t.feedback     = h.dot(f.x_s);
-    t.sumzero      = p.dot(lp.sumzero);
     t.ddprior      = p.dot(lp.ddprior);
-    t.total        = attributed + t.feedback + t.sumzero + t.ddprior;
+    t.total        = attributed + t.feedback + t.ddprior;
     t.solved       = p.dot(lp.x_r);
     t.closure_abs  = std::abs(t.total - t.solved);
     t.closure_rel  = (t.closure_abs == 0.0)
@@ -1099,7 +1201,6 @@ void fillLocalTarget(const NetworkAttribFrame& f, const NetworkRhsAttribDecompos
         t.parts.push_back(std::move(q));
     };
     whole("FEEDBACK", t.feedback);
-    whole("SUMZERO", t.sumzero);
     whole("DDPRIOR", t.ddprior);
     t.scale = scale;
     t.resolved = true;
@@ -1291,7 +1392,7 @@ double resolvedEffect(const NetworkAttribFrame& f, const ConstrainedOperator& op
     if (n_terms == 0) return 0.0;
 
     Eigen::LDLT<Eigen::MatrixXd> other;
-    if (j != k) other.compute(f.Nrr[j]);
+    if (j != k) other.compute(f.Nrr(j));
     const Eigen::LDLT<Eigen::MatrixXd>& ldlt_j = (j == k) ? ldlt_k : other;
     Eigen::VectorXd uc1 = op.uc - (du_s - f.Nsr[j] * ldlt_j.solve(du_r));
     for (Eigen::Index q = 0; q < f.n; ++q)
@@ -1437,15 +1538,15 @@ NetworkRhsLocalShares networkRhsAttribLocalShares(const NetworkAttribFrame& f,
         const StationAssembly& R = *f.asm_ptr[k];
         const Eigen::Index nr = R.A_r.cols();
         const auto& lp = f.local_parts[k];
-        return nr > 0 && f.Nrr[k].rows() == nr && f.Nrr[k].cols() == nr
+        return nr > 0 && f.nrrSize(k) == nr   // N_rr is square: rows and columns
             && f.Nsr[k].cols() == nr && f.Nsr[k].rows() == f.n
-            && lp.free.size() == nr && lp.feedback.size() == nr && lp.sumzero.size() == nr
+            && lp.free.size() == nr && lp.feedback.size() == nr
             && lp.ddprior.size() == nr && lp.x_r.size() == nr
             && f.local_names[k].size() == static_cast<std::size_t>(nr);
     };
     const auto ldltOf = [&](std::size_t k) -> const Eigen::LDLT<Eigen::MatrixXd>& {
         auto it = ldlt_of.find(k);
-        if (it == ldlt_of.end()) it = ldlt_of.emplace(k, Eigen::LDLT<Eigen::MatrixXd>(f.Nrr[k])).first;
+        if (it == ldlt_of.end()) it = ldlt_of.emplace(k, Eigen::LDLT<Eigen::MatrixXd>(f.Nrr(k))).first;
         return it->second;
     };
 
@@ -1596,8 +1697,8 @@ void writeColumnShares(const NetworkAttribFrame& f, const NetworkRhsAttribDecomp
  * @brief Write `loc_<tow>.csv`, the decomposition of the named station-local solved
  *        increments (the format is documented at @ref networkRhsAttribDump).
  *
- * Nothing is written for a frame without the station-local capture (a retained previous
- * frame, which holds no solve @c x_s); the labels are then named once in the log.  An
+ * Nothing is written for a frame without the station-local capture (a retained previous frame or the
+ * dump of the sigma0 withhold path, which hold no solve @c x_s); that is then said once in the log.  An
  * unresolved label keeps its @c TARGET line with its note and is named once in the log.
  * The run log gives per target the increment and its split, the station nets (the ranking
  * unit: a station's per-kind parts cancel) and the two checks of the single parts.
@@ -1697,7 +1798,7 @@ void writeLocalShares(const NetworkAttribFrame& f, const NetworkRhsAttribDecompo
                   "solution {:.6f} + constraints {:.6f} (closure abs {:.3e} rel {:.3e}, "
                   "unattributed {:.3e})",
                   kind, f.tow, t.label, what, t.solved, t.attributed, t.feedback,
-                  t.sumzero + t.ddprior, t.closure_abs, t.closure_rel, t.unattributed);
+                  t.ddprior, t.closure_abs, t.closure_rel, t.unattributed);
         if (!t.fb_split) {
             log->warn("Network (rhs-attrib decomposition): [{}] tow {:.1f} {}: the constrained "
                       "operator did not factorize; the shared-path shares are empty and no "
@@ -1731,7 +1832,7 @@ void writeLocalShares(const NetworkAttribFrame& f, const NetworkRhsAttribDecompo
                   "folds and datum {:.6f}, constraints {:.6f} (split closure {:.3e}); largest "
                   "other stations by |net|: {}",
                   kind, f.tow, t.label, own_net, t.attributed, own_shared, n_other, other_net,
-                  folds, t.sumzero + t.ddprior, t.fb_closure, top_sta.empty() ? "-" : top_sta);
+                  folds, t.ddprior, t.fb_closure, top_sta.empty() ? "-" : top_sta);
         std::string checks;
         for (const Part& q : t.parts) {
             if (q.record != "PERTURB") continue;
@@ -1820,7 +1921,7 @@ void networkRhsAttribDump(const NetworkAttribFrame& f,
         if (!top_sta.count(f.sta_name[k])) continue;
         const Eigen::MatrixXd& Nsr = f.Nsr[k];
         // The factorization the decomposition used (deterministic on the same N_rr).
-        const Eigen::LDLT<Eigen::MatrixXd> ldlt(f.Nrr[k]);
+        const Eigen::LDLT<Eigen::MatrixXd> ldlt(f.Nrr(k));
         std::map<std::string, std::pair<Eigen::VectorXd, Eigen::VectorXd>> per;
         for (Eigen::Index row = 0; row < R.y.size(); ++row) {
             std::string sat;
@@ -1854,7 +1955,7 @@ void networkRhsAttribDump(const NetworkAttribFrame& f,
     // innovation change can be told apart; the class/station sums cannot
     // separate them.  About 3–4k rows per armed epoch; diagnostics-only.
     // The last column is the row's contribution kind: the
-    // class lumps kinds (cpl_row holds the coupling rows and all six carried-prior
+    // class lumps kinds (cpl_row holds the coupling rows and all eight carried-prior
     // block kinds), the kind names the one the row's builder declared.  It is
     // appended last so the columns before it keep their positions.
     std::vector<std::string> row_dump;
@@ -1955,8 +2056,8 @@ void networkRhsAttribDump(const NetworkAttribFrame& f,
 }
 
 void networkRhsAttribution(NetworkRun& run, const NetworkEpoch& ep) {
-    // ---- From the run and the epoch (generated by scripts/nom_ep1_cut.py,
-    //      each line checked by scripts/nom_ep1_verify.py). Reads bind through `ep`; writes bind
+    // ---- From the run and the epoch (the bindings, down to the marker that ends them, which
+    //      scripts/nom_epoch_lint.py reads). Reads bind through `ep`; writes bind
     //      through the output parameters and are marked `// written`. ----
     NetworkRunContext& ctx = run.ctx;
     const GnssConfig& config_ = run.config;
@@ -2006,7 +2107,8 @@ bool networkRhsTripEdge(NetworkRunContext& ctx, std::string& trip, const char* k
 
 void networkRhsAttribTripAt(NetworkRun& run, const NetworkEpoch& ep,
                             const NetworkEstimator::Datum& plan_datum,
-                            const std::vector<int>& est_index_of, const Eigen::VectorXd* x_s) {
+                            const std::vector<int>& est_index_of, const Eigen::VectorXd* x_s,
+                            bool hand_over) {
     // ---- From the run and the epoch (the former explicit parameters, each
     //      bound under its former name; the body below is unchanged) ----
     NetworkRunContext& ctx = run.ctx;
@@ -2036,7 +2138,10 @@ void networkRhsAttribTripAt(NetworkRun& run, const NetworkEpoch& ep,
                              &ctx.carry.rhs_attrib_loc_warned);
         ++ctr.rec_dumps;
         if (nc.rhs_attrib_on_trip_prev) {
-            if (ctx.carry.rhs_prev_frame && ctx.carry.rhs_prev_frame->valid) {
+            // A frame still waiting for its assemblies is not read (the hand-over runs at the
+            // end of every epoch that captures one, so it is never pending here).
+            if (ctx.carry.rhs_prev_frame && ctx.carry.rhs_prev_frame->valid
+                && !ctx.carry.rhs_prev_frame->assemblies_pending) {
                 networkRhsAttribDump(*ctx.carry.rhs_prev_frame, log, dir,
                                      ("trip-prev:" + why).c_str(),
                                      config_.networkRhsAttribColumns(),
@@ -2071,13 +2176,29 @@ void networkRhsAttribTripAt(NetworkRun& run, const NetworkEpoch& ep,
     }
     if (!ctx.carry.rhs_prev_frame)
         ctx.carry.rhs_prev_frame = std::make_unique<NetworkAttribFrame>();
+    // With hand_over the assemblies come at the epoch's end by swap (networkRhsAttribHandOver),
+    // which also takes the byte figure once the frame holds them; otherwise (the withhold
+    // path, whose epoch never reaches that end) they are copied now.
     networkAttribCaptureFrame(*ctx.carry.rhs_prev_frame, se, stations, est, plan_datum,
-                              asm_res, est_index_of, /*own_assemblies=*/true);
+                              asm_res, est_index_of, /*own_assemblies=*/true,
+                              /*x_s=*/nullptr, /*local_readout=*/false, hand_over);
     if (ctx.carry.rhs_prev_frame->valid) {
         ++ctr.rec_frames_retained;
-        ctr.rec_prev_bytes_last =
-            static_cast<long long>(ctx.carry.rhs_prev_frame->bytes());
+        if (!hand_over)
+            ctr.rec_prev_bytes_last =
+                static_cast<long long>(ctx.carry.rhs_prev_frame->bytes());
     }
+}
+
+void networkRhsAttribHandOver(NetworkRun& run, const NetworkEpoch& ep, EpochAssembly& assembly) {
+    // ---- From the run and the epoch (writes are marked `// written`) ----
+    NetworkRunContext& ctx = run.ctx;                               // written
+    std::vector<StationAssembly>& blocks = assembly.asm_res;        // written
+    // ---- End of the bindings ----
+    if (!ctx.carry.rhs_prev_frame || !ctx.carry.rhs_prev_frame->assemblies_pending) return;
+    (void)ep;   // the seam form; nothing is read through the epoch
+    networkAttribTakeAssemblies(*ctx.carry.rhs_prev_frame, blocks);
+    ctx.counters.pc.rec_prev_bytes_last = static_cast<long long>(ctx.carry.rhs_prev_frame->bytes());
 }
 
 // ---- Epoch forms (generated by scripts/nom_ep1_cut.py): one forwarding
@@ -2085,7 +2206,8 @@ void networkRhsAttribTripAt(NetworkRun& run, const NetworkEpoch& ep,
 //      above stay for their other callers. ----
 
 void networkRhsAttribTrip(NetworkRun& run, const NetworkEpoch& ep) {
-    networkRhsAttribTripAt(run, ep, ep.solve.plan.shared_datum, ep.assembly.est_index_of, &ep.solve.x_s);
+    networkRhsAttribTripAt(run, ep, ep.solve.plan.shared_datum, ep.assembly.est_index_of, &ep.solve.x_s,
+                           /*hand_over=*/true);
 }
 
 // ---- End of the epoch forms ----

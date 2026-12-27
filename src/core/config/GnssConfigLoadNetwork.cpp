@@ -48,6 +48,13 @@
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "config/BandIdentityConfig.hpp"
+#include "config/PaceConfig.hpp"
+#include "config/StationOpenConfig.hpp"
+#include "config/StationWayBackConfig.hpp"
+#include "config/StationReturnConfig.hpp"
+#include "config/UserZwdPriorConfig.hpp"
+#include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
 #include "network/qc/PrefitCensus.hpp"   // parseFuseClassMask / fuseClassMaskName (SPEC_prefit_census_observability INC-2)
 #include "network/carry/CarryVce.hpp"       // parseComponents (prior-residual census family list)
@@ -63,9 +70,11 @@
 #include "common/Constants.hpp"                   // GPS_Lx_WAVELENGTH (H3 per-λ log line)
 #include "products/NetworkProductEmitter.hpp"   // kDefaultDiscThresholdM (R9 single source of truth)
 #include "products/StationInfoFile.hpp"         // resolveRosterCoordinate (RTA-12 SIF roster)
+#include "realtime/AppliedCorrection.hpp"        // parseKeepTestForm (network.closed_loop.keep_test_form)
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <filesystem>
 #include <fmt/format.h>
@@ -122,6 +131,245 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief Parse the three keys of the seed's "distance_height" sigma rule into @p z, refusing (thrown) any gap.
+         *
+         * The keys carry a network's own numbers and have no built-in values: each must be present;
+         * @c zwd_prior_sigma_bins_km a non-empty list of positive, finite, strictly ascending edges (km);
+         * @c zwd_prior_sigma_bins_m a list of positive, finite sigmas (m) with one more entry than the edges;
+         * @c zwd_prior_slope_sd_per_km a positive, finite number.
+         *
+         * @param cl  The @c network.closed_loop object.
+         * @param z   The seed settings being filled (its rule is "distance_height").
+         */
+        void loadClosedLoopZwdSigmaRule(const nlohmann::json& cl, UserZwdPriorConfig& z) {
+            const auto refuse = [](const std::string& why) {
+                throw std::runtime_error("network.closed_loop.zwd_prior_sigma_rule \"distance_height\": " + why);
+            };
+            const auto positive = [](double v) { return v > 0.0 && std::isfinite(v); };
+            const auto list = [&](const char* key, std::vector<double>& out) {
+                if (!cl.contains(key)) refuse(std::string("needs ") + key + " (no built-in value)");
+                const auto& j = cl[key];
+                if (!j.is_array() || j.empty()) refuse(std::string(key) + " must be a non-empty list of numbers");
+                for (const auto& v : j) {
+                    if (!v.is_number()) refuse(std::string(key) + " must be a list of numbers");
+                    out.push_back(v.get<double>());
+                    if (!positive(out.back())) refuse(std::string(key) + " entries must be positive");
+                }
+            };
+            list("zwd_prior_sigma_bins_km", z.sigma_bins_km);
+            list("zwd_prior_sigma_bins_m", z.sigma_bins_m);
+            for (std::size_t i = 1; i < z.sigma_bins_km.size(); ++i)
+                if (!(z.sigma_bins_km[i] > z.sigma_bins_km[i - 1]))
+                    refuse("zwd_prior_sigma_bins_km must be strictly ascending");
+            if (z.sigma_bins_m.size() != z.sigma_bins_km.size() + 1)
+                refuse("zwd_prior_sigma_bins_m needs one more entry than zwd_prior_sigma_bins_km (got "
+                       + std::to_string(z.sigma_bins_m.size()) + " and " + std::to_string(z.sigma_bins_km.size()) + ")");
+            if (!cl.contains("zwd_prior_slope_sd_per_km")) refuse("needs zwd_prior_slope_sd_per_km (no built-in value)");
+            if (!cl["zwd_prior_slope_sd_per_km"].is_number()) refuse("zwd_prior_slope_sd_per_km must be a number");
+            z.slope_sd_per_km = cl["zwd_prior_slope_sd_per_km"].get<double>();
+            if (!positive(*z.slope_sd_per_km)) refuse("zwd_prior_slope_sd_per_km must be positive");
+        }
+
+        /**
+         * @brief Parse the band identity check's keys (@c network.band_identity.*).
+         *
+         * A value outside its range is refused (thrown), so that an armed run never judges with a bound or a span that
+         * means something else.
+         *
+         * @param json The whole configuration.
+         * @return The settings (the defaults, off, without the keys).
+         */
+        std::shared_ptr<const NetworkBandIdentityConfig> loadBandIdentity(const nlohmann::json& json) {
+            auto b = std::make_shared<NetworkBandIdentityConfig>();
+            b->trace = jval<bool>(json, "network.band_identity.trace", "network_band_identity_trace", false);
+            const std::string response = jval<std::string>(json, "network.band_identity.response",
+                                                           "network_band_identity_response", std::string("off"));
+            b->doppler_bound = jval<double>(json, "network.band_identity.doppler_bound",
+                                            "network_band_identity_doppler_bound", b->doppler_bound);
+            b->min_doppler_hz = jval<double>(json, "network.band_identity.min_doppler_hz",
+                                             "network_band_identity_min_doppler_hz", b->min_doppler_hz);
+            b->fail_span_s = jval<double>(json, "network.band_identity.fail_span_s",
+                                          "network_band_identity_fail_span_s", b->fail_span_s);
+            b->return_span_s = jval<double>(json, "network.band_identity.return_span_s",
+                                            "network_band_identity_return_span_s", b->return_span_s);
+            b->doppler = jval<bool>(json, "network.band_identity.doppler", "network_band_identity_doppler", b->doppler);
+            b->third_band = jval<bool>(json, "network.band_identity.third_band", "network_band_identity_third_band",
+                                       b->third_band);
+            b->third_band_bound = jval<double>(json, "network.band_identity.third_band_bound",
+                                               "network_band_identity_third_band_bound", b->third_band_bound);
+            if (response == "park") b->response = BandIdentityResponse::Park;
+            else if (response != "off")
+                throw std::runtime_error("network.band_identity.response ('" + response
+                                         + "') must be \"off\" or \"park\".");
+            const auto need = [](bool ok, const char* key, const char* what) {
+                if (!ok) throw std::runtime_error(std::string("network.band_identity.") + key + " must be " + what + ".");
+            };
+            need(std::isfinite(b->doppler_bound) && b->doppler_bound > 0.0, "doppler_bound", "a positive number");
+            need(std::isfinite(b->min_doppler_hz) && b->min_doppler_hz > 0.0, "min_doppler_hz", "a positive number of Hz");
+            need(std::isfinite(b->fail_span_s) && b->fail_span_s >= 0.0, "fail_span_s", "0 or a positive number of seconds");
+            need(std::isfinite(b->return_span_s) && b->return_span_s >= 0.0, "return_span_s",
+                 "0 or a positive number of seconds");
+            need(std::isfinite(b->third_band_bound) && b->third_band_bound > 0.0, "third_band_bound", "a positive number");
+            need(!b->armed() || b->doppler || b->third_band, "doppler",
+                 "true, or network.band_identity.third_band, in an armed check: nothing else judges");
+            return b;
+        }
+
+        /**
+         * @brief Parse the user's wet-delay seed keys (@c network.closed_loop.zwd_prior*) into @p clc.
+         *
+         * Always stores the settings (mode "off" by default, nothing else reads them then).  With @c zwd_prior
+         * "seed" the setting is refused (thrown) when the mode is another name, the logs folder is empty with the
+         * source "file", or a sigma, distance bound or neighbour bound is not positive and finite, so an armed arm
+         * never runs without its seed.  The source (@c zwd_prior_source) is refused unless "file" or "wire".  The
+         * troposphere posture of the network run against the user's is checked when the engine reads the logs or the
+         * product (RealTimeEngine::initNetworkZwdPrior_), where both are known.
+         *
+         * @param cl   The @c network.closed_loop object.
+         * @param clc  The closed-loop settings being filled.
+         */
+        void loadClosedLoopZwdPrior(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+            auto z = std::make_shared<UserZwdPriorConfig>();
+            z->mode        = cl.value("zwd_prior", std::string("off"));
+            z->logs        = cl.value("zwd_prior_logs", std::string{});
+            z->sigma_m     = cl.value("zwd_prior_sigma_m", 0.009);
+            z->max_km      = cl.value("zwd_prior_max_km", 75.0);
+            z->neighbour_m = cl.value("zwd_prior_neighbour_m", 0.020);
+            z->sigma_rule  = cl.value("zwd_prior_sigma_rule", std::string("fixed"));
+            z->source      = cl.value("zwd_prior_source", std::string("file"));
+            const auto refuse = [](const std::string& why) {
+                throw std::runtime_error("network.closed_loop.zwd_prior: " + why);
+            };
+            if (z->mode != "off" && z->mode != "seed")
+                refuse("must be \"off\" or \"seed\", got \"" + z->mode + "\"");
+            if (z->source != "file" && z->source != "wire")
+                refuse("zwd_prior_source must be \"file\" or \"wire\", got \"" + z->source + "\"");
+            if (z->seed()) {
+                if (!z->fromWire() && z->logs.empty())
+                    refuse("\"seed\" needs zwd_prior_logs (the network run's logs folder)");
+                const auto positive = [](double v) { return v > 0.0 && std::isfinite(v); };
+                if (!positive(z->sigma_m)) refuse("zwd_prior_sigma_m must be positive");
+                if (!positive(z->max_km)) refuse("zwd_prior_max_km must be positive");
+                if (!positive(z->neighbour_m)) refuse("zwd_prior_neighbour_m must be positive");
+            }
+            if (z->sigma_rule != "fixed" && z->sigma_rule != "distance_height")
+                refuse("zwd_prior_sigma_rule must be \"fixed\" or \"distance_height\", got \"" + z->sigma_rule + "\"");
+            if (z->distanceHeightRule()) loadClosedLoopZwdSigmaRule(cl, *z);
+            clc.zwd_prior = std::move(z);
+        }
+
+        /**
+         * @brief Parse the user's cadence and its 1 s carry (@c network.closed_loop.cadence,
+         *        @c network_interval_s, @c outage_after_s and the @c carry object) into @p clc.
+         *
+         * Always stores the settings (cadence "every_epoch" by default, nothing else reads them then).  Refused
+         * (thrown) when the cadence is another name, the interval is not positive, the outage bound is shorter than
+         * two network intervals (one missed network epoch must be carried), a test bound is not positive, the
+         * geometry-free table's two lists differ in length, are empty, or have edges not strictly increasing, or a
+         * standard deviation is negative.  The pairing with @c processing.enable_obs_ssr_sync, which keeps only the
+         * latest epoch, is refused at engine start (RealTimeEngine::initCarry_), where both are known.
+         *
+         * @param cl   The @c network.closed_loop object.
+         * @param clc  The closed-loop settings being filled.
+         */
+        void loadClosedLoopCarry(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+            auto u = std::make_shared<UserCarryConfig>();
+            u->cadence            = cl.value("cadence", std::string("every_epoch"));
+            u->network_interval_s = cl.value("network_interval_s", 30.0);
+            u->outage_after_s     = cl.value("outage_after_s", 120.0);
+            const nlohmann::json c = cl.contains("carry") && cl["carry"].is_object() ? cl["carry"]
+                                                                                     : nlohmann::json::object();
+            u->residual_k          = c.value("residual_k", u->residual_k);
+            u->min_sats_mark       = c.value("min_sats_mark", u->min_sats_mark);
+            u->pdop_mark           = c.value("pdop_mark", u->pdop_mark);
+            u->gf_elev_deg         = c.value("gf_elev_deg", u->gf_elev_deg);
+            u->gf_max_m            = c.value("gf_max_m", u->gf_max_m);
+            u->gap_bridge_max_s    = c.value("gap_bridge_max_s", u->gap_bridge_max_s);
+            u->gf_bridge_factor    = c.value("gf_bridge_factor", u->gf_bridge_factor);
+            u->white_gps_m            = c.value("white_gps_m", u->white_gps_m);
+            u->white_gal_m            = c.value("white_gal_m", u->white_gal_m);
+            u->growth_v0_m2           = c.value("growth_v0_m2", u->growth_v0_m2);
+            u->growth_m2_per_s        = c.value("growth_m2_per_s", u->growth_m2_per_s);
+            u->clock_interp_mid_gps_m = c.value("clock_interp_mid_gps_m", u->clock_interp_mid_gps_m);
+            u->clock_interp_mid_gal_m = c.value("clock_interp_mid_gal_m", u->clock_interp_mid_gal_m);
+            u->clock_interp_interval_s = c.value("clock_interp_interval_s", u->clock_interp_interval_s);
+            u->sigma0_max             = c.value("sigma0_max", u->sigma0_max);
+            u->max_iterations      = c.value("max_iterations", u->max_iterations);
+            u->trace_spans         = c.value("trace_spans", u->trace_spans);
+            u->wander_term         = c.value("wander_term", u->wander_term);
+            u->wander_floor_m      = c.value("wander_floor_m", u->wander_floor_m);
+            const auto refuse = [](const std::string& why) {
+                throw std::runtime_error("network.closed_loop: " + why);
+            };
+            const auto positive = [](double v) { return v > 0.0 && std::isfinite(v); };
+            if (u->cadence != "every_epoch" && u->cadence != "network_epochs")
+                refuse("cadence must be \"every_epoch\" or \"network_epochs\", got \"" + u->cadence + "\"");
+            if (!positive(u->network_interval_s)) refuse("network_interval_s must be positive");
+            if (!positive(u->outage_after_s) || u->outage_after_s < 2.0 * u->network_interval_s)
+                refuse("outage_after_s must be at least two network intervals (one missed epoch is carried)");
+            if (!positive(u->residual_k)) refuse("carry.residual_k must be positive");
+            if (u->min_sats_mark < 4) refuse("carry.min_sats_mark must be 4 or more");
+            if (!positive(u->pdop_mark)) refuse("carry.pdop_mark must be positive");
+            if (u->gf_elev_deg.empty() || u->gf_elev_deg.size() != u->gf_max_m.size())
+                refuse("carry.gf_elev_deg and carry.gf_max_m must be non-empty and of one length");
+            for (std::size_t i = 0; i < u->gf_elev_deg.size(); ++i) {
+                if (i > 0 && !(u->gf_elev_deg[i] > u->gf_elev_deg[i - 1]))
+                    refuse("carry.gf_elev_deg must be strictly increasing");
+                if (!positive(u->gf_max_m[i])) refuse("carry.gf_max_m must be positive");
+            }
+            const auto non_negative = [](double v) { return v >= 0.0 && std::isfinite(v); };
+            if (u->white_gps_m.size() != u->gf_elev_deg.size() || u->white_gal_m.size() != u->gf_elev_deg.size())
+                refuse("carry.white_gps_m and carry.white_gal_m must have one value per carry.gf_elev_deg bin");
+            for (std::size_t i = 0; i < u->gf_elev_deg.size(); ++i)
+                if (!non_negative(u->white_gps_m[i]) || !non_negative(u->white_gal_m[i]))
+                    refuse("carry.white_*_m must be 0 or positive");
+            if (!non_negative(u->growth_v0_m2) || !non_negative(u->growth_m2_per_s)
+                || !non_negative(u->clock_interp_mid_gps_m) || !non_negative(u->clock_interp_mid_gal_m)
+                || !non_negative(u->clock_interp_interval_s) || !non_negative(u->sigma0_max))
+                refuse("carry.growth_*, carry.clock_interp_* and carry.sigma0_max must be 0 or positive");
+            if (!non_negative(u->wander_floor_m)) refuse("carry.wander_floor_m must be 0 or positive");
+            if (2.0 * u->white_gps_m.front() * u->white_gps_m.front() + u->growth_v0_m2 <= 0.0
+                || 2.0 * u->white_gal_m.front() * u->white_gal_m.front() + u->growth_v0_m2 <= 0.0)
+                refuse("carry: a row's variance must be positive at a span of 0 (carry.white_*_m or growth_v0_m2)");
+            if (u->max_iterations < 1) refuse("carry.max_iterations must be 1 or more");
+            if (!(u->gap_bridge_max_s >= 0.0) || !std::isfinite(u->gap_bridge_max_s))
+                refuse("carry.gap_bridge_max_s must be 0 or positive");
+            if (!(u->gf_bridge_factor >= 1.0) || !std::isfinite(u->gf_bridge_factor))
+                refuse("carry.gf_bridge_factor must be 1 or more");
+            clc.carry = std::move(u);
+        }
+
+        /**
+         * @brief Parse the user's phase-colour dose (@c network.closed_loop.user_colour_sigma_zen_m,
+         *        @c user_colour_tau_s, @c user_colour_elev_floor_deg) into @p clc.
+         *
+         * An absent key stays negative (the default), which means "the network key's value" at the user
+         * (@c GnssConfig::userColourSigmaZenM and its two siblings).  A present key is refused (thrown) when
+         * it is not a number, a sigma or tau not finite and positive, or a floor outside [0, 90) degrees, so a
+         * set dose is never replaced silently by the network's.
+         *
+         * @param cl   The @c network.closed_loop object.
+         * @param clc  The closed-loop settings being filled.
+         */
+        void loadClosedLoopUserColourDose(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+            const auto read = [&cl](const char* key, double& out, bool floor) {
+                if (!cl.contains(key)) return;
+                if (!cl[key].is_number())
+                    throw std::runtime_error(std::string("network.closed_loop.") + key + " must be a number");
+                const double v = cl[key].get<double>();
+                const bool ok = std::isfinite(v) && (floor ? (v >= 0.0 && v < 90.0) : v > 0.0);
+                if (!ok)
+                    throw std::runtime_error(std::string("network.closed_loop.") + key
+                                             + (floor ? " must be in [0, 90) degrees, got " : " must be positive, got ")
+                                             + std::to_string(v));
+                out = v;
+            };
+            read("user_colour_sigma_zen_m", clc.user_colour_sigma_zen_m, false);
+            read("user_colour_tau_s", clc.user_colour_tau_s, false);
+            read("user_colour_elev_floor_deg", clc.user_colour_elev_floor_deg, true);
+        }
+
+        /**
          * @brief Parse the consumer's file ionosphere keys (@c network.closed_loop.iono_file*) into @p clc.
          *
          * Read always; checked only when @c iono_file is on, and then refused (thrown) when incomplete: an empty
@@ -139,6 +387,7 @@ namespace GnssProcessor {
             clc.iono_file           = cl.value("iono_file", false);
             clc.iono_file_logs      = cl.value("iono_file_logs", std::string{});
             clc.iono_file_combine   = cl.value("iono_file_combine", std::string("pair"));
+            clc.iono_file_nearest_sites = cl.value("iono_file_nearest_sites", 6);
             clc.iono_source         = cl.value("iono_source", std::string("file"));
             clc.iono_file_test_k    = cl.value("iono_file_test_k", 4.0);
             clc.iono_file_return_ep = cl.value("iono_file_return_ep", 4);
@@ -147,6 +396,15 @@ namespace GnssProcessor {
             clc.iono_file_sigma_form   = cl.value("iono_file_sigma_form", std::string("table"));
             clc.iono_file_pivot_anchor = cl.value("iono_file_pivot_anchor", false);
             clc.iono_file_error_state  = cl.value("iono_file_error_state", false);
+            clc.iono_file_local               = cl.value("iono_file_local", false);
+            clc.iono_file_local_shape         = cl.value("iono_file_local_shape", std::string("gauss"));
+            clc.iono_file_local_nugget_share  = cl.value("iono_file_local_nugget_share", 0.20);
+            clc.iono_file_local_signal_share  = cl.value("iono_file_local_signal_share", 0.80);
+            clc.iono_file_local_window_s      = cl.value("iono_file_local_window_s", 3600.0);
+            clc.iono_file_local_refit_s       = cl.value("iono_file_local_refit_s", 600.0);
+            clc.iono_file_local_amp_epoch     = cl.value("iono_file_local_amp_epoch", true);
+            clc.iono_file_local_amp_recent_s  = cl.value("iono_file_local_amp_recent_s", 0.0);
+            clc.iono_file_local_amp_min       = cl.value("iono_file_local_amp_min", 0.0);
             if (cl.contains("iono_file_stations") && cl["iono_file_stations"].is_array())
                 for (const auto& s : cl["iono_file_stations"])
                     if (s.is_string()) clc.iono_file_stations.push_back(s.get<std::string>());
@@ -178,16 +436,45 @@ namespace GnssProcessor {
             } else if (clc.iono_file_combine == "plane") {
                 if (n < 4) refuse("iono_file_combine \"plane\" needs four or more iono_file_stations, got "
                                   + std::to_string(n));
+            } else if (clc.iono_file_combine == "nearest") {
+                // Six sites: three unknowns and nu = 3, the fewest whose same-epoch weight is finite (kIonoMinSites).
+                if (clc.iono_file_nearest_sites < 6)
+                    refuse("iono_file_nearest_sites must be 6 or more, got " + std::to_string(clc.iono_file_nearest_sites));
+                if (n < static_cast<std::size_t>(clc.iono_file_nearest_sites))
+                    refuse("iono_file_combine \"nearest\" needs iono_file_nearest_sites ("
+                           + std::to_string(clc.iono_file_nearest_sites) + ") or more iono_file_stations, got "
+                           + std::to_string(n));
+                if (clc.iono_file_sigma_form != "epoch")
+                    refuse("iono_file_combine \"nearest\" needs iono_file_sigma_form \"epoch\"");
             } else {
-                refuse("iono_file_combine must be \"pair\", \"plane\" or \"single\", got \"" + clc.iono_file_combine
-                       + "\"");
+                refuse("iono_file_combine must be \"pair\", \"plane\", \"nearest\" or \"single\", got \""
+                       + clc.iono_file_combine + "\"");
             }
             if (clc.iono_file_sigma_form != "table" && clc.iono_file_sigma_form != "epoch")
                 refuse("iono_file_sigma_form must be \"table\" or \"epoch\", got \"" + clc.iono_file_sigma_form + "\"");
             if (clc.iono_file_sigma_form == "epoch" && clc.iono_file_combine == "single")
                 refuse("iono_file_sigma_form \"epoch\" has no measured form for iono_file_combine \"single\"");
-            if (clc.iono_file_error_state && (clc.iono_file_combine != "plane" || clc.iono_file_sigma_form != "epoch"))
-                refuse("iono_file_error_state needs iono_file_combine \"plane\" and iono_file_sigma_form \"epoch\"");
+            const bool plane_form = clc.iono_file_combine == "plane" || clc.iono_file_combine == "nearest";
+            if (clc.iono_file_error_state && (!plane_form || clc.iono_file_sigma_form != "epoch"))
+                refuse("iono_file_error_state needs iono_file_combine \"plane\" or \"nearest\" and iono_file_sigma_form "
+                       "\"epoch\"");
+            if (clc.iono_file_local) {
+                if (clc.iono_file_combine != "plane" || clc.iono_file_sigma_form != "epoch")
+                    refuse("iono_file_local needs iono_file_combine \"plane\" and iono_file_sigma_form \"epoch\"");
+                if (clc.iono_file_local_shape != "gauss" && clc.iono_file_local_shape != "exp")
+                    refuse("iono_file_local_shape must be \"gauss\" or \"exp\", got \"" + clc.iono_file_local_shape
+                           + "\"");
+                if (!(clc.iono_file_local_nugget_share > 0.0) || !(clc.iono_file_local_signal_share > 0.0)
+                    || clc.iono_file_local_nugget_share + clc.iono_file_local_signal_share > 1.0 + 1e-12)
+                    refuse("iono_file_local_nugget_share and iono_file_local_signal_share must be positive with a sum "
+                           "of at most 1");
+                if (!(clc.iono_file_local_window_s > 0.0) || !(clc.iono_file_local_refit_s > 0.0)
+                    || clc.iono_file_local_refit_s > clc.iono_file_local_window_s)
+                    refuse("iono_file_local_window_s and iono_file_local_refit_s must be positive, the refresh no "
+                           "longer than the window");
+                if (clc.iono_file_local_amp_recent_s < 0.0 || clc.iono_file_local_amp_min < 0.0)
+                    refuse("iono_file_local_amp_recent_s and iono_file_local_amp_min must not be negative");
+            }
             const auto& e = clc.iono_file_sigma_elev_deg;
             const auto& s = clc.iono_file_sigma_m;
             if (clc.iono_file_sigma_form == "table") {   // the same-epoch form does not read the tables
@@ -320,6 +607,118 @@ namespace GnssProcessor {
 
     } // namespace
 
+    // The shared clock of a live rehearsal (network.pace.*), read in every mode by GnssConfig::loadFromJson; the
+    // refusals are listed in config/PaceConfig.hpp.
+    std::shared_ptr<const NetworkPaceConfig> loadNetworkPaceConfig(const nlohmann::json& json, bool streaming) {
+        auto p = std::make_shared<NetworkPaceConfig>();
+        p->speed = jval<double>(json, "network.pace.speed", "network_pace_speed", 0.0);
+        p->anchor_wall_unix_s = jval<double>(json, "network.pace.anchor_wall_unix_s",
+                                             "network_pace_anchor_wall_unix_s", 0.0);
+        p->anchor_data_gps_s = jval<double>(json, "network.pace.anchor_data_gps_s",
+                                            "network_pace_anchor_data_gps_s", 0.0);
+        p->stall_at_gps_s = jval<double>(json, "network.pace.stall_at_gps_s", "network_pace_stall_at_gps_s", 0.0);
+        p->stall_s = jval<double>(json, "network.pace.stall_s", "network_pace_stall_s", 0.0);
+        const auto need = [](bool ok, const std::string& what) {
+            if (!ok) throw std::runtime_error("network.pace: " + what);
+        };
+        need(std::isfinite(p->speed) && p->speed >= 0.0, "speed must be 0 (off) or a positive number");
+        if (!p->armed()) {
+            need(p->stall_at_gps_s == 0.0 && p->stall_s == 0.0, "a stall needs the clock (speed above 0)");
+            return p;
+        }
+        need(std::isfinite(p->anchor_wall_unix_s) && p->anchor_wall_unix_s > 0.0,
+             "anchor_wall_unix_s (seconds since 1970 UTC) is required with a speed");
+        need(std::isfinite(p->anchor_data_gps_s) && p->anchor_data_gps_s > 0.0,
+             "anchor_data_gps_s (continuous GPS seconds) is required with a speed");
+        need(std::isfinite(p->stall_at_gps_s) && p->stall_at_gps_s >= 0.0 && std::isfinite(p->stall_s)
+                 && p->stall_s >= 0.0,
+             "stall_at_gps_s and stall_s must not be negative");
+        need((p->stall_at_gps_s > 0.0) == (p->stall_s > 0.0),
+             "stall_at_gps_s and stall_s go together (a stall needs both)");
+        need(!streaming, "the streaming epoch source (network.streaming.enable) paces itself; not with the pace");
+        return p;
+    }
+
+    // The way back of a station out for good (network.station_verdict_retry*); the interlock with the verdict's return
+    // is checked by the network section, after that key's parse.
+    std::shared_ptr<const NetworkStationWayBackConfig> loadNetworkStationWayBackConfig(const nlohmann::json& json) {
+        auto p = std::make_shared<NetworkStationWayBackConfig>();
+        p->retry = jval<bool>(json, "network.station_verdict_retry", "station_verdict_retry", false);
+        p->retry_s = jval<double>(json, "network.station_verdict_retry_s", "station_verdict_retry_s", 86400.0);
+        if (!std::isfinite(p->retry_s) || p->retry_s < 600.0)
+            throw std::runtime_error("network.station_verdict_retry_s must be 600 or more (s): the wait before a "
+                                     "station out for good is proven again.");
+        p->every_s = jval<double>(json, "network.station_verdict_retry_every_s", "station_verdict_retry_every_s", 0.0);
+        if (!std::isfinite(p->every_s) || (p->every_s != 0.0 && p->every_s < 600.0))
+            throw std::runtime_error("network.station_verdict_retry_every_s must be 0 (off) or 600 or more (s): the "
+                                     "wait before each further try of a station whose three retries failed.");
+        if (p->every_s > 0.0 && !p->retry)
+            throw std::runtime_error("network.station_verdict_retry_every_s requires network.station_verdict_retry: "
+                                     "it goes on where the retries end.");
+        p->commands = jval<std::string>(json, "network.station_verdict_commands", "station_verdict_commands", "");
+        if (!p->commands.empty() && !p->retry)
+            throw std::runtime_error("network.station_verdict_commands requires network.station_verdict_retry: a "
+                                     "command's return is a proof as a retry is.");
+        return p;
+    }
+
+    // The return's two additions (network.station_verdict_up_check with its bar network.station_verdict_up_bar_m,
+    // network.station_verdict_extend_s); the interlock with the verdict's return is checked by the network section,
+    // after that key's parse.
+    std::shared_ptr<const NetworkStationReturnConfig> loadNetworkStationReturnConfig(const nlohmann::json& json) {
+        auto p = std::make_shared<NetworkStationReturnConfig>();
+        p->up_check = jval<bool>(json, "network.station_verdict_up_check", "station_verdict_up_check", false);
+        p->up_bar_m = jval<double>(json, "network.station_verdict_up_bar_m", "station_verdict_up_bar_m", p->up_bar_m);
+        p->extend_s = jval<double>(json, "network.station_verdict_extend_s", "station_verdict_extend_s", 0.0);
+        if (!std::isfinite(p->up_bar_m) || p->up_bar_m <= 0.0)
+            throw std::runtime_error("network.station_verdict_up_bar_m must be a positive number (m): the up "
+                                     "difference between a settled proof and the held height that the up check "
+                                     "reports or refuses.");
+        if (!std::isfinite(p->extend_s) || p->extend_s < 0.0)
+            throw std::runtime_error("network.station_verdict_extend_s must be 0 (off) or a positive number (s): how "
+                                     "long a proof goes on past its settle limit when only its up sigma fails.");
+        return p;
+    }
+
+    // The earthquake response (network.station_open_*); the refusals are listed in config/StationOpenConfig.hpp, the
+    // interlocks are checked by the network section, after the keys they read.
+    std::shared_ptr<const NetworkStationOpenConfig> loadNetworkStationOpenConfig(const nlohmann::json& json) {
+        auto p = std::make_shared<NetworkStationOpenConfig>();
+        p->response = jval<bool>(json, "network.station_open_response", "station_open_response", false);
+        p->group_min = jval<int>(json, "network.station_open_group_min", "station_open_group_min", 3);
+        p->prominence_bar =
+            jval<double>(json, "network.station_open_prominence_bar", "station_open_prominence_bar", 10.0);
+        p->screen_bar = jval<double>(json, "network.station_open_screen_bar", "station_open_screen_bar", 10.0);
+        p->route_b_epochs =
+            jval<int>(json, "network.station_open_route_b_epochs", "station_open_route_b_epochs", 3);
+        p->sigma_h_m = jval<double>(json, "network.station_open_sigma_h_m", "station_open_sigma_h_m", 0.20);
+        p->sigma_u_m = jval<double>(json, "network.station_open_sigma_u_m", "station_open_sigma_u_m", 0.20);
+        p->frame_floor = jval<double>(json, "network.station_open_frame_floor", "station_open_frame_floor", 0.5);
+        const std::string c_form =
+            jval<std::string>(json, "network.station_open_route_c_form", "station_open_route_c_form", "restart");
+        p->route_c_since_event = c_form == "since_event";
+        p->move = jval<bool>(json, "network.station_open_move", "station_open_move", false);
+        p->move_false_per_day = jval<double>(json, "network.station_open_move_false_per_day",
+                                             "station_open_move_false_per_day", 0.0288);
+        const auto need = [](bool ok, const std::string& what) {
+            if (!ok) throw std::runtime_error("network.station_open_" + what);
+        };
+        need(p->group_min >= 2, "group_min must be 2 or more (a station alone is the station verdict's)");
+        need(std::isfinite(p->prominence_bar) && p->prominence_bar > 0.0, "prominence_bar must be above 0");
+        need(std::isfinite(p->screen_bar) && p->screen_bar > 0.0, "screen_bar must be above 0");
+        need(p->route_b_epochs >= 1, "route_b_epochs must be 1 or more (route A's epoch is the first)");
+        need(std::isfinite(p->sigma_h_m) && p->sigma_h_m > 0.0, "sigma_h_m must be above 0 (m)");
+        need(std::isfinite(p->sigma_u_m) && p->sigma_u_m >= 0.0, "sigma_u_m must be 0 or above (m)");
+        need(std::isfinite(p->frame_floor) && p->frame_floor > 0.0 && p->frame_floor < 1.0,
+             "frame_floor must be in (0, 1)");
+        need(c_form == "restart" || c_form == "since_event",
+             "route_c_form must be \"restart\" or \"since_event\" (got \"" + c_form + "\")");
+        need(!p->move || p->response, "move requires network.station_open_response: it opens the station");
+        need(std::isfinite(p->move_false_per_day) && p->move_false_per_day > 0.0,
+             "move_false_per_day must be above 0 (false openings a day over the network)");
+        return p;
+    }
+
     // =================================================================
     //  Section: network  (PPP_RTK_Network producer)
     // =================================================================
@@ -378,6 +777,20 @@ namespace GnssProcessor {
         if (!validateNetworkCarryPosture_(json, log)) return false;
         logNetworkRxExtraBandDelay_(log);
         loadNetworkClosedLoop_(nw, log);
+        // The station verdict's return proves a station as a user of the network's own products, on the built-in
+        // user's form (network/qc/StationReturn.hpp): read here, after the closed loop's parse.
+        if (network_config_->station_verdict_return && !network_config_->closed_loop.consume_network_products)
+            throw std::runtime_error("network.station_verdict_return requires "
+                                     "network.closed_loop.consume_network_products: the station out is proven as a "
+                                     "user of the network's own products, on the built-in user's form.");
+        // Rule V reads the post-fit rows networkPostfitSigma0 forms, which it forms only with a post-fit trace: read
+        // here, after every trace key's parse.
+        if (network_config_->station_verdict_variance
+            && !(network_config_->trace_postfit_sigma0 || network_config_->trace_postfit_keyed
+                 || network_config_->trace_postfit_rows))
+            throw std::runtime_error("network.station_verdict_variance requires network.trace_postfit_sigma0, "
+                                     "network.trace_postfit_keyed or network.trace_postfit_rows: rule V reads the "
+                                     "post-fit rows, which are formed only with one of them.");
         validateNetworkUserLayoutFlags_();
         // The event harness loads last, so its cross-knob warnings read final values
         // (a check beside a knob's own parse would read the code defaults of knobs
@@ -477,17 +890,35 @@ namespace GnssProcessor {
                 throw std::runtime_error("network.apriori_clock_track requires "
                                          "network.apriori_source sp3_brdc_clock (it tracks the "
                                          "broadcast a priori)");
-            if (!(network_cycle_slip_if_phase_td_ && network_config_->slip_qc.if_phase_td_sat_centre))
+            if (!(network_cycle_slip_if_phase_td_
+                  && network_config_->slip_qc.if_phase_td_sat_centre
+                         == SlipQcConfig::IfTdCentre::StationAndSatellite))
                 throw std::runtime_error("network.apriori_clock_track requires "
                                          "network.cycle_slip.if_phase_td with "
-                                         "network.cycle_slip.if_phase_td_sat_centre (the columns "
-                                         "it follows)");
+                                         "network.cycle_slip.if_phase_td_sat_centre true (the "
+                                         "columns it follows)");
         }
 
         // The fixed-cycle fold's interlocks, here for the reason given for the
         // smoothed hold's refusals above: most of the knobs they read are parsed after the
         // fold's own knobs (loadNetworkProducerAr_).
         validateNetworkFixedCycles_(log);
+
+        // The union schedule (network.epoch_schedule) builds epochs without the clock datum station.  The
+        // legacy single-pivot datum models that station first and skips an epoch it lacks ("sync_skip"); the
+        // prioritized datum and the eq34 chain (which implies it, NetworkKnobs) treat it as an ordinary station.
+        // Here, at the end of the section, both values are final.
+        if (network_config_->epoch_schedule == NetworkEpochSchedule::Union) {
+            if (!network_phase_datum_prioritized_ && !network_phase_datum_eq34_)
+                throw std::runtime_error("network.epoch_schedule union requires network.phase_datum_eq34 or "
+                                         "network.phase_datum_prioritized: the legacy single-pivot datum skips "
+                                         "every epoch without the clock datum station, which are the epochs the "
+                                         "union adds");
+            if (network_config_->streaming.enable)
+                log->warn("Network: network.epoch_schedule union is inert under network.streaming: the live "
+                          "aligner schedules by its own rule (network.streaming.require_datum_station, "
+                          "network.streaming.min_stations).");
+        }
 
         // Feed interlock for network.carry_coupling_reinit_sources.  It sits
         // here, at the end of the section, rather than beside the knob's own parse:
@@ -535,7 +966,7 @@ namespace GnssProcessor {
                       "family to a successor at its own carried value_abs instead of "
                       "re-realizing the gauge from the freed arc.  Run-end reports the "
                       "families handed over and the continuous / cold split; ZERO staged "
-                      "on a run whose detectors fired is dead wiring, not a quiet run.");
+                      "says that no slip response freed an anchor's arc.");
         // MW evidence-refloat interlock, placed here for the same reason: mw_detect is
         // parsed in loadNetworkSlipDetectors_, but a posture later in that function
         // can still force it on, so a check at the parse site would read a value the
@@ -685,10 +1116,10 @@ namespace GnssProcessor {
         if (network_config_->slip_qc.gap_reentry)
             log->info("Network (slip-QC response): gap RE-ENTRY refloat ON — an arc that "
                       "re-appears after ≥1 missed processed epoch is marked SLIPPED in that same "
-                      "epoch when the raw MW/GF level shifted across the break{}{}.  No detector "
-                      "covers a return epoch (MW needs an adjacent predecessor, IF-TD three "
-                      "consecutive epochs), so this is the ONLY wired response between such a "
-                      "re-entry and the zero-q leveling carry bridging it (standing invariant "
+                      "epoch when the raw MW/GF level shifted across the break{}{}.  At a return "
+                      "epoch MW and IF-TD may hold no earlier value of the pair to compare with, "
+                      "so without this response the zero-q leveling carry could bridge the "
+                      "break unseen (standing invariant "
                       "#1).  SOLVE-AFFECTING; both bands of the primary pair are freed, never "
                       "repaired — across a loss of lock the slip magnitude is unbounded and "
                       "unknowable.",
@@ -836,14 +1267,17 @@ namespace GnssProcessor {
             if (sq.gf_arc_jump_joint_bar > 0.0)
                 log->warn("Network (GF arc jump): JOINT FORM, bar {}: a step flags when the log-likelihood ratio of "
                           "'a slip (n1, n2)' against 'no slip' over the geometry-free step (in the station's "
-                          "disturbance scale), the wide-lane step (in the arc's scale) and the IF-TD centred sample "
-                          "(in its own scale) exceeds the bar; the floor and the multiplier above are not read "
+                          "disturbance scale), the wide-lane step (in the arc's scale) and the link's own "
+                          "ionosphere-free step (in the IF-TD detector's scale; the satellites' own steps, which the "
+                          "test reads itself, are out of it) exceeds the bar; the floor and the multiplier above are not read "
                           "(card GFI).  SOLVE-AFFECTING.", sq.gf_arc_jump_joint_bar);
             if (sq.gf_arc_jump_hybrid_m > 0)
                 log->warn("Network (GF arc jump): HYBRID FORM, m {}: a step flags when the joint statistic's p-value "
                           "is below 1e-3, each term in the line of sight's own variance over its last {} unflagged "
                           "values (Student t, {} degrees of freedom) and, before it holds them, in the station's "
-                          "same-epoch cross-section (Student t fitted on the network's pool); the joint bar, the "
+                          "same-epoch cross-section (Student t fitted on the network's pool); the terms are the "
+                          "geometry-free step, the wide-lane step and the link's own ionosphere-free step, from which "
+                          "the test takes the satellites' own steps itself; the joint bar, the "
                           "floor and the multiplier are not read (card GFI2).  SOLVE-AFFECTING.",
                           sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m);
         }
@@ -1426,6 +1860,23 @@ namespace GnssProcessor {
             jval<std::string>(json, "network.clock_datum_satellite", "clock_datum_satellite", std::string{});
         network_config_->epoch_sync_tolerance_s =
             jval<double>(json, "network.epoch_sync_tolerance_s", "epoch_sync_tolerance_s", 0.01);
+        // The file source's schedule (network/driver/EpochSchedule.hpp).  Its refusal without the chain or the
+        // prioritized datum is at the end of loadNetworkSection_, where both are final.
+        {
+            const std::string s = jval<std::string>(json, "network.epoch_schedule", "epoch_schedule",
+                                                    std::string{"datum_station"});
+            if (s == "datum_station")
+                network_config_->epoch_schedule = NetworkEpochSchedule::DatumStation;
+            else if (s == "union")
+                network_config_->epoch_schedule = NetworkEpochSchedule::Union;
+            else
+                throw std::runtime_error("network.epoch_schedule '" + s + "' is not one of datum_station|union");
+        }
+        network_config_->epoch_schedule_min_stations =
+            jval<int>(json, "network.epoch_schedule_min_stations", "epoch_schedule_min_stations", 2);
+        if (network_config_->epoch_schedule_min_stations < 1)
+            throw std::runtime_error("network.epoch_schedule_min_stations must be at least 1 (a grid epoch needs a "
+                                     "station that holds it)");
 
         return true;
     }
@@ -1494,7 +1945,9 @@ namespace GnssProcessor {
                           "RAIM-dropped, MW-unknown or GF-jump flagged is kept out of the "
                           "next {} search(es) (still traced, in_subset 0, with the "
                           "suspect_bits and reentry columns).  The release is time-only.  "
-                          "Log-only: the products do not change.", ar.suspect_epochs);
+                          "By itself it moves no product; with trace_lattice and "
+                          "network.ring_fix.enable it decides which integers the lattice learns, "
+                          "and the ring fix refuses a decision against them.", ar.suspect_epochs);
             // The sticky full-coverage cycle basis
             // (network/ar/ArCycleBasis.hpp).  It replaces tree_basis's per-signal Prim and
             // keeps decorrelated_partial's search and block_search's blocks, so it needs all
@@ -1520,15 +1973,15 @@ namespace GnssProcessor {
                           "forest is closed into one DD per chord of every band (the whole "
                           "cycle lattice, E - V + C per band; fundamental fallbacks counted, "
                           "not searched), one search block per station.  Trace columns "
-                          "cycle_kind, band_only, basis_age_ep, map_state.  Log-only: the "
-                          "products do not change.",
+                          "cycle_kind, band_only, basis_age_ep, map_state.  By itself it moves no product; with "
+                          "trace_lattice and network.ring_fix.enable it feeds the lattice the ring fix's veto reads.",
                           ar.cycle_basis_sticky ? "sticky (incumbent links kept)"
                                                 : "NON-sticky (rebuilt every search)");
             if (!ar.cycle_basis_sticky && !ar.cycle_basis)
                 log->warn("Network producer AR: ambiguity_resolution.cycle_basis_sticky is false "
                           "but cycle_basis is OFF; the setting is INERT.");
-            // The measure-only lattice observatory
-            // (network/ar/ArLattice.hpp).  Its offers are the cycle basis's determined DDs and
+            // The lattice observatory (network/ar/ArLattice.hpp; the ring fix refuses a decision
+            // that contradicts it).  Its offers are the cycle basis's determined DDs and
             // its releases the cycle basis's arc life readings, so it needs the cycle basis;
             // otherwise it is named and forced off.
             ar.trace_lattice = jval<bool>(json, "network.ambiguity_resolution.trace_lattice",
@@ -1547,8 +2000,10 @@ namespace GnssProcessor {
                 log->info("Network producer AR: lattice observatory ARMED: each search "
                           "epoch releases the lattice arcs whose life ended, then offers the "
                           "determined DDs (logs/network_ar_lattice.csv, "
-                          "logs/network_ar_lattice_events.csv, a run-end report).  Measure-only: "
-                          "the products do not change.");
+                          "logs/network_ar_lattice_events.csv, a run-end report).  By itself it "
+                          "moves no product; with network.ring_fix.enable the ring fix refuses a "
+                          "decision that contradicts the lattice's integers, so held integers and "
+                          "products can change.");
             loadFixedCycleKnobs(json, ar);
             ar.min_epochs = jval<int>(json, "network.ambiguity_resolution.min_epochs",
                                       "network_ar_min_epochs", 10);
@@ -1584,10 +2039,11 @@ namespace GnssProcessor {
                 //
                 // The message stays a warning (RT0-2) because Phase 2 is read-only: it
                 // writes nothing back into the run context and re-pins nothing (that is
-                // Phase 3), so the emitted product is still float.  The message must not
-                // say "enabled", which would imply that integer fixing reaches the wire.
-                log->warn("Network producer AR ARMED, but the emitted product stays FLOAT — "
-                          "no integer fixing is applied to it.  What the gates actually drive "
+                // Phase 3).  The message must not say "enabled", which would imply that this
+                // search's integers reach the wire.
+                log->warn("Network producer AR ARMED, but the emitted product stays FLOAT "
+                          "as far as this search goes: it writes nothing into the solve (the key "
+                          "that holds integers there is network.ring_fix.enable).  What the gates drive "
                           "is the Phase-2 LOG-ONLY DD-fixability diagnostic "
                           "(networkProducerAr; 'Network AR (Phase 2, log-only)' lines, from "
                           "epoch min_epochs={}): it reports how many between-station DDs the "
@@ -1635,7 +2091,7 @@ namespace GnssProcessor {
         if (network_config_->phase_family_codes && network_config_->phase_families.empty())
             throw std::runtime_error("network.phase_family_codes reads a phase-family member's codes under its "
                                      "identity's names: it needs network.phase_families.");
-        // Integer fixing ring by ring on the eq34 chain (include/network/ar/RingFix.hpp).  The
+        // Integer fixing on the eq34 chain (include/network/ar/RingFix.hpp).  The
         // interlocks with the chain are checked once the chain's keys are read
         // (loadNetworkSignalIntegrity_, after the eq34 keys).
         {
@@ -1695,6 +2151,19 @@ namespace GnssProcessor {
             rf.wl_frac_max = jval<double>(json, "network.ring_fix.wl_frac_max", "network_ring_fix_wl_frac_max", 0.0);
             if (!(rf.wl_frac_max >= 0.0 && rf.wl_frac_max < 0.5))
                 throw std::runtime_error("network.ring_fix.wl_frac_max must be 0 (no bound) or in (0, 0.5) cycle.");
+            rf.wl_window_test = jval<std::string>(json, "network.ring_fix.wl_window_test",
+                                                  "network_ring_fix_wl_window_test", std::string("off"));
+            if (rf.wl_window_test != "off" && rf.wl_window_test != "count" && rf.wl_window_test != "refuse")
+                throw std::runtime_error("network.ring_fix.wl_window_test must be \"off\", \"count\" or \"refuse\" "
+                                         "(got \"" + rf.wl_window_test + "\").");
+            if (rf.wl_window_test != "off" && rf.rule == "plain")
+                throw std::runtime_error("network.ring_fix.wl_window_test is a test of the decision rule: it needs "
+                                         "network.ring_fix.rule \"gated\" or \"log\".");
+            rf.wl_window_level = jval<double>(json, "network.ring_fix.wl_window_level",
+                                              "network_ring_fix_wl_window_level", 1.0);
+            if (!(rf.wl_window_level > 0.0 && rf.wl_window_level < 1000.0))
+                throw std::runtime_error("network.ring_fix.wl_window_level is the wrong lanes accepted in 1,000 "
+                                         "decisions: it must be above 0 and under 1000.");
             rf.sigma_scale = jval<double>(json, "network.ring_fix.sigma_scale", "network_ring_fix_sigma_scale", 1.0);
             if (!(rf.sigma_scale >= 1.0 && rf.sigma_scale <= 100.0))
                 throw std::runtime_error("network.ring_fix.sigma_scale must be in [1, 100] (a factor on the formal "
@@ -1788,8 +2257,35 @@ namespace GnssProcessor {
             if (rf.resume_response != "off" && rf.resume_response != "release" && rf.resume_response != "revalidate")
                 throw std::runtime_error("network.ring_fix.resume_response must be \"off\", \"release\" or "
                                          "\"revalidate\" (got \"" + rf.resume_response + "\").");
+            rf.network_stop_s = jval<double>(json, "network.ring_fix.network_stop_s", "network_ring_fix_network_stop_s",
+                                             0.0);
+            if (rf.network_stop_s != 0.0 && !(rf.network_stop_s >= 60.0 && rf.network_stop_s <= 86400.0))
+                throw std::runtime_error("network.ring_fix.network_stop_s must be 0 (off) or in [60, 86400] s.");
+            if (rf.network_stop_s > 0.0 && rf.resume_response == "off")
+                throw std::runtime_error("network.ring_fix.network_stop_s puts every held link through the response to a "
+                                         "tracking break: it needs network.ring_fix.resume_response \"release\" or "
+                                         "\"revalidate\".");
+            rf.network_stop_test_level = jval<double>(json, "network.ring_fix.network_stop_test_level",
+                                                      "network_ring_fix_network_stop_test_level", 0.0);
+            if (rf.network_stop_test_level != 0.0
+                && !(rf.network_stop_test_level > 0.0 && rf.network_stop_test_level <= 0.1))
+                throw std::runtime_error("network.ring_fix.network_stop_test_level must be 0 (off) or in (0, 0.1].");
+            if (rf.network_stop_test_level > 0.0 && !(rf.network_stop_s > 0.0))
+                throw std::runtime_error("network.ring_fix.network_stop_test_level is the second answer to a stop of the "
+                                         "whole network: it needs network.ring_fix.network_stop_s, which says what a stop "
+                                         "is.");
             rf.window_monitor = jval<bool>(json, "network.ring_fix.window_monitor", "network_ring_fix_window_monitor",
                                            false);
+            rf.lock_alarm = jval<bool>(json, "network.ring_fix.lock_alarm", "network_ring_fix_lock_alarm", false);
+            rf.link_iono_screen = jval<bool>(json, "network.ring_fix.link_iono_screen",
+                                             "network_ring_fix_link_iono_screen", false);
+            rf.link_iono_screen_false_per_day = jval<double>(json, "network.ring_fix.link_iono_screen_false_per_day",
+                                                             "network_ring_fix_link_iono_screen_false_per_day", 1.6);
+            if (!(std::isfinite(rf.link_iono_screen_false_per_day) && rf.link_iono_screen_false_per_day > 0.0))
+                throw std::runtime_error("network.ring_fix.link_iono_screen_false_per_day must be above 0 (refusals a day "
+                                         "over the network).");
+            rf.link_iono_screen_refuse_at_zero = jval<bool>(json, "network.ring_fix.link_iono_screen_refuse_at_zero",
+                                                            "network_ring_fix_link_iono_screen_refuse_at_zero", false);
             rf.sign_release = jval<bool>(json, "network.ring_fix.sign_release", "network_ring_fix_sign_release", false);
             rf.postfit_monitor = jval<bool>(json, "network.ring_fix.postfit_monitor", "network_ring_fix_postfit_monitor",
                                             false);
@@ -2237,9 +2733,9 @@ namespace GnssProcessor {
                           "directly; composes EXACTLY with the post-reduce invariant-carry DD "
                           "fold.  The rows are FLOAT; integer decisions come only from "
                           "network.sd_ewl.fix_enable (increments 2a and 2b; the zero-q hold, "
-                          "2c, is not built).  Rows are skipped at the clock-datum station "
-                          "(no MW detector there) and wherever an arc is immature or "
-                          "mixed-BIA-frame; watch the run-end counters.",
+                          "2c, is not built).  Rows are skipped at a station without an MW "
+                          "detector (the clock-datum station can be one) and wherever an arc is "
+                          "immature or mixed-BIA-frame; watch the run-end counters.",
                           se.min_arc_epochs, se.sigma_floor_m,
                           se.max_abs_z_m > 0.0 ? fmt::format("{:.1f} m", se.max_abs_z_m)
                                                : std::string("off"),
@@ -2282,6 +2778,28 @@ namespace GnssProcessor {
                           "and every emitted epoch's slant ionosphere per link with its integer flag (L), at the "
                           "rounding of network_ionosphere.csv; a live tail of an older build turns unhealthy on them.");
         }
+        // The stations' wet delays on the wire (card RGW): the K and W records and the troposphere posture on the S
+        // line.  Off: byte-identical.
+        network_config_->emit_zwd = jval<bool>(json, "network.emit_zwd", "emit_zwd", false);
+        // The live wire (card RGW version 2): the Z record after each emitted epoch, K with each periodic re-broadcast.
+        network_config_->emit_epoch_end = jval<bool>(json, "network.emit_epoch_end", "emit_epoch_end", false);
+        if (network_config_->emit_epoch_end && !network_config_->product_flush_per_epoch)
+            log->warn("Network: network.emit_epoch_end is set without network.product_flush_per_epoch: the Z record "
+                      "reaches the disk at the stream buffer's pace, and a live tail waits for it");
+        // The satellites' wander term on the wire (the C record's wnd= token).  Off: byte-identical.
+        network_config_->emit_wander_term = jval<bool>(json, "network.emit_wander_term", "emit_wander_term", false);
+        // The stamped broadcast records on the wire (the A records).  Off: byte-identical.
+        network_config_->emit_brdc_records = jval<bool>(json, "network.emit_brdc_records", "emit_brdc_records", false);
+        if (network_config_->emit_zwd) {
+            if (network_config_->product_output_path.empty())
+                log->warn("Network: network.emit_zwd is set but network.product_output_path is empty: no product "
+                          "file is written, so the key is inert.");
+            else
+                log->warn("Network: network.emit_zwd ON (card RGW): the product file carries the stations (K), every "
+                          "emitted epoch's station wet delays with their sigma (W), at the rounding of "
+                          "network_zwd.csv, and the troposphere posture (zwd=1, tropo=); a live tail of an older build "
+                          "turns unhealthy on them.");
+        }
         if (network_config_->product_flush_per_epoch) {
             if (network_config_->product_output_path.empty())
                 log->warn("Network: network.product_flush_per_epoch is set but "
@@ -2316,6 +2834,8 @@ namespace GnssProcessor {
             jval<bool>(json, "network.parallel_iono_traces", "parallel_iono_traces", false);
         network_config_->parallel_coupling_prepare =
             jval<bool>(json, "network.parallel_coupling_prepare", "parallel_coupling_prepare", false);
+        network_config_->parallel_ring_fix_readings =
+            jval<bool>(json, "network.parallel_ring_fix_readings", "parallel_ring_fix_readings", false);
         network_config_->sbasis_values_first =
             jval<bool>(json, "network.sbasis_values_first", "sbasis_values_first", false);
         network_config_->parallel_carry =
@@ -2914,7 +3434,7 @@ namespace GnssProcessor {
         if (network_config_->adm_screen || network_config_->adm_trace) {
             log->info("Network (measurement admission): ARMED -- screen {}, census on, "
                       "|z| bound {:g} m, median floor {} satellite(s), heal after {} "
-                      "clean epoch(s), station guard above {:g} of a station's channels.  "
+                      "clean epoch(s), station guard above {:g} of a station's satellites.  "
                       "The statistic is the ABSOLUTE product-referenced CODE term "
                       "(observed - modeled: geometric range, satellite clock and the "
                       "deterministic corrections all removed, no filter state in it) "
@@ -3062,6 +3582,20 @@ namespace GnssProcessor {
                       "of the null eigenvector as parameter labels.  One symmetric "
                       "eigen-decomposition per REJECTED block only; the rejection and the "
                       "station drop are unchanged (measure-only, solve byte-identical).");
+        }
+        // The floor of the station rank test against rounding.  Solve-affecting where a block
+        // lies below it (the station is refused for the epoch); off computes nothing.
+        network_config_->station_pd_rank_floor =
+            jval<double>(json, "network.station_pd_rank_floor", "station_pd_rank_floor", 0.0);
+        {
+            const double f = network_config_->station_pd_rank_floor;
+            if (!(f == 0.0 || (f > 0.0 && f <= 1000.0)))
+                throw std::runtime_error("network.station_pd_rank_floor must be 0 (off) or in (0, 1000].");
+            if (f > 0.0)
+                log->info("Network: network.station_pd_rank_floor {:g} ON: a station block whose "
+                          "smallest LDLT pivot lies below {:g} times the rounding the "
+                          "factorization can carry into it is refused like any rejected block "
+                          "(the same drop, events and return).  Off computes nothing.", f, f);
         }
         // Per-satellite readout of the closed-loop consumer.  Trace-only,
         // measure-only (the harvest reads state the consumer's epoch has already
@@ -3309,6 +3843,13 @@ namespace GnssProcessor {
                       "inter-system offset and slant ionospheres would shift together and the "
                       "station be refused); the direction is reborn loose when the second band "
                       "returns.");
+        network_config_->stop_windup_walk =
+            jval<bool>(json, "network.stop_windup_walk", "network_stop_windup_walk", false);
+        if (network_config_->stop_windup_walk)
+            log->info("Network: network.stop_windup_walk ON: at the first epoch after a stop of the "
+                      "whole network of at least estimation.phase_windup_max_gap_s, every live "
+                      "wind-up accumulator is walked through the stop from the orbit products, "
+                      "before any station model is evaluated; an arc whose satellite set ends.");
         network_config_->station_entry_cold =
             jval<bool>(json, "network.station_entry_cold", "station_entry_cold", false);
         if (network_config_->station_entry_cold)
@@ -3317,6 +3858,31 @@ namespace GnssProcessor {
                       "is out and at its return, and its carried states are dropped at its "
                       "return (a cold entry).  Both edges are events with counters.  "
                       "Solve-affecting only for a station that was out of the solve.");
+        // The check of a station's band identity.  Its first trigger reads the Doppler of two bands, which the default
+        // observation types leave in the file, so arming it adds that type to what the parser keeps.
+        network_config_->band_identity = loadBandIdentity(json);
+        if (network_config_->band_identity->armed()) {
+            const NetworkBandIdentityConfig& b = *network_config_->band_identity;
+            const bool add_doppler = b.readsDoppler() && rinex_types_.find('D') == std::string::npos;
+            if (add_doppler) rinex_types_ += 'D';
+            std::string triggers;
+            if (b.doppler)
+                triggers += fmt::format("  Doppler: a station's constellation fails at an epoch where a satellite's Doppler "
+                                        "ratio of two bands is more than {} off the frequencies' ratio (first-band "
+                                        "Doppler of {:.0f} Hz or more){}.  {}",
+                                        b.doppler_bound, b.min_doppler_hz,
+                                        b.parks() ? fmt::format("; parked after {:.0f} s of failing epochs", b.fail_span_s)
+                                                  : std::string(),
+                                        add_doppler ? "The Doppler columns are read for it."
+                                                    : "processing.rinex_types reads the Doppler already.");
+            if (b.third_band)
+                triggers += fmt::format("  Third band: a station's Galileo fires at an epoch where three satellites' second "
+                                        "band follows the ionosphere by more than {} off its factor.",
+                                        b.third_band_bound);
+            log->info("Network: network.band_identity ON ({}{}).{}", b.parks() ? "response park" : "measure only",
+                      b.parks() ? fmt::format(": back after {:.0f} s of clean epochs", b.return_span_s) : std::string(),
+                      triggers);
+        }
         // The trace_events cross-check is not here: network.trace_events is parsed
         // further down (see the sink check right after it), so testing it here would
         // read a default and warn on a run that has the sink armed.
@@ -3979,6 +4545,24 @@ namespace GnssProcessor {
                            "ionosphere, so the datum is never selected by a typo.", s);
             }
         }
+        // Which records the broadcast group delays are latched from: the processing window (the
+        // default), or what a producer started live holds at its start.  A typo is an error: the
+        // two rules pin different values.
+        {
+            const std::string s = jval<std::string>(json, "network.sat_gf_latch", "sat_gf_latch",
+                                                    std::string{"window"});
+            if (s == "window")
+                network_config_->sat_gf_latch = NetworkSatGfLatch::Window;
+            else if (s == "start")
+                network_config_->sat_gf_latch = NetworkSatGfLatch::Start;
+            else
+                throw std::runtime_error("network.sat_gf_latch = '" + s + "' is not one of window|start: the two "
+                                         "rules latch different group delays, so the rule is never chosen by a typo");
+            if (network_config_->sat_gf_latch == NetworkSatGfLatch::Start
+                && network_config_->sat_gf_datum != NetworkSatGfDatum::BroadcastTgd)
+                log->warn("Network: network.sat_gf_latch = start is inert without network.sat_gf_datum = "
+                          "broadcast_tgd (no group delay is latched).");
+        }
         const NetworkSatGfDatum sat_gf_mode = network_config_->sat_gf_datum;
         const bool sat_gf_on = sat_gf_mode != NetworkSatGfDatum::NoneMode;
 
@@ -4246,7 +4830,7 @@ namespace GnssProcessor {
             // that also sets estimation.ionosphere_weighting.enable = true (every RF-0
             // lineage does, because the loader forces it in the "auto" posture) cannot
             // leave a half-armed constraint behind.  The GIM itself is never loaded on this
-            // branch (ApplicationNetworkSetup), so the flag would be inert, but a flag
+            // branch (network/driver/SetupProducts.cpp), so the flag would be inert, but a flag
             // that reads on while nothing folds is the case invariant #4 describes.
             if (w6_iono_none) iono_weighting_.enabled = false;
             else              iono_weighting_.enabled = true;
@@ -4734,6 +5318,68 @@ namespace GnssProcessor {
                           "wire's clock refers to the stamped ephemeris (C_wire = C_est + O, "
                           "iode=k).  Fingerprinted; fresh convergence only.", sel);
         }
+        // The Galileo navigation message of the broadcast orbit and clock a priori (brdc_rts only).  The IGS merged
+        // files carry an F/NAV (E1, E5a clock) and an I/NAV (E1, E5b clock) record per upload; "any" (the default)
+        // keeps today's rule, where of two records of one toc the later in file order stays (I/NAV in the IGS files);
+        // "fnav" keeps the F/NAV records only, the clock of the (E1, E5a) pair the network models, as sp3_brdc_clock
+        // does.  The product's S line names the source (galsrc=fnav) and its users set their store the same way.
+        {
+            std::string gs = jval<std::string>(json, "network.brdc_galileo_source", "brdc_galileo_source",
+                                               std::string{"any"});
+            std::transform(gs.begin(), gs.end(), gs.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (gs != "any" && gs != "fnav") {
+                log->error("Network: network.brdc_galileo_source '{}' is not a source; 'any' (every Galileo record, "
+                           "the default) or 'fnav' (the F/NAV records only).", gs);
+                return false;
+            }
+            network_brdc_galileo_fnav_ = (gs == "fnav");
+            if (network_brdc_galileo_fnav_ && network_apriori_source_ != NetworkAprioriSource::BrdcRts) {
+                log->error("Network: network.brdc_galileo_source 'fnav' is read only under network.apriori_source "
+                           "brdc_rts (sp3_brdc_clock already selects F/NAV; sp3 reads no broadcast record).");
+                return false;
+            }
+            if (network_brdc_galileo_fnav_)
+                log->info("Network: network.brdc_galileo_source = fnav: the broadcast a priori takes the Galileo F/NAV "
+                          "records only (the (E1, E5a) clock); the product's S line names it (galsrc=fnav).");
+        }
+        // The feed rule of the broadcast records (brdc_rts only).  "toc" (the default) feeds each record at its toc;
+        // "transmission" at its transmission time plus network.brdc_switch_delay_s, as a live network holds the
+        // records of its stream: the network keeps evaluating and stamping the records it holds until a new one is
+        // the switch delay old.  The S line names both (brdcfeed=, brdcswitch=) for the users.
+        {
+            std::string fr = jval<std::string>(json, "network.brdc_feed", "brdc_feed", std::string{"toc"});
+            std::transform(fr.begin(), fr.end(), fr.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (fr != "toc" && fr != "transmission") {
+                log->error("Network: network.brdc_feed '{}' is not a rule; 'toc' (each record at its clock reference "
+                           "time, the default) or 'transmission' (at its transmission time plus "
+                           "network.brdc_switch_delay_s).", fr);
+                return false;
+            }
+            network_brdc_feed_transmission_ = (fr == "transmission");
+            if (network_brdc_feed_transmission_ && network_apriori_source_ != NetworkAprioriSource::BrdcRts) {
+                log->error("Network: network.brdc_feed 'transmission' is read only under network.apriori_source "
+                           "brdc_rts (sp3_brdc_clock already feeds its records by transmission time).");
+                return false;
+            }
+            network_brdc_switch_delay_s_ = jval<double>(json, "network.brdc_switch_delay_s", "brdc_switch_delay_s", 0.0);
+            if (!std::isfinite(network_brdc_switch_delay_s_) || network_brdc_switch_delay_s_ < 0.0
+                || network_brdc_switch_delay_s_ > 3600.0) {
+                log->error("Network: network.brdc_switch_delay_s {} is out of range (0 to 3600 s).",
+                           network_brdc_switch_delay_s_);
+                return false;
+            }
+            if (network_brdc_switch_delay_s_ > 0.0 && !network_brdc_feed_transmission_) {
+                log->error("Network: network.brdc_switch_delay_s {} is read only with network.brdc_feed "
+                           "'transmission'.", network_brdc_switch_delay_s_);
+                return false;
+            }
+            if (network_brdc_feed_transmission_)
+                log->info("Network: network.brdc_feed = transmission: each broadcast record enters the network's "
+                          "store at its transmission time plus {:g} s (network.brdc_switch_delay_s); the product's "
+                          "S line names both.", network_brdc_switch_delay_s_);
+        }
         // The broadcast a priori tracked by the IF-TD columns (card BRD): read only under
         // sp3_brdc_clock; its requirements are refused at the end of the section, on the
         // resolved values.  Changes the solve; fingerprinted.
@@ -4776,15 +5422,36 @@ namespace GnssProcessor {
             // Phase 3b GIM/SH exclusivity in ApplicationNetwork and conventions §1).
             // estimate_iono_sh forces estimate_sat_code_bias on above, so the only
             // illegal combination is sat-code-bias on with iono_sh off (the GIM path).
-            if (estimate_network_sat_code_bias_ && !estimate_network_iono_sh_) {
+            //
+            // One posture has neither constraint and is still live: no ionosphere
+            // constraint at all (w6_iono_constraint = none) with each satellite's
+            // geometry-free code-bias direction pinned at the broadcast group delay
+            // (sat_gf_datum = broadcast_tgd, validated above).  The pin's value is read
+            // from the navigation message, which a real-time producer receives, so the
+            // slice needs no post-processed product and brdc_rts is accepted with it.
+            // Every other combination is refused as before.
+            const bool code_bias_pinned_at_broadcast_tgd =
+                network_config_->sat_gf_datum == NetworkSatGfDatum::BroadcastTgd
+                && network_config_->w6_iono_constraint == NetworkW6IonoConstraint::None;
+            if (estimate_network_sat_code_bias_ && !estimate_network_iono_sh_
+                && !code_bias_pinned_at_broadcast_tgd) {
                 log->error("Network: network.apriori_source = brdc_rts with "
                            "network.estimate_sat_code_bias but NOT network.estimate_iono_sh — "
                            "the external GIM iono constraint that makes the satellite code bias "
                            "observable is post-processing-only, so the real-time producer has no "
                            "iono constraint for the code-bias slice.  Set network.estimate_iono_sh "
-                           "= true (co-estimate the SH-VTEC field) or drop "
+                           "= true (co-estimate the SH-VTEC field), pin the code bias at the "
+                           "broadcast group delay (network.sat_gf_datum = broadcast_tgd with "
+                           "network.w6_iono_constraint = none), or drop "
                            "network.estimate_sat_code_bias.");
                 return false;
+            }
+            if (estimate_network_sat_code_bias_ && !estimate_network_iono_sh_) {
+                log->info("Network: network.apriori_source = brdc_rts with the satellite code "
+                          "bias pinned at the broadcast group delay (sat_gf_datum = "
+                          "broadcast_tgd, w6_iono_constraint = none): no ionosphere constraint "
+                          "and no post-processed product is needed, so the combination is "
+                          "accepted.");
             }
             // Validation 2 (a warning, because no per-mount dialect declaration exists
             // yet; RTF-3): the producer's SSR orbit corrections must be IGS-SSR 4076
@@ -4898,7 +5565,7 @@ namespace GnssProcessor {
             const bool gal_listed = signal_priorities_.count("Galileo") != 0;
             // The network admits observations by processing.active_systems (the synced
             // epochs are stripped of every inactive system right after the sync, in
-            // ApplicationNetworkSetup), so a priority list for an inactive system is
+            // network/driver/SetupIngest.cpp), so a priority list for an inactive system is
             // ignored rather than admitted without its inter-system bias.
             // Ignoring instead of refusing keeps archived GPS-only configs with such a
             // list loadable.  One warning per ignored list.
@@ -5083,6 +5750,17 @@ namespace GnssProcessor {
             log->warn("Network: network.amb_float_drop_jump_k {:.2f}: the drop of a slip-latched arc takes at least "
                       "({:.2f} x the band's phase-minus-code step)^2 as its variance.",
                       network_config_->amb_float_drop_jump_k, network_config_->amb_float_drop_jump_k);
+        // The same step for a signal whose partner changed between the epochs, or that stands alone.
+        network_config_->amb_float_drop_jump_by_signal = jval<bool>(json, "network.amb_float_drop_jump_by_signal",
+                                                                    "amb_float_drop_jump_by_signal", false);
+        if (network_config_->amb_float_drop_jump_by_signal) {
+            if (!(network_config_->amb_float_drop_jump_k > 0.0))
+                throw std::runtime_error("network.amb_float_drop_jump_by_signal requires "
+                                         "network.amb_float_drop_jump_k above 0: it measures the step that key covers.");
+            log->warn("Network: network.amb_float_drop_jump_by_signal ON: a signal reported at two epochs in a row has "
+                      "its own phase-minus-code step, also when its partner changed or is missing, and a return whose "
+                      "break nobody measured gives up its old level.");
+        }
         // A band latched at its return after a gap: its drop covers the band's step across the gap, or frees a
         // return the gap instrument declares shifted.  "off" (default) is the drop as before.
         {
@@ -5304,6 +5982,42 @@ namespace GnssProcessor {
                       "block (the cross-station half stays out); inert without the local "
                       "block, counted at the run end.");
         }
+        // The absent update of a station's carried rows: the exact route of a present
+        // station with no observation, so the update needs the exact rule.
+        network_config_->coupling_absent_update =
+            jval<bool>(json, "network.coupling_absent_update", "coupling_absent_update", false);
+        if (network_config_->coupling_absent_update) {
+            if (!network_carry_coupling_exact_update_)
+                throw std::runtime_error(
+                    "network.coupling_absent_update requires network.carry_coupling_exact_update = true "
+                    "(an absent station's rows take that rule's exact route on the stash in force).");
+            log->info("Network producer: network.coupling_absent_update = true: at each epoch a station "
+                      "is out of the solve, its carried wet delay and receiver code bias rows harvested at "
+                      "the stash in force take the exact route with no observation and are written back as "
+                      "harvested; a row the route cannot take gets its marginal variance plus q times the "
+                      "gap; the family horizon is unchanged.");
+        }
+        network_config_->trace_station_return =
+            jval<bool>(json, "network.trace_station_return", "trace_station_return", false);
+        if (network_config_->trace_station_return)
+            log->info("Network producer: network.trace_station_return = true: each return of a station "
+                      "writes TOPOLOGY sta_return_rows (its carried rows by route) and the run end counts them.");
+        network_config_->trace_covariance_identity =
+            jval<bool>(json, "network.trace_covariance_identity", "trace_covariance_identity", false);
+        if (network_config_->trace_covariance_identity) {
+            if (!network_carry_coupling_exact_update_)
+                throw std::runtime_error(
+                    "network.trace_covariance_identity requires network.carry_coupling_exact_update = true "
+                    "(it reads the border, the noise and the rows of that update).");
+            if (jval<bool>(json, "network.carry_coupling_clock_clone", "carry_coupling_clock_clone", false))
+                throw std::runtime_error(
+                    "network.trace_covariance_identity refuses network.carry_coupling_clock_clone: the check "
+                    "does not read the clone columns of the border.");
+            log->info("Network producer: network.trace_covariance_identity = true: every epoch each station's "
+                      "wet-delay variance is compared with the variance after one honest step from the last "
+                      "epoch's joint covariance plus the stated noise (network_covariance_identity.csv); measure "
+                      "only.");
+        }
         // The clock clone: the previous epoch's satellite clocks as one-epoch
         // border columns, so the exact rule's rows keep their clock coefficients and the
         // walk enters the border prior once.  It is a mode of the exact rule over the dense
@@ -5480,6 +6194,120 @@ namespace GnssProcessor {
         // station-common direction the ambiguity rows already assert).  Validated below.
         network_carry_zwd_in_block_ =
             jval<bool>(json, "network.carry_zwd_in_block", "carry_zwd_in_block", false);
+        // The wet delay's birth prior and the climatology alarm (network/carry/ZwdBirthPrior).  A value
+        // outside its range is an error, never a silent default.
+        network_config_->zwd_birth_prior_sigma_m =
+            jval<double>(json, "network.zwd_birth_prior_sigma_m", "zwd_birth_prior_sigma_m", 0.0);
+        network_config_->zwd_birth_prior_mean_m =
+            jval<double>(json, "network.zwd_birth_prior_mean_m", "zwd_birth_prior_mean_m", 0.10);
+        network_config_->zwd_climatology_alarm_m =
+            jval<double>(json, "network.zwd_climatology_alarm_m", "zwd_climatology_alarm_m", 0.0);
+        if (!(network_config_->zwd_birth_prior_sigma_m >= 0.0)
+            || !std::isfinite(network_config_->zwd_birth_prior_sigma_m)) {
+            throw std::runtime_error("network.zwd_birth_prior_sigma_m must be 0 (off) or a finite value above 0 (m).");
+        }
+        if (!(network_config_->zwd_birth_prior_mean_m >= 0.0 && network_config_->zwd_birth_prior_mean_m <= 1.0)) {
+            throw std::runtime_error("network.zwd_birth_prior_mean_m must lie in [0, 1] m.");
+        }
+        if (!(network_config_->zwd_climatology_alarm_m >= 0.0)
+            || !std::isfinite(network_config_->zwd_climatology_alarm_m)) {
+            throw std::runtime_error("network.zwd_climatology_alarm_m must be 0 (off) or a finite value above 0 (m).");
+        }
+        if (network_config_->zwd_climatology_alarm_m > 0.0 && !network_carry_zwd_)
+            log->warn("Network: network.zwd_climatology_alarm_m is set without network.carry_zwd: the alarm reads "
+                      "the carried wet delay, so it reads nothing on this run.");
+        // The stochastic constraint on the station positions (network/carry/StationPositionPrior).  The two birth
+        // sigmas have no default: with the prior on, a missing or non-positive value is an error, never a guess.
+        // The station-block interlock is checked with the other block interlocks below.
+        {
+            NetworkConfig& nc = *network_config_;
+            constexpr double kUnset = std::numeric_limits<double>::quiet_NaN();
+            nc.station_position_prior =
+                jval<bool>(json, "network.station_position_prior", "station_position_prior", false);
+            const double sig_h =
+                jval<double>(json, "network.station_position_sigma_h_m", "station_position_sigma_h_m", kUnset);
+            const double sig_u =
+                jval<double>(json, "network.station_position_sigma_u_m", "station_position_sigma_u_m", kUnset);
+            nc.station_position_q_h_m2_s =
+                jval<double>(json, "network.station_position_q_h_m2_s", "station_position_q_h_m2_s", 0.0);
+            nc.station_position_q_u_m2_s =
+                jval<double>(json, "network.station_position_q_u_m2_s", "station_position_q_u_m2_s", 0.0);
+            nc.station_position_frame =
+                jval<std::string>(json, "network.station_position_frame", "station_position_frame", "rate_nnt");
+            nc.station_position_sigma_h_m = std::isnan(sig_h) ? 0.0 : sig_h;
+            nc.station_position_sigma_u_m = std::isnan(sig_u) ? 0.0 : sig_u;
+            if (nc.station_position_prior) {
+                if (!(sig_h > 0.0) || !std::isfinite(sig_h))
+                    throw std::runtime_error("network.station_position_prior needs network.station_position_sigma_h_m, "
+                                             "a finite value above 0 (m): the birth sigma has no default.");
+                if (!(sig_u >= 0.0) || !std::isfinite(sig_u))
+                    throw std::runtime_error("network.station_position_prior needs network.station_position_sigma_u_m, "
+                                             "0 (up held at the coordinate) or a finite value above 0 (m).");
+            }
+            if (!(nc.station_position_q_h_m2_s >= 0.0) || !std::isfinite(nc.station_position_q_h_m2_s)
+                || !(nc.station_position_q_u_m2_s >= 0.0) || !std::isfinite(nc.station_position_q_u_m2_s))
+                throw std::runtime_error("network.station_position_q_h_m2_s and network.station_position_q_u_m2_s "
+                                         "must be finite and 0 or above (m^2/s).");
+            if (nc.station_position_frame != "rate_nnt" && nc.station_position_frame != "none")
+                throw std::runtime_error("network.station_position_frame must be \"rate_nnt\" or \"none\" (got \""
+                                         + nc.station_position_frame + "\").");
+            // The stations born at their own sigmas.  A malformed entry is an error, never a silent default: a
+            // station meant to be opened that stays at the network's sigma is the pin again.
+            nc.station_position_sigma_by_station.clear();
+            if (jhas(json, "network.station_position_sigma_by_station", "")) {
+                if (!nc.station_position_prior) {
+                    log->warn("Network: network.station_position_sigma_by_station is set without "
+                              "network.station_position_prior: it is read only with the prior, so it is ignored.");
+                } else {
+                    const nlohmann::json& arr = jsection(json, "network.station_position_sigma_by_station", "");
+                    if (!arr.is_array())
+                        throw std::runtime_error("network.station_position_sigma_by_station must be an array of "
+                                                 "objects such as {\"station\": \"S48000SIM\", \"sigma_h_m\": 0.05, "
+                                                 "\"sigma_u_m\": 0.10}, each with an optional \"from_tow\".");
+                    std::set<std::string> roster;
+                    for (const StationConfig& sc : nc.stations) roster.insert(sc.name);
+                    std::set<std::string> seen;
+                    for (const auto& v : arr) {
+                        // The start time is optional: three fields, or four with "from_tow".
+                        const bool has_from = v.is_object() && v.contains("from_tow");
+                        bool ok = v.is_object() && v.size() == (has_from ? 4u : 3u)
+                                  && v.contains("station") && v["station"].is_string()
+                                  && v.contains("sigma_h_m") && v["sigma_h_m"].is_number()
+                                  && v.contains("sigma_u_m") && v["sigma_u_m"].is_number()
+                                  && (!has_from || v["from_tow"].is_number());
+                        NetworkStationPositionSigma e;
+                        if (ok) {
+                            e.station   = v["station"].get<std::string>();
+                            e.sigma_h_m = v["sigma_h_m"].get<double>();
+                            e.sigma_u_m = v["sigma_u_m"].get<double>();
+                            if (has_from) e.from_tow_s = v["from_tow"].get<double>();
+                            ok = !e.station.empty() && e.sigma_h_m > 0.0 && std::isfinite(e.sigma_h_m)
+                                 && e.sigma_u_m >= 0.0 && std::isfinite(e.sigma_u_m)
+                                 && (!has_from || (std::isfinite(e.from_tow_s) && e.from_tow_s >= 0.0
+                                                   && e.from_tow_s < 604800.0));
+                        }
+                        if (!ok)
+                            throw std::runtime_error("network.station_position_sigma_by_station: each entry needs "
+                                                     "exactly \"station\" (a name), \"sigma_h_m\" (finite, above 0) "
+                                                     "and \"sigma_u_m\" (finite, 0 or above), and may add "
+                                                     "\"from_tow\" (a second of the GPS week, 0 to 604800): "
+                                                     + v.dump());
+                        if ((e.sigma_u_m > 0.0) != (nc.station_position_sigma_u_m > 0.0))
+                            throw std::runtime_error("network.station_position_sigma_by_station: " + e.station
+                                                     + "'s sigma_u_m must be above 0 when network.station_position_"
+                                                       "sigma_u_m is, and 0 when it is 0 (up is carried or held for "
+                                                       "every station alike).");
+                        if (roster.count(e.station) == 0)
+                            throw std::runtime_error("network.station_position_sigma_by_station: " + e.station
+                                                     + " is not in network.stations.");
+                        if (!seen.insert(e.station).second)
+                            throw std::runtime_error("network.station_position_sigma_by_station: " + e.station
+                                                     + " is listed twice.");
+                        nc.station_position_sigma_by_station.push_back(std::move(e));
+                    }
+                }
+            }
+        }
         // The wet delay's event response: keep the carried value with an inflated sigma instead of erasing it
         // (a re-seed from one epoch carries that epoch's error on; standing invariant 1).  0 (default): erase.
         network_config_->zwd_event_inflate_m =
@@ -6842,6 +7670,10 @@ namespace GnssProcessor {
                           "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_hybrid_m);
                 sq.gf_arc_jump_hybrid_m = 0;
             }
+            if ((sq.gf_arc_jump_hybrid_m > 0 || sq.gf_arc_jump_joint_bar > 0.0) && !network_cycle_slip_if_phase_td_)
+                log->warn("Network (GF arc jump): the joint and hybrid forms take the ionosphere-free step from the "
+                          "detectors of network.cycle_slip.if_phase_td, which is off: they decide on the geometry-free "
+                          "and the wide-lane step alone.");
             sq.three_carrier_m =
                 jval<int>(json, "network.cycle_slip.three_carrier_m",
                           "network_cycle_slip_three_carrier_m", 0);
@@ -6927,10 +7759,24 @@ namespace GnssProcessor {
             // IF-TD two-way centring: the pooled test thresholds the residual of a station x
             // satellite median polish, so a satellite's common between-epoch change (the a
             // priori clock's misfit) is not read as a slip at every station.  Changes the
-            // solve; default off; not fingerprinted.
-            sq.if_phase_td_sat_centre =
-                jval<bool>(json, "network.cycle_slip.if_phase_td_sat_centre",
-                           "network_cycle_slip_if_phase_td_sat_centre", false);
+            // solve; default off; not fingerprinted.  One key, three values: false, true (the
+            // station's part is taken out too) and "satellite" (it is not).
+            sq.if_phase_td_sat_centre = SlipQcConfig::IfTdCentre::None;
+            if (jhas(json, "network.cycle_slip.if_phase_td_sat_centre",
+                     "network_cycle_slip_if_phase_td_sat_centre")) {
+                const nlohmann::json& form =
+                    jsection(json, "network.cycle_slip.if_phase_td_sat_centre",
+                             "network_cycle_slip_if_phase_td_sat_centre");
+                if (form.is_boolean())
+                    sq.if_phase_td_sat_centre = form.get<bool>()
+                                                    ? SlipQcConfig::IfTdCentre::StationAndSatellite
+                                                    : SlipQcConfig::IfTdCentre::None;
+                else if (form.is_string() && form.get<std::string>() == "satellite")
+                    sq.if_phase_td_sat_centre = SlipQcConfig::IfTdCentre::Satellite;
+                else
+                    throw std::runtime_error("network.cycle_slip.if_phase_td_sat_centre must be "
+                                             "false, true or \"satellite\".");
+            }
             sq.if_phase_td_sat_centre_min_stations =
                 jval<int>(json, "network.cycle_slip.if_phase_td_sat_centre_min_stations",
                           "network_cycle_slip_if_phase_td_sat_centre_min_stations", 4);
@@ -6941,13 +7787,28 @@ namespace GnssProcessor {
                            "used.", sq.if_phase_td_sat_centre_min_stations);
                 sq.if_phase_td_sat_centre_min_stations = 4;
             }
-            if (sq.if_phase_td_sat_centre) {
+            if (sq.if_phase_td_sat_centre != SlipQcConfig::IfTdCentre::None) {
                 if (!network_cycle_slip_if_phase_td_)
                     log->warn("Network (IF-TD two-way centring): "
                               "network.cycle_slip.if_phase_td_sat_centre is armed without "
                               "network.cycle_slip.if_phase_td.  No IF-TD detector is built, so "
                               "nothing is centred: the knob is INERT.");
-                else
+                else if (sq.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite) {
+                    log->info("Network (IF-TD satellite steps): ON.  Each satellite's own part of "
+                              "the station x satellite fit of a signal pair's between-epoch "
+                              "double differences (5 or more stations) is taken out of its values "
+                              "and its reference satellite's part put back; the station's part "
+                              "stays in.  A reference-gate reset is kept when the reference's own "
+                              "part explains the station's step.  SOLVE-AFFECTING; not "
+                              "fingerprinted.");
+                    if (sq.if_phase_td_sat_clock_event)
+                        log->warn("Network (IF-TD satellite steps): with "
+                                  "network.cycle_slip.if_phase_td_sat_centre = \"satellite\" the "
+                                  "pooled values no longer carry a satellite's common step, so "
+                                  "network.cycle_slip.if_phase_td_sat_clock_event finds none: a "
+                                  "clock step reaches the clock anchor through "
+                                  "network.clock_anchor_step_release.");
+                } else
                     log->info("Network (IF-TD two-way centring): ON (a satellite column needs "
                               "{} non-reference samples).  Each signal pair's between-epoch "
                               "double differences are median-polished as a station x satellite "
@@ -7230,6 +8091,20 @@ namespace GnssProcessor {
         network_cycle_slip_unpinned_station_detectors_ =
             jval<bool>(json, "network.cycle_slip.unpinned_station_detectors",
                        "network_cycle_slip_unpinned_station_detectors", false);
+        // A loss-of-lock digit counts at a station only on the phases its model takes (network/slip/LossOfLock.hpp).
+        // The station's wide-lane detector keeps the list of them, so without that detector every phase is asked.
+        network_cycle_slip_lli_modelled_only_ =
+            jval<bool>(json, "network.cycle_slip.lli_modelled_signals_only",
+                       "network_cycle_slip_lli_modelled_signals_only", false);
+        if (network_cycle_slip_lli_modelled_only_) {
+            if (network_cycle_slip_mw_detect_ || network_cycle_slip_turbo_edit_)
+                log->info("Network (loss of lock): a digit counts only on a phase the station's model takes; a digit "
+                          "on another phase of the file withholds no wide-lane sample "
+                          "(network.cycle_slip.lli_modelled_signals_only).");
+            else
+                log->warn("Network: network.cycle_slip.lli_modelled_signals_only is INERT without the stations' "
+                          "wide-lane detectors (network.cycle_slip.mw_detect): a digit on any phase counts.");
+        }
 
         // The extra-band pair scope is a scope on the MW drain, so without that drain
         // it is inert.  It warns rather than refuses (the B5D interlock precedent): the
@@ -7738,6 +8613,13 @@ namespace GnssProcessor {
                           "network.gross_los_emit_exclude is OFF, so the screen marks nothing "
                           "and the key is INERT.  Read this as a miswired arm, not as a null "
                           "result.");
+            gnc.gross_los_tested_edges =
+                jval<bool>(json, "network.gross_los_tested_edges",
+                           "gross_los_tested_edges", false);
+            if (gnc.gross_los_tested_edges && !gnc.gross_los_screen)
+                log->warn("Network (gross-LOS): network.gross_los_tested_edges is set while "
+                          "network.gross_los_screen is OFF, so the key is INERT.  Read this as a "
+                          "miswired arm, not as a null result.");
             if (!gnc.gross_los_screen
                 && (gnc.gross_los_min_rows_rule != NetworkGrossLosMinRowsRule::Fixed
                     || gnc.gross_los_bound || gnc.gross_los_emit_exclude
@@ -8364,15 +9246,22 @@ namespace GnssProcessor {
                           "holdoff={} ep).  Per SWEPT station of the redundancy census: "
                           "δ̂ = M⁺H_BᵀP_Bẽ_B over its code+phase rows with M = "
                           "H_BᵀP_BQ_ẽ,BP_BH_B, tested as T = δ̂ᵀMδ̂/(q·σ̂₀²) and reported "
-                          "with a per-direction coordinate MDB.  THE ONE FAULT CLASS NO "
-                          "ARMED TIER CAN SEE: a wrong HELD coordinate is coherent across "
+                          "with a per-direction coordinate MDB.  WHAT THE PER-ROW AND "
+                          "PER-LOS TESTS MISS: a wrong HELD coordinate is coherent across "
                           "every LOS, so median polish removes it, per-row w-tests see "
                           "crumbs and the LOS-block tier pools one line of sight (JPLM's "
                           "6.10 cm ARP error is the precedent — found by hand).  δ̂ is the "
-                          "HELD COORDINATE'S ERROR: +East ⇒ the held mark sits that far "
-                          "East of the data, SUBTRACT to correct.  MEASURE-ONLY: no "
-                          "coordinate is moved, deweighted or re-estimated and the solve "
-                          "is byte-identical; report_sigma is a TRACE threshold.  NOTE t "
+                          "ERROR OF THE POSITION THE NETWORK USES, the held coordinate plus "
+                          "the offset it already carries under "
+                          "network.station_position_prior: +East ⇒ that position sits that "
+                          "far East of the data, SUBTRACT to correct.  MEASURE-ONLY in "
+                          "itself: it moves, deweights and re-estimates no coordinate, and "
+                          "report_sigma is its reporting threshold.  Where armed, the "
+                          "station verdict (network.station_verdict) takes a suspect "
+                          "station out on its t, and the earthquake response "
+                          "(network.station_open_response) opens station positions on a t "
+                          "over report_sigma and at or over "
+                          "network.station_open_screen_bar.  NOTE t "
                           "is a VARIANCE RATIO (E = 1 under H₀ for every q), NOT σ units.  "
                           "REGIME: on a carry_invariant (free-ambiguity) lineage every "
                           "phase row fits its own arc exactly, so the phase tier "
@@ -8383,6 +9272,225 @@ namespace GnssProcessor {
                           "measured, not predicted, and states which regime the run was "
                           "actually in.",
                           cnc.congruence_report_sigma, cnc.congruence_event_holdoff_ep);
+            }
+        }
+
+        // The station verdict (network/qc/StationVerdict.hpp).  Parsed after the congruence screen and RAIM, whose
+        // arming it requires: with either instrument off a verdict could never be reached, and a run that names no
+        // station would be indistinguishable from a network without a faulty station.
+        {
+            NetworkConfig& vnc = (*network_config_);
+            vnc.station_verdict = jval<bool>(json, "network.station_verdict", "station_verdict", false);
+            vnc.station_verdict_plant.clear();
+            int n_back = 0;   // planted verdicts with a return time ("STATION@out@back")
+            if (jhas(json, "network.station_verdict_plant", "station_verdict_plant")) {
+                const nlohmann::json& rows = jsection(json, "network.station_verdict_plant", "station_verdict_plant");
+                if (!rows.is_array())
+                    throw std::runtime_error("network.station_verdict_plant must be an array of \"STATION@tow\" "
+                                             "or \"STATION@out@back\" entries.");
+                for (const auto& v : rows) {
+                    const std::string e = v.is_string() ? v.get<std::string>() : std::string();
+                    const std::size_t at = e.find('@');
+                    const std::size_t at2 = at == std::string::npos ? std::string::npos : e.find('@', at + 1);
+                    // A time of week in seconds, the whole of [b, end).
+                    const auto towOf = [&e](std::size_t b, std::size_t end, double& out) {
+                        if (b >= end) return false;
+                        try {
+                            std::size_t used = 0;
+                            out = std::stod(e.substr(b, end - b), &used);
+                            return used == end - b && std::isfinite(out) && out >= 0.0 && out < 604800.0;
+                        } catch (const std::exception&) {
+                            return false;
+                        }
+                    };
+                    double tow = 0.0;
+                    double back = -1.0;
+                    bool ok = at != std::string::npos && at > 0
+                              && towOf(at + 1, at2 == std::string::npos ? e.size() : at2, tow);
+                    // A return time under the out time is in the next week (the week's roll between them).
+                    if (ok && at2 != std::string::npos) ok = towOf(at2 + 1, e.size(), back) && back != tow;
+                    if (!ok)
+                        throw std::runtime_error(fmt::format("network.station_verdict_plant entry '{}' is not "
+                                                             "\"STATION@tow\" or \"STATION@out@back\" (a station "
+                                                             "name, '@', a time of week in seconds under 604800, and "
+                                                             "for a return '@' and another time of week, the next "
+                                                             "week's when under the first).", v.dump()));
+                    if (back >= 0.0) ++n_back;
+                    vnc.station_verdict_plant.push_back(e);
+                }
+            }
+            if (vnc.station_verdict) {
+                if (!(network_raim_ && network_raim_attribution_ && vnc.congruence_screen))
+                    throw std::runtime_error(
+                        "network.station_verdict requires network.raim, network.raim_attribution and "
+                        "network.congruence_screen: the verdict reads RAIM's station attribution and the "
+                        "congruence screen's statistic, and with either instrument off it could name no station.");
+                log->info("Network: network.station_verdict ON: a station RAIM's attribution names with a "
+                          "prominence over 40 is SUSPECT (barred from the next epoch as the chain's datum "
+                          "receiver and satellite host while another station can be, its data kept), and OUT "
+                          "when the congruence screen gives it t over 4 while suspect (its data withheld from "
+                          "the next epoch, until its return with network.station_verdict_return, else to the "
+                          "end of the run); a suspect is cleared after 30 minutes without a naming.  {} planted "
+                          "verdict(s).",
+                          vnc.station_verdict_plant.size());
+            } else if (!vnc.station_verdict_plant.empty()) {
+                log->warn("Network: network.station_verdict_plant holds {} entr(y/ies) but network.station_verdict "
+                          "is off: inert.", vnc.station_verdict_plant.size());
+            }
+            // Its precondition on the closed loop is checked after the closed loop's own parse (loadNetwork).
+            vnc.station_verdict_return =
+                jval<bool>(json, "network.station_verdict_return", "station_verdict_return", false);
+            if (vnc.station_verdict_return) {
+                if (!vnc.station_verdict)
+                    throw std::runtime_error("network.station_verdict_return requires network.station_verdict: only a "
+                                             "station the verdict took out returns.");
+                log->info("Network: network.station_verdict_return ON: a station out is processed as a still user of "
+                          "the network's products; settled, it returns cold, at the position it settled at when that "
+                          "is more than 2 cm from its held coordinate horizontally and beyond its stated sigmas "
+                          "(adopted), else at its held coordinate; not settled within 3 hours (longer with "
+                          "network.station_verdict_extend_s), or out a third time, it stays out to the end, or until "
+                          "its next retry while network.station_verdict_retry leaves it one.");
+            }
+            if (n_back > 0 && !vnc.station_verdict_return)
+                throw std::runtime_error("network.station_verdict_plant: an entry \"STATION@out@back\" brings the "
+                                         "station back, which requires network.station_verdict_return.");
+            if (n_back > 0)
+                log->info("Network: {} planted verdict(s) carry a return time (\"STATION@out@back\"): the station is "
+                          "out from the epoch after the first time, with no station-user, and its proof starts at "
+                          "the second.", n_back);
+            vnc.station_verdict_fraction =
+                jval<bool>(json, "network.station_verdict_fraction", "station_verdict_fraction", false);
+            if (vnc.station_verdict_fraction) {
+                if (!vnc.station_verdict || !vnc.station_verdict_return)
+                    throw std::runtime_error("network.station_verdict_fraction requires network.station_verdict and "
+                                             "network.station_verdict_return: its response is the verdict's out edge "
+                                             "and the return's proof.");
+                log->info("Network: network.station_verdict_fraction ON (rule K): a station whose share of ring-fix "
+                          "rows refused for fraction is 0.3 or more over the network's median share in one window of "
+                          "10 minutes, read after its first hour of rows and once the network is fit to be read (the "
+                          "median station with no row refused for fraction and half of its rows held), goes out; named "
+                          "again after a return at its held coordinate, it stays out to the end, or until its next "
+                          "retry while network.station_verdict_retry leaves it one.");
+            }
+            vnc.station_verdict_fraction_windows = jval<int>(json, "network.station_verdict_fraction_windows",
+                                                             "station_verdict_fraction_windows", 1);
+            if (vnc.station_verdict_fraction_windows < 1 || vnc.station_verdict_fraction_windows > 6)
+                throw std::runtime_error("network.station_verdict_fraction_windows must be 1 to 6 (rule K's counting "
+                                         "windows of 10 minutes).");
+            if (vnc.station_verdict_fraction_windows != 1) {
+                if (!vnc.station_verdict_fraction)
+                    throw std::runtime_error("network.station_verdict_fraction_windows other than 1 requires "
+                                             "network.station_verdict_fraction: it is rule K's count.");
+                log->info("Network: network.station_verdict_fraction_windows {}: rule K names a station at or over its "
+                          "bar in {} read windows of 10 minutes in a row.", vnc.station_verdict_fraction_windows,
+                          vnc.station_verdict_fraction_windows);
+            }
+            vnc.station_verdict_pull = jval<bool>(json, "network.station_verdict_pull", "station_verdict_pull", false);
+            if (vnc.station_verdict_pull) {
+                if (!vnc.station_verdict || !vnc.station_verdict_return || !vnc.station_position_prior)
+                    throw std::runtime_error("network.station_verdict_pull requires network.station_verdict, "
+                                             "network.station_verdict_return and network.station_position_prior: it "
+                                             "reads the prior's carried offset, and its response is the verdict's out "
+                                             "edge and the return's proof.");
+                log->info("Network: network.station_verdict_pull ON (the pull): a station whose carried position offset "
+                          "over its birth sigma is 5 or more, the offset beyond the return's floors of moved (2 cm "
+                          "horizontal or 4 cm up), in two windows of 10 minutes in a row goes out; not read "
+                          "in a station's first hour after its position's re-birth; named after a return (adopted or "
+                          "at its held coordinate), it is a moving station: out with no second proof, to the end or "
+                          "until its next retry while network.station_verdict_retry leaves it one.");
+            }
+            vnc.station_verdict_variance =
+                jval<bool>(json, "network.station_verdict_variance", "station_verdict_variance", false);
+            if (vnc.station_verdict_variance) {
+                if (!vnc.station_verdict || !vnc.station_verdict_return)
+                    throw std::runtime_error("network.station_verdict_variance requires network.station_verdict and "
+                                             "network.station_verdict_return: its response is the verdict's out edge "
+                                             "and the return's proof.");
+                log->info("Network: network.station_verdict_variance ON (rule V): a station whose post-fit phase and "
+                          "code rows in the network (the mean of w v^2 over 30 minutes) are at or over 4 and 5 times "
+                          "the median of its own first four windows, in two windows in a row, goes out; named again "
+                          "after a return at its held coordinate, it stays out to the end, or until its next retry "
+                          "while network.station_verdict_retry leaves it one; its reference starts again after an "
+                          "adoption.");
+            }
+            // The way back (network/qc/StationWayBack.hpp): it proves a final station again by the return's own proof.
+            vnc.station_way_back = loadNetworkStationWayBackConfig(json);
+            if (vnc.station_way_back->armed()) {
+                if (!vnc.station_verdict || !vnc.station_verdict_return)
+                    throw std::runtime_error("network.station_verdict_retry requires network.station_verdict and "
+                                             "network.station_verdict_return: a retry is the return's proof again.");
+                log->info("Network: network.station_verdict_retry ON (the way back): a station out for good (not "
+                          "settled, named again, out a third time within 7 days, or moving) is proven again after "
+                          "{:g} s, then after twice that at each failed retry; {}; a station in for a day after its "
+                          "return starts over; the settle limit counts from the station-user's start.",
+                          vnc.station_way_back->retry_s,
+                          vnc.station_way_back->every_s > 0.0
+                              ? fmt::format("after the third it is reported and tried again {:g} s after each failure, "
+                                            "without end (network.station_verdict_retry_every_s)",
+                                            vnc.station_way_back->every_s)
+                              : std::string("after the third it is reported and stays out"));
+                if (!vnc.station_way_back->commands.empty())
+                    log->info("Network: network.station_verdict_commands '{}': the operator's out and return commands, "
+                              "read while the network runs.", vnc.station_way_back->commands);
+            }
+            // The return's two additions (network/qc/StationReturnChecks.hpp): they read its proof.
+            vnc.station_return = loadNetworkStationReturnConfig(json);
+            if (vnc.station_return->armed()) {
+                if (!vnc.station_verdict || !vnc.station_verdict_return)
+                    throw std::runtime_error("network.station_verdict_up_check and network.station_verdict_extend_s "
+                                             "require network.station_verdict and network.station_verdict_return: they "
+                                             "read the return's proof.");
+                if (vnc.station_return->up_check)
+                    log->info("Network: network.station_verdict_up_check ON (the up check): a proof that settles with "
+                              "no horizontal move and more than {:g} m (network.station_verdict_up_bar_m) from the "
+                              "held height is reported with both heights; an operator's coordinate it contradicts so "
+                              "is refused, the station out until the operator confirms it or gives another.",
+                              vnc.station_return->up_bar_m);
+                if (vnc.station_return->extend_s > 0.0)
+                    log->info("Network: network.station_verdict_extend_s {:g}: a proof at its settle limit that fails "
+                              "on its stated up sigma alone goes on for this long more, once.",
+                              vnc.station_return->extend_s);
+            }
+            // The earthquake response (network/qc/StationOpen.hpp): it opens positions the prior carries, re-solves in
+            // the in-epoch step and reads the congruence screen, so it is refused without any of the three.
+            vnc.station_open = loadNetworkStationOpenConfig(json);
+            if (vnc.station_open->armed()) {
+                const NetworkStationOpenConfig& so = *vnc.station_open;
+                if (!vnc.station_position_prior || !network_raim_within_epoch_ || !vnc.congruence_screen)
+                    throw std::runtime_error("network.station_open_response requires network.station_position_prior, "
+                                             "network.raim_within_epoch and network.congruence_screen: it opens the "
+                                             "positions the prior carries, solves route A's epoch again in the in-epoch "
+                                             "step and reads the screen for routes B and C.");
+                if ((so.sigma_u_m > 0.0) != (vnc.station_position_sigma_u_m > 0.0))
+                    throw std::runtime_error("network.station_open_sigma_u_m must be above 0 when "
+                                             "network.station_position_sigma_u_m is, and 0 when it is 0 (up is carried "
+                                             "or held for every station alike).");
+                log->info("Network: network.station_open_response ON (the earthquake response): {} or more stations at "
+                          "RAIM's prominence of {:g} in one epoch are opened to {:g} m (up {:g} m) and the epoch solved "
+                          "again (route A); the screen run at that epoch and the next {} names more at {:g} (route B, "
+                          "from the next epoch); {} or more named by one regular sweep at {:g} are opened from the "
+                          "next epoch, every arc of the station then into the free-epoch latch (route C), a member "
+                          "of that group counted only with its offset over 2 cm across and the others at the bar "
+                          "opened with it, not restarted; a station in its first 600 s neither counts nor opens; at "
+                          "least {:g} of the frame's "
+                          "stations stay in it; an opened station rejoins on the 30-minute stability test, or is "
+                          "closed after 2 hours; while open and for the hour after, the station verdict reads it "
+                          "but takes it out on no rule (a plant does, and closes the opening).",
+                          so.group_min, so.prominence_bar, so.sigma_h_m, so.sigma_u_m, so.route_b_epochs - 1,
+                          so.screen_bar, so.group_min, so.screen_bar, so.frame_floor);
+                if (so.move) {
+                    if (!networkCycleSlipIfPhaseTd())
+                        throw std::runtime_error("network.station_open_move requires network.cycle_slip.if_phase_td: it "
+                                                 "reads a station's move from that test's values.");
+                    if (vnc.slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::StationAndSatellite)
+                        throw std::runtime_error("network.station_open_move does not run with "
+                                                 "network.cycle_slip.if_phase_td_sat_centre true, which takes the "
+                                                 "station's own part out of those values (false or \"satellite\").");
+                    log->info("Network: network.station_open_move ON (route D): a station whose IF-TD values at one "
+                              "epoch are one displacement is opened at that epoch, and its arcs keep their integers "
+                              "unless they slipped as well; {:g} false opening(s) a day allowed for over the network.",
+                              so.move_false_per_day);
+                }
             }
         }
 
@@ -8843,6 +9951,12 @@ namespace GnssProcessor {
         network_code_datum_time_linked_ =
             jval<bool>(json, "network.code_datum_time_linked",
                        "network_code_datum_time_linked", false);
+        // Under the time-linked datum a code channel's satellite set change moves no target, so
+        // the emitter's set-change step of the code counters can be left out.  Refused without
+        // the time link (validateNetworkDatumCoherence_).  Default off = byte-identical.
+        network_code_disc_skip_set_change_ =
+            jval<bool>(json, "network.code_disc_skip_set_change",
+                       "network_code_disc_skip_set_change", false);
         // The single-leg hold of the time-linked IF pin: a satellite whose pinned pair
         // loses one leg network-wide holds the surviving column at its pre-edge value
         // instead of the all-ones row at 0, and the returning leg re-couples against its
@@ -8973,6 +10087,12 @@ namespace GnssProcessor {
         network_phase_datum_eq34_longevity_election_ =
             jval<bool>(json, "network.phase_datum_eq34_longevity_election",
                        "network_phase_datum_eq34_longevity_election", false);
+        network_config_->phase_datum_eq34_highest_first =
+            jval<bool>(json, "network.phase_datum_eq34_highest_first",
+                       "network_phase_datum_eq34_highest_first", false);
+        if (network_config_->phase_datum_eq34_highest_first && !network_phase_datum_eq34_)
+            log->warn("Network: network.phase_datum_eq34_highest_first is set but .phase_datum_eq34 is OFF - there is "
+                      "no chain tree to grow, so it is INERT this run.");
         network_phase_datum_eq34_extend_only_ =
             jval<bool>(json, "network.phase_datum_eq34_extend_only",
                        "network_phase_datum_eq34_extend_only", false);
@@ -9672,8 +10792,9 @@ namespace GnssProcessor {
                 if (si.refloat_on_regain)
                     log->info("Network (signal integrity INC-3): regain REFLOAT ON — a "
                               "band that returns without a producer-registered gap "
-                              "refloats the line of sight's ambiguities on ALL bands "
-                              "through the existing slip funnel (reset-not-repair: "
+                              "asks for a refloat of the line of sight's ambiguities on "
+                              "ALL bands, by the slip funnel with network.carry_invariant and "
+                              "by a pending-reseed mark otherwise (reset-not-repair: "
                               "across a loss of lock the slip magnitude is unbounded "
                               "and unknowable, and a proportional counter reset is "
                               "invisible to BOTH MW and GF).  A re-entry that already "
@@ -9684,18 +10805,18 @@ namespace GnssProcessor {
                               "reset.");
                 if (si.revet_ep <= 0)
                     log->warn("Network (signal integrity INC-3b): revet_ep = {} — a LOS "
-                              "is STABLE the instant it is full-band again, so the "
-                              "post-transition window in which NO time-difference "
-                              "detector can operate (MW needs 2 samples, IF-TD needs 3 "
-                              "epochs) carries FULL phase weight.  That is the exact "
+                              "is STABLE the instant it is full-band again, so its phase "
+                              "carries FULL weight at the transition epoch and right after "
+                              "it, where IF-TD may have no earlier value of the pair and MW "
+                              "little history.  That is the exact "
                               "hazard this setting exists to close; 3 is the spec default.",
                               si.revet_ep);
                 else
                     log->info("Network (signal integrity INC-3b): re-vet window {} "
-                              "consecutive full-band epoch(s) after ANY transition.  At "
-                              "3 the vet ends exactly when monitoring begins — MW (2 "
-                              "time-difference samples) and IF-TD (3 epochs) are both "
-                              "live for at least one epoch before the phase returns to "
+                              "consecutive full-band epoch(s) after ANY transition.  IF-TD "
+                              "has a value one epoch after the transition and MW two "
+                              "time-difference samples after two, so at 3 both can test the "
+                              "line of sight before its phase returns to "
                               "full weight.",
                               si.revet_ep);
                 // Invariant #1 disclosure, mirroring the eq34 hygiene warning: INC-3's
@@ -9949,12 +11070,85 @@ namespace GnssProcessor {
         network_clock_anchor_q_ =
             jval<double>(json, "network.clock_anchor_q",
                          "network_clock_anchor_q", 1e-4);
+        // The anchor's rate classes (network/solve/ClockAnchorQClass): a list of {"system", "block", "q"} or
+        // {"sats", "q"}; empty (default) is one rate for every satellite.  A malformed entry is an error, never a
+        // silent default: a class that does not load would leave a noisy clock under the narrow rate.
+        network_config_->clock_anchor_q_classes.clear();
+        if (jhas(json, "network.clock_anchor_q_classes", "")) {
+            const nlohmann::json& arr = jsection(json, "network.clock_anchor_q_classes", "");
+            if (!arr.is_array()) {
+                log->error("Network: network.clock_anchor_q_classes must be an array of objects such as {}.",
+                           R"([{"system": "G", "block": "BLOCK IIR-M", "q": 6e-5}, {"sats": ["G27"], "q": 2e-5}])");
+                return false;
+            }
+            std::set<std::pair<char, std::string>> seen_blocks;
+            std::set<std::string> seen_sats;
+            for (const auto& v : arr) {
+                const bool obj = v.is_object();
+                const std::string sys   = obj && v.contains("system") && v["system"].is_string()
+                                              ? v["system"].get<std::string>() : std::string{};
+                const std::string block = obj && v.contains("block") && v["block"].is_string()
+                                              ? v["block"].get<std::string>() : std::string{};
+                const double q = obj && v.contains("q") && v["q"].is_number() ? v["q"].get<double>() : 0.0;
+                std::vector<std::string> sats;
+                bool sats_ok = obj && v.contains("sats") && v["sats"].is_array() && !v["sats"].empty();
+                if (sats_ok)
+                    for (const auto& s : v["sats"]) {
+                        const std::string id = s.is_string() ? s.get<std::string>() : std::string{};
+                        if (id.size() != 3 || !std::isalpha(static_cast<unsigned char>(id[0]))
+                            || !std::isdigit(static_cast<unsigned char>(id[1]))
+                            || !std::isdigit(static_cast<unsigned char>(id[2]))) {
+                            sats_ok = false;
+                            break;
+                        }
+                        sats.push_back(id);
+                    }
+                const bool is_block = sys.size() == 1 && !block.empty() && !(obj && v.contains("sats"));
+                const bool is_list  = sats_ok && sys.empty() && block.empty();
+                if (!(is_block || is_list) || !(q > 0.0) || !std::isfinite(q)) {
+                    log->error("Network: network.clock_anchor_q_classes: each entry needs either \"system\" (one "
+                               "letter) and \"block\" (the ATX block type), or \"sats\" (a list such as "
+                               "[\"G27\"]), never both, and \"q\" (> 0, m^2/s): {}", v.dump());
+                    return false;
+                }
+                if (is_block && !seen_blocks.insert({sys[0], block}).second) {
+                    log->error("Network: network.clock_anchor_q_classes: the class {} '{}' is listed twice.",
+                               sys, block);
+                    return false;
+                }
+                for (const std::string& s : sats)
+                    if (!seen_sats.insert(s).second) {
+                        log->error("Network: network.clock_anchor_q_classes: the satellite {} is named twice.", s);
+                        return false;
+                    }
+                network_config_->clock_anchor_q_classes.push_back(
+                    NetworkClockQClass{is_block ? sys[0] : 'G', block, sats, q});
+            }
+            if (!network_config_->clock_anchor_q_classes.empty() && !network_clock_temporal_anchor_) {
+                log->error("Network: network.clock_anchor_q_classes needs network.clock_temporal_anchor: the "
+                           "classes are rates of the anchored fold, and without the anchor nothing folds at them.");
+                return false;
+            }
+        }
         network_clock_anchor_var_floor_m2_ =
             jval<double>(json, "network.clock_anchor_var_floor_m2",
                          "network_clock_anchor_var_floor_m2", 0.0);
         network_clock_anchor_max_gap_s_ =
             jval<double>(json, "network.clock_anchor_max_gap_s",
                          "network_clock_anchor_max_gap_s", 120.0);
+        // The age that bound judges, at an epoch that folds the clocks and then stores no solution.
+        network_clock_anchor_age_from_stash_ =
+            jval<bool>(json, "network.clock_anchor_age_from_stash",
+                       "network_clock_anchor_age_from_stash", false);
+        if (network_clock_anchor_age_from_stash_) {
+            if (network_clock_temporal_anchor_)
+                log->info("Network (clock anchor): an epoch that ends without a stored solution leaves the age of the "
+                          "carried clocks as it was; the staleness bound counts through a run of such epochs "
+                          "(network.clock_anchor_age_from_stash).");
+            else
+                log->warn("Network: network.clock_anchor_age_from_stash is INERT without "
+                          "network.clock_temporal_anchor: no clock is anchored.");
+        }
         network_clock_anchor_k_ =
             jval<double>(json, "network.clock_anchor_k",
                          "network_clock_anchor_k", 6.0);
@@ -10051,6 +11245,44 @@ namespace GnssProcessor {
                           "epoch; it folds LOOSE from the next epoch.  A clock whose rows "
                           "reference its clone keeps the clone withdrawal.  Acts only on a trip; "
                           "not fingerprinted.");
+        }
+        // The release of a satellite whose clock the network's phase shows to have
+        // stepped.  Without the anchor there is nothing to release and without the IF-TD detectors no
+        // step is read, so each is refused rather than left silent.
+        network_config_->clock_anchor_step_release =
+            jval<bool>(json, "network.clock_anchor_step_release", "", false);
+        network_config_->clock_anchor_step_release_floor_m =
+            jval<double>(json, "network.clock_anchor_step_release_floor_m", "", 0.02);
+        network_config_->clock_anchor_step_release_k =
+            jval<double>(json, "network.clock_anchor_step_release_k", "", 4.0);
+        if (!(network_config_->clock_anchor_step_release_floor_m > 0.0)
+            || !(network_config_->clock_anchor_step_release_k > 0.0)
+            || !std::isfinite(network_config_->clock_anchor_step_release_floor_m)
+            || !std::isfinite(network_config_->clock_anchor_step_release_k)) {
+            log->error("Network: network.clock_anchor_step_release_floor_m = {} and "
+                       "network.clock_anchor_step_release_k = {} must be finite and > 0.",
+                       network_config_->clock_anchor_step_release_floor_m,
+                       network_config_->clock_anchor_step_release_k);
+            return false;
+        }
+        if (network_config_->clock_anchor_step_release) {
+            if (!network_clock_temporal_anchor_) {
+                log->error("Network: network.clock_anchor_step_release needs "
+                           "network.clock_temporal_anchor: there is no anchor to release.");
+                return false;
+            }
+            if (!network_cycle_slip_if_phase_td_) {
+                log->error("Network: network.clock_anchor_step_release needs "
+                           "network.cycle_slip.if_phase_td: the step is read from its pools.");
+                return false;
+            }
+            log->info("Network (clock anchor): network.clock_anchor_step_release ON.  A satellite "
+                      "whose step in the pooled between-epoch phase is beyond the larger of {:.3f} "
+                      "m and {:.2f} times its own ordinary step folds LOOSE in that epoch, its value "
+                      "moved by the step first; where that cannot be (four cases, in the key's text) "
+                      "the edge writes the clock mark.  Acts only on a release; not fingerprinted.",
+                      network_config_->clock_anchor_step_release_floor_m,
+                      network_config_->clock_anchor_step_release_k);
         }
         network_clock_anchor_gauge_free_ =
             jval<bool>(json, "network.clock_anchor_gauge_free",
@@ -10869,6 +12101,23 @@ namespace GnssProcessor {
                           "step coincides with a signalled discontinuity.  Eliminates the set-mean "
                           "wander/relaxation after every satellite rise/set.");
         }
+        // The set-change skip of the code counters is correct only where a set change moves no
+        // target, i.e. under the time-linked datum: refused otherwise, since under the legacy
+        // zero-target datum a rise or set re-references the channel and the step is real.
+        if (network_code_disc_skip_set_change_) {
+            if (!network_code_datum_time_linked_) {
+                log->error("Network: network.code_disc_skip_set_change requires "
+                           "network.code_datum_time_linked.  Under the zero-target code datum a "
+                           "satellite rise or set moves the sum-to-zero target of its channel, so the "
+                           "set-change step of the code counters is a real re-reference.  Refusing "
+                           "the configuration.");
+                return false;
+            }
+            log->info("Network: network.code_disc_skip_set_change ON: under the time-linked code "
+                      "datum a code channel's satellite set change no longer steps its code "
+                      "counters; the band-set trigger, forced and re-seed marks and the value-jump "
+                      "test still do.  Run-end line 'code counters, set changes'.");
+        }
         // The two family-datum arms refine the time-linked datum and are read only under it (and
         // under the W6 satellite code bias it re-times); pair continuity also only where no
         // row re-asserts an absolute target at a pin pair change
@@ -11411,11 +12660,11 @@ namespace GnssProcessor {
     bool GnssConfig::validateNetworkLaneLayers_(const nlohmann::json& json,
                                                 const std::shared_ptr<spdlog::logger>& log) {
         // ---- SD pre-reduce EWL: the statistic source must exist. ----
-        // NetStation::mw_slip is constructed only for non-pivot stations and only
-        // when network.phase_leveling && (cycle_slip.mw_detect || turbo_edit).
-        // Without it arcZdMean() is unreachable at every station and the feature is
-        // silently inert, the armed-but-dead case invariant #4 exists to catch, so
-        // the loader warns.
+        // NetStation::mw_slip is constructed at the stations of networkStationNeedsSlipDetectors (at the datum
+        // station also with cycle_slip.datum_station_detect), and only when network.phase_leveling &&
+        // (cycle_slip.mw_detect || turbo_edit).  Without it arcZdMean() is unreachable at every
+        // station and the feature is silently inert, the armed-but-dead case invariant #4
+        // exists to catch, so the loader warns.
         if (network_config_->sd_ewl.enable) {
             const bool det = network_cycle_slip_mw_detect_
                              || network_cycle_slip_turbo_edit_;
@@ -11619,6 +12868,12 @@ namespace GnssProcessor {
                           "first, then high elevation; high-coverage receivers first) instead of "
                           "lexical order, so tree edges outlive the epoch and b_s re-references "
                           "fewer times (spec D2 step 3).  Incumbent-edge seed unchanged.");
+            if (network_config_->phase_datum_eq34_highest_first)
+                log->info("Network producer: eq34 tree grown HIGHEST FIRST - each new tree edge is the link of the highest "
+                          "satellite elevation among all that join the hung part to the rest (long chains allowed); "
+                          "incumbent edges and held links keep their precedence{}.",
+                          network_phase_datum_eq34_longevity_election_
+                              ? ".  The longevity election then orders the held and lead links only" : "");
             if (network_phase_datum_eq34_extend_only_)
                 log->info("Network producer: eq34 EXTEND-ONLY membership ON (I2, de Jonge §3.5) — "
                           "a tree edge's sticky identity is retained across a momentary row gap "
@@ -11705,6 +12960,19 @@ namespace GnssProcessor {
             log->warn("Network: network.trace_chain_datum / network.trace_rpb_states are INERT "
                       "without network.phase_datum_eq34 (there is no chain to observe); "
                       "nothing is written.");
+        // The joint test of the held integers after a stop of the network: what it cannot do without.
+        if (network_config_->ring_fix.network_stop_test_level > 0.0) {
+            if (!network_config_->stop_windup_walk || !accumulate_phase_windup_)
+                throw std::runtime_error(
+                    "network.ring_fix.network_stop_test_level needs network.stop_windup_walk and "
+                    "estimation.accumulate_phase_windup: wind-up accumulators that restart together after a stop put "
+                    "whole cycles on dozens of arcs at once, and the joint test cannot sort them out.");
+            if (!network_raim_within_epoch_)
+                throw std::runtime_error(
+                    "network.ring_fix.network_stop_test_level needs network.raim_within_epoch: its capture of the "
+                    "epoch is what the epoch is solved again from, without the rows under test and then with the "
+                    "accepted ones.");
+        }
         // The ring fix reads the chain's record (its tree, chords and cut releases), which every
         // election writes; an audit file that does not exist is a mis-pointed path, not an empty audit.
         if (network_config_->ring_fix.enable) {
@@ -11712,6 +12980,10 @@ namespace GnssProcessor {
                 throw std::runtime_error(
                     "network.ring_fix.enable needs network.phase_datum_eq34 (the rings are read from the "
                     "chain's record, which the election writes).");
+            if (network_config_->ring_fix.network_stop_test_level > 0.0 && !networkPhaseDatumEq34EventRowArmed("slip"))
+                throw std::runtime_error(
+                    "network.ring_fix.network_stop_test_level needs the chain's slip row (\"slip\" in "
+                    "network.phase_datum_eq34_event_rows): a tree edge the test names is unseated by that row.");
             const std::string& af = network_config_->ring_fix.audit_frame_file;
             if (!af.empty() && !std::filesystem::exists(af))
                 throw std::runtime_error("network.ring_fix.audit_frame_file ('" + af + "') does not exist.");
@@ -11719,7 +12991,8 @@ namespace GnssProcessor {
             if (!tr.empty() && !std::filesystem::exists(tr))
                 throw std::runtime_error("network.ring_fix.truth_root ('" + tr + "') does not exist.");
             log->warn("Network: network.ring_fix ARMED (rule {}, audit {}): chord integers of the eq34 chain "
-                      "are decided ring by ring, held in the solve and released at every event "
+                      "are decided in the order network.ring_fix.order names and held in the solve (only traced "
+                      "under the rule log) until an event releases them "
                       "(include/network/ar/RingFix.hpp).",
                       network_config_->ring_fix.rule, af.empty() ? std::string("none") : af);
             // Keys read only on a path the configuration does not take.
@@ -11749,6 +13022,8 @@ namespace GnssProcessor {
             note(rx.held_first_by_life, "held_first_by_life");
             note(!rx.pairs.empty(), "pairs");
             note(rx.wl_frac_max > 0.0, "wl_frac_max");
+            note(rx.wl_window_test != "off", "wl_window_test");
+            note(rx.wl_window_level != 1.0, "wl_window_level");
             note(rx.sigma_scale != 1.0, "sigma_scale");
             note(rx.max_frac_cyc != 0.20, "max_frac_cyc");
             note(rx.code_event_window_s > 0.0, "code_event_window_s");
@@ -11768,7 +13043,11 @@ namespace GnssProcessor {
             note(rx.nn_monitor, "nn_monitor");
             note(rx.entry_revalidate, "entry_revalidate");
             note(rx.resume_response != "off", "resume_response");
+            note(rx.network_stop_s > 0.0, "network_stop_s");
+            note(rx.network_stop_test_level > 0.0, "network_stop_test_level");
             note(rx.window_monitor, "window_monitor");
+            note(rx.lock_alarm, "lock_alarm");
+            note(rx.link_iono_screen, "link_iono_screen");
             note(rx.sign_release, "sign_release");
             note(rx.postfit_monitor, "postfit_monitor");
             note(rx.settle_test, "settle_test");
@@ -12632,7 +13911,9 @@ namespace GnssProcessor {
                           "cycle-slip REPAIR ENABLED — only confident integer slips (frac ≤ {:.2f}, "
                           "|dN| ≤ {} cyc) shift the carried ambiguity continuously (value += dN·λ); "
                           "less-confident detections are LEFT untouched (BIA-less float-MW false "
-                          "positives dominate).  Non-pivot, raw-per-signal ambiguities only.",
+                          "positives dominate).  Raw-per-signal ambiguities only.  Every station has a detector; "
+                          "station 0, the clock-datum station, only under network.phase_datum_prioritized, or "
+                          "under network.phase_datum_eq34 with network.cycle_slip.unpinned_station_detectors.",
                           network_cycle_slip_turbo_edit_frac_max_,
                           network_cycle_slip_turbo_edit_dn_max_);
             }
@@ -12647,7 +13928,10 @@ namespace GnssProcessor {
                               "a confident wide-lane integer jump (frac ≤ {:.2f}) OR a receiver LLI "
                               "loss-of-lock REFLOATS the carried ambiguity (pending-reseed), never "
                               "applying an integer.  Iono-safe at 30 s (no GF repair).  Complements "
-                              "the IF-phase TD detector; non-pivot only.",
+                              "the IF-phase TD detector.  Every station has a detector; station 0, the "
+                              "clock-datum station, only under network.phase_datum_prioritized, under "
+                              "network.phase_datum_eq34 with network.cycle_slip.unpinned_station_detectors, or "
+                              "with network.cycle_slip.datum_station_detect.",
                               network_cycle_slip_turbo_edit_frac_max_);
             }
             if (network_shared_carry_var_floor_pb_m2_ > 0.0 || network_shared_carry_var_floor_cb_m2_ > 0.0)
@@ -13130,10 +14414,10 @@ namespace GnssProcessor {
                     network_config_->second_phase_warn_no_per_signal = true;
                     log->warn("Network: network.second_phase_channel is "
                               "armed WITHOUT network.cycle_slip.gap_reentry_per_signal.  The "
-                              "row-level gap re-entry tier keys on the tracker's ONE signal "
-                              "per band, so a second-phase arc's re-entry is answered by the "
-                              "per-signal tier and by nothing else at the row level; without "
-                              "it the only response left is the post-fit T4 attribution "
+                              "row-level gap re-entry tier answers a gap of the whole "
+                              "satellite only; a gap of one second-phase signal, its satellite "
+                              "tracked on, is answered by the per-signal tier, and without it "
+                              "the only response left is the post-fit T4 attribution "
                               "(standing invariant #1).  Armed anyway, counted, and reported "
                               "at run end.");
                 }
@@ -13254,6 +14538,44 @@ namespace GnssProcessor {
         // same test the receiver code-bias in-block interlock applies.
         const bool block_from_vehicle =
             network_config_->ambiguity_vehicle == NetworkAmbiguityVehicle::FloatKf;
+        // The station position prior has one route, the station's whitened block: a position is common
+        // to every row of the station, so a diagonal row beside the block would assert it twice.  Without a
+        // buildable block the prior could never act, so the arm is refused (armed-and-inert is not allowed).
+        if (network_config_->station_position_prior
+            && !((block_from_vehicle || network_phase_leveling_local_block_) && network_phase_leveling_
+                 && !network_carry_invariant_ && network_carry_conditional_coupling_)) {
+            log->error("Network: network.station_position_prior is REFUSED: it needs the station block "
+                       "(network.ambiguity_vehicle \"float_kf\" or network.phase_leveling_local_block, with "
+                       "network.phase_leveling and network.carry_conditional_coupling, without "
+                       "network.carry_invariant); on this posture phase_leveling={}, local_block={}, "
+                       "float_kf={}, carry_invariant={}, carry_conditional_coupling={}.",
+                       network_phase_leveling_, network_phase_leveling_local_block_, block_from_vehicle,
+                       network_carry_invariant_, network_carry_conditional_coupling_);
+            return false;
+        }
+        // The shared history keeps what the stations' carried rows have in common, family by family
+        // (SharedHistoryMap, network/carry/SharedHistory.hpp).  The position offsets are not among the families:
+        // their rows would drop that part without a word, and the network would state too little doubt.
+        if (network_config_->station_position_prior && network_carry_coupling_shared_history_) {
+            log->error("Network: network.carry_coupling_shared_history with network.station_position_prior is REFUSED: "
+                       "the shared history has no entry for the station position offsets, so their carried rows would "
+                       "lose what the stations share.  Switch one of the two off.");
+            return false;
+        }
+        // The covariance identity reads the station's whitened block: without a buildable one it would compare
+        // nothing, so the arm is refused for the same reason.
+        if (network_config_->trace_covariance_identity
+            && !((block_from_vehicle || network_phase_leveling_local_block_) && network_phase_leveling_
+                 && !network_carry_invariant_ && network_carry_conditional_coupling_)) {
+            log->error("Network: network.trace_covariance_identity is REFUSED: it reads the station block "
+                       "(network.ambiguity_vehicle \"float_kf\" or network.phase_leveling_local_block, with "
+                       "network.phase_leveling and network.carry_conditional_coupling, without "
+                       "network.carry_invariant); on this posture phase_leveling={}, local_block={}, "
+                       "float_kf={}, carry_invariant={}, carry_conditional_coupling={}.",
+                       network_phase_leveling_, network_phase_leveling_local_block_, block_from_vehicle,
+                       network_carry_invariant_, network_carry_conditional_coupling_);
+            return false;
+        }
         // On the float vehicle every carried ambiguity of a station folds inside one whitened
         // block, so a diagonal wet-delay row beside it asserts the station-common direction
         // the block already asserts: the falsified double count of the diagonal carry.
@@ -13303,7 +14625,10 @@ namespace GnssProcessor {
                           "Cholesky for the whole station), random walk q {:.3e} m²/s.  Event "
                           "response: a station with a slip latch this epoch, or a RAIM per-arc "
                           "attribution at the last epoch, folds no wet-delay prior for one epoch "
-                          "(erase and rebirth, counted at run end).  SOLVE-AFFECTING.",
+                          "(erase and rebirth: only the birth row folds, if "
+                          "network.zwd_birth_prior_sigma_m sets one) or, with "
+                          "network.zwd_event_inflate_m above 0, folds the carried one with that sigma "
+                          "added; both are counted at run end.  SOLVE-AFFECTING.",
                           network_zwd_carry_q_);
             } else {
                 log->info("Network producer (ZWD carry IN BLOCK): the carried ZWD column joins the "
@@ -13536,7 +14861,9 @@ namespace GnssProcessor {
                           "elevation-normalized (1/sin el) and per (station, signal-pair): the "
                           "network pool seeds each station-pair, then an EWMA of its own noise "
                           "scale takes over as it accumulates clean samples (shrink κ={:.0f}, "
-                          "α={:.2f}).  Non-pivot only; detection-only (no MW/GF confirm, no "
+                          "α={:.2f}).  Every station has a detector; station 0, the clock-datum station, only "
+                          "under network.phase_datum_prioritized, or under network.phase_datum_eq34 with "
+                          "network.cycle_slip.unpinned_station_detectors.  Detection-only (no MW/GF confirm, no "
                           "integer repair).",
                           network_cycle_slip_if_phase_td_shrink_kappa_,
                           network_cycle_slip_if_phase_td_ewma_alpha_);
@@ -13547,8 +14874,10 @@ namespace GnssProcessor {
                           "(carry_slipped_ambs), so BOTH of its band ambiguities are "
                           "membership-excluded and re-tapped fresh next epoch (the same path the "
                           "MW/LLI coarse detectors take).  Threshold elevation-normalized "
-                          "(1/sin el), per (station, signal-pair); non-pivot only; detection-only "
-                          "(no MW/GF confirm, no integer repair).");
+                          "(1/sin el), per (station, signal-pair).  Every station has a detector; station 0, "
+                          "the clock-datum station, only under network.phase_datum_prioritized, or under "
+                          "network.phase_datum_eq34 with network.cycle_slip.unpinned_station_detectors.  "
+                          "Detection-only (no MW/GF confirm, no integer repair).");
             else
                 log->info("Network producer (IF-phase slip): detection enabled in DIAGNOSTIC-ONLY "
                           "mode — neither network.phase_leveling nor network.carry_invariant is "
@@ -13603,7 +14932,7 @@ namespace GnssProcessor {
             log->info("Network (RAIM prior channel): network.raim_prior_channel ON: the RAIM pools "
                       "admit the observation phase rows only, and the post-fit pass tests every "
                       "carried-prior row once, in the cell of its own column (a line of sight, a "
-                      "receiver code bias, or a station carry with no response), with the T4 "
+                      "receiver code bias, or another carry of the station), with the T4 "
                       "isolated-arc test at {:g} times the channel's own robust scale; a "
                       "line-of-sight flag takes the arc refloat, a receiver code-bias flag erases "
                       "that carried code bias.  Solve-affecting; fingerprint-safe.",
@@ -13614,9 +14943,13 @@ namespace GnssProcessor {
                           "channel refloats at its first flag.",
                           network_raim_arc_persist_epochs_);
             if (network_carry_zwd_in_block_ || network_carry_rx_clock_in_block_)
-                log->warn("Network (RAIM prior channel): the {} in the carried block has no prior-"
-                          "channel response: its rows are tested and a flag is counted and written "
-                          "as T4_prior prior_unwired, and nothing is done.",
+                log->warn("Network (RAIM prior channel): the rows of the {} in the carried block are "
+                          "tested.  On the float vehicle a flag on the wet delay takes its event response "
+                          "(the carried value erased or, with network.zwd_event_inflate_m above 0, kept "
+                          "with that sigma added).  A flag on the wet delay of the leveling vehicle, or on "
+                          "the receiver clock, the receiver phase bias or the station position of either "
+                          "vehicle, is counted (and, with network.trace_events, written as T4_prior "
+                          "prior_unwired), and nothing is done.",
                           network_carry_zwd_in_block_ ? "wet delay" : "receiver clock");
         }
         // Isolated-arc refloat maturity gate (T2d).  It is evaluated inside the attribution
@@ -13888,6 +15221,20 @@ namespace GnssProcessor {
                     };
                     clc.station.has_position = true;
                 }
+                // The header of a receiver without an observation file (the live user of a stream).
+                const auto vec3 = [&sj](const char* key, std::array<double, 3>& out) {
+                    if (!sj.contains(key) || !sj[key].is_array() || sj[key].size() != 3) return false;
+                    out = { sj[key][0].get<double>(), sj[key][1].get<double>(), sj[key][2].get<double>() };
+                    return true;
+                };
+                clc.station.antenna       = sj.value("antenna", std::string{});
+                clc.station.radome        = sj.value("radome", std::string{});
+                clc.station.receiver_type = sj.value("receiver_type", std::string{});
+                vec3("antenna_delta_hen", clc.station.antenna_delta_hen);
+                clc.station.has_approx_position = vec3("approx_position_ecef", clc.station.approx_position_ecef);
+                clc.station.has_header = sj.contains("antenna") || sj.contains("radome")
+                                         || sj.contains("receiver_type") || sj.contains("antenna_delta_hen")
+                                         || sj.contains("approx_position_ecef");
             }
             clc.ar_mode    = cl.value("ar_mode", 1);
             clc.ar_wl_only = cl.value("ar_wl_only", true);
@@ -13959,6 +15306,21 @@ namespace GnssProcessor {
             // step (card SMK), derived into the consumer engine; default false, never read by
             // the producer.
             clc.mark_keep_unstepped      = cl.value("mark_keep_unstepped", false);
+            // What those two tests read: the sum they were built on (default), the correction the
+            // phase row applies, or its ionosphere-free part; read by the consumer engine, never by
+            // the producer.  An unknown value is refused.
+            clc.keep_test_form           = cl.value("keep_test_form", std::string("clock_plus_bias"));
+            if (!parseKeepTestForm(clc.keep_test_form))
+                throw std::runtime_error("network.closed_loop.keep_test_form must be " + std::string(kKeepTestFormChoices)
+                                         + ", not \"" + clc.keep_test_form + "\"");
+            // The user keeps a float through a satellite's unsettled time; read by the consumer
+            // engine, default "off", never read by the producer.  An unknown value is refused.
+            clc.unsettled_float          = cl.value("unsettled_float", std::string("off"));
+            if (clc.unsettled_float != "off" && clc.unsettled_float != "step_variance"
+                && clc.unsettled_float != "fixed_variance")
+                throw std::runtime_error("network.closed_loop.unsettled_float must be \"off\", "
+                                         "\"step_variance\" or \"fixed_variance\", not \""
+                                         + clc.unsettled_float + "\"");
             // The consumer's response to a declared code-level step (derived
             // into the consumer engine as processing.ssr_level_step_inflate).  Default
             // false ⇒ byte-identical, and it never reaches the producer's solve.
@@ -13984,23 +15346,83 @@ namespace GnssProcessor {
             clc.innovation_screen_refloat_ep   = cl.value("innovation_screen_refloat_ep", 3);
             clc.innovation_screen_phase_floor_m = cl.value("innovation_screen_phase_floor_m", 0.3);
             clc.innovation_screen_code_floor_m  = cl.value("innovation_screen_code_floor_m", 1.0);
+            // The consumer's pre-update gross-error test (derived into the consumer engine as
+            // processing.gross_row_test).  Same contract: default "off", byte-identical, never
+            // in the producer's solve or its resume fingerprint.
+            clc.gross_row_test                  = cl.value("gross_row_test", std::string("off"));
             // The consumer's response to a code signal without its stream code bias (derived
             // into the consumer engine as processing.ssr_code_bias_gap_response).  Same
             // contract: default "off", byte-identical, never in the producer's solve.
             clc.code_bias_gap_response      = cl.value("code_bias_gap_response", std::string("off"));
             clc.code_bias_gap_revalidate_ep = cl.value("code_bias_gap_revalidate_ep", 20);
             clc.code_bias_gap_window_ep     = cl.value("code_bias_gap_window_ep", 120);
+            clc.code_bias_gap_antenna       = cl.value("code_bias_gap_antenna", false);
+            // The consumer's code latch counted on the stream's code biases (read by the
+            // consumer engine from this struct).  Same contract: default false, byte-identical,
+            // never in the producer's solve.
+            clc.code_latch_bias_coverage    = cl.value("code_latch_bias_coverage", false);
+            // At a user, only estimation.phase_colour_state arms a phase-colour column (derived
+            // into the consumer engine's config only).  Same contract: default false,
+            // byte-identical, never in the producer's solve or its resume fingerprint.
+            clc.user_colour_own_key_only    = cl.value("user_colour_own_key_only", false);
+            // The user's phase-colour dose (derived into the consumer engine's config only).  Absent = the
+            // network key's value (stored negative), byte-identical; never in the producer's solve or its
+            // resume fingerprint.  A present value out of range is refused here.
+            loadClosedLoopUserColourDose(cl, clc);
+            // The receiver-satellite code-bias family in the built-in user (derived into the
+            // consumer engine's config only).  Same contract: default false, byte-identical,
+            // never in the producer's solve or its resume fingerprint.
+            clc.rx_sat_code_bias            = cl.value("rx_sat_code_bias", false);
             clc.state_snapshot           = cl.value("state_snapshot", false);
             // Replay (Q5): consumes an already-written product file instead of the
             // live producer.  Presence alone arms the replay driver (the enable flag
             // still gates the station validation below), so a config that sets it is
             // a consumer-only run.
             clc.replay_products_path     = cl.value("replay_products_path", std::string{});
+            // The handover of the user's epochs (card RGW version 2): the wait on the receiver's clock and the
+            // replay's test delay.  Consumer side only, default 0, byte-identical.
+            clc.epoch_wait_s             = cl.value("epoch_wait_s", 0.0);
+            clc.replay_latency_s         = cl.value("replay_latency_s", 0.0);
+            // The running check of the product's S line (products/ContractRunningCheck.hpp).  Default off.
+            clc.contract_check_running   = cl.value("contract_check_running", false);
+            // The receiver's lag behind the transmission of its broadcast records, a test key of the replay of a
+            // broadcast-referenced wire fed by transmission time (read and checked against the product in the replay).
+            clc.brdc_receiver_lag_s      = cl.value("brdc_receiver_lag_s", 0.0);
+            if (!std::isfinite(clc.brdc_receiver_lag_s) || clc.brdc_receiver_lag_s < 0.0)
+                throw std::runtime_error("network.closed_loop.brdc_receiver_lag_s must not be negative");
+            if (!(clc.epoch_wait_s >= 0.0) || !(clc.replay_latency_s >= 0.0))
+                throw std::runtime_error("network.closed_loop.epoch_wait_s and replay_latency_s must not be negative");
+            if (clc.replay_latency_s > 0.0 && clc.epoch_wait_s < clc.replay_latency_s)
+                throw std::runtime_error("network.closed_loop.replay_latency_s is above epoch_wait_s: every network "
+                                         "epoch would be skipped as missed (the wait must be at least the delay)");
+            // The live user of this file (Application::runClosedLoopLive): the receiver stream of the realtime
+            // section and the product file as the producer writes it; the replay's user otherwise.  Default false.
+            clc.live                     = cl.value("live", false);
+            if (clc.live && clc.replay_products_path.empty())
+                throw std::runtime_error("network.closed_loop.live reads the product file named by "
+                                         "network.closed_loop.replay_products_path as the producer writes it: set it");
+            if (clc.epoch_wait_s > 0.0 && enableObsSsrSync())
+                throw std::runtime_error("network.closed_loop.epoch_wait_s with processing.enable_obs_ssr_sync: the "
+                                         "keep-latest hold drops a held epoch when a newer one comes; the handover "
+                                         "keeps every epoch (use one or the other)");
             // The network's slant ionosphere read from a network run's traces (stage 1 of the
             // user's network ionosphere).  Consumer side only, default false, byte-identical, and it
             // never reaches the producer's solve or its resume fingerprint.  An incomplete setting
             // is refused here, so an arm cannot run without its corrections.
             loadClosedLoopIonoFile(cl, clc);
+            // The user's wet-delay seed from the network run's station wet delays (card UWD2): consumer side
+            // only, default off, byte-identical; refused here when armed and incomplete.
+            loadClosedLoopZwdPrior(cl, clc);
+            // The user's cadence and its 1 s carry (card U1S): consumer side only, default "every_epoch",
+            // byte-identical; refused here when a setting is out of range.
+            loadClosedLoopCarry(cl, clc);
+            // The wire source in a network file (card RGW): the network's own product must carry the wet delays
+            // (network.emit_zwd, read above in loadNetworkOutputAndParallel_).  A replay file names its product and
+            // is checked at engine start, where the product is read.
+            if (clc.zwd_prior && clc.zwd_prior->seed() && clc.zwd_prior->fromWire() && clc.replay_products_path.empty()
+                && !network_config_->emit_zwd)
+                throw std::runtime_error("network.closed_loop.zwd_prior_source \"wire\" in a network file whose "
+                                         "network.emit_zwd is off: the product carries no wet delays");
             // The observe-mode integer search (derived into the consumer engine as
             // GnssConfig::arObserve): reads the consumer's float and writes nothing back.
             // Default false, byte-identical, and it never reaches the producer's solve or its
@@ -14023,10 +15445,16 @@ namespace GnssProcessor {
                     if (s.is_string()) clc.ar_active_systems.push_back(s.get<std::string>());
             }
             if (clc.enable) {
-                if (clc.station.name.empty() || clc.station.rinex_path.empty()
+                // A live user's receiver without an observation file gives its header in the station's keys in
+                // place of rinex_path (closedLoopUserStationProblem checks them at the user's start).
+                const bool header_from_keys =
+                    clc.live && clc.station.rinex_path.empty() && clc.station.has_header;
+                if (clc.station.name.empty() || (clc.station.rinex_path.empty() && !header_from_keys)
                     || !clc.station.has_position) {
                     log->error("Network closed_loop.enable=true but the consumer station is "
-                               "incomplete (needs name + rinex_path + position_ecef); disabling.");
+                               "incomplete (needs name + rinex_path + position_ecef; the live user of a "
+                               "receiver without an observation file gives the header keys in place of "
+                               "rinex_path); disabling.");
                     clc.enable = false;
                 } else if (!clc.replay_products_path.empty()) {
                     log->info("Network closed-loop REPLAY (Q5) armed: consumer '{}' vs product "
@@ -14039,6 +15467,24 @@ namespace GnssProcessor {
                               "(AR mode {}, wl_only {})", clc.station.name, clc.ar_mode,
                               clc.ar_wl_only ? "on" : "off");
                 }
+                if (clc.enable && clc.user_colour_own_key_only)
+                    log->info("Network closed-loop: user_colour_own_key_only ON: the user carries a phase-colour "
+                              "column only under estimation.phase_colour_state (now {}); network.phase_colour_state "
+                              "({}) acts on the producer's stations only",
+                              estimation_phase_colour_state_ ? "true" : "false",
+                              network_config_->phase_colour_state ? "true" : "false");
+                if (clc.enable && (clc.user_colour_sigma_zen_m > 0.0 || clc.user_colour_tau_s > 0.0
+                                   || clc.user_colour_elev_floor_deg >= 0.0))
+                    log->info("Network closed-loop: the user's phase-colour dose set (sigma_zen {}, tau {}, floor {}; "
+                              "\"network\" = the network key's value); read only by estimation.phase_colour_state "
+                              "(now {})",
+                              clc.user_colour_sigma_zen_m > 0.0 ? fmt::format("{:.4f} m", clc.user_colour_sigma_zen_m)
+                                                                : std::string("network"),
+                              clc.user_colour_tau_s > 0.0 ? fmt::format("{:.0f} s", clc.user_colour_tau_s)
+                                                          : std::string("network"),
+                              clc.user_colour_elev_floor_deg >= 0.0
+                                  ? fmt::format("{:.1f} deg", clc.user_colour_elev_floor_deg) : std::string("network"),
+                              estimation_phase_colour_state_ ? "true" : "false");
             }
         }
         // Sink dependency of the per-satellite consumer trace (deferred from the observability helper, which runs
@@ -14070,7 +15516,7 @@ namespace GnssProcessor {
     //  network subsection helper: logNetworkSummary_
     // =================================================================
     /**
-     * @brief One-line network roster / datum / parallelism summary.
+     * @brief One-line network roster / datum / parallelism summary, and the stations' troposphere gradient setting.
      *
      * @param log   The "gnss_config" logger.
      */
@@ -14082,6 +15528,14 @@ namespace GnssProcessor {
                       ? std::string{}
                       : (" + datum sat '" + network_config_->clock_datum_satellite + "'"),
                   network_config_->epoch_sync_tolerance_s);
+        // The stations' own troposphere gradient columns (network.estimate_tropo_gradients), under a name of their
+        // own: the Toggles line's tropo_grad is the single receiver's key, which sets only the consumer's layout.  A
+        // user's wet-delay seed reads this line for the posture of the network's wet delays; a replay run has no
+        // stations of its own and prints none.
+        if (network_config_->closed_loop.replay_products_path.empty())
+            log->info("Network stations: tropo_grad={} (network.estimate_tropo_gradients: the stations' gradient "
+                      "columns; the Toggles line's tropo_grad is the single receiver's key)",
+                      network_config_->estimate_tropo_gradients ? "on" : "off");
         if (network_config_->parallel_stations
             && static_cast<int>(network_config_->stations.size()) > network_config_->parallel_min_stations) {
             log->info("Network: per-station compute parallelism ENABLED ({} stations > threshold {}; "
@@ -14112,6 +15566,11 @@ namespace GnssProcessor {
                       network_config_->parallel_carry_harvest ? "on" : "off",
                       network_config_->parallel_iono_traces ? "on" : "off",
                       network_config_->parallel_coupling_prepare ? "on" : "off");
+        }
+        if (network_config_->parallel_ring_fix_readings) {
+            log->info("Network (PES): parallel ring-fix readings ARMED (every station's chord rows, reconstruction "
+                      "and chord floats computed ahead, each into its own slot, read in station order; "
+                      "byte-identical to the serial loop; active only with the per-station parallel path)");
         }
         if (network_config_->sbasis_values_first) {
             log->info("Network (PES): S-basis completion on eigenvalues first ARMED (byte-identical: "
@@ -14301,6 +15760,20 @@ namespace GnssProcessor {
         }
     }
 
+    std::string GnssConfig::phaseColourColumnText() const {
+        const NetworkConfig& n = getNetworkConfig();
+        if (user_phase_colour_armed_)
+            return fmt::format("the user's Gauss-Markov state (estimation.phase_colour_state): sigma {:.1f} mm / "
+                               "sin(max(e, {:.0f} deg)), tau {:.0f} s{}", 1000.0 * userColourSigmaZenM(),
+                               userColourElevFloorDeg(), userColourTauS(), userColourDoseSource());
+        if (n.phase_colour_state && !user_colour_own_key_only_armed_)
+            return fmt::format("the network key's constant column (network.phase_colour_state): sigma {:.1f} mm at "
+                               "birth, no decay, no process noise", 1000.0 * n.phase_colour_sigma_zen_m);
+        if (n.phase_colour_state)
+            return "none (network.phase_colour_state true, left out by network.closed_loop.user_colour_own_key_only)";
+        return "none";
+    }
+
     GnssConfig GnssConfig::deriveClosedLoopConsumerConfig() const {
         GnssConfig c = *this;
         const ClosedLoopConfig& cl = network_config_->closed_loop;
@@ -14336,6 +15809,21 @@ namespace GnssProcessor {
             c.ssr_drop_unrecorded_ = true;
         // The user's phase-colour state (estimation.phase_colour_state) lives on the consumer only.
         c.user_phase_colour_armed_ = estimation_phase_colour_state_;
+        // With network.closed_loop.user_colour_own_key_only the network's colour key stops arming a
+        // column at the user (phaseColourColumnArmed); the producer's configuration never has the mark.
+        c.user_colour_own_key_only_armed_ = cl.user_colour_own_key_only;
+        // The user's phase-colour dose: a set key replaces the network key's value at the user only
+        // (GnssConfig::userColourSigmaZenM and siblings); negative = unset, the network key's value.
+        c.user_colour_sigma_zen_m_    = cl.user_colour_sigma_zen_m;
+        c.user_colour_tau_s_          = cl.user_colour_tau_s;
+        c.user_colour_elev_floor_deg_ = cl.user_colour_elev_floor_deg;
+        // The receiver-satellite code-bias family (card RSCB) lives on the consumer only: the
+        // family's flag and the consumer-only mark that opens its network-mode gates.  Never set
+        // on the producer's configuration.
+        if (cl.rx_sat_code_bias && c.uncombined_enabled_) {
+            c.estimate_rx_sat_code_bias_   = true;
+            c.user_rx_sat_code_bias_armed_ = true;
+        }
         if (cl.drop_unrecorded_phase_bias)
             c.ssr_drop_unrecorded_phase_bias_ = true;
         // The same derivation for the presence edges of a held phase bias.
@@ -14426,6 +15914,11 @@ namespace GnssProcessor {
             c.innovation_screen_code_floor_m_ =
                 (cl.innovation_screen_code_floor_m >= 0.0) ? cl.innovation_screen_code_floor_m : 1.0;
         }
+        // The same derivation for the pre-update gross-error test.  Never cleared here: an
+        // explicit processing.gross_row_test on the base config is kept.  An unknown value
+        // reads as off, as the base config's parse does.
+        if (cl.gross_row_test == "measure" || cl.gross_row_test == "act")
+            c.gross_row_test_ = cl.gross_row_test;
         // The same derivation for the code-bias gap response.  Never cleared here: an
         // explicit processing.ssr_code_bias_gap_response on the base config is kept.  An
         // unknown value reads as off, as the base config's parse does; the two lengths are
@@ -14437,6 +15930,9 @@ namespace GnssProcessor {
             c.ssr_code_bias_gap_window_ep_ =
                 (cl.code_bias_gap_window_ep >= 1) ? cl.code_bias_gap_window_ep : 120;
         }
+        // Its test's antenna corrections, the same way: an explicit
+        // processing.ssr_code_bias_gap_antenna on the base config is kept.
+        if (cl.code_bias_gap_antenna) c.ssr_code_bias_gap_antenna_ = true;
         // The canonical-signal rule is a network-side lever.  The derived
         // consumer is a full copy of the producer config and runs its own PppModel, so
         // without this line processing.canonical_signal_rule would silently re-decide
@@ -14490,6 +15986,13 @@ namespace GnssProcessor {
             c.ar_active_systems_ = cl.ar_active_systems;
         if (!cl.consumer_undifferenced)
             c.ar_wl_only_ = cl.ar_wl_only;   // BSSD consumer takes the harness's WL-only choice
+        return c;
+    }
+
+    GnssConfig GnssConfig::deriveStationUserConfig(const std::filesystem::path& rinex_path) const {
+        GnssConfig c = deriveClosedLoopConsumerConfig();
+        c.observation_path_ = rinex_path;    // the station's header seeds its antenna and approximate position
+        c.process_noise_.position = 0.0;     // a still user: one position for the whole proof
         return c;
     }
 
@@ -14607,11 +16110,13 @@ namespace GnssProcessor {
                     && ev.kind != "oracle_pin" && ev.kind != "fixed_cycle_plant"
                     && ev.kind != "ring_fix_plant"
                     && ev.kind != "sat_health" && ev.kind != "station_step"
-                    && ev.kind != "code_step") {
+                    && ev.kind != "code_step" && ev.kind != "doppler_scale"
+                    && ev.kind != "noise" && ev.kind != "antenna_move" && ev.kind != "withhold") {
                     log->error("Config: {}.kind '{}' is not one of slip | outage | "
                                "anchor_handover | arc_erase | sat_clock_step | "
                                "rx_clock_step | oracle_pin | fixed_cycle_plant | "
-                               "ring_fix_plant | sat_health | station_step | code_step.",
+                               "ring_fix_plant | sat_health | station_step | code_step | "
+                               "doppler_scale | noise | antenna_move | withhold.",
                                where, ev.kind);
                     return false;
                 }
@@ -14634,17 +16139,51 @@ namespace GnssProcessor {
                 ev.flag_lli     = el.value("flag_lli", false);
                 ev.duration_s   = el.value("duration_s", 0.0);
                 ev.step_m       = el.value("step_m", 0.0);
+                ev.factor       = el.value("factor", 1.0);
                 ev.scope        = el.value("scope", std::string{});
                 ev.sigma_m      = el.value("sigma_m", 1.0e-4);
                 ev.east_m       = el.value("east_m", 0.0);
                 ev.north_m      = el.value("north_m", 0.0);
                 ev.up_m         = el.value("up_m", 0.0);
+                ev.code_sigma_m  = el.value("code_sigma_m", 0.0);
+                ev.phase_sigma_m = el.value("phase_sigma_m", 0.0);
+                ev.ramp_s        = el.value("ramp_s", 0.0);
+                // antenna_move's table: rows of four numbers [seconds after tow, east, north, up].
+                // A row of another shape is refused here, whatever the kind, so that a table that
+                // loaded is one the injector can read.
+                if (el.contains("table")) {
+                    const auto& tab = el["table"];
+                    if (!tab.is_array()) {
+                        log->error("Config: {}.table must be an array of rows [seconds after tow, east_m, "
+                                   "north_m, up_m].", where);
+                        return false;
+                    }
+                    for (const auto& r : tab) {
+                        if (!r.is_array() || r.size() != 4 || !r[0].is_number() || !r[1].is_number()
+                            || !r[2].is_number() || !r[3].is_number()) {
+                            log->error("Config: {}.table has a row that is not four numbers [seconds after "
+                                       "tow, east_m, north_m, up_m].", where);
+                            return false;
+                        }
+                        ev.table.push_back({ r[0].get<double>(), r[1].get<double>(), r[2].get<double>(),
+                                             r[3].get<double>() });
+                    }
+                }
 
                 auto need = [&](bool ok, const char* what) {
                     if (!ok) log->error("Config: {} (kind '{}') requires {}.",
                                         where, ev.kind, what);
                     return ok;
                 };
+                // The satellite scope of code_step and noise: one satellite ("G05"), "all", or a
+                // constellation's letter ("G").
+                const auto satScope = [](const std::string& s) {
+                    return s.size() >= 2 || (s.size() == 1 && systemFromName(s) != System::Unknown);
+                };
+                // A ramp length or a table read by no other kind is refused rather than ignored.
+                if (ev.kind != "antenna_move"
+                    && !need(ev.table.empty() && ev.ramp_s == 0.0,
+                             "no 'table' and no 'ramp_s' (both belong to antenna_move)")) return false;
                 if (ev.kind == "slip") {
                     if (!need(!ev.station.empty(), "a station")) return false;
                     if (!need(!ev.sat.empty(), "a sat")) return false;
@@ -14704,6 +16243,47 @@ namespace GnssProcessor {
                         return false;
                     if (!need(ev.duration_s >= 0.0 && std::isfinite(ev.duration_s),
                               "a duration_s >= 0 (0 = to the run end)")) return false;
+                } else if (ev.kind == "antenna_move") {
+                    // The observations of one station shifted by the range change of a moved
+                    // antenna (local East, North, Up), as a step, a ramp or a table of rows.
+                    if (!need(!ev.station.empty(), "a station")) return false;
+                    if (!need(ev.sat.empty() && ev.signal.empty(),
+                              "no 'sat' and no 'signal' (the antenna is the station's, every satellite "
+                              "and signal moves)")) return false;
+                    if (ev.mode.empty()) ev.mode = "step";
+                    if (!need(ev.mode == "step" || ev.mode == "ramp" || ev.mode == "table",
+                              "mode 'step' (the default), 'ramp' or 'table'")) return false;
+                    const bool vec_finite = std::isfinite(ev.east_m) && std::isfinite(ev.north_m)
+                                            && std::isfinite(ev.up_m);
+                    const bool vec_zero = ev.east_m == 0.0 && ev.north_m == 0.0 && ev.up_m == 0.0;
+                    if (ev.mode == "table") {
+                        if (!need(!ev.table.empty(), "a non-empty 'table' (mode 'table')")) return false;
+                        if (!need(vec_finite && vec_zero && ev.ramp_s == 0.0,
+                                  "no east_m / north_m / up_m and no ramp_s (a table carries its own "
+                                  "displacement)")) return false;
+                        double prev = 0.0;
+                        for (const auto& r : ev.table) {
+                            if (!need(std::isfinite(r[0]) && std::isfinite(r[1]) && std::isfinite(r[2])
+                                          && std::isfinite(r[3]),
+                                      "table rows of finite numbers")) return false;
+                            if (!need(r[0] >= prev,
+                                      "table seconds after tow that are not negative and not decreasing"))
+                                return false;
+                            prev = r[0];
+                        }
+                    } else {
+                        if (!need(ev.table.empty(), "no 'table' (mode 'step' or 'ramp')")) return false;
+                        if (!need(vec_finite && !vec_zero,
+                                  "a finite, non-zero east_m / north_m / up_m (metres)")) return false;
+                        if (ev.mode == "ramp") {
+                            if (!need(std::isfinite(ev.ramp_s) && ev.ramp_s > 0.0,
+                                      "a positive ramp_s (mode 'ramp')")) return false;
+                        } else if (!need(ev.ramp_s == 0.0, "no ramp_s (mode 'step')")) {
+                            return false;
+                        }
+                    }
+                    if (!need(ev.duration_s >= 0.0 && std::isfinite(ev.duration_s),
+                              "a duration_s >= 0 (0 = the antenna stays moved to the run end)")) return false;
                 } else if (ev.kind == "anchor_handover") {
                     if (!need(!ev.sat.empty(), "a sat")) return false;
                     if (ev.signal.empty()) ev.signal = "all";
@@ -14736,11 +16316,51 @@ namespace GnssProcessor {
                     if (!need(!ev.sat.empty(), "a sat")) return false;
                     if (!need(ev.step_m != 0.0, "a non-zero step_m")) return false;
                 } else if (ev.kind == "code_step") {
-                    // A gross code error on one line of sight: the code observables of one
-                    // satellite at one station, inside a window; the phase is untouched.
+                    // A code error at one station, the phase untouched: on one line of sight (a
+                    // gross code error), or on every satellite or one constellation's, on every code
+                    // signal or one (a receiver code bias step; a clock step seen by the code alone).
                     if (!need(!ev.station.empty(), "a station")) return false;
-                    if (!need(!ev.sat.empty() && ev.sat != "all", "one sat")) return false;
+                    if (!need(satScope(ev.sat),
+                              "a sat: one satellite (\"G05\"), \"all\" or a constellation's letter (\"G\")"))
+                        return false;
+                    if (!need(ev.signal.empty() || ev.signal == "all"
+                                  || (ev.signal.size() == 3 && ev.signal[0] == 'C'),
+                              "a CODE signal (\"C1C\"), 'all', or none")) return false;
                     if (!need(ev.step_m != 0.0, "a non-zero step_m")) return false;
+                    if (!need(ev.duration_s >= 0.0 && std::isfinite(ev.duration_s),
+                              "a duration_s >= 0 (0 = to the run end)")) return false;
+                } else if (ev.kind == "noise") {
+                    // A receiver noisier than its weights: white noise on the code and the phase of
+                    // one station, every satellite (or one, or one constellation's), every signal or one.
+                    if (!need(!ev.station.empty(), "a station")) return false;
+                    if (ev.sat.empty()) ev.sat = "all";
+                    if (!need(satScope(ev.sat),
+                              "a sat: one satellite (\"G05\"), \"all\" (the default) or a constellation's "
+                              "letter (\"G\")")) return false;
+                    if (!need(ev.signal.empty() || ev.signal == "all"
+                                  || (ev.signal.size() == 3 && (ev.signal[0] == 'C' || ev.signal[0] == 'L')),
+                              "a CODE or PHASE signal (\"C1C\", \"L1C\"), 'all', or none")) return false;
+                    if (!need(std::isfinite(ev.code_sigma_m) && std::isfinite(ev.phase_sigma_m)
+                                  && ev.code_sigma_m >= 0.0 && ev.phase_sigma_m >= 0.0
+                                  && (ev.code_sigma_m > 0.0 || ev.phase_sigma_m > 0.0),
+                              "a code_sigma_m and a phase_sigma_m >= 0 (metres), one of them positive"))
+                        return false;
+                    if (!need(ev.signal.size() != 3
+                                  || (ev.signal[0] == 'C' ? ev.code_sigma_m > 0.0 : ev.phase_sigma_m > 0.0),
+                              "a positive sigma of its signal's type (code_sigma_m for a C code, "
+                              "phase_sigma_m for an L code)")) return false;
+                    if (!need(ev.duration_s >= 0.0 && std::isfinite(ev.duration_s),
+                              "a duration_s >= 0 (0 = to the run end)")) return false;
+                } else if (ev.kind == "doppler_scale") {
+                    // A band that holds another band's measurements, in its Doppler alone.
+                    if (!need(!ev.station.empty(), "a station")) return false;
+                    if (!need(ev.sat.size() == 1 && systemFromName(ev.sat) != System::Unknown,
+                              "a constellation's letter as its sat (\"E\")")) return false;
+                    if (!need(ev.signal.size() == 2 && ev.signal[0] == 'D' && ev.signal[1] >= '1'
+                                  && ev.signal[1] <= '9',
+                              "a band's Doppler as its signal (\"D5\")")) return false;
+                    if (!need(std::isfinite(ev.factor) && ev.factor > 0.0 && ev.factor != 1.0,
+                              "a positive factor other than 1")) return false;
                     if (!need(ev.duration_s > 0.0, "a positive duration_s")) return false;
                 } else if (ev.kind == "fixed_cycle_plant") {
                     // A wrong integer planted in the ledger of fixed
@@ -14805,6 +16425,16 @@ namespace GnssProcessor {
                                    "than the operator wrote.", where);
                         return false;
                     }
+                } else if (ev.kind == "withhold") {
+                    // The end of whole epochs: no station, satellite or signal narrows it.
+                    if (!need(ev.station.empty() && ev.sat.empty() && ev.signal.empty(),
+                              "no 'station', no 'sat' and no 'signal' (the whole epoch ends)")) return false;
+                    if (!need(ev.mode == "datum_failed" || ev.mode == "gate_withheld" || ev.mode == "solve_failed"
+                                  || ev.mode == "we_restore_failed" || ev.mode == "sigma0_withheld",
+                              "a mode: 'datum_failed' | 'gate_withheld' | 'solve_failed' | 'we_restore_failed' | "
+                              "'sigma0_withheld' (the exit the epoch ends through)")) return false;
+                    if (!need(ev.duration_s >= 0.0 && std::isfinite(ev.duration_s),
+                              "a duration_s >= 0 (0 = one epoch)")) return false;
                 } else {   // rx_clock_step: the exact dual of sat_clock_step
                     if (!need(!ev.station.empty(), "a station")) return false;
                     if (!need(ev.step_m != 0.0, "a non-zero step_m")) return false;

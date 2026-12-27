@@ -1,263 +1,87 @@
 /**
  * @file RealTimeEngineSlipQc.cpp
- * @brief Cycle-slip detection and repair for RealTimeEngine::processEpoch.
+ * @brief Cycle-slip detection and repair for RealTimeEngine::processEpoch: the main step.
  *
- * The largest single seam.  Roughly two thirds of it is reachable only with
- * estimation.cycle_slip.turbo_edit armed (the TurboEdit joint MW+GF repair
- * and the soft-LLI gap bridge); the remainder is the MW mandate path that
- * every real-time run takes.
+ * detectAndRepairSlips owns the order of the slip tests; resetMandatedSlips_ is the MW mandate path that every
+ * real-time run takes.
+ *
+ * What else it calls has a file each: the TurboEdit joint MW+GF repair with the resolution of the soft loss-of-lock
+ * bridge's holds (RealTimeEngineTurboEdit.cpp), the three-carrier test (RealTimeEngineThreeCarrier.cpp), the
+ * geometry-free jump and the pair step (RealTimeEngineGfJump.cpp).  The response to a wind-up restart, which the
+ * driver calls next, is RealTimeEngineWindUpRestart.cpp.
  */
 
 #include "realtime/RealTimeEngine.hpp"
+#include "realtime/TurboEditEpoch.hpp"
+
 #include "common/GnssIdentity.hpp"
+#include "common/SignalBand.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "math/TimeUtils.hpp"
-#include "common/PppUtils.hpp"
-#include "network/slip/ThreeCarrier.hpp"      // the combination, the arc state and the counters (one owner)
-#include "network/slip/GfArcJump.hpp"         // gfArcJumpLooCentreScale (the warm form's centre)
-#include "network/qc/CrossSectionTest.hpp"    // the small cross-section (the cold form)
-#include "math/StudentT.hpp"
+#include "network/slip/ThreeCarrier.hpp"  // the three-carrier test's result
+#include "realtime/GfJumpUser.hpp"        // the geometry-free jump test's result
+#include "slip/GfJumpWitness.hpp"         // what the other phases say to a geometry-free flag
+#include "slip/PairStepDetector.hpp"      // the step test on two phases of one frequency
+
+#include <Eigen/Dense>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace GnssProcessor {
 
+/// Whether a satellite is the BSSD pivot for its constellation.  The
+/// pivot's SD ambiguity is fixed at 0, so an in-frame integer shift has no
+/// meaning there and a pivot LLI needs a handover instead.
+bool RealTimeEngine::isBssdPivot_(const std::string& sat) const {
+    if (!config_.enableBetweenSatelliteSd()) return false;
+    const auto& pivots = meas_model_->getBssdPivotSatellites();
+    auto it = pivots.find(systemName(systemOfSat(sat)));
+    return it != pivots.end() && it->second == sat;
+}
+
 /**
- * @brief Cycle-slip detection / repair (MW + TurboEdit + soft-LLI bridge), run pre-estimation.
+ * @brief The default ambiguity reset of every mandate that the TurboEdit step did not handle.
  *
- * Relocated verbatim from the pre-cut RealTimeEngine::processEpoch
- * (frozen lines 1371-1631); see scripts/rt_seam_verify.py.
+ * Default reset path for everything TurboEdit did not handle.  LLI
+ * mandates (empty signal pair) reset, because a loss of lock is
+ * authoritative; the one exception is a satellite the soft-LLI bridge
+ * restored this epoch.  Pair slips on a TurboEdit-handled satellite are
+ * skipped to keep its per-signal repair, and a mandate whose own signal
+ * the code-domain veto adjudicated clean is skipped to keep the phase
+ * ambiguity, which is taken to be unslipped.  The per-mandate-signal test
+ * is the same as CycleSlipManager's signalFromAmbiguityKey rule: a
+ * mandate from a pair outside the GF solve still resets its
+ * unadjudicated signal, and a combined-IF amb_key (suffix "L1C_L2W")
+ * never matches the raw-signal clean set, so the IF ambiguity resets,
+ * as in post-processing.
+ *
+ * @param ctx          Epoch context (read).
+ * @param slip_results The MW detector's mandates of the epoch.
+ * @param epoch_now_s  The epoch's continuous GPS time (s).
+ * @param te           What the TurboEdit step decided.
+ * @param tc_link      The three-carrier test's results, by satellite (empty with that test off).
+ * @param tc_mw_sats   Out: the satellites of that test which an MW mandate resets.
  */
-void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
+void RealTimeEngine::resetMandatedSlips_(const RtEpochContext& ctx, const std::vector<MwSlipResult>& slip_results,
+                                         double epoch_now_s, const TurboEditEpoch& te,
+                                         const std::map<std::string, ThreeCarrierLinkEpoch>& tc_link,
+                                         std::set<std::string>& tc_mw_sats) {
     auto log = log_manager_.getLogger("rt_engine");
     const std::string& epoch_prefix = ctx.epoch_prefix;
-    const GnssTime& current_time = ctx.current_time;
-    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
-    const double dt = ctx.dt;
-
-    const auto slip_results = mw_slip_detector_->detectLargeMwResets(modeled_obs);
-    // Every flagged MW sample in the default log, with its identity: a slip (a reset follows) or, under
-    // estimation.cycle_slip.mw_zero_slip_is_outlier, an outlier with no slip.
-    for (const auto& e : mw_slip_detector_->drainLaneEvents())
-        log->info("{}MW {} {} {}/{}: |dev| {:.3f} m, threshold {:.3f} m, lane {:.3f} m, estimate {}", epoch_prefix,
-                  e.slip ? "slip" : "outlier, no slip", e.satellite, e.sig1, e.sig2, std::abs(e.dev_m), e.thresh_m,
-                  e.lambda_m, e.estimate_known ? std::to_string(e.estimate) + " cycles" : std::string("unknown"));
     const double reset_std = config_.getAmbiguityStd();
-    const double epoch_now_s = TimeUtils::continuousGpsSeconds(current_time);
-
-    // The three-carrier test (card L5T2): its test stage before any reset, so the default loop below can read a
-    // code outlier; its response after the loop.  Empty and untouched with estimation.cycle_slip.three_carrier_m off.
     const bool tc_armed = config_.getCycleSlipConfig().three_carrier_m > 0;
     const bool tc_waveoff = tc_armed && config_.getCycleSlipConfig().three_carrier_code_outlier;
-    std::map<std::string, ThreeCarrierLinkEpoch> tc_link;
-    std::set<std::string> tc_mw_sats;
-    if (tc_armed) threeCarrierTest_(ctx, tc_link);
+    const std::set<std::string>& soft_lli_repaired = te.soft_lli_repaired;
+    const std::set<std::string>& turbo_handled_sats = te.handled_sats;
+    const std::map<std::string, std::set<std::string>>& code_clean_signals = te.code_clean_signals;
+    const std::set<std::string>& te_pending = te.pending_sats;
 
-    // Whether a satellite is the BSSD pivot for its constellation.  The
-    // pivot's SD ambiguity is fixed at 0, so an in-frame integer shift has no
-    // meaning there and a pivot LLI needs a handover instead.  Defined here so
-    // that both the TurboEdit block and the default LLI loop can use it.
-    auto isBssdPivot = [&](const std::string& sat) -> bool {
-        if (!config_.enableBetweenSatelliteSd()) return false;
-        const auto& pivots = meas_model_->getBssdPivotSatellites();
-        auto it = pivots.find(systemName(systemOfSat(sat)));
-        return it != pivots.end() && it->second == sat;
-    };
-
-    // --- Gap-hold registration (pre-pass) ---
-    // A phase signal that dropped out this epoch (no observation, no LLI)
-    // and has a recent converged snapshot is held instead of being pruned by
-    // the measurement model on its first miss: the held key is protected
-    // from pruning and excluded from the KF until the TurboEdit gap bridge
-    // adjudicates the outage when the signal returns (as in
-    // CycleSlipManager::detectAndRepair).  This must run before resolve() so
-    // that the resolver sees the signal as held-continuous from the first
-    // missing epoch.  No-op unless estimation.cycle_slip.turbo_edit_bridge_lli.
-    if (soft_lli_ && turbo_edit_resolver_ && soft_lli_->enabled())
-        soft_lli_->registerGapHolds(modeled_obs, *state_manager_,
-                                    isBssdPivot, *turbo_edit_resolver_,
-                                    epoch_now_s, epoch_prefix);
-
-    // Satellites whose soft-LLI-held ambiguities the bridge integer-repaired
-    // this epoch (snapshot + dN·λ in the pre-pass below).  Both the TurboEdit
-    // repair loop and the default reset loop skip them.
-    std::set<std::string> soft_lli_repaired;
-
-    // TurboEdit MW+GF joint repair (high-rate): pair the MW wide-lane
-    // integer with the geometry-free phase jump to split a dual-frequency
-    // slip into per-signal integer repairs (covariance preserved) and to
-    // catch the MW dN1==dN2 blind spot.  Satellites it handles are skipped
-    // by the default reset loop below; everything else falls back to a
-    // plain ambiguity reset (the real-time behavior without TurboEdit).
-    std::set<std::string> turbo_handled_sats;
-    // MW-only code-domain events (GF positively stable): per-satellite phase
-    // signals the resolver adjudicated clean.  The default reset loop below
-    // skips a non-LLI MW mandate when the mandate's own signal (the amb_key
-    // suffix) is adjudicated clean.  The test is per mandate signal, the same
-    // rule as the post-processing CycleSlipManager, so a mandate on a pair
-    // outside the GF solve (arc in warm-up, per-signal dropout) still resets
-    // its unadjudicated signal.
-    std::map<std::string, std::set<std::string>> code_clean_signals;
-    // Satellites with a WL-settle deferral pending (bridged adjudication
-    // waiting on the post-restart MW mean): mandates suppressed, holds
-    // kept alive.  Filled inside the turbo block, consumed by the
-    // default reset loop below.
-    std::set<std::string> te_pending;
-    if (turbo_edit_resolver_) {
-        // The clean-pair set gates the resolver's GF-only equal-slip
-        // split on positive MW evidence rather than on MW silence alone
-        // (a WL-locked arc absorbs real slips without emitting a result);
-        // the across-gap WL evidence feeds the bridged solve's WL-settle
-        // deferral.
-        const auto te = turbo_edit_resolver_->resolve(
-            slip_results, mw_slip_detector_->getEpochCleanPairs(),
-            modeled_obs, dt,
-            mw_slip_detector_->getAcrossGapWlEvidence(epoch_now_s));
-        te_pending = te.pending_sats;
-
-        // WL-settle deferral: the still-slipped phase of a pending satellite
-        // stays out of the filter while the resolver waits, so holds are
-        // registered for its recently converged phase signals (idempotent;
-        // the held keys feed the KF exclusion and prune protection).
-        // Pivots are excluded, as elsewhere; their deferral runs until the
-        // resolver's timeout reset.
-        if (soft_lli_) {
-            for (const auto& psat : te.pending_sats) {
-                if (isBssdPivot(psat)) {
-                    log->warn("{}TurboEdit WL-settle pending for BSSD "
-                              "pivot {} — holds unavailable for a pivot; "
-                              "deferral will run to its timeout-reset",
-                              epoch_prefix, psat);
-                    continue;
-                }
-                soft_lli_->registerHold(psat, {}, *turbo_edit_resolver_,
-                                        epoch_now_s, epoch_prefix);
-            }
-        }
-
-        // Soft-LLI bridge resolution (pre-pass): apply snapshot + dN·λ
-        // covariance-restoring repairs to any held ambiguities the bridge
-        // resolved this epoch.  This runs before the per-signal repair loop,
-        // because x += dN·λ applied to a held satellite's reset value would
-        // be wrong.  Both loops below skip the repaired satellites.  No-op
-        // unless something is held (estimation.cycle_slip.turbo_edit_bridge_lli).
-        if (soft_lli_ && !soft_lli_->empty()) {
-            int n_rep = 0, n_res = 0;
-            const SoftLliBridge::ResetFn reset_fn =
-                [&](const std::string& key, const std::string& /*sat*/,
-                    const std::string& /*sig*/) {
-                    state_manager_->resetAmbiguity(key, reset_std);
-                };
-            soft_lli_->resolveHolds(te, *turbo_edit_resolver_, modeled_obs,
-                                    *state_manager_, epoch_now_s, epoch_prefix,
-                                    soft_lli_repaired, n_rep, n_res, reset_fn);
-            turbo_handled_sats.insert(soft_lli_repaired.begin(),
-                                      soft_lli_repaired.end());
-        }
-
-        // Confident per-signal integer repairs (additive, covariance preserved).
-        // The BSSD pivot's SD ambiguity is fixed at 0, so an integer shift has
-        // no meaning there; the pivot is reset instead, and the KF
-        // coherent-disturbance detector or forwardKfPivotHandovers drives the
-        // re-referencing.
-        for (const auto& r : te.repairs) {
-            if (soft_lli_repaired.count(r.satellite)) continue;  // restored above
-            const std::string key = StateKeys::makeAmbiguityKey(r.satellite, r.signal);
-            const int idx = state_manager_->getAmbiguityIndex(key);
-            if (idx < 0) continue;
-            if (isBssdPivot(r.satellite)) {
-                state_manager_->resetAmbiguity(key, reset_std);
-                log->info("{}TurboEdit repair refused for {} {} (BSSD pivot); reset",
-                          epoch_prefix, r.satellite, r.signal);
-            } else if (!(r.lambda > 0.0)) {
-                state_manager_->resetAmbiguity(key, reset_std);
-                log->info("{}TurboEdit repair refused for {} {} (invalid wavelength); reset",
-                          epoch_prefix, r.satellite, r.signal);
-            } else {
-                Eigen::VectorXd x = state_manager_->getStateVector();
-                const double prev = x(idx);
-                x(idx) += static_cast<double>(r.dN) * r.lambda;
-                state_manager_->setStateVector(x);
-                state_manager_->noteAmbiguityDiscontinuity(key);
-                log->info("{}TurboEdit REPAIR {} {}: dN={:+d} cyc, delta={:+.4f} m, "
-                          "x: {:.4f} -> {:.4f} (covariance preserved)",
-                          epoch_prefix, r.satellite, r.signal, r.dN,
-                          static_cast<double>(r.dN) * r.lambda, prev, x(idx));
-            }
-            turbo_handled_sats.insert(r.satellite);
-        }
-
-        // Satellites the GF jump flagged but could not resolve (iono
-        // disturbed / non-integer split): reset their phase ambiguities.
-        for (const auto& sat : te.reset_sats) {
-            const PppObservation* obs = nullptr;
-            for (const auto& o : modeled_obs)
-                if (o.satellite == sat) { obs = &o; break; }
-            if (!obs) continue;
-            for (const auto& [sig, val] : obs->observed) {
-                (void)val;
-                if (obsTypeOf(sig) != ObsType::Phase) continue;
-                if (isIonoFreePairLabel(sig)) continue;
-                const std::string key = StateKeys::makeAmbiguityKey(sat, sig);
-                if (state_manager_->getAmbiguityIndex(key) < 0) continue;
-                state_manager_->resetAmbiguity(key, reset_std);
-            }
-            turbo_handled_sats.insert(sat);
-        }
-
-        // MW-only code-domain events: MW flagged, but the GF phase was
-        // positively stable under trusted conditions, so the event is in the
-        // code observable (multipath, NLOS, DLL stress) and not in the phase.
-        // The adjudicated-clean signals are recorded so that the default loop
-        // below skips the mandated phase reset; no state is changed here.  A
-        // real slip vetoed in error is a null-line pair that puts at least
-        // |4·λ1| ≈ 0.76 m into the phase innovation at this epoch's update;
-        // the KF residual-gate reset (and the MW/TurboEdit arc clear that
-        // follows it below) catches that case.
-        for (const auto& ce : te.code_events) {
-            code_clean_signals[ce.satellite].insert(ce.sig1);
-            code_clean_signals[ce.satellite].insert(ce.sig2);
-            log->info("{}TurboEdit code-domain event {} {}/{}: MW flagged "
-                      "(dN_WL={:+d}{}) but GF stable (|TD2|={:.4f} m <= "
-                      "{:.4f} m) — phase reset suppressed (KF residual "
-                      "gate is the backstop)",
-                      epoch_prefix, ce.satellite, ce.sig1, ce.sig2,
-                      ce.dN_wl, ce.wl_known ? "" : ", integer unknown",
-                      ce.td2_m, ce.zero_gate_m);
-        }
-
-        // Gap-bridge moot attributions (across-gap slip already absorbed
-        // by the prune-and-reseed on the signal's return) and clean
-        // adjudications (dN == 0 partners) share the code-event caller
-        // semantic: suppress the mandate, touch nothing.
-        for (const auto& [msat, sigs] : te.moot_signals) {
-            code_clean_signals[msat].insert(sigs.begin(), sigs.end());
-            for (const auto& s : sigs)
-                log->info("{}TurboEdit bridged moot adjudication {} {}: "
-                          "across-gap slip already absorbed by the fresh "
-                          "reseed — phase reset suppressed",
-                          epoch_prefix, msat, s);
-        }
-        for (const auto& [csat, sigs] : te.clean_signals)
-            code_clean_signals[csat].insert(sigs.begin(), sigs.end());
-    }
-
-    // Default reset path for everything TurboEdit did not handle.  LLI
-    // mandates (empty signal pair) reset, because a loss of lock is
-    // authoritative; the one exception is a satellite the soft-LLI bridge
-    // restored this epoch.  Pair slips on a TurboEdit-handled satellite are
-    // skipped to keep its per-signal repair, and a mandate whose own signal
-    // the code-domain veto adjudicated clean is skipped to keep the phase
-    // ambiguity, which is taken to be unslipped.  The per-mandate-signal test
-    // is the same as CycleSlipManager's signalFromAmbiguityKey rule: a
-    // mandate from a pair outside the GF solve still resets its
-    // unadjudicated signal, and a combined-IF amb_key (suffix "L1C_L2W")
-    // never matches the raw-signal clean set, so the IF ambiguity resets,
-    // as in post-processing.
     for (const auto& sr : slip_results) {
         const bool is_lli = sr.sig1.empty() || sr.sig2.empty();
         std::string sat = sr.satellite;
@@ -292,8 +116,8 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
             const auto tit = tc_link.find(sat);
             if (tc_waveoff && tit != tc_link.end() && tit->second.tested && !tit->second.d_flag && !tit->second.step_resolved
                 && !tit->second.lli12 && !tit->second.lli5) {
-                ++tc_counters_.code_outliers;
-                ++tc_counters_.code_outlier_by_signal[sr.sig1 + "_" + sr.sig2];
+                ++three_carrier_.counters.code_outliers;
+                ++three_carrier_.counters.code_outlier_by_signal[sr.sig1 + "_" + sr.sig2];
                 log->info("{}Three-carrier: MW mandate {} ({}/{}) is a code outlier (phase test quiet, p {:.2e}); "
                           "phase kept", epoch_prefix, sr.amb_key, sr.sig1, sr.sig2, tit->second.p);
                 noteConsumerSatEvent_(sat + "|" + sr.sig1, "tc_code_outlier");
@@ -317,7 +141,7 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
         // reset here.  The hold records the pre-gap snapshot values and
         // marks the signals held-continuous in the resolver.
         if (is_lli && turbo_edit_resolver_) {
-            if (soft_lli_ && !isBssdPivot(sat) &&
+            if (soft_lli_ && !isBssdPivot_(sat) &&
                 soft_lli_->qualifies(sat, epoch_now_s)) {
                 soft_lli_->registerHold(sat, { sr.amb_key },
                                         *turbo_edit_resolver_, epoch_now_s,
@@ -328,347 +152,95 @@ void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
             }
         }
     }
+}
+
+/**
+ * @brief Cycle-slip detection / repair (MW + TurboEdit + soft-LLI bridge), run pre-estimation.
+ *
+ * The order: the tests that run before any reset, the bridge's gap holds, the TurboEdit repair, the default resets,
+ * the responses of those tests, then the pair-step test with its own.
+ */
+void RealTimeEngine::detectAndRepairSlips(RtEpochContext& ctx) {
+    auto log = log_manager_.getLogger("rt_engine");
+    const std::string& epoch_prefix = ctx.epoch_prefix;
+    const GnssTime& current_time = ctx.current_time;
+    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
+    const double dt = ctx.dt;
+
+    const auto slip_results = mw_slip_detector_->detectLargeMwResets(modeled_obs);
+    // Every flagged MW sample in the default log, with its identity: a slip (a reset follows) or, under
+    // estimation.cycle_slip.mw_zero_slip_is_outlier, an outlier with no slip.
+    for (const auto& e : mw_slip_detector_->drainLaneEvents())
+        log->info("{}MW {} {} {}/{}: |dev| {:.3f} m, threshold {:.3f} m, lane {:.3f} m, estimate {}", epoch_prefix,
+                  e.slip ? "slip" : "outlier, no slip", e.satellite, e.sig1, e.sig2, std::abs(e.dev_m), e.thresh_m,
+                  e.lambda_m, e.estimate_known ? std::to_string(e.estimate) + " cycles" : std::string("unknown"));
+    // Under estimation.cycle_slip.lli_taken_signals_only: each satellite whose loss-of-lock bits reset nothing.
+    for (const auto& e : mw_slip_detector_->drainPassedOverLockLosses())
+        log->info("{}Loss of lock on a signal not taken: {} {}, no reset", epoch_prefix, e.satellite, e.signals);
+    // Under estimation.cycle_slip.lli_one_band_reset: each satellite reset without a wide-lane pair, with the sigma its
+    // ambiguity had (read here, before any reset).
+    const auto sigma_of = [this](const std::string& amb_key) {
+        const int idx = state_manager_->getAmbiguityIndex(amb_key);
+        return idx < 0 ? std::numeric_limits<double>::quiet_NaN()
+                       : std::sqrt(std::max(0.0, state_manager_->getStateVariance(idx)));
+    };
+    for (const auto& e : mw_slip_detector_->drainOneBandLockLosses(sigma_of))
+        log->info("{}{}", epoch_prefix, MwSlipDetector::oneBandLockLossText(e));
+    const double epoch_now_s = TimeUtils::continuousGpsSeconds(current_time);
+
+    // The three-carrier test (card L5T2): its test stage before any reset, so the default resets can read a
+    // code outlier; its response after them.  Empty and untouched with estimation.cycle_slip.three_carrier_m off.
+    const bool tc_armed = config_.getCycleSlipConfig().three_carrier_m > 0;
+    std::map<std::string, ThreeCarrierLinkEpoch> tc_link;
+    std::set<std::string> tc_mw_sats;
+    if (tc_armed) threeCarrierTest_(ctx, tc_link);
+    // The geometry-free jump test (card GFU): its test stage before any reset, its response after the resets.
+    // Empty and untouched with estimation.cycle_slip.gf_jump_m off.
+    const bool gfu_armed = config_.getCycleSlipConfig().gf_jump_m > 0;
+    std::map<std::string, GfJumpUserLinkEpoch> gfu_link;
+    if (gfu_armed) gfJumpTest_(ctx, gfu_link);
+    // The satellites' other phases, which its response asks (estimation.cycle_slip.gf_jump_witness).
+    if (GfJumpWitness::armed(config_.getCycleSlipConfig()))
+        gf_jump_.witness.advance(modeled_obs, epoch_now_s, dt, ctx.gap_detected,
+                                  config_.getCycleSlipConfig().lli_slip_mask);
+
+    // --- Gap-hold registration (pre-pass) ---
+    // A phase signal that dropped out this epoch (no observation, no LLI)
+    // and has a recent converged snapshot is held instead of being pruned by
+    // the measurement model on its first miss: the held key is protected
+    // from pruning and excluded from the KF until the TurboEdit gap bridge
+    // adjudicates the outage when the signal returns (as in
+    // CycleSlipManager::detectAndRepair).  This must run before resolve() so
+    // that the resolver sees the signal as held-continuous from the first
+    // missing epoch.  No-op unless estimation.cycle_slip.turbo_edit_bridge_lli.
+    if (soft_lli_ && turbo_edit_resolver_ && soft_lli_->enabled())
+        soft_lli_->registerGapHolds(modeled_obs, *state_manager_,
+                                    [this](const std::string& sat) { return isBssdPivot_(sat); },
+                                    *turbo_edit_resolver_,
+                                    epoch_now_s, epoch_prefix);
+
+    // The TurboEdit repair, then the plain reset of everything it did not handle.
+    TurboEditEpoch te;
+    turboEditStep_(ctx, slip_results, epoch_now_s, te);
+    resetMandatedSlips_(ctx, slip_results, epoch_now_s, te, tc_link, tc_mw_sats);
 
     // The three-carrier response (card L5T2).
     if (tc_armed) threeCarrierRespond_(ctx, tc_link, tc_mw_sats);
 
+    // The geometry-free jump response (card GFU), then the pair-step test.  Each counts its resets of a satellite that
+    // another test resets at this epoch: one with an MW or LLI mandate; for the pair step also one the geometry-free
+    // test resets.
+    const bool pair_step_armed = PairStepDetector::armed(config_.getCycleSlipConfig());
+    if (gfu_armed || pair_step_armed) {
+        std::set<std::string> reset_sats;
+        for (const auto& sr : slip_results)
+            reset_sats.insert(sr.satellite.empty() ? sr.amb_key.substr(0, sr.amb_key.find('_')) : sr.satellite);
+        if (gfu_armed) reset_sats.merge(gfJumpRespond_(ctx, gfu_link, reset_sats));
+        if (pair_step_armed) testPairSteps_(ctx, reset_sats);
+    }
+
     // Advance the soft-LLI measured-spacing marker for the high-rate gate.
     if (soft_lli_) soft_lli_->advanceEpoch(epoch_now_s);
-}
-
-// =====================================================================
-// The three-carrier slip test at the user (card L5T2; estimation.cycle_slip.three_carrier_m)
-// =====================================================================
-//
-// The network's test (network/slip/ThreeCarrier.hpp) at one receiver: D = IF(L1,L2) - IF(L1,L5) per GPS satellite
-// with phase on bands 1, 2 and 5; the step's centre is the receiver's other three-band satellites' leave-one-out
-// median (it takes out the receiver clock's and L5 bias's common part); the scale is the satellite's own variance
-// over its last m unflagged values (Student t, m degrees of freedom).  Before that (the cold form) the step is
-// tested by the small cross-section (network/qc/CrossSectionTest.hpp): against the mean of the receiver's other
-// three-band steps of the epoch, the scale pooled over the last epochs' others with the tested satellite left out,
-// Student t at the pool's degrees of freedom; it needs 3 three-band satellites where the median-and-MAD fit of
-// the network needs 8, which a receiver of 5 or 6 never reaches.  The pool holds the epoch's candidate steps less
-// the flagged ones: a flagged step, a spike's return and the step that resolves a hold are left out of it, and within
-// the epoch the cold test runs in rounds, the largest refused step dropped before the rest are tested again, so
-// one slip does not refuse its neighbours through their mean.  The user's rule differs from the
-// network's in one place: the user has no ionosphere-free L1/L2 detector (no IF-TD), and its MW is blind to the
-// classes (1,1), (4,5) and (3,4) that D sees on L1/L2 alone, so a held step resets L1, L2 and L5 (reset, not
-// repair), where the network refloats L5 alone.
-
-namespace {
-
-constexpr double kTcUserNaN = std::numeric_limits<double>::quiet_NaN();
-
-char tcUserDigit(const std::string& sig) {
-    const auto s = SignalId::fromObsCode(System::GPS, sig);
-    return s ? s->digit : '\0';
-}
-
-double tcUserFreq(const std::string& sig) {
-    const auto s = SignalId::fromObsCode(System::GPS, sig);
-    return s ? s->frequencyHz(0) : kTcUserNaN;
-}
-
-struct TcUserStep {
-    std::string sat;
-    ThreeCarrierLinkEpoch out;
-    ThreeCarrierArc* arc{nullptr};
-    double d_m{kTcUserNaN};
-    double med{kTcUserNaN};
-    double s_cs{kTcUserNaN};
-    bool   adjacent{false};
-    bool   candidate{false};   ///< A step to test this epoch (not a spike's return, not resolving a hold).
-    bool   warm{false};        ///< Tested in the arc's own variance.
-    bool   tested{false};      ///< Tested (warm, or by a formed small cross-section).
-    bool   flag{false};        ///< p < kThreeCarrierAlpha.
-    double v{kTcUserNaN};      ///< The step about its centre (m).
-    double centre{kTcUserNaN}; ///< The centre (the others' median when warm, their mean when cold) (m).
-    double scale{kTcUserNaN};  ///< The scale of v (m).
-    double nu{kTcUserNaN};     ///< Degrees of freedom of the scale.
-    double z{kTcUserNaN};      ///< |v| / scale.
-};
-
-}  // namespace
-
-void RealTimeEngine::threeCarrierTest_(RtEpochContext& ctx, std::map<std::string, ThreeCarrierLinkEpoch>& out) {
-    const int m = config_.getCycleSlipConfig().three_carrier_m;
-    const std::vector<PppObservation>& modeled_obs = ctx.modeled_obs;
-    ThreeCarrierCounters& C = tc_counters_;
-    ++tc_epoch_idx_;
-    if (ctx.gap_detected) {
-        for (auto& [sat, arc] : tc_arcs_) { (void)sat; arc.own.clear(); arc.held = false; arc.last_epoch = -1; }
-        tc_small_pool_.epochs.clear();
-    }
-
-    // (1) D and its step for every three-band GPS satellite (the phases the user models, read raw in cycles).
-    std::vector<TcUserStep> S;
-    for (const PppObservation& obs : modeled_obs) {
-        const auto sid = SatId::parse(obs.satellite);
-        if (!sid || sid->sys != System::GPS) continue;
-        std::string sig[3];
-        for (const auto& [code, val] : obs.observed) {
-            (void)val;
-            if (obsTypeOf(code) != ObsType::Phase || isIonoFreePairLabel(code)) continue;
-            const char dg = tcUserDigit(code);
-            const int b = dg == '1' ? 0 : dg == '2' ? 1 : dg == '5' ? 2 : -1;
-            if (b >= 0 && sig[b].empty()) sig[b] = code;
-        }
-        if (sig[0].empty() || sig[1].empty() || sig[2].empty()) continue;
-        double ph[3];
-        bool ok = true;
-        int lli[3] = {0, 0, 0};
-        for (int b = 0; b < 3; ++b) {
-            const auto it = obs.raw_observed.find(sig[b]);
-            const double lam = 299792458.0 / tcUserFreq(sig[b]);
-            if (it == obs.raw_observed.end() || !std::isfinite(it->second) || !(lam > 0.0)) { ok = false; break; }
-            ph[b] = it->second * lam;
-            const auto li = obs.lli_flags.find(sig[b]);
-            lli[b] = li == obs.lli_flags.end() ? 0 : li->second;
-        }
-        if (!ok) continue;
-        ++C.arcs_seen;
-        TcUserStep st;
-        st.sat = obs.satellite;
-        for (int b = 0; b < 3; ++b) st.out.sig[b] = sig[b];
-        st.out.el = obs.elevation;
-        st.out.lli12 = ((lli[0] | lli[1]) & 1) != 0;
-        st.out.lli5  = (lli[2] & 1) != 0;
-        st.d_m = threeCarrierCombination(ph[0], ph[1], ph[2], tcUserFreq(sig[0]), tcUserFreq(sig[1]), tcUserFreq(sig[2]));
-        ThreeCarrierArc& arc = tc_arcs_[obs.satellite];
-        st.arc = &arc;
-        st.adjacent = arc.last_epoch >= 0 && arc.last_epoch == tc_epoch_idx_ - 1 && arc.sig1 == sig[0]
-                   && arc.sig2 == sig[1] && arc.sig5 == sig[2] && !st.out.lli12 && !st.out.lli5;
-        if (st.adjacent) {
-            st.out.y = st.d_m - arc.d_m;
-            ++C.steps;
-        } else if (arc.last_epoch >= 0) {
-            arc.own.clear();
-            arc.skip_next = false;
-            ++C.restarts;
-        }
-        S.push_back(std::move(st));
-    }
-    std::vector<double> y(S.size(), kTcUserNaN);
-    for (std::size_t k = 0; k < S.size(); ++k) y[k] = S[k].out.y;
-    for (std::size_t k = 0; k < S.size(); ++k)
-        if (std::isfinite(y[k])) gfArcJumpLooCentreScale(y, k, S[k].med, S[k].s_cs);
-    // (2) The tests, before any arc state changes.  Warm: the arc's own variance about the others' median.  Cold:
-    // the small cross-section in rounds; the pool's epoch holds the candidates' steps, and a flagged step leaves it.
-    const long long prev = tc_epoch_idx_ - 1;
-    CrossSectionSmallEpoch now;
-    for (TcUserStep& st : S) {
-        const ThreeCarrierArc& arc = *st.arc;
-        st.candidate = std::isfinite(st.out.y) && !arc.skip_next && !(arc.held && arc.held_epoch == prev);
-        now.ids.push_back(st.sat);
-        now.x.push_back(st.candidate ? st.out.y : kTcUserNaN);
-        if (!st.candidate || !std::isfinite(st.med) || arc.own.size() < static_cast<std::size_t>(m)) continue;
-        double ss = 0.0;
-        for (double x : arc.own) ss += x;
-        const double scale = std::sqrt(ss / static_cast<double>(arc.own.size()));
-        if (!(scale > 0.0)) continue;
-        st.warm = st.tested = true;
-        st.centre = st.med;
-        st.v = st.out.y - st.med;
-        st.scale = scale;
-        st.nu = static_cast<double>(m);
-        st.z = std::abs(st.v) / scale;
-        st.flag = StudentT::twoSidedTail(st.z, st.nu) < kThreeCarrierAlpha;
-        if (st.flag) now.x.back() = kTcUserNaN;
-    }
-    crossSectionSmallPush(tc_small_pool_, std::move(now));
-    std::vector<double>& pooled = tc_small_pool_.epochs.back().x;    // indexed as S
-    std::vector<std::size_t> cold;
-    for (std::size_t k = 0; k < S.size(); ++k)
-        if (S[k].candidate && !S[k].warm) cold.push_back(k);
-    while (!cold.empty()) {
-        std::size_t worst = cold.size();
-        for (std::size_t i = 0; i < cold.size(); ++i) {
-            TcUserStep& st = S[cold[i]];
-            const CrossSectionSmallTest r = crossSectionSmallTest(tc_small_pool_, st.sat, kThreeCarrierAlpha);
-            st.tested = r.formed;
-            st.flag = false;
-            if (!r.formed) continue;
-            const double scale = r.scale * std::sqrt(1.0 + 1.0 / static_cast<double>(r.n - 1));
-            st.v = r.t * scale;
-            st.centre = st.out.y - st.v;
-            st.scale = scale;
-            st.nu = r.nu;
-            st.z = std::abs(r.t);
-            st.flag = r.refused;
-            if (st.flag && (worst == cold.size() || st.z > S[cold[worst]].z)) worst = i;
-        }
-        if (worst == cold.size()) break;
-        pooled[cold[worst]] = kTcUserNaN;           // the largest refusal leaves the pool; the rest are tested again
-        cold.erase(cold.begin() + static_cast<std::ptrdiff_t>(worst));
-    }
-    // (3) Resolve the previous epoch's holds, test, open holds, settle.
-    std::set<std::string> seen;
-    for (TcUserStep& st : S) {
-        ThreeCarrierArc& arc = *st.arc;
-        ThreeCarrierLinkEpoch& o = st.out;
-        seen.insert(st.sat);
-        const bool spike_return = arc.skip_next;
-        arc.skip_next = false;
-        if (arc.held && arc.held_epoch == tc_epoch_idx_ - 1) {
-            arc.held = false;
-            if (st.adjacent && std::isfinite(st.med) && arc.held_scale > 0.0) {
-                const double v2 = (st.d_m - arc.held_d_before) - (arc.held_centre + st.med);
-                o.p = StudentT::twoSidedTail(std::abs(v2) / arc.held_scale, arc.held_nu);
-                if (o.p < kThreeCarrierAlpha) { o.step_resolved = true; ++C.steps_held; }
-                else                          { o.spike_resolved = true; ++C.spikes; }
-            } else {
-                o.unresolved = true;
-                ++C.unresolved;
-            }
-        } else {
-            arc.held = false;
-            if (st.candidate) {
-                (void)spike_return;                     // a spike's return is not a candidate (step 2)
-                if (!st.tested) {
-                    ++C.untested;
-                } else {
-                    o.tested = true;
-                    o.warm   = st.warm;
-                    o.v      = st.v;
-                    o.scale  = st.scale;
-                    o.p      = StudentT::twoSidedTail(st.z, st.nu);
-                    o.d_flag = st.flag;
-                    ++C.tests;
-                    ++(o.warm ? C.tests_warm : C.tests_cold);
-                    if (st.z > C.max_abs_z || C.max_abs_z_id.empty()) {
-                        C.max_abs_z = st.z;
-                        C.max_abs_z_id = st.sat + "@" + std::to_string(tc_epoch_idx_);
-                    }
-                    if (!o.d_flag) {
-                        arc.own.push_back(st.v * st.v);
-                        while (arc.own.size() > static_cast<std::size_t>(m)) arc.own.pop_front();
-                    } else {
-                        ++C.flags;
-                        arc.held          = true;
-                        arc.held_epoch    = tc_epoch_idx_;
-                        arc.held_d_before = arc.d_m;
-                        arc.held_centre   = st.centre;
-                        arc.held_scale    = st.scale;
-                        arc.held_nu       = st.nu;
-                        arc.skip_next     = true;
-                    }
-                }
-            }
-        }
-        arc.last_epoch = tc_epoch_idx_;
-        arc.sig1 = o.sig[0];
-        arc.sig2 = o.sig[1];
-        arc.sig5 = o.sig[2];
-        arc.d_m  = st.d_m;
-        out[st.sat] = o;
-    }
-    // (4) A held satellite with no row this epoch: unresolved.
-    for (auto& [sat, arc] : tc_arcs_)
-        if (arc.held && arc.held_epoch == tc_epoch_idx_ - 1 && !seen.count(sat)) {
-            arc.held = false;
-            arc.skip_next = false;
-            ThreeCarrierLinkEpoch o;
-            o.sig[0] = arc.sig1;
-            o.sig[1] = arc.sig2;
-            o.sig[2] = arc.sig5;
-            o.unresolved = true;
-            ++C.unresolved;
-            out[sat] = o;
-        }
-}
-
-void RealTimeEngine::threeCarrierRespond_(RtEpochContext& ctx, const std::map<std::string, ThreeCarrierLinkEpoch>& tc,
-                                          const std::set<std::string>& mw_sats) {
-    auto log = log_manager_.getLogger("rt_engine");
-    const double reset_std = config_.getAmbiguityStd();
-    ThreeCarrierCounters& C = tc_counters_;
-    auto reset_all = [&](const std::string& sat, const ThreeCarrierLinkEpoch& o, int from) {
-        int n = 0;
-        for (int b = from; b < 3; ++b) {
-            if (o.sig[b].empty()) continue;
-            const std::string key = StateKeys::makeAmbiguityKey(sat, o.sig[b]);
-            if (state_manager_->getAmbiguityIndex(key) < 0) continue;
-            state_manager_->resetAmbiguity(key, reset_std);
-            ++n;
-        }
-        C.bands_freed += n;
-        if (n == 0) ++C.responses_no_arc;
-        return n;
-    };
-    for (const auto& [sat, o] : tc) {
-        const char* edge = nullptr;
-        int from = 0;
-        if (o.lli12) {
-            // Loss of lock on L1 or L2: the LLI mandate resets the pair; L5 goes with it (equal slips are invisible).
-            edge = "tc_lli12";
-            ++C.responses[static_cast<std::size_t>(ThreeCarrierPattern::L12Only)];
-            from = 2;
-        } else if (o.lli5) {
-            edge = "tc_lli5";
-            ++C.lli5_refloats;
-            from = 2;
-        } else if (o.d_flag && mw_sats.count(sat)) {
-            // D and an MW mandate (confirmed by the phase): the three carriers now.
-            edge = "tc_reset";
-            ++C.responses[static_cast<std::size_t>(ThreeCarrierPattern::DAndL12)];
-        } else if (o.d_flag) {
-            edge = "tc_hold";
-            ++C.holds;
-        } else if (o.step_resolved || o.unresolved) {
-            edge = o.step_resolved ? "tc_step" : "tc_unresolved";
-            ++C.responses[static_cast<std::size_t>(ThreeCarrierPattern::DOnly)];
-        } else if (o.spike_resolved) {
-            edge = "tc_spike";
-        }
-        if (edge == nullptr) continue;
-        if (o.d_flag && !o.lli12 && !o.lli5 && !mw_sats.count(sat)) {
-            // The hold: the satellite's three phase rows leave this epoch's update; the ambiguities are kept.
-            for (int b = 0; b < 3; ++b)
-                if (!o.sig[b].empty()) ctx.tc_hold_rows.insert(sat + "_" + o.sig[b]);
-        } else if (std::string(edge) != "tc_spike") {
-            const int n = reset_all(sat, o, from);
-            if (o.d_flag && tc_arcs_.count(sat)) {           // an immediate reset closes a hold opened this epoch
-                ThreeCarrierArc& arc = tc_arcs_[sat];
-                if (arc.held) { arc.held = false; arc.skip_next = false; ++C.holds_overtaken; }
-            }
-            (void)n;
-        }
-        log->info("{}Three-carrier {} {}: {}/{}/{} step {:+.4f} m, centred {:+.4f}, scale {:.4f}, p {:.2e}, {}",
-                  ctx.epoch_prefix, edge, sat, o.sig[0], o.sig[1], o.sig[2], o.y, o.v, o.scale, o.p,
-                  o.warm ? "warm" : "cold");
-        noteConsumerSatEvent_(sat + "|" + o.sig[2], edge);
-    }
-}
-
-void RealTimeEngine::addThreeCarrierHoldExclusions_(const RtEpochContext& ctx, std::set<std::string>& excluded) {
-    if (ctx.tc_hold_rows.empty()) return;
-    const std::set<std::string>& pivots = state_manager_->getFrozenPivotSatellites();
-    for (const std::string& key : ctx.tc_hold_rows) {
-        if (pivots.count(key.substr(0, key.find('_')))) { ++tc_counters_.responses_pivot; continue; }
-        excluded.insert(key);
-    }
-}
-
-void RealTimeEngine::logThreeCarrierSummary(const char* tag) const {
-    if (config_.getCycleSlipConfig().three_carrier_m <= 0) return;   // silent unless armed (byte-identical)
-    const ThreeCarrierCounters& C = tc_counters_;
-    const auto& R = C.responses;
-    std::string by_sig;
-    for (const auto& [sig, n] : C.code_outlier_by_signal)
-        by_sig += (by_sig.empty() ? "" : ", ") + sig + " " + std::to_string(n);
-    log_manager_.getLogger("rt_engine")->info(
-        "[RT] Three-carrier slip test ({}, m {}, card L5T2): {} three-band satellite-epoch(s), {} step(s), {} "
-        "restart(s), {} not tested; {} test(s) ({} own variance, {} cross-section), {} flag(s); holds {}: spikes "
-        "{}, steps {}, unresolved {}, overtaken {}; resets: L1+L2+L5 now (D with MW) {}, after a held step or "
-        "unresolved {}, L5 after loss of lock on L1/L2 {}, L5 for loss of lock on L5 {}; ambiguities reset {}, none "
-        "live {}; held pivot rows kept {}; code outliers (MW mandate, phase kept) {}{}{}; largest |z| {:.1f} at {}",
-        tag, config_.getCycleSlipConfig().three_carrier_m, C.arcs_seen, C.steps, C.restarts, C.untested, C.tests,
-        C.tests_warm, C.tests_cold, C.flags, C.holds, C.spikes, C.steps_held, C.unresolved, C.holds_overtaken,
-        R[static_cast<std::size_t>(ThreeCarrierPattern::DAndL12)],
-        R[static_cast<std::size_t>(ThreeCarrierPattern::DOnly)],
-        R[static_cast<std::size_t>(ThreeCarrierPattern::L12Only)], C.lli5_refloats, C.bands_freed,
-        C.responses_no_arc, C.responses_pivot, C.code_outliers, by_sig.empty() ? "" : ": ", by_sig, C.max_abs_z,
-        C.max_abs_z_id.empty() ? std::string("none") : C.max_abs_z_id);
 }
 
 } // namespace GnssProcessor

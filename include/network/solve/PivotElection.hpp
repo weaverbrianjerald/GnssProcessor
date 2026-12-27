@@ -162,7 +162,8 @@ public:
      * @brief Satellite position from the orbit product.
      * @param sat      Satellite id.
      * @param t_gps_s  Continuous GPS seconds.
-     * @return The ECEF position (m), or nullopt when the nodes do not bracket the epoch.
+     * @return The ECEF position (m), or nullopt when the nodes do not bracket the epoch or the result lies
+     *         outside Constants::SATELLITE_RADIUS_MIN and Constants::SATELLITE_RADIUS_MAX.
      */
     std::optional<Eigen::Vector3d> positionAt(const std::string& sat, double t_gps_s) const;
 

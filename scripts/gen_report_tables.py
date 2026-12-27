@@ -1,34 +1,29 @@
 #!/usr/bin/env python3
-"""Generate LaTeX reference tables for docs/report from authoritative source.
+"""Generate LaTeX reference tables for docs/report from the C++ sources.
 
-This is the "Tier 3" half of the GnssProcessor documentation tooling: small,
-deterministic generators that read a *single source of truth* in the C++ tree
-and emit ``.tex`` table fragments under ``docs/report/generated/``.  The point
-is that these tables **cannot drift** from the code -- they are regenerated
-from the same headers the build compiles, so a renamed flag, a new cycle-slip
-detector, or a changed state-key delimiter shows up in the report on the next
-run instead of rotting silently.
+Each generator reads one source of truth in the C++ tree and writes a ``.tex``
+fragment under ``docs/report/generated/``.  A renamed flag, a new cycle-slip
+detector or a changed state key shows up in the report on the next run.
 
 Generators
 ----------
-1. ``slip_detectors.tex``  -- the cycle-slip detector registry (active vs.
-   staged), parsed from ``SlipDetectorRegistry.cpp`` + ``ISlipDetector.hpp`` +
-   the ``CycleSlipConfig`` struct.
-2. ``config_toggles.tex``  -- boolean feature flags (the ``jval<bool>`` calls in
-   ``GnssConfigLoad.cpp``) plus the ``ModelCorrections`` and ``LoggingConfig``
-   on/off switches.
-3. ``state_keys.tex``      -- every dynamic state-vector key format, reconstructed
-   from the ``make*Key`` bodies in ``StateKeySchema.hpp`` by substituting the
-   real delimiter / infix / prefix / suffix constants.
-4. ``processing_modes.tex`` -- the ``ProcessingMode`` / ``AppMode`` /
-   ``DataSource`` / ``DifferencingMode`` enums and the verbatim
-   ``differencingModeFor()`` factory that maps config to differencing regime.
+1. ``slip_detectors.tex``: the kinds of cycle-slip detector, from
+   ``SlipDetectorRegistry.cpp``, ``ISlipDetector.hpp``, the ``CycleSlipConfig``
+   struct and ``CMakeLists.txt`` (which detectors are compiled).
+2. ``config_toggles.tex``: the ``ModelCorrections`` switches with the default of the
+   loader and the first sentence of their comment.  The settings a network run reads
+   are in ``docs/CONFIG_promotion_ledger.md``, those of a single receiver in the
+   comments of ``include/config/GnssConfig.hpp``.
+3. ``state_keys.tex``: every key format of the state vector, from the ``make*Key``
+   builders in ``StateKeySchema.hpp``.  The script stops at a builder it cannot read.
+4. ``processing_modes.tex``: the ``AppMode``, ``DataSource`` and ``DifferencingMode``
+   enums and the function ``differencingModeFor()``.  The processing modes are in the
+   introduction of the reference (``main.tex``).
 
 Usage
 -----
     python scripts/gen_report_tables.py            # regenerate all fragments
     python scripts/gen_report_tables.py --check    # fail if anything changed
-                                                   # (CI guard against drift)
 
 The emitted files are consumed by ``docs/report/generated_tables.tex`` via
 ``\\input{generated/<name>}`` and built with the rest of the report by latexmk.
@@ -52,7 +47,7 @@ SRC = {
     "islip": REPO / "include" / "slip" / "ISlipDetector.hpp",
     "config_types": REPO / "include" / "config" / "GnssConfigTypes.hpp",
     "config_load": REPO / "src" / "core" / "config" / "GnssConfigLoad.cpp",
-    "config_load_network": REPO / "src" / "core" / "config" / "GnssConfigLoadNetwork.cpp",
+    "cmake": REPO / "CMakeLists.txt",
     "state_keys": REPO / "include" / "filter" / "StateKeySchema.hpp",
     "bssd_transform": REPO / "include" / "measurement" / "BssdTransform.hpp",
     "meas_builder": REPO / "src" / "core" / "measurement" / "MeasurementBuilder.cpp",
@@ -77,7 +72,14 @@ def read(path: Path) -> str:
 def clean_doc(s: str) -> str:
     """Strip Doxygen inline commands from a doc comment (e.g. '@c x' -> 'x')."""
     s = re.sub(r"@(?:c|p|a|e|b|ref)\s+", "", s)
+    s = re.sub(r"\\([<>@&#%])", r"\1", s)      # Doxygen's escapes, e.g. '\<data\>'
     return s.strip()
+
+
+def first_sentence(s: str) -> str:
+    """The first sentence of a comment: up to a period followed by a space and a capital."""
+    m = re.search(r"(?<!e\.g)(?<!i\.e)(?<!Sec)\.(?=\s+[A-Z`]|$)", s)
+    return s[: m.end()] if m else s
 
 
 def ascii_only(s: str) -> str:
@@ -129,13 +131,19 @@ _TEX_SPECIALS = {
     "~": r"\textasciitilde{}",
     "^": r"\textasciicircum{}",
 }
+# In the default font encoding these three print as other characters in roman type.
+# The typewriter font holds them as they are.
+_TEX_ROMAN = {"<": r"\textless{}", ">": r"\textgreater{}", "|": r"\textbar{}"}
 
 
-def tex_escape(s: str) -> str:
-    """Escape a plain-text string for LaTeX, normalising/dropping non-ASCII."""
+def tex_escape(s: str, mono: bool = False) -> str:
+    """Escape a plain-text string for LaTeX, normalising/dropping non-ASCII.
+    @p mono: the text goes into \\texttt."""
     out = []
     for ch in s:
-        if ch in _TEX_SPECIALS:
+        if ch in _TEX_ROMAN and not mono:
+            out.append(_TEX_ROMAN[ch])
+        elif ch in _TEX_SPECIALS:
             out.append(_TEX_SPECIALS[ch])
         elif ch in UNICODE_MAP:
             out.append(UNICODE_MAP[ch])
@@ -147,14 +155,14 @@ def tex_escape(s: str) -> str:
 
 def tt(s: str) -> str:
     r"""Render a code-ish token in \texttt, escaping LaTeX specials."""
-    return r"\texttt{" + tex_escape(s) + "}"
+    return r"\texttt{" + tex_escape(s, mono=True) + "}"
 
 
 def tt_break(s: str) -> str:
     r"""Like tt() but permits line breaks after '.' and '_' so long dotted
     config keys wrap inside a fixed-width paragraph column instead of
     overflowing the margin."""
-    esc = tex_escape(s)
+    esc = tex_escape(s, mono=True)
     esc = esc.replace(".", r".\allowbreak{}").replace(r"\_", r"\_\allowbreak{}")
     return r"\texttt{" + esc + "}"
 
@@ -217,9 +225,8 @@ def longtable(colspec: str, headers, rows, caption: str, label: str) -> str:
         r"\bottomrule",
         r"\endfoot",
     ]
-    for r in rows:
+    for r in rows:                       # \endfoot draws the rule under the last row too
         lines.append(" & ".join(r) + r" \\")
-    lines.append(r"\bottomrule")
     lines.append(r"\end{longtable}")
     return "\n".join(lines)
 
@@ -239,7 +246,20 @@ SLIP_FIELD = {
 }
 
 
+# enum-name -> source file, to tell a detector that is not compiled from one that is
+# compiled and built outside the registry.
+SLIP_SOURCE = {
+    "MelbourneWubbena": "MwSlipDetector.cpp",
+    "Graphic": "GraphicSlipDetector.cpp",
+    "ExtraWideLane": "EwlSlipDetector.cpp",
+    "GeometryFree": "GfSlipDetector.cpp",
+    "IonoFreePhase": "IfPhaseSlipDetector.cpp",
+}
+
+
 def gen_slip_detectors() -> tuple[str, int]:
+    compiled = {name for name, f in SLIP_SOURCE.items()
+                if re.search(r"^\s*src/core/slip/" + re.escape(f), read(SRC["cmake"]), re.M)}
     reg = read(SRC["slip_registry"])
     islip = read(SRC["islip"])
     types = read(SRC["config_types"])
@@ -277,9 +297,8 @@ def gen_slip_detectors() -> tuple[str, int]:
         default = bool_def.get(field, "?") if field else "?"
         default = {"true": "on", "false": "off", "?": "--"}.get(default, default)
         sigma = dbl_def.get(sigma_field, "--") if sigma_field else "--"
-        status = (
-            r"\textbf{active}" if name in registered else r"\emph{staged}"
-        )
+        status = ("registry" if name in registered
+                  else "network only" if name in compiled else "not compiled")
         rows.append(
             [
                 tt(name),
@@ -308,13 +327,12 @@ def gen_slip_detectors() -> tuple[str, int]:
         ],
         rows,
         caption=(
-            "Cycle-slip detectors known to "
-            r"\texttt{SlipDetectorRegistry}. \emph{Active} detectors have a "
-            r"creator in the factory table and run when their flag is set; "
-            r"\emph{staged} detectors are declared in the "
-            r"\texttt{SlipDetectorKind} enum but excluded from the build "
-            r"(the registry warns and skips them if requested). The $k\sigma$ "
-            r"column is the MAD gate multiplier from \texttt{CycleSlipConfig}."
+            r"Kinds of cycle-slip detector (\texttt{SlipDetectorKind}). "
+            r"\emph{Registry}: built from the configuration by "
+            r"\texttt{SlipDetectorRegistry}. \emph{Network only}: compiled, and "
+            r"built by the network's setup. The $k\sigma$ column is the "
+            r"multiplier of the detector's median-based gate "
+            r"(\texttt{CycleSlipConfig})."
         ),
         label="tab:gen-slip-detectors",
     )
@@ -331,122 +349,53 @@ def gen_slip_detectors() -> tuple[str, int]:
 #  2. Config feature toggles
 # --------------------------------------------------------------------------- #
 def _struct_bool_fields(struct_text: str):
-    """Yield (field, default, doc) for `bool x{true}; ///< doc` style members."""
+    """Yield (field, default, doc) for `bool x{true}; ///< doc` members, the comment's
+    continuation lines included."""
     out = []
     pat = re.compile(
         r"bool\s+(\w+)\s*(?:\{\s*(true|false)\s*\}|=\s*(true|false))\s*;"
-        r"\s*(?://+<?\s*(.*))?"
+        r"[ \t]*(?://+<?[ \t]*([^\n]*))?((?:\n[ \t]*///<?[^\n]*)*)"
     )
     for m in pat.finditer(struct_text):
-        field = m.group(1)
-        default = m.group(2) or m.group(3)
-        doc = clean_doc(m.group(4) or "")
-        out.append((field, default, doc))
+        doc = [m.group(4) or ""]
+        doc += [re.sub(r"^\s*///<?\s?", "", ln) for ln in (m.group(5) or "").split("\n")]
+        out.append((m.group(1), m.group(2) or m.group(3), clean_doc(" ".join(" ".join(doc).split()))))
     return out
 
 
 def gen_config_toggles() -> tuple[str, dict]:
-    # The network section loader was split into its own TU (GnssConfigLoadNetwork.cpp,
-    # INC-1 2026-07-16); its ~120 network.* jval<bool> flags must be scraped too, or
-    # the whole network producer is silently absent from the toggle table.
-    load = read(SRC["config_load"]) + "\n" + read(SRC["config_load_network"])
     types = read(SRC["config_types"])
-
-    # (a) jval<bool> feature flags (the canonical processing/estimation toggles).
-    #     Form: member_ = jval<bool>(json, "dotted.path", "legacy", default);
-    flag_pat = re.compile(
-        r"(\w+)\s*=\s*jval<bool>\s*\(\s*json\s*,\s*"
-        r'"([^"]+)"\s*,\s*"([^"]*)"\s*,\s*(true|false)\s*\)',
-        re.DOTALL,
-    )
-    flags = []
-    seen = set()
-    for m in flag_pat.finditer(load):
-        member, path, legacy, default = m.groups()
-        if member in seen:
-            continue
-        seen.add(member)
-        flags.append((member, path, legacy, default))
-    flags.sort(key=lambda x: x[1])  # by JSON path
-
-    flag_rows = [
-        [
-            tt_break(path),
-            {"true": "on", "false": "off"}[default],
-            tt_break(legacy) if legacy else "--",
-        ]
-        for (_member, path, legacy, default) in flags
-    ]
-    flag_table = longtable(
-        r"@{}>{\raggedright\arraybackslash}p{7.2cm} c "
-        r">{\raggedright\arraybackslash}p{5.2cm}@{}",
-        [r"\textbf{JSON path}", r"\textbf{Default}", r"\textbf{Legacy alias}"],
-        flag_rows,
+    load = read(SRC["config_load"])
+    fields = _struct_bool_fields(matched_block(types, types.index("struct ModelCorrections")))
+    # One comment names a mapping function that the engine does not contain, and some use British spelling.
+    own = {"enable_troposphere": "Slant hydrostatic delay: the zenith delay of Saastamoinen times the "
+                                 "hydrostatic mapping function."}
+    fields = [(f, d, own.get(f, doc).replace("centre", "center").replace("neighbouring", "neighboring"))
+              for (f, d, doc) in fields]
+    # The default is the one the loader uses for a missing key, not the member's initializer.
+    loader = dict(re.findall(r'mc\.value\("(\w+)",\s*(true|false)\)', load))
+    missing = [f for (f, _d, _doc) in fields if f not in loader]
+    if missing:
+        raise SystemExit("model_corrections switches the loader does not read: " + ", ".join(missing))
+    table = longtable(
+        r"@{}>{\raggedright\arraybackslash}p{5.2cm} c "
+        r">{\raggedright\arraybackslash}p{8.5cm}@{}",
+        [r"\textbf{Key}", r"\textbf{Default}", r"\textbf{Effect}"],
+        [[tt_break(f), {"true": "on", "false": "off"}[loader[f]], tex_escape(first_sentence(doc))]
+         for (f, _d, doc) in fields],
         caption=(
-            r"Top-level boolean feature toggles, parsed from the "
-            r"\texttt{jval<bool>} calls in \texttt{GnssConfigLoad.cpp} and "
-            r"\texttt{GnssConfigLoadNetwork.cpp}. The "
-            r"legacy alias is the pre-refactor flat key still accepted as a "
-            r"fallback."
-        ),
-        label="tab:gen-feature-flags",
-    )
-
-    # (b) ModelCorrections + (c) LoggingConfig struct switches.
-    mc = matched_block(types, types.index("struct ModelCorrections"))
-    lc = matched_block(types, types.index("struct LoggingConfig"))
-    mc_fields = _struct_bool_fields(mc)
-    lc_fields = _struct_bool_fields(lc)
-
-    def struct_rows(fields):
-        return [
-            [tt(f), {"true": "on", "false": "off"}[d], tex_escape(doc)]
-            for (f, d, doc) in fields
-        ]
-
-    mc_table = longtable(
-        r"@{}>{\raggedright\arraybackslash}p{4.5cm} c "
-        r">{\raggedright\arraybackslash}p{9.2cm}@{}",
-        [r"\textbf{Field}", r"\textbf{Default}", r"\textbf{Effect}"],
-        struct_rows(mc_fields),
-        caption=(
-            r"Physical model on/off switches (\texttt{ModelCorrections}). These "
-            r"gate the correction terms applied to the undifferenced "
-            r"observation model."
+            r"Switches of the observation model (\texttt{model\_corrections.*}), "
+            r"with the first sentence of the comment in "
+            r"\texttt{config/GnssConfigTypes.hpp}."
         ),
         label="tab:gen-model-corrections",
     )
-    lc_table = longtable(
-        r"@{}>{\raggedright\arraybackslash}p{4.5cm} c "
-        r">{\raggedright\arraybackslash}p{9.2cm}@{}",
-        [r"\textbf{Field}", r"\textbf{Default}", r"\textbf{Channel}"],
-        struct_rows(lc_fields),
-        caption=(
-            r"Logging and CSV-trace channels (\texttt{LoggingConfig}). Each "
-            r"toggles one spdlog file logger or one per-epoch CSV trace."
-        ),
-        label="tab:gen-logging",
-    )
-
     content = (
-        BANNER.format(source="src/core/config/GnssConfigLoad.cpp + "
-                      "GnssConfigLoadNetwork.cpp (jval<bool>), "
-                      "GnssConfigTypes.hpp (ModelCorrections, LoggingConfig)")
-        + "\n\\subsection{Feature toggles}\n"
-        + "These are the loop- and state-vector-level switches.\n\n"
-        + flag_table
-        + "\n\n\\subsection{Model-correction switches}\n\n"
-        + mc_table
-        + "\n\n\\subsection{Logging and trace channels}\n\n"
-        + lc_table
-        + "\n"
+        BANNER.format(source="GnssConfigTypes.hpp (ModelCorrections), GnssConfigLoad.cpp (defaults)")
+        + "\n\\subsection{Switches of the observation model}\n\n" + table + "\n"
     )
     (OUT_DIR / "config_toggles.tex").write_text(content, encoding="utf-8")
-    return "config_toggles.tex", {
-        "feature_flags": len(flag_rows),
-        "model_corrections": len(mc_fields),
-        "logging": len(lc_fields),
-    }
+    return "config_toggles.tex", {"model_corrections": len(fields)}
 
 
 # --------------------------------------------------------------------------- #
@@ -476,7 +425,8 @@ def _humanize_key(fn: str) -> str:
     spaced = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name)
     fixes = {
         "Nl": "NL", "Wl": "WL", "Dd": "DD", "Ifb": "IFB", "Dcb": "DCB",
-        "Sat": "Satellite", "Bssd": "BSSD",
+        "Sat": "Satellite", "Bssd": "BSSD", "Isc": "inter-signal code bias",
+        "Rx": "Receiver", "Vtec": "VTEC", "Sh": "harmonic",
     }
     return " ".join(fixes.get(w, w) for w in spaced.split())
 
@@ -486,10 +436,15 @@ def gen_state_keys() -> tuple[str, int]:
     consts = _parse_key_constants(text)
 
     token = re.compile(
-        r"out\.append\((\w+)\)"
+        r"out\.append\(std::to_string\((\w+)\)\)"        # a number
+        r"|out\.append\([^()?]*\?\s*\w+\s*:\s*(\w+)\)"  # a choice of prefix: the default one
+        r"|out\.append\((\w+)\)"
         r"|out\.push_back\((\w+)\)"
         r"|return\s+std::string\((\w+)\)"
     )
+    # A builder that only calls another one ("return makeSatBiasKey(satellite, code_signal);").
+    delegate = re.compile(r"^\{\s*return\s+(make\w+Key)\(([^()]*)\)\s*;\s*\}$")
+    formats = {}      # builder -> (parameters, format), for the builders that delegate
 
     rows = []
     for m in re.finditer(r"std::string\s+(make\w+Key)\s*\(", text):
@@ -511,20 +466,28 @@ def gen_state_keys() -> tuple[str, int]:
             p = p.strip()
             if p:
                 params.append(re.split(r"[\s&*]+", p)[-1])
+        params = [p for p in params if not p.isdigit()]
         body = matched_block(text, body_start)
 
-        fmt_parts = []
-        for tm in token.finditer(body):
-            ident = tm.group(1) or tm.group(2) or tm.group(3)
-            if ident in consts:
-                fmt_parts.append(consts[ident])
-            elif ident in params:
-                fmt_parts.append("<" + ident + ">")
-            else:
-                fmt_parts.append("<?" + ident + ">")
-        fmt = "".join(fmt_parts)
-        if not fmt:
-            continue
+        dm = delegate.match(body)
+        if dm and dm.group(1) in formats:
+            their_params, fmt = formats[dm.group(1)]
+            for theirs, ours in zip(their_params, [a.strip() for a in dm.group(2).split(",")]):
+                fmt = fmt.replace("<" + theirs + ">", "<" + ours + ">")
+        else:
+            fmt_parts = []
+            for tm in token.finditer(body):
+                ident = next(g for g in tm.groups() if g)
+                if ident in consts:
+                    fmt_parts.append(consts[ident])
+                elif ident in params:
+                    fmt_parts.append("<" + ident + ">")
+                else:
+                    fmt_parts.append("<?" + ident + ">")
+            fmt = "".join(fmt_parts)
+        if not fmt or "<?" in fmt:
+            raise SystemExit(f"{fn}: the generator does not understand this key builder")
+        formats[fn] = (params, fmt)
         rows.append(
             [
                 tex_escape(_humanize_key(fn)),
@@ -580,28 +543,23 @@ def gen_processing_modes() -> tuple[str, int]:
             len(rows),
         )
 
-    pm_t, n_pm = enum_table(
-        types, "ProcessingMode",
-        r"\texttt{ProcessingMode} -- the estimation algorithm selector.",
-        "tab:gen-processing-mode",
-    )
-    am_t, _ = enum_table(
+    am_t, n_am = enum_table(
         types, "AppMode",
-        r"\texttt{AppMode} -- top-level post-processing vs.\ real-time dispatch.",
+        r"Values of \texttt{AppMode}: recorded data or a live stream.",
         "tab:gen-app-mode",
     )
     ds_t, _ = enum_table(
         types, "DataSource",
-        r"\texttt{DataSource} -- bundled fixtures vs.\ auto-download.",
+        r"Values of \texttt{DataSource}: where the input files come from.",
         "tab:gen-data-source",
     )
-    dm_t, _ = enum_table(
+    dm_t, n_dm = enum_table(
         bssd, "DifferencingMode",
-        r"\texttt{DifferencingMode} -- the measurement differencing regime.",
+        r"Values of \texttt{DifferencingMode}: which differences the rows form.",
         "tab:gen-diff-mode",
     )
 
-    # differencingModeFor() verbatim -- the authoritative config->regime map.
+    # differencingModeFor() verbatim: which configuration forms which differences.
     m = re.search(r"DifferencingMode\s+differencingModeFor\s*\(", builder)
     factory = ""
     if m:
@@ -614,18 +572,16 @@ def gen_processing_modes() -> tuple[str, int]:
     content = (
         BANNER.format(source="GnssConfigTypes.hpp enums, BssdTransform.hpp, "
                       "MeasurementBuilder.cpp::differencingModeFor")
-        + "\n\\subsection{Processing modes}\n\n" + pm_t
-        + "\n\n\\subsection{Execution mode and data source}\n\n" + am_t
+        + "\n\\subsection{Execution mode and data source}\n\n" + am_t
         + "\n\n" + ds_t
-        + "\n\n\\subsection{Differencing regime}\n\n" + dm_t
-        + "\n\n\\subsection{Config-to-differencing mapping}\n\n"
-        + "The differencing regime is resolved once per run by the factory "
-        + "below (verbatim from \\texttt{MeasurementBuilder.cpp}):\n\n"
+        + "\n\n\\subsection{Differences}\n\n" + dm_t
+        + "\n\nThis function of \\texttt{MeasurementBuilder.cpp} chooses the "
+        + "differences once per run:\n\n"
         + "{\\footnotesize\n\\begin{verbatim}\n" + factory
         + "\n\\end{verbatim}}\n"
     )
     (OUT_DIR / "processing_modes.tex").write_text(content, encoding="utf-8")
-    return "processing_modes.tex", n_pm
+    return "processing_modes.tex", n_am + n_dm
 
 
 # --------------------------------------------------------------------------- #
@@ -636,7 +592,7 @@ def main() -> int:
     ap.add_argument(
         "--check",
         action="store_true",
-        help="Exit non-zero if any generated file would change (CI drift guard).",
+        help="Exit non-zero if any generated file changed (the files are rewritten).",
     )
     args = ap.parse_args()
 
@@ -659,12 +615,11 @@ def main() -> int:
     f1, n1 = gen_slip_detectors()
     print(f"  [{f1}] {n1} detectors")
     f2, n2 = gen_config_toggles()
-    print(f"  [{f2}] {n2['feature_flags']} feature flags, "
-          f"{n2['model_corrections']} model switches, {n2['logging']} log channels")
+    print(f"  [{f2}] {n2['model_corrections']} model switches")
     f3, n3 = gen_state_keys()
     print(f"  [{f3}] {n3} state-key formats")
     f4, n4 = gen_processing_modes()
-    print(f"  [{f4}] {n4} processing modes")
+    print(f"  [{f4}] {n4} modes")
 
     if args.check:
         changed = []

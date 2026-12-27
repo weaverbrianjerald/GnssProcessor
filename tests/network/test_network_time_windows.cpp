@@ -3,8 +3,8 @@
  * @brief Contract tests for the table of time windows of the network producer
  *        (network/driver/TimeWindows.hpp).
  *
- * The table states every live window that is counted in epochs, or that bounds a gap, in seconds
- * at a fixed reference interval of 30 s.  Introducing it changed no value: these tests pin
+ * The table states windows that are counted in epochs, or that bound a gap, in seconds at a fixed
+ * reference interval of 30 s; not every such window is in it.  Introducing it changed no value: these tests pin
  *
  *  1. the table's shape: 18 rows, each identity at its own index, unique identities and names;
  *  2. each row's seconds form resolved at 30 s against today's integer or value, written here
@@ -82,7 +82,7 @@ const std::vector<Today>& today() {
     static const std::vector<Today> t = {
         {W::RingFixGap,          kS,   45.0,   45.0,   45.0, kDe},
         {W::ClockAnchorMaxGap,   kS,  120.0,  120.0,  120.0, kDe},
-        {W::RingFixMaxDecisions, kPe,   3.0,   12.0,    0.4, kDe},
+        {W::RingFixMaxDecisions, kPe,   3.0,    0.0,    0.0, kDe},   // reference 0: no cap
         {W::RingFixPersist,      kEp,  10.0,   10.0,  300.0, kDe},
         {W::RingFixMonitor,      kEp,   4.0,    4.0,  120.0, kPr},
         {W::RingFixSettledWait,  kEp,   0.0,   10.0,  300.0, kDe},

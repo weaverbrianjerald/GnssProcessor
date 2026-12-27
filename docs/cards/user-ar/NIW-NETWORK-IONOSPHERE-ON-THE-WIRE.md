@@ -16,8 +16,13 @@
   product file with the key, minus its K and L records, equals the file without it. Every L record equals its trace
   row. The WTZZ00DEU user fed from the wire equals the trace-fed user byte for byte (pair and plane forms). The
   simulator's products with the key off equal the round engine's. A satellite GF re-anchor reaches the user as an event
-  at both edges.
-- **dates:** 2026-12-03 (pre-registered and written; the first build and its acceptance, evening).
+  at both edges. 2026-12-04: the co-located ceiling of the fixed form on E26 (15 starts, existing keys): the WTZZ00DEU
+  pair converges sooner on all five days (t10 -25.0, t5 -36.5 min median, hold share +29.6 points); ARHT00ATA from
+  SCTB00ATA is harmed on all five days, its rows beyond the Wettzell sigma table; KOKB00USA from KOKV00USA is mixed.
+  No held integer differs. WTZR00DEU alone with the table form keeps the WTZZ gain, within 3 mm of the pair; card
+  IOF's opened search was not run (it does not map onto today's user without a build).
+- **dates:** 2026-12-03 (pre-registered and written; the first build and its acceptance, evening); 2026-12-04 (the
+  co-located ceiling, rule and results; the two arms at WTZZ).
 - **knobs / posture:** none armed. Built 2026-12-03, default off and byte-identical off, ledger UNVALIDATED:
   `network.emit_link_iono` (producer) and `network.closed_loop.iono_source` (user, `file` or `wire`).
 - **standing condition:** a live stream gets `network.emit_link_iono` only when every reader of that stream is of a
@@ -413,3 +418,243 @@ as unknown records, and its sticky `healthy()` turns false.
 - a network at 1 s;
 - the live tail: the wire source is fed by the replay path only, and an armed wire source with no records stops the
   user's initialization.
+
+## 2026-12-04: the co-located ceiling of the fixed form on the E26 standard (rule, before the runs)
+
+**Order.** The managing session's order of 00:42: one measurement with existing keys, no build. The co-located
+ceiling of the ionosphere-fixed form on today's reference user, 15 starts. It is a reading for the author, not an
+adoption and not the start of the roadmap's ionosphere step. This card owns the row because card IOS stands at 58 KB
+against the 60 KB bar.
+
+**Why this row.** Of the 17 held-out receivers, 14 have no network station within 500 km, and card IOG found no
+measurable gain from stations 160 to 450 km away with an honest noise model. The ionosphere step's case on this network
+therefore rests on the co-located form; this row measures its ceiling.
+
+**Arms.**
+- Names: `runs_gps/_rap_agu3_rpbi_<doy>_<site>`.
+- Sites:
+  - WTZZ00DEU: the pair WTZR00DEU and WTZS00DEU, 0.0 and 0.1 km.
+  - ARHT00ATA: the single station SCTB00ATA, 3.1 km.
+  - KOKB00USA: the single station KOKV00USA, 0.0 km.
+- Days 143 to 147, cold from 03:00:00 for 3 h. Engine `gnss_processor_m1203r3.exe`.
+- Each arm is `_rap_agu3_rpbx_<doy>_<site>/arm.json` with only the ionosphere keys of `network.closed_loop` set:
+  - `iono_file` true, `iono_source` file;
+  - `iono_file_logs` the day's E26 reference network `_rap_sfc_n<doy>_6/logs`, the network whose products the user
+    already replays (no network re-run);
+  - `iono_file_min_elev_deg` 30, `iono_file_test_k` 4, `iono_file_return_ep` 4 (loader defaults);
+  - `iono_file_error_state` off.
+- **Control:** `_rap_agu3_rpbr_<doy>_<site>`, the same engine. Its arm differs from agu3_rpbx's only in the name and in
+  `files.enable_product_parse_cache`, which `rapid_arm.py` sets on every replay arm, the rpbi arms included. Over the 85
+  starts its users equal agu3_rpbx's in every per-start reading of the rule (spread 0), so the control is used as it
+  stands.
+
+**The sigma form, with its reason.**
+- **WTZZ** (pair): `iono_file_sigma_form` epoch. This is card IOS's same-epoch form: the sigma is formed in the run
+  from the pair's own disagreement over 300 s, with no number from another day.
+- **ARHT and KOKB** (single): the loader refuses the epoch form for a single station, so these take the table form.
+  - The table is the WTZR00DEU minus WTZS00DEU agreement on the E26 networks, by card IOF section 4's method: integer
+    links by the reader's rule, at or above 30 degrees, hours 3 to 6, the epoch median removed, a 4 robust sigma trim,
+    made non-increasing.
+  - Each day takes the table of the other four days. Edges 30, 40, 50, 60 degrees: 0.0036, 0.0022, 0.0021, 0.0019 m
+    (0.0036, 0.0021, 0.0021, 0.0020 for day 145). Output in `gates/iono_ceiling/pair_table.txt`.
+  - It is a site-pair agreement taken from Wettzell. ARHT's and KOKB's own receivers and sky may differ, and the
+    innovation test (4 sigma) and the per-satellite events are the guard.
+
+**What is carried across epochs with the error state off** (stated before the runs, from
+`src/core/realtime/NetworkIonoConstraint.cpp` at int 9580e4b):
+- The pair and single corrections themselves are formed afresh each epoch from that epoch's links.
+- Carried: each satellite's release state and its return count (4 passing epochs); the same-epoch sigma's 300 s window
+  of the pair's disagreement (WTZZ only); and, above all, the user's own slant states, which are carried by its filter.
+- Each epoch's row is applied as a new independent observation. A slowly varying error of the network value is
+  therefore applied again every 30 s and accumulates in the carried slant states, which card IOS section 8 met as a
+  dawn error. This is the time-linked prior of standing invariant 1, and the user's slip response on these states is
+  open (the inventory's item 1).
+
+**Readings per start** (script `gates/iono_ceiling/grade_ceiling.py`, the definitions of card UTR's grader):
+- minutes to 10 cm and to 5 cm;
+- the first hold;
+- the settled 3D (median from minute 60);
+- the hold share after minute 60;
+- wrong-looking holds (a hold with 3D above 20 cm for more than 5 minutes);
+- held integers differing from the control, each judged by the 3D error of both runs at those epochs.
+
+**Ionosphere rows per start:**
+- satellite-epochs offered, valid and active, with the causes of the invalid ones and the release and return lines;
+- every slip flag of the window (MW slip, TurboEdit, SSR phase-bias reset, single-satellite mark, three-carrier
+  step), with that satellite's rows at the flag epoch and over the next 10 minutes.
+
+A start with a slip flag is reported apart from the clean ones. ARHT is reported whatever it shows: the record says the
+ionosphere is not that site's weakness, and it is the 3 km case.
+
+**Harm** is named for a start that is worse than the control by more than the larger of the floor and the control's
+paired spread, or that shows a wrong-looking hold the control does not have.
+- The control's paired spread is the 95th percentile of |agu3_rpbr - agu3_rpbx| over 85 starts, measured 0 on every
+  reading.
+- The floors are card UTR's: 1 mm settled, 2 min for t10, t5 and the first hold, 1 point of hold share.
+
+**No bar for adoption is written.** The row is a ceiling reading.
+
+## 2026-12-04: the co-located ceiling, results
+
+**Answer.** The ceiling depends on the site:
+- **WTZZ00DEU (the pair):** the fixed form converges sooner on all five days, with no harm by the rule.
+- **ARHT00ATA (single, 3.1 km):** harm on all five days, from rows whose disagreement exceeds the stated sigma.
+- **KOKB00USA (single, 0.0 km):** harm by the rule on all five days, on readings that change sign between days. The
+  settled 3D is worse on three days, with rows consistent with their sigma.
+
+No held integer differs from the control on any start, and no wrong-looking hold appears in either run.
+
+**Runs.**
+- Folders: `runs_gps/_rap_agu3_rpbi_<doy>_{wtzz,arht,kokb}`. Every start exit 0, 20 to 43 s, engine
+  `gnss_processor_m1203r3.exe`, priority 06.
+- Arms: made by `gates/iono_ceiling/make_arms.py`. Each arm differs from `_rap_agu3_rpbr_*` only in the ionosphere keys
+  and the output path. Every key is named with `--allow-unread`: the loader reads them through `cl.value` in
+  `loadClosedLoopIonoFile`, which `rapid_arm.py`'s check cannot see.
+- Grader output: `grade_ceiling.txt`; innovations: `innov_check.py` / `.txt`.
+
+**Per site, medians over the five days, control / arm (paired median):**
+
+| site | t10 min | t5 min | first hold min | settled mm | hold % after minute 60 |
+|---|---|---|---|---|---|
+| WTZZ | 46.0 / 21.0 (-25.0) | 76.5 / 40.0 (-36.5) | 89.0 / 64.0 (-25.0) | 26.1 / 17.1 (-9.0) | 65.8 / 95.8 (+29.6) |
+| ARHT | 20.0 / 54.5 (+41.5) | 39.0 / 100.5 (+68.0) | 53.5 / 39.0 (-11.5) | 11.6 / 25.0 (+16.5) | 97.1 / 97.1 (0.0) |
+| KOKB | 32.0 / 26.0 (-6.0) | 64.5 / 37.5 (-0.5) | 38.5 / 30.5 (-6.0) | 40.6 / 25.1 (+4.9) | 100.0 / 100.0 (0.0) |
+
+**WTZZ, by day.**
+- t10 is shorter by 12.0 to 29.0 min and t5 by 21.0 to 72.5 min.
+- The hold share after minute 60 rises by 14.2 to 59.2 points, to 95.4 to 97.5 %.
+- The settled 3D is better on four days and +0.2 mm on day 145. The first hold is later by 2.0 min on day 144, at the
+  floor and not beyond it.
+- The control at WTZZ is the weak case: it holds 38 to 83 % after minute 60. At ARHT and KOKB the control already
+  holds 94 to 100 %, so the rows have no hold share to add there.
+
+**ARHT, by day.**
+- t5 is longer by 1.0 to 76.0 min, and the settled 3D worse by 6.3 to 34.0 mm.
+- Day 147 holds nothing after minute 60 (0.0 % against 94.2 %).
+- **The cause, in the run.** The rows from SCTB00ATA disagree with the user beyond the stated table: median |innovation|
+  3.5 to 9.9 mm, 90th percentile 11.8 to 42.2 mm, rms of innovation over its test sigma 0.99 to 3.10 (one outlier on
+  day 145 makes that day's rms meaningless), 5.3 to 29.2 % beyond 2 sigma.
+- Each innovation release refloats the satellite: 5, 26, 5, 14 and 63 refloats on days 143 to 147, with 2, 12, 1, 4
+  and 82 failed returns.
+- **The table taken from Wettzell does not hold at the Antarctic site.** Whether the rest is the 3.1 km, the polar sky
+  or the network's slant at SCTB00ATA (an edge station tracking L1C only) is not determined.
+
+**KOKB, by day.**
+- The rows are consistent with their sigma: rms of the innovation over its test sigma 0.29 to 0.42, at most 0.3 %
+  beyond 2 sigma, no innovation release.
+- The settled 3D changes by +11.6, +4.9, -3.8, -16.6 and +7.3 mm. The control's own settled 3D is 20 to 64 mm, the
+  noisiest of the three sites.
+- t5 changes by -0.5, -8.5, +9.5, +1.0 and -152.5 min. Day 146 is later to 10 cm by 27.0 min and loses 4.2 points of
+  hold share.
+- The harm marks therefore come with consistent rows, and the readings change sign between days. A cause is not
+  determined.
+
+**Standing invariant 1: slip flags and the rows.**
+- Five starts have no slip flag: ARHT 144, KOKB 144, WTZZ 145 to 147.
+- **The MW slips** never met an active row: WTZZ 143 G19 and 144 G28 at 03:00:30, ARHT 143 G08, 145 G16 and 147 G08
+  (twice). Each fell on a satellite without a row: missing at the network receiver, below 30 degrees, or not integer.
+- **The phase-bias resets met active rows.** These are the network's discontinuities, with the single-satellite mark;
+  the row was not released by the user's reset and stayed active:
+  - ARHT 143 G15 at 04:26:00 (innovation 14 mm against a bound of 787 mm);
+  - ARHT 146 G08 at 03:35:30 (innovation -121 mm against a bound of 659 mm, -3 mm at the next epoch);
+  - KOKB 143 G03 at 03:47:30.
+- **A reset of the user's pivot satellite** moved the pivot: KOKB 143 and 146 G01, release of G04 as the new pivot and
+  return of G01 within 1.5 min.
+- ARHT 147 G17 (reset at 05:55:30) was released by its innovation 1.5 min later, with a refloat.
+- No user slip released a row, because none fell on an active one. The response of item 1 of the inventory is therefore
+  untested by this row.
+- A 121 mm innovation passed its test at a reset because the bound carries the user's state variance (659 mm).
+
+**What is carried with the error state off** (stated before the runs, confirmed in the run-end lines): the release
+state and return counts, the same-epoch sigma's 300 s window at WTZZ, and the user's slant states, which take each
+epoch's row as a new independent observation. Nothing in this row measures the accumulation directly. ARHT's innovations
+beyond the table are the time-correlated case.
+
+**What this row does not settle:**
+- **The single form at WTZZ.** The pair and the single differ here also in the sigma form (same-epoch against table).
+  The stated sigmas were of one size (medians 2.6 to 3.3 mm at WTZZ, 2.2 mm at KOKB, 3.6 mm at ARHT), but the single
+  form at WTZZ (WTZR00DEU alone, table form) would separate the two.
+- **ARHT with a sigma from its own site.** No second network receiver stands near ARHT, so a site table needs the
+  user-side closure.
+
+## 2026-12-04: two arms at WTZZ that close the ceiling (rule, before the runs)
+
+**Order.** The managing session, after accepting the ceiling reading. No more runs at ARHT or KOKB. These two arms end
+the ionosphere readings until the author chooses the step.
+
+**What the WTZZ row says.** With the ionosphere known from a receiver at the same site, the float reaches 5 cm after
+40 min (five-day median), and the first hold still comes at 64 min. The pace is then set by the user's own fixing rule,
+not by the ionosphere: the 2026-12-02 finding (card IOS, card GL5U2) again.
+
+**Arm a, `_rap_agu3_rpbj_<doy>_wtzz`** (days 143 to 147, 5 starts): WTZR00DEU alone with the table form, the form ARHT
+and KOKB had.
+- Keys: `iono_file_combine` single, `iono_file_stations` [WTZR00DEU], `iono_file_sigma_form` table.
+- Table: the leave-one-day-out WTZR minus WTZS table of the ceiling row.
+- Every other key as in rpbi; engine m1203r3, control agu3_rpbr, priority 06.
+- Against rpbi it separates the pair from the single and the same-epoch sigma from the table. Against the control it
+  says whether the single form is sound where the table belongs.
+- Readings and harm rule: those of the ceiling row.
+
+**Arm b, `agu3_rpbk`** (the pair plus card IOF's "search opened"): **not run, the mapping is not clean.** Card IOF's
+search settings were three keys of `estimation.ambiguity_resolution`. Against today's reference user (the agu3_rpbx
+arm), in `src/core/filter/AmbiguityResolver.cpp` at int 9580e4b:
+- **`max_position_sigma_m` 0.20** (today 0.05). The gate stops a search while the float's 3D sigma is wide. Today's user
+  arms `success_rate_replaces_sigma_gate`, under which a wide sigma passes on to the bootstrap success-rate test
+  (lines 665 to 670). The gate is already open, and the key is inert.
+- **`enable_partial_ar` true** (today false). When the full set fails, it searches a subset by backward elimination
+  (lines 3042 to 3050). The subset is checked by `selectFixableSubset_` (lines 97 to 123) against the ratio threshold,
+  the success rate and the fixed per-pair fraction bound `nl_max_per_pair_frac` only.
+  - It is not checked against the pair tests today's user arms in the full-set path: `nl_pair_sigma_test`, the settle
+    and common conditions and the small-call odds (lines 2971 to 3027). These tests protect against wrong fixes (card
+    DFG).
+  - A partial fix would therefore enter with fewer guards than a full one. Opening it is a change of the fixing rule,
+    and the resolver needs a build to give the subset the same tests.
+- **`min_epochs` 2** (today 10). The guard skips the first N calls (lines 551 to 557). This is the one key that maps
+  cleanly, and alone it is not card IOF's "search opened".
+
+The arm therefore waits for a build that gives the partial subset the full-set pair tests. That build is not ordered.
+
+## 2026-12-04: the two arms at WTZZ, results
+
+**Answer.** WTZR00DEU alone with the table form keeps WTZZ's gain against the control: the same time to 10 cm as the
+pair, and on the other readings within a few minutes and millimetres of it. Against the pair it is level in time to
+10 cm and +3.0 mm in the settled 3D (paired median). Its rows are consistent with the table: rms of the innovation over
+its test sigma 0.37 to 0.58, at most 0.3 % beyond 2 sigma, no innovation release, no refloat.
+- The single form and the table are therefore sound where the table belongs.
+- ARHT's harm in the ceiling row came from the table taken to another site, not from the single form.
+- The pair adds a few millimetres of settled 3D over the single station.
+
+The arm b (search opened) was not run (the rule above).
+
+**Runs.**
+- Folders: `runs_gps/_rap_agu3_rpbj_<doy>_wtzz`, all exit 0, engine m1203r3, priority 06.
+- Arms: `make_arms.py rpbj`. Each differs from rpbi only in the combine, the receivers and the sigma keys.
+- Grader output: `grade_ceiling_agu3_rpbj_vs_agu3_rpbr.txt` and `_vs_agu3_rpbi.txt`.
+
+**Five-day medians, control / rpbj (paired median against the control), and the paired median against rpbi:**
+
+| reading | control / rpbj | against control | against rpbi |
+|---|---|---|---|
+| t10 min | 46.0 / 21.0 | -25.0 | 0.0 |
+| t5 min | 76.5 / 48.0 | -39.5 | 0.0 |
+| first hold min | 89.0 / 61.5 | -28.5 | -0.5 |
+| settled mm | 26.1 / 15.7 | -4.2 | +3.0 |
+| hold % after minute 60 | 65.8 / 97.5 | +33.3 | 0.0 |
+
+**Against the control, by day.**
+- t10 is shorter by 12.0 to 28.5 min and t5 by 12.0 to 73.5 min.
+- The hold share rises by 14.2 to 57.5 points.
+- Harm by the rule on one start: day 145, settled +4.6 mm (18.1 to 22.8).
+
+**Against rpbi, by day.**
+- t10 is equal to within 0.5 min on every day.
+- t5 changes by -1.0, 0.0, -16.0, +2.0 and +18.5 min.
+- Settled changes by +0.4, +7.3, +4.4, +3.0 and -3.0 mm.
+
+**Integers and invariant 1.**
+- No held integer differs from the control, and no wrong-looking hold appears.
+- The slip flags are the two MW flags at 03:00:30 on days 143 and 144, on satellites without a row (as in rpbi).
+
+**End of the ionosphere readings** until the author chooses the step. With the ionosphere known at the site, the float
+reaches 5 cm in 40 to 48 min (five-day median) and the first hold comes at 61 to 64 min. The ionosphere has taken the
+float as far as this user's fixing rule lets it go.

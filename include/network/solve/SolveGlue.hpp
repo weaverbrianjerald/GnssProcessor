@@ -8,58 +8,61 @@
  * networkSolveGlue calls the stages below in this order and hands each the values the earlier
  * ones produced.  The order is load-bearing: the estimator accumulates the folds in this order
  * (its increments are not bit-symmetric), and every later stage reads what an earlier
- * one wrote.  Four stages can end the epoch, five ways; each way is a row of kSolveSkips.
+ * one wrote.  Six stages can end the epoch, five ways; each way is a row of kSolveSkips.
  *
  *  #   stage                         home                              hands on              exit
- *  1   networkCensusSigma0           filter/NetworkPrefitCensus        ctx.carry H sigma0
- *  2   networkCodeBiasDatum          filter/NetworkCodeBiasDatum       est rows, ws capture
- *  3   networkClockDatum             filter/NetworkClockDatum          SolveDatum            DatumFailed
- *  4   networkPreGatePriors          filter/NetworkSolveGlue           est priors, ws
- *  5   networkEstimabilityDump       filter/NetworkRankGate            traces
- *  6   networkKaulaMargin            filter/NetworkBiasAdmission       log, once
- *  7   networkSbasisCompletion       filter/NetworkSbasisCompletion    est rows, ws
- *  8   networkRankGate               filter/NetworkRankGate            est heal priors, ws   GateWithheld
- *  9   networkClockModelWarm         filter/NetworkSolveGlue           clk_model_warm
- * 10   networkPostGatePriors         filter/NetworkSolveGlue           est priors, ws
- * 11   networkPrimarySolve           filter/NetworkSolveGlue           x_s                   SolveFailed
- * 12   networkClockAnchorGuardEpoch  filter/NetworkClockAnchor         x_s, ws
- * 13   networkWithinEpochAdapt       filter/NetworkRaimWithinEpoch     WithinEpochOutcome    WeRestoreFailed
- * 14   networkSigma0Ceiling          filter/NetworkRaimWithinEpoch     Sigma0CeilingDecision Sigma0Withheld
+ *  1   networkCensusSigma0           network/qc/PrefitCensus           ctx.carry H sigma0
+ *  2   networkCodeBiasDatum          network/solve/CodeBiasDatum       est rows, ws capture
+ *  3   networkClockDatum             network/solve/ClockDatum          SolveDatum            DatumFailed
+ *  4   networkPreGatePriors          network/solve/SolveGlue           est priors, ws
+ *  5   networkEstimabilityDump       network/solve/RankGate            traces
+ *  6   networkKaulaMargin            network/assembly/BiasAdmission    log, once
+ *  7   networkSbasisCompletion       network/solve/SbasisCompletion    est rows, ws
+ *  8   networkRankGate               network/solve/RankGate            est heal priors, ws   GateWithheld
+ *  9   networkClockModelWarm         network/solve/SolveGlue           clk_model_warm
+ * 10   networkPostGatePriors         network/solve/SolveGlue           est priors, ws
+ * 11   networkPrimarySolve           network/solve/SolveGlue           x_s                   SolveFailed
+ * 11a  networkRingFixStopTest        network/ar/RingFixStopTest        x_s, ws, ring fix     SolveFailed
+ * 12   networkClockAnchorGuardEpoch  network/solve/ClockAnchor         x_s, ws
+ * 13   networkWithinEpochAdapt       network/qc/RaimWithinEpoch        WithinEpochOutcome    WeRestoreFailed
+ * 14   networkSigma0Ceiling          network/qc/RaimWithinEpoch        Sigma0CeilingDecision Sigma0Withheld
  *
  * Order constraints a new stage must respect:
  *  - stage 1 precedes every H line of the epoch (the gate and sigma0 exits read its value);
- *  - stage 2 clears this epoch's datum scratch even when the W6 rows are not built, and its
- *    first-N log reads the estimability budget before stage 5 spends it;
- *  - everything the gate must see is folded before stage 8: the W6 rows, the GFC birth rows and
- *    the KP prior (stage 2), the clock rows (stage 3), the SH and pin-bridge priors (stage 4),
- *    the SBC rows (stage 7); the gate, the dump and the heal read one tolerance (DG2);
- *  - stage 6 takes lambda_max of the reduced system after the KP prior and the clock rows and
+ *  - stage 2's first-N log reads the estimability budget before stage 5 spends it (its datum
+ *    events need no clearing: they are built empty with the epoch);
+ *  - everything the gate must see is folded before stage 8: the W6 rows, the code-family birth rows and
+ *    the Kaula prior on code biases (stage 2), the clock rows (stage 3), the SH and pin-bridge priors (stage 4),
+ *    the SBC rows (stage 7); the gate, the dump and the heal read one tolerance;
+ *  - stage 6 takes lambda_max of the reduced system after the Kaula prior and the clock rows and
  *    before the SBC rows; it equals the gate's only on an epoch where SBC folds nothing and no
  *    clock-clone view is formed (the gate then judges the clone-marginalized view);
  *  - after the gate, in this order: the ephemeris re-level, the handover S-transform, the D2
  *    carry prior, the clock-oscillator prior, the cold clock anchor (stage 10);
+ *  - stage 11a (the held integers after a stop of the network) replays the epoch, so it runs after
+ *    the primary solve and before every stage that judges the solution;
  *  - stage 12 runs after the solve and before T2, so a prior fault is refloated before T2
  *    attributes it to data;
  *  - stage 14's recorder edge precedes the epoch's SB_FRAMEDIAG consumer; its withhold tail
  *    dumps the recorder, then erases the freed carries;
- *  - the carve-out is decided in stage 14 and applied in NetworkSolPrep.
+ *  - the carve-out is decided in stage 14 and applied in networkSolPrep (network/emit/SolPrep).
  * A new pre-gate or post-gate fold goes into networkPreGatePriors / networkPostGatePriors at
- * its place in that order; a new T2 response class goes to filter/NetworkRaimWithinEpoch; a new
+ * its place in that order; a new T2 response class goes to network/qc/RaimWithinEpoch; a new
  * way to end the epoch is a SolveSkip row.  No stage has its own section timer: the whole solve
  * is SB_SOLVEGLUE.
  *
  * One access path per object: the solve writes ws, est_index_of and dd_build, and inside the
  * solve a stage reaches them only through those parameters, never through ep.ws,
- * ep.assembly.est_index_of or ep.dd_build.  The one place the two paths meet is EP1's DD build:
- * the within-epoch replay calls networkBuildCarryDdPriors(run, ep, dd_build), which
- * reads the culprit sets as ep.ws.we_culprits while stage 13 adapts the sets through its ws
- * parameter.  They are one object because the spine passes ep.ws and every stage receives the
- * solve's own ws by reference (never a copy).
+ * ep.assembly.est_index_of or ep.dd_build.  The one place the two paths meet is the DD build:
+ * a replay (stages 11a and 13) calls networkBuildCarryDdPriors(run, ep, dd_build), which reads
+ * the culprit sets as ep.ws.we_culprits and the station slots as ep.assembly.est_index_of while
+ * the solve writes both through its parameters.  They are the same objects because the spine
+ * passes ep.ws and ep.assembly.est_index_of, and every stage receives them by reference.
  *
  * Each stage takes the seam form (NetworkRun& run, const NetworkEpoch& ep[, kept...][,
- * outputs...]) and opens with a generated preamble (scripts/nom_sg_cut.py) that binds the
- * names its body reads; the body below it is the frozen text of the solve before the cut
- * (scripts/nom_sg_verify.py proves each line's place).
+ * outputs...]); stages 6 and 9 take the run alone.  Each opens with a preamble that binds the
+ * names its body reads.  All but 11a were cut from one function and have been edited by hand
+ * since: scripts/nom_sg_cut.py and nom_sg_verify.py hold at the commit of that cut only.
  */
 
 #include "network/solve/Estimator.hpp"   // NetworkEstimator (+ PerConstSigma0)
@@ -97,17 +100,18 @@ struct EpochDdBuild;            // network/driver/Epoch.hpp
 
 /// What the post-fit tiers hand the epoch stash: seeded by the solve (the within-epoch tier's
 /// refloats), extended by networkPostFitRaim and networkClockQc, read by networkStashStatus.
-/// With prep.sol, the only epoch members a seam writes after the solve.
+/// After the solve the seams also write prep.sol, events and assembly (the table in Epoch.hpp).
 struct NetworkPostFitHandoff {
     std::set<std::string> clock_refloat_sats;      ///< Satellites the stash refloats: the T2 and RAIM culprits, then the clock NIS and monitor culprits.
     std::set<std::string> retro_flag_sats;         ///< The retro-bump feed (networkRetroUraBookkeeping, inside networkClockQc).
     int                   n_arc_refloat_epoch{0};  ///< Isolated-arc refloats this epoch (the epoch-status row).
+    std::vector<std::pair<int, double>> station_prominence;  ///< RAIM's station effects this epoch as (roster index, robust prominence); filled under network.station_verdict or network.station_open_response, which read it.
 };
 
 /**
- * @brief The 17 loop-body locals SB_SOLVEGLUE produces that downstream epoch seams
- *        consume, plus the epoch disposition.  On a SkipEpoch return the value fields
- *        are default (the caller ends the epoch before reading them).
+ * @brief The values the solve hands to the later epoch seams (NetworkEpoch::solve), plus the
+ *        epoch disposition.  On a SkipEpoch return the value fields are default (the caller
+ *        ends the epoch before reading them).
  */
 struct NetworkSolveGlueResult {
     Eigen::VectorXd                                  x_s;   ///< The shared satellite-parameter estimate that stands after the solve and any within-epoch re-solves: one entry per shared column, in the column's own unit (metres for clocks and biases).
@@ -115,7 +119,7 @@ struct NetworkSolveGlueResult {
     std::set<char>                                   changed_consts;   ///< The constellations whose clock pivot changed this epoch, for the scoped response.
     bool                                             datum_changed{false};   ///< A clock-pivot handover was signalled this epoch.
     bool                                             clk_model_warm{false};   ///< The clock model is armed and past its warmup horizon.
-    NetworkPostFitHandoff                            handoff;   ///< The post-fit hand-off (clock_refloat_sats, retro_flag_sats, n_arc_refloat_epoch), which RAIM and clock QC extend.
+    NetworkPostFitHandoff                            handoff;   ///< The post-fit hand-off (the members of NetworkPostFitHandoff), which RAIM and clock QC extend.
     bool                                             retro_feed{false};   ///< The retro-bump path is armed for the run.
     int                                              n_adapt{0};   ///< Within-epoch re-solves that landed.
     double                                           sigma0_adapt{0.0};   ///< The final within-epoch sigma0; 0 when the tier did not assess.
@@ -153,7 +157,7 @@ struct WithinEpochOutcome {
     WithinEpochCulprits landed;       ///< The landed replay's culprits, for the fixed-cycle ledger.
 };
 
-/// The sigma0 ceiling's per-constellation decision (stage 14), applied by NetworkSolPrep.
+/// The sigma0 ceiling's per-constellation decision (stage 14), applied by networkSolPrep.
 struct Sigma0CeilingDecision {
     bool active{false};                                     ///< A publishable subset exists.
     std::set<char> publish;                                 ///< Constellations kept in the emission.
@@ -195,7 +199,7 @@ struct SolveSkipFacts {
 struct SolveSkipRow {
     SolveSkip   skip;               ///< The exit.
     const char* disposition;        ///< The status row's disposition (the frozen literal).
-    const char* site;               ///< The stage that detects it (documentation).
+    const char* site;               ///< The stage that detects it (documentation; SolveFailed: also stage 11a).
     bool        col_datum_changed;  ///< Status row: datum_changed.
     bool        col_t2_sigma0;      ///< Status row: sigma0 = sigma0_adapt, n_adapt, sigma0_first (when assessed).
     bool        col_t2_meters;      ///< Status row: n_we_refloat_sats, we_clk_move_max_m / _sat (when assessed).
@@ -211,8 +215,8 @@ extern const std::array<SolveSkipRow, 5> kSolveSkips;
  * @brief Ends the epoch through @p skip's row of kSolveSkips: n_skipped, the trace row, the
  *        status row, the H line, the tail, then prev_week / prev_tow.
  * @param run  The run: ctx counters (n_skipped, prev_week, prev_tow), the traces and the product
- *             writer are written.
- * @param ep   The epoch, read: se, columns (n_present, n_clock, n_pb), assembly (total_pins).
+ *             writer (before it opens, setup.pending_h_pre_open) are written, and what the row's tail writes.
+ * @param ep   The epoch, read: se, columns (n_present, n_clock, n_pb), assembly (total_pins), events.
  * @param skip The exit taken.
  * @param f    The facts the row reads (read).
  * @return A default result whose action is SkipEpoch.
@@ -266,26 +270,26 @@ EpochAction networkPrimarySolve(NetworkRun& run, const NetworkEpoch& ep, const S
 
 /**
  * @brief The datum build, the solve and the within-epoch RAIM adaptation of this epoch.
- * @see the file banner for the EpochAction and result-struct contract.  The within-epoch
- *      tier's arming and the resolved clock anchor sigma are read from @c ctx.knobs
- *      (within_epoch_armed, clk_anchor_sigma).
+ * @see NetworkSolveGlueResult for the result and its action (SkipEpoch); the file banner lists
+ *      the stages and the exits.  The within-epoch tier's arming and the resolved clock anchor
+ *      sigma are read from @c ctx.knobs (within_epoch_armed, clk_anchor_sigma).
  *
- * Epoch form (generated by scripts/nom_ep1_cut.py): the run and the epoch
- * replace the explicit parameters; the definition binds each former parameter in its preamble,
- * under its former name.
+ * The run and the epoch replace the former explicit parameters.  This function binds none of
+ * them itself: each stage binds what it reads in its own preamble, under the former name, and
+ * the list below gives the member each former parameter became.
  *
- * @param run The run: the estimator is folded and solved (and rebuilt by each T2 replay); ctx
- *            carry and counters, the traces, the setup's writer and consumer are written as
- *            before. Written through non-const bindings: run.ctx (ctx), run.traces (traces),
- *            run.setup (setup), run.engines.est (est). Read: run.config (config_), run.log
- *            (log).
- * @param ep The epoch, read: se, clock, pass_a, columns, assembly (asm_res, total_pins).
+ * @param run The run: the estimator is folded and solved (and rebuilt by each replay, with the DD
+ *            carry driver's blocks); ctx carry, entity tables and counters, the traces and, in the
+ *            setup, the pivot coverage and (at a withheld exit) the product writer or its pre-open
+ *            buffer are written. The stages write through run.ctx (ctx), run.traces (traces),
+ *            run.setup (setup) and run.engines (est, carry_driver). Read: run.config, run.log.
+ * @param ep The epoch, read: se, clock, funnel, pass_a, columns, assembly (asm_res, total_pins), events.
  *           Bindings: ep.se (se), ep.assembly.asm_res (asm_res), ep.pass_a.present (present),
  *           ep.pass_a.shared_phase_keys (shared_phase_keys), ep.columns.registered_clock_sats
  *           (registered_clock_sats), ep.columns.registered_code_keys (registered_code_keys),
  *           ep.columns.col_desc (col_desc), ep.columns.n_clock (n_clock), ep.columns.n_pb
  *           (n_pb), ep.columns.n_cb (n_cb), ep.columns.n_present (n_present),
- *           ep.assembly.total_pins (total_pins), ep.clock.carry_warm (carry_warm), ep.clock.dt
+ *           ep.assembly.total_pins (total_pins), ep.clock.carry_warm (carry_warm), ep.clock.carry_dt
  *           (dt), ep.clock.pl_now_s (pl_now_s).
  * @param ws [in/out] The capture channel the replay re-folds, the clock maps, and the
  *     within-epoch culprit sets the T2 block adapts and clears.
@@ -315,7 +319,7 @@ EpochAction networkPrimarySolve(NetworkRun& run, const NetworkEpoch& ep, const S
  *   - @p n_present = ep.columns.n_present.
  *   - @p total_pins = ep.assembly.total_pins.
  *   - @p carry_warm = ep.clock.carry_warm.
- *   - @p dt = ep.clock.dt.
+ *   - @p dt = ep.clock.carry_dt.
  *   - @p pl_now_s = ep.clock.pl_now_s.
  *   - @p buildCarryDdPriors = (removed: direct call in the T2 replay).
  *
@@ -327,7 +331,7 @@ NetworkSolveGlueResult networkSolveGlue(NetworkRun& run, const NetworkEpoch& ep,
 
 /// @brief Run-scope counters of SolveGlue, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct SolveGlueCounters {
-    int n_cpl_solve_dump = 8;  ///< debug budget of the time update: one-shot full-precision solve-checksum dump
+    int n_cpl_solve_dump = 8;  ///< under network.carry_conditional_coupling: how many more solves log a checksum
     long long ddfold_degen_blocks  = 0;  ///< Σ blocks that folded inertly (the PD screen tripped, so M = 0).
     long long ddfold_degen_rows    = 0;  ///< Σ K over those blocks: the carried dimension that took no data.
 };

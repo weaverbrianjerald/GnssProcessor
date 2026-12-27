@@ -34,6 +34,44 @@
 
 namespace GnssProcessor {
 
+    // Out of line: GnssConfig.hpp declares NetworkConfig without defining it.
+    bool GnssConfig::phaseColourColumnArmed() const {
+        return user_phase_colour_armed_
+            || (getNetworkConfig().phase_colour_state && !user_colour_own_key_only_armed_);
+    }
+
+    // Out of line for the same reason.
+    bool GnssConfig::networkPhaseDatumEq34HighestFirst() const {
+        return getNetworkConfig().phase_datum_eq34_highest_first;
+    }
+
+    // Out of line for the same reason: the user's phase-colour dose falls back to the network keys.
+    double GnssConfig::userColourSigmaZenM() const {
+        return user_colour_sigma_zen_m_ > 0.0 ? user_colour_sigma_zen_m_ : getNetworkConfig().phase_colour_sigma_zen_m;
+    }
+
+    double GnssConfig::userColourTauS() const {
+        return user_colour_tau_s_ > 0.0 ? user_colour_tau_s_ : getNetworkConfig().phase_colour_tau_s;
+    }
+
+    double GnssConfig::userColourElevFloorDeg() const {
+        return user_colour_elev_floor_deg_ >= 0.0 ? user_colour_elev_floor_deg_
+                                                  : getNetworkConfig().phase_colour_elev_floor_deg;
+    }
+
+    std::string GnssConfig::userColourDoseSource() const {
+        std::string set;
+        const auto add = [&set](bool on, const char* key) {
+            if (!on) return;
+            set += set.empty() ? "" : ", ";
+            set += key;
+        };
+        add(user_colour_sigma_zen_m_ > 0.0, "user_colour_sigma_zen_m");
+        add(user_colour_tau_s_ > 0.0, "user_colour_tau_s");
+        add(user_colour_elev_floor_deg_ >= 0.0, "user_colour_elev_floor_deg");
+        return set.empty() ? std::string() : " (network.closed_loop." + set + " set; the rest from the network keys)";
+    }
+
     // =================================================================
     //  Posture readout: what the field record recommends versus what is armed
     // =================================================================
@@ -258,6 +296,13 @@ namespace GnssProcessor {
               Tier::ON, false, "network.station_pd_pin_aware",
               "305-sta 3h: 884 spurious pin-driven station rejections -> 0; clock common-mode "
               "0.524 -> 0.376" },
+            // --- ON tier: the covariance arithmetic -----------------------------------
+            { true,
+              enable_exact_symmetrize_,
+              Tier::ON, false, "processing.enable_exact_symmetrize",
+              "a covariance averaged with its transpose comes out exactly symmetric (the in-place "
+              "line keeps a quarter of the asymmetry and made the update indefinite at single-code "
+              "user starts)" },
         };
         out.insert(out.end(), rows.begin(), rows.end());
     }
@@ -285,6 +330,9 @@ namespace GnssProcessor {
         const double      spacing_s    = r.spacing_s;
         const bool        gps_only     = r.gps_only;
         const bool        gps_gal_only = r.gps_gal_only;
+        // The systems and posture of the reference files: GPS alone, or GPS + Galileo with the network's integer
+        // fixing.  The frozen files of the float vehicle have the same two systems without it, and stay outside.
+        const bool        reference_systems = gps_only || (gps_gal_only && nc.ring_fix.enable);
         // GPS band 1 on L1C before L1W (C1C before C1W and L1C before L1W in the GPS priority list; an absent W entry
         // counts as after).
         const auto gpsBand1OnL1C = [this]() {
@@ -374,10 +422,10 @@ namespace GnssProcessor {
               "the ring fix's odds gate at the formal sigma, with the bad-epoch response and remedy (a) "
               "(DOY 144 and DOY 145: the same-start audits and DOY 145's two-start audit read zero)" },
             { nc.ring_fix.enable,
-              nc.ring_fix.max_decisions_per_epoch == 12 || (gps_only && nc.ring_fix.max_decisions_per_epoch == 0),
+              nc.ring_fix.max_decisions_per_epoch == 12 || (gps_gal_only && nc.ring_fix.max_decisions_per_epoch == 0),
               Tier::SCOPED, false, "network.ring_fix.max_decisions_per_epoch",
-              "the ring fix decides up to 12 links per epoch in place of 3 (simulator: held link-epochs "
-              "+36 %, 0 wrong; DOY 144: the same-start audit reads zero)" },
+              "the ring fix decides with no cap per epoch on GPS alone and on GPS + Galileo, and up to 12 links "
+              "per epoch on other systems (simulator: 0 wrong in both forms)" },
             // --- The stream declares its steps: the class rule and the release increments (adopted 2026-11-16).
             { nc.ring_fix.enable,
               !nc.disc_step_class_pairs.empty(),
@@ -816,8 +864,7 @@ namespace GnssProcessor {
               Tier::SCOPED, true , "network.emit_clock_disc",
               "the ONLY channel carrying the per-sat clock disc counter; without it a "
               "contaminated sat keeps integrating a bad clock" },
-            // (default on by the author's word of 2026-12-01; armed in the GPS-only lineage, the GPS +
-            // Galileo reference files at their E26 re-baselining) A pure datum change of the network (a
+            // (default on by the author's word of 2026-12-01) A pure datum change of the network (a
             // clock-pivot handover) is marked on the clock channel only, after a per-satellite purity
             // check, and the between-satellite differenced user keeps its holds through it.  Regime:
             // a closed-loop differenced user with the clock disc channel.
@@ -827,9 +874,7 @@ namespace GnssProcessor {
               "a pure clock-pivot handover steps only the clock channel of its constellation "
               "(simulator 04:42:30: 31 satellites clock only, 0 wrong, the built-in user keeps "
               "5 held pairs; hours 5 and 6 at 0.030 and 0.025 m against 0.142 and 0.041 m)" },
-            // (armed 2026-12-01 in the GPS-only lineage under the standing arm rule; the GPS + Galileo reference
-            // files at their resumption) The differenced user keeps a satellite at a single-satellite mark whose
-            // products did not step.
+            // The differenced user keeps a satellite at a single-satellite mark whose products did not step.
             { nc.closed_loop.enable && network_emit_clock_disc_ && !nc.closed_loop.consumer_undifferenced,
               nc.closed_loop.mark_keep_unstepped,
               Tier::ON, false, "network.closed_loop.mark_keep_unstepped",
@@ -841,46 +886,50 @@ namespace GnssProcessor {
               "the differenced user keeps its holds through a pure datum change of the "
               "network, satellite by satellite, and counts the releases that follow "
               "(simulator: 8 satellites kept, 0 refused, 5 holds kept, truth 0 wrong)" },
-            // (armed 2026-12-01 in the GPS-only field files by the author's "Default on!"; the simulator file
-            // keeps it off by a documented exception, its truth flies the nominal yaw) GPS attitude through the
-            // shadow and the midnight turn per block.  Regime: the GPS-only lineage.
-            { gps_only,
+            // (armed in the field reference files by the author's "Default on!" of 2026-12-01; the simulator files
+            // keep it off by a documented exception, their truth flies the nominal yaw) GPS attitude through the
+            // shadow and the midnight turn per block.  Regime: the reference files' systems.
+            { reference_systems,
               enable_eclipse_attitude_,
               Tier::SCOPED, true , "processing.enable_eclipse_attitude",
               "GPS satellites fly their yaw laws through the shadow and the midnight (PCO and wind-up); E26 "
               "held share above the control on every day, the 85 starts 3.31 against 3.32 cm" },
-            // (armed 2026-12-01 in the GPS-only field files under the standing arm rule; the simulator file keeps
-            // it off by a documented exception, its truth carries the uncorrected Sun) The Sun and Moon precessed
-            // once, so the sun angle that steers the yaw laws is right.  Regime: the GPS-only lineage.
-            { gps_only,
+            // (armed in the field reference files; the simulator files keep it off by a documented exception, their
+            // truth carries the uncorrected Sun) The Sun and Moon precessed once, so the sun angle that steers the
+            // yaw laws is right.  Regime: the reference files' systems.
+            { reference_systems,
               enable_sun_frame_correction_,
               Tier::SCOPED, true , "estimation.enable_sun_frame_correction",
               "the engine's sun angle within 0.007 deg of the independent value (0.32 deg off without it); "
               "the eclipse model passes k3 on 2026 days 153 and 155 without the Block IIF cut" },
-            // (armed 2026-12-01 in the GPS-only lineage by the author's word "Yes, arm it"; the GPS + Galileo
-            // reference files at their resumption) The sign release of held ring-fix links, on every hold (no
-            // fraction limit).  Regime: the ring fix.
+            // (armed by the author's word of 2026-12-01, "Yes, arm it") The sign release of held ring-fix links, on
+            // every hold (no fraction limit).  Regime: the ring fix.
             { nc.ring_fix.enable,
               nc.ring_fix.sign_release && nc.ring_fix.sign_release_min_frac == 0.0,
               Tier::ON, false, "network.ring_fix.sign_release",
               "a held link whose narrow-lane post-fit sign departs from its band's other links is released, on "
               "every hold (2026 days 143 to 147: contradicted minutes 266 against 661, the 85 starts 3.14 against "
               "3.32 cm; simulator 0 wrong)" },
-            // (armed 2026-12-01 in the GPS-only lineage as an identical-output speed-up) The parsed-product disk
-            // cache.  Regime: the GPS-only lineage.
-            { gps_only,
+            // The parsed-product disk cache, an identical-output speed-up.  Regime: the reference files' systems.
+            { reference_systems,
               enable_product_parse_cache_,
               Tier::SCOPED, false, "files.enable_product_parse_cache",
               "parsed orbit, clock and antenna records read back from the day's cache, identical output "
               "(2 h simulator and day 145, cold and warm against off)" },
-            // (armed 2026-12-01 in the GPS-only lineage under the standing arm rule; the GPS + Galileo reference
-            // files at their resumption) The MW and IF-TD slip detectors on every station with arcs that are not
-            // gauge-pinned, the clock-datum station included.  Regime: the eq34 chain.
+            // The MW and IF-TD slip detectors on every station with arcs that are not gauge-pinned, the clock-datum
+            // station included.  Regime: the eq34 chain.
             { network_phase_datum_eq34_,
               network_cycle_slip_unpinned_station_detectors_,
               Tier::ON, false, "network.cycle_slip.unpinned_station_detectors",
               "the clock-datum station has the MW and IF-TD slip detectors under the chain (simulator ladder "
               "slips at S30000SIM and the 16.35 m step at MBAR00UGA on 2026 day 147 flagged)" },
+            // The user's phase-colour state where the user's success-rate bar is lowered: the rate is computed from the
+            // float's stated sigma, which is too small without the state.  Regime: a bar below the default 0.999.
+            { ar_min_success_rate_ < 0.999,
+              estimation_phase_colour_state_,
+              Tier::SCOPED, false, "estimation.phase_colour_state",
+              "a success-rate bar below 0.999 needs the user's phase-colour state: with 0.99 on the float "
+              "without it, simulator start s31 holds 546 wrong satellite-epochs" },
             { nc.closed_loop.enable && nc.closed_loop.consume_network_products &&
                   !nc.closed_loop.consume_network_clock && n_sta <= 100,
               network_emit_combined_sigma_ && nc.closed_loop.consume_combined_sigma,

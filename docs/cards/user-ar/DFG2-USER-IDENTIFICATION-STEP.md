@@ -19,9 +19,13 @@
   starts: hold share 65.0 % against the pair form's 66.9 % and the control's 43.9 %, settled 2.41 cm, no held integer
   differing from the control's (146 link-epochs with the pair form alone). With the small-call rule and the class
   table off (arm b): settled 2.40 cm, hold share 65.0 %, no differing integer, no start worse by 1 cm; the table at the
-  top. Measurement only; for the author.
+  top. Measurement only; for the author. The count of first epochs (`estimation.ambiguity_resolution.min_epochs` 10)
+  acts at no start; run at 1 on 356 starts, it moves the middle first lasting hold by 0.25 min at most and no integer:
+  it stays at 10 (2026-12-16, a closed question).
 - **dates in the text:** 2026-12-02 (short checks; moved here from card DFG; the managing session's ruling on the
-  simulator bar; gates 4 and 5, four follow-ups; the discrimination replay; the settle and common-fraction conditions; the small-call rule and the class table off)
+  simulator bar; gates 4 and 5, four follow-ups; the discrimination replay; the settle and common-fraction conditions; the small-call rule and the class table off);
+  2026-12-06 (the two conditions per pivot group; the scope of the small-call rule; holds carried through a change of
+  reference satellite; the pair test's floor for settled arcs); 2026-12-16 (the count of first epochs stays at 10)
 - **knobs / posture:** `estimation.innovation_identification` (ledger UNVALIDATED, default off); measure-only
   `estimation.log_innovation_test`.
 - **code:** branch `user/fixing-gates-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/dfg`), commits
@@ -442,3 +446,260 @@ ARHT 147, WTZZ 144, CEDU 147, BAKE 147, ARHT 143, ARHT 146, POHN 147, WUH2 146, 
 Arm (b) sent to the integration session as an unarmed row on the managing session's word: branch
 `user/pair-settle-2026-12-02` at `01981d3`, merge default off, identity pair, then the 85 fixing starts and the simulator
 start with arm (b)'s keys in the arm configs only, against `agu3_ridx`.
+
+Correction (2026-12-06): the bound "each under 6.2 points" of the twelve starts named without figures above is "each 6.2 points or less". CIBG 143 holds 57.1 against 63.3 %, 6.2 points less (`_user/dfg/g8_witness_dfg8b.txt`); the other eleven hold 0.4 to 5.4 points less.
+
+## 2026-12-06: the common-fraction and small-call conditions per pivot group (code and unit cases; no run)
+
+**Defect.** `AmbiguityResolver::pairConditionsRefuse_` handed the fractions of every pair of the call to
+`testPairsCommonFraction` and `testPairsSmallCallOdds`, whatever pivot the pairs are differenced against. The
+common-fraction test detects an offset that one reference satellite gives to all of its pairs, and each constellation
+has its own reference. On a GPS and Galileo call the other constellation's pairs pull the mean towards zero and widen
+the spread, and two opposite offsets cancel: the five fractions of BAKE day 147 (0.176 to 0.179) beside six clean
+Galileo fractions give t 2.6 against 3.17, and the call passes. The small-call rule read the same pooled count: one or
+two new arcs of one constellation beside three of the other were not a small call. Found by reading for the GPS and
+Galileo port. The GPS-only rows above are not affected: every call there has one pivot.
+
+**Form.** The pairs are grouped by their pivot: the reference satellite and the two signals of the narrow-lane
+candidate (`PairPivot`, `groupPairsByPivot`). The resolver's satellite-pair groups (`ep.groups`) hold one candidate each
+and do not serve.
+
+- Common fraction (`testGroupsCommonFraction`). Statistic: t = |mean| / (sd / sqrt(n)) of the signed fractions of a
+  group's n new arcs, for each group with at least 3. Null distribution: Student's t with n - 1 degrees of freedom.
+  Level: with G groups tested, each at 0.01 / G (threshold t at 0.01 / (2 G)), so the call's false-refusal rate stays at
+  most 0.01.
+- Small-call odds (`testGroupsSmallCallOdds`). Each group of one or two new arcs is tested as a small call was; the
+  level ln 1e6 is per arc and does not change.
+- A call is refused when any group refuses. A one-group call does the earlier arithmetic in the earlier order. No key is
+  added: this is the form of `nl_pair_common_test` and `nl_pair_small_call_odds` on a call of more than one pivot.
+- A call still counts once per condition on the run-end line `Pair-test conditions`. A run with tested calls of more
+  than one pivot group ends that line with their number and the groups tested and refused; a `PAIRGROUP` debug line names
+  each group of such a call.
+
+Reading check, resolver logs of finished runs (`gates/pair_groups_2026-12-06/pivot_groups_in_logs.txt`): the 104,187
+epochs with an admitted wide lane of 244 GPS-only users (85 field starts, 61 simulator, 98 Oregon) have one pivot group
+each. Nine simulator users of the GPS and Galileo port have two, one per constellation, at 6,150 of 6,350 epochs.
+
+**Unit cases.** `tests/test_pair_pivot_groups.cpp`, suites `PairPivotGroups` (13) and `PairPivotGroupsResolver` (5): a
+common offset on one group beside a clean one, and two opposite offsets, pass the pooled test and are refused; two clean
+groups pass; a group of one or two new arcs meets the odds beside a large group; a one-group call returns the pooled
+results bit for bit on 20 inputs; the threshold of a two-group call is the quantile at 0.01 / 2 per group, a group too
+small to test takes no share of the level, and 2,000 null calls keep it; the resolver refuses a GPS pivot event beside
+clean Galileo pairs through its own search.
+
+**Checks.** Headers and sources compile (syntax check). The two changed sources in front of the library of `600637a`,
+with eleven test files that reach them: 96 of 96 cases in Release and 96 of 96 in Debug with checked iterators; eight
+hand-made defects of the two sources each fail the new suites (`gates/pair_groups_2026-12-06/check.py`,
+`check_out.txt`). `AmbiguityResolverSetupTest` cannot run in that harness (it makes the library's engine, which allocates
+the resolver at its old size) and waits for the merge round's build, with the full suite and the GPS-only identity arms.
+
+**Not changed.** `decideExtraWideLaneCall` (the extra-wide lanes decided first) still pools the rows of every reference
+in its common-fraction test. It has no row on two signals; a three-signal call of two constellations needs the same form.
+
+## 2026-12-06: the scope of the small-call rule (key, code and unit cases; no run)
+
+**Why.** Per pivot group the small-call rule refused right integers on the GPS and Galileo rows: 208 groups on 16 field
+starts of row 4w, at a cost of 1 to 33.5 min to the first lasting hold (`gates/ge_port_2026-12-06/WL_CODE_ADMISSION.md`,
+"The small-call condition"). It reads each arc's own sigma (median 0.49 cycle), most of which the new arcs of the other
+constellation settle in the same call.
+
+**Form.** `estimation.ambiguity_resolution.nl_pair_small_call_scope`, read with `nl_pair_small_call_odds`; the level stays
+ln 1e6 per arc (`testSmallCallOdds`, `filter/FixingGateForms.hpp`).
+
+- `group` (default): the rule of the section above, unchanged.
+- `call`: the new arcs of the whole call, the rule before that section.
+- `conditional`: as `group`, but a small group beside new arcs of other groups is read given the integers the search chose
+  for those: fraction f_g - Q_go Q_oo^-1 f_o and variance Q_gg - Q_go Q_oo^-1 Q_og, with Q the covariance the search ran
+  on, error floor included. For a lone arc the variance is 1 / W_kk, W the inverse of the new arcs' covariance.
+
+In `conditional` the second arc of a two-arc group is not conditioned on. An offset of their reference satellite is in
+both, so given the one the other looks settled however wrong the two are, and that offset is what the rule is there to
+catch (unit case `OneArcOfASmallGroupIsNotTakenAsKnownForTheOther`).
+
+A call of one pivot group is the same in all three, so a one-system run does not move. On calls of more than one group
+the run-end line `Pair-test conditions` gives the verdict of every scope, whichever is in force. A refused call writes one
+`PAIRREFUSED` debug line per pair: float, integer, fraction, sigma, and the conditional fraction and sigma where they apply.
+
+**Limit of `conditional`, by the algebra.** For a lone new arc in a call without held pairs, its odds are half the rise of
+the search's own cost when that arc alone moves to its next integer, so never under (s2 - s1) / 2. A call past the ratio
+test with s2 - s1 of 27.6 or more cannot be refused by it. At a conditional sigma of 0.03 cycle it refuses only a fraction
+over 0.488.
+
+**Odds and fit.** The odds say which integer is the nearer, not whether the fraction fits its sigma: at a conditional sigma
+of 0.02 cycle they pass up to 0.494 cycle, 25 sigmas. Two additions, neither of which moves a run by itself:
+
+- On every call with such arcs, admitted or refused and in any scope, one `PAIRGIVEN` debug line per arc (integer,
+  conditional fraction and sigma, their ratio, log-odds, verdict). The run-end line counts the arcs of admitted calls, and
+  those of them over 3.3 sigma.
+- `estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma` (0, the default: no bound). Read in `conditional`
+  only: an arc whose ratio is over it refuses the call. The run-end line counts the calls it refuses and
+  the odds admit.
+
+**To be read from the rows.** `call` and `conditional`, each alone and each with `nl_pair_common_scope` `fisher`, on all 146
+starts: integers wrong against truth first, then the arcs of admitted calls over 3.3 sigma, right and wrong. Whether the
+bound is ever set is decided on those; a sharper test of a fraction against its sigma is also the kind that stalls WTZZ.
+
+**Unit cases.** `tests/test_small_call_scope.cpp`, suites `SmallCallScopes` (15) and `SmallCallScopesResolver` (6); loader
+cases in `AmbiguityResolverSetupTest`.
+
+## 2026-12-06: the scope of the common-fraction test (key, code and unit cases; no run)
+
+**Why.** The two-system simulator rows have one wrong narrow-lane call, at receiver s31 in rows GS4wcs (03:21:00) and GS3wms
+(03:23:30): four of the same seven integers wrong, from a float 29 and 34 cm off at a stated 9 and 8 cm. Every fraction of
+both groups had one sign. Alone, GPS gave p 0.0053 and 0.0064 and Galileo 0.0076 and 0.0102 against a level of 0.005, so
+the per-group test admitted it; combined, 4.5e-4 and 7.0e-4 (`gates/small_call_scope_2026-12-06/s31_call*.txt`;
+`gates/ge_port_2026-12-06/ROW.md`, section 15, addendum).
+
+**Form.** `estimation.ambiguity_resolution.nl_pair_common_scope`, read with `nl_pair_common_test`
+(`testCommonFraction`, `filter/FixingGateForms.hpp`).
+
+| value | null | answers to | level on two groups |
+|---|---|---|---|
+| `group` (default) | this group has no offset | a wrong pivot: one group shifted | 0.01 / 2 per group |
+| `call` | the call has no offset common to all its arcs | one shift in every group, of one sign | 0.01 |
+| `fisher` | `group`, and besides it: no group has an offset | a wrong pivot, and a biased float that shifts every group | 0.01 and 0.005 |
+
+`fisher` combines the tested groups' two-sided probabilities by Fisher's rule and refuses under 0.01 / G, so at least two
+groups of three new arcs are needed. The two parts together refuse a clean call at most 0.01 (1 + 1 / G) = 0.015 of the
+time, 0.0113 for independent groups. The groups of one call share the position and the wet delay, so the second part
+refuses more often than that in a run.
+
+A call of one pivot group is the same in all three, so a one-system run does not move. On calls of more than one group the
+run-end line `Pair-test conditions` gives the verdict of every scope, whichever is in force, and a `PAIRCOMMON` debug line
+gives each call's probabilities.
+
+**Replay on the calls the rows accepted, two tested groups** (`gates/small_call_scope_2026-12-06/common_scopes.py`).
+
+| row | calls | refused by `call` | refused by `fisher` |
+|---|---|---|---|
+| GS3ws, simulator | 60 | 13 | 4 |
+| GS3w, field | 76 | 8 | 1 |
+| GS4s, simulator | 60 | 9 | 2 |
+| GS4, field | 82 | 20 | 6 |
+| GS4w, field (the reference user with the colour state) | 85 | 10 | 1 |
+| GS4ws, simulator (the same) | 61 | 10 | 2 |
+| GS3wms, simulator (holds the wrong call) | 61 | 11 | 3 (the wrong one among them) |
+| GS4wcs, simulator (holds the wrong call) | 60 | 18 | 5 (the wrong one among them) |
+
+Nearly all of these calls are a start's first lasting fix, so a refusal costs a later first hold. The replay does not say
+how much later.
+
+**Which rows judge it.** With the phase-colour state in the reference user the wrong call does not arise: in row GS4ws s31
+first holds at minute 51.0, right. So GS4w and GS4ws (85 and 61 starts) can only show what `fisher` costs: on the simulator,
+where that row has no wrong integer, both refusals of the replay are of right calls. What it protects is shown by the rows
+without the colour state, GS4wcs and GS3wms, whose wrong call it must refuse. The reason to carry it is that the armed user
+should not rest on one guard.
+
+**Unit cases.** `tests/test_common_fraction_scope.cpp`, suites `CommonFractionScopes` (11) and
+`CommonFractionScopesResolver` (4), s31's fractions among them; loader cases in `AmbiguityResolverSetupTest`.
+
+## 2026-12-06: holds carried through a change of reference satellite (key, code and unit cases; no run)
+
+**Defect.** The pair conditions take a pair as held when its narrow-lane sigma is at most 0.01 cycle. A pair held once at
+the variance 1e-7 m^2 reads 0.0088 cycle on GPS L1/L2 and 0.0075 on Galileo L1/L5. When its reference satellite is lost,
+the pairs left are expressed against another satellite, each as the difference of two holds: 0.0123 and 0.0107 cycle. They
+become new arcs. The settle condition then waits for their variance to fall, which only the fix it refuses would do. BAKE,
+2026 day 143, row GS4wc (row GS4w without the colour state): eight satellites held at 03:15:30, G31 reset at 03:16:00, no
+later call accepted (`gates/ge_port_2026-12-06/BAKE143_SETTLE_LOCK.md`). It takes a change of reference after one accepted
+call only; a second one brings the differences under the bound. Row GS4w's own start there does not lock.
+
+**Form.** `estimation.ambiguity_resolution.nl_pair_held_through_reference`, default off, read with any of the three
+conditions. With it a pair is held, for the conditions, when both of its signals' pairs stand at the hold's own scale in
+the covariance (ten hold variances, the test the held census uses), whichever satellite it is expressed against
+(`AmbiguityResolver::candidateHeld_`). The memory of held pairs is not asked: the reset of a satellite forgets all of its
+pairs, so the reset of a reference forgets its whole group. Never with the detached hold, nor where the hold variance
+itself reads over 0.01 cycle. In the logs read, every pair that was held and over the bound followed a change of reference
+satellite. The run-end line `Pair-test conditions` counts such pair-epochs.
+
+**Where it would move a run.** Resolver logs of finished runs, calls refused while such a pair stood:
+
+| row | start | refused calls | of those, this alone |
+|---|---|---|---|
+| GPS + Galileo, GS4wc | 143_bake | 323 | 278 |
+| GPS + Galileo, GS4wc and GS3w | 143_wuh2 | 31 | 9 |
+| GPS only, BA20_e26 | 146_ascg | 262 | 220 |
+| GPS only, B17R | 147_bake | 4 | 4 |
+
+The last column counts calls whose other conditions, as logged, would have passed. It is a reading, not a run. The other
+83 or 84 starts of each row have no such refused call. Two GPS-only starts would therefore move with the key on.
+
+**Unit cases.** `tests/test_pair_held_through_reference.cpp`, suite `PairHeldThroughReference` (6), on BAKE's logged
+variances; a loader case in `AmbiguityResolverSetupTest`.
+
+## 2026-12-06: the pair test's floor for settled arcs (keys, code and unit cases; no run)
+
+**Why.** In the 5 h starts of the GPS and Galileo reference user the pair sigma test refuses 6, 15, 22, 27 and 23 % of its
+calls by hour, set to refuse 1 %, and the held set decays. Nearly all are right integers: the stated sigma falls to 2 or 3 mm
+while the site's slow phase errors stay at 15 (`gates/ge_port_2026-12-06/PAIR_TEST_STUDY.md`).
+
+**Form.** `estimation.ambiguity_resolution.nl_pair_test_floor_cyc` (0, the default: off), read with `nl_pair_sigma_test`: a
+pair whose arcs have all stood for `nl_pair_test_floor_min_age_s` (600) is tested on (scale sigma)^2 + floor^2
+(`testPairsWithFloor`, `filter/FixingGateForms.hpp`). A pair's arcs are its two satellites' on both primary signals. Their age
+is the time since the arc's first epoch or last reset, in seconds, so the key means the same at any data rate. A younger pair
+reads as without the floor. The class scale does not multiply the floor.
+
+**The event.** A call the plain test refuses and the floored one does not is logged with its pairs (`PAIRFLOOR`: fraction,
+sigma, age, and whether every later gate passed it). `PAIRSIGMA` then carries both statistics. The run-end line `Pair-test
+conditions` counts those calls by the age of their youngest arc, and the refusals that stay.
+
+**To be read from the rows.** 0.04 and 0.05 on the 3 h and 5 h field starts: the refusals by hour; the starts under 4 held at
+the end of hour 5; the settled position, WTZZ apart. A wrong hold at BAKE day 145 (E19, slip at 03:37:30) stops it.
+
+**What the simulator can show: the cost only.** Its troposphere has no horizontal gradient (a hydrostatic and a wet zenith
+delay through mapping functions of elevation, `src/sim/main.cpp`). Its only lasting phase error per satellite is a
+Gauss-Markov process of 300 s (`sim/PhaseColour.hpp`; phase multipath is off in `simnet60_quiet_col_24h`), so its ten-minute
+errors correlate 0.33 at 10 min and 0.04 at 20 against the field's 0.59 and 0.50. Its rows are read for wrong integers; no
+gain there says nothing against this key or against estimating the gradients.
+
+**Unit cases.** `tests/test_pair_test_floor.cpp`, suites `PairTestFloor` (10) and `PairTestFloorResolver` (6), the calls of BAKE
+day 145 among them; the age in seconds in `ArArcAgeTest`; a loader case in `AmbiguityResolverSetupTest`.
+
+## 2026-12-16: the count of first epochs stays at 10 (a closed question)
+
+*Measure only, on the managing session's orders of 2026-12-16 (a desk spec, then a reduced run). Spec and results:
+`D:\GnssProcessorSupport\gates\ge_port_2026-12-06\FIRST_EPOCHS_SPEC.md` sections 1 to 6; runs
+`D:/GnssProcessorSupport/runs_fe` (614, exit 0, engine `gnss_processor_m1216r33.exe`, sha256[:16] 2b1777d92b3f5f59, int
+fa9d826). Written here because card DFG sends further results of the user's gates to this card.*
+
+`estimation.ambiguity_resolution.min_epochs` (10) skips the user's first ten calls of the integer search
+(`AmbiguityResolver::resolveCore_`; the counter counts calls from the run's start and is never reset).
+
+**At the desk it binds at no start.** Of 984 starts of round 31 part C, none fixes at the first allowed call or the two
+after: the float's gates refuse every search there (no admitted lane, the success rate, the ratio, the pair settle
+window). Its one effect is that the histories starting at the first allowed call (the rounding test's 120 s, the phase
+decision's 120 s, the pair settle window of 20 calls) start 5 min later.
+
+**At 1**, on the reference files of b68534f with `network.closed_loop.code_bias_gap_antenna`, against a base at 10:
+
+| starts | middle first lasting hold, at 10 and at 1 | sooner (min in all) | later (min in all) | other integers |
+|---|---|---|---|---|
+| simulator GS8sq0r4 + GL8sq0r4, 122 | 22.50, 22.50 min | 5 (5.0) | 3 (5.0) | 0; 0 wrong by truth |
+| field GS8q0l4 + GS8hq0l4, 136 | 12.25, 12.00 min | 4 (11.0) | 0 | 0 |
+| Oregon (c-b), 98, against its case runs | 8.50, 8.50 min | 13 (18.0) | 0 | 0 |
+
+- No start fixes in epochs 1 to 10.
+- Where a start does not fix sooner, the float positions equal the base's to the byte up to the base's first fix.
+- The settled error and the minutes over three sigmas are unchanged.
+- Every lane admitted early carries the integer the base admits for it later.
+- A start is sooner where a riper set passes 0.99 earlier (field 146_stpm by 8 min).
+- A start is later where a fuller set is refused by the pair settle condition (simulator s33 by 3 min).
+
+**The managing session's ruling:** the count stays at 10. At 1 s data the count lasts 10 s.
+The user's counted constants at 1 s are listed in `gates/ge_port_2026-12-06/AT_ONE_SECOND.md`.
+
+## 2026-12-26: `nl_pair_held_through_reference` run on the record's 788 receiver starts: ready to be armed
+
+Engine m1222r50f, the starts of row GE11/BA11 with the key alone added; forecast `gates/userside_1221/FORECAST_refill_night.md`. 781 are the same bytes.
+
+| start that moves | held satellite-epochs, at the end | last hour |
+|---|---|---|
+| 146_ascg, GPS alone (the case) | 855 to 1,414, 2 to 6 | 16.7 to 15.2 mm |
+| 154_wtzz, GPS alone, 3 h | 1,117 to 1,904, 1 to 6 | 44.5 to 16.4 mm |
+| 143_wuh2, two systems | 2,452 to 2,498, 10 to 10 | equal; 11.6 mm at most in between |
+| 145_arht, 155_dav1, s02, s54 | equal | equal; 0.6 mm at most |
+
+143_bake and 147_bake of the table of 2026-12-06 no longer meet it. Missed in the forecast: 1 mm for WUH2. State: proven, no harm measured. The network of day 147, whose returning station is tested by a receiver with these settings, is the same in all 43 files (engine m1223r50h).
+
+## 2026-12-27: `nl_pair_held_through_reference` armed in the 14 reference files
+
+On the word of the managing session as a proven defect fix. Second reader vrs-rover: agree, with the seven starts that move run again on today's files (0 held integers differ from the control). To do: the record's rerun on the files of the day, with the 80 regional starts that the 788 do not hold; a start that holds fewer satellites at its end, or whose last hour is worse by more than 5 mm, counts against it.

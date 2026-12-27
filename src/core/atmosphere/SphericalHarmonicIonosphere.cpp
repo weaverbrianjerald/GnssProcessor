@@ -39,8 +39,17 @@ IppGeometry computeIppGeometry(const Eigen::Vector3d& rx_pos_ecef,
     const double psi = (Constants::PI / 2.0) - el - safeAsin(sin_zp);  // earth-centred angle
     const double lat_ipp = safeAsin(std::sin(rx.lat_rad) * std::cos(psi) +
                                     std::cos(rx.lat_rad) * std::sin(psi) * std::cos(az));
-    const double lon_ipp = rx.lon_rad +
-        safeAsin(std::sin(psi) * std::sin(az) / std::max(1.0e-9, std::cos(lat_ipp)));
+    // Longitude offset of the pierce point from the receiver.  Its sine alone (asin) cannot
+    // pass 90 deg, which a pierce point near or beyond the pole needs (a receiver poleward of
+    // 90 deg minus the earth-centred angle psi: 73.6 deg at 5 deg elevation, 79.5 deg at 15 deg on
+    // a 450 km shell): there the cosine of the offset,
+    // cos(psi) - sin(lat_rx) sin(lat_ipp) over cos(lat_rx) cos(lat_ipp) > 0, is negative and
+    // the offset is the supplement of the asin value.  Where the cosine is not negative the
+    // asin value is the offset, unchanged.
+    double dlon = safeAsin(std::sin(psi) * std::sin(az) / std::max(1.0e-9, std::cos(lat_ipp)));
+    if (std::cos(psi) - std::sin(rx.lat_rad) * std::sin(lat_ipp) < 0.0)
+        dlon = std::copysign(Constants::PI, dlon) - dlon;
+    const double lon_ipp = rx.lon_rad + dlon;
     if (!std::isfinite(lat_ipp) || !std::isfinite(lon_ipp)) return g;
 
     g.elevation_rad = el;

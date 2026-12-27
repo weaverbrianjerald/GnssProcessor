@@ -4,12 +4,13 @@
  */
 
 #include "network/solve/ChainFrame.hpp"
-#include "network/solve/ChainChordTable.hpp"  // chainChordFloats, chainPairFamilies, chainWavelengthM
+#include "network/solve/ChainChordTable.hpp"  // the chord rows, their floats and lattice integers, chainWavelengthM
 
-#include "common/GnssIdentity.hpp"          // SatId, SignalId, nominalWavelengthOfDigitM
+#include "common/GnssIdentity.hpp"
 #include "config/GnssConfig.hpp"
 #include "filter/IlsCore.hpp"               // ils::ilsFixDecorrelatedPartial
 #include "filter/StateKeySchema.hpp"        // StateKeys::makeAmbiguityKey
+#include "network/ar/RingFix.hpp"           // RingFixChordFloats, ringFixChordFloatsRecall (the chord table's reuse)
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
@@ -26,6 +27,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
@@ -241,6 +244,25 @@ std::string cell(double v, int digits) {
     return fmt::format("{:.{}f}", v, digits);
 }
 
+/// Appends the text of cell(v, digits) to a trace row, without a temporary string.
+void appendCell(fmt::memory_buffer& row, double v, int digits) {
+    if (std::isfinite(v)) fmt::format_to(std::back_inserter(row), "{:.{}f}", v, digits);
+}
+
+/// Appends an integer cell to a trace row: the text of std::to_string(v) when @p have, nothing otherwise.
+template <class Int>
+void appendOptionalInt(fmt::memory_buffer& row, bool have, Int v) {
+    if (have) fmt::format_to(std::back_inserter(row), "{}", v);
+}
+
+/// Writes one formatted trace row to its stream in one call and empties the buffer for the next row.  The trace
+/// streams are default std::ofstream objects (no format flags, the classic locale), so "{}" of an integer or a
+/// string gives the same text as operator<<, and every number with decimals was already formatted by fmt.
+void writeRow(std::ofstream& os, fmt::memory_buffer& row) {
+    os.write(row.data(), static_cast<std::streamsize>(row.size()));
+    row.clear();
+}
+
 /// The printable name of a vertex key (a receiver's station name, a satellite's name; the key itself otherwise).
 std::string vertexName(const std::string& key, const std::vector<NetStation>& stations) {
     const std::optional<ChainVertex> v = chainVertexOfKey(key);
@@ -322,7 +344,7 @@ GroupChange groupChange(const ChainFrameMemory& mem, const std::string& g,
 /// Classify one edge into its table row (the header's rules, in precedence order).
 void classifyEdge(ChainEdgeObs& e, const ChainFrameMemory& mem, const GroupChange& change,
                   const std::set<std::pair<int, std::string>>& free_ambs,
-                  const std::map<std::pair<int, std::string>, std::uint8_t>& free_cause) {
+                  const std::map<std::pair<int, std::string>, std::uint16_t>& free_cause) {
     const std::pair<int, std::string> amb{e.station, StateKeys::makeAmbiguityKey(e.sat, e.signal)};
     const auto fc = free_cause.find(amb);
     const bool slipped = free_ambs.count(amb) != 0;
@@ -411,7 +433,7 @@ std::string edgeDetail(const ChainEdgeObs& e) {
 
 ChainEpochClass chainClassifyEpoch(const ChainEpochObs& obs, const ChainFrameMemory& mem,
                                    const std::set<std::pair<int, std::string>>& free_ambs,
-                                   const std::map<std::pair<int, std::string>, std::uint8_t>& free_cause,
+                                   const std::map<std::pair<int, std::string>, std::uint16_t>& free_cause,
                                    ChainFrameCounters& cnt) {
     ChainEpochClass out;
     out.edges = obs.edges;
@@ -532,8 +554,8 @@ void chainRememberEpoch(const ChainEpochObs& obs, const ChainEpochClass& cls,
         next.last_parent[e.group][e.child] = e.parent;   // a root keeps the empty parent set above
     }
     // The as-built target of every edge an event row decided, for the next epoch's rows (empty while no
-    // row is armed): the as-built draft for an edge the kept row held, the realized target for an edge
-    // the returning, rehost or slip row released.  A release erases the old-frame carry the as-built draft read, so from
+    // row is armed): the realized target for an edge the returning, rehost, slip or merge row released, the as-built
+    // draft for every other.  A release erases the old-frame carry the as-built draft read, so from
     // the next election on the as-built rule reads the carry of the released target; remembering the
     // draft would make the kept row report the release itself as an as-built step one election later.
     std::set<std::tuple<int, std::string, std::string>> released;
@@ -573,30 +595,28 @@ struct ChainEventSink {
     }
 };
 
-/// network_chain_edges.csv: one row per classified edge.
+/// network_chain_edges.csv: one row per classified edge, formatted into one buffer kept across the rows and
+/// written in one call per row (the same text as a chain of operator<< calls, field by field).
 void chainFrameEdgeTrace(NetworkRunTraces& traces, const GnssTime& t, const std::vector<NetStation>& stations,
                          const std::vector<ChainEdgeObs>& edges) {
+    fmt::memory_buffer row;
     for (const ChainEdgeObs& e : edges) {
-        const std::string life = e.life_stamp;
-        traces.chain_edges_trace
-            << t.week << ',' << fmt::format("{:.3f}", t.tow) << ',' << e.sys << ','
-            << e.family << ','
-            << e.signal << ',' << e.comp << ',' << e.r1 << ',' << e.station_name << ','
-            << e.sat << ',' << vertexName(e.child, stations) << ','
-            << vertexName(e.parent, stations) << ',' << e.depth << ','
-            << fmt::format("{:.6f}", e.target_m) << ','
-            << (e.lambda_m > 0.0 ? fmt::format("{:.6f}", e.target_m / e.lambda_m) : "") << ','
-            << cell(e.prev_target_m, 6) << ',' << fmt::format("{:.6f}", e.pinmove_m) << ','
-            << (e.known ? 1 : 0) << ',' << chainLegacyCauseName(e.cause) << ','
-            << chainEventSpec(e.row).name << ',' << (e.row_armed ? 1 : 0) << ','
-            << (e.certified ? 1 : 0) << ','
-            << chainCertSourceName(e.cert_source) << ',' << (e.incumbent_flipped ? 1 : 0)
-            << ',' << (e.returning ? 1 : 0) << ',' << life << '\n';
+        fmt::format_to(std::back_inserter(row), "{},{:.3f},{},{},{},{},{},{},{},{},{},{},{:.6f},",
+                       t.week, t.tow, e.sys, e.family, e.signal, e.comp, e.r1, e.station_name, e.sat,
+                       vertexName(e.child, stations), vertexName(e.parent, stations), e.depth, e.target_m);
+        if (e.lambda_m > 0.0) fmt::format_to(std::back_inserter(row), "{:.6f}", e.target_m / e.lambda_m);
+        row.push_back(',');
+        appendCell(row, e.prev_target_m, 6);
+        fmt::format_to(std::back_inserter(row), ",{:.6f},{},{},{},{},{},{},{},{},{}\n",
+                       e.pinmove_m, e.known ? 1 : 0, chainLegacyCauseName(e.cause), chainEventSpec(e.row).name,
+                       e.row_armed ? 1 : 0, e.certified ? 1 : 0, chainCertSourceName(e.cert_source),
+                       e.incumbent_flipped ? 1 : 0, e.returning ? 1 : 0, e.life_stamp);
+        writeRow(traces.chain_edges_trace, row);
     }
 }
 
-/// A re-host's rows, both edges: the parent edge it left and the one it joined.  An edge the rehost row released also
-/// names the as-built facts the release replaced.
+/// A re-host's rows, both edges: the parent edge it left and the one it joined.  An edge the rehost row decided
+/// (released, or kept on an integer the ring fix holds) also names the as-built facts the row replaced.
 void chainFrameRehostEvents(const ChainEventSink& event, const ChainEdgeObs& e, const ChainEventSpec& spec,
                             const std::string& detail, const std::vector<NetStation>& stations,
                             const NetworkKnobs& knobs, ChainFrameCounters& cnt) {
@@ -904,6 +924,60 @@ void networkChainFrameEventRows(NetworkRun& run, const NetworkEpoch& ep, const C
     chainFrameComponentEvents(event, obs, cls, knobs);
 }
 
+namespace {
+
+// ---- The chord table's lookup of a chord's fundamental cycle ------------------------------------
+
+/// One chord cycle of the epoch in the chord table's lookup: its key (station, satellite, signal), read in place
+/// from the cycle, and its position in ChainEpochObs::chords.
+struct ChordCycleRef {
+    int                station{-1};
+    const std::string* sat{nullptr};
+    const std::string* signal{nullptr};
+    std::size_t        index{0};
+};
+
+/// The order of std::tuple<int, std::string, std::string> on (station, sat, signal): negative, zero or positive.
+int chordKeyCompare(int station_a, const std::string& sat_a, const std::string& signal_a, int station_b,
+                    const std::string& sat_b, const std::string& signal_b) {
+    if (station_a != station_b) return station_a < station_b ? -1 : 1;
+    if (const int c = sat_a.compare(sat_b); c != 0) return c;
+    return signal_a.compare(signal_b);
+}
+
+/**
+ * @brief Fill @p refs (cleared first) with the epoch's chord cycles, sorted by key and, within one key, by position.
+ *
+ * The sort is std::sort on a total order (the key, then the position): no buffer of its own, and the entries of one
+ * key end with the last cycle of that key in @p chords, the one a std::map filled by assignment in the order of
+ * @p chords keeps.
+ */
+void chordCycleRefsFill(const std::vector<ChainChordCycle>& chords, std::vector<ChordCycleRef>& refs) {
+    refs.clear();
+    for (std::size_t k = 0; k < chords.size(); ++k)
+        refs.push_back({chords[k].station, &chords[k].sat, &chords[k].signal, k});
+    std::sort(refs.begin(), refs.end(), [](const ChordCycleRef& a, const ChordCycleRef& b) {
+        const int c = chordKeyCompare(a.station, *a.sat, *a.signal, b.station, *b.sat, *b.signal);
+        return c != 0 ? c < 0 : a.index < b.index;
+    });
+}
+
+/// The last chord cycle of key (station, sat, signal) in @p chords, through @p refs (@ref chordCycleRefsFill);
+/// null when the epoch has none.
+const ChainChordCycle* chordCycleFind(const std::vector<ChainChordCycle>& chords,
+                                      const std::vector<ChordCycleRef>& refs, int station, const std::string& sat,
+                                      const std::string& signal) {
+    const auto hi = std::upper_bound(refs.begin(), refs.end(), 0, [&](int, const ChordCycleRef& e) {
+        return chordKeyCompare(station, sat, signal, e.station, *e.sat, *e.signal) < 0;
+    });
+    if (hi == refs.begin()) return nullptr;
+    const ChordCycleRef& last = *(hi - 1);
+    if (chordKeyCompare(station, sat, signal, last.station, *last.sat, *last.signal) != 0) return nullptr;
+    return &chords[last.index];
+}
+
+}  // namespace
+
 std::map<std::tuple<int, std::string, std::string>, std::pair<ChainChordRow, int>>
 networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const ChainEpochObs& obs,
                             const ChainEpochClass& cls) {
@@ -920,6 +994,9 @@ networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const Chain
     const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
     const std::vector<int>& est_index_of = ep.assembly.est_index_of;
     const std::vector<ChainEdgeObs>& edges = cls.edges;
+    // The ring fix's chord floats of this epoch (null without the ring fix).
+    RingFixChordFloats* const ring_floats =
+        run.ctx.carry.ring_fix ? &run.ctx.carry.ring_fix->chord_floats : nullptr;   // written: its reuse counts
     // ---- End of the bindings ----
     std::set<std::tuple<int, std::string, std::string>> tree_arcs;
     std::set<std::string> chain_signals;
@@ -927,15 +1004,23 @@ networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const Chain
         tree_arcs.insert({e.station, e.sat, e.signal});
         chain_signals.insert(e.sys + "|" + e.signal);
     }
-    std::map<std::tuple<int, std::string, std::string>, const ChainChordCycle*> cyc_of;
-    for (const ChainChordCycle& c : obs.chords) cyc_of[{c.station, c.sat, c.signal}] = &c;
+    // The epoch's chord cycles by key, in a buffer reused from call to call: refilled here from this epoch's
+    // cycles before any lookup (nothing of an earlier epoch is read).
+    thread_local std::vector<ChordCycleRef> chord_cycles;
+    chordCycleRefsFill(obs.chords, chord_cycles);
     auto latticeChord = [&](int station, const std::string& sat, const std::string& sig,
                             long long& out) -> bool {
-        const auto c = cyc_of.find({station, sat, sig});
-        if (c == cyc_of.end()) return false;
-        return chainLatticeChordInteger(lattice, *c->second, out);
+        const ChainChordCycle* const c = chordCycleFind(obs.chords, chord_cycles, station, sat, sig);
+        if (c == nullptr) return false;
+        return chainLatticeChordInteger(lattice, *c, out);
     };
     std::map<std::tuple<int, std::string, std::string>, std::pair<ChainChordRow, int>> new_chords;
+    // One row of network_chain_frame.csv at a time, formatted here and written in one call (the buffer is kept
+    // across the rows).
+    fmt::memory_buffer row_text;
+    // The fill flags of one station's rows, in a buffer reused from station to station and call to call: cleared
+    // at each station's start, then written whole by the recall or by chainChordFloats before any read.
+    thread_local std::vector<char> filled;
     for (std::size_t i = 0; i < stations.size() && i < asm_res.size() && i < est_index_of.size(); ++i) {
         if (est_index_of[i] < 0) continue;
         const ChainAmbColumns cols = chainAmbColumns(asm_res[i]);
@@ -943,8 +1028,20 @@ networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const Chain
             static_cast<int>(i), stations[i].name, cols, tree_arcs, chain_signals);
         if (rows.empty()) continue;
         const std::size_t est_idx = static_cast<std::size_t>(est_index_of[i]);
-        std::vector<char> filled;
-        if (!chainChordFloats(est, est_idx, x_s, plan.shared_datum, cols, rows, filled)) continue;
+        filled.clear();
+        // The ring fix's readings asked the same estimator, shared estimate, datum and assembly for the floats of
+        // this epoch (nothing between sol-prep and this stash-tail observer writes them): a station whose request
+        // is the same list takes that result, which is the same call on the same inputs.
+        bool station_ok = false;
+        if (ring_floats != nullptr
+            && ringFixChordFloatsRecall(*ring_floats, t.week, t.tow, static_cast<int>(i), est_idx, rows, filled,
+                                        station_ok)) {
+            ++ring_floats->reused;
+        } else {
+            if (ring_floats != nullptr) ++ring_floats->recomputed;
+            station_ok = chainChordFloats(est, est_idx, x_s, plan.shared_datum, cols, rows, filled);
+        }
+        if (!station_ok) continue;
         for (std::size_t r_i = 0; r_i < rows.size(); ++r_i) {
             if (!filled[r_i]) continue;
             ChainChordRow& r = rows[r_i];
@@ -961,18 +1058,18 @@ networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const Chain
             if (r.conflict) ++cnt.cf_chord_conflicts;
             if (traces.chain_frame_trace.is_open()) {
                 const char* source = (r.have_int_1 || r.have_int_2) ? "pair" : "none";
-                traces.chain_frame_trace
-                    << t.week << ',' << fmt::format("{:.3f}", t.tow) << ',' << r.family << ','
-                    << r.station_name << ',' << r.sat << ','
-                    << fmt::format("{:.6f}", r.float_cyc_1) << ','
-                    << fmt::format("{:.6f}", r.float_cyc_2) << ','
-                    << fmt::format("{:.6e}", r.q11) << ',' << fmt::format("{:.6e}", r.q12) << ','
-                    << fmt::format("{:.6e}", r.q22) << ','
-                    << (r.have_int_1 ? std::to_string(r.int_1) : "") << ','
-                    << (r.have_int_2 ? std::to_string(r.int_2) : "") << ',' << source << ','
-                    << (r.conflict ? 1 : 0) << ','
-                    << (r.have_lat_1 ? std::to_string(r.lat_1) : "") << '/'
-                    << (r.have_lat_2 ? std::to_string(r.lat_2) : "") << '\n';
+                fmt::format_to(std::back_inserter(row_text), "{},{:.3f},{},{},{},{:.6f},{:.6f},{:.6e},{:.6e},{:.6e},",
+                               t.week, t.tow, r.family, r.station_name, r.sat, r.float_cyc_1, r.float_cyc_2,
+                               r.q11, r.q12, r.q22);
+                appendOptionalInt(row_text, r.have_int_1, r.int_1);
+                row_text.push_back(',');
+                appendOptionalInt(row_text, r.have_int_2, r.int_2);
+                fmt::format_to(std::back_inserter(row_text), ",{},{},", source, r.conflict ? 1 : 0);
+                appendOptionalInt(row_text, r.have_lat_1, r.lat_1);
+                row_text.push_back('/');
+                appendOptionalInt(row_text, r.have_lat_2, r.lat_2);
+                row_text.push_back('\n');
+                writeRow(traces.chain_frame_trace, row_text);
             }
             new_chords[{r.station, r.sat, r.sig1}] = {r, 1};
             new_chords[{r.station, r.sat, r.sig2}] = {r, 2};
@@ -1266,6 +1363,14 @@ int networkChainFrameRunEnd(const NetworkRunEndView& v) {
     log->info("Network (chain frame): chord table {} row(s): {} with a band determined by the "
               "two-band fix, {} with a band the lattice implies, {} conflict(s).",
               c.cf_chord_rows, c.cf_chord_pair_det, c.cf_chord_lattice, c.cf_chord_conflicts);
+    // The chord table's floats taken from the ring fix's readings of the same epoch (zero taken with the ring fix
+    // armed would mean the reuse never connected).
+    if (ctx.carry.ring_fix) {
+        const RingFixChordFloats& rcf = ctx.carry.ring_fix->chord_floats;
+        log->info("Network (chain frame): chord floats of {} station-epoch(s) taken from the ring fix's readings of "
+                  "the same epoch, {} computed again (no reading, or another request).",
+                  rcf.reused, rcf.recomputed);
+    }
     {
         const int m = static_cast<int>(CarryMechanism::Eq34Shift);
         std::string sites;

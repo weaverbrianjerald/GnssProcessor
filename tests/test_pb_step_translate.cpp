@@ -259,7 +259,7 @@ TEST(PbStepTranslateTest, DeclaredStepWithBothKnobsIsTranslatedExactlyOnce) {
     EXPECT_EQ(carry.counters().disc_carried, 0u);
 
     // The dispatch half: an engine configured with both knobs reports both armed.
-    // resetOnPhaseBiasDisc (RealTimeEngineSsrBreaks.cpp) branches on the
+    // resetOnPhaseBiasDisc (RealTimeEnginePhaseBiasStep.cpp) branches on the
     // translation first and returns, so carryOnPhaseBiasDisc_ is not entered and
     // the carry counters of a live run stay 0; those counters are the run-end
     // evidence.

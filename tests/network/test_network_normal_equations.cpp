@@ -925,50 +925,102 @@ TEST(NetworkNormalEquationsTest, DdPriorPosteriorCovarianceMatchesDenseAugmented
         << "an inert (non-PD) block returns the prior covariance unchanged";
 }
 
-// The hard-constraint limit: a K=1 DD prior with Pz→0 and zhat=0 (a "sum of two
-// columns = 0" constraint) coincides with the existing sum-to-zero gauge fold on the
-// same columns: the DD fold generalizes the gauge fold exactly.
-TEST(NetworkNormalEquationsTest, FoldReducedDdPriorsHardLimitEqualsSumZeroGauge) {
+// The hard-constraint limit: a K=1 DD prior with Pz→0 and zhat=0 over a "sum of two
+// columns" equals the dense solve of the stacked normals under that exact constraint
+// (one Lagrange multiplier).
+TEST(NetworkNormalEquationsTest, FoldReducedDdPriorsHardLimitEqualsTheExactConstraint) {
     std::mt19937 gen(4242);
     const Eigen::Index n_shared = 3;
     const auto stations = makeStations(gen, n_shared, {2, 2}, {8, 9}, false);
     const double sp = 1e-2, lp = 1e-2;
-    auto build = [&](NetworkNormalEquations& neq) {
-        neq.addSharedInfo(sp * Eigen::MatrixXd::Identity(n_shared, n_shared),
-                          Eigen::VectorXd::Zero(n_shared));
-        for (const auto& s : stations) {
-            const Eigen::MatrixXd WA_s = s.W * s.A_s, WA_r = s.W * s.A_r;
-            const Eigen::Index n_r = s.A_r.cols();
-            Eigen::MatrixXd N_rr =
-                s.A_r.transpose() * WA_r + lp * Eigen::MatrixXd::Identity(n_r, n_r);
-            neq.addStation(s.A_s.transpose() * WA_s, s.A_s.transpose() * WA_r, N_rr,
-                           WA_s.transpose() * s.y, WA_r.transpose() * s.y);
-        }
-    };
-    NetworkNormalEquations::SumZeroGauge gz;
-    gz.terms = {{0, 0}, {1, 0}};   // x_{0,0} + x_{1,0} = 0
-    NetworkNormalEquations gneq(n_shared); build(gneq);
-    gneq.reduce();
-    gneq.foldReducedSumZeroGauges({gz});
-    const Eigen::VectorXd xg = gneq.solveShared();
+    NetworkNormalEquations neq(n_shared);
+    neq.addSharedInfo(sp * Eigen::MatrixXd::Identity(n_shared, n_shared), Eigen::VectorXd::Zero(n_shared));
+    // The stacked system: shared columns, then the two stations', then the multiplier.
+    const Eigen::Index n = n_shared + 4;
+    Eigen::MatrixXd K = Eigen::MatrixXd::Zero(n + 1, n + 1);
+    Eigen::VectorXd u = Eigen::VectorXd::Zero(n + 1);
+    K.topLeftCorner(n_shared, n_shared).diagonal().array() += sp;
+    for (std::size_t r = 0; r < stations.size(); ++r) {
+        const auto& s = stations[r];
+        const Eigen::MatrixXd WA_s = s.W * s.A_s, WA_r = s.W * s.A_r;
+        const Eigen::MatrixXd N_rr = s.A_r.transpose() * WA_r + lp * Eigen::MatrixXd::Identity(2, 2);
+        const Eigen::MatrixXd N_sr = s.A_s.transpose() * WA_r;
+        neq.addStation(s.A_s.transpose() * WA_s, N_sr, N_rr, WA_s.transpose() * s.y, WA_r.transpose() * s.y);
+        const Eigen::Index at = n_shared + 2 * static_cast<Eigen::Index>(r);
+        K.topLeftCorner(n_shared, n_shared) += s.A_s.transpose() * WA_s;
+        K.block(0, at, n_shared, 2) = N_sr;
+        K.block(at, 0, 2, n_shared) = N_sr.transpose();
+        K.block(at, at, 2, 2) = N_rr;
+        u.head(n_shared) += WA_s.transpose() * s.y;
+        u.segment(at, 2) = WA_r.transpose() * s.y;
+        K(at, n) = K(n, at) = 1.0;   // x_{0,0} + x_{1,0} = 0
+    }
+    const Eigen::VectorXd want = K.fullPivLu().solve(u);
 
     using Term = NetworkNormalEquations::DdPriorBlock::Term;
     NetworkNormalEquations::DdPriorBlock blk;
     blk.rows = {{Term{0, 0, +1.0}, Term{1, 0, +1.0}}};
     blk.Pz = (Eigen::MatrixXd(1, 1) << 1e-12).finished();   // → hard limit
     blk.zhat = Eigen::VectorXd::Zero(1);
-    NetworkNormalEquations dneq(n_shared); build(dneq);
-    dneq.reduce();
-    dneq.foldReducedDdPriors({blk});
-    const Eigen::VectorXd xd = dneq.solveShared();
-
-    EXPECT_TRUE(xd.isApprox(xg, 1e-6))
-        << "hard-limit DD prior must match the sum-zero gauge: dd=" << xd.transpose()
-        << " gauge=" << xg.transpose();
+    neq.reduce();
+    neq.foldReducedDdPriors({blk});
+    const Eigen::VectorXd x = neq.solveShared();
+    EXPECT_TRUE(x.isApprox(want.head(n_shared), 1e-6))
+        << "dd=" << x.transpose() << " constrained=" << want.head(n_shared).transpose();
     for (std::size_t r = 0; r < stations.size(); ++r)
-        EXPECT_TRUE(dneq.reconstructStation(r, xd).isApprox(
-                        gneq.reconstructStation(r, xg), 1e-6))
-            << "station " << r << " hard-limit reconstruction mismatch";
+        EXPECT_TRUE(neq.reconstructStation(r, x).isApprox(want.segment(n_shared + 2 * r, 2), 1e-6))
+            << "station " << r;
+}
+
+// A station added after a fold is a term of no folded DD prior, so
+// until the next reduce and fold it reconstructs as in a system without folds.  The fold's
+// list holds one entry per station the fold saw: a read of the new station's entry without
+// a size check is past the end (the Debug library's range check ends the test process).
+TEST(NetworkNormalEquationsTest, AStationAddedAfterAFoldReconstructsWithoutItsCorrection) {
+    std::mt19937 gen(20261206);
+    const Eigen::Index n_shared = 3;
+    const auto stations = makeStations(gen, n_shared, {2, 3, 3}, {8, 9, 10}, false);
+    auto add = [&](NetworkNormalEquations& neq, std::size_t r) {
+        const auto& s = stations[r];
+        return neq.addStationObservations(s.A_s, s.A_r, s.W, s.y);
+    };
+    // Stations 0 and 1, reduced; station 2 is added after the fold.
+    auto build = [&](NetworkNormalEquations& neq) {
+        neq.addSharedInfo(1e-2 * Eigen::MatrixXd::Identity(n_shared, n_shared),
+                          Eigen::VectorXd::Zero(n_shared));
+        add(neq, 0);
+        add(neq, 1);
+        neq.reduce();
+    };
+    using Term = NetworkNormalEquations::DdPriorBlock::Term;
+    NetworkNormalEquations::DdPriorBlock blk;
+    blk.rows = {{Term{0, 0, +1.0}, Term{1, 0, -1.0}}};
+    blk.Pz = (Eigen::MatrixXd(1, 1) << 0.04).finished();
+    blk.zhat = (Eigen::VectorXd(1) << 1.5).finished();
+
+    NetworkNormalEquations plain(n_shared), carried(n_shared);
+    build(plain);
+    build(carried);
+    carried.foldReducedDdPriors({blk});
+    ASSERT_EQ(carried.numDdPriorBlocks(), 1u);
+
+    const Eigen::VectorXd x_s = (Eigen::VectorXd(n_shared) << 0.25, -1.5, 3.0).finished();
+    // The fold corrects a station it saw, so the comparisons below are not of two no-ops.
+    EXPECT_GT(carried.reconstructStationParts(1, x_s).ddprior.norm(), 1e-6);
+
+    for (NetworkNormalEquations* neq : {&plain, &carried}) ASSERT_EQ(add(*neq, 2), 2u);
+    const Eigen::VectorXd expected = plain.reconstructStation(2, x_s);
+    ASSERT_EQ(expected.size(), 3);
+    const auto parts = carried.reconstructStationParts(2, x_s);
+    EXPECT_EQ((carried.reconstructStation(2, x_s) - expected).cwiseAbs().maxCoeff(), 0.0);
+    EXPECT_EQ((parts.x_r - expected).cwiseAbs().maxCoeff(), 0.0);
+    EXPECT_EQ(parts.ddprior.cwiseAbs().maxCoeff(), 0.0);
+
+    // After the next reduce and fold the list covers station 2, still a term of no block.
+    carried.reduce();
+    carried.foldReducedDdPriors({blk});
+    ASSERT_EQ(carried.numDdPriorBlocks(), 1u);
+    EXPECT_EQ((carried.reconstructStation(2, x_s) - expected).cwiseAbs().maxCoeff(), 0.0);
 }
 
 // Off-path byte-identity: an empty DD-prior list is a no-op.
@@ -1057,10 +1109,10 @@ TEST(NetworkNormalEquationsTest, FoldReducedDdPriorsDatumFreedomBasisInvariant) 
         << "a non-congruent re-basis must change the solution (invariance is non-vacuous)";
 }
 
-// The intended invariant-carry composition: a pre-reduce local pin (addStationPrior, the tree/
-// anchor phase datum) plus the post-reduce DD fold reproduce the dense stacked solve
-// with both augmentations, because the DD fold reads the already-pinned N_rr.  (Two
-// post-reduce folds, by contrast, drop the cross term over coupled columns.)
+// The intended invariant-carry composition: a pre-reduce local pin (the tree/anchor phase datum, which the
+// producer writes as rows of the station block and this test folds with addStationPrior) plus the post-reduce
+// DD fold reproduce the dense stacked solve with both augmentations, because the DD fold reads the
+// already-pinned N_rr.  (Two post-reduce folds, by contrast, drop the cross term over coupled columns.)
 TEST(NetworkNormalEquationsTest, FoldReducedDdPriorsComposesWithStationPrior) {
     std::mt19937 gen(20260713);
     const Eigen::Index n_shared = 4;

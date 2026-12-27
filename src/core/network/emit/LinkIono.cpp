@@ -1,6 +1,6 @@
 /**
  * @file LinkIono.cpp
- * @brief The network's slant ionosphere on the wire (@c network.emit_link_iono, card NIW): see
+ * @brief The network's slant ionosphere on the wire (@c network.emit_link_iono): see
  *        network/emit/LinkIono.hpp.
  */
 
@@ -50,13 +50,17 @@ void linkIonoOpenEpoch(NetworkLinkIonoWire& wire, double epoch_s) {
     if (wire.epoch_s == epoch_s) return;
     wire.epoch_s = epoch_s;
     wire.ring_integer.clear();
+    wire.withdrawn.clear();
     wire.values.clear();
+    wire.zwd.clear();
 }
 
 void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- From the run and the epoch ----
     const bool armed = run.ctx.knobs.emit_link_iono;
+    const bool zwd_armed = run.ctx.knobs.emit_zwd;   // the W records
     const bool flush_per_epoch = run.config.getNetworkConfig().product_flush_per_epoch;
+    const bool epoch_end = run.config.getNetworkConfig().emit_epoch_end;   // the Z record, K again
     NetworkSetupResult& setup = run.setup;                       // written: link_iono, the product file
     NetworkLinkIonoWire& wire = setup.link_iono;                 // written
     const std::vector<NetStation>& stations = setup.stations;
@@ -64,13 +68,17 @@ void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
     const bool emitted = ep.emitted;
     const ChainEpochObs* chain = ep.events.phase_datum.chain.get();
     // ---- End of the bindings ----
-    if (!armed) return;
+    if (!armed && !zwd_armed) return;
     const double now_s = linkIonoEpochSeconds(t.week, t.tow);
     linkIonoOpenEpoch(wire, now_s);
     if (!emitted || !setup.product_writer) {
         if (!wire.values.empty() || !wire.ring_integer.empty()) ++wire.counters.withheld;
+        // The trace stage notes wet delays only with an open product file, so the count is of the armed epochs.
+        if (zwd_armed) ++wire.zwd_counters.withheld;
         wire.values.clear();
         wire.ring_integer.clear();
+        wire.withdrawn.clear();
+        wire.zwd.clear();
         return;
     }
     std::vector<NetworkProductSite> sites;
@@ -79,31 +87,68 @@ void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
             sites.push_back({ st.name, { st.ecef.x(), st.ecef.y(), st.ecef.z() } });
         wire.sites_written = true;
         wire.counters.sites += static_cast<long long>(sites.size());
+        wire.zwd_counters.sites += static_cast<long long>(sites.size());
+    } else if (epoch_end && wire.sites_again) {   // after a periodic re-broadcast, for a tail joined mid-file
+        for (const NetStation& st : stations)
+            sites.push_back({ st.name, { st.ecef.x(), st.ecef.y(), st.ecef.z() } });
+        ++wire.k_rebroadcasts;
     }
+    wire.sites_again = false;
     const auto pinned = chainPinnedBands(chain);
     std::vector<NetworkProductLinkIono> links;
     links.reserve(wire.values.size());
-    for (const auto& [i, v] : wire.values) {
+    for (const auto& [i, v] : wire.values) {   // filled only under network.emit_link_iono
         const std::string& name = stations[static_cast<std::size_t>(i)].name;
-        const bool by_ring = wire.ring_integer.count({ i, v.sat }) > 0;
+        const bool withdrawn = wire.withdrawn.count({ i, v.sat }) > 0;   // off its neighbours: no integer mark
+        const bool by_ring = !withdrawn && wire.ring_integer.count({ i, v.sat }) > 0;
         const auto p = pinned.find({ name, v.sat });
-        const bool by_chain = p != pinned.end() && p->second.size() >= 2;
+        const bool by_chain = !withdrawn && p != pinned.end() && p->second.size() >= 2;
         links.push_back({ name, v.sat, v.elevation_deg, v.x_lin + v.x_r, by_ring || by_chain });
         if (by_ring) ++wire.counters.from_ring_fix;
         else if (by_chain) ++wire.counters.from_chain;
         if (by_ring || by_chain) ++wire.counters.links_integer;
     }
     setup.product_writer->writeLinkIono(sites, links);
+    if (zwd_armed) {   // the W records, after the L records
+        std::vector<NetworkProductZwd> rows;
+        rows.reserve(wire.zwd.size());
+        for (const auto& [i, z] : wire.zwd) rows.push_back({ stations[static_cast<std::size_t>(i)].name, z.zwd_m, z.std_m });
+        setup.product_writer->writeZwd(rows);
+        if (!rows.empty()) ++wire.zwd_counters.epochs;
+        wire.zwd_counters.rows += static_cast<long long>(rows.size());
+    }
+    if (epoch_end) {   // the epoch's last record
+        setup.product_writer->writeEpochEnd(t.week, t.tow);
+        ++wire.epoch_ends;
+    }
     if (flush_per_epoch) setup.product_writer->flush();
-    ++wire.counters.epochs;
-    wire.counters.links += static_cast<long long>(links.size());
+    if (armed) {
+        ++wire.counters.epochs;
+        wire.counters.links += static_cast<long long>(links.size());
+    }
     wire.values.clear();
     wire.ring_integer.clear();
+    wire.zwd.clear();
 }
 
 int networkLinkIonoRunEnd(const NetworkRunEndView& v) {
     const std::shared_ptr<spdlog::logger>& log = v.log;
     const NetworkLinkIonoCounters& c = v.setup.link_iono.counters;
+    const NetworkZwdWireCounters& z = v.setup.link_iono.zwd_counters;
+    if (v.config.getNetworkConfig().emit_epoch_end)   // the Z records
+        log->info("Network live wire (network.emit_epoch_end, card RGW version 2): {} epochs ended by a Z record, {} "
+                  "K blocks repeated after a periodic contract re-broadcast.",
+                  v.setup.link_iono.epoch_ends, v.setup.link_iono.k_rebroadcasts);
+    if (v.ctx.knobs.emit_zwd) {   // the W records
+        if (z.rows == 0)
+            log->warn("Network wet delays on the wire (network.emit_zwd, card RGW): ARMED but no W record written ({} "
+                      "stations, {} epochs dropped with no product): inert wiring, or no product file.",
+                      z.sites, z.withheld);
+        else
+            log->info("Network wet delays on the wire (network.emit_zwd, card RGW): {} stations (K), {} epochs, {} "
+                      "wet delays (W); {} epochs dropped with no product.",
+                      z.sites, z.epochs, z.rows, z.withheld);
+    }
     if (!v.ctx.knobs.emit_link_iono) return 0;
     const double share = c.links > 0 ? 100.0 * static_cast<double>(c.links_integer) / static_cast<double>(c.links) : 0.0;
     if (c.links == 0)

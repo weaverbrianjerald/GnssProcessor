@@ -37,8 +37,7 @@ namespace GnssProcessor {
             case BirthGate::EstimateSatBiases:        return c.estimateSatBiases();
             case BirthGate::NetworkSatPhaseBiases:    return c.isNetworkMode() && c.estimateSatPhaseBiases();
             case BirthGate::NetworkPhaseDatumEq34:    return c.isNetworkMode() && c.networkPhaseDatumEq34();
-            case BirthGate::NetworkPhaseColour:       return c.getNetworkConfig().phase_colour_state
-                                                             || c.userPhaseColourState();
+            case BirthGate::NetworkPhaseColour:       return c.phaseColourColumnArmed();
             case BirthGate::NetworkSatClocks:         return c.isNetworkMode() && c.estimateSatClocks();
             case BirthGate::RxSatCodeBias:            return c.estimateRxSatCodeBias() && c.isUncombinedEnabled()
                                                              && !c.isNetworkMode();
@@ -58,7 +57,7 @@ namespace GnssProcessor {
             case BirthGate::EstimateSatBiases:        return "estimation.estimate_sat_biases";
             case BirthGate::NetworkSatPhaseBiases:    return "network producer and estimation.estimate_sat_phase_biases";
             case BirthGate::NetworkPhaseDatumEq34:    return "network producer and network.phase_datum_eq34";
-            case BirthGate::NetworkPhaseColour:       return "network.phase_colour_state, or estimation.phase_colour_state at the user";
+            case BirthGate::NetworkPhaseColour:       return "network.phase_colour_state (not at a user with closed_loop.user_colour_own_key_only), or estimation.phase_colour_state at the user";
             case BirthGate::NetworkSatClocks:         return "network producer and estimation.estimate_sat_clocks";
             case BirthGate::RxSatCodeBias:            return "single-receiver filter, uncombined, estimation.estimate_rx_sat_code_bias";
             case BirthGate::IonoFileErrorState:       return "network.closed_loop.iono_file and iono_file_error_state";
@@ -73,8 +72,8 @@ namespace GnssProcessor {
                 return fmt::format("filter.initial_std.{} = {:g}", s.initial_std_key,
                                    c.getInitialStd().*s.initial_std);
             case InitialStdRule::AmbiguityStd:
-                return fmt::format("GnssConfig::getAmbiguityStd() = {:g} (no JSON key; a caller "
-                                   "override wins)", c.getAmbiguityStd());
+                return fmt::format("filter.initial_std.ambiguity = {:g} (a value that the creating code "
+                                   "passes wins)", c.getAmbiguityStd());
             case InitialStdRule::CallerSupplied:
                 return "supplied by the creating code";
         }
@@ -98,6 +97,11 @@ namespace GnssProcessor {
 
     /// The process-noise column of row @p s.
     std::string processNoiseText(const StateFamilySpec& s, const GnssConfig& c) {
+        // The user's phase color is a Gauss-Markov state.  Its noise follows from its own sigma and correlation time
+        // (StateManager::addPhaseColourQ_), so no field of filter.process_noise names it.
+        if (s.family == StateFamily::PhaseColour && c.userPhaseColourState())
+            return fmt::format("Gauss-Markov, zenith sigma {:g} m, tau {:g} s", c.userColourSigmaZenM(),
+                               c.userColourTauS());
         if (s.q_rule == QRule::None) return "none";
         const char* rule = s.q_rule == QRule::RandomWalk          ? "random walk"
                          : s.q_rule == QRule::ObliquityRandomWalk ? "obliquity random walk"

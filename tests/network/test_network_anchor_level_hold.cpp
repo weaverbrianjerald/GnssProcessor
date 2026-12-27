@@ -483,7 +483,6 @@ TEST(NetworkAnchorLevelHoldTest, TheTallyRaisesTheHoldsEdgesAsEventsAndKeepsTheM
         m = &it->second.level_hold.at(System::GPS);
         EXPECT_TRUE(m->held);
         EXPECT_TRUE(m->tenure);
-        EXPECT_EQ(m->held_epochs, 1);
         EXPECT_DOUBLE_EQ(m->level, 12.5);
     }
     // Epoch 2: held again, no edge.

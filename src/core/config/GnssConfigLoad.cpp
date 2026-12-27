@@ -25,8 +25,13 @@
 #include "config/GnssConfig.hpp"
 #include "config/GnssConfigJsonHelpers.hpp"
 #include "config/BaselineFixtures.hpp"
+#include "config/NetworkConfigTypes.hpp"          // network_config_->pace (the shared clock of a live rehearsal)
+#include "config/PaceConfig.hpp"                  // loadNetworkPaceConfig
 #include "common/GnssIdentity.hpp"                // systemFromName (the receiver-satellite code-bias systems)
+#include "filter/FixingGateForms.hpp"             // wlPhaseHalfGap (the run-start line of wl_rounding_scope)
+#include "filter/WlReceiverScale.hpp"             // kWlScaleWindowS (the run-start line of wl_rounding_receiver_scale)
 #include "common/Constants.hpp"                   // GPS_Lx_WAVELENGTH (H3); unused in this file
+#include "math/Symmetrize.hpp"                 // math::setExactSymmetrize (processing.enable_exact_symmetrize)
 #include "math/TimeUtils.hpp"
 #include "products/NetworkProductEmitter.hpp"   // kDefaultDiscThresholdM (R9); unused in this file
 #include "products/PathResolver.hpp"            // PathResolver::isBiasFile (files.use_bias_file check)
@@ -216,6 +221,19 @@ namespace GnssProcessor {
             }
             if (isNetworkMode()) {
                 if (!loadNetworkSection_(json, log_manager)) return false;
+            }
+            // The shared clock of a live rehearsal (network.pace.*), read in every mode: the producer waits for it and
+            // the live user, whose file is a user-mode file, paces its input by it.
+            network_config_->pace = loadNetworkPaceConfig(json, network_config_->streaming.enable);
+            if (network_config_->pace->armed()) {
+                const NetworkPaceConfig& p = *network_config_->pace;
+                log_manager.getLogger("gnss_config")->info(
+                    "Network: network.pace ON (a live rehearsal): speed {:g}, data time {:.1f} s at wall time {:.3f} s "
+                    "(1970 UTC){}.",
+                    p.speed, p.anchor_data_gps_s, p.anchor_wall_unix_s,
+                    p.stalls() ? fmt::format("; the producer stalls {:g} s of data at {:.1f} s", p.stall_s,
+                                             p.stall_at_gps_s)
+                               : std::string());
             }
             loadLoggingSection_(json, log_manager);
 
@@ -788,6 +806,31 @@ namespace GnssProcessor {
                       "re-seeded (ionosphere and satellite-bias variance raised to the jump, "
                       "ambiguities reset); every record change and source switch is logged.",
                       ephemeris_jump_threshold_m_);
+        // Measure-only covariance audit (CovarianceAudit): after each covariance writer of the epoch, the
+        // smallest variance, the asymmetry and the eigenvalue range to logs/cov_audit.csv; inside the dump window
+        // (GPS seconds of week, inclusive; negative = none) the matrices to logs/cov_audit_dump/.  Default false
+        // computes and writes nothing (byte-identical).
+        cov_audit_ = jval<bool>(json, "processing.cov_audit", "cov_audit", false);
+        cov_audit_dump_from_s_ = jval<double>(json,
+            "processing.cov_audit_dump_from_s", "cov_audit_dump_from_s", -1.0);
+        cov_audit_dump_to_s_ = jval<double>(json,
+            "processing.cov_audit_dump_to_s", "cov_audit_dump_to_s", -1.0);
+        if (cov_audit_)
+            log->info("Covariance audit ON (processing.cov_audit): logs/cov_audit.csv{}",
+                      cov_audit_dump_from_s_ >= 0.0
+                          ? fmt::format(", matrices dumped for epochs {:.1f} to {:.1f} s of week",
+                                        cov_audit_dump_from_s_, cov_audit_dump_to_s_)
+                          : std::string());
+        // Exact symmetrization of covariance matrices (math/Symmetrize.hpp): every site that averages a matrix
+        // with its transpose evaluates the average into a temporary, so the result is exactly symmetric.  Default
+        // false keeps the earlier in-place average (aliased: one quarter of the asymmetry stays), byte-identical.
+        // The switch is process-wide because the sites include kernels and value types that hold no configuration.
+        enable_exact_symmetrize_ = jval<bool>(json,
+            "processing.enable_exact_symmetrize", "enable_exact_symmetrize", false);
+        math::setExactSymmetrize(enable_exact_symmetrize_);
+        if (enable_exact_symmetrize_)
+            log->info("Exact symmetrization ON (processing.enable_exact_symmetrize): covariance averages with their "
+                      "transpose are evaluated into a temporary (exactly symmetric)");
         // Consumer ambiguity level re-validation: the re-coupling edge (invariant #7)
         // of the declared-step carry and the step translation.  Default
         // false measures and writes nothing (byte-identical).  The closed-loop
@@ -866,6 +909,16 @@ namespace GnssProcessor {
                       "\"code\"); using \"all\"", innovation_screen_rows_);
             innovation_screen_rows_ = "all";
         }
+        // The pre-update gross-error test of each satellite's code.  Default "off" measures and
+        // writes nothing (byte-identical).  The closed-loop harness derives it from
+        // network.closed_loop.gross_row_test (deriveClosedLoopConsumerConfig).
+        gross_row_test_ = jval<std::string>(json,
+            "processing.gross_row_test", "gross_row_test", std::string("off"));
+        if (gross_row_test_ != "off" && gross_row_test_ != "measure" && gross_row_test_ != "act") {
+            log->warn("Unknown gross_row_test '{}' (expected \"off\", \"measure\" or \"act\"); "
+                      "using \"off\"", gross_row_test_);
+            gross_row_test_ = "off";
+        }
         // The consumer's response to a code signal without its stream code bias.  Default
         // "off" measures and writes nothing (byte-identical).  The closed-loop harness derives
         // it from network.closed_loop.code_bias_gap_response; a standalone consumer sets it here.
@@ -875,6 +928,8 @@ namespace GnssProcessor {
             "processing.ssr_code_bias_gap_revalidate_ep", "ssr_code_bias_gap_revalidate_ep", 20);
         ssr_code_bias_gap_window_ep_ = jval<int>(json,
             "processing.ssr_code_bias_gap_window_ep", "ssr_code_bias_gap_window_ep", 120);
+        ssr_code_bias_gap_antenna_ = jval<bool>(json,
+            "processing.ssr_code_bias_gap_antenna", "ssr_code_bias_gap_antenna", false);
         if (ssr_code_bias_gap_response_ != "off" && ssr_code_bias_gap_response_ != "revalidate"
             && ssr_code_bias_gap_response_ != "full") {
             log->warn("Unknown ssr_code_bias_gap_response '{}' (expected \"off\", \"revalidate\" "
@@ -1284,6 +1339,33 @@ namespace GnssProcessor {
     // =================================================================
     //  Section: estimation
     // =================================================================
+    void GnssConfig::logWlRoundingScope_(LogManager& log_manager) const {
+        if (ar_wl_rounding_scope_ != WlRoundingScope::PhaseDecidable) return;
+        auto log = log_manager.getLogger("gnss_config");
+        const std::string other = ar_wl_admit_sigma_test_ ? "sigma rule" : "fixed rule";
+        const std::string inside = ar_wl_rounding_adds_ ? other + " or rounding test" : "rounding test";
+        std::string pairs;
+        for (const auto& system : active_systems_) {
+            const bool fixed = ar_active_systems_.empty()
+                || std::find(ar_active_systems_.begin(), ar_active_systems_.end(), system) != ar_active_systems_.end();
+            const auto bands = ar_primary_bands_.find(system);
+            if (!fixed || bands == ar_primary_bands_.end()) continue;
+            const System sys = systemFromName(system);
+            const double f_a = nominalCarrierFrequencyOfDigitHz(sys, bands->second[0]);
+            const double f_b = nominalCarrierFrequencyOfDigitHz(sys, bands->second[1]);
+            pairs += fmt::format("{}{} bands {} and {}: half gap {:.3f}, {}", pairs.empty() ? "" : "; ", system,
+                                 bands->second[0], bands->second[1], wlPhaseHalfGap(f_a, f_b),
+                                 wlPhaseDecidable(f_a, f_b, ar_nl_sigma_floor_cyc_) ? inside : other);
+        }
+        log->info("AR: the wide-lane rounding test applies to a signal pair whose half gap between the narrow-lane "
+                  "fractions of neighbouring wide lanes exceeds 3 x nl_sigma_floor_cyc = {:.3f} cycle "
+                  "(wl_rounding_scope phase_decidable): {}",
+                  3.0 * ar_nl_sigma_floor_cyc_, pairs.empty() ? "no constellation with primary bands" : pairs);
+        if (!(ar_nl_sigma_floor_cyc_ > 0.0))
+            log->warn("AR: wl_rounding_scope phase_decidable without nl_sigma_floor_cyc has no bound to compare a half "
+                      "gap with; the rounding test applies to every signal pair, as with all");
+    }
+
     void GnssConfig::loadArFixingGateForms_(const nlohmann::json& json, LogManager& log_manager) {
         auto log = log_manager.getLogger("gnss_config");
         ar_no_ratio_upper_bound_ = jval<bool>(json, "estimation.ambiguity_resolution.no_ratio_upper_bound",
@@ -1297,22 +1379,197 @@ namespace GnssProcessor {
         }
         ar_nl_pair_sigma_test_   = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_sigma_test",
                                               "ar_nl_pair_sigma_test", false);
+        ar_nl_pair_test_floor_cyc_ = jval<double>(json, "estimation.ambiguity_resolution.nl_pair_test_floor_cyc",
+                                                  "ar_nl_pair_test_floor_cyc", 0.0);
+        if (!(ar_nl_pair_test_floor_cyc_ >= 0.0 && std::isfinite(ar_nl_pair_test_floor_cyc_))) {
+            log->warn("AR: nl_pair_test_floor_cyc = {} is not a number of cycles; no floor", ar_nl_pair_test_floor_cyc_);
+            ar_nl_pair_test_floor_cyc_ = 0.0;
+        }
+        ar_nl_pair_test_floor_min_age_s_ =
+            jval<double>(json, "estimation.ambiguity_resolution.nl_pair_test_floor_min_age_s",
+                         "ar_nl_pair_test_floor_min_age_s", 600.0);
+        if (!(ar_nl_pair_test_floor_min_age_s_ >= 0.0 && std::isfinite(ar_nl_pair_test_floor_min_age_s_))) {
+            log->warn("AR: nl_pair_test_floor_min_age_s = {} is not a time; 600 s kept", ar_nl_pair_test_floor_min_age_s_);
+            ar_nl_pair_test_floor_min_age_s_ = 600.0;
+        }
         ar_wl_admit_sigma_test_  = jval<bool>(json, "estimation.ambiguity_resolution.wl_admit_sigma_test",
                                               "ar_wl_admit_sigma_test", false);
+        ar_wl_admit_rounding_test_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_admit_rounding_test",
+                                                "ar_wl_admit_rounding_test", false);
+        // The rounding level apart from min_success_rate (unset: 1 - min_success_rate).
+        ar_wl_rounding_alpha_set_ = false;
+        if (detail::jhas(json, "estimation.ambiguity_resolution.wl_rounding_alpha", "ar_wl_rounding_alpha")) {
+            const double a = jval<double>(json, "estimation.ambiguity_resolution.wl_rounding_alpha",
+                                          "ar_wl_rounding_alpha", 0.0);
+            if (a > 0.0 && a < 1.0) {
+                ar_wl_rounding_alpha_     = a;
+                ar_wl_rounding_alpha_set_ = true;
+            } else {
+                log->warn("AR: wl_rounding_alpha = {} is outside (0, 1); ignored, the wide-lane rounding level "
+                          "stays 1 - min_success_rate", a);
+            }
+        }
+        if (ar_wl_rounding_alpha_set_ && !ar_wl_admit_rounding_test_)
+            log->info("AR: wl_rounding_alpha = {:.1e} is read only with wl_admit_rounding_test, which is off; "
+                      "no effect", ar_wl_rounding_alpha_);
+        {
+            const std::string scope = jval<std::string>(json, "estimation.ambiguity_resolution.wl_rounding_scope",
+                                                        "ar_wl_rounding_scope", "all");
+            if (scope == "all") ar_wl_rounding_scope_ = WlRoundingScope::All;
+            else if (scope == "phase_decidable") ar_wl_rounding_scope_ = WlRoundingScope::PhaseDecidable;
+            else
+                throw std::runtime_error("estimation.ambiguity_resolution.wl_rounding_scope must be \"all\" or "
+                                         "\"phase_decidable\" (got \"" + scope + "\").");
+        }
+        if (ar_wl_rounding_scope_ != WlRoundingScope::All && !ar_wl_admit_rounding_test_) {
+            log->warn("estimation.ambiguity_resolution.wl_rounding_scope is INERT without "
+                      "estimation.ambiguity_resolution.wl_admit_rounding_test; set to all.");
+            ar_wl_rounding_scope_ = WlRoundingScope::All;
+        }
+        ar_wl_rounding_settle_test_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_rounding_settle_test",
+                                                 "ar_wl_rounding_settle_test", false);
+        if (ar_wl_rounding_settle_test_ && !ar_wl_admit_rounding_test_) {
+            log->warn("estimation.ambiguity_resolution.wl_rounding_settle_test is INERT without "
+                      "estimation.ambiguity_resolution.wl_admit_rounding_test; set to false.");
+            ar_wl_rounding_settle_test_ = false;
+        }
+        if (ar_wl_rounding_settle_test_)
+            log->info("AR: the wide-lane rounding test admits a float only once it has settled: its change since each "
+                      "of its last {} epochs within what its falling variance allows at the level {} "
+                      "(wl_rounding_settle_test)", kPairSettleWindowCalls, kPairConditionAlpha);
+        ar_wl_rounding_receiver_scale_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_rounding_receiver_scale",
+                                                    "ar_wl_rounding_receiver_scale", false);
+        if (ar_wl_rounding_receiver_scale_ && !ar_wl_admit_rounding_test_) {
+            log->warn("estimation.ambiguity_resolution.wl_rounding_receiver_scale is INERT without "
+                      "estimation.ambiguity_resolution.wl_admit_rounding_test; set to false.");
+            ar_wl_rounding_receiver_scale_ = false;
+        }
+        if (ar_wl_rounding_receiver_scale_)
+            log->info("AR: the wide-lane rounding test multiplies the stated sigma by the receiver's own scale, from its "
+                      "post-fit residuals of the last {:.0f} s, and never by less than 1 (wl_rounding_receiver_scale)",
+                      kWlScaleWindowS);
+        ar_wl_rounding_adds_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_rounding_adds",
+                                          "ar_wl_rounding_adds", false);
+        if (ar_wl_rounding_adds_ && !ar_wl_admit_rounding_test_) {
+            log->warn("estimation.ambiguity_resolution.wl_rounding_adds is INERT without "
+                      "estimation.ambiguity_resolution.wl_admit_rounding_test; set to false.");
+            ar_wl_rounding_adds_ = false;
+        }
+        // wl_from_float and nl_sigma_floor_cyc are parsed before this helper runs.
+        ar_wl_newcomer_settle_test_ = jval<bool>(json, "estimation.ambiguity_resolution.wl_newcomer_settle_test",
+                                                 "ar_wl_newcomer_settle_test", false);
+        if (ar_wl_newcomer_settle_test_) {
+            const char* const inert =
+                !ar_wl_from_float_                ? "without estimation.ambiguity_resolution.wl_from_float"
+                : !(ar_nl_sigma_floor_cyc_ > 0.0) ? "without estimation.ambiguity_resolution.nl_sigma_floor_cyc, which "
+                                                    "bounds what the narrow lane can tell"
+                : ar_wl_rounding_settle_test_ && ar_wl_rounding_scope_ == WlRoundingScope::All && !ar_wl_rounding_adds_
+                    ? "where estimation.ambiguity_resolution.wl_rounding_settle_test reads every signal pair"
+                    : nullptr;
+            if (inert) {
+                log->warn("estimation.ambiguity_resolution.wl_newcomer_settle_test is INERT {}; set to false.", inert);
+                ar_wl_newcomer_settle_test_ = false;
+            } else {
+                log->info("AR: while a set is held, a wide lane whose narrow lane cannot tell a wrong one (half gap of at "
+                          "most 3 x nl_sigma_floor_cyc = {:.3f} cycle) is admitted only once its float has settled "
+                          "(wl_newcomer_settle_test)", 3.0 * ar_nl_sigma_floor_cyc_);
+            }
+        }
+        // min_success_rate and wl_branch_persist_s are parsed before this helper runs.
+        if (ar_wl_admit_rounding_test_) {
+            const double level = getArWlRoundingAlpha();
+            const char* const level_from = ar_wl_rounding_alpha_set_ ? "wl_rounding_alpha, apart from min_success_rate"
+                                                                     : "1 - min_success_rate";
+            if (level > 0.0 && level < 1.0 && ar_wl_rounding_adds_)
+                log->info("AR: the wide-lane code admission is {}, or the rounding failure probability at the level "
+                          "{:.1e} ({}), held {} s with one integer (wl_admit_rounding_test, wl_rounding_adds)",
+                          ar_wl_admit_sigma_test_ ? "wl_admit_sigma_test" : "wl_max_frac", level, level_from,
+                          ar_wl_branch_persist_s_);
+            else if (level > 0.0 && level < 1.0)
+                log->info("AR: the wide-lane code admission is the rounding failure probability at the level "
+                          "{:.1e} ({}), held {} s with one integer (wl_admit_rounding_test); "
+                          "{} not applied to the code's verdict", level, level_from, ar_wl_branch_persist_s_,
+                          ar_wl_admit_sigma_test_ ? "wl_max_frac and wl_admit_sigma_test are" : "wl_max_frac is");
+            else if (ar_wl_rounding_adds_)
+                log->warn("AR: wl_rounding_adds with min_success_rate = {}: the level 1 - min_success_rate is outside "
+                          "(0, 1), so the rounding test adds no wide lane", ar_min_success_rate_);
+            else
+                log->warn("AR: wl_admit_rounding_test with min_success_rate = {}: the level 1 - min_success_rate "
+                          "is outside (0, 1), so the code admits no wide lane alone", ar_min_success_rate_);
+        }
         ar_nl_pair_settle_test_  = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_settle_test",
                                               "ar_nl_pair_settle_test", false);
+        ar_nl_pair_held_through_reference_ =
+            jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_held_through_reference",
+                       "ar_nl_pair_held_through_reference", false);
         ar_nl_pair_common_test_  = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_common_test",
                                               "ar_nl_pair_common_test", false);
+        {
+            const std::string scope = jval<std::string>(json, "estimation.ambiguity_resolution.nl_pair_common_scope",
+                                                        "ar_nl_pair_common_scope", "group");
+            if (scope == "group") ar_nl_pair_common_scope_ = CommonFractionScope::Group;
+            else if (scope == "call") ar_nl_pair_common_scope_ = CommonFractionScope::Call;
+            else if (scope == "fisher") ar_nl_pair_common_scope_ = CommonFractionScope::Fisher;
+            else
+                throw std::runtime_error("estimation.ambiguity_resolution.nl_pair_common_scope must be \"group\", "
+                                         "\"call\" or \"fisher\" (got \"" + scope + "\").");
+        }
         ar_nl_pair_odds_gate_ = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_odds_gate",
                                            "ar_nl_pair_odds_gate", false);
         ar_nl_pair_small_call_odds_ = jval<bool>(json, "estimation.ambiguity_resolution.nl_pair_small_call_odds",
                                                  "ar_nl_pair_small_call_odds", false);
+        {
+            const std::string scope = jval<std::string>(json, "estimation.ambiguity_resolution.nl_pair_small_call_scope",
+                                                        "ar_nl_pair_small_call_scope", "group");
+            if (scope == "group") ar_nl_pair_small_call_scope_ = SmallCallScope::Group;
+            else if (scope == "call") ar_nl_pair_small_call_scope_ = SmallCallScope::Call;
+            else if (scope == "conditional") ar_nl_pair_small_call_scope_ = SmallCallScope::Conditional;
+            else
+                throw std::runtime_error("estimation.ambiguity_resolution.nl_pair_small_call_scope must be \"group\", "
+                                         "\"call\" or \"conditional\" (got \"" + scope + "\").");
+        }
+        ar_nl_pair_small_call_given_max_sigma_ =
+            jval<double>(json, "estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma",
+                         "ar_nl_pair_small_call_given_max_sigma", 0.0);
+        if (!(ar_nl_pair_small_call_given_max_sigma_ >= 0.0 && std::isfinite(ar_nl_pair_small_call_given_max_sigma_))) {
+            log->warn("AR: nl_pair_small_call_given_max_sigma = {} is not a number of sigmas; no bound",
+                      ar_nl_pair_small_call_given_max_sigma_);
+            ar_nl_pair_small_call_given_max_sigma_ = 0.0;
+        }
+        ar_search_includes_pivot_ = jval<bool>(json, "estimation.ambiguity_resolution.search_includes_pivot",
+                                               "ar_search_includes_pivot", false);
+        // The detached hold and its release and entry test (card HRT, design (b)).
+        ar_detached_hold_ = jval<bool>(json, "estimation.ambiguity_resolution.detached_hold",
+                                       "ar_detached_hold", false);
+        {
+            const std::string ht = jval<std::string>(json, "estimation.ambiguity_resolution.hold_test",
+                                                     "ar_hold_test", "off");
+            if (ht == "off") ar_hold_test_ = 0;
+            else if (ht == "measure") ar_hold_test_ = 1;
+            else if (ht == "act") ar_hold_test_ = 2;
+            else
+                throw std::runtime_error("estimation.ambiguity_resolution.hold_test must be \"off\", \"measure\" or "
+                                         "\"act\" (got \"" + ht + "\").");
+            if (ar_hold_test_ != 0 && !ar_detached_hold_) {
+                log->warn("estimation.ambiguity_resolution.hold_test is INERT without "
+                          "estimation.ambiguity_resolution.detached_hold; set to off.");
+                ar_hold_test_ = 0;
+            }
+        }
+        if (ar_detached_hold_)
+            log->warn("User detached hold ARMED (card HRT, design (b)): the float filter is never touched by a fix; the "
+                      "held integers are kept per satellite against one anchor per (constellation, signal) group and "
+                      "the output is the float conditioned on them; hold test {}.  SOLVE-AFFECTING.",
+                      ar_hold_test_ == 2 ? "ACT (release and entry test at alpha 1e-5)"
+                                         : (ar_hold_test_ == 1 ? "measure (traced, acts on nothing)" : "off"));
         ar_gate_alpha_           = jval<double>(json, "estimation.ambiguity_resolution.gate_alpha",
                                                 "ar_gate_alpha", 0.01);
         ar_log_search_spectrum_  = jval<bool>(json, "estimation.ambiguity_resolution.log_search_spectrum",
                                               "ar_log_search_spectrum", false);
         ar_log_search_candidates_ = jval<bool>(json, "estimation.ambiguity_resolution.log_search_candidates",
                                                "ar_log_search_candidates", false);
+        ar_log_search_covariance_ = jval<bool>(json, "estimation.ambiguity_resolution.log_search_covariance",
+                                               "ar_log_search_covariance", false);
         ar_ratio_odds_form_ = jval<bool>(json, "estimation.ambiguity_resolution.ratio_odds_form",
                                          "ar_ratio_odds_form", false);
         if (ar_ratio_odds_form_)
@@ -1354,6 +1611,14 @@ namespace GnssProcessor {
                       "false-refusal rate of {} per call (nl_pair_sigma_test); the cap "
                       "nl_max_per_pair_frac is not applied", ar_gate_alpha_);
         }
+        if (ar_nl_pair_test_floor_cyc_ > 0.0 && !ar_nl_pair_sigma_test_) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_test_floor_cyc is INERT without "
+                      "estimation.ambiguity_resolution.nl_pair_sigma_test; no floor.");
+            ar_nl_pair_test_floor_cyc_ = 0.0;
+        }
+        if (ar_nl_pair_test_floor_cyc_ > 0.0)
+            log->info("AR: the pair test has a floor of {} cycle for pairs whose arcs have stood for {} s "
+                      "(nl_pair_test_floor_cyc)", ar_nl_pair_test_floor_cyc_, ar_nl_pair_test_floor_min_age_s_);
         if ((ar_nl_pair_settle_test_ || ar_nl_pair_common_test_ || ar_nl_pair_small_call_odds_)
             && !ar_nl_pair_sigma_test_) {
             log->warn("AR: nl_pair_settle_test / nl_pair_common_test / nl_pair_small_call_odds are read only with "
@@ -1361,6 +1626,27 @@ namespace GnssProcessor {
             ar_nl_pair_settle_test_ = false;
             ar_nl_pair_common_test_ = false;
             ar_nl_pair_small_call_odds_ = false;
+        }
+        if (ar_nl_pair_held_through_reference_
+            && !(ar_nl_pair_settle_test_ || ar_nl_pair_common_test_ || ar_nl_pair_small_call_odds_)) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_held_through_reference is INERT without "
+                      "nl_pair_settle_test, nl_pair_common_test or nl_pair_small_call_odds; set to off.");
+            ar_nl_pair_held_through_reference_ = false;
+        }
+        if (ar_nl_pair_common_scope_ != CommonFractionScope::Group && !ar_nl_pair_common_test_) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_common_scope is INERT without "
+                      "estimation.ambiguity_resolution.nl_pair_common_test; set to group.");
+            ar_nl_pair_common_scope_ = CommonFractionScope::Group;
+        }
+        if (ar_nl_pair_small_call_scope_ != SmallCallScope::Group && !ar_nl_pair_small_call_odds_) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_small_call_scope is INERT without "
+                      "estimation.ambiguity_resolution.nl_pair_small_call_odds; set to group.");
+            ar_nl_pair_small_call_scope_ = SmallCallScope::Group;
+        }
+        if (ar_nl_pair_small_call_given_max_sigma_ > 0.0 && ar_nl_pair_small_call_scope_ != SmallCallScope::Conditional) {
+            log->warn("estimation.ambiguity_resolution.nl_pair_small_call_given_max_sigma is INERT unless "
+                      "nl_pair_small_call_scope is conditional; no bound.");
+            ar_nl_pair_small_call_given_max_sigma_ = 0.0;
         }
         if (ar_nl_pair_odds_gate_ && !ar_nl_pair_sigma_test_) {
             log->warn("AR: nl_pair_odds_gate is read only with nl_pair_sigma_test; off for this run");
@@ -1373,11 +1659,33 @@ namespace GnssProcessor {
             log->info("AR: the pair test's small-call rule: a call of one or two new arcs needs each arc's log-odds "
                       "of its integer against the next at ln 1e6 (nl_pair_small_call_odds)");
         }
+        if (ar_nl_pair_common_scope_ == CommonFractionScope::Call)
+            log->info("AR: the common-fraction condition reads the new arcs of the whole call, not of one pivot group "
+                      "(nl_pair_common_scope call)");
+        else if (ar_nl_pair_common_scope_ == CommonFractionScope::Fisher)
+            log->info("AR: the common-fraction condition reads each pivot group and, besides, the groups' probabilities "
+                      "combined by Fisher's rule (nl_pair_common_scope fisher)");
+        if (ar_nl_pair_small_call_scope_ == SmallCallScope::Call)
+            log->info("AR: the small-call rule counts the new arcs of the whole call, not of one pivot group "
+                      "(nl_pair_small_call_scope call)");
+        else if (ar_nl_pair_small_call_scope_ == SmallCallScope::Conditional)
+            log->info("AR: the small-call rule reads a small pivot group beside new arcs of other groups given their "
+                      "integers (nl_pair_small_call_scope conditional)");
+        if (ar_nl_pair_small_call_given_max_sigma_ > 0.0)
+            log->info("AR: an arc read given those integers whose fraction exceeds {} of its sigmas refuses the call "
+                      "(nl_pair_small_call_given_max_sigma)", ar_nl_pair_small_call_given_max_sigma_);
+        if (ar_search_includes_pivot_) {
+            log->info("AR: the frozen BSSD pivot is the search reference when it passes the mask and the filters; "
+                      "one more searched pair per group (search_includes_pivot)");
+        }
         if (ar_nl_pair_settle_test_) {
             log->info("AR: the pair test's settle condition: a call waits while a new arc's float moves "
                       "more than two nested estimates of a constant allow, or has no run yet, at alpha 0.01 "
                       "(nl_pair_settle_test)");
         }
+        if (ar_nl_pair_held_through_reference_)
+            log->info("AR: a pair held through a change of reference satellite is no new arc to the pair test's "
+                      "conditions (nl_pair_held_through_reference)");
         if (ar_nl_pair_common_test_) {
             log->info("AR: the pair test's common-fraction condition: a call whose new arcs share a common "
                       "fraction (the pivot's ambiguity off) is refused, at alpha 0.01 (nl_pair_common_test)");
@@ -1450,9 +1758,10 @@ namespace GnssProcessor {
                                 && processing_mode_ != ProcessingMode::PPP_RTK_Network;
         if (estimation_phase_colour_state_)
             log->info("User phase-colour state ON (estimation.phase_colour_state): one Gauss-Markov phase term per "
-                      "satellite with sigma and tau from network.phase_colour_sigma_zen_m / _tau_s / _elev_floor_deg "
-                      "(configured values: a truth-bed instrument){}",
-                      user_phase_colour_armed_ ? "" : "; armed on the closed-loop consumer only");
+                      "satellite, with sigma, tau and elevation floor {}", user_phase_colour_armed_
+                      ? "at their defaults (this run reads neither network.phase_colour_* nor user_colour_* keys)"
+                      : "from network.closed_loop.user_colour_* where set, else network.phase_colour_sigma_zen_m / "
+                        "_tau_s / _elev_floor_deg; armed on the closed-loop consumer only");
         code_bias_reinflate_std_  = jval<double>(json, "estimation.code_bias_reinflate_std",
                                                 "code_bias_reinflate_std", 0.5);
         clock_disc_isb_reinflate_std_ = jval<double>(json,
@@ -1544,6 +1853,36 @@ namespace GnssProcessor {
                       "and 5; a lone flag is held one epoch, a step resets L1, L2 and L5; code-outlier wave-off {}.  "
                       "SOLVE-AFFECTING.", cycle_slip_.three_carrier_m,
                       cycle_slip_.three_carrier_code_outlier ? "ON" : "off");
+        // The two-carrier geometry-free jump test at the user (card GFU); 0 is off.
+        cycle_slip_.gf_jump_m = jval<int>(json, "estimation.cycle_slip.gf_jump_m", "cycle_slip_gf_jump_m", 0);
+        if (cycle_slip_.gf_jump_m < 0 || cycle_slip_.gf_jump_m > 1000)
+            throw std::runtime_error("estimation.cycle_slip.gf_jump_m must be in [0, 1000] "
+                                     "(0: the user's geometry-free jump test off).");
+        if (cycle_slip_.gf_jump_m > 0)
+            log->warn("User geometry-free jump test ARMED, m {} (card GFU): GPS L1/L2, the geometry-free and "
+                      "Melbourne-Wubbena steps in each satellite's own variance (the receiver's cross-section before "
+                      "it has m values), alpha 1e-3; a flag resets L1 and L2.  SOLVE-AFFECTING.",
+                      cycle_slip_.gf_jump_m);
+        // Whether that test asks the satellite's other phases before it resets.
+        cycle_slip_.gf_jump_witness =
+            jval<bool>(json, "estimation.cycle_slip.gf_jump_witness", "cycle_slip_gf_jump_witness", false);
+        if (cycle_slip_.gf_jump_witness && cycle_slip_.gf_jump_m <= 0) {
+            log->warn("estimation.cycle_slip.gf_jump_witness is INERT without estimation.cycle_slip.gf_jump_m; set to "
+                      "false.");
+            cycle_slip_.gf_jump_witness = false;
+        }
+        if (cycle_slip_.gf_jump_witness)
+            log->warn("User geometry-free jump test asks L2C, L5 and L1W first: a flag at which they show that nothing "
+                      "broke resets nothing.  SOLVE-AFFECTING.");
+        // The step test on GPS L2W against L2C at the user; 0 is off.
+        cycle_slip_.pair_step_cyc =
+            jval<double>(json, "estimation.cycle_slip.pair_step_cyc", "cycle_slip_pair_step_cyc", 0.0);
+        if (!(cycle_slip_.pair_step_cyc >= 0.0 && cycle_slip_.pair_step_cyc <= 100.0))
+            throw std::runtime_error("estimation.cycle_slip.pair_step_cyc must be in [0, 100] cycles "
+                                     "(0: the user's pair-step test off).");
+        if (cycle_slip_.pair_step_cyc > 0.0)
+            log->warn("User pair-step slip test ARMED, bound {:.2f} cycle: where GPS L2W less L2C steps by that much from "
+                      "one epoch to the next, L1C and L2W are reset.  SOLVE-AFFECTING.", cycle_slip_.pair_step_cyc);
         // Gap-spanning GF bridge cap (s); 0 disables.  Negative values are
         // clamped to 0 with a warning (a negative coherence bound is
         // meaningless).  See CycleSlipConfig doc.
@@ -1565,10 +1904,35 @@ namespace GnssProcessor {
         cycle_slip_.turbo_edit_bridge_lli =
             jval<bool>(json, "estimation.cycle_slip.turbo_edit_bridge_lli",
                        "cycle_slip_turbo_edit_bridge_lli", false);
-        // Which loss-of-lock bits the Melbourne-Wubbena detector reads as a loss of lock: 7 (default) any bit,
-        // 3 leaves out bit 2 (Galileo BOC tracking, not a loss of lock).  See CycleSlipConfig.
+        // Which loss-of-lock bits are a loss of lock to the Melbourne-Wubbena detector, the other detectors of
+        // core/slip and the user's engine: 3 (default) bits 0 and 1, leaving out bit 2 (anti-spoofing in RINEX 2.11,
+        // BOC tracking in RINEX 3: not a loss of lock); 7 reads any bit.  The network's slip scan takes bits 0 and 1
+        // of it (network/slip/LossOfLock.hpp).  See CycleSlipConfig.
         cycle_slip_.lli_slip_mask =
-            jval<int>(json, "estimation.cycle_slip.lli_slip_mask", "cycle_slip_lli_slip_mask", 7);
+            jval<int>(json, "estimation.cycle_slip.lli_slip_mask", "cycle_slip_lli_slip_mask", 3);
+        // A loss-of-lock bit counts only on a phase the user takes (the user's detectors only).  See
+        // CycleSlipConfig.
+        cycle_slip_.lli_taken_signals_only =
+            jval<bool>(json, "estimation.cycle_slip.lli_taken_signals_only",
+                       "cycle_slip_lli_taken_signals_only", false);
+        if (cycle_slip_.lli_taken_signals_only)
+            log->info("Lock loss on taken signals only ON: a loss-of-lock bit on a phase the user does not take resets "
+                      "nothing (estimation.cycle_slip.lli_taken_signals_only)");
+        // A loss-of-lock bit counts at an epoch without a wide-lane pair too (the user's detectors only).  See
+        // CycleSlipConfig.
+        cycle_slip_.lli_one_band_reset =
+            jval<bool>(json, "estimation.cycle_slip.lli_one_band_reset",
+                       "cycle_slip_lli_one_band_reset", false);
+        if (cycle_slip_.lli_one_band_reset)
+            log->info("Lock loss at one-band epochs ON: a loss-of-lock bit on an observed phase resets its ambiguity also "
+                      "where the satellite has no wide-lane pair (estimation.cycle_slip.lli_one_band_reset)");
+        // The response to a restart of the wind-up accumulator (the user's engine only).  See CycleSlipConfig.
+        cycle_slip_.windup_restart_refloat =
+            jval<bool>(json, "estimation.cycle_slip.windup_restart_refloat",
+                       "cycle_slip_windup_restart_refloat", false);
+        if (cycle_slip_.windup_restart_refloat)
+            log->info("Wind-up restart response ON: a restart of a satellite's wind-up accumulator re-floats its "
+                      "ambiguities, of a reference satellite its system (estimation.cycle_slip.windup_restart_refloat)");
         // WL-settle deferral cap (s) for ambiguous bridged solves; 0
         // disables (an ambiguous solve resets immediately).  Negative
         // clamps to 0 with a warning.  See CycleSlipConfig doc.
@@ -1825,10 +2189,49 @@ namespace GnssProcessor {
                                              "log_innovation_test", false);
         innovation_identification_ = jval<bool>(json, "estimation.innovation_identification",
                                                 "innovation_identification", false);
+        innovation_identification_pivot_handover_ = jval<bool>(json, "estimation.innovation_identification_pivot_handover",
+                                                               "innovation_identification_pivot_handover", false);
+        if (innovation_identification_pivot_handover_ && !innovation_identification_) {
+            log->warn("innovation_identification_pivot_handover is read only with innovation_identification; off for this run");
+            innovation_identification_pivot_handover_ = false;
+        }
+        if (innovation_identification_pivot_handover_)
+            log->info("Innovation identification: a named pivot gets a forced pivot handover "
+                      "(estimation.innovation_identification_pivot_handover)");
+        innovation_identification_iterate_ = jval<bool>(json, "estimation.innovation_identification_iterate",
+                                                        "innovation_identification_iterate", false);
+        if (innovation_identification_iterate_ && !innovation_identification_pivot_handover_) {
+            log->warn("innovation_identification_iterate is read only with innovation_identification and "
+                      "innovation_identification_pivot_handover; off for this run");
+            innovation_identification_iterate_ = false;
+        }
+        if (innovation_identification_iterate_)
+            log->info("Innovation identification: acts on the first of two separable candidates and tests again "
+                      "within the epoch (estimation.innovation_identification_iterate)");
+        innovation_identification_unprompted_slip_m_ =
+            jval<double>(json, "estimation.innovation_identification_unprompted_slip_m",
+                         "innovation_identification_unprompted_slip_m", 0.0);
+        if (!std::isfinite(innovation_identification_unprompted_slip_m_)
+            || innovation_identification_unprompted_slip_m_ < 0.0)
+            throw std::runtime_error("estimation.innovation_identification_unprompted_slip_m must be 0 (off) or a "
+                                     "positive size in metres.");
+        if (innovation_identification_unprompted_slip_m_ > 0.0
+            && (!innovation_identification_ || innovation_identification_iterate_)) {
+            log->warn("innovation_identification_unprompted_slip_m is read only with innovation_identification and "
+                      "without innovation_identification_iterate; off for this run");
+            innovation_identification_unprompted_slip_m_ = 0.0;
+        }
+        if (innovation_identification_unprompted_slip_m_ > 0.0)
+            log->info("Innovation identification: a clearly named satellite is reset with no post-fit row over the limit "
+                      "too, from an ionosphere-free slip and step of {:.3f} m on "
+                      "(estimation.innovation_identification_unprompted_slip_m)",
+                      innovation_identification_unprompted_slip_m_);
         enable_full_r_kernel_   = jval<bool>(json, "estimation.enable_full_r_kernel",
                                              "enable_full_r_kernel", false);
         bssd_pivot_min_elevation_deg_ = jval<double>(json, "estimation.between_satellite_sd.pivot_min_elevation",
                                                       "bssd_pivot_min_elevation", 45.0);
+        bssd_pivot_needs_state_ = jval<bool>(json, "estimation.between_satellite_sd.pivot_needs_state",
+                                             "bssd_pivot_needs_state", false);
 
         // Pivot-slip detector wavelength floor.  Suppresses false-positive
         // handovers from sub-cycle coherent SD residuals (multipath, PCV
@@ -2416,6 +2819,7 @@ namespace GnssProcessor {
         if (!ar_active_systems_.empty()) {
             log->info("AR restricted to constellations: {}", joinStrings(ar_active_systems_));
         }
+        logWlRoundingScope_(log_manager);
 
         // State-vector ambiguity parameterization.  PerBand is the
         // historical layout (one state per (sat, signal/IF combo));
@@ -2519,6 +2923,23 @@ namespace GnssProcessor {
         }
         log->info("Default measurement noise: code_std={:.3f} m, phase_std={:.3f} m, doppler_std={:.3f} Hz",
             default_meas_noise_.code_std_m, default_meas_noise_.phase_std_m, default_meas_noise_.doppler_std_m);
+        // The filter's post-fit screen: its bound on the standardized residual, its complete-reset share and
+        // its trace.  The defaults are the values the screen always used (no key existed before).
+        residual_threshold_ = jval<double>(json, "filter.postfit_residual_threshold", "postfit_residual_threshold", 6.0);
+        if (!std::isfinite(residual_threshold_) || residual_threshold_ <= 0.0 || residual_threshold_ > 1000.0)
+            throw std::runtime_error("filter.postfit_residual_threshold must be in (0, 1000] "
+                                     "(the post-fit screen's bound on |standardized residual|; default 6.0).");
+        bad_meas_percent_ = jval<double>(json, "filter.postfit_bad_share", "postfit_bad_share", 0.5);
+        if (!std::isfinite(bad_meas_percent_) || bad_meas_percent_ <= 0.0 || bad_meas_percent_ > 1.0)
+            throw std::runtime_error("filter.postfit_bad_share must be in (0, 1] "
+                                     "(the post-fit screen's complete-reset share; default 0.5).");
+        trace_postfit_screen_ = jval<bool>(json, "filter.trace_postfit_screen", "trace_postfit_screen", false);
+        if (residual_threshold_ != 6.0 || bad_meas_percent_ != 0.5)
+            log->warn("Post-fit screen: bound {:.3f} on |standardized residual|, complete-reset share {:.3f} "
+                      "(defaults 6.0 and 0.5).  SOLVE-AFFECTING.", residual_threshold_, bad_meas_percent_);
+        if (trace_postfit_screen_)
+            log->info("Post-fit screen trace armed (filter.trace_postfit_screen): logs/closed_loop_postfit_screen.csv "
+                      "in a consumer replay, hold-release lines and the run-end counter block; observability only");
         phase_scale_measure_ = jval<bool>(json, "filter.measurement_noise.phase_scale_measure",
                                           "phase_scale_measure", false);
         float_phase_scale_   = jval<bool>(json, "filter.measurement_noise.float_phase_scale",
@@ -2833,15 +3254,21 @@ namespace GnssProcessor {
             model_corrections_.enable_relativistic_correction   = mc.value("enable_relativistic_correction", true);
             model_corrections_.enable_shapiro_delay             = mc.value("enable_shapiro_delay", true);
             model_corrections_.enable_solid_earth_tide          = mc.value("enable_solid_earth_tide", true);
+            model_corrections_.solid_tide_iers_2007_sign        = mc.value("solid_tide_iers_2007_sign", false);
             model_corrections_.enable_ocean_tide_loading        = mc.value("enable_ocean_tide_loading", true);
             model_corrections_.otl_from_sif                     = mc.value("otl_from_sif", false);
             model_corrections_.otl_nodal_corrections            = mc.value("otl_nodal_corrections", false);
             model_corrections_.otl_remove_diurnal_translation   = mc.value("otl_remove_diurnal_translation", false);
+            model_corrections_.otl_grid_remove_diurnal_translation = mc.value("otl_grid_remove_diurnal_translation", false);
+            model_corrections_.otl_grid_max_departure_mm        = mc.value("otl_grid_max_departure_mm", 0.0);
+            if (!(model_corrections_.otl_grid_max_departure_mm >= 0.0 && model_corrections_.otl_grid_max_departure_mm <= 1000.0))
+                throw std::runtime_error("model_corrections.otl_grid_max_departure_mm must be in [0, 1000] mm (0 = off)");
             model_corrections_.enable_pole_tide                 = mc.value("enable_pole_tide", true);
             model_corrections_.enable_ocean_pole_tide           = mc.value("enable_ocean_pole_tide", false);
             model_corrections_.enable_atmospheric_loading       = mc.value("enable_atmospheric_loading", false);
             model_corrections_.enable_satellite_pco             = mc.value("enable_satellite_pco", true);
             model_corrections_.enable_satellite_pcv             = mc.value("enable_satellite_pcv", true);
+            model_corrections_.satellite_pcv_azimuth_from_y     = mc.value("satellite_pcv_azimuth_from_y", false);
             model_corrections_.enable_receiver_pco              = mc.value("enable_receiver_pco", true);
             model_corrections_.enable_receiver_pcv              = mc.value("enable_receiver_pcv", true);
             model_corrections_.enable_phase_windup              = mc.value("enable_phase_windup", true);
@@ -2880,16 +3307,27 @@ namespace GnssProcessor {
             model_corrections_.enable_phase_windup            ? "on" : "off",
             model_corrections_.enable_code_phase_bias        ? "on" : "off",
             model_corrections_.enable_atx_frequency_fallback  ? "on" : "off");
+        if (model_corrections_.solid_tide_iers_2007_sign)
+            log->info("Solid Earth tide: the second step's east part takes the sign of the IERS correction of 2007{}",
+                model_corrections_.enable_solid_earth_tide ? "" : " (no effect: enable_solid_earth_tide is off)");
+        if (model_corrections_.satellite_pcv_azimuth_from_y)
+            log->info("Satellite PCV tables: azimuth counted from the body Y axis toward X (satellite_pcv_azimuth_from_y)");
         if (model_corrections_.otl_from_sif || model_corrections_.otl_nodal_corrections
-            || model_corrections_.otl_remove_diurnal_translation) {
+            || model_corrections_.otl_remove_diurnal_translation
+            || model_corrections_.otl_grid_remove_diurnal_translation
+            || model_corrections_.otl_grid_max_departure_mm > 0.0) {
             log->info("Ocean tide loading options: otl_from_sif={}, otl_nodal_corrections={}, "
-                "otl_remove_diurnal_translation={}",
+                "otl_remove_diurnal_translation={}, otl_grid_remove_diurnal_translation={}, "
+                "otl_grid_max_departure_mm={:g}",
                 model_corrections_.otl_from_sif                   ? "on" : "off",
                 model_corrections_.otl_nodal_corrections          ? "on" : "off",
-                model_corrections_.otl_remove_diurnal_translation ? "on" : "off");
+                model_corrections_.otl_remove_diurnal_translation ? "on" : "off",
+                model_corrections_.otl_grid_remove_diurnal_translation ? "on" : "off",
+                model_corrections_.otl_grid_max_departure_mm);
             if (!model_corrections_.enable_ocean_tide_loading)
                 log->warn("model_corrections.otl_from_sif / otl_nodal_corrections / "
-                    "otl_remove_diurnal_translation have no effect: enable_ocean_tide_loading is off.");
+                    "otl_remove_diurnal_translation / otl_grid_remove_diurnal_translation / "
+                    "otl_grid_max_departure_mm have no effect: enable_ocean_tide_loading is off.");
             if (model_corrections_.otl_remove_diurnal_translation && !model_corrections_.otl_from_sif)
                 log->warn("model_corrections.otl_remove_diurnal_translation has no effect without "
                     "otl_from_sif: the translation table belongs to the SIF coefficients.");
@@ -3406,7 +3844,14 @@ namespace GnssProcessor {
             std::string atx_str = dl.value("atx_path", "");
             if (!atx_str.empty()) download_config_.atx_path = atx_str;
             std::string nc_str = dl.value("nc_path", "");
-            if (!nc_str.empty()) download_config_.nc_path = nc_str;
+            if (!nc_str.empty()) {
+                download_config_.nc_path = nc_str;
+                // Internal mode: a relative path is read under the data root, like the other
+                // static files, so the same JSON works on any machine and from any folder.
+                // An empty path stays empty: the grid is taken only where a configuration names it.
+                if (data_source_ == DataSource::Internal && download_config_.nc_path.is_relative())
+                    download_config_.nc_path = internal_data_root_ / download_config_.nc_path;
+            }
             std::string crx_str = dl.value("crx2rnx_path", "");
             if (!crx_str.empty()) download_config_.crx2rnx_path = crx_str;
             download_config_.keep_zip_after_unzip = dl.value("keep_zip_after_unzip", false);
@@ -4094,7 +4539,7 @@ namespace GnssProcessor {
         const char* basis_label =
             state_ambiguity_basis_ == StateAmbiguityBasis::NlWl ? "nl_wl" : "per_band";
 
-        log_manager.getLogger("gnss_config")->info("Toggles: tropo_grad={}, relin_geom={}, smoother={}, phase_clk={}, if_slip={}, accum_windup={}, wu_gap={:.0f}s, wu_census={}, bssd={}, velocity={}, iono_rate={}, ifb={}, glonass_ifb={}, lock_clkref={}, req_bia={}, sat_bias={}, no_bia_dw={:.0f}, imu={}, amb_basis={}, adaptive_iono_q={}, eclipse_excl={}, cio_frame={}, sun_frame_fix={}, auto_report={}, nc_bridge={}, var_factor={}, data_snoop={}, full_r={}, neq_export={}, trig_sp3={}, orbit_normal_att={}, noon_turn_att={}, eclipse_att={}, wu_bridge={}, seed_full={}, rx_sat_cb={}",
+        log_manager.getLogger("gnss_config")->info("Toggles: tropo_grad={}, relin_geom={}, smoother={}, phase_clk={}, if_slip={}, accum_windup={}, wu_gap={:.0f}s, wu_census={}, bssd={}, pivot_needs_state={}, velocity={}, iono_rate={}, ifb={}, glonass_ifb={}, lock_clkref={}, req_bia={}, sat_bias={}, no_bia_dw={:.0f}, imu={}, amb_basis={}, adaptive_iono_q={}, eclipse_excl={}, cio_frame={}, sun_frame_fix={}, auto_report={}, nc_bridge={}, var_factor={}, data_snoop={}, full_r={}, neq_export={}, trig_sp3={}, orbit_normal_att={}, noon_turn_att={}, eclipse_att={}, wu_bridge={}, seed_full={}, rx_sat_cb={}",
             estimate_tropo_gradients_ ? "on" : "off",
             relinearize_geometry_     ? "on" : "off",
             run_smoother_             ? "on" : "off",
@@ -4103,6 +4548,7 @@ namespace GnssProcessor {
             accumulate_phase_windup_  ? "on" : "off",
             phase_windup_max_gap_s_, trace_windup_census_ ? "on" : "off",
             enable_between_satellite_sd_ ? "on" : "off",
+            bssd_pivot_needs_state_   ? "on" : "off",
             estimate_velocity_        ? "on" : "off",
             enable_iono_rate_         ? "on" : "off",
             estimate_ifb_             ? "on" : "off",

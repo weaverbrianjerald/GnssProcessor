@@ -21,6 +21,7 @@
 #include "common/GnssIdentity.hpp"        // obsTypeOf, isIonoFreePairLabel
 #include "logging/GatedSink.hpp"
 #include "logging/KalmanFilterLogger.hpp"
+#include "math/Symmetrize.hpp"
 #include "math/TimeUtils.hpp"
 #include <spdlog/spdlog.h>
 #include <Eigen/Dense>
@@ -143,6 +144,9 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
             // Silently continue without file logger.
         }
 
+        // The measure-only covariance audit (processing.cov_audit): off, every call on it is a no-op.
+        cov_audit_.configure(config_.covAudit(), config_.getCovAuditDumpFromS(), config_.getCovAuditDumpToS(), "logs");
+
         // Wrap the kalman_filter sinks in a GatedSink so beginEpoch/endEpoch can
         // route intermediate-pass output away from disk without touching call
         // sites.  Null when the flag is off, making those hooks free no-ops.
@@ -155,8 +159,8 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         }
 
         const size_t state_size = state_manager_.getStateSize();
-        // Minimum core size.  Baseline mode carries position (3) and DD
-        // ambiguities only (no clock, tropo, velocity, IMU or ISB states), so its
+        // Minimum core size.  Baseline mode carries position (3), DD ambiguities and, when estimated, the
+        // differential wet delay (no clock, absolute tropo, velocity, IMU or ISB states), so its
         // minimum is 3.  BSSD drops the receiver clock (it cancels in SD), taking
         // the base from 5 (pos+clk+tropo) to 4 (pos+tropo), with no per-system
         // ISB states.
@@ -206,10 +210,11 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
     void KalmanFilter::predict(double dt) {
         if (dt <= 0.0) {
             // dt <= 0 means identity transition and zero process noise, so this is
-            // a no-op.  Returning early avoids getTransitionMatrix /
-            // getProcessNoiseMatrix, which hard-throw on dt <= 0, keeping the API
-            // robust to duplicate epochs (e.g. a stream repeating a TOW).  Upstream
-            // already skips those; this is the backstop.
+            // a no-op.  Returning early avoids getProcessNoiseMatrix, which throws
+            // on dt <= 0, keeping the API robust to duplicate epochs (e.g. a stream
+            // repeating a TOW).  Upstream already skips those; this is the backstop.
+            // getTransitionMatrix does not throw: it builds a transition for any dt,
+            // so a caller that stores one (the smoother) must pass a positive step.
             log_manager_.getLogger("kalman_filter")->debug(
                 "predict: non-positive time step dt={:.6f} — skipping propagation (no-op)", dt);
             return;
@@ -349,6 +354,21 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         last_reset_signals_.clear();
         was_complete_reset_ = false;
 
+        // The post-fit phase-row events of the default log: at an epoch's first pass, lines no owner took are
+        // dropped and every row out that this pass carries again is written back.
+        if (!(post_fit_events_epoch_ == measurement.time)) {
+            post_fit_events_epoch_ = measurement.time;
+            post_fit_events_.lines.clear();
+            postfit_screen_rows_.clear();
+            std::vector<std::string> ph_sats, ph_sigs;
+            for (size_t i = 0; i < measurement.satellite_ids.size() && i < measurement.signal_types.size(); ++i) {
+                if (obsTypeOf(measurement.signal_types[i]) != ObsType::Phase) continue;
+                ph_sats.push_back(measurement.satellite_ids[i]);
+                ph_sigs.push_back(measurement.signal_types[i]);
+            }
+            post_fit_events_.noteReturns(ph_sats, ph_sigs);
+        }
+
         // Concise-log gating: pass 1 emits live; passes ≥2 append to the gate
         // buffer without clearing, so every pass's outlier lines accumulate and
         // endEpoch replays them in order.  beginEpoch clears between epochs.
@@ -440,6 +460,13 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
             }
         }
 
+        // The identification's retest (estimation.innovation_identification_iterate) uses the measurement noise
+        // of the epoch's first pass: the noise before this epoch's Huber R-inflations, which start on pass two.
+        const bool ident_again = config_.innovationIdentificationIterate() && iter_running_
+            && iter_epoch_time_ == measurement.time && innov_ident_time_ == measurement.time && innov_ident_used_;
+        Eigen::MatrixXd R_before_huber;
+        if (ident_again && !pending_r_inflations_.empty()) R_before_huber = R_;
+
         // --- Apply pending Huber R-inflations from previous pass -----------
         // The Huber post-fit dispatch queues R targets for sub-cycle phase rows
         // whose |sres_post| exceeds huber_k.  Applying them at the start of each
@@ -521,9 +548,11 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
             // The identity of the epoch's first update pass, before the post-fit test softens or
             // resets anything; the later passes of the epoch use it at most once.
             const Eigen::Index mi = measurement.innovations.size();
+            const Eigen::MatrixXd S_inv = ldlt.solve(Eigen::MatrixXd::Identity(mi, mi));
             innov_ident_ = identifySlippedSatellite(measurement.satellite_ids, measurement.signal_types,
-                                                    measurement.innovations,
-                                                    ldlt.solve(Eigen::MatrixXd::Identity(mi, mi)));
+                                                    measurement.innovations, S_inv);
+            if (config_.innovationIdentificationUnpromptedSlipM() > 0.0)
+                takeUnpromptedEvidence_(measurement, P, S_inv);
             innov_ident_time_ = measurement.time;
             innov_ident_used_ = false;
             if (innov_ident_.valid) {
@@ -533,6 +562,52 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
                               epoch_prefix, innov_ident_.sat, innov_ident_.stat, innov_ident_.crit, innov_ident_.q,
                               innov_ident_.clear ? 1 : 0, innov_ident_.runner_up.empty() ? "-" : innov_ident_.runner_up,
                               innov_ident_.runner_up_conditional, innov_ident_.runner_up_crit);
+            }
+            // The iteration of this epoch starts with the first pass's identity.
+            iter_epoch_time_    = measurement.time;
+            iter_running_       = config_.innovationIdentificationIterate() && innov_ident_.valid;
+            iter_acted_         = false;
+            iter_not_separable_ = false;
+            iter_step_          = 1;
+            iter_acted_cols_    = 0;
+            iter_phase_rows_    = innov_ident_.phase_rows;
+            if (iter_running_ && innov_ident_.runner_up_crit > 0.0)
+                klogger->info("{}IDENT separability runner_up={} rho={:.3f} p_mis={:.2e}", epoch_prefix,
+                              innov_ident_.runner_up, innov_ident_.runner_up_corr, innov_ident_.misident_prob);
+            if (innov_ident_.valid && innov_ident_.stat > innov_ident_.crit)
+                post_fit_events_.line(identityDefaultLogLine(innov_ident_, 1));
+        } else if (ident_again && ldlt.info() == Eigen::Success) {
+            // Test again after a response used the identity: this pass's innovations and P (the acted
+            // satellites' rows are out through their exclusion), the first pass's measurement noise.
+            const Eigen::Index mi = measurement.innovations.size();
+            Eigen::MatrixXd S_inv;
+            if (R_before_huber.size() != 0) {
+                const Eigen::MatrixXd S_id = S - R_ + R_before_huber;
+                Eigen::LDLT<Eigen::MatrixXd> ldlt_id(S_id);
+                if (ldlt_id.info() == Eigen::Success) S_inv = ldlt_id.solve(Eigen::MatrixXd::Identity(mi, mi));
+            } else {
+                S_inv = ldlt.solve(Eigen::MatrixXd::Identity(mi, mi));
+            }
+            if (S_inv.size() != 0) {
+                innov_ident_ = identifySlippedSatellite(measurement.satellite_ids, measurement.signal_types,
+                                                        measurement.innovations, S_inv);
+                innov_ident_used_ = false;
+                ++iter_step_;
+                ++innov_ident_counters_.iter_retests;
+                klogger->info("{}IDENT step={} sat={} T={:.2f} crit={:.2f} q={} clear={} runner_up={} T_cond={:.2f} "
+                              "crit={:.2f} rho={:.3f} p_mis={:.2e}",
+                              epoch_prefix, iter_step_, innov_ident_.valid ? innov_ident_.sat : "-", innov_ident_.stat,
+                              innov_ident_.crit, innov_ident_.q, innov_ident_.clear ? 1 : 0,
+                              innov_ident_.runner_up.empty() ? "-" : innov_ident_.runner_up,
+                              innov_ident_.runner_up_conditional, innov_ident_.runner_up_crit,
+                              innov_ident_.runner_up_corr, innov_ident_.misident_prob);
+                post_fit_events_.line(identityDefaultLogLine(innov_ident_, iter_step_));
+                if (decideIdentityStep(innov_ident_) == IdentityStep::Quiet) {
+                    iter_running_ = false;
+                    ++innov_ident_counters_.iter_end_quiet;
+                }
+            } else {
+                iter_running_ = false;
             }
         }
         const auto t_after_K = clk::now();
@@ -550,7 +625,7 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         I_minus_KH.diagonal().array() += 1.0;
         Eigen::MatrixXd P_new = I_minus_KH * P * I_minus_KH.transpose()
                               + K * R_ * K.transpose();
-        P_new = 0.5 * (P_new + P_new.transpose());
+        math::symmetrize(P_new);
         const auto t_after_P = clk::now();
 
         // --- Post-fit residuals ---
@@ -582,7 +657,7 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         Eigen::MatrixXd Sr_full;   // empty unless the off-diagonal kernel is active
         if (config_.enableFullRKernel() && dense_r_supplied) {
             Sr_full = R_ - sparseHPHt(HP_new, Hs);          // m×m
-            Sr_full = 0.5 * (Sr_full + Sr_full.transpose());
+            math::symmetrize(Sr_full);
             measurement.residuals_covariance = Sr_full;
         } else {
             measurement.residuals_covariance = sr_diag.asDiagonal();
@@ -667,6 +742,7 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
             // n²-element copy, only on the (rare) outlier path.
             state_manager_.setStateVector(x);
             state_manager_.setCovariance(P);
+            if (cov_audit_.armed()) cov_audit_.check("kf_outlier_edit", P, state_manager_.getStateLabels());
 
             klogger->debug("{}{}. Measurement rebuild required.",
                 epoch_prefix,
@@ -691,6 +767,14 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         state_manager_.setStateVector(x_new);
         state_manager_.setCovariance(P_new);
         state_manager_.setStateEpochTime(measurement.time);
+        if (cov_audit_.armed())
+            cov_audit_.checkUpdate("kf_update", P, measurement.H, R_, measurement.innovations, P_new,
+                                   state_manager_.getStateLabels());
+        // For the next epoch's takeUnpromptedEvidence_.
+        if (config_.innovationIdentificationUnpromptedSlipM() > 0.0) {
+            phase_residuals_ = phaseResiduals(measurement.satellite_ids, measurement.signal_types, measurement.residuals);
+            phase_residuals_time_ = measurement.time;
+        }
 
         // --- Apply pending stuck-code-bias resets -------------------------
         // Queued by validatePostFitResiduals's clean-commit branch and applied
@@ -842,7 +926,7 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         Eigen::MatrixXd Sr_full;
         if (config_.enableFullRKernel() && dense_r_supplied) {
             Sr_full = R - HP_new * measurement.H.transpose();   // m×m
-            Sr_full = 0.5 * (Sr_full + Sr_full.transpose());
+            math::symmetrize(Sr_full);
             measurement.residuals_covariance = Sr_full;
         } else {
             measurement.residuals_covariance = sr_diag.asDiagonal();
@@ -974,15 +1058,49 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         }
     }
 
+    std::string KalmanFilter::codeReseedRunEndLine() const {
+        const KalmanQcCounters& q = qc_counters_;
+        return fmt::format("Post-fit code re-seeds of ambiguities: worst-row rule held {} floating {}; identification "
+                           "held {} floating {}", q.reseed_held_worst_row, q.reseed_float_worst_row,
+                           q.reseed_held_identity, q.reseed_float_identity);
+    }
+
     std::string KalmanFilter::innovationIdentificationRunEndLine() const {
         const InnovationIdentificationCounters& c = innov_ident_counters_;
-        return fmt::format(
+        std::string line = fmt::format(
             "Innovation identification: {} epochs tested, {} with a satellite clear; post-fit actions on the "
             "named satellite {}, left to the worst-row rule {} (no satellite clear {}, the pivot named {}, "
             "slip estimate under the floor {}, identity already used {}, no row {})",
             c.epochs_tested, c.epochs_clear, c.acted_named,
             c.today_unclear + c.today_pivot + c.today_floor + c.today_used + c.today_no_rows,
             c.today_unclear, c.today_pivot, c.today_floor, c.today_used, c.today_no_rows);
+        if (config_.innovationIdentificationPivotHandover())
+            line += fmt::format("; named pivot: forced handovers requested {} (handed over {}, no partner {}), old "
+                                "pivot reset {}, handed over first by the coherent pivot detector {}, coherent "
+                                "detector deferred to the old pivot's reset {}",
+                                c.pivot_handovers, c.pivot_handed_over, c.pivot_no_partner, c.old_pivot_reset,
+                                c.pivot_coherent_first, c.pivot_coherent_deferred);
+        if (config_.innovationIdentificationIterate())
+            line += fmt::format("; iteration: retests {}, acted on a first candidate with a separable runner-up {}, "
+                                "acted at a later step {} (with no post-fit row over the threshold {}), ended quiet {}, "
+                                "not separable {} (pair resets: rows {}, with the pivot {}), ended at the bound {}, "
+                                "held rows left out instead of a code re-seed {}",
+                                c.iter_retests, c.iter_acted_unclear, c.iter_acted_later, c.iter_acted_unprompted,
+                                c.iter_end_quiet, c.iter_end_not_separable, c.iter_pair_resets, c.iter_pair_pivot,
+                                c.iter_end_bound,
+                                c.iter_held_left_out);
+        if (config_.innovationIdentificationUnpromptedSlipM() > 0.0)
+            line += fmt::format("; named with no post-fit row over the limit: reset {}, left in {} (the pivot {}, not on "
+                                "two frequencies {}, held {}, no residual before {}, step under {:.3f} m {}, slip under "
+                                "it {}, none to spare {}, under the sub-cycle floor or without a row {})",
+                                c.unprompted_reset,
+                                c.unprompted_pivot + c.unprompted_no_size + c.unprompted_held + c.unprompted_no_step
+                                    + c.unprompted_small_step + c.unprompted_small + c.unprompted_no_spare
+                                    + c.unprompted_refused,
+                                c.unprompted_pivot, c.unprompted_no_size, c.unprompted_held, c.unprompted_no_step,
+                                config_.innovationIdentificationUnpromptedSlipM(), c.unprompted_small_step,
+                                c.unprompted_small, c.unprompted_no_spare, c.unprompted_refused);
+        return line;
     }
 
     // ===================================================================
@@ -994,9 +1112,12 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
                                               const Eigen::MatrixXd& R) {
         Eigen::VectorXd x = state_manager_.getStateVector();
         Eigen::MatrixXd P = state_manager_.getCovariance();
+        const Eigen::MatrixXd P_before = cov_audit_.armed() ? P : Eigen::MatrixXd();
         josephPseudoUpdate(x, P, H, innovation, R, x, P);
         state_manager_.setStateVector(x);
         state_manager_.setCovariance(P);
+        if (cov_audit_.armed())
+            cov_audit_.checkUpdate("pseudo_obs", P_before, H, R, innovation, P, state_manager_.getStateLabels());
     }
 
 } // namespace GnssProcessor

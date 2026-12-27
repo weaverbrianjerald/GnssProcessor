@@ -803,7 +803,7 @@ namespace GnssProcessor {
         }
 
         // A frozen pivot row is left alone: PivotManager holds the BSSD
-        // pivot's iono state at (0, 0), and re-inflating it would corrupt the
+        // pivot's iono state at variance 0, and re-inflating it would corrupt the
         // BSSD frame.  The callers (CycleSlipManager / Application) already
         // skip pivots; this guard covers a call site that does not.
         const double current_diag = covariance_(idx, idx);
@@ -1177,8 +1177,8 @@ namespace GnssProcessor {
         }
 
         // A frozen pivot row is left alone.  PivotManager holds the BSSD
-        // pivot's sat-bias at (value=0, variance=0); re-inflating its
-        // variance would let it drift away from 0 on the next update and
+        // pivot's sat-bias at variance 0; re-inflating its
+        // variance would let its value drift on the next update and
         // break the BSSD frame for every other satellite in the
         // constellation/band group.  Callers already screen pivots through
         // getFrozenPivotSatellites(); this guard covers a call site that
@@ -1254,7 +1254,7 @@ namespace GnssProcessor {
             const double current_diag = covariance_(idx, idx);
             if (!(current_diag > 0.0)) {
                 // Frozen pivot row, left alone: the BSSD pivot bias is
-                // held at (0, 0), and re-inflating it would let it drift
+                // held at variance 0, and re-inflating it would let it drift
                 // on the next update and break the BSSD frame for the
                 // whole constellation/band group.
                 frozen.push_back(key);
@@ -1572,10 +1572,11 @@ namespace GnssProcessor {
     }
 
     double StateManager::phaseColourStationaryStd(double elevation_deg) const {
-        const auto& nc = config_.getNetworkConfig();
-        if (!std::isfinite(elevation_deg)) return nc.phase_colour_sigma_zen_m;
-        const double e = std::max(elevation_deg, nc.phase_colour_elev_floor_deg);
-        return nc.phase_colour_sigma_zen_m / std::sin(e * Constants::PI / 180.0);
+        // The user's dose in force (GnssConfig::userColourSigmaZenM names its source): only the user's state reads it.
+        const double sigma_zen = config_.userColourSigmaZenM();
+        if (!std::isfinite(elevation_deg)) return sigma_zen;
+        const double e = std::max(elevation_deg, config_.userColourElevFloorDeg());
+        return sigma_zen / std::sin(e * Constants::PI / 180.0);
     }
 
     void StateManager::setPhaseColourElevation(const std::string& satellite, double elevation_deg) {
@@ -1751,36 +1752,49 @@ namespace GnssProcessor {
         return index;
     }
 
-    std::size_t StateManager::resetRxSatCodeBiasStatesToPrior(const std::string& satellite) {
+    bool StateManager::resetOneRxSatCodeBias_(const std::string& key, size_t raw_idx) {
         auto logger = log_manager_.getLogger("state_manager");
         const double sd = config_.getInitialStd().rx_sat_code_bias;
-        const double prior_variance = sd * sd;
+        const auto parts = StateKeys::parseRxSatCodeBiasKey(key);
+        const auto idx = static_cast<Eigen::Index>(raw_idx);
+        if (idx >= state_vector_.size() || idx >= covariance_.rows()) {
+            logger->error("resetRxSatCodeBiasStatesToPrior: idx {} out of bounds for {}", idx, key);
+            return false;
+        }
+        const double prev_value = state_vector_(idx);
+        const double prev_std = std::sqrt(std::max(covariance_(idx, idx), 0.0));
+        covariance_.row(idx).setZero();
+        covariance_.col(idx).setZero();
+        covariance_(idx, idx) = sd * sd;
+        state_vector_(idx)    = 0.0;
+        rx_sat_cb_learned_.erase(key);
+        logger->info("RSCB reset {} {}: value {:+.4f} -> 0 m, std {:.4f} -> {:.4f} m",
+                     parts ? parts->satellite : key, parts ? parts->signal : std::string(),
+                     prev_value, prev_std, sd);
+        return true;
+    }
 
+    std::size_t StateManager::resetRxSatCodeBiasStatesToPrior(const std::string& satellite) {
         std::size_t n_reset = 0;
         for (const auto& [key, raw_idx] : rx_sat_code_bias_indices_) {
             const auto parts = StateKeys::parseRxSatCodeBiasKey(key);
             if (!parts || parts->satellite != satellite) continue;
-            const auto idx = static_cast<Eigen::Index>(raw_idx);
-            if (idx >= state_vector_.size() || idx >= covariance_.rows()) {
-                logger->error("resetRxSatCodeBiasStatesToPrior: idx {} out of bounds for {}", idx, key);
-                continue;
-            }
-            const double prev_value = state_vector_(idx);
-            const double prev_std = std::sqrt(std::max(covariance_(idx, idx), 0.0));
-            covariance_.row(idx).setZero();
-            covariance_.col(idx).setZero();
-            covariance_(idx, idx) = prior_variance;
-            state_vector_(idx)    = 0.0;
-            rx_sat_cb_learned_.erase(key);
-            ++n_reset;
-            logger->info("RSCB reset {} {}: value {:+.4f} -> 0 m, std {:.4f} -> {:.4f} m",
-                         parts->satellite, parts->signal, prev_value, prev_std, sd);
+            if (resetOneRxSatCodeBias_(key, raw_idx)) ++n_reset;
         }
         if (n_reset > 0) {
             rx_sat_cb_counters_.reset += static_cast<long long>(n_reset);
             ++rx_sat_cb_counters_.reset_satellites;
         }
         return n_reset;
+    }
+
+    bool StateManager::resetRxSatCodeBiasStateToPrior(const std::string& key) {
+        const auto it = rx_sat_code_bias_indices_.find(key);
+        if (it == rx_sat_code_bias_indices_.end()) return false;
+        if (!resetOneRxSatCodeBias_(key, it->second)) return false;
+        ++rx_sat_cb_counters_.reset;
+        ++rx_sat_cb_counters_.reset_satellites;
+        return true;
     }
 
     bool StateManager::markRxSatCodeBiasLearned(const std::string& key) {

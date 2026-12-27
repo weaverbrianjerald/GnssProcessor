@@ -21,7 +21,8 @@ plus the ref-free error by the graded satellite's own leg age (epochs of continu
 which is the per-satellite convergence that remains once the instrument's reference is removed.
 
 Reads:  <run>/logs/network_dd_fractional.csv (streamed at --stride), <fixture>/<sta>/truth_ambiguities.csv +
-        truth_slips.csv (via simnet_amb_integer.load_truth / n_at).
+        truth_slips.csv (via simnet_amb_integer.load_truth / n_at) and the whole turns of wind-up at each arc's start
+        (simnet_windup_turns).
 Usage:  python scripts/simnet_dd_reref.py <fixture_dir> <run_dir> [--stride 8] [--signal L1C]
         python scripts/simnet_dd_reref.py --selftest
 """
@@ -35,7 +36,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from simnet_amb_integer import load_truth, n_at  # noqa: E402
+from simnet_amb_integer import load_truth  # noqa: E402
+from simnet_windup_turns import arc_turns, n_arc  # noqa: E402
 
 AGE_BINS = ((1, 10, "[1,10)"), (10, 30, "[10,30)"), (30, 100, "[30,100)"), (100, 300, "[100,300)"),
             (300, 1000, "[300,1000)"), (1000, 10 ** 9, "1000+"))
@@ -55,6 +57,7 @@ def reref(fixture, run, stride=8, sig="L1C", out=sys.stdout):
                       if os.path.isdir(os.path.join(fixture, d))
                       and os.path.isfile(os.path.join(fixture, d, "truth_ambiguities.csv")))
     n_int, slips = load_truth(fixture, stations)
+    turns = arc_turns(fixture, run)
     path = os.path.join(run, "logs", "network_dd_fractional.csv")
     f = io.open(path, newline="", encoding="utf-8", errors="replace")
     rd = csv.reader(f)
@@ -116,7 +119,7 @@ def reref(fixture, run, stride=8, sig="L1C", out=sys.stdout):
         seen.add((a, b, ref))
         if k % stride:
             continue
-        N = [n_at(n_int, slips, s_, sv, sig, tow) for s_, sv in ((a, sat), (a, ref), (b, sat), (b, ref))]
+        N = [n_arc(n_int, slips, turns, s_, sv, sig, tow) for s_, sv in ((a, sat), (a, ref), (b, sat), (b, ref))]
         if any(v is None for v in N):
             continue
         e = float(row[ix["dd_cyc"]]) - ((N[0] - N[1]) - (N[2] - N[3]))

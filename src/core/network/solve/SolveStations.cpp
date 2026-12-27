@@ -16,9 +16,11 @@
 #include "rinex/MultiRinexSync.hpp"
 #include <spdlog/spdlog.h>
 #include <fmt/format.h>
+#include <cmath>   // std::isfinite (the rank-test floor's closest admitted block)
 #include "network/assembly/ParamInventory.hpp"
 #include "network/assembly/MultiGnss.hpp"
 #include "network/solve/StationEntry.hpp"
+#include "network/carry/CouplingAbsent.hpp"   // stationReturnRows (network.trace_station_return)
 
 namespace GnssProcessor {
 
@@ -61,11 +63,15 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
     // unconditional (free, no output); the knob (trace_station_pd_null) arms the
     // kernel's eigen read and these event rows.
     const bool pd_null_on = nc.trace_station_pd_null;
+    const bool pd_floor_on = nc.station_pd_rank_floor > 0.0;
     int  n_pd_dropped_ep  = 0;
     auto pdDropEvent = [&](const NetStation& sta, const StationAssembly& RA,
                            const char* action) {
         ++ctx.counters.pd_drop_total;
         ++n_pd_dropped_ep;
+        // network.station_pd_rank_floor: the refusals the floor adds to the pivot test.
+        if (pd_floor_on && est.normals().lastStationPdFailure().by_floor)
+            ++ctx.counters.pd_floor_refused;
         if (!pd_null_on) return;
         const auto& f = est.normals().lastStationPdFailure();
         if (!f.valid) {
@@ -149,6 +155,14 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
                 ctx.counters.sen_refuse_family_ep[sta.name] = fam;
         }
         ++ctx.counters.pd_drop_named;
+        // A refusal by the rank-test floor names its ratio and the column of its pivot; any
+        // other rejection's detail is unchanged.
+        if (f.by_floor) {
+            const auto fc = static_cast<std::size_t>(f.floor_col);
+            cols += fmt::format(";floor_ratio={:.3e};floor_col={}", f.floor_ratio,
+                                (f.floor_col >= 0 && fc < names.size()) ? dirName(names[fc])
+                                                                       : std::string("?"));
+        }
         traces.emitEvent(se.time, "TOPOLOGY", "sta_pd_dropped", "", sta.name,
                          f.ev_min, f.d_ref, action,
                          // `statistic` carries ev_min too, but emitEvent formats every
@@ -205,14 +219,14 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
             log->warn("Network: station '{}' H/state mismatch ({})", st.name, R.err);
             // Legacy: the single pivot carries the whole datum, so its loss skips
             // the epoch.  Prioritized: the gauge is distributed across anchors, so
-            // this station is dropped like any other; any keys it anchored are
-            // pruned by the null-space gate, and the next epoch recovers on its own.
+            // this station is dropped like any other; a phase bias it pinned is soft-anchored by
+            // the rank gate's heal, or the epoch is withheld, and the next epoch recovers on its own.
             if (!phase_datum_prioritized && st.is_pivot) { epoch_ok = false; break; }
             present[i] = false;
             continue;
         }
         if (R.threw || !R.ok) {
-            // networkStationRows / splitStation threw.  Under threads the
+            // A station step of the produce (kStationBuildSteps) threw.  Under threads the
             // exception must be caught inside the produce loop, so its disposition
             // is decided here, matching the addStation policy below: a failed pivot
             // (legacy datum) skips the epoch, any other station is dropped.
@@ -258,9 +272,9 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
             // dropped and the rest are kept (the null-space gate still guards the
             // result).  On the legacy path the pivot is the exception: it carries
             // the S-basis, so without it the epoch has no datum and is skipped.
-            // Prioritized: the gauge is distributed, so the pivot is dropped too (an
-            // anchor loss is caught by the null-space gate, which withholds, and the
-            // next epoch recovers).
+            // Prioritized: the gauge is distributed, so the pivot is dropped too (a
+            // phase bias it pinned is soft-anchored by the rank gate's heal; only when that
+            // fails is the epoch withheld, and the next epoch recovers).
             if (!phase_datum_prioritized && st.is_pivot) {
                 log->warn("Network: PIVOT '{}' addStation rejected ({}); skipping epoch",
                           st.name, ex.what());
@@ -281,14 +295,25 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
             continue;
 
         }
+        // network.station_pd_rank_floor: how close an admitted block came to the floor.
+        if (pd_floor_on) {
+            const double r = est.normals().stationPivotRoundingRatio(
+                static_cast<std::size_t>(est_index_of[i]));
+            auto& c = ctx.counters;
+            if (std::isfinite(r) && (c.pd_floor_min_admitted < 0.0 || r < c.pd_floor_min_admitted)) {
+                c.pd_floor_min_admitted = r;
+                c.pd_floor_min_station  = st.name;
+                c.pd_floor_min_tow      = se.time.tow;
+            }
+        }
 
         // Phase-leveling carry: fold this station's diagonal carried prior into its
         // local block now (after addStation, before the gate/solve trigger reduce), so
         // the single arrowhead solve already reflects it.  The pivot's ambiguity
-        // columns are gauge-pinned (never carried), but its ZWD column may be, so
-        // the gate is a non-empty carry set, not !is_pivot: for the pivot
-        // R.carry_cols holds at most the ZWD column, and is empty (no call,
-        // byte-identical) unless network.carry_zwd is on.  A rejection here drops only
+        // columns are gauge-pinned (never carried) under the single-pivot datum, but its wet delay
+        // (network.carry_zwd) and receiver code biases may be carried, and under the prioritized or chain datum
+        // so may its unpinned ambiguities (carry prior, ring-fix hold, oracle pin).  So the gate is a non-empty
+        // R.carry_cols, not !is_pivot; an empty one makes no call (byte-identical).  A rejection here drops only
         // this station's carry, not the station; its data is already in the system.
         // rx-CB carry: rx_cb_on joins the gate.  When carry_warm is
         // false the legacy inject paths (inside legacy_local_inject = carry_warm && …)
@@ -302,15 +327,15 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
         // Under network.station_prior_before_pd the rx_cb_datum rows
         // are not in R.carry_cols: they went to addStation above and were folded
         // before the PD test.  They must not be folded a second time here
-        // (addStationPrior does not sum with what addStation already put in N_rr), and
+        // (addStationPrior adds to N_rr, so they would count twice), and
         // they are not, because the routing is exclusive at the emplace.
         // `rx_cb_datum` stays in the gate below because on a datum-only run with the
         // knob on, R.carry_cols is then empty and the second conjunct already
         // suppresses the call.
         // The oracle pin joins the install gate for the same reason as rx_cb_datum: its
-        // rows are coalesced into R.carry_cols above, and a gate that built them and
-        // then dropped them would leave the run-end clause reporting folds that never
-        // reached the normal equations.  Both edges move together or neither does.
+        // rows are coalesced into R.carry_cols by the produce (networkStationPriorFinalize), and
+        // a gate that built them and then dropped them would leave the run-end clause reporting
+        // folds that never reached the normal equations.  Both edges move together or neither does.
         if (networkCarriedPriorsInstalled(carry_warm, rx_cb_on, rx_cb_datum, R)) {
             try {
                 est.addStationPrior(static_cast<std::size_t>(est_index_of[i]),
@@ -345,6 +370,7 @@ void networkSolveStationsTrack(NetworkRun& run, const NetworkEpoch& ep,
     NetworkRunTraces& traces = run.traces;
     const std::vector<StationAssembly>& asm_res = assembly.asm_res;
     const std::vector<int>& est_index_of = assembly.est_index_of;
+    const net::StationTable& sta_rows = ctx.entities.stations;   // the absence records (read)
     // ---- End of the bindings ----
     const auto& nc = config_.getNetworkConfig();
     auto& stations = setup.stations;
@@ -356,7 +382,7 @@ void networkSolveStationsTrack(NetworkRun& run, const NetworkEpoch& ep,
     // counted present.  Record what actually went into the solve, per epoch, and mark
     // every return, so a station's re-entry is never read as a first sighting (the
     // decoupling edge is already instrumented by `sta_pd_dropped`).  Counting is
-    // unconditional and free; the event rows go to network.trace_topology.
+    // unconditional and free; the event rows need network.trace_topology.
     // Skipped on an aborted epoch (a pivot rejection breaks the loop early),
     // where the later stations were never judged and an absence would be an artifact
     // of the break.
@@ -382,6 +408,24 @@ void networkSolveStationsTrack(NetworkRun& run, const NetworkEpoch& ep,
                                                  tr.absent_streak,
                                                  asm_res[i].prior_cols.size(),
                                                  sta_prior_pre_pd ? 1 : 0));
+                // The returning station's carried rows by route (network.trace_station_return):
+                // PASS B's route counts of this epoch and the absent update's record of the absence.
+                if (ctx.knobs.trace_station_return) {
+                    const CouplingExactCounters& X = asm_res[i].cxu;
+                    const StationReturnRows rr = stationReturnRows(
+                        X.rows_exact, X.rows_stale, X.rows_unfactored,
+                        net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::coupling_absent),
+                        tr.absent_streak);
+                    ++cnt.ret_events;
+                    cnt.ret_rows += rr.rows;
+                    cnt.ret_rows_exact += rr.exact;
+                    cnt.ret_rows_scalar += rr.scalar;
+                    cnt.ret_rows_fallback += rr.fallback;
+                    cnt.ret_absent_updates += rr.absent_updates;
+                    traces.emitEvent(se.time, "TOPOLOGY", "sta_return_rows", "", nm,
+                                     static_cast<double>(rr.rows), std::nullopt, "return",
+                                     stationReturnRowsDetail(rr));
+                }
             }
             tr.ever_in_solve  = true;
             tr.absent_streak  = 0;

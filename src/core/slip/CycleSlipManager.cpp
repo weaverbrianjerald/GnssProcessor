@@ -58,6 +58,7 @@ CycleSlipManager::CycleSlipManager(const GnssConfig& config, LogManager& log_man
     for (const auto& d : detectors_) {
         if (auto* mw = d->asMelbourneWubbena()) { mw_ = mw; break; }
     }
+    if (mw_) mw_->applyUserLockLossScope();   // lli_taken_signals_only and lli_one_band_reset: users only
 
     // TurboEdit MW+GF joint repair: requires the MW detector (its source of
     // wide-lane integers).  Build the resolver only when both the toggle and
@@ -233,6 +234,10 @@ void CycleSlipManager::logRunEndCounters() const {
     auto log = log_manager_.getLogger("cycle_slip_manager");
     for (const auto& line : cycleSlipCounterLines(counters_))
         log->info("{}", line);
+    if (mw_ && mw_->lockLossScopeActive())   // silent unless armed
+        log->info("{}", mw_->lockLossScopeRunEndLine());
+    if (mw_ && mw_->oneBandLockLossActive())   // silent unless armed
+        log->info("{}", mw_->oneBandLockLossRunEndLine());
 }
 
 CycleSlipEpochResult CycleSlipManager::finishSlipEpoch(SlipEpochWork& w) {

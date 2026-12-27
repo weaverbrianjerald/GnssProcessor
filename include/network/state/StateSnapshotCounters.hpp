@@ -17,10 +17,12 @@ struct StateSnapshotCounters {
     /// with `closed_loop.state_snapshot` armed and `cl_snap_written == 0` has no
     /// consumer warm start to offer a leg, however clean the log reads.
     long long cl_snap_written = 0;       ///< consumer snapshots written with the network copy's tow
-    long long cl_snap_skipped = 0;       ///< history epochs where the consumer had not processed that tow (nothing written)
+    long long cl_snap_skipped = 0;       ///< not written: tow not processed, layout not serializable, or a failed write
 
     double prev_tow = -1.0;    ///< GPS time of week (s) of the previous processed epoch; -1 before the first (the step is then 0)
     int    prev_week = -1;     ///< GPS week of the previous processed epoch; -1 before the first
+    double stash_tow = -1.0;   ///< GPS time of week (s) of the last epoch that stored its solution; -1 before the first
+    int    stash_week = -1;    ///< GPS week of that epoch; -1 before the first
     int    iod = 0;            ///< running IOD stamp handed to each solution epoch built for emission, incremented after each
     size_t n_emitted = 0,          ///< epochs emitted to the product
            n_skipped = 0,          ///< epochs skipped without an emission (the sigma0 withhold ceiling's skips are a subset)
@@ -30,7 +32,7 @@ struct StateSnapshotCounters {
     double last_health_write_s = -1.0;   ///< content time of the last health row (s)
     double last_emit_content_s = -1.0;   ///< content time of the last emitted epoch (s)
     size_t n_sigma0_withheld = 0;   ///< epochs skipped specifically by the σ̂0 withhold ceiling (subset of n_skipped)
-    long long n_snap_parked_excluded  = 0;  ///< parked entries excluded from written snapshots
+    long long n_snap_parked_excluded  = 0;  ///< parked entries kept out of the D rows (also those the DP rows hold)
 
     // State-snapshot writer telemetry; the path stays in NetworkCarryState.
     // The carry blob is about 99 % of
@@ -53,7 +55,7 @@ struct StateSnapshotCounters {
     long long snap_cpl_rows_dropped  = 0;   ///< rows omitted whole for a non-finite/negative field, run total
     long long snap_datum_rows_last   = 0;   ///< EQ*/CB* datum rows in the last snapshot; 0 under an armed capture on an eq34/time-linked-CB run means the capture is inert
     long long snap_emit_rows_last    = 0;   ///< ER emit-layer rows in the last snapshot; 0 under an armed capture with the re-base running means the capture is inert
-    long long snap_hold_rows_last    = 0;   ///< PH/PHM/PHC/PHF hold rows in the last snapshot (card CRS2); 0 under an armed capture with the hold armed and keys held means the capture is inert
+    long long snap_hold_rows_last    = 0;   ///< PH/PHM/PHC/PHF hold rows in the last snapshot; 0 under an armed capture with the hold armed and keys held means the capture is inert
     long long snap_station_rows_last = 0;   ///< RC/SD station-layer rows in the last snapshot; 0 under an armed capture on a run that arms carry_rx_code_bias or the SH deviation carry means the capture is inert
     long long snap_canon_rows_last   = 0;   ///< CN canonical-signal rows in the last snapshot; 0 under an armed capture means no station had decided a latch yet, which on a network run past epoch 1 means the capture is inert
     long long snap_rxcb_lin_rows_last = 0;  ///< RL code-bias linearization-point rows in the last snapshot; 0 under an armed capture means the capture is inert: no RC row has a finite code-bias state to pair with (for example estimate_ifb is off)
@@ -66,10 +68,10 @@ struct StateSnapshotCounters {
     long long chain_restore_absent   = 0;   ///< warm resumes under the restore whose snapshot carries no section
     long long chain_restore_lines    = 0;   ///< lines of the restored section that an owner read
     long long chain_restore_unread   = 0;   ///< lines of the restored section that no owner read
-    // The station memory section (network.state_snapshot_station_memory_capture,
-    // network.resume_station_memory_restore; network/state/StationMemory.hpp).  A warm resume under the restore ends
-    // in one of three outcomes; the reason of a refusal is in the restore's log line.
-    long long snap_station_memory_records_last  = 0;   ///< wind-up records of the last snapshot's station memory section
+    // The station memory section (network.state_snapshot_station_memory_capture, network.resume_station_memory_restore;
+    // network/state/StationMemory.hpp).  The loader arms the restore only under accumulated wind-up, where an absent or
+    // refused section refuses the whole resume (station_memory_cold_starts): _refused and _absent below then stay 0.
+    long long snap_station_memory_records_last  = 0;   ///< records of every kind in the last station memory section
     long long station_memory_restored           = 0;   ///< warm resumes under the restore that restored the section
     long long station_memory_refused            = 0;   ///< warm resumes under the restore that refused it whole (fingerprint mismatch, or another build's section)
     long long station_memory_absent             = 0;   ///< warm resumes under the restore whose snapshot carries no section
@@ -77,6 +79,8 @@ struct StateSnapshotCounters {
     long long station_memory_gf_arcs_restored   = 0;   ///< GF arc-jump arcs put back into the slip channel
     long long station_memory_raw_lines_restored = 0;   ///< raw slip history lines (scales, previous rows, per-signal records) put back
     long long station_memory_gross_los_restored = 0;   ///< gross line-of-sight states (per line of sight and per station) put back
+    long long station_memory_verdicts_restored = 0;    ///< station verdict states (network.station_verdict) put back
+    long long station_memory_adoptions_restored = 0;   ///< adopted held coordinates (network.station_verdict_return) put back
     long long station_memory_refused_station    = 0;   ///< records refused: a station this run does not hold
     long long station_memory_refused_malformed  = 0;   ///< lines refused: malformed
     long long station_memory_cold_starts        = 0;   ///< warm resumes refused whole for the station memory (absent or refused section under accumulated wind-up): the run started cold

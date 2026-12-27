@@ -61,7 +61,7 @@ struct ArObserveTestAccess {
         ctx.current_time = t;
         e.admitBacklogAndSync(ctx);
     }
-    static const ArObserveEpoch& buffer(const RealTimeEngine& e) { return e.ar_observe_epoch_; }
+    static const ArObserveEpoch& buffer(const RealTimeEngine& e) { return e.ar_observe_.epoch; }
     static bool lastArRan(const RealTimeEngine& e) { return e.last_ar_ran_; }
     static bool hasResolver(const RealTimeEngine& e) { return static_cast<bool>(e.ambiguity_resolver_); }
 };

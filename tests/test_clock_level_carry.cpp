@@ -50,6 +50,7 @@
 #include <tuple>
 #include <vector>
 #include "support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "support/CarriedTerms.hpp"   // setCarriedText: a carried term with its identity
 
 namespace GnssProcessor {
 namespace {
@@ -139,8 +140,7 @@ CoupledShared term(SharedParamKind kind, const std::string& sat, const std::stri
                    double coeff, double s_prev, double p_prev) {
     CoupledShared cs;
     cs.kind   = kind;
-    cs.sat    = sat;
-    cs.signal = sig;
+    gnss_test::setCarriedText(cs, sat, sig);
     cs.coeff  = coeff;
     cs.s_prev = s_prev;
     cs.p_prev = p_prev;

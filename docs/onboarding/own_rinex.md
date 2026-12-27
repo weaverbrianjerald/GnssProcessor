@@ -35,7 +35,7 @@ observation file under one data root (`data\` of the repository by default):
 | Signal biases (OSB, `.BIA`) | `products\` of the day | `COD0MGXFIN_20241290000_01D_01D_OSB.BIA` | code and phase biases |
 | Earth rotation (ERP) | `products\` of the day | `COD0MGXFIN_20241290000_01D_12H_ERP.ERP` | frame rotation |
 | Antenna calibrations | `data\static\atx\` | `igs20.atx` | satellite and receiver antenna offsets and patterns |
-| Ocean tide loading grid | `data\static\nc\` | `EOT20_load.nc` | `model_corrections.enable_ocean_tide_loading` |
+| Ocean tide loading grid | `data\static\nc\`, named by `data_download.nc_path` (under the data root when relative) | `EOT20_load.nc` | `model_corrections.enable_ocean_tide_loading` |
 
 The products of a date are named by analysis centre, campaign and type: `COD0MGXFIN` is
 the CODE multi-GNSS final product (2024 day 129 in the trial), `COD0OPSRAP` the CODE rapid
@@ -100,7 +100,10 @@ and the broadcast navigation file, for the day and its neighbours
    **Dual-frequency starting config.** `config\ppp_start_dual.json` is `ppp_internal.json`
    with five keys changed, each marked `changed` in the file: `active_systems` GPS and
    Galileo, `frequency_mode` `dual` (GPS L1/L2, Galileo E1/E5a), `channel_mode` `single`,
-   `estimation.accumulate_phase_windup` true and `processing.eigen_threads` 1. One Eigen thread
+   `processing.eigen_threads` 1 and `logging.enable_sat_status_trace` (elevation and azimuth
+   per satellite, read by the residual sky plot); `estimation.accumulate_phase_windup` is true
+   in both files.
+   One Eigen thread
    gives output byte-identical to ten at PPP state sizes for about half the CPU (card EPC,
    `ppp_internal.json` on the Nome sample, 94 states: one hour 10.5 against 21.8 s of CPU, the
    whole day 239 against 1,349 s of wall time); the ten threads of `ppp_internal.json` only
@@ -132,6 +135,25 @@ and the broadcast navigation file, for the day and its neighbours
    PolaRx5S drifts 0.28 ppm, 2.5 km per 30 s, and steps back by 1 ms) needs an engine with
    commit `556ec4a` or later when `estimate_sat_biases` is on; a steered clock or one on an
    external frequency standard, as at most IGS stations, is not affected.
+
+   Fractional wind-up (`estimation.accumulate_phase_windup` absent or false) is a trap for any
+   run that differences against a pivot satellite (PPP-RTK with between-satellite differences,
+   baselines): the modelled wind-up wraps at ±0.5 cycle, so the pivot's phase steps by one whole
+   cycle mid-pass, every differenced row takes the step at once, and the filter puts it into the
+   height and the troposphere (float PPP-RTK on the Nome sample, hours 21 to 23: 7 to 18 cm, and
+   0.6 to 2.4 cm with accumulated wind-up).
+
+   **Loss-of-lock bits** (`estimation.cycle_slip.lli_slip_mask`, 3 in the four starting configs
+   and in the reference configurations). Each phase observation of a RINEX file carries a
+   loss-of-lock digit of three bits. Bit 0 (value 1) means lost lock in RINEX 2.11 and 3. Bit 1
+   (value 2) is the wavelength factor in RINEX 2.11 and a possible half-cycle ambiguity in RINEX 3.
+   Bit 2 (value 4) means an observation under anti-spoofing in RINEX 2.11 and Galileo BOC tracking
+   in RINEX 3; in neither version is it a loss of lock. The key says which bits reset the
+   satellite's ambiguities: 3, the loader default since 2026-12-05 (key absent), reads bits 0
+   and 1; 7 reads all three. A teqc RINEX 2.11 file sets bit 2 on every L2 epoch of a GPS satellite without L2C, so
+   under 7 such a satellite is reset at every epoch (P063, 2026 day 316: four satellites with 673
+   to 790 resets each in a day). An engine built before 2026-12-05 reads a configuration without
+   the key as 7, so a configuration meant for such an engine sets 3 by hand (card LLI-DEFAULT).
 6. **Choose static or kinematic** in `filter.process_noise.position_q` (m²/s, the random-walk
    rate of the position):
 
@@ -154,7 +176,8 @@ and the broadcast navigation file, for the day and its neighbours
    | File | Line | Meaning |
    | --- | --- | --- |
    | `logs\gnss_config.log` | `Internal data root: ...` | the data root actually searched |
-   | `logs\main_log.log` | `Resolved 10 product files into config` | SP3 and CLK of three days (6), BIA, ERP, ATX, EOT20; fewer means a missing product |
+   | `logs\main_log.log` | `Resolved 10 product files into config` | SP3 and CLK of three days (6), BIA, ERP, ATX, EOT20; fewer means a missing product. The count says that the EOT20 file is there, not that it is read |
+   | `logs\main_log.log` | `Ocean tide loading by source: registry 0, BLQ file 0, grid 1 (...)` | the receiver's ocean tide loading comes from the grid; `none 1` is a warning: no grid was found and none is applied |
    | `logs\main_log.log` | `Resolved navigation: ...` | the broadcast navigation file used |
    | `logs\main_log.log` | `Parsed 142080 observations from RINEX file: ...` | the observation file was read |
    | `logs\main_log.log` | `Initialized position from RINEX marker (...)` | the header position seeded the filter |
@@ -228,6 +251,7 @@ hydrostatic part is modelled, not estimated.
 | --- | --- | --- |
 | `Internal data root does not exist` | The data root is relative and the exe was built elsewhere (binaries), or `data\` is empty | An absolute `files.internal_data_root` ([binaries](binaries_handoff.md#two-properties-of-the-exe-that-shape-the-folder)) |
 | `Resolved` count below 10 | A product or a neighbour day is missing | Step 2 |
+| `Ocean tide loading by source: ... none 1` | No file where `data_download.nc_path` points: a relative path is read under the data root | `EOT20_load.nc` placed in `static\nc\` of the data root |
 | `Internal mode: no observation RINEX under ...` | `observation_path` empty and the automatic search of `obs\<station>\` found no file | `observation_path` set to the file (step 5) |
 | Height off by centimetres, horizontal fine; `main_log.log` warns about the receiver antenna | Receiver antenna type not in `igs20.atx` | [The antenna](#the-antenna) |
 | Position wanders by centimetres every epoch on a fixed station | `position_q` left at `1e2` (kinematic) | Step 6 |

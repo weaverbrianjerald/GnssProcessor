@@ -23,9 +23,16 @@
 
 #include "network/ar/RingFix.hpp"   // networkRingFixNearNullMonitor, networkRingFixHoldEpoch, networkRingFixDecide
 #include "network/state/StationMemory.hpp"
+#include "network/driver/EpochSchedule.hpp"   // networkEpochScheduleEdges
 #include "network/ar/RingFixDecide.hpp"   // the decision's stages
 #include "network/ar/RingFixHold.hpp"     // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"   // the windowed residual monitor
+#include "network/ar/RingFixLock.hpp"     // the lock alarm
+#include "network/ar/RingFixScreen.hpp"   // the link ionosphere screen
+#include "network/ar/RingFixStop.hpp"     // the stop of the whole network
+#include "network/ar/RingFixStopTest.hpp" // the joint test of the held integers after it
+#include "network/slip/StopReturn.hpp"    // the wind-up walked through it
+#include "network/qc/RaimWithinEpoch.hpp" // the replay of an epoch from its captured blocks
 #include "network/ar/RingFixTreeEdge.hpp" // the tree-edge test (card TET)
 #include "app/Application.hpp"
 #include "network/driver/Epoch.hpp"
@@ -52,10 +59,14 @@
 #include "network/diag/DdFrac.hpp"
 #include "network/carry/DdPriorBuild.hpp"
 #include "network/emit/EmitStore.hpp"
+#include "network/emit/LinkIono.hpp"
+#include "network/solve/StationEntry.hpp"
 #include "network/ar/FixedCycles.hpp"
 #include "network/diag/FrameDiag.hpp"
 #include "network/qc/GrossLos.hpp"
+#include "network/solve/ClockStepMove.hpp"
 #include "network/solve/HandoverStransform.hpp"
+#include "network/solve/HeldStationSolutions.hpp"
 #include "network/carry/InstallCarry.hpp"
 #include "network/diag/IonoDiag.hpp"
 #include "network/emit/LedgerEmit.hpp"
@@ -71,6 +82,7 @@
 #include "network/slip/OraclePin.hpp"
 #include "network/assembly/ParamInventory.hpp"
 #include "network/emit/PbHoldClone.hpp"
+#include "network/diag/CovarianceIdentity.hpp"
 #include "network/diag/PhaseVisibleDiag.hpp"
 #include "network/qc/PrefitCensus.hpp"
 #include "network/ar/ProducerAr.hpp"
@@ -88,6 +100,8 @@
 #include "network/diag/StashStatus.hpp"
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
+#include "network/carry/ZwdBirthPrior.hpp"
+#include "network/carry/StationPositionPrior.hpp"
 #include "network/driver/EpochAdmission.hpp"
 #include "network/ar/AmbFloat.hpp"
 #include "network/diag/AmbStateTrace.hpp"
@@ -105,6 +119,12 @@
 #include "network/carry/RxCodeBiasCarry.hpp"
 #include "network/carry/SlantIonoCarry.hpp"
 #include "network/carry/ZwdCarry.hpp"
+#include "network/carry/CouplingAbsent.hpp"
+#include "network/qc/StationVerdict.hpp"
+#include "network/qc/StationReturn.hpp"
+#include "network/qc/StationWayBack.hpp"
+#include "network/qc/StationCommands.hpp"
+#include "network/qc/StationOpen.hpp"
 
 #include <gtest/gtest.h>
 
@@ -169,6 +189,8 @@ using SigClockLevelRestoreRaise = void (*)(NetworkRun&);   // W3 run
 static_assert(std::is_same_v<decltype(static_cast<SigClockLevelRestoreRaise>(&networkClockLevelRestoreRaise)), SigClockLevelRestoreRaise>);
 using SigHandoverStransformBeforeRows = void (*)(NetworkRun&, const NetworkEpoch&, EpochEvents&);   // W2 adapter
 static_assert(std::is_same_v<decltype(static_cast<SigHandoverStransformBeforeRows>(&networkHandoverStransformBeforeRows)), SigHandoverStransformBeforeRows>);
+using SigClockStepMove = void (*)(NetworkRun&, const NetworkEpoch&);   // direct
+static_assert(std::is_same_v<decltype(static_cast<SigClockStepMove>(&networkClockStepMove)), SigClockStepMove>);
 using SigCarryDecide = void (*)(NetworkRun&, const NetworkEpoch&);   // W2 adapter
 static_assert(std::is_same_v<decltype(static_cast<SigCarryDecide>(&networkCarryDecide)), SigCarryDecide>);
 using SigCouplingExactPrepare = void (*)(NetworkRun&, const NetworkEpoch&);   // W1 direct
@@ -177,6 +199,8 @@ using SigBuildCarryDdPriors = void (*)(NetworkRun&, const NetworkEpoch&, EpochDd
 static_assert(std::is_same_v<decltype(static_cast<SigBuildCarryDdPriors>(&networkBuildCarryDdPriors)), SigBuildCarryDdPriors>);
 using SigSolveGlue = NetworkSolveGlueResult (*)(NetworkRun&, const NetworkEpoch&, EpochWorkspace&, std::vector<int>&, EpochDdBuild&, EpochEvents&);   // W2 direct; EP1c: no funnel output
 static_assert(std::is_same_v<decltype(static_cast<SigSolveGlue>(&networkSolveGlue)), SigSolveGlue>);
+using SigHoldStationSolutions = void (*)(NetworkRun&, const NetworkEpoch&);   // direct; writes the estimator's held station solutions, no epoch group
+static_assert(std::is_same_v<decltype(static_cast<SigHoldStationSolutions>(&networkHoldStationSolutions)), SigHoldStationSolutions>);
 using SigInstallCarry = void (*)(NetworkRun&, const NetworkEpoch&, EpochEvents&);   // W2 direct
 static_assert(std::is_same_v<decltype(static_cast<SigInstallCarry>(&networkInstallCarry)), SigInstallCarry>);
 using SigProducerAr = ArEpochFixes (*)(NetworkRun&, const NetworkEpoch&);   // W3 direct
@@ -191,6 +215,10 @@ using SigPbHoldCloneUpdate = void (*)(NetworkRun&, const NetworkEpoch&);   // W3
 static_assert(std::is_same_v<decltype(static_cast<SigPbHoldCloneUpdate>(&networkPbHoldCloneUpdate)), SigPbHoldCloneUpdate>);
 using SigEmitStore = void (*)(NetworkRun&, const NetworkEpoch&, NetworkSolutionEpoch&);   // W3 direct
 static_assert(std::is_same_v<decltype(static_cast<SigEmitStore>(&networkEmitStore)), SigEmitStore>);
+using SigEmitLinkIono = void (*)(NetworkRun&, const NetworkEpoch&);
+static_assert(std::is_same_v<decltype(static_cast<SigEmitLinkIono>(&networkEmitLinkIono)), SigEmitLinkIono>);
+using SigStationEntryCold = void (*)(NetworkRun&, const NetworkEpoch&);
+static_assert(std::is_same_v<decltype(static_cast<SigStationEntryCold>(&networkStationEntryCold)), SigStationEntryCold>);
 using SigIonoDiag = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 direct
 static_assert(std::is_same_v<decltype(static_cast<SigIonoDiag>(&networkIonoDiag)), SigIonoDiag>);
 using SigDdFrac = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 direct
@@ -258,6 +286,20 @@ using SigBlockBaardaEmit = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 d
 static_assert(std::is_same_v<decltype(static_cast<SigBlockBaardaEmit>(&networkBlockBaardaEmit)), SigBlockBaardaEmit>);
 using SigCongruenceEmit = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 direct
 static_assert(std::is_same_v<decltype(static_cast<SigCongruenceEmit>(&networkCongruenceEmit)), SigCongruenceEmit>);
+using SigStationVerdict = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' verdict, counters, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationVerdict>(&networkStationVerdict)), SigStationVerdict>);
+using SigStationReturn = void (*)(NetworkRun&, const NetworkEpoch&, const StationVerdictWithheld&);   // direct: kept withheld; writes the stations' verdict, held coordinates, station-users, counters, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationReturn>(&networkStationReturn)), SigStationReturn>);
+using SigStationCommands = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' verdict, held coordinates, station-users, the commands' state, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationCommands>(&networkStationCommands)), SigStationCommands>);
+using SigStationWayBackOpen = void (*)(NetworkRun&, const NetworkEpoch&, const StationVerdictWithheld&);   // direct: kept withheld; writes the stations' verdict (a retry), counters, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationWayBackOpen>(&networkStationWayBackOpen)), SigStationWayBackOpen>);
+using SigStationWayBackClose = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' verdict (the waits), counters, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationWayBackClose>(&networkStationWayBackClose)), SigStationWayBackClose>);
+using SigStationVerdictColdReturn = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the entity tables (a returned station's cold entry), counters
+static_assert(std::is_same_v<decltype(static_cast<SigStationVerdictColdReturn>(&networkStationVerdictColdReturn)), SigStationVerdictColdReturn>);
+using SigStationOpenAfterSolve = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' position records (openings, rejoins), the response's state, counters, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationOpenAfterSolve>(&networkStationOpenAfterSolve)), SigStationOpenAfterSolve>);
 using SigMdbFlush = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 direct
 static_assert(std::is_same_v<decltype(static_cast<SigMdbFlush>(&networkMdbFlush)), SigMdbFlush>);
 using SigVcfFlush = void (*)(NetworkRun&, const NetworkEpoch&);   // observer: writes ctx.carry.vcf, counters, its trace
@@ -278,10 +320,14 @@ using SigAmbStateTrace = void (*)(NetworkRun&, const NetworkEpoch&);   // W4 dir
 static_assert(std::is_same_v<decltype(static_cast<SigAmbStateTrace>(&networkAmbStateTrace)), SigAmbStateTrace>);
 using SigWriteStateSnapshot = void (*)(NetworkRun&, const NetworkEpoch&);   // W1 direct
 static_assert(std::is_same_v<decltype(static_cast<SigWriteStateSnapshot>(&networkWriteStateSnapshot)), SigWriteStateSnapshot>);
+using SigRhsAttribHandOver = void (*)(NetworkRun&, const NetworkEpoch&, EpochAssembly&);   // the epoch's last statement, writes assembly
+static_assert(std::is_same_v<decltype(static_cast<SigRhsAttribHandOver>(&networkRhsAttribHandOver)), SigRhsAttribHandOver>);
 
 // The seams the driver's inline blocks became, and the admission.
 using SigAdmitEpoch = EpochAdmission (*)(NetworkRun&, const NetworkEpoch&);   // EP2 direct
 static_assert(std::is_same_v<decltype(static_cast<SigAdmitEpoch>(&networkAdmitEpoch)), SigAdmitEpoch>);
+using SigStopReturn = void (*)(NetworkRun&, const NetworkEpoch&);   // before PASS A: network.stop_windup_walk
+static_assert(std::is_same_v<decltype(static_cast<SigStopReturn>(&networkStopReturn)), SigStopReturn>);
 using SigSlipFunnelOpen = void (*)(NetworkRun&, const NetworkEpoch&, NetworkSlipFunnel&, EpochEvents&);   // EP2 direct, funnel writer
 static_assert(std::is_same_v<decltype(static_cast<SigSlipFunnelOpen>(&networkSlipFunnelOpen)), SigSlipFunnelOpen>);
 using SigSlipFunnelUnionRaw = void (*)(NetworkRun&, const NetworkEpoch&, NetworkSlipFunnel&);   // EP2 direct, funnel writer
@@ -308,6 +354,7 @@ static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&network
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkParamInventoryNoteSatellites)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkLevelAuthorityCensus)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkPhaseVisibleMonitor)), NetworkEpochObserver>);
+static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkCovarianceIdentity)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkLedgerEmitFold)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkSecondPhaseEpochTail)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkChannelAllEpoch)), NetworkEpochObserver>);
@@ -331,8 +378,11 @@ static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&network
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkChainFrameObserve)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&net::networkEntitiesReachSample)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkWindupArcsTrace)), NetworkEpochObserver>);
+static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkZwdClimatologyAlarm)), NetworkEpochObserver>);
+static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkStationPositionTrace)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkLiveRecord)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkStationMemoryColdStartEvent)), NetworkEpochObserver>);
+static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkEpochScheduleEdges)), NetworkEpochObserver>);
 
 // The harvest by carried kind.  The orchestrator and the 19 functions it
 // calls take the epoch form and no epoch output (the harvest writes run state only); the two
@@ -371,6 +421,8 @@ using SigHvHarvestRxCbCarry = void (*)(NetworkRun&, const NetworkEpoch&);   // H
 static_assert(std::is_same_v<decltype(static_cast<SigHvHarvestRxCbCarry>(&networkHarvestRxCbCarry)), SigHvHarvestRxCbCarry>);
 using SigHvHarvestZwd = void (*)(NetworkRun&, const NetworkEpoch&, HarvestBorder&, const std::vector<StationHarvestBlock>&);   // HV1 direct
 static_assert(std::is_same_v<decltype(static_cast<SigHvHarvestZwd>(&networkHarvestZwd)), SigHvHarvestZwd>);
+using SigHvCouplingAbsentUpdate = void (*)(NetworkRun&, const NetworkEpoch&, const HarvestBorder&);   // HV1 direct
+static_assert(std::is_same_v<decltype(static_cast<SigHvCouplingAbsentUpdate>(&networkCouplingAbsentUpdate)), SigHvCouplingAbsentUpdate>);
 using SigHvZwdSeamWindowStep = void (*)(NetworkRun&, const NetworkEpoch&);   // HV1 direct
 static_assert(std::is_same_v<decltype(static_cast<SigHvZwdSeamWindowStep>(&networkZwdSeamWindowStep)), SigHvZwdSeamWindowStep>);
 using SigHvHarvestBorderEnd = void (*)(NetworkRun&, const NetworkEpoch&, HarvestBorder&);   // HV1 direct
@@ -389,6 +441,25 @@ static_assert(std::is_same_v<decltype(static_cast<SigHvResumeFirstEpochRetire>(&
 using SigElectChainDatum = void (*)(NetworkRun&, const NetworkEpoch&, const PhaseDatumCandidates&,
                                     const AnchorHygiene&, EpochPassA&, EpochEvents&);   // writes pass_a, events
 static_assert(std::is_same_v<decltype(static_cast<SigElectChainDatum>(&networkElectChainDatum)), SigElectChainDatum>);
+using SigRingFixNetworkStop = void (*)(NetworkRun&, const NetworkEpoch&);   // before the election: network.ring_fix.network_stop_s
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixNetworkStop>(&networkRingFixNetworkStop)), SigRingFixNetworkStop>);
+using SigRingFixStopRelease = void (*)(NetworkRun&, const NetworkEpoch&, const std::vector<RingFixLinkId>&,
+                                       RingFixResumeClass);   // held links released after the stop, by class
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixStopRelease>(&networkRingFixStopRelease)), SigRingFixStopRelease>);
+// The solve's stage 11a and the replay it shares with the within-epoch tier: the solve's own ws, station slots, DD build
+// and solution, by reference.
+using SigRingFixStopTest = EpochAction (*)(NetworkRun&, const NetworkEpoch&, const SolveDatum&, EpochWorkspace&,
+                                           std::vector<int>&, EpochDdBuild&, Eigen::VectorXd&);
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixStopTest>(&networkRingFixStopTest)), SigRingFixStopTest>);
+using SigRingFixStopEdgeAnswered = void (*)(NetworkRun&, const NetworkEpoch&, const std::tuple<int, std::string, std::string>&,
+                                            RingFixTreeEdgeCutOutcome);   // the election's answer, from the hold epoch
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixStopEdgeAnswered>(&networkRingFixStopEdgeAnswered)), SigRingFixStopEdgeAnswered>);
+using SigReplayEpoch = bool (*)(NetworkRun&, const NetworkEpoch&, const SolveDatum&, EpochWorkspace&, std::vector<int>&,
+                                EpochDdBuild&, Eigen::VectorXd&, std::string&);
+static_assert(std::is_same_v<decltype(static_cast<SigReplayEpoch>(&networkReplayEpoch)), SigReplayEpoch>);
+using SigRingFixReleaseCascadeLink = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixLinkId&, const RingFixCascade&,
+                                              const std::string&);   // one held cascade link, by cause
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixReleaseCascadeLink>(&networkRingFixReleaseCascadeLink)), SigRingFixReleaseCascadeLink>);
 using SigRingFixHoldEpoch = void (*)(NetworkRun&, const NetworkEpoch&);   // the hold epoch's stages, in order
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldEpoch>(&networkRingFixHoldEpoch)), SigRingFixHoldEpoch>);
 using SigRingFixHoldTruth = void (*)(NetworkRun&, const NetworkEpoch&);
@@ -440,6 +511,14 @@ static_assert(std::is_same_v<decltype(static_cast<SigRingFixDecideLiveHolds>(&ne
 using SigRingFixWindowMonitor = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&,
                                          const RingFixDecideAudit&);   // measure only: network.ring_fix.window_monitor
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixWindowMonitor>(&networkRingFixWindowMonitor)), SigRingFixWindowMonitor>);
+using SigRingFixLockAlarm = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&,
+                                     const RingFixDecideAudit&);   // measure only: network.ring_fix.lock_alarm
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixLockAlarm>(&networkRingFixLockAlarm)), SigRingFixLockAlarm>);
+using SigRingFixScreenOpen = RingFixScreenEpoch (*)(const NetworkRun&, const NetworkEpoch&);   // network.ring_fix.link_iono_screen
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixScreenOpen>(&networkRingFixScreenOpen)), SigRingFixScreenOpen>);
+using SigRingFixScreenAct = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixScreenEpoch&,
+                                     const std::vector<RingFixEvent>&);
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixScreenAct>(&networkRingFixScreenAct)), SigRingFixScreenAct>);
 using SigRingFixTreeEdgeTest = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&,
                                         const RingFixDecideAudit&);   // card TET: network.ring_fix.tree_edge_test
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixTreeEdgeTest>(&networkRingFixTreeEdgeTest)), SigRingFixTreeEdgeTest>);
