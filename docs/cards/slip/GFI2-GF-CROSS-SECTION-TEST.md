@@ -426,3 +426,13 @@ Every line is met. With the key no link of E05 is held at 00:43:30, as in the ru
 **Every link of the sixteen networks of 2026-12-22 that stands at another integer than the record's** (the tree's links counted; `other_integers.py`): MBAR00UGA E05 on day 146 with two systems, 614 link-epochs, the record right; MAJU00MHL G14 on day 147 with GPS alone, 12, not known which is right (with the key held at (2, -23) from 05:06:30, in the record refused then and held at (3, -22) from 05:54:00, six minutes before the end). None in the other fourteen nor on the simulator. 6.76 million link-epochs are judged, 148,000 stand in no closed cycle. A link that is wrong in both runs, or held in one only, does not show.
 
 **State, 2026-12-27: with the author, recommended on the condition that `network.amb_float_drop_jump_by_signal` is armed in the same file.** Nothing in the loader enforces the condition. The key was run together with that mend on day 146 only.
+
+## 2026-12-27, 07:30: MAJU00MHL G14 judged by a later witness; where the condition can be checked
+
+**MAJU00MHL G14, day 147, GPS alone** (`gates/forgotten_1222/mbar/maju_raw.py`, `maju_judge.py`, `maju_resid.py`; read once). The key's run holds (2, -23) from 05:06:30, the record (3, -22) from 05:54:00.
+
+- **No slip lies between the two decisions.** From 04:48:00 to 05:59:30 the raw geometry-free phase has no step near the 54 mm of one cycle on both bands (the largest second difference of the whole file is 18 mm), the ionosphere-free step stays under 28 mm for 107, and no loss-of-lock bit is set. So one of the two integers is wrong.
+- **The witness:** the 24-hour run of the day with two systems (`runs_r48p/_rap_K147_24`) decides the link at 06:27:00 and holds it to the end of the pass at 08:51:30, its residual at 1.2 mm at the most by half hour from 06:30 on, without a flag or a gap since 05:59:30. Compared through links held in both, at 06:28:00 and 06:30:00: equal to the key's integer, (-1, -1) from the record's.
+- **It is a thin witness.** Four links of the station are in both runs. Two of them, G06 and G17, differ from the 24-hour run by (1, 1) and (-1, -1) in both six-hour runs. So with GPS alone this station holds two wrong links in the record as well.
+
+**A check of the condition, proposed and not built:** one entry in `GnssConfig::refusedCombinations` (branch `refactor/small-rulings-2026-12-27`, 7e9472f): `network.cycle_slip.gf_arc_jump_hybrid_m` above 0 on the float vehicle without `network.amb_float_drop_jump_by_signal`. The application asks that list before it reads any data. The kept arm `_rap_net_hybrid` would then be refused until it carries both keys.
