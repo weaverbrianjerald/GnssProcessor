@@ -53,8 +53,10 @@
  * both bands, so its three columns are sums of the columns the arcs have already.  Round by round the alternative of the
  * smallest probability is named, arc or station, each under its own level.  A station named as moved is opened as route A of
  * the earthquake response opens one, in the epoch's last solve, and keeps its integers with two exceptions
- * (@ref RingFixStopTestResult::with_station, @ref RingFixStopTestResult::moved_unproven).  Which stations are asked, their
- * level and the opening: network/ar/RingFixStopStation.hpp.
+ * (@ref RingFixStopTestResult::with_station, @ref RingFixStopTestResult::moved_unproven).  With the first of them its tree
+ * edges go as the named ones do (@ref RingFixStopTestResult::edges_with_station): a receiver that restarted has every arc off,
+ * and three free numbers hide some of them.  Which stations are asked, their level and the opening:
+ * network/ar/RingFixStopStation.hpp.
  *
  * One case needs no test.  A held link's loop may run through a tree edge whose own arc ended inside the stop (its
  * accumulator was not walked through: the satellite set there and rose again).  The edge's integer is then a new one, the
@@ -73,7 +75,8 @@
  * (the arc seen again as an ordinary link) and @c stop_edge_decided (held again through the ring fix's gate, at the old integers or
  * others, or taken back into the tree by a later election).  For stations: RINGFIX @c stop_station_moved (one per station named
  * as moved: the statistic, its bar, @c open or the refusal) and @c stop_test_released with the actions @c moved_slipped and
- * @c moved_unproven.  The counters are in RingFixStopState and on the stop's run-end line.
+ * @c moved_unproven; a tree edge that goes with its station is a @c stop_edge_named without a statistic (with_station=1).  The
+ * counters are in RingFixStopState and on the stop's run-end line.
  */
 
 #include "network/driver/RunTypes.hpp"   // EpochAction, EpochWorkspace
@@ -135,6 +138,7 @@ struct RingFixStopNamed {
     int    dof{0};           ///< Its degrees of freedom (the bands the arc is in).
     int    link{-1};         ///< The link whose own arc it is, released; -1: a tree edge.
     int    links_through{0}; ///< A tree edge: the accepted links whose loops run through it.
+    bool   with_station{false};   ///< A tree edge given up with its station and not named itself (no statistic).
 };
 
 /// One station the test named as moved.
@@ -166,6 +170,10 @@ struct RingFixStopTestResult {
     /// with a probability under @ref kRingFixStopProvenPower with the displacement unknown, or on which nothing is left to find
     /// it with (a station of few arcs: the displacement and the clock explain them all).
     std::vector<int>                moved_unproven;
+    /// The tree edges of a station named as moved with an arc of its own named beside it that are not named themselves.  Three
+    /// numbers can explain a wrong one, and beside a second edge of the same system it would stay pinned at an integer that is
+    /// no frame.  They go the way of the named ones; the last of a system has no stand-in and is answered @c in_place.
+    std::vector<int>                edges_with_station;
     double                          max_station{0.0};   ///< The largest statistic of a station over its bar when the test ended.
 };
 

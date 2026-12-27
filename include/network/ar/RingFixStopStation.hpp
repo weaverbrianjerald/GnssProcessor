@@ -27,7 +27,7 @@
  * (@c EpochWorkspace::positions_opened), and the opening is written as route A's
  * (@ref networkStationOpenRouteALanded).  @c network.station_open_group_min stations opened together start route B's window.
  * The frame's floor holds: a station it refuses stays where it is held, and since the move is then not taken up, its links are
- * released.
+ * released and its tree edges are asked to leave the tree.
  *
  * Route A does not ask at an epoch at which this test asked a station (@ref networkRingFixStopAskedStations), nor does its
  * question at a return (@c network.station_open_return_position): one of them asks, or the stated rate would not hold.  Route D

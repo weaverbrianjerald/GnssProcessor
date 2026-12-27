@@ -29,6 +29,7 @@
 #include "network/qc/StationOpen.hpp"
 #include "network/qc/StationOpenReturn.hpp"
 #include "network/slip/StopReturn.hpp"
+#include "network/solve/ChainFrame.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/solve/SolveGlue.hpp"
 #include "network/state/Entities.hpp"
@@ -50,6 +51,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -156,6 +158,11 @@ struct Net {
         for (const RingFixStopNamed& e : r.named) out.push_back(arcs[static_cast<std::size_t>(e.arc)]);
         return out;
     }
+    std::vector<std::pair<int, int>> edges(const RingFixStopTestResult& r) const {
+        std::vector<std::pair<int, int>> out;
+        for (const int a : r.edges_with_station) out.push_back(arcs[static_cast<std::size_t>(a)]);
+        return out;
+    }
     int keptAt(const RingFixStopTestResult& r, int s) const {
         int n = 0;
         for (std::size_t j = 0; j < links.size(); ++j) n += links[j].first == s && r.kept[j] != 0;
@@ -210,6 +217,7 @@ TEST(RingFixStopStation, AMoveAloneOpensTheStationAndKeepsItsIntegers) {
     EXPECT_LT((r.moved[0].offset_enu - d).norm(), 1e-6);
     EXPECT_FALSE(r.moved[0].slipped);
     EXPECT_TRUE(r.named.empty());
+    EXPECT_TRUE(r.edges_with_station.empty()) << "its tree edge is right and stays";
     EXPECT_EQ(n.of(r.moved_unproven), (Arcs{{3, 1}, {3, 3}}));
     EXPECT_TRUE(r.with_station.empty());
     EXPECT_EQ(kept(r), 54);
@@ -245,6 +253,7 @@ TEST(RingFixStopStation, AMoveWithASlipThereGivesUpTheStationsLinks) {
     EXPECT_EQ(n.keptAt(r, 3), 0);
     EXPECT_EQ(r.with_station.size(), 7u);
     EXPECT_EQ(kept(r), 48);
+    EXPECT_EQ(n.edges(r), (Arcs{{3, 0}})) << "its tree edge goes with it";
 }
 
 TEST(RingFixStopStation, ThreeMovesAreFoundOneAfterTheOther) {
@@ -291,6 +300,21 @@ TEST(RingFixStopStation, ARestartedReceiverKeepsNoInteger) {
     EXPECT_TRUE(r.moved[0].slipped);
     EXPECT_EQ(n.keptAt(r, 4), 0);
     EXPECT_EQ(kept(r), 48) << "every link of the others stays";
+    EXPECT_EQ(n.edges(r), (Arcs{{4, 0}}));
+}
+
+// The same at the station that holds the tree.  Six of its nine edges are named; the displacement explains the other three well
+// enough, and they are as wrong.  They go with the station, and every link of the others stays to take their places.
+TEST(RingFixStopStation, ARestartedReceiverGivesUpEveryTreeEdge) {
+    Net n(8, 9);
+    const int slips[9][2] = {{1, 2}, {-3, 1}, {2, 2}, {-1, -2}, {3, 0}, {1, 1}, {-2, 3}, {0, -1}, {2, -3}};
+    for (int k = 0; k < 9; ++k) n.slip(0, k, slips[k][0], slips[k][1]);
+    const RingFixStopTestResult r = n.test();
+    ASSERT_EQ(movedStations(r), std::vector<int>{0});
+    EXPECT_NEAR(r.moved[0].T / 28932.742087, 1.0, 1e-6);
+    EXPECT_EQ(n.named(r), (Arcs{{0, 8}, {0, 7}, {0, 4}, {0, 6}, {0, 1}, {0, 3}}));
+    EXPECT_EQ(n.edges(r), (Arcs{{0, 0}, {0, 2}, {0, 5}}));
+    EXPECT_EQ(kept(r), 56);
 }
 
 // Four arcs: the displacement and the clock explain them all.  Slipped or moved, the station gives up every link.
@@ -436,13 +460,16 @@ struct Bed {
     SolveDatum                      datum;
     Eigen::VectorXd                 x_s;
     std::vector<Eigen::Vector3d>    moved;
+    std::map<std::tuple<int, int, int>, int> slipped;   ///< Whole cycles added inside the stop, by (station, satellite, band).
     double                          now_s{0.0};
 
     static int col(int k, int b) { return 2 * k + b; }
     static double bias(int k, int b) { return 0.05 * k - 0.11 * b; }
     static long long integer(int s, int k, int b) { return 10 * s + k - 3 * b; }
 
-    Bed(std::vector<Eigen::Vector3d> d, const std::function<void(nlohmann::json&)>& set = [](nlohmann::json&) {}) : moved(std::move(d)) {
+    Bed(std::vector<Eigen::Vector3d> d, const std::function<void(nlohmann::json&)>& set = [](nlohmann::json&) {},
+        std::map<std::tuple<int, int, int>, int> cycles = {})
+        : moved(std::move(d)), slipped(std::move(cycles)) {
         std::string why;
         EXPECT_TRUE(load(cfg, set, &why)) << why;
         fx = std::make_unique<NetworkTestRun>(cfg);
@@ -516,7 +543,9 @@ struct Bed {
                     R.A_r.block(c, na, 1, 3) = u.transpose();
                     R.row_pos_enu.row(c) = u.transpose();
                     R.w(c) = 1.0 / (0.003 * 0.003);
-                    R.y(c) = bias(k, b) + kLambda[b] * static_cast<double>(integer(s, k, b)) + u.dot(moved[static_cast<std::size_t>(s)]);
+                    const auto slip = slipped.find({s, k, b});
+                    const long long n_now = integer(s, k, b) + (slip == slipped.end() ? 0 : slip->second);
+                    R.y(c) = bias(k, b) + kLambda[b] * static_cast<double>(n_now) + u.dot(moved[static_cast<std::size_t>(s)]);
                     R.row_tags.push_back(makeRowTag(ContributionKind::DataPhase, satName(k), kSig[b]));
                     R.pl_amb.push_back({c, satName(k), kSig[b], 0.0, satName(k) + "_" + kSig[b]});
                     if (s == 0) {
@@ -613,6 +642,43 @@ TEST(RingFixStopStationStage, TheStationIsOpenedInTheLastSolveWithItsIntegers) {
     EXPECT_FALSE(bed.fx->ctx().carry.station_open.screenOnDemand(240));
 }
 
+// The receiver of station 0, which holds the tree, restarted in the stop: every edge is pinned at an integer that is wrong now.
+// Some are named, the others go with the station: each is loosened in the last solve and asked to leave at the next election.
+// The other stations' links place the biases.
+TEST(RingFixStopStationStage, EveryTreeEdgeOfARestartedReceiverLeaves) {
+    const int slips[Bed::kSat][2] = {{1, 2}, {-3, 1}, {2, 2}, {-1, -2}, {3, 0}, {1, 1}, {-2, 3}, {0, -1}};
+    std::map<std::tuple<int, int, int>, int> cycles;
+    for (int k = 0; k < Bed::kSat; ++k)
+        for (int b = 0; b < 2; ++b) cycles[{0, k, b}] = slips[k][b];
+    Bed bed({}, [](nlohmann::json&) {}, cycles);
+    auto chain = std::make_shared<ChainEpochObs>();   // the links' loops, each through station 0's edge of its satellite
+    chain->armed = true;
+    for (int s = 1; s < Bed::kSta; ++s)
+        for (int k = 0; k < Bed::kSat; ++k)
+            for (int b = 0; b < 2; ++b) {
+                const auto arc = [&](int station) { return ArcId{StationId{station}, *SatId::parse(satName(k)), *SignalId::fromObsCode(System::GPS, kSig[b])}; };
+                ChainChordCycle c;
+                c.station = s;
+                c.sat = satName(k);
+                c.signal = kSig[b];
+                c.cycle.terms = {{arc(s), 1}, {arc(0), -1}};
+                chain->chords.push_back(c);
+            }
+    bed.fx->ep().events.phase_datum.chain = chain;
+    EXPECT_GT(bed.worstBias(), 0.1);
+    ASSERT_EQ(bed.test(), EpochAction::Proceed);
+    const RingFixStopState& S = bed.rf().stop;
+    EXPECT_EQ(S.stations_moved, 1);
+    EXPECT_EQ(S.stations_slipped, 1);
+    EXPECT_EQ(S.edges_named, Bed::kSat);
+    EXPECT_GE(S.moved_edges, 1);
+    EXPECT_LT(S.moved_edges, Bed::kSat);
+    EXPECT_EQ(bed.rf().tree_edge.requests.size(), static_cast<std::size_t>(Bed::kSat));
+    EXPECT_EQ(bed.fx->ep().ws.pins_loosened.size(), static_cast<std::size_t>(2 * Bed::kSat));
+    for (int s = 1; s < Bed::kSta; ++s) EXPECT_EQ(bed.held(s), Bed::kSat) << s;
+    EXPECT_LT(bed.worstBias(), 0.01);
+}
+
 // The same stop without the question: nobody is opened, and links go.
 TEST(RingFixStopStationStage, WithoutTheKeyNobodyIsOpened) {
     Bed bed(kMoveAt2, [](nlohmann::json& n) { n["ring_fix"].erase("network_stop_test_stations"); });
@@ -686,13 +752,15 @@ TEST(RingFixStopStationReport, TheRunEndLineAddsTheStations) {
     s.stations_refused = 1;
     s.moved_released = 12;
     s.moved_unproven = 4;
+    s.moved_edges = 5;
     s.route_a_silent = 1;
     const std::string off = ringFixStopRunEndText(300.0, s, 0.001, 0), on = ringFixStopRunEndText(300.0, s, 0.001, 0, true);
     EXPECT_EQ(off.find("Stations asked"), std::string::npos);
     EXPECT_EQ(on.substr(0, off.size()), off);
     EXPECT_EQ(on.substr(off.size()),
               "  Stations asked whether they moved 54: 3 named (1 with an arc of their own named beside it), 2 opened, 1 refused "
-              "by the frame's floor; 12 link(s) released with them, 4 more unproven with the displacement unknown; route A of the "
+              "by the frame's floor; 12 link(s) released with them, 4 more unproven with the displacement unknown, 5 tree edge(s) given up "
+              "with them; route A of the "
               "earthquake response did not ask at 1 epoch(s).");
 }
 

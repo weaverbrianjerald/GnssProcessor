@@ -215,9 +215,9 @@ void projectOut(const MoveColumns& c, const StationStatistic& st, Eigen::MatrixX
     projectOutColumns(C, P, Pw);
 }
 
-/// What the stations named as moved give up: every link where an arc of the station is named as well, else the links whose own
-/// arc is unproven with the displacement unknown.  An arc without a power counts as unproven here: at a station of few arcs the
-/// displacement and the clock explain them all.
+/// What the stations named as moved give up: every link and every tree edge where an arc of the station is named as well, else
+/// the links whose own arc is unproven with the displacement unknown.  An arc without a power counts as unproven here: at a
+/// station of few arcs the displacement and the clock explain them all.
 void releaseOfMoved(const RingFixStopTestInput& in, RingFixStopTestResult& r) {
     if (r.moved.empty()) return;
     std::map<int, RingFixStopMoved*> moved;
@@ -236,6 +236,12 @@ void releaseOfMoved(const RingFixStopTestInput& in, RingFixStopTestResult& r) {
         for (const int j : *gone) r.kept[static_cast<std::size_t>(j)] = 0;
     r.with_station.assign(with.begin(), with.end());
     r.moved_unproven.assign(unproven.begin(), unproven.end());
+    std::set<int> named;
+    for (const RingFixStopNamed& e : r.named) named.insert(e.arc);
+    for (std::size_t a = 0; a < std::min(in.own_link.size(), in.station.size()); ++a)
+        if (const auto s = moved.find(in.station[a]); s != moved.end() && s->second->slipped && in.own_link[a] < 0
+                                                      && named.count(static_cast<int>(a)) == 0)
+            r.edges_with_station.push_back(static_cast<int>(a));
 }
 
 /// The accepted links whose own arc is unproven, at the stations of the named arcs: released with them.  An arc without a power
@@ -255,17 +261,20 @@ void releaseDoubted(const RingFixStopTestInput& in, RingFixStopTestResult& r) {
     r.doubted.assign(doubted.begin(), doubted.end());
 }
 
+/// The accepted links whose loops run through an arc.
+int linksThrough(const std::vector<RingFixStopTerm>& terms, int arc, const std::vector<char>& kept) {
+    std::set<int> through;
+    for (const RingFixStopTerm& t : terms)
+        if (t.arc == arc && kept[static_cast<std::size_t>(t.link)] != 0) through.insert(t.link);
+    return static_cast<int>(through.size());
+}
+
 /// The accepted links whose loops run through each named tree edge.  None is left only where every one was doubted: an arc is
 /// named only while its columns, less those of the arcs named before it, carry information, so the edges' columns are independent
 /// on the links not named.
 void countLinksThrough(const std::vector<std::vector<RingFixStopTerm>>& of_arc, RingFixStopTestResult& r) {
-    for (RingFixStopNamed& e : r.named) {
-        if (e.link >= 0) continue;
-        std::set<int> through;
-        for (const RingFixStopTerm& t : of_arc[static_cast<std::size_t>(e.arc)])
-            if (r.kept[static_cast<std::size_t>(t.link)] != 0) through.insert(t.link);
-        e.links_through = static_cast<int>(through.size());
-    }
+    for (RingFixStopNamed& e : r.named)
+        if (e.link < 0) e.links_through = linksThrough(of_arc[static_cast<std::size_t>(e.arc)], e.arc, r.kept);
 }
 
 }  // namespace
@@ -733,6 +742,24 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
                 of_moved[j] = "moved_refused";
             }
     std::sort(rejected.begin(), rejected.end());
+    // The tree edges that go: those named, and the others of a station of whose integers none stays.  Where the frame's floor
+    // refused the station its integers are right and its position is not, and a second edge would hold it there all the same.
+    std::vector<RingFixStopNamed> edges_out;
+    for (const RingFixStopNamed& e : res.named)
+        if (e.link < 0) edges_out.push_back(e);
+    std::set<int> with_station(res.edges_with_station.begin(), res.edges_with_station.end());
+    for (std::size_t a = 0; a < under.arcs.size(); ++a)
+        if (under.own_link[a] < 0 && refused_stations.count(under.arcs[a].first) != 0
+            && std::none_of(res.named.begin(), res.named.end(), [a](const RingFixStopNamed& e) { return e.arc == static_cast<int>(a); }))
+            with_station.insert(static_cast<int>(a));
+    for (const int a : with_station) {
+        RingFixStopNamed e;
+        e.arc = a;
+        e.with_station = true;
+        if (leaves(e) && onBothBands(e)) edges_out.push_back(e);
+    }
+    if (!with_station.empty() || !refused_stations.empty())
+        for (RingFixStopNamed& e : edges_out) e.links_through = linksThrough(under.terms, e.arc, res.kept);
     std::vector<RingFixLinkId> gone_with_station;
     for (const auto& [j, reason] : of_moved) gone_with_station.push_back(under.ids[j]);
     std::sort(gone_with_station.begin(), gone_with_station.end());
@@ -745,7 +772,7 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         ws.positions_opened[station] = {knobs.open_sigma_h_m, knobs.open_sigma_u_m};
     leaveOut(ws, broken);
     leaveOut(ws, rejected);
-    for (const RingFixStopNamed& e : res.named)
+    for (const RingFixStopNamed& e : edges_out)
         if (leaves(e))
             for (const std::string& signal : under.signals[static_cast<std::size_t>(e.arc)])
                 ws.pins_loosened.insert({under.arcs[static_cast<std::size_t>(e.arc)].first, under.arcs[static_cast<std::size_t>(e.arc)].second, signal});
@@ -817,10 +844,9 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
                                      s.offset_enu.x(), s.offset_enu.y(), s.offset_enu.z(), s.slipped ? 1 : 0, left, out_with));
     }
     long long edges = 0, refused = 0;
-    for (const RingFixStopNamed& e : res.named) {
-        const double bound = fcyc::chi2Quantile(e.dof, 1.0 - in.level);
+    for (const RingFixStopNamed& e : edges_out) {
+        const double bound = e.with_station ? 0.0 : fcyc::chi2Quantile(e.dof, 1.0 - in.level);
         const std::pair<int, std::string>& arc = under.arcs[static_cast<std::size_t>(e.arc)];
-        if (e.link >= 0) continue;
         // A tree edge: the decoupling edge of its event.  The request is read by the next election.
         ++edges;
         const std::array<std::string, 2>& s = under.signals[static_cast<std::size_t>(e.arc)];
@@ -845,10 +871,12 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         } else {
             ++refused;
         }
-        traces.emitEvent(t, "RINGFIX", "stop_edge_named", arc.second, ringFixStationName(stations, arc.first), e.T, bound,
-                         leaving ? "unseat" : "links_released",
-                         fmt::format("sig1={} sig2={} dof={} links_through={} pins={}", s[0], s[1], e.dof, e.links_through,
-                                     pins ? fmt::format("{}/{}", pins->first, pins->second) : std::string("none")));
+        traces.emitEvent(t, "RINGFIX", "stop_edge_named", arc.second, ringFixStationName(stations, arc.first),
+                         e.with_station ? std::nullopt : std::optional<double>(e.T),
+                         e.with_station ? std::nullopt : std::optional<double>(bound), leaving ? "unseat" : "links_released",
+                         fmt::format("sig1={} sig2={} dof={} links_through={} pins={}{}", s[0], s[1], e.dof, e.links_through,
+                                     pins ? fmt::format("{}/{}", pins->first, pins->second) : std::string("none"),
+                                     e.with_station ? " with_station=1" : ""));
     }
     for (const auto& [id, arc] : under.broken)
         releaseEvent(id, std::nullopt, std::nullopt, "arc_ended", fmt::format("arc={}", arcName(arc)));
@@ -885,6 +913,7 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         S.stations_opened += static_cast<long long>(opening.open.size());
         S.stations_refused += static_cast<long long>(refused_stations.size());
         S.moved_unproven += static_cast<long long>(res.moved_unproven.size());
+        S.moved_edges += std::count_if(edges_out.begin(), edges_out.end(), [](const RingFixStopNamed& e) { return e.with_station; });
         S.moved_released += static_cast<long long>(gone_with_station.size() - res.moved_unproven.size());
     } else {
         S.untested += n;
@@ -897,8 +926,8 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
                                  broken.size(), unproven_links, unproven_edges, doubted.size(), rf.stop_pending.size(),
                                  tested ? std::string() : " why=" + why)
                          + (in.asked.empty() ? std::string()
-                                             : fmt::format(" stations_asked={} moved={} opened={} max_station={:.2f} station_level={:.3g}",
-                                                           in.asked.size(), res.moved.size(), opening.open.size(), res.max_station,
+                                             : fmt::format(" stations_asked={} of {} moved={} opened={} max_station={:.2f} station_level={:.3g}",
+                                                           in.asked.size(), ask.share, res.moved.size(), opening.open.size(), res.max_station,
                                                            in.station_level)));
     if (tested)
         log->warn("Network (ring fix): TOW {:.1f} {} held link(s) tested together after the stop at the level {:g}: {} "
