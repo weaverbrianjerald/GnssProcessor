@@ -97,3 +97,5 @@ Built-in user, median of each hour in mm:
 **Six hours from midnight were not run.** The order for short runs of 2026-12-27 cut the clean start to two hours.
 
 **The options off, on slips.** A second reader ran the simulator before and after on three sets with cycle slips (4, 3 and 7 slips; one with third bands and coloured phase): all 34 files are equal to the byte (`gates/merge_r52/sim_slips/result.txt`).
+
+**Second reading** (another session, own script on the raw traces, written before it opened these numbers): every count and every hour of the built-in user of the two six-hour rows is the same on both sets, and the arms differ in the paths and the five settings only (`gates/full_network_1227/beidou/newbed/SECOND_READING_newbed.md`). It counted the engine's own audit. The true integers were worked out again only by the count free of frames above.
