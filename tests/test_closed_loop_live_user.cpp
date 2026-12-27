@@ -160,7 +160,7 @@ TEST(ClosedLoopLiveUser, TheUserIsPrintedBesideItsFile) {
     const std::string line = closedLoopUserReplacedLine(file, closedLoopUserConfig(file));
     EXPECT_EQ(line, "(a) tracking signal of a band by count (the file: priority); "
                     "(b) variance factor of a code without a bias 100 (the file: 1); "
-                    "(c) age limit on the network's biases 30 s (the file: none); "
+                    "(c) age limit on the network's biases 20 s (the file: none); "
                     "(d) elevation mask 15 deg (as the file)");
 }
 
