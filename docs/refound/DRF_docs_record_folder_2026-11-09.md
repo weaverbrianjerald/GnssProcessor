@@ -104,3 +104,41 @@ The card consolidation of 2026-12-01 (branch `docs/cards-consolidate-2026-12-01`
 3. A file's STATUS is the first `- **status:**` line anywhere in it. A part file whose only STATUS block is an embedded draft below a section heading (SRP part 2 held the draft card CSD) is classified by that block, and stays behind when its parent moves unless a STATUS block is added at its top.
 
 `apply` on a tree already split moves every card set to `closed` or `superseded` in one run with one verify, which the consolidation used for each group of superseded cards.
+
+## 2026-12-27: the three behaviours of the tool are mended
+
+Decision 5 (the three behaviours above) and decision 1 (may the tool re-point card paths in the ledger) were ruled by the managing session on 2026-12-27: yes.
+
+1. `close` finds a card by its id in both folders (`GLM_...`, `SEN-...`), by its file name or by its path. Where two names begin alike, the id in the header decides.
+2. A new document that is not staged yet is read and its links are re-pointed. It stays unstaged, and the command names it. A card that is not staged cannot be the one that moves; the command says so.
+3. Only the STATUS above the first section counts, for the move and for `docs_index_check.py`. Of 755 documents one is read differently, `docs/record/REORG_PLAN.md`, which is in the record already.
+
+The ledger's paths needed no change: `close` re-points them by design, and all 1,032 card paths of the ledger name a file that exists (counted on `5479a8b`). A test holds it now.
+
+Tests: `scripts/test_docs_record.py`, eleven cases on a small repository made for each. Eight of them fail on the tool as it was.
+
+## 2026-12-27: the generated card list is built and waits for one sentence in `CLAUDE.md`
+
+Decision 2 (generated card lists) was ruled by the managing session on 2026-12-27: build the generator and show its list equal to the one written by hand; the switch needs the author's sentence in rule 3 of `CLAUDE.md`.
+
+- **Built:** `scripts/card_list.py`. A card says its own line in a new field of its STATUS block, `entry`, below the id. The status in the list is the card's, so the two cannot disagree. The cards stand in seven groups by topic, inside a group by date.
+- **Equal:** on a copy of today's cards, 150 lines by hand and 150 generated: 148 equal to the byte, 2 with a note moved behind the date (NFP, PCD), none on one side only. The page is 58,325 bytes, by hand 58,700.
+- **What it ends:** each branch that opens or closes a card writes at the end of one file, and merges meet there. The size is not cured by it: eight lines are longer than 800 characters, and the limit is 61,440 bytes.
+- **Not in force:** no card has the field yet. The switch is one commit: `card_list.py --adopt`, `card_list.py`, `docs_record.py verify`. `close` and `verify` know the generated list already.
+- **Found by it:** the close of eight cards had run the entries of HLA3 and HLA4 together, because the stored list holds a stray carriage return there. Both entries stand again, and the tool splits at newlines only.
+
+Tests: `scripts/test_card_list.py`, ten cases; `scripts/test_docs_record.py`, now twelve.
+
+## 2026-12-27: the finished entries of the registers moved to the record
+
+Decisions 3 and 4 (register pruning, the size of `OPEN_ITEMS_CODE_DEFECTS.md`) and decision 6 (configurations that name old paths: left, `resolve` finds them) were ruled by the managing session on 2026-12-27.
+
+| register | before | after |
+| --- | --- | --- |
+| `OPEN_ITEMS_CODE_DEFECTS.md` | 61.2 KB | 5.3 KB |
+| `OPEN_ITEMS.md` | 59.4 KB | 40.7 KB |
+| `OPEN_ITEMS_CONSUMER_REALTIME.md` | 29.5 KB | 9.9 KB |
+
+The entries stand word for word in `docs/record/status/`, in two pages dated 2026-12-27; compared line by line, none is lost and none stands twice. An entry moved when its own text says it is fixed, done or replaced, or when its card is closed. Eight points that were still open inside a finished entry have their own line now, at the end of the code defects. `OPEN_ITEMS_BUILT_OFF.md` stays as it is: it is no longer fed, since `docs/LEFT_OFF.md` is generated.
+
+Open of this card: the switch to the generated card list (the author's sentence), and decision 5 (the conventions of the old topic pages).

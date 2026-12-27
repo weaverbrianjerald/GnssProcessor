@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_fr/_rap_FC2{n,e}`, `_rap_FC3{n,e}` (the planted pair), `_rap_FC{G,B}_*` (the armed record with the key); scripts and outputs `D:/GnssProcessorSupport/gates/forgotten_1222/`.
 - **source:** the managing session's order of 2026-12-18 (a finding on day 146); its orders of 2026-12-22 (row C of `orders/forgotten_three_rows.md`) and 2026-12-26 (`orders/night_1226.md`, section 5).
 
-**Outcome.** The screen finds a wrong code row by its size after the solve, so the declaring epoch goes out with the row at full weight. With the key that epoch is solved again without it. On the simulator, planted code errors of 20 to 75 m reach the satellites' clocks with 94, 7 and 6 mm at the most in place of 267, 132 and 12. At PARK00AUS on day 146 the clock step of E33 goes from -100 to +9 mm. Phase users feel nothing either way. On thirteen networks of the armed record no held integer changes, and 30 receivers move by 0.75 mm at the most: proven, ready to be armed.
+**Outcome.** The screen finds a wrong code row by its size after the solve, so the declaring epoch goes out with the row at full weight. With the key that epoch is solved again without it. On the simulator, planted code errors of 20 to 75 m reach the satellites' clocks with 94, 7 and 6 mm at the most in place of 267, 132 and 12. At PARK00AUS on day 146 the clock step of E33 goes from -100 to +9 mm. Phase users feel nothing either way. On thirteen networks of the armed record no held integer changes, and 30 receivers move by 0.75 mm at the most. Armed 2026-12-27 (section 6).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -92,3 +92,14 @@ At the first declaration the steps are as large with the key as without it.
 - **Known cost:** at a line of sight's first declaration the step is as large as without the key, but towards the later value (PARK00AUS, 00:08:30)
 - **Known cost:** a third to a half of a planted error stays where rows under the screen's bar are not declared (E26, G25)
 - **Still to do:** the rerun of the record: this key moves the rows of days 143, 145, 146 and 153 with two systems, perhaps 147, and none of the simulator; receivers were read on two of the eleven networks with a declaration.
+
+## 7. After the second reading, 2026-12-27
+
+Second reader regional-loss: agree (`gates/forgotten_1222/SECOND_READING_GLT_regional-loss.md`). What it corrects or adds:
+
+- **Ten of the nineteen declarations are no wrong code.** They are wrong carried levels after a break of the phase: G06 at CUSV00THA (days 145, 146, 147 and 154, on both sets of files), E07 at GAMB00PYF (day 143), E27 at KIT300UZB (day 144). With `network.amb_float_drop_jump_by_signal` beside this key they do not occur.
+- **The rows that move with both keys armed:** this key acts on days 143, 145, 146 and 153 with two systems, perhaps on day 147. Days 144 and 154 and every row with GPS alone move by the other key only.
+- **The first declaration at PARK00AUS (section 4):** the step is as large as without the key, but it goes the other way, towards the later value: the wet delay falls from 707 to 637 mm with the key and rises to 758 mm without it, and stands at 175 mm an hour later.
+- **Fewer marks for the user.** An ordinary declaration no longer brings a mark of its satellite, since the product of its epoch does not step (day 147: G13 and G06, one mark each without the key, none with it). Under the cold bound the marks stay.
+- **Both keys together:** one run, day 145, by regional-loss; the bars of both hold.
+- **The count of section 5, 0 of 3,463,720 integers different, is that of the links off the tree.** With the links of the tree counted it is 0 on all eleven networks as well.
