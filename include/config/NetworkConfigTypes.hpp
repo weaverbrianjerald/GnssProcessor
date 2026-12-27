@@ -415,7 +415,8 @@ namespace GnssProcessor {
          * when set, replaces it at the users only (the built-in user of a network run, the replay user and the live
          * user, through @c GnssConfig::deriveClosedLoopConsumerConfig); unset (the stored value is negative, the
          * default) the user has the file's mask, byte-identical.  Never read by the producer's solve or its resume
-         * fingerprint.  Set: in [0, 90).
+         * fingerprint, nor by the still user that proves a station's return (@c GnssConfig::deriveStationUserConfig).
+         * Set: in [0, 90).
          */
         double        elevation_mask_deg{ -1.0 };
         /**

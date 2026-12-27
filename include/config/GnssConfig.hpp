@@ -180,7 +180,7 @@ namespace GnssProcessor {
          * coordinate (network/qc/StationReturn.hpp).
          *
          * @param rinex_path The station's RINEX observation file (its header seeds the antenna).
-         * @return A PPP-RTK consumer @c GnssConfig with position process noise 0.
+         * @return A PPP-RTK consumer @c GnssConfig with position process noise 0 and the file's elevation mask.
          */
         GnssConfig deriveStationUserConfig(const std::filesystem::path& rinex_path) const;
 

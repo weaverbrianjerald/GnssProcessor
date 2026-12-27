@@ -56,3 +56,8 @@ The hold comes 0.5 to 58 minutes sooner. None of 57,186 held integers differs. T
 worse, before any fix. The key itself was not used in these runs: the mask was set in the replay's own file.
 
 **Correction to section 1:** in the reference files the user's age limit on the network's biases is 20 s, not 30: it is the file's `processing.ssr_max_age_s`; 30 s is the loader's default.
+
+## 2026-12-27: the still user that proves a station's return keeps the network's mask
+
+Found by the second reader (cards-census, `D:/GnssProcessorSupport/gates/card_census_1222/SECOND_READING_user_rulings.md`): `GnssConfig::deriveStationUserConfig` starts from the user's configuration, so the key also reached the user that proves
+a station before it returns to the network (`network.station_verdict_return`, on in the reference files). That proof is about the network's own observations of the station. It now has the file's mask whatever the key says; unit case in `ClosedLoopLiveUser.TheUsersOwnElevationMask`.

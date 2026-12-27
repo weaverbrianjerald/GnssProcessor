@@ -177,6 +177,8 @@ TEST(ClosedLoopLiveUser, TheUsersOwnElevationMask) {
     EXPECT_DOUBLE_EQ(set.config.getElevationMaskDeg(), unset.config.getElevationMaskDeg());   // the network keeps its own
     const GnssConfig user = closedLoopUserConfig(set.config);
     EXPECT_DOUBLE_EQ(user.getElevationMaskDeg(), 7.5);
+    // The still user that proves a station's return sees the station as the network does.
+    EXPECT_DOUBLE_EQ(set.config.deriveStationUserConfig("station.rnx").getElevationMaskDeg(), set.config.getElevationMaskDeg());
     EXPECT_DOUBLE_EQ(user.getArElevationMask(), set.config.getArElevationMask());
     EXPECT_NE(closedLoopUserReplacedLine(set.config, user).find("(d) elevation mask 7.5 deg (the file: "),
               std::string::npos);

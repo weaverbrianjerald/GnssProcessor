@@ -16016,6 +16016,9 @@ namespace GnssProcessor {
         GnssConfig c = deriveClosedLoopConsumerConfig();
         c.observation_path_ = rinex_path;    // the station's header seeds its antenna and approximate position
         c.process_noise_.position = 0.0;     // a still user: one position for the whole proof
+        // The proof is about the network's own observations of the station, so the network's mask holds here whatever the
+        // user's own is (network.closed_loop.elevation_mask_deg).
+        c.elevation_mask_deg_ = elevation_mask_deg_;
         return c;
     }
 
