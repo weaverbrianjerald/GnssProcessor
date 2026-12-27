@@ -345,7 +345,10 @@ bool stationPositionReturning(double last_seen_s, double last_harvest_s);
  * the last harvest left it, after the frame condition (the frame set's mean change removed), less its value at the end
  * of an earthquake opening.  The birth sigma is @ref stationPositionStationBirthSigma: the network's, a
  * station's own once it is open, the station-user's stated sigma after a re-birth at the
- * verdict's return.  With equal east and north sigmas it is the trigger study's
+ * verdict's return.  After an earthquake opening has ended the pull divides by the root of the squares of the birth
+ * sigma and the sigma stated at that end: the offset is then the difference of a late estimate and an early one, and
+ * without the early one's sigma a station is taken for a moving one while it converges.  With equal east and north
+ * sigmas and no opening it is the trigger study's
  * sqrt((e^2 + n^2) / sigma_h^2 + u^2 / sigma_u^2).  The estimated axes are east and north, and up
  * when network.station_position_sigma_u_m is above 0 (the split's test).
  *
@@ -374,7 +377,7 @@ struct StationPositionPull {
     double since_birth_s{-1.0};
     std::array<double, 3> offset_enu{0.0, 0.0, 0.0};       ///< The offsets as the pull reads them (m), in the frame.
     std::array<double, 3> sigma_enu{0.0, 0.0, 0.0};        ///< Their carried sigmas (m).
-    std::array<double, 3> birth_sigma_enu{0.0, 0.0, 0.0};  ///< The birth sigmas the pull divides by (m).
+    std::array<double, 3> birth_sigma_enu{0.0, 0.0, 0.0};  ///< The sigmas the pull divides by (m): at birth, with the stated ones at the end of an opening.
 };
 
 /**

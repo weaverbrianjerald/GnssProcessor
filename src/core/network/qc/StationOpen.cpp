@@ -47,6 +47,23 @@ bool stationOpenGuarded(const net::StationPositionCarry* pc, double now_s) {
     return now_s - from < kGuardS;
 }
 
+/// An opening ends at @p now_s: the point the pull is read about from here on is the station's estimate now, with its
+/// stated sigmas.
+/// @return The offsets of that point (east, north, up; m).
+std::array<double, 3> stationOpenEnds(net::StationPositionCarry& pc, double now_s) {
+    net::StationPositionOpening& o = *pc.opening;   // written
+    o.joined_s = now_s;
+    o.joined_enu = {0.0, 0.0, 0.0};
+    o.joined_sigma_enu = {0.0, 0.0, 0.0};
+    for (std::size_t a = 0; a < 3; ++a) {
+        if (!pc.enu[a]) continue;
+        o.joined_enu[a] = pc.enu[a]->value_abs;
+        o.joined_sigma_enu[a] = std::sqrt(std::max(0.0, pc.enu[a]->var));
+    }
+    o.marks.clear();
+    return o.joined_enu;
+}
+
 /// The phase arcs of a station the slip test restarted this epoch, and its arcs.
 std::pair<int, int> stationOpenRestartedArcs(const NetworkEpoch& ep, int s) {
     int n = 0;
@@ -447,12 +464,7 @@ bool stationOpenCloseByVerdict(NetworkRun& run, const GnssTime& time, int statio
     net::StationPositionOpening& o = *pc->opening;
     if (planted) o.closed_by_plant = true;
     if (o.joined_s >= 0.0) return false;   // it had ended: nothing stands to close
-    std::array<double, 3> off{0.0, 0.0, 0.0};
-    for (std::size_t a = 0; a < 3; ++a)
-        if (pc->enu[a]) off[a] = pc->enu[a]->value_abs;
-    o.joined_s = now_s;
-    o.joined_enu = off;
-    o.marks.clear();
+    const std::array<double, 3> off = stationOpenEnds(*pc, now_s);
     o.restart = false;       // a latch not yet taken is dropped with the opening
     o.since_event = false;
     StationOpenCounters& c = ctx.carry.station_open.counters;
@@ -583,13 +595,8 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
         // The limit: an opening the stability test has not ended in 2 hours is closed whatever its state, as at a
         // rejoin, about the offsets carried now (the verdict's shield ended an hour after the opening's start).
         if (now_s >= o.open_s + kOpenLimitS - 1e-6) {
-            std::array<double, 3> off{0.0, 0.0, 0.0};
-            for (std::size_t a = 0; a < 3; ++a)
-                if (pc->enu[a]) off[a] = pc->enu[a]->value_abs;
-            o.joined_s = now_s;
-            o.joined_enu = off;
+            const std::array<double, 3> off = stationOpenEnds(*pc, now_s);
             o.closed_by_limit = true;
-            o.marks.clear();
             ++c.closed_limit;
             const double minutes = (now_s - o.open_s) / 60.0;
             run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open_closed", "", stations[i].name, minutes,
@@ -614,9 +621,7 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
         }
         if (!fresh) continue;   // the mark waits for the station's next harvest
         if (stationOpenRejoinStable(o.marks, est, sig, axes)) {
-            o.joined_s = now_s;
-            o.joined_enu = est;
-            o.marks.clear();
+            stationOpenEnds(*pc, now_s);
             ++c.rejoined;
             const double minutes = (now_s - o.open_s) / 60.0;
             const double h = std::hypot(est[0], est[1]);

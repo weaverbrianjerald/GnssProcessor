@@ -938,6 +938,9 @@ struct StationPositionOpening {
     double joined_s{-1.0};    ///< When the station rejoined the frame; -1: the opening stands.
     /// The offsets (east, north, up; m) at the rejoin: the point about which the pull is read after it.
     std::array<double, 3> joined_enu{0.0, 0.0, 0.0};
+    /// Their stated sigmas then (m; 0 where nothing was carried).  The pull after the rejoin counts them, since the
+    /// estimate goes on from that point to the station's position as the data improve.
+    std::array<double, 3> joined_sigma_enu{0.0, 0.0, 0.0};
     /// Route C: every arc of the station is to enter PASS A's free-epoch latch at its first epoch from @c open_s
     /// (network/slip/PassASlipDrains.hpp, passAStationOpenRestartStage); cleared when done.
     bool   restart{false};

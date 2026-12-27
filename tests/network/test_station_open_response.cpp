@@ -677,6 +677,9 @@ TEST(StationOpenLimit, AnOpeningNotSettledInTwoHoursIsClosedAndCountedApart) {
     EXPECT_TRUE(o.closed_by_limit);
     EXPECT_EQ(o.joined_enu[0], 0.011);   // about the offsets carried at the close
     EXPECT_EQ(o.joined_enu[1], -0.007);
+    EXPECT_EQ(o.joined_sigma_enu[0], std::sqrt(2e-6));   // with their stated sigmas
+    EXPECT_EQ(o.joined_sigma_enu[1], std::sqrt(3e-6));
+    EXPECT_EQ(o.joined_sigma_enu[2], 0.0);               // up is not carried
     EXPECT_EQ(b.fx->ctx().carry.station_open.counters.closed_limit, 1);
     EXPECT_EQ(b.fx->ctx().carry.station_open.counters.rejoined, 0);
     // Closed: the station is in the frame set again.

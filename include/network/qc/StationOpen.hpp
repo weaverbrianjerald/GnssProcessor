@@ -49,7 +49,8 @@
  * prior's own path.  An opened station rejoins the frame on the stability test: at the end of a 5-minute window, its
  * estimate at each of the 6 earlier window ends within max(sigma, 1 mm) of its estimate now on every estimated axis,
  * the first of them 5 minutes after the opening (the earliest rejoin is 35 minutes after it).  After the rejoin the
- * station is in the frame set at the network's sigmas, its pull read about the offset it rejoined at.  An opening
+ * station is in the frame set at the network's sigmas, its pull read about the offset it rejoined at, with the sigma
+ * stated there (it may be centimetres, and the estimate goes on converging).  An opening
  * stands until the rejoin or for 2 hours at the most: then it is closed whatever its state, in the same way, with a
  * STATION_OPEN @c pos_open_closed event (cause @c limit), and counted apart (a station the response did not settle).
  * For one hour from an opening's start, whatever its state (@ref stationOpenShields), the station verdict reads the
