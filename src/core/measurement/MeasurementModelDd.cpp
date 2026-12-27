@@ -131,6 +131,10 @@ namespace GnssProcessor {
         /// collapse propagates the per-band values from r1.
         double mf_w_rov_i{ 0.0 };
         double mf_w_rov_p{ 0.0 };
+        /// The row's partial to the differential zenith wet delay (rover minus
+        /// reference).  Zero on a code row: the wet delay moves code and phase
+        /// alike, but code would only repeat the geometry with more noise.
+        double wetDelayPartial() const { return obs_type == 'L' ? mf_w_rov_i - mf_w_rov_p : 0.0; }
         std::string group_key;
         int amb_idx{ -1 };
         double innov{ 0.0 };
@@ -780,6 +784,10 @@ namespace GnssProcessor {
 
         // --- Ensure DD ambiguity states exist for phase rows ---
         if (code_only) return;
+        // A new ambiguity takes what the wet delay state leaves of the row, so
+        // that its row starts at a zero innovation (see ddInnovations).
+        const Eigen::Index wet_col = ddWetDelayColumn();
+        const double wet_delay = wet_col >= 0 ? state_manager_.getStateVector()(wet_col) : 0.0;
         for (auto& r : rows) {
             if (r.obs_type != 'L') continue;
             // Ambiguity key uses the rover's RINEX code.  When
@@ -790,7 +798,8 @@ namespace GnssProcessor {
             const std::string key = StateKeys::makeDdAmbiguityKey(r.cons, r.sat_i, r.rov_code, r.sat_p);
             int aidx = state_manager_.getAmbiguityIndex(key);
             if (aidx < 0) {
-                state_manager_.addAmbiguity(key, r.innov_pre);
+                state_manager_.addAmbiguity(key, wet_col >= 0 ? r.innov_pre - r.wetDelayPartial() * wet_delay
+                                                              : r.innov_pre);
                 aidx = state_manager_.getAmbiguityIndex(key);
                 if (aidx >= 0) {
                     Eigen::MatrixXd P = state_manager_.getCovariance();
@@ -802,6 +811,12 @@ namespace GnssProcessor {
         }
     }
 
+    Eigen::Index MeasurementModel::ddWetDelayColumn() const {
+        if (!state_manager_.hasDifferentialTropo()) return -1;
+        const std::size_t column = state_manager_.getDifferentialTropoIndex();
+        return column < state_manager_.getStateSize() ? static_cast<Eigen::Index>(column) : -1;
+    }
+
     bool MeasurementModel::ddInnovations(const Eigen::VectorXd& current_state, DdBuild& dd) {
         const auto& klog = dd.klog;
         const bool diag = dd.diag;
@@ -810,10 +825,14 @@ namespace GnssProcessor {
         // The same setting ddEnsureAmbiguities reads: code-only builds no phase row.
         const bool code_only = config_.getBaselineConfig().code_only;
 
-        // --- Per-row innov (code = pre; phase = pre - amb_state) ---
+        // --- Per-row innov (code = pre; phase = pre - amb_state - wet delay) ---
         // The ambiguity is read from the state as it stands after the three
         // state writes (handover, prune, births): the KalmanFilter applies the
         // update to that state, and each row's amb_idx indexes it.
+        // The two model runs take a wet delay of zero, so the differential wet
+        // delay leaves the row here, with the partial ddAssemble gives it.  A
+        // state that stayed in the innovation would be corrected by the same
+        // amount again at every update.
         Eigen::VectorXd x;
         try {
             x = state_manager_.getStateVector();
@@ -831,6 +850,7 @@ namespace GnssProcessor {
                         "read the state ({} such build(s) so far)",
                         x.size(), dd_stale_snapshot_builds_);
         }
+        const Eigen::Index wet_col = ddWetDelayColumn();
         kept.reserve(rows.size());
         try {
             for (size_t i = 0; i < rows.size(); ++i) {
@@ -843,6 +863,7 @@ namespace GnssProcessor {
                         continue;
                     }
                     r.innov = r.innov_pre - x(r.amb_idx);
+                    if (wet_col >= 0) r.innov -= r.wetDelayPartial() * x(wet_col);
                 } else {
                     r.innov = r.innov_pre;
                 }
@@ -880,12 +901,9 @@ namespace GnssProcessor {
             em.satellite_ids.reserve(static_cast<size_t>(m));
             em.signal_types.reserve(static_cast<size_t>(m));
 
-            // Differential ZWD column index, read once outside the row
-            // loop; max() if not present (PPP / PPP-RTK, or baseline with
-            // estimate_differential_tropo=false).
-            const size_t diff_tropo_idx = state_manager_.getDifferentialTropoIndex();
-            const bool has_diff_tropo = state_manager_.hasDifferentialTropo()
-                && diff_tropo_idx < n_state;
+            // The differential ZWD's column, read once outside the row loop;
+            // -1 when the state is not estimated.
+            const Eigen::Index wet_col = ddWetDelayColumn();
 
             for (Eigen::Index a = 0; a < m; ++a) {
                 const auto& r = rows[kept[static_cast<size_t>(a)]];
@@ -900,10 +918,7 @@ namespace GnssProcessor {
                 // DD between non-pivot i and pivot p, ∂y/∂Δzwd ≈ mf_w_i −
                 // mf_w_p (rover-side, short-baseline approximation that the
                 // mapping functions match between rover and reference).
-                if (has_diff_tropo && r.obs_type == 'L') {
-                    em.H(a, static_cast<Eigen::Index>(diff_tropo_idx)) =
-                        r.mf_w_rov_i - r.mf_w_rov_p;
-                }
+                if (wet_col >= 0 && r.obs_type == 'L') em.H(a, wet_col) = r.wetDelayPartial();
                 em.innovations(a) = r.innov;
                 em.R_v(a)         = r.var_brsd_i + r.var_brsd_p;
                 em.satellite_ids.push_back(SatPairId{r.sat_i, r.sat_p}.str());

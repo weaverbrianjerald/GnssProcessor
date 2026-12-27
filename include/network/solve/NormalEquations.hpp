@@ -506,82 +506,6 @@ public:
                          const Eigen::VectorXd& delta_Nrr_diag,
                          const Eigen::VectorXd& delta_ur);
 
-    /// One anchor-free sum-to-zero-over-stations gauge, the ensemble
-    /// phase-bias↔ambiguity datum: @f$\sum_{\text{terms}} x_{\text{local}} = 0@f$,
-    /// each term a (station, local column), for example every receiver's ambiguity
-    /// to one (satellite, signal).  It realizes the datum without a pivot receiver,
-    /// so the emitted satellite phase bias references the whole receiver ensemble:
-    /// no handover, no single-anchor point of failure, and a consistent
-    /// between-satellite reference that keeps the user's DD ambiguity integer
-    /// (Odijk S-system).  (Fix A)
-    struct SumZeroGauge {
-        std::vector<std::pair<std::size_t, Eigen::Index>> terms;  ///< (station index, local column)
-        /// The shared (border) column this gauge fixes: the satellite phase-bias
-        /// column referenced by the receiver ensemble.  Set by the code that builds the gauge (only unit
-        /// tests today).  The column is the gauge (null) direction of the unreduced normals, so after
-        /// the rank-1 fold its slot of the shared covariance holds an artificial
-        /// gauge-direction variance and phase↔clock/code cross terms, not a
-        /// physical uncertainty.  Consumers of the datum-frame conditional
-        /// covariance treat it as exact (variance 0): the NetworkEstimator
-        /// readbacks (for example @ref NetworkEstimator::conditionalLocalVarianceDiag,
-        /// @ref NetworkEstimator::conditionalLocalCovariance and
-        /// @ref NetworkEstimator::rowRedundancy) zero its row and column as they
-        /// zero the datum-pinned columns.  -1 = unset (for example in unit tests
-        /// that exercise only the point solve, which does not read this).
-        Eigen::Index shared_col{-1};
-    };
-
-    /**
-     * @brief Fold anchor-free sum-to-zero gauges onto the reduced shared system as
-     *        Schur-projected rank-1 corrections (the ensemble phase-bias datum).
-     *
-     * Each gauge @f$\sum_r z_r = 0@f$ couples local ambiguity columns across
-     * stations, so it cannot be a shared-border row.  In the hard limit
-     * (@f$w\to\infty@f$) of the soft constraint @f$w(\sum_r z_r)^2@f$, Woodbury
-     * through the block-diagonal local normals gives a rank-1 update of the reduced
-     * shared normals, computed from the cached per-station LDLᵀ factors alone:
-     * @f[
-     *   n_r = N_{rr}^{-1} e_{z_r},\quad
-     *   \beta = \sum_r (n_r)_{z_r},\quad
-     *   g = \sum_r N_{sr} n_r,\quad
-     *   \gamma = \sum_r (N_{rr}^{-1} u_r)_{z_r},
-     * @f]
-     * @f[
-     *   \tilde N_{ss} \mathrel{+}= g g^\top/\beta,\qquad
-     *   \tilde u_s \mathrel{+}= g\,\gamma/\beta .
-     * @f]
-     * The stored @f$(g,\beta,\gamma)@f$ and the per-station term index let
-     * @ref reconstructStation return the constrained locals
-     * (@f$x_r \mathrel{-}= n_r(\gamma - g^\top x_s)/\beta@f$), so the carried and
-     * QC ambiguities are in the same sum-to-zero gauge as the emitted bias.
-     *
-     * @par Ordering
-     * Calls @ref reduce first when the reduction is stale, then folds; a second
-     * call within the same reduction is a no-op.  Call after any @ref reduce that
-     * rebuilt the reduced system and before the null-space gate reads
-     * @c reducedSharedNormals: the fold fixes the phase gauge, so the gate's
-     * declared dimension stays equal to the clock deficiency count, as in the
-     * anchor mode, whose local pins enter before the reduction.  A later
-     * @ref reduce recompute or @ref reset clears the stored gauges (the rebuilt
-     * reduced system does not carry the fold), so call this again after any
-     * re-reduce; @ref NetworkEstimator::solve and @ref NetworkEstimator::reducedSharedNormals do so
-     * when gauges are set, which only unit tests do today.  A gauge with
-     * @f$\beta\le0@f$ (no valid terms) or a non-finite @f$\beta@f$ or
-     * @f$\gamma@f$ is skipped.
-     *
-     * @param gauges The sum-to-zero gauges to fold.  A term's station must be
-     *        active this epoch and its column within that station's local block.
-     * @throws std::out_of_range / std::invalid_argument on a bad station/column.
-     */
-    void foldReducedSumZeroGauges(const std::vector<SumZeroGauge>& gauges);
-
-    /// @brief Count of folded sum-to-zero gauges.
-    /// @return Number of sum-to-zero gauges folded into the current reduced system
-    ///         (0 when none folded since the last @ref reduce or @ref reset; a skipped
-    ///         degenerate gauge is not counted).  Read by
-    ///         @ref NetworkEstimator::solveHeldDetached, which refuses a folded system
-    std::size_t numSumZeroGauges() const { return sumzero_gauges_.size(); }
-
     /// The rank-K double-difference prior of one connected (const,signal)
     /// component: the invariant-carry z-store's contribution to the producer solve.
     /// Each of the K rows is a DD ambiguity constraint
@@ -610,10 +534,8 @@ public:
      *
      * A DD prior @f$z\sim N(\hat z,P^z),\ z=C_L x_L@f$ on local ambiguity columns
      * couples columns across stations, so it cannot be a per-station @c N_rr
-     * increment without breaking the block-diagonal arrowhead.  This fold is the
-     * soft generalization of @ref foldReducedSumZeroGauges (which is its
-     * hard-constraint limit @f$P^z\!\to\!0,\ K\!=\!1,\ \hat z\!=\!0@f$), and
-     * Woodbury through the block-diagonal local normals gives, per component,
+     * increment without breaking the block-diagonal arrowhead.  This is a
+     * Woodbury fold through the block-diagonal local normals; per component,
      * @f[
      *   B=\sum_r C_{L,r}N_{rr}^{-1}C_{L,r}^\top,\quad
      *   G=\sum_r N_{sr}N_{rr}^{-1}C_{L,r}^\top,\quad
@@ -634,22 +556,16 @@ public:
      * @f$x_r\mathrel{-}=N_{rr}^{-1}C_{L,r}^\top M\,(z_{\text{free}}-G^\top x_s-\hat z)@f$,
      * so the reconstructed locals are the constrained (prior-folded) solution.
      *
-     * @par Ordering, and exclusion of the sum-to-zero gauge fold
+     * @par Ordering, and the phase datum
      * Calls @ref reduce first when the reduction is stale, then folds once; a
      * second call is a no-op until a @ref reduce recompute or @ref reset clears the
-     * stored blocks (as for @ref foldReducedSumZeroGauges).  Call after
-     * @ref reduce and before the solve.
-     * @warning This fold and @ref foldReducedSumZeroGauges are both post-reduce
-     * Woodbury folds that read the unmodified per-station @f$N_{rr}@f$ factor.
-     * Composing the two over coupled local columns is inexact: it drops the cross
-     * term @f$C_L N_{rr}^{-1} C_{L,\text{gauge}}^\top@f$ of the joint middle inverse,
-     * because each fold sees the base @f$N_{rr}@f$, not the other's augmentation.
-     * The two are therefore mutually exclusive: under @c carry_invariant the DD
-     * priors replace the sum-to-zero phase-bias ensemble datum, and the per-epoch
-     * phase datum comes from the pre-reduce tree pins (rows of the station blocks,
-     * @c networkPhaseDatumPinRows).  The pins are in @f$N_{rr}@f$ before the reduce, so they
-     * compose exactly with this post-reduce fold, which reads the already pinned factor.
-     * @ref NetworkEstimator::solve throws if both are set.  A block whose
+     * stored blocks.  Call after @ref reduce and before the solve.  Under
+     * @c carry_invariant the per-epoch phase datum comes from the pre-reduce tree pins
+     * (rows of the station blocks, @c networkPhaseDatumPinRows).  The pins are in
+     * @f$N_{rr}@f$ before the reduce, so they compose exactly with this post-reduce
+     * fold, which reads the already pinned factor.  Another post-reduce fold over
+     * coupled local columns would not: each reads the base @f$N_{rr}@f$, so the cross
+     * term of the joint middle inverse is lost.  A block whose
      * @f$P^z+B@f$ fails the positive-definiteness screen folds inertly
      * (@f$M=0@f$, an index-stable no-op) instead of being dropped, so the
      * @ref ddPriorPosteriorMean / @ref numDdPriorBlocks keys stay aligned with the
@@ -1173,9 +1089,8 @@ public:
      * @brief Back-substitute a station's nuisance estimate given the shared
      *        solution: @f$x_r=(N_{rr}^r)^{-1}(u_r^r - N_{rs}^r x_s)@f$.
      *
-     * When sum-to-zero gauges or DD priors are folded, the matching corrections
-     * of @ref foldReducedSumZeroGauges and @ref foldReducedDdPriors are applied,
-     * so the result is the constrained local solution.
+     * When DD priors are folded, the matching correction of @ref foldReducedDdPriors is
+     * applied, so the result is the constrained local solution.
      * @param station Index returned by @ref addStation / @ref addStationObservations.
      * @param x_s     The shared estimate from @ref solveShared or
      *                @ref solveSharedConstrained (length @c n_shared).
@@ -1200,8 +1115,8 @@ public:
      * result bit for bit.  The hold is dropped by every member function that writes an
      * input of that computation: @ref reset, @ref addStation, @ref addStationObservations,
      * @ref commitStation, @ref addStationPrior (when it changes a station), a
-     * @ref reduce that recomputes, and @ref foldReducedSumZeroGauges /
-     * @ref foldReducedDdPriors when they fold.  Read by const functions only; written
+     * @ref reduce that recomputes, and @ref foldReducedDdPriors when it folds.  Read by
+     * const functions only; written
      * only here and at those drops, so a parallel stage that reconstructs reads it and
      * never fills it.
      *
@@ -1221,13 +1136,12 @@ public:
      * @brief The terms of @ref reconstructStation, held apart (the station-local
      *        attribution of network/qc/RhsAttrib reads them).
      *
-     * @f$x_r = N_{rr}^{-1}u_r - N_{rr}^{-1}N_{rs}x_s + c_{\text{sumzero}} + c_{\text{dd}}@f$,
-     * each term computed with the cached factor and folds the solve used.
+     * @f$x_r = N_{rr}^{-1}u_r - N_{rr}^{-1}N_{rs}x_s + c_{\text{dd}}@f$, each term computed with
+     * the cached factor and folds the solve used.
      */
     struct StationReconstructionParts {
         Eigen::VectorXd free;      ///< @f$N_{rr}^{-1}u_r@f$: the local solution with every shared column at zero.
         Eigen::VectorXd feedback;  ///< @f$-N_{rr}^{-1}N_{rs}x_s@f$: the shared solution's feedback.
-        Eigen::VectorXd sumzero;   ///< The sum-to-zero gauge correction (zero when no folded gauge has a term at the station).
         Eigen::VectorXd ddprior;   ///< The DD-prior correction (zero when no folded DD prior has a term at the station).
         Eigen::VectorXd x_r;       ///< @ref reconstructStation itself, computed as the solve computes it.
     };
@@ -1235,8 +1149,8 @@ public:
     /**
      * @brief @ref reconstructStation with its terms held apart (diagnostics only).
      *
-     * The two constraint corrections are the ones @ref reconstructStation applies (one
-     * implementation serves both), each applied to a zero vector.  The terms sum to
+     * The constraint correction is the one @ref reconstructStation applies (one
+     * implementation serves both), applied to a zero vector.  The terms sum to
      * @ref StationReconstructionParts::x_r up to rounding: @c x_r solves
      * @f$u_r - N_{rs}x_s@f$ in one pass, the parts in two.  Read-only on the cached
      * factor and folds, so a call changes nothing the solve reads.
@@ -1975,19 +1889,6 @@ private:
     Eigen::VectorXd reduced_u_s_;  ///< ũ_s  (valid when reduced_)
     bool reduced_{false};
 
-    /// A folded sum-to-zero gauge's cached data for the constrained reconstruction
-    /// (@ref foldReducedSumZeroGauges).  Empty on the anchor / OFF path, so
-    /// @ref reconstructStation is then byte-identical.
-    struct FoldedSumZeroGauge {
-        std::vector<std::pair<std::size_t, Eigen::Index>> terms;  ///< (station, local col)
-        Eigen::VectorXd g;       ///< Σ_r N_sr n_r (n_shared)
-        double beta{0.0};        ///< Σ_r (N_rr⁻¹)_{z_r z_r} (> 0)
-        double gamma{0.0};       ///< Σ_r (N_rr⁻¹ u_r)_{z_r}
-    };
-    std::vector<FoldedSumZeroGauge> sumzero_gauges_;              ///< folded gauges (cleared by reduce()/reset())
-    std::vector<std::vector<std::pair<std::size_t, Eigen::Index>>> station_sumzero_;  ///< station → list of (gauge idx, local col) for the reconstruction correction
-    bool sumzero_folded_{false};                                 ///< guards double-folding into reduced_N_ss_ within one reduce (fold is applied in place; the gate + solve both trigger it)
-
     /// A folded rank-K DD-prior block's cached data (@ref foldReducedDdPriors) for
     /// the constrained reconstruction + the posterior-mean carry.  Empty on the OFF
     /// path, so @ref reconstructStation stays byte-identical.
@@ -2037,16 +1938,6 @@ private:
     Eigen::VectorXd held_x_s_;               ///< the held shared estimate (compared byte for byte)
     std::vector<Eigen::VectorXd> held_x_r_;  ///< per active station: the held nuisance estimate
 
-    /**
-     * @brief Apply the sum-to-zero gauge correction of @ref reconstructStation to @p x_r in
-     *        place: @f$x_r \mathrel{-}= n_r(\gamma - g^\top x_s)/\beta@f$ per folded gauge
-     *        with a term at @p station.  No-op when no gauge is folded.
-     * @param station A valid station index (checked by the caller).
-     * @param x_s     The shared estimate (size checked by the caller).
-     * @param x_r     [in,out] length @c n_local of the station.
-     */
-    void applySumZeroCorrection(std::size_t station, const Eigen::VectorXd& x_s,
-                                Eigen::VectorXd& x_r) const;
     /**
      * @brief Apply the DD-prior correction of @ref reconstructStation to @p x_r in place:
      *        @f$x_r \mathrel{-}= N_{rr}^{-1}C_{L,r}^\top\kappa@f$.  No-op when no DD prior

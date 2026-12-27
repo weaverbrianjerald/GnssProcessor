@@ -54,6 +54,9 @@ constexpr const char* kSta    = "HYBR00XXX";
 constexpr const char* kTarget = "G14";
 const double kNaN = std::numeric_limits<double>::quiet_NaN();
 
+/// The slip steps of GPS L1 and L2, the pair of every line of sight of this file.
+const GfSlipSteps& gps() { return gfSlipSteps(kF1, kF2); }
+
 double ifStep(int n1, int n2) {
     const double g1 = kF1 * kF1 / (kF1 * kF1 - kF2 * kF2), g2 = kF2 * kF2 / (kF1 * kF1 - kF2 * kF2);
     return g1 * kLam1 * n1 - g2 * kLam2 * n2;
@@ -118,6 +121,8 @@ struct HybStation {
             row.gf_m        = gf[sat];
             row.mw_m        = mw[sat];
             row.lambda_wl_m = kLamWl;
+            row.f1_hz       = kF1;
+            row.f2_hz       = kF2;
             row.elev_deg    = 40.0;
             qc.epoch.rows[0].push_back(row);
             if (with_if)
@@ -144,13 +149,13 @@ TEST(GfArcJumpHybrid, PValueOfNoStepIsLargeAndOfAFourFiveSlipIsTiny) {
     const double s[3]  = {0.01, 0.15, 0.006};
     const double nu[3] = {10.0, 10.0, 10.0};
     const double y0[3] = {0.0, 0.0, 0.0};
-    EXPECT_GT(gfArcJumpHybridPValue(y0, s, nu), 0.5);
+    EXPECT_GT(gfArcJumpHybridPValue(gps(), y0, s, nu), 0.5);
     const double y45[3] = {4 * kLam1 - 5 * kLam2, kLamWl * (4 - 5), ifStep(4, 5)};
     double T = kNaN;
-    EXPECT_LT(gfArcJumpHybridPValue(y45, s, nu, &T), 1e-6);
+    EXPECT_LT(gfArcJumpHybridPValue(gps(), y45, s, nu, &T), 1e-6);
     EXPECT_GT(T, 100.0);
     const double none[3] = {kNaN, kNaN, kNaN};
-    EXPECT_TRUE(std::isnan(gfArcJumpHybridPValue(y0, none, nu)));
+    EXPECT_TRUE(std::isnan(gfArcJumpHybridPValue(gps(), y0, none, nu)));
 }
 
 TEST(GfArcJumpHybrid, PValueFallsAsTheStepGrows) {
@@ -159,7 +164,7 @@ TEST(GfArcJumpHybrid, PValueFallsAsTheStepGrows) {
     double last = 2.0;
     for (int n = 1; n <= 4; ++n) {
         const double y[3] = {n * (kLam1 - kLam2), 0.0, ifStep(n, n)};
-        const double p = gfArcJumpHybridPValue(y, s, nu);
+        const double p = gfArcJumpHybridPValue(gps(), y, s, nu);
         EXPECT_LE(p, last) << n;
         last = p;
     }

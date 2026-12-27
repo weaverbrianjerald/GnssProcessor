@@ -5,16 +5,16 @@
 
 #include "network/assembly/IonoConstraintRows.hpp"
 #include "network/assembly/StationBuild.hpp"   // StationBuild, StationCarryFrame
-#include "network/driver/Epoch.hpp"
-#include "network/state/RunContext.hpp"
-#include "network/driver/SetupResult.hpp"
+#include "network/driver/Epoch.hpp"   // NetworkEpoch
+#include "network/state/RunContext.hpp"    // ctx: knobs + carry state + service counters
+#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds
 #include "config/GnssConfig.hpp"
 #include "network/solve/Estimator.hpp"
-#include "network/driver/RunTypes.hpp"
+#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs
 #include "network/state/StationParams.hpp"   // the station's parameter set: the slant ionosphere columns
-#include "network/assembly/Contributions.hpp"
-#include "network/carry/Coupling.hpp"
-#include "network/assembly/ParamInventory.hpp"
+#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
+#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
+#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
 #include "rinex/MultiRinexSync.hpp"
 #include <Eigen/Dense>
 #include <algorithm>
@@ -25,8 +25,6 @@
 #include <string>
 #include <tuple>
 #include <vector>
-#include "rinex/MultiRinexSync.hpp"
-#include "network/solve/Estimator.hpp"
 #include "filter/IlsCore.hpp"                 // producer-side network AR: ils::ilsFix
 #include "network/solve/Sbasis.hpp"
 #include "network/assembly/ExtraBandScope.hpp"  // the extra-band / primary-pair predicates
@@ -36,21 +34,14 @@
 #include "network/carry/CarryVce.hpp"        // LS-VCE carry-row variance-component monitor
 #include "network/carry/InvariantCarryDriver.hpp"  // DD cycle-basis invariant carry
 #include "network/ar/SdEwlAr.hpp"               // the shared EWL band table (sdEwlBands) and the SD EWL integer decision
-#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
-#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
-#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
 #include "network/qc/PrefitCensus.hpp"   // prefit innovation census
 #include "network/diag/ShDevVtec.hpp"     // networkShDevCarryAge
-#include "network/assembly/StationBuild.hpp"  // networkAssemblyTally
 #include "network/solve/SolveStations.hpp" // the consume and the in-solve track
 #include "network/solve/ChainDatum.hpp"    // networkEq34PinAudit
 #include "network/ar/ArSuspect.hpp"      // arSuspectNote: the AR search's suspect-corner stamps
-#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs
 #include "network/qc/RobustStats.hpp"   // median/MAD robust attribution helpers
 #include "logging/CsvRotator.hpp"     // size-based rotation of the unbounded service CSVs
 #include "network/diag/RunTraces.hpp" // trace-stream ownership + open logic + roster + FlagRate
-#include "network/state/RunContext.hpp"    // ctx: knobs + carry state + service counters
-#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds
 #include "slip/MwSlipDetector.hpp"      // phase-leveling slip repair
 #include "slip/TurboEditResolver.hpp"   // per-signal MW+GF integer repair
 #include "slip/IfPhaseSlipDetector.hpp" // IF-phase between-sat/between-epoch slip detection
@@ -61,28 +52,18 @@
 #include "common/PppUtils.hpp"        // signal wavelengths for the DD fractional-cycle diagnostic
 #include "math/TimeUtils.hpp"
 #include "math/Coordinates.hpp"
-#include <Eigen/Dense>
 #include <Eigen/Core>          // Eigen::setNbThreads / nbThreads: Eigen is pinned to 1 thread inside the per-station OpenMP region, which avoids nested oversubscription and keeps the result deterministic
 #include <fmt/format.h>
-#include <algorithm>
-#include <cmath>
 #include <chrono>
 #include <ctime>
 #include <deque>
 #include <random>
-#include <limits>
 #include <fstream>
-#include <map>
 #include <memory>
 #include <numeric>             // std::iota (network AR ILS-cap subset ordering)
 #include <optional>
-#include <set>
 #include <sstream>
 #include <stdexcept>
-#include <string>
-#include <tuple>
-#include <vector>
-#include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun
 
 namespace GnssProcessor {

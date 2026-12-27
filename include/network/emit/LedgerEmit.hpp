@@ -90,7 +90,6 @@ namespace GnssProcessor {
      */
     struct LedgerEmitState {
         bool armed{ false };            ///< network.ledger_emit.
-        bool declare_wire{ true };      ///< write the declaration (E2).  Not read; the declaration is always written while armed.
 
         /// This epoch's capture, consumed by the fold.  Cleared at every capture.
         std::vector<LedgerEmitFamily> epoch;
@@ -123,7 +122,6 @@ namespace GnssProcessor {
         /// The declaration as of the last epoch it changed; the writer emits only on a
         /// change.
         NetworkSignalDeclaration decl;
-        std::string              decl_wire;      ///< '\n'-joined records last written ("" = never).  Not written or read; the change test compares @c decl.
         bool                     decl_pending{ false };  ///< the build changed it and the writer has not run.
     };
 

@@ -317,6 +317,13 @@ same length on both bands cancels there. \dcref{sec:net-wire-gap}{The section on
 for a shift. With the value \texttt{step} of \texttt{network.amb\_float\_drop\_gap\_cover} a return takes the first case
 in place of the second.
 
+With \texttt{network.amb\_float\_drop\_jump\_by\_signal} (default off, on in the reference configurations) a break of
+unknown size is covered too. A return that no pair of signals spans counts as a break that nobody measured. The drop then
+takes the larger of \SI{e4}{\metre\squared} and the squared step of the signal itself, whatever the receiver reported.
+A band that \dcref{eq:sta-admission}{the test of the input} lets back is covered in the same way. A signal whose partner
+changed, or that stands alone, has a step $s_c$ of its own. A band that a slip test would keep is freed as well when its
+own step is \SI{5}{\metre} or more. The absence of an arc does not include a stop of the whole network.
+
 \paragraph{Causes of a drop.}
 Before the solve the network drops an arc after each of these events:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
@@ -443,17 +450,47 @@ The clock becomes loose, and the product marks it. Its value at the current epoc
 \end{itemize}
 
 \paragraph{Release without a test.}
-Three events release an anchored clock whatever the test says, and the product marks it:
+Three events release an anchored clock whatever the test says. The product marks the clock, except after a step that the
+network has applied to it (the next paragraph):
 \begin{itemize}[leftmargin=*, itemsep=1pt]
 \item Its carried value is older than \texttt{network.clock\_anchor\_max\_gap\_s} (default \SI{120}{s}). For a satellite
       that returns with a kept value, the longer limit of that value applies
-      (\dcref{sec:net-wire-readmit}{the section on the return of a satellite}).
+      (\dcref{sec:net-wire-readmit}{the section on the return of a satellite}). An epoch that folds the clock and then ends
+      without a stored solution counts as the last one that carried it. With
+      \texttt{network.clock\_anchor\_age\_from\_stash} (default off) it does not count.
 \item The clock itself stepped. The slip tests see this as a phase step of one size at three quarters or more of the
       satellite's stations (\dcref{sec:slip-if}{the test of the ionosphere-free phase}).
 \item The clock datum of its constellation changed.
 \end{itemize}
 After the first two events the clock is loose in the same epoch. After a change of the datum it is loose from the next
 epoch on.
+
+\paragraph{Step of a clock.}
+The network reads the step of every satellite clock from the phase before it builds the rows of an epoch. The reading
+$u^\sat$ is the part of the satellite in the changes of the ionosphere-free phase, against the median of its
+constellation. It uses the stations that have followed the satellite since its last reading, for at most
+\texttt{network.clock\_anchor\_max\_gap\_s}. The reading is a step when at least three quarters of its stations agree with it and
+\begin{equation}
+\frac{|u^\sat|}{\sqrt{o^2+s^2}} > t_\nu ,
+\qquad
+\nu = \min\Bigl\{m,\ \frac{(o^2+s^2)^2}{o^4/m + s^4/f}\Bigr\} .
+\label{eq:veh-clockstep}
+\end{equation}
+The variance $o^2$ is the mean square of the last $m$ readings of the satellite, at most 60. The standard error $s$ of the
+reading comes from its stations and has $f$ degrees of freedom. The bound $t_\nu$ is a quantile of Student's distribution.
+Its level allows one false step in 100 days over all pivots.
+
+The pivot has no prior to release, because the datum pins its clock. The network moves the pinned value by the step, and
+with it every stored value that refers to this clock. The other clocks stay anchored. The network then follows the pivot.
+It moves the value again after a further step, or when the sum of the readings since the last move exceeds their noise.
+This ends after ten epochs without a step. A step of another satellite counts only when a slip test names it. The network
+then moves the carried clock by the step and releases it.
+
+With ten or more stations the network finds steps of about \SI{14}{mm} and more, with five or six stations steps of about
+\SI{40}{mm}. It does not read a satellite with fewer than five stations. A step that a whole constellation shares, or one
+that all stations cause together, is not visible in \Cref{eq:veh-clockstep}. The step is applied only with the exact
+update (\texttt{network.carry\_coupling\_exact\_update}). It is not applied with held phase biases
+(\texttt{network.emit\_pb\_hold}) or with a saved state (\texttt{network.state\_snapshot\_path}).
 
 \paragraph{Return to the anchor.}
 A loose clock becomes anchored after \texttt{network.clock\_anchor\_recouple\_epochs} (default 4) epochs in a row inside
@@ -470,7 +507,9 @@ which leaves the prior off.
 Two further checks read the clocks before the emission: the step test (\dcref{sec:net-wire-clock}{the emitted clock}) and
 the runaway check (\dcref{sec:stoch-emission-gates}{the gates at the emission}).
 \codenote{\texttt{clockAnchorFoldDecide}, \texttt{clockAnchorPhaseClockWeights}, \texttt{clockAnchorPhaseStatistic},
-\texttt{networkClockAnchorGuard}, and \texttt{networkFoldColdClockAnchor} in \texttt{network/solve/ClockAnchor.cpp}}
+\texttt{networkClockAnchorGuard}, and \texttt{networkFoldColdClockAnchor} in \texttt{network/solve/ClockAnchor.cpp},
+\texttt{clockStepNoise} in \texttt{network/slip/SatelliteStep.cpp},
+\texttt{networkClockStepMove} in \texttt{network/solve/ClockStepMove.cpp}}
 
 \subsection{Settings}\label{sec:net-vehicle-settings}
 
@@ -503,6 +542,7 @@ Setting & Default & Reference & Effect \\
 \texttt{amb\_float\_drop\_decouple\_always} & off & on & a drop clears the coefficients at any variance \\
 \texttt{amb\_float\_drop\_jump\_k} & 0 & 1 & factor $k$ in \Cref{eq:veh-cover} \\
 \texttt{amb\_float\_drop\_gap\_cover} & \texttt{off} & \texttt{free} & second case of \Cref{eq:veh-cover} \\
+\texttt{amb\_float\_drop\_jump\_by\_signal} & off & on & breaks that nobody measured, steps of a signal alone \\
 \texttt{trace\_amb\_state} & off & on & trace file of the carried ambiguities \\
 \addlinespace
 \multicolumn{4}{@{}l}{\emph{Clock anchor}} \\

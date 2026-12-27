@@ -358,10 +358,12 @@ struct ClockDriverHarness {
     }
 
     /// One epoch: every station's detector runs (`common` reaches every station, `local` only
-    /// station 0), then the pooled driver decides.  The step map is the epoch's, so it starts empty.
-    void epoch(std::size_t e, const BandOffset& common = {}, const BandOffset& local = {}) {
+    /// station 0), then the pooled driver decides.  The step map is the epoch's, so it starts empty, but for
+    /// @p from_before, events of an earlier epoch.
+    void epoch(std::size_t e, const BandOffset& common = {}, const BandOffset& local = {},
+               const std::map<std::string, double>& from_before = {}) {
         se.time.tow = 261000.0 + 30.0 * static_cast<double>(e);
-        step_m.clear();
+        step_m = from_before;
         PassABuffers pa(stations.size());
         for (int i = 0; i < kStations; ++i)
             pa.sta_if_resets[i] = stations[i].if_slip->detect(
@@ -449,6 +451,22 @@ TEST(IfTdSatClockDriver, ASingleStationSlipIsNotAClockEvent) {
     EXPECT_EQ(h.counters.if_td_clock_events, 0);
     EXPECT_EQ(h.counters.if_td_clock_kept, 0);
     EXPECT_TRUE(h.step_m.empty());
+}
+
+/// The driver keeps the arcs of a reference satellite whose name is in the map, whoever wrote it.  An event that an
+/// earlier epoch left owing (clockAnchorTakeOwedSteps) therefore enters the map after the slip stages: handed over
+/// before them, it hides a real slip of that satellite at a station that has it as reference.
+TEST(IfTdSatClockDriver, AnEventOfAnEarlierEpochInTheMapHidesASlipOfTheReference) {
+    ClockDriverHarness own(/*sink_on=*/true), mixed(/*sink_on=*/true);
+    for (ClockDriverHarness* h : {&own, &mixed}) {
+        h->epoch(0);
+        h->epoch(1);
+    }
+    own.epoch(2, {}, l1Slip("G01", 2.0));
+    mixed.epoch(2, {}, l1Slip("G01", 2.0), {{"G01", 0.5}});
+    EXPECT_EQ(own.counters.if_td_clock_events, 0);
+    EXPECT_EQ(own.counters.if_td_clock_refsat_kept, 0) << "with this epoch's events alone the slip is answered";
+    EXPECT_EQ(mixed.counters.if_td_clock_refsat_kept, 1) << "the same slip passes as a step of the clock";
 }
 
 // --- the loader ----------------------------------------------------------

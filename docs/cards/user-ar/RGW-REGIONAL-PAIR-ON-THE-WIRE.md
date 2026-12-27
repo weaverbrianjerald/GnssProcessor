@@ -454,3 +454,15 @@ block arrives, so every 1 s output is at least one second old (mend ordered 2026
 
 The plain rehearsal's results against its forecast, the epoch close (67e0f3c) and the RTCM input (b22e977, d0ba252,
 0d4e32c; int 957b193) are in card [LVU](../realtime/LVU-LIVE-USER.md), with the live user's later results.
+
+## 2026-12-26: a missing network epoch without and with `network.closed_loop.epoch_wait_s` (simulator, six receivers)
+
+Network GE12 of the simulator without its epochs 03:20:30, 04:42:30 (the two changes of the pivots) and 05:30:00; engine m1222r50g; six receivers from 01:00 for five hours; forecast `D:/GnssProcessorSupport/gates/userside_1221/FORECAST_refill_night2.md`, reader `stub7/read_s7.py`.
+
+| 18 cases (six receivers, three holes) | wait 0, as in the reference files | wait 90 |
+|---|---|---|
+| held integers at the first epoch back | none in 18 | as many as before in 17; one receiver 10 of 11, back after 2.5 minutes as in the run without a hole |
+| held again as many as before | after 13.5 to 50 minutes | at once |
+| first epoch back against the run without a hole | 0.5 to 2.9 m | at most 1 mm, 5 mm in the ten minutes after |
+
+With the wait and nothing cut the positions are those of the control to 0.1 mm. As forecast, but for one receiver without the wait that took 50 minutes (30 forecast). Not covered: a slip inside the hole, a moving receiver, the live path, which refuses the wait. The key is the author's: page `D:/GnssProcessorSupport/gates/userside_1221/missing/DESIGN_MISSING_CORRECTIONS.md`.

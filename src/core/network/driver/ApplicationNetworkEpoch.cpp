@@ -57,6 +57,7 @@
 #include "network/qc/RobustStats.hpp"   // median / MAD helpers for robust attribution
 #include "network/diag/AmbStateTrace.hpp" // per-arc carry-state trace: drain and erase capture
 #include "network/ar/AmbFloat.hpp"      // floored birth prior and bounded drop
+#include "network/solve/ClockStepMove.hpp"      // a measured satellite clock step on the clock itself
 #include "network/solve/HandoverStransform.hpp" // kStsExactTolM, the S-transform exactness tolerance
 #include "network/solve/ChainDatum.hpp"    // eq34 single-receiver-chain datum
 #include "network/solve/StationEntry.hpp"  // the cold entry of a refused station
@@ -279,6 +280,9 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
 
     const double dt = (prev_tow < 0.0) ? 0.0
         : ((se.time.week - prev_week) * 604800.0 + (se.time.tow - prev_tow));
+    // The carried shared values are as old as the last stash; an epoch that ended without a solution did not move it.
+    const double carry_dt = (ctx.counters.stash_tow < 0.0) ? 0.0
+        : ((se.time.week - ctx.counters.stash_week) * 604800.0 + (se.time.tow - ctx.counters.stash_tow));
 
     // Phase-leveling carry timing: the continuous-GPS seconds of this
     // epoch (for the per-ambiguity inter-epoch gap) and whether the cold-start warmup
@@ -288,7 +292,7 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // n_emitted here excludes the current epoch, which is not yet emitted.
     const double pl_now_s   = TimeUtils::continuousGpsSeconds(se.time);
     const bool   carry_warm = pl_on && (static_cast<int>(n_emitted) >= pl_warmup);
-    ep.clock = EpochClock{ dt, pl_now_s, carry_warm };
+    ep.clock = EpochClock{ dt, pl_now_s, carry_warm, carry_dt };
 
     // The first epoch after a stop of the whole network: the wind-up accumulators walked through it, before any station
     // model of this epoch reads them (network/slip/StopReturn.hpp).
@@ -433,6 +437,9 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // restore raise has set its level noise) and the fold, later in networkSolveGlue, reads too.
     // Inside the SB_PREASM bracket for the reason networkSdEwlAr gives.  No-op off.
     networkClockLevelRestoreRaise(run);   // once, the first leg epoch after a warm resume
+    // A satellite clock step the slip scan measured, on the clock itself (network/solve/ClockStepMove.hpp):
+    // before everything that reads the carried clocks, the change of pivot included.  No-op off.
+    networkClockStepMove(run, ep);
     // Handover S-transform before the rows (network.handover_stransform_before_rows): a clock-pivot handover's
     // S-transform before the decision and PASS B, through the traversal of carried
     // references, so the fold decision, the exact update's prepare and the coupling rows

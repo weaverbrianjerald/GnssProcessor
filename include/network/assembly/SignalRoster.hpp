@@ -875,10 +875,6 @@ namespace GnssProcessor {
         /// A gap with two reasons increments both, so these do not sum to
         /// @ref gap_folded; the run-end table states this.
         std::vector<long long> gap_by_reason{ std::vector<long long>(kArcReasonCount, 0) };
-        /// Unused, always 0: the writer calls are counted in @c ctx.reasons.calls, which the run end prints (S1).
-        std::vector<long long> writer_calls{ std::vector<long long>(kArcReasonCount, 0) };
-        /// Unused, always 0: the calls that reached no admitted arc are in @c ctx.reasons.calls_unknown (S1).
-        std::vector<long long> writer_unknown{ std::vector<long long>(kArcReasonCount, 0) };
         /// The phase-3 no-verdict population split by the reason mask of the gap that
         /// preceded the return (S1).  Same indices; a return whose gap mask is empty
         /// (no fold ran, e.g. the knob was armed mid-lineage) is counted in

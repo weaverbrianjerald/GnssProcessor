@@ -115,9 +115,7 @@ inline double combinedSumVariance(const Eigen::MatrixXd& cov,
  * @brief Compute the combined phase/code σ and their correlation for one
  *        satellite key from the shared posterior covariance.
  *
- * @param cov Dense shared posterior covariance (symmetric).  Pass the gauge-treated
- *            copy the caller already builds for the phase-bias channel (folded
- *            ensemble gauges nulled).  The caller should exclude datum-pinned columns
+ * @param cov Dense shared posterior covariance (symmetric).  The caller should exclude datum-pinned columns
  *            (a pin's 1/pin_scale variance is a gauge artefact, not a physical σ) by
  *            passing a negative index for that column.
  * @param clk_col   Clock C0 column (@c clockColumn).  Negative or out of range: all

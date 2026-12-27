@@ -18,6 +18,7 @@
 #include "products/ProductParser.hpp"
 #include "common/Constants.hpp"
 #include "products/ProductDiskCache.hpp"
+#include "products/FileExtension.hpp"
 #include <charconv>
 #include <cmath>
 #include <fstream>
@@ -153,7 +154,7 @@ namespace GnssProcessor {
     std::vector<std::filesystem::path> ProductParser::getPathsByExtension(const std::string& ext) const {
         std::vector<std::filesystem::path> paths;
         for (const auto& path : config_.getProductPaths())
-            if (path.extension() == ext && std::filesystem::exists(path))
+            if (hasFileExtension(path, ext) && std::filesystem::exists(path))
                 paths.push_back(path);
         return paths;
     }

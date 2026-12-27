@@ -164,14 +164,14 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  *
  * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx).
  *            Read: run.engines.est (est).
- * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se.time (t), ep.clock.dt
+ * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se.time (t), ep.clock.carry_dt
  *           (dt), ep.events (events).
  *
  * The former parameters, by binding:
  *   - @p ctx = run.ctx: run context (the carry's decisions are written)
  *   - @p est = run.engines.est: this epoch's estimator, layout registered
  *   - @p t = ep.se.time: the epoch
- *   - @p dt = ep.clock.dt: the driver's inter-epoch step
+ *   - @p dt = ep.clock.carry_dt: the time since the last stash
  */
 void networkCarryDecide(NetworkRun& run, const NetworkEpoch& ep);
 

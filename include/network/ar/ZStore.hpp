@@ -70,8 +70,7 @@
  * synthetic components of known truth (unit gates 1–3: CycleBasisUnimodular,
  * ChordLifecycle, FilterEqualsBatch).  Not in this file:
  *   - phase C: wiring the store to the producer solve, i.e. the joint rank-K
- *     per-component Woodbury DD-prior fold on the retained Schur factors (the
- *     generalization of `foldReducedSumZeroGauges`; scout OPEN-1) and the
+ *     per-component Woodbury DD-prior fold on the retained Schur factors (scout OPEN-1) and the
  *     per-epoch tree hand-off from the eq34 election, plus gate 4 DatumFreedom.
  *     These are in `NetworkInvariantCarryDriver` and
  *     `NetworkNormalEquations::foldReducedDdPriors`;
