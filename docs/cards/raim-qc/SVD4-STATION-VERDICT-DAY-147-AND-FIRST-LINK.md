@@ -157,3 +157,25 @@ station's own position separates them, and the return's proof computes it, but o
 proof runs while the station stays in, without new fixed links and not as a reference, and the station goes out if the proof finds it off sideways or does
 not settle. Open before a build: whether the proof is as good while the station still takes part in the corrections it is tested against, and how many
 wrong links a station moved by 2, 5 or 10 cm holds in the meantime. Page: `gates/ruleK_1227/PAGE.md`. Read once.
+
+## 6. 2026-12-27: rule K's base form on paper: the count asks, the station's own position answers
+
+A fifth case the same day: with BeiDou floating beside GPS and Galileo on day 146, GUAM00GUM goes out where the control keeps it, by five link rows of 187.
+Desk only, on tables of runs on record; candidates and expectations frozen before the numbers (`gates/ruleK_1227/CANDIDATES.md`, b8d30e44a3cce349). Paper:
+`gates/ruleK_1227/PAPER_RULE_K.md`.
+
+- **No count separates a fault from a good station.** The 30 % came from the simulator, where right stations stay under 27 %; on eight field days they reach 60 %. A
+  hypergeometric and a beta-binomial count, in the unit of links, call LCK4, MAJU and GUAM as anomalous as the planted faults, and give 5 and 4 times more alarms at right
+  field stations than a level of 1e-3 states. An F test for a sideways move in the links' fractions has no false alarm and finds none of the planted moves (missed: some
+  windows were expected).
+- **The station's own position does.** 16 good station-days that rule K named, 14 stations: 1 to 20 mm off sideways, p from 0.003 (stated sigma and a constant part of
+  5.5 mm, chi-square with 2 degrees of freedom). Eight proofs of planted moves of 5 to 50 cm: p under 2e-14.
+- **It works while the station stays in.** Receivers with the data of S48 and S05 on networks that hold those stations at a wrong place: 5 to 17 mm from the truth after an
+  hour; 50 cm is found after 10 to 15 minutes, 5 cm after 44 to 88, the controls never.
+- **Opening the station's position in mid-run without starting its links again gives wrong answers:** with 50 cm planted at S48 the test says "not moved" for an hour.
+
+**Proposed, not built:** the count only starts the station's receiver; while the question is open the station stays in, gets no new integer and is no reference; it goes out
+when the receiver says that it has moved, or has no answer in three hours. Worked out on the planted runs, wrong held link-epochs up to the answer: 0, 197, 68 and 2,902
+(5 and 50 cm at S48, 5 and 50 cm at S05), against 0, 131, 0 and 5,176 with today's removal and 19, 5,895, 68 and 8,500 without any. A code clock step at S48 has no answer:
+114, against 16 today, and 1,868 if new integers were allowed. Open: the constant part comes from past days and has to come from the same day; field evidence for a
+receiver beside a station that stays in. Read once.
