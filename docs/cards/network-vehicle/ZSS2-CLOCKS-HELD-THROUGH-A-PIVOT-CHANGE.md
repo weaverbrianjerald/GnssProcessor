@@ -443,3 +443,7 @@ A satellite that has just risen is tied to the network by one tree link, and eve
 - **ONAB adds an offset of its own.** The 15 satellites that rose on ONAB's link alone on days 317 and 318, GPS and Galileo, start +0.141 cycle of the narrow lane off in the mean (scatter 0.071, 14 of 15 positive); the 147 at all other stations +0.014 (scatter 0.099). On day 316, not used to find it, +0.075 (8 cases). Its coordinates agree with GipsyX to 1 mm. The stations' height differences fitted days 317 and 318 and failed on day 316. **The cause is open.** Tools: `gates/userside_1221/g12/risers2.py`, `by_station.py`.
 
 **State:** the pair is the author's question. The single tree link is on the list of faults found and not mended.
+
+## 2026-12-27: the pair armed in the 14 reference files
+
+By the managing session on the author's word of the morning, "adopt everything that is helpful". Both keys, with the slip mend's key and the answer to a clock jump beside them. Forecast for the record's rerun: `gates/userside_1221/ARM_pair_integ.md`, section 5. What comes later stands in a second file.
