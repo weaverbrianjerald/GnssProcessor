@@ -64,7 +64,8 @@ from collections import defaultdict
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-from simnet_amb_integer import load_truth, n_at            # noqa: E402
+from simnet_amb_integer import load_truth            # noqa: E402
+from simnet_windup_turns import arc_turns, n_arc  # noqa: E402
 from event_grade import (median, leg_meta, rel_ep, fmt, truth_series,   # noqa: E402
                          zwd_error, consumer_series, wire_series, qc_events,
                          diff, EPOCH_S)
@@ -82,6 +83,7 @@ def station_level_errors(legdir, fixture, sta, sat, t0, lo, hi, inj_delta, inj_s
     if not os.path.isfile(path):
         return {}, "no network_dd_fractional.csv"
     n_int, slips = load_truth(fixture, set())
+    turns = arc_turns(fixture, legdir)
     loaded = set()
 
     def ensure(s):
@@ -95,7 +97,7 @@ def station_level_errors(legdir, fixture, sta, sat, t0, lo, hi, inj_delta, inj_s
 
     def n_true(s, v, g, tow):
         ensure(s)
-        n = n_at(n_int, slips, s, v, g, tow)
+        n = n_arc(n_int, slips, turns, s, v, g, tow)
         if n is None:
             return None
         if inj_delta and s == sta and v == sat and g == inj_sig and tow >= t0 - 0.25:

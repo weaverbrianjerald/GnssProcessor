@@ -65,7 +65,7 @@ inline constexpr std::size_t kWanderMinMedianSats = 4;
 struct WanderSample {
     std::string sat;                ///< RINEX satellite id ("G05").
     double      level_m{ 0.0 };     ///< c0 less the ionosphere-free combination of the pair's phase biases (m).
-    double      record_step_m{ 0.0 };   ///< The broadcast record step of this emission (m); 0 when none or unknown.
+    double      record_step_m{ 0.0 };   ///< The known step of this emission's clock (NetworkSatSolution::record_step_m, m); 0 when none or unknown.
     int         record{ -1 };       ///< The stamped broadcast record (IODE); -1 when the clock is not stamped.
     /// The pair's signals, integer flags and phase-bias counters and the clock counter, as one string: any change
     /// between two emissions keeps their step out.

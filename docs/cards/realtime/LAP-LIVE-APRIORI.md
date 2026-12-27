@@ -236,3 +236,7 @@ emitted. Page: `LIVE_APRIORI_SPEC_2.md` sections 12.28 to 12.32 (forecasts writt
    small changes (the birth row alone swaps G13 for G12, G25 and G29). The engine's lock alarm counts them as the
    desk rule does. Proposed cure: design A, a lock test and release (`PAGE_satellite_phase_level_2026-12-17.md`),
    waiting. Not built before the pause.
+
+## 2026-12-22: the trace that design A waits for exists
+
+Item 1 of section 4 waits for a trace that shows one lock being born. `D:/GnssProcessorSupport/runs_rl/_rap_LCK_n317_24` is one: the Oregon network with GPS and Galileo on 2026 day 317, on CODE's clocks, with the edges, ambiguities and phase colour of every epoch. E33 stands about 0.3 cycle off from 07:16 to 14:30 by this card's rule, on the edge at ASHL00USA, whose own data are sound. The cause found at the desk is a counting error in the carry: every station's carried values lean on one doubt of the satellite's clock, and the network counts it once per station (`D:/GnssProcessorSupport/gates/regional_loss_1221/FROZEN_LEVEL.md`). If the shared history of card [SCL2B](../../record/refound/SCL2B_shared_history_with_the_hold_2026-10-07.md) cures it in the engine, a release after the alarm is a second line and not the cure.

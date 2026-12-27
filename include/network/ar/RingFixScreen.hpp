@@ -86,12 +86,15 @@ struct RingFixScreenLink {
     bool              have_truth{false};                ///< Simulation only: the link's true pair is known,
     bool              right{false};                     ///< ...and it is this one.
     LinkIonoReading   reading;                          ///< What the test says (@ref ringFixScreenStep).
+    bool              at_zero{false};                   ///< Named because zero is refused, half a step not told.
 };
 
 /// One epoch of the screen: what the seam gathers, what the decision step adds, and what the test says.
 struct RingFixScreenEpoch {
     bool   on{false};              ///< The key is on and the epoch covers a time (the first epoch covers none).
     double false_per_day{0.0};     ///< The refusals a day accepted (network.ring_fix.link_iono_screen_false_per_day).
+    /// A decision is named as soon as zero is refused (network.ring_fix.link_iono_screen_refuse_at_zero).
+    bool   refuse_at_zero{false};
     double dt_s{0.0};              ///< Seconds since the epoch before.
     std::vector<Eigen::Vector3d> ecef;   ///< Station positions by roster index (m).
     /// (station, satellite) -> the epoch's slant ionosphere on the reference band (m) and the elevation (degrees).
@@ -111,6 +114,7 @@ struct RingFixScreenTally {
     long long refused{0};                                 ///< Refusals of zero.
     double    expected{0.0};                              ///< Refusals the levels allowed for.
     long long named[kRingFixScreenRoleCount]{};           ///< Link-epochs named, by role.
+    long long named_at_zero{0};                           ///< Of the decisions: half a step could not be told.
     long long cut_requested{0};                           ///< Tree edges put to the next election.
     long long cut_waiting{0};                             ///< Tree-edge-epochs named while the edge's last cut is recent.
     long long cut_deseated{0};                            ///< Cuts that moved the satellite or station to another edge.
@@ -134,7 +138,8 @@ struct RingFixScreenCounters {
 
 /**
  * @brief Reads the screen's keys into the ring fix and names the rule at the run's start.
- * @param rf       The ring fix. Written: link_iono_screen, link_iono_screen_false_per_day.
+ * @param rf       The ring fix. Written: link_iono_screen, link_iono_screen_false_per_day,
+ *                 link_iono_screen_refuse_at_zero.
  * @param nc       The network's configuration.
  * @param slip_row The chain's slip row is armed (the cut acts through it).
  * @param stations Stations of the network, for the start line.

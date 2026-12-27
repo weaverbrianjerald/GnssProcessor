@@ -123,7 +123,8 @@ $needConfigure = -not (Test-Path "$buildRoot\CMakeCache.txt")
 # quoted through both PowerShell and cmd -- unquoted it truncates to
 # 'C:\Program' and CMake reports the make program missing.
 $inner = @()
-$inner += "`"$vcvars`" -vcvars_ver=$msvcVer >nul"
+# The environment: a kept copy of what vcvars64.bat sets, which takes the script minutes on a loaded machine.
+$inner += "$(& "$PSScriptRoot\vc_environment.ps1" -VsRoot $vsRoot -MsvcVer $msvcVer -Renew:$Reconfigure) >nul"
 if ($needConfigure) {
     $inner += "`"$cmakeEx`" -S `"$proj`" -B `"$buildRoot`" $($cfgArgs -join ' ')"
 }

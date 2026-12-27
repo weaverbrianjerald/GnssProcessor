@@ -116,7 +116,7 @@ namespace {
 
 constexpr double kGfuNaN = std::numeric_limits<double>::quiet_NaN();
 constexpr double kGfuC   = Constants::SPEED_OF_LIGHT;
-constexpr double kGfuF1  = 1575.42e6;   ///< GPS L1 (the network statistic's integer signatures are GPS L1/L2)
+constexpr double kGfuF1  = 1575.42e6;   ///< GPS L1: the test reads GPS satellites on L1 and L2 only
 constexpr double kGfuF2  = 1227.60e6;   ///< GPS L2
 
 /// The code of the band of phase signal @p ph: the same tracking attribute first, else the band's first code.
@@ -316,12 +316,13 @@ void RealTimeEngine::gfJumpTest_(RtEpochContext& ctx, std::map<std::string, GfJu
             }
         }
         for (int t = 0; t < kGfJumpUserTerms; ++t) { o.y[t] = y[t]; o.s[t] = s[t]; o.nu[t] = nu[t]; }
-        o.p      = gfArcJumpExactPValue(y, s, nu, &o.t);
+        const GfSlipSteps& slips = gfSlipSteps(kGfuF1, kGfuF2);
+        o.p      = gfArcJumpExactPValue(slips, y, s, nu, &o.t);
         o.tested = std::isfinite(o.p);
         o.flag   = o.tested && o.p < kGfArcJumpHybridAlpha && o.t > 0.0;
         o.reject_no_pair = o.tested && o.p < kGfArcJumpHybridAlpha && !(o.t > 0.0);
         o.n1 = o.n2 = 0;
-        if (std::isfinite(o.t)) gfArcJumpJointStat(y, s, &o.n1, &o.n2);
+        if (std::isfinite(o.t)) gfArcJumpJointStat(slips, y, s, &o.n1, &o.n2);
     };
     auto leavePools = [&](std::size_t k) {
         for (CrossSectionSmallPool& pool : gf_jump_.pool) pool.epochs.back().x[k] = kGfuNaN;

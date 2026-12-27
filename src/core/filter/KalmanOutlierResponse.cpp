@@ -323,9 +323,10 @@ namespace GnssProcessor {
         }
 
         // Recover the pre-update DD residual.  MeasurementModel sets
-        // innov = innov_pre − x(amb_idx) on phase rows, so re-seeding at
-        // x(amb_idx) + innov makes innov_pre the new float and the next epoch
-        // starts with a small innovation whatever the slip magnitude.
+        // innov = innov_pre − x(amb_idx) − the differential wet delay's part
+        // on phase rows, so re-seeding at x(amb_idx) + innov gives the row a
+        // zero innovation and the next epoch starts with a small one whatever
+        // the slip magnitude.
         Eigen::Index row_idx = -1;
         const Eigen::Index nrows = measurement.innovations.size();
         for (Eigen::Index i = 0; i < nrows; ++i) {

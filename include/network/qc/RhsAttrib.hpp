@@ -351,7 +351,7 @@ NetworkRhsAttribDecomposition networkRhsAttribDecompose(const NetworkAttribFrame
  *
  * The solution share is computed with the operator @c NetworkEstimator::solve applies,
  * rebuilt from the frame: the kernel's reduced shared normals @f$\tilde N@f$
- * (@ref NetworkAttribFrame::N_red, after the shared folds, the ensemble phase gauges and
+ * (@ref NetworkAttribFrame::N_red, after the shared folds and
  * the DD folds; the datum is NOT in it) with the epoch's minimum-constraint pins applied
  * by the same Dirichlet elimination: each pinned row and column zeroed, the pinned
  * diagonal set to @f$s=\max(1,\max_i|\tilde N_{ii}|)@f$, factorized by
@@ -515,15 +515,15 @@ Eigen::Index rhsAttribResolveLocalKey(const std::vector<std::string>& names,
  * ## The algebra
  *
  * For a station @f$r@f$ the solve's local increment is (@c reconstructStation)
- * @f[ x_r = N_{rr}^{-1}\,(u_r - N_{rs}x_s) + c_{\text{sz}} + c_{\text{dd}}, @f]
- * with @f$c_{\text{sz}}, c_{\text{dd}}@f$ the sum-to-zero gauge and DD-prior corrections
- * (zero unless those folds name the station).  For a direction @f$p@f$ over the local
+ * @f[ x_r = N_{rr}^{-1}\,(u_r - N_{rs}x_s) + c_{\text{dd}}, @f]
+ * with @f$c_{\text{dd}}@f$ the DD-prior correction
+ * (zero unless the fold names the station).  For a direction @f$p@f$ over the local
  * columns (a unit vector @f$e_k@f$ for a named column) let @f$g = N_{rr}^{-1}p@f$.  Since
  * @f$u_r = \sum_i w_i y_i a_i + \sum_e \eta_e e_{l_e}@f$ (the station's rows of @c A_r and
  * the diagonal prior entries folded into it),
  * @f[ p^\top x_r = \sum_i w_i y_i\,(a_i^\top g) + \sum_e \eta_e\,g_{l_e}
- *                 - (N_{sr}g)^\top x_s + p^\top c_{\text{sz}} + p^\top c_{\text{dd}}, @f]
- * one share per row, per prior entry, the shared feedback and the two corrections.  The
+ *                 - (N_{sr}g)^\top x_s + p^\top c_{\text{dd}}, @f]
+ * one share per row, per prior entry, the shared feedback and the correction.  The
  * rows and the prior entries are the channels @ref networkRhsAttribDecompose iterates:
  * every row of @c A_r, the pre-PD prior (@c prior_cols, folded with the block) and the
  * post-PD prior (@c carry_cols) when the consume folded it.  @f$N_{rr}@f$ and
@@ -578,25 +578,21 @@ Eigen::Index rhsAttribResolveLocalKey(const std::vector<std::string>& names,
  * alone; @c share_shared the shared-path part), and @c NETSAT the same per (station,
  * satellite) across kinds and signals (satellite @c "?" for the terms whose tags name
  * none).  Both are sorted by |net|.  The target's increment is the sum of the @c NETSTA
- * nets, the @c FBFOLD folds and the two constraint corrections, to within @c CLOSURE_ABS
+ * nets, the @c FBFOLD folds and the constraint correction, to within @c CLOSURE_ABS
  * and @c FBCLOSURE, and the change of a station's net between two dumps is the change of
  * that station's contribution.  The satellite nets of one station still cancel against
  * each other through the station's common columns (receiver clock, code biases), by
  * thousands of metres at some stations, so @c NETSAT is detail within a station and the
  * run log ranks @c NETSTA only.
  *
- * What a net counts depends on the folds the posture arms.  With no DD-prior block and
- * no ensemble sum-to-zero gauge (@c DDPRIOR and @c SUMZERO zero, no @c dd_fold), a row's
+ * What a net counts depends on the folds the posture arms.  With no DD-prior block
+ * (@c DDPRIOR zero, no @c dd_fold), a row's
  * whole effect on the target is @c share + @c share_shared (its @c FBLOS part for a row of
  * another station), and the target's increment is the sum of the whole effects of every
- * station's rows and prior entries, the shared folds and the datum.  With them, a row also
- * acts through the folds' own right-hand sides (@f$z_{\text{free}}@f$ of a DD block,
- * @f$\gamma@f$ of a gauge) and through the two reconstruction corrections; that part of
- * its effect is attributed whole, to the @c dd_fold fold, @c SUMZERO and @c DDPRIOR, and
- * not to the row.  A sum-to-zero gauge's @f$\gamma g/\beta@f$ in the reduced right-hand
- * side (the estimator's gauge kernel; no production datum folds one since the ensemble
- * datum was removed) is in no channel of the class decomposition and shows in
- * @c FBCLOSURE, as it shows in the class closure.
+ * station's rows and prior entries, the shared folds and the datum.  With one, a row also
+ * acts through the fold's own right-hand side (@f$z_{\text{free}}@f$ of a DD block) and
+ * through the reconstruction correction; that part of
+ * its effect is attributed whole, to the @c dd_fold fold and @c DDPRIOR, and not to the row.
  *
  * ## Checks of the single parts
  *
@@ -639,7 +635,7 @@ Eigen::Index rhsAttribResolveLocalKey(const std::vector<std::string>& names,
 struct NetworkRhsLocalShares {
     /// One share of a target.
     struct Part {
-        std::string  record;   ///< @c ROW, @c FOLD, @c FOLDLOS, @c KIND, @c FEEDBACK, @c SUMZERO, @c DDPRIOR, @c FBCOL, @c FBSTA, @c FBLOS, @c FBFOLD, @c NETSTA, @c NETSAT, @c REFINE, @c PERTURB.
+        std::string  record;   ///< @c ROW, @c FOLD, @c FOLDLOS, @c KIND, @c FEEDBACK, @c DDPRIOR, @c FBCOL, @c FBSTA, @c FBLOS, @c FBFOLD, @c NETSTA, @c NETSAT, @c REFINE, @c PERTURB.
         std::string  channel;  ///< @c row (a row of @c A_r), @c pre_pd, @c post_pd; @c PERTURB: the group (@c row, @c los, @c station); empty for the whole-station terms, @c KIND and the feedback split.
         std::string  from;     ///< @c FBSTA, @c FBLOS, @c NETSTA, @c NETSAT, @c PERTURB: the station whose part it is; empty otherwise.
         std::string  kind;     ///< The contribution kind's name (@ref contributionKindName); the shared column's label (@c FBCOL); the fold class (@c FBFOLD); @c REFINE: the part that moved most; empty for the whole-station terms and the nets.
@@ -681,9 +677,8 @@ struct NetworkRhsLocalShares {
         double kernel_free{0.0};  ///< The kernel's @f$p^\top N_{rr}^{-1}u_r@f$.
         double unattributed{0.0}; ///< @ref kernel_free minus @ref attributed.
         double feedback{0.0};     ///< @f$-(N_{sr}g)^\top x_s@f$.
-        double sumzero{0.0};      ///< @f$p^\top c_{\text{sz}}@f$.
         double ddprior{0.0};      ///< @f$p^\top c_{\text{dd}}@f$.
-        double total{0.0};        ///< @ref attributed + @ref feedback + @ref sumzero + @ref ddprior.
+        double total{0.0};        ///< @ref attributed + @ref feedback + @ref ddprior.
         double solved{0.0};       ///< The kernel's @f$p^\top x_r@f$.
         double closure_abs{0.0};  ///< @f$|\text{total} - \text{solved}|@f$.
         double closure_rel{0.0};  ///< @ref closure_abs over @f$|\text{solved}|@f$ (0 when both are 0).
@@ -755,7 +750,7 @@ NetworkRhsLocalShares networkRhsAttribLocalShares(const NetworkAttribFrame& f,
  *    for @c GFDIR), @c n the station's local width, @c share the solved increment; an
  *    unresolved target has this line only, with its note in @c kind;
  *  - @c ROW (one per data row, with @c w, @c y, @c v_post and @c a_col), @c FOLD,
- *    @c FOLDLOS, @c KIND, @c FEEDBACK, @c SUMZERO, @c DDPRIOR: the parts
+ *    @c FOLDLOS, @c KIND, @c FEEDBACK, @c DDPRIOR: the parts
  *    (@ref GnssProcessor::NetworkRhsLocalShares::Part "NetworkRhsLocalShares::Part");
  *  - @c UNATTRIBUTED, @c TOTAL, @c SOLVED, @c CLOSURE_ABS, @c CLOSURE_REL in @c share;
  *  - the feedback's split (@ref GnssProcessor::NetworkRhsLocalShares "NetworkRhsLocalShares"): @c FBCOL, @c FBSTA, @c FBLOS,

@@ -20,6 +20,7 @@
 #include "config/StationWayBackConfig.hpp"   // the way back's keys
 #include "config/StationReturnConfig.hpp"    // the return's two additions
 #include "network/carry/CarryVce.hpp"       // NetworkCarryVce::parseComponents (the prior-residual families)
+#include "network/solve/ClockStepMove.hpp"  // clockStepMoveOffReason
 
 #include <algorithm>
 
@@ -331,10 +332,12 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.clk_model_on = config_.networkClockModel();
     k.cta_on             = config_.networkClockTemporalAnchor() && !k.clk_model_on;
     k.cta_datum_keep     = config_.networkClockAnchorDatumKeep() && k.cta_on;
+    k.cta_step_move      = clockStepMoveOffReason(config_) == nullptr;
     k.cta_q              = config_.networkClockAnchorQ();
     if (k.cta_on) k.cta_q_classes = nc.clock_anchor_q_classes;
     k.cta_var_floor      = config_.networkClockAnchorVarFloorM2();
     k.cta_max_gap_s      = config_.networkClockAnchorMaxGapS();
+    k.cta_age_from_stash = config_.networkClockAnchorAgeFromStash() && k.cta_on;
     k.cta_k              = config_.networkClockAnchorK();
     k.cta_abs_m          = config_.networkClockAnchorAbsM();
     k.cta_sigma_floor_m  = config_.networkClockAnchorSigmaFloorM();
@@ -641,14 +644,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
                                 ? nc.prior_residual_report_sigma : 4.0;
         k.prires_event_holdoff = std::max(0, nc.prior_residual_event_holdoff_ep);
         // Constraint-aware global σ̂₀, gated on the master as the second guard above.
-        // `prires_s0g_redun` equals `mdb_from_raim`, for the same reason:
-        // raim_redundancy_normalize alone computes no r_i, because networkPostFitRaim is
-        // not called without network.raim.  It is resolved here rather than at the feed
-        // site, so the r ≡ 1 fallback is decided once and the run-end line reports which
-        // mode the whole run used.
         k.prires_s0g       = k.prires_on && nc.prior_residual_global_sigma0;
-        k.prires_s0g_redun = config_.networkRaim()
-                          && config_.networkRaimRedundancyNormalize();
     }
     // BlockFormal LOS block census.  The master is gated on a live host here rather than
     // relying on the loader's error, so a hand-built NetworkConfig (tests) cannot arm a

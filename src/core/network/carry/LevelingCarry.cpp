@@ -12,15 +12,15 @@
 
 #include "network/carry/LevelingCarry.hpp"
 #include "network/assembly/StationBuild.hpp"   // StationBuild, StationCarryFrame
-#include "network/driver/Epoch.hpp"
-#include "network/state/RunContext.hpp"
-#include "network/driver/SetupResult.hpp"
+#include "network/driver/Epoch.hpp"   // NetworkEpoch
+#include "network/state/RunContext.hpp"    // ctx: knobs + Tier-1 carry state + service counters (INC-4)
+#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds (INC-5)
 #include "config/GnssConfig.hpp"
 #include "network/solve/Estimator.hpp"
-#include "network/driver/RunTypes.hpp"
-#include "network/assembly/Contributions.hpp"
-#include "network/carry/Coupling.hpp"
-#include "network/assembly/ParamInventory.hpp"
+#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs (INC-2)
+#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
+#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
+#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
 #include "network/state/StationParams.hpp"   // the station's parameter set
 #include "rinex/MultiRinexSync.hpp"
 #include <Eigen/Dense>
@@ -34,8 +34,6 @@
 #include <vector>
 #include "network/solve/PhaseDatum.hpp"   // networkIsGaugePinned
 #include "network/ar/RingFixStop.hpp"     // ringFixStopEntryEnded
-#include "rinex/MultiRinexSync.hpp"
-#include "network/solve/Estimator.hpp"
 #include "filter/IlsCore.hpp"                 // producer-side network AR (Phase 2+): ils::ilsFix
 #include "network/solve/Sbasis.hpp"
 #include "network/assembly/ExtraBandScope.hpp"  // the extra-band / primary-pair predicates
@@ -45,21 +43,14 @@
 #include "network/carry/CarryVce.hpp"        // LS-VCE carry-row variance-component monitor (M2)
 #include "network/carry/InvariantCarryDriver.hpp"  // DD cycle-basis invariant carry
 #include "network/ar/SdEwlAr.hpp"               // the shared EWL band table (sdEwlBands) + increment-2a decision (SD EWL)
-#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
-#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
-#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
 #include "network/qc/PrefitCensus.hpp"   // structural fuse (SPEC_prefit_census_observability, INC-2)
 #include "network/diag/ShDevVtec.hpp"     // networkShDevCarryAge
-#include "network/assembly/StationBuild.hpp"  // networkAssemblyTally
 #include "network/solve/SolveStations.hpp" // the consume and the in-solve track (PB1a)
 #include "network/solve/ChainDatum.hpp"    // networkEq34PinAudit
 #include "network/ar/ArSuspect.hpp"      // arSuspectNote: the AR search's suspect-corner stamps
-#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs (INC-2)
 #include "network/qc/RobustStats.hpp"   // median/MAD robust attribution helpers (INC-2)
 #include "logging/CsvRotator.hpp"     // size-based rotation of the unbounded service CSVs (P1)
 #include "network/diag/RunTraces.hpp" // trace-stream ownership + open logic + roster + FlagRate (INC-3)
-#include "network/state/RunContext.hpp"    // ctx: knobs + Tier-1 carry state + service counters (INC-4)
-#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds (INC-5)
 #include "slip/MwSlipDetector.hpp"      // phase-leveling slip repair (T0, Increment 2)
 #include "slip/TurboEditResolver.hpp"   // per-signal MW+GF integer repair (Increment 2)
 #include "slip/IfPhaseSlipDetector.hpp" // IF-phase between-sat/between-epoch slip detection
@@ -70,28 +61,18 @@
 #include "common/PppUtils.hpp"        // signal wavelengths for the DD fractional-cycle diagnostic (B5)
 #include "math/TimeUtils.hpp"
 #include "math/Coordinates.hpp"
-#include <Eigen/Dense>
 #include <Eigen/Core>          // Eigen::setNbThreads / nbThreads: Eigen is pinned to 1 thread inside the per-station OpenMP region, which avoids nested oversubscription and keeps the result deterministic
 #include <fmt/format.h>
-#include <algorithm>
-#include <cmath>
 #include <chrono>
 #include <ctime>
 #include <deque>
 #include <random>
-#include <limits>
 #include <fstream>
-#include <map>
 #include <memory>
 #include <numeric>             // std::iota (netar ILS-cap subset ordering)
 #include <optional>
-#include <set>
 #include <sstream>
 #include <stdexcept>
-#include <string>
-#include <tuple>
-#include <vector>
-#include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun
 #include "network/carry/LocalCarryHarvest.hpp"   // HarvestBorder, StationHarvestBlock
 #include "network/diag/AmbStateTrace.hpp"   // AmbStateRow / ambStateNoteErase
@@ -529,7 +510,6 @@ void networkHarvestHandoverLedger(NetworkRun& run, const NetworkEpoch& ep) {
             ctx.carry.handover.value_abs[{static_cast<int>(i), pa.amb_key}] = hv_e;
         }
     }
-    ctx.carry.handover.primed = true;
 }
 
 void networkHarvestAmbiguityStation(NetworkRun& run, const NetworkEpoch& ep, HarvestBorder& border,
@@ -866,16 +846,13 @@ void networkAmbiguityMonitorFeeds(NetworkRun& run, const NetworkEpoch& ep, const
         const auto oc = net::getArc(ctx.entities.arcs, std::make_tuple(static_cast<int>(i), pa.sat, pa.signal), &net::ArcState::amb);
         const bool reseed_pending = pendingReseed(stations[i].params, pa.amb_key);
         const bool reref = eq34_reref.count({pa.sat, pa.signal}) > 0;
-        // Harvest guard (SPEC_slip_relevel_walk): a freed or bridged arc's
+        // Harvest guard (SPEC_slip_relevel_walk): a freed arc's
         // (prior − solved) innovation is slip-scale, and without this guard
         // it would be ingested as a clean row (the PASS-B pre-pass consumed
         // the detector's own mark, so reseed_pending is false here for every
         // slip the detector caught).
         const bool relevel_freed =
             relevel_ev.free_ambs.count({static_cast<int>(i), pa.amb_key}) > 0;
-        const bool relevel_bridged =
-            relevel_ev.bridged.count(
-                {static_cast<int>(i), pa.sat, pa.signal}) > 0;
         if (oc != nullptr) {
             const double gapv = pl_now_s - oc->last_seen_s;
             if (gapv >= 0.0 && gapv <= pl_max_gap_s) {
@@ -923,7 +900,7 @@ void networkAmbiguityMonitorFeeds(NetworkRun& run, const NetworkEpoch& ep, const
                 // A/B.
                 const double innov = oc->value_abs - value_abs;
                 if (carry_vce && !reseed_pending && !reref
-                    && !relevel_freed && !relevel_bridged)
+                    && !relevel_freed)
                     carry_vce_est.addRow("pl", pa.sat, innov,
                                          gapv, var, fold_var, fold_var_hand);
                 if (prires_want) {
@@ -938,16 +915,15 @@ void networkAmbiguityMonitorFeeds(NetworkRun& run, const NetworkEpoch& ep, const
                     in.gap_s    = gapv;
                     // The leveling vehicle's inject predicate, reproduced (see above):
                     // there a freed arc's inject was skipped.  Under float_kf it folded,
-                    // and this reads false all the same.  Nothing fills the bridged set.
+                    // and this reads false all the same.
                     in.folded   = !reseed_pending && !relevel_freed
                                && std::isfinite(pa.x_lin)
                                && fold_var > 0.0;
-                    in.label = (reseed_pending || relevel_freed || relevel_bridged)
+                    in.label = (reseed_pending || relevel_freed)
                                    ? PriorResidualLabel::Responded
                              : reref ? PriorResidualLabel::Frame
                                      : PriorResidualLabel::Clean;
                     in.mech  = reseed_pending   ? "reseed"
-                             : relevel_bridged  ? "delta_bridge"
                              : relevel_freed    ? "relevel_free"
                              : reref            ? "eq34_reref" : "";
                     prires_est.addRow(in);

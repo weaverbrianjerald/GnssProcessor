@@ -436,7 +436,7 @@ void networkAnchorLevelHoldTally(NetworkRunContext& ctx, NetworkRunTraces& trace
             }
             memo.held = r.held;
             memo.tenure = r.tenure;
-            if (r.held) { memo.level = r.level_prev; ++memo.held_epochs; }
+            if (r.held) memo.level = r.level_prev;
         }
         if (!held_sys.empty()) {
             ++C.alh_station_epochs;

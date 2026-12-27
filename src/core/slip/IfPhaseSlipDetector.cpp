@@ -1020,6 +1020,7 @@ namespace GnssProcessor {
             publishChainJumps(chain, cs, delta_grad, first_pair_chain, pos_gated);
 
             storeChainGradients(chain, cs, reset_keys);
+            cs.prev_s = epoch_stamp_s_;
 
             // Store receiver position for geometry correction on next epoch.
             if (receiver_position.norm() > 1e-6) {
@@ -1073,6 +1074,7 @@ namespace GnssProcessor {
             // The post-flag evaluation of a re-seeded gradient: the
             // sample a reset would have left out.
             info.after_reseed = (cs.reseeded.count(sat) > 0);
+            info.since_s      = cs.prev_s;
             // The all-pairs cache is a superset and is always filled; the
             // per-satellite cache holds the first pair only, as with the knob off.
             if (!info.sig1.empty() && !info.sig2.empty())

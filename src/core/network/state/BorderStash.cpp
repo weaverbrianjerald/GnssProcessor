@@ -28,6 +28,7 @@
 #include "common/GnssIdentity.hpp"         // systemOfSat, SatId, SatSignalId
 #include "atmosphere/SphericalHarmonicIonosphere.hpp"
 #include "network/state/CarryDisposition.hpp" // carryColumnPresent
+#include "network/solve/ClockStepMove.hpp"   // dropStashedClockPivots
 #include "network/solve/Sbasis.hpp"          // NetworkSbasis::Plan
 #include "network/state/Entities.hpp"        // net::satPhaseBiasKey, net::satKey, net::signalKey, net::ambKey
 #include "math/TimeUtils.hpp"                // TimeUtils::continuousGpsSeconds
@@ -320,7 +321,7 @@ void networkStashCarry(NetworkRunContext& ctx, const GnssConfig& config_,
     if (ctx.knobs.carry_cpl_exact) {
         ctx.carry.cxu_stash_s     = TimeUtils::continuousGpsSeconds(t);
         ctx.carry.cxu_stash_valid = prev_carry_cov.P.rows() > 0;
-        net::dropAll(cons_rows, &net::ConstellationState::cxu_pivot);
+        dropStashedClockPivots(cons_rows, registered_clock_sats, ctx.knobs.cta_step_move);
         for (const std::string& sat : registered_clock_sats) {
             if (sat.empty()) continue;
             Eigen::Index col = -1;

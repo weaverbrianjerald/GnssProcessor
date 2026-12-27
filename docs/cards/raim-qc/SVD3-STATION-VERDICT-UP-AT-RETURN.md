@@ -597,3 +597,19 @@ Asked at the desk it would have passed after 33 to 84 minutes (`rejoin_desk.py`)
 **6. The proof's phase bound holds on more stations.** The to-do of card SVD, "read again before the return key is armed": 39 different observed proofs at 23 stations, largest phase ratio 0.282 (GAMB00PYF, day 146) for the bound of 0.38, largest code ratio 0.45 for 3.0. Closed.
 
 **7. What proves the second try on the reference files.** Its two simulator proofs (card SVD2, runs W1 and W2) rest on rule V, which took the noisy station out there. That rule is off in the reference files, and no armed rule names such a station. What stands is one observed day and one station: 2026 day 153, CUSV00THA, taken out by rule K at 09:10:00, tried again at 14:10:30, back at 15:31:00. The same holds for the three simulator runs of the eleventh part.
+
+**Added 2026-12-22, to point 4 of the sixteenth part.** The up check's level of 1 % (fourteenth part) uses such a constant as well: 1.49 cm in height, from 30 proofs of past days. Without it the bar stays a plain bound of 5 cm with no level attached. The author's page on the check says so and leaves it to the author.
+
+## 2026-12-26, seventeenth part: four results of the nights of 12-22 and 12-23
+
+**1. The extension on today's armed simulator file: one bar missed; it stays off** (`runs_ex/_rap_EX_sim_6`, `gates/extension_1222/FORECAST_ex.md`, `ex_read.py`). The old case with list B and the second try armed, in the form `station_step`. Four of 19 stations stood on the height sigma alone at the limit (S19, S27, S32, S45). With `network.station_verdict_extend_s` 3600 all four came back, after 17.0, 39.0, 17.0 and 19.0 minutes, within 1.03 cm across of their true place, 0 wrong of 322,947 held link-epochs, no second try.
+The bar was 1.5 to 22.5 minutes: S27 missed it. **The row is closed as not needed.** The case is a large earthquake that takes many stations out at once. Since list B is armed they are opened and not taken out, and the second try gives a station that does not settle another three hours after two. The record's 18 networks hold no test that reaches the limit.
+
+**2. The tries without end on day 153, the integers** (fourteenth part, the reading then open). 225 of 1,562,409 link-epochs differ from the run without the laid-over fault, all at LEIJ00DEU after its return: E13 (188) and G06 (37), one cycle on both bands. Both runs decided them at the same small fractions (0.007 and 0.007, 0.102 and 0.109 cycle), so neither is contradicted by its data. Likely the numbering of the returned station moved, which the comparison cannot follow over a few links. Not proven.
+
+**3. Rule V and the noisy station on today's simulator file** (`runs_vn`, `gates/vnoise_1222/FORECAST.md`). Off: 511 wrong held link-epochs at S48 from 04:43:30, nobody named. On (`network.station_verdict_variance`): S48 out at 03:31:00 (phase 8.75, code 19.10 times its reference), 0 wrong of 401,856. As forecast; the earthquake response did nothing in either. The key is the author's.
+
+**4. What the proof's sigma leaves out: 96 replays read together** (16 receivers on six days, `station_verdict_r44/sidereal/out_replays_96.txt`). After 90 minutes the replayed receivers are off by 3.5 mm across in the median and state 1.8. The missing part is 3.1 mm an axis (2.7 to 3.5). A share of 0 % of it repeats at the same sidereal time (95 %: 0 to 14 %) at 90 minutes, 22 % (2 to 45 %) at 60.
+So it is mostly not the station's multipath and a sidereal table would not remove it; 1.0 mm is the station's own. Asked early (the user's own test, minute 42 in the median) 90 of 96 would return, two of them with an error over the bound for a moved station.
+
+**Next:** the rejoin of a returned station to the frame set (sixteenth part, point 2) is ordered. Design and simulator case: `gates/rejoin_1226/DESIGN.md`.

@@ -559,6 +559,42 @@ TEST(HandoverStransformBeforeRows, PreviewUndoesWhenTheOutgoingPivotReturns) {
     EXPECT_EQ(B.term(1).s_prev, 0.0);
 }
 
+// The transform after the rows (the reference files' form) at an epoch that ends without a stored solution: the carried
+// clocks are put back, so a second such epoch finds them as the first did and no variance piles up; the coupling terms,
+// which this form does not move, are in the same datum again.  An epoch without a transform has nothing to take back.
+TEST(HandoverStransformWithheld, TheTransformAfterTheRowsIsTakenBack) {
+    PreviewBed B("after_rows", /*armed=*/false);
+    ASSERT_TRUE(B.ctx->knobs.handover_stransform);
+    ASSERT_FALSE(B.ctx->knobs.handover_stransform_before_rows);
+    const std::vector<CarryPrior> before = B.ctx->carry.prev_carry;
+    const auto log = std::make_shared<spdlog::logger>("sts_withheld", std::make_shared<spdlog::sinks::null_sink_mt>());
+    const auto handover = [&](const std::string& pivot, bool changed) -> NetworkEpoch& {
+        NetworkEpoch& e = B.fx->newEpoch(GnssTime{2313, 276150.0});
+        NetworkSbasis::Plan plan;
+        plan.clock_pivot["G"] = pivot;
+        networkHandoverStransform(*B.ctx, B.L.cfg, log, *B.traces, e.se.time, plan, changed,
+                                  changed ? std::set<char>{'G'} : std::set<char>{}, B.registered, e.events);
+        return e;
+    };
+    double var_after = 0.0;
+    for (int k = 0; k < 3; ++k) {
+        NetworkEpoch& e = handover("G02", true);
+        ASSERT_EQ(levelOf(B.ctx->carry.prev_carry, "G02"), 0.0) << "the incoming pivot lands on 0";
+        EXPECT_EQ(levelOf(B.ctx->carry.prev_carry, "G05"), 1.25);
+        if (k == 0) var_after = varOf(B.ctx->carry.prev_carry, "G05");
+        EXPECT_EQ(varOf(B.ctx->carry.prev_carry, "G05"), var_after) << "epoch " << k;
+        networkHandoverStransformWithheld(B.fx->run(), e);
+        ASSERT_EQ(B.ctx->carry.prev_carry.size(), before.size());
+        for (const CarryPrior& cp : before) {
+            EXPECT_EQ(levelOf(B.ctx->carry.prev_carry, cp.sat), cp.value) << cp.sat;
+            EXPECT_EQ(varOf(B.ctx->carry.prev_carry, cp.sat), cp.var) << cp.sat;
+        }
+    }
+    EXPECT_EQ(B.ctx->counters.sts_withheld_undone, 3);
+    networkHandoverStransformWithheld(B.fx->run(), handover("G01", false));
+    EXPECT_EQ(B.ctx->counters.sts_withheld_undone, 3);
+}
+
 // Skipped, and the next election chooses a third pivot: the first transform is undone before the
 // handover to the third is applied from the outgoing datum, so var_q is not added twice.
 TEST(HandoverStransformBeforeRows, PreviewUndoesBeforeTransformingToAThirdPivot) {
