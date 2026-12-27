@@ -285,8 +285,9 @@ and the third windows of 30 minutes. The last two need two windows in a row beyo
       the offset exceeds \SI{2}{cm} horizontally or \SI{4}{cm} in height. The second condition protects a sound station,
       because with the reference values a horizontal offset of \SI{5}{mm} already gives $\chi_\rx=5$. After a return the
       rule pauses for an hour.
-\item \emph{Noise} (\texttt{network.station\_verdict\_variance}, default off). The rule compares the mean weighted
-      squared residual of a station with its level in the station's first two hours. It fires when the phase reaches 4
+\item \emph{Noise} (\texttt{network.station\_verdict\_variance}, default off, on in the reference configurations with two
+      systems). The rule compares the mean weighted squared residual of a station with its level in the station's first
+      two hours. It fires when the phase reaches 4
       times and the code 5 times this level in the same window.
 \end{itemize}
 

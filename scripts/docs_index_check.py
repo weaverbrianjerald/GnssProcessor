@@ -233,21 +233,19 @@ def main():
         errors.append(f'REACH     {r} is not reachable from INDEX.md')
 
     # -------------------------------------------------------------- record
+    sys.path.insert(0, HERE)
     if os.path.isdir(os.path.join(DOCS, RECORD)):
+        import docs_record          # one rule for which status counts: the header's
         for p in files:
             r = rel(p)
             if r.startswith(RECORD) or unrecord(r).startswith(FROZEN_DIRS):
                 continue
-            head = read_lf(p).split(VERBATIM)[0]
-            if '**STATUS**' not in head:
-                continue
-            m = re.search(r'^- \*\*status:\*\*\s*[`*]*([A-Za-z]+)', head, re.M)
-            if m and m.group(1).lower() in ('closed', 'superseded'):
-                errors.append(f'RECORD    {r} is {m.group(1).lower()} but outside the record: '
+            status = docs_record.status_of(read_lf(p))
+            if status in ('closed', 'superseded'):
+                errors.append(f'RECORD    {r} is {status} but outside the record: '
                               f'python scripts/docs_record.py close {r}')
 
     # -------------------------------------------------------------- ledger
-    sys.path.insert(0, HERE)
     import ledger_render
     try:
         errors += [f'LEDGER    {p}' for p in ledger_render.problems()]
