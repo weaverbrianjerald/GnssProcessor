@@ -311,3 +311,19 @@ looked for (`D:/GnssProcessorSupport/gates/earthquake_r46/stop_quake/TABLE_FROZE
 | Oregon, no stop, 30 moved by up to 103 cm | not run | 27/15 | equal to M | not run |
 | Oregon, every station stopped for 20 minutes, nothing moved (day 317, runs of the session vrs-rover) | 0/18 | 0/0 | not run | 0/0 on an engine without the mends |
 | observed days 146, 147, 154, 155 of 2026, every station stopped for an hour, nothing moved | 0/18, 0/16, 0/13, 0/16 | 0/0, 0/0, 0/0, 0/3 | day 155: 0/0 | not run with the response on |
+
+## 8. 2026-12-27: the two mends at a second kind of stop, Oregon for 20 minutes
+
+Runs and reading of the session vrs-rover (card [LIS](LIS-LINK-IONOSPHERE-SCREEN.md), section 14, on its branch `docs/lis-stop-2026-12-27`, 44c858d). Oregon, 45 stations, 2026 day 317, all silent from 17:00:00 to 17:19:30, nothing moved, 24 hours, without and with the link ionosphere screen. Both mends: `D:/GnssProcessorSupport/runs_lis/_rap_LN3_w{0,1}_n317_24` (964257d5c35fbc2c); control `_rap_LN4_w{0,1}_n317_24` (c599b7f0c1d6f51a).
+
+| | control | both mends |
+|---|---|---|
+| stations opened, without and with the screen | 18, 19 | **0, 0** |
+| stations taken out | LCS2 and BRNT; PKDL | none; none |
+| links held from 17:20 to 18:20 | 40.3 %, 27.6 % | 48.8 %, 49.7 % |
+
+The openings of the control come 14.5 to 15.5 minutes after the return, when the first new links are fixed together, so a guard by time of 600 s would not catch them. At 17:34:30 RAIM's ratio names 14 and 13 stations and none stands: the largest misfit is GTPS with 4.3 and 4.6 where 26.3 and 28.0 are needed. At 17:40:30 it names 5 and 4, again none. The products equal the control's to the byte up to 17:34:30.
+
+The openings, the stations taken out and the misfits were counted in the runs by both sessions; the held shares and the equal bytes are vrs-rover's, read once.
+
+**What it does not show:** no station moved in these runs, so they say nothing about the earthquake inside a stop (section 3). All ring-fixed links are still given up at the second epoch back; the mends do not touch that.
