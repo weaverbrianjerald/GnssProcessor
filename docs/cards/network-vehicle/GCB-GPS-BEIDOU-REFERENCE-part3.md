@@ -6,12 +6,12 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Card GCB continued from [part 2](GCB-GPS-BEIDOU-REFERENCE-part2.md) (split by rule 4 as part 2 approached 60 KB). [Part 1](GCB-GPS-BEIDOU-REFERENCE.md) holds the question, step 0, the plan and stages 1 to 3 and 5. Part 2 holds stage 4, the user's coverage rule and fixing limit, the second fixture seed, stage 6 with its census, and day 129 with BDS-3 only. This part holds the BDS-3-only setup (its keys, its readings on days 130 and 132 and its census) and the BeiDou readings of the stochastic table's code rows (order step 3, registered 2026-11-23).
-- **dates:** 2026-11-23.
+- **dates:** 2026-11-23; 2026-12-27 (the port; steps A and D on the simulator).
 - **code:** branch `net/gps-beidou-2026-11-22`; no code in this part (existing keys only).
-- **run dirs:** `D:/GnssProcessorSupport/runs_bds/` (`RAPID_RUNS_ROOT`): `_rap_gcb6_f<day>_gc3_6`, census `_rap_c6b<day>_*`, `_rap_c6bg<day>_*`. Tools and grades: `D:/GnssProcessorSupport/gates/gps_beidou/`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_bds/` (`RAPID_RUNS_ROOT`): `_rap_gcb6_f<day>_gc3_6`, census `_rap_c6b<day>_*`, `_rap_c6bg<day>_*`; from 2026-12-27 `D:/GnssProcessorSupport/runs_gec/`. Tools and grades: `D:/GnssProcessorSupport/gates/gps_beidou/`.
 - **source:** [part 2](GCB-GPS-BEIDOU-REFERENCE-part2.md); the managing session's order of 2026-11-23 after day 129 with BDS-3 only.
 
-**Outcome.** Open; taken up again on 2026-12-27 for the network of all three systems (last section). G + BDS-3 (every BDS-2 satellite left out at the network and the user) holds BDS-3 at 70 to 80 % on all three observed days of 2024, which passes R6.2 on days 129 and 130 and misses day 132 by 0.2 point at hour 3. The built-in user meets R6.3 on day 129 only. The census misses R6.4 on every day (QUIN, STPM, HARB, one receiver each day) and R6.5 by 2 to 3 mm. Open: on day 130 the BDS-3-only network holds GPS at about 50 % (80 % with BDS-2 in), through a network-wide narrow-lane offset on GPS that is not traced.
+**Outcome.** Open; taken up again on 2026-12-27 for the network of all three systems: ported with every key off; on the simulator BeiDou-3 floats beside GPS and Galileo without moving one of their integers, and with its own integers it is held at 93 % in hour 2, 0 wrong of 182,256 link-epochs of the three systems (last sections). Observed days follow. G + BDS-3 (every BDS-2 satellite left out at the network and the user) holds BDS-3 at 70 to 80 % on all three observed days of 2024, which passes R6.2 on days 129 and 130 and misses day 132 by 0.2 point at hour 3. The built-in user meets R6.3 on day 129 only. The census misses R6.4 on every day (QUIN, STPM, HARB, one receiver each day) and R6.5 by 2 to 3 mm. Open: on day 130 the BDS-3-only network holds GPS at about 50 % (80 % with BDS-2 in), through a network-wide narrow-lane offset on GPS that is not traced.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -446,3 +446,23 @@ Mode `chord` is the plant that section "open, the monitor's own window (R4.6)" o
 - The bed's orbits are dated through a rounded Julian date (card CTU2, section 13). Both runs share it.
 
 **A trap for the next steps.** The list of integer pairs is part of a saved state's identity, so a state written while BeiDou floats cannot start a run that fixes BeiDou. And the truth audit counts right links as wrong on a run that starts from a saved state.
+
+## Results, 2026-12-27: BeiDou's integers beside GPS and Galileo, simulator (step D)
+
+`runs_gec/_rap_D1_sim_6` against step A's run above: the same arm with `C:L2I/L6I` in `network.ring_fix.pairs`, `form_configured_pairs`, `nn_families` and `network.disc_step_class_pairs`. Engine of the port (db66fb1, `gnss_processor_beidou1227b.exe`, 4c04c3d55bf96b04; with every key off its output is that of engine m1227r51). Cold start at 00:31, emitted to 02:46. IRD-5 in the form of the ring fix, for a new pair; the first run that fixes all three systems. Forecast frozen before it (`gates/full_network_1227/beidou/FORECAST_CD.md`).
+
+| | read | forecast |
+|---|---|---|
+| held link-epochs right, wrong (truth audit) | 182,256 (BeiDou 63,403), 0 | met |
+| BeiDou held, hours 1 and 2 | 33.0, 93.1 % | met (25 to 45, 88 to 95) |
+| GPS and Galileo integers that differ from step A, free of frames | 0 of 113,692 compared | met |
+| held share in hour 2 | GPS +0.86, Galileo +0.16 point | GPS missed (within 0.5), to the good side |
+| built-in receiver, hour 2 | 28 mm, step A 32 mm | met |
+| monitor of the pair (13, 16), named steps | 0 of BeiDou, 5 of Galileo on right links | met |
+| processor time an epoch | 3 % more than step A | met (at most 15 %) |
+
+- **The bar holds** (no wrong link, BeiDou at 88 % or more in hour 2). Hour 3 has 15 minutes and is not read.
+- The built-in receiver uses the BeiDou pairs: 11.8 pairs on average from hour 2 on instead of 7.4, 9.6 held instead of 5.4. Its whole set was refused by the pair test at 3 epochs.
+- 28 BeiDou satellites carry a clock; no station left the solve; no rank failure.
+
+**Before BeiDou's integers go to an observed day** the class of the day-130 fault was planted in GPS on this bed: card [TET](TET-TREE-EDGE-TEST.md), section of 2026-12-27.

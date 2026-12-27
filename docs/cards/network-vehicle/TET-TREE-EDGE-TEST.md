@@ -6,7 +6,7 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Pre-registered 2026-11-23 on the managing session's order (`gates/tree_edge_test/manager_ORDER.md`) after card GCB part 3 traced 2024 day 130 with GPS + BDS-3: one hold (DARW00AUS G03) became a tree edge of the chain and split the network's GPS links into two frames for 3.6 h, and nothing tests a tree edge. Measurement from existing traces only: a statistic of a tree edge against its crossing chords with its null, the known cases, a simulator run with truth, an audit of the reference days and the 2026 networks, an emulated response and a design note. Then built, default off: `network.ring_fix.tree_edge_test`.
-- **dates:** 2026-11-23; 2026-12-07 (2026 day 146; where the results of T1 to T3 are); 2026-12-08 (how the tree chooses its links).
+- **dates:** 2026-11-23; 2026-12-07 (2026 day 146; where the results of T1 to T3 are); 2026-12-08 (how the tree chooses its links); 2026-12-27 (two wrong edges planted in today's network).
 - **code:** `src/core/network/ar/RingFixTreeEdge.cpp` on the integration line, default off. The measurement: branch `qc/tree-edge-test-2026-11-23` from `int/2026-11-23` (`bfbb172`), worktree `D:/GnssProcessorSupport/worktrees/tree_edge`.
 - **run dirs (read only):** `runs_bds/_rap_gcb6_f130_{gc3,gc}_6`, `runs_nom/_rap_sen_s3_a`, `runs_nom/_rap_brp_f129_a3_2`, `runs_varrate/_rap_vre1b_s_base_6`, `runs_irm/_rap_{a22h,nbf_h}_s_6`, `runs_irm/_rap_a22h_f{129,130,132}_6`, the five 24 h networks of 2026. Tools and outputs: `D:/GnssProcessorSupport/gates/tree_edge_test/` (`tools/`, `out/`, `REPORT_0.md`).
 - **source:** the managing session's order of 2026-11-23 (13:43) on the author's words of that morning ("Continue working, prioritize the most meaningful improvements first"); card GCB part 3 (`docs/cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE-part3.md` on branch `net/gps-beidou-2026-11-22`, `bd08ea8`).
@@ -361,3 +361,24 @@ The managing session closed the test for that step.
   offers, the tree stays shallow, and the copy finds it no better than today's on seven of the eight days.
 
 Nothing is built or run. The other cure, a shorter wait after a change of the tree, is in card [RFT](RFT-RING-FIX-TIME-KEYS.md).
+
+## Results, 2026-12-27: two wrong tree edges planted in today's network (simulator)
+
+Asked by the full-network program before any BeiDou integer is held on an observed day: which of today's armed tests ends a wrong GPS link in the tree? Plant `ring_fix_plant`, mode `to_tree`: the held band-1 integer, its carried entry and the pin move by one cycle. Rerun F's simulator row with the event alone, engine m1227r51; runs `runs_gec/_rap_PT1_sim_6`, `_rap_PT2_sim_6`, 90 minutes from each plant. Forecast, reader and outputs: `gates/full_network_1227/beidou/treelink/`.
+
+| | PT1, settling network | PT2, settled network |
+|---|---|---|
+| link, time | S03000SIM G28, 01:05 | S19000SIM G01, 03:45:30 |
+| wrong held link-epochs by the truth audit | 5, over after 1 minute | 2,798, over after 28 minutes |
+| what ended it | the station test: suspect in the same epoch, out after 60 s | the ring fix's own check of held links: 9 releases at this station in 2 to 29 minutes (6 by residual, 3 by sign) |
+| integers of the other stations against the control | none wrong | **none changed at any epoch** |
+| GPS held share less control | -5 to -14 points for 40 minutes | at most -1.9 points, back within 1 after 70 minutes |
+| built-in receiver less control | +31 and +49 mm in the half hours 2 and 3, +8 mm after | within 3 mm |
+
+- **In the settled network the tests release the right links and keep the wrong one.** The planted edge stays in the tree; the station's other GPS links contradict it and are released one by one. From 04:15 to 04:55 the station holds no GPS link. Then they come back as one consistent set, which is right by truth.
+- **Most of the 2,798 are a matter of the audit's frame.** They are links of other stations whose integers never changed; the audit's frame ran through the planted edge.
+- **In the settling network the good station stayed out** to the end of the run, 89 minutes later: its return test never passed.
+- **Forecast:** missed on the number of wrong link-epochs of PT2 (under 1,500; November 3,219), on PT1 being the worse, on the planted link's release within 10 minutes (PT2), on no station out (PT1) and on the receiver (PT1).
+- **What the plant cannot show:** it moves the integer at one epoch, and the post-fit test sees that jump at once. The link of 2024 day 130 was wrong from the start, without a jump. Whether today's tests find such a link is still open.
+
+The tree-edge test of this card was off in both runs.
