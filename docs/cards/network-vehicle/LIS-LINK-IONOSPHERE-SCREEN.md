@@ -303,7 +303,7 @@ the 45 files and count for nothing.
 | B1 | equal to the uncut runs up to the stop | met: 275,168 product lines, all four runs |
 | B2 | the test after the stop lets the two wrong links of the run without the screen stand | **wrong, for the better:** it names both |
 | B3 | at most 3 right links opened by the screen from 17:20 to 18:20 | met: the screen acts on nothing between 16:28:30 and 23:54:30 |
-| B4 | no wrong integers over 30 minutes that the run without the screen does not have | met with the test: no held integer differs, free of frames, in 22,823 link-epochs (every tenth minute from 17:25). See below for w |
+| B4 | no wrong integers over 30 minutes that the run without the screen does not have | met with the test: no held integer differs, free of frames, in 22,823 link-epochs (every tenth minute from 17:25). As armed five differ by the wind-up's whole turn, no integer is wrong (below) |
 | B5 | with the test, links held from 17:20 to 18:20 within 1 point | met: +0.45 |
 | B6 | no station taken out or opened with the screen only | met with the test (none in either run). **Missed as armed:** PKDL is taken out with the screen only, LCS2 and BRNT without it only |
 
@@ -317,8 +317,9 @@ the 45 files and count for nothing.
 - **As armed the stop itself does the harm, in both runs.** All links of the ring fix (509 and 510) are given up at 17:20:30 with the cause `refloat` (their ambiguities start anew); what floated them is not read. The first new ones are decided together at 17:34:30, and at that epoch route A of the
   earthquake response opens 14 stations without the screen and 13 with it, then 4 and 6 more. None had moved: the 36 that settle do so within 12 mm across and 29 mm in height of where they stood. This is the mechanism of card SPC3 (a
   ratio whose spread goes to nothing), 14.5 minutes after the return and not at it. GPS links are held again in number from 17:52 without the screen and from 18:14 with it.
-- **The stations taken out come back with wrong integers.** From 19:15 to 20:25 BRNT (G04, E04) and LCS2 (E04) in one run, PKDL (G04, E04) in the other, stand one cycle off on both bands against the uncut day and against the
-  runs with the test. The wide-lane reader cannot see such an error.
+- **The stations taken out come back with right integers.** From 19:15 to 20:25 BRNT (G04, E04) and LCS2 (E04) in one run and PKDL (G04, E04) in the other stand one cycle off on both bands against the uncut day. Those
+  five links are the only ones whose wind-up count also stands one whole turn apart (616 and 667 links read at 19:30 and 20:10, `network_windup_arcs.csv`): the returned station's links start a new count, and the
+  integer takes the turn up. A first version of this section called them wrong; the session of the station verdict found the cause. A comparison of integers across a restart of an arc has to add the wind-up count.
 - **Whether B6 speaks against the screen is not settled.** The screen acted on nothing after the stop. Two runs with route A's misfit test (card SPC3's branch) read whether the difference goes with the wrong openings
   (`FORECAST_stop_misfit.md`).
 - SEAS E34 stands on another lane for 50 minutes in all four runs, and WDBN E34 in the uncut ones: a first link of a satellite that two or three stations see, out of the screen's reach.
