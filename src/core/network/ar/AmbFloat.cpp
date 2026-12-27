@@ -143,6 +143,8 @@ bool ambDropLatchDeclared(unsigned cause_bits) {
 double ambDropCoverVar(const BandBreak& b, double jump_k, NetworkAmbGapCover gap_cover) {
     if (b.kind == BandBreakKind::Adjacent)
         return jump_k > 0.0 ? (jump_k * b.step_m) * (jump_k * b.step_m) : 0.0;
+    // Nobody measured this return, so the old level has nothing to say: it is given up as after a measured shift.
+    if (b.unmeasured) return std::max(kAmbGapFreeVarM2, b.step_m * b.step_m);
     switch (gap_cover) {
         case NetworkAmbGapCover::Step: return jump_k > 0.0 ? (jump_k * b.step_m) * (jump_k * b.step_m) : 0.0;
         case NetworkAmbGapCover::Free: return b.declared_shift ? kAmbGapFreeVarM2 : 0.0;
@@ -245,8 +247,10 @@ void networkAmbFloatApplyDrops(
         const BandBreak* brk = bt == relevel.band_break.end() ? nullptr : &bt->second;
         const double cover_m2 =
             brk ? ambDropCoverVar(*brk, ctx.knobs.amb_drop_jump_k, ctx.knobs.amb_drop_gap_cover) : 0.0;
-        const bool gap_break = brk && brk->kind == BandBreakKind::Gap;
+        const bool unmeasured = brk && brk->unmeasured;
+        const bool gap_break  = brk && brk->kind == BandBreakKind::Gap && !unmeasured;
         if (gap_break) ++counters.n_amb_drop_gap_breaks;
+        if (unmeasured) ++counters.n_amb_drop_unmeasured;
         // A declared break (a slip detector, the gap re-entry or the station-opening response, never a RAIM
         // refloat alone) is a new unknown: network.amb_float_drop_declared_var_m2 floors its drop whatever its size.
         const auto cz = relevel.free_cause.find({sta, amb_key});
@@ -261,11 +265,14 @@ void networkAmbFloatApplyDrops(
         if (acted && declared_m2 > cover_m2 && std::abs((*it).var - declared_m2) <= 1e-9 * declared_m2)
             ++counters.n_amb_drop_declared_floor;
         if (acted && cover_m2 > 0.0 && cover_m2 >= declared_m2 && std::abs((*it).var - cover_m2) <= 1e-9 * cover_m2) {
-            if (gap_break) {
+            if (unmeasured) {
+                ++counters.n_amb_drop_unmeasured_freed;
+            } else if (gap_break) {
                 ++counters.n_amb_drop_gap_cover;
                 counters.max_amb_drop_gap_cover_m = std::max(counters.max_amb_drop_gap_cover_m, std::sqrt(cover_m2));
             } else {
                 ++counters.n_amb_drop_jump_cover;
+                if (brk->by_signal) ++counters.n_amb_drop_jump_by_signal;
                 counters.max_amb_drop_jump_cover_m = std::max(counters.max_amb_drop_jump_cover_m, std::sqrt(cover_m2));
             }
         }
@@ -289,10 +296,28 @@ void networkAmbFloatApplyDrops(
     //     last_seen_s first. The prune keeps its own population (arcs that are gone),
     //     which is still erased. This loop does not test presence, so an absent arc past
     //     the horizon is also dropped and counted here before the prune erases it.
+    //     An arc that was away while the network ran on has a level nobody carried across the absence.  The prune
+    //     erases it after this epoch's harvest, but one that returns in this very epoch still folds it: under
+    //     network.amb_float_drop_jump_by_signal it gives the level up.  The absence is counted without a stop of the
+    //     whole network: then the network was away and not the arc, the receivers went on tracking, and the wind-up
+    //     is walked through the stop (network/slip/StopReturn.hpp).  A level that is past the horizon because of the
+    //     stop alone comes back at birth strength as without the key.  A stop is what the walk calls one, the
+    //     wind-up's horizon or more without an epoch; the last epoch before it is read from the carry itself, so a
+    //     process restarted after a stop is served as well.
+    double last_carried_s = 0.0;
+    if (ctx.knobs.amb_drop_jump_by_signal)
+        net::forEach(ctx.entities.arcs, &net::ArcState::amb, [&](const ArcId&, LocalCarry& lc) {
+            last_carried_s = std::max(last_carried_s, lc.last_seen_s);
+        });
+    const double step_s = pl_now_s - last_carried_s;
+    const double stop_s = step_s >= std::min(config_.phaseWindUpMaxGapS(), max_gap_s) ? step_s : 0.0;
+    long long n_after_stop = 0;
     net::forEach(ctx.entities.arcs, &net::ArcState::amb, [&](const ArcId& id, LocalCarry& lc) {
         const double gap = pl_now_s - lc.last_seen_s;
         if (!(gap > max_gap_s)) return;
-        const bool acted = dropAt(lc, id.station.index, net::satKey(id.sat));
+        const bool give_up = ctx.knobs.amb_drop_jump_by_signal && gap - stop_s > max_gap_s;
+        if (ctx.knobs.amb_drop_jump_by_signal && !give_up) ++n_after_stop;
+        const bool acted = dropAt(lc, id.station.index, net::satKey(id.sat), give_up ? kAmbGapFreeVarM2 : 0.0);
         if (acted) ++n_stale;
         else       ++n_idem;
         // Tally a drop that changed the carried prior (as in loop (1)).
@@ -300,6 +325,11 @@ void networkAmbFloatApplyDrops(
             prmRespond(counters.prm_resp, ResponseSite::AmbDropStaleGap);
         note(net::arcTuple(id), lc, AmbDropCause::kStaleGap);
     });
+    if (log && n_after_stop > 0)
+        log->info("Network (returns nobody measured, network.amb_float_drop_jump_by_signal): TOW {:.1f} is the first epoch "
+                  "after {:.0f} s in which the network carried nothing; {} level(s) past the horizon because of this "
+                  "stop keep their value at birth strength.",
+                  tow, stop_s, n_after_stop);
 
     const long long n = n_free + n_stale;
     if (n > 0) {
@@ -557,6 +587,16 @@ int networkAmbVehicleRunEnd(const NetworkRunEndView& v) {
                   "took their variance from the band's phase-minus-code step (largest sigma {:.2f} m).",
                   ctx.knobs.amb_drop_jump_k, ctx.counters.n_amb_drop_jump_cover,
                   ctx.counters.max_amb_drop_jump_cover_m);
+    if (ctx.knobs.amb_drop_jump_by_signal) {
+        log->info("Network (step of a signal alone, network.amb_float_drop_jump_by_signal): {} of those drop(s) took the "
+                  "step of a signal whose partner had changed or was missing.",
+                  ctx.counters.n_amb_drop_jump_by_signal);
+        log->info("Network (returns nobody measured, network.amb_float_drop_jump_by_signal): {} latched drop(s) at a "
+                  "return whose break nobody measured; {} gave up the old level (sigma {:.0f} m, or the signal's own "
+                  "step where wider).",
+                  ctx.counters.n_amb_drop_unmeasured, ctx.counters.n_amb_drop_unmeasured_freed,
+                  std::sqrt(kAmbGapFreeVarM2));
+    }
     if (ctx.knobs.amb_drop_declared_var > 0.0)
         log->info("Network (drop floor on declared breaks, network.amb_float_drop_declared_var_m2 {:.1f}): {} latched "
                   "drop(s) declared by a slip detector or a gap return; {} took their variance from the floor.",

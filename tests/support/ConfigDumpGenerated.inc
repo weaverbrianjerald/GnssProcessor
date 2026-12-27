@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 657 public const getters without arguments; 1704 dump statements.
+// 657 public const getters without arguments; 1707 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -179,6 +179,7 @@ add("getModelCorrections.enable_higher_order_ionosphere", cfg.getModelCorrection
 add("getModelCorrections.enable_relativistic_correction", cfg.getModelCorrections().enable_relativistic_correction);
 add("getModelCorrections.enable_shapiro_delay", cfg.getModelCorrections().enable_shapiro_delay);
 add("getModelCorrections.enable_solid_earth_tide", cfg.getModelCorrections().enable_solid_earth_tide);
+add("getModelCorrections.solid_tide_iers_2007_sign", cfg.getModelCorrections().solid_tide_iers_2007_sign);
 add("getModelCorrections.enable_ocean_tide_loading", cfg.getModelCorrections().enable_ocean_tide_loading);
 add("getModelCorrections.otl_from_sif", cfg.getModelCorrections().otl_from_sif);
 add("getModelCorrections.otl_nodal_corrections", cfg.getModelCorrections().otl_nodal_corrections);
@@ -190,6 +191,7 @@ add("getModelCorrections.enable_ocean_pole_tide", cfg.getModelCorrections().enab
 add("getModelCorrections.enable_atmospheric_loading", cfg.getModelCorrections().enable_atmospheric_loading);
 add("getModelCorrections.enable_satellite_pco", cfg.getModelCorrections().enable_satellite_pco);
 add("getModelCorrections.enable_satellite_pcv", cfg.getModelCorrections().enable_satellite_pcv);
+add("getModelCorrections.satellite_pcv_azimuth_from_y", cfg.getModelCorrections().satellite_pcv_azimuth_from_y);
 add("getModelCorrections.enable_receiver_pco", cfg.getModelCorrections().enable_receiver_pco);
 add("getModelCorrections.enable_receiver_pcv", cfg.getModelCorrections().enable_receiver_pcv);
 add("getModelCorrections.receiver_antenna_type_override", cfg.getModelCorrections().receiver_antenna_type_override);
@@ -1429,6 +1431,7 @@ add("getNetworkConfig.ambiguity_vehicle", cfg.getNetworkConfig().ambiguity_vehic
 add("getNetworkConfig.amb_float_birth_var_m2", cfg.getNetworkConfig().amb_float_birth_var_m2);
 add("getNetworkConfig.amb_float_drop_var_m2", cfg.getNetworkConfig().amb_float_drop_var_m2);
 add("getNetworkConfig.amb_float_drop_jump_k", cfg.getNetworkConfig().amb_float_drop_jump_k);
+add("getNetworkConfig.amb_float_drop_jump_by_signal", cfg.getNetworkConfig().amb_float_drop_jump_by_signal);
 add("getNetworkConfig.amb_float_drop_gap_cover", cfg.getNetworkConfig().amb_float_drop_gap_cover);
 add("getNetworkConfig.amb_float_drop_declared_var_m2", cfg.getNetworkConfig().amb_float_drop_declared_var_m2);
 add("getNetworkConfig.amb_float_drop_floor_after_ep", cfg.getNetworkConfig().amb_float_drop_floor_after_ep);

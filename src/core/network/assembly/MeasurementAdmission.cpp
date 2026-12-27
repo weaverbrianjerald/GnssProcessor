@@ -57,6 +57,18 @@ inline std::string chanKey(const std::string& sat, char band) {
     return sat + "|" + std::string(1, band);
 }
 
+/// The (observation, band) pairs of a station that the screen has refused and not let back yet.
+std::vector<std::pair<std::size_t, char>> refusedBands(
+    const std::vector<PppObservation>& obs, const std::map<std::string, MeasurementAdmissionArc>& arcs) {
+    std::vector<std::pair<std::size_t, char>> out;
+    for (std::size_t j = 0; j < obs.size(); ++j)
+        for (char band = '1'; band <= '9'; ++band) {
+            const auto it = arcs.find(chanKey(obs[j].satellite, band));
+            if (it != arcs.end() && !it->second.admitted) out.emplace_back(j, band);
+        }
+    return out;
+}
+
 } // namespace
 
 char measurementAdmissionBand(const std::string& key) {
@@ -101,6 +113,9 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
     bool carry_invariant = run.ctx.knobs.carry_invariant;
     bool carry_warm = ep.clock.carry_warm;
     EpochEvents::Admission& admission_ev = events.admission;   // written
+    RelevelEpochState& relevel = events.slip.relevel;   // written: a band let back (network.amb_float_drop_jump_by_signal)
+    ArcReentryOutcomeMap& reentry_outcome = events.slip.sid_reentry_outcome;   // written: the same
+    const bool latch_heal = ctx.knobs.amb_drop_jump_by_signal && ctx.knobs.relevel_free_on && carry_warm;
     // ---- End of the bindings ----
     (void)config_;   // every mode predicate is already resolved into ctx.knobs
     if (!ctx.knobs.adm_on) return;   // off: no map, no event, no observable touched
@@ -271,19 +286,27 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
         }
 
         // A median of two or three values can be the outlier it is meant to remove.
-        // Below the floor the station is skipped entirely and the skip is counted;
-        // it is never treated as a centre of zero and never causes a rejection.
-        if (static_cast<int>(sat_med.size()) < min_sats) {
+        // Below the floor nothing is judged and the skip is counted; it is never
+        // treated as a centre of zero and never causes a rejection.  A band the screen
+        // had refused before stays out all the same: its record is left as it is, and
+        // only clean epochs with a centre let it back.
+        const bool thin = static_cast<int>(sat_med.size()) < min_sats;
+        std::vector<std::pair<std::size_t, char>> refused;   // filled at a thin station only
+        if (thin) {
             ++ctr.skips_thin;
-            continue;
+            const auto row = sta_rows.find(StationId{si});
+            if (screen && row != sta_rows.end()) refused = refusedBands(modeled[i], row->second.adm_arc);
+            if (refused.empty()) continue;
+            samples.clear();   // without a centre no channel is judged or counted
+        } else {
+            ++ctr.station_epochs;
         }
-        ++ctr.station_epochs;
         const std::size_t n_sats = sat_med.size();
-        const double med = medianMidMean(sat_med);
+        const double med = thin ? 0.0 : medianMidMean(sat_med);
         // True on this station's first screened epoch since a warm resume, the pass
         // on which its restored arcs appear as first sightings.
         const bool sta_resume_pass =
-            resume_run
+            !thin && resume_run
             && net::mark(sta_rows, StationId{static_cast<int>(si)},
                          &net::StationState::adm_resume_seen);
 
@@ -321,7 +344,7 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
             }
         }
         ctr.over_bound += n_fail;
-        station_worst.push_back(sta_worst);
+        if (!thin) station_worst.push_back(sta_worst);
         if (sta_worst > net_worst) { net_worst = sta_worst; net_worst_id = sta_worst_id; }
         if (sta_worst > ctr.max_z) {
             ctr.max_z     = sta_worst;
@@ -431,10 +454,10 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
             // there is no value to correct toward, only state to discard.  The
             // insertion uses the same funnel as the MW / LLI / IF-TD detections; a
             // parallel reset path would be a second definition of "this arc re-taps
-            // fresh".  Both feeds are written and counted separately: a bare
-            // `markAmbiguityPendingReseed` is a one-shot that PASS B consumes and the
-            // leveling harvest clears, so on a lineage without warm leveling it is
-            // not a refloat at all.
+            // fresh".  Both feeds are written and counted separately.  The mark alone is not a
+            // refloat: networkBirthLocalStates consumes it (a new linearization point) before the
+            // leveling inject reads the carry.  The level that carry holds is dealt with when the
+            // band comes back, at the heal below.
             for (const std::string& b : phase_keys) {
                 const std::string amb = StateKeys::makeAmbiguityKey(obs.satellite, b);
                 if (carry_invariant) {
@@ -453,7 +476,12 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
             }
         };
 
-        if (station_event) {
+        if (thin) {
+            for (const auto& [obs_idx, band] : refused) {
+                ++ctr.rejects_held;
+                withhold_band(obs_idx, band);
+            }
+        } else if (station_event) {
             // The IF-TD reference gate's incoherent-station rule (FireNoRebase in
             // IfPhaseSlipDetector.cpp): when a family disagrees with its own centre,
             // the centre is what is untrustworthy, so act at the family's scope and
@@ -715,11 +743,10 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
                         // Readmit through the normal funnel with a fresh seed.  The
                         // band has been out of `observed` for at least heal_ep
                         // epochs, so `networkBirthLocalStates` has already pruned its
-                        // ambiguity and this seam pruned its bias states, but the
-                        // invariant-DD chord is keyed independently of the
-                        // parameter set, so the re-tap is what delivers "a heal never
-                        // restores the old states".  The band is not withheld this
-                        // epoch: that is what admission means.
+                        // ambiguity and this seam pruned its bias states.  The carries are keyed
+                        // independently of the parameter set: the funnel insert below covers the
+                        // invariant-DD chord, and the latch, under its key, the leveling carry's
+                        // level.  The band is not withheld this epoch: that is what admission means.
                         ++ctr.heals;
                         a.admitted  = true;
                         a.clean_run = 0;
@@ -742,6 +769,15 @@ void networkMeasurementAdmission(NetworkRun& run, const NetworkEpoch& ep, EpochP
                             if (carry_warm) {
                                 markPendingReseed(st.params, amb);
                                 ++ctr.refloat_reseeds;
+                            }
+                            // The birth step clears that mark before the fold reads it, so the float
+                            // vehicle's carried level needs the latch.  Nobody measured what happened to
+                            // the phase while the band was held back: the code that would show a step
+                            // was itself wrong, and a receiver can move both together.
+                            if (latch_heal) {
+                                relevel.latchReturn({si, amb}, RelevelEpochState::kCauseGap, /*measured=*/false);
+                                reentry_outcome[ArcLedger::Key{si, sat, okey}] = ArcReentryOutcome::Freed;
+                                ++ctr.heal_latches;
                             }
                         }
                         emit("adm_heal", sat, st.name, c.z, "readmit", detail());
@@ -926,6 +962,9 @@ int networkMeasurementAdmissionRunEnd(const NetworkRunEndView& v) {
                   a.withheld_channels, a.withheld_obs, a.withheld_pb_pruned,
                   a.withheld_cb_pruned, a.withheld_clk_pruned,
                   a.refloat_ambs, a.refloat_reseeds);
+        if (ctx.knobs.amb_drop_jump_by_signal)
+            log->info("Network (measurement admission HEAL, network.amb_float_drop_jump_by_signal): {} heal(s); {} "
+                      "carried phase(s) latched at them, whose old level the drop gives up.", a.heals, a.heal_latches);
     }
     if (ctx.knobs.adm_revet) {
         log->info("Network (measurement admission INC-4 RE-ENTRY VET): {} re-entry "

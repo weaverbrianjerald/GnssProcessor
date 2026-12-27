@@ -7,25 +7,25 @@
 - **status:** open
 - **summary:** Continuation of card [ESU](ESU-EPOCH-SCHEDULE-UNION.md) at the 60 KB bar, for the answer to a stop of the whole network. Two keys,
   loader default off. The walk (`network.stop_windup_walk`) carries the phase wind-up through the stop from the orbits: every proof asked for
-  is read and passed, and it is armed since 2026-12-22 in the 14 reference files (last heading). The joint test (`network.ring_fix.network_stop_test_level`) keeps the held
+  is read and passed, and it is armed since 2026-12-22 in the 14 reference files (heading "the walk armed"). The joint test (`network.ring_fix.network_stop_test_level`) keeps the held
   integers and tests them at the first epoch back: it had a gap where several arcs of one station slipped, and the remedy (round 50e)
-  closes it on the day that showed it, at four links released beyond need or not to be told on four days.
-- **dates in the text:** 2026-12-22 (the clock rule's proofs, the walk's last proofs, the remedy and its proofs, the arming of the walk)
+  closes it on the day that showed it, at four links released beyond need or not to be told on four days. It is not to be armed beside the earthquake response before that response's route C has an answer to the sweep of the return (last heading).
+- **dates in the text:** 2026-12-22 (the clock rule's proofs, the walk's last proofs, the remedy and its proofs, the arming of the walk, the counts read again, a stop on the files as armed, the joint test beside the earthquake response)
 - **knobs / posture:** `network.stop_windup_walk` true in the 14 reference files since 2026-12-22 (loader default false);
   `network.ring_fix.network_stop_test_level` 0, UNVALIDATED, armed in no reference file. The clock rule and the remedy have no key: both act only with the test's level above 0.
 - **code:** the two keys in `int/2026-12-01` since round 50c (2ff0ff3), the clock rule since round 50d (64326ac), the remedy
   since round 50e (65fc056).
-- **run dirs:** `D:/GnssProcessorSupport/runs_ns/` (`_rap_NSe_*` the walk's last proofs, `_rap_NSr_*` the clock rule's, `_rap_NSm_*` the remedy's; the earlier
+- **run dirs:** `D:/GnssProcessorSupport/runs_ns/` (`_rap_NSe_*` the walk's last proofs, `_rap_NSr_*` the clock rule's, `_rap_NSm_*` the remedy's, `_rap_NSm_AB*_armed` a stop on the files as armed, `_rap_NSm_AS*` the joint test's last proofs, running; the earlier
   ones are named on card ESU). Engines `gnss_processor_m1221r50c_eq.exe` (5d2307984133e08d), `gnss_processor_m1222r50d_eq.exe` (7d47f39e620c72e4) and
   `gnss_processor_m1222r50e.exe` (261610bdcc739fe0).
 - **source:** the managing session's orders of 2026-12-22. Gate folder `D:/GnssProcessorSupport/gates/netstop_next_1221/`: `FORECAST_walk_proofs.md`,
   `FORECAST_rule.md`, `FORECAST_remedy.md` (all frozen before their runs), `read/walk_proofs.txt`, `read/rule.txt`, `read/remedy_beds.txt`,
   `cut/remedy_all.txt`, `cut/kept_truth_remedy.txt`, `cut/urum_zwd_remedy.txt`, the page for the author `STOP_FORM_FOR_THE_AUTHOR.md`.
 
-**Outcome.** Open; the walk armed 2026-12-22 in the 14 reference files (last heading), the joint test not. The walk is proven: no link kept through a stop was wrong on the simulator or unlike the uncut day on four observed days,
+**Outcome.** Open; the walk armed 2026-12-22 in the 14 reference files (heading "the walk armed"), the joint test not. The walk is proven: no link kept through a stop was wrong on the simulator or unlike the uncut day on four observed days,
 18 of 18 runs without a stop are identical to the runs of record, and a stop of every station under the armed schedule comes out as on the older one. The
 joint test finds the receivers' real slips and gains for the users. It kept a wrong integer at URUM00CHN on 2026 day 154; the remedy releases it, and the four
-observed days stand at 80 link-epochs unlike the uncut days (415 before, bar 204). The clock rule changes the clocks and hardly anything else, and does no harm.
+observed days stand at 80 link-epochs unlike the uncut days (415 before, bar 203). The clock rule changes the clocks and hardly anything else, and does no harm.
 
 The first runs, the sixteen users and the four observed days are on card [ESU](ESU-EPOCH-SCHEDULE-UNION.md) (headings of 2026-12-22).
 
@@ -117,3 +117,94 @@ those of the chain memory and the stations' memory hold the key.
 - The two reference files of the 2024 day have no run with the key: runs are on 2026 days only.
 
 The page for the commit: `D:/GnssProcessorSupport/gates/netstop_next_1221/ARM_READY.md`. Branch `arm/list-B-walk-retry-2026-12-22`.
+
+## 2026-12-22: the counts of the four cut days, read again
+
+The table "four observed days with the stop cut in" on card [ESU](ESU-EPOCH-SCHEDULE-UNION.md) and the counts taken from it were read with accumulator starts put together from the ring fix's own rows. Since 2026-12-22 the reader takes the starts and the angles from the
+network's own trace (`network_windup_arcs.csv`). Read so, the four days give (`cut/TABLE_traced.txt`):
+
+| link-epochs at another integer than the uncut day, 03:00 to 06:00 | 146 | 147 | 154 | 155 | all | on card ESU |
+|---|---|---|---|---|---|---|
+| the stop's keys off | **9** | 917 | 767 | 5 | **1,698** | 1,754 |
+| the walk alone | 0 | 264 | 0 | 0 | 264 | the same |
+| walk and test | 1 | 78 | 337 | 0 | 416 | the same |
+| with the clock rule | 1 | 78 | 336 | 0 | 415 | the same |
+| with the remedy | 1 | 77 | 2 | 0 | 80 | the same |
+| every link released | **0** | 461 | 581 | 56 | **1,098** | 1,099 |
+| the same with card ZSS's three keys | **0** | 147 | 0 | 56 | **203** | 204 |
+
+The bar the forecasts took from the last row is therefore 203 and not 204. No verdict changes. The links kept at 03:00:00 unlike the uncut day (20 of 492 with the keys off, 0 of 519 with the walk alone, 1 of 835 with both) stand.
+
+## 2026-12-22: what would have seen URUM's wrong integer
+
+Card [ZSS2](ZSS2-CLOCKS-HELD-THROUGH-A-PIVOT-CHANGE.md) reads day 154 with its own check of a station's stated covariance: the check does not name URUM at any of the 130 epochs with the wrong integer. It asks whether a step invents information, and here the integer is wrong and the
+accuracy follows from it. The wet delay's own size would show it at once: 1.98 m, where a bound of 0.60 m is crossed 7 times in the 16 observed networks of the record, all within 13 minutes of a start.
+
+| row | what | state |
+|---|---|---|
+| S3 | A bound on the size of a station's wet delay after a stop, as a second look at the integers the joint test kept | not built. Read on the runs (`zwd_size.py`), stated sigma under 0.10 m, from 03:00 on: without the remedy 109 of 19,064 station-epochs of day 154 are past 0.60 m; with it 0 of 76,611 on the four days, the largest 0.41 m |
+
+## 2026-12-22: a stop of every station on the files as armed
+
+Four networks on m1222r50e, all exit 0: 2026 days 146, 147, 154 and 155, two systems, the hour 02:00:00 to 02:59:30 taken out of every station's file, the earthquake response (list B), the walk and the second try of a station's test armed.
+Forecast frozen at 09:15:02, before the first run (`FORECAST_armed_stop_FROZEN_20261222_091502.md`). Twins without list B and the retry: `_rap_NSm_AS<day>_w`.
+
+**The earthquake response takes the return for an earthquake.** It opens 18 of 54, 16 of 53, 13 of 53 and 16 of 53 stations, all at 03:00:00, the first epoch back: route A 58, route B 5 (SGOC, CHUR, YKRO, HKSL, WROC), routes C and D none. None opens in the twins.
+Cause and mend belong to the response's card, [SPC2](SPC2-EARTHQUAKE-RESPONSE-46B.md) (the spread that RAIM's station prominence is divided by collapses where the network gives up its held integers all at once).
+It is a matter of that one epoch: in the runs without the response none of the 12 and 17 stations over route A's bar at the return of days 154 and 146 is over it at any later epoch, and never three stations together (that session's reading, `gates/earthquake_r46/stop_d/out_later.txt`).
+
+| read | without the response, days 146 / 154 | as armed |
+|---|---|---|
+| held integers unlike the uncut day, 03:00 to 06:00 | 323 (all REYK E08, below) / 0 | 323 / 0 |
+| share of links held, 03:00 to 04:00 | 60.9 / 59.6 % | 58.4 / 54.4 % |
+| satellite clocks between satellites, as armed less without, 03:10 to 04:00, median | | 0.8 / 0.7 mm |
+| opened stations' height against the uncut day, first ten minutes, median and largest | 0.2 and 1 mm / 0.3 and 1 mm | 23 and 71 mm / 34 and 196 mm |
+| the same, 05:00 to 06:00 | 0.1 and 2 mm / 0.3 and 1 mm | 8.7 and 35 mm / 8.1 and 126 mm |
+| built-in receiver, first quarter hour | 449 / 612 mm | 450 / 610 mm |
+
+Two of the five stations opened by route B were taken out of the network afterwards: CHUR on day 147 for 63 minutes, HKSL on day 154 from 04:20 to the end.
+
+**REYK E08 on day 146: the uncut day is the wrong one.** It holds (65, 168) from 01:29:30 with the near-null alarm on from 02:09 to 03:14 and again later. The runs with the walk alone decide the link afresh at 03:15:00 on (62, 164), one near-null step away, with fractions of 0.06 and 0.08.
+The joint test would keep the old integer through the stop. So a link that agrees with the uncut day is not thereby right, and here keeping is the worse answer.
+
+## 2026-12-22: the joint test with the earthquake response armed
+
+With the integers kept, route A stays quiet at the return: no station stands at its bar on days 146 and 154. The position screen does not. At 03:00:00 of day 154 it names five stations, and four of them are past the 2 cm of the response's route C (SGOC 3.2 cm, MAJU 2.3 cm, FFMJ 2.4 cm, HKSL 107 cm).
+Three make a group, so route C would open them. On day 146 two stand at the bar and no group is made (`screen_group.py`).
+
+The stations have not moved and their integers are those of the uncut day but for HKSL's. The screen's stated errors are too small for that one sweep. Its statistic has a median of 0.79 over the stations when the stated errors are right:
+
+| sweep of 03:00:00, median over the stations | day 154 | day 146 |
+|---|---|---|
+| uncut day | 0.80 | 0.81 |
+| the walk alone | 1.73 | 1.27 |
+| walk and joint test | 2.67 | 1.83 |
+
+At 03:05:00 it is 0.47 to 0.59 in all four. The displacements have no part in common (mean under 0.2 cm). At the first epoch back no phase level and no wet delay is carried, so every slow error of a link goes into the station's position; that this is the whole cause is not proven.
+
+**So the joint test is not to be armed beside the earthquake response before route C has an answer to such a sweep.** With GPS alone the same reading gives a group on days 147 and 154 too (`_rap_NSm_d147_t`, `_d154_t`); there the response is not armed.
+
+**An answer without a time limit, read at the desk** (126 runs, 10,268 sweeps): the sweep states by itself how short its errors are. For the question whether there is a group, every station's statistic is divided by a scale k of the sweep, at least 1; a group opens the stations at the bar as today.
+
+| group of three past 2 cm, and the third largest value on which it hangs (bar 10) | simulated earthquakes, first group | return after a stop | first hour | Oregon days 316, 318 |
+|---|---|---|---|---|
+| as today | 38 of 38; 16.0 and more | 3; up to 16.0 | 6; 11.2 | 2 |
+| k: median over all stations / 0.789 | 38; 10.9 and more | 0; up to 4.7 | 0; 9.9 | 2 |
+| **k: the same from the stations that do not stand out** | 38; 11.5 and more | 0; up to 4.7 | 6; 10.2 | 2 |
+| in the rows' stated noise, chi-square at 1 in 1,000 | 31 | 0 | 0 | 0 |
+
+The third row is the form taken (the trimming is the response's session's idea; forecast `FORECAST_trimmed_scale_FROZEN_20261222_124532.md`, held on every point; `sweep_trim.py`, `last/sweep_trim.txt`). It is chosen for an event that moves most of a network: such an event lifts the median over all stations itself.
+The 38 are runs of a few simulated events. The six groups of the first hour are one GPS-only bed and its copies, where the response is not armed. The form is frozen in `FORM_route_C_scale.md`.
+
+**Not tested:** an event that moves more than 20 of 60 stations. One such run, about 30 of 45 stations in Oregon, comes before the build is offered; the form is not adjusted on it. The build is the response's session's; the joint test's arming waits for it.
+
+## 2026-12-22: every user starts anew at a stop of the network, also one whose own data went on
+
+The design page said that such a user keeps its integers. It does not, and it loses them at the START of the stop. The card census named the case; read by this session on the kept runs (`gates/netstop_next_1221/user_keeps.py`, `marks_at_return.py`):
+
+- **At the first epoch without a stream:** 16 replay users with unbroken data and both systems on the simulator held 168 integers before the stop and none at its first epoch. `network.closed_loop.drop_unrecorded` (card
+  [USC](../user-ar/USC-USER-SATELLITE-WITHOUT-RECORD.md), armed 2026-11-23) leaves a satellite out 30 s after its last record and prunes its ambiguity and slant delay; at the return both are seeded afresh.
+- **At the return the product would take them a second time:** on days 146 and 154, after an hour, 120 to 124 of 124 phase counters step, with the walk alone and with both keys, while the phases moved 1.8 to 3.5 mm in the median.
+  The mark names the clock only (a carried clock older than 120 s is let go); the scope in force, `network.disc_mark_scope` `sat`, steps every channel of the satellite.
+- **What it takes to change:** a rule of the user that suspends its ambiguities in place of pruning them, and marks that step the channel they name. Either alone gives nothing. It belongs to one design on the user's side.
+- **What the joint test gives a user today is time:** the first held integers after the stop came back after 26 minutes in place of 48 (middle of 16 users, two systems, simulator).

@@ -1,668 +1,566 @@
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
-\section{Site Displacement and Geophysical Corrections}\label{sec:sitedisp}
+\section{Site displacement}\label{sec:sitedisp}
 % ============================================================
-%  Geophysical station-position displacements applied to the
-%  receiver coordinate BEFORE the geometric range is formed.
+%  Movements of the crust at a receiver: solid Earth tide, ocean
+%  tide loading, pole tide, ocean pole tide, atmospheric tide.
+%  Each is a modeled displacement, projected on the line of sight
+%  and added to the modeled range.
 % ============================================================
+\providecommand{\disp}{\bm{d}}                       % displacement of a site, Earth-fixed (m)
+\providecommand{\dispSET}{\disp_{\mathrm{SET}}}      % solid Earth tide
+\providecommand{\dispOTL}{\disp_{\mathrm{OTL}}}      % ocean tide loading
+\providecommand{\dispPT}{\disp_{\mathrm{PT}}}        % pole tide
+\providecommand{\dispOPT}{\disp_{\mathrm{OPT}}}      % ocean pole tide
+\providecommand{\dispAPL}{\disp_{\mathrm{APL}}}      % atmospheric tide
 
-% --- Doc-local symbols ---------------------------------------------------
-\newcommand{\disp}{\bm{d}}                       % 3D ECEF site displacement (m)
-\newcommand{\dispSET}{\disp_{\mathrm{SET}}}      % solid Earth tide displacement
-\newcommand{\dispOTL}{\disp_{\mathrm{OTL}}}      % ocean tidal loading displacement
-\newcommand{\dispPT}{\disp_{\mathrm{PT}}}        % (solid) pole tide displacement
-\newcommand{\dispOPT}{\disp_{\mathrm{OPT}}}      % ocean pole tide displacement
-\newcommand{\dispAPL}{\disp_{\mathrm{APL}}}      % atmospheric pressure loading
-% \leftmoon is not provided by the math packages loaded in gnssreport.sty
-% (amsmath/amssymb/amsthm/mathtools/bm); define a doc-local Moon glyph so the
-% Sun/Moon body-tide notation is self-contained without wasysym/marvosym.
-\newcommand{\leftmoon}{\mathrm{m}}               % Moon symbol (paired with \odot)
-\newcommand{\rxsun}{\bm{r}^{\odot}}              % geocentric Sun position
-\newcommand{\rxmoon}{\bm{r}^{\leftmoon}}         % geocentric Moon position
-\newcommand{\loveh}{h}                              % degree-2 Love number
-\newcommand{\shidal}{l}                              % degree-2 Shida number
-\newcommand{\geolat}{\varphi}                    % (geocentric or geodetic) latitude
-\newcommand{\geolon}{\lambda}                    % longitude
-\newcommand{\unitup}{\hat{\bm{u}}}               % local radial / up unit vector
-\newcommand{\polem}[1]{m_{#1}}                   % polar-motion wobble m1,m2
-
-The receiver coordinate that enters \dcref{eq:los}{the line-of-sight
-construction} and \dcref{eq:geom-linear}{the linearised geometric range}
-of the Foundations document is not the instantaneous position of the
-crust.  It is the conventional tide-free station position, to which the
-IGS/ITRF products are referenced, plus a sum of \emph{a~priori}
-geophysical corrections.  Each correction is a modelled 3D displacement
-$\disp(t)$ of the antenna reference point.  The ARP is the position
-state, which the engine obtains from the RINEX monument and the header
-eccentricity (\dcref{sec:frame-arp}{the marker/ARP section of the
-Coordinate Frames document}).  None of the corrections is estimated.
-All are computed from the a~priori position (good to centimetres), the
-Sun and Moon ephemerides, and the Earth-orientation parameters.  They
-are then projected onto the line of sight and added to the modelled
-range.  This document derives the models as the IERS~2010 conventions
-\cite{iers2010} intend them, so it can be used to settle questions of
-sign and phase in the implementation.
-
-Write the corrected receiver position as
+The crust under a receiver moves by decimeters within a day, mostly because the Moon and the Sun deform the Earth. The
+position state does not follow this motion. It holds the position $\rxpos_0$ that the antenna reference point would have
+without any tide (\dcref{sec:frame-arp}{the section on the antenna reference point}). This is the \emph{conventional
+tide-free} position of the International Terrestrial Reference Frame. The engine models the motion as the sum of five
+displacements and estimates none of them:
 \begin{equation}
-\rxpos = \rxpos_0 + \dispSET + \dispOTL + \dispPT + \dispOPT + \dispAPL ,
+\rxpos = \rxpos_0 + \dispSET + \dispOTL + \dispPT + \dispOPT + \dispAPL .
 \label{eq:sitedisp-sum}
 \end{equation}
-with $\rxpos_0$ the conventional a~priori position and each $\disp$ an
-ECEF vector of millimetres to decimetres.  The five terms are:
-\begin{itemize}
-\item the solid Earth tide $\dispSET$, the largest, up to $\sim\!30$~cm
-      radially;
-\item ocean tidal loading $\dispOTL$, centimetres near coasts;
-\item the solid (rotational-deformation) pole tide $\dispPT$, below a
-      centimetre to a centimetre, secular plus Chandler;
-\item the ocean pole tide $\dispOPT$, below a millimetre to
-      $\sim\!2$~mm;
-\item atmospheric pressure loading $\dispAPL$, $2$--$20$~mm.
-\end{itemize}
-Only the sun-synchronous $S_1/S_2$ thermal-tide part of the atmospheric
-loading is modelled.  The non-tidal (synoptic) part is a known gap
-(\Cref{sec:sitedisp-apl}).  All five are computed in
-\texttt{src/core/corrections/GnssCorrections.cpp} and
-\texttt{src/core/corrections/OceanTideModel.cpp}.  The LOS projection
-and the summation into the modelled range are in
-\texttt{src/core/model/ModelGeometry.cpp} and
-\texttt{src/core/model/PppModel.cpp}.  Each term has a config flag
-(\texttt{enable\_solid\_earth\_tide}, \texttt{enable\_ocean\_tide\_loading},
-\texttt{enable\_pole\_tide}, \texttt{enable\_ocean\_pole\_tide},
-\texttt{enable\_atmospheric\_loading}, all under
-\texttt{model\_corrections}).  With a flag off, that term is
-a zero vector.  The loader defaults are the solid Earth tide, ocean tidal
-loading and the pole tide on, and the ocean pole tide and the atmospheric
-loading off; ocean tidal loading without a coefficient source is a zero
-vector (\Cref{sec:sitedisp-otl-coeffs}).  The real-data reference
-configuration \texttt{config/golden/golden\_field\_refound.json} arms the
-solid tide, the pole tide and ocean tidal loading with its three
-extensions (\Cref{sec:sitedisp-otl}); the simulated-network reference
-configuration \texttt{config/golden/golden\_sim\_refound.json} leaves
-ocean loading off, because the simulated data carry none.
+Each displacement is a vector in the Earth-fixed frame. Where a model gives local components,
+\dcref{eq:frame-enu}{the rotation of the local frame} turns them into this frame. The models follow the IERS Conventions
+\cite{iers2010}, called the Conventions below. \Cref{tab:sitedisp-terms} compares the five terms, and
+\Cref{tab:sitedisp-settings} at the end of the chapter gives their settings. A key without a prefix belongs to
+\texttt{model\_corrections}.
 
-\subsection{Sign convention and projection into the range}
-\label{sec:sitedisp-projection}
-
-Every displacement is projected onto the unit line of sight before it
-enters the modelled range.  Let
-$\los = (\satpos - \rxpos)/\lVert\satpos-\rxpos\rVert$ be the
-receiver-to-satellite unit vector (the convention of
-\dcref{eq:los}{the Foundations LOS equation}; see
-\texttt{ModelGeometry.cpp} where \texttt{los = (sat\_pos - rx\_pos)/range}).
-A site displacement $\disp$ changes the geometric range by its component
-along the line of sight.  The range shortens when the antenna moves
-\emph{toward} the satellite.  The scalar correction added to the
-modelled range is
-\begin{empheq}[box=\fbox]{equation}
-\delta\rho \;=\; \disp\cdot(-\los) \;=\; \disp\cdot\frac{\rxpos-\satpos}{\lVert\rxpos-\satpos\rVert},
-\label{eq:sitedisp-projection}
-\end{empheq}
-so a displacement toward the satellite (a positive component along
-$\los$) gives $\delta\rho<0$.  The ocean-loading, atmospheric-loading,
-and pole-tide projections use this form
-(\texttt{Geometry::computeSatelliteGeometry}: \texttt{otl\_corr = otl\_ecef.dot(-los)},
-\texttt{apl\_corr = apl\_ecef.dot(-los)};
-\texttt{PppModel::computePoleTideProjection}: \texttt{pole\_tide\_ecef.dot(-los)}), and the
-modelled range adds them in (\texttt{PppModel::computeBaseModeledValue}
-return sums \texttt{+ otl\_corr + apl\_corr + solid\_tide} and the pair
-processors add \texttt{+ pole\_tide\_corr}).
-The solid-Earth-tide helper does its own projection with the same vector
-$(\rxpos-\satpos)/\lVert\rxpos-\satpos\rVert$
-(\texttt{GnssCorrections.cpp}, \texttt{computeSolidEarthTide}:
-\texttt{los = (receiver\_pos - sat\_pos)/rho\_norm}, then
-\texttt{disp.dot(los)}), so all the tide terms use one sign convention.
-The rest of this document gives each model as a 3D ECEF (or local)
-displacement $\disp$ and leaves \Cref{eq:sitedisp-projection} implicit.
-
-The Sun and Moon positions $\rxsun,\rxmoon$ on which the body tides
-depend, and the ECI$\leftrightarrow$ECEF rotation and Earth-orientation
-parameters they require, come from
-\texttt{src/core/model/Planetary.cpp} and are documented in
-\dcref{sec:frames}{the Coordinate Frames and Time Systems document}.
-Here $\rxsun,\rxmoon$ are given geocentric ECEF vectors.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Displacement & Symbol & Cause & Vertical size & Input \\
+\midrule
+% attraction of the Moon and the Sun
+Solid Earth tide & $\dispSET$ & attraction of Moon and Sun & up to \SI{0.4}{m} & their positions \\
+Ocean tide loading & $\dispOTL$ & weight of the ocean tides & centimeters near a coast & station coefficients \\
+% motion of the rotation axis
+Pole tide & $\dispPT$ & motion of the rotation axis & up to \SI{1}{cm} & pole coordinates \\
+Ocean pole tide & $\dispOPT$ & ocean water following the axis & up to \SI{2}{mm} & pole coordinates, \\
+ & & & & station coefficients \\
+% heat of the Sun
+Atmospheric tide & $\dispAPL$ & daily pressure waves & about \SI{1.5}{mm} & station coefficients \\
+\bottomrule
+\end{tabular}
+\caption{The five displacements of a station.}
+\label{tab:sitedisp-terms}
+\end{table}
 
 % ============================================================
-\subsection{Solid Earth tide (IERS 2010, Steps 1 + 2)}
-\label{sec:sitedisp-set}
+\subsection{Projection on the line of sight}\label{sec:sitedisp-projection}
 
-The solid Earth tide is the elastic deformation of the whole Earth under
-the lunisolar tide-generating potential.  The implementation is a port
-of the IERS Conventions \texttt{dehanttideinel} routine \cite{iers2010}
-and has two steps.  Step~1 is evaluated in the time domain from the
-instantaneous Sun and Moon geometry.  Step~2 is a frequency-domain
-correction for the few constituents whose Love and Shida numbers differ
-from the nominal degree-2 values.  \textbf{The whole Step~1+2 block is
-validated against reference values}: it reproduces the official IERS
-\texttt{dehanttideinel} test vector and the in-tree POINT reference to
-below a millimetre, cross-checked by
-\texttt{scripts/solid\_tide\_reference.py}
-(\texttt{GnssCorrections.cpp}, \texttt{computeSolidEarthTideDisplacement} and
-the \texttt{SolidEarthTideTest} suite).  The permanent (zero-frequency)
-tide is \emph{retained}, so the corrected coordinate is conventional
-tide-free, as in IGS/ITRF (see the routine's header comment).
+A displacement changes the range by its component along the line of sight. With the unit vector $\los$ from the receiver
+to the satellite (\dcref{eq:los}{the line-of-sight equation}), the modeled range changes by
+\begin{empheq}[box=\fbox]{equation}
+\delta\rho = \disp\cdot(-\los) = \disp\cdot\frac{\rxpos-\satpos}{\lVert\rxpos-\satpos\rVert} .
+\label{eq:sitedisp-projection}
+\end{empheq}
+A displacement toward the satellite shortens the range. The engine computes the range and the line of sight at
+$\rxpos_0$ and adds $\delta\rho$ of every displacement to the modeled value of each code and phase. This neglects a
+second-order term below \SI{1e-8}{m}.
 
-\subsubsection{Step 1: in-phase degree 2 and 3}
+For a receiver with a filter, $\rxpos_0$ is the position state. For the reference station of a baseline it is the fixed
+coordinate, and for a network station the held coordinate (\dcref{sec:net-stations}{the chapter on station tests}). The
+engine applies the displacements of each receiver before it forms a difference between satellites or receivers
+(\dcref{sec:diff}{the chapter on differences}). Only the errors of the models therefore remain in a difference, and
+nearby receivers share most of them.
 
-For each tide-raising body $b\in\{\odot,\leftmoon\}$ at geocentric
-position $\bm{r}^b$ ($r_b=\lVert\bm{r}^b\rVert$) and the station at
-$\rxpos_0$ ($r=\lVert\rxpos_0\rVert$, geocentric latitude $\geolat$ via
-direction cosines), the degree-2 in-phase displacement is built from the
-cosine of the body zenith angle
-$\cos Z_b = \hat{\rxpos}_0\cdot\hat{\bm{r}}^b$ and a body scale factor
+The engine sets an implausibly large displacement to zero. The limit is \SI{0.5}{m} for the ocean tide loading,
+\SI{5}{cm} for the sum of the two pole tides, and \SI{1}{cm} for the atmospheric tide. The solid Earth tide has no
+limit.
+
+\paragraph{Time scale.}
+The phase angles of the tides, called \emph{arguments} below, depend on universal time. The models use GPS time in its
+place. GPS time has been \SI{18}{s} ahead of UTC since 2017, which advances a diurnal argument by $0.075^\circ$ and a
+semidiurnal one by $0.15^\circ$. This changes a displacement by less than 0.3\,\%. The ocean tide loading uses UTC when
+\texttt{otl\_nodal\_corrections} is on (\Cref{sec:sitedisp-otl-nodal}).
+\codenote{\texttt{Geometry::computeSatelliteGeometry} in \texttt{model/ModelGeometry.cpp},
+\texttt{PppModel::computeBaseModeledValue} and \texttt{PppModel::computePoleTideProjection} in
+\texttt{model/PppModel.cpp}, sum with the pole tides in \texttt{model/PppModelObservableForming.cpp}}
+
+% ============================================================
+\subsection{Solid Earth tide}\label{sec:sitedisp-set}
+
+The attraction of the Moon and the Sun deforms the whole Earth. The model uses the harmonics of degree 2 and 3 of the
+tide-generating potential. For each degree $n$, the Love number $h_n$ scales the radial response of the Earth, and the
+Shida number $l_n$ scales the horizontal one. The engine follows the IERS routine \texttt{dehanttideinel} (Section 7.1.1
+of the Conventions), which works in two steps. The first step computes the displacement from the positions of the two
+bodies and from nominal Love and Shida numbers. The second step corrects single frequencies of the tide, called
+\emph{lines}, at which the response differs from the nominal one.
+
+In this section $\geolat$ is the geocentric latitude of the station and $\geolon$ its longitude. The radial direction is
+that of $\rxpos_0$. The displacement includes the permanent part of the tide, because $\rxpos_0$ is the position without
+any tide.
+
+\subsubsection{First step: Moon and Sun}\label{sec:sitedisp-set-first}
+
+The index $b$ stands for the Sun ($\odot$) or the Moon ($\mathrm{m}$), and $\bm{r}^b$ is the geocentric position of this
+body at the distance $r_b$. The zenith angle $Z_b$ of the body is the angle between $\bm{r}^b$ and $\rxpos_0$. A hat
+marks a unit vector, so $\cos Z_b = \hat{\rxpos}_0\cdot\hat{\bm{r}}^b$. The tide that the body raises has the strength
 \begin{equation}
-\mathrm{fac}_b \;=\; \frac{M_b}{M_\oplus}\,R_e\left(\frac{R_e}{r_b}\right)^{3},
+\mathrm{fac}_b = \frac{M_b}{M_\oplus}\,R_e\left(\frac{R_e}{r_b}\right)^{3} .
 \label{eq:sitedisp-set-fac}
 \end{equation}
-with $R_e = 6378136.55$~m and mass ratios $M_\odot/M_\oplus = 332945.943062$,
-$M_\leftmoon/M_\oplus = 0.012300034$
-(\texttt{GnssCorrections.cpp} tide-helper constants
-\texttt{kTideRe}/\texttt{kTideMassRatioSun}/\texttt{kTideMassRatioMoon}).  The radial and
-tangential weights are
-\begin{align}
-p_2^b &= 3\!\left(\tfrac{\loveh_2}{2} - \shidal_2\right)\cos^2 Z_b - \tfrac{\loveh_2}{2},
-\label{eq:sitedisp-set-p2}\\
-x_2^b &= 3\,\shidal_2 \cos Z_b ,
-\label{eq:sitedisp-set-x2}
-\end{align}
-(\texttt{GnssCorrections.cpp}, \texttt{computeSolidEarthTideDisplacement}), where $\loveh_2,\shidal_2$ are the
-\emph{latitude-dependent} degree-2 Love and Shida numbers of IERS
-Eq.~7.2,
-\begin{equation}
-\loveh_2 = 0.6078 - 0.0006\,(1 - \tfrac{3}{2}\cos^2\!\geolat),\qquad
-\shidal_2 = 0.0847 + 0.0002\,(1 - \tfrac{3}{2}\cos^2\!\geolat)
-\label{eq:sitedisp-set-love}
-\end{equation}
-(\texttt{GnssCorrections.cpp}, \texttt{computeSolidEarthTideDisplacement}).  An analogous degree-3 term
-uses fixed $\loveh_3=0.292,\ \shidal_3=0.015$ (\texttt{kTideH3}/\texttt{kTideL3}) and
-$\mathrm{fac}_b^{(3)} = \mathrm{fac}_b\,(R_e/r_b)$
-(same routine).  The Step-1
-in-phase displacement sums the radial weight along the station unit
-vector and the tangential weight along each body's unit vector:
+Here $R_e = \SI{6378136.55}{m}$ is the equatorial radius of the Earth. The ratio of the masses $M_b/M_\oplus$ is
+$332945.943062$ for the Sun and $0.012300034$ for the Moon. The strength is about \SI{0.16}{m} for the Sun and
+\SI{0.36}{m} for the Moon. The displacement in phase with the force has one part along the vector to the body and one
+part along the vector to the station:
 \begin{empheq}[box=\fbox]{equation}
-\dispSET^{(1)} = \sum_{b\in\{\odot,\leftmoon\}}\!\mathrm{fac}_b\!\left(
-   x_2^b\,\hat{\bm{r}}^b + p_2^b\,\hat{\rxpos}_0\right)
-   \;+\; (\text{degree-3 analogue}),
+\dispSET^{(1)} = \sum_{b\in\{\odot,\mathrm{m}\}} \mathrm{fac}_b\Bigl[\,
+   x_2^b\,\hat{\bm{r}}^b + p_2^b\,\hat{\rxpos}_0
+   + \frac{R_e}{r_b}\,\bigl(x_3^b\,\hat{\bm{r}}^b + p_3^b\,\hat{\rxpos}_0\bigr)\Bigr] .
 \label{eq:sitedisp-set-step1}
 \end{empheq}
-matching the per-component accumulation in
-\texttt{computeSolidEarthTideDisplacement}.
-
-\subsubsection{Step 1: out-of-phase anelasticity and the $L^1$ term}
-
-Mantle anelasticity makes the diurnal and semidiurnal degree-2 Love
-numbers complex; the small imaginary parts produce out-of-phase
-displacements \texttt{ST1IDIU} (diurnal, $\delta\loveh=-0.0025$,
-$\delta\shidal=-0.0007$) and \texttt{ST1ISEM} (semidiurnal,
-$\delta\loveh=-0.0022$, $\delta\shidal=-0.0007$)
-(\texttt{GnssCorrections.cpp}, helpers \texttt{st1Diurnal}, \texttt{st1SemiD}).  The latitude ($L^1$)
-dependence of the Love numbers contributes a horizontal-only correction
-\texttt{ST1L1} with $l^{(1)}_{\mathrm{diu}}=0.0012$,
-$l^{(1)}_{\mathrm{sem}}=0.0024$
-(helper \texttt{st1L1}).  These three helpers
-return local radial/north/east
-displacements rotated into ECEF and are added to
-\Cref{eq:sitedisp-set-step1} inside \texttt{computeSolidEarthTideDisplacement}.
-Their trigonometric forms follow the IERS reference and are not
-reproduced here.
-
-\subsubsection{Step 2: frequency dependence (Doodson tables)}
-
-Step~2 corrects the constituents whose actual Love numbers differ from
-the nominal degree-2 value, summing harmonic terms keyed by the Doodson
-fundamental arguments.  The astronomical arguments
-$\tau,s,h,p,N',p_s$ (lunar time, Moon/Sun mean longitudes, lunar
-perigee, negative node, solar perigee) are polynomials in Julian
-centuries $T$ from J2000, with the $15^\circ/\mathrm{hr}$ Earth-rotation
-term entering $\tau$ through the fractional UT hour $H$:
+The weights of degree 2 and of degree 3 are
 \begin{align}
-s   &= 218.31664563^\circ + 481267.88194\,T - 0.0014663889\,T^2 + \ldots,
+p_2^b &= 3\Bigl(\tfrac{h_2}{2} - l_2\Bigr)\cos^2 Z_b - \tfrac{h_2}{2},
+\label{eq:sitedisp-set-p2}\\
+x_2^b &= 3\,l_2 \cos Z_b ,
+\label{eq:sitedisp-set-x2}\\
+p_3^b &= \tfrac{5}{2}\,(h_3 - 3\,l_3)\cos^3 Z_b + \tfrac{3}{2}\,(l_3 - h_3)\cos Z_b , \nonumber\\
+x_3^b &= \tfrac{3}{2}\,l_3\,(5\cos^2 Z_b - 1) .
+\label{eq:sitedisp-set-deg3}
+\end{align}
+The Love and Shida numbers of degree 2 depend on the latitude:
+\begin{equation}
+h_2 = 0.6078 - 0.0006\,(1 - \tfrac{3}{2}\cos^2\!\geolat),\qquad
+l_2 = 0.0847 + 0.0002\,(1 - \tfrac{3}{2}\cos^2\!\geolat) .
+\label{eq:sitedisp-set-love}
+\end{equation}
+Those of degree 3 are $h_3 = 0.292$ and $l_3 = 0.015$. Degree 3 contributes up to about \SI{2}{mm}.
+
+Analytic series give the positions of the two bodies (\dcref{sec:frame-sunmoon}{the section on the Sun and the Moon}).
+By default their directions contain an error that changes the tide by up to \SI{4}{mm}.
+\texttt{estimation.enable\_sun\_frame\_correction} removes this error.
+
+\paragraph{Anelasticity and latitude.}
+The mantle is not perfectly elastic, so its response lags behind the force. Small out-of-phase parts $\delta h$ and
+$\delta l$ of the degree-2 numbers describe this lag. A further number $l^{(1)}$ describes how the horizontal response
+changes with latitude. \Cref{tab:sitedisp-set-out} gives the terms that these numbers add for a body $b$. The angle
+$\eta_b = \geolon - \geolon_b$ in the table is the longitude of the station relative to the body. Each entry multiplies
+the factor of its band, $F^{(1)}_b$ for the diurnal and $F^{(2)}_b$ for the semidiurnal band:
+\begin{equation}
+F^{(1)}_b = \tfrac{3}{2}\,\mathrm{fac}_b\,\sin 2\geolat_b , \qquad
+F^{(2)}_b = \tfrac{3}{2}\,\mathrm{fac}_b\,\cos^2\geolat_b .
+\label{eq:sitedisp-set-species}
+\end{equation}
+Here $\geolat_b$ and $\geolon_b$ are the geocentric latitude and the longitude of the body. The displacement is the sum
+over the Moon and the Sun, and no term exceeds about \SI{1}{mm}.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Band & Constants & Radial & North & East \\
+\midrule
+% out-of-phase parts of the degree-2 numbers
+\multicolumn{5}{@{}l}{\emph{Lag of the mantle}} \\
+diurnal & $\delta h=-0.0025$, $\delta l=-0.0007$
+  & $-\tfrac12\,\delta h\sin2\geolat\sin\eta_b$
+  & $-\delta l\cos2\geolat\sin\eta_b$
+  & $-\delta l\sin\geolat\cos\eta_b$ \\
+semidiurnal & $\delta h=-0.0022$, $\delta l=-0.0007$
+  & $-\tfrac12\,\delta h\cos^2\!\geolat\sin2\eta_b$
+  & $\tfrac12\,\delta l\sin2\geolat\sin2\eta_b$
+  & $-\delta l\cos\geolat\cos2\eta_b$ \\
+\addlinespace
+% latitude dependence
+\multicolumn{5}{@{}l}{\emph{Change of the horizontal response with latitude}} \\
+diurnal & $l^{(1)}=0.0012$ & none
+  & $-l^{(1)}\sin^2\!\geolat\cos\eta_b$
+  & $l^{(1)}\sin\geolat\cos2\geolat\sin\eta_b$ \\
+semidiurnal & $l^{(1)}=0.0024$ & none
+  & $-\tfrac12\,l^{(1)}\sin2\geolat\cos2\eta_b$
+  & $-l^{(1)}\sin^2\!\geolat\cos\geolat\sin2\eta_b$ \\
+\bottomrule
+\end{tabular}
+\caption{Terms of anelasticity and latitude for one body.}
+\label{tab:sitedisp-set-out}
+\end{table}
+
+\subsubsection{Second step: tidal lines}\label{sec:sitedisp-set-second}
+
+The response of the Earth changes with the frequency of a line, most strongly near one cycle per day. The second step
+therefore corrects 36 lines. The argument of a line combines six astronomical angles. One is the mean lunar time $\tau$,
+which follows the rotation of the Earth. Four are mean longitudes: $s$ of the Moon, $h$ of the Sun, $p$ of the lunar
+perigee, and $p_s$ of the solar perigee. The last is $N'$, the longitude of the lunar node with the opposite sign. Each
+angle is a polynomial in $T$, the Julian centuries since J2000, and $\tau$ also contains the hour of the day $H$. The
+longitude of the Moon and the lunar time are
+\begin{align}
+s   &= 218.31664563^\circ + 481267.88194^\circ\,T - 0.0014663889^\circ\,T^2 + \ldots,
 \label{eq:sitedisp-doodson-s}\\
-\tau &= 15^\circ\! H + 280.4606184^\circ + 36000.7700536\,T + \ldots - s,
+\tau &= 15^\circ H + 280.4606184^\circ + 36000.7700536^\circ\,T + \ldots - s .
 \label{eq:sitedisp-doodson-tau}
 \end{align}
-with the remaining $h,p,N',p_s$ polynomials given to fourth order in
-\texttt{GnssCorrections.cpp} (\texttt{computeAngles}).  For
-each table line the phase is
-$\theta = \tau + n_s s + n_h h + n_p p + n_{N'}N' + n_{p_s}p_s
-(+\,\geolon$ for diurnal$)$ and the in-/out-of-phase radial and
-tangential amplitudes (millimetres) are applied with a latitude weight.
+The terms before $-s$ equal Greenwich mean sidereal time plus half a turn. After the routine has formed $\tau$, it adds
+the general precession in longitude, $1.396971278^\circ\,T + \ldots$, to $s$.
 
-\paragraph{Diurnal band (Table 7.3a).}  Thirty-one lines, dominated by
-$K_1$ and $P_1$ (\texttt{GnssCorrections.cpp}, \texttt{st2Diurnal}).  The
-displacement for one line is
+\paragraph{Diurnal lines.}
+The routine corrects 31 lines with periods near one day, and Table 7.3a of the Conventions shows the largest of them. A
+line with the multipliers $n$ has the argument $\chi = \tau + n_s s + n_h h + n_p p + n_{N'}N' + n_{p_s}p_s + \geolon$
+and adds
 \begin{equation}
 \begin{aligned}
-\delta R &= (A^{\mathrm{in}}_R\sin\theta + A^{\mathrm{out}}_R\cos\theta)\,
-            2\sin\geolat\cos\geolat, \\
-\delta N &= (A^{\mathrm{in}}_T\sin\theta + A^{\mathrm{out}}_T\cos\theta)\,
-            \cos 2\geolat, \\
-\delta E &= (A^{\mathrm{in}}_T\cos\theta + A^{\mathrm{out}}_T\sin\theta)\,
-            \sin\geolat,
+\delta R &= (A^{\mathrm{in}}_R\sin\chi + A^{\mathrm{out}}_R\cos\chi)\,\sin 2\geolat, \\
+\delta N &= (A^{\mathrm{in}}_T\sin\chi + A^{\mathrm{out}}_T\cos\chi)\,\cos 2\geolat, \\
+\delta E &= (A^{\mathrm{in}}_T\cos\chi - A^{\mathrm{out}}_T\sin\chi)\,\sin\geolat
 \end{aligned}
 \label{eq:sitedisp-step2diu}
 \end{equation}
-(\texttt{st2Diurnal}), summed over the table and
-rotated radial/north/east $\to$ ECEF.  The reference amplitudes (mm)
-include $K_1: (12.00,\,-0.80,\,-0.67,\,-0.03)$ and
-$P_1: (-1.23,\,-0.07,\,0.06,\,0.01)$ in the order
-$(A^{\mathrm{in}}_R, A^{\mathrm{out}}_R, A^{\mathrm{in}}_T, A^{\mathrm{out}}_T)$
-(the \texttt{st2Diurnal} table \texttt{T}).
+in the radial, north, and east directions. Here $A^{\mathrm{in}}$ and $A^{\mathrm{out}}$ are the in-phase and
+out-of-phase amplitudes of the line, with the index $R$ for the radial and $T$ for the horizontal part. The line K1 has
+the largest amplitude, \SI{12}{mm} in the radial part.
+\deviation{Without \texttt{model\_corrections.solid\_tide\_iers\_2007\_sign} (default off, on in the field reference configurations) the code gives the term
+$A^{\mathrm{out}}_T\sin\chi$ in $\delta E$ the opposite sign. This changes the east component by at most \SI{0.16}{mm}.}
 
-\paragraph{Long-period band (Table 7.3b).}  Five zonal lines, with no
-longitude or $\tau$ dependence and no east component
-(\texttt{GnssCorrections.cpp}, \texttt{st2Lon}).  The radial weight is the
-zonal Legendre form $(3\sin^2\!\geolat - 1)/2$ and the north weight is
-$\sin 2\geolat$:
+\paragraph{Long-period lines.}
+Five lines have periods from two weeks to 18.6 years and amplitudes below \SI{0.5}{mm} (Table 7.3b). Their argument
+contains neither $\tau$ nor $\geolon$, so they have no east component:
 \begin{equation}
-\delta R = (A^{\mathrm{in}}_R\cos\theta + A^{\mathrm{out}}_R\sin\theta)\,
-           \frac{3\sin^2\!\geolat - 1}{2},\qquad
-\delta N = (A^{\mathrm{in}}_T\cos\theta + A^{\mathrm{out}}_T\sin\theta)\,
-           \sin 2\geolat,
+\delta R = (A^{\mathrm{in}}_R\cos\chi + A^{\mathrm{out}}_R\sin\chi)\,\frac{3\sin^2\!\geolat - 1}{2},\qquad
+\delta N = (A^{\mathrm{in}}_T\cos\chi + A^{\mathrm{out}}_T\sin\chi)\,\sin 2\geolat .
 \label{eq:sitedisp-step2lon}
 \end{equation}
-(\texttt{st2Lon}).  The full solid-tide
-displacement is
-$\dispSET = \dispSET^{(1)} + \mathrm{ST1IDIU} + \mathrm{ST1ISEM}
-+ \mathrm{ST1L1} + \mathrm{STEP2DIU} + \mathrm{STEP2LON}$
-(\texttt{computeSolidEarthTideDisplacement}).
+The solid Earth tide $\dispSET$ is the sum of $\dispSET^{(1)}$, the terms of \Cref{tab:sitedisp-set-out}, and all lines.
+\codenote{\texttt{computeSolidEarthTideDisplacement}, \texttt{st1Diurnal}, \texttt{st1SemiD}, \texttt{st1L1},
+\texttt{st2Diurnal}, \texttt{st2Lon}, and \texttt{computeAngles} in \texttt{corrections/GnssCorrections.cpp}}
 
 % ============================================================
-\subsection{Ocean tidal loading (OTL)}
-\label{sec:sitedisp-otl}
+\subsection{Ocean tide loading}\label{sec:sitedisp-otl}
 
-Ocean tidal loading is the elastic response of the crust to the moving
-mass of the ocean tides.  It reaches centimetres near coasts and is
-computed as a harmonic sum over the eleven principal
-constituents M2, S2, N2, K2, K1, O1, P1, Q1, Mf, Mm, Ssa
-(\texttt{OceanTideModel.hpp}, \texttt{OTL\_CONSTITUENT\_NAMES}).  No admittance
-interpolation to minor constituents is applied.  Each
-constituent $k$ contributes, on each local component
-$c\in\{\text{up},\text{west},\text{south}\}$,
+The ocean tides shift the weight of the water, and the crust bends under it (Section 7.1.2 of the Conventions). The
+model sums eleven \emph{constituents}, each with one period: M2, S2, N2, K2, K1, O1, P1, Q1, Mf, Mm, and Ssa. In the
+direction $c$, which is up, west, or south, $\dispOTL$ has the component
 \begin{empheq}[box=\fbox]{equation}
-dr_c(t) \;=\; \sum_{k=1}^{11} f_k(t)\,A_{c,k}\,\cos\!\big(\chi_k(t) + u_k(t) - \phi_{c,k}\big),
+dr_c(t) = \sum_{k=1}^{11} f_k(t)\,A_{c,k}\,\cos\!\big(\chi_k(t) + u_k(t) - \phi_{c,k}\big) .
 \label{eq:sitedisp-otl}
 \end{empheq}
-where $A_{c,k}$ is the station amplitude, $\phi_{c,k}$ the Greenwich
-phase lag, and $\chi_k(t)$ the astronomical argument (the
-eleven-constituent accumulation of
-\texttt{OceanTideModel::computeDisplacement}).  The nodal factor $f_k$
-and nodal phase $u_k$ are exactly $1$ and $0$ unless
-\texttt{model\_corrections.otl\_nodal\_corrections} is set
-(\Cref{sec:sitedisp-otl-nodal}), and the sum is then the original
-evaluation bit for bit.  The internal
-accumulation is in the $(\text{up},\text{west},\text{south})$ frame; the
-conversion to ENU is
-$(E,N,U)=(-\text{west},-\text{south},\text{up})$, then ENU$\to$ECEF
-(same routine).  A non-finite displacement, or one above \SI{0.5}{\metre},
-is replaced by zero.
+Here $\chi_k$ is the argument of constituent $k$ at Greenwich (\Cref{sec:sitedisp-otl-dw}). The station responds with
+the amplitude $A_{c,k}$ and lags behind this argument by the phase $\phi_{c,k}$. The factor $f_k$ and the angle $u_k$
+follow the lunar node (\Cref{sec:sitedisp-otl-nodal}). Up, west, and south are the components of a BLQ file, the format
+of the Onsala loading service. East is minus west, and north is minus south.
+\codenote{\texttt{OceanTideModel::computeDisplacement} in \texttt{corrections/OceanTideModel.cpp}}
 
-\subsubsection{Astronomical argument and the Doodson--Warburg phase bias}
-\label{sec:sitedisp-otl-dw}
+\subsubsection{Astronomical argument}\label{sec:sitedisp-otl-dw}
 
-The argument $\chi_k$ is assembled from Doodson multipliers
-$[\,\tau,s,h,p,N',p_s\,]$ acting on the variables
-$[\,\text{GMST}+\pi,\,s,\,h,\,p,\,N',\,p_s\,]$, themselves derived from
-the Delaunay fundamental arguments
-$s=F+\Omega,\ h=s-D,\ p=s-l,\ N'=-\Omega$
-(\texttt{OceanTideModel::computeTidalArguments}).  The BLQ Greenwich phase
-lags and the EOT20/FES complex coefficients are both referenced to a
-tide argument that carries a \emph{species-dependent Doodson--Warburg
-phase bias}.  For the diurnal band the bias is a quarter cycle
-($\pm 90^\circ$), because the Cartwright--Tayler--Edden tide-generating
-potential refers to a \emph{sine} rather than a cosine when
-$(\text{degree}+n_\tau)$ is odd.  The bias per constituent (cycles) is
+The argument combines four angles with the \emph{Doodson multipliers} of \Cref{tab:sitedisp-doodson}:
 \begin{equation}
-\begin{array}{ccccccccccc}
-\text{M2}&\text{S2}&\text{N2}&\text{K2}&\text{K1}&\text{O1}&\text{P1}&\text{Q1}&\text{Mf}&\text{Mm}&\text{Ssa}\\[2pt]
-0 & 0 & 0 & 0 & +0.25 & -0.25 & -0.25 & -0.25 & 0 & 0 & 0
-\end{array}
-\label{eq:sitedisp-dw-bias}
+\chi_k = n_\tau\tau + n_s s + n_h h + n_p p + 2\pi\,b_k,
+\qquad
+\tau = \mathrm{GMST} + \pi - s .
+\label{eq:sitedisp-otl-arg}
 \end{equation}
-applied as $\chi_k \mathrel{+}= 2\pi\,(\text{bias}_k)$
-(the \texttt{CONSTITUENT\_PHASE\_BIAS\_CYCLES} step of
-\texttt{OceanTideModel::computeTidalArguments}; the table itself in
-\texttt{OceanTideModel.hpp}).
-\textbf{Without this bias every diurnal constituent (K1/O1/P1/Q1) is
-wrong in phase by $90^\circ$}, and the whole diurnal OTL contribution is
-mismodelled.  The bias must be present, with the signs of
-\Cref{eq:sitedisp-dw-bias}.  This settles the question of the diurnal
-OTL phase.
+Here $\mathrm{GMST}$ is Greenwich mean sidereal time. The mean longitudes of the Moon, the Sun, and the lunar perigee
+are $s=F+\Omega$, $h=s-D$, and $p=s-l$. They follow from four arguments of nutation theory. These describe the Moon by
+its mean anomaly $l$, its argument of latitude $F$, its elongation $D$ from the Sun, and the longitude $\Omega$ of its
+ascending node.
 
-\subsubsection{Coefficient sources: SIF, BLQ, and the EOT20 grid}
-\label{sec:sitedisp-otl-coeffs}
+The Doodson--Warburg phase bias $b_k$ shifts a diurnal constituent by a quarter cycle, because the tide-generating
+potential contains a sine in the diurnal band and a cosine in the others. The phase lags of all sources in
+\Cref{sec:sitedisp-otl-coeffs} refer to the argument with this bias. The code applies $n_\tau$ to $\mathrm{GMST}+\pi$,
+so its table lists $n_s-n_\tau$ as the multiplier of $s$.
 
-The per-station amplitudes and phases come from the first available of
-four sources (\texttt{Geometry::loadData}, OTL coefficient block): a
-Station Information File (SIF), a station BLQ block, the global EOT20
-grid, and finally zero.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}l*{11}{r}@{}}
+\toprule
+ & M2 & S2 & N2 & K2 & K1 & O1 & P1 & Q1 & Mf & Mm & Ssa \\
+\midrule
+$n_\tau$ & 2 & 2 & 2 & 2 & 1 & 1 & 1 & 1 & 0 & 0 & 0 \\
+$n_s$ & 0 & 2 & $-1$ & 2 & 1 & $-1$ & 1 & $-2$ & 2 & 1 & 0 \\
+$n_h$ & 0 & $-2$ & 0 & 0 & 0 & 0 & $-2$ & 0 & 0 & 0 & 2 \\
+$n_p$ & 0 & 0 & 1 & 0 & 0 & 0 & 0 & 1 & 0 & $-1$ & 0 \\
+$b_k$ (cycles) & 0 & 0 & 0 & 0 & $\tfrac14$ & $-\tfrac14$ & $-\tfrac14$ & $-\tfrac14$ & 0 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Doodson multipliers and phase bias of the eleven constituents.}
+\label{tab:sitedisp-doodson}
+\end{table}
+\codenote{\texttt{OceanTideModel::computeTidalArguments} in \texttt{corrections/OceanTideModel.cpp}, tables in
+\texttt{corrections/OceanTideModel.hpp}}
 
-The SIF is consulted when \texttt{processing.enable\_station\_info} or
-\texttt{model\_corrections.otl\_from\_sif} is set.  The second setting
-loads the registry for ocean loading alone (from
-\texttt{files.station\_info\_path(s)}, or \texttt{static/sif/} of the data
-root), without arming the a~priori position and the ocean pole tide of the
-station-information subsystem.  A prefix match of the marker is confirmed
-by the receiver's approximate position
-(\dcref{sec:trf-engine}{the engine section of the Reference Frames
-document}).  When the SIF has an OTL block for the marker, it supplies
-per-station three-component FES2014b coefficients, the best of the four
-sources.  The block is generated from BLQ files, whose rows are radial,
-west-positive and south-positive, and stores them under the names UP,
-EAST and NORTH.  The model accumulates in Up/West/South
-(\Cref{eq:sitedisp-otl}).  Two readings of the horizontal columns exist
-(\texttt{SifOtlHorizontal}, \texttt{otlCoefficientsFromSif}).  Under
-\texttt{otl\_from\_sif} the EAST and NORTH columns are the BLQ west and
-south rows and are copied unchanged, as NGS M-PAGES passes them to its
-HARDISP routine.  Two independent checks support that reading
-(\texttt{scripts/otl\_compare/sif\_horizontal\_convention.py} and
-\texttt{sif\_vs\_blq\_rows.py}): the horizontal vector of a station points
-up the gradient of the radial depression measured from its neighbours in
-98\,\% of 568 stations for M2, and the Onsala semidiurnal columns match
-the CSR4.0 west and south rows without a shift.  With
-\texttt{enable\_station\_info} alone, the columns are read as true east
-and north.  Since $\text{East}=-\text{West}$ and
-$\text{South}=-\text{North}$, the horizontal components then keep their
-amplitude and shift phase by $+180^\circ$.  That reading reverses the
-horizontal vector.  It is kept so that runs that armed the subsystem stay
-unchanged.  Up is copied in both readings.  A marker with no OTL block in
-the SIF falls through to the BLQ block and then to the grid, with a
-warning.
+\subsubsection{Nodal corrections}\label{sec:sitedisp-otl-nodal}
 
-Without a SIF entry the coefficients come from a station BLQ block.
-Without that, they are synthesised by bilinear interpolation of the
-global EOT20 complex load grid, which gives the radial component only.
-The grid is sampled at the RINEX header \emph{marker} position
-(\texttt{RinexParser::getApproxPositionXyz}), not at the ARP position
-state.  The difference is immaterial at this grid resolution, but the
-two points are distinct in the code.  With no source the displacement is
-zero.
-
-The EOT20 netCDF packs the real
-and imaginary load coefficients as \texttt{int16} with a
-\texttt{scale\_factor}/\texttt{add\_offset}.  The netCDF C library does
-\emph{not} apply these automatically, so the code unpacks them as
-$v = v_{\text{int16}}\cdot\text{scale} + \text{offset}$
-(\texttt{OceanTideModel::parseEot20Load}: its \texttt{getScaleOffset}
-lambda and the manual unpack that follows).  The scale is
-$\approx 5.34\times10^{-5}$~m/LSB, and omitting it inflates the
-amplitudes by $\sim$20000$\times$.  The complex load
-$Z = \mathrm{Re} + i\,\mathrm{Im}$ yields the real signal
-$h(t)=\mathrm{Re}\{Z\,e^{i\chi}\} = A\cos(\chi-\phi)$ with
+The orbital plane of the Moon turns once in 18.6 years. In the tide-generating potential a constituent therefore
+consists of a main line and weaker side lines, which differ only in the multiplier of $N'=-\Omega$. Their sum has an
+amplitude and a phase that change slowly. \texttt{otl\_nodal\_corrections} applies this change:
 \begin{equation}
-A = \sqrt{\mathrm{Re}^2 + \mathrm{Im}^2},\qquad
-\phi = \operatorname{atan2}(-\mathrm{Im},\,\mathrm{Re})
-\label{eq:sitedisp-otl-blq}
-\end{equation}
-($\phi$ in BLQ format being the Greenwich phase lag in degrees; same
-routine).  Because EOT20 orders its 17
-constituents differently from the BLQ convention, the synthesis remaps
-the BLQ slot $k$ to the EOT20 index via
-$\{4,13,8,3,2,9,10,11,6,7,15\}$
-(the \texttt{EOT20\_INDICES\_FOR\_BLQ} table in
-\texttt{OceanTideModel::parseEot20Load}).
-
-\subsubsection{Nodal corrections and the UTC Greenwich argument}
-\label{sec:sitedisp-otl-nodal}
-
-Each constituent of \eqref{eq:sitedisp-otl} is one spectral line.  The
-18.6-year regression of the lunar node $\Omega$ splits a lunar line into
-a main line and side lines that differ from it only in the multiplier
-$n_l$ of $\Omega$, and the sum of the lines modulates the amplitude and
-advances the phase of the constituent.  With
-\texttt{model\_corrections.otl\_nodal\_corrections}, constituent $k$ is
-scaled by $f_k$ and advanced by $u_k$ at the node longitude $\Omega$ of
-the epoch,
-\begin{equation}
-f_k\,e^{\,\mathrm{i}\,u_k} \;=\; 1 + \sum_{l\in\text{side lines of }k} r_{k,l}\,e^{-\mathrm{i}\,n_l\,\Omega},
+f_k\,e^{\,\mathrm{i}\,u_k} = 1 + \sum_{j\in\text{side lines of }k} r_{k,j}\,e^{-\mathrm{i}\,n_j\,\Omega} .
 \label{eq:sitedisp-nodal}
 \end{equation}
-with $r_{k,l}$ the signed ratio of the equilibrium-tide amplitude of a
-side line to that of the main line
-(\texttt{OceanTideModel::nodalFactor}).  The ratios are those of the
-Cartwright--Tayler--Edden development tabulated in the IERS HARDISP
-routine, and the loading admittance is taken as flat across a main line
-and its side lines.  The series reproduces the usual closed forms (for
-M2, $f = 1 - 0.0373\cos\Omega$ and $u = -2.14^\circ\sin\Omega$) to 0.0005
-in $f$ and $0.1^\circ$ in $u$ for M2, N2, K1, O1, Q1 and Mf.
+Here $n_j$ is the multiplier of $N'$ in side line $j$, and $r_{k,j}$ is the signed ratio of this line to the main line
+in the potential. The ratios are those of HARDISP, the IERS routine for ocean loading. The correction assumes that the
+ocean and the crust respond alike to a main line and to its side lines.
 
-The same setting takes the Greenwich sidereal angle inside $\chi_k$ from
-the UTC Julian Date and not from the GPS-scale date, as HARDISP does.
-GPS time leads UTC by 18\,s, which shifts a semidiurnal argument by
-$0.15^\circ$; $\mathrm{UT1}-\mathrm{UTC}$ (below \SI{0.9}{\second}) is
-neglected, as in HARDISP.  Against HARDISP the evaluation agrees within
-0.2 to \SI{1.9}{\milli\metre} over six hours at four stations
-(\texttt{docs/record/refound/OTL\_ocean\_tide\_loading\_source\_2026-10-16.md}).
+For M2 the correction gives $f\approx1-0.037\cos\Omega$ and $u\approx-2.1^\circ\sin\Omega$. Over 18.6 years $f_k$
+departs from one by up to 12\,\% for K1, 19\,\% for O1, 32\,\% for K2, and 45\,\% for Mf. Without the setting, $f_k=1$
+and $u_k=0$.
 
-\subsubsection{The net translation of the diurnal loading}
-\label{sec:sitedisp-otl-trans}
+The setting also takes the sidereal time from UTC, as HARDISP does. This neglects the difference between UT1 and UTC,
+which stays below \SI{0.9}{s}.
+\codenote{\texttt{OceanTideModel::nodalFactor} and \texttt{OceanTideModel::greenwichAngleUtc} in
+\texttt{corrections/OceanTideModel.cpp}}
 
-The SIF loading is computed relative to the centre of mass of the Earth
-system.  Part of the diurnal loading moves every station by the same
-ECEF displacement, a translation of the origin: a uniform vector fitted
-to the 597 stations of the bundled IGS SIF carries 45\,\% (K1), 40\,\%
-(O1) and 45\,\% (P1) of the east, north and up variance, against 6\,\%
-for the semidiurnal species.  Orbit and clock products whose solution
-absorbs a common network translation do not contain that part, so a user
-working against them does not see it in the data, and applying it moves
-the estimated position by minus the translation.
-\texttt{model\_corrections.otl\_remove\_diurnal\_translation} (with
-\texttt{otl\_from\_sif}) removes it from the coefficients of the four
-diurnal constituents K1, O1, P1 and Q1.  Let $Z_{c,k} = A_{c,k}\,e^{-\mathrm{i}\phi_{c,k}}$
-be the BLQ phasor of component $c$ and $\bm{G}_k$ the fitted translation
-phasor of constituent $k$, one complex number per ECEF axis
-(\texttt{removeOtlDiurnalTranslation}; the table is generated by
-\texttt{scripts/otl\_compare/net\_translation.py}).  The east, north and up
-components of $\bm{G}_k$ at the station are
-$g^{E}_k,g^{N}_k,g^{U}_k$, and
+\subsubsection{Sources of the coefficients}\label{sec:sitedisp-otl-coeffs}
+
+At the start of a run the engine takes the amplitudes and phase lags of each receiver from the first source that covers
+it:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item \textbf{Station Information Files (SIF).} \texttt{otl\_from\_sif} or
+      \texttt{processing.enable\_station\_info} loads them (\dcref{sec:trf-sif}{the section on these files}). They
+      contain coefficients of the tide model FES2014b for all three components.
+\item \textbf{BLQ file,} named by \texttt{files.otl\_blq\_path}. It also contains all three components.
+\item \textbf{EOT20 load grid,} named by \texttt{data\_download.nc\_path}. It belongs to the tide model EOT20
+      \cite{hartdavis2021eot20} and contains the height alone, so the receiver gets no horizontal loading.
+\item \textbf{No source.} The displacement is zero.
+\end{enumerate}
+Two entries of the RINEX header lead to the coefficients. The marker name selects the record of the SIF or of the
+BLQ file, and the approximate position gives the place in the grid. A live receiver without a RINEX file has no marker
+name, so neither the SIF nor a BLQ file gives its loading. The coefficients stay the same for the whole run, even
+when the receiver travels.
+
+Near a coast, a missing displacement causes a height error of centimeters that no residual shows. A run with ocean tide
+loading therefore prints at its start and at its end how many receivers each source covers. The line is a warning when a
+receiver has no displacement. A baseline run prints no such line.
+
+\paragraph{Horizontal columns of the SIF.}
+The SIF calls its columns UP, EAST, and NORTH, but the last two contain the components west and south of a BLQ
+file. \texttt{otl\_from\_sif} reads them as such.
+\deviation{With \texttt{processing.enable\_station\_info} and without \texttt{otl\_from\_sif}, the code reads the two
+columns as true east and north. The horizontal loading then has the opposite direction, an error that reaches \SI{2}{cm}
+at WTZZ00DEU.}
+
+\paragraph{Names in a BLQ file.}
+A name line stands above the coefficients of each station in the file. The first one that contains the marker name
+selects the coefficients.
+\deviation{The code searches for the whole name field of the RINEX header, 60 characters with the blanks at its end. An
+ordinary name line lacks these blanks, so the receiver takes the next source. The line matches only when blanks fill the
+name to 60 characters and a further character follows.}
+\codenote{\texttt{Geometry::loadData} in \texttt{model/ModelGeometry.cpp}, \texttt{otlCoefficientsFromSif} and
+\texttt{OceanTideModel::parseBLQ} in \texttt{corrections/OceanTideModel.cpp}, \texttt{oceanTideSourceLine} in
+\texttt{corrections/OceanTideSource.cpp}}
+
+\subsubsection{EOT20 grid and its check}\label{sec:sitedisp-otl-grid}
+
+The EOT20 grid stores the vertical loading of a constituent as $\mathrm{Re}=A\cos\phi$ and $\mathrm{Im}=A\sin\phi$. The
+engine interpolates both parts bilinearly at the receiver and forms
+\begin{equation}
+A = \sqrt{\mathrm{Re}^2 + \mathrm{Im}^2},\qquad
+\phi = \operatorname{atan2}(\mathrm{Im},\,\mathrm{Re}) .
+\label{eq:sitedisp-otl-blq}
+\end{equation}
+The signal is then $A\cos(\chi-\phi)=\mathrm{Re}\cos\chi+\mathrm{Im}\sin\chi$.
+
+\paragraph{False loading.}
+In parts of eastern North America and near the mouth of the Amazon, the grid contains false loading of decimeters. At
+the worst points the amplitude of S2 exceeds \SI{1}{m}. A check that needs only the grid finds most of these errors,
+because the ocean responds almost alike to forces of nearly equal period. The loading of K2 is therefore that of S2
+times the ratio of the two constituents in the tide-generating potential, and the same holds for P1 and K1. With the
+vertical loading of constituent $k$ as the phasor $Z_k=A_k\,e^{-\mathrm{i}\phi_k}$, the check forms two departures:
+\begin{equation}
+\delta_{\mathrm{K2}} = \bigl|Z_{\mathrm{K2}} - 0.272\,Z_{\mathrm{S2}}\bigr| ,
+\qquad
+\delta_{\mathrm{P1}} = \bigl|Z_{\mathrm{P1}} - 0.331\,Z_{\mathrm{K1}}\bigr| .
+\label{eq:sitedisp-otl-gridcheck}
+\end{equation}
+The engine refuses the grid for a receiver when a departure exceeds \texttt{otl\_grid\_max\_departure\_mm}. The receiver
+then has no ocean tide loading, and a warning names it. An error that keeps both ratios passes the check. Around Seattle
+and Vancouver such errors reach several centimeters.
+
+The starting configurations in \texttt{config/} use the grid but leave the check off. A receiver in one of the two
+regions needs it.
+\codenote{\texttt{OceanTideModel::parseEot20Load} and \texttt{otlGridDeparture} in
+\texttt{corrections/OceanTideModel.cpp}, \texttt{oceanTideGridRefusal} in \texttt{corrections/OceanTideSource.cpp}}
+
+\subsubsection{Common translation of the diurnal loading}\label{sec:sitedisp-otl-trans}
+
+The SIF and the grid give the loading relative to the center of mass of the whole Earth, water included. In this
+frame, part of the diurnal loading moves every station by the same vector. Orbit and clock products can absorb such a
+common translation. A receiver that uses these products and still models the translation shifts its position by the
+opposite amount.
+
+\texttt{otl\_remove\_diurnal\_translation} takes the translation out of the SIF coefficients of K1, O1, P1, and
+Q1. It acts only with \texttt{otl\_from\_sif}. The code holds the translation as one phasor vector $\bm{G}_k$ per
+constituent in the Earth-fixed frame, with the lengths 5.9, 3.8, 1.8, and \SI{0.7}{mm}. The vectors come from a fit to
+the 597 stations of \texttt{igs20\_SIF.json}, so other files need a new fit. At the station, $\bm{G}_k$ has the
+east, north, and up components $g^{E}_k$, $g^{N}_k$, and $g^{U}_k$. With the phasor
+$Z_{c,k}=A_{c,k}\,e^{-\mathrm{i}\phi_{c,k}}$ of component $c$, the engine sets
 \begin{equation}
 Z_{\mathrm{up},k}\leftarrow Z_{\mathrm{up},k}-g^{U}_k,
 \qquad
 Z_{\mathrm{west},k}\leftarrow Z_{\mathrm{west},k}+g^{E}_k,
 \qquad
-Z_{\mathrm{south},k}\leftarrow Z_{\mathrm{south},k}+g^{N}_k,
+Z_{\mathrm{south},k}\leftarrow Z_{\mathrm{south},k}+g^{N}_k .
 \label{eq:sitedisp-otl-trans}
 \end{equation}
-since east is minus west and north is minus south.  The semidiurnal and
-long-period constituents are unchanged.  The table holds for the SIF it
-was fitted to, and the function applies to the coefficients that
-\texttt{otlCoefficientsFromSif} returns, not to a BLQ file or the grid.
-On user replays of CODE-based network products the scale at which
-the north component of the translation appears in the data is $-0.11$
-(95\,\% interval $-0.75$ to $+0.27$), against $1.19$ for the rest of the
-model (same document).
-
-\paragraph{Armed state.}
-The real-data reference configuration sets
-\texttt{enable\_ocean\_tide\_loading}, \texttt{otl\_from\_sif},
-\texttt{otl\_nodal\_corrections} and \texttt{otl\_remove\_diurnal\_translation},
-and reads the registry from \texttt{static/sif/} of the data root.  Over a
-whole tidal day the four settings gain \SI{0.8}{\milli\metre} at the test
-station
-(\texttt{docs/record/refound/BOF\_built\_off\_follow\_through\_2026-10-28.md}).
+\texttt{otl\_grid\_remove\_diurnal\_translation} applies the first relation alone to a receiver on the grid, because the
+other two would add a horizontal loading that the grid does not contain. The check of
+\Cref{eq:sitedisp-otl-gridcheck} comes before the removal. Coefficients of a BLQ file stay as they are.
+\codenote{\texttt{removeOtlDiurnalTranslation} in \texttt{corrections/OceanTideModel.cpp}, fit in
+\texttt{scripts/otl\_compare/net\_translation.py}}
 
 % ============================================================
-\subsection{Pole tide (rotational deformation, IERS 7.1.4)}
-\label{sec:sitedisp-pt}
+\subsection{Pole tide}\label{sec:sitedisp-pt}
 
-The solid pole tide is the elastic deformation caused by the centrifugal
-potential of polar motion.  As the rotation pole moves relative to its
-secular mean, the bulge it raises moves with it.  The wobble is the
-polar-motion offset from the IERS~2018 secular mean pole.  In
-milliarcseconds, with $t_y$ the decimal year,
+The rotation axis of the Earth moves relative to the crust, and the centrifugal force follows it and deforms the Earth
+(Section 7.1.4 of the Conventions). The pole tide is the response to the offset of the pole from its secular position.
+In milliarcseconds, with the decimal year $t_y$, the secular pole that the IERS adopted in 2018 is
 \begin{equation}
 \bar{x}_p = 55.0 + 1.677\,(t_y-2000),\qquad
-\bar{y}_p = 320.5 + 3.460\,(t_y-2000)
+\bar{y}_p = 320.5 + 3.460\,(t_y-2000) .
 \label{eq:sitedisp-meanpole}
 \end{equation}
-(\texttt{GnssCorrections.cpp}, \texttt{computePoleTideCorrection}).  The
-post-2018 IGS products used by the engine are referenced to this linear
-model.  The wobble components (arcseconds) are
+The offset, with every term in arcseconds, is
 \begin{equation}
-\polem{1} = x_p - \bar{x}_p,\qquad
-\polem{2} = -\big(y_p - \bar{y}_p\big),
+m_1 = x_p - \bar{x}_p,\qquad
+m_2 = -\big(y_p - \bar{y}_p\big) .
 \label{eq:sitedisp-wobble}
 \end{equation}
-with $x_p,y_p$ the polar-motion values linearly interpolated from the
-ERP table at the query epoch
-(\texttt{computePoleTideCorrection}; the $\bar{x}_p,\bar{y}_p$
-millarcsecond means are scaled to arcseconds in the difference).
-\textbf{The wobble must be in arcseconds, not radians.}  The
-displacement coefficients below are in metres per arcsecond, so a wobble
-in radians scales the whole pole tide by $\sim\!4.85\times10^{-6}$.  The
-wobble comment in \texttt{computePoleTideCorrection} records this as a
-bug that was once present.
-
-IERS~2010 Eq.~7.24 gives the rotational-deformation displacement in
-colatitude $\theta=90^\circ-\geolat$; substituting geodetic latitude
-($\sin 2\theta = \sin 2\geolat$, $\cos 2\theta = -\cos 2\geolat$,
-$\cos\theta = \sin\geolat$, north $=-S_\theta$) yields the radial,
-north, and east components (metres):
+The pole coordinates $x_p$ and $y_p$ come from the table of Earth-orientation parameters (\dcref{sec:frame-erp}{the
+section on these parameters}). Without this table the pole tide is zero. The radial, north, and east displacements in
+meters are
 \begin{empheq}[box=\fbox]{equation}
 \begin{aligned}
-\dispPT^{R} &= -0.033\,\sin 2\geolat\,\big(\polem{1}\cos\geolon + \polem{2}\sin\geolon\big),\\
-\dispPT^{N} &= -0.009\,\cos 2\geolat\,\big(\polem{1}\cos\geolon + \polem{2}\sin\geolon\big),\\
-\dispPT^{E} &= +0.009\,\sin\geolat\,\big(\polem{1}\sin\geolon - \polem{2}\cos\geolon\big),
+\dispPT^{R} &= -0.033\,\sin 2\geolat\,\big(m_1\cos\geolon + m_2\sin\geolon\big),\\
+\dispPT^{N} &= -0.009\,\cos 2\geolat\,\big(m_1\cos\geolon + m_2\sin\geolon\big),\\
+\dispPT^{E} &= +0.009\,\sin\geolat\,\big(m_1\sin\geolon - m_2\cos\geolon\big) .
 \end{aligned}
 \label{eq:sitedisp-poletide}
 \end{empheq}
-(\texttt{computePoleTideCorrection}).  \textbf{The east factor is
-$\sin\geolat$ ($=\cos\theta$), not $\cos\geolat$.}  A factor of
-$\cos\geolat$ is inconsistent with the radial and north terms, which use
-geodetic $\geolat$.  It gives a scale error of $\sim\!1.48\times$ at
-mid-latitude and the wrong latitude dependence, vanishing at the equator
-instead of the pole.  This settles the question of the pole-tide east
-term.  The local $(R,N,E)$ vector is rotated into ECEF at the end of
-\texttt{computePoleTideCorrection}.
+Here $\geolat$ is the geodetic latitude of the station and $\geolon$ its longitude. The Conventions use the colatitude,
+whose cosine is $\sin\geolat$.
+\codenote{\texttt{GnssCorrections::computePoleTideCorrection} in \texttt{corrections/GnssCorrections.cpp}}
 
 % ============================================================
-\subsection{Ocean pole tide (Desai 2002, IERS 7.1.5)}
-\label{sec:sitedisp-opt}
+\subsection{Ocean pole tide}\label{sec:sitedisp-opt}
 
-Polar motion also redistributes ocean mass.  The load of this ocean pole
-tide deforms the crust by a further amount, from below a millimetre to
-$\sim$2~mm.  It is added to \Cref{eq:sitedisp-poletide} when the
-station's six Desai grid
-load coefficients are available
-(the \texttt{has\_opt\_coeffs\_} branch of \texttt{computePoleTideCorrection}).  Following Desai~(2002)
-\cite{desai2002ocean}, the same wobble $\polem{1},\polem{2}$ drives a
-complex pole-tide coefficient
+The water of the ocean follows the rotation axis too, and its weight adds a further displacement (Section 7.1.5 of the
+Conventions, \cite{desai2002ocean}). The engine computes this term inside the pole tide, so
+\texttt{enable\_ocean\_pole\_tide} has no effect without \texttt{enable\_pole\_tide}. The offset of the pole enters
+through two combinations,
 \begin{align}
-c^{R} &= \polem{1}\,\gamma_2^{R} + \polem{2}\,\gamma_2^{I},\\
-c^{I} &= \polem{2}\,\gamma_2^{R} - \polem{1}\,\gamma_2^{I},
+c^{R} &= m_1\,\gamma_2^{R} + m_2\,\gamma_2^{I},\nonumber\\
+c^{I} &= m_2\,\gamma_2^{R} - m_1\,\gamma_2^{I},
 \label{eq:sitedisp-opt-c}
 \end{align}
-with the IERS/Desai load Love combination
-$\gamma_2^{R} = 0.6870,\ \gamma_2^{I} = 0.0036$
-(\texttt{kOptGammaReal}/\texttt{kOptGammaImag}).  Each of the six
-per-station coefficients $u_c^{R},u_c^{I}$ (north, east, radial real and
-imaginary parts), bilinearly interpolated from the Desai grid, gives the
-local displacement
+with the constants $\gamma_2^{R} = 0.6870$ and $\gamma_2^{I} = 0.0036$ of the model. For each direction $c$, the station
+has two coefficients $u_c^{R}$ and $u_c^{I}$. They give the displacement to the east, to the north, and up:
 \begin{empheq}[box=\fbox]{equation}
 \dispOPT^{c} = \kappa\,\big(c^{R}\,u_c^{R} + c^{I}\,u_c^{I}\big),
-\qquad c\in\{E,N,U\},
+\qquad c\in\{E,N,U\} .
 \label{eq:sitedisp-opt}
 \end{empheq}
-(\texttt{GnssCorrections.cpp}, \texttt{computeOceanPoleTideDisplacement}).
-The scale $\kappa$ combines the IERS load-deformation constants with the
-arcsecond-to-radian conversion, so the wobble stays in arcseconds as in
-\Cref{eq:sitedisp-wobble}:
+The scale $\kappa$ is \SI{0.0259}{m} per arcsecond:
 \begin{equation}
-\kappa = \frac{4\pi\,G\,a\,\rho_w\,H_p}{3\,g_E}\,\frac{\pi}{648000},
+\kappa = \frac{4\pi\,G\,a\,\rho_w\,H_p}{3\,g_{\mathrm{eq}}}\,\frac{\pi}{648000},
 \qquad
-H_p = \sqrt{\tfrac{8\pi}{15}}\,\frac{\Omega^2 a^4}{GM_\oplus},
+H_p = \sqrt{\tfrac{8\pi}{15}}\,\frac{\omega_\oplus^2 a^4}{GM} .
 \label{eq:sitedisp-opt-kappa}
 \end{equation}
-with $\rho_w = 1025\ \mathrm{kg\,m^{-3}}$,
-$a = 6378136.6$~m, $g_E = 9.7803278\ \mathrm{m\,s^{-2}}$,
-$\Omega = 7.292115\times10^{-5}\ \mathrm{rad\,s^{-1}}$,
-$G = 6.67428\times10^{-11}$, $GM_\oplus = 3.986004418\times10^{14}$
-(the \texttt{kOpt*} constants; $\kappa$ assembled in \texttt{oceanPoleTideKappa}).  The whole ocean-pole-tide path
-reproduces the NGS M-PAGES implementation and the independent Python
-oracle \texttt{scripts/ocean\_pole\_tide\_reference.py} to $\sim\!10^{-12}$
-(see the constants' header comment).
+Here $G = \SI{6.67428e-11}{m^3.kg^{-1}.s^{-2}}$ is the constant of gravitation and $\rho_w = \SI{1025}{kg.m^{-3}}$ the
+density of sea water. The Earth has the radius $a = \SI{6378136.6}{m}$, the gravity
+$g_{\mathrm{eq}} = \SI{9.7803278}{m.s^{-2}}$ at the equator, the rotation rate
+$\omega_\oplus = \SI{7.292115e-5}{rad.s^{-1}}$, and the constant
+\mbox{$GM = \SI{3.986004418e14}{m^3.s^{-2}}$}.
+
+With \texttt{processing.enable\_station\_info} the six coefficients come from the SIF record of the station. In
+every other case the engine interpolates them in the $0.5^\circ$ grid of the IERS, which \texttt{files.opt\_grid\_path}
+names. The default file is \texttt{static/opole/opoleloadcoefcmcor.txt} under the data root
+(\texttt{files.internal\_data\_root}). Without a source the term is zero.
+\codenote{\texttt{GnssCorrections::computeOceanPoleTideDisplacement} and
+\texttt{GnssCorrections::loadOceanPoleTideFromGrid} in \texttt{corrections/GnssCorrections.cpp}, choice of the source in
+\texttt{model/PppModel.cpp}}
 
 % ============================================================
-\subsection{Atmospheric pressure loading (S1/S2 thermal tide)}
-\label{sec:sitedisp-apl}
+\subsection{Atmospheric tide}\label{sec:sitedisp-apl}
 
-Atmospheric pressure loading (APL) is the response of the crust to
-changes in surface pressure.  It is $\sim\!2$--$20$~mm and mostly
-vertical.  It has two parts.  The $S_1/S_2$ tidal part is
-sun-synchronous and thermally driven (diurnal and semidiurnal), and is
-predictable from local solar time.  The non-tidal (synoptic) part is
-driven by weather systems.  The engine models the \emph{tidal} part
-only; the non-tidal part is a gap (see the note below).
-
-The thermal-tide displacement uses per-station diurnal ($S_1$) and
-semidiurnal ($S_2$) harmonic coefficients evaluated against the
-local-solar-time argument $\Theta_n = n\,(2\pi\,\mathrm{UT}_{\mathrm{frac}}
-+ \geolon)$, $n\in\{1,2\}$, with $\mathrm{UT}_{\mathrm{frac}}$ the UT
-fraction of day and $\geolon$ the station longitude
-(\texttt{GnssCorrections.cpp}, \texttt{computeAtmosphericTideDisplacement}):
+The Sun heats the atmosphere and drives pressure waves with periods of one day (S1) and half a day (S2). Their load
+moves the crust. The arguments follow the local solar time, $\Theta_n = n\,(2\pi\,\mathrm{UT}_{\mathrm{frac}} +
+\geolon)$ with $n\in\{1,2\}$. Here $\mathrm{UT}_{\mathrm{frac}}$ is the fraction of the day and $\geolon$ the longitude
+of the station. The displacement is
 \begin{empheq}[box=\fbox]{equation}
 \dispAPL^{c} = a^{\cos}_{c,S_1}\cos\Theta_1 + a^{\sin}_{c,S_1}\sin\Theta_1
              + a^{\cos}_{c,S_2}\cos\Theta_2 + a^{\sin}_{c,S_2}\sin\Theta_2,
-\qquad c\in\{E,N,U\},
+\qquad c\in\{E,N,U\} .
 \label{eq:sitedisp-apl}
 \end{empheq}
-formed in local ENU and rotated to ECEF, with a 1~cm sanity guard.  The
-twelve coefficients per station are ordered
-$[\,a^{\cos}_E, a^{\sin}_E, a^{\cos}_N, a^{\sin}_N, a^{\cos}_U,
-a^{\sin}_U\,]$ for $S_1$ (indices $0$--$5$) then the same six for $S_2$
-(indices $6$--$11$).  They are bilinearly interpolated from a
-Ray--Ponte-style $S_1/S_2$ load grid
-(\texttt{loadAtmosphericTideFromGrid}) at the same RINEX header marker
-position as the OTL grid (\Cref{sec:sitedisp-otl-coeffs}).  The
-per-epoch displacement is evaluated at the ARP position state.  The term
-is gated by \texttt{model\_corrections.enable\_atmospheric\_loading}
-(default \texttt{false}).  It reads its grid from
-\texttt{files.atm\_tide\_grid\_path}, which defaults to
-\texttt{<data>/static/apl/s1\_s2\_load\_cm.dat}.  That filename is
-\textsc{provisional} and will be set to the supplied product.  The
-coefficients are loaded in \texttt{Geometry::loadData} and projected to
-\texttt{apl\_corr} alongside \texttt{otl\_corr} in
-\texttt{computeSatelliteGeometry}.  With the flag off, or with no usable
-grid, $\dispAPL = \bm{0}$ in \Cref{eq:sitedisp-sum} and runs are
-byte-identical.
+At the position in the RINEX header, the engine interpolates the twelve coefficients $a$ bilinearly in a grid, which
+\texttt{files.atm\_tide\_grid\_path} names. The default file is \texttt{static/apl/s1\_s2\_load\_cm.dat} under the data
+root. Without a grid the displacement is zero.
 
-\paragraph{What is not modelled.}  Only the sun-synchronous $S_1/S_2$
-tidal APL is modelled.  The non-tidal (synoptic) pressure loading is
-larger and is driven by weather.  Modelling it needs a surface-pressure
-field convolved with a Green's function, or a gridded non-tidal loading
-product.  It is \emph{not} modelled, and it is the leading candidate for
-the next site-displacement term.
+Grids of this kind derive from the pressure tides of \textcite{ray2003barometric}. The engine expects a global grid of
+$0.5^\circ$ without header lines. The rows start at $89.75^\circ$ south and $0.25^\circ$ east, and the longitude changes
+fastest. A row gives the longitude, the latitude, and twelve coefficients in meters. S1 stands before S2, each in the
+order east, north, up, with the cosine before the sine. A grid with another layout, or with coefficients that refer to
+universal time, needs a conversion first.
+\codenote{\texttt{GnssCorrections::computeAtmosphericTideDisplacement} and
+\texttt{GnssCorrections::loadAtmosphericTideFromGrid} in \texttt{corrections/GnssCorrections.cpp}}
 
 % ============================================================
-\subsection{Integration into the measurement model}
-\label{sec:sitedisp-integration}
+\subsection{Settings, checks, and limits}\label{sec:sitedisp-settings}
 
-Each epoch, the geometry builder evaluates every enabled displacement
-and projects it with \Cref{eq:sitedisp-projection}.  The modelled-range
-assembly then adds the scalar corrections.  In
-\texttt{Geometry::computeSatelliteGeometry} the OTL ECEF displacement is
-formed and projected to \texttt{otl\_corr}, the $S_1/S_2$ atmospheric
-tide to \texttt{apl\_corr}, and the solid tide is evaluated against the
-cached Sun/Moon positions and already returns its LOS-projected scalar.
-In \texttt{PppModel} the pole tide (and, when
-enabled, the ocean pole tide additively inside it) is projected by
-\texttt{computePoleTideProjection} and the base
-modelled value (\texttt{computeBaseModeledValue}) sums
-\texttt{+ otl\_corr + apl\_corr + solid\_tide}
-while the pair processors add
-\texttt{+ pole\_tide\_corr}.  The result is the $\geomrange(\rxpos)$ of
-\dcref{eq:geom-linear}{the linearised range} with $\rxpos$ replaced by
-\Cref{eq:sitedisp-sum}.
+\Cref{tab:sitedisp-settings} gives the settings with their defaults and their values in the two reference
+configurations. The path of the EOT20 grid is relative to the data root. The simulated data contain no ocean tide
+loading, so their configuration switches it off.
 
-The differenced observables of \dcref{sec:bssd}{the BSSD} and
-\dcref{sec:dd}{double-difference} formulations contain whatever part of
-these corrections survives differencing.  The solid Earth tide and the
-pole tide are highly correlated in space and largely cancel over short
-baselines.  Ocean loading and atmospheric loading, the latter largely
-unmodelled in its non-tidal part, do not cancel.  They are the dominant
-differential site-displacement error on long baselines.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Key & Default & Reference, real data & Reference, simulation \\
+\midrule
+% switches of the five models and the SIF
+\texttt{enable\_solid\_earth\_tide}               & on    & on  & on \\
+\texttt{estimation.enable\_sun\_frame\_correction} & off  & on  & off \\
+\texttt{enable\_ocean\_tide\_loading}             & on    & on  & off \\
+\texttt{enable\_pole\_tide}                       & on    & on  & on \\
+\texttt{enable\_ocean\_pole\_tide}                & off   & off & off \\
+\texttt{enable\_atmospheric\_loading}             & off   & off & off \\
+\texttt{processing.enable\_station\_info}         & off   & off & off \\
+\addlinespace
+% sources and corrections of the ocean tide loading
+\multicolumn{4}{@{}l}{\emph{Ocean tide loading}} \\
+\texttt{otl\_from\_sif}                           & off   & on  & off \\
+\texttt{files.otl\_blq\_path}                     & none  & none & none \\
+\texttt{data\_download.nc\_path}                  & none  & \texttt{static/nc/EOT20\_load.nc} & none \\
+\texttt{otl\_grid\_max\_departure\_mm}            & 0 (off) & 2 & 0 (off) \\
+\texttt{otl\_nodal\_corrections}                  & off   & on  & off \\
+\texttt{otl\_remove\_diurnal\_translation}        & off   & on  & off \\
+\texttt{otl\_grid\_remove\_diurnal\_translation}  & off   & on  & off \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the site displacement.}
+\label{tab:sitedisp-settings}
+\end{table}
+
+\paragraph{Checks.}
+Unit tests compare four of the models with independent values:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The solid Earth tide reproduces the test vector of the IERS routine within \SI{0.1}{mm}.
+\item The ocean tide loading with nodal corrections agrees with HARDISP in height, within \SI{0.7}{mm} at WTZZ00DEU and
+      within \SI{3.2}{mm} at KOKB00USA in the Pacific.
+\item The pole tide agrees with the equations of the Conventions, which the test writes out.
+\item The ocean pole tide agrees with an independent evaluation in Python.
+\end{itemize}
+The atmospheric tide has no such reference. Its test covers the arguments, the order of the coefficients, and the
+rotation into the Earth-fixed frame.
+
+The simulator takes its tides from the functions of the engine. An error of a model therefore cancels in simulated data,
+and a simulated run cannot reveal it.
+
+\paragraph{Limits.}
+HARDISP also contains minor constituents of the ocean tide, which the engine leaves out. The diurnal ones reach
+\SI{2.4}{mm} of height at KOKB00USA. The engine does not model the load of the weather either. Its pressure changes move
+the crust more than the atmospheric tide does.
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

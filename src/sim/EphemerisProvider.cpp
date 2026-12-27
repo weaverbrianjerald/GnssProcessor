@@ -72,12 +72,14 @@ EphemerisProvider::EphemerisProvider(const std::filesystem::path& setup_obs,
                                      const std::filesystem::path& log_dir,
                                      const std::filesystem::path& nav_path,
                                      const std::string& rx_antenna_type,
-                                     bool attitude_laws)
+                                     bool attitude_laws,
+                                     bool sat_pcv_azimuth_from_y)
     : attitude_laws_(attitude_laws), rx_antenna_type_(rx_antenna_type) {
     config_.setObservationPath(setup_obs);
     // Truth attitude through the turns (card ECA): the satellite PCO of getAntennaCorrection
     // reads these keys, and phaseWindupMetres passes the same law to the wind-up.
     if (attitude_laws_) config_.setAttitudeLaws(true, true);
+    config_.getModelCorrections().satellite_pcv_azimuth_from_y = sat_pcv_azimuth_from_y;
     config_.setProductPaths(product_paths);
     if (!nav_path.empty()) config_.setNavigationPath(nav_path); // getProductPath("RNX") -> Klobuchar source
     log_.initialize(log_dir, LogLevel::Warn);

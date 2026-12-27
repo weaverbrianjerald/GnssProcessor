@@ -992,6 +992,7 @@ add_executable(gnss_tests
     tests/test_user_phase_colour.cpp
     tests/test_user_colour_column_gate.cpp
     tests/test_user_colour_dose.cpp
+    tests/test_iono_pierce_point.cpp
     tests/test_iono_pivot_anchor.cpp
     tests/test_receiver_bias_stand_in.cpp
     tests/test_ewl_first.cpp
@@ -1101,6 +1102,7 @@ add_executable(gnss_tests
     tests/test_clk_header_end.cpp
     tests/test_klobuchar_header_only.cpp
     tests/test_antenna_satellite_index.cpp
+    tests/test_satellite_pcv_azimuth.cpp
     tests/test_path_resolver_bias_file.cpp
     tests/test_ocean_grid_path.cpp
     tests/test_windup_census_config.cpp
@@ -1160,6 +1162,9 @@ add_executable(gnss_tests
     tests/network/test_zwd_couple_edge.cpp
     tests/network/test_ncq_zwd_response.cpp
     tests/network/test_bad_epoch_response.cpp
+    tests/network/test_band_step_by_signal.cpp
+    tests/network/test_band_own_step.cpp
+    tests/network/test_unmeasured_return.cpp
     tests/network/test_carry_iono_in_block.cpp
     tests/network/test_carry_rx_clock_in_block.cpp
     tests/network/test_ncq_rx_clock_isb_response.cpp
@@ -1190,6 +1195,7 @@ add_executable(gnss_tests
     tests/test_kalman_pivot_detectors.cpp
     tests/test_kalman_qc_counters.cpp
     tests/test_ppp_epoch_work.cpp
+    tests/test_ppp_week_roll.cpp
     tests/network/test_network_inject.cpp
     tests/network/test_network_inject_scenarios.cpp
     tests/network/test_network_inject_station_faults.cpp
@@ -1491,6 +1497,11 @@ if(DOXYGEN_FOUND)
     )
     set(DOXYGEN_USE_MDFILE_AS_MAINPAGE "${CMAKE_SOURCE_DIR}/README.md")
 
+    # The formulas of the comments use commands of amsmath and mathtools (\text,
+    # \operatorname, \tfrac, psmallmatrix).  Doxygen typesets all formulas in one
+    # LaTeX run, and one LaTeX error leaves every formula without its image.
+    set(DOXYGEN_EXTRA_PACKAGES amsmath mathtools)
+
     # --- Tier 1: auto-generated structure graphs (Graphviz / dot) ------------
     # These are *structure* graphs (class collaboration, include/dir trees,
     # inheritance) — a navigation aid, NOT the curated *process* diagrams that
@@ -1501,7 +1512,9 @@ if(DOXYGEN_FOUND)
     option(GNSS_DOXYGEN_CALL_GRAPHS
            "Add per-function call/caller graphs to Doxygen output (slow, verbose)" OFF)
 
-    if(DOXYGEN_DOT_FOUND)
+    # Doxygen_dot_FOUND is the result of the dot component.  The older variable
+    # of the same meaning is set only when find_package() names no component.
+    if(Doxygen_dot_FOUND)
         set(DOXYGEN_HAVE_DOT            YES)
         set(DOXYGEN_DOT_IMAGE_FORMAT    svg)   # zoomable, crisp at any scale
         set(DOXYGEN_INTERACTIVE_SVG     YES)

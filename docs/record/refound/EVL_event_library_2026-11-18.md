@@ -377,3 +377,7 @@ The full errata is at `D:/GnssProcessorSupport/gates/post_reset_program_2026-11-
 ## 2026-12-01: superseded
 
 Superseded by card [NQA](../../refound/NQA_near_constant_detector_set_2026-12-01.md), the consolidated card of the near-constant quantities, detectors and events audit set of 2026-11-18 (the card consolidation of 2026-12-01, branch `docs/cards-consolidate-2026-12-01`). Card NQA carries this card's findings, what was built from it and its open items; the text above stays as written.
+
+## 2026-12-22: a note on item 6 of the list above (the past-horizon entry)
+
+Item 6 records that an entry older than the carry's 900 s "is still injected, at birth variance, by design". For an arc that was away while the network ran on this is a fault: nobody carried its level across the absence. BRNT00USA E09 came back on 2026 day 314 at 23:20:30 with a level 122 m off, folded at 0.57 m. With `network.amb_float_drop_jump_by_signal` (default off, card [RSW](../../refound/RSW_reopened_as_wide_as_the_step_2026-12-22.md), door 8) such an arc gives its level up. For a level that is past the 900 s because the whole network had stopped the sentence stands: it comes back at birth variance.

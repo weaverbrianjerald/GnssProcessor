@@ -1,659 +1,515 @@
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
-\section{Pipeline and architecture diagrams}\label{sec:diagrams}
-\newcommand{\Wmat}{\bm{W}}  % observation weight matrix (network design rows)
+\section{Data-flow diagrams}\label{sec:diagrams}
 % ============================================================
-%  Pipeline and architecture diagrams (curated TikZ).
+%  Figures of the data flow in every mode, drawn by hand.  They
+%  change with the functions that the code notes name.
 %
-%  These are hand-authored process diagrams: they show data flow and
-%  algorithm phases, which do not fall out of a parser.  Keep them in
-%  sync with the code by hand; each box cites the function it maps to.
-%  (The machine-generated *reference tables* live in the appendix and
-%  are produced by scripts/gen_report_tables.py instead.)
+%  The numbers in the boxes are step numbers of tables:
+%  tab:ppp-epoch (this file), tab:rt-epoch (realtime_engine.tex),
+%  tab:net-epoch and tab:net-solve (network.tex).
 %
-%  Shared TikZ styles (proc/io/store/note/flow/feedback) and the
-%  \fitwidth helper are defined in gnssreport.sty.
-%
-%  Sources: src/core/app/Application.cpp (runPpp) and PppSetup.cpp,
-%  PppEpochSteps.cpp, PppEpochUpdate.cpp, PppEpochRecords.cpp,
-%  PppRunEnd.cpp; src/core/realtime/RealTimeEngine*.cpp (read at HEAD);
-%  src/core/network/driver/ApplicationNetwork.cpp,
-%  ApplicationNetworkEpoch.cpp, EpochAdmission.cpp,
-%  include/network/driver/EpochObservers.hpp,
-%  include/network/solve/SolveGlue.hpp,
-%  include/network/carry/LocalCarryHarvest.hpp,
-%  include/network/emit/SolPrep.hpp and EmitStore.hpp,
-%  include/network/runend/RunEnd.hpp.
+%  gnssreport.sty has the shared styles proc, io, note, flow and
+%  feedback.  The styles below belong to this file.
 % ============================================================
+\providecommand{\dgcode}[1]{\\{\footnotesize\texttt{#1}}}   % class or function of a box, on a line of its own
+\tikzset{
+  % a step that can end the epoch
+  dg ends/.style={fill=orange!14},
+  % data kept from epoch to epoch
+  dg keep/.style={rectangle, draw, line width=1pt, align=center, font=\small, inner sep=4pt, fill=green!8},
+  % other data
+  dg data/.style={rectangle, draw, align=center, font=\small, inner sep=4pt, fill=black!5},
+  % a numbered step
+  dg step/.style={proc, inner xsep=5.5mm, inner ysep=3pt, minimum height=9.5mm},
+  dg num/.style={font=\scriptsize\bfseries, text=black!65, inner sep=2.5pt},
+  % what only one of two modes does, and its line to the common step
+  dg side/.style={rectangle, draw=black!50, align=center, font=\footnotesize, inner sep=3pt,
+                  text width=4.15cm, minimum height=8.5mm},
+  dg link/.style={draw=black!50},
+  % read and write
+  dg both/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, semithick},
+}
 
-This section shows the control and data flow behind the algebra of the other
-chapters. For the single-receiver path it gives the preparation of a run
-(\Cref{fig:ppp-setup}), the per-epoch loop (\Cref{fig:epoch-loop}) and the
-shared geometry kernel behind the three differencing regimes
-(\Cref{fig:differencing}). For the real-time path it gives the order of the
-seams of one epoch, with the pre-update innovation screen
-(\Cref{fig:rt-seams}), the SSR correction pipeline (\Cref{fig:ssr-pipeline})
-and the streaming front end that feeds it (\Cref{fig:rt-stream}). For the
-network estimator it gives the joint estimator (\Cref{fig:net-flow}), the
-structure of a run (\Cref{fig:net-run}), the epoch before and after the solve
-(\Cref{fig:net-spine-pre,fig:net-spine-post}), the fourteen stages of the solve
-(\Cref{fig:net-solve}), the emission (\Cref{fig:net-emit}) and the harvest of
-the carried state (\Cref{fig:net-harvest}). Each box names the function or
-class that implements the step, so the diagrams also serve as a map into
-\texttt{src/}. The diagrams are maintained by hand and simplify the code: they
-show the main sequence, not every gate or diagnostic.
+The figures of this chapter show the steps of a run and the data that pass between them. The other chapters derive what
+each step computes. The mode of the run (\dcref{tab:intro-modes}{the table of modes in the introduction}) selects one of
+four pipelines, and \texttt{Application::run} starts it:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{runPpp} processes the observation file of one receiver in PPP or PPP-RTK (\Cref{sec:ppp-pipeline}).
+\item \texttt{runBaseline} positions rovers against a reference station (\Cref{sec:diagrams-baseline}).
+\item \texttt{runRealTime} processes the streams of one receiver (\Cref{sec:diagrams-realtime}).
+\item \texttt{runNetwork} estimates satellite corrections from the data of many stations (\Cref{sec:diagrams-network}).
+\end{itemize}
+All figures use the same boxes and arrows:
+\begin{center}
+\begin{tikzpicture}[y=0.62cm, sample/.style={minimum width=10mm, minimum height=4.5mm, inner sep=0pt},
+                    what/.style={font=\small, anchor=west}]
+  \node[proc, sample] at (0,0) {};
+  \node[what] at (0.7,0) {step or object of the program};
+  \node[proc, dg ends, sample] at (0,-1) {};
+  \node[what] at (0.7,-1) {step that can end the epoch};
+  \node[proc, sample] (n) at (0,-2) {};
+  \node[dg num, anchor=west] at (n.west) {3};
+  \node[what] at (0.7,-2) {number of the step in a table};
+  \node[dg data, sample] at (7.4,0) {};
+  \node[what] at (8.1,0) {data: input, output, or result of a step};
+  \node[dg keep, sample] at (7.4,-1) {};
+  \node[what] at (8.1,-1) {data kept from epoch to epoch};
+  \draw[feedback] (6.9,-2) -- (7.9,-2);
+  \node[what] at (8.1,-2) {to the next epoch or back to an earlier step};
+\end{tikzpicture}
+\end{center}
+\emph{Optional} marks a part that is off by default. In the figures of the network it marks a part that is off in the
+reference configurations, which \dcref{sec:intro-reference}{the introduction} describes.
 
-% ============================================================
-%  Figure: preparation of a PPP / PPP-RTK run
-% ============================================================
-\begin{figure}[tbp]
+% ------------------------------------------------------------
+\subsection{One receiver in post-processing}\label{sec:ppp-pipeline}
+
+\paragraph{Objects.}
+\Cref{fig:ppp-setup} shows the objects of \texttt{runPpp}. Before the first epoch the run reads its files, lays out the
+state vector, sets a first position, and builds the objects. The smoother follows after the last epoch. At every epoch the
+observation model computes a modeled value and a variance for each observation (\dcref{sec:obs-shared}{the section on the
+observation equation}). The steps of the epoch then update the state with these values.
+
+\begin{figure}[htbp]
 \centering
 \fitwidth{%
-\begin{tikzpicture}[node distance=4mm and 14mm]
-  \node[proc, text width=7.2cm] (s1)
-        {Locate and parse the inputs\\{\footnotesize \texttt{resolveData} $\cdot$ \texttt{loadInputData}}\\{\footnotesize \texttt{PathResolver} $\cdot$ \texttt{RinexParser} $\cdot$ \texttt{ProductCache}}};
-  \node[proc, text width=7.2cm, below=of s1] (s2)
-        {State layout and run-start table\\{\footnotesize \texttt{StateManager} $\cdot$ \texttt{logFamiliesAsArmed}}};
-  \node[proc, text width=7.2cm, below=of s2] (s3)
-        {Position seed\\{\footnotesize \texttt{initializePosition}}};
-  \node[proc, text width=7.2cm, below=of s3] (s4)
-        {Model, measurement, filter, WLS, slip layer\\{\footnotesize \texttt{buildPppComponents\_}}};
-  \node[proc, text width=7.2cm, below=of s4] (s5)
-        {Optional components\\{\footnotesize \texttt{buildGlobalIonosphereMap\_} $\cdot$ \texttt{buildIonoVariabilityMonitor\_} $\cdot$ \texttt{buildNeqAccumulator\_}}};
+\begin{tikzpicture}[obj/.style={proc, text width=2.95cm, inner sep=3pt, minimum height=11mm},
+                    file/.style={io, text width=2.95cm, inner sep=3pt, minimum height=11mm}]
+  \node[file] (fo) at (-7.3,0) {Observation file};
+  \node[obj]  (ro) at (-3.65,0) {Reader\dgcode{RinexParser}};
+  \node[obj, text width=3.1cm] (mo) at (0,0) {Observation model\dgcode{PppModel}};
+  \node[dg keep, text width=2.95cm, inner sep=3pt, minimum height=11mm] (pc) at (3.65,0)
+        {Product cache\dgcode{ProductCache}};
+  \node[file] (fp) at (7.3,0) {Product files\\{\footnotesize orbits, clocks, antennas, biases}};
+  \draw[flow] (fo) -- (ro);
+  \draw[flow] (ro) -- (mo);
+  \draw[flow] (fp) -- (pc);
+  \draw[flow] (pc) -- (mo);
 
-  \node[proc, text width=7.2cm, right=of s1] (s6)
-        {Slip layer wiring\\{\footnotesize \texttt{wireCycleSlipManager\_} (biases, interval, KF tiebreak)}};
-  \node[proc, text width=7.2cm, below=of s6] (s7)
-        {Module traces and aiding sources\\{\footnotesize \texttt{enablePppTraceStreams\_} $\cdot$ \texttt{buildAidingSources\_}}};
-  \node[proc, text width=7.2cm, below=of s7] (s8)
-        {Initial state\\{\footnotesize \texttt{initializePppState\_}}};
-  \node[proc, text width=7.2cm, below=of s8] (s9)
-        {Ambiguity resolver and trace streams\\{\footnotesize \texttt{buildAmbiguityResolver\_} $\cdot$ \texttt{buildTraceLogger\_}}};
-  \node[io, text width=7.2cm, below=of s9] (s10)
-        {Epoch loop (\Cref{fig:epoch-loop})};
+  \node[dg data, text width=17.3cm] (ob) at (0,-1.6)
+        {Modeled observations of the epoch\quad{\footnotesize\texttt{PppObservation}}};
+  \draw[flow] (mo) -- (ob);
 
-  \foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5, s6/s7, s7/s8, s8/s9, s9/s10}
-      \draw[flow] (\a) -- (\b);
-  \draw[flow] (s5.east) -- ++(0.7,0) |- (s6.west);
+  \node[obj] (s1) at (-7.3,-3.35) {Receiver clock\dgcode{WlsEstimator}};
+  \node[obj] (s2) at (-3.65,-3.35) {Time update\dgcode{KalmanFilter}};
+  \node[obj] (s3) at (0,-3.35) {Cycle slips\dgcode{CycleSlipManager}};
+  \node[obj] (s4) at (3.65,-3.35) {Update loop\dgcode{MeasurementModel}\dgcode{KalmanFilter}};
+  \node[obj] (s5) at (7.3,-3.35) {Integers\\{\footnotesize (optional)}\dgcode{AmbiguityResolver}};
+  \foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5} \draw[flow] (\a) -- (\b);
+  \foreach \n in {s1, s3, s4, s5} \draw[flow] (ob.south -| \n) -- (\n.north);
+
+  \node[dg keep, text width=17.3cm] (st) at (0,-5.1)
+        {State vector and covariance\quad{\footnotesize\texttt{StateManager}}};
+  \foreach \n in {s1, s2, s3, s4, s5} \draw[dg both] (\n.south) -- (st.north -| \n);
+
+  \node[io, text width=6.1cm] (tr) at (-3.65,-6.6) {Traces of every epoch\\{\footnotesize (optional)}\dgcode{TraceLogger}};
+  \node[proc, text width=6.1cm] (sm) at (3.65,-6.6) {Smoother, after the last epoch\\{\footnotesize (optional)}\dgcode{Smoother}};
+  \draw[flow] (st.south -| tr) -- (tr);
+  \draw[flow] (st.south -| sm) -- (sm);
+  \draw[feedback] (st.east) -- ++(0.45,0) |- (0,1.15) -- (mo.north);
+  \node[note, anchor=south west] at (0.1,1.15) {position for the next epoch};
 \end{tikzpicture}}
-\caption{Preparation of a PPP or PPP-RTK run in \texttt{Application::runPpp}.
-The steps after \texttt{initializePosition} are private members defined in
-\texttt{app/PppSetup.cpp}, called in this order. \texttt{StateManager}
-declares the state families once and prints them as the run-start table
-\emph{state families as armed}; the optional components are built only when
-their settings are on.}
+\caption{Objects of a post-processing run and the data they exchange.}
 \label{fig:ppp-setup}
 \end{figure}
 
-% ============================================================
-%  Figure: per-epoch post-processing loop
-% ============================================================
-\begin{figure}[tbp]
+\paragraph{One epoch.}
+\Cref{tab:ppp-epoch} lists the functions of one epoch. The object \texttt{PppEpochWork} carries values from step to step
+and starts empty at every epoch. A value that must survive the epoch is a member of \texttt{Application}. With inertial
+aiding, step 4 also reads the data of the inertial sensor (\dcref{sec:imu}{the chapter on inertial aiding}).
+
+Step 7 stores the float solution for the smoother, because step 8 can replace it with the fixed solution. The next time
+update then starts from the fixed solution and no longer follows from the stored one. The smoother therefore needs a run
+without integer fixing (\dcref{sec:kf-smoother}{the section on the smoother}).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}r>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.40\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}@{}}
+\toprule
+ & Step & Functions in the order of their calls & File \\
+\midrule
+1 & \emph{Admission}. Collects the observations of one epoch, thins the data, ends the run at its time limit, measures the
+    time step
+  & \texttt{collectEpochObservations}, \texttt{skipDecimatedEpoch\_}, \texttt{reachedMaxDuration\_},
+    \texttt{stepEpochClock\_}, \texttt{syncPppState\_}
+  & Steps \\ \addlinespace
+2 & \emph{Models}. Computes the modeled observations
+  & \texttt{computeEpochModels\_} & Steps \\ \addlinespace
+3 & \emph{Receiver clock}. Seeds the clock state, responds to a data gap
+  & \texttt{handleWlsSeeding}, \texttt{handleGap} & Steps \\ \addlinespace
+4 & \emph{Time update}. Sets the process noise of single states, propagates the state, stores the prediction for the smoother
+  & \texttt{refreshSubstitutedAtxQ\_}, \texttt{refreshAdaptiveIonoQ\_}, \texttt{predictEpoch\_},
+    \texttt{capturePriorSnapshot}, \texttt{syncPppState\_}
+  & Steps, Records \\ \addlinespace
+5 & \emph{Cycle slips}. Tests the phases, resets or repairs the ambiguities that slipped
+  & \texttt{detectCycleSlips}, \texttt{foldSlipRepairsIntoPrior\_} & Steps, Records \\ \addlinespace
+6 & \emph{Measurement update}. Runs the update loop, then the optional iteration at the new position
+  & \texttt{runFilterUpdateLoop}, \texttt{runGeometryRelinearization}, \texttt{mergeEpochResets\_} & Update \\ \addlinespace
+7 & \emph{Pseudo-observations}. Applies an ionosphere map, marks the code biases that the filter has learned, stores the
+    float solution, the normal equations, and the ambiguities for later use
+  & \texttt{applyGimIonoUpdate}, \texttt{noteLearnedRxSatCodeBiases}, \texttt{capturePosteriorSnapshot},
+    \texttt{accumulateNormalEquations\_}, \texttt{recordBridgeSnapshot\_}
+  & Update, Records \\ \addlinespace
+8 & \emph{Integers}. Searches for integers, writes the fixed state back
+  & \texttt{resolveEpochAmbiguities\_} & Update \\ \addlinespace
+9 & \emph{Output}. Writes a summary line and the traces
+  & \texttt{logEpochSummary}, \texttt{writeEpochTraces} & Records \\
+\bottomrule
+\end{tabular}
+\caption{One epoch of post-processing, with the endings of the files \texttt{app/PppEpoch*.cpp}.}
+\label{tab:ppp-epoch}
+\end{table}
+
+\codenote{\texttt{Application::run} and \texttt{Application::runPpp} in \texttt{app/Application.cpp}, the construction of the
+objects in \texttt{app/PppSetup.cpp}, \texttt{PppEpochWork} in \texttt{app/PppPipelineWork.hpp},
+\texttt{noteLearnedRxSatCodeBiases} in \texttt{filter/RxSatCodeBiasLearning.cpp}, the smoother and the reports of the run
+end in \texttt{app/PppRunEnd.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Differences and baselines}\label{sec:diagrams-baseline}
+
+Every mode starts from undifferenced modeled observations. The configuration decides in which of three forms they enter
+the filter (\Cref{fig:differencing}):
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{No difference:} one receiver, by default.
+\item \emph{Between satellites:} one receiver with \texttt{estimation.between\_satellite\_sd.enabled} (default off).
+\item \emph{Double difference:} a rover and a reference station, in the baseline modes.
+\end{itemize}
+The network always keeps its rows undifferenced and solves them in normal equations of its own (\Cref{fig:net-epoch}).
+\dcref{sec:diff}{The chapter on differences} derives the differenced rows.
+
+\begin{figure}[htbp]
 \centering
 \fitwidth{%
-\begin{tikzpicture}[node distance=4mm and 14mm]
-  \node[io, text width=7.2cm]   (e1)  {Collect epoch observations and gate\\{\footnotesize \texttt{collectEpochObservations} $\cdot$ \texttt{skipDecimatedEpoch\_} $\cdot$ \texttt{reachedMaxDuration\_}}};
-  \node[proc, text width=7.2cm, below=of e1] (e2) {Epoch clock, time step, data-gap test\\{\footnotesize \texttt{stepEpochClock\_} $\cdot$ \texttt{syncPppState\_}}};
-  \node[proc, text width=7.2cm, below=of e2] (e3) {Geometry, corrections, signal selection, variances\\{\footnotesize \texttt{computeEpochModels\_} $\to$ \texttt{PppModel::computeModels}}};
-  \node[proc, text width=7.2cm, below=of e3] (e4) {WLS clock seed and gap policy\\{\footnotesize \texttt{handleWlsSeeding} $\cdot$ \texttt{handleGap} (data gap only)}};
-  \node[proc, text width=7.2cm, below=of e4] (e5) {Process-noise overrides\\{\footnotesize \texttt{refreshSubstitutedAtxQ\_} $\cdot$ \texttt{refreshAdaptiveIonoQ\_}}};
-  \node[proc, text width=7.2cm, below=of e5] (e6) {Kalman predict\\{\footnotesize \texttt{predictEpoch\_} $\to$ \texttt{predict} / \texttt{predictAided}}};
-  \node[proc, text width=7.2cm, below=of e6] (e7) {Smoother prior\\{\footnotesize \texttt{capturePriorSnapshot}~\textsuperscript{(P)}}};
-
-  \node[proc, text width=7.2cm, right=of e1] (e8) {Cycle-slip detection and repair\\{\footnotesize \texttt{detectCycleSlips} $\to$ \texttt{CycleSlipManager::detectAndRepair} $\cdot$ \texttt{foldSlipRepairsIntoPrior\_}}};
-  \node[proc, text width=7.2cm, below=of e8] (e9) {Iterative update loop\\{\footnotesize \texttt{runFilterUpdateLoop}: outlier gating $\cdot$ pivot handover $\cdot$ rebuild}};
-  \node[proc, text width=7.2cm, below=of e9] (e10) {Relinearisation and resets\\{\footnotesize \texttt{runGeometryRelinearization} (optional) $\cdot$ \texttt{mergeEpochResets\_}}};
-  \node[proc, text width=7.2cm, below=of e10] (e11) {GIM ionosphere weighting~\textsuperscript{(P)}\\{\footnotesize \texttt{applyGimIonoUpdate}}};
-  \node[proc, text width=7.2cm, below=of e11] (e12) {Float-solution records\\{\footnotesize \texttt{capturePosteriorSnapshot}~\textsuperscript{(P)} $\cdot$ \texttt{accumulateNormalEquations\_} $\cdot$ \texttt{recordBridgeSnapshot\_}}};
-  \node[proc, text width=7.2cm, below=of e12] (e13) {Ambiguity resolution\\{\footnotesize \texttt{resolveEpochAmbiguities\_} $\to$ MLAMBDA, \texttt{AmbiguityResolver::resolve}}};
-  \node[io, text width=7.2cm, below=of e13] (e14) {Epoch summary and CSV traces\\{\footnotesize \texttt{logEpochSummary} $\cdot$ \texttt{writeEpochTraces}}};
-
-  \node[proc, text width=7.2cm, below=9mm of e14] (e15) {Run end: table of reports\\{\footnotesize \texttt{reportPppRunEnd\_} $\to$ \texttt{kPppRunEndReports}: \texttt{Smoother::run}~\textsuperscript{(P)}, NEQ export, QC counters}};
-
-  \foreach \a/\b in {e1/e2, e2/e3, e3/e4, e4/e5, e5/e6, e6/e7, e8/e9, e9/e10, e10/e11, e11/e12, e12/e13, e13/e14}
-      \draw[flow] (\a) -- (\b);
-  \draw[flow] (e7.east) -- ++(0.7,0) |- (e8.west);
-  \draw[flow] (e14) -- (e15) node[midway, right, note] {after the last epoch};
-  \draw[feedback] (e14.east) -- ++(0.9,0) |- ([yshift=9mm]e1.north)
-      -- (e1.north);
-  \node[note, above] at ([yshift=9mm]e1.north east) {next epoch};
+\begin{tikzpicture}[form/.style={proc, text width=3.95cm, minimum height=17mm}]
+  \node[dg data, text width=13.1cm] (m1) at (-1.8,0)
+        {Modeled observations of the receiver, undifferenced\dgcode{PppModel::computeModels}};
+  \node[dg data, text width=3.3cm] (m2) at (7.1,0) {The same for the\\reference station};
+  \node[form] (none) at (-6.35,-2.05) {\textbf{No difference}\\PPP, PPP-RTK};
+  \node[form] (bssd) at (-1.8,-2.05) {\textbf{Between satellites}\\PPP-RTK (optional)\dgcode{BssdTransform::apply}};
+  \node[form] (dd) at (2.75,-2.05) {\textbf{Double difference}\\baseline\dgcode{BrsdTransform::apply}\dgcode{differenceBrsd}};
+  \node[proc, text width=13.1cm] (kf) at (-1.8,-4.1) {Measurement update\dgcode{KalmanFilter::update}};
+  \foreach \n in {none, bssd, dd} {
+    \draw[flow] (m1.south -| \n) -- (\n.north);
+    \draw[flow] (\n.south) -- (kf.north -| \n);
+  }
+  \draw[flow] (m2.south) |- (dd.east);
 \end{tikzpicture}}
-\caption{Per-epoch loop of \texttt{Application::runPpp}. Solid arrows give the
-sequence within an epoch. The first column runs from the observations to the
-prediction; the second column runs from the slip layer to the output, after
-which the loop returns to the first box for the next epoch. Steps tagged
-\textsuperscript{(P)} run in post-processing only; the real-time path
-(\texttt{RealTimeEngine}, \Cref{fig:rt-seams}) has no GIM source and no
-smoother. The smoother runs once, after the forward pass, as one report of
-the run-end table, and only when \texttt{processing.run\_smoother} is set.
-The values the stages hand to one another are the members of one
-\texttt{PppEpochWork}, built empty at the top of each epoch.}
-\label{fig:epoch-loop}
-\end{figure}
-
-% ============================================================
-%  Figure: differencing strategy hierarchy
-% ============================================================
-\begin{figure}[tbp]
-\centering
-\fitwidth{%
-\begin{tikzpicture}[node distance=7mm and 6mm]
-  \node[io] (raw) {Raw observables\\{\footnotesize rover\,[\,$+$ reference\,]}};
-  \node[proc, below=of raw] (kernel)
-        {Shared geometry kernel\\{\footnotesize \texttt{PppModel::computeModels}}\\{\footnotesize (observed \& modelled values)}};
-  \node[note, right=8mm of kernel, text width=4.9cm]
-        {branch chosen by\\\texttt{differencingModeFor(config)}};
-
-  \node[proc, text width=3.4cm, below=18mm of kernel, xshift=-5.4cm] (none)
-        {\textbf{None}: PPP\\{\footnotesize no differencing\\(raw uncombined)}};
-  \node[proc, text width=3.6cm, below=18mm of kernel] (bssd)
-        {\textbf{BetweenSatellite}: PPP-RTK\\{\footnotesize \texttt{BssdTransform::apply}\\SD vs.\ pivot (\texttt{PivotManager})}};
-  \node[proc, text width=3.8cm, below=18mm of kernel, xshift=5.6cm] (dd)
-        {\textbf{DoubleDifference}: baseline\\{\footnotesize \texttt{BrsdTransform::apply}\\$\to$ \texttt{differenceBrsd}\\(\texttt{DdPivotManager})}};
-
-  \node[proc, below=20mm of bssd] (kf)
-        {\texttt{EpochMeasurement} $\to$ \texttt{KalmanFilter::update}};
-
-  \draw[flow] (raw) -- (kernel);
-  \draw[flow] (kernel.south) -- (none.north);
-  \draw[flow] (kernel.south) -- (bssd.north);
-  \draw[flow] (kernel.south) -- (dd.north);
-  \draw[flow] (none.south) |- (kf.west);
-  \draw[flow] (bssd.south) -- (kf.north);
-  \draw[flow] (dd.south)   |- (kf.east);
-\end{tikzpicture}}
-\caption{The three differencing regimes share one geometry kernel. The
-undifferenced observed and modelled values are computed once. The regime
-returned by \texttt{differencingModeFor} (selected once, when
-\texttt{MeasurementBuilderFactory} builds the measurement builder) then applies
-no transform (PPP), a between-satellite single difference against a pivot
-(PPP-RTK), or a between-receiver$\,\to\,$between-satellite double difference
-(baseline). All three feed the same Kalman update.}
+\caption{Three forms of differencing.}
 \label{fig:differencing}
 \end{figure}
 
-% ============================================================
-%  Figure: real-time engine, the order of the seams of one epoch
-% ============================================================
-\begin{figure}[tbp]
+\paragraph{Baseline run.}
+\texttt{runBaseline} reads the files of all stations and aligns their epochs. It then processes one rover after the other,
+each with a filter of its own. An epoch takes six steps:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item After a data gap the filter drops its ambiguities and its pivots
+      (\dcref{sec:estinfra-gap}{the section on data gaps}).
+\item The Melbourne--W\"ubbena test looks for slips at the rover and at the reference station
+      (\dcref{sec:slip-mw}{the section on this test}). The filter drops the ambiguities of a slipped satellite.
+\item The time update propagates the state.
+\item The observation model computes the modeled observations of both stations.
+\item The update loop forms the double differences and updates the filter
+      (\dcref{sec:kf-loop}{the section on the update loop}).
+\item An optional search fixes the ambiguities to integers.
+\end{enumerate}
+An epoch without data at one of the two stations ends after the second step.
+
+\codenote{\texttt{differencingModeFor} in \texttt{measurement/MeasurementBuilder.cpp}, \texttt{Application::runBaseline} and
+\texttt{Application::processBaselineEpoch\_} in \texttt{app/ApplicationBaseline.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Real time}\label{sec:diagrams-realtime}
+
+\paragraph{Streams.}
+\Cref{fig:rt-stream} follows a real-time run from the received bytes to an epoch. An RTCM stream can carry observations,
+ephemerides, and corrections, and one decoder sorts them (\dcref{tab:rt-messages}{the message table of the real-time
+chapter}). The stores keep the newest records of every satellite, and an epoch uses the records that they hold at that time.
+At the start of an epoch an optional wait holds the observations back until the corrections have caught up with them. Every
+new correction starts another attempt (\dcref{sec:rt-sync}{the section on time alignment}).
+
+\begin{figure}[htbp]
 \centering
 \fitwidth{%
-\begin{tikzpicture}[node distance=3.6mm and 14mm]
-  \node[proc, text width=7.4cm] (r1) {Staged warm restart\\{\footnotesize \texttt{applyStagedStateSnapshot\_} (\texttt{StateSnap})}};
-  \node[proc, text width=7.4cm, below=of r1] (r2) {Admission: backlog and sync, duration budget, time step\\{\footnotesize \texttt{admitBacklogAndSync} $\cdot$ \texttt{gateMaxDuration} $\cdot$ \texttt{stepTimeAndDetectGap} (\texttt{Admit})}};
-  \node[proc, text width=7.4cm, below=of r2] (r3) {State sync, active systems, declared roster, models\\{\footnotesize \texttt{refreshDeclaredRoster\_} (\texttt{SsrBreaks}) $\cdot$ \texttt{PppModel::computeModels} (driver)}};
-  \node[proc, text width=7.4cm, below=of r3] (r4) {Corrections-ready gate and observability\\{\footnotesize \texttt{gateCorrectionsReady} (\texttt{Admit}) $\cdot$ \texttt{logSsrCoverage} $\cdot$ \texttt{traceSsrConsumer} (\texttt{SsrDiag})}};
-  \node[proc, text width=7.4cm, below=of r4] (r5) {Measurement-set conditioning\\{\footnotesize \texttt{dropBroadcastGrade} $\cdot$ \texttt{seedClockFromWls} $\cdot$ \texttt{regaugeBssd} (\texttt{Prepare})}};
-  \node[proc, text width=7.4cm, below=of r5] (r6) {Kalman predict and slips\\{\footnotesize \texttt{predict} / \texttt{predictAided} (driver) $\cdot$ \texttt{detectAndRepairSlips} (\texttt{SlipQc})}};
-
-  \node[proc, text width=7.4cm, right=of r1] (r7) {Reactions to the network moving its datum\\{\footnotesize \texttt{reactToGenerationChange} $\to$ \texttt{resetOnPhaseBiasDisc} $\to$ \texttt{reinflateOnCodeBiasDisc} $\to$ \texttt{reinflateOnClockDisc} $\to$ \texttt{reactToDeclaredLevelSteps\_} $\cdot$ \texttt{reactToEphemerisJumps\_} (\texttt{SsrBreaks})}};
-  \node[proc, text width=7.4cm, below=of r7, fill=orange!10] (r8) {Pre-update innovation screen\\{\footnotesize \texttt{screenInnovations\_} (\texttt{Screen}) inside \texttt{runMeasurementUpdate}: $w_i = (\bm{S}^{-1}\bm{\nu})_i/\sqrt{(\bm{S}^{-1})_{ii}}$, sequential removal, refloat}};
-  \node[proc, text width=7.4cm, below=of r8] (r9) {Update loop with rebuild\\{\footnotesize \texttt{runMeasurementUpdate}: \texttt{KalmanFilter::update} $\cdot$ pivot handover $\cdot$ re-inflation (\texttt{Estimate})}};
-  \node[proc, text width=7.4cm, below=of r9] (r10) {Constraints and ambiguity resolution\\{\footnotesize \texttt{applyZwdConstraint} $\cdot$ \texttt{applyNetworkIonoPrior} $\cdot$ \texttt{resolveAmbiguities} $\cdot$ \texttt{writeEpochTraces} (\texttt{Estimate})}};
-  \node[proc, text width=7.4cm, below=of r10] (r11) {Ambiguity-level check and readout\\{\footnotesize \texttt{checkAmbiguityLevel\_} (\texttt{Estimate}) $\cdot$ \texttt{traceConsumerSat\_} (\texttt{SsrDiag})}};
-  \node[proc, text width=7.4cm, below=of r11] (r12) {Filter-state snapshot\\{\footnotesize \texttt{writeStateSnapshot\_} (\texttt{StateSnap}) $\cdot$ \texttt{RtStateSnapshot}}};
-
-  \foreach \a/\b in {r1/r2, r2/r3, r3/r4, r4/r5, r5/r6, r7/r8, r8/r9, r9/r10, r10/r11, r11/r12}
-      \draw[flow] (\a) -- (\b);
-  \draw[flow] (r6.east) -- ++(0.7,0) |- (r7.west);
+\begin{tikzpicture}[src/.style={io, text width=3.45cm, minimum height=11mm},
+                    kind/.style={dg data, text width=3.45cm, minimum height=11mm}]
+  \node[src] (i1) at (-6.3,0) {Ephemeris stream\\{\footnotesize (optional)}};
+  \node[src] (i2) at (-2.1,0) {Receiver\\{\footnotesize RTCM or SBF}};
+  \node[src] (i3) at (2.1,0) {Corrections stream\\{\footnotesize (optional)}};
+  \node[src] (i4) at (6.3,0) {Network's product file\\{\footnotesize (optional)}};
+  \node[proc, text width=11.85cm] (dec) at (-2.1,-1.6)
+        {Search for frames with a valid checksum, then decoding\\{\footnotesize\texttt{RtcmStreamReader},
+         \texttt{SbfStreamReader}, then \texttt{feedRtcmFrame}, \texttt{feedSbfFrame}}};
+  \foreach \n in {i1, i2, i3} \draw[flow] (\n) -- (dec.north -| \n);
+  \node[kind] (k1) at (-6.3,-3.2) {Broadcast\\ephemerides};
+  \node[kind] (k2) at (-2.1,-3.2) {Observations\\of one epoch};
+  \node[kind] (k3) at (2.1,-3.2) {Corrections};
+  \foreach \n in {k1, k2, k3} \draw[flow] (dec.south -| \n) -- (\n);
+  \node[dg keep, text width=3.45cm, minimum height=11mm] (e) at (-6.3,-4.85) {Ephemeris store\dgcode{LiveEphemerisStore}};
+  \node[proc, dg ends, text width=3.45cm, minimum height=11mm] (w) at (-2.1,-4.85) {Wait for corrections\\{\footnotesize (optional)}};
+  \node[dg keep, text width=7.65cm, minimum height=11mm] (c) at (4.2,-4.85)
+        {Correction stores, for the streams and for the file\dgcode{SsrCorrectionStore}};
+  \draw[flow] (k1) -- (e);
+  \draw[flow] (k2) -- (w);
+  \draw[flow] (k3) -- (c.north -| k3);
+  \draw[flow] (i4) -- (c.north -| i4);
+  \draw[flow] (c.west) -- (w.east);
+  \node[proc, text width=16.05cm] (ep) at (0,-6.45)
+        {One epoch of the engine (\Cref{fig:epoch-loop})\dgcode{RealTimeEngine::processEpoch}};
+  \foreach \n in {e, w, c} \draw[flow] (\n) -- (ep.north -| \n);
 \end{tikzpicture}}
-\caption{Order of the seams of \texttt{RealTimeEngine::processEpoch}. The names
-in parentheses are the files \texttt{RealTimeEngine<name>.cpp} that hold each
-seam. Only the admission gates, the corrections-ready gate and the empty-epoch
-checks of the driver can end an epoch; everything after them is straight-line.
-The reaction to the generation change comes first because it subsumes the finer
-reactions that follow. The shaded box is the user's pre-update innovation
-screen (\dcref{sec:rt-screen}{the innovation-screen section}): it tests every
-row against the predicted state before the first update pass can spread a gross
-row over the states, and builds that first pass itself with the flagged rows
-held out. The other seams with a section of their own are the staged warm
-restart and the filter-state snapshot (first and last box;
-\dcref{sec:rt-snapshot}{the filter-state snapshot section}), the broadcast-baseline
-jump response (\texttt{reactToEphemerisJumps\_}, in the reaction box;
-\dcref{sec:rt-ephjump}{the jump-response section}) and the ambiguity-level check
-(\texttt{checkAmbiguityLevel\_}; \dcref{sec:rt-amblevel}{the ambiguity-level
-section}).}
-\label{fig:rt-seams}
-\end{figure}
-
-% ============================================================
-%  Figure: real-time SSR correction pipeline
-% ============================================================
-\begin{figure}[tbp]
-\centering
-\fitwidth{%
-\begin{tikzpicture}[node distance=7mm and 8mm]
-  \node[io] (ntrip) {NTRIP / TCP / file\\{\footnotesize RTCM}};
-  \node[io, right=14mm of ntrip] (sbf) {SBF stream\\{\footnotesize rooftop receiver}};
-  \node[proc, below=of $(ntrip)!0.5!(sbf)$] (feed)
-        {\texttt{feedRtcmFrame} / \texttt{feedSbfFrame}\\{\footnotesize parse \& dispatch}};
-
-  \node[proc, text width=3.0cm, below=10mm of feed, xshift=-5.4cm] (obs)
-        {Observations\\{\footnotesize $\to$ \texttt{processEpoch}}};
-  \node[proc, text width=3.0cm, below=10mm of feed] (ssrdec)
-        {SSR decode\\{\footnotesize legacy 1057--1068\\IGS-SSR 4076}};
-  \node[proc, text width=3.2cm, below=10mm of feed, xshift=5.4cm] (ephdec)
-        {Broadcast eph.\\{\footnotesize 1019/1020/1042/\\1044/1046}};
-
-  \node[store, below=10mm of ssrdec] (ssrstore) {\texttt{SsrCorrection}\\\texttt{Store}};
-  \node[store, below=10mm of ephdec] (ephstore) {\texttt{LiveEphemeris}\\\texttt{Store}};
-
-  \node[proc, text width=7.2cm, below=24mm of obs] (apply)
-        {Apply to undifferenced model\\{\footnotesize orbit (RAC) $\cdot$ clock polynomial $\cdot$ code and phase bias}\\{\footnotesize \texttt{ModelGeometry} $\cdot$ \texttt{GnssCorrections}\\\texttt{MeasurementModel}}};
-  \node[proc, text width=7.2cm, below=of apply] (reset)
-        {Reactions to the network's datum\\{\footnotesize \texttt{reactToGenerationChange} $\cdot$ \texttt{resetOnPhaseBiasDisc} $\to$ \texttt{resetAmbiguity}}};
-  \node[proc, text width=7.2cm, below=of reset, fill=orange!10] (screen)
-        {Pre-update innovation screen\\{\footnotesize \texttt{screenInnovations\_}}};
-  \node[proc, below=of screen] (kf)
-        {\texttt{KalmanFilter::update} (rebuild loop)};
-  \node[proc, below=of kf] (arr)
-        {Ambiguity resolution};
-
-  \draw[flow] (ntrip) |- (feed.west);
-  \draw[flow] (sbf)   |- (feed.east);
-  \draw[flow] (feed.south) -- (obs.north);
-  \draw[flow] (feed.south) -- (ssrdec.north);
-  \draw[flow] (feed.south) -- (ephdec.north);
-  \draw[flow] (ssrdec) -- (ssrstore);
-  \draw[flow] (ephdec) -- (ephstore);
-  \draw[flow] (obs.south) |- (apply.west);
-  \draw[flow] (ssrstore.south) |- (apply.east);
-  \draw[flow] (ephstore.south) |- (apply.east);
-  \draw[flow] (apply) -- (reset);
-  \draw[flow] (reset) -- (screen);
-  \draw[flow] (screen) -- (kf);
-  \draw[flow] (kf) -- (arr);
-\end{tikzpicture}}
-\caption{Real-time SSR correction pipeline. The decoder splits the byte stream
-three ways: observations go to \texttt{processEpoch}, SSR corrections to
-\texttt{SsrCorrectionStore}, and broadcast ephemerides to
-\texttt{LiveEphemerisStore}. The legacy SSR decoder accepts message types
-1057--1068 and 1240--1270; the diagram lists the first range only. The
-undifferenced observation model then applies the precise orbit (RAC frame), the
-clock polynomial and the code and phase biases. After the slip check and
-before the Kalman update, \texttt{reactToGenerationChange} resets every
-network-corrected ambiguity when the product's solution generation changes, and
-\texttt{resetOnPhaseBiasDisc} answers a change of a phase-bias discontinuity
-counter (by default with an ambiguity reset), a hold generation, or a
-freshness flip of the applied bias; \texttt{reinflateOnCodeBiasDisc} and
-\texttt{reinflateOnClockDisc} follow for the code-bias and clock counters
-(\dcref{sec:net-wire-consumer}{the user's answer to the emitted product};
-\dcref{sec:ssr-pbstep}{the phase-bias step section of the SSR document}). The
-innovation screen runs inside the update step ahead of the first pass. See
-\texttt{RealTimeEngine::processEpoch}.}
-\label{fig:ssr-pipeline}
-\end{figure}
-
-% ============================================================
-%  Figure: real-time streaming front-end (NTRIP -> decode ->
-%  sync buffer -> per-epoch update)
-% ============================================================
-\begin{figure}[tbp]
-\centering
-\fitwidth{%
-\begin{tikzpicture}[node distance=6mm and 10mm]
-  \node[io, text width=3.6cm] (ntrip)
-        {NTRIP / TCP source\\{\footnotesize \texttt{NtripClient} $\cdot$ \texttt{TcpClient}}};
-  \node[proc, text width=4.2cm, below=of ntrip] (reader)
-        {Frame extractor\\{\footnotesize \texttt{RtcmStreamReader::feed}\\$\to$~\texttt{nextFrame} (CRC-checked)}};
-  \node[proc, text width=4.2cm, below=of reader] (feed)
-        {Decode \& dispatch frame\\{\footnotesize \texttt{RealTimeEngine::feedRtcmFrame}}};
-
-  \node[proc, text width=3.0cm, below=10mm of feed, xshift=-5.6cm] (obs)
-        {MSM obs $\to$ epoch buffer\\{\footnotesize \texttt{pending\_obs\_}\\(edge-triggered flush)}};
-  \node[proc, text width=3.0cm, below=10mm of feed] (ssr)
-        {SSR push\\{\footnotesize \texttt{SsrCorrectionStore}}};
-  \node[proc, text width=3.0cm, below=10mm of feed, xshift=5.6cm] (eph)
-        {Broadcast nav push\\{\footnotesize \texttt{LiveEphemerisStore}}};
-
-  \node[store, text width=2.6cm, below=12mm of obs] (sync)
-        {obs$\leftrightarrow$SSR sync buffer\\{\footnotesize \texttt{held\_obs\_}}};
-  \node[proc, text width=6.6cm, below=14mm of sync, xshift=2.8cm] (epoch)
-        {Per-epoch PPP update\\{\footnotesize \texttt{RealTimeEngine::processEpoch}}\\{\footnotesize WLS seed $\cdot$ predict $\cdot$ slip $\cdot$ KF $\cdot$ AR}};
-
-  \node[note, right=8mm of ssr, text width=3.6cm] (gate)
-        {gate (\texttt{enable\_obs\_ssr\_sync}): obs newer than newest SSR content epoch $+$ \texttt{ssr\_max\_age} is held, else processed};
-
-  \draw[flow] (ntrip) -- (reader);
-  \draw[flow] (reader) -- (feed);
-  \draw[flow] (feed.south) -- (obs.north);
-  \draw[flow] (feed.south) -- (ssr.north);
-  \draw[flow] (feed.south) -- (eph.north);
-  \draw[flow] (obs.south) -- (sync.north);
-  \draw[flow] (sync.south) -| (epoch.north);
-  \draw[flow] (ssr.south)  |- (epoch.east)
-        node[pos=0.25, right, note] {newestSsrEpoch};
-  \draw[flow] (eph.south)  |- (epoch.east);
-  \draw[feedback] (ssr.west) -- ++(-0.9,0) |- (sync.east)
-        node[pos=0.25, above, note] {drainHeldObs};
-\end{tikzpicture}}
-\caption{Real-time streaming front-end ahead of the SSR correction stage of
-\Cref{fig:ssr-pipeline}. \texttt{RtcmStreamReader} reassembles the raw bytes
-from \texttt{NtripClient} or \texttt{TcpClient} into CRC-validated RTCM3 frames,
-and \texttt{feedRtcmFrame} decodes and dispatches each frame. MSM observations
-accumulate in \texttt{pending\_obs\_}, which is submitted to
-\texttt{processEpoch} when a frame with a new epoch time arrives (the edge
-trigger). SSR corrections and broadcast ephemerides go to their stores. With
-\texttt{enable\_obs\_ssr\_sync} set, the first admission gate of
-\texttt{processEpoch} (\texttt{admitBacklogAndSync}) holds an observation epoch
-that is newer than the SSR coverage horizon (newest SSR content epoch $+$
-\texttt{ssr\_max\_age}). The held epoch is kept in \texttt{held\_obs\_} (only
-the latest one) and resubmitted by \texttt{drainHeldObs} after each SSR push.
-An epoch inside the horizon is processed at once. A hold longer than
-\texttt{obs\_ssr\_sync\_max\_hold\_s} (default \SI{30}{s}) latches a degraded
-outage state in which epochs pass through without SSR until the stream covers
-them again. The gate applies only with a live SSR orbit and clock source and
-never before the first epoch. See \dcref{sec:rt}{the real-time engine}.}
+\caption{Data flow from the streams to an epoch.}
 \label{fig:rt-stream}
 \end{figure}
 
-% ============================================================
-%  Figure: PPP-RTK network estimator, the joint estimator
-% ============================================================
-\begin{figure}[tbp]
+\paragraph{One epoch.}
+\Cref{fig:epoch-loop} compares an epoch of the real-time engine with an epoch of post-processing. Both take the same nine
+steps in the same order. The engine shares the observation model, the filter, and the state manager with post-processing.
+It has slip tests of its own, runs no smoother, and adds steps for corrections that are late, missing, or changed
+(\dcref{sec:rt-epoch}{the engine's section on one epoch}). The user of a network also runs this engine, on the corrections of
+the network (\dcref{sec:rt-drivers}{the section on the drivers of the engine}).
+
+A side box of the figure belongs to the step at the other end of its line. A side box with an arrow is a step of its own.
+The numbers at the left edge are the steps of \Cref{tab:ppp-epoch}, and those at the right edge are the steps of
+\dcref{tab:rt-epoch}{the table of the engine's epoch}.
+
+\begin{figure}[htbp]
 \centering
 \fitwidth{%
-\begin{tikzpicture}[node distance=7mm and 10mm]
-  \node[io, text width=4.6cm] (obs)
-        {Multi-station observations\\{\footnotesize \texttt{MultiRinexSync} (by station)}};
-  \node[proc, text width=6.2cm, below=of obs] (layout)
-        {Register shared sat parameters\\{\footnotesize \texttt{registerClock} $\cdot$ \texttt{registerCodeBias} $\cdot$ \texttt{registerPhaseBias}}};
-  \node[proc, text width=6.2cm, below=of layout] (begin)
-        {Open epoch arrowhead system\\{\footnotesize \texttt{NetworkEstimator::beginEpoch}}};
-  \node[proc, text width=6.2cm, below=of begin] (add)
-        {Add per-station design rows\\{\footnotesize \texttt{addStation} ($\jacH_s$, $\jacH_r$, $\Wmat$, $\bm{y}$); one block per station}};
-  \node[proc, text width=6.2cm, below=of add] (schur)
-        {Schur-reduce local nuisances\\{\footnotesize \texttt{NetworkNormalEquations} arrowhead}};
-  \node[proc, text width=6.2cm, below=of schur] (solve)
-        {S-basis datum $+$ solve shared\\{\footnotesize \texttt{solve(Datum)} $\cdot$ \texttt{solveSharedConstrained}}};
-  \node[proc, text width=6.2cm, below=of solve] (map)
-        {Map to solution epoch\\{\footnotesize \texttt{toSolutionEpoch}}};
-  \node[io, text width=6.2cm, below=of map] (emit)
-        {SSR-style products\\{\footnotesize \texttt{NetworkProductEmitter::emitToStore} (IGS-SSR convention)}};
+\begin{tikzpicture}[common/.style={dg step, text width=5.0cm}]
+  \node[font=\small\bfseries, anchor=base] at (-5.75,0.85) {Only in post-processing};
+  \node[font=\small\bfseries, anchor=base] at (0,0.85) {In both};
+  \node[font=\small\bfseries, anchor=base] at (5.75,0.85) {Only in real time};
 
-  \node[note, left=9mm of add, text width=3.6cm]
-        {shared cols $=$ (sat, kind, signal); local cols $=$ per-station nuisances (rx clock, ZWD, slant iono, ambiguities)};
-  \node[note, left=9mm of solve, text width=3.6cm]
-        {datum pins the gauge freedoms: overall clock, the phase-bias$\leftrightarrow$ambiguity datum, ISB};
+  \node[common, dg ends] (c1) at (0,-1.25) {Admission\\{\footnotesize time limit, time step, data gap}};
+  \node[common, dg ends] (c2) at (0,-2.6) {Models\\{\footnotesize geometry, corrections, variances}};
+  \node[common] (c3) at (0,-5.7) {Receiver clock\\{\footnotesize value of a least-squares solve}};
+  \node[common] (c4) at (0,-7.05) {Time update};
+  \node[common] (c5) at (0,-8.4) {Cycle slips};
+  \node[common] (c6) at (0,-10.6) {Measurement update\\{\footnotesize repeated until no row is suspect}};
+  \node[common] (c7) at (0,-11.95) {Pseudo-observations\\{\footnotesize (optional)}};
+  \node[common] (c8) at (0,-13.3) {Integers\\{\footnotesize (optional)}};
+  \node[common] (c9) at (0,-14.65) {Output};
+  \foreach \n/\l/\r in {c1/1/2, c2/2/3, c3/3/6, c4/4/7, c5/5/8, c6/6/10, c7/7/11, c8/8/12, c9/9/13} {
+    \node[dg num, anchor=west] at (\n.west) {\l};
+    \node[dg num, anchor=east] at (\n.east) {\r};
+  }
+  \foreach \a/\b in {c1/c2, c2/c3, c3/c4, c4/c5, c5/c6, c6/c7, c7/c8, c8/c9} \draw[flow] (\a) -- (\b);
 
-  \foreach \a/\b in {obs/layout, layout/begin, begin/add, add/schur,
-                     schur/solve, solve/map, map/emit}
-      \draw[flow] (\a) -- (\b);
-  \draw[feedback] (emit.east) -- ++(1.4,0) |- (obs.east)
-        node[pos=0.25, right, note] {next epoch};
+  \node[dg side] (l1) at (-5.75,-1.25) {thinning of the data\\(optional)};
+  \node[dg side] (l3) at (-5.75,-5.7) {recovery after a data gap};
+  \node[dg side] (l4) at (-5.75,-7.05) {process noise of single states,\\prediction for the smoother\\(both optional)};
+  \node[dg side] (l6) at (-5.75,-10.6) {iteration at the new position\\(optional)};
+  \node[dg side] (l7) at (-5.75,-11.95) {ionosphere map,\\solution for the smoother};
+  \node[dg side] (l9) at (-5.75,-14.65) {after the last epoch:\\smoother (optional)};
+
+  \node[dg side] (r0) at (5.75,0) {stored state, read once\\(optional)};
+  \node[dg side] (r1) at (5.75,-1.25) {wait for the corrections\\(optional)};
+  \node[dg side, dg ends] (r2) at (5.75,-3.6) {start gate\\(optional)};
+  \node[dg side] (r2b) at (5.75,-4.65) {satellites left out\\(optional)};
+  \node[dg side] (r3) at (5.75,-5.7) {common clock removed for a\\differenced filter};
+  \node[dg side] (r5) at (5.75,-9.5) {response to changes\\of the corrections};
+  \node[dg side] (r6) at (5.75,-10.6) {screen of the innovations\\(optional)};
+  \node[dg side] (r7) at (5.75,-11.95) {priors of the wet delay and\\the slant ionosphere};
+  \node[dg side] (r9) at (5.75,-14.65) {test of the ambiguities,\\stored state (both optional)};
+  \foreach \n/\r in {r0/1, r2/4, r2b/5, r5/9} \node[dg num, anchor=east] at (\n.east) {\r};
+  \draw[flow] (r0.west) -| (c1.north);
+  \foreach \n in {r2, r2b, r5} \draw[flow] (\n.west) -- (0,0 |- \n.west);
+  \foreach \a/\b in {l1/c1, l3/c3, l4/c4, l6/c6, l7/c7, l9/c9} \draw[dg link] (\a.east) -- (\b.west);
+  \foreach \a/\b in {r1/c1, r3/c3, r6/c6, r7/c7, r9/c9} \draw[dg link] (\b.east) -- (\a.west);
 \end{tikzpicture}}
-\caption{Joint estimator of the PPP-RTK network
-(\texttt{NetworkEstimator}, \texttt{network/solve/Estimator}). The shared
-satellite-side columns, one per (satellite, parameter kind, signal) for the
-estimable clock, code bias and phase bias, are registered afresh every epoch
-(\texttt{reset}, \texttt{registerClock}, \texttt{registerCodeBias},
-\texttt{registerPhaseBias}; \texttt{registerVtecCoeff} serves the
-spherical-harmonic ionosphere, which the reference configurations do not use);
-\texttt{beginEpoch} opens an arrowhead normal-equation system of that width.
-\texttt{addStation} adds one pre-formed block of local-versus-shared design
-rows per station, with no receiver-side differencing. Schur reduction removes
-the local nuisances; the reduced shared system is rank-deficient by the gauge
-freedoms. \texttt{solve} fixes them with an explicit minimum-constraint S-basis
-datum on a copy of the reduced system, and \texttt{toSolutionEpoch} maps the
-estimate to a record that \texttt{NetworkProductEmitter} writes in the IGS-SSR
-convention. The driver only orchestrates: \Cref{fig:net-spine-pre} shows where
-the columns are registered and the rows added, \Cref{fig:net-solve} the stages
-around the datum and the solve, \Cref{fig:net-emit} the emission. With
-\texttt{network.closed\_loop.enable} set, the emit step also drives a test
-station's PPP-RTK user on the new products: undifferenced in the reference
-configurations (\texttt{closed\_loop.consumer\_undifferenced}), between-satellite
-differenced otherwise. See \dcref{sec:net}{the network mode} and
-\dcref{sec:net-arch}{its architecture section}.}
-\label{fig:net-flow}
+\caption{One epoch of one receiver in post-processing and in real time.}
+\label{fig:epoch-loop}
 \end{figure}
 
-% ============================================================
-%  Figure: structure of a network run
-% ============================================================
-\begin{figure}[tbp]
+\codenote{\texttt{Application::runRealTime} in \texttt{app/ApplicationRealtime.cpp}, the frame readers in
+\texttt{realtime/RtcmStreamReader.cpp} and \texttt{sbf/SbfStreamReader.cpp}, \texttt{RealTimeEngine::feedRtcmFrame},
+\texttt{RealTimeEngine::feedSbfFrame}, and \texttt{RealTimeEngine::processEpoch} in \texttt{realtime/RealTimeEngine.cpp},
+\texttt{RealTimeEngine::admitBacklogAndSync} in \texttt{realtime/RealTimeEngineAdmit.cpp}}
+
+% ------------------------------------------------------------
+\subsection{The network}\label{sec:diagrams-network}
+
+\Cref{fig:net-run} shows a network run. \dcref{sec:net-arch}{The architecture section of the network chapter} describes its
+setup, the choice of its epochs, and the files that it writes. One \emph{test station} stays out of the solution. The
+\emph{built-in user} computes the position of this station with the new corrections, inside the same run. The same user can
+also run alone, on a stored product file (\dcref{sec:rt-drivers}{the section on the drivers of the engine}).
+
+\begin{figure}[htbp]
 \centering
 \fitwidth{%
-\begin{tikzpicture}[node distance=5mm and 10mm]
-  \node[proc, text width=10.5cm] (n1)
-        {Validation, products, setup\\{\footnotesize \texttt{networkValidateInputs\_} $\cdot$ \texttt{resolveData} $\cdot$ \texttt{networkSetup\_} (roster, \texttt{MultiRinexSync}, sinks, test-station user)}};
-  \node[proc, text width=10.5cm, below=of n1] (n2)
-        {Run context and run\\{\footnotesize \texttt{NetworkRunContext} (settings, carry state, counters, entity tables) $\cdot$ \texttt{NetworkRunTraces} $\cdot$ \texttt{NetworkRun}}};
-  \node[proc, text width=10.5cm, below=of n2] (n3)
-        {Setup builders, one per concern, in this order\\{\footnotesize \texttt{networkSlipQcConfigure} $\cdot$ oracle arms $\cdot$ \texttt{NetworkRunTraces::openAll} $\cdot$ carry-VCE, prior-residual, block-Baarda, congruence and pivot-coverage arms $\cdot$ \texttt{networkRunManifestStartup} $\cdot$ \texttt{networkEstimatorConfigure} $\cdot$ \texttt{networkSectionTimersArm} $\cdot$ \texttt{networkRunArm}}};
-  \node[proc, text width=10.5cm, below=of n3] (n4)
-        {Epoch source\\{\footnotesize batch: the synced epochs of \texttt{MultiRinexSync}; streaming (\texttt{network.streaming.enable}): \texttt{NetworkStreamFrontEnd} with per-station lanes and a wait-budget aligner}};
-  \node[proc, text width=10.5cm, below=of n4] (n5)
-        {One epoch per call\\{\footnotesize \texttt{Application::networkProcessEpoch\_} (\Cref{fig:net-spine-pre,fig:net-spine-post}); returns Next or Stop}};
-  \node[io, text width=10.5cm, below=of n5] (n6)
-        {Run end\\{\footnotesize \texttt{networkTeardown} walks the table \texttt{kNetworkRunEndReports}, one report per subsystem}};
-
-  \foreach \a/\b in {n1/n2, n2/n3, n3/n4, n4/n5, n5/n6}
-      \draw[flow] (\a) -- (\b);
-  \draw[feedback] (n5.east) -- ++(1.0,0) |- (n4.east)
-        node[pos=0.25, right, note] {next epoch};
+\begin{tikzpicture}[main/.style={proc, text width=6.5cm, minimum height=11mm},
+                    file/.style={io, text width=3.6cm, minimum height=11mm}]
+  \node[main] (s1) at (0,0) {Setup\\{\footnotesize stations, orbits and clocks, test station}\dgcode{networkSetup\_}};
+  \node[main] (s2) at (0,-1.8) {Construction\\{\footnotesize estimator, state, all subsystems}};
+  \node[main] (s3) at (0,-3.4) {Next epoch of all stations\\{\footnotesize from aligned files or live streams}};
+  \node[main] (s4) at (0,-5.0) {One epoch (\Cref{fig:net-epoch})\dgcode{networkProcessEpoch\_}};
+  \node[main] (s5) at (0,-6.75) {Run end\\{\footnotesize reports of the subsystems}\dgcode{networkTeardown}};
+  \foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5} \draw[flow] (\a) -- (\b);
+  \node[file] (i1) at (-6.2,0) {Observation files,\\orbit and clock files};
+  \node[file] (i2) at (-6.2,-1.8) {Earlier snapshot\\{\footnotesize (optional)}};
+  \node[file] (i3) at (-6.2,-3.4) {Live streams\\{\footnotesize (optional)}};
+  \foreach \a/\b in {i1/s1, i2/s2} \draw[flow] (\a) -- (\b);
+  \draw[flow] ([yshift=1.5mm]i3.east) -- ([yshift=1.5mm]s3.west);
+  \node[file] (o1) at (6.2,-2.95) {Product file};
+  \node[file] (o2) at (6.2,-4.25) {Traces and records};
+  \node[file] (o3) at (6.2,-5.55) {Snapshot\\{\footnotesize (optional)}};
+  \node[file] (o4) at (6.2,-6.85) {Log};
+  \foreach \n in {o1, o2, o3} \draw[flow] (s4.east) -- ++(0.5,0) |- (\n.west);
+  \draw[flow] (s5.east) -- (s5.east -| o4.west);
+  \draw[feedback] (s4.west) -- ++(-0.55,0) |- ([yshift=-2.5mm]s3.west);
 \end{tikzpicture}}
-\caption{Structure of \texttt{Application::runNetwork}, the thin orchestrator of
-a network run (\texttt{network/driver/ApplicationNetwork}). Setup, the builders
-and the run end are lists of calls; the epoch loop has one body, whichever
-epoch source feeds it. A closed-loop replay of an existing product file
-replaces the whole run (\texttt{runConsumerReplay}) before validation.}
+\caption{A network run (\texttt{Application::runNetwork}).}
 \label{fig:net-run}
 \end{figure}
 
-% ============================================================
-%  Figure: the network epoch before the solve
-% ============================================================
-\begin{figure}[tbp]
+\paragraph{One epoch.}
+An epoch has ten steps (\Cref{fig:net-epoch}). \dcref{tab:net-epoch}{The epoch table of the network chapter} uses the same
+numbers and names the main files. The epoch visits every station twice. PASS~A models the observations and runs the slip
+tests. PASS~B builds the normal equations of the station, its \emph{block}. Between the two passes the network chooses its
+phase datum, because this choice needs the signals of all stations. Steps 1, 4, and 7 can end the epoch. Steps 2 and 6
+can do so only under the default phase datum, which rests on a single station (\dcref{sec:net-anchors}{the section on
+anchors}). An epoch that ends early emits no corrections and stores no new carried parameters.
+
+The green boxes show the main data that the network keeps from one epoch to the next:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{Stations taken out.} The station verdict takes a faulty station out. The station stays out until a test has
+      proved its data again (\dcref{sec:sta-return}{the section on the return of a station}).
+\item \emph{Tree of the phase datum.} The phase datum pins a tree of ambiguities. The next epoch starts from this tree and
+      keeps its unbroken arcs (\dcref{sec:net-phasedatum}{the section on the chain datum}).
+\item \emph{Held integers.} The network holds a decided integer from the next epoch on (\dcref{sec:net-ringfix}{the chapter
+      on integer fixing}).
+\item \emph{Satellite parameters.} The satellite clocks and biases get their process noise in step 5. They enter the solve
+      as one prior with a full covariance matrix (\dcref{sec:net-carry}{the chapter on carried information}).
+\item \emph{Station parameters.} The \emph{harvest} stores the ambiguities and other slow parameters of every station. At
+      the next epoch steps 4 and 5 adapt them to a new datum and to slips. Step 6 then adds them to the block as priors
+      (\dcref{sec:net-vehicle}{the chapter on float ambiguities}).
+\end{itemize}
+
+\begin{figure}[htb]
 \centering
 \fitwidth{%
-\begin{tikzpicture}[node distance=3.2mm and 6mm]
-  \node[io, text width=10.2cm] (a1)
-        {Admission\\{\footnotesize \texttt{networkFastForward} $\cdot$ injector $\cdot$ canonical-pair and second-band admission $\cdot$ band identity $\cdot$ \texttt{networkBuildSignalRoster} $\cdot$ \texttt{networkAdmitEpoch} (Process, Skip, Stop)}};
-  \node[proc, text width=10.2cm, below=of a1] (a2)
-        {PASS A: geometry and layout, slip scans\\{\footnotesize \texttt{networkSlipFunnelOpen} $\cdot$ \texttt{networkPassAHead\_} $\cdot$ \texttt{networkPassASlipScan\_} $\cdot$ \texttt{networkSlipFunnelUnionRaw}}};
-  \node[proc, text width=10.2cm, below=of a2] (a3)
-        {Prefilter and admission screens\\{\footnotesize \texttt{networkAssemblyPrefilter\_} $\cdot$ \texttt{networkSignalIntegrity} $\cdot$ \texttt{networkMeasurementAdmission}}};
-  \node[proc, text width=10.2cm, below=of a3] (a4)
-        {Phase datum\\{\footnotesize \texttt{networkPhaseAnchorEpoch} $\cdot$ \texttt{networkReceiverPhaseBiasAllocation}}};
-  \node[proc, text width=10.2cm, below=of a4] (a5)
-        {Shared columns, integer and oracle inputs\\{\footnotesize \texttt{networkAssemblyRegisterColumns\_} $\cdot$ \texttt{networkSdEwlAr} $\cdot$ \texttt{networkOraclePinEpoch}}};
-  \node[proc, text width=10.2cm, below=of a5] (a6)
-        {Carry inputs of the epoch\\{\footnotesize \texttt{networkAmbFloatDropEpoch} $\cdot$ \texttt{networkClockLevelRestoreRaise} $\cdot$ \texttt{networkHandoverStransformBeforeRows} $\cdot$ \texttt{networkCarryDecide} $\cdot$ \texttt{networkCouplingExactPrepare}}};
-  \node[proc, text width=10.2cm, below=of a6] (a7)
-        {PASS B: station rows (parallel produce, serial consume)\\{\footnotesize \texttt{networkPassB\_}: \texttt{kStationBuildSteps} $\cdot$ \texttt{kStationCarrySteps} $\cdot$ \texttt{addStation}}};
-  \node[proc, text width=10.2cm, below=of a7] (a8)
-        {Resumption count and DD priors\\{\footnotesize \texttt{networkGapResumeCensus} $\cdot$ \texttt{networkCarryDriverBeginEpoch} $\cdot$ \texttt{networkBuildCarryDdPriors}}};
-  \node[proc, text width=10.2cm, below=of a8, fill=orange!10] (a9)
-        {Solve glue, fourteen stages\\{\footnotesize \texttt{networkSolveGlue} (\Cref{fig:net-solve}); a stage can end the epoch}};
+\begin{tikzpicture}[y=1.3cm, stage/.style={dg step, text width=6.1cm},
+                    memo/.style={dg keep, text width=3.1cm, minimum height=9.5mm}]
+  \node[stage, dg ends] (n1) at (0,-1) {Admission\\{\footnotesize start and end of the run, excluded data}};
+  \node[stage] (n2) at (0,-2) {PASS A\\{\footnotesize models and slip tests of every station}};
+  \node[stage] (n3) at (0,-3) {Screens\\{\footnotesize bands far from their model}};
+  \node[stage, dg ends] (n4) at (0,-4) {Datum\\{\footnotesize phase datum, list of satellite parameters}};
+  \node[stage] (n5) at (0,-5) {Carried information\\{\footnotesize held integers, slipped arcs, process noise}};
+  \node[stage] (n6) at (0,-6) {PASS B\\{\footnotesize rows and priors of every station}};
+  \node[stage, dg ends] (n7) at (0,-7) {Solve\\{\footnotesize \Cref{fig:net-solve}}};
+  \node[stage] (n8) at (0,-8) {Integers and product\\{\footnotesize new integers, then \Cref{fig:net-emit}}};
+  \node[stage] (n9) at (0,-9) {Harvest and tests\\{\footnotesize carried station parameters, residual tests}};
+  \node[stage] (n10) at (0,-10) {Stations and storage\\{\footnotesize station tests, carried satellite parameters}};
+  \foreach \i in {1,...,10} \node[dg num, anchor=west] at (n\i.west) {\i};
+  \foreach \a/\b in {n1/n2, n2/n3, n3/n4, n4/n5, n5/n6, n6/n7, n7/n8, n8/n9, n9/n10} \draw[flow] (\a) -- (\b);
 
-  \node[note, right=3mm of a1, text width=3.4cm] {observers: \emph{Admitted}};
-  \node[note, right=3mm of a4, text width=3.4cm] {observers: \emph{BeforeColumns}};
+  \node[memo] (A) at (6.15,-1) {Stations taken out};
+  \node[memo] (D) at (6.15,-5) {Satellite parameters\\with covariance};
+  \node[memo] (C) at (6.15,-7.5) {Station parameters\\with covariance};
+  \draw[feedback] (A) -- (n1);
+  \draw[feedback] (D) -- (n5);
+  \draw[feedback] (C.north) |- (n6.east);
+  \draw[flow] (n9.east) -| (C.south);
+  \draw[flow] ([yshift=1.5mm]n10.east) -- ++(4.85,0) |- (D.east);
+  \draw[flow] ([yshift=-1.5mm]n10.east) -- ++(5.25,0) |- (A.east);
 
-  \foreach \a/\b in {a1/a2, a2/a3, a3/a4, a4/a5, a5/a6, a6/a7, a7/a8, a8/a9}
-      \draw[flow] (\a) -- (\b);
+  \node[memo] (T) at (-6.15,-3.75) {Tree of the\\phase datum};
+  \draw[feedback] ([yshift=1.5mm]T.east) -- ([yshift=1.5mm]T.east -| n4.west);
+  \draw[flow] ([yshift=-1.5mm]T.east -| n4.west) -- ([yshift=-1.5mm]T.east);
+  \node[memo] (B) at (-6.15,-6.5) {Held integers};
+  \draw[feedback] (B.north) |- (n5.west);
+  \draw[flow] ([yshift=2mm]n8.west) -| (B.south);
+  \node[io, text width=3.1cm] (P) at (-6.15,-9) {Product,\\built-in user};
+  \draw[flow] ([yshift=-2mm]n8.west) -| (P.north);
 \end{tikzpicture}}
-\caption{The epoch of \texttt{Application::networkProcessEpoch\_} up to the
-solve. Each box is a seam of the form $(\texttt{NetworkRun\&},
-\texttt{NetworkEpoch})$ that owns no state; the epoch's values are grouped by
-the stage that writes them. The notes mark the two observer slots of this
-half. An observer is a measure-only instrument: it writes only its own
-counters and traces, and the table \texttt{kNetworkEpochObservers}
-(\texttt{network/driver/EpochObservers}) lists every observer with its slot
-and the reason for its place. \Cref{fig:net-spine-post} continues the
-sequence.}
-\label{fig:net-spine-pre}
+\caption{One epoch of the network and its memory.}
+\label{fig:net-epoch}
 \end{figure}
 
-% ============================================================
-%  Figure: the network epoch after the solve
-% ============================================================
-\begin{figure}[tbp]
+\paragraph{The solve.}
+\Cref{fig:net-solve} enlarges step 7. \dcref{tab:net-solve}{The table of the solve in the network chapter} describes the
+numbered stages. The figure omits stages 1 and 5, which only report, and stages 4, 6, 9, and 11a, which the reference
+configurations leave off. In the first orange box only stage 3 can end the epoch.
+
+The station blocks already contain the pins of the phase datum. The solve adds the rest of the datum: rows for the code
+biases, one pinned clock per constellation, and a \emph{completion} for directions that the epoch leaves undetermined. The
+rank gate tests this datum before the prior enters, because the prior could hide a missing constraint
+(\dcref{sec:net-rankgate}{the section on the rank gate}). The test of the carried clocks comes before the search for a
+fault. Otherwise the search could blame the observations for a wrong prior. When the search finds a fault, the network
+rebuilds the normal equations and solves again (\dcref{sec:stoch-net-raim}{the section on network RAIM}). The earthquake
+response uses the same loop to open the positions of stations that moved (\dcref{sec:sta-open}{the section on this
+response}).
+
+\begin{figure}[htbp]
 \centering
 \fitwidth{%
-\begin{tikzpicture}[node distance=3.2mm and 6mm]
-  \node[proc, text width=10.2cm] (p1)
-        {Install and integer search\\{\footnotesize \texttt{networkInstallCarry} $\cdot$ \texttt{networkProducerAr} (log-only unless the fixed-cycle fold emits)}};
-  \node[proc, text width=10.2cm, below=of p1] (p2)
-        {Solution preparation\\{\footnotesize \texttt{networkGrossLosScreen} (Decide) $\cdot$ \texttt{networkFixedCycles} $\cdot$ \texttt{networkSolPrep}}};
-  \node[proc, text width=10.2cm, below=of p2] (p3)
-        {Emission\\{\footnotesize \texttt{networkPbHoldCloneUpdate} $\cdot$ \texttt{networkEmitStore} (\Cref{fig:net-emit})}};
-  \node[proc, text width=10.2cm, below=of p3] (p4)
-        {Diagnostic traces\\{\footnotesize \texttt{networkIonoDiag} $\cdot$ \texttt{networkDdFrac} $\cdot$ \texttt{networkShDevVtec} $\cdot$ \texttt{networkShHealth}}};
-  \node[proc, text width=10.2cm, below=of p4, fill=orange!10] (p5)
-        {Harvest of the carried state\\{\footnotesize \texttt{networkLeveling} $\to$ \texttt{networkHarvestLocalCarries} (\Cref{fig:net-harvest})}};
-  \node[proc, text width=10.2cm, below=of p5] (p6)
-        {Post-fit quality control\\{\footnotesize \texttt{networkPostFitRaim} $\cdot$ \texttt{networkGrossLosScreen} (Act) $\cdot$ \texttt{networkClockQc}}};
-  \node[proc, text width=10.2cm, below=of p6] (p7)
-        {Roster audit\\{\footnotesize \texttt{networkSignalRosterAudit}}};
-  \node[proc, text width=10.2cm, below=of p7] (p8)
-        {Predict halves of the block-Baarda and congruence diagnostics\\{\footnotesize \texttt{networkBlockBaardaPredict} $\cdot$ \texttt{networkCongruencePredict}}};
-  \node[proc, text width=10.2cm, below=of p8] (p9)
-        {Stash and epoch status\\{\footnotesize \texttt{networkStashStatus} $\cdot$ \texttt{networkPbHoldCloneHarvest} $\cdot$ \texttt{networkClockLevelMonitor} $\cdot$ \texttt{networkBufferedTraceDrains}}};
-  \node[io, text width=10.2cm, below=of p9] (p10)
-        {Section timers and snapshot\\{\footnotesize \texttt{networkSectionTimersReadout} $\cdot$ \texttt{networkWriteStateSnapshot}}};
-
-  \node[note, right=3mm of p6, text width=3.4cm] {observers: \emph{AfterClockQc}};
-  \node[note, right=3mm of p7, text width=3.4cm] {observers: \emph{RosterTail}};
-  \node[note, right=3mm of p8, text width=3.4cm] {observers: \emph{FrameDiag}};
-  \node[note, right=3mm of p9, text width=3.4cm] {observers: \emph{StashTail}};
-
-  \foreach \a/\b in {p1/p2, p2/p3, p3/p4, p4/p5, p5/p6, p6/p7, p7/p8, p8/p9, p9/p10}
-      \draw[flow] (\a) -- (\b);
+\begin{tikzpicture}[y=1.3cm, stage/.style={dg step, inner xsep=9mm, text width=6.5cm},
+                    ends of/.style={dg data, text width=8.0cm, minimum height=9.5mm}]
+  \node[ends of] (g0) at (0,0) {Blocks of all stations, reduced to\\the satellite parameters};
+  \node[stage, dg ends] (g1) at (0,-1) {Datum\\{\footnotesize code-bias rows, clock pins, completion}};
+  \node[stage, dg ends] (g2) at (0,-2) {Rank gate\\{\footnotesize one free direction per clock pin}};
+  \node[stage] (g3) at (0,-3) {Prior\\{\footnotesize carried satellite parameters}};
+  \node[stage, dg ends] (g4) at (0,-4) {Solve};
+  \node[stage] (g5) at (0,-5) {Test of the carried clocks};
+  \node[stage, dg ends] (g6) at (0,-6) {Search for a fault\\{\footnotesize within-epoch RAIM}};
+  \node[stage, dg ends] (g7) at (0,-7) {Ceiling on the robust scale};
+  \node[ends of] (g8) at (0,-8) {Satellite parameters with covariance,\\robust scale of the residuals};
+  \foreach \n/\l in {g1/{2, 3, 7}, g2/8, g3/10, g4/11, g5/12, g6/13, g7/14} \node[dg num, anchor=west] at (\n.west) {\l};
+  \foreach \a/\b in {g0/g1, g1/g2, g2/g3, g3/g4, g4/g5, g5/g6, g6/g7, g7/g8} \draw[flow] (\a) -- (\b);
+  \node[dg keep, text width=3.1cm] (p) at (-6.6,-3) {Satellite parameters\\with covariance};
+  \draw[feedback] (p) -- (g3);
+  \draw[feedback] (g6.east) -- ++(0.6,0) |- (g4.east);
+  \node[note, anchor=west, text width=3.3cm] at (5.05,-5) {without the station\\or the ambiguity\\priors at fault};
 \end{tikzpicture}}
-\caption{The epoch after the solve. The emission precedes the harvest, and the
-post-fit tiers follow the harvest because an erase of a carried entry is the
-refloat: it must act on the entry the harvest wrote. The notes name the four
-remaining observer slots, so the six slots of the observer table are, in spine
-order, \emph{Admitted}, \emph{BeforeColumns}, \emph{AfterClockQc},
-\emph{RosterTail}, \emph{FrameDiag} and \emph{StashTail}. After the solve the only
-epoch values a seam writes are the hand-off to the post-fit tiers, the prepared
-solution and the epoch's events.}
-\label{fig:net-spine-post}
-\end{figure}
-
-% ============================================================
-%  Figure: the 14 stages of the solve
-% ============================================================
-\begin{figure}[tbp]
-\centering
-\fitwidth{%
-\begin{tikzpicture}[node distance=3.4mm and 12mm]
-  \node[proc, text width=7.6cm] (g1)  {1\quad Prefit sigma-zero scan\\{\footnotesize \texttt{networkCensusSigma0} (\texttt{qc/PrefitCensus})}};
-  \node[proc, text width=7.6cm, below=of g1] (g2)  {2\quad Code-bias datum rows\\{\footnotesize \texttt{networkCodeBiasDatum} (\texttt{solve/CodeBiasDatum})}};
-  \node[proc, text width=7.6cm, below=of g2] (g3)  {3\quad Clock datum\\{\footnotesize \texttt{networkClockDatum}~\textit{exit: datum failed}}};
-  \node[proc, text width=7.6cm, below=of g3] (g4)  {4\quad Pre-gate priors\\{\footnotesize \texttt{networkPreGatePriors} (\texttt{solve/SolveGlue})}};
-  \node[proc, text width=7.6cm, below=of g4] (g5)  {5\quad Estimability dump\\{\footnotesize \texttt{networkEstimabilityDump} (\texttt{solve/RankGate})}};
-  \node[proc, text width=7.6cm, below=of g5] (g6)  {6\quad Code-bias prior margin against the gate, logged once\\{\footnotesize \texttt{networkKaulaMargin} (\texttt{assembly/BiasAdmission})}};
-  \node[proc, text width=7.6cm, below=of g6] (g7)  {7\quad S-basis completion\\{\footnotesize \texttt{networkSbasisCompletion} (\texttt{solve/SbasisCompletion})}};
-
-  \node[proc, text width=7.6cm, right=of g1] (g8)  {8\quad Null-space rank gate and heal\\{\footnotesize \texttt{networkRankGate}~\textit{exit: gate withheld}}};
-  \node[proc, text width=7.6cm, below=of g8] (g9)  {9\quad Clock-model warm flag\\{\footnotesize \texttt{networkClockModelWarm}}};
-  \node[proc, text width=7.6cm, below=of g9] (g10) {10\quad Post-gate priors\\{\footnotesize \texttt{networkPostGatePriors}: handover transform, D2 carry prior, cold clock anchor}};
-  \node[proc, text width=7.6cm, below=of g10] (g11) {11\quad Primary solve\\{\footnotesize \texttt{networkPrimarySolve}~\textit{exit: solve failed}}};
-  \node[proc, text width=7.6cm, below=of g11] (g12) {12\quad Clock-anchor guard\\{\footnotesize \texttt{networkClockAnchorGuardEpoch} (\texttt{solve/ClockAnchor}): refloat a prior fault before the tier below}};
-  \node[proc, text width=7.6cm, below=of g12] (g13) {13\quad Within-epoch RAIM tier\\{\footnotesize \texttt{networkWithinEpochAdapt} (\texttt{qc/RaimWithinEpoch})~\textit{exit: restore failed}}};
-  \node[proc, text width=7.6cm, below=of g13] (g14) {14\quad Sigma-zero ceiling\\{\footnotesize \texttt{networkSigma0Ceiling}~\textit{exit: sigma-zero withheld}}};
-
-  \foreach \a/\b in {g1/g2, g2/g3, g3/g4, g4/g5, g5/g6, g6/g7, g8/g9, g9/g10, g10/g11, g11/g12, g12/g13, g13/g14}
-      \draw[flow] (\a) -- (\b);
-  \draw[flow] (g7.east) -- ++(0.7,0) |- (g8.west);
-\end{tikzpicture}}
-\caption{The fourteen stages of \texttt{networkSolveGlue}
-(\texttt{network/solve/SolveGlue}), in the order the estimator folds them: the
-order is load-bearing because the estimator accumulates the folds in this
-order and each stage reads what an earlier one wrote. Everything the rank
-gate must see is folded before stage~8; the gate, the dump and the heal read
-one tolerance. Stage~12 follows the solve and precedes stage~13, so that a
-prior fault is refloated before the tier can attribute it to data. Four
-stages can end the epoch, five ways, each a row of \texttt{kSolveSkips}. A new
-fold goes into stage~4 or stage~10 at its place in the order; a new way to end
-the epoch is a new row of the table and never an inline return. Unlabelled
-files are in \texttt{solve/}.}
+\caption{The solve (\texttt{networkSolveGlue}).}
 \label{fig:net-solve}
 \end{figure}
 
-% ============================================================
-%  Figure: the emission
-% ============================================================
-\begin{figure}[tbp]
+\paragraph{The emission.}
+The second half of step 8 turns the estimates into corrections (\Cref{fig:net-emit}). \dcref{sec:net-wire}{The chapter on
+events and the emitted product} describes the steps. None of them changes an estimate. Every change of an emitted value
+comes before the store, so the store and the product file hold the same values. The built-in user then works with the new
+corrections. In the frozen float configurations and the BeiDou configuration a hold of the phase biases follows the step
+test of the clocks (\dcref{sec:net-wire-hold}{the section on this hold}).
+
+\codenote{\texttt{Application::runNetwork} in \texttt{network/driver/ApplicationNetwork.cpp},
+\texttt{Application::networkProcessEpoch\_} in \texttt{network/driver/ApplicationNetworkEpoch.cpp},
+\texttt{networkSolveGlue} in \texttt{network/solve/SolveGlue.cpp}, \texttt{networkSolPrep} in
+\texttt{network/emit/SolPrep.cpp}, \texttt{networkEmitStore} in \texttt{network/emit/EmitStore.cpp}}
+
+\begin{figure}[htbp]
 \centering
 \fitwidth{%
-\begin{tikzpicture}[node distance=3.4mm and 6mm]
-  \node[proc, text width=10.4cm] (m1)
-        {Map to the solution epoch and prune\\{\footnotesize \texttt{toSolutionEpoch} $\cdot$ values the solve did not measure erased $\cdot$ clock-runaway quarantine $\cdot$ gross-line-of-sight and declared-line-of-sight withholds}};
-  \node[proc, text width=10.4cm, below=of m1] (m2)
-        {Quality channels\\{\footnotesize \texttt{emit\_ura}: URA per satellite $\cdot$ optional phase-bias and combined sigmas}};
-  \node[proc, text width=10.4cm, below=of m2] (m3)
-        {Datum bumps and discontinuity landings\\{\footnotesize \texttt{networkSolPrep} (\texttt{emit/SolPrep}): pivot handover, retro-bump queue, anchor and cutover marks}};
-  \node[proc, text width=10.4cm, below=of m3] (m4)
-        {Clock emission frame and step test\\{\footnotesize \texttt{NetworkClockEmitRebase::rebaseEpoch}: held frame, step marks $\to$ \texttt{markSatDiscontinuity}}};
-  \node[proc, text width=10.4cm, below=of m4] (m5)
-        {Phase-bias hold\\{\footnotesize \texttt{networkPbHold}: generation, phase-clock transfer; last writer of \texttt{bias\_m}}};
-  \node[proc, text width=10.4cm, below=of m5] (m6)
-        {Store push\\{\footnotesize \texttt{NetworkProductEmitter::emitToStore}: value-jump tests, discontinuity counters}};
-  \node[proc, text width=10.4cm, below=of m6] (m7)
-        {Product file\\{\footnotesize \texttt{NetworkProductWriter}: S contract line, signal declaration, heartbeat, \texttt{E}/\texttt{C}/\texttt{B}/\texttt{P}/\texttt{R} records}};
-  \node[proc, text width=10.4cm, below=of m7] (m8)
-        {Test-station user on the fresh store\\{\footnotesize \texttt{RealTimeEngine::processEpoch} of the closed-loop user; per-satellite solution CSV}};
-
-  \foreach \a/\b in {m1/m2, m2/m3, m3/m4, m4/m5, m5/m6, m6/m7, m7/m8}
-      \draw[flow] (\a) -- (\b);
+\begin{tikzpicture}[y=1.5cm, stage/.style={proc, text width=7.3cm, inner sep=3pt, minimum height=11mm}]
+  \node[font=\small, anchor=base] at (-4.3,0.62) {\texttt{networkSolPrep}};
+  \node[font=\small, anchor=base] at (4.3,0.62) {\texttt{networkEmitStore}};
+  \node[stage] (m1) at (-4.3,0) {Clock and biases of every satellite\dgcode{NetworkEstimator::toSolutionEpoch}};
+  \node[stage] (m2) at (-4.3,-1) {Satellites left out\\{\footnotesize runaway clocks, gross lines of sight}};
+  \node[stage] (m3) at (-4.3,-2) {Accuracy of the clocks};
+  \node[stage] (m4) at (-4.3,-3) {Marks for a new datum and for single satellites\\{\footnotesize\texttt{markDatumChange},
+        \texttt{markSatDiscontinuity}}};
+  \node[stage] (m5) at (-4.3,-4.08) {Biases of the other signals, integer flags\\{\footnotesize\texttt{networkWireFillModelledSignals},
+        \texttt{ringFixStampSettledFlags}}};
+  \node[stage] (m6) at (4.3,0) {Held frame and step test of the clocks\dgcode{NetworkClockEmitRebase::rebaseEpoch}};
+  \node[stage] (m7) at (4.3,-1) {Copies for the shared signals\dgcode{networkPhaseFamilyMemberRecords}};
+  \node[stage] (m8) at (4.3,-2) {Step tests and discontinuity counters\dgcode{NetworkProductEmitter::emitToStore}};
+  \foreach \a/\b in {m1/m2, m2/m3, m3/m4, m4/m5, m6/m7, m7/m8} \draw[flow] (\a) -- (\b);
+  \draw[flow] (m5.east) -- ++(0.28,0) |- (m6.west);
+  \node[dg keep, text width=3.3cm, minimum height=11mm] (s) at (2.3,-3) {Correction store\dgcode{SsrCorrectionStore}};
+  \node[io, text width=3.3cm, minimum height=11mm] (f) at (6.3,-3) {Product file\dgcode{NetworkProductWriter}};
+  \node[proc, text width=3.3cm, minimum height=11mm] (u) at (2.3,-4) {Built-in user\dgcode{RealTimeEngine}};
+  \draw[flow] (m8.south -| s) -- (s);
+  \draw[flow] (m8.south -| f) -- (f);
+  \draw[flow] (s) -- (u);
 \end{tikzpicture}}
-\caption{Emission, from the solved shared estimate to the product and the test
-station. The first three boxes are \texttt{networkSolPrep}, the last five
-\texttt{networkEmitStore} (the emit-layer frame re-base of the invariant carry
-is omitted, inactive in the reference configurations). Every step that changes
-an emitted value acts before \texttt{emitToStore} and before the file write,
-so the in-process store and a replay of the file carry the same values and
-reproduce the same discontinuity counters from the serialised records. The
-solve is unchanged by any step of this figure
-(\dcref{sec:net-wire}{the event-response and emitted-product section}).}
+\caption{Emission of the corrections.}
 \label{fig:net-emit}
 \end{figure}
 
-% ============================================================
-%  Figure: the harvest of the carried state
-% ============================================================
-\begin{figure}[tbp]
-\centering
-\fitwidth{%
-\begin{tikzpicture}[node distance=3.4mm and 6mm]
-  \node[proc, text width=10.4cm] (h1)
-        {Anchor handover ledger\\{\footnotesize \texttt{networkHarvestHandoverLedger}: reads the previous epoch's first-stash variance}};
-  \node[proc, text width=10.4cm, below=of h1] (h2)
-        {Per station: block layout, ambiguity rows, trace, phase colour\\{\footnotesize \texttt{networkHarvestStationBlock} $\cdot$ \texttt{networkHarvestAmbiguityStation} (\texttt{carry/LevelingCarry}) $\cdot$ \texttt{networkAmbIfTraceStation} $\cdot$ \texttt{networkHarvestPhaseColourStation}}};
-  \node[proc, text width=10.4cm, below=of h2] (h3)
-        {Stamp the harvest, prune\\{\footnotesize \texttt{pl\_prev\_now\_s} advanced $\cdot$ \texttt{networkPrunePhaseColour} $\cdot$ \texttt{networkPruneAmbiguities}}};
-  \node[proc, text width=10.4cm, below=of h3] (h4)
-        {Kinds that write rows of the station block\\{\footnotesize \texttt{networkHarvestSlantIonoBlock} $\cdot$ \texttt{networkHarvestRxClock} $\cdot$ \texttt{networkHarvestRxCbBlock} $\cdot$ \texttt{networkHarvestZwd}}};
-  \node[proc, text width=10.4cm, below=of h4] (h5)
-        {Border close, eq34 phase bias\\{\footnotesize \texttt{networkHarvestBorderEnd} $\cdot$ \texttt{networkHarvestRxPhaseBias}}};
-  \node[proc, text width=10.4cm, below=of h5] (h6)
-        {Receiver code bias outside the warm bracket\\{\footnotesize \texttt{networkRxCbDatumGaugeCensus} $\cdot$ \texttt{networkHarvestRxCbCarry}}};
-  \node[proc, text width=10.4cm, below=of h6] (h7)
-        {First post-resume harvest\\{\footnotesize \texttt{networkResumeFirstEpochRetire} (closes the latch that two diagnostic rows read)}};
-
-  \foreach \a/\b in {h1/h2, h2/h3, h3/h4, h4/h5, h5/h6, h6/h7}
-      \draw[flow] (\a) -- (\b);
-\end{tikzpicture}}
-\caption{The post-solve harvest of the station-local carries,
-\texttt{networkHarvestLocalCarries} (\texttt{network/carry/LocalCarryHarvest}),
-called by \texttt{networkLeveling}. The orchestrator is a list of calls, one per
-carried kind, each in the file of its carry; the boxes from the second to the
-fifth run only with the carry warm. The order is fixed. The handover ledger
-reads the previous epoch's variance before the ambiguity stash rewrites it. Per
-station the layout, the ambiguity rows, the ionosphere-free trace and the phase
-colour come first, and the shared-history compression is sensitive to that
-order. The harvest clock advances after every station and before the prunes.
-Every writer of a row of the station block runs before the border is closed. The
-receiver code-bias carry runs outside the warm bracket because it must work on
-the invariant-carry lineage without phase leveling. RAIM and the gross
-line-of-sight screen run after the harvest because they set new marks. A
-carried column's regression goes through \texttt{networkHarvestColumn}
-(\dcref{sec:net-vehicle-column}{the carried local column}).}
-\label{fig:net-harvest}
-\end{figure}
-
+\clearpage  % keeps the figures in front of the next chapter
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}
