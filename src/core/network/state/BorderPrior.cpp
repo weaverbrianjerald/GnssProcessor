@@ -1246,7 +1246,7 @@ void networkCouplingExactPrepare(NetworkRun& run, const NetworkEpoch& nep) {
     NetworkRunContext& ctx = run.ctx;
     const NetworkEstimator& est = run.engines.est;
     const GnssTime& t = nep.se.time;
-    double dt = nep.clock.dt;
+    double dt = nep.clock.carry_dt;
     const std::shared_ptr<spdlog::logger>& log = run.log;
     // ---- End of the bindings ----
     CouplingExactEpoch& ep = ctx.carry.cxu_epoch;

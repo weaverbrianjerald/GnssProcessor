@@ -23,6 +23,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 using namespace GnssProcessor;
 
@@ -136,6 +137,27 @@ TEST(ContinuityGuard, AStepOfAnotherRuleRestartsTheRun) {
     for (int k = 0; k < 20; ++k) em.emitToStore(emission(30.0 * k, k < 6 ? 0.0 : 0.06), store);
     EXPECT_TRUE(em.continuityGuardTrips().empty());
     EXPECT_EQ(em.discontinuityCounter("E05", "L1X"), 1);
+}
+
+/// E05's clock steps by 0.15 m, 1.4 narrow-lane cycles.  A step the producer knows, which the users' phases took too
+/// (NetworkSatSolution::record_step_m), is no move of the level, also when the satellite was not in the emission before;
+/// the same step unknown trips the guard.
+TEST(ContinuityGuard, AKnownStepOfTheClockIsNoMoveOfTheLevel) {
+    for (const auto& [known, away] : { std::pair{ true, false }, std::pair{ true, true }, std::pair{ false, false } }) {
+        NetworkProductEmitter em(0.05);
+        arm(em, 5);
+        SsrCorrectionStore store;
+        for (int k = 0; k < 20; ++k) {
+            NetworkSolutionEpoch sol = emission(30.0 * k, 0.0);
+            ASSERT_EQ(sol.sats.back().sat, "E05");
+            if (k >= 8) sol.sats.back().clock_c0_m += 0.15;
+            if (k == 8 && known) sol.sats.back().record_step_m = 0.15;
+            if (k == 7 && away) sol.sats.pop_back();
+            em.emitToStore(sol, store);
+        }
+        EXPECT_EQ(em.continuityGuardTrips().size(), known ? 0u : 1u) << known;
+        if (!away) EXPECT_EQ(em.discontinuityCounter("E05", "L1X") == 0, known) << known;
+    }
 }
 
 TEST(ContinuityGuard, OffIsUntouched) {

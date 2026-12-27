@@ -35,13 +35,7 @@
 #include "rinex/MultiRinexSync.hpp"
 #include "network/driver/RunTypes.hpp"
 
-#include "network/driver/Epoch.hpp"        // NetworkEpoch (the solve stages)
-#include "network/driver/Run.hpp"          // NetworkRun
-#include "network/state/RunContext.hpp"
-#include "network/driver/SetupResult.hpp"
-#include "config/GnssConfig.hpp"
 #include "network/solve/SolveGlue.hpp"   // SolveDatum, NetworkPostFitHandoff
-#include "network/diag/RunTraces.hpp"
 
 namespace GnssProcessor {
 

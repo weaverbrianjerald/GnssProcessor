@@ -715,7 +715,6 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     const double tow = se.time.tow;
     const double now_s = TimeUtils::continuousGpsSeconds(se.time);   // the verdict's clock
     const bool topo = nc.trace_topology;
-    if (c.sv_first_tow < 0.0) c.sv_first_tow = tow;
     // The first epoch after a warm resume that put the verdict's states back: the windows of rule K, the pull and rule V
     // are run state, so their evidence starts again here and the first windows are not read.  Said once and counted.
     if (c.sv_last_s < 0.0 && ctx.counters.station_memory_verdicts_restored > 0) {

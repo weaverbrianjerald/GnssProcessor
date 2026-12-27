@@ -251,8 +251,12 @@ BrdcClockApriori::stampWire(NetworkSolutionEpoch& sol, const GnssTime& t,
                         found = true;
                     }
                 }
-                if (found) s.record_step_m = r.record_step_m = (ev->offset_s - off_old) * Constants::SPEED_OF_LIGHT;
-                else       r.step_unknown = true;
+                if (found) {
+                    r.record_step_m = (ev->offset_s - off_old) * Constants::SPEED_OF_LIGHT;
+                    s.record_step_m += r.record_step_m;   // beside a measured clock step the producer applied
+                } else {
+                    r.step_unknown = true;
+                }
             }
             prev_iode[s.sat] = ev->iode;
         }

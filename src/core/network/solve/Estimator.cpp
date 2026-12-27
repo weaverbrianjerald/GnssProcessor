@@ -314,8 +314,7 @@ void NetworkEstimator::reset() {
     datum_frame_cov_.resize(0, 0);  // and the datum frame built from it
     datum_frame_cols_.clear();
     datum_frame_valid_ = false;
-    phase_sumzero_gauges_.clear();  // the ensemble datum is per-epoch (Fix A)
-    dd_priors_.clear();             // the DD priors are per-epoch too
+    dd_priors_.clear();             // the DD priors are per epoch
     // The contribution log is per epoch: read by the epoch tail, which runs
     // before the next epoch's reset.
     contrib_log_.clear();
@@ -392,32 +391,11 @@ Eigen::VectorXd NetworkEstimator::solve(const Datum& datum) {
     }
     datum_frame_valid_ = false;   // a solve that throws leaves no stale frame
     neq_.reduce();
-    // Fold the anchor-free sum-to-zero phase-bias gauges onto the reduced system
-    // (Fix A).  The fold is idempotent within one reduce, because the null-space
-    // gate path may already have folded them.  Empty on the anchor / off path:
-    // no-op, byte-identical.
-    if (!phase_sumzero_gauges_.empty()) {
-        neq_.foldReducedSumZeroGauges(phase_sumzero_gauges_);
-    }
     // Fold the invariant-carry DD priors onto the reduced system (idempotent within
-    // the reduce).  The DD fold and the sum-to-zero gauge fold are both
-    // post-reduce Woodbury folds on the unmodified per-station N_rr, so composing
-    // them over coupled local ambiguity columns is inexact: the cross term is
-    // dropped and the solution is biased with nothing to flag it.  The two are
-    // mutually exclusive by design.  Under carry_invariant the DD priors supersede
-    // the ensemble phase datum (spec D6, its gauge off), and the phase datum is
-    // realized instead by the pre-reduce tree pins (rows of the station blocks, networkPhaseDatumPinRows,
-    // so in N_rr before the reduce, which composes exactly with this fold).  The check
-    // below throws rather than return a biased solution.
+    // the reduce).  Under carry_invariant the phase datum is realized by the pre-reduce tree
+    // pins (rows of the station blocks, networkPhaseDatumPinRows, so in N_rr before the reduce,
+    // which composes exactly with this fold).
     if (!dd_priors_.empty()) {
-        if (!phase_sumzero_gauges_.empty()) {
-            throw std::logic_error(
-                "NetworkEstimator::solve: the invariant-carry DD priors and the sum-to-zero "
-                "phase-bias ensemble gauge are mutually exclusive (both are post-reduce "
-                "Woodbury folds on the same local block; composing them is inexact). Under "
-                "carry_invariant the ensemble datum is superseded — realize the phase datum "
-                "with the pre-reduce tree pins (rows of the station blocks, networkPhaseDatumPinRows) instead.");
-        }
         // network.parallel_carry: run the fold serially over blocks (block_threads=1)
         // with per-station threading inside each block (station_threads).  The fold's
         // dominant cost is the per-station reduction, which neither the seam's block
@@ -514,8 +492,8 @@ NetworkEstimator::HeldSolve NetworkEstimator::solveHeldDetached(
     const std::vector<std::vector<NetworkNormalEquations::CycleRow>>& blocks) const {
     // Preconditions, read from the kernel's own state: its reduced normals are those of a
     // float solve, and nothing else is folded into them that the held solve would have to
-    // undo.  (The request lists dd_priors_ / phase_sumzero_gauges_ may be changed after
-    // the solve; what was folded is what the kernel holds.)
+    // undo.  (The request list dd_priors_ may be changed after the solve; what was folded is
+    // what the kernel holds.)
     if (!solved_) {
         throw std::logic_error("NetworkEstimator::solveHeldDetached: requires a prior solve()");
     }
@@ -523,11 +501,11 @@ NetworkEstimator::HeldSolve NetworkEstimator::solveHeldDetached(
         throw std::logic_error("NetworkEstimator::solveHeldDetached: the kernel's reduction is "
                                "not current (the cached system did not produce the float)");
     }
-    if (neq_.numDdPriorBlocks() > 0 || neq_.numSumZeroGauges() > 0) {
+    if (neq_.numDdPriorBlocks() > 0) {
         throw std::logic_error(
-            "NetworkEstimator::solveHeldDetached: the float solve folded invariant-carry DD priors or "
-            "sum-to-zero phase gauges; the detached fold reads the unfolded station factors "
-            "and composing the two is inexact (the fixed-cycle loader refuses both)");
+            "NetworkEstimator::solveHeldDetached: the float solve folded invariant-carry DD priors; "
+            "the detached fold reads the unfolded station factors and composing the two is inexact "
+            "(the fixed-cycle loader refuses it)");
     }
     if (x_float.size() != numShared()) {
         throw std::invalid_argument("NetworkEstimator::solveHeldDetached: x_float size mismatch");
@@ -692,21 +670,6 @@ Eigen::VectorXd NetworkEstimator::reconstructStation(
     return neq_.reconstructStation(station, x_s);
 }
 
-void NetworkEstimator::zeroPhaseGaugeColumns(Eigen::MatrixXd& cov) const {
-    // Each folded ensemble sum-to-zero gauge fixes a satellite phase-bias shared
-    // column after the reduce (Fix A).  That column is the gauge direction, so its
-    // slot of shared_cov_ carries the fold's artificial variance and cross terms.
-    // It is treated as an exact datum column (row and column zeroed), like the
-    // datum-pin zeroing.  Empty on the anchor / off path: byte-identical no-op.
-    for (const auto& gz : phase_sumzero_gauges_) {
-        const Eigen::Index c = gz.shared_col;
-        if (c >= 0 && c < cov.rows() && c < cov.cols()) {
-            cov.row(c).setZero();
-            cov.col(c).setZero();
-        }
-    }
-}
-
 void NetworkEstimator::zeroDatumFrame_(Eigen::MatrixXd& cov, const Datum& datum) const {
     // The datum-pinned shared columns are exact (variance 0): they do not carry the
     // Dirichlet pin's artificial 1/pin_scale.
@@ -716,13 +679,6 @@ void NetworkEstimator::zeroDatumFrame_(Eigen::MatrixXd& cov, const Datum& datum)
             cov.col(pin.column).setZero();
         }
     }
-    // The ensemble phase-bias gauges are exact datum columns too (Fix A).  Without
-    // this, the folded gauge-direction variance inflates the carried-ambiguity
-    // conditional variance; the phase-leveling carry then goes inert, the ensemble
-    // reference churns, and the solution runs away (see zeroPhaseGaugeColumns).
-    // Under carry_invariant the ensemble gauge is off (mutually exclusive with the DD
-    // priors), so this is a no-op there.
-    zeroPhaseGaugeColumns(cov);
 }
 
 const Eigen::MatrixXd& NetworkEstimator::datumFrame_(const Datum& datum,
@@ -734,14 +690,6 @@ const Eigen::MatrixXd& NetworkEstimator::datumFrame_(const Datum& datum,
     scratch = shared_cov_;
     zeroDatumFrame_(scratch, datum);
     return scratch;
-}
-
-Eigen::MatrixXd NetworkEstimator::conditionalLocalCovariance(
-    std::size_t station, const Datum& datum, bool carry_aware) const {
-    CovTimer _t(neq_);  // timed as a covariance consumer (D0)
-    Eigen::MatrixXd scratch;
-    return neq_.reconstructStationCovariance(station, datumFrame_(datum, scratch),
-                                             carry_aware);
 }
 
 Eigen::MatrixXd NetworkEstimator::datumFrameSharedCov(const Datum& datum) const {
@@ -790,7 +738,7 @@ Eigen::VectorXd NetworkEstimator::conditionalLocalVarianceDiag(
     std::size_t station, const std::vector<Eigen::Index>& local_cols,
     const Datum& datum, bool carry_aware) const {
     CovTimer _t(neq_);  // timed as a covariance consumer (D0)
-    // The same datum-as-known frame as conditionalLocalCovariance.
+    // The datum-as-known frame: the pinned shared columns are exact (variance 0).
     Eigen::MatrixXd scratch;
     return neq_.reconstructStationCovarianceDiag(station, local_cols,
                                                 datumFrame_(datum, scratch), carry_aware);
@@ -843,14 +791,6 @@ Eigen::VectorXd NetworkEstimator::rowRedundancy(
 
 const Eigen::MatrixXd& NetworkEstimator::reducedSharedNormals() {
     neq_.reduce();
-    // Fold the anchor-free phase-bias gauges before the null-space gate inspects
-    // the reduced normals, so the phase gauge reads as fixed (Fix A).  The gate's
-    // declared dimension then stays equal to the clock deficiency count, as in the
-    // anchor mode, whose local pins were pre-eliminated.  Idempotent with the
-    // solve()-side fold.
-    if (!phase_sumzero_gauges_.empty()) {
-        neq_.foldReducedSumZeroGauges(phase_sumzero_gauges_);
-    }
     return neq_.reducedSharedNormals();
 }
 

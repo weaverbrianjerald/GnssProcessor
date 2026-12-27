@@ -144,7 +144,7 @@ struct EpochEvents;             // network/driver/Epoch.hpp
  *   - @p traces = run.traces: events_trace + the emitEvent forwarder, and the two satellite bias traces.
  *   - @p setup = run.setup: [in/out] emitter, product_writer, pending_contract, contract_pending, pending_h_pre_open; read: prod_path, brdc_rts, prior_product_run_count.
  *   - @p se = ep.se: Current synced epoch (content time / week / TOW).
- *   - @p est = run.engines.est: toSolutionEpoch / sharedCovariance / *Column / zeroPhaseGaugeColumns (all const).
+ *   - @p est = run.engines.est: toSolutionEpoch / sharedCovariance / *Column (all const).
  *   - @p x_s = ep.x_emit(): Post-fit shared solution vector.
  *   - @p plan = ep.solve.plan: Shared datum (pins) + per-constellation clock pivots.
  *   - @p pl_now_s = ep.clock.pl_now_s: Continuous-GPS seconds of this epoch (per-sat C1 Δt, ramp / contract timing).

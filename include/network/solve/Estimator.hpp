@@ -321,8 +321,8 @@ public:
      *
      * Call at the top of each epoch, before re-registering the shared parameters,
      * when the estimator is hoisted out of the epoch loop.  Empties the layout
-     * (index_ (@c GnssProcessor::NetworkEstimator::index_) / columns_ (@c GnssProcessor::NetworkEstimator::columns_)), the shared covariance, the sum-to-zero phase
-     * gauges, the DD priors and the per-epoch flags, and keeps the underlying
+     * (index_ (@c GnssProcessor::NetworkEstimator::index_) / columns_ (@c GnssProcessor::NetworkEstimator::columns_)), the shared covariance,
+     * the DD priors and the per-epoch flags, and keeps the underlying
      * @ref NetworkNormalEquations station-block pool, so the per-station Schur
      * buffers are reused across epochs instead of being freed and reallocated.
      * For the layout and the per-epoch state the effect equals default-constructing
@@ -541,7 +541,7 @@ public:
     /**
      * @brief Solve the shared satellite parameters under the explicit @p datum.
      *
-     * Reduces the arrowhead, folds the sum-to-zero phase gauges and DD priors set
+     * Reduces the arrowhead, folds the DD priors set
      * for this epoch (if any), then applies the datum pins to a copy of the
      * reduced shared system and solves it through the kernel's
      * `solveSharedConstrained` seam.  Each pin is exact (Dirichlet elimination):
@@ -730,40 +730,11 @@ public:
     void holdStationSolutions(const Eigen::VectorXd& x_s) { neq_.holdStationSolutions(x_s); }
 
     /**
-     * @brief Conditional covariance of a station's nuisance block in the
-     *        datum-as-known frame (producer-side network AR, Phase 1).
-     *
-     * Takes the most recent @ref solve's shared covariance (@ref
-     * sharedCovariance), zeros the rows and columns of every @p datum-pinned
-     * shared column and of every ensemble phase-gauge column
-     * (@ref zeroPhaseGaugeColumns), since those gauges are exact and carry no
-     * random uncertainty, and propagates the result into station @p station's
-     * locals via @ref NetworkNormalEquations::reconstructStationCovariance.  The
-     * returned block is @f$\mathrm{Cov}(x_r\mid x_s^{\text{free}})@f$.  No stage of the producer
-     * calls this form (a unit test does): the integer searches read
-     * @ref jointConditionalCovariance and @ref blockConditionalCovariances.
-     *
-     * @param station Index from @ref addStation.
-     * @param datum   The same datum passed to @ref solve (its pinned columns).
-     * @param carry_aware Include the folded DD priors' rank-K term
-     *                (@ref NetworkNormalEquations::hasCarryCovCorrection).  @c false (the
-     *                default) is the earlier expression, unchanged; with it on, a corrected
-     *                diagonal entry that is not positive and finite makes the whole matrix
-     *                fall back to the uncorrected one.
-     * @return The station's local covariance (@c n_local × @c n_local); empty if
-     *         the station has no locals.  Requires a prior @ref solve.
-     */
-    Eigen::MatrixXd conditionalLocalCovariance(std::size_t station,
-                                               const Datum& datum,
-                                               bool carry_aware = false) const;
-
-    /**
      * @brief Joint conditional covariance of local parameters drawn from one or
      *        more stations, in the datum-as-known frame: the between-station
      *        double-difference ambiguity covariance primitive (network AR, Phase 2).
      *
-     * Zeros the @p datum-pinned columns (and any ensemble phase-gauge columns) of
-     * the last @ref solve's @ref sharedCovariance, then forwards to
+     * Zeros the @p datum-pinned columns of the last @ref solve's @ref sharedCovariance, then forwards to
      * @ref NetworkNormalEquations::jointConditionalCovariance.  The @c (a,b) entry
      * is @f$\mathrm{Cov}(x^{(i)}_{c_a}, x^{(j)}_{c_b}\mid x_s^{\text{free}})@f$.
      * Without @p carry_aware, cross-station entries carry only the shared-parameter
@@ -801,11 +772,11 @@ public:
      * @brief Diagonal conditional variances for a subset of a station's local
      *        columns in the datum-as-known frame (the carried-ambiguity harvest).
      *
-     * Like @ref conditionalLocalCovariance but returns only the diagonal entries
+     * Returns the diagonal entries of @f$\mathrm{Cov}(x_r\mid x_s^{\text{free}})@f$
      * for @p local_cols, computed without the full per-station inverse: the cheap
      * per-epoch harvest the phase-leveling carry needs to seed each ambiguity's
-     * next-epoch prior variance.  Zeros the @p datum-pinned shared columns and the
-     * ensemble phase-gauge columns of the last solve's @ref sharedCovariance
+     * next-epoch prior variance.  Zeros the @p datum-pinned shared columns of the last
+     * solve's @ref sharedCovariance
      * (exact gauges carry no random uncertainty), then forwards to
      * @ref NetworkNormalEquations::reconstructStationCovarianceDiag.
      *
@@ -885,7 +856,7 @@ public:
      * @brief Baarda per-row redundancy numbers for one station's measurement rows
      *        (B2 network RAIM standardization), in the datum-as-known frame.
      *
-     * Zeros the @p datum-pinned columns and the ensemble phase-gauge columns of the
+     * Zeros the @p datum-pinned columns of the
      * last @ref solve's @ref sharedCovariance (exact gauges carry no random
      * uncertainty), then forwards to @ref NetworkNormalEquations::rowRedundancy.
      * Returns @f$r_i = 1 - w_i\,a_i^\top\mathrm{Cov}(\theta)\,a_i \in [0,1]@f$ per
@@ -955,39 +926,10 @@ public:
     const Eigen::MatrixXd& sharedCovariance() const { return shared_cov_; }
 
     /**
-     * @brief Zero the rows and columns of every folded ensemble phase-bias gauge
-     *        column in a shared-covariance matrix, treating each
-     *        @f$\sum_r z^s_r=0@f$ gauge as an exact datum (variance 0).
-     *
-     * The anchor-free ensemble datum fixes each satellite phase bias after the
-     * reduction through the rank-1 @f$g g^\top/\beta@f$ fold
-     * (@ref NetworkNormalEquations::foldReducedSumZeroGauges; Fix A,
-     * covariance-carry consistency).  A gauge's shared column is the gauge (null)
-     * direction of the un-reduced normals, so its slot of @ref sharedCovariance
-     * holds the fold's artificial gauge-direction variance and phase↔clock/code
-     * cross terms, not a physical uncertainty.  Any consumer that propagates the
-     * shared covariance across epochs (the driver's D2 carry) or into the station
-     * locals (the datum-frame conditional covariance) treats those columns as
-     * exact, in the same way as the datum-pinned columns.  Otherwise the gauge
-     * covariance over-tightens the D2 phase-bias prior, which biases the coupled
-     * clock, and inflates the conditional ambiguity variance the phase-leveling
-     * carry seeds from, which makes the carry inert.  The ensemble reference then
-     * re-realizes every epoch, the emitted phase bias churns, and the co-estimated
-     * SH-VTEC ionosphere absorbs the churn and feeds it back, driving the clocks
-     * and biases into exponential runaway.  No-op (byte-identical) when no
-     * ensemble gauge is folded (the anchor / off path).
-     *
-     * @param cov In/out shared covariance (@c numShared × @c numShared).  A gauge
-     *            column outside its bounds is skipped, so a matrix with no gauge
-     *            column in range is left untouched.
-     */
-    void zeroPhaseGaugeColumns(Eigen::MatrixXd& cov) const;
-
-    /**
      * @brief The reduced shared normals @f$\tilde N_{ss}@f$ after Schur reduction
      *        (lazily reduces).  The W5 null-space-gate seam: inspect the reduced
      *        system before @ref solve folds the DD priors and applies the datum
-     *        pins (any sum-to-zero phase gauges are already folded).  Non-const:
+     *        pins.  Non-const:
      *        updates the kernel's internal reduction cache (idempotent; @ref solve
      *        reuses it).
      *
@@ -1439,37 +1381,6 @@ public:
                                  double weight);
 
     /**
-     * @brief Set the anchor-free sum-to-zero phase-bias gauges for this epoch
-     *        (Fix A; kept as a tested kernel after the removal of
-     *        @c network.phase_datum_ensemble, its only production caller).
-     *
-     * The ensemble realization of the phase-bias↔ambiguity datum: instead of
-     * pinning one anchor receiver's ambiguity per (satellite, signal), the gauge
-     * is fixed by @f$\sum_r z^s_{r,\sigma}=0@f$ over the receivers tracking it.
-     * There is no pivot, no handover and no single-anchor point of failure, and
-     * every satellite is referenced to the same receiver ensemble, so the user's
-     * between-satellite fractional bias cancels and its DD ambiguity stays integer
-     * (Odijk S-system).  Each gauge's terms are (station index, local ambiguity
-     * column); the caller (driver) builds them from its own @c A_r layout.  The
-     * gauges are stored and folded through the kernel
-     * (@ref NetworkNormalEquations::foldReducedSumZeroGauges) at @ref solve /
-     * @ref reducedSharedNormals, after the Schur reduction and before the datum
-     * pins / null-space gate.  An empty vector (the default state) selects the
-     * legacy anchor-pin datum, and @ref reconstructStation and the reduced system
-     * are then byte-identical.  Cleared by @ref reset.
-     *
-     * @param gauges One sum-to-zero gauge per (satellite, signal) shared phase bias.
-     */
-    void setPhaseSumZeroGauges(std::vector<NetworkNormalEquations::SumZeroGauge> gauges) {
-        const ContributionKind ck = takeContributionKind_();
-        const long long n = static_cast<long long>(gauges.size());
-        phase_sumzero_gauges_ = std::move(gauges);
-        datum_frame_valid_ = false;   // the stored datum frame zeroed the old gauges
-        if (n > 0) noteFold_(ck, n);
-    }
-
-
-    /**
      * @brief Set this epoch's rank-K double-difference priors from the z-store,
      *        folded onto the reduced system by
      *        @ref NetworkNormalEquations::foldReducedDdPriors (the M1
@@ -1478,10 +1389,7 @@ public:
      * One @c DdPriorBlock per connected (const,signal) component: the z-store's
      * carried DD ambiguities (mean + dense covariance) as gauge-free constraints on
      * the local ambiguity columns.  Folded at @ref solve after the Schur reduction
-     * and before the W5 datum constraint.  Mutually exclusive with the sum-to-zero
-     * ensemble gauges: both are post-reduce Woodbury folds reading the unmodified
-     * per-station @f$N_{rr}@f$, and composing them over coupled columns drops the
-     * cross term, so @ref solve throws std::logic_error if both are set.  The
+     * and before the W5 datum constraint.  The
      * phase datum is the pre-reduce tree pins (rows of the station blocks, @c networkPhaseDatumPinRows),
      * which compose exactly with this fold.  Empty (the default) keeps the off path
      * byte-identical.  Cleared by @ref beginEpoch and by @ref reset, so the driver
@@ -1512,7 +1420,7 @@ public:
      *
      * Builds the datum-as-known shared covariance @c cov_free from the last solve's
      * @c shared_cov_ (@ref GnssProcessor::NetworkEstimator::datumFrameSharedCov "datumFrameSharedCov": the datum-pinned columns zeroed as
-     * exact gauges, the same frame as @ref conditionalLocalCovariance) and forwards
+     * exact gauges, the same frame as @ref conditionalLocalVarianceDiag) and forwards
      * to @ref NetworkNormalEquations::ddPriorPosteriorCovariance.  The DD is
      * gauge-free, so the K×K result is datum-invariant.
      *
@@ -1546,7 +1454,7 @@ public:
      *
      * The @f$\Sigma_{ss}@f$ frame every DD-carry covariance readout consumes: the
      * last solve's @c shared_cov_ with the datum-pinned columns treated as exact
-     * (variance 0) and the phase-gauge columns zeroed.  A per-epoch caller (the
+     * (variance 0).  A per-epoch caller (the
      * invariant-carry driver's @ref NetworkInvariantCarryDriver::installPosterior)
      * builds it once and passes it to the matrix overloads below instead of
      * rebuilding the n_shared² copy per block per readout.  Byte-identical to the
@@ -1554,7 +1462,7 @@ public:
      *
      * @param datum The same minimum-constraint datum passed to @ref solve (its pinned columns are zeroed).
      * @return A copy of the last solve's shared covariance (@ref numShared square, m²) with the
-     *         datum-pinned and phase-gauge rows and columns zeroed.
+     *         datum-pinned rows and columns zeroed.
      */
     Eigen::MatrixXd datumFrameSharedCov(const Datum& datum) const;
 
@@ -1675,7 +1583,7 @@ public:
      *
      * Every shared fold (@ref addSharedPrior, @ref addSharedPriorDense,
      * @ref addSharedPriorClockGaugeFree, the refold and withdraw calls, the clone walks,
-     * @ref addSharedConstraintRows, @ref setPhaseSumZeroGauges, @ref setDdPriors) takes the
+     * @ref addSharedConstraintRows, @ref setDdPriors) takes the
      * kind named here when it starts, and records it with its dimension in the epoch's
      * @ref sharedFoldLog when it folds.  The kind is consumed by that one call, so a fold
      * whose site named none is recorded as @c ContributionKind::Unset and counted on the
@@ -1857,8 +1765,7 @@ private:
                          std::size_t* gauge_free_keys = nullptr) const;
 
     /// Zero, in place, the rows and columns of @p cov that the datum-as-known frame
-    /// treats as exact (variance 0): the @p datum-pinned shared columns and the
-    /// ensemble phase-gauge columns (@ref zeroPhaseGaugeColumns).  The one definition
+    /// treats as exact (variance 0): the @p datum-pinned shared columns.  The one definition
     /// of that frame, used by @ref solve and datumFrame_ (@c GnssProcessor::NetworkEstimator::datumFrame_).
     void zeroDatumFrame_(Eigen::MatrixXd& cov, const Datum& datum) const;
 
@@ -1884,8 +1791,7 @@ private:
     /// the non-const @ref solve, so concurrent const readers see immutable data.
     Eigen::MatrixXd datum_frame_cov_;
     std::vector<Eigen::Index> datum_frame_cols_;  ///< the pinned columns of the datum @c datum_frame_cov_ was built for, in datum order
-    bool datum_frame_valid_{false};               ///< false before a solve, after @ref reset and @ref setPhaseSumZeroGauges, and while a solve runs
-    std::vector<NetworkNormalEquations::SumZeroGauge> phase_sumzero_gauges_;  ///< Fix A: anchor-free phase-bias gauges (empty = anchor-pin datum, byte-identical)
+    bool datum_frame_valid_{false};               ///< false before a solve, after @ref reset and while a solve runs
     std::vector<NetworkNormalEquations::DdPriorBlock> dd_priors_;             ///< per-component invariant-carry DD priors (M1; empty = off, byte-identical)
     /// Take the kind named by @ref contributionKind for this fold, and clear it:
     /// @c Unset when the site named none.

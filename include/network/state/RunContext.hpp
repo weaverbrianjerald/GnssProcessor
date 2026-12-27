@@ -898,6 +898,9 @@ namespace GnssProcessor {
         /// (applyClockStransformDense), the diagonal kernel the fallback.  The loader forces it
         /// false without handover_stransform or shared_carry_full_cov.
         bool handover_stransform_dense{};
+        /// A measured satellite clock step moves the value the clock is kept at, a pivot's pinned value
+        /// included (network/solve/ClockStepMove.hpp): wherever clockStepMoveOffReason names nothing against it.
+        bool cta_step_move{};
         /// network.clock_anchor_datum_keep: the Q3 guard keeps an anchored
         /// clock engaged at a handover the dense kernel re-expressed exactly.  Resolved with
         /// the anchor (cta_on); the loader forces it false without handover_stransform_dense.
@@ -943,6 +946,9 @@ namespace GnssProcessor {
         std::vector<NetworkClockQClass> cta_q_classes{};
         double cta_var_floor{};      ///< network.clock_anchor_var_floor_m2: deviation-#1 consistency floor (clock analogue of the B4 pb/cb floors); 0 = off
         double cta_max_gap_s{};      ///< network.clock_anchor_max_gap_s: per-sat staleness bound; beyond it the satellite decouples instead of folding a stale value
+        /// network.clock_anchor_age_from_stash, with the anchor on: a fold whose epoch stores no solution does not
+        /// count for the clock's age.
+        bool   cta_age_from_stash{};
         double cta_k{};              ///< network.clock_anchor_k: |w| trip threshold on the standardized predicted residual (empirical, §3)
         double cta_abs_m{};          ///< network.clock_anchor_abs_m: floor-independent absolute backstop on |ê| (m); 0 = off
         double cta_sigma_floor_m{};  ///< network.clock_anchor_sigma_floor_m: √S floor, so a weak-data epoch gives w ≈ 0 instead of 0/0
@@ -1198,7 +1204,6 @@ namespace GnssProcessor {
         int    prires_event_holdoff{};///< Per-cell PRIORRES event rate limit, in census epochs.
         // --- constraint-aware global σ̂₀
         bool   prires_s0g{};          ///< The global variance-component rider is armed (implies @ref prires_on).
-        bool   prires_s0g_redun{};    ///< A per-row Baarda r_i exists for the data side (`raim` and `raim_redundancy_normalize`).  False: the r ≡ 1 fallback, flagged per epoch.
         // --- BlockFormal LOS block census ---
         // `bb_on` is the one predicate for "does this run sweep blocks at all", read by the setup builder, the
         // predict half, the redundancy census's swept branch, the emission seam and the run-end report.  It
@@ -1445,6 +1450,13 @@ namespace GnssProcessor {
         // stash and the rows take the plain time-update route for that one epoch (counted).  Empty and unread when off.
         double cxu_stash_s{0.0};                            ///< continuous-GPS s of the stash prev_carry_cov belongs to
         bool   cxu_stash_valid{false};                      ///< a dense block is stashed, by this run or by the restore
+        /// The last epoch whose measured satellite clock steps were applied to the clocks (continuous-GPS s;
+        /// network/solve/ClockStepMove.hpp): the next ones are read from there.  Empty before the first, and in a run
+        /// that does not apply them.  ColdStart.
+        std::optional<double> clock_steps_s;
+        /// The interval that epoch covered (s): the shorter of it and the present one is what the satellites' earlier
+        /// readings were taken at.  0 before the first.  ColdStart.
+        double clock_steps_dt_s{0.0};
         // cxu_pivot, pfq_pivot: moved to net::ConstellationState (network/state/Entities.hpp).
         CouplingExactEpoch cxu_epoch;                       ///< this epoch's inputs; ok = false when off or unbuilt
         ClockCloneEpoch    ccl;                             ///< This epoch's clock clones and the rows' copy of cxu_epoch (network/carry/ClockClone); rebuilt every armed epoch, empty off
@@ -3118,14 +3130,14 @@ namespace GnssProcessor {
      *
      * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx).
      *            Read: run.engines.est (est), run.log (log).
-     * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se.time (t), ep.clock.dt
+     * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se.time (t), ep.clock.carry_dt
      *           (dt).
      *
      * The former parameters, by binding:
      *   - @p ctx = run.ctx.
      *   - @p est = run.engines.est.
      *   - @p t = ep.se.time.
-     *   - @p dt = ep.clock.dt: the driver's inter-epoch step, the same value the fold receives.
+     *   - @p dt = ep.clock.carry_dt: the time since the last stash, the same value the fold receives.
      *   - @p log = run.log.
      */
     void networkCouplingExactPrepare(NetworkRun& run, const NetworkEpoch& ep);

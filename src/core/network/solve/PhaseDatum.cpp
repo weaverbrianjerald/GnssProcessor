@@ -41,12 +41,78 @@
 #include "network/assembly/ParamInventory.hpp"
 #include "rinex/MultiRinexSync.hpp"
 #include <Eigen/Dense>
+#include <algorithm>
+#include <cmath>
 #include <limits>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
 
 namespace GnssProcessor {
+
+namespace {
+
+/// A soft anchor of σ = 1 m is enough for a column that holds at least this part of its direction's squared length.
+constexpr double kHealFullShare = 0.09;
+/// Below this part no phase bias is in the direction: what is left of it is rounding, or lies on other parameters.
+constexpr double kHealMinShare = 1e-3;
+/// A combination of the near-null directions whose part at the pinned columns is below this is not held by the pins.
+constexpr double kPinHoldsDirection = 1e-4;
+
+/// One phase-bias column to anchor.
+struct OpenDirectionColumn {
+    int    col{-1};      ///< The shared column.
+    double share{0.0};   ///< Its part of the squared length of the direction it was chosen for.
+};
+
+/**
+ * @brief One phase-bias column for each direction that neither the data nor the datum determines.
+ *
+ * The near-null directions the datum's pins determine are taken out first: what stays is the span of the
+ * combinations that vanish at every pinned column.  The columns are then chosen one at a time: the one with the
+ * largest part in what is left of the span, whose direction then leaves the span.  The choice does not depend on
+ * how the decomposition mixed directions of equal eigenvalue, and a direction shared by many biases is found
+ * however small each part is.
+ *
+ * @param null_dirs  The near-null eigenvectors, one per column.
+ * @param datum      The pins the solve applies after the rank gate (empty: none).
+ * @param candidates The phase-bias columns (the keys of the map).
+ * @return The chosen columns, ascending.
+ */
+std::vector<OpenDirectionColumn> openDirectionColumns(
+    const Eigen::MatrixXd& null_dirs, const NetworkEstimator::Datum& datum,
+    const std::map<int, std::pair<std::string, std::string>>& candidates) {
+    Eigen::MatrixXd open = null_dirs;
+    if (!datum.empty() && open.cols() > 0) {
+        Eigen::MatrixXd at_pins = Eigen::MatrixXd::Zero(static_cast<Eigen::Index>(datum.size()), open.cols());
+        for (std::size_t p = 0; p < datum.size(); ++p)
+            if (datum[p].column >= 0 && datum[p].column < open.rows())
+                at_pins.row(static_cast<Eigen::Index>(p)) = open.row(datum[p].column);
+        const Eigen::JacobiSVD<Eigen::MatrixXd> svd(at_pins, Eigen::ComputeFullV);
+        const Eigen::Index held = (svd.singularValues().array() > kPinHoldsDirection).count();
+        open = (open * svd.matrixV().rightCols(open.cols() - held)).eval();
+    }
+    std::vector<int> cols;
+    for (const auto& [c, key] : candidates)
+        if (c >= 0 && c < open.rows()) cols.push_back(c);
+    Eigen::MatrixXd parts(static_cast<Eigen::Index>(cols.size()), open.cols());
+    for (std::size_t k = 0; k < cols.size(); ++k) parts.row(static_cast<Eigen::Index>(k)) = open.row(cols[k]);
+
+    std::vector<OpenDirectionColumn> out;
+    for (Eigen::Index d = 0; d < open.cols() && parts.rows() > 0; ++d) {
+        Eigen::Index best = 0;
+        const double share = parts.rowwise().squaredNorm().maxCoeff(&best);
+        if (!(share > kHealMinShare)) break;
+        out.push_back({cols[static_cast<std::size_t>(best)], share});
+        const Eigen::RowVectorXd dir = parts.row(best) / std::sqrt(share);
+        parts -= (parts * dir.transpose() * dir).eval();
+    }
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.col < b.col; });
+    return out;
+}
+
+}  // namespace
 
 int healNearNullPhaseBias(NetworkEstimator& est,
                           const std::set<std::string>& shared_phase_keys,
@@ -54,7 +120,8 @@ int healNearNullPhaseBias(NetworkEstimator& est,
                           bool within_epoch_armed,
                           std::vector<NetworkEstimator::SharedPrior>& cap_priors,
                           std::vector<PhaseHealEvent>* healed_out,
-                          std::vector<ContributionKind>* cap_prior_kinds) {
+                          std::vector<ContributionKind>* cap_prior_kinds,
+                          const NetworkEstimator::Datum& datum) {
     if (!phase_datum_prioritized || est.numShared() == 0 || shared_phase_keys.empty())
         return 0;
     const Eigen::MatrixXd& Nss = est.reducedSharedNormals();
@@ -77,42 +144,31 @@ int healNearNullPhaseBias(NetworkEstimator& est,
         if (p) pbcol[static_cast<int>(
             est.phaseBiasColumn(p->satellite, p->signal))] = {p->satellite, p->signal};
     }
-    // A phase-bias column with |component| > 0.3 in a near-null direction is
-    // weakly observable or unobservable and is soft-anchored.  A clock-gauge direction
-    // has almost no phase-bias weight, so its minor PB participants stay below
-    // 0.3 and are left alone.
-    constexpr double kSpanFrac = 0.3;
-    std::set<int> heal_cols;
-    // Attribution per healed column: the largest |component| over the near-null
-    // directions it spans, and that direction's eigenvalue.  The pair separates
-    // a deep orphan gauge (ev ~1e-10, span ~0.99) from a weak but real family in
-    // the trace.  Observational only: it does not change which columns are
-    // soft-anchored.
-    std::map<int, std::pair<double, double>> heal_attr;   // col -> {span, ev}
-    for (Eigen::Index j = 0; j < ev.size(); ++j) {
-        if (ev(j) >= cutoff) continue;                 // observable direction
-        const Eigen::VectorXd v = es.eigenvectors().col(j).cwiseAbs();
-        for (const auto& [c, ss] : pbcol)
-            if (c < v.size() && v(c) > kSpanFrac) {
-                heal_cols.insert(c);
-                auto& a = heal_attr[c];
-                if (v(c) > a.first) a = {v(c), ev(j)};
-            }
-    }
-    if (heal_cols.empty()) return 0;
+    Eigen::Index n_null = 0;
+    while (n_null < ev.size() && ev(n_null) < cutoff) ++n_null;   // ascending: the near-null directions come first
+    const std::vector<OpenDirectionColumn> picks =
+        openDirectionColumns(es.eigenvectors().leftCols(n_null), datum, pbcol);
+    if (picks.empty()) return 0;
     std::vector<NetworkEstimator::SharedPrior> hp;
-    hp.reserve(heal_cols.size());
-    for (int c : heal_cols) {
+    hp.reserve(picks.size());
+    for (const OpenDirectionColumn& pick : picks) {
+        const int c = pick.col;
         NetworkEstimator::SharedPrior p;
         p.kind   = SharedParamKind::PhaseBias;
         p.sat    = pbcol[c].first;
         p.signal = pbcol[c].second;
         p.value  = 0.0;
-        p.info   = 1.0;   // σ = 1 m
+        // σ = 1 m, tightened where the column holds little of its direction, so the direction still gets
+        // the information a column at kHealFullShare gives it.
+        p.info   = std::max(1.0, kHealFullShare / pick.share);
         hp.push_back(p);
         if (healed_out) {
-            const auto& a = heal_attr[c];
-            healed_out->push_back(PhaseHealEvent{p.sat, p.signal, a.second, a.first});
+            // Attribution: the largest |component| over the near-null directions, and that direction's
+            // eigenvalue.  The pair separates a deep orphan (ev ~1e-10, span ~0.99) from a weak but real
+            // family in the trace.  It does not choose the column.
+            Eigen::Index most = 0;
+            const double span = es.eigenvectors().row(c).head(n_null).cwiseAbs().maxCoeff(&most);
+            healed_out->push_back(PhaseHealEvent{p.sat, p.signal, ev(most), span});
         }
     }
     est.contributionKind(ContributionKind::PbHeal);

@@ -22,6 +22,7 @@
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "network/carry/Inject.hpp"
+#include "network/solve/SolveGlue.hpp"   // kSolveSkips: the exits' names
 #include "logging/LogManager.hpp"
 #include "math/Coordinates.hpp"
 #include "network/diag/RunTraces.hpp"
@@ -196,6 +197,11 @@ TEST_P(NetworkInjectScenarioRejects, MalformedScenarioEventFailsTheLoad) {
 INSTANTIATE_TEST_SUITE_P(
     Malformed, NetworkInjectScenarioRejects,
     ::testing::Values(
+        // a withhold without an exit, with an unknown one, or narrowed to a station
+        nlohmann::json{{"kind", "withhold"}, {"tow", 1.0}},
+        nlohmann::json{{"kind", "withhold"}, {"tow", 1.0}, {"mode", "withheld"}},
+        nlohmann::json{{"kind", "withhold"}, {"tow", 1.0}, {"mode", "gate_withheld"}, {"station", "STA1"}},
+        nlohmann::json{{"kind", "withhold"}, {"tow", 1.0}, {"mode", "gate_withheld"}, {"duration_s", -30.0}},
         // an outage signal scope that names a CODE observable
         nlohmann::json{{"kind", "outage"}, {"tow", 1.0}, {"station", "STA1"}, {"sat", "G05"},
                        {"signal", "L1C;C2W"}, {"duration_s", 60.0}},
@@ -387,4 +393,50 @@ TEST(NetworkInjectScenarioEpoch, StationStepOnAnUnknownStationIsAHardRunEndError
     h.step(a, sa);
     EXPECT_EQ(h.ctx->inject.n_applied[0], 0);
     EXPECT_EQ(networkInjectRunEnd(*h.ctx, h.log), 1);
+}
+
+// ---------------------------------------------------------------- withheld epochs
+// The epoch ends through the exit the event names and through no other: every epoch of the window, or one epoch
+// without a duration; both edges are events, and an event that never came to its exit fails the run end.
+TEST(NetworkInjectScenarioEpoch, WithholdEndsTheEpochsOfItsWindowAtItsExit) {
+    Harness h{injectBlock(nlohmann::json::array({
+        ev({{"kind", "withhold"}, {"tow", 1000.0}, {"duration_s", 60.0}, {"mode", "sigma0_withheld"}}),
+        ev({{"kind", "withhold"}, {"tow", 1030.0}, {"mode", "gate_withheld"}})})), "whd"};
+    const auto ends = [&](double tow, const char* exit) {
+        SyncedEpoch se = epochAt(tow), scratch;
+        const SyncedEpoch& out = h.step(se, scratch);
+        EXPECT_EQ(&out, &se) << "the observations are not touched";
+        return networkInjectWithhold(*h.ctx, h.log, *h.traces, se.time, exit);
+    };
+    EXPECT_FALSE(ends(970.0, "sigma0_withheld"));
+    EXPECT_FALSE(ends(1000.0, "gate_withheld")) << "another event's exit";
+    EXPECT_TRUE(ends(1000.0, "sigma0_withheld"));
+    EXPECT_TRUE(ends(1030.0, "gate_withheld")) << "without a duration: one epoch";
+    EXPECT_TRUE(ends(1030.0, "sigma0_withheld"));
+    EXPECT_FALSE(ends(1060.0, "gate_withheld"));
+    EXPECT_FALSE(ends(1060.0, "sigma0_withheld")) << "the window is half open";
+    EXPECT_EQ(h.ctx->inject.n_applied, (std::vector<long long>{2, 1}));
+    EXPECT_EQ(h.ctx->inject.n_withheld_epochs, 3) << "asked once an exit: two of the sigma0 ceiling, one of the gate";
+    EXPECT_TRUE(h.ctx->inject.release_logged[0]);
+    EXPECT_EQ(networkInjectRunEnd(*h.ctx, h.log), 0);
+}
+
+TEST(NetworkInjectScenarioEpoch, WithholdThatNeverComesToItsExitIsAHardRunEndError) {
+    Harness h{injectBlock(nlohmann::json::array({
+        ev({{"kind", "withhold"}, {"tow", 1000.0}, {"mode", "solve_failed"}})})), "whd_never"};
+    SyncedEpoch se = epochAt(1000.0), scratch;
+    h.step(se, scratch);
+    EXPECT_FALSE(networkInjectWithhold(*h.ctx, h.log, *h.traces, se.time, "gate_withheld"));
+    EXPECT_EQ(networkInjectRunEnd(*h.ctx, h.log), 1);
+}
+
+// The modes are the exits' own names: a renamed disposition would leave its event unfired.
+TEST(NetworkInjectScenarioConfig, WithholdTakesEveryExitOfTheSolve) {
+    for (const SolveSkipRow& row : kSolveSkips) {
+        LogManager lm;
+        GnssConfig cfg;
+        EXPECT_TRUE(loadWith(injectBlock(nlohmann::json::array({
+            ev({{"kind", "withhold"}, {"tow", 1.0}, {"mode", row.disposition}})})), cfg, lm, "whd_modes"))
+            << row.disposition;
+    }
 }

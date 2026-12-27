@@ -53,6 +53,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "../support/NetworkTestRun.hpp"   // the run and epoch the taking back reads
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
 
 using namespace GnssProcessor;
@@ -490,6 +491,45 @@ TEST(HandoverStransformDense, SeamOffRunsTheDiagonalKernelAndOnRecordsTheDenseEd
         EXPECT_TRUE(bitwiseEqual(B.ctx->carry.prev_carry_cov.P, P0));
         EXPECT_EQ(entry(B.ctx->carry, "G02")->value, 0.0);
     }
+}
+
+/// Both constellations change their pivot at an epoch that ends without a stored solution.  The second record holds the
+/// joint block after the first transform, so the records are put back last one first: values, variances and the whole
+/// block are the stored ones again, and a second such epoch finds them as the first did.
+TEST(HandoverStransformDense, TwoConstellationsOfOneWithheldEpochAreTakenBack) {
+    Loaded L("withheld_two", kArmed + "    \"handover_stransform_dense\": true,\n");
+    ASSERT_TRUE(L.ok);
+    const auto log = std::make_shared<spdlog::logger>("sts_dense_two", std::make_shared<spdlog::sinks::null_sink_mt>());
+    const fs::path dir = gnss_test::tempDir() / "sts_dense_two_traces";
+    fs::create_directories(dir);
+    {
+        NetworkTestRun fx(L.cfg, log, dir);
+        NetworkRunContext& ctx = fx.ctx();
+        const NetworkCarryState before = fixtureCarry();
+        ctx.carry.prev_carry     = before.prev_carry;
+        ctx.carry.prev_carry_cov = before.prev_carry_cov;
+        for (const auto& [sys, pivot] : {std::pair{System::GPS, "G01"}, std::pair{System::Galileo, "E01"}}) {
+            net::put(ctx.entities.constellations, sys, &net::ConstellationState::prev_pivot) = pivot;
+            net::put(ctx.entities.constellations, sys, &net::ConstellationState::last_pivot) = pivot;
+            net::put(ctx.entities.constellations, sys, &net::ConstellationState::cxu_pivot)  = {pivot, 0.0};
+        }
+        NetworkSbasis::Plan plan;
+        plan.clock_pivot["G"] = "G02";
+        plan.clock_pivot["E"] = "E02";
+        for (int k = 0; k < 2; ++k) {
+            NetworkEpoch& e = fx.newEpoch(GnssTime{2313, 276150.0 + 30.0 * k});
+            networkHandoverStransform(ctx, L.cfg, log, fx.traces(), e.se.time, plan, /*datum_changed=*/true,
+                                      std::set<char>{'E', 'G'}, {"G02", "G05", "G32", "E02", "E03"}, e.events);
+            ASSERT_EQ(e.events.handover.sts_dense.size(), 2u) << "both by the dense kernel";
+            ASSERT_FALSE(carryEqual(ctx.carry.prev_carry, before.prev_carry));
+            networkHandoverStransformWithheld(fx.run(), e);
+            EXPECT_TRUE(carryEqual(ctx.carry.prev_carry, before.prev_carry)) << "epoch " << k;
+            EXPECT_TRUE(bitwiseEqual(ctx.carry.prev_carry_cov.P, before.prev_carry_cov.P)) << "epoch " << k;
+            EXPECT_EQ(ctx.carry.prev_carry_cov.row, before.prev_carry_cov.row);
+        }
+        EXPECT_EQ(ctx.counters.sts_withheld_undone, 4);
+    }
+    std::error_code ec; fs::remove_all(dir, ec);
 }
 
 // (i): the loader.

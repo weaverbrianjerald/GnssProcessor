@@ -228,7 +228,7 @@ EpochAction networkRankGate(NetworkRun& run, const NetworkEpoch& ep, const Solve
             const int healed = healNearNullPhaseBias(
                 est, shared_phase_keys, phase_datum_prioritized,
                 within_epoch_armed, cap_priors,    // 0 unless prioritized + near-null PB
-                &heal_events, &ws.cap_prior_kinds);
+                &heal_events, &ws.cap_prior_kinds, plan.shared_datum);
             healed_n = healed;
             // Count the attempt before the re-gate can throw: the success-only pair
             // below cannot tell "the heal never ran" from "the heal ran every epoch

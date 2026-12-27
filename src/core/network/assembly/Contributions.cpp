@@ -436,7 +436,6 @@ const char* contributionChannelName(ContributionChannel c) {
         case CC::SharedPrior:        return "shared_prior";
         case CC::SharedDensePrior:   return "shared_dense_prior";
         case CC::Pins:               return "pins";
-        case CC::Gauges:             return "gauges";
         case CC::DdBlocks:           return "dd_blocks";
     }
     return "?";
@@ -472,7 +471,6 @@ const char* contributionUnitName(ContributionUnit u) {
         case CU::Keys:    return "keys";
         case CU::Walks:   return "walks";
         case CU::Pins:    return "pins";
-        case CU::Gauges:  return "gauges";
         case CU::Blocks:  return "blocks";
     }
     return "?";

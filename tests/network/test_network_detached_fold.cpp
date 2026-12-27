@@ -1327,17 +1327,6 @@ TEST(NetworkDetachedFold, PreconditionsAndMalformedRowsThrow) {
         EXPECT_THROW(est.solveHeldDetached(s.datum, x, blocks), std::logic_error);
     }
     {
-        NetworkEstimator est = buildEstimator(s);   // the float solve folded a sum-to-zero gauge
-        NetworkNormalEquations::SumZeroGauge g;
-        g.terms = {{0, 3}, {1, 3}, {2, 3}};
-        est.setPhaseSumZeroGauges({g});
-        const Eigen::VectorXd x = est.solve(s.datum);
-        ASSERT_EQ(est.normals().numSumZeroGauges(), 1u);
-        EXPECT_THROW(est.solveHeldDetached(s.datum, x, blocks), std::logic_error);
-        est.setPhaseSumZeroGauges({});
-        EXPECT_THROW(est.solveHeldDetached(s.datum, x, blocks), std::logic_error);
-    }
-    {
         // A request set after the solve folded nothing: the cached system is the float's,
         // and the held solve runs.
         NetworkEstimator est = buildEstimator(s);
