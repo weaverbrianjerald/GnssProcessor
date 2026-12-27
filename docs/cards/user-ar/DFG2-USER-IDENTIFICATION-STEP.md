@@ -698,4 +698,4 @@ Engine m1222r50f, the starts of row GE11/BA11 with the key alone added; forecast
 | 143_wuh2, two systems | 2,452 to 2,498, 10 to 10 | equal; 11.6 mm at most in between |
 | 145_arht, 155_dav1, s02, s54 | equal | equal; 0.6 mm at most |
 
-143_bake and 147_bake of the table of 2026-12-06 no longer meet it. Missed in the forecast: 1 mm for WUH2. State: proven, no harm measured. Not read: a network whose returning station is tested by a receiver with these settings.
+143_bake and 147_bake of the table of 2026-12-06 no longer meet it. Missed in the forecast: 1 mm for WUH2. State: proven, no harm measured. The network of day 147, whose returning station is tested by a receiver with these settings, is the same in all 43 files (engine m1223r50h).
