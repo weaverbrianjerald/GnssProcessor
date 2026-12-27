@@ -733,3 +733,23 @@ Section (b) of 2026-12-05 09:50 reads the fraction that all links of a satellite
 - **What was off is the network's own level of the satellite.** It was wrong when G12 rose and froze there. LFLO00USA left the bed for this harm (section 1); its data gave no cause.
 
 Script and lists: `D:/GnssProcessorSupport/gates/regional_loss_1221/edge/rawdd_316.py` and `edge/x316/`. Why a level freezes: `FROZEN_LEVEL.md` in the same gate folder. The test in the engine on this bed: `D:/GnssProcessorSupport/runs_rl/_rap_GC_n316_6` and its three sisters, results on card [SCL2B](../record/refound/SCL2B_shared_history_with_the_hold_2026-10-07.md).
+
+## 2026-12-22: the code set-change skip, 98 receiver starts and the simulator (computed)
+
+`network.code_disc_skip_set_change` on today's GPS-only receiver settings (engine m1222r50f), 49 pairs on day 316, products `runs_orgn/_rap_org{F,G}_n316_24`; runs `runs_cds/_rap_CD{0,1}_316_*`; forecast, bars and
+reader `gates/code_set_change_1222`. The five bars are those of 2026-12-05.
+
+| Bar | Read | |
+|---|---|---|
+| B1 returns to the prior fall to the real steps | 9,311 to 380, each at a step of its satellite | met |
+| B2 wrong-looking holds added | 0 | met |
+| B3 settled 3D worse by over 0.5 cm | 0 of 49, paired median 0.000 cm | met |
+| B4 time to 10 cm, paired median | 0.0 min (21 later, 18 sooner) | met |
+| B5 pooled held share | 94.49 to 94.21 %, -0.28 points; 15 starts lower, 1 higher | **missed** |
+
+The first hold comes 1.0 min later in the median (44 later, 2 sooner): without the false steps a receiver's averaged code no longer looks better than it is, and it waits longer.
+
+The simulator's two networks (`runs_cds/_rap_CDS_{GE11,BA11}_sim_6` against `runs_rB`): counter steps 684 to 10 (GPS) and 684 to 12 (Galileo). The built-in user of hours 2 to 6 is within 1 mm with two systems. With GPS alone it
+moves by +50 mm in hour 2 and -10 mm in hour 3. On the five observed two-system mornings the key changes nothing in a receiver (`NOTE_two_system_receivers.md`).
+
+**Verdict:** the key does what it was written for and gains a receiver nothing that was measured. It stays off (the managing session's order of 2026-12-26).
