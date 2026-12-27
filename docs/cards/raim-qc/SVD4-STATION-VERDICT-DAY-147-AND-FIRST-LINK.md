@@ -109,3 +109,15 @@ gets another one. In every other case rule K acts as today.
 with three free links in each system, so point 3 is needed, and with one system the form must not act. With 3 to 7 links in a system chance
 alone gives so uneven a split in 4 to 14 % of cases. The managing session, 2026-12-27: no form is built now; it is taken up if the
 global network shows the case once. The simulator case for that day is written in `gates/ruleK_first_link_1227/NOTE.md`, section 5.
+
+## 3. 2026-12-27: day 154 with the rule of the station's own noise
+
+The last run that the ledger row of `network.station_verdict_variance` asked for (card [SVD3](SVD3-STATION-VERDICT-UP-AT-RETURN.md), fifteenth and seventeenth part, has the level and the simulator run). 2026 day 154, two systems, six hours, the reference files of int 5479a8b with the key on, engine m1227r51; run `runs_vn/_rap_V_n154_6`, forecast `gates/vnoise_1222/FORECAST_v154.md`, frozen before it.
+
+| line of the forecast | result |
+|---|---|
+| exit 0, 720 epochs | met |
+| products equal to the record's row (rerun F, `GE15_n154_6`) to the byte | met |
+| no station named by the rule | met |
+
+Read once. Nothing is missing for the key any more. It stays off: whether the station test may also name a station by its own noise is the author's question.
