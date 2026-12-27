@@ -580,7 +580,7 @@ def rewrite(path, newpath, text, pmap, dmap, exists, strings):
 def parse_entries(text):
     """Split a card list into (preamble lines, [entry blocks]); an entry is a ``- [`` line
     plus its indented continuation lines."""
-    lines = text.splitlines(keepends=True)
+    lines = re.findall(r'[^\n]*\n|[^\n]+$', text)      # not splitlines: a stray CR in a stored list ends no line
     pre, entries, cur = [], [], None
     for ln in lines:
         if ln.startswith('- ['):
@@ -617,6 +617,16 @@ and [record/refound/CARDS_part2.md](../record/refound/CARDS_part2.md).
 """
 
 
+def card_list():
+    """scripts/card_list.py, which writes the active list from the cards' headers (it imports this module)."""
+    import card_list as module
+    return module
+
+
+def list_is_generated(text):
+    return text.startswith(card_list().GENERATED)
+
+
 def split_lists(items, texts, rec_pmap, dmap, exists):
     """The card lists.  First apply: each old list moves to the record keeping its closed
     entries (links re-pointed), and the open and parked entries of both, verbatim and in
@@ -641,17 +651,21 @@ def split_lists(items, texts, rec_pmap, dmap, exists):
                                   False)[0] + ''.join(closed)
         writes[ACTIVE_LIST] = ACTIVE_CARDS_HEAD + ''.join(active)
     else:
+        generated = list_is_generated(texts[ACTIVE_LIST])
         pre, entries = parse_entries(texts[ACTIVE_LIST])
         stay_e, move_e = [], []
         for e in entries:
             card = entry_card(ACTIVE_LIST, e)
             if card in rec_pmap:
+                if generated:                  # the card's own line, with the status it closes with
+                    e = card_list().line_of(card, header_of(texts[card].replace('\r\n', '\n'))) + '\n'
                 move_e.append(rewrite(ACTIVE_LIST, RECORD_LIST_TAIL, e, rec_pmap, dmap,
                                       exists, False)[0])
             else:
                 stay_e.append(e)
         if move_e:
-            writes[ACTIVE_LIST] = ''.join(pre) + ''.join(stay_e)
+            if not generated:                  # else do_apply writes it from the headers after the move
+                writes[ACTIVE_LIST] = ''.join(pre) + ''.join(stay_e)
             tail = read(RECORD_LIST_TAIL)
             nl = '\r\n' if '\r\n' in tail else '\n'
             if not tail.endswith('\n'):
@@ -904,6 +918,12 @@ def do_apply(only=None, code=True, date=None):
         run(['git', 'add', '--'] + changed)
     # A key without its state stops the render's second view, not the move: verify reports it.
     run([sys.executable, os.path.join(HERE, 'ledger_render.py')], check=False)
+    if list_is_generated(texts[ACTIVE_LIST]):
+        _reset_cache()
+        module = card_list()
+        module.dr._reset_cache()
+        write(ACTIVE_LIST, module.render())
+        run(['git', 'add', '--', ACTIVE_LIST])
     pm = load_path_map()
     pm.update(moves)
     for k in list(pm):                      # a chain old -> mid -> new collapses
@@ -987,6 +1007,8 @@ def cmd_verify(a):
         for old, new in pm.items():
             if not os.path.exists(os.path.join(ROOT, new)):
                 bad.append(f'PATHMAP   {old} -> {new}: target missing')
+        if list_is_generated(read(ACTIVE_LIST)):
+            bad += ['CARDS     ' + p for p in card_list().problems()]
         # an open or parked program card is listed in the active card list
         listed = {entry_card(ACTIVE_LIST, e) for e in parse_entries(read(ACTIVE_LIST))[1]}
         for p, it in sorted(items.items()):

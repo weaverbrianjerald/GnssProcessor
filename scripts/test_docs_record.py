@@ -158,6 +158,15 @@ class WhatACloseMoves(ARepository):
         ledger = json.loads(self.get("docs/CONFIG_promotion_ledger.json"))
         self.assertEqual(ledger["knobs"][0]["card"], "docs/record/refound/GLM_gross_marks_2026-11-22.md")
 
+    def test_a_stray_carriage_return_in_the_list_joins_no_entries(self):
+        path = os.path.join(self.root, "docs/refound/CARDS.md")
+        with open(path, "wb") as fh:
+            fh.write(LIST.replace("entry.\n", "entry.\r\n").replace("\n", "\r\n").encode())     # SEN's line ends CR CR LF
+        self.git("add", "-A")
+        self.set_closed("docs/refound/GLM_gross_marks_2026-11-22.md")
+        self.close("GLM")
+        self.assertEqual([x[:6] for x in self.get("docs/refound/CARDS.md").split("\n") if x.startswith("- [")], ["- [SEN", "- [GL5"])
+
     def test_an_open_card_stays(self):
         with self.assertRaises(SystemExit):
             self.close("GLM")

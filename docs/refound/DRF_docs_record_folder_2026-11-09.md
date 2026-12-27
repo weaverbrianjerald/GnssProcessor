@@ -116,3 +116,15 @@ Decision 5 (the three behaviours above) and decision 1 (may the tool re-point ca
 The ledger's paths needed no change: `close` re-points them by design, and all 1,032 card paths of the ledger name a file that exists (counted on `5479a8b`). A test holds it now.
 
 Tests: `scripts/test_docs_record.py`, eleven cases on a small repository made for each. Eight of them fail on the tool as it was.
+
+## 2026-12-27: the generated card list is built and waits for one sentence in `CLAUDE.md`
+
+Decision 2 (generated card lists) was ruled by the managing session on 2026-12-27: build the generator and show its list equal to the one written by hand; the switch needs the author's sentence in rule 3 of `CLAUDE.md`.
+
+- **Built:** `scripts/card_list.py`. A card says its own line in a new field of its STATUS block, `entry`, below the id. The status in the list is the card's, so the two cannot disagree. The cards stand in seven groups by topic, inside a group by date.
+- **Equal:** on a copy of today's cards, 150 lines by hand and 150 generated: 148 equal to the byte, 2 with a note moved behind the date (NFP, PCD), none on one side only. The page is 58,325 bytes, by hand 58,700.
+- **What it ends:** each branch that opens or closes a card writes at the end of one file, and merges meet there. The size is not cured by it: eight lines are longer than 800 characters, and the limit is 61,440 bytes.
+- **Not in force:** no card has the field yet. The switch is one commit: `card_list.py --adopt`, `card_list.py`, `docs_record.py verify`. `close` and `verify` know the generated list already.
+- **Found by it:** the close of eight cards had run the entries of HLA3 and HLA4 together, because the stored list holds a stray carriage return there. Both entries stand again, and the tool splits at newlines only.
+
+Tests: `scripts/test_card_list.py`, ten cases; `scripts/test_docs_record.py`, now twelve.
