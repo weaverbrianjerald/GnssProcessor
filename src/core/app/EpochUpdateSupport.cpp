@@ -46,11 +46,26 @@ int computeRebuildPassBudget(const StateManager& state_manager,
             reset_budget })));
 }
 
+std::size_t releaseCarriedExclusions(char cons_prefix, const std::set<std::string>& held_out,
+                                     std::set<std::string>& carry_excluded) {
+    std::size_t cleared = 0;
+    for (auto it = carry_excluded.begin(); it != carry_excluded.end(); ) {
+        if (!it->empty() && (*it)[0] == cons_prefix && held_out.count(*it) == 0) {
+            it = carry_excluded.erase(it);
+            ++cleared;
+        } else {
+            ++it;
+        }
+    }
+    return cleared;
+}
+
 void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
                              MeasurementModel& meas_model,
                              MwSlipDetector* mw_detector,
                              LogManager& log_manager,
                              const std::string& epoch_prefix,
+                             const std::set<std::string>& held_out,
                              std::set<std::string>& carry_excluded) {
     // Take-and-clear: a request must not re-fire on a later pass unless the
     // detector fires again.  Drain the flagged constellations first and return
@@ -133,15 +148,7 @@ void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
         // per-row dispatch cannot catch an independent slip that coincided with
         // the pivot's.
         if (cons_prefix != '\0') {
-            size_t cleared = 0;
-            for (auto it = carry_excluded.begin(); it != carry_excluded.end(); ) {
-                if (!it->empty() && (*it)[0] == cons_prefix) {
-                    it = carry_excluded.erase(it);
-                    ++cleared;
-                } else {
-                    ++it;
-                }
-            }
+            const std::size_t cleared = releaseCarriedExclusions(cons_prefix, held_out, carry_excluded);
             if (cleared > 0)
                 main_log->debug(
                     "{}Released {} carry-excluded measurement(s) for {} so the "

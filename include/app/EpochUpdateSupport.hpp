@@ -73,7 +73,8 @@ int computeRebuildPassBudget(const StateManager& state_manager,
  *     enabled (post-handover BSSD residuals are not comparable to the
  *     pre-handover statistics);
  *   - releases that constellation's carried exclusions from @p carry_excluded so
- *     that its SD rows re-form against the new pivot on the rebuild pass.
+ *     that its SD rows re-form against the new pivot on the rebuild pass, but for
+ *     those of @p held_out.
  *
  * @param kalman_filter  KF whose request maps are drained (take-and-clear).
  * @param meas_model     Owns the @c PivotManager that receives the requests.
@@ -82,6 +83,9 @@ int computeRebuildPassBudget(const StateManager& state_manager,
  *                       real-time passes its own @c MwSlipDetector.
  * @param log_manager    For the "main_log" forwarding/diagnostic lines.
  * @param epoch_prefix   Log prefix string.
+ * @param held_out       The rows held out of the epoch before its first pass (a bridged phase, a
+ *                       code without its stream bias, a three-carrier hold): no change of the
+ *                       pivot is a reason to let them in.
  * @param[in,out] carry_excluded  Running excluded-measurement set; handled
  *                       constellations' rows are erased so they re-form.
  */
@@ -90,7 +94,18 @@ void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
                              MwSlipDetector* mw_detector,
                              LogManager& log_manager,
                              const std::string& epoch_prefix,
+                             const std::set<std::string>& held_out,
                              std::set<std::string>& carry_excluded);
+
+/**
+ * @brief Release one constellation's rows from the running exclusions, but for the ones held out before the first pass.
+ * @param cons_prefix    The constellation's letter, the first of a row's key.
+ * @param held_out       The rows held out before the epoch's first pass.
+ * @param[in,out] carry_excluded The running exclusions.
+ * @return The rows released.
+ */
+std::size_t releaseCarriedExclusions(char cons_prefix, const std::set<std::string>& held_out,
+                                     std::set<std::string>& carry_excluded);
 
 /**
  * @brief Re-inflate per-satellite ionosphere and satellite-bias variances for
