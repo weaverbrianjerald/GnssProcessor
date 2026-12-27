@@ -292,6 +292,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngine.cpp
     src/core/realtime/RealTimeEngineAdmit.cpp
     src/core/realtime/RealTimeEngineSsrDiag.cpp
+    src/core/realtime/RealTimeEnginePredict.cpp
     src/core/realtime/RealTimeEnginePrepare.cpp
     src/core/realtime/RealTimeEngineUnrecorded.cpp
     src/core/realtime/RealTimeEngineGrossRows.cpp

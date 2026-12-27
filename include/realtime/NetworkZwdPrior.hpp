@@ -42,6 +42,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -366,6 +367,17 @@ public:
      * @return The decision; counters updated.
      */
     ZwdSeedDecision decide(double gps_seconds, double state_sd, double birth_sd);
+
+    /**
+     * @brief The network's wet delay at the user's place at any epoch, for a caller without a state to seed (card VRS).
+     *
+     * The interpolation of @ref decide from the nearest stations whose own residual passes, without its seed state, its
+     * return rule and its counters.
+     *
+     * @param gps_seconds Continuous GPS seconds of the epoch.
+     * @return The zenith wet delay (m), or nothing when the epoch, the height slope or two usable neighbours are missing.
+     */
+    std::optional<double> valueAt(double gps_seconds) const;
 
     /// The table (the station events of card RGW read it at the run end).
     const NetworkZwdFile& file() const { return file_; }
