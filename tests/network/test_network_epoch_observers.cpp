@@ -67,6 +67,7 @@ const Pinned kPinned[] = {
     {"networkStationMemoryColdStartEvent",  Slot::Admitted,      &networkStationMemoryColdStartEvent},
     {"networkEpochScheduleEdges",           Slot::Admitted,      &networkEpochScheduleEdges},
     {"networkLevelAuthorityCensus",         Slot::BeforeColumns, &networkLevelAuthorityCensus},
+    {"networkSolveHandOverNote",            Slot::BeforeColumns, &networkSolveHandOverNote},
     {"networkPhaseVisibleMonitor",          Slot::AfterClockQc,  &networkPhaseVisibleMonitor},
     {"networkCovarianceIdentity",           Slot::AfterClockQc,  &networkCovarianceIdentity},
     {"networkLedgerEmitFold",               Slot::RosterTail,    &networkLedgerEmitFold},

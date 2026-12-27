@@ -39,7 +39,7 @@
  * states free, so its part of one line of sight still holds the second kind.
  */
 
-#include "common/GnssIdentity.hpp"   // SatId, SignalId
+#include "common/GnssIdentity.hpp"   // SatId, SignalId, ArcId
 #include "common/ParamRef.hpp"       // ParamRef
 
 #include <Eigen/Core>
@@ -81,10 +81,15 @@ struct HandOverArc {
     SignalId signal{};         ///< The phase signal.
     /// When the arc's level was last let go: its birth, a slip's response or a screen's drop (continuous GPS seconds).
     /// -1: before this run began (a warm resume).  A reader that saw the arc break at a time s takes the value only
-    /// when this is at or after s: the epoch of the solve alone does not say that the solve saw the break.
+    /// when this is at or after s: the epoch of the solve alone does not say that the solve saw the break.  It is the
+    /// later of the last epoch a slip test freed the arc (@ref networkSolveHandOverNote) and
+    ///  - of an arc pinned as an edge of the phase datum's tree, the start of its admitted run in the arc ledger: it is
+    ///    never harvested, and a carried entry it may still hold is left from its time as a chord;
+    ///  - of any other arc, the last re-level of its carried entry.
     double   start_s{-1.0};
-    /// A screen let the arc go after the solve, or nothing carries it on: the engine starts it anew at its next epoch.
-    /// The value is that of a phase the screen doubts, so a reader does not take it.
+    /// A screen let the arc go after the solve, or, not pinned, nothing carries it on: the engine starts it anew at its
+    /// next epoch.  The value is that of a phase the screen doubts, so a reader does not take it.  A pinned arc without a
+    /// carried entry is held, and the best known of all.
     bool     released{false};
 };
 
@@ -145,6 +150,9 @@ struct SolveHandOverCounters {
     double    sho_wall_ms{0.0};         ///< Time to take them.
     double    sho_max_wall_ms{0.0};     ///< The slowest.
     double    sho_max_bytes{0.0};       ///< The largest (bytes of numbers, labels left out).
+    long long sho_arcs_pinned{0};       ///< Of them, pinned as edges of the phase datum's tree.
+    double    sho_first_s{-1.0};        ///< The first epoch the note saw (continuous GPS seconds).
+    std::map<ArcId, double> sho_freed_s;   ///< Arc -> the last epoch a slip test freed it (continuous GPS seconds).
     long long sho_files{0};             ///< Files written (network.solve_hand_over_dir).
     long long sho_files_failed{0};      ///< Hand-overs that could not be written.
     double    sho_file_ms{0.0};         ///< Time to write them.
@@ -183,6 +191,17 @@ void handOverSights(const NetworkRun& run, const NetworkEpoch& ep, SolveHandOver
  */
 double handOverIonoFreeSigma(const HandOverSight& sight, const SignalId& signal_1, const SignalId& signal_2,
                              double gamma);
+
+/**
+ * @brief Epoch observer, right after the slip scan: notes the arcs the slip tests freed at this epoch, for
+ *        @ref HandOverArc::start_s.
+ *
+ * It stands before the solve, so an epoch whose solve is withheld counts too.  Runs when somebody takes hand-overs
+ * (@c network.trace_solve_hand_over, @c network.solve_hand_over_dir, @c network.trace_fast_solve).
+ * @param run The network run (written: the note).
+ * @param ep  The epoch, its slip tests done.
+ */
+void networkSolveHandOverNote(NetworkRun& run, const NetworkEpoch& ep);
 
 /**
  * @brief Epoch observer: takes a hand-over in both steps at the end of the epoch.  With @c network.solve_hand_over_dir it

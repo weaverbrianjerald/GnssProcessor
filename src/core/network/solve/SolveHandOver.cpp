@@ -15,6 +15,7 @@
 #include "network/solve/SolveHandOverFile.hpp"
 #include "network/runend/RunEnd.hpp"
 #include "network/solve/Estimator.hpp"          // sharedColumnLabel, reconstructStation, normals
+#include "network/solve/PhaseDatum.hpp"         // networkIsGaugePinned
 #include "network/state/Entities.hpp"           // net::get
 #include "network/state/RunContext.hpp"
 #include "network/state/StationParams.hpp"      // LocalSlot, pendingReseed
@@ -28,6 +29,7 @@
 #include <exception>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <system_error>
 #include <tuple>
@@ -129,15 +131,35 @@ void stationSights(const NetStation& st, const StationAssembly& R, const Network
     }
 }
 
+/// When a pinned arc's admitted run began, by the arc ledger; -1 when it is not known.  A resumed run's ledger begins
+/// empty and admits every arc at the first epoch: that is the start of its book, not of the arc.
+double admittedRunStartS(const NetworkRunContext& ctx, const ArcRecord* r) {
+    if (r == nullptr || r->t_adm_run_start_s < 0.0) return -1.0;
+    if (ctx.carry.resume.adm && r->t_adm_run_start_s <= ctx.counters.sho_first_s) return -1.0;
+    return r->t_adm_run_start_s;
+}
+
+/// When a carried arc was last re-levelled; -1 when before this run.
+double carriedStartS(const LocalCarry& c) { return c.relevel_s > 0.0 ? c.relevel_s : c.birth_s > 0.0 ? c.birth_s : -1.0; }
+
 /// The start and the release of a station's arcs, and its wind-up, from their owners.
-void stationArcs(const NetworkRunContext& ctx, const NetStation& st, int station, std::map<SatId, HandOverSight>& sights) {
+void stationArcs(const NetworkRunContext& ctx, const std::vector<NetStation>& stations, int station,
+                 std::map<SatId, HandOverSight>& sights) {
+    const NetStation& st = stations[static_cast<std::size_t>(station)];
     const net::ArcTable& arc_rows = ctx.entities.arcs;
+    const std::map<ArcId, double>& freed_s = ctx.counters.sho_freed_s;
     for (auto& [sat, s] : sights)
         for (HandOverArc& a : s.arcs) {
-            const LocalCarry* carry = net::get(arc_rows, ArcId{StationId{station}, sat, a.signal}, &net::ArcState::amb);
-            a.released = carry == nullptr || pendingReseed(st.params, SatSignalId{sat, a.signal});
-            if (carry != nullptr && carry->relevel_s > 0.0) a.start_s = carry->relevel_s;
-            else if (carry != nullptr && carry->birth_s > 0.0) a.start_s = carry->birth_s;
+            const ArcId id{StationId{station}, sat, a.signal};
+            const auto row = arc_rows.find(id);
+            const net::ArcState* const arc = row != arc_rows.end() ? &row->second : nullptr;
+            const bool pinned = networkIsGaugePinned(stations, ctx.knobs.phase_datum_prioritized, static_cast<std::size_t>(station),
+                                                     net::satKey(sat), net::signalKey(a.signal));
+            const bool carried = arc != nullptr && arc->amb.has_value();
+            a.released = (!pinned && !carried) || pendingReseed(st.params, SatSignalId{sat, a.signal});
+            if (pinned) a.start_s = admittedRunStartS(ctx, arc != nullptr && arc->ledger ? &*arc->ledger : nullptr);
+            else if (carried) a.start_s = carriedStartS(*arc->amb);
+            if (const auto f = freed_s.find(id); f != freed_s.end()) a.start_s = std::max(a.start_s, f->second);
         }
     if (!st.model) return;
     for (const auto& [name, arc] : st.model->antenna().windUpArcs()) {
@@ -267,7 +289,7 @@ void handOverSights(const NetworkRun& run, const NetworkEpoch& ep, SolveHandOver
         try {
             stationSights(stations[si], ep.assembly.asm_res[si], kernel, static_cast<std::size_t>(ep.assembly.est_index_of[si]),
                           hand_over.local[si], hand_over.sights[si]);
-            stationArcs(run.ctx, stations[si], i, hand_over.sights[si]);
+            stationArcs(run.ctx, stations, i, hand_over.sights[si]);
         } catch (const std::exception&) {
             hand_over.sights[si].clear();   // a reader finds the station's values without a sigma, and holds none of them
         }
@@ -289,6 +311,19 @@ double handOverIonoFreeSigma(const HandOverSight& sight, const SignalId& signal_
     }
     const double var = a.dot(sight.cov * a);
     return found == 2 && var >= 0.0 ? std::sqrt(var) : -1.0;
+}
+
+void networkSolveHandOverNote(NetworkRun& run, const NetworkEpoch& ep) {
+    const NetworkKnobs& knobs = run.ctx.knobs;
+    if (!knobs.trace_hand_over && !knobs.trace_fast_solve && run.config.getNetworkConfig().solve_hand_over_dir.empty()) return;
+    // ---- From the run and the epoch ----
+    SolveHandOverCounters& c = run.ctx.counters;   // written
+    const std::set<std::pair<int, std::string>>& freed = ep.events.slip.relevel.free_ambs;
+    const double now_s = ep.clock.pl_now_s;
+    // ---- End of the bindings ----
+    if (c.sho_first_s < 0.0) c.sho_first_s = now_s;
+    for (const auto& [station, amb_key] : freed)
+        if (const std::optional<ArcId> arc = net::arcKey(station, amb_key)) c.sho_freed_s[*arc] = now_s;
 }
 
 void networkSolveHandOverCheck(NetworkRun& run, const NetworkEpoch& ep) {
@@ -323,6 +358,8 @@ void networkSolveHandOverCheck(NetworkRun& run, const NetworkEpoch& ep) {
             if (std::abs(s.windup_s - hand_over.t_s) > 1e-3) ++c.sho_sights_no_windup;
             for (const HandOverArc& a : s.arcs) {
                 ++c.sho_arcs;
+                if (networkIsGaugePinned(stations, run.ctx.knobs.phase_datum_prioritized, i, net::satKey(sat), net::signalKey(a.signal)))
+                    ++c.sho_arcs_pinned;
                 if (a.released) ++c.sho_arcs_released;
                 else if (a.start_s < 0.0) ++c.sho_arcs_before;
                 else if (a.start_s >= hand_over.t_s) ++c.sho_arcs_new;
@@ -367,10 +404,10 @@ int networkSolveHandOverRunEnd(const NetworkRunEndView& v) {
              c.sho_taken, static_cast<double>(c.sho_values) / n, static_cast<double>(c.sho_sights) / n,
              static_cast<double>(c.sho_arcs) / n, static_cast<double>(c.sho_links) / n, c.sho_max_bytes / 1.0e6, c.sho_wall_ms / n,
              c.sho_max_wall_ms, c.sho_rows, c.sho_max_row_m);
-    log.info("Network (solve hand-over): of {} arcs, {} started at the solve's epoch, {} were let go by a screen after it, {} are older "
+    log.info("Network (solve hand-over): of {} arcs, {} are pinned edges of the phase tree, {} started at the solve's epoch, {} were let go by a screen after it, {} are older "
              "than the run; of {} lines of sight, {} without a covariance and {} without the epoch's wind-up; the ionosphere-free sigma of {} held phase pairs: median "
              "{:.1f} mm, 95 % {:.1f}, 99 % {:.1f}, largest {:.1f}.",
-             c.sho_arcs, c.sho_arcs_new, c.sho_arcs_released, c.sho_arcs_before, c.sho_sights,
+             c.sho_arcs, c.sho_arcs_pinned, c.sho_arcs_new, c.sho_arcs_released, c.sho_arcs_before, c.sho_sights,
              c.sho_sights_no_cov, c.sho_sights_no_windup, s.size(), at(0.5),
              at(0.95), at(0.99), at(1.0));
     return 0;

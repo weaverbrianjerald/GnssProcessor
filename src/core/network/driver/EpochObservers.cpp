@@ -58,6 +58,8 @@ const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEp
     // ---- BeforeColumns: after PASS A and the receiver phase-bias allocation ----
     {"networkLevelAuthorityCensus", "level-authority census (LV-6)",
      "network/carry/LevelAuthority.cpp", Slot::BeforeColumns, &networkLevelAuthorityCensus},
+    {"networkSolveHandOverNote", "the arcs the slip tests freed, for the hand-over's arc starts",
+     "network/solve/SolveHandOver.cpp", Slot::BeforeColumns, &networkSolveHandOverNote},
     // ---- AfterClockQc: after the epoch's last re-solve ----
     {"networkPhaseVisibleMonitor", "phase-visible consistency",
      "network/diag/PhaseVisibleDiag.cpp", Slot::AfterClockQc, &networkPhaseVisibleMonitor},

@@ -150,3 +150,25 @@ carried entry, though they are the best known of all. The fast solve therefore l
 the edge its clock hangs on them alone. The unit cases of the hand-over have no pinned arc.
 
 **Not shown:** what the number is with those rows in. That needs the mend and the same runs again.
+
+## 2026-12-27, 13:41: piece 2, its check, and the rule for pinned arcs mended
+
+**The check of section 3,** 30 minutes from the saved states of int 47879cf, engine of 351c3a1 (`gates/solve_handover_1227/runs`, against `runs_fast/evleg_p1_off_*`):
+
+| | forecast | simulator | day 146 |
+|---|---|---:|---:|
+| products and traces, instrument on against off | the same bytes | the same bytes | the same bytes |
+| largest difference of a data row, values put back by name | under 1e-6 m | 6.3e-10 m | 6.3e-10 m |
+| size of the numbers | 1 MB (0.5 to 3) | 0.7 MB | 0.7 MB |
+| time of one, shared machine | 6 ms (3 to 20) | 12.4 ms | 14.0 ms |
+| lines of sight without a covariance | 0 | 0 | 21 of 54,237 (**missed**) |
+| ionosphere-free sigma of a held pair, median; 95 % | 1.5 (0.5 to 3); 6 (3 to 10) mm | 6.2; 13.1 (**missed**) | 5.4; 11.6 (**missed**) |
+| arcs let go after the solve | under 0.5 % | **18.2 %** (**missed**) | **16.9 %** (**missed**) |
+
+- **The last line was a fault.** The arcs pinned as edges of the phase datum's tree are never harvested (`networkIsGaugePinned`), so they have no carried entry, and "no carried entry" was read as "let go": 319 and 300 arcs a solve, the best known
+  of all. Session `newuser-fixes` found it from the 5 mm bar.
+- **The sigmas** were forecast without the phase colour, which is held with the ambiguities and is 5 mm at the zenith.
+
+**Mended.** A pinned arc is let go only when a re-seed is pending. Its start is the later of two times: the start of its admitted run in the arc ledger (which now keeps that time) and the last epoch a slip test freed it, noted right after the slip scan so
+that an epoch without a solve counts. A carried entry it still holds from its time as a chord is not read. After a warm start the ledger's first epoch is no start: -1. The screen flag (`amb_flag_ep`) was considered and not used: the reference files do not
+write it. Six unit cases. **Forecast for the repeated runs: arcs let go under 0.5 %, pinned arcs 330 to 350 a solve.**
