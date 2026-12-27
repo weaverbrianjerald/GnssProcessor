@@ -352,3 +352,7 @@ the worst fraction of a part is no longer reported (the pair test's own lines ha
    middle of hours 2 to 6 worse by over 1 mm; first lasting holds later by over 2 minutes at more starts than sooner by as much.
 5. **Its case** needs BeiDou at the receiver: the simulator's BeiDou fixture on today's network (step 1 of the full-network program, the session regional-loss).
    Until then the old readings F1 to F5 stand for it.
+
+**Short set first** (`D:/GnssProcessorSupport/gates/week_1221/orders/rapid_1227.md`, written before any run): lines 1 to 3 on 18 starts, about 3 minutes: key off 4 starts; key on 2
+with GPS alone and twelve with two systems (145 BAKE and UTQI, 146 ARHT and ASCG, 143 WUH2 and POHN, 144 WTZZ, 153 WTZZ and 155 DAV1 of 5 h, the simulator's S10, S30 and SZZ).
+Read on so few, "more starts sooner than later" is a sign and no result. The 434 starts come once, as the last check before an arming.
