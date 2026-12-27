@@ -757,7 +757,7 @@ void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
     const Eigen::Vector3d enu = Coordinates::ecefToEnu(d, u.truth_llh);
     const double err3d = d.norm();
 
-    const bool ar_ran = consumer.lastArRan();
+    const bool ar_ran = consumer.arRanThisEpoch();
     const AmbiguityResolution& ar = consumer.lastArResult();
     const bool fixed = ar_ran && ar.success;
     if (ar_ran) ++u.n_ar_ran;
