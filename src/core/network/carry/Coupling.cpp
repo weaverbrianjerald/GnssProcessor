@@ -230,29 +230,38 @@ void CouplingRowBuilder::buildCplRow(Eigen::Index col, double x_lin_val,
     // former inline sequence, so the scalar path is byte-identical to it.
     PendCplRow row;
     double sigma2 = 0.0;
-    if (!scalarRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2, nullptr, parts)) return;
+    if (!scalarRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2, parts)) return;
     row.w = 1.0 / sigma2;
     row.tag = RowTag{ContributionKind::CouplingScalar, sat, signal};
     crows.push_back(std::move(row));
 }
 
+bool CouplingRowBuilder::takesExactRoute(const LocalCarry& lc) {
+    // A row harvested at the stash the dense block belongs to takes the exact
+    // route; any other row (harvested earlier, so its regression is on an older border
+    // than P describes) keeps the time update's, counted.  Off: cxu is null.
+    if (!cxu) return false;
+    if (!cxu->ok) {
+        ++R.cxu.rows_unfactored;
+        return false;
+    }
+    if (std::abs(lc.last_seen_s - cxu->stash_s) <= 1e-6) return true;
+    ++R.cxu.rows_stale;
+    return false;
+}
+
 bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val,
                                               const LocalCarry& lc, double var_eff,
                                               double gap, PendCplRow& row, double& sigma2,
-                                              CouplingExactRow* xr_keep, RowVarParts* parts) {
-    // A row harvested at the stash the dense block belongs to takes the exact
-    // route; any other row (harvested earlier, so its regression is on an older border
-    // than P describes) keeps the time-update route below, counted.  Off: cxu is null and
-    // the body below is unchanged.
-    if (cxu) {
-        if (!cxu->ok) {
-            ++R.cxu.rows_unfactored;
-        } else if (std::abs(lc.last_seen_s - cxu->stash_s) <= 1e-6) {
-            return exactRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2, xr_keep, parts);
-        } else {
-            ++R.cxu.rows_stale;
-        }
-    }
+                                              RowVarParts* parts) {
+    return takesExactRoute(lc) ? exactRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2, parts)
+                               : timeUpdateRowIngredients(col, x_lin_val, lc, var_eff, gap, row, sigma2, parts);
+}
+
+bool CouplingRowBuilder::timeUpdateRowIngredients(Eigen::Index col, double x_lin_val,
+                                                  const LocalCarry& lc, double var_eff,
+                                                  double gap, PendCplRow& row, double& sigma2,
+                                                  RowVarParts* parts) {
     row.local_col = col;
     double rhs = lc.value_abs - x_lin_val;   // (r̂_prev − r_lin)
     double dep_var = 0.0;                    // Σ_departed M_rj²·P_prev,jj
@@ -342,43 +351,6 @@ bool CouplingRowBuilder::scalarRowIngredients(Eigen::Index col, double x_lin_val
 
 namespace {
 
-/// Per-column sums of one coupling row, kept as the additions in the order they are made.
-///
-/// @ref sortedInto gives one (column, sum) per column in ascending column order, each sum formed
-/// from 0.0 in the order its additions were made: the values and the order a
-/// std::map<Eigen::Index, double> filled with operator[] += would give, without a tree node
-/// per column.
-struct RowColumnSums {
-    std::vector<std::tuple<Eigen::Index, int, double>> adds;   ///< (column, order added, addend)
-
-    /// @brief Forget every addition (a new row).
-    void clear() { adds.clear(); }
-
-    /// @brief Add @p m to column @p c.
-    /// @param c The shared column.
-    /// @param m The addend.
-    void add(Eigen::Index c, double m) { adds.emplace_back(c, static_cast<int>(adds.size()), m); }
-
-    /**
-     * @brief The sums by column, into @p out (cleared first).  Sorts the additions in place by
-     *        column and then by the order added, which is the order a stable sort by column
-     *        gives, without the stable sort's buffer; each column's additions are summed in the
-     *        order they were made.
-     * @param out One (column, sum) per column, ascending.
-     */
-    void sortedInto(std::vector<std::pair<Eigen::Index, double>>& out) {
-        std::sort(adds.begin(), adds.end(), [](const auto& x, const auto& y) {
-            return std::get<0>(x) != std::get<0>(y) ? std::get<0>(x) < std::get<0>(y)
-                                                    : std::get<1>(x) < std::get<1>(y);
-        });
-        out.clear();
-        for (const auto& [c, seq, m] : adds) {
-            if (out.empty() || out.back().first != c) out.emplace_back(c, 0.0);
-            out.back().second += m;
-        }
-    }
-};
-
 /// Per-constellation sums of one coupling row (a handful of letters), ascending by letter;
 /// each sum is formed from 0.0 in the order its additions were made, as a std::map<char, double>
 /// filled with operator[] += would hold it.
@@ -399,45 +371,46 @@ struct RowLetterSums {
     }
 };
 
-/// The working storage of one exact coupling row, one set per thread (thread_local in
-/// exactRowIngredients), reused row to row so that a station's rows allocate nothing once the
-/// buffers have grown.  Every member is cleared (or written whole) at the start of each row,
-/// before it is read, so a row that failed or returned early leaves nothing the next row reads.
-struct ExactRowScratch {
-    RowColumnSums emit;                                   ///< the row's coefficients per column
-    RowLetterSums out_clk_def;                            ///< clock-family deficit outside the block
-    RowLetterSums def;                                    ///< the deficit onto the pivots
-    std::vector<std::pair<int, double>> pterms;           ///< the stashed dense terms
-    std::vector<std::pair<Eigen::Index, double>> sums;    ///< the per-column sums, ascending
-    CouplingExactRow xr;                                  ///< the row's exact update
-};
-
 }  // namespace
+
+struct CouplingRowBuilder::ExactRowGather {
+    std::vector<std::pair<Eigen::Index, double>> emit;   ///< (shared column, coefficient), no dense row
+    RowLetterSums out_clk_def;   ///< Clock-family deficit of the terms outside the block.
+    double rhs{0.0};             ///< The right-hand side so far.
+    double dep_var{0.0};         ///< Σ M²·P_prev over the marginalized terms with no dense row.
+    double tu_var{0.0};          ///< Σ M²·κ·q over the scalar terms (no dense row; SH).
+};
 
 bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
                                              const LocalCarry& lc, double var_eff,
-                                             double gap, PendCplRow& row, double& sigma2,
-                                             CouplingExactRow* xr_keep, RowVarParts* parts) {
+                                             double gap, PendCplRow& row, double& sigma2, RowVarParts* parts) {
+    // The thread's storage, reused row to row; each piece is written whole before it is read.
+    thread_local ExactRowGather w;
+    thread_local std::vector<std::pair<int, double>> pterms;
+    thread_local CouplingExactRow xr;
+    thread_local Eigen::VectorXd coeffs;
+    exactRowGather(x_lin_val, lc, gap, w, pterms);
+    couplingExactRow(*cxu, pterms, xr);
+    coeffs.setZero(est.numShared());
+    row.local_col = col;
+    if (!exactRowEmit(lc, var_eff, w, xr, coeffs, row.y, sigma2, parts)) return false;
+    row.shared.clear();
+    for (Eigen::Index c = 0; c < coeffs.size(); ++c)
+        if (coeffs(c) != 0.0) row.shared.emplace_back(c, coeffs(c));
+    return true;
+}
+
+void CouplingRowBuilder::exactRowGather(double x_lin_val, const LocalCarry& lc, double gap, ExactRowGather& w,
+                                        std::vector<std::pair<int, double>>& pterms) {
     const CouplingExactEpoch& xe = *cxu;
     CouplingExactCounters& X = R.cxu;
-    row.local_col = col;
-    double rhs = lc.value_abs - x_lin_val;   // (r̂_prev − r_lin)
-    double dep_var = 0.0;                    // Σ M²·P_prev over the marginalized terms with no dense row
-    double tu_var  = 0.0;                    // Σ M²·κ·q over the scalar terms (no dense row; SH)
-    // Every coefficient is accumulated per column: the dense spread over S, a pinned term
-    // and the pivot's deficit can land on one column, and the append assigns (does not add).
-    // The storage is the thread's, cleared here at the row's start (never at its end).
-    thread_local ExactRowScratch w;
-    RowColumnSums& emit = w.emit;
-    emit.clear();
-    RowLetterSums& out_clk_def = w.out_clk_def;   // clock-family deficit of the terms outside the block
-    out_clk_def.clear();
-    RowLetterSums& def = w.def;
-    def.clear();
-    std::vector<std::pair<int, double>>& pterms = w.pterms;
+    w.emit.clear();
+    w.out_clk_def.clear();
     pterms.clear();
-    std::vector<std::pair<Eigen::Index, double>>& sums = w.sums;
-    sums.clear();
+    RowLetterSums& out_clk_def = w.out_clk_def;
+    double rhs = lc.value_abs - x_lin_val;   // (r̂_prev − r_lin)
+    double dep_var = 0.0;
+    double tu_var  = 0.0;
     for (const CoupledShared& cs : lc.coupling) {
         if (cs.kind == SharedParamKind::VtecSh) {
             // Never in the dense block: the time-update treatment, unchanged.
@@ -457,7 +430,7 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
                 m = kap * cs.coeff;
                 ++R.cpl_terms_shrunk;
             }
-            emit.add(c, m);
+            w.emit.emplace_back(c, m);
             rhs += m * cs.s_prev;
             continue;
         }
@@ -493,7 +466,7 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
             }
             ++X.terms_pinned;
             ++R.cpl_terms_present;
-            emit.add(c, cs.coeff);
+            w.emit.emplace_back(c, cs.coeff);
             rhs += cs.coeff * cs.s_prev;
             continue;
         }
@@ -519,19 +492,32 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
         if (is_clk) out_clk_def.add(cc, cs.coeff - m);
         ++X.terms_out_scalar;
         ++R.cpl_terms_present;
-        emit.add(c, m);
+        w.emit.emplace_back(c, m);
         rhs += m * cs.s_prev;
     }
-    CouplingExactRow& xr = w.xr;
-    couplingExactRow(xe, pterms, xr);   // writes every field of xr
+    w.rhs = rhs;
+    w.dep_var = dep_var;
+    w.tu_var = tu_var;
+}
+
+bool CouplingRowBuilder::exactRowEmit(const LocalCarry& lc, double var_eff, const ExactRowGather& w,
+                                      const CouplingExactRow& xr, Eigen::Ref<Eigen::VectorXd> coeffs, double& y,
+                                      double& sigma2, RowVarParts* parts) {
+    const CouplingExactEpoch& xe = *cxu;
+    CouplingExactCounters& X = R.cxu;
     if (!xr.ok) {
         ++X.rows_unfactored;
         return false;                        // non-finite update: the row is not emitted
     }
+    double rhs = w.rhs;
+    double dep_var = w.dep_var;
+    // Every coefficient is added onto its column: the dense spread over S, a pinned term
+    // and the pivot's deficit can land on one column.
+    for (const auto& [c, m] : w.emit) coeffs(c) += m;
     for (Eigen::Index s = 0; s < xe.nS(); ++s) {
         const double m = xr.m_new(s);
         if (m == 0.0) continue;
-        emit.add(xe.col_of_s[static_cast<std::size_t>(s)], m);
+        coeffs(xe.col_of_s[static_cast<std::size_t>(s)]) += m;
         rhs += m * xe.shat_s(s);
         X.shrink_abs_sum += std::abs(xr.m_s(s) - m);
     }
@@ -550,8 +536,10 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
     // def starts each letter at 0.0 + d where it was a copy of d: the two differ only for d = -0.0,
     // which the d == 0.0 test below skips either way and whose sum with a non-zero addend is equal,
     // so no output moves.
+    thread_local RowLetterSums def;
+    def.clear();
     for (const auto& [cc, d] : xr.clk_deficit) def.add(cc, d);
-    for (const auto& [cc, d] : out_clk_def.sums) def.add(cc, d);
+    for (const auto& [cc, d] : w.out_clk_def.sums) def.add(cc, d);
     for (const auto& [cc, d] : def.sums) {
         if (d == 0.0) continue;
         const auto pv = xe.pivot.find(cc);
@@ -573,41 +561,36 @@ bool CouplingRowBuilder::exactRowIngredients(Eigen::Index col, double x_lin_val,
             }
             const double share = d / static_cast<double>(cs.size());
             for (Eigen::Index s : cs) {
-                emit.add(xe.col_of_s[static_cast<std::size_t>(s)], share);
+                coeffs(xe.col_of_s[static_cast<std::size_t>(s)]) += share;
                 rhs += share * xe.shat_s(s);
             }
             ++X.gauge_spread;
             continue;
         }
-        emit.add(pv->second.first, d);
+        coeffs(pv->second.first) += d;
         rhs += d * pv->second.second;
         ++X.gauge_held;
     }
     // The row's terms on the shared-history columns (constant, no walk, prior
     // mean 0, so the right-hand side does not move; no gauge member, so no deficit); a stale
     // generation or a column not registered marginalizes them.  No-op off.
-    // The history adds come after every other addition, as they always did; it takes the
-    // map form of the sums.
-    emit.sortedInto(sums);
+    // The history adds come after every other addition; it takes the map form of the sums.
     if (shx) {
-        std::map<Eigen::Index, double> emit_map(sums.begin(), sums.end());
+        std::map<Eigen::Index, double> emit_map;
+        for (Eigen::Index c = 0; c < coeffs.size(); ++c)
+            if (coeffs(c) != 0.0) emit_map.emplace(c, coeffs(c));
         sharedHistoryRowTerms(*shx, lc, &emit_map, dep_var, X);
-        sums.assign(emit_map.begin(), emit_map.end());
+        for (const auto& [c, m] : emit_map) coeffs(c) = m;
     }
     if (xr.var_raw < 0.0) ++X.var_negative;
     X.var_add_sum += xr.var_add;
     ++X.rows_exact;
-    row.shared.clear();
-    row.shared.reserve(sums.size());
-    for (const auto& [c, m] : sums)
-        if (m != 0.0) row.shared.emplace_back(c, m);
-    X.terms_emitted += static_cast<long long>(row.shared.size());
-    const RowVarParts vp{dep_var, tu_var, xr.var_add, true};
+    X.terms_emitted += static_cast<long long>((coeffs.array() != 0.0).count());
+    const RowVarParts vp{dep_var, w.tu_var, xr.var_add, true};
     sigma2 = rowVarSigma2(var_eff, vp);
     if (!(sigma2 > 0.0) || !std::isfinite(rhs)) return false;
-    row.y = rhs;
+    y = rhs;
     if (parts) *parts = vp;
-    if (xr_keep) *xr_keep = std::move(xr);   // the pair term reads it in the block
     return true;
 }
 
@@ -638,31 +621,59 @@ void couplingRowBuilderArm(CouplingRowBuilder& cb, const NetworkRunContext& ctx)
     }
 }
 
-bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols) {
-    // Local block (F3: the float vehicle, or network.phase_leveling_local_block; SPEC_amb_iono_split_overcount).
-    //
-    // (1) Per column, the row buildCplRow would have emitted for it (scalarRowIngredients): +1/local,
-    //     the present shared terms (re-expressed by the exact update, or on the scalar route
-    //     κ-shrunk by the time update and gauge-restored), the RHS, and σ² = var_eff +
-    //     Σ_departed M²P_prev + Σ_present M²κqΔt, on the exact route plus its addend M'BM.  The
-    //     departed terms stay per row, on Σ's diagonal, as on the scalar path.  A column refused
-    //     by the scalar screen is dropped from the block and counted.
-    // xr: the row's exact-route result, kept only for the pair term (ok false otherwise).
-    struct Ing {
-        PendCplRow row;
-        double sigma2{0.0};
-        const LocalBlockCol* c{nullptr};
-        CouplingExactRow xr;
-        RowVarParts parts;   ///< The parts of sigma2 besides the column's variance (kept for the position columns).
+struct CouplingRowBuilder::BlockRow {
+    const LocalBlockCol* c{nullptr};   ///< The column.
+    double y{0.0};                     ///< The row's right-hand side.
+    double sigma2{0.0};                ///< Its variance, Σ's diagonal.
+    RowVarParts parts;                 ///< The parts of sigma2 besides the column's variance.
+    CouplingExactRow xr;               ///< Its exact update, kept only for the pair term (ok false otherwise).
+};
+
+void CouplingRowBuilder::blockRows(const std::vector<LocalBlockCol>& cols, bool keep_update,
+                                   std::vector<BlockRow>& rows, Eigen::MatrixXd& shared) {
+    // The rows on the exact route are gathered first and updated together.  The storage is the thread's.
+    struct Scratch {
+        std::vector<ExactRowGather> gather;
+        std::vector<std::vector<std::pair<int, double>>> pterms;
+        std::vector<CouplingExactRow> xr;
     };
-    const bool wsx = cxu_cross && cxu != nullptr && cxu->ok;
-    std::vector<Ing> ing;
-    ing.reserve(cols.size());
-    for (const LocalBlockCol& c : cols) {
-        Ing g;
+    thread_local Scratch w;
+    std::vector<int> slot(cols.size(), -1);   // the column's place among the exact rows
+    std::size_t n_exact = 0;
+    for (std::size_t i = 0; i < cols.size(); ++i) {
+        if (!takesExactRoute(*cols[i].lc)) continue;
+        if (n_exact == w.gather.size()) {
+            w.gather.emplace_back();
+            w.pterms.emplace_back();
+            w.xr.emplace_back();
+        }
+        slot[i] = static_cast<int>(n_exact);
+        exactRowGather(cols[i].x_lin, *cols[i].lc, cols[i].gap, w.gather[n_exact], w.pterms[n_exact]);
+        ++n_exact;
+    }
+    if (n_exact > 0) couplingExactRows(*cxu, w.pterms, w.xr, n_exact);
+
+    shared.setZero(est.numShared(), static_cast<Eigen::Index>(cols.size()));
+    rows.clear();
+    rows.reserve(cols.size());
+    for (std::size_t i = 0; i < cols.size(); ++i) {
+        const LocalBlockCol& c = cols[i];
+        auto coeffs = shared.col(static_cast<Eigen::Index>(rows.size()));
+        BlockRow g;
         g.c = &c;
-        if (!scalarRowIngredients(c.col, c.x_lin, *c.lc, c.var_eff, c.gap, g.row, g.sigma2,
-                                  wsx ? &g.xr : nullptr, c.is_rx_pos ? &g.parts : nullptr)) {
+        bool built = false;
+        if (slot[i] >= 0) {
+            const std::size_t k = static_cast<std::size_t>(slot[i]);
+            built = exactRowEmit(*c.lc, c.var_eff, w.gather[k], w.xr[k], coeffs, g.y, g.sigma2, &g.parts);
+            if (built && keep_update) g.xr = w.xr[k];
+        } else {
+            PendCplRow row;
+            built = timeUpdateRowIngredients(c.col, c.x_lin, *c.lc, c.var_eff, c.gap, row, g.sigma2, &g.parts);
+            g.y = row.y;
+            for (const auto& [col, m] : row.shared) coeffs(col) = m;   // assigned, as at the append
+        }
+        if (!built) {
+            coeffs.setZero();
             ++R.pl_blk_col_refused;
             if (c.is_pc) R.pc_refused.push_back(c.col);   // the injector backstops it
             if (c.is_rx_cb) R.rxcb_refused.push_back(c.col);   // not a fold
@@ -686,8 +697,24 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
         if (c.is_rx_cb) ++R.pl_blk_rxcb_cols;   // RXCB-IN-BLOCK, same rule
         if (c.is_rx_pb) ++R.pl_blk_rxpb_cols;   // the receiver phase bias in the block, same rule
         if (c.is_rx_pos) ++R.pl_blk_pos_cols;   // the station position offsets, same rule
-        ing.push_back(std::move(g));
+        rows.push_back(std::move(g));
     }
+    if (rows.size() < cols.size()) shared.conservativeResize(Eigen::NoChange, static_cast<Eigen::Index>(rows.size()));
+}
+
+bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols) {
+    // Local block (F3: the float vehicle, or network.phase_leveling_local_block; SPEC_amb_iono_split_overcount).
+    //
+    // (1) Per column, the row buildCplRow would have emitted for it (scalarRowIngredients): +1/local,
+    //     the present shared terms (re-expressed by the exact update, or on the scalar route
+    //     κ-shrunk by the time update and gauge-restored), the RHS, and σ² = var_eff +
+    //     Σ_departed M²P_prev + Σ_present M²κqΔt, on the exact route plus its addend M'BM.  The
+    //     departed terms stay per row, on Σ's diagonal, as on the scalar path.  A column refused
+    //     by the scalar screen is dropped from the block and counted.
+    const bool wsx = cxu_cross && cxu != nullptr && cxu->ok;
+    std::vector<BlockRow> ing;
+    PlBlockRaw blk;
+    blockRows(cols, wsx, ing, blk.shared);
     const Eigen::Index n = static_cast<Eigen::Index>(ing.size());
     if (n == 0) return true;   // nothing to emit; the per-column route would emit nothing either
     // (2) Σ: the diagonal from (1); off the diagonal, the harvested conditional
@@ -701,15 +728,13 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
     //     PD.  The variance floor was applied to the diagonal only (raising a
     //     diagonal also preserves PD).  The q·gap term is on the diagonal only (a
     //     per-column random walk has no cross term).
-    PlBlockRaw blk;
     blk.rows.reserve(static_cast<std::size_t>(n));
     blk.Sigma = Eigen::MatrixXd::Zero(n, n);
     for (Eigen::Index i = 0; i < n; ++i) {
-        const Ing& g = ing[static_cast<std::size_t>(i)];
+        const BlockRow& g = ing[static_cast<std::size_t>(i)];
         CplRowRaw r;
-        r.local_col = g.row.local_col;
-        r.shared    = g.row.shared;
-        r.rhs       = g.row.y;
+        r.local_col = g.c->col;
+        r.rhs       = g.y;
         r.var_eff   = g.sigma2;
         r.tag       = RowTag{localBlockColKind(*g.c), g.c->sat, g.c->signal};
         blk.rows.push_back(std::move(r));
@@ -771,9 +796,9 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
         CouplingExactCounters& X = R.cxu;
         bool any = false;
         for (Eigen::Index i = 0; i < n; ++i) {
-            const Ing& gi = ing[static_cast<std::size_t>(i)];
+            const BlockRow& gi = ing[static_cast<std::size_t>(i)];
             for (Eigen::Index k = i + 1; k < n; ++k) {
-                const Ing& gk = ing[static_cast<std::size_t>(k)];
+                const BlockRow& gk = ing[static_cast<std::size_t>(k)];
                 if (!gi.xr.ok || !gk.xr.ok) {
                     ++X.cross_pairs_skipped;
                     continue;
@@ -801,38 +826,18 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
     //     A non-SPD factor after the retry (or a kept-row count other than n)
     //     buffers nothing and returns false; the caller then emits the per-column
     //     rows and counts the fallback (invariant #4).
-    Eigen::MatrixXd Hr, Hs;
-    Eigen::VectorXd z;
+    PendCplBlock rows;
     std::vector<Eigen::Index> kept;
-    if (!whitenLocalBlock(blk, /*skip=*/{}, R.A_r.cols(), R.A_s.cols(), Hr, Hs, z, kept)
+    if (!whitenLocalBlock(blk, /*skip=*/{}, R.A_r.cols(), R.A_s.cols(), rows.Hr, rows.Hs, rows.z, kept)
         || static_cast<Eigen::Index>(kept.size()) != n)
         return false;
-    // (4) Buffer the n whitened rows as multi-local PendCplRow entries.  L⁻¹ is lower
-    //     triangular, so row k has local entries on block columns 0..k (all pushed;
-    //     the diagonal 1/L_kk > 0 guarantees a non-empty `local`, which is what
-    //     distinguishes a block row from a scalar +1 row at append).  local_col names
-    //     the row's primary column (block column k) for cpl_row_local_cols.
+    // (4) The n whitened rows wait in `block`, behind the scalar rows pending so far.  L⁻¹ is lower
+    //     triangular, so row k has local entries on block columns 0..k; its primary column is block column k.
     blk.row0 = static_cast<Eigen::Index>(crows.size());
-    for (Eigen::Index k = 0; k < n; ++k) {
-        PendCplRow row;
-        row.local_col = blk.rows[static_cast<std::size_t>(k)].local_col;
-        row.local.reserve(static_cast<std::size_t>(k + 1));
-        for (Eigen::Index j = 0; j <= k; ++j) {
-            const Eigen::Index c = blk.rows[static_cast<std::size_t>(j)].local_col;
-            row.local.emplace_back(c, Hr(k, c));
-        }
-        for (Eigen::Index s = 0; s < Hs.cols(); ++s) {
-            const double v = Hs(k, s);
-            if (v != 0.0) row.shared.emplace_back(s, v);
-        }
-        row.y = z(k);
-        row.w = 1.0;                                     // unit-information whitened row
-        row.tag = blk.rows[static_cast<std::size_t>(k)].tag;   // the primary column's
-        crows.push_back(std::move(row));
-    }
+    block = std::move(rows);
     // The position columns' variance parts, for an opening in the in-epoch re-solve (the rows of a block
     // that was not positive definite are not kept: their fallback records its own).
-    for (const Ing& g : ing)
+    for (const BlockRow& g : ing)
         if (g.c->is_rx_pos) R.pos_var_parts.emplace_back(g.c->col, g.parts);
     R.pl_blk = std::move(blk);
     ++R.pl_blk_blocks;
@@ -847,27 +852,40 @@ void CouplingRowBuilder::appendCouplingRows() {
     // The coupling lives entirely in R.A_s/R.A_r, consumed by addStation, and adds nothing to
     // R.carry_cols: that channel holds the diagonal priors only (ring-fix holds, an oracle pin, the
     // receiver code-bias rows outside the block), which the serial consume folds with addStationPrior.
-    const Eigen::Index add = static_cast<Eigen::Index>(crows.size());
-    if (add > 0) {
-        const Eigen::Index m0 = R.A_s.rows();
-        networkGrowBlockRows(R.A_s, R.A_r, R.w, R.y, add);
-        R.cpl_row_start = m0;                       // within-epoch-RAIM refloat handle
-        R.cpl_row_local_cols.resize(static_cast<size_t>(add));
-        for (Eigen::Index k = 0; k < add; ++k) {
-            const PendCplRow& row = crows[static_cast<size_t>(k)];
-            if (row.local.empty())
-                R.A_r(m0 + k, row.local_col) = 1.0;
-            else   // whitened block row (F3): one row of L⁻¹ over the block's local columns
-                for (const auto& lcoef : row.local)
-                    R.A_r(m0 + k, lcoef.first) = lcoef.second;
-            for (const auto& sc : row.shared)
-                R.A_s(m0 + k, sc.first) = sc.second;
-            R.w(m0 + k) = row.w;
-            R.y(m0 + k) = row.y;
-            R.cpl_row_local_cols[static_cast<size_t>(k)] = row.local_col;
-            R.row_tags.push_back(row.tag);
+    const Eigen::Index n_block = block.Hr.rows();
+    const Eigen::Index add = static_cast<Eigen::Index>(crows.size()) + n_block;
+    if (add == 0) return;
+    const Eigen::Index m0 = R.A_s.rows();
+    networkGrowBlockRows(R.A_s, R.A_r, R.w, R.y, add);
+    R.cpl_row_start = m0;                       // within-epoch-RAIM refloat handle
+    R.cpl_row_local_cols.clear();
+    R.cpl_row_local_cols.reserve(static_cast<std::size_t>(add));
+    const auto named = [&](Eigen::Index local_col, const RowTag& tag) {   // in the order of the rows
+        R.cpl_row_local_cols.push_back(local_col);
+        R.row_tags.push_back(tag);
+    };
+    const auto append_scalar = [&](std::size_t from, std::size_t to, Eigen::Index at) {
+        for (std::size_t k = from; k < to; ++k, ++at) {
+            const PendCplRow& row = crows[k];
+            R.A_r(at, row.local_col) = 1.0;
+            for (const auto& [c, m] : row.shared) R.A_s(at, c) = m;
+            R.w(at) = row.w;
+            R.y(at) = row.y;
+            named(row.local_col, row.tag);
         }
+    };
+    // The block stands behind the scalar rows that were pending when it was built.
+    const std::size_t before = n_block > 0 ? static_cast<std::size_t>(R.pl_blk.row0) : crows.size();
+    append_scalar(0, before, m0);
+    if (n_block > 0) {
+        const Eigen::Index at = m0 + R.pl_blk.row0;
+        R.A_r.middleRows(at, n_block) = block.Hr;
+        R.A_s.middleRows(at, n_block) = block.Hs;
+        R.w.segment(at, n_block).setOnes();     // unit-information whitened rows
+        R.y.segment(at, n_block) = block.z;
+        for (const CplRowRaw& r : R.pl_blk.rows) named(r.local_col, r.tag);
     }
+    append_scalar(before, crows.size(), m0 + static_cast<Eigen::Index>(before) + n_block);
 }
 
 void foldAndDumpCouplingRows(bool carry_cpl_cond,

@@ -639,13 +639,12 @@ inline constexpr double kCouplingSparsifyRelThresh = 1e-8;
 /// Pre-whitening ingredients of one conditional coupling row: one column of a station's
 /// whitened local block (F3; @ref PlBlockRaw), retained so that the block can be
 /// re-whitened if a within-epoch RAIM refloat later drops some of its columns.
-/// @c shared holds the present shared terms, kept as ordinary @f$A_s@f$ coefficients as
-/// in the scalar coupling row; the departed terms are already marginalized into @c var_eff.
+/// The row's present shared terms are a column of @c PlBlockRaw::shared; the departed terms are already
+/// marginalized into @c var_eff.
 struct CplRowRaw {
-    Eigen::Index local_col{0};                            ///< carried local (A_r) column this row targets (+1).
-    std::vector<std::pair<Eigen::Index, double>> shared;  ///< present shared terms: (shared col, M_rj).
-    double rhs{0.0};                                      ///< (r̂_prev − r_lin) + Σ_present M_rj·ŝ_prev,j.
-    double var_eff{0.0};                                  ///< pure conditional variance (plus process noise); this row's own diagonal.
+    Eigen::Index local_col{0};  ///< carried local (A_r) column this row targets (+1).
+    double rhs{0.0};            ///< (r̂_prev − r_lin) + Σ_present M_rj·ŝ_prev,j.
+    double var_eff{0.0};        ///< pure conditional variance (plus process noise); this row's own diagonal.
     /// The row's contribution tag: its kind and the identity of its local
     /// column, carried with the ingredients so that a re-whiten keeps the tags aligned.
     /// Default @c Unset (caught by the tag check).
@@ -694,6 +693,9 @@ inline double rowVarSigma2(double var_eff, const RowVarParts& p) {
 /// float vehicle (network.ambiguity_vehicle) built a block for this station this epoch.
 struct PlBlockRaw {
     std::vector<CplRowRaw> rows;    ///< per-column ingredients (the departed terms are already folded into @c var_eff)
+    /// The rows' present shared terms @f$M@f$, as ordinary @f$A_s@f$ coefficients: one matrix column per entry of
+    /// @c rows, one matrix row per shared column of the epoch.  Exactly 0 where a row has no term.
+    Eigen::MatrixXd        shared;
     Eigen::MatrixXd        Sigma;   ///< n×n joint prior covariance (m²)
     Eigen::Index           row0{0}; ///< offset of the block's first row within the coupling block
 };
@@ -1810,7 +1812,8 @@ struct StationAssembly {
 /// (m×nshared, L⁻¹ times the per-column present-shared regressor rows) and @p z (L⁻¹y).
 /// @p kept receives the indices into @c blk.rows of the surviving rows, in order (output
 /// row k belongs to @c blk.rows[kept[k]]).
-/// Returns false when @c blk.Sigma is not n×n or the factor is non-SPD after the retry
+/// Returns false when @c blk.Sigma is not n×n, @c blk.shared has not n columns, or the factor is non-SPD after
+/// the retry
 /// (the caller falls back to per-column rows, or drops the block for a refloat
 /// re-solve); m = 0 returns true with empty outputs.  Header-inline because its two
 /// callers (the builder's primary build and the within-epoch tier's re-whiten, RaimWithinEpoch.cpp) must share
@@ -1842,7 +1845,8 @@ inline bool whitenLocalBlock(const PlBlockRaw& blk,
     Hs = Eigen::MatrixXd::Zero(m, nshared);
     z.resize(m);
     if (m == 0) return true;
-    if (blk.Sigma.rows() != n || blk.Sigma.cols() != n) return false;
+    if (blk.Sigma.rows() != n || blk.Sigma.cols() != n || blk.shared.cols() != n) return false;
+    const Eigen::Index n_terms = std::min(nshared, blk.shared.rows());
     Eigen::MatrixXd S(m, m);
     for (Eigen::Index a = 0; a < m; ++a)
         for (Eigen::Index b = 0; b < m; ++b)
@@ -1851,10 +1855,13 @@ inline bool whitenLocalBlock(const PlBlockRaw& blk,
     for (Eigen::Index k = 0; k < m; ++k) {
         const CplRowRaw& r = blk.rows[static_cast<std::size_t>(kept[static_cast<std::size_t>(k)])];
         if (r.local_col >= 0 && r.local_col < ncol_r) Hr(k, r.local_col) = 1.0;
-        for (const auto& sc : r.shared)
-            if (sc.first >= 0 && sc.first < nshared) Hs(k, sc.first) = sc.second;
         z(k) = r.rhs;
     }
+    if (m == n)
+        Hs.leftCols(n_terms) = blk.shared.topRows(n_terms).transpose();
+    else
+        for (Eigen::Index k = 0; k < m; ++k)
+            Hs.row(k).head(n_terms) = blk.shared.col(kept[static_cast<std::size_t>(k)]).head(n_terms).transpose();
     S = (0.5 * (S + S.transpose())).eval();   // clean numerical asymmetry before LLT
     Eigen::LLT<Eigen::MatrixXd> llt(S);
     if (llt.info() != Eigen::Success) {

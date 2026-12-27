@@ -44,6 +44,7 @@
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
 #include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
+#include "../support/PendingCouplingRows.hpp"
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -136,7 +137,7 @@ LocalCarry carryAt(double value_abs, const std::shared_ptr<PlHarvestBlock>& blk,
 /// outer product of each row's local coefficients, times its weight.
 Eigen::MatrixXd localInformation(const CouplingRowBuilder& cb, Eigen::Index n_local) {
     Eigen::MatrixXd info = Eigen::MatrixXd::Zero(n_local, n_local);
-    for (const PendCplRow& row : cb.crows) {
+    for (const PendingRow& row : pendingRows(cb)) {
         Eigen::VectorXd h = Eigen::VectorXd::Zero(n_local);
         if (row.local.empty())
             h(row.local_col) = 1.0;   // a scalar row: +1 on its column
@@ -315,10 +316,10 @@ TEST(RxPhaseBiasCarry, ColumnJoinsTheWhitenedBlockWithItsCrossTermsAndItsOwnCoun
     bc[2].is_rx_pb = true;
     auto cb = f.make();
     ASSERT_TRUE(cb.buildLocalBlock(bc));
-    ASSERT_EQ(cb.crows.size(), 3u);
-    EXPECT_EQ(cb.crows[2].local_col, 2);
-    EXPECT_EQ(cb.crows[2].tag.kind, ContributionKind::BlockRxPbCarry);
-    EXPECT_EQ(cb.crows[0].tag.kind, ContributionKind::BlockAmbiguityCarry);
+    ASSERT_EQ(pendingRows(cb).size(), 3u);
+    EXPECT_EQ(pendingRows(cb)[2].local_col, 2);
+    EXPECT_EQ(pendingRows(cb)[2].tag.kind, ContributionKind::BlockRxPbCarry);
+    EXPECT_EQ(pendingRows(cb)[0].tag.kind, ContributionKind::BlockAmbiguityCarry);
     const Eigen::MatrixXd& S = f.R.pl_blk.Sigma;
     ASSERT_EQ(S.rows(), 3);
     for (int i = 0; i < 3; ++i)

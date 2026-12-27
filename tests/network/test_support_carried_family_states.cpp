@@ -22,6 +22,7 @@
 #include "network/solve/Estimator.hpp"
 #include "network/state/CarrySites.hpp"
 #include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
+#include "../support/PendingCouplingRows.hpp"
 
 #include <Eigen/Dense>
 
@@ -301,7 +302,7 @@ TEST(SupportCarriedFamilyStates, WholeStationFoldsAsOneBlockWithNoMissingPair) {
     ASSERT_TRUE(cb.buildLocalBlock(wholeStationColumns(ent, 0)));
     EXPECT_EQ(f.R.pl_blk_pair_missing, 0);
     EXPECT_EQ(f.R.pl_blk_rows, 6);
-    EXPECT_EQ(cb.crows.size(), 6u);
+    EXPECT_EQ(pendingRows(cb).size(), 6u);
     EXPECT_EQ(f.R.pl_blk_zwd_cols, 1);
     EXPECT_EQ(f.R.pl_blk_rxclk_cols, 2);
     EXPECT_EQ(f.R.pl_blk_rxclk_isb_cols, 1);

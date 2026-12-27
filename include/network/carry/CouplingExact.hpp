@@ -334,6 +334,9 @@ struct CouplingExactEpoch {
     /// that this header, which every network translation unit includes, instantiates no
     /// decomposition template.
     Eigen::MatrixXd   F;
+    /// The values of @c F cut into tiles, for the sums of many rows together (@ref couplingExactRows); written with
+    /// @c F by @ref couplingExactFactor, read only by the update.
+    std::vector<double> f_tiles;
     /// Pinned clock per constellation in the stash's datum (the clock pivot): its column
     /// this epoch and its pinned value.  The pivot takes each row's clock-family deficit,
     /// which keeps the row's identity along the declared clock gauge (the only null
@@ -367,7 +370,7 @@ struct CouplingExactEpoch {
 /// departs).
 /// @param[in,out] ep  The epoch: its index maps, @c q_s, @c shat_s and @c P are read; @c F,
 ///         @c ok and @c inverse_split are written.  An epoch whose per-S vectors are not
-///         all of length @c nS() is refused (@c ok false).
+///         all of length @c nS() is refused (@c ok false).  @c f_tiles is written with @c F.
 /// @param solve_threads Threads for the inverse's column blocks (network.parallel_coupling_prepare,
 ///         @ref GnssProcessor::ldltInverseColumns "ldltInverseColumns"); 1 takes the whole solve.  Sets @c inverse_split.
 /// @return false (and @c ok false) when the scaled matrix is not positive definite or a
@@ -402,7 +405,7 @@ struct CouplingExactRow {
     Eigen::VectorXd z;                        ///< F P_{S,D} M_D (the re-attributed part of m_new)
     Eigen::VectorXd u_d;                      ///< P_{S,D} M_D
     Eigen::VectorXd m_s;                      ///< the harvested coefficients over S (dense)
-    std::vector<std::pair<int, double>> g;    ///< (S index, Q_j M_j) over the row's own S terms with Q_j > 0
+    Eigen::VectorXd g;                        ///< Q_S M_S over S (0 where the row has no term or Q_j is 0)
     std::vector<std::pair<int, double>> m_d;  ///< (P row, M_j) over the row's D terms
     double var_add{0.0};                      ///< M'BM, the row's inflation (m^2), clamped at 0
     double var_raw{0.0};                      ///< the same before the clamp (telemetry)
@@ -434,6 +437,22 @@ CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
 /// @param r     The row's update (written whole; its vectors keep their capacity).
 void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<int, double>>& terms,
                       CouplingExactRow& r);
+
+/**
+ * @brief Update many rows together: the values of @ref couplingExactRow of each row, bit for bit.
+ *
+ * Nearly all of an update is the sum @f$M_S - Fg@f$.  Here it is formed for four rows at a time over tiles of
+ * @c F (@c CouplingExactEpoch::f_tiles), which keeps a dozen values of each row in registers.  Every value takes the
+ * same subtractions in the same order (the columns of @c F ascending) whatever rows share the call, so neither
+ * the number of rows nor their order in @p rows changes a result.  The form for one row is this one with one row.
+ *
+ * @param ep    The factored epoch of this solve (read only).
+ * @param terms Per row its stashed terms, as above; at least @p n of them.
+ * @param rows  The rows' updates, the first @p n written whole (their vectors keep their capacity); at least @p n.
+ * @param n     Number of rows.
+ */
+void couplingExactRows(const CouplingExactEpoch& ep, const std::vector<std::vector<std::pair<int, double>>>& terms,
+                       std::vector<CouplingExactRow>& rows, std::size_t n);
 
 /// @brief The time-update covariance @f$M_a^\top B M_b@f$ of two rows updated against the same
 /// epoch.  Equals @c a.var_raw for @p a == @p b.  The producer's per-row form drops it;
