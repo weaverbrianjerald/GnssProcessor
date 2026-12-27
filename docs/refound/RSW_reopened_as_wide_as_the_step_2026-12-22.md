@@ -234,6 +234,8 @@ Judged by the session vrs-rover with a reader frozen on 12-22, before it opened 
 
 **P3 of the bed, read afterwards:** met. With the key MTCL and PSPT hold E33 from 07:18 and 07:25 to 14:26 and 14:08 on the lane of the other 29 stations. Without it they held it for 34 and 38 minutes, with two stations in all, too few for the reader to judge.
 
+**P4 of the bed, read by regional-loss on 2026-12-27:** met. The satellites stay still at the moments at which they were pushed. With the key the step is under 0.2 wide lane at 14 of the 15 moments, and 0.24 at the last (SEAS E34, summed over three minutes). Without the key the steps are 1.3 to 6.2 wide lanes (`gates/regional_loss_1221/edge/p4/P4.txt`).
+
 ## 13. 2026-12-27: a third case of the defect, larger than the two of section 11
 
 Found while the forecast for the record's rerun was made (`gates/regional_loss_1221/rerun/`, `rowmove.py`, `side145.py`, `out/e36_pb.txt`). Section 11 counted the clock steps after hour 1 only. The largest one lies in hour 1.
