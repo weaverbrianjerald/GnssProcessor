@@ -344,3 +344,7 @@ test of the held integers after a stop as well (`network.ring_fix.network_stop_s
 - **What these runs do not show.** They hold no moved station. The misfit test in this form loses an earthquake that falls inside a stop (card SPC3, section 3), so it is not ready, and as armed the harm of a stop stays. The loss of
   all links at 17:20:30 is the same in all of them: the misfit test does not touch it, the test after a stop does.
 - SEAS E34 stands on another lane for 50 minutes in all four runs, and WDBN E34 in the uncut ones: a first link of a satellite that two or three stations see, out of the screen's reach.
+
+## 15. The runs of the zero rule overwrote three products of the record (2026-12-27)
+
+- Three runs with `network.ring_fix.link_iono_screen_refuse_at_zero` on (`runs_lis/_rap_FB_{GE15_sim,GE15_n154,BA15_n153}_6`) kept the record's product path and wrote over `products.txt` of the same rows in `runs_rF` (12:20 to 12:24; for the first two rows `station_adopted.csv` as well). They count as no result of the rule and are run again in folders of their own (`runs_lis/_rap_FC_*`); the record's three rows are run again from its own settings and checked against its untouched traces.
