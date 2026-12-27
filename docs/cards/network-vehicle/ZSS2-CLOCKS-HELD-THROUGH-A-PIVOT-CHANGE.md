@@ -405,6 +405,19 @@ The session regional-loss found the same case with runs of its own (`runs_rl/_ra
 
 **Not read:** receivers on observed data with the pair and the slip mend's key together; the jump at an ordinary epoch with the pair on the offered form of the answer (0 wrong on an older build, `_rap_SF_st100`).
 
+## 2026-12-27: a clock step in an epoch without a stored solution (round 51)
+
+The answer to a clock jump beside card WEP's hand-over of clock events, which the two sessions had only read together. Simulator row GE14_sim_6, one planted epoch without a stored solution at 05:00:00, engine m1227r51 (`runs_uszs/_rap_R51_W0` to `_W3`; forecast frozen, `pivot_event/FORECAST_withheld.md`), all as forecast:
+
+| planted | wrong decisions | wrong held link-epochs | wet delays against W0 |
+|---|---|---|---|
+| W0: the withheld epoch alone | 0 | 0 of 406,014 | |
+| W1: the pivot G02 jumps by 1 m, withheld at the sigma0 exit | 0 | 0 of 406,009 | 1.6 mm at most |
+| W2: the same at the rank gate | 0 | 0 of 406,009 | 1.6 mm |
+| W3: an ordinary satellite, G29, 0.5 m, at the rank gate | 0 | 0 of 406,014 | 0.0 mm |
+
+In W3 the value moves once, in the withheld epoch; in the next one the owed event lets the clock go (`cta_decouple`, `moved=1`), nothing moves again, and no counter on the wire steps. Not covered: observed data, several such epochs in a row, the other three exits.
+
 ## 2026-12-27: a satellite that hangs on one tree link (found on the way, no build)
 
 A satellite that has just risen is tied to the network by one tree link, and every other link's fraction is measured against it. Two things came of it on Oregon days 316 to 318:
