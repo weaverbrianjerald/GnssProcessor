@@ -642,16 +642,9 @@ TEST(RingFixStopStationStage, TheStationIsOpenedInTheLastSolveWithItsIntegers) {
     EXPECT_FALSE(bed.fx->ctx().carry.station_open.screenOnDemand(240));
 }
 
-// The receiver of station 0, which holds the tree, restarted in the stop: every edge is pinned at an integer that is wrong now.
-// Some are named, the others go with the station: each is loosened in the last solve and asked to leave at the next election.
-// The other stations' links place the biases.
-TEST(RingFixStopStationStage, EveryTreeEdgeOfARestartedReceiverLeaves) {
-    const int slips[Bed::kSat][2] = {{1, 2}, {-3, 1}, {2, 2}, {-1, -2}, {3, 0}, {1, 1}, {-2, 3}, {0, -1}};
-    std::map<std::tuple<int, int, int>, int> cycles;
-    for (int k = 0; k < Bed::kSat; ++k)
-        for (int b = 0; b < 2; ++b) cycles[{0, k, b}] = slips[k][b];
-    Bed bed({}, [](nlohmann::json&) {}, cycles);
-    auto chain = std::make_shared<ChainEpochObs>();   // the links' loops, each through station 0's edge of its satellite
+/// The chain's record of the bed: the links' loops, each through station 0's edge of its satellite.
+std::shared_ptr<ChainEpochObs> loopsThroughStation0() {
+    auto chain = std::make_shared<ChainEpochObs>();
     chain->armed = true;
     for (int s = 1; s < Bed::kSta; ++s)
         for (int k = 0; k < Bed::kSat; ++k)
@@ -664,15 +657,42 @@ TEST(RingFixStopStationStage, EveryTreeEdgeOfARestartedReceiverLeaves) {
                 c.cycle.terms = {{arc(s), 1}, {arc(0), -1}};
                 chain->chords.push_back(c);
             }
-    bed.fx->ep().events.phase_datum.chain = chain;
+    return chain;
+}
+
+// The receiver of station 0, which holds the tree, restarted in the stop: every edge is pinned at an integer that is wrong now.
+// Each is loosened in the last solve and asked to leave at the next election; the other stations' links place the biases.
+TEST(RingFixStopStationStage, EveryTreeEdgeOfARestartedReceiverLeaves) {
+    const int slips[Bed::kSat][2] = {{1, 2}, {-3, 1}, {2, 2}, {-1, -2}, {3, 0}, {1, 1}, {-2, 3}, {0, -1}};
+    std::map<std::tuple<int, int, int>, int> cycles;
+    for (int k = 0; k < Bed::kSat; ++k)
+        for (int b = 0; b < 2; ++b) cycles[{0, k, b}] = slips[k][b];
+    Bed bed({}, [](nlohmann::json&) {}, cycles);
+    bed.fx->ep().events.phase_datum.chain = loopsThroughStation0();
     EXPECT_GT(bed.worstBias(), 0.1);
+    ASSERT_EQ(bed.test(), EpochAction::Proceed);
+    const RingFixStopState& S = bed.rf().stop;
+    EXPECT_EQ(S.edges_named, Bed::kSat);
+    EXPECT_EQ(S.moved_edges_staying, 0);
+    EXPECT_EQ(bed.rf().tree_edge.requests.size(), static_cast<std::size_t>(Bed::kSat));
+    EXPECT_EQ(bed.fx->ep().ws.pins_loosened.size(), static_cast<std::size_t>(2 * Bed::kSat));
+    for (int s = 1; s < Bed::kSta; ++s) EXPECT_EQ(bed.held(s), Bed::kSat) << s;
+    EXPECT_LT(bed.worstBias(), 0.01);
+}
+
+// Station 0 moved and two of its edges slipped.  The test names the station and the two; the six others go with it, without a
+// statistic of their own.
+TEST(RingFixStopStationStage, TheTreeEdgesNotNamedGoWithTheirStation) {
+    Bed bed(std::vector<Eigen::Vector3d>{Eigen::Vector3d(0.35, -0.22, 0.05)}, [](nlohmann::json&) {},
+            {{{0, 1, 0}, 2}, {{0, 1, 1}, -1}, {{0, 4, 0}, -1}, {{0, 4, 1}, 3}});
+    bed.fx->ep().events.phase_datum.chain = loopsThroughStation0();
     ASSERT_EQ(bed.test(), EpochAction::Proceed);
     const RingFixStopState& S = bed.rf().stop;
     EXPECT_EQ(S.stations_moved, 1);
     EXPECT_EQ(S.stations_slipped, 1);
+    EXPECT_EQ(S.stations_opened, 1);
     EXPECT_EQ(S.edges_named, Bed::kSat);
-    EXPECT_GE(S.moved_edges, 1);
-    EXPECT_LT(S.moved_edges, Bed::kSat);
+    EXPECT_EQ(S.moved_edges, 6);
     EXPECT_EQ(S.moved_edges_staying, 0);
     EXPECT_EQ(bed.rf().tree_edge.requests.size(), static_cast<std::size_t>(Bed::kSat));
     EXPECT_EQ(bed.fx->ep().ws.pins_loosened.size(), static_cast<std::size_t>(2 * Bed::kSat));
