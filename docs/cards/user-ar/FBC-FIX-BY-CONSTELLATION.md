@@ -12,7 +12,7 @@
 - **run dirs:** `D:\GnssProcessorSupport\runs_bds\` (`RAPID_RUNS_ROOT`), tags `fbc_*`; tools, tickets and grades in `D:\GnssProcessorSupport\gates\gps_beidou\fbc\`.
 - **source:** card GCB part 2 (on its branch, `docs/cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE-part2.md`): the sections "the pairs that refuse the user's full-set fix", "design note, fixing by constellation at the user" (`38b3e2d`) and "three additions to the design note" (`5d6e87b`).
 
-**Outcome.** Open. The second form (the whole set first) costs a two-system receiver nothing on twelve starts of 2026-12-27; after the second reader's word it stops at the first set that passes (last section); the first is refuted for two systems the same day. Its own case, a bad BeiDou pair, waits for BeiDou at the receiver. What follows is the first form's. The search per constellation is built behind its key, with its unit tests (two constellations with one BeiDou pair 0.3 cycle off: the joint set refuses, the split fixes GPS and leaves BeiDou float; one constellation: today's result to the last bit). With the key off the branch is identical to its parent: the unit suites 294 of 294, the real-time seam gate in its four arms and the two reference files at 2 h (results of 2026-11-23). The one-constellation test caught one defect of the first commit (a call refused in every part reported ratio 0), fixed in its own commit. The readings F1 to F8, with the hold check per constellation added on the observed days: on the simulator F1 and F2 pass (GPS held wherever the GPS-alone user holds it, 0 wrong holds), F3 misses through the G + BeiDou float (the split moves the user by under 1 mm), and the list stopped at F5 on a wrong Galileo hold of the second fixture that is there with the key off (results of 2026-11-24). The observed days and F8 wait.
+**Outcome.** Open. The second form (the whole set first) costs a two-system receiver nothing on twelve starts of 2026-12-27; after the second reader's word it stops at the first set that passes; the first is refuted for two systems the same day. In its own case, a bad BeiDou satellite planted at three simulated receivers, they hold 8 and 10 minutes sooner than today, and one that never held today holds (last section). What follows is the first form's. The search per constellation is built behind its key, with its unit tests (two constellations with one BeiDou pair 0.3 cycle off: the joint set refuses, the split fixes GPS and leaves BeiDou float; one constellation: today's result to the last bit). With the key off the branch is identical to its parent: the unit suites 294 of 294, the real-time seam gate in its four arms and the two reference files at 2 h (results of 2026-11-23). The one-constellation test caught one defect of the first commit (a call refused in every part reported ratio 0), fixed in its own commit. The readings F1 to F8, with the hold check per constellation added on the observed days: on the simulator F1 and F2 pass (GPS held wherever the GPS-alone user holds it, 0 wrong holds), F3 misses through the G + BeiDou float (the split moves the user by under 1 mm), and the list stopped at F5 on a wrong Galileo hold of the second fixture that is there with the key off (results of 2026-11-24). The observed days and F8 wait.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -425,3 +425,26 @@ Second reading by regional-loss (`D:/GnssProcessorSupport/gates/full_network_122
 
 **Forecast, before the build:** the same eighteen starts as in the section above, the same bytes as there in every trace, since the step never acted; the log lines of the repeated search are gone. Two unit cases more in all since the first form: two systems that
 pass only alone give one fix; three systems with a bad BeiDou pair.
+
+## 2026-12-27, 13:55: the shortened form, and its own case with BeiDou at the receiver
+
+**The shortened form** (engine `gnss_processor_user53c_eq.exe`, e57c7247467a3163): the fourteen starts with the key on give every table of the longer form to the byte, as forecast. Unit cases 226 of 226 named (`gnss_processor_user53d_eq.exe`, 2bd724657be4db3d: the same code, one test scene mended).
+
+**Its case.** The simulator's network with BeiDou's integers (regional-loss, `runs_gec/_rap_D1_sim_6`, 0 of 182,256 held link-epochs wrong), three receivers with three systems from 01:31, 74.5 minutes with the network. In a copy of the product file one BeiDou satellite of each
+receiver gets 0.3 cycle more on L2I and on L6I: the wide lane stays whole, the narrow lane is off. Forecast `D:/GnssProcessorSupport/gates/userside_1221/fbc/FORECAST_beidou.md`, reader `fbc/read_bds.py`, runs `runs_uszs/_rap_{BD0,BD1,BP0,BP1,BG0}_*`.
+
+| first lasting hold, minutes | S10 (C36) | S30 (C44) | SZZ (C25) |
+|---|---|---|---|
+| nothing planted, key off (BD0) and on (BD1) | 10.0 and 10.0 | 16.0 and 16.0 | 15.5 and 15.5 |
+| planted, key off (BP0) | 33.5 | 26.5 | never |
+| **planted, key on (BP1)** | **25.5** | **16.5** | **23.5** |
+| planted, BeiDou switched off, key off (BG0) | 54.0 | 24.5 | 28.0 |
+| middle error of the last half hour, cm: BD0, BP0, BP1, BG0 | 1.8, 1.3, 1.3, 2.6 | 2.7, 5.4, 5.4, 3.2 | 1.8, 3.7, 1.6, 1.9 |
+
+- **The key does what it is for:** at all three the first set it accepts is GPS with Galileo, without the bad system. It is sooner than a receiver without BeiDou by 4.5 to 28.5 minutes, since BeiDou's floats still help. GPS and Galileo integers: 0 different from BD0's in every run (BP1: 3,441 satellite-epoch-signals).
+- **Missed:** "within 3 minutes of BD0 at all three" (S30 alone). Without the bad system there are fewer satellites; BD0 was the wrong comparison.
+- **Harm line 5 is met: the planted satellite is held with the key on,** at S10 from minute 25.5 and at S30 from 24.0. Today's code holds it as well, from 33.0 and 26.0. It is not the key's set that brings it in but the whole set, one or some epochs after GPS and Galileo are
+  held (S10: ratio 4.98 for sixteen pairs, against 4.46 for the nine of GPS and Galileo the epoch before). 0.3 cycle rounds to the true integer, so a right integer is held on a biased phase; it costs S30 2.7 cm in both runs. The key brings that 2 to 7.5 minutes forward.
+- **So it protects the other systems from a bad one; it does not find the bad one.** That stays with the pair tests, and with the network's settled flags where the phase biases come from.
+
+**Proven: mends its case. Missing before an arming:** the full set of 434 two-system starts once, and day 146 with real BeiDou phases (regional-loss's network).
