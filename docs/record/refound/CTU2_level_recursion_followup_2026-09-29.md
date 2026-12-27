@@ -358,7 +358,7 @@ restores the historical behaviour).
 Section 1 named the permanent fix: a fixture whose simulator sees the neighbouring days' files. A set made with today's simulator (card SPA, section 8) no longer extrapolates (no warning at any station, code residuals 0.62 of their sigma at the first epoch, 2.41 on the reference set), and a network started on it at 00:00:30 still fixed wrong integers. Two causes, both in the simulator:
 
 1. **It dates the orbit nodes through a Julian date**, up to 18 microseconds off. It never calls `TimeUtils::setExactCalendarTime`, which the engine applies with `processing.exact_epoch_time`, on in both reference files. By calculation a link is then off by 67 mm rms in the first five minutes of a day, 18 mm in the next, 66 mm in the last five, and 2 to 7 mm at any other time (`gates/orbit_design_1221/simset/epoch_round.txt`; satellite clocks and ambiguities taken out). The one-sided window at the file's edge magnifies the dating errors.
-2. **It reads the orbit file of its own day alone**, the engine those of the days before and after too: up to 56 mm apart in the first minutes, under 3 mm after 12 (`simset/orb_edge.txt`).
+2. **It reads the orbit file of its own day alone**, the engine those of the days before and after too: a median of 9.5 mm apart at the first epoch, but 0.63 m for G10 and 0.47 m for G03, whose orbits jump between the two daily files, and under 15 mm for all after 12 minutes (`simset/orb_edge2.txt`, by the engine's rule that the earlier file's node at midnight stays).
 
 | two hours from 00:00:30, two systems, engine m1223r50h | wrong decisions, free of frames | post-fit phase of GPS, minutes 5 to 10 |
 |---|---|---|
@@ -368,8 +368,10 @@ Section 1 named the permanent fix: a fixture whose simulator sees the neighbouri
 | the same with `processing.exact_epoch_time` false | 0 of 872 | 5.1 mm |
 | new set from 00:31, first two hours | 0 | 4.6 mm |
 
-The last run's forecast was frozen before it (`simset/FORECAST_start3.md`: at most 5 wrong, under 7 mm).
+The last run's forecast was frozen before it (`simset/FORECAST_start3.md`: at most 5 wrong, under 7 mm). Its one changed key also rounds the observation times, which adds about 4 mm at all times, and every case was run once.
 
-**The dating error is in every run on a simulator set with the exact epoch time on, at any hour.** The post-fit phase of the record's six hours from 00:31 holds 42.4 +- 0.5 % of the computed pattern (3.5 mm rms), a control with the nodes' errors shuffled 6.3 % (`simset/epoch_round_fit.txt`). No integer of those hours is wrong. Two runs on one set stay comparable. The last minutes of whole-day runs were not looked at.
+**The dating error is in every run on a simulator set with the exact epoch time on, at any hour.** The post-fit phase of six hours from 00:31 on the new set holds 38 +- 3 % of the computed pattern (3.5 mm rms), fitted together with the pattern that rounded observation times would leave. In the run whose nodes agree with the simulator's it is not there (-16 +- 6 %), and the observation times' pattern is (66 +- 6 %; `simset/joint_check.txt`). In the first 15 minutes from midnight the fit says nothing: shuffled patterns span -80 to +83 %. No integer of those hours is wrong. Two runs on one set stay comparable. The last minutes of whole-day runs were not looked at.
+
+A second reader worked out the dating error, its size and the counts of the runs independently (`simset/second/`) and agrees. The joint fit and the rule for the midnight node are the second reader's.
 
 **To do:** both mends in the simulator as options of the recipe, off by default, and a set made with them. That set is the author's question (`gates/orbit_design_1221/SIM_BED_FOR_THE_AUTHOR.md`). A start at midnight on it is not proven before it exists.
