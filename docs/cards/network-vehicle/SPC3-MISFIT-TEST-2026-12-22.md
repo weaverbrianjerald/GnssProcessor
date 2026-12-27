@@ -261,4 +261,53 @@ The earthquake named "2.5 cm" in section 4 and "up to 12.5 cm" in section 3 is o
 **The recommended form:** a displaced station as a second kind of alternative in the test of the held integers after a stop (`network.ring_fix.network_stop_test_level`, card [ESU2](ESU2-NETWORK-STOP-SECOND-FORM.md)), chi-square with three degrees, at the epoch's share of `network.station_open_move_false_per_day` over the stations. On the desk it names every station moved by 8.5 cm and more in the 52 cm earthquake and none at rest; in Oregon, with 30 of 45 stations moved by up to 50 cm, 22 and none. It does not see
 moves under about 8 cm across an hour's stop.
 
-**State:** designed, not built. **Next:** the managing session reads the note. Then four measuring runs without a build (the screen read at the first epoch back), the build behind its own key, 25 proof runs.
+**State:** designed, not built. The managing session has read the note and allowed four measuring runs without a build (the screen read at the first epoch back; forecast `FORECAST_step0.md` beside the note). **Next:** those runs are read, and the owner of the test of the held integers says whether the addition fits its form. No code before both.
+
+## 7. 2026-12-27: the case table, empty cells included
+
+Stop by size of the earthquake by bed, four settings each. T: the files as armed. M: the two mends. S: M and route C's scale. H: M and the test of the held integers after a stop. An entry: moved stations opened / stations at rest opened; wrong held link-epochs; held link-epochs, from the event or the return to the end of the run. The layout was frozen before the kept runs were
+looked for (`D:/GnssProcessorSupport/gates/earthquake_r46/stop_quake/TABLE_FROZEN.md`); the entries are in `cells.txt` there. A run belongs to a size when its largest move is within a factor of 1.5 of it.
+
+**The global simulator, 60 stations, 20 of them moved**
+
+| stop of an hour | largest move | T | M | S | H |
+|---|---|---|---|---|---|
+| none | none | 0/0; 0; 350,232 | same bytes: nobody is asked | same bytes | same bytes |
+| none | 2.5 cm | not run | not run | not run | not run |
+| none | 13 cm | same as M: nobody is asked | 6/0; 0; 349,690 | equal to M | reasoned: no stop, so it does nothing |
+| none | 52 cm | 19/0; 0; 350,226 | the same | equal to M | reasoned, as above |
+| every second station | none | not run | not run | not run | not run |
+| every second station | 2.5 cm | not run | not run | not run | not run |
+| every second station | 13 cm | not run | not run | not run | not run |
+| every second station | 52 cm | not run | not run | not run | not run |
+| every station | none | 0/0; 0; 248,204 | reasoned: no group, nobody is asked | reasoned | not run with the response on |
+| every station | 2.5 cm | not run | not run | not run | not run |
+| every station | 13 cm (route D off) | 6/11; 0; 239,610 | 0/0; 184 on 2 links; 230,038 | equal to M | 0/0; 375 on 4; 258,675 |
+| every station | 52 cm | 11/10; 468 on 9; 201,925 | 0/0; 11,111 on 106; 212,242 | equal to M | 0/0; 7,438 on 139; 223,052 |
+
+**Oregon, 45 stations**
+
+| stop of an hour | largest move | T | M | S | H |
+|---|---|---|---|---|---|
+| none | none | not read | not read | 0/0; no truth; 138,417 (three hours) | not read |
+| none | 2.5 cm | not run | not run | not run | not run |
+| none | 12.5 cm | not run | not run | not run | not run |
+| none | 50 cm | not run | not run | not run | not run |
+| every second station | none | not run | not run | not run | not run |
+| every second station | 2.5 cm | not run | not run | not run | not run |
+| every second station | 12.5 cm | not run | not run | not run | not run |
+| every second station | 50 cm | not run | not run | not run | not run |
+| every station | none | not run | not run | not run | not run |
+| every station | 2.5 cm | not run | not run | not run | not run |
+| every station | 12.5 cm | not run | not run | not run | not run |
+| every station | 50 cm | not run | not run | not run | not run |
+
+**17 of the 24 cells have never been run:** 6 on the simulator, 11 in Oregon. In the row of 13 cm after a stop of every station route D is off. That should not matter, since route D read nothing as a move across the stop at 52 cm, where it was on: reasoned, not run.
+
+**Beside the table**
+
+| case | T | M | S | H |
+|---|---|---|---|---|
+| Oregon, no stop, 30 moved by up to 103 cm | not run | 27/15 | equal to M | not run |
+| Oregon, every station stopped for 20 minutes, nothing moved (day 317, runs of the session vrs-rover) | 0/18 | 0/0 | not run | 0/0 on an engine without the mends |
+| observed days 146, 147, 154, 155 of 2026, every station stopped for an hour, nothing moved | 0/18, 0/16, 0/13, 0/16 | 0/0, 0/0, 0/0, 0/3 | day 155: 0/0 | not run with the response on |
