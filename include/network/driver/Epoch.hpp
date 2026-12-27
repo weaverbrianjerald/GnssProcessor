@@ -106,6 +106,9 @@ struct EpochClock {
     double dt{0.0};           ///< Seconds since the previous processed epoch, week-aware; 0 on the first.  (The DD-carry predict uses its own TOW-only step)
     double pl_now_s{0.0};     ///< This epoch in continuous GPS seconds.
     bool   carry_warm{false}; ///< The phase-leveling carry is past its warm-up (the emitted-epoch count reached network.phase_leveling_warmup_epochs).
+    /// Seconds since the last stash of the shared values, week-aware: what their process noise runs over.  The same
+    /// as @c dt unless an epoch in between ended without a stored solution; 0 before the first stash.
+    double carry_dt{dt};
 };
 
 /// The layout after PASS A.
@@ -246,6 +249,13 @@ struct EpochEvents {
         std::set<char> sts_consts;               ///< Constellations whose carry the transform re-expressed (the fold skip is released).
         std::map<char, double> sts_c0;           ///< The coefficient applied per constellation (m).
         std::map<char, StsDense> sts_dense;      ///< The dense kernel's record, per constellation.
+        /// The carried clocks of a constellation as they stood before this epoch's transform after the rows.  An
+        /// epoch that ends without a stored solution puts them back (networkHandoverStransformWithheld).
+        struct StsBeforeTransform {
+            std::map<std::string, std::pair<double, double>> clocks;   ///< Satellite -> value (m), variance (m^2).
+            std::shared_ptr<const SharedCarryCov> block;   ///< The joint block, with the dense kernel (else null).
+        };
+        std::map<char, StsBeforeTransform> sts_before;   ///< One record a constellation transformed after the rows.
     };
     /// The code-bias datum the solve built.
     struct CodeDatum {

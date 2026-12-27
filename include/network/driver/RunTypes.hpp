@@ -1920,6 +1920,9 @@ struct ClockOscPred {
 /// re-validation of invariant #7.  Every transition is an event with an identity.
 struct ClockAnchorSat {
     double t_last{0.0};        ///< continuous-GPS seconds of this satellite's last fold (0 = never).  The anchor inflates over `pl_now_s − t_last`, never over the global epoch dt: every skip path (gate withhold, σ̂₀ withhold, solve failure) advances prev_tow while the carry survives, so the global dt understates a stale carry's age without bound.  The same rule as the clock model's P0-3 / R11 handling.
+    /// @c t_last before this epoch's fold (0 = none).  With @c network.clock_anchor_age_from_stash an epoch that ends
+    /// without a stored solution takes its fold back out: the carried value is as old as it was.
+    double t_before{0.0};
     double last_value{0.0};    ///< prior mean folded this epoch (the guard's μ)
     double last_var_eff{0.0};  ///< prior variance folded this epoch (the guard's P⁻; marginal, so it is identical on the diagonal and dense D2 branches)
     int    in_band{0};         ///< consecutive in-band epochs accumulated while LOOSE
@@ -1931,6 +1934,16 @@ struct ClockAnchorSat {
     bool   slip_clk_pending{false}; ///< the fold took an ANCHORED satellite LOOSE on a satellite clock event (network.cycle_slip.if_phase_td_sat_clock_event, network.clock_anchor_step_release); the guard owns the state transition, event, wire mark and trip record, as for stale_pending
     double gap_from_s{0.0};         ///< the last fold before the gap that set @c stale_pending (continuous-GPS seconds)
     bool   by_stop{false};          ///< let go by a stop of the whole network alone, its held integers tested (ringFixStopReleasedClock): one in-band epoch re-couples it.  Cleared by the re-coupling, by a failed test and by every other decoupling
+    /// The re-validation of a LOOSE clock as it stood before an epoch counted for it.
+    struct Revalidation {
+        double at_s{0.0};             ///< the epoch that counted (continuous-GPS seconds)
+        int    in_band{0};            ///< @ref ClockAnchorSat::in_band before it
+        bool   by_stop{false};        ///< @ref ClockAnchorSat::by_stop before it
+        bool   ever_anchored{false};  ///< @ref ClockAnchorSat::ever_anchored before it
+    };
+    /// Set by an in-band epoch, cleared by a failed test and by every decoupling.  An epoch that ends without a stored
+    /// solution takes it back (clockAnchorWithheldEpoch): the clock it compared with stays the carried one.
+    std::optional<Revalidation> before_in_band;
     int    phi_withheld_run{0};     ///< consecutive guard epochs up to the last one whose phase trip the clock-share requirement withheld (network.clock_anchor_clock_k); > 0 = a withhold episode is open, and the first epoch without a withhold closes it with an event.  0 with the knob off
 };
 
@@ -1961,6 +1974,10 @@ struct ClockAnchorState {
     /// under @c network.emit_pb_hold_trip_generation (on a clock event only, with
     /// @c network.emit_pb_hold_trip_generation_trigger = clock_event).
     std::map<std::string, ClockStepCause> stepped;
+    /// Satellite clock events (satellite -> step, m) read at an epoch that ended before the guard declared them
+    /// (clockAnchorOweSteps): the next epoch takes them as its own (clockAnchorTakeOwedSteps).  Empty after every
+    /// epoch that stored its solution.
+    std::map<std::string, double> owed_steps;
 };
 
 /// Per-satellite window sums of the level innovation instrument,

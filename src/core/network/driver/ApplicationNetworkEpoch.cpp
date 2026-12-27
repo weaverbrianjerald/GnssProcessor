@@ -279,6 +279,9 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
 
     const double dt = (prev_tow < 0.0) ? 0.0
         : ((se.time.week - prev_week) * 604800.0 + (se.time.tow - prev_tow));
+    // The carried shared values are as old as the last stash; an epoch that ended without a solution did not move it.
+    const double carry_dt = (ctx.counters.stash_tow < 0.0) ? 0.0
+        : ((se.time.week - ctx.counters.stash_week) * 604800.0 + (se.time.tow - ctx.counters.stash_tow));
 
     // Phase-leveling carry timing: the continuous-GPS seconds of this
     // epoch (for the per-ambiguity inter-epoch gap) and whether the cold-start warmup
@@ -288,7 +291,7 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // n_emitted here excludes the current epoch, which is not yet emitted.
     const double pl_now_s   = TimeUtils::continuousGpsSeconds(se.time);
     const bool   carry_warm = pl_on && (static_cast<int>(n_emitted) >= pl_warmup);
-    ep.clock = EpochClock{ dt, pl_now_s, carry_warm };
+    ep.clock = EpochClock{ dt, pl_now_s, carry_warm, carry_dt };
 
     // The first epoch after a stop of the whole network: the wind-up accumulators walked through it, before any station
     // model of this epoch reads them (network/slip/StopReturn.hpp).

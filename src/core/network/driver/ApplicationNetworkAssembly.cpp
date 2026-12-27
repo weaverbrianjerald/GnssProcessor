@@ -26,6 +26,7 @@
 #include "products/NetworkStateSnapshot.hpp"   // atomic state snapshot + warm resume (RTB-7)
 #include "products/LiveEphemerisStore.hpp"     // broadcast a-priori store for brdc_rts (RTF-1)
 #include "products/RinexNavParser.hpp"         // RINEX-nav → LiveEphemerisStore loader (RTF-1)
+#include "network/solve/ClockAnchor.hpp"   // clockAnchorTakeOwedSteps, clockAnchorOweSteps
 #include "network/solve/Estimator.hpp"
 #include "filter/IlsCore.hpp"                 // producer-side network AR (Phase 2+): ils::ilsFix
 #include "network/solve/Sbasis.hpp"
@@ -363,6 +364,9 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     passAStationOpenRestartStage(v, relevel_ptr, relevel_pend);   // the earthquake response's restarts (routes B and C)
     passASlipMaskApplyStage(v, relevel_ptr, relevel_pend, slip_mask);
     net::assignRelevelPend(entities, relevel_pend);
+    // The clock events of an epoch that ended before the anchor's guard, for the fold and the guard.  After the slip
+    // stages: the IF-TD driver keeps the arcs of a reference satellite that is in this map, a real slip included.
+    clockAnchorTakeOwedSteps(ctx, slip_ev.sat_clock_step);
 }
 
 void Application::networkAssemblyPrefilter_(NetworkRun& run, const NetworkEpoch& ep,
@@ -826,10 +830,12 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
                 col_desc[static_cast<size_t>(ctx.carry.shx.col[j])] = "HIST|" + std::to_string(j);
     }
 
-    if (est.numShared() == 0)
+    if (est.numShared() == 0) {
+        clockAnchorOweSteps(ctx, events.slip.sat_clock_step);
         return networkSkipPassBEpoch(traces, se, n_skipped, prev_week, prev_tow,
                                      n_present, n_clock, /*trace_n_clock=*/0, /*trace_n_pb=*/0,
                                      /*trace_total_pins=*/0);
+    }
 
     est.beginEpoch();
     return EpochAction::Proceed;
@@ -852,6 +858,7 @@ EpochAction Application::networkPassB_(NetworkRun& run, const NetworkEpoch& ep, 
     int& total_pins = assembly.total_pins;  // written
     double& sec_asm_ms_epoch = assembly.sec_asm_ms_epoch;  // written
     double& sec_asm_wall_ms = run.timing.asm_wall_ms;
+    const std::map<std::string, double>& sat_clock_step = ep.events.slip.sat_clock_step;
     // ---- End of the bindings ----
     const bool sec_timers_on = ctx.knobs.sec_timers_on;
     auto& n_skipped = ctx.counters.n_skipped;
@@ -904,9 +911,11 @@ EpochAction Application::networkPassB_(NetworkRun& run, const NetworkEpoch& ep, 
     networkContributionsStationDrain(ctx.contributions, asm_res, est_index_of,
                                      se.time.week, se.time.tow);
 
-    if (!epoch_ok || est.numShared() == 0)
+    if (!epoch_ok || est.numShared() == 0) {
+        clockAnchorOweSteps(ctx, sat_clock_step);
         return networkSkipPassBEpoch(traces, se, n_skipped, prev_week, prev_tow,
                                      n_present, n_clock, n_clock, n_pb, total_pins);
+    }
 
     return EpochAction::Proceed;
 }

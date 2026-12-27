@@ -375,6 +375,17 @@ ringFixRings(const RingFixTree& tree, const std::set<std::pair<std::string, std:
     return out;
 }
 
+long long ringFixPresentAtWithheldEpoch(NetworkRingFix& rf, double now_s,
+                                        const std::function<bool(const RingFixLinkId&)>& present) {
+    long long kept = 0;
+    for (auto& [id, L] : rf.links) {
+        if (L.last_chord_s < 0.0 || now_s - L.last_chord_s > kRingFixGapS || !present(id)) continue;
+        L.last_chord_s = now_s;
+        ++kept;
+    }
+    return kept;
+}
+
 bool ringFixWindowOk(const RingFixLink& L, const RingFixDecideObs& o, double last_tree_s, double now_s,
                      double window_s) {
     if (!o.carry_ok || o.latched) return false;

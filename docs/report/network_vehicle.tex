@@ -447,7 +447,9 @@ Three events release an anchored clock whatever the test says, and the product m
 \begin{itemize}[leftmargin=*, itemsep=1pt]
 \item Its carried value is older than \texttt{network.clock\_anchor\_max\_gap\_s} (default \SI{120}{s}). For a satellite
       that returns with a kept value, the longer limit of that value applies
-      (\dcref{sec:net-wire-readmit}{the section on the return of a satellite}).
+      (\dcref{sec:net-wire-readmit}{the section on the return of a satellite}). An epoch that folds the clock and then ends
+      without a stored solution counts as the last one that carried it. With
+      \texttt{network.clock\_anchor\_age\_from\_stash} (default off) it does not count.
 \item The clock itself stepped. The slip tests see this as a phase step of one size at three quarters or more of the
       satellite's stations (\dcref{sec:slip-if}{the test of the ionosphere-free phase}).
 \item The clock datum of its constellation changed.

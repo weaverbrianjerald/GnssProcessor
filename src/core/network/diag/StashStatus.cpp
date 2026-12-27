@@ -65,7 +65,7 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
     const std::set<std::string>& shared_phase_keys = ep.pass_a.shared_phase_keys;
     double sigma0_adapt = ep.solve.sigma0_adapt;
     int total_pins = ep.assembly.total_pins;
-    double dt = ep.clock.dt;
+    double dt = ep.clock.carry_dt;   // the age of the priors this epoch folded
     bool datum_changed = ep.solve.datum_changed;
     const std::set<char>& changed_consts = ep.solve.changed_consts;
     int n_clock = ep.columns.n_clock;
@@ -747,6 +747,7 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
     ctx.carry.phase_anchor_reref.clear();
 
     prev_week = se.time.week; prev_tow = se.time.tow;
+    ctx.counters.stash_week = se.time.week; ctx.counters.stash_tow = se.time.tow;
 }
 
 } // namespace GnssProcessor

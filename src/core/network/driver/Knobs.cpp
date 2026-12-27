@@ -334,6 +334,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     if (k.cta_on) k.cta_q_classes = nc.clock_anchor_q_classes;
     k.cta_var_floor      = config_.networkClockAnchorVarFloorM2();
     k.cta_max_gap_s      = config_.networkClockAnchorMaxGapS();
+    k.cta_age_from_stash = config_.networkClockAnchorAgeFromStash() && k.cta_on;
     k.cta_k              = config_.networkClockAnchorK();
     k.cta_abs_m          = config_.networkClockAnchorAbsM();
     k.cta_sigma_floor_m  = config_.networkClockAnchorSigmaFloorM();

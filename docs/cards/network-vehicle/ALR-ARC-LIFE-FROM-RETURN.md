@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_alr`; tools, forecast and outputs `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/arc_life/`.
 - **source:** the reading of the network folders' comments against the code (card [MNR2](../tooling/MNR2-BATCHES-C-ON.md)); the managing session's order of 2026-12-22.
 
-**Outcome.** Unit cases show both mends, and three pairs of 2 h and one of 6 h are identical in all 50 parts. No run is planted (last section). The defect needs three things at once: an arc returns, it is a tree edge, and the ledger does not see its station in the next epoch. In the eighteen reference runs of 2026-12-21 no epoch is withheld; a station misses an accepted epoch 19 times, and one arc meets the sequence there (WIND00NAM G13 L2W, day 146), which is no tree edge, so no output moves. A disturbed day is where it can act: the release of an edge re-reads its integer from an old carry and re-references what hangs below it.
+**Outcome.** Unit cases show both mends, and three pairs of 2 h and one of 6 h are identical in all 50 parts. No run is planted (section of 2026-12-22, evening). The defect needs three things at once: an arc returns, it is a tree edge, and the ledger does not see its station in the next epoch. In the eighteen reference runs of 2026-12-21 no epoch is withheld; a station misses an accepted epoch 19 times, and one arc meets the sequence there (WIND00NAM G13 L2W, day 146), which is no tree edge, so no output moves. A disturbed day is where it can act: the release of an edge re-reads its integer from an old carry and re-references what hangs below it.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -124,3 +124,10 @@ two marks were lost with the epoch's events:
 
 In a stored epoch the two sets are the epoch's own, so no run without a withheld epoch changes. On older runs of 2026 day 153 the census counted 10 of 364 and 22 of 350 re-references in withheld epochs.
 Unit case: an election with a release, neither stash nor emission, and the next election.
+
+## 2026-12-26: the first natural case
+
+In the Oregon network of 2026 day 315 (`runs_alr`, card [LLN](../slip/LLN-NETWORK-LOCK-LOSS-DIGIT.md)) one arc has another life stamp with the mend: HALF00USA E03, its run starts at epoch 77 where the
+old engine said 79, in 208 of 39,970 rows of `network_chain_edges.csv`. The column was read, the cause was not traced further. No product moves by it. The 58 set-up arms of 2026-12-23 show no other case.
+
+Proven by its unit cases, no harm measured. In the integration branch without a key since round 50h.

@@ -6525,6 +6525,15 @@ namespace GnssProcessor {
         /// stiff prior would fold an arbitrarily old value as if it were 30 s old.
         /// @return Staleness bound, in seconds (@c network.clock_anchor_max_gap_s); 120 by default.
         double networkClockAnchorMaxGapS() const { return network_clock_anchor_max_gap_s_; }
+        /**
+         * @brief Whether an anchored clock's age counts from the last epoch that stored its value
+         *        (@c network.clock_anchor_age_from_stash).
+         * @return True when an epoch that folds the carried clocks and then ends without a stored solution (above the
+         *         sigma0 ceiling, a failed solve) leaves their ages as they were, so the staleness bound
+         *         (@ref networkClockAnchorMaxGapS) counts through a run of such epochs, as it does through epochs the
+         *         rank gate withholds.  Default false: the fold's own epoch counts, and the bound never acts there.
+         */
+        bool networkClockAnchorAgeFromStash() const { return network_clock_anchor_age_from_stash_; }
         /// @brief Trip threshold on |w|, the standardized generalized predicted residual
         /// (posterior − prior, common-mode removed, over √(P⁻ − P⁺)).  Empirical:
         /// read off the measured prior-residual ladder, never from the stochastic
@@ -11864,6 +11873,7 @@ namespace GnssProcessor {
         double network_clock_anchor_q_{1e-4};              ///< The anchor's random-walk rate (m²/s). Steady-state identity: the emitted per-satellite walk is √(q·Δt), so this knob is the walk target (1e-4 → 5.5 cm, 3e-5 → 3.0, 1e-5 → 1.7; the FC-1 physical floor ~2 cm sits at 1.3e-5). Default 1e-4 is the conservative first rung, below the measured binding knee and well above the physical floor. Inert unless network_clock_temporal_anchor_.
         double network_clock_anchor_var_floor_m2_{0.0};    ///< Consistency floor on the folded carry variance (m²): the clock analogue of the B4 pb/cb floors, which exempt the clock because of its own two-state model / monitor, an exemption that does not hold once the carry binds. Caps folded prior information at 1/floor so an independence-assuming (diagonal or dense-diagonal) carry cannot accumulate unbounded information against a time-correlated error floor (assessment deviation #1, ranked-plan item 3). 0 = no floor. Inert unless network_clock_temporal_anchor_.
         double network_clock_anchor_max_gap_s_{120.0};     ///< Per-satellite staleness bound (s). Beyond it the carried clock is not folded at the anchor and the satellite decouples. Load-bearing, not hygiene: the driver's dt is the inter-epoch gap and every skip path (gate withhold, σ̂₀ withhold, solve failure) advances it while the D2 carry survives untouched (an SH gate on a field day withheld 278 consecutive epochs), so without a per-satellite elapsed time a binding prior would fold a 95-minute-old value as if it were 30 s old. Same defect class as the clock model's P0-3/R11 fix. Inert unless network_clock_temporal_anchor_.
+        bool   network_clock_anchor_age_from_stash_{false};  ///< network.clock_anchor_age_from_stash.
         double network_clock_anchor_k_{6.0};               ///< Trip threshold on |w|, the standardized generalized predicted residual ê/√(P⁻−P⁺) with the per-constellation common mode removed. Empirical: derived from the measured prior-residual ladder of the `clk` census family at the armed q, never from the stochastic model. Target trip rate ≈ 1–2 network-wide per hour on a quiet day (in CLK-R, 16σ produced ~7 marks/h and 106 consumer epochs > 20 m). Inert unless network_clock_temporal_anchor_.
         double network_clock_anchor_abs_m_{2.0};           ///< Floor-independent absolute backstop (m) on the common-removed innovation |ê|: trips even if the standardizing variance were mis-set. Empirical band: the 12 h dev-channel p99 is 0.68 m and its max 10.0 m, so 1.5–3 m isolates real steps without touching the body. 0 = off. Inert unless network_clock_temporal_anchor_.
         double network_clock_anchor_sigma_floor_m_{0.02};  ///< Floor on √S (m). A weak-data epoch removes no information (P⁺ → P⁻ ⇒ S → 0) and would otherwise yield a 0/0 statistic that false-trips exactly the lowest-confidence satellites; the floor makes it read w ≈ 0 instead. A lower bound on the denominator, never an addition to it (the addition form, used before B3, double-counts the data). Default 2 cm = the measured physical per-30 s change. Inert unless network_clock_temporal_anchor_.

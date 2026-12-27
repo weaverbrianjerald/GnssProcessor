@@ -941,6 +941,9 @@ namespace GnssProcessor {
         std::vector<NetworkClockQClass> cta_q_classes{};
         double cta_var_floor{};      ///< network.clock_anchor_var_floor_m2: deviation-#1 consistency floor (clock analogue of the B4 pb/cb floors); 0 = off
         double cta_max_gap_s{};      ///< network.clock_anchor_max_gap_s: per-sat staleness bound; beyond it the satellite decouples instead of folding a stale value
+        /// network.clock_anchor_age_from_stash, with the anchor on: a fold whose epoch stores no solution does not
+        /// count for the clock's age.
+        bool   cta_age_from_stash{};
         double cta_k{};              ///< network.clock_anchor_k: |w| trip threshold on the standardized predicted residual (empirical, §3)
         double cta_abs_m{};          ///< network.clock_anchor_abs_m: floor-independent absolute backstop on |ê| (m); 0 = off
         double cta_sigma_floor_m{};  ///< network.clock_anchor_sigma_floor_m: √S floor, so a weak-data epoch gives w ≈ 0 instead of 0/0
@@ -3116,14 +3119,14 @@ namespace GnssProcessor {
      *
      * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx).
      *            Read: run.engines.est (est), run.log (log).
-     * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se.time (t), ep.clock.dt
+     * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se.time (t), ep.clock.carry_dt
      *           (dt).
      *
      * The former parameters, by binding:
      *   - @p ctx = run.ctx.
      *   - @p est = run.engines.est.
      *   - @p t = ep.se.time.
-     *   - @p dt = ep.clock.dt: the driver's inter-epoch step, the same value the fold receives.
+     *   - @p dt = ep.clock.carry_dt: the time since the last stash, the same value the fold receives.
      *   - @p log = run.log.
      */
     void networkCouplingExactPrepare(NetworkRun& run, const NetworkEpoch& ep);
