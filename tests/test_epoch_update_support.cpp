@@ -33,7 +33,7 @@ TEST(EpochUpdateSupport, TheFormerReferencesHeldRowGoesOut) {
     EXPECT_EQ(carry, held);
 }
 
-/// A held satellite is not elected: kept out, its row would take every difference of its signal with it.
+/// The satellites the election avoids while another one will do (tests/test_pivot_avoided_satellites.cpp).
 TEST(EpochUpdateSupport, SatellitesWithAHeldRowAreNamedByConstellation) {
     const std::set<std::string> held{"G05_C1C", "G05_C2W", "G12_C2W", "E08_C1C", ""};
     EXPECT_EQ(satellitesWithHeldRows('G', held), (std::set<std::string>{"G05", "G12"}));

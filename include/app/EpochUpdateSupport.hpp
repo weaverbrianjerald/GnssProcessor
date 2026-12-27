@@ -72,8 +72,8 @@ int computeRebuildPassBudget(const StateManager& state_manager,
  *   - clears the constellation's residual-history EWMA when the tracker is
  *     enabled (post-handover BSSD residuals are not comparable to the
  *     pre-handover statistics);
- *   - bars the satellites with a row in @p held_rows from the election, because the
- *     pivot's row stands in every SD row of its signal;
+ *   - has the election avoid the satellites with a row in @p held_rows while another
+ *     one will do, because the pivot's row stands in every SD row of its signal;
  *   - releases that constellation's carried exclusions from @p carry_excluded so
  *     that its SD rows re-form against the new pivot on the rebuild pass, but for
  *     those of @p held_rows.

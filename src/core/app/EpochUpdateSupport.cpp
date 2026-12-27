@@ -106,12 +106,10 @@ void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
 
         // Replacement-pivot exclusions (offset pivot + co-disturbed outliers)
         // so the forced handover lands on a consensus satellite rather than
-        // bouncing to another offset sat (the handover flip-flop).  A satellite
-        // with a held row is no replacement either: kept out, the pivot's row
-        // would take every SD row of its signal with it.
+        // bouncing to another offset sat (the handover flip-flop).
         const auto ex_it = handover_excludes.find(cons);
-        std::set<std::string> ex_sats = ex_it != handover_excludes.end() ? ex_it->second : kNone;
-        ex_sats.merge(satellitesWithHeldRows(cons_prefix, held_rows));
+        const std::set<std::string>& ex_sats =
+            ex_it != handover_excludes.end() ? ex_it->second : kNone;
 
         // Iono/sat-bias re-inflation targets for this constellation (code-
         // detected contamination only; empty otherwise).
@@ -137,7 +135,12 @@ void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
 
         const char* kHandoverReason =
             "KF post-fit residual detector flagged coherent pivot offset";
-        pivot_mgr.requestForcedHandover(cons, kHandoverReason, ex_sats, rf_sats);
+        // A satellite with a held row is avoided while another one will do: the
+        // pivot's row stands in every SD row of its signal, so all of them are lost
+        // for the epoch.  It is no exclusion: a stream without one signal's code
+        // bias holds a row of every satellite, and the slipped pivot must still go.
+        pivot_mgr.requestForcedHandover(cons, kHandoverReason, ex_sats, rf_sats,
+                                        satellitesWithHeldRows(cons_prefix, held_rows));
 
         // Propagate the handover to the MW pivot picker so it doesn't re-elect
         // the slipped sat next epoch.  Skipped when no MW detector is wired.
