@@ -769,6 +769,7 @@ add_executable(gnss_tests
     tests/network/test_network_conditional_variance_frame.cpp
     tests/network/test_neq_parallel_stages.cpp
     tests/network/test_harvest_coupling_parallel.cpp
+    tests/network/test_sbasis_bds_tgd1.cpp
     tests/network/test_sbasis_values_first.cpp
     tests/network/test_pd_safe_fold.cpp
     tests/network/test_carry_aware_covariance.cpp
@@ -884,6 +885,7 @@ add_executable(gnss_tests
     tests/network/test_level_authority.cpp
     tests/test_config_extends.cpp
     tests/test_config_member_dump.cpp
+    tests/test_config_signal_priorities.cpp
     tests/test_ambiguity_initial_std.cpp
     tests/test_retired_config_keys.cpp
     tests/test_sd_ewl_prereduce.cpp
@@ -1267,6 +1269,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_resume.cpp
     tests/network/test_ring_fix_armed_line.cpp
     tests/network/test_ring_fix_hold_stages.cpp
+    tests/network/test_ring_fix_nn_families.cpp
     tests/network/test_ring_fix_plant.cpp
     tests/network/test_ring_fix_sign_release.cpp
     tests/network/test_ring_fix_sign_class.cpp

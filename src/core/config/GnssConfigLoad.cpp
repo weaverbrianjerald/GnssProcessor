@@ -1192,6 +1192,9 @@ namespace GnssProcessor {
             if (arr.is_array())
                 active_systems_ = arr.get<std::vector<std::string>>();
         }
+        // Named in the configuration (not the all-systems default): read by the
+        // signal-priority report below.
+        const bool active_systems_named = !active_systems_.empty();
         if (active_systems_.empty()) {
             active_systems_ = { "GPS", "Galileo", "GLONASS", "BeiDou", "QZSS", "SBAS" };
             log->info("No active systems specified, using default: GPS, Galileo, GLONASS, BeiDou, QZSS, SBAS");
@@ -1248,6 +1251,18 @@ namespace GnssProcessor {
                 }
             }
         }
+        // A constellation the configuration names in active_systems without a priority
+        // list admits no signal; say so here, once per constellation, for every mode (the
+        // user's model would otherwise skip it without a word).  Not for the all-systems
+        // default, which names constellations the configuration never asked for.
+        if (active_systems_named)
+            for (const std::string& sys :
+                 detail::activeSystemsWithoutPriorities(active_systems_, signal_priorities_))
+                log->warn("'{}' is in processing.active_systems but processing.signal_priorities "
+                          "has no '{}' list (or an empty one): NO {} signal is admitted, and the "
+                          "constellation is dropped from every station and user.  Add a '{}' "
+                          "priority list or remove '{}' from active_systems.",
+                          sys, sys, sys, sys, sys);
 
         // Standalone AR MW-WL suppression and the network-consumer profile (RTA-7).
         // Both default off and inert, so a config without them is byte-identical.

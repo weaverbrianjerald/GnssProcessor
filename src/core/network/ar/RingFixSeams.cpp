@@ -66,11 +66,22 @@ std::vector<RingFixNearNullIn> ringFixNearNullInputs(const NetworkRingFix& rf) {
     std::vector<RingFixNearNullIn> nn_in;
     for (const auto& [id, L] : rf.links) {
         if (!L.held || L.nn_n < rf.nn_min_epochs) continue;
-        if (id.sat.empty() || id.sat[0] != 'E' || id.sig1.size() < 2 || id.sig2.size() < 2 || id.sig1[1] != '1'
-            || id.sig2[1] != '5')
-            continue;
+        const bool e1e5a = !id.sat.empty() && id.sat[0] == 'E' && id.sig1.size() >= 2 && id.sig2.size() >= 2
+                           && id.sig1[1] == '1' && id.sig2[1] == '5';
+        // A family of network.ring_fix.nn_families ("C:L2I/L6I"); Galileo E1/E5a is always read.
+        const bool listed = !e1e5a && !id.sat.empty() && !rf.nn_families.empty()
+                            && rf.nn_families.count(id.sat.substr(0, 1) + ":" + id.sig1 + "/" + id.sig2) != 0;
+        if (!e1e5a && !listed) continue;
         if (!(L.lambda1 > 0.0 && L.lambda2 > L.lambda1)) continue;
-        nn_in.push_back({id, 4.0 * L.lambda2 - 3.0 * L.lambda1, L.nn_gf_m, L.nn_if_m});
+        if (e1e5a) {
+            nn_in.push_back({id, 4.0 * L.lambda2 - 3.0 * L.lambda1, L.nn_gf_m, L.nn_if_m});
+            continue;
+        }
+        const std::pair<int, int> ab = ringFixNearNullPair(L.lambda1, L.lambda2);
+        RingFixNearNullIn x{id, ab.second * L.lambda2 - ab.first * L.lambda1, L.nn_gf_m, L.nn_if_m};
+        x.a = ab.first;
+        x.b = ab.second;
+        nn_in.push_back(x);
     }
     return nn_in;
 }
@@ -271,6 +282,18 @@ void ringFixArmNearNull(NetworkRingFix& rf, const NetworkConfig& nc, const std::
                   "ionosphere-free deviation within {:.2f} m; events at each episode's edges and a run-end table; nothing "
                   "is moved or released.",
                   rf.nn_min_epochs, rf.nn_max_if_m);
+    rf.nn_families = std::set<std::string>(nc.ring_fix.nn_families.begin(), nc.ring_fix.nn_families.end());
+    for (const std::string& f : rf.nn_families) {
+        const System sys = systemFromLetter(f[0]);
+        const std::pair<int, int> ab =
+            ringFixNearNullPair(nominalWavelengthOfDigitM(sys, f[3]), nominalWavelengthOfDigitM(sys, f[7]));
+        log->warn("Network (ring fix): NEAR-NULL FAMILY {}: its held chords join the near-null signature with the pair "
+                  "({}, {}){}.",
+                  f, ab.first, ab.second,
+                  (rf.nn_guard || rf.nn_monitor || nc.ring_fix.entry_revalidate)
+                      ? ""
+                      : " (INERT: neither the guard, the monitor nor the entry re-validation is armed)");
+    }
     rf.entry_revalidate = nc.ring_fix.entry_revalidate;
     if (rf.entry_revalidate)
         log->warn("Network (ring fix): ENTRY RE-VALIDATION: a held link that enters the tree is a known step across the "
