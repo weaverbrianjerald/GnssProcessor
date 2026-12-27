@@ -295,8 +295,9 @@ network's ionosphere (`network.closed_loop.iono_file`); whether the wire should 
 
 The epochs from 17:00:00 to 17:19:30 are cut from all 45 files (engine m1222r50g, files of 1cec964; `D:/GnssProcessorSupport/runs_lis/_rap_LN2_{w,t}{0,1}_n317_24`; forecast `gates/link_iono_screen_1221/FORECAST_armed_days.md`,
 set B, frozen before the runs; readings `out/stop2_grade.txt`, `stop2_w.txt`, `stop2_t.txt`, `stop2_why.txt`, `stop2_ints.txt` there; read once). w: as armed, the wind-up walked through the stop. t: with the
-test of the held integers after a stop as well (`network.ring_fix.network_stop_s` 300, `network_stop_test_level` 0.001; not armed). 0: without the screen, 1: with it. The runs of 2026-12-23 under `_rap_LN_*` cut only 26 of
-the 45 files and count for nothing.
+test of the held integers after a stop as well (`network.ring_fix.network_stop_s` 300, `network_stop_test_level` 0.001; not armed). 0: without the screen, 1: with it. The runs of 2026-12-23,
+`runs_lis/_rap_LN_{w0,w1,t0,t1}_n317_24`, count for nothing: their cut knew only RINEX 3, so 19 of the 45 files stayed whole and 26 stations fell silent, which is no stop of the network. They were deleted on 2026-12-27; their
+`arm.json` files and the cut scripts are in `gates/link_iono_screen_1221/ln_wrong_cut_1223/`.
 
 | Line | Forecast | Read |
 |---|---|---|
