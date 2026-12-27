@@ -12,7 +12,7 @@
   and which mechanisms carry the cost: the broadcast clock's own values, the a priori path (innocent), the region's
   common wet delay at the start, the locked phase level of a rising satellite, the slip test's reference-satellite
   resets on a real clock jump, and the predicted orbit (desk). Every key it names is default off and set in no
-  reference file. Rows LE (the early tie with the birth row) failed on both days (2026-12-17 15:44). Rows LN (no tie,
+  reference file, but `network.ring_fix.lock_alarm`, armed there 2026-12-27 as a report. Rows LE (the early tie with the birth row) failed on both days (2026-12-17 15:44). Rows LN (no tie,
   the birth row) hold the wet delay on both days and are the candidate at the pause, rows LP put the GFZ predicted
   orbit on them (2026-12-17 16:3x).
 - **source:** the managing session's orders of 2026-12-17 (03:40 to 15:4x); gate folder
@@ -258,3 +258,14 @@ Desk count before an arming, by the second reader of the key `network.ring_fix.l
 - Its limits are fixed sizes. That suits a report; a release built on it needs a test at a stated level.
 
 Forecast, script and output: `D:/GnssProcessorSupport/gates/card_census_1222/lock_alarm/`.
+
+## 2026-12-27: the lock alarm armed as a report
+
+`network.ring_fix.lock_alarm` is true in the 14 reference files, by the author's words of 2026-12-27, 'I think it is also time to adopt everything that is helpful. If an implementation addresses a problem and doesn't overall harm the network at a few millimeters, then we adopt', relayed by the managing session (gates/week_1221/orders/adopt_1227.md). Page `gates/regional_loss_1221/lock_alarm/ARM_READY.md`, second reader cards-census (`gates/card_census_1222/lock_alarm/SECOND_READING_lock_alarm.md`).
+
+- **No product changes.** Day 146, two systems and GPS alone, with this key alone on: products and every trace equal to the byte to rerun F's rows but for computing times, the alarm's own events and its field in the live record.
+- **What it names on the record's 18 networks** (rule counted on rerun F's traces by the second reader): G04 on day 146, 72 minutes with two systems and 67 with GPS alone, and nothing else.
+- **What it named on five Oregon days** (desk scan of 2026-12-22, before the slip mend of card RSW): E33 on day 317 for 430 minutes at 30 stations, G12 on day 318 for 22 minutes, G06 on day 315 for 8 to 10 minutes.
+- **What it does not see:** a satellite stuck by its wide lane alone (E05, day 319, in the run that refuses wide lanes) and one held on wrong integers (G08, day 317). Its end says nothing about the satellite: on day 146 it ended once because 7 float links were left and once because two newly risen links with wide sigmas joined, while the seven old ones stood as before. The first integer came 25 minutes later.
+
+Its limits are fixed sizes. The release of design A (section 4, item 2) must not take them over without a test at a stated level.

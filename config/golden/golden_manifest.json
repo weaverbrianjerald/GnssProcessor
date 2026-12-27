@@ -140,7 +140,8 @@
   "2026-12-27 (by the managing session, on the author's word of 2026-12-27: 'I think it is also time to adopt everything that is helpful. If an implementation addresses a problem and doesn't overall harm the network at a few millimeters, then we adopt.', orders/adopt_1227.md; card ZSS2, docs/cards/network-vehicle/ZSS2-CLOCKS-HELD-THROUGH-A-PIVOT-CHANGE.md): network.handover_stransform_dense true and network.clock_anchor_datum_keep true in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound and in the GPS-only files golden_field_gps_refound, golden_sim_gps_refound and golden_field_gps_n143..n147_refound (14 files). One pair, only beside network.amb_float_drop_jump_by_signal. The satellite clocks stay held through a change of the reference satellite. The frozen, BeiDou and retired files are unchanged.",
   "2026-12-27 (by the managing session, on the author's word of 2026-12-27: 'I think it is also time to adopt everything that is helpful. If an implementation addresses a problem and doesn't overall harm the network at a few millimeters, then we adopt.', orders/adopt_1227.md; card GFI2, docs/cards/slip/GFI2-GF-CROSS-SECTION-TEST.md): network.cycle_slip.gf_arc_jump_hybrid_m 4 in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound and in the GPS-only files golden_field_gps_refound, golden_sim_gps_refound and golden_field_gps_n143..n147_refound (14 files). Only beside network.amb_float_drop_jump_by_signal. The frozen, BeiDou and retired files are unchanged.",
   "2026-12-27 (by the managing session, on the author's word of 2026-12-27: 'I think it is also time to adopt everything that is helpful. If an implementation addresses a problem and doesn't overall harm the network at a few millimeters, then we adopt.', orders/adopt_1227.md; card LLP, docs/cards/slip/LLP-LOCK-LOSS-ON-MODELLED-PHASES.md): network.cycle_slip.lli_modelled_signals_only true in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound and in the GPS-only files golden_field_gps_refound, golden_sim_gps_refound and golden_field_gps_n143..n147_refound (14 files). The frozen, BeiDou and retired files are unchanged.",
-  "2026-12-27 (by the managing session, on the author's word of 2026-12-27: 'I think it is also time to adopt everything that is helpful. If an implementation addresses a problem and doesn't overall harm the network at a few millimeters, then we adopt.', orders/adopt_1227.md; card SVD4, docs/cards/raim-qc/SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK.md): network.station_verdict_variance true in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound (7 files); not in the GPS-only files, which carry no station test. The frozen, BeiDou and retired files are unchanged."
+  "2026-12-27 (by the managing session, on the author's word of 2026-12-27: 'I think it is also time to adopt everything that is helpful. If an implementation addresses a problem and doesn't overall harm the network at a few millimeters, then we adopt.', orders/adopt_1227.md; card SVD4, docs/cards/raim-qc/SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK.md): network.station_verdict_variance true in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound (7 files); not in the GPS-only files, which carry no station test. The frozen, BeiDou and retired files are unchanged.",
+  "2026-12-27 (by the author's words of 2026-12-27, 'I think it is also time to adopt everything that is helpful. If an implementation addresses a problem and doesn't overall harm the network at a few millimeters, then we adopt', relayed by the managing session (gates/week_1221/orders/adopt_1227.md); card LAP, docs/cards/realtime/LAP-LIVE-APRIORI.md): network.ring_fix.lock_alarm true in golden_field_refound and golden_sim_refound and through them in the GPS-only and the day files (14 files). A report only: it names a satellite whose floats all stand off by the same fraction. No product changes. The frozen and BeiDou lineages are unchanged."
  ],
  "goldens": [
   {
@@ -452,6 +453,7 @@
     "network.ring_fix.resume_response": "release",
     "network.code_pin_single_leg_hold": true,
     "network.ring_fix.nn_monitor": true,
+    "network.ring_fix.lock_alarm": true,
     "network.ring_fix.link_iono_screen": true,
     "network.disc_step_class_pairs": [
      "E:L1C/L5Q",
@@ -733,6 +735,7 @@
     "network.ring_fix.resume_response": "release",
     "network.code_pin_single_leg_hold": true,
     "network.ring_fix.nn_monitor": true,
+    "network.ring_fix.lock_alarm": true,
     "network.ring_fix.link_iono_screen": true,
     "network.disc_step_class_pairs": [
      "E:L1C/L5Q",
