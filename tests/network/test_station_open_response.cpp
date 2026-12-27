@@ -688,27 +688,69 @@ TEST(StationOpenLimit, AnOpeningNotSettledInTwoHoursIsClosedAndCountedApart) {
 
 // After an opening the pull is read about the point of its end until five stated sigmas are within the floor of moved.
 TEST(StationOpenOrigin, AnAxisMovesOnOnceWhenItIsKnownWellEnough) {
-    net::StationPositionOpening o;
-    o.joined_s = 1000.0;
-    o.joined_enu = {0.0216, -0.0505, -0.0316};
-    o.joined_sigma_enu = {0.0181, 0.0349, 0.0};   // up not carried at the end: left as it is
-    stationOpenOriginStep(o, {0.010, -0.020, 0.005}, {0.0041, 0.0100, 0.0070});
-    EXPECT_EQ(o.joined_enu, (std::array<double, 3>{0.0216, -0.0505, -0.0316}));
-    // East at 4 mm: read about its own estimate from here on.  North not harvested at this epoch.
-    stationOpenOriginStep(o, {0.002, 0.0, 0.005}, {0.0040, 0.0, 0.0070});
-    EXPECT_EQ(o.joined_enu[0], 0.002);
-    EXPECT_EQ(o.joined_sigma_enu[0], 0.0040);
-    EXPECT_EQ(o.joined_enu[1], -0.0505);
-    EXPECT_EQ(o.joined_enu[2], -0.0316);
-    // Once: a station that moves on from there is seen moving.
-    stationOpenOriginStep(o, {0.050, 0.001, 0.0}, {0.0015, 0.0030, 0.0});
-    EXPECT_EQ(o.joined_enu[0], 0.002);
-    EXPECT_EQ(o.joined_enu[1], 0.001);
-    // Known well at the end of the opening: never moved.
-    o.joined_enu = {0.001, 0.002, 0.003};
-    o.joined_sigma_enu = {0.002, 0.003, 0.008};
-    stationOpenOriginStep(o, {0.030, 0.030, 0.050}, {0.001, 0.001, 0.002});
-    EXPECT_EQ(o.joined_enu, (std::array<double, 3>{0.001, 0.002, 0.003}));
+    OpenBench b("origin", responseOn);
+    const NetworkKnobs& k = b.fx->ctx().knobs;
+    const double now = b.now_s;
+    net::StationPositionCarry pc;
+    const auto epoch = [&](const std::array<double, 3>& enu, const std::array<double, 3>& sigma) {   // one harvest, one step
+        for (std::size_t a = 0; a < 3; ++a) pc.enu[a] = carriedAxis(enu[a], sigma[a] * sigma[a], now, nullptr, -1);
+        stationOpenOriginStep(pc, stationPositionPull(k, &pc, "AAAA", now, now));
+    };
+    pc.opening = net::StationPositionOpening{};
+    pc.opening->open_s   = now - 7200.0;
+    pc.opening->joined_s = now - 3600.0;
+    const std::array<double, 3> at_end{0.0216, -0.0505, -0.0316};
+    pc.opening->joined_enu       = at_end;
+    pc.opening->joined_sigma_enu = {0.0181, 0.0349, 0.0555};
+    epoch({0.010, -0.020, 0.005}, {0.0041, 0.0100, 0.0300});
+    EXPECT_EQ(pc.opening->joined_enu, at_end);
+    // East under 4 mm: read about its own estimate from here on, the others not yet.
+    epoch({0.002, -0.010, 0.005}, {0.0039, 0.0090, 0.0200});
+    EXPECT_EQ(pc.opening->joined_enu[0], 0.002);
+    EXPECT_NEAR(pc.opening->joined_sigma_enu[0], 0.0039, 1e-15);
+    EXPECT_EQ(pc.opening->joined_enu[1], -0.0505);
+    EXPECT_EQ(pc.opening->joined_enu[2], -0.0316);
+    // Once: east stays where it was put, north and up follow when they are known.
+    epoch({0.004, 0.001, 0.003}, {0.0015, 0.0030, 0.0070});
+    EXPECT_EQ(pc.opening->joined_enu, (std::array<double, 3>{0.002, 0.001, 0.003}));
+    // From there the station is seen moving as before any opening.
+    for (std::size_t a = 0; a < 3; ++a) pc.enu[a]->value_abs += a == 0 ? 0.030 : 0.0;
+    EXPECT_GT(stationPositionPull(k, &pc, "AAAA", now, now).pull, 5.0);
+    // Without an opening, and at an epoch without a harvest, nothing is done.
+    pc.opening->joined_enu       = at_end;
+    pc.opening->joined_sigma_enu = {0.0181, 0.0349, 0.0555};
+    stationOpenOriginStep(pc, stationPositionPull(k, &pc, "AAAA", now + kEpochS, now + kEpochS));
+    EXPECT_EQ(pc.opening->joined_enu, at_end);
+    pc.opening.reset();
+    stationOpenOriginStep(pc, stationPositionPull(k, &pc, "AAAA", now, now));
+    EXPECT_FALSE(pc.opening.has_value());
+}
+
+// A real jump of 12 cm just before the axis is known to 4 mm: the point stays, so that the verdict can name the station.
+TEST(StationOpenOrigin, NoAxisMovesOnWhileThePullIsOverItsBar) {
+    OpenBench b("origin_guard", responseOn);
+    const NetworkKnobs& k = b.fx->ctx().knobs;
+    const double now = b.now_s;
+    net::StationPositionCarry pc;
+    pc.opening = net::StationPositionOpening{};
+    pc.opening->open_s           = now - 7200.0;
+    pc.opening->joined_s         = now - 1500.0;
+    pc.opening->joined_enu       = {0.010, 0.0, 0.0};
+    pc.opening->joined_sigma_enu = {0.020, 0.0030, 0.0070};
+    const auto step = [&](double east) {
+        pc.enu[0] = carriedAxis(east, 0.0035 * 0.0035, now, nullptr, -1);
+        pc.enu[1] = carriedAxis(0.0, 0.0030 * 0.0030, now, nullptr, -1);
+        pc.enu[2] = carriedAxis(0.0, 0.0070 * 0.0070, now, nullptr, -1);
+        const StationPositionPull p = stationPositionPull(k, &pc, "AAAA", now, now);
+        stationOpenOriginStep(pc, p);
+        return p.pull;
+    };
+    EXPECT_GT(step(0.130), 5.0);
+    EXPECT_EQ(pc.opening->joined_enu[0], 0.010);
+    EXPECT_GT(step(0.130), 5.0);   // the next epoch reads it still
+    // 5 cm is within what the rejoin's own sigma allows: convergence, and the point moves on.
+    EXPECT_LT(step(0.060), 5.0);
+    EXPECT_EQ(pc.opening->joined_enu[0], 0.060);
 }
 
 TEST(StationOpenLimit, TheGuardTheLimitAndTheShieldCountAcrossTheWeekRoll) {

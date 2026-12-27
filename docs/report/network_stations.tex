@@ -297,7 +297,7 @@ and the third windows of 30 minutes. The last two need two windows in a row beyo
       rule pauses for an hour. When an opening of the earthquake response ends, the rule measures the offset from the
       position at that time, and $\sigma_a$ includes the standard deviation that the position had then. The position may
       still converge by some centimeters. Once $5\sigma$ of an axis is within the limit of \SI{2}{cm} or \SI{4}{cm}, the
-      rule takes the position of that epoch as the new origin of the axis.
+      rule takes the position of that epoch as the new origin of the axis, unless $\chi_\rx$ is at its limit at that time.
 \item \emph{Noise} (\texttt{network.station\_verdict\_variance}, default off, on in the reference configurations with two
       systems). The rule compares the mean weighted squared residual of a station with its level in the station's first
       two hours. It fires when the phase reaches 4

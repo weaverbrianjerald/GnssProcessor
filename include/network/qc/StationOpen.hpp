@@ -96,6 +96,7 @@ struct NetworkRunTraces;    // network/diag/RunTraces.hpp
 struct NetStation;          // network/driver/RunTypes.hpp
 namespace net { struct StationPositionCarry; struct StationPositionOpening; }   // network/state/Entities.hpp
 struct CongruenceHit;       // network/qc/Congruence.hpp
+struct StationPositionPull;  // network/carry/StationPositionPrior.hpp
 struct GnssTime;            // math/TimeUtils.hpp
 struct StationPhaseMisfit;  // network/qc/Raim.hpp
 
@@ -199,11 +200,14 @@ std::vector<StationOpenCandidate> stationOpenCandidates(const NetworkRunContext&
  * bar (StationVerdictRule::kPullBar) times the station's stated sigma has come within the floor of "moved"
  * (StationUserRule::kFloorHM, kFloorUM: 4 mm east and north, 8 mm up), the floor decides and no longer the sigma: the point
  * becomes the estimate of that epoch.  From then on the pull sees a station that moves as it does before any opening.
- * @param o       The opening, ended (written: @c joined_enu and @c joined_sigma_enu of such an axis).
- * @param enu     The station's estimate (east, north, up; m).
- * @param sigma   Its stated sigmas (m); an axis at 0 is not carried at this epoch and is left as it is.
+ *
+ * No axis moves on while the pull is at its bar with the offset past the floors: the verdict needs two windows to name a
+ * station, and a step before the second one closes would put a real move to nothing.
+ * @param pc   The station's carried position, its opening ended (written: the opening's @c joined_enu and @c joined_sigma_enu
+ *             of such an axis).
+ * @param pull Its pull at this epoch (@ref stationPositionPull); nothing is done when it is not readable.
  */
-void stationOpenOriginStep(net::StationPositionOpening& o, const std::array<double, 3>& enu, const std::array<double, 3>& sigma);
+void stationOpenOriginStep(net::StationPositionCarry& pc, const StationPositionPull& pull);
 
 /**
  * @brief The rejoin's stability test at one window end.
@@ -437,7 +441,8 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep);
 
 /**
  * @brief Run-end report: groups and their sizes, openings by route, refusals by cause, re-solves landed and failed,
- *        the on-demand sweeps, the rejoins, the stations still open, the largest learned offset and its station.
+ *        the on-demand sweeps, the rejoins, the stations still open, the largest offset the pull is
+ *        read about after an opening (or carried in a standing one) and its station.
  * @param v The run-end view.
  * @return 0 (this report does not set the exit code).
  */

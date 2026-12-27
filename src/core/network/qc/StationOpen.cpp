@@ -291,13 +291,18 @@ StationOpenDecision stationOpenDecide(std::vector<StationOpenCandidate> cands, d
     return d;
 }
 
-void stationOpenOriginStep(net::StationPositionOpening& o, const std::array<double, 3>& enu, const std::array<double, 3>& sigma) {
+void stationOpenOriginStep(net::StationPositionCarry& pc, const StationPositionPull& pull) {
+    if (!pc.opening || !pull.readable) return;
+    const StationMovedFloors past =
+        stationPastMovedFloors(std::hypot(pull.offset_enu[0], pull.offset_enu[1]), std::abs(pull.offset_enu[2]));
+    if (pull.pull >= StationVerdictRule::kPullBar && (past.horizontal || past.vertical)) return;   // the verdict's to name
     constexpr std::array<double, 3> kFloor{StationUserRule::kFloorHM, StationUserRule::kFloorHM, StationUserRule::kFloorUM};
+    net::StationPositionOpening& o = *pc.opening;   // written
     for (std::size_t a = 0; a < 3; ++a) {
-        const double known = kFloor[a] / StationVerdictRule::kPullBar;
-        if (!(sigma[a] > 0.0) || sigma[a] > known || o.joined_sigma_enu[a] <= known) continue;
-        o.joined_enu[a] = enu[a];
-        o.joined_sigma_enu[a] = sigma[a];
+        const double known = kFloor[a] / StationVerdictRule::kPullBar, sigma = pull.sigma_enu[a];
+        if (!pc.enu[a] || !(sigma > 0.0) || sigma > known || o.joined_sigma_enu[a] <= known) continue;
+        o.joined_enu[a] = pc.enu[a]->value_abs;
+        o.joined_sigma_enu[a] = sigma;
     }
 }
 
@@ -598,18 +603,13 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
 
     // The rejoin's stability test, at each window end of a standing opening.
     const int axes = ctx.knobs.pos_sigma_u_m > 0.0 ? 3 : 2;
+    const double last_harvest_s = stationPositionLastHarvestS(ctx);
     for (std::size_t i = 0; i < stations.size(); ++i) {
         net::StationPositionCarry* pc = net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::pos);
         if (pc == nullptr || !pc->opening) continue;
         net::StationPositionOpening& o = *pc->opening;
         if (o.joined_s >= 0.0) {
-            std::array<double, 3> at{0.0, 0.0, 0.0}, sigma{0.0, 0.0, 0.0};
-            for (std::size_t a = 0; a < 3; ++a) {
-                if (!pc->enu[a] || std::abs(pc->enu[a]->last_seen_s - now_s) > 1e-6) continue;
-                at[a] = pc->enu[a]->value_abs;
-                sigma[a] = std::sqrt(std::max(0.0, pc->enu[a]->var));
-            }
-            stationOpenOriginStep(o, at, sigma);
+            stationOpenOriginStep(*pc, stationPositionPull(ctx.knobs, pc, stations[i].name, now_s, last_harvest_s));
             continue;
         }
         if (o.open_s < 0.0 || now_s < o.open_s) continue;
