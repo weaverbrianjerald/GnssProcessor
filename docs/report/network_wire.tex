@@ -325,9 +325,11 @@ after $\wireRdHorizon$.
 The clock anchor of the reference configurations tests a clock together with its carried phase biases. A returning
 satellite has none, so only the absolute bound of the anchor, \SI{2}{m}, tests the start value of its clock. The network
 also records each start value that lies more than six standard deviations from the solved one.
-\deviation{A change of the clock pivot does not move a parked clock. The satellite then returns with a start value that
-is wrong by the carried clock $x_q$ of the new pivot (\dcref{eq:net-handover-s}{the pivot change}). The anchor can find
-this error only above \SI{2}{m}.}
+
+Unless \texttt{network.handover\_stransform\_dense} (default off, on in the reference configurations) is on, a change of
+the clock pivot does not move a parked clock. The satellite then returns with a start value that is wrong by the carried
+clock $x_q$ of the new pivot (\dcref{eq:net-handover-s}{the pivot change}). The anchor can find this error only above
+\SI{2}{m}.
 
 The two monitors of the carried priors also read each code bias that starts from a parked entry
 (\dcref{sec:stoch-carry-vce}{the checks of the carried priors}). The setting \texttt{readmit\_seed\_mirrors} controls this
