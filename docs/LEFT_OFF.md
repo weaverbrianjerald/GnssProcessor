@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 1 (oldest 0 days), with the author 1 (oldest 0 days), one run missing 17 (oldest 71 days), in hand 11 (oldest 5 days), found and not mended 8 (oldest 50 days).** Waiting too long: 5 in hand for over 3 days.
+As of 2026-12-27: **ready 1 (oldest 0 days), with the author 1 (oldest 0 days), one run missing 17 (oldest 71 days), in hand 13 (oldest 5 days), found and not mended 8 (oldest 50 days).** Waiting too long: 5 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -40,7 +40,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.sat_health` | new check | none | 2026-12-27 | 0 | Nobody has it. 2026 day 155, two systems, 09:00 to 15:00, exclude against the armed file, 17 receivers from 10:00; bar the adoption rule. It shows what leaving out E14, E18, E32 and G13 costs, and G17's change at 12:00. No harm from keeping them is known, so its first line is open too. | twice | [HLT](record/refound/HLT_broadcast_health_2026-09-25.md) |
 | `network.station_verdict_up_check` | new check | fixed size | 2026-12-27 | 0 | verdict-up: the two-system simulator and 2026 day 147 with the key on, against rerun F. Bar: products equal (the record's one settled proof, +1.6 cm, is under the 5 cm). Proven on its case: a height 8 cm too high is refused. 5 cm is a level of 1 % (card SVD3). Of use once operator commands are used. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
 
-## In hand (11)
+## In hand (13)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -53,6 +53,8 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | net_core-6: at a change of the GPS reference the Galileo targets of the completion are dropped too: `SbasisCompletion.cpp` | repair | none | 2026-12-27 | 0 | userside: written, 6c378c4 on fix/completion-targets-2026-12-27, for round 52. Right by its unit case alone: four young networks and the record's rows stay equal, because no completion was folded in any of them. | twice |  |
 | slip_ar-7: the settle test's run goes on across an outage: `AmbiguityResolver.cpp` | repair | statistical | 2026-12-27 | 0 | userside: written, 2c9a7ee on fix/list-mends-2026-12-26; offered when the record's 868 starts are read. Met in 8 of 84 starts with an outage while they converge: two have their first fix 1.5 minutes sooner, none later. | twice |  |
 | wire_rt-3: a forced change of the reference brings back code rows held out for a missing bias: `EpochUpdateSupport.cpp:130` | repair | none | 2026-12-27 | 0 | userside: written, 3cac107 on fix/list-mends-2026-12-26; offered when the record's 868 starts are read. A forced change of the reference lets no row in that was held out before the first pass. | twice |  |
+| `network.extra_band_phase_sigma_scale` |  |  | 2026-12-27 | 0 | cards-census: 3, with the GPS L5 set (row network.ring_fix.cascade). L5's phase has a standing error of 1.6 mm a link; stated as 2 mm it costs the pair 16 right holds on day 144, at 3 times that 3, against 2 without L5 (card GL5C part 3). | once | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part10.md) |
+| `network.ring_fix.cascade` | feature | statistical | 2026-12-27 | 0 | cards-census: step 2 of the full network. Short sets: 0 pair integers different, twelve receivers within 1.1 mm (card GL5C part 3). Asked: six hours of three networks with 68 receiver starts; then the record's other networks. Goes on with network.extra_band_phase_sigma_scale 3. | twice | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part8.md) |
 | `network.ring_fix.postfit_monitor` | new check | statistical | 2026-12-27 | 0 | netstop-next: build it beside the fixed 30 mm rule (either lets a hold go), then planted holds and planted hold D, the record's 18 networks and the receivers; when the managing session gives the word. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
 | `network.ring_fix.settle_test` | new check | statistical | 2026-12-27 | 0 | netstop-next: read only together with network.ring_fix.postfit_monitor and never alone; its next step is that key's. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
 
@@ -73,8 +75,8 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 
 | state | entries | |
 | --- | --- | --- |
-| leave_off | 151 | right to be off, for the reason named |
+| leave_off | 150 | right to be off, for the reason named |
 | remove | 65 | to be deleted, since the card named replaces it |
-| not_a_mend | 93 | a value, an instrument or a retired setup |
+| not_a_mend | 92 | a value, an instrument or a retired setup |
 
 `python scripts/ledger_render.py --list <state>` prints the entries of a state.

@@ -8,9 +8,10 @@
 - **summary:** The results of card GL5C from the closing E26 row on, in a file of their own because part 2 reached the 60 KB bar. The row: the complete GPS L1/L2/L5 network posture with the cut certification on round 3's engine (days 143 to 147 and the simulator), 85 three-band users with the user's MW zero-estimate rule and 85 dual users on the same products, graded against the two-band reference row `agu3_rpbx`, with the wrong-looking holds beside the medians.
 - **code:** `int/2026-12-01` at 9580e4b (round 3: `net/cut-certify-2026-12-03` at 2ba73ce merged as c6fc4ef); engine `gnss_processor_m1203r3.exe` (sha256[:16] 81897a77999c64b1).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_e26l5c_{s,n143,n144,n145,n146,n147}_6`, users `_rap_agu3_e26l5c_<doy>_<site>` and `_rap_agu3_e26l5cd_<doy>_<site>`; tools and readings `D:/GnssProcessorSupport/gates/gl5/e26c/`.
+- **2026-12-27:** engine `gnss_processor_m1227r51.exe` (sha256[:16] b50ee597a135b7da); runs `D:/GnssProcessorSupport/runs_l5/`; tools, frozen forecasts and readings `D:/GnssProcessorSupport/gates/full_network_1227/signals/`.
 - **source:** [GL5C part 2](GL5C_gps_l5_cascade_2026-12-02_part2.md) (the drift estimate, the E26 row `e26l5`, the cut certification); the managing session's orders of 2026-12-03 21:13 (item B) and 23:40 (the reading of the wrong-looking holds).
 
-**Outcome.** On the simulator the network side of L5 is sound: 221,925 held link-epochs right, 0 wrong. On every field day its integers are equal free of frames to the row before the certification. The certification raises the third band by 0.1 to 7.3 points in every hour of every field day and leaves the pair within 0.6 point. Users' paired medians against `agu3_rpbx`: three-band with the zero-estimate rule -0.025 cm, -0.5 and -1.0 min; dual on the same products -0.03 cm, 0, 0. Wrong-looking holds stand beside the medians: reference 2, three-band 5, dual 4. The 146_wuh2 three-band episode goes to the user side. Whether the posture is armed is the author's decision.
+**Outcome.** On the simulator the network side of L5 is sound: 221,925 held link-epochs right, 0 wrong. On every field day its integers are equal free of frames to the row before the certification. The certification raises the third band by 0.1 to 7.3 points in every hour of every field day and leaves the pair within 0.6 point. Users' paired medians against `agu3_rpbx`: three-band with the zero-estimate rule -0.025 cm, -0.5 and -1.0 min; dual on the same products -0.03 cm, 0, 0. Wrong-looking holds stand beside the medians: reference 2, three-band 5, dual 4. The 146_wuh2 three-band episode goes to the user side. Whether the posture is armed is the author's decision. **2026-12-27** (last section): L5 beside GPS and Galileo on today's reference files, in short sets. No pair integer changes; L5's phase must be stated about three times weaker, or the sign rule lets right holds go; with that the pair is held as well as without L5 and twelve receivers keep their positions (middle change +0.15 mm). The six-hour check is asked.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -115,3 +116,94 @@ The network side of L5 is closed:
 The user side carries the two cases above (146_wuh2's three-band release, 146_pohn's three-band start without a
 hold) and the dual user's fix that the per-pair odds gate refuses. The managing session brings this row to the author,
 whose decision it is whether the posture is armed. Nothing armed.
+
+## 2026-12-27: L5 beside GPS and Galileo on today's reference files, in short sets
+
+**The order.** The author, 2026-12-27: the full network with every system, signal and channel; and, the same morning,
+runs of minutes until a form is stable, the six-hour runs once at the end. Step 2 of that program
+(`gates/week_1221/orders/full_network_1227.md`) begins with GPS L5. The bar is the author's adoption rule of that day:
+the whole numbers of the record stay and the receivers stay within a few millimetres.
+
+**The posture.** The two-system reference file plus the L5 set of this card (the cascade `G:L1C/L2W>L5Q` and `>L5X`
+with its odds gate, consistency test at 0.001, monitor, settle test, tree, re-host keep and cut certification; the
+drift estimate; one L5 family; the free receiver and satellite columns). New against part 2: Galileo is in the network,
+the sign rule (`network.ring_fix.sign_release`) is on, and no code-bias file is read. Each arm was compared key by key
+with its two-band twin: only the settings of the set differ.
+
+### 1. The whole numbers
+
+| Run | Link-epochs compared with the two-band network | Different, free of frames |
+|---|---|---|
+| Simulator, 00:31 to 02:30, against the truth | 98,710 of the pairs, 48,736 of L5 | 0 wrong, 0 wrong |
+| Day 144, 00:00 to 02:45, L5 as stated | 151,352 | 0 |
+| The same, L5's code weighed down 100 times | 152,947 | 0 |
+| Day 144, L5's phase stated 2 times weaker | 152,271 | 0 |
+| Day 144, L5's phase stated 3 times weaker | 152,548 | 0 |
+| Day 146, 00:00 to 04:45, phase 3 times weaker, the files adopted on 2026-12-27 | 151,139 GPS, 150,159 Galileo | 0, 0 |
+
+The wrong pair integers that L5's code brought in early December do not come back, with or without a lower weight of the
+code. The lower weight is not needed.
+
+### 2. L5's phase is less accurate than it is stated
+
+As stated (2 mm at the zenith, like the other phases), L5 costs the pair right holds. On day 144 the sign rule lets 16
+holds go on satellites that send L5, against 2 without L5, and bars each integer for an hour; no integer was wrong.
+
+- L5 disagrees with L1 and L2 by a standing 1.6 mm a link (root mean square of 45-minute means of the combination free of
+  geometry and ionosphere), equal on blocks IIF and III and equal for antennas with and without an L5 table
+  (`l5_fit.py`). The drift of block IIF is therefore not the cause.
+- It shares the slant ionosphere with L1 and L2. The pair's residuals of such links lean 1.4 to 1.8 times as far over
+  30 minutes as those of GPS satellites without L5, and the rule has one scale for all links of an elevation band.
+- The filter takes errors as new at every epoch. A standing error of about 1 mm a phase weighs over half an hour
+  (60 epochs) like a random one of about 8 mm.
+
+`network.extra_band_phase_sigma_scale` states the third band's phase weaker. Day 144, cold start to 02:45:
+
+| | without L5 | scale 1 | scale 2 | scale 3 |
+|---|---|---|---|---|
+| Sign releases on satellites with L5 | 2 | 16 | 4 | 3 |
+| GPS pair held from 02:00 (%) | 87.27 | 85.36 | 87.26 | 87.53 |
+| Galileo pair held from 02:00 (%) | 90.67 | 90.87 | 90.88 | 90.82 |
+| L5 held from 02:00 (%) | | 90.9 | 94.9 | 95.0 |
+| Products against the two-band network's from the second hour, 95 % (mm, whole-number frame taken out) | | 1.14 | 0.82 | 0.66 |
+
+Scale 3 is taken: it states 6 mm, on the cautious side of the 8 mm above, and the result does not hang on the number.
+In the first hour Galileo is held 0.8 points less at every scale.
+
+### 3. A mend of the sign rule, tried and set aside
+
+Branch `net/sign-release-phase-classes-2026-12-27` (c9bcdce, ad51470) gives links with a third band a scale of their
+own. A two-band network keeps its bytes. With L5 the first build left 9 releases (forecast: 3 or fewer), because it
+counted a satellite's bands from the list of carried ambiguities, which leaves out those pinned as tree edges; ad51470
+counts them from the rows and is not built. The mend is set aside: it would double the rule's limit on links with L5,
+and what that hides cannot be measured (the simulator offers no fair plant for this rule, card
+[HLA2](../cards/network-vehicle/HLA2-SIGN-RELEASE-GPS-ONLY.md); three plants made here were let go after one epoch by
+the network's fault detection under both engines). The weaker phase acts on the cause and leaves the rule as it is.
+
+### 4. Day 146 and twelve receivers
+
+| Hour | 1 | 2 | 3 | 4 | 5 (to 04:45) |
+|---|---|---|---|---|---|
+| GPS pair held, with L5 / without (%) | 36.8 / 36.3 | 86.4 / 85.2 | 87.8 / 86.9 | 89.9 / 89.0 | 90.2 / 90.2 |
+| Galileo pair held (%) | 32.4 / 33.2 | 91.2 / 91.2 | 90.1 / 90.3 | 89.6 / 89.8 | 92.3 / 92.7 |
+| L5 held (%) | 76.7 | 93.6 | 94.3 | 96.4 | 95.1 |
+
+- *Receivers* (03:00 to 04:45, on L1/L2 and E1/E5a; ARHT, UTQI, DAV1, POHN, CIBG, SCRZ, WTZZ, WUH2, ASCG, BAKE, QUIN,
+  KOKB): from 03:45 the middle change is +0.15 mm, the worst +0.8 (QUIN), the best -1.1. No receiver has a hold that
+  looks wrong (a held set and over 20 cm for more than 5 minutes), on either network. WUH2, which had such a hold on the
+  L5 products of 2026-12-03, stands at 35 mm. Its first hold comes 5 minutes later than without L5.
+- *One line of the forecast missed:* VOIM loses 3.8 points of its held GPS links from the second hour. It is one link,
+  G24, fixed 65 minutes later (its float waits for persistence). The station lost on day 144 as well.
+- *Computing:* 1.25 to 1.7 times the processor time of the two-band network, on a machine under changing load.
+
+### 5. What is missing
+
+1. The six-hour check, asked on 2026-12-27 (forecast `FORECAST_long3.md`): the simulator, days 144 and 146, and the
+   record's 68 receiver starts of the two days.
+2. Then the record's other networks (GPS alone; days 143, 145, 147 and 153 to 155).
+3. Owed by the keys' own rows: whether the re-host keep asks for a gap (card CAS, open question 4), and the count of
+   `network.sat_gf_extra_band_free` at a satellite's return. On day 146 that response was never needed: 11,970
+   column-epochs free, 0 carried, 0 held.
+4. A receiver that uses L5 itself on these products; a saved network state with L5 in it.
+
+All readings of this section were made once. Nothing armed.
