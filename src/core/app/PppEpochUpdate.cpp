@@ -93,7 +93,7 @@ void Application::runFilterUpdateLoop(const std::string& epoch_prefix,
         // is empty when nothing is held.
         meas_model_->setProtectedAmbiguityKeys(std::move(held));
     }
-    const std::set<std::string> held_out = carry_excluded_measurements;   // whatever a pass asks for, these stay out
+    const std::set<std::string> held_rows = carry_excluded_measurements;   // no pass and no change of the pivot lets one in
 
     // Concise-log gate: marks the start of a new epoch's update loop.  When
     // logging.kalman_filter_concise_log is on, pass-1 messages are written
@@ -164,7 +164,7 @@ void Application::runFilterUpdateLoop(const std::string& epoch_prefix,
             forwardKfPivotHandovers(
                 *kalman_filter_, *meas_model_,
                 cycle_slip_manager_ ? cycle_slip_manager_->mwDetector() : nullptr,
-                log_manager_, epoch_prefix, held_out, carry_excluded_measurements);
+                log_manager_, epoch_prefix, held_rows, carry_excluded_measurements);
 
             // Residual-history tracker, shared by the MW arc-history reset below
             // (the per-constellation handover reset is done inside the helper).

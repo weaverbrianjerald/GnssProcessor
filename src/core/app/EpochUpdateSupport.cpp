@@ -46,18 +46,27 @@ int computeRebuildPassBudget(const StateManager& state_manager,
             reset_budget })));
 }
 
-std::size_t releaseCarriedExclusions(char cons_prefix, const std::set<std::string>& held_out,
-                                     std::set<std::string>& carry_excluded) {
+std::size_t exclusionsAtPivotChange(char cons_prefix, const std::set<std::string>& held_rows,
+                                    std::set<std::string>& carry_excluded) {
     std::size_t cleared = 0;
     for (auto it = carry_excluded.begin(); it != carry_excluded.end(); ) {
-        if (!it->empty() && (*it)[0] == cons_prefix && held_out.count(*it) == 0) {
+        if (!it->empty() && (*it)[0] == cons_prefix && held_rows.count(*it) == 0) {
             it = carry_excluded.erase(it);
             ++cleared;
         } else {
             ++it;
         }
     }
+    for (const std::string& key : held_rows)
+        if (!key.empty() && key[0] == cons_prefix) carry_excluded.insert(key);
     return cleared;
+}
+
+std::set<std::string> satellitesWithHeldRows(char cons_prefix, const std::set<std::string>& held_rows) {
+    std::set<std::string> sats;
+    for (const std::string& key : held_rows)
+        if (!key.empty() && key[0] == cons_prefix) sats.insert(key.substr(0, key.find('_')));
+    return sats;
 }
 
 void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
@@ -65,7 +74,7 @@ void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
                              MwSlipDetector* mw_detector,
                              LogManager& log_manager,
                              const std::string& epoch_prefix,
-                             const std::set<std::string>& held_out,
+                             const std::set<std::string>& held_rows,
                              std::set<std::string>& carry_excluded) {
     // Take-and-clear: a request must not re-fire on a later pass unless the
     // detector fires again.  Drain the flagged constellations first and return
@@ -87,12 +96,22 @@ void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
     static const std::set<std::string> kNone;
 
     for (const auto& cons : handover_cons) {
+        const char cons_prefix =
+            cons == "GPS"     ? 'G' :
+            cons == "Galileo" ? 'E' :
+            cons == "BeiDou"  ? 'C' :
+            cons == "GLONASS" ? 'R' :
+            cons == "QZSS"    ? 'J' :
+            cons == "SBAS"    ? 'S' : '\0';
+
         // Replacement-pivot exclusions (offset pivot + co-disturbed outliers)
         // so the forced handover lands on a consensus satellite rather than
-        // bouncing to another offset sat (the handover flip-flop).
+        // bouncing to another offset sat (the handover flip-flop).  A satellite
+        // with a held row is no replacement either: kept out, the pivot's row
+        // would take every SD row of its signal with it.
         const auto ex_it = handover_excludes.find(cons);
-        const std::set<std::string>& ex_sats =
-            ex_it != handover_excludes.end() ? ex_it->second : kNone;
+        std::set<std::string> ex_sats = ex_it != handover_excludes.end() ? ex_it->second : kNone;
+        ex_sats.merge(satellitesWithHeldRows(cons_prefix, held_rows));
 
         // Iono/sat-bias re-inflation targets for this constellation (code-
         // detected contamination only; empty otherwise).
@@ -132,13 +151,6 @@ void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
         // comparable to the pre-handover EWMA statistics, so clear them to force
         // a fresh warm-up.  No-op when the tracker is disabled or the
         // constellation name has no prefix letter below.
-        const char cons_prefix =
-            cons == "GPS"     ? 'G' :
-            cons == "Galileo" ? 'E' :
-            cons == "BeiDou"  ? 'C' :
-            cons == "GLONASS" ? 'R' :
-            cons == "QZSS"    ? 'J' :
-            cons == "SBAS"    ? 'S' : '\0';
         if (cons_prefix != '\0' && res_hist.isEnabled())
             res_hist.resetConstellationSignal(cons_prefix, /*signal=*/"");
 
@@ -148,7 +160,7 @@ void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
         // per-row dispatch cannot catch an independent slip that coincided with
         // the pivot's.
         if (cons_prefix != '\0') {
-            const std::size_t cleared = releaseCarriedExclusions(cons_prefix, held_out, carry_excluded);
+            const std::size_t cleared = exclusionsAtPivotChange(cons_prefix, held_rows, carry_excluded);
             if (cleared > 0)
                 main_log->debug(
                     "{}Released {} carry-excluded measurement(s) for {} so the "
