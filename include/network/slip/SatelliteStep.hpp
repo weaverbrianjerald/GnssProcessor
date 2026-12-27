@@ -2,7 +2,8 @@
 /**
  * @file SatelliteStep.hpp
  * @brief Each satellite's own between-epoch step as the network's phase sees it, read once per epoch and used by the
- *        IF-TD slip test, its common-band preview, the stations' moves and the satellite clock anchor's release.
+ *        IF-TD slip test, its common-band preview, the stations' moves, the geometry-free jump test and the satellite
+ *        clock anchor's release.
  *
  * ## What is read
  *
@@ -22,6 +23,9 @@
  *   - **The slip test, its preview and the stations' moves** (@c network.cycle_slip.if_phase_td_sat_centre, value
  *     @c satellite): a value loses its satellite's part and gets its reference satellite's part back.  The station's
  *     part is NOT taken out: it can be that station's own slip of its reference, which the @c true form swallows.
+ *   - **The jump test's ionosphere-free reading** (@c network.cycle_slip.gf_arc_jump_hybrid_m and @c gf_arc_jump_joint_bar,
+ *     network/slip/GfArcJump.hpp): the link's own step (@ref GnssProcessor::satelliteStepLinkOwn "satelliteStepLinkOwn"),
+ *     which is without the station's part as well, whatever the slip test itself pools.
  *   - **The release of the clock anchor** (@c network.clock_anchor_step_release): a satellite whose step about its
  *     constellation's median is beyond the larger of a floor and a multiple of its own ordinary step goes into
  *     @c EpochEvents::Slip::sat_clock_step, the event the anchor already answers.
@@ -63,6 +67,9 @@ struct NetStation;
 /// its step to be read.  At 5 every synthetic slip of 21 cm and more is still seen.
 inline constexpr int kSatelliteStepMinStations = 5;
 
+/// Fewest other satellites of a station and constellation for the middle that @ref satelliteStepLinkOwn takes out.
+inline constexpr std::size_t kLinkOwnStepMinOthers = 3;
+
 /// A satellite's ordinary step is read from its last this many steps (30 minutes at 30 s).
 inline constexpr std::size_t kSatelliteStepWindow = 60;
 
@@ -80,6 +87,8 @@ struct SatelliteStepFit {
     std::map<int, double> put_back;
     /// The satellites of @c fit.col that were read as a reference only.
     std::set<std::string> reference_only;
+    /// The chains the reference gate has moved, with the median it took out of their values (m), by the same key.
+    std::map<int, double> gate_m;
 };
 
 /// @brief The epoch's fits, by signal pair ("L1C_L2W"); empty when nothing that reads them is armed.
@@ -137,6 +146,27 @@ double satelliteStepTakenOut(const SatelliteStepFit& f, const IfTdCentreSample& 
  *         reference's own part was not read (fewer than @ref kSatelliteStepMinStations readings of it).
  */
 std::optional<double> satelliteStepGateBack(const SatelliteStepFit& f, const IfTdCentreSample& ref, double gate_m);
+
+/**
+ * @brief Each link's own between-epoch step.
+ *
+ * With the satellites' steps out, a value of station i is n_i(s) - n_i(ref): the link's own step less that of the
+ * station's reference satellite, whose noise and slips every value of the station so carries with the opposite sign.
+ * The median of the station's OTHER satellites of the constellation, the reference with its 0, takes n_i(ref) out; its
+ * own link is left out of it, or the satellite in the middle would always read 0.  The reference satellite has a step of
+ * its own in the same way.  On a chain the reference gate has moved, what the gate took out is put back first
+ * (@ref satelliteStepGateBack).
+ *
+ * A step that most of a station's satellites share (a move of the station straight up, a reset of the receiver's phase)
+ * is taken out with the reference's: it is no slip of one link.
+ *
+ * @param f       The pair's fit.
+ * @param samples The pair's samples, reference samples included.
+ * @return One step a sample (m), in their order.  With fewer than @ref kLinkOwnStepMinOthers others the value without the
+ *         satellites' steps, and NaN for a reference; NaN also for the reference of a moved chain whose own step was not
+ *         read, where the gate's median cannot be told from a step of the satellite's clock.
+ */
+std::vector<double> satelliteStepLinkOwn(const SatelliteStepFit& f, const std::vector<IfTdCentreSample>& samples);
 
 /**
  * @brief The epoch's fits from the detectors' published jumps (the samples the IF-TD driver pools).

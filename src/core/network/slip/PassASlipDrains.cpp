@@ -99,7 +99,8 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                     const CommonBandEpoch* common_band_ptr,
                     IfTdSatClockSink* sat_clock_ptr,
                     IfTdSatCentreSink* sat_centre_ptr,
-                    const StationMoveEpoch* station_moves) {
+                    const StationMoveEpoch* station_moves,
+                    const SatelliteStepEpoch* satellite_steps) {
     const SyncedEpoch& se = v.se;
     NetworkRunContext& ctx = v.ctx;
     NetworkRunTraces& traces = v.traces;
@@ -159,7 +160,9 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                           // network.cycle_slip.gf_arc_jump_joint_bar or _hybrid_m armed the run.
                           qc.params.gf_jump.jointArmed() ? &qc.epoch.if_td_sample : nullptr,
                           // The stations' own moves: null unless network.station_open_move armed the run.
-                          station_moves);
+                          station_moves,
+                          // The satellites' own steps, out of the joint and hybrid forms' samples only.
+                          satellite_steps);
 }
 
 namespace {
@@ -261,7 +264,7 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
 SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<int>& left_out) {
     const NetworkConfig& nc = v.config_.getNetworkConfig();
     const bool read = nc.slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite
-                   || nc.clock_anchor_step_release;
+                   || nc.clock_anchor_step_release || v.qc.params.gf_jump.jointArmed();
     if (!read || !v.config_.networkCycleSlipIfPhaseTd()) return {};
     return satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
                               nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All, left_out);

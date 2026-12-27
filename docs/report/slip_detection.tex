@@ -811,8 +811,9 @@ Further mechanisms are off by default, among them:
   each satellite out of the IF values. A large satellite step can also release the temporal anchor of that satellite's
   clock (\texttt{network.clock\_anchor\_step\_release}).
 \item \emph{Joint statistic} (\texttt{gf\_arc\_jump\_hybrid\_m}). The GF test of the network then decides with the
-  statistic of \Cref{eq:gfu-stat}, extended by the IF step. The statistic contains the wavelengths of GPS L1/L2, and the
-  network applies them to Galileo too.
+  statistic of \Cref{eq:gfu-stat}, extended by the IF step of the link itself. The steps of the satellite clocks are out of
+  that step, and so is the median step of the station's other satellites of the constellation. The whole-cycle steps of
+  the statistic are those of the pair of carriers under test.
 \end{itemize}
 
 \begin{table}[htbp]

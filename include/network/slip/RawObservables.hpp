@@ -121,6 +121,10 @@ struct RawSlipObs {
     /// converts to TECU with this per-pair value (@ref IonoCsState::lam1_m), since an assumed-L1 constant
     /// mis-scales the (L2, L5) fallback pair by 65 %.  Not traced.
     double lam1_m{0.0};
+    /// The carriers of sig1 and sig2 (Hz), the satellite's own (FDMA channels included), from the same lookup as the
+    /// wavelengths; f2_hz is 0 when !dual.  Not traced.
+    double f1_hz{0.0};
+    double f2_hz{0.0};
     double l1_c1_m{0.0};          ///< sig1 phase-minus-code (m); always meaningful.
     double lambda_wl_m{0.0};      ///< Wide-lane wavelength |1/(1/λ1 − 1/λ2)| (m); 0 when !dual.
     int    lli1{0};               ///< RINEX loss-of-lock digit of sig1, as written.
@@ -436,10 +440,10 @@ struct RawSlipEpoch {
     /// the satellite's pairs).  Filled by the IF-TD driver only while the GF trigger's witness rule is
     /// armed (network.cycle_slip.gf_arc_jump_witness_k); read by @c networkSlipDrainGfArcJump.
     std::map<std::pair<int, std::string>, double> if_td_ratio;
-    /// (station index, satellite, "sig1_sig2") -> this epoch's IF-TD centred sample (dd - med, m) and its
-    /// scale (s_eff times the elevation map, m), non-reference samples only.  Filled by the IF-TD driver
-    /// only while the GF trigger's joint or hybrid form is armed (gf_arc_jump_joint_bar, gf_arc_jump_hybrid_m); read by
-    /// @c networkSlipDrainGfArcJump.
+    /// (station index, satellite, "sig1_sig2") -> the link's own between-epoch step of the ionosphere-free phase (m,
+    /// @c satelliteStepLinkOwn) and the IF-TD detector's scale (s_eff times the elevation map, m).  Filled by the IF-TD
+    /// driver only while the GF trigger's joint or hybrid form is armed (gf_arc_jump_joint_bar, gf_arc_jump_hybrid_m);
+    /// read by @c networkSlipDrainGfArcJump.
     std::map<std::tuple<int, std::string, std::string>, std::pair<double, double>> if_td_sample;
     /// True once @ref networkComputeRawObservables has run this epoch (the
     /// consumers' "is there evidence at all" guard).

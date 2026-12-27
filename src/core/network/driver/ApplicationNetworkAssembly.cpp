@@ -322,8 +322,8 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     // station is left out of the satellites' steps.
     StationMoveEpoch moves = passAStationMoveReadStage(v);
     // The satellites' own between-epoch steps, read once: the preview inside the common-band
-    // verdict, the IF-TD driver and the clock anchor's release take the same numbers.  Null for the
-    // slip test unless network.cycle_slip.if_phase_td_sat_centre is "satellite".
+    // verdict, the IF-TD driver, the jump test and the clock anchor's release take the same numbers.
+    // Null for the slip test unless network.cycle_slip.if_phase_td_sat_centre is "satellite".
     const SlipQcConfig& sq_centre = config_.getNetworkConfig().slip_qc;
     const SatelliteStepEpoch satellite_steps = passASatelliteStepStage(v, moves.displaced);
     const SatelliteStepEpoch* slip_test_steps =
@@ -354,7 +354,7 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
         sq_centre.if_phase_td_sat_centre != SlipQcConfig::IfTdCentre::None ? &sat_centre_sink
                                                                            : nullptr;
     passAIfTdStage(v, relevel_ptr, relevel_pend, common_band_ptr, sat_clock_ptr, sat_centre_ptr,
-                   station_moves);
+                   station_moves, &satellite_steps);
     passAClockStepReleaseStage(v, satellite_steps);   // after the driver: see the stage
     passAGfArcJumpStage(v, relevel_ptr, relevel_pend, common_band_ptr);
     passAThreeCarrierStage(v, relevel_ptr, relevel_pend, common_band_ptr);
