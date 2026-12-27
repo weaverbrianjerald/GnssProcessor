@@ -12,7 +12,7 @@
 - **run dirs:** `D:\GnssProcessorSupport\runs_bds\` (`RAPID_RUNS_ROOT`), tags `fbc_*`; tools, tickets and grades in `D:\GnssProcessorSupport\gates\gps_beidou\fbc\`.
 - **source:** card GCB part 2 (on its branch, `docs/cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE-part2.md`): the sections "the pairs that refuse the user's full-set fix", "design note, fixing by constellation at the user" (`38b3e2d`) and "three additions to the design note" (`5d6e87b`).
 
-**Outcome.** Open. The second form (the whole set first) costs a two-system receiver nothing on twelve starts of 2026-12-27; after the second reader's word it stops at the first set that passes; the first is refuted for two systems the same day. In its own case, a bad BeiDou satellite planted at three simulated receivers, they hold 8 and 10 minutes sooner than today, and one that never held today holds. On day 146 with real BeiDou phases it costs nothing at six receivers and takes ASCG from 25.8 to 14.9 mm (last section). What follows is the first form's. The search per constellation is built behind its key, with its unit tests (two constellations with one BeiDou pair 0.3 cycle off: the joint set refuses, the split fixes GPS and leaves BeiDou float; one constellation: today's result to the last bit). With the key off the branch is identical to its parent: the unit suites 294 of 294, the real-time seam gate in its four arms and the two reference files at 2 h (results of 2026-11-23). The one-constellation test caught one defect of the first commit (a call refused in every part reported ratio 0), fixed in its own commit. The readings F1 to F8, with the hold check per constellation added on the observed days: on the simulator F1 and F2 pass (GPS held wherever the GPS-alone user holds it, 0 wrong holds), F3 misses through the G + BeiDou float (the split moves the user by under 1 mm), and the list stopped at F5 on a wrong Galileo hold of the second fixture that is there with the key off (results of 2026-11-24). The observed days and F8 wait.
+**Outcome.** Open. The second form (the whole set first) costs a two-system receiver nothing on twelve starts of 2026-12-27; after the second reader's word it stops at the first set that passes; the first is refuted for two systems the same day. In its own case, a bad BeiDou satellite planted at three simulated receivers, they hold 8 and 10 minutes sooner than today, and one that never held today holds. On day 146 with real BeiDou phases it costs nothing at six receivers on two networks and helps one receiver on each (last two sections). What follows is the first form's. The search per constellation is built behind its key, with its unit tests (two constellations with one BeiDou pair 0.3 cycle off: the joint set refuses, the split fixes GPS and leaves BeiDou float; one constellation: today's result to the last bit). With the key off the branch is identical to its parent: the unit suites 294 of 294, the real-time seam gate in its four arms and the two reference files at 2 h (results of 2026-11-23). The one-constellation test caught one defect of the first commit (a call refused in every part reported ratio 0), fixed in its own commit. The readings F1 to F8, with the hold check per constellation added on the observed days: on the simulator F1 and F2 pass (GPS held wherever the GPS-alone user holds it, 0 wrong holds), F3 misses through the G + BeiDou float (the split moves the user by under 1 mm), and the list stopped at F5 on a wrong Galileo hold of the second fixture that is there with the key off (results of 2026-11-24). The observed days and F8 wait.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -470,3 +470,27 @@ systems, engine `gnss_processor_user53d_eq.exe` (the form of fb90214); runs `run
 Beside the key: with BeiDou the first lasting hold comes 0.5 to 6 minutes sooner than with two systems at all six (the networks differ too).
 
 **Missing before an arming:** the 434 two-system starts of the record once.
+
+## 2026-12-27, 15:00: day 146 on the better network, and who causes the refusals
+
+Network `runs_gec/_rap_E2_n146_3` (regional-loss, 00:00 to 03:00): rerun G's settings with BeiDou beside; SYOG00ATA's wrong links are gone, no GPS or Galileo integer differs from rerun G's network. The same six receivers from 01:00 for two hours, on rerun G's arms; runs `runs_uszs/_rap_E60_146_*`
+(key off), `_rap_E61_146_*` (on), `_rap_E62_146_*` (off, without C24 and C25); readers `fbc/read_e2.py`, `fbc/who_refuses.py`; forecast at the end of `fbc/FORECAST_beidou.md`.
+
+| | ASCG | CIBG | WTZZ | WUH2 | KOKB | DAV1 |
+|---|---|---|---|---|---|---|
+| epochs without a fix after the first hold: key off | 53 | 5 | 40 | 83 | 9 | 6 |
+| the same without C24 and C25 | 53 | 5 | **6** | 83 | 9 | 6 |
+| first lasting hold, min: key off, on | 11.0, 11.0 | 11.0, **8.0** | 9.0, 9.0 | 8.5, 8.5 | 10.5, 10.5 | 8.5, 8.5 |
+| middle error of the last hour, mm: key off, on | 19.8, 19.8 | 8.9, 8.9 | 10.1, 10.1 | 39.4, **36.0** | 19.0, 19.0 | 9.8, 9.8 |
+
+- **The key again costs nothing.** After the first hold every epoch has a fix with the key on. CIBG holds 3 minutes sooner; WUH2 gains 3.4 mm in its last hour and is over three stated sigmas for 4.0 minutes in place of 9.5.
+- **GPS and Galileo integers:** 0 different between key on and off (32,000 satellite-epoch-signals); 0 against rerun G's receivers at the three that had run by then (ASCG, CIBG, DAV1).
+- **Missed:** "ASCG better by over 5 mm". On this network ASCG is refused at 53 epochs in place of 167, and the key changes nothing in its last hour. **Harm:** no line met.
+
+**The two satellites the network's lock alarm marks** (C24 +0.41 cycle from 00:48, C25 +0.47 from 01:28):
+
+- **WTZZ:** they are the cause. Without them 6 of its 40 epochs without a fix are left. It has C24 in view all the time and C25 for 145 of 240 epochs.
+- **ASCG:** they are not, though it sees both all the time: 53 epochs with and without them. Its refusals name the pair C14-C34 or come from the settle and common-fraction conditions.
+- **The other four** do not see either satellite. WUH2 has the most refusals of all, by those same conditions.
+
+So a mark on the two satellites at the receiver would help a receiver like WTZZ, and the key covers the rest.
