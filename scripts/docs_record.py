@@ -31,7 +31,15 @@ Commands::
 
 ``apply`` is re-runnable: on the old layout it performs the whole move and writes the new
 index; on a tree already split it moves whatever has closed since (new cards, merged
-branches) and leaves the rest alone.  ``close`` is ``apply`` restricted to one card.
+branches) and leaves the rest alone.  ``close`` is ``apply`` restricted to one card, named
+by its id, its file name or its path.
+
+A card's STATUS is the one above its first section (``## ``): a draft card quoted further
+down says nothing about the file.  A new document that is not staged yet is read and its
+links are re-pointed like any other, but it is not staged for the caller, and it cannot be
+the card that moves (``git mv`` needs it in the index); both are printed.
+
+Tests:  python scripts/test_docs_record.py
 
 What ``apply`` edits, and what it never edits:
 
@@ -131,6 +139,7 @@ RE_PATH = re.compile(r'(?<![\w.\-])docs/[\w.\-/]+')
 #: The same in a .tex file, where LaTeX writes an underscore as ``\_``.
 RE_PATH_TEX = re.compile(r'(?<![\w.\-])docs/(?:[\w.\-/]|\\_)+')
 RE_STATUS = re.compile(r'^- \*\*status:\*\*\s*[`*]*([A-Za-z]+)', re.M)
+RE_ID = re.compile(r'^- \*\*id:\*\*\s*(\S+)', re.M)
 RE_ENTRY_LINK = re.compile(r'^- \[[^\]]*\]\(([^)#\s]+)')
 
 
@@ -144,7 +153,8 @@ def run(cmd, check=True):
 
 
 _INDEX = None          # path -> blob sha of the index (git ls-files -s)
-_DIRTY = None          # paths whose working-tree content differs from the index
+_DIRTY = None          # paths whose working-tree content differs from the index, new documents included
+_NEW = frozenset()     # documents that are in no index yet (never staged, not ignored)
 _BLOBS = {}            # blob sha -> bytes, filled in one git cat-file --batch call
 
 
@@ -152,7 +162,7 @@ def _load_index():
     """The index and the dirty set.  Content is read from the object store, not from the
     working tree: the worktree may sit on a slow USB disk shared with data runs, and one
     cat-file call reads every blob from the pack in a single process."""
-    global _INDEX, _DIRTY
+    global _INDEX, _DIRTY, _NEW
     if _INDEX is not None:
         return
     out = subprocess.run(['git', 'ls-files', '-s', '-z'], cwd=ROOT, capture_output=True).stdout
@@ -165,6 +175,12 @@ def _load_index():
         _INDEX[path.decode('utf-8')] = sha.decode()
     d = subprocess.run(['git', 'diff', '--name-only', '-z'], cwd=ROOT, capture_output=True).stdout
     _DIRTY = {p.decode('utf-8') for p in d.split(b'\0') if p}
+    new = subprocess.run(['git', 'ls-files', '--others', '--exclude-standard', '-z', '--', 'docs/'], cwd=ROOT,
+                         capture_output=True).stdout
+    _NEW = frozenset(p.decode('utf-8') for p in new.split(b'\0') if p)
+    for p in _NEW:
+        _INDEX[p] = None
+    _DIRTY |= _NEW
 
 
 def _prefetch(paths):
@@ -186,8 +202,8 @@ def _prefetch(paths):
 
 
 def _reset_cache():
-    global _INDEX, _DIRTY
-    _INDEX, _DIRTY = None, None
+    global _INDEX, _DIRTY, _NEW
+    _INDEX, _DIRTY, _NEW = None, None, frozenset()
     _BLOBS.clear()
 
 
@@ -197,6 +213,12 @@ def tracked(prefixes=None):
     if prefixes:
         files = [f for f in files if f.startswith(prefixes) or f in prefixes]
     return sorted(files)
+
+
+def new_documents():
+    """Documents that were never staged: read like the others, never staged or moved for the caller."""
+    _load_index()
+    return _NEW
 
 
 def read(path):
@@ -249,8 +271,18 @@ def head_tail(text):
     return (text, '') if not m else (text[:m.start()], text[m.start():])
 
 
+RE_SECTION = re.compile(r'^## ', re.M)
+
+
+def header_of(text):
+    """What stands above the first section: the title, the STATUS block and the Outcome."""
+    head = head_tail(text)[0]
+    m = RE_SECTION.search(head)
+    return head if not m else head[:m.start()]
+
+
 def status_of(text):
-    head = head_tail(text)[0][:30000]
+    head = header_of(text)
     if '**STATUS**' not in head:
         return None
     m = RE_STATUS.search(head)
@@ -788,6 +820,13 @@ def do_apply(only=None, code=True, date=None):
     date = date or _dt.date.today().isoformat()
     first = not os.path.isdir(os.path.join(ROOT, REC))
     items, texts = classify(only)
+    waiting = sorted(p for p, it in items.items() if it.action == 'move' and p in new_documents())
+    if waiting:
+        raise SystemExit('apply: not staged, so git cannot move them; git add them first: ' + ', '.join(waiting))
+    unstaged = sorted(new_documents())
+    if unstaged:
+        print(f'{len(unstaged)} new document(s) are not staged; their links are re-pointed, staging them is the '
+              f'caller\'s: ' + ', '.join(unstaged))
     moves = {p: it.new for p, it in items.items() if it.action == 'move'}
     if not moves:
         print('nothing to move')
@@ -856,7 +895,9 @@ def do_apply(only=None, code=True, date=None):
     # 4. the rewritten texts
     for p, t in sorted(new_text.items()):
         write(p, t)
-    run(['git', 'add', '--'] + sorted(new_text))
+    staged = sorted(p for p in new_text if p not in unstaged)
+    if staged:
+        run(['git', 'add', '--'] + staged)
     # 5. the split maps, the ledger view, the path map and the inventory
     changed = update_split_maps(moves)
     if changed:
@@ -887,20 +928,36 @@ def cmd_apply(a):
     return rc or cmd_verify(a)
 
 
+def id_of(text):
+    m = RE_ID.search(header_of(text))
+    return m.group(1) if m else None
+
+
+def find_card(name):
+    """The one card outside the record that ``name`` means: its path, its file name, its id, or the id a file
+    name starts with (``GLM_gross_los...md``, ``SEN-STATION-ENTRY.md``).  Parts of a card stand behind the card."""
+    name = name.replace('\\', '/')
+    if name.startswith('docs/'):
+        return name
+    files = [f for f in tracked(('docs/',)) if not in_record(f) and f.endswith('.md')]
+    base = posixpath.basename
+    hits = [f for f in files if base(f) in (name, name + '.md')] \
+        or [f for f in files if base(f).startswith((name + '_', name + '-'))]
+    hits = [f for f in hits if not re.search(r'_part\d+\.md$', f)] or hits
+    if len(hits) > 1:                          # GL5_..., GL5-...: the header knows its own id
+        hits = [f for f in hits if id_of(read(f)) == name] or hits
+    if len(hits) != 1:
+        raise SystemExit(f'close: "{name}" matches {len(hits)} files: {hits}')
+    return hits[0]
+
+
 def cmd_close(a):
     if not os.path.isdir(os.path.join(ROOT, REC)):
         raise SystemExit('close: docs/record/ does not exist yet; the first move is '
                          '"python scripts/docs_record.py apply"')
-    card = a.card.replace('\\', '/')
-    if not card.startswith('docs/'):
-        hits = [f for f in tracked(('docs/',)) if not in_record(f) and f.endswith('.md')
-                and (posixpath.basename(f).startswith(card + '_') or posixpath.basename(f) == card
-                     or posixpath.basename(f) == card + '.md')]
-        if len(hits) > 1:                  # a card and its companions: name the card
-            hits = [f for f in hits if not re.search(r'_part\d+\.md$', f)] or hits
-        if len(hits) != 1:
-            raise SystemExit(f'close: "{a.card}" matches {len(hits)} files: {hits}')
-        card = hits[0]
+    card = find_card(a.card)
+    if card in new_documents():
+        raise SystemExit(f'close: {card} is not staged: git add it first')
     st = status_of(read(card))
     if st not in ('closed', 'superseded'):
         raise SystemExit(f'close: {card} has STATUS "{st}"; set it to closed or superseded first')

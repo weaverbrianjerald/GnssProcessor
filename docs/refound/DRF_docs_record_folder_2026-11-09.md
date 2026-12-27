@@ -104,3 +104,15 @@ The card consolidation of 2026-12-01 (branch `docs/cards-consolidate-2026-12-01`
 3. A file's STATUS is the first `- **status:**` line anywhere in it. A part file whose only STATUS block is an embedded draft below a section heading (SRP part 2 held the draft card CSD) is classified by that block, and stays behind when its parent moves unless a STATUS block is added at its top.
 
 `apply` on a tree already split moves every card set to `closed` or `superseded` in one run with one verify, which the consolidation used for each group of superseded cards.
+
+## 2026-12-27: the three behaviours of the tool are mended
+
+Decision 5 (the three behaviours above) and decision 1 (may the tool re-point card paths in the ledger) were ruled by the managing session on 2026-12-27: yes.
+
+1. `close` finds a card by its id in both folders (`GLM_...`, `SEN-...`), by its file name or by its path. Where two names begin alike, the id in the header decides.
+2. A new document that is not staged yet is read and its links are re-pointed. It stays unstaged, and the command names it. A card that is not staged cannot be the one that moves; the command says so.
+3. Only the STATUS above the first section counts, for the move and for `docs_index_check.py`. Of 755 documents one is read differently, `docs/record/REORG_PLAN.md`, which is in the record already.
+
+The ledger's paths needed no change: `close` re-points them by design, and all 1,032 card paths of the ledger name a file that exists (counted on `5479a8b`). A test holds it now.
+
+Tests: `scripts/test_docs_record.py`, eleven cases on a small repository made for each. Eight of them fail on the tool as it was.

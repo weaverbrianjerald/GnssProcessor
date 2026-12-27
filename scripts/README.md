@@ -49,6 +49,8 @@ The split, its hash proof, and the index gate. See `docs/INDEX.md`.
 | script | purpose | refs |
 | --- | --- | --- |
 | `docs_index_check.py` | Gate for the docs/ topic tree. Run it before any docs commit. | 6 |
+| `docs_record.py` | The working set of docs/ and the record: `close <card>` moves a closed card with its list entry and re-points every link to it, `resolve` finds a moved file, `verify` runs every documents check. | - |
+| `test_docs_record.py` | Tests of `docs_record.py` on a small repository made for each test: which status counts, how a card is found, what a close moves, a document that is not staged. | - |
 | `docs_split.py` | Split a docs/ monolith into one-card-per-file, VERBATIM and verifiably. | 6 |
 | `gen_docs_index.py` | Generate docs/record/README.md — a navigable index of the docs/ corpus. python scripts/gen_docs_index.py # write docs/record/README.md python scripts/gen_docs_inde… | 1 |
 
