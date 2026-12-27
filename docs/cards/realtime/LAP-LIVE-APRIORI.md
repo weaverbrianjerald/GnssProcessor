@@ -12,7 +12,7 @@
   and which mechanisms carry the cost: the broadcast clock's own values, the a priori path (innocent), the region's
   common wet delay at the start, the locked phase level of a rising satellite, the slip test's reference-satellite
   resets on a real clock jump, and the predicted orbit (desk). Every key it names is default off and set in no
-  reference file. Rows LE (the early tie with the birth row) failed on both days (2026-12-17 15:44). Rows LN (no tie,
+  reference file, but `network.ring_fix.lock_alarm`, armed there 2026-12-27 as a report. Rows LE (the early tie with the birth row) failed on both days (2026-12-17 15:44). Rows LN (no tie,
   the birth row) hold the wet delay on both days and are the candidate at the pause, rows LP put the GFZ predicted
   orbit on them (2026-12-17 16:3x).
 - **source:** the managing session's orders of 2026-12-17 (03:40 to 15:4x); gate folder
@@ -240,3 +240,32 @@ emitted. Page: `LIVE_APRIORI_SPEC_2.md` sections 12.28 to 12.32 (forecasts writt
 ## 2026-12-22: the trace that design A waits for exists
 
 Item 1 of section 4 waits for a trace that shows one lock being born. `D:/GnssProcessorSupport/runs_rl/_rap_LCK_n317_24` is one: the Oregon network with GPS and Galileo on 2026 day 317, on CODE's clocks, with the edges, ambiguities and phase colour of every epoch. E33 stands about 0.3 cycle off from 07:16 to 14:30 by this card's rule, on the edge at ASHL00USA, whose own data are sound. The cause found at the desk is a counting error in the carry: every station's carried values lean on one doubt of the satellite's clock, and the network counts it once per station (`D:/GnssProcessorSupport/gates/regional_loss_1221/FROZEN_LEVEL.md`). If the shared history of card [SCL2B](../../record/refound/SCL2B_shared_history_with_the_hold_2026-10-07.md) cures it in the engine, a release after the alarm is a second line and not the cure.
+
+## 2026-12-27: what the lock alarm names on the record: G04 on day 146 and nothing else
+
+Desk count before an arming, by the second reader of the key `network.ring_fix.lock_alarm`. The engine's rule (`src/core/network/ar/RingFixLock.cpp`) applied to `network_ring_fix.csv` of the 18 networks of rerun F (`D:/GnssProcessorSupport/runs_rF`, rows GE15 and BA15, 6 h, engine `m1227r51`), at every epoch, on the links that are not held.
+
+| network | satellite | epochs named | when | mean fraction |
+|---|---|---|---|---|
+| 2026 day 146, GPS and Galileo | G04 | 143 | 00:55 to 02:02, 02:05 to 02:08 | -0.43 cycle |
+| 2026 day 146, GPS alone | G04 | 134 | 00:59 to 02:02, 02:05 to 02:08 | -0.44 cycle |
+| the other 16, both simulators among them | none | 0 | | |
+
+- **No false name** in 1,835 to 4,499 satellite-epochs read a network. No station holds G04 at any named epoch.
+- **It goes silent before the fault ends:** at 02:08 fewer than 8 float links are left, and in the half hour after at most one link of G04 is held.
+- **Forecast, written before the count:** both simulators silent and G04 named were met; G04 for over two hours was missed (72 and 67 minutes).
+- **Still to show:** the products equal with the key on, on day 146 with two systems and with GPS alone. The event trace, the live record (its field `lock` stands at every epoch), the logs and the configuration in the run manifest differ by design.
+- Its limits are fixed sizes. That suits a report; a release built on it needs a test at a stated level.
+
+Forecast, script and output: `D:/GnssProcessorSupport/gates/card_census_1222/lock_alarm/`.
+
+## 2026-12-27: the lock alarm armed as a report
+
+`network.ring_fix.lock_alarm` is true in the 14 reference files, by the author's words of 2026-12-27, 'I think it is also time to adopt everything that is helpful. If an implementation addresses a problem and doesn't overall harm the network at a few millimeters, then we adopt', relayed by the managing session (gates/week_1221/orders/adopt_1227.md). Page `gates/regional_loss_1221/lock_alarm/ARM_READY.md`, second reader cards-census (`gates/card_census_1222/lock_alarm/SECOND_READING_lock_alarm.md`).
+
+- **No product changes.** Day 146, two systems and GPS alone, with this key alone on: products and every trace equal to the byte to rerun F's rows but for computing times, the alarm's own events and its field in the live record.
+- **What it names on the record's 18 networks** (rule counted on rerun F's traces by the second reader): G04 on day 146, 72 minutes with two systems and 67 with GPS alone, and nothing else.
+- **What it named on five Oregon days** (desk scan of 2026-12-22, before the slip mend of card RSW): E33 on day 317 for 430 minutes at 30 stations, G12 on day 318 for 22 minutes, G06 on day 315 for 8 to 10 minutes.
+- **What it does not see:** a satellite stuck by its wide lane alone (E05, day 319, in the run that refuses wide lanes) and one held on wrong integers (G08, day 317). Its end says nothing about the satellite: on day 146 it ended once because 7 float links were left and once because two newly risen links with wide sigmas joined, while the seven old ones stood as before. The first integer came 25 minutes later.
+
+Its limits are fixed sizes. The release of design A (section 4, item 2) must not take them over without a test at a stated level.

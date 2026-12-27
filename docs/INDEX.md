@@ -21,6 +21,7 @@ references an active file cites. Closed material is in [the record](record/INDEX
 | --- | --- |
 | [status/OPEN_ITEMS.md](status/OPEN_ITEMS.md) | What is owed, by area |
 | [status/OPEN_ITEMS_CODE_DEFECTS.md](status/OPEN_ITEMS_CODE_DEFECTS.md) | Defects found in the code, fixed or owed |
+| [status/OPEN_ITEMS_ARMED_RULES.md](status/OPEN_ITEMS_ARMED_RULES.md) | What closed cards left open on rules that are switched on |
 | [status/OPEN_ITEMS_REFERENCE_AUDIT.md](status/OPEN_ITEMS_REFERENCE_AUDIT.md) | Code findings of the audit of the mathematical reference (2026-12-22), by when each comes due |
 | [LEFT_OFF.md](LEFT_OFF.md) | What was built and is not switched on, by what it waits for; generated from the ledger |
 | [status/OPEN_ITEMS_BUILT_OFF.md](status/OPEN_ITEMS_BUILT_OFF.md) | Keys built and left off, and what each waits on |
