@@ -321,8 +321,8 @@ public:
      *
      * Call at the top of each epoch, before re-registering the shared parameters,
      * when the estimator is hoisted out of the epoch loop.  Empties the layout
-     * (index_ (@c GnssProcessor::NetworkEstimator::index_) / columns_ (@c GnssProcessor::NetworkEstimator::columns_)), the shared covariance, the sum-to-zero phase
-     * gauges, the DD priors and the per-epoch flags, and keeps the underlying
+     * (index_ (@c GnssProcessor::NetworkEstimator::index_) / columns_ (@c GnssProcessor::NetworkEstimator::columns_)), the shared covariance,
+     * the DD priors and the per-epoch flags, and keeps the underlying
      * @ref NetworkNormalEquations station-block pool, so the per-station Schur
      * buffers are reused across epochs instead of being freed and reallocated.
      * For the layout and the per-epoch state the effect equals default-constructing

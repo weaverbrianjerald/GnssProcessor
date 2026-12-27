@@ -430,7 +430,8 @@ own; the two bounds for a satellite's position get one name with their folder; t
 
 ## 2026-12-27: code that nothing reads, and four small mends found by the same reading
 
-Branch `refactor/unread-code-2026-12-22`. Forecast `unread_code/FORECAST.md`; second readings `r51/SECOND_READER_unread.md` (a subagent of the writing session) and `r51/SECOND_READING_vrs-rover.md`.
+Branches `refactor/unread-code-r51-2026-12-27` (offered to round 51) and `refactor/unread-code-2026-12-22` (the same with the second and third row of the table, which change numbers in the traces of every
+network run and wait for their exact list over the runs of the record). Forecast `unread_code/FORECAST.md`; second readings `r51/SECOND_READER_unread.md` (a subagent of the writing session) and `r51/SECOND_READING_vrs-rover.md`.
 
 | what | why | what it moves |
 |---|---|---|
@@ -446,5 +447,5 @@ counts. The third row moves no arm, because none of them parks a code bias; it s
 **The repair has no run.** Its evidence is three unit cases and a numeric check by the second reader (2,000 random systems: wherever each open direction got a bias, the rank after the repair was right).
 A direction in which no bias has a share above 0.001 still gets no anchor, and the epoch is withheld as before.
 
-**One unit case was wrong twice** before it was right: the parked entry's case left the epoch's time at zero, and then expected no row of the parked satellite where the monitor pools its rows by
+**One unit case of the third row was wrong twice** before it was right: the parked entry's case left the epoch's time at zero, and then expected no row of the parked satellite where the monitor pools its rows by
 constellation. The code did not change for it.
