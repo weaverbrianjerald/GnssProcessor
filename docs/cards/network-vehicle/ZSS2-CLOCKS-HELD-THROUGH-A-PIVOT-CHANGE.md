@@ -17,7 +17,7 @@
 - **source:** the managing session's orders of 2026-12-21 and 2026-12-22 ("the one thing missing is what you name, an observed run in which it acts"); card ZSS, section "2026-12-22: the candidate".
 
 **Outcome.** Open; a candidate for arming together with the answer to a clock jump, which is built. On the simulator the pair ends the wrong decisions of the two young networks that an early change of pivot spoils (28 and 17 become 0). On observed data (day 316, 45 Oregon stations: 24 hours with sixteen changes, and ten young networks) no held integer needed it and none differs; the
-stated accuracy after a change becomes right (worst station 0.32 to 0.96 of its honest variance, then 0.71 to 1.00) and 1 to 2 points more links are fixed in the next hour. A clock jump of the pivot, which did more harm with the keys than without, is answered now (last section). 244 receiver starts and a satellite that is away during a change speak for the pair. On two more Oregon days it saves one satellite's pass (day 318) and loses the use of one that the control holds wrongly (day 317). **Not ready yet**; the slip mend's key with the pair on day 317 is the next step.
+stated accuracy after a change becomes right (worst station 0.32 to 0.96 of its honest variance, then 0.71 to 1.00) and 1 to 2 points more links are fixed in the next hour. A clock jump of the pivot, which did more harm with the keys than without, is answered now (last section). 244 receiver starts and a satellite that is away during a change speak for the pair. On two more Oregon days it saves one satellite's pass (day 318) and loses the use of one that the control holds wrongly (day 317). With the slip mend's key beside it (`network.amb_float_drop_jump_by_signal`) it loses nothing on day 317. **Proven for an arming together with that key and on top of the answer to a clock jump; the author's question.**
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -341,7 +341,7 @@ from epoch to epoch. Twelve GPS satellites have ordinary steps of 1.8 to 3.6 cm 
 
 | key | state | next step |
 |---|---|---|
-| `network.handover_stransform_dense`, `network.clock_anchor_datum_keep` | **not ready: days 317 and 318, below.** What speaks for them: The simulator's 244 receiver starts (forecast `remedy/FORECAST_starts122.md`): from the second hour on every start within 0.5 mm, the first lasting fix at the same epoch in 242, one 26 minutes sooner, one half a minute later; Oregon's day 316 with GPS alone on the keys of 2026-12-22: integers equal, no fewer links fixed in the first four hours, 0.09 points fewer over the day | armed together after the answer is merged (`gates/userside_1221/ARM_READY_pair.md`) |
+| `network.handover_stransform_dense`, `network.clock_anchor_datum_keep` | **the author's question; the last section.** What speaks for them: The simulator's 244 receiver starts (forecast `remedy/FORECAST_starts122.md`): from the second hour on every start within 0.5 mm, the first lasting fix at the same epoch in 242, one 26 minutes sooner, one half a minute later; Oregon's day 316 with GPS alone on the keys of 2026-12-22: integers equal, no fewer links fixed in the first four hours, 0.09 points fewer over the day | armed together after the answer is merged (`gates/userside_1221/ARM_READY_pair.md`) |
 | `network.clock_anchor_step_release` | leave off: at the third of three midnights 25 of 52 stations are opened wrongly with it as without (card PCE, section 15) | the third midnight's screen, then a bar for both |
 
 **A sign nothing reads today: the size of a wet delay.** Desk only, ordered on 2026-12-22. A wrong start puts a station's wet delay metres away with a stated sigma of centimetres (1.98 m at the station of the section on round 50d's engine), and no check looks at the value itself. A bound of 0.60 m would be crossed by 7 of the record's 604,723 station-epochs, all within 13 minutes of a start, but it is a fixed size. A test without one compares the station's wet delay in the same epoch with what the other stations say at its place: a robust plane of the wet delays
@@ -382,4 +382,64 @@ The session regional-loss found the same case with runs of its own (`runs_rl/_ra
 
 **The two days together:** day 318 is an observed case in which held integers need the pair. On day 317 it holds no satellite wrongly for longer than the control does, and loses the use of one.
 
-**State:** not ready. Next: day 317 with the slip mend's key, with and without the pair; then the eight Oregon days with observations on the first engine that holds the answer to a clock jump, if the managing session wants them.
+**State at that point:** not ready; day 317 with the slip mend's key was missing. It follows.
+
+## 2026-12-27: the pair with the slip mend's key, and the record's rows
+
+**Oregon day 317, 14 hours, the slip mend's key with the pair against the key alone** (the session regional-loss, `runs_rl/_rap_HS_n317_14` against `runs_um/_rap_US_n317_24`, engine 77b00f21; forecast frozen before). The pair loses nothing: G08 is held at 44 of 44 stations at 10:45 and right against the raw observations, at five stations by its reader and at 16 of 16 by this card's (-0.12 to +0.14 cycle of the wide lane). 0 of 721,930 held integers differ. 60 clocks kept, none let go. The engine with the answer to a clock jump gives the same bytes (`_rap_HT_n317_14`).
+
+**Oregon day 318, the pair on the kept run without the slip mend's key** (`runs_uszs/_rap_G12_U0pair` against `runs_bs/_rap_U0_n318_24`): G12 is held at 39 stations at 01:00; without the pair it recovers by itself from 01:32 on. 0 of 844,996 link-epochs held in both differ.
+
+**The two rows of the record that an arming moves** (`runs_uszs/_rap_PR_{GE14,BA14}_sim`, engine clockstep1227, forecast frozen, `gates/userside_1221/g08/FORECAST_rows.md`), all as forecast:
+
+| | two systems | GPS alone |
+|---|---|---|
+| truth audit, held link-epochs right / wrong | 406,653 / 0 (406,710 / 0 without) | 216,175 / 0 (216,000 / 0) |
+| clocks let go at a change of the pivot | 0 in place of 55 | 0 in place of 31 |
+| products the same up to | 03:20:30 | 04:42:30 |
+| built-in receiver, median by hour | within 0.1 mm | within 0.2 mm |
+
+**The pivot jumps by 1 m as it takes the role,** with the pair, the slip mend's key and the tested edges (regional-loss, clockstep1227): 0 wrong decisions, no station opened.
+
+**Two conditions for an arming:** on top of the answer to a clock jump (62 wrong decisions without it), and together with the slip mend's key (without it the use of G08 is lost on day 317). An arming moves two tokens of the saved state's fingerprint, `stsdense:1` and `ctakeep:1`, and with them the pins `SnapshotFingerprintPins.FieldGolden` and `SimGolden`. Second reader: regional-loss, agree.
+
+**The pivot jumps by 1 m at an ordinary epoch,** with the pair, on engine m1227r51 (`_rap_PR_step`): 0 wrong decisions, 0 wrong of 406,661 held link-epochs, no station opened, wet delays within 1.6 mm.
+
+**Receivers on observed days.** Seven Oregon receivers a day, three and a half hours each, on the network with the slip mend's key alone and on the one with the pair added (engine m1227r51, `runs_uszs/_rap_PRu_{none,pair}_*`, forecast `g08/FORECAST_last.md` frozen before):
+
+| | day 317, from 10:00 | day 318, from 02:00 |
+|---|---|---|
+| what differs between the networks | no integer | G12, held only with the pair |
+| satellites held by the receivers | equal at five, 0.01 to 0.02 more at two, 1.9 more at OAKR | **one more at all seven** |
+| difference of the 3D error, median of the receivers, by hour | -0.2, 0.0, -0.4, -0.4 mm | -0.1, +0.2, +0.2, +0.5 mm |
+| best receiver after the first hour | UKIA, -0.9 mm (OAKR left out, below) | MCSO, 12.4 to 8.4 mm in the last half hour |
+| worst receiver after the first hour | MCSO, +1.0 mm | **COND, 23.8 to 29.2 mm in the last half hour** |
+
+The bar frozen before the runs counts a receiver that is worse by more than 5 mm after its first hour against the pair. **COND crosses it by 0.4 mm in one half hour** (05:00 to 05:30); the bar for the median (2 mm) is far from met. Read closer: east and north stay within 1.5 mm at all seven. In that half hour the additional satellite moves the heights by -6.1 to +2.8 mm, nearer to the known height at some receivers and farther at others (TDLS +4.7 mm in 3D, CABL -2.7). From 03:00 on the mean over receivers and hours is -0.7 mm in height. I read this as what one more satellite does to a height, not as an error of the pair, but it is my reading: seven receivers on one day.
+
+**regional-loss, 2026-12-27, 05:20: agree stands.** "The bar is missed by 0.4 mm and stays on record; the shift is 0.4 of what one more satellite may do in that half hour, so it shows no harm and no gain." By its own reading one more satellite may move COND's height by 10.0 mm (one sigma, from the two stated accuracies) in that half hour; over all 33 half hours the shifts are 0.45 of that sigma in the rms, 1.60 at most. The bar of 5 mm did not allow for the half hour being weak for every receiver. G12's wide lane agrees with the raw observations at 44 of 44 stations. The gain of day 318 is in the network, not at these receivers.
+
+**OAKR on day 317 is no gain of the pair,** although its second hour goes from 224 to 13 mm: the two networks hold the same integers there. Without the pair OAKR takes two satellites early and its height runs off; with it, it takes none until later. One early decision tipped, and it could tip the other way.
+
+## 2026-12-27: a clock step in an epoch without a stored solution (round 51)
+
+The answer to a clock jump beside card WEP's hand-over of clock events, which the two sessions had only read together. Simulator row GE14_sim_6, one planted epoch without a stored solution at 05:00:00, engine m1227r51 (`runs_uszs/_rap_R51_W0` to `_W3`; forecast frozen, `pivot_event/FORECAST_withheld.md`), all as forecast:
+
+| planted | wrong decisions | wrong held link-epochs | wet delays against W0 |
+|---|---|---|---|
+| W0: the withheld epoch alone | 0 | 0 of 406,014 | |
+| W1: the pivot G02 jumps by 1 m, withheld at the sigma0 exit | 0 | 0 of 406,009 | 1.6 mm at most |
+| W2: the same at the rank gate | 0 | 0 of 406,009 | 1.6 mm |
+| W3: an ordinary satellite, G29, 0.5 m, at the rank gate | 0 | 0 of 406,014 | 0.0 mm |
+
+In W3 the value moves once, in the withheld epoch; in the next one the owed event lets the clock go (`cta_decouple`, `moved=1`), nothing moves again, and no counter on the wire steps. Not covered: observed data, several such epochs in a row, the other three exits.
+
+## 2026-12-27: a satellite that hangs on one tree link (found on the way, no build)
+
+A satellite that has just risen is tied to the network by one tree link, and every other link's fraction is measured against it. Two things came of it on Oregon days 316 to 318:
+
+- **All links of a satellite stand off the integers together** after some events, agree with each other and are refused, although their stated sigma is small. Counted (`gates/userside_1221/shared/PAGE_SHARED_LEVEL.md`): one case on the record's eight mornings (G04, day 146), E33 on Oregon day 317, G12 on day 318, none on day 316. The slip mend's key removes the one, the clock pair the other. On ordinary days the stated sigma holds the shared part (95 % within 1.3 sigma); in the three cases it is exceeded 6 to 16 times, because the event raises no variance.
+- **Which side is wrong is no question:** a shift that all links share is a frame. On day 317, against the slip mend's run and free of G08's frame, 41 of its 44 links in the control are right, and the tree link at P446 is one of the three that are not. A rule that hangs the satellite on another station exists, `network.ring_fix.reattach` (card NRF, part 12), parked by the author.
+- **ONAB adds an offset of its own.** The 15 satellites that rose on ONAB's link alone on days 317 and 318, GPS and Galileo, start +0.141 cycle of the narrow lane off in the mean (scatter 0.071, 14 of 15 positive); the 147 at all other stations +0.014 (scatter 0.099). On day 316, not used to find it, +0.075 (8 cases). Its coordinates agree with GipsyX to 1 mm. The stations' height differences fitted days 317 and 318 and failed on day 316. **The cause is open.** Tools: `gates/userside_1221/g12/risers2.py`, `by_station.py`.
+
+**State:** the pair is the author's question. The single tree link is on the list of faults found and not mended.
