@@ -23,6 +23,9 @@
 
 **The mend.** Zero only for the clocks of the constellation whose reference changed. Unit case for the clocks of both constellations and the biases; the value a new reference is pinned at is not in it.
 
+**What is left** (the second reader, cards-census): the changed constellation's own clocks still get 0. Their right target is the carried clock less the new
+reference's, and both stand in one frame there, because the completion runs before the carried clocks are moved.
+
 **Runs.** The engine with the mend against round 51's, simulator with two systems, 90 minutes each, started 20, 8, 12 and 6 minutes before a change of the reference (Galileo at 03:20:30, GPS at 04:42:30):
 
 | started | wrong decisions, without and with | products and 41 CSV files |
