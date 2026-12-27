@@ -4287,7 +4287,10 @@ namespace GnssProcessor {
                     }
                     // The preset's coordinate is its own station's: a file that names another station and gives no
                     // coordinate stays without one, and the check below refuses it.
-                    const bool ref_is_presets = toLower(ref.name) == toLower(p.ref_name);
+                    // A station is named by four characters or by all nine.
+                    const std::string given = toLower(ref.name), presets_own = toLower(p.ref_name);
+                    const bool ref_is_presets =
+                        given == presets_own || (given.size() == 4 && presets_own.compare(0, 4, given) == 0);
                     if (!ref.has_position && ref_is_presets) {
                         ref.position_ecef = p.ref_ecef;
                         ref.has_position  = true;

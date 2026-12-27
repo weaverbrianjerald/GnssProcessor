@@ -9,11 +9,12 @@ whose main switch is off (include/config/KnownConfigKeys.hpp).  It cannot read i
 two lists:
 
   * the names each loader function spells, from scripts/loader_keys.py, which judges a setting by the same rule;
-  * for every setting with a ``parent`` in docs/CONFIG_promotion_ledger.json: its default, its parent, and whether the
-    parent is on by default.  A row whose default is no JSON value (a text that names code) is left out.
+  * for every setting that docs/CONFIG_promotion_ledger.json marks ``idle_without_parent``: its default, its ``parent``,
+    and whether the parent is on by default.  The mark says that every reader of the setting was looked up and none acts
+    without the parent; ``parent`` alone does not say so.
 
-Run it after a setting is added to the loader or a parent to the ledger, and commit the file.  A unit case
-(tests/test_known_config_keys.cpp) fails when the loader reads a whole path that the file does not hold.
+``python scripts/ledger_render.py`` runs it too, and ``ledger_render.py --check`` fails when the file is stale.  A unit
+case (tests/test_known_config_keys.cpp) fails when the loader reads a whole path that the file does not hold.
 """
 import json
 import os
@@ -27,19 +28,19 @@ ROOT = loader_keys.ROOT
 OUT = ROOT + "/src/core/config/KnownConfigKeysGenerated.inc"
 LEDGER = ROOT + "/docs/CONFIG_promotion_ledger.json"
 _NAME = re.compile(r"[A-Za-z_]\w*(?:\.\w+)*")
-_NO_VALUE = object()
-# Parents that are no switch: a value the child replaces.
-_NO_SWITCH = {"realtime.tcp_silent_timeout_s"}
 
 
-def ledger_value(text):
-    """The default a ledger row gives, as a JSON value: a bare word is a string; _NO_VALUE for a text that names code."""
+def ledger_value(knob, text):
+    """The default a ledger row gives, as a JSON value: a bare word is a string.  A text that names code stops the run:
+    a marked row needs a value."""
     if not isinstance(text, str):
         return text
     try:
         return json.loads(text)
     except ValueError:
-        return text if re.fullmatch(r"[\w-]*", text) else _NO_VALUE
+        if re.fullmatch(r"[\w-]*[a-zA-Z0-9]|", text):
+            return text
+        raise SystemExit("%s is marked idle_without_parent, and its default %r is no value" % (knob, text))
 
 
 def is_on(value):
@@ -63,12 +64,12 @@ def render():
         rows = {r["knob"]: r for r in json.load(fh)["knobs"]}
     switches = []
     for knob, row in sorted(rows.items()):
+        if not row.get("idle_without_parent"):
+            continue
         parent = rows.get(row.get("parent"))
-        if parent is None or parent["knob"] in _NO_SWITCH or not (keys.is_read(knob) and keys.is_read(parent["knob"])):
-            continue
-        default, on = ledger_value(row.get("default", "")), ledger_value(parent.get("default", ""))
-        if default is _NO_VALUE or on is _NO_VALUE:
-            continue
+        if parent is None or not (keys.is_read(knob) and keys.is_read(parent["knob"])):
+            raise SystemExit("%s is marked idle_without_parent, and it or its parent is not read" % knob)
+        default, on = ledger_value(knob, row.get("default", "")), ledger_value(knob, parent.get("default", ""))
         switches.append((knob, parent["knob"], json.dumps(default), is_on(on)))
 
     quote = json.dumps   # a C++ string literal of a plain name or a JSON text
@@ -78,6 +79,8 @@ def render():
            "// Included by src/core/config/KnownConfigKeys.cpp only.", "",
            "constexpr std::string_view kReaders[] = {   // the loader's functions: file and name, in lower case"]
     out += ["    %s," % quote(r) for r in readers]
+    out += ["};", "", "constexpr std::string_view kFreeTables[] = {   // the names below these are the user's own"]
+    out += ["    %s," % quote(t) for t in loader_keys.FREE_FORM_TABLES]
     out += ["};", "", "constexpr ReadName kReadNames[] = {   // the function's index above, and a name it spells"]
     out += ["    {%d, %s}," % (i, quote(x)) for i, x in names]
     out += ["};", "", "// The setting, its main switch, the setting's default, and whether the switch is on by default.",

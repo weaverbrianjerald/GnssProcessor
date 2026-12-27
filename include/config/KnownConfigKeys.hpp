@@ -47,13 +47,16 @@ std::vector<std::string> unknownConfigKeys(const nlohmann::json& root);
 /**
  * @brief The settings of a configuration that act only with a main switch which is off.
  *
- * Main switches stand in the ledger (@c parent).  A setting counts when the file gives it a value other than its
- * default, and its switch is off in the file, or not in the file and off by default.
+ * Only settings that were followed to their readers are judged: the ledger marks them (@c idle_without_parent, beside
+ * @c parent, the switch).  A setting counts when the file gives it a value other than its default, and its switch is off
+ * in the file, or not in the file and off by default.
  *
- * @param root The merged document (after @c extends).
+ * @param root        The merged document (after @c extends).
+ * @param short_names The old short names the load has read (@ref takeShortConfigNames): a switch may stand there.
  * @return Pairs of the setting and its switch, by the setting's name.
  */
-std::vector<std::pair<std::string, std::string>> settingsWithoutTheirSwitch(const nlohmann::json& root);
+std::vector<std::pair<std::string, std::string>> settingsWithoutTheirSwitch(
+    const nlohmann::json& root, const std::vector<std::pair<std::string, std::string>>& short_names = {});
 
 /**
  * @brief The old short names a load has used since the last call, each with its full path, and forget them.

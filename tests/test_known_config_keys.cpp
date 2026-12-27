@@ -56,7 +56,14 @@ TEST(KnownConfigKeysTest, SettingsAreKnownInEveryWayTheLoaderReadsThem) {
     EXPECT_TRUE(isKnownConfigKey("network.raim_k_sigma"));                    // a whole path
     EXPECT_TRUE(isKnownConfigKey("filter.measurement_noise.code_std_m"));     // a section and a name below it
     EXPECT_TRUE(isKnownConfigKey("network.closed_loop.signal_rule"));         // a name below the function's own section
-    EXPECT_TRUE(isKnownConfigKey("logging.levels.any_logger"));               // a table of free names
+    // Tables whose names the user chooses.
+    for (const char* key : { "logging.levels.any_logger", "processing.signal_priorities.GPS",
+                             "estimation.ambiguity_resolution.wl_sigma_scale_by_receiver_class.geodetic",
+                             "estimation.ambiguity_resolution.primary_bands.Galileo",
+                             "filter.satellite_block.code.tracking_attr_scale.GPS.C",
+                             "filter.satellite_block.phase.freq_band_scale.5",
+                             "network.closed_loop.iono_file_sigma_m_by_system.E" })
+        EXPECT_TRUE(isKnownConfigKey(key)) << key;
     EXPECT_TRUE(isKnownConfigKey("baseline_fixture"));                        // at the top of the file
 }
 
@@ -65,6 +72,7 @@ TEST(KnownConfigKeysTest, ATypingErrorIsNotKnown) {
     EXPECT_FALSE(isKnownConfigKey("netwrok.raim_k_sigma"));
     EXPECT_FALSE(isKnownConfigKey("estimation.corrections_ready_gate.enabled"));   // the section has another name
     EXPECT_FALSE(isKnownConfigKey("logging.level"));                               // it is logging.levels
+    EXPECT_FALSE(isKnownConfigKey("logging.levelsx"));
     EXPECT_FALSE(isKnownConfigKey(""));
 }
 
@@ -102,6 +110,12 @@ TEST(KnownConfigKeysTest, ASettingIsIdleOnlyWithoutItsSwitch) {
     EXPECT_TRUE(idle(R"({"network": {"cb_kaula_sigma_m": 3.0, "cb_kaula_prior": true}})").empty());
     EXPECT_TRUE(idle(R"({"network": {"cb_kaula_sigma_m": 10.0}})").empty()) << "the default asks nothing";
     EXPECT_TRUE(idle("{}").empty());
+    // A switch given by its old short name counts, when the load has read it there.
+    const auto j = nlohmann::json::parse(R"({"cb_kaula_prior": true, "network": {"cb_kaula_sigma_m": 3.0}})");
+    EXPECT_EQ(settingsWithoutTheirSwitch(j), kaula);
+    EXPECT_TRUE(settingsWithoutTheirSwitch(j, { { "cb_kaula_prior", "network.cb_kaula_prior" } }).empty());
+    // A parent in the ledger is no proof: this one acts without it.
+    EXPECT_TRUE(idle(R"({"network": {"rank_gate_tol": 1e-8}})").empty());
 }
 
 TEST(KnownConfigKeysTest, AShortNameIsNotedOnceWithItsFullPath) {

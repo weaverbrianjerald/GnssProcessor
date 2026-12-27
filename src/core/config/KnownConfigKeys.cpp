@@ -35,9 +35,6 @@ struct SwitchedSetting {
 
 #include "KnownConfigKeysGenerated.inc"
 
-/// Tables whose member names the user chooses: any name below them is known.
-constexpr std::string_view kFreeTables[] = { "logging.levels." };
-
 /// The table, arranged for the question.
 struct Table {
     std::vector<std::unordered_set<std::string_view>>      names;        ///< Per reader.
@@ -118,8 +115,9 @@ std::map<std::string, std::string>& shortNames() {
 bool isKnownConfigKey(std::string_view path) {
     const Table& t = table();
     if (t.all.count(path) != 0) return true;
-    for (const std::string_view free : kFreeTables)
-        if (path.size() > free.size() && path.substr(0, free.size()) == free) return true;
+    for (const std::string_view free : kFreeTables)   // the user chooses the names below these
+        if (path.size() > free.size() + 1 && path[free.size()] == '.' && path.substr(0, free.size()) == free)
+            return true;
     const std::vector<std::size_t> at = pieceStarts(path);
     const std::size_t n = at.size() - 1;   // pieces
     if (n < 2) return false;
@@ -141,13 +139,16 @@ std::vector<std::string> unknownConfigKeys(const nlohmann::json& root) {
     return out;
 }
 
-std::vector<std::pair<std::string, std::string>> settingsWithoutTheirSwitch(const nlohmann::json& root) {
+std::vector<std::pair<std::string, std::string>> settingsWithoutTheirSwitch(
+    const nlohmann::json& root, const std::vector<std::pair<std::string, std::string>>& short_names) {
     std::vector<std::pair<std::string, std::string>> out;
     if (!root.is_object()) return out;
     for (const SwitchedSetting& s : kSwitchedSettings) {
         const nlohmann::json* value = detail::resolvePath(root, std::string(s.setting));
         if (value == nullptr || *value == nlohmann::json::parse(s.default_json)) continue;
         const nlohmann::json* main_switch = detail::resolvePath(root, std::string(s.main_switch));
+        for (const auto& [short_name, path] : short_names)
+            if (main_switch == nullptr && path == s.main_switch) main_switch = detail::resolvePath(root, short_name);
         if (main_switch != nullptr ? isOn(*main_switch) : s.switch_on_default) continue;
         out.emplace_back(s.setting, s.main_switch);
     }

@@ -95,13 +95,14 @@ TEST(ConfigCombinationsTest, FractionalWindUpIsRefusedForABaselineWithPhase) {
 }
 
 TEST(ConfigCombinationsTest, PartialFixingIsRefusedBesideThePairTest) {
-    const auto ar = [](bool partial, bool test) {
-        return receiver("", std::string(R"("ambiguity_resolution": {"enable_partial_ar": )") + (partial ? "true" : "false")
-                                + R"(, "nl_pair_sigma_test": )" + (test ? "true" : "false") + "}");
+    const auto ar = [](int mode, bool partial, bool test) {
+        return receiver("", R"("ambiguity_resolution": {"mode": )" + std::to_string(mode) + R"(, "enable_partial_ar": )"
+                                + (partial ? "true" : "false") + R"(, "nl_pair_sigma_test": )" + (test ? "true" : "false") + "}");
     };
-    expectOnly(refusedOf("par_both", ar(true, true)), "enable_partial_ar");
-    EXPECT_TRUE(refusedOf("par_alone", ar(true, false)).empty());
-    EXPECT_TRUE(refusedOf("test_alone", ar(false, true)).empty());
+    expectOnly(refusedOf("par_both", ar(1, true, true)), "enable_partial_ar");
+    EXPECT_TRUE(refusedOf("par_alone", ar(1, true, false)).empty());
+    EXPECT_TRUE(refusedOf("test_alone", ar(1, false, true)).empty());
+    EXPECT_TRUE(refusedOf("par_float", ar(0, true, true)).empty()) << "a run that fixes nothing asks neither";
 }
 
 TEST(ConfigCombinationsTest, TheInertialSensorIsRefused) {
@@ -138,6 +139,26 @@ TEST(ConfigCombinationsTest, ALiveRunIsRefusedWhatItsStreamCannotCorrect) {
     const std::string held = R"("mode": "PPP-RTK", "ssr_clock_stale_hold_factor": 2.0)";
     expectOnly(refusedOf("late_clock", live(held, "", true)), "processing.ssr_clock_stale_hold_factor");
     EXPECT_TRUE(refusedOf("late_clock_no_stream", live(held, "", false)).empty());
+
+    // The same live file with more inside its real-time section.
+    const auto with = [&](const std::string& processing, const std::string& estimation, const std::string& more) {
+        std::string s = live(processing, estimation, true);
+        const std::string at = R"("realtime": {)";
+        return s.insert(s.find(at) + at.size(), more + ", ");
+    };
+    const std::string product = R"("network_products_path": "p.txt")";
+    EXPECT_TRUE(refusedOf("late_network_clock", with(held, "", product)).empty())
+        << "a network's clocks belong to the orbit the receiver holds";
+    const std::string rtk = R"("mode": "PPP-RTK")";
+    expectOnly(refusedOf("precise_orbits", with(rtk, "", R"("use_precise_orbits": true)")), "realtime.use_precise_orbits");
+
+    // On a network's product the profile decides about the reference satellite, not the receiver's own setting.
+    const auto profile = [&](bool undifferenced, const std::string& estimation) {
+        return with(rtk + R"(, "network_consumer": {"enable": true, "undifferenced": )" + (undifferenced ? "true" : "false") + "}",
+                    estimation, product);
+    };
+    expectOnly(refusedOf("profile_reference", profile(false, "")), "processing.network_consumer.undifferenced");
+    EXPECT_TRUE(refusedOf("profile_none", profile(true, kReference)).empty());
 }
 
 TEST(ConfigCombinationsTest, EveryRefusedCombinationIsNamedAtOnce) {
@@ -151,6 +172,17 @@ TEST(ConfigCombinationsTest, TheReferenceNetworkMayRunAndItsOwnPairsAreRefused) 
                    j["estimation"]["accumulate_phase_windup"] = false;
                    j["network"]["closed_loop"]["consumer_undifferenced"] = false;
                }), "network.closed_loop.consumer_undifferenced");
+    // The same receiver without the network beside it: on kept products, and not at all.
+    const auto alone = [](const std::string& products) {
+        return [products](nlohmann::json& j) {
+            j["estimation"]["accumulate_phase_windup"] = false;
+            j["network"]["station_verdict_return"] = false;
+            auto& user = j["network"]["closed_loop"];
+            user["enable"] = false; user["consumer_undifferenced"] = false; user["replay_products_path"] = products;
+        };
+    };
+    expectOnly(refusedOfReference("net_replay", alone("p.txt")), "network.closed_loop.consumer_undifferenced");
+    EXPECT_TRUE(refusedOfReference("net_no_user", alone("")).empty());
     // The phase biases held back, beside the flags that say which of them are settled.
     expectOnly(refusedOfReference("net_hold_and_flags", [](nlohmann::json& j) {
                    j["network"]["emit_pb_hold"] = true;
@@ -167,12 +199,14 @@ TEST(ConfigCombinationsTest, APhaseColorWithoutAStateIsSwitchedOff) {
                                                    "estimation": {"phase_colour_state": true}})");
     ASSERT_NE(combined, nullptr);
     EXPECT_FALSE(combined->getEstimationPhaseColourState());
+    EXPECT_FALSE(combined->userPhaseColourState()) << "the engine asks this one";
     const auto lanes = loadText("color_lanes", receiver("", color + R"(, "state_ambiguity_basis": "nl_wl")"));
     ASSERT_NE(lanes, nullptr);
     EXPECT_FALSE(lanes->getEstimationPhaseColourState());
     const auto bands = loadText("color_bands", receiver("", color));
     ASSERT_NE(bands, nullptr);
     EXPECT_TRUE(bands->getEstimationPhaseColourState());
+    EXPECT_TRUE(bands->userPhaseColourState());
 }
 
 TEST(ConfigCombinationsTest, ThePresetsCoordinateIsItsOwnStations) {
@@ -183,9 +217,11 @@ TEST(ConfigCombinationsTest, ThePresetsCoordinateIsItsOwnStations) {
     };
     const auto blank = loadText("preset_blank", file("", ""));
     ASSERT_NE(blank, nullptr);
-    const auto own = loadText("preset_own", file("cit100usa", ""));
-    ASSERT_NE(own, nullptr);
-    EXPECT_EQ(own->getBaselineConfig().reference.position_ecef, blank->getBaselineConfig().reference.position_ecef);
+    for (const char* name : { "cit100usa", "CIT1" }) {   // the station's own name, whole or its four characters
+        const auto own = loadText("preset_own", file(name, ""));
+        ASSERT_NE(own, nullptr) << name;
+        EXPECT_EQ(own->getBaselineConfig().reference.position_ecef, blank->getBaselineConfig().reference.position_ecef);
+    }
 
     // Another station without a coordinate is refused, as it is without a preset; with one it keeps its own.
     EXPECT_EQ(loadText("preset_other", file("WTZZ00DEU", "")), nullptr);
@@ -222,18 +258,24 @@ TEST(ConfigCombinationsTest, APrioriNamesTellPreciseFilesFromBroadcast) {
 }
 
 TEST(ConfigCombinationsTest, TheShippedFilesMayStart) {
-    // The files directly under config/, as a user finds them; a leading underscore marks a development file.
+    // The files directly under config/, as a user finds them (a leading underscore marks a development file), the base
+    // files of the test suite, and the files of the real-time gate.
     std::set<std::string> stopped, unread;
     int n = 0;
-    for (const auto& e : fs::directory_iterator(fs::path(GNSS_PROJECT_ROOT) / "config")) {
-        const std::string name = e.path().filename().string();
-        if (e.path().extension() != ".json" || name.front() == '_') continue;
+    const auto ask = [&](const fs::path& path) {
         ++n;
-        const auto c = loadFile(e.path());
-        if (!c) { unread.insert(name); continue; }
-        if (!c->refusedCombinations().empty()) stopped.insert(name);
+        const auto c = loadFile(path);
+        if (!c) unread.insert(path.filename().string());
+        else if (!c->refusedCombinations().empty()) stopped.insert(path.filename().string());
+    };
+    const fs::path config = fs::path(GNSS_PROJECT_ROOT) / "config";
+    for (const auto& e : fs::directory_iterator(config)) {
+        const std::string name = e.path().filename().string();
+        if (e.path().extension() == ".json" && (name.front() != '_' || name.rfind("_rtseam_", 0) == 0)) ask(e.path());
     }
-    EXPECT_GE(n, 20);
+    for (const auto& e : fs::directory_iterator(config / "test_suite"))
+        if (e.path().extension() == ".jsonc") ask(e.path());
+    EXPECT_GE(n, 27);
     // A form to fill in: it names no station, and the loader refuses that.
     EXPECT_EQ(unread, std::set<std::string>{ "baseline_multi.json" });
     EXPECT_EQ(stopped, std::set<std::string>{});
