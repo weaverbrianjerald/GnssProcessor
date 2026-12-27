@@ -2541,14 +2541,19 @@ private:
      * kPairNewArcSigmaCyc) with one wide-lane integer; a missed call, a held call or a new
      * wide-lane integer starts a new run.  At most kPairSettleWindowCalls calls back.
      *
-     * A set is stepped once a call of @ref resolve, which counts the calls: one in which the set had no candidate ends every
-     * run, so an arc that restarted meanwhile is not compared with the one before.  Each set has a history of its own.
+     * A set is stepped once a call of @ref resolve, which counts the calls (@ref countPairCall_): one in which the set had
+     * no candidate ends every run, so an arc that restarted meanwhile is not compared with the one before.  Each set has a
+     * history of its own.
      *
      * @param[in,out] history The set's history.
      * @param[in,out] problem The set's problem; its y0, q0 and has_run are written.
      * @param pairs           The epoch's DD pairs.
      */
     void stepPairRuns_(PairRuns& history, NlSearchProblem& problem, const std::vector<DdPair>& pairs) const;
+
+    /// Counts one call of the resolver for the runs of the settle condition, whether or not it finds a candidate
+    /// (@ref stepPairRuns_; nothing without nl_pair_settle_test).
+    void countPairCall_();
 
     /**
      * @brief Stages S7 to S9 on one set of candidates: the search, its acceptance tests and, when accepted, the

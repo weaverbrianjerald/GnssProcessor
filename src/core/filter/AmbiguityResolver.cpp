@@ -652,12 +652,7 @@ AmbiguityResolution AmbiguityResolver::resolve(
     const std::map<std::string, double>& wl_fractions,
     const std::map<std::string, WlArcQuality>& wl_quality) {
 
-    // Every call counts for the settle condition's runs, one that ends without a candidate too: a pair that was not there
-    // starts a new run when it is back.
-    if (config_.nl_pair_sigma_test && config_.nl_pair_settle_test) {
-        ++pair_runs_.calls;
-        if (config_.wl_admit_rounding_test && config_.wl_rounding_adds) ++pair_runs_by_rule_.calls;
-    }
+    countPairCall_();
 
     AmbiguityResolution result = resolveCore_(state_manager, observations, wl_ambiguities,
                                               wl_fractions, wl_quality);
@@ -2078,6 +2073,12 @@ bool AmbiguityResolver::candidateHeld_(const NlCandidate& candidate, const std::
                                                    + candidate.t_coef_2 * candidate.t_coef_2);
     if (hold_q > kPairNewArcSigmaCyc * kPairNewArcSigmaCyc) return false;   // too loose a hold to tell
     return ddPairHeld_(pairs[candidate.dd_idx_1], P) && ddPairHeld_(pairs[candidate.dd_idx_2], P);
+}
+
+void AmbiguityResolver::countPairCall_() {
+    if (!config_.nl_pair_sigma_test || !config_.nl_pair_settle_test) return;
+    ++pair_runs_.calls;
+    ++pair_runs_by_rule_.calls;
 }
 
 void AmbiguityResolver::stepPairRuns_(PairRuns& history, NlSearchProblem& problem,
