@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/solve_handover_1227/`, `D:/GnssProcessorSupport/gates/full_network_1227/fast/`.
 - **source:** the author's words of 2026-12-27 on what real time means (the network delivers at 1 s, the nearly constant parameters at a slower rate); the agreed page `gates/full_network_1227/ONE_FORM.md` and `LONG_SOLVE.md`; the managing session's word of 2026-12-27 on form 1. The other form, one engine at two rates (card TRD of the branch `net/two-rate-stage2-2026-12-27`), is set aside.
 
-**Outcome.** Pre-registered; nothing graded yet. The form was chosen because the rows of the seconds between two solves would sharpen the slow values by 1.0 % only, so the whole solve does not need them, and because a solve of 12 to 26 s (300 stations, every band, projected) cannot stand in the path of a clock that is due every second.
+**Outcome.** Piece 1 read on 2026-12-27: the light solve's clocks miss the 5 mm bar on day 146 (6.3 mm at 30 s and at 60 s; the simulator 4.8 and 4.5); not by the age of the held values, but most likely because the hand-over calls the pinned arcs of the tree let go. Piece 3 waits for the mend and the same runs again. The form was chosen because the rows of the seconds between two solves would sharpen the slow values by 1.0 % only, so the whole solve does not need them, and because a solve of 12 to 26 s (300 stations, every band, projected) cannot stand in the path of a clock that is due every second.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -120,3 +120,33 @@ Proposed by session `newuser-fixes`, checked by `buildtime`. The two engines are
 On files the reader takes the hand-over of a set age, never the newest one, so that two runs are the same.
 
 **Forecast of the file (frozen 12:56, before any run):** 54 to 60 stations: 1.2 MB (0.6 to 3); 8 ms to write (3 to 40) on the quiet drive; the run that writes has the same products and traces to the byte.
+
+## 2026-12-27, 13:17: results of piece 1. The bar is missed on day 146; a fault in what is held is the likely cause
+
+Engine `gnss_processor_fast1.exe` (351c3a1), 30 minutes from the saved states of int 676b9c6, runs `runs_fast/evleg_p1_{on,off}_GE_{sim,n146}`, tables `gates/full_network_1227/fast/p1/RESULT.txt`.
+
+1. **Unit cases:** 97 of 97 (03f7abf; at 351c3a1 three failed, all numbers pinned in tests).
+2. **Key on against off:** products and every other trace the same bytes on both beds. The saved state differs in the time it was written only.
+3. **The number:**
+
+| between satellites, rms (mm) | bar | simulator | day 146 | forecast |
+|---|---:|---:|---:|---:|
+| values 0 s old (the floor) | | 5.29 | 6.12 | 1.5 (0.8 to 2.5) |
+| 30 s | 5 | 4.84 | **6.30, missed** | 1.9 (1.2 to 3) |
+| 60 s | 5 | 4.45 | **6.38, missed** | 2.3 (1.5 to 3.5) |
+| 300 s | | 5.12 | 7.19 | 5 (3 to 8) |
+| median at 30 s | | 1.52 | 0.90 | |
+| clocks beyond 5 mm at 30 s | | 6.4 % | 4.2 % | 2 % (0 to 6) |
+| data rows left out at 30 s | | 9.2 % | 7.9 % | under 1 % |
+| residuals at 30 s, in units of their sigma | | 0.85 | 0.38 | 0.6 to 1.2 |
+| time an epoch, 4 threads, residuals included | | 6.9 ms | 7.8 ms | |
+
+**The stop rule holds: piece 3 is not begun.**
+
+**It is not the age.** With nothing held old the difference is as large. On day 146 one satellite, E18, holds 88 % of the sum of squares; without it and three more the rms is 1.98 mm at 30 s (58 satellites).
+
+**The likely cause, by reading and by count.** The hand-over calls an arc let go when nothing carries it on (`SolveHandOver.cpp`, `stationArcs`). The leveling harvest skips the arcs that are pinned as edges of the chain's tree, so these never have a
+carried entry, though they are the best known of all. The fast solve therefore left out their phase rows: 300 an epoch on day 146 and 319 on the simulator, of 336 and 348 tree edges. E18 has one or two stations besides its tree edge; without
+the edge its clock hangs on them alone. The unit cases of the hand-over have no pinned arc.
+
+**Not shown:** what the number is with those rows in. That needs the mend and the same runs again.
