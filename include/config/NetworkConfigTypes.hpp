@@ -365,6 +365,18 @@ namespace GnssProcessor {
          */
         bool          code_latch_bias_coverage{ false };
         /**
+         * @brief How the consumer chooses each band's signal (key @c network.closed_loop.signal_rule):
+         *        "count", the default, or "priority" (@c CanonicalSignalRule).
+         *
+         * @c deriveClosedLoopConsumerConfig sets the consumer engine's @c processing.canonical_signal_rule
+         * from it, so the file's own @c processing.canonical_signal_rule moves the network's stations
+         * only.  "count" takes the signal of the most satellites, "priority" the first of the file's
+         * signal priorities that enough satellites carry; the code follows the phase's channel under
+         * "priority".  A receiver run on its own has its own file and takes that file's rule.  It never
+         * reaches the producer's solve or its resume fingerprint.
+         */
+        std::string   signal_rule{ "count" };
+        /**
          * @brief At a user, only @c estimation.phase_colour_state arms a phase-colour column (key
          *        @c network.closed_loop.user_colour_own_key_only, default false and byte-identical).
          *
