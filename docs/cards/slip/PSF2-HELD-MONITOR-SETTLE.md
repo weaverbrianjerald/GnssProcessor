@@ -292,3 +292,16 @@ Engine m1222r50f; forecast `gates/forgotten_1222/FORECAST_BC_FROZEN_20261222_163
 **What speaks against an arming, by the frozen forecast:** two planted holds stand four and five and a half minutes longer than today. **What speaks for it:** plant D, which ruins the network for two hours under the fixed rule.
 
 **State, 2026-12-26: with the author.** The two belong on one page: whether a rule that waits for its own statistics in two of twelve cases is worth the one case the fixed rule cannot see.
+
+## 2026-12-27: read by the author's adoption rule: not as it is, proposed beside the fixed rule
+
+The rule of 2026-12-27: a key is adopted when it addresses a problem and does not overall harm the network at a few millimetres; a wrong held integer is harm. Read from the kept outputs of 2026-12-23 and on rerun F (`gates/forgotten_1222/TEST_B_by_the_new_rule.md`, `sgoc.py`, `releases_worth.py`; read once).
+
+- **It addresses a problem:** planted hold D (section above).
+- **It fails the second line on day 155 with GPS alone.** The 54 link-epochs of the table above are SGOC00LKA G24, 04:57:30 to 05:24:00, and the record is right: the fixed rule lets the hold (170, 46) go at 04:41, its residual at 84 mm; the link is fixed again at 04:57 at (171, 47), fraction 0.002 to 0.003, in reruns B, E and F alike; no slip lies between, and the phase contradicts the old hold in both runs. With the test the old integer stays to the end of the pass at 05:24.
+- **What the fixed rule is worth on rerun F:** 42 releases on thirteen of the sixteen field networks; 29 links not held again, 10 again at the same integer, 3 at another one: SGOC G24, MAJU00MHL G01 (day 147, one cycle, 15 minutes later) and SGOC E23 (day 146, an hour later, a new arc). At MAJU00MHL G01 no integer differs with the test.
+- **Not named in the section above:** POHN on day 146 with two systems, a receiver listed apart, goes from 63 to 80 mm with the test. The cause was not looked at. MAJU00MHL G30, 5 link-epochs on day 147, is not judged.
+
+**Proposed, not built:** the test beside the fixed 30 mm rule, either lets a hold go. In `ringFixDecideStep` the fixed rule stands as the test's fallback already. It would keep the needed releases and 2.0 minutes on all eleven planted holds, and gain planted hold D; at most 54 releases in sixteen networks in place of 41. Runs: the planted holds and D with and without, the record's 18 networks, the receivers.
+
+**State, 2026-12-27: in hand, not to be armed as it is.** The runs `_rap_FB*` were deleted on 2026-12-27 with the author's word on the cleanup; their arm files are in `gates/week_1221/cleanup_1227/kept_arms/netstop-next/`.
