@@ -159,3 +159,21 @@ because the record answers the question (`gates/week_1221/reports/cards-census_1
   (`network.coupling_absent_update`).
 
 **State: remove.** The function that drops a station's memory (`networkStationColdDrop`) stays: a park by the band test and a station's return after a fault use it.
+
+## 2026-12-26: a datum receiver whose block is refused costs nothing of its own (finding net_core-4, no mend)
+
+**The finding** (`D:/GnssProcessorSupport/gates/latex_docs_1222/CODE_FINDINGS_2.md`): the chain's election does not know that the datum receiver's block was refused, takes it again at the next epoch, and the epoch is withheld as long as the block stays singular. The code reads as it says, and two readers confirmed it. **On the reference files the epochs are not withheld.**
+
+Two runs of 2.5 hours, 2026 day 146, two systems, engine m1222r50f; forecasts and readers in `gates/root_refused_1222/`. MBAR00UGA is the Galileo datum receiver, with eight satellites hanging directly on it. From 02:00:00 to 02:09:30:
+
+| | its GPS rows cut: refused at 20 epochs in a row | all its rows cut: it is gone |
+|---|---|---|
+| epochs sent | 300 of 300 (forecast: 15 to 20 withheld) | 300 of 300 |
+| Galileo datum receiver | MBAR00UGA throughout | COCO00AUS from 02:00:00 |
+| Galileo phase biases against the record at 02:09:30: largest spread about their median | 8.6 mm | 6.9 mm |
+| Galileo clocks, the same | 2.6 mm | 2.5 mm |
+| Galileo links held (record 298) | 297 | 289 |
+| built-in receiver | as the record to 1 mm | the same |
+
+**Why.** The satellites' phase biases are carried from epoch to epoch and hold the datum by themselves, so the rank test passes without the receiver's pins. What the products move by is the loss of a station, and it is the same with the datum elsewhere.
+**Decision** (the forecast's rule: within a factor of 1.5 no mend): none is built. The branch `fix/refused-datum-receiver-2026-12-22` (ae9aef3, not compiled) stays unmerged. What would reopen it: an epoch withheld with a refused datum receiver, for example in the first epochs of a run, when nothing is carried yet, or on files without the phase biases' carry.
